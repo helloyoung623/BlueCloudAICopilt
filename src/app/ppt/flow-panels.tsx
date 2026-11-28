@@ -412,7 +412,7 @@ function OutlinePageCard({ page, presentation, onPresentationChange }: {
     >
       <div className="flex flex-col gap-[8px] items-start p-[8px]">
         <div className="relative w-full min-h-[20px]">
-          <p className="font-['PingFang_SC:Regular' font-normal,sans-serif] leading-[20px] text-[12px] text-[rgba(0,0,0,0.38)] tracking-[0.012px] whitespace-nowrap">{page.pageLabel}</p>
+          <p className="font-normal leading-[20px] text-[12px] text-[rgba(0,0,0,0.38)] tracking-[0.012px] whitespace-nowrap">{page.pageLabel}</p>
           {showControl && (
             <div className="absolute right-0 top-0 z-10">
               <button
@@ -554,7 +554,7 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
           </button>
           {/* 确认 button */}
           <button onClick={handleConfirm}
-            className="bg-[#1e63f5] text-[rgba(255,255,255,0.98)] text-[14px] font-normal leading-[22px]  tracking-[0.014px] px-[16px] py-[5px] rounded-[8px] cursor-pointer hover:opacity-90 transition-opacity">
+            className="bg-[#1e63f5] text-[rgba(255,255,255,0.98)] text-[14px] font-normal leading-[22px] tracking-[0.014px] px-[16px] py-[5px] rounded-[8px] cursor-pointer hover:opacity-90 transition-opacity">
             确认
           </button>
         </div>

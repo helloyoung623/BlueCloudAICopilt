@@ -516,13 +516,13 @@ export const RICH_TEXT_CSS = `
 .acrt{
   --acrt-body-size:14px;--acrt-body-lh:24px;--acrt-code-size:12px;--acrt-code-lh:20px;
   color:rgba(0,0,0,.88);
-  font-family:"PingFang SC:Regular","PingFang SC",-apple-system,"Microsoft YaHei",sans-serif;
+  font-family:var(--app-font-sans);
   font-size:var(--acrt-body-size);line-height:var(--acrt-body-lh);
   overflow-wrap:anywhere;
 }
 .acrt--animate{animation:acrtIn 180ms ease-out both}
 .acrt h1,.acrt h2,.acrt h3,.acrt h4,.acrt h5,.acrt h6{
-  color:rgba(0,0,0,.88);font-family:"PingFang SC:Medium","PingFang SC",sans-serif;margin:0;
+  color:rgba(0,0,0,.88);font-family:var(--app-font-sans);margin:0;
 }
 /* 标题层级严格按 Figma 2759:15863：26/24/22/20/18/16，上边距 24/24/24/16/16/16 */
 .acrt h1{font-size:26px;line-height:34px;font-weight:600;margin-top:24px}
@@ -561,7 +561,7 @@ export const RICH_TEXT_CSS = `
 .acrt .acrt-ol .acrt-ol .acrt-ol .acrt-ol>li{counter-increment:acrt4}
 .acrt .acrt-ol .acrt-ol .acrt-ol .acrt-ol>li::before{content:counter(acrt4) "."}
 .acrt .acrt-inline-code{
-  font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-family:var(--app-font-mono);
   font-size:var(--acrt-code-size);line-height:var(--acrt-code-lh);
   color:rgba(0,0,0,.6);background:#F2F2F2;border-radius:4px;margin-inline:4px;padding-inline:4px;
 }
@@ -570,7 +570,7 @@ export const RICH_TEXT_CSS = `
 .acrt .acrt-icon-btn img.acrt-copy-check{margin:0;border:0;border-radius:0;width:16px;height:16px;max-width:none}
 .acrt-code{border-radius:8px;margin:16px 0 0;overflow:hidden;border:1px solid #F2F2F2}
 .acrt-code-head{display:flex;align-items:center;justify-content:space-between;background:#F7F7F7;padding:8px 12px;color:rgba(0,0,0,.88);font-size:14px;line-height:22px;font-weight:500;letter-spacing:.001em}
-.acrt-code-body{display:block;margin:0;padding:12px 16px;background:#fff;overflow-x:auto;white-space:pre;word-break:normal;tab-size:2;font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:var(--acrt-code-size);line-height:var(--acrt-code-lh)}
+.acrt-code-body{display:block;margin:0;padding:12px 16px;background:#fff;overflow-x:auto;white-space:pre;word-break:normal;tab-size:2;font-family:var(--app-font-mono);font-size:var(--acrt-code-size);line-height:var(--acrt-code-lh)}
 .acrt-tok--comment{color:rgba(0,0,0,.38)}
 .acrt-tok--keyword{color:#8B5CF6}
 .acrt-tok--fn{color:#13C2C2}

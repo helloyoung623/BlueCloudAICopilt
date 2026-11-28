@@ -24,6 +24,9 @@
   --switch-background: #cbced4;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
+  /* 全局字体栈（严格按用户给的表格顺序）：中文、英文、code 三行依次兜底 */
+  --app-font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", SimHei, "SF Pro", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --app-font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace;
   --ring: oklch(0.708 0 0);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
@@ -79,6 +82,9 @@
 }
 
 @theme inline {
+  /* Tailwind 的 font-sans/font-mono 工具类与全局字体栈保持一致 */
+  --font-sans: var(--app-font-sans);
+  --font-mono: var(--app-font-mono);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -147,6 +153,15 @@
 
   body {
     @apply bg-background text-foreground;
+    font-family: var(--app-font-sans);
+  }
+
+  /* code 行：JetBrains Mono → SFMono-Regular → Consolas → Liberation Mono → Menlo → Courier → monospace */
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: var(--app-font-mono);
   }
 
   /**

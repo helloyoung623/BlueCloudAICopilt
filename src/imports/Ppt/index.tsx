@@ -5,7 +5,7 @@ import img1 from "./aeb0902ca3b2ba4c3454b148a331f35084076f2c.png";
 function UserMessage() {
   return (
     <div className="bg-[#f7f7f7] content-stretch flex items-start justify-center max-w-[680px] px-[12px] py-[8px] relative rounded-bl-[8px] rounded-br-[8px] rounded-tl-[8px] shrink-0" data-name="UserMessage">
-      <p className="[word-break:break-word] flex-[1_0_0] font-['PingFang_SC:Regular',sans-serif] leading-[26px] max-w-[656px] min-w-px not-italic overflow-hidden relative text-[16px] text-[rgba(0,0,0,0.88)] text-ellipsis">生成PPT</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[26px] max-w-[656px] min-w-px not-italic overflow-hidden relative text-[16px] text-[rgba(0,0,0,0.88)] text-ellipsis">生成PPT</p>
     </div>
   );
 }
@@ -21,7 +21,7 @@ function UserMessageDefault() {
 function Component3() {
   return (
     <div className="content-stretch flex gap-[4px] items-center relative shrink-0" data-name="执行过程">
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] text-center tracking-[0.014px] whitespace-nowrap">任务已完成</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] text-center tracking-[0.014px] whitespace-nowrap">任务已完成</p>
       <div className="overflow-clip relative shrink-0 size-[16px]" data-name="Direction">
         <div className="absolute flex inset-[23.48%_33.8%_23.48%_33.79%] items-center justify-center" style={{ containerType: "size" }}>
           <div className="-rotate-180 -scale-x-100 flex-none h-[100cqh] w-[100cqw]">
@@ -39,7 +39,7 @@ function Component3() {
 
 function Frame() {
   return (
-    <div className="[word-break:break-word] content-stretch flex flex-[1_0_0] flex-col font-['PingFang_SC:Regular',sans-serif] items-start min-w-px not-italic relative whitespace-nowrap">
+    <div className="[word-break:break-word] content-stretch flex flex-[1_0_0] flex-col items-start min-w-px not-italic relative whitespace-nowrap">
       <p className="leading-[22px] overflow-hidden relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis tracking-[0.014px] w-full">文件名称.PPT</p>
       <p className="leading-[20px] overflow-hidden relative shrink-0 text-[12px] text-[rgba(0,0,0,0.38)] text-ellipsis tracking-[0.012px] w-full">PPT · 36M</p>
     </div>
@@ -98,7 +98,7 @@ function Component5() {
 function Component4() {
   return (
     <div className="content-stretch flex flex-col gap-[12px] items-start relative shrink-0 w-full" data-name="内容">
-      <div className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[0] min-w-full not-italic relative shrink-0 text-[16px] text-[rgba(0,0,0,0.88)] tracking-[0.16px] w-[min-content]">
+      <div className="[word-break:break-word] leading-[0] min-w-full not-italic relative shrink-0 text-[16px] text-[rgba(0,0,0,0.88)] tracking-[0.16px] w-[min-content]">
         <p className="leading-[26px] mb-0">信息的分析报告 PPT 已经为您制作完成。</p>
         <p className="leading-[26px]">这份 PPT 共 17 页，采用了专业、现代的商务风格，通过时间轴、图表和数据卡片等形式，清晰地梳理了历史、缴费趋势和核心权益</p>
       </div>
@@ -174,7 +174,7 @@ function ChatContainer() {
     <div className="bg-white relative shrink-0 w-full" data-name="chat Container">
       <div className="overflow-clip rounded-[inherit] size-full">
         <div className="content-stretch flex flex-col gap-[8px] items-start pb-[48px] pt-[12px] px-[12px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.26)] tracking-[0.014px] whitespace-nowrap">有问题，尽管问；/调用技能</p>
+          <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.26)] tracking-[0.014px] whitespace-nowrap">有问题，尽管问；/调用技能</p>
         </div>
       </div>
     </div>
@@ -196,7 +196,7 @@ function Component6() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">来源</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">来源</p>
     </div>
   );
 }
@@ -237,7 +237,7 @@ function Ingput() {
                         </svg>
                       </div>
                     </div>
-                    <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">技能</p>
+                    <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">技能</p>
                   </div>
                 </div>
               </div>
@@ -281,7 +281,7 @@ function Component2() {
 function Component7() {
   return (
     <div className="content-stretch flex items-center justify-center p-[4px] relative shrink-0" data-name="申明">
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[normal] not-italic relative shrink-0 text-[10px] text-[rgba(0,0,0,0.26)] text-right tracking-[0.01px] whitespace-nowrap">内容由AI生成，仅供参考</p>
+      <p className="[word-break:break-word] leading-[normal] not-italic relative shrink-0 text-[10px] text-[rgba(0,0,0,0.26)] text-right tracking-[0.01px] whitespace-nowrap">内容由AI生成，仅供参考</p>
     </div>
   );
 }
@@ -322,7 +322,7 @@ function LActionBar() {
 function Title() {
   return (
     <div className="-translate-y-1/2 absolute content-stretch flex gap-[4px] items-center justify-center left-0 overflow-clip right-0 rounded-[4px] top-1/2" data-name="title">
-      <p className="[word-break:break-word] font-['PingFang_SC:Medium',sans-serif] leading-[22px] not-italic overflow-hidden relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis tracking-[0.014px] whitespace-nowrap">标题标题标题标题</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic overflow-hidden relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis tracking-[0.014px] whitespace-nowrap">标题标题标题标题</p>
       <div className="relative rounded-[4px] shrink-0 size-[24px]" data-name="Icon Button">
         <div className="content-stretch flex items-start p-[4px] relative size-full">
           <div className="flex-[1_0_0] h-full min-w-px overflow-clip relative" data-name="iconbase/more-horizontal">
@@ -371,7 +371,7 @@ function Header() {
   return (
     <div className="content-stretch flex gap-[10px] h-[48px] items-center px-[16px] py-[8px] relative shrink-0 w-[1000px]" data-name="header">
       <div aria-hidden className="absolute border-[#f2f2f2] border-b border-solid inset-0 pointer-events-none" />
-      <p className="[word-break:break-word] flex-[1_0_0] font-['PingFang_SC:Medium',sans-serif] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">PPT文件名称</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">PPT文件名称</p>
       <div className="relative rounded-[4px] shrink-0" data-name="Text Button">
         <div className="flex flex-row items-center size-full">
           <div className="content-stretch flex gap-[8px] items-center px-[4px] py-[3px] relative size-full">
@@ -382,7 +382,7 @@ function Header() {
                 </svg>
               </div>
             </div>
-            <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">放映</p>
+            <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">放映</p>
           </div>
         </div>
       </div>
@@ -396,7 +396,7 @@ function Header() {
                 </svg>
               </div>
             </div>
-            <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">下载</p>
+            <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">下载</p>
           </div>
         </div>
       </div>

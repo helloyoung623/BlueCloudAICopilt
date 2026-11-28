@@ -83,7 +83,7 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
         <header className="relative h-[76px] shrink-0">
           <h2
             id="memory-title"
-            className="absolute left-[24px] top-[26px] font-['PingFang_SC:Medium'] text-[20px] font-semibold leading-[28px] tracking-[0.02px] text-[rgba(0,0,0,0.88)]"
+            className="absolute left-[24px] top-[26px] text-[20px] font-semibold leading-[28px] tracking-[0.02px] text-[rgba(0,0,0,0.88)]"
           >
             记忆
           </h2>
@@ -99,8 +99,8 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
 
         <div className="flex shrink-0 items-center gap-[12px] px-[24px]">
           <div className="min-w-0 flex-1">
-            <p className="font-['PingFang_SC:Medium'] text-[16px] font-semibold leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">允许记忆</p>
-            <p className="mt-[4px] font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+            <p className=" text-[16px] font-semibold leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">允许记忆</p>
+            <p className="mt-[4px] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
               允许 AI从对话中提取并记住相关上下文，以便在未来对话中提供更连贯、个性化的回应。
             </p>
           </div>
@@ -109,13 +109,13 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
               <button
                 type="button"
                 onClick={() => setMemories([])}
-                className="shrink-0 cursor-pointer rounded-[4px] px-[4px] py-[3px] font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[#fc5926]"
+                className="shrink-0 cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] leading-[22px] tracking-[0.014px] text-[#fc5926]"
               >
                 重置
               </button>
               <button
                 type="button"
-                className="shrink-0 cursor-pointer rounded-[4px] px-[4px] py-[3px] font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[#1e63f5]"
+                className="shrink-0 cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] leading-[22px] tracking-[0.014px] text-[#1e63f5]"
               >
                 导入
               </button>
@@ -138,12 +138,12 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
             <div className="mt-[16px] min-h-0 flex-1 overflow-y-auto px-[24px] pb-[72px]">
               {memories.map((memory, index) => (
                 <div key={`${memory.title}-${index}`} className="mb-[24px]">
-                  <p className="font-['PingFang_SC:Medium'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+                  <p className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
                     {memory.editorInlineBoldId ? (
                       <span className="fg-inline-bold font-bold" data-fge-id={memory.editorInlineBoldId}>{memory.title}</span>
                     ) : memory.title}
                   </p>
-                  <p className="mt-[12px] break-words font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+                  <p className="mt-[12px] break-words text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
                     {memory.content}
                   </p>
                 </div>
@@ -157,7 +157,7 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
                     onChange={event => setMemoryInput(event.target.value)}
                     aria-label="添加或删除记忆"
                     placeholder="告诉我记住什么？忘记什么？"
-                    className="min-w-0 flex-1 bg-transparent font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+                    className="min-w-0 flex-1 bg-transparent text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
                   />
                   <button
                     type="submit"
@@ -178,7 +178,7 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
                 className="absolute bottom-[32px] left-1/2 flex min-h-[44px] -translate-x-1/2 items-center gap-[8px] rounded-full bg-white py-[8px] pl-[8px] pr-[16px] shadow-[0_0_6px_rgba(0,0,0,0.08)]"
               >
                 <img src="/assets/34657.svg" alt="" className="shrink-0 animate-spin" />
-                <span className="whitespace-nowrap font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+                <span className="whitespace-nowrap text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
                   正在更新记忆
                 </span>
               </div>
@@ -193,7 +193,7 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
           style={{ left: "calc(50% + min(40px, 3vw))" }}
         >
           <img src="/assets/00c34.svg" alt="" className="shrink-0" />
-          <span className="whitespace-nowrap font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+          <span className="whitespace-nowrap text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
             记忆更新成功
           </span>
         </div>
@@ -221,7 +221,7 @@ const TaskOperationsMenu = forwardRef<HTMLDivElement, {
   onClose: () => void;
 }>(({ anchor, task, projects, align, gap, onTogglePin, onRename, onMove, onCreateProject, onArchive, onDelete, onClose }, ref) => {
   const itemClassName = "flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]";
-  const labelClassName = "whitespace-nowrap font-['PingFang_SC:Regular'] font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]";
+  const labelClassName = "whitespace-nowrap  font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]";
   return (
     <OperationMenu
       anchor={anchor}
@@ -360,7 +360,7 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
         <form onSubmit={submit}>
           <div className="flex flex-col gap-[4px] px-[24px] pb-[16px] pt-[16px]">
             <div className="relative h-[24px] w-full">
-              <DialogTitle className="font-['PingFang_SC:Medium'] text-[16px] font-medium leading-[24px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
+              <DialogTitle className=" text-[16px] font-medium leading-[24px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
                 重命名
               </DialogTitle>
               <DialogClose asChild>
@@ -384,9 +384,9 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
                 onChange={event => setValue(event.target.value)}
                 placeholder="请输入"
                 aria-label="任务名称"
-                className="min-w-0 flex-1 bg-transparent font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+                className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
               />
-              <span className="shrink-0 font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
+              <span className="shrink-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
                 {value.length}/30
               </span>
             </div>
@@ -717,7 +717,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/a4798.svg" />
           </span>
           <span
-            className={`min-w-px flex-1 truncate text-left font-['PingFang_SC',sans-serif] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${
+            className={`min-w-px flex-1 truncate text-left  text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${
               !projectListOpen && !automationOpen && !libraryOpen && !connectorOpen && activeId === null && activeProjectId === null
                 ? "font-medium"
                 : "font-normal"
@@ -748,7 +748,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             <span className="relative size-[16px] shrink-0">
               <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/6bcaa.svg" />
             </span>
-            <span className={`min-w-px flex-1 truncate text-left font-['PingFang_SC',sans-serif] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${projectListOpen ? "font-medium" : "font-normal"}`}>
+            <span className={`min-w-px flex-1 truncate text-left  text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${projectListOpen ? "font-medium" : "font-normal"}`}>
               项目
             </span>
           </button>
@@ -763,7 +763,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             <span className="relative size-[16px] shrink-0">
               <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/automation-nav-clock.svg" />
             </span>
-            <span className={`min-w-px flex-1 truncate text-left font-['PingFang_SC',sans-serif] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${automationOpen ? "font-medium" : "font-normal"}`}>
+            <span className={`min-w-px flex-1 truncate text-left  text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${automationOpen ? "font-medium" : "font-normal"}`}>
               自动化任务
             </span>
           </button>
@@ -776,7 +776,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             <span className="relative size-[16px] shrink-0">
               <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/f7258.svg" />
             </span>
-            <span className={`min-w-px flex-1 truncate text-left font-['PingFang_SC',sans-serif] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${libraryOpen ? "font-medium" : "font-normal"}`}>
+            <span className={`min-w-px flex-1 truncate text-left  text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${libraryOpen ? "font-medium" : "font-normal"}`}>
               资料库
             </span>
           </button>
@@ -788,7 +788,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             <span className="relative size-[16px] shrink-0">
               <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/bacdf.svg" />
             </span>
-            <span className="min-w-px flex-1 truncate text-left font-['PingFang_SC',sans-serif] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+            <span className="min-w-px flex-1 truncate text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
               会议助手
             </span>
           </button>
@@ -1052,7 +1052,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
 
         {tasksExpanded && <div className="flex w-full flex-col">
           {standaloneTasks.length === 0 ? (
-            <p className="p-[12px] font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]">暂无任务</p>
+            <p className="p-[12px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]">暂无任务</p>
           ) : standaloneTasks.map(item => {
               const isActive = activeId === item.id;
               const isHover = hoverId === item.id;
@@ -1173,7 +1173,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             >
               <img src="/assets/d0cd0.svg" alt="" className="size-[16px] shrink-0" />
               <span className="flex min-w-0 flex-1 items-center gap-[4px]">
-                <span className="whitespace-nowrap font-['PingFang_SC:Regular'] font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">剩余用量</span>
+                <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">剩余用量</span>
                 <span className="font-['TCloudNumber:Regular'] font-normal text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)]">90%</span>
               </span>
               <img src="/assets/c29c9.svg" alt="" className="size-[16px] shrink-0" />
@@ -1191,9 +1191,9 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               className={`flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] ${memoryPanelOpen ? "bg-[#f2f2f2]" : "hover:bg-[#f2f2f2]"}`}
             >
               <img src="/assets/7ba18.svg" alt="" className="size-[16px] shrink-0" />
-              <span className="min-w-0 flex-1 whitespace-nowrap font-['PingFang_SC:Regular'] font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">记忆</span>
+              <span className="min-w-0 flex-1 whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">记忆</span>
               <span className="flex shrink-0 items-center gap-[4px]">
-                <span className="whitespace-nowrap font-['PingFang_SC:Regular'] font-normal text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.6)]">{memoryEnabled ? "已开启" : "已关闭"}</span>
+                <span className="whitespace-nowrap font-normal text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.6)]">{memoryEnabled ? "已开启" : "已关闭"}</span>
                 <img src="/assets/c29c9.svg" alt="" className="size-[16px] shrink-0" />
               </span>
             </button>
@@ -1209,7 +1209,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     否则会整体偏下 2px、贴到框底，看起来就是歪的。 */}
                 <path d="M13.333 13.333V4.667L12 2H1.333L0 4.669V13.333C0 13.702.298 14 .667 14H12.667C13.035 14 13.333 13.702 13.333 13.333ZM1.333 6H12V12.667H1.333V6ZM2.157 3.333H11.176L11.843 4.667H1.491L2.157 3.333ZM8.667 7.333H4.667V8.667H8.667V7.333Z" transform="translate(1.333 0)" fill="black" fillOpacity="0.26" />
               </svg>
-              <span className="whitespace-nowrap font-['PingFang_SC:Regular'] font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">归档数据</span>
+              <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">归档数据</span>
             </button>
             <button
               type="button"
@@ -1218,7 +1218,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]"
             >
               <img src="/assets/connector-plug.svg" alt="" className="size-[16px] shrink-0" />
-              <span className="whitespace-nowrap font-['PingFang_SC:Regular'] font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">连接器</span>
+              <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">连接器</span>
             </button>
             <button
               type="button"
@@ -1227,7 +1227,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]"
             >
               <img src="/assets/89936.svg" alt="" className="size-[16px] shrink-0" />
-              <span className="whitespace-nowrap font-['PingFang_SC:Regular'] font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">问题反馈</span>
+              <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">问题反馈</span>
             </button>
             <div className="mx-[8px] h-px bg-[#f2f2f2]" />
             <button
@@ -1237,7 +1237,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]"
             >
               <img src="/assets/9a53a.svg" alt="" className="size-[16px] shrink-0" />
-              <span className="whitespace-nowrap font-['PingFang_SC:Regular'] font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">退出登录</span>
+              <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">退出登录</span>
             </button>
           </div>
         </OperationMenu>
@@ -1267,8 +1267,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             </button>
           </div>
           <div className="mt-[12px] w-[160px]">
-            <p className="font-['PingFang_SC:Medium'] text-[16px] font-semibold leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">允许记忆</p>
-            <p className="mt-[4px] font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+            <p className=" text-[16px] font-semibold leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">允许记忆</p>
+            <p className="mt-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
               允许 AI从对话中提取并记住相关上下文，以便在未来对话中提供更连贯、个性化的回应。
             </p>
           </div>

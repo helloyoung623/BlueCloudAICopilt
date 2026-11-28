@@ -60,7 +60,7 @@ export default function LoginPage() {
       <div className="login-page__bg">
         <ShapeWaves
           text=""
-          fontFamily={'Geist, "Geist Sans", system-ui, sans-serif'}
+          fontFamily={'"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", SimHei, "SF Pro", "Helvetica Neue", Helvetica, Arial, sans-serif'}
           fontWeight={500}
           textSize={0.6}
           shapes="triangles"

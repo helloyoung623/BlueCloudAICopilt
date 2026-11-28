@@ -10,7 +10,7 @@ function LoadingText({ className, property1 = "1", text1 = "读取邮件" }: loa
   return (
     <div className={className || "relative"}>
       <div className="content-stretch flex flex-col items-start relative size-full">
-        <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{text1}</p>
+        <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{text1}</p>
         <div className="absolute h-[22px] left-0 top-0 w-[57px]" data-name="Mask group">
           <svg className="absolute block inset-0 size-full" fill="none" height="22" preserveAspectRatio="none" viewBox="0 0 57 22" width="57">
             <g id="Mask group">

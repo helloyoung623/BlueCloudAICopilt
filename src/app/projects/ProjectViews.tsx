@@ -131,7 +131,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
         <form onSubmit={handleSubmit}>
           <div className="flex w-full flex-col gap-[4px] px-[24px] py-[16px]">
             <div className="relative h-[24px] w-full">
-              <DialogTitle className="font-['PingFang_SC:Medium'] text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">
+              <DialogTitle className=" text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">
                 {editing ? "编辑项目信息" : "新建项目"}
               </DialogTitle>
               <DialogClose asChild>
@@ -148,7 +148,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
 
           <div className="flex w-full flex-col items-start px-[12px] pt-[16px]">
             <label className="flex w-full flex-col gap-[8px] pb-[24px]">
-              <span className="pl-[12px] font-['PingFang_SC:Medium'] text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+              <span className="pl-[12px] text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
                 项目名称
               </span>
               <div className="px-[12px]">
@@ -160,9 +160,9 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
                     value={name}
                     onChange={event => setName(event.target.value)}
                     placeholder="请输入项目名称"
-                    className="min-w-0 flex-1 bg-transparent font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+                    className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
                   />
-                  <span className="shrink-0 font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
+                  <span className="shrink-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
                     {name.length}/30
                   </span>
                 </div>
@@ -170,7 +170,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
             </label>
 
             <label className="flex w-full flex-col gap-[8px] pb-[24px]">
-              <span className="pl-[12px] font-['PingFang_SC:Medium'] text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+              <span className="pl-[12px] text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
                 简介
               </span>
               <div className="px-[12px]">
@@ -180,7 +180,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
                     onChange={event => setDescription(event.target.value)}
                     maxLength={100}
                     placeholder="请描述项目简介"
-                    className="block h-[78px] w-full resize-none bg-white p-[12px] pb-[24px] font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+                    className="block h-[78px] w-full resize-none bg-white p-[12px] pb-[24px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
                   />
                   <img src="/assets/166cb.svg" alt="" className="pointer-events-none absolute bottom-[4px] right-[4px]" />
                 </div>
@@ -235,7 +235,7 @@ function TransferConfirmDialog({ member, onCancel, onConfirm }: {
           {/* 标题：警告图标 + 标题 + 关闭 */}
           <div className="flex w-full items-center gap-[8px]">
             <img src="/assets/transfer-warning.svg" alt="" className="size-[24px] shrink-0" />
-            <DialogTitle className="min-w-0 flex-1 font-['PingFang_SC:Medium'] text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
+            <DialogTitle className="min-w-0 flex-1 text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
               确定移交要移交此项目吗？
             </DialogTitle>
             <DialogClose asChild>
@@ -245,17 +245,17 @@ function TransferConfirmDialog({ member, onCancel, onConfirm }: {
             </DialogClose>
           </div>
           {/* 正文：与标题文字左对齐（16 + 24 + 8 = 48） */}
-          <p className="pl-[32px] font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
+          <p className="pl-[32px] text-[14px] font-normal leading-[22px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
             确定要将此项目及其关联资源移交给 {member} 吗？移交后您将失去管理权限
           </p>
           {/* 按钮：取消 / 确定 */}
           <div className="flex w-full items-center justify-end gap-[24px] py-[16px]">
             <DialogClose asChild>
-              <button type="button" className="cursor-pointer rounded-[4px] px-[4px] py-[3px] font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]">
+              <button type="button" className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]">
                 取消
               </button>
             </DialogClose>
-            <button type="button" onClick={onConfirm} className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1]">
+            <button type="button" onClick={onConfirm} className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1]">
               确定
             </button>
           </div>
@@ -322,7 +322,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
           className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
         >
           <img src="/assets/e2b81.svg" alt="" className="shrink-0" />
-          <span className="font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">编辑项目信息</span>
+          <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">编辑项目信息</span>
         </button>
         <div className="relative" onMouseEnter={openTransfer} onMouseLeave={deferCloseTransfer}>
           <button
@@ -335,7 +335,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
             className={`flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left ${transferOpen ? "bg-[#f7f7f7]" : "hover:bg-[#f7f7f7]"}`}
           >
             <img src="/assets/65325.svg" alt="" className="shrink-0" />
-            <span className="min-w-0 flex-1 font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">移交项目</span>
+            <span className="min-w-0 flex-1 text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">移交项目</span>
             <img src="/assets/fb6a4.svg" alt="" className="shrink-0" />
           </button>
           {transferOpen && (
@@ -355,7 +355,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
                     onFocus={() => setMemberSearchFocused(true)}
                     onBlur={() => setMemberSearchFocused(false)}
                     placeholder="搜索"
-                    className="min-w-0 flex-1 bg-transparent font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+                    className="min-w-0 flex-1 bg-transparent text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
                   />
                   {memberSearch && (
                     <button type="button" aria-label="清空搜索" onMouseDown={event => event.preventDefault()} onClick={() => setMemberSearch("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
@@ -374,10 +374,10 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
                     className="flex w-[192px] cursor-pointer items-center rounded-[8px] px-[8px] py-[10px] hover:bg-[#f7f7f7]"
                   >
                     <span className="flex h-[24px] max-w-[144px] items-center gap-[4px] rounded-[16px] bg-[#f7f7f7] pl-[2px] pr-[8px]">
-                      <span className="flex size-[20px] shrink-0 items-center justify-center rounded-full bg-[#1e63f5] font-['PingFang_SC:Regular'] text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(255,255,255,0.98)]">
+                      <span className="flex size-[20px] shrink-0 items-center justify-center rounded-full bg-[#1e63f5] text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(255,255,255,0.98)]">
                         <AvatarInitialText name={member} />
                       </span>
-                      <span className="truncate font-['PingFang_SC:Regular'] text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.6)]">
+                      <span className="truncate text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.6)]">
                         {member}
                       </span>
                     </span>
@@ -395,7 +395,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
           className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
         >
           <img src="/assets/ae0d0.svg" alt="" className="shrink-0" />
-          <span className="font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">归档</span>
+          <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">归档</span>
         </button>
         <button
           type="button"
@@ -404,7 +404,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
           className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
         >
           <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />
-          <span className="font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">删除</span>
+          <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">删除</span>
         </button>
       </div>
     </OperationMenu>
@@ -464,7 +464,7 @@ function ProjectCard({ project, onOpen, onRename, onArchive, onDelete, onTransfe
         <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[8px] bg-[#f7f7f7]">
           <img src="/assets/0fc4d.svg" alt="" className="shrink-0" />
         </div>
-        <div className="flex min-w-0 flex-1 flex-col items-start justify-center font-['PingFang_SC:Regular']">
+        <div className="flex min-w-0 flex-1 flex-col items-start justify-center ">
           <p className="w-full truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
             {project.name}
           </p>
@@ -608,7 +608,7 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
               className="hidden shrink-0 cursor-pointer items-center justify-center gap-[8px] overflow-hidden rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] hover:bg-[#1554d1] min-[560px]:flex"
             >
               <img src="/assets/c136c.svg" alt="" className="shrink-0" />
-              <span className="whitespace-nowrap font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)]">
+              <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)]">
                 新建项目
               </span>
             </button>
@@ -632,7 +632,7 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
                   <img src="/assets/projects-empty-design.png" alt="暂无项目" className="size-[320px] max-w-none object-cover" />
                 </div>
                 <div className="flex w-full flex-col items-center justify-center gap-[4px] pb-[32px]">
-                  <p className="whitespace-nowrap font-['PingFang_SC:Medium'] text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
+                  <p className="whitespace-nowrap text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
                     暂无项目
                   </p>
                 </div>
@@ -842,11 +842,11 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
           <div className="flex w-full flex-col py-[4px]">
             <button type="button" role="menuitem" onClick={() => { onUnarchiveProject(menuProject.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
               <img src="/assets/ae0d0.svg" alt="" className="shrink-0" />
-              <span className="font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">取消归档</span>
+              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">取消归档</span>
             </button>
             <button type="button" role="menuitem" onClick={() => { setEditingProject(menuProject); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
               <img src="/assets/e2b81.svg" alt="" className="shrink-0" />
-              <span className="font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">编辑项目信息</span>
+              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">编辑项目信息</span>
             </button>
             <div className="relative" onMouseEnter={openTransfer} onMouseLeave={deferCloseTransfer}>
               <button
@@ -859,7 +859,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                 className={`flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left ${transferSubmenuOpen ? "bg-[#f7f7f7]" : "hover:bg-[#f7f7f7]"}`}
               >
                 <img src="/assets/65325.svg" alt="" className="shrink-0" />
-                <span className="min-w-0 flex-1 font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">移交项目</span>
+                <span className="min-w-0 flex-1 text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">移交项目</span>
                 <img src="/assets/fb6a4.svg" alt="" className="shrink-0" />
               </button>
               {transferSubmenuOpen && (
@@ -879,7 +879,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                         onFocus={() => setMemberSearchFocused(true)}
                         onBlur={() => setMemberSearchFocused(false)}
                         placeholder="搜索"
-                        className="min-w-0 flex-1 bg-transparent font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+                        className="min-w-0 flex-1 bg-transparent text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
                       />
                       {memberSearch && (
                         <button type="button" aria-label="清空搜索" onMouseDown={event => event.preventDefault()} onClick={() => setMemberSearch("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
@@ -898,10 +898,10 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                         className="flex w-[192px] cursor-pointer items-center rounded-[8px] px-[8px] py-[10px] hover:bg-[#f7f7f7]"
                       >
                         <span className="flex h-[24px] max-w-[144px] items-center gap-[4px] rounded-[16px] bg-[#f7f7f7] pl-[2px] pr-[8px]">
-                          <span className="flex size-[20px] shrink-0 items-center justify-center rounded-full bg-[#1e63f5] font-['PingFang_SC:Regular'] text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(255,255,255,0.98)]">
+                          <span className="flex size-[20px] shrink-0 items-center justify-center rounded-full bg-[#1e63f5] text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(255,255,255,0.98)]">
                             <AvatarInitialText name={member} />
                           </span>
-                          <span className="truncate font-['PingFang_SC:Regular'] text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.6)]">
+                          <span className="truncate text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.6)]">
                             {member}
                           </span>
                         </span>
@@ -914,7 +914,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
             </div>
             <button type="button" role="menuitem" onClick={() => { onDeleteProject(menuProject.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
               <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />
-              <span className="font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">删除</span>
+              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">删除</span>
             </button>
           </div>
         </OperationMenu>
@@ -932,11 +932,11 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
           <div className="flex w-full flex-col py-[4px]">
             <button type="button" role="menuitem" onClick={() => { onUnarchiveTask(menuTask.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
               <img src="/assets/ae0d0.svg" alt="" className="shrink-0" />
-              <span className="font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">取消归档</span>
+              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">取消归档</span>
             </button>
             <button type="button" role="menuitem" onClick={() => { onDeleteTask(menuTask.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
               <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />
-              <span className="font-['PingFang_SC:Regular'] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">删除</span>
+              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">删除</span>
             </button>
           </div>
         </OperationMenu>
@@ -981,7 +981,7 @@ function ProjectConfigurationSections({ project, onEditInstruction, onAddMember 
             ))}
             {project.members.length > 8 && <span className="ml-[8px] rounded-full border border-[#ebf4ff] px-[4px] text-[12px] text-[#1e63f5]">+{project.members.length - 8}</span>}
           </div>
-        ) : <p className="font-['PingFang_SC:Regular'] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">协作者</p>}
+        ) : <p className=" text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">协作者</p>}
       </div>
     </>
   );

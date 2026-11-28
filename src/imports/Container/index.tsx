@@ -22,7 +22,7 @@ export default function Container({ className, propValue = "未选中_Default" }
                 </svg>
               </div>
             </div>
-            <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">思考</p>
+            <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">思考</p>
           </div>
         </div>
       </button>
@@ -44,7 +44,7 @@ export default function Container({ className, propValue = "未选中_Default" }
                 </svg>
               </div>
             </div>
-            <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[#1e63f5] text-[14px] text-center tracking-[0.014px] whitespace-nowrap">思考</p>
+            <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[#1e63f5] text-[14px] text-center tracking-[0.014px] whitespace-nowrap">思考</p>
           </div>
         </div>
       </div>
@@ -66,7 +66,7 @@ export default function Container({ className, propValue = "未选中_Default" }
                 </svg>
               </div>
             </div>
-            <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[#1e63f5] text-[14px] text-center tracking-[0.014px] whitespace-nowrap">思考</p>
+            <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[#1e63f5] text-[14px] text-center tracking-[0.014px] whitespace-nowrap">思考</p>
             <div className="absolute left-[8px] overflow-clip size-[16px] top-[7px]" data-name="iconbase/cancel-fill">
               <div className="absolute inset-[8.33%]" data-name="Vector">
                 <svg className="absolute block inset-0 size-full" fill="none" height="13.3333" preserveAspectRatio="none" viewBox="0 0 13.3333 13.3333" width="13.3333">
@@ -95,7 +95,7 @@ export default function Container({ className, propValue = "未选中_Default" }
               </svg>
             </div>
           </div>
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">思考</p>
+          <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">思考</p>
         </div>
       </div>
     </div>

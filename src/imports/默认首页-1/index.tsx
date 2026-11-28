@@ -25,7 +25,7 @@ function Component({ className, propValue = "default" }: ComponentProps) {
               </defs>
             </svg>
           </div>
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">找出近一周的邮件</p>
+          <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">找出近一周的邮件</p>
         </div>
       </div>
     </div>
@@ -53,11 +53,11 @@ function Component2({ className, property1 = "01" }: Component2Props) {
   return (
     <div className={className || "relative"}>
       <div className="content-stretch flex gap-[8px] items-baseline py-[32px] relative size-full">
-        <p className="[word-break:break-word] font-['PingFang_SC:Medium',sans-serif] leading-[56px] not-italic relative shrink-0 text-[46px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.046px] whitespace-nowrap">{["03", "032"].includes(property1) ? "Hi" : ["04", "042"].includes(property1) ? "Hi，x" : ["05", "052"].includes(property1) ? "Hi，xx" : ["06", "062"].includes(property1) ? "Hi，xxx" : property1 === "07" ? "Hi，xxxx" : is02Or022 ? " " : " "}</p>
+        <p className="[word-break:break-word] leading-[56px] not-italic relative shrink-0 text-[46px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.046px] whitespace-nowrap">{["03", "032"].includes(property1) ? "Hi" : ["04", "042"].includes(property1) ? "Hi，x" : ["05", "052"].includes(property1) ? "Hi，xx" : ["06", "062"].includes(property1) ? "Hi，xxx" : property1 === "07" ? "Hi，xxxx" : is02Or022 ? " " : " "}</p>
         {["01", "07", "06", "062", "05", "052", "04", "042", "03", "032"].includes(property1) && <Component1 className="h-[4px] relative shrink-0 w-[16px]" property1={["06", "062", "04", "042"].includes(property1) ? "dark" : undefined} />}
         {is02Or022 && (
           <>
-            <p className="[word-break:break-word] font-['PingFang_SC:Medium',sans-serif] leading-[56px] not-italic relative shrink-0 text-[46px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.046px] whitespace-nowrap">H</p>
+            <p className="[word-break:break-word] leading-[56px] not-italic relative shrink-0 text-[46px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.046px] whitespace-nowrap">H</p>
             <Component1 className="h-[4px] relative shrink-0 w-[16px]" property1="dark" />
           </>
         )}
@@ -82,7 +82,7 @@ function Frame2() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word] font-['PingFang_SC:Medium',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] text-center tracking-[0.014px] whitespace-nowrap">试试这些</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] text-center tracking-[0.014px] whitespace-nowrap">试试这些</p>
       <div className="h-0 relative shrink-0 w-[80px]" data-name="line">
         <div className="absolute inset-[-0.5px_0]">
           <svg className="block size-full" fill="none" height="1" preserveAspectRatio="none" viewBox="0 0 80 1" width="80">
@@ -150,7 +150,7 @@ function Component8() {
         <div className="flex flex-row items-center justify-center size-full">
           <div className="content-stretch flex gap-[10px] items-center justify-center p-[8px] relative size-full">
             <Frame />
-            <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">请帮我起草一封给团队的邮件</p>
+            <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">请帮我起草一封给团队的邮件</p>
           </div>
         </div>
       </div>
@@ -158,7 +158,7 @@ function Component8() {
         <div className="flex flex-row items-center justify-center size-full">
           <div className="content-stretch flex gap-[10px] items-center justify-center p-[8px] relative size-full">
             <Frame1 />
-            <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">总结下智能助手项目邮件</p>
+            <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">总结下智能助手项目邮件</p>
           </div>
         </div>
       </div>
@@ -178,7 +178,7 @@ function Component7() {
 function Filled() {
   return (
     <div className="content-stretch flex gap-[2px] items-center relative shrink-0" data-name="Filled">
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">生成PPT</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">生成PPT</p>
       <div className="bg-[rgba(0,0,0,0.88)] h-[22px] relative shrink-0 w-px" data-name="cursor" />
     </div>
   );
@@ -211,7 +211,7 @@ function Component9() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">来源</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">来源</p>
     </div>
   );
 }
@@ -252,7 +252,7 @@ function Ingput() {
                         </svg>
                       </div>
                     </div>
-                    <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">PPT生成</p>
+                    <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">PPT生成</p>
                   </div>
                 </div>
               </div>
@@ -295,7 +295,7 @@ function Component6() {
 function Component10() {
   return (
     <div className="content-stretch flex items-center justify-center p-[4px] relative shrink-0" data-name="申明">
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[normal] not-italic relative shrink-0 text-[10px] text-[rgba(0,0,0,0.26)] text-right tracking-[0.01px] whitespace-nowrap">内容由AI生成，仅供参考</p>
+      <p className="[word-break:break-word] leading-[normal] not-italic relative shrink-0 text-[10px] text-[rgba(0,0,0,0.26)] text-right tracking-[0.01px] whitespace-nowrap">内容由AI生成，仅供参考</p>
     </div>
   );
 }

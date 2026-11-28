@@ -36,7 +36,7 @@ export function SmallTip({ label, side = "bottom", children, className }: { labe
             side={side}
             sideOffset={4}
             collisionPadding={8}
-            className={cn("z-[500] rounded-[4px] bg-[#181818] px-[8px] py-[4px] font-['PingFang_SC:Regular'] text-[12px] font-normal leading-[20px] tracking-[0.012px] whitespace-nowrap text-[rgba(255,255,255,0.98)] drop-shadow-[0_0_6px_rgba(0,0,0,0.08)]", className)}
+            className={cn("z-[500] rounded-[4px] bg-[#181818] px-[8px] py-[4px]  text-[12px] font-normal leading-[20px] tracking-[0.012px] whitespace-nowrap text-[rgba(255,255,255,0.98)] drop-shadow-[0_0_6px_rgba(0,0,0,0.08)]", className)}
           >
             {label}
             <TooltipPrimitive.Arrow asChild width={27} height={4}>
@@ -76,7 +76,7 @@ function ArtifactFileInfo({ artifact }: { artifact: TaskArtifact }) {
       <span aria-hidden className="relative size-[32px] shrink-0">
         <img alt="" className="absolute inset-0 block size-full max-w-none" src={ARTIFACT_ICONS[artifact.extension]} />
       </span>
-      <span className="flex min-w-0 flex-1 flex-col items-start whitespace-nowrap font-['PingFang_SC:Regular'] font-normal">
+      <span className="flex min-w-0 flex-1 flex-col items-start whitespace-nowrap font-normal">
         <span className="w-full truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{artifact.name}</span>
         <span className="w-full truncate text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">
           {ARTIFACT_LABELS[artifact.extension]} · {artifact.size}
@@ -168,7 +168,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload }: {
               <div className="relative mb-[-22px] size-[200px] shrink-0 overflow-clip">
                 <img alt="" className="pointer-events-none absolute inset-0 size-full max-w-none object-cover" src="/assets/c0d09.png" />
               </div>
-              <p className="whitespace-nowrap font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">暂无文件</p>
+              <p className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">暂无文件</p>
             </div>
           )}
         </OperationMenu>

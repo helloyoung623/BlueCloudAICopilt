@@ -10,7 +10,7 @@ function LoadingText({ className, property1 = "1", text1 = "读取邮件" }: loa
   return (
     <div className={className || "relative"}>
       <div className="content-stretch flex flex-col items-start relative size-full">
-        <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{text1}</p>
+        <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{text1}</p>
         <div className="absolute h-[22px] left-0 top-0 w-[57px]" data-name="Mask group">
           <svg className="absolute block inset-0 size-full" fill="none" height="22" preserveAspectRatio="none" viewBox="0 0 57 22" width="57">
             <g id="Mask group">
@@ -69,7 +69,7 @@ function Frame4() {
 function Frame8() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0] font-['PingFang_SC:Regular',sans-serif] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{`{一个卡片就是一个agent，不显示agent名字，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{`{一个卡片就是一个agent，不显示agent名字，显示它解决什么问题}`}</p>
       <Frame4 />
     </div>
   );
@@ -114,7 +114,7 @@ function Frame5() {
 function Frame9() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0] font-['PingFang_SC:Regular',sans-serif] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
       <Frame5 />
     </div>
   );
@@ -133,7 +133,7 @@ function Component() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{搜索；找到 3条相关结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{搜索；找到 3条相关结果}`}</p>
     </div>
   );
 }
@@ -152,7 +152,7 @@ function Component1() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{读取；加载目标网页中的关键信息}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{读取；加载目标网页中的关键信息}`}</p>
     </div>
   );
 }
@@ -172,7 +172,7 @@ function Component2() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{提取；从结果中提取 5 个关键点}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{提取；从结果中提取 5 个关键点}`}</p>
     </div>
   );
 }
@@ -190,7 +190,7 @@ function Component3() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{分析；提炼出 3 个核心方向}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{分析；提炼出 3 个核心方向}`}</p>
     </div>
   );
 }
@@ -205,7 +205,7 @@ function Component4() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[248px]">{`{生成；生成了可直接编辑的答案草稿}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[248px]">{`{生成；生成了可直接编辑的答案草稿}`}</p>
     </div>
   );
 }
@@ -227,7 +227,7 @@ function Component5() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{校验；完成答案内容的一致性检查}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{校验；完成答案内容的一致性检查}`}</p>
     </div>
   );
 }
@@ -246,7 +246,7 @@ function Component6() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{汇总；正在生成统一的最终输出}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{汇总；正在生成统一的最终输出}`}</p>
     </div>
   );
 }
@@ -261,7 +261,7 @@ function Component7() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{执行；邮件已发送给目标联系人}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{执行；邮件已发送给目标联系人}`}</p>
     </div>
   );
 }
@@ -276,7 +276,7 @@ function Component8() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">扩大范围后仍未找到可用信息</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">扩大范围后仍未找到可用信息</p>
     </div>
   );
 }
@@ -286,7 +286,7 @@ function Frame1() {
     <div className="content-stretch flex flex-col gap-[12px] items-start relative shrink-0 w-full">
       <Frame9 />
       <Component />
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
       <Component1 />
       <Component2 />
       <Component3 />
@@ -295,7 +295,7 @@ function Frame1() {
       <Component6 />
       <Component7 />
       <Component8 />
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
     </div>
   );
 }
@@ -352,7 +352,7 @@ function Frame6() {
 function Frame10() {
   return (
     <div className="content-stretch flex gap-[12px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{agent，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{agent，显示它解决什么问题}`}</p>
       <div className="h-[16px] relative shrink-0 w-0">
         <div className="absolute inset-[0_-0.5px]">
           <svg className="block size-full" fill="none" height="16" preserveAspectRatio="none" viewBox="0 0 1 16" width="1">
@@ -400,7 +400,7 @@ function Frame7() {
 function Frame11() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0] font-['PingFang_SC:Regular',sans-serif] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
       <Frame7 />
     </div>
   );
@@ -420,7 +420,7 @@ function Component10() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{读取；加载目标网页中的关键信息}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{读取；加载目标网页中的关键信息}`}</p>
     </div>
   );
 }
@@ -485,13 +485,13 @@ function Agent3() {
 export default function ReAct() {
   return (
     <div className="bg-white content-stretch flex flex-col gap-[12px] items-start justify-center relative rounded-[8px] size-full" data-name="渐进式ReAct">
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{任务目标:XXXXXXX}`}</p>
+      <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{任务目标:XXXXXXX}`}</p>
       <Agent />
       <Agent1 />
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
       <Agent2 />
       <Agent3 />
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{总结}`}</p>
+      <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{总结}`}</p>
     </div>
   );
 }
