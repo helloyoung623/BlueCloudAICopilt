@@ -1,4 +1,4 @@
-import { forwardRef, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, lazy, Suspense } from "react";
+import { forwardRef, useState, useReducer, useRef, useEffect, useLayoutEffect, useCallback, useMemo, lazy, Suspense } from "react";
 import type { CSSProperties } from "react";
 import { motion } from "motion/react";
 import svgTask from "@/imports/任务执行过程/svg-tkwirjnqmk";
@@ -68,6 +68,7 @@ import { readStoredSidebarWidth, storeSidebarWidth } from "./sidebar/sidebar-wid
 import { DeleteChatTaskDialog, DeleteProjectDialog, SearchDialog } from "./dialogs/AppDialogs";
 import { HomeView } from "./home/HomeView";
 import { ChatHeader, TaskHeaderActions } from "./chat/ChatHeader";
+import { appViewReducer, getViewFlags } from "./view-state";
 
 // ── 按需加载的页面/弹层 ──────────────────────────────────────────────────────
 // 这些模块只在用户点开对应入口后才渲染；拆成独立 chunk，首屏不再下载其代码。
@@ -291,11 +292,8 @@ export default function App() {
   // 项目详情页宽度 < 800px 时进入紧凑布局：右侧「指令 / 成员」边栏收起，内容并入「配置」页签
   const [detailCompact, setDetailCompact] = useState(false);
   const detailContentRef = useRef<HTMLDivElement>(null);
-  const [projectListOpen, setProjectListOpen] = useState(false);
-  const [automationOpen, setAutomationOpen] = useState(false);
-  const [archiveOpen, setArchiveOpen] = useState(false);
-  const [connectorOpen, setConnectorOpen] = useState(false);
-  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [activeView, dispatchView] = useReducer(appViewReducer, "chat");
+  const { projectListOpen, automationOpen, archiveOpen, connectorOpen, libraryOpen } = getViewFlags(activeView);
   // 资料库首次打开后才加载并挂载；之后即使关闭也保持挂载（仅 hidden），保住筛选/滚动状态。
   const [libraryEverOpened, setLibraryEverOpened] = useState(false);
   useEffect(() => {
@@ -649,10 +647,7 @@ export default function App() {
     if (!item) return;
     setMobileNavigationOpen(false);
     setStage("idle");
-    setProjectListOpen(false);
-    setAutomationOpen(false);
-    setLibraryOpen(false);
-    setConnectorOpen(false);
+    dispatchView({ type: "chatKeepArchive" });
     clearDraftAttachments(true);
     setInput("");
     setActiveHistoryId(id);
@@ -678,10 +673,7 @@ export default function App() {
     setInput("");
     setPptGeneration(false);
     setStage("idle");
-    setProjectListOpen(false);
-    setAutomationOpen(false);
-    setLibraryOpen(false);
-    setConnectorOpen(false);
+    dispatchView({ type: "chatKeepArchive" });
     setActiveHistoryId(null);
     setActiveProjectId(id);
     setSelectedProjectId(null);
@@ -1470,11 +1462,7 @@ export default function App() {
     setPptGeneration(false);
     setPptPages("智能匹配");
     setStage("idle");
-    setProjectListOpen(false);
-    setAutomationOpen(false);
-    setArchiveOpen(false);
-    setConnectorOpen(false);
-    setLibraryOpen(false);
+    dispatchView({ type: "chat" });
     setActiveHistoryId(null);
     setActiveProjectId(null);
     setSelectedProjectId(null);
@@ -1508,11 +1496,7 @@ export default function App() {
     setInput("");
     setPptGeneration(false);
     setStage("idle");
-    setProjectListOpen(true);
-    setAutomationOpen(false);
-    setArchiveOpen(false);
-    setConnectorOpen(false);
-    setLibraryOpen(false);
+    dispatchView({ type: "open", view: "projects" });
     setActiveHistoryId(null);
     setActiveProjectId(null);
     setSelectedProjectId(null);
@@ -1532,11 +1516,7 @@ export default function App() {
     const launch = buildAutomationLaunch(input, describeSchedule);
     // 离开自动化页 → 新会话（handleSend 里强制开新会话，不落到上一个任务里）
     setMobileNavigationOpen(false);
-    setAutomationOpen(false);
-    setProjectListOpen(false);
-    setArchiveOpen(false);
-    setConnectorOpen(false);
-    setLibraryOpen(false);
+    dispatchView({ type: "chat" });
     setSelectedProjectId(null);
     setActiveProjectId(null);
     setStage("idle");
@@ -1560,11 +1540,7 @@ export default function App() {
     const gotoConversation = (id: number) => {
       setMobileNavigationOpen(false);
       setStage("idle");
-      setProjectListOpen(false);
-      setAutomationOpen(false);
-      setArchiveOpen(false);
-      setConnectorOpen(false);
-      setLibraryOpen(false);
+      dispatchView({ type: "chat" });
       clearDraftAttachments(true);
       setInput("");
       setActiveProjectId(history.find(i => i.id === id)?.projectId ?? null);
@@ -1632,11 +1608,7 @@ export default function App() {
     }
     setMobileNavigationOpen(false);
     setStage("idle");
-    setProjectListOpen(false);
-    setAutomationOpen(false);
-    setArchiveOpen(false);
-    setConnectorOpen(false);
-    setLibraryOpen(false);
+    dispatchView({ type: "chat" });
     setChatAutomationId(null);
     clearDraftAttachments(true);
     setInput("");
@@ -1672,11 +1644,7 @@ export default function App() {
     setInput("");
     setPptGeneration(false);
     setStage("idle");
-    setProjectListOpen(false);
-    setAutomationOpen(true);
-    setArchiveOpen(false);
-    setConnectorOpen(false);
-    setLibraryOpen(false);
+    dispatchView({ type: "open", view: "automation" });
     setActiveHistoryId(null);
     setActiveProjectId(null);
     setSelectedProjectId(null);
@@ -1690,11 +1658,7 @@ export default function App() {
     setInput("");
     setPptGeneration(false);
     setStage("idle");
-    setProjectListOpen(false);
-    setAutomationOpen(false);
-    setArchiveOpen(true);
-    setLibraryOpen(false);
-    setConnectorOpen(false);
+    dispatchView({ type: "open", view: "archive" });
     setActiveHistoryId(null);
     setActiveProjectId(null);
     setSelectedProjectId(null);
@@ -1708,18 +1672,14 @@ export default function App() {
     setInput("");
     setPptGeneration(false);
     setStage("idle");
-    setProjectListOpen(false);
-    setAutomationOpen(false);
-    setArchiveOpen(false);
-    setLibraryOpen(false);
-    setConnectorOpen(true);
+    dispatchView({ type: "open", view: "connectors" });
     setActiveHistoryId(null);
     setActiveProjectId(null);
     setSelectedProjectId(null);
   };
   const handleOpenLibrary = () => {
     handleNewChat();
-    setLibraryOpen(true);
+    dispatchView({ type: "open", view: "library" });
   };
   const handleNewProjectTask = (projectId: number) => {
     handleNewChat();
@@ -2045,7 +2005,7 @@ export default function App() {
               onRequestDeleteProject={handleRequestDeleteProject}
               onRequestDeleteTask={handleRequestDeleteChatTask}
               onRequestTransfer={requestTransfer}
-              onSelectTask={id => { setArchiveOpen(false); setConnectorOpen(false); handleSelectHistory(id); }}
+              onSelectTask={id => { dispatchView({ type: "chat" }); handleSelectHistory(id); }}
             />
           : connectorOpen
           ? <Suspense fallback={null}><ConnectorsView /></Suspense>
