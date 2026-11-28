@@ -1,5 +1,4 @@
-# Git LFS Tracking Rules
-# Generated for binary, large, and non-diffable file types
+# 二进制文件不做换行转换，避免 CRLF/LF 自动转换破坏内容
 
 # ---------------------------------------------------------------------------
 # Images & Graphics
