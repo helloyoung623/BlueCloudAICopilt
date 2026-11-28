@@ -172,7 +172,8 @@ export default function ShapeWaves(props: ShapeWavesProps) {
       const p = propsRef.current;
       return {
         text: p.text ?? "",
-        fontFamily: p.fontFamily ?? 'Geist, "Geist Sans", system-ui, sans-serif',
+        // Canvas 的 ctx.font 不读 CSS 变量，这里用与全局 --app-font-sans 相同的字体栈
+        fontFamily: p.fontFamily ?? '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", SimHei, sans-serif, "SF Pro", "Helvetica Neue", Helvetica, Arial, sans-serif',
         fontWeight: p.fontWeight ?? 500,
         textSize: p.textSize ?? 0.6,
         shapes: p.shapes ?? "mixed",

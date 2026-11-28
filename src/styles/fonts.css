@@ -25,17 +25,3 @@
   font-style: normal;
   font-weight: 400;
 }
-
-@font-face {
-  font-family: "PingFang SC:Regular";
-  src: url("/fonts/PingFang_SC-Regular.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-}
-
-@font-face {
-  font-family: "PingFang SC:Medium";
-  src: url("/fonts/PingFang_SC-Medium.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 400;
-}

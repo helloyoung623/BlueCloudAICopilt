@@ -55,7 +55,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
         {/* 标题栏：padding 16px 24px */}
         <div className="flex w-full flex-col gap-[4px] px-[24px] py-[16px]">
           <div className="relative h-[24px] w-full">
-            <DialogTitle className="font-['PingFang_SC:Medium'] text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">
+            <DialogTitle className=" text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">
               新建自动化任务
             </DialogTitle>
             <DialogClose asChild>
@@ -96,7 +96,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
                       value={prompt}
                       onChange={event => setPrompt(event.target.value)}
                       placeholder="希望我干什么？"
-                      className="block min-h-[22px] w-full shrink-0 resize-none bg-transparent font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)] [field-sizing:content]"
+                      className="block min-h-[22px] w-full shrink-0 resize-none bg-transparent  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)] [field-sizing:content]"
                     />
                   </div>
                   <div className="flex items-center gap-[8px] p-[8px]">

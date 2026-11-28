@@ -47,10 +47,10 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
         size={32}
       />
       <div className="flex min-w-0 flex-1 flex-col gap-[4px]">
-        <span className="truncate font-['PingFang_SC:Medium'] text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+        <span className="truncate  text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
           {task.title}
         </span>
-        <span className="truncate font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+        <span className="truncate  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
           {/* Figma 9872:63193 / 9872:63219：副标题是「时间 · 任务内容」，已暂停时前缀换成「已暂停 ·」；
               时间从 schedule 实时算，详情栏改完周期这里立刻跟着变 */}
           {cardSubtitle(task.schedule, task.prompt, task.status, task.title)}
@@ -109,7 +109,7 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
                   setMoreAnchor(null);
                   onOperate(operation.label, task);
                 }}
-                className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]"
+                className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]"
               >
                 <img src={`/assets/${operation.icon}`} alt="" className="size-[16px] shrink-0" />
                 <span className="whitespace-nowrap">{operation.label}</span>
@@ -153,16 +153,16 @@ function RunRecordList({ records, onLocate }: { records: RunRecord[]; onLocate?:
             )}
           </span>
           <div className="group flex min-w-0 flex-1 flex-col gap-[4px] rounded-[4px] px-[8px] py-[4px] hover:rounded-[8px] hover:bg-[#f2f2f2]">
-            <span className="font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
+            <span className=" text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
               {record.time} · <span style={{ color: RUN_LABEL_COLOR[record.status] }}>{record.status}</span>
             </span>
             {/* 正文最多显示 5 行，超出省略 */}
-            <span className="line-clamp-5 font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+            <span className="line-clamp-5  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
               {record.text}
             </span>
             {record.duration && (
               <div className="flex items-center gap-[4px]">
-                <span className="min-w-0 flex-1 truncate font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
+                <span className="min-w-0 flex-1 truncate  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
                   耗时：{record.duration}
                 </span>
                 {/* 图钉：hover 显形 + 浅灰底；tips「定位到消息位置」 */}
@@ -180,7 +180,7 @@ function RunRecordList({ records, onLocate }: { records: RunRecord[]; onLocate?:
                   <TooltipContent
                     side="top"
                     sideOffset={4}
-                    className="rounded-[4px] bg-[rgba(0,0,0,0.75)] px-[8px] py-[3px] font-['PingFang_SC:Regular'] text-[12px] font-normal leading-[20px] text-white"
+                    className="rounded-[4px] bg-[rgba(0,0,0,0.75)] px-[8px] py-[3px]  text-[12px] font-normal leading-[20px] text-white"
                   >
                     定位到消息位置
                   </TooltipContent>

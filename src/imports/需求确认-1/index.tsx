@@ -6,7 +6,7 @@ import imgImage6 from "./9b2936619dc23e46dde47ce229cadb09c1b911ab.png";
 function UserMessage() {
   return (
     <div className="bg-[#f7f7f7] content-stretch flex items-start justify-center max-w-[680px] px-[12px] py-[8px] relative rounded-bl-[8px] rounded-br-[8px] rounded-tl-[8px] shrink-0" data-name="UserMessage">
-      <p className="[word-break:break-word] flex-[1_0_0] font-['PingFang_SC:Regular',sans-serif] leading-[26px] max-w-[656px] min-w-px not-italic overflow-hidden relative text-[16px] text-[rgba(0,0,0,0.88)] text-ellipsis">生成PPT</p>
+      <p className="[word-break:break-word] flex-[1_0_0]  leading-[26px] max-w-[656px] min-w-px not-italic overflow-hidden relative text-[16px] text-[rgba(0,0,0,0.88)] text-ellipsis">生成PPT</p>
     </div>
   );
 }
@@ -40,7 +40,7 @@ function Frame2() {
 function Frame3() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0] font-['PingFang_SC:Regular',sans-serif] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{`{一个卡片就是一个agent，不显示agent名字，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{`{一个卡片就是一个agent，不显示agent名字，显示它解决什么问题}`}</p>
       <Frame2 />
     </div>
   );
@@ -70,9 +70,9 @@ function Agent() {
 function ReAct() {
   return (
     <div className="content-stretch flex flex-col gap-[12px] items-start justify-center relative rounded-[8px] shrink-0 w-[768px]" data-name="任务执行过程_ReAct">
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{任务目标:XXXXXXX}`}</p>
+      <p className="[word-break:break-word]  leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{任务目标:XXXXXXX}`}</p>
       <Agent />
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">需要澄清演示场景、受众、页数和风格，或者其他说明；以便提供针对性的结构化描述</p>
+      <p className="[word-break:break-word]  leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">需要澄清演示场景、受众、页数和风格，或者其他说明；以便提供针对性的结构化描述</p>
     </div>
   );
 }
@@ -106,7 +106,7 @@ function ChatContainer() {
     <div className="bg-white relative shrink-0 w-full" data-name="chat Container">
       <div className="overflow-clip rounded-[inherit] size-full">
         <div className="content-stretch flex flex-col gap-[8px] items-start pb-[48px] pt-[12px] px-[12px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.26)] tracking-[0.014px] whitespace-nowrap">有问题，尽管问；/调用技能</p>
+          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.26)] tracking-[0.014px] whitespace-nowrap">有问题，尽管问；/调用技能</p>
         </div>
       </div>
     </div>
@@ -128,7 +128,7 @@ function Component5() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">来源</p>
+      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">来源</p>
     </div>
   );
 }
@@ -173,7 +173,7 @@ function Ingput() {
                         </svg>
                       </div>
                     </div>
-                    <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">技能</p>
+                    <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">技能</p>
                   </div>
                 </div>
               </div>
@@ -211,7 +211,7 @@ function Component3() {
 function Component6() {
   return (
     <div className="content-stretch flex items-center justify-center p-[4px] relative shrink-0" data-name="申明">
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[normal] not-italic relative shrink-0 text-[10px] text-[rgba(0,0,0,0.26)] text-right tracking-[0.01px] whitespace-nowrap">内容由AI生成，仅供参考</p>
+      <p className="[word-break:break-word]  leading-[normal] not-italic relative shrink-0 text-[10px] text-[rgba(0,0,0,0.26)] text-right tracking-[0.01px] whitespace-nowrap">内容由AI生成，仅供参考</p>
     </div>
   );
 }
@@ -252,7 +252,7 @@ function LActionBar() {
 function Title() {
   return (
     <div className="-translate-y-1/2 absolute content-stretch flex gap-[4px] items-center justify-center left-0 overflow-clip right-0 rounded-[4px] top-1/2" data-name="title">
-      <p className="[word-break:break-word] font-['PingFang_SC:Medium',sans-serif] leading-[22px] not-italic overflow-hidden relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis tracking-[0.014px] whitespace-nowrap">标题标题标题标题</p>
+      <p className="[word-break:break-word]  leading-[22px] not-italic overflow-hidden relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis tracking-[0.014px] whitespace-nowrap">标题标题标题标题</p>
       <div className="relative rounded-[4px] shrink-0 size-[24px]" data-name="Icon Button">
         <div className="content-stretch flex items-start p-[4px] relative size-full">
           <div className="flex-[1_0_0] h-full min-w-px overflow-clip relative" data-name="iconbase/more-horizontal">
@@ -308,7 +308,7 @@ function Component1() {
 function Frame7() {
   return (
     <div className="content-stretch flex gap-[8px] items-center justify-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0] font-['PingFang_SC:Medium',sans-serif] leading-[24px] min-w-px not-italic relative text-[16px] text-[rgba(0,0,0,0.88)] tracking-[0.016px]">确认制作需求</p>
+      <p className="[word-break:break-word] flex-[1_0_0]  leading-[24px] min-w-px not-italic relative text-[16px] text-[rgba(0,0,0,0.88)] tracking-[0.016px]">确认制作需求</p>
       <div className="relative rounded-[4px] shrink-0 size-[24px]" data-name="Icon Button">
         <div className="content-stretch flex items-start p-[4px] relative size-full">
           <div className="flex-[1_0_0] h-full min-w-px overflow-clip relative" data-name="iconbase/close">
@@ -329,7 +329,7 @@ function Frame6() {
     <div className="relative shrink-0 w-full">
       <div className="content-stretch flex flex-col items-start p-[16px] relative size-full">
         <Frame7 />
-        <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.6)] tracking-[0.014px] w-full">确保 AI 生成的方向符合您的预期</p>
+        <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.6)] tracking-[0.014px] w-full">确保 AI 生成的方向符合您的预期</p>
       </div>
     </div>
   );
@@ -341,7 +341,7 @@ function Frame9() {
       <div aria-hidden className="absolute border border-[#1e63f5] border-solid inset-0 pointer-events-none rounded-[8px]" />
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex gap-[10px] items-center px-[12px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">科技现代</p>
+          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">科技现代</p>
           <div className="absolute h-[22px] right-[7.81px] rounded-[4.029px] top-[8px] w-[39.193px]" data-name="image 4">
             <img alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[4.029px] size-full" src={imgImage4} />
           </div>
@@ -357,7 +357,7 @@ function Frame10() {
       <div aria-hidden className="absolute border border-[#e6e6e6] border-solid inset-0 pointer-events-none rounded-[8px]" />
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex gap-[10px] items-center px-[12px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">商务风</p>
+          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">商务风</p>
           <div className="absolute h-[22px] right-[8px] rounded-[4px] top-[8px] w-[39px]" data-name="image 5">
             <img alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[4px] size-full" src={imgImage5} />
           </div>
@@ -373,7 +373,7 @@ function Frame11() {
       <div aria-hidden className="absolute border border-[#e6e6e6] border-solid inset-0 pointer-events-none rounded-[8px]" />
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex gap-[10px] items-center px-[12px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
+          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
           <div className="absolute h-[22px] right-[8px] rounded-[4px] top-[8px] w-[39px]" data-name="image 6">
             <img alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[4px] size-full" src={imgImage6} />
           </div>
@@ -389,7 +389,7 @@ function Frame12() {
       <div aria-hidden className="absolute border border-[#e6e6e6] border-solid inset-0 pointer-events-none rounded-[8px]" />
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex gap-[10px] items-center px-[12px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] flex-[1_0_0] font-['PingFang_SC:Regular',sans-serif] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">更多</p>
+          <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">更多</p>
           <div className="overflow-clip relative shrink-0 size-[12px]" data-name="Direction">
             <div className="absolute flex inset-[11.63%_27.92%_11.77%_27.89%] items-center justify-center" style={{ containerType: "size" }}>
               <div className="-scale-x-100 flex-none h-[100cqh] w-[100cqw]">
@@ -421,7 +421,7 @@ function Frame5() {
 function Frame8() {
   return (
     <div className="content-stretch flex flex-col gap-[12px] items-start relative shrink-0 w-[768px]">
-      <p className="[word-break:break-word] font-['PingFang_SC:Medium',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">视觉风格</p>
+      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">视觉风格</p>
       <Frame5 />
     </div>
   );
@@ -433,7 +433,7 @@ function Frame16() {
       <div aria-hidden className="absolute border border-[#1e63f5] border-solid inset-0 pointer-events-none rounded-[8px]" />
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex items-center px-[12px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">商业路演</p>
+          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">商业路演</p>
         </div>
       </div>
     </div>
@@ -446,7 +446,7 @@ function Frame17() {
       <div aria-hidden className="absolute border border-[#e6e6e6] border-solid inset-0 pointer-events-none rounded-[8px]" />
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex items-center px-[12px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
+          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
         </div>
       </div>
     </div>
@@ -459,7 +459,7 @@ function Frame18() {
       <div aria-hidden className="absolute border border-[#e6e6e6] border-solid inset-0 pointer-events-none rounded-[8px]" />
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex items-center px-[12px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
+          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
         </div>
       </div>
     </div>
@@ -479,7 +479,7 @@ function Frame14() {
 function Frame13() {
   return (
     <div className="content-stretch flex flex-col gap-[12px] items-start relative shrink-0 w-[768px]">
-      <p className="[word-break:break-word] font-['PingFang_SC:Medium',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">演示场景（可多选）</p>
+      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">演示场景（可多选）</p>
       <Frame14 />
     </div>
   );
@@ -491,7 +491,7 @@ function Frame21() {
       <div aria-hidden className="absolute border border-[#1e63f5] border-solid inset-0 pointer-events-none rounded-[8px]" />
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex items-center px-[12px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">投资人</p>
+          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">投资人</p>
         </div>
       </div>
     </div>
@@ -504,7 +504,7 @@ function Frame22() {
       <div aria-hidden className="absolute border border-[#e6e6e6] border-solid inset-0 pointer-events-none rounded-[8px]" />
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex items-center px-[12px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
+          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
         </div>
       </div>
     </div>
@@ -517,7 +517,7 @@ function Frame23() {
       <div aria-hidden className="absolute border border-[#e6e6e6] border-solid inset-0 pointer-events-none rounded-[8px]" />
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex items-center px-[12px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
+          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
         </div>
       </div>
     </div>
@@ -530,7 +530,7 @@ function Frame24() {
       <div aria-hidden className="absolute border border-[#e6e6e6] border-solid inset-0 pointer-events-none rounded-[8px]" />
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex items-center px-[12px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
+          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
         </div>
       </div>
     </div>
@@ -543,7 +543,7 @@ function Frame25() {
       <div aria-hidden className="absolute border border-[#e6e6e6] border-solid inset-0 pointer-events-none rounded-[8px]" />
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex items-center px-[12px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">其他</p>
+          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">其他</p>
         </div>
       </div>
     </div>
@@ -565,7 +565,7 @@ function Frame20() {
 function Frame19() {
   return (
     <div className="content-stretch flex flex-col gap-[12px] items-start relative shrink-0 w-[768px]">
-      <p className="[word-break:break-word] font-['PingFang_SC:Medium',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">受众对象（可多选）</p>
+      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">受众对象（可多选）</p>
       <Frame20 />
     </div>
   );
@@ -577,7 +577,7 @@ function Frame28() {
       <div aria-hidden className="absolute border border-[#1e63f5] border-solid inset-0 pointer-events-none rounded-[8px]" />
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex items-center px-[12px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">8～12页</p>
+          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">8～12页</p>
         </div>
       </div>
     </div>
@@ -590,7 +590,7 @@ function Frame29() {
       <div aria-hidden className="absolute border border-[#e6e6e6] border-solid inset-0 pointer-events-none rounded-[8px]" />
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex items-center px-[12px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
+          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
         </div>
       </div>
     </div>
@@ -603,7 +603,7 @@ function Frame30() {
       <div aria-hidden className="absolute border border-[#e6e6e6] border-solid inset-0 pointer-events-none rounded-[8px]" />
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex items-center px-[12px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
+          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">XXX</p>
         </div>
       </div>
     </div>
@@ -623,7 +623,7 @@ function Frame27() {
 function Frame26() {
   return (
     <div className="content-stretch flex flex-col gap-[12px] items-start relative shrink-0 w-[768px]">
-      <p className="[word-break:break-word] font-['PingFang_SC:Medium',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">页数</p>
+      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">页数</p>
       <Frame27 />
     </div>
   );
@@ -632,7 +632,7 @@ function Frame26() {
 function Box() {
   return (
     <div className="content-stretch flex items-center relative shrink-0 w-[216px]" data-name="Box">
-      <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.26)] tracking-[0.014px] whitespace-nowrap">请输入您想强调的关键数据、特定观点或特殊要求…</p>
+      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.26)] tracking-[0.014px] whitespace-nowrap">请输入您想强调的关键数据、特定观点或特殊要求…</p>
     </div>
   );
 }
@@ -640,7 +640,7 @@ function Box() {
 function Frame31() {
   return (
     <div className="content-stretch flex flex-col gap-[12px] items-start relative shrink-0 w-[768px]">
-      <p className="[word-break:break-word] font-['PingFang_SC:Medium',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">补充说明</p>
+      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">补充说明</p>
       <div className="h-[40px] relative rounded-[8px] shrink-0 w-full" data-name="常规">
         <div aria-hidden className="absolute border border-[#e6e6e6] border-solid inset-0 pointer-events-none rounded-[8px]" />
         <div className="flex flex-row items-center size-full">
@@ -672,7 +672,7 @@ function Frame32() {
     <div className="bg-[rgba(255,255,255,0.5)] relative shrink-0 w-full">
       <div className="flex flex-row items-center size-full">
         <div className="content-stretch flex gap-[16px] items-center p-[16px] relative size-full">
-          <p className="[word-break:break-word] flex-[1_0_0] font-['PingFang_SC:Regular',sans-serif] leading-[0] min-w-px not-italic relative text-[0px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">
+          <p className="[word-break:break-word] flex-[1_0_0]  leading-[0] min-w-px not-italic relative text-[0px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">
             <span className="font-['TCloudNumber:Regular',sans-serif] leading-[22px] text-[#1e63f5] text-[14px]">30S</span>
             <span className="leading-[22px] text-[14px]">{` `}</span>
             <span className="leading-[22px] text-[14px] text-[rgba(0,0,0,0.38)]">后自动确认</span>
@@ -680,7 +680,7 @@ function Frame32() {
           <div className="bg-[#1e63f5] relative rounded-[8px] shrink-0" data-name="Filled Primary Button">
             <div className="flex flex-row items-center overflow-clip rounded-[inherit] size-full">
               <div className="content-stretch flex gap-[8px] items-center px-[16px] py-[5px] relative size-full">
-                <p className="[word-break:break-word] font-['PingFang_SC:Regular',sans-serif] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(255,255,255,0.98)] text-center tracking-[0.014px] whitespace-nowrap">确认</p>
+                <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(255,255,255,0.98)] text-center tracking-[0.014px] whitespace-nowrap">确认</p>
               </div>
             </div>
           </div>

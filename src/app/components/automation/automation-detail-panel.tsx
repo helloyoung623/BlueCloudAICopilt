@@ -140,7 +140,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             <img src="/assets/automation-back-left.svg" alt="" className="size-[16px]" />
           </button>
         )}
-        <span className="min-w-0 flex-1 truncate font-['PingFang_SC:Medium'] text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+        <span className="min-w-0 flex-1 truncate  text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
           自动化任务
         </span>
         <button
@@ -194,7 +194,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                   key={operation.label}
                   type="button"
                   onClick={() => { setMoreAnchor(null); onOperate(operation.label, task); }}
-                  className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]"
+                  className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]"
                 >
                   <img src={`/assets/${operation.icon}`} alt="" className="size-[16px] shrink-0" />
                   <span className="whitespace-nowrap">{operation.label}</span>
@@ -217,7 +217,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
               type="button"
               onClick={() => setTab(item)}
               aria-pressed={tab === item}
-              className={`flex h-[32px] shrink-0 cursor-pointer items-center gap-[10px] rounded-[4px] px-[8px] font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] ${tab === item ? "bg-[#f7f7f7] text-[rgba(0,0,0,0.88)]" : "bg-transparent text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"}`}
+              className={`flex h-[32px] shrink-0 cursor-pointer items-center gap-[10px] rounded-[4px] px-[8px]  text-[14px] font-normal leading-[22px] tracking-[0.014px] ${tab === item ? "bg-[#f7f7f7] text-[rgba(0,0,0,0.88)]" : "bg-transparent text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"}`}
             >
               {item}
             </button>
@@ -228,7 +228,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           task.records?.length ? (
             <RunRecordList records={task.records} onLocate={onLocateRun} />
           ) : (
-            <div className="flex flex-1 flex-col items-center pt-[64px] font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)]">
+            <div className="flex flex-1 flex-col items-center pt-[64px]  text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)]">
               暂无运行记录
             </div>
           )
@@ -237,7 +237,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             {/* 自动化任务名称（Figma 9899:37780 FormCell）：32 高描边框 + 右下字数 2/30 */}
             <div className="flex flex-col gap-[8px]">
               <div className="flex items-center gap-[8px] pl-[12px]">
-                <span className="font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+                <span className=" text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
                   自动化任务名称
                 </span>
               </div>
@@ -249,9 +249,9 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                     onChange={event => patchDraft({ title: event.target.value })}
                     placeholder="名称"
                     aria-label="自动化任务名称"
-                    className="min-w-0 flex-1 bg-transparent font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.38)]"
+                    className="min-w-0 flex-1 bg-transparent  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.38)]"
                   />
-                  <span className="shrink-0 font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
+                  <span className="shrink-0  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
                     {draft.title.length}/30
                   </span>
                 </div>
@@ -283,7 +283,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                         value={draft.prompt}
                         onChange={event => patchDraft({ prompt: event.target.value })}
                         placeholder="希望我干什么？"
-                        className="block min-h-[22px] w-full shrink-0 resize-none bg-transparent font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)] [field-sizing:content]"
+                        className="block min-h-[22px] w-full shrink-0 resize-none bg-transparent  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)] [field-sizing:content]"
                       />
                     </div>
                     <div className="flex items-center gap-[8px] p-[8px]">
@@ -350,7 +350,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           type="button"
           disabled={!dirty}
           onClick={handleSave}
-          className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] font-['PingFang_SC:Regular'] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] transition-colors hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99c3ff] disabled:text-[rgba(255,255,255,0.55)] disabled:hover:bg-[#99c3ff]"
+          className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px]  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] transition-colors hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99c3ff] disabled:text-[rgba(255,255,255,0.55)] disabled:hover:bg-[#99c3ff]"
         >
           保存
         </button>

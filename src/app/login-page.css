@@ -7,8 +7,7 @@
   padding: 24px;
   overflow: hidden;
   background: #ffffff;
-  font-family: "PingFang SC", "PingFang SC:Regular", -apple-system, "Segoe UI", "Microsoft YaHei",
-    system-ui, sans-serif;
+  font-family: var(--app-font-sans);
   color: rgba(0, 0, 0, 0.88);
   -webkit-font-smoothing: antialiased;
 }

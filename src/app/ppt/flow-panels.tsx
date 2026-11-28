@@ -412,7 +412,7 @@ function OutlinePageCard({ page, presentation, onPresentationChange }: {
     >
       <div className="flex flex-col gap-[8px] items-start p-[8px]">
         <div className="relative w-full min-h-[20px]">
-          <p className="font-['PingFang_SC:Regular' font-normal,sans-serif] leading-[20px] text-[12px] text-[rgba(0,0,0,0.38)] tracking-[0.012px] whitespace-nowrap">{page.pageLabel}</p>
+          <p className="font-normal leading-[20px] text-[12px] text-[rgba(0,0,0,0.38)] tracking-[0.012px] whitespace-nowrap">{page.pageLabel}</p>
           {showControl && (
             <div className="absolute right-0 top-0 z-10">
               <button
