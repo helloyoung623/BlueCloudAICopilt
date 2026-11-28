@@ -528,9 +528,9 @@ export const RICH_TEXT_CSS = `
 .acrt h1{font-size:26px;line-height:34px;font-weight:600;margin-top:24px}
 .acrt h2{font-size:24px;line-height:32px;font-weight:600;margin-top:24px}
 .acrt h3{font-size:22px;line-height:30px;font-weight:600;margin-top:24px}
-.acrt h4{font-size:20px;line-height:28px;font-weight:500;margin-top:16px}
-.acrt h5{font-size:18px;line-height:26px;font-weight:500;margin-top:16px}
-.acrt h6{font-size:16px;line-height:24px;font-weight:500;margin-top:16px}
+.acrt h4{font-size:20px;line-height:28px;font-weight:var(--font-weight-medium);margin-top:16px}
+.acrt h5{font-size:18px;line-height:26px;font-weight:var(--font-weight-medium);margin-top:16px}
+.acrt h6{font-size:16px;line-height:24px;font-weight:var(--font-weight-medium);margin-top:16px}
 /* 正文之后的标题必须留白；避免模型把小节标题紧跟在引导句后面时“挨在一起” */
 .acrt p+h1,.acrt p+h2,.acrt p+h3{margin-top:24px}
 .acrt p+h4,.acrt p+h5,.acrt p+h6{margin-top:16px}
@@ -569,7 +569,7 @@ export const RICH_TEXT_CSS = `
 /* 复制按钮里的勾图标：覆盖正文图片样式，保证在 24px 按钮内垂直居中、无边框圆角 */
 .acrt .acrt-icon-btn img.acrt-copy-check{margin:0;border:0;border-radius:0;width:16px;height:16px;max-width:none}
 .acrt-code{border-radius:8px;margin:16px 0 0;overflow:hidden;border:1px solid #F2F2F2}
-.acrt-code-head{display:flex;align-items:center;justify-content:space-between;background:#F7F7F7;padding:8px 12px;color:rgba(0,0,0,.88);font-size:14px;line-height:22px;font-weight:500;letter-spacing:.001em}
+.acrt-code-head{display:flex;align-items:center;justify-content:space-between;background:#F7F7F7;padding:8px 12px;color:rgba(0,0,0,.88);font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);letter-spacing:.001em}
 .acrt-code-body{display:block;margin:0;padding:12px 16px;background:#fff;overflow-x:auto;white-space:pre;word-break:normal;tab-size:2;font-family:var(--app-font-mono);font-size:var(--acrt-code-size);line-height:var(--acrt-code-lh)}
 .acrt-tok--comment{color:rgba(0,0,0,.38)}
 .acrt-tok--keyword{color:#8B5CF6}
@@ -578,13 +578,13 @@ export const RICH_TEXT_CSS = `
 .acrt-tok--string{color:#22C55E}
 .acrt-tok--number{color:#F97316}
 .acrt-table-block{margin:16px 0 0;border-radius:8px;overflow:hidden;border:1px solid #F2F2F2}
-.acrt-table-head{display:flex;align-items:center;justify-content:space-between;background:#F7F7F7;border-bottom:1px solid #F2F2F2;padding:8px 12px;font-size:14px;line-height:22px;font-weight:500}
+.acrt-table-head{display:flex;align-items:center;justify-content:space-between;background:#F7F7F7;border-bottom:1px solid #F2F2F2;padding:8px 12px;font-size:14px;line-height:22px;font-weight:var(--font-weight-medium)}
 .acrt-table-tools{display:flex;align-items:center;gap:8px}
 .acrt-icon-btn{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;opacity:.6;cursor:pointer;transition:background .15s,opacity .15s}
 .acrt-icon-btn:hover{background:var(--Background-Gray-Hover,#E6E6E6);opacity:1}
 .acrt-table-wrap{overflow-x:auto}
 .acrt-table{border-collapse:collapse;width:100%}
-.acrt-table th{background:#fff;padding:8px 12px;font-size:14px;line-height:22px;font-weight:500;text-align:left}
+.acrt-table th{background:#fff;padding:8px 12px;font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);text-align:left}
 .acrt-table td{padding:8px 12px;border-top:1px solid #F2F2F2;text-align:left}
 /* 列间竖线：Figma 2898:10282 每个单元格左右各 1px #F2F2F2；最后一列去掉，避免与外框双重描边 */
 .acrt-table th,.acrt-table td{border-right:1px solid #F2F2F2}
