@@ -73,6 +73,7 @@ jobs:
           "$CHROME_PATH" --version
 
       # 每个测试文件由 harness 自行构建到唯一临时目录并起本地服务；
-      # 串行运行避免多个 Vite 构建 + Chrome 实例同时抢资源导致偶发失败。
+      # test:browser 脚本把 --test-concurrency=1 放在文件参数前，确保真的串行，
+      # 避免多个 Vite 构建 + Chrome 实例同时抢资源导致页面加载超时。
       - name: 浏览器回归
-        run: pnpm test:browser -- --test-concurrency=1
+        run: pnpm test:browser
