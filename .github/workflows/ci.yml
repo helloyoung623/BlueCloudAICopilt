@@ -34,3 +34,46 @@ jobs:
 
       # = pnpm test && pnpm typecheck && pnpm build:check
       - run: pnpm check
+
+  browser:
+    name: 浏览器回归
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # 与 check job 同样钉住版本：lockfile 依赖 pnpm 10 的 overrides 语义。
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.3
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # 测试用 puppeteer-core，不自带浏览器；ubuntu-latest 镜像预装 Chrome/Chromium。
+      # 显式解析并导出 CHROME_PATH，找不到就立刻失败，避免测试阶段才报「找不到 Chrome」。
+      - name: 定位 Chrome/Chromium
+        run: |
+          CHROME_PATH=""
+          for candidate in google-chrome google-chrome-stable chromium chromium-browser; do
+            if command -v "$candidate" >/dev/null 2>&1; then
+              CHROME_PATH="$(command -v "$candidate")"
+              break
+            fi
+          done
+          if [ -z "$CHROME_PATH" ]; then
+            echo "::error::未找到 Chrome/Chromium，无法运行浏览器回归"
+            exit 1
+          fi
+          echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
+          "$CHROME_PATH" --version
+
+      # 每个测试文件由 harness 自行构建到唯一临时目录并起本地服务；
+      # test:browser 脚本把 --test-concurrency=1 放在文件参数前，确保真的串行，
+      # 避免多个 Vite 构建 + Chrome 实例同时抢资源导致页面加载超时。
+      - name: 浏览器回归
+        run: pnpm test:browser
