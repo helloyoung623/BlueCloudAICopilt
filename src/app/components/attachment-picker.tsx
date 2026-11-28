@@ -8,7 +8,7 @@ import type { FileFormat, TimeFilter } from "./file-filter";
 import { OUTLOOK_EMAILS, OUTLOOK_NARROW_BREAKPOINT, OutlookEmailList, emailBlob, emailFileName, emailSearchText } from "./outlook-emails";
 import type { OutlookEmail } from "./outlook-emails";
 import { PopoverContent } from "./ui/popover";
-import type { ProjectFiles } from "./project-files";
+import type { ProjectFiles } from "../projects/types";
 
 export type AttachmentSource = "Outlook" | "OneDrive" | "SharePoint" | "项目资料" | "产物";
 type FileKind = "all" | "image" | "document" | "email";

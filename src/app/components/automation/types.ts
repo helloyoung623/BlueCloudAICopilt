@@ -1,5 +1,5 @@
 import type { ChatAttachment } from "../attachment-tray";
-import { AUTOMATION_ICONS, AUTOMATION_TABS, CYCLES, CUSTOM_UNITS, DETAIL_TABS, END_MODES } from "./constants";
+import type { AUTOMATION_ICONS, AUTOMATION_TABS, CYCLES, CUSTOM_UNITS, DETAIL_TABS, END_MODES } from "./constants";
 
 type AutomationTab = (typeof AUTOMATION_TABS)[number];
 
