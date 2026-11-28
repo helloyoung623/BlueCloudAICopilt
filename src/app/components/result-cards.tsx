@@ -220,7 +220,7 @@ export const RESULT_CARD_CSS = `
 .ac-wrap{width:100%;max-width:768px}
 /* Figma 7291:71683 / 7287:69977：padding 16px 8px 8px（底部 8px） */
 .ac-card{background:#fff;border:1px solid #F2F2F2;border-radius:20px;padding:16px 8px 8px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
-.ac-head{display:flex;align-items:center;gap:8px;padding:0 8px;color:rgba(0,0,0,.88);font-size:14px;line-height:22px;font-weight:500;letter-spacing:.001em;flex-shrink:0}
+.ac-head{display:flex;align-items:center;gap:8px;padding:0 8px;color:rgba(0,0,0,.88);font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);letter-spacing:.001em;flex-shrink:0}
 .ac-scroll{overflow-y:auto;max-height:560px}
 .ac-list{display:flex;flex-direction:column;gap:8px}
 .ac-file-row{position:relative;display:flex;align-items:center;gap:8px;padding:8px;background:transparent;border-radius:8px;transition:background .15s}
@@ -250,7 +250,7 @@ export const RESULT_CARD_CSS = `
 .ac-avatar{width:48px;height:48px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-size:20px;line-height:28px;font-weight:400;flex-shrink:0}
 .ac-mail-body{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
 .ac-mail-topline,.ac-mail-secondline{display:flex;align-items:center;gap:4px;min-width:0}
-.ac-mail-sender{font-size:14px;line-height:22px;font-weight:500;color:rgba(0,0,0,.88);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto;max-width:88px}
+.ac-mail-sender{font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);color:rgba(0,0,0,.88);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto;max-width:88px}
 .ac-mail-title{font-size:14px;line-height:22px;font-weight:400;color:rgba(0,0,0,.88);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
 .ac-mail-time{font-size:12px;line-height:20px;font-weight:400;color:rgba(0,0,0,.38);white-space:nowrap;margin-left:auto;flex-shrink:0}
 .ac-mail-flag{width:16px;height:16px;display:block;margin:0;border:0;border-radius:0;max-width:none;flex-shrink:0}

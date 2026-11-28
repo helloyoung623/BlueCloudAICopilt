@@ -33,8 +33,8 @@
 .library-filter-trigger:hover { background: #f2f2f2; }
 .library-filter-trigger.library-filter-active { background: #ebf4ff; }
 /* 生效字段数角标：只出现在支持筛选且有条件的层级，数字按字段（格式/时间/状态/上传人）计 */
-.library-filter-badge { position: absolute; top: -4px; right: -4px; display: flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #1e63f5; color: #fff; font-size: 10px; line-height: 16px; font-weight: 500; }
-.library-filter-title { padding: 4px 8px 0; font-size: 14px; font-weight: 500; line-height: 22px; letter-spacing: 0.014px; color: rgba(0, 0, 0, 0.88); }
+.library-filter-badge { position: absolute; top: -4px; right: -4px; display: flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #1e63f5; color: #fff; font-size: 10px; line-height: 16px; font-weight: var(--font-weight-medium); }
+.library-filter-title { padding: 4px 8px 0; font-size: 14px; font-weight: var(--font-weight-medium); line-height: 22px; letter-spacing: 0.014px; color: rgba(0, 0, 0, 0.88); }
 
 /* 列表向右延伸抵消 .library-view 的右内边距 → 滚动条贴视口最右缘 */
 .library-list { display: flex; flex: 1; flex-direction: column; min-height: 0; margin-right: -24px; overflow: hidden; container: library-list / inline-size; }
@@ -75,7 +75,7 @@
 
 .library-empty { position: absolute; top: calc(50% - 154px); left: 50%; display: flex; flex-direction: column; align-items: center; width: min(320px, 100%); transform: translate(-50%, -50%); pointer-events: none; }
 .library-empty > img { width: 320px; max-width: 100%; height: auto; margin-bottom: -54px; object-fit: contain; }
-.library-empty > span { padding-bottom: 32px; color: rgba(0, 0, 0, 0.38); font-family: var(--app-font-sans); font-weight: 500; }
+.library-empty > span { padding-bottom: 32px; color: rgba(0, 0, 0, 0.38); font-family: var(--app-font-sans); font-weight: var(--font-weight-medium); }
 
 /* 无结果时的恢复操作：按钮排在插图下方，样式沿用项目里的主按钮（#1e63f5 / hover #4788ff / active #0e45cf）。
    按钮比纯文案多出一行，把整体定位下移 16px，插图仍然落在原来的视觉位置。 */
@@ -102,7 +102,7 @@
 .library-value-row:hover,
 .library-value-row:focus-within { background: #f2f2f2; }
 .library-filter-item[aria-checked="true"],
-.library-value-row[data-selected] .library-value-text { font-weight: 500; }
+.library-value-row[data-selected] .library-value-text { font-weight: var(--font-weight-medium); }
 /* 「已选值」行：自定义时间 / 上传人 共用同一套交互（Figma 10045:64279）
    —— 选中后行内显示摘要 + 对勾，hover / 聚焦时右侧出现「编辑 + 删除」，
    文字让出 64px 由操作区覆盖，避免两者重叠。 */
@@ -163,7 +163,7 @@
   flex: 1;
   font-family: var(--app-font-sans);
   font-size: 16px;
-  font-weight: 500;
+  font-weight: var(--font-weight-medium);
   line-height: 24px;
   text-align: center;
   white-space: nowrap;
@@ -212,7 +212,7 @@
   to { transform: translateY(0); opacity: 1; }
 }
 .library-date-sheet-head { position: relative; display: flex; align-items: center; justify-content: center; height: 32px; flex-shrink: 0; }
-.library-date-sheet-title { font-family: var(--app-font-sans); font-size: 14px; font-weight: 500; line-height: 22px; color: rgba(0, 0, 0, 0.88); }
+.library-date-sheet-title { font-family: var(--app-font-sans); font-size: 14px; font-weight: var(--font-weight-medium); line-height: 22px; color: rgba(0, 0, 0, 0.88); }
 .library-date-close { position: absolute; right: 0; top: 0; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 4px; }
 .library-date-close:hover { background: #f2f2f2; }
 .library-date-close img { width: 20px; height: 20px; }
@@ -221,7 +221,7 @@
 .library-date-months { display: flex; flex-direction: column; width: 100%; }
 .library-date-month-block { padding: 16px 0; }
 .library-date-month-block + .library-date-month-block { border-top: 1px solid #f2f2f2; }
-.library-date-month-title { margin-bottom: 16px; font-family: var(--app-font-sans); font-size: 14px; font-weight: 500; line-height: 22px; color: rgba(0, 0, 0, 0.88); }
+.library-date-month-title { margin-bottom: 16px; font-family: var(--app-font-sans); font-size: 14px; font-weight: var(--font-weight-medium); line-height: 22px; color: rgba(0, 0, 0, 0.88); }
 .library-calendar-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .library-calendar-week { display: flex; width: 100%; }
 .library-calendar-week + .library-calendar-week { margin-top: 4px; }

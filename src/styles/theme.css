@@ -81,6 +81,13 @@
   --sidebar-ring: oklch(0.439 0 0);
 }
 
+/* Windows 的微软雅黑没有 Medium 字重，500 会落到常规；
+   html[data-os="win"] 特异性高于 :root 与 .dark，亮色/深色都能覆盖。 */
+html[data-os="win"],
+html.dark[data-os="win"] {
+  --font-weight-medium: 600;
+}
+
 @theme inline {
   /* Tailwind 的 font-sans/font-mono 工具类与全局字体栈保持一致 */
   --font-sans: var(--app-font-sans);

@@ -2,7 +2,11 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from "./app/App"
 import LoginPage from "./app/login-page"
+import { applyOsMarker } from "./app/platform/os"
 import './styles/index.css'
+
+// 必须在 React 渲染前给 html 打平台标记，避免字体字重首屏闪烁
+applyOsMarker()
 
 // 登录页单独成页：/login（`/#/login` 也可，方便静态预览）
 const isLoginRoute = () => {
