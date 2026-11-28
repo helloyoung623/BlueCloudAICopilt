@@ -96,7 +96,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
                       value={prompt}
                       onChange={event => setPrompt(event.target.value)}
                       placeholder="希望我干什么？"
-                      className="block min-h-[22px] w-full shrink-0 resize-none bg-transparent  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)] [field-sizing:content]"
+                      className="block min-h-[22px] w-full shrink-0 resize-none bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)] [field-sizing:content]"
                     />
                   </div>
                   <div className="flex items-center gap-[8px] p-[8px]">

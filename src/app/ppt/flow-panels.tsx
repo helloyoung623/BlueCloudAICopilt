@@ -554,7 +554,7 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
           </button>
           {/* 确认 button */}
           <button onClick={handleConfirm}
-            className="bg-[#1e63f5] text-[rgba(255,255,255,0.98)] text-[14px] font-normal leading-[22px]  tracking-[0.014px] px-[16px] py-[5px] rounded-[8px] cursor-pointer hover:opacity-90 transition-opacity">
+            className="bg-[#1e63f5] text-[rgba(255,255,255,0.98)] text-[14px] font-normal leading-[22px] tracking-[0.014px] px-[16px] py-[5px] rounded-[8px] cursor-pointer hover:opacity-90 transition-opacity">
             确认
           </button>
         </div>

@@ -104,7 +104,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
           <span className={`ac-title truncate  text-[14px] font-medium leading-[22px] tracking-[0.014px] ${deleted ? "text-[rgba(0,0,0,0.26)] line-through" : "text-[rgba(0,0,0,0.88)]"}`}>
             {automation.title}
           </span>
-          <span className="ac-sub truncate  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+          <span className="ac-sub truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
             {subtitle}
           </span>
         </div>
@@ -165,7 +165,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
                   setMoreAnchor(null);
                   onOperate?.(operation.label, automation.taskId);
                 }}
-                className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]"
+                className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]"
               >
                 <img src={`/assets/${operation.icon}`} alt="" className="size-[16px] shrink-0" />
                 <span className="whitespace-nowrap">{operation.label}</span>
@@ -477,7 +477,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
               {Boolean(msg.sources?.length) && (
                 <div className="flex items-center gap-[4px] px-[4px]">
                   <img src="/assets/msg-sources.svg" alt="" className="h-[20px] w-[52px] shrink-0" />
-                  <span className="whitespace-nowrap  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">{msg.sources!.length}个来源</span>
+                  <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">{msg.sources!.length}个来源</span>
                 </div>
               )}
             </div>
@@ -492,7 +492,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
                   onClick={() => onFollowUp?.(question)}
                   // 本轮新回答（含重新生成）播放错峰入场；历史消息直接呈现
                   style={{ animation: shouldType ? `followUpIn 320ms cubic-bezier(0.22,1,0.36,1) ${qi * 110}ms both` : "none" }}
-                  className="w-fit max-w-full cursor-pointer rounded-[8px] border border-[#f2f2f2] bg-white px-[12px] py-[8px] text-left  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] transition-colors hover:border-transparent hover:bg-[#f2f2f2]"
+                  className="w-fit max-w-full cursor-pointer rounded-[8px] border border-[#f2f2f2] bg-white px-[12px] py-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] transition-colors hover:border-transparent hover:bg-[#f2f2f2]"
                 >
                   {question}
                 </button>

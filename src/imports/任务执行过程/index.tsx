@@ -42,7 +42,7 @@ function LoadingText({ className, property1 = "1", text1 = "读取邮件" }: loa
   return (
     <div className={className || "relative"}>
       <div className="content-stretch flex flex-col items-start relative size-full">
-        <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{text1}</p>
+        <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{text1}</p>
         <div className="absolute h-[22px] left-0 top-0 w-[57px]" data-name="Mask group">
           <svg className="absolute block inset-0 size-full" fill="none" height="22" preserveAspectRatio="none" viewBox="0 0 57 22" width="57">
             <g id="Mask group">
@@ -83,7 +83,7 @@ function Motion({ className }: { className?: string }) {
 function Frame49() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
       <div className="overflow-clip relative shrink-0 size-[16px]" data-name="Direction">
         <div className="absolute flex inset-[23.48%_33.8%_23.48%_33.79%] items-center justify-center" style={{ containerType: "size" }}>
           <div className="-rotate-180 -scale-x-100 flex-none h-[100cqh] w-[100cqw]">
@@ -137,7 +137,7 @@ function Frame6() {
 function Frame50() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
       <Frame6 />
     </div>
   );
@@ -164,7 +164,7 @@ function Frame7() {
   return (
     <div className="content-stretch flex gap-[8px] items-start relative shrink-0">
       <Frame8 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{搜索；找到 3条相关结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{搜索；找到 3条相关结果}`}</p>
     </div>
   );
 }
@@ -183,7 +183,7 @@ function Frame9() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{读取；加载目标网页中的关键信息}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{读取；加载目标网页中的关键信息}`}</p>
     </div>
   );
 }
@@ -203,7 +203,7 @@ function Frame51() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{提取；从结果中提取 5 个关键点}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{提取；从结果中提取 5 个关键点}`}</p>
     </div>
   );
 }
@@ -221,7 +221,7 @@ function Frame53() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{分析；提炼出 3 个核心方向}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{分析；提炼出 3 个核心方向}`}</p>
     </div>
   );
 }
@@ -236,7 +236,7 @@ function Frame52() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[248px]">{`{生成；生成了可直接编辑的答案草稿}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[248px]">{`{生成；生成了可直接编辑的答案草稿}`}</p>
     </div>
   );
 }
@@ -258,7 +258,7 @@ function Frame54() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{校验；完成答案内容的一致性检查}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{校验；完成答案内容的一致性检查}`}</p>
     </div>
   );
 }
@@ -277,7 +277,7 @@ function Frame55() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{汇总；正在生成统一的最终输出}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{汇总；正在生成统一的最终输出}`}</p>
     </div>
   );
 }
@@ -292,7 +292,7 @@ function Frame56() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{执行；邮件已发送给目标联系人}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{执行；邮件已发送给目标联系人}`}</p>
     </div>
   );
 }
@@ -302,7 +302,7 @@ function Frame1() {
     <div className="content-stretch flex flex-col gap-[8px] items-start relative shrink-0 w-full">
       <Frame50 />
       <Frame7 />
-      <p className="[word-break:break-word]  leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
       <Frame9 />
       <Frame51 />
       <Frame53 />
@@ -344,7 +344,7 @@ function Frame10() {
 function Frame57() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
       <Frame10 />
     </div>
   );
@@ -371,7 +371,7 @@ function Frame11() {
   return (
     <div className="content-stretch flex gap-[8px] items-start relative shrink-0">
       <Frame12 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{已找到 8 条相关结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{已找到 8 条相关结果}`}</p>
     </div>
   );
 }
@@ -418,7 +418,7 @@ function Frame13() {
       <Frame14 />
       <div className="relative shrink-0" data-name="_文字loading">
         <div className="content-stretch flex flex-col items-start relative size-full">
-          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{`{搜索结果不够精确，正在重新筛选}`}</p>
+          <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{`{搜索结果不够精确，正在重新筛选}`}</p>
           <MaskGroup />
         </div>
       </div>
@@ -468,7 +468,7 @@ function Frame58() {
       <Frame15 />
       <div className="relative shrink-0" data-name="_文字loading">
         <div className="content-stretch flex flex-col items-start relative size-full">
-          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{`{正在搜索相关信息}`}</p>
+          <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{`{正在搜索相关信息}`}</p>
           <MaskGroup1 />
         </div>
       </div>
@@ -503,12 +503,12 @@ function Agent2() {
 function ReAct() {
   return (
     <div className="absolute bg-white content-stretch flex flex-col gap-[12px] items-start justify-center left-[1689px] rounded-[8px] top-[165px] w-[320px]" data-name="渐进式ReAct">
-      <p className="[word-break:break-word]  leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{任务目标:XXXXXXX}`}</p>
+      <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{任务目标:XXXXXXX}`}</p>
       <Agent />
       <Agent1 />
-      <p className="[word-break:break-word]  leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
       <Agent2 />
-      <p className="[word-break:break-word]  leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{总结}`}</p>
+      <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{总结}`}</p>
     </div>
   );
 }
@@ -534,7 +534,7 @@ function Frame16() {
 function Frame59() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{`{一个卡片就是一个agent，不显示agent名字，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{`{一个卡片就是一个agent，不显示agent名字，显示它解决什么问题}`}</p>
       <Frame16 />
     </div>
   );
@@ -579,7 +579,7 @@ function Frame17() {
 function Frame60() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
       <Frame17 />
     </div>
   );
@@ -598,7 +598,7 @@ function Component1() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{搜索；找到 3条相关结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{搜索；找到 3条相关结果}`}</p>
     </div>
   );
 }
@@ -617,7 +617,7 @@ function Component2() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{读取；加载目标网页中的关键信息}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{读取；加载目标网页中的关键信息}`}</p>
     </div>
   );
 }
@@ -637,7 +637,7 @@ function Component3() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{提取；从结果中提取 5 个关键点}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{提取；从结果中提取 5 个关键点}`}</p>
     </div>
   );
 }
@@ -655,7 +655,7 @@ function Component4() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{分析；提炼出 3 个核心方向}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{分析；提炼出 3 个核心方向}`}</p>
     </div>
   );
 }
@@ -670,7 +670,7 @@ function Component5() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[248px]">{`{生成；生成了可直接编辑的答案草稿}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[248px]">{`{生成；生成了可直接编辑的答案草稿}`}</p>
     </div>
   );
 }
@@ -692,7 +692,7 @@ function Component6() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{校验；完成答案内容的一致性检查}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{校验；完成答案内容的一致性检查}`}</p>
     </div>
   );
 }
@@ -711,7 +711,7 @@ function Component7() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{汇总；正在生成统一的最终输出}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{汇总；正在生成统一的最终输出}`}</p>
     </div>
   );
 }
@@ -726,7 +726,7 @@ function Component8() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{执行；邮件已发送给目标联系人}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{执行；邮件已发送给目标联系人}`}</p>
     </div>
   );
 }
@@ -741,7 +741,7 @@ function Component9() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">扩大范围后仍未找到可用信息</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">扩大范围后仍未找到可用信息</p>
     </div>
   );
 }
@@ -751,7 +751,7 @@ function Frame4() {
     <div className="content-stretch flex flex-col gap-[12px] items-start relative shrink-0 w-full">
       <Frame60 />
       <Component1 />
-      <p className="[word-break:break-word]  leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
       <Component2 />
       <Component3 />
       <Component4 />
@@ -760,7 +760,7 @@ function Frame4() {
       <Component7 />
       <Component8 />
       <Component9 />
-      <p className="[word-break:break-word]  leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
     </div>
   );
 }
@@ -817,7 +817,7 @@ function Frame18() {
 function Frame61() {
   return (
     <div className="content-stretch flex gap-[12px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{agent，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{agent，显示它解决什么问题}`}</p>
       <div className="h-[16px] relative shrink-0 w-0">
         <div className="absolute inset-[0_-0.5px]">
           <svg className="block size-full" fill="none" height="16" preserveAspectRatio="none" viewBox="0 0 1 16" width="1">
@@ -865,7 +865,7 @@ function Frame20() {
 function Frame62() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
       <Frame20 />
     </div>
   );
@@ -885,7 +885,7 @@ function Component11() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{读取；加载目标网页中的关键信息}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{读取；加载目标网页中的关键信息}`}</p>
     </div>
   );
 }
@@ -950,13 +950,13 @@ function Agent6() {
 function ReAct1() {
   return (
     <div className="absolute bg-white content-stretch flex flex-col gap-[12px] items-start justify-center left-[63px] rounded-[8px] top-[184px] w-[768px]" data-name="渐进式ReAct">
-      <p className="[word-break:break-word]  leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{任务目标:XXXXXXX}`}</p>
+      <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{任务目标:XXXXXXX}`}</p>
       <Agent3 />
       <Agent4 />
-      <p className="[word-break:break-word]  leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{阶段结果/中间结果}`}</p>
       <Agent5 />
       <Agent6 />
-      <p className="[word-break:break-word]  leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{总结}`}</p>
+      <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[min-content]">{`{总结}`}</p>
     </div>
   );
 }
@@ -982,7 +982,7 @@ function Frame22() {
 function Frame63() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{`{agent，显示它解决什么问题}`}</p>
       <Frame22 />
     </div>
   );
@@ -1023,7 +1023,7 @@ function Step() {
   return (
     <div className="content-stretch flex gap-[8px] items-start py-[8px] relative shrink-0 w-full" data-name="step">
       <Frame23 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative self-stretch shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[264px]">{`{Step1}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative self-stretch shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[264px]">{`{Step1}`}</p>
     </div>
   );
 }
@@ -1046,7 +1046,7 @@ function Step1() {
   return (
     <div className="content-stretch flex gap-[8px] items-start py-[8px] relative shrink-0 w-full" data-name="step">
       <Frame24 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative self-stretch shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[264px]">{`{Step2}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative self-stretch shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[264px]">{`{Step2}`}</p>
     </div>
   );
 }
@@ -1069,7 +1069,7 @@ function Step2() {
   return (
     <div className="content-stretch flex gap-[8px] items-start py-[8px] relative shrink-0 w-full" data-name="step">
       <Frame25 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative self-stretch shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[264px]">{`{Step3}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative self-stretch shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[264px]">{`{Step3}`}</p>
     </div>
   );
 }
@@ -1093,7 +1093,7 @@ function Frame26() {
 function Frame65() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic overflow-hidden relative text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis tracking-[0.014px] whitespace-nowrap">{`{agent，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic overflow-hidden relative text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis tracking-[0.014px] whitespace-nowrap">{`{agent，显示它解决什么问题}`}</p>
       <div className="overflow-clip relative shrink-0 size-[16px]" data-name="Direction">
         <div className="absolute flex inset-[23.48%_33.8%_23.48%_33.79%] items-center justify-center" style={{ containerType: "size" }}>
           <div className="-rotate-180 -scale-x-100 flex-none h-[100cqh] w-[100cqw]">
@@ -1147,7 +1147,7 @@ function Frame29() {
 function Frame66() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic overflow-hidden relative text-[14px] text-[rgba(0,0,0,0.38)] text-ellipsis tracking-[0.014px] whitespace-nowrap">{`{agent，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic overflow-hidden relative text-[14px] text-[rgba(0,0,0,0.38)] text-ellipsis tracking-[0.014px] whitespace-nowrap">{`{agent，显示它解决什么问题}`}</p>
       <Frame29 />
     </div>
   );
@@ -1174,7 +1174,7 @@ function Frame30() {
   return (
     <div className="content-stretch flex gap-[8px] items-start relative shrink-0">
       <Frame31 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{已找到 8 条相关结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{已找到 8 条相关结果}`}</p>
     </div>
   );
 }
@@ -1221,7 +1221,7 @@ function Frame32() {
       <Frame33 />
       <div className="flex-[1_0_0] min-w-px relative" data-name="_文字loading">
         <div className="content-stretch flex flex-col items-start relative size-full">
-          <p className="[word-break:break-word]  leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] w-[min-content]">{`{搜索结果不够精确，正在重新筛选}`}</p>
+          <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] w-[min-content]">{`{搜索结果不够精确，正在重新筛选}`}</p>
           <MaskGroup2 />
         </div>
       </div>
@@ -1271,7 +1271,7 @@ function Frame67() {
       <Frame34 />
       <div className="relative shrink-0" data-name="_文字loading">
         <div className="content-stretch flex flex-col items-start relative size-full">
-          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{`{正在搜索相关信息}`}</p>
+          <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{`{正在搜索相关信息}`}</p>
           <MaskGroup3 />
         </div>
       </div>
@@ -1307,9 +1307,9 @@ function StepDetails() {
   return (
     <div className="content-stretch flex flex-col gap-[12px] items-start justify-center relative rounded-[8px] shrink-0 w-full" data-name="step details">
       <Agent8 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">{`{阶段结果/中间结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">{`{阶段结果/中间结果}`}</p>
       <Agent9 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">{`{思考/总结/中间结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">{`{思考/总结/中间结果}`}</p>
     </div>
   );
 }
@@ -1317,7 +1317,7 @@ function StepDetails() {
 function Frame64() {
   return (
     <div className="content-stretch flex flex-[1_0_0] flex-col gap-[8px] items-start min-w-px relative">
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">{`{Step4XXXXXXXXXXXXXXXXXXXXXXXXXXXXX}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">{`{Step4XXXXXXXXXXXXXXXXXXXXXXXXXXXXX}`}</p>
       <StepDetails />
     </div>
   );
@@ -1354,7 +1354,7 @@ function Step4() {
   return (
     <div className="content-stretch flex gap-[8px] items-start py-[8px] relative shrink-0 w-full" data-name="step">
       <Frame35 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative self-stretch shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] w-[264px]">{`{Step5}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative self-stretch shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] w-[264px]">{`{Step5}`}</p>
     </div>
   );
 }
@@ -1425,7 +1425,7 @@ function Step5() {
   return (
     <div className="content-stretch flex gap-[8px] items-center py-[8px] relative shrink-0 w-full" data-name="step">
       <Frame36 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{`{Step1}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{`{Step1}`}</p>
       <div className="overflow-clip relative shrink-0 size-[16px]" data-name="Direction">
         <div className="absolute flex inset-[23.48%_33.8%_23.48%_33.79%] items-center justify-center" style={{ containerType: "size" }}>
           <div className="-rotate-180 -scale-x-100 flex-none h-[100cqh] w-[100cqw]">
@@ -1462,7 +1462,7 @@ function Step6() {
   return (
     <div className="content-stretch flex gap-[8px] items-start py-[8px] relative shrink-0 w-full" data-name="step">
       <Frame37 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative self-stretch shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[264px]">{`{Step2}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative self-stretch shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[264px]">{`{Step2}`}</p>
     </div>
   );
 }
@@ -1485,7 +1485,7 @@ function Step7() {
   return (
     <div className="content-stretch flex gap-[8px] items-start py-[8px] relative shrink-0 w-full" data-name="step">
       <Frame38 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative self-stretch shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[264px]">{`{Step3}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative self-stretch shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-[264px]">{`{Step3}`}</p>
     </div>
   );
 }
@@ -1538,7 +1538,7 @@ function CursorPointinghand2() {
 function Frame69() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px]">{`{Step4XXXXXXXXXXXXXXXXXXXXXXXXXXXXX}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px]">{`{Step4XXXXXXXXXXXXXXXXXXXXXXXXXXXXX}`}</p>
       <div className="absolute h-[16px] left-[53px] top-[11px] w-[15px]" data-name="Cursor">
         <CursorPointinghand2 />
       </div>
@@ -1556,7 +1556,7 @@ function Frame69() {
 function Frame70() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic overflow-hidden relative text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis tracking-[0.014px] whitespace-nowrap">{`{agent，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic overflow-hidden relative text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis tracking-[0.014px] whitespace-nowrap">{`{agent，显示它解决什么问题}`}</p>
       <div className="overflow-clip relative shrink-0 size-[16px]" data-name="Direction">
         <div className="absolute flex inset-[23.48%_33.8%_23.48%_33.79%] items-center justify-center" style={{ containerType: "size" }}>
           <div className="-rotate-180 -scale-x-100 flex-none h-[100cqh] w-[100cqw]">
@@ -1610,7 +1610,7 @@ function Frame42() {
 function Frame71() {
   return (
     <div className="content-stretch flex gap-[8px] items-center relative shrink-0 w-full">
-      <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic overflow-hidden relative text-[14px] text-[rgba(0,0,0,0.38)] text-ellipsis tracking-[0.014px] whitespace-nowrap">{`{agent，显示它解决什么问题}`}</p>
+      <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic overflow-hidden relative text-[14px] text-[rgba(0,0,0,0.38)] text-ellipsis tracking-[0.014px] whitespace-nowrap">{`{agent，显示它解决什么问题}`}</p>
       <Frame42 />
     </div>
   );
@@ -1637,7 +1637,7 @@ function Frame43() {
   return (
     <div className="content-stretch flex gap-[8px] items-start relative shrink-0">
       <Frame44 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{已找到 8 条相关结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{`{已找到 8 条相关结果}`}</p>
     </div>
   );
 }
@@ -1684,7 +1684,7 @@ function Frame45() {
       <Frame46 />
       <div className="flex-[1_0_0] min-w-px relative" data-name="_文字loading">
         <div className="content-stretch flex flex-col items-start relative size-full">
-          <p className="[word-break:break-word]  leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] w-[min-content]">{`{搜索结果不够精确，正在重新筛选}`}</p>
+          <p className="[word-break:break-word] leading-[22px] min-w-full not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] w-[min-content]">{`{搜索结果不够精确，正在重新筛选}`}</p>
           <MaskGroup4 />
         </div>
       </div>
@@ -1734,7 +1734,7 @@ function Frame72() {
       <Frame47 />
       <div className="relative shrink-0" data-name="_文字loading">
         <div className="content-stretch flex flex-col items-start relative size-full">
-          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{`{正在搜索相关信息}`}</p>
+          <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap">{`{正在搜索相关信息}`}</p>
           <MaskGroup5 />
         </div>
       </div>
@@ -1770,9 +1770,9 @@ function StepDetails1() {
   return (
     <div className="content-stretch flex flex-col gap-[12px] items-start justify-center relative rounded-[8px] shrink-0 w-full" data-name="step details">
       <Agent10 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">{`{阶段结果/中间结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">{`{阶段结果/中间结果}`}</p>
       <Agent11 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">{`{思考/总结/中间结果}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">{`{思考/总结/中间结果}`}</p>
     </div>
   );
 }
@@ -1817,7 +1817,7 @@ function Step9() {
   return (
     <div className="content-stretch flex gap-[8px] items-start py-[8px] relative shrink-0 w-full" data-name="step">
       <Frame48 />
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative self-stretch shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] w-[264px]">{`{Step5}`}</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative self-stretch shrink-0 text-[14px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] w-[264px]">{`{Step5}`}</p>
     </div>
   );
 }
@@ -1850,8 +1850,8 @@ export default function Component() {
       <Plan />
       <Plan1 />
       <div className="absolute left-[61px] size-[32px] top-[49px]" data-name="普通loading" />
-      <p className="[word-break:break-word] absolute  leading-[32px] left-[63px] not-italic text-[24px] text-black top-[120px] tracking-[0.024px] whitespace-nowrap">ReAct</p>
-      <p className="[word-break:break-word] absolute  leading-[32px] left-[63px] not-italic text-[24px] text-black top-[1051px] tracking-[0.024px] whitespace-nowrap">plan</p>
+      <p className="[word-break:break-word] absolute leading-[32px] left-[63px] not-italic text-[24px] text-black top-[120px] tracking-[0.024px] whitespace-nowrap">ReAct</p>
+      <p className="[word-break:break-word] absolute leading-[32px] left-[63px] not-italic text-[24px] text-black top-[1051px] tracking-[0.024px] whitespace-nowrap">plan</p>
       <div className="absolute h-0 left-[928px] top-[181px] w-[72px]">
         <div className="absolute inset-[-0.5px_0]">
           <svg className="block size-full" fill="none" height="1" preserveAspectRatio="none" viewBox="0 0 72 1" width="72">
@@ -1867,8 +1867,8 @@ export default function Component() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word] absolute  leading-[20px] left-[916px] not-italic text-[#fc5926] text-[12px] top-[271px] tracking-[0.012px] whitespace-nowrap">调用 agent 时触发单次轮廓动效：800ms 内沿卡片ease-in【贝塞尔曲线 cubic-bezier(0.42, 0, 0.58, 1)】环绕一周后自动消失</p>
-      <p className="[word-break:break-word] absolute  leading-[20px] left-[1689px] not-italic text-[#fc5926] text-[12px] top-[805px] tracking-[0.012px] whitespace-nowrap">小于560px时布局样式</p>
+      <p className="[word-break:break-word] absolute leading-[20px] left-[916px] not-italic text-[#fc5926] text-[12px] top-[271px] tracking-[0.012px] whitespace-nowrap">调用 agent 时触发单次轮廓动效：800ms 内沿卡片ease-in【贝塞尔曲线 cubic-bezier(0.42, 0, 0.58, 1)】环绕一周后自动消失</p>
+      <p className="[word-break:break-word] absolute leading-[20px] left-[1689px] not-italic text-[#fc5926] text-[12px] top-[805px] tracking-[0.012px] whitespace-nowrap">小于560px时布局样式</p>
     </div>
   );
 }

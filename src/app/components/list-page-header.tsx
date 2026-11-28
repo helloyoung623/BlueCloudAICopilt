@@ -114,7 +114,7 @@ export function ListPageHeader({ title, query, onQueryChange, searchPlaceholder,
 }) {
   return (
     <header className={`flex shrink-0 items-center gap-[12px] pl-0 pr-0 pt-0 ${pbClass}`}>
-      <h1 className="min-w-fit shrink-0  text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[rgba(0,0,0,0.88)]">
+      <h1 className="min-w-fit shrink-0 text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[rgba(0,0,0,0.88)]">
         {title}
       </h1>
       <ListPageSearch

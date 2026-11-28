@@ -51,7 +51,7 @@ function SelectChip({ options, value, onChange, width = 120, forceBelow = false,
       <button
         type="button"
         onClick={event => setAnchor(current => current ? null : event.currentTarget)}
-        className="flex h-[32px] shrink-0 cursor-pointer items-center justify-center gap-[8px] rounded-[4px] bg-[#f7f7f7] px-[8px]  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6]"
+        className="flex h-[32px] shrink-0 cursor-pointer items-center justify-center gap-[8px] rounded-[4px] bg-[#f7f7f7] px-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6]"
       >
         <span className="whitespace-nowrap">{value}</span>
         {arrow && <img src="/assets/automation-down-small.svg" alt="" className="size-[16px] shrink-0" />}
@@ -128,7 +128,7 @@ function MultiSelectChip({ options, values, onChange, ariaLabel, width = 120, fo
         aria-label={`${ariaLabel}：${selected.length ? joinChoices(selected) : "未选择"}`}
         title={selected.length ? joinChoices(selected) : undefined}
         onClick={event => setAnchor(current => current ? null : event.currentTarget)}
-        className="flex h-[32px] max-w-[268px] shrink-0 cursor-pointer items-center justify-center gap-[8px] rounded-[4px] bg-[#f7f7f7] px-[8px]  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6]"
+        className="flex h-[32px] max-w-[268px] shrink-0 cursor-pointer items-center justify-center gap-[8px] rounded-[4px] bg-[#f7f7f7] px-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6]"
       >
         <span className="min-w-0 truncate whitespace-nowrap">{label}</span>
         <img src="/assets/automation-down-small.svg" alt="" className="size-[16px] shrink-0" />
@@ -308,10 +308,10 @@ function NumberStepper({ value, onChange, min = 1, max = 999, width = 80, suffix
             const parsed = parseInt(event.target.value, 10);
             onChange(Number.isNaN(parsed) ? min : clamp(parsed));
           }}
-          className="min-w-0 flex-1 bg-transparent text-left  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none"
+          className="min-w-0 flex-1 bg-transparent text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none"
         />
         {suffix && (
-          <span className="shrink-0 whitespace-nowrap  text-[14px] font-normal leading-[20px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+          <span className="shrink-0 whitespace-nowrap text-[14px] font-normal leading-[20px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
             {suffix}
           </span>
         )}
@@ -347,7 +347,7 @@ function TimezoneSelect({ value, onChange }: { value: string; onChange: (value: 
       <button
         type="button"
         onClick={event => setAnchor(current => current ? null : event.currentTarget)}
-        className="flex h-[32px] w-auto min-w-[256px] shrink-0 cursor-pointer items-center justify-between gap-[8px] self-start rounded-[8px] border border-[#e6e6e6] px-[8px] py-[5px]  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:border-[#1e63f5]"
+        className="flex h-[32px] w-auto min-w-[256px] shrink-0 cursor-pointer items-center justify-between gap-[8px] self-start rounded-[8px] border border-[#e6e6e6] px-[8px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:border-[#1e63f5]"
       >
         <span className="min-w-0 flex-1 whitespace-nowrap text-left">{value}</span>
         <img src="/assets/automation-down-small.svg" alt="" className="size-[16px] shrink-0" />
@@ -496,7 +496,7 @@ function AdvancedSettings({ newSession, onNewSessionChange, executionTime }: {
               role="radio"
               aria-checked={endMode === mode}
               onClick={() => setEndMode(mode)}
-              className="flex h-[22px] cursor-pointer items-center gap-[8px]  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]"
+              className="flex h-[22px] cursor-pointer items-center gap-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]"
             >
               <img
                 src={endMode === mode ? "/assets/automation-radio-on.svg" : "/assets/automation-radio-off.svg"}
@@ -518,7 +518,7 @@ function AdvancedSettings({ newSession, onNewSessionChange, executionTime }: {
                 className="absolute left-[89px] top-[25px] flex h-[32px] w-[136px] cursor-pointer items-center gap-[8px] rounded-[4px] border border-[#e6e6e6] bg-white px-[8px] text-left hover:border-[#1e63f5]"
               >
                 <img src="/assets/automation-date-range.svg" alt="" className="size-[16px] shrink-0" />
-                <span className="min-w-0 flex-1 truncate  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+                <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
                   {`${endDate.year}/${String(endDate.month).padStart(2, "0")}/${String(endDate.day).padStart(2, "0")}`}
                 </span>
               </button>
@@ -553,7 +553,7 @@ function AdvancedSettings({ newSession, onNewSessionChange, executionTime }: {
           role="checkbox"
           aria-checked={newSession}
           onClick={() => onNewSessionChange(!newSession)}
-          className="flex w-fit cursor-pointer items-center gap-[8px]  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]"
+          className="flex w-fit cursor-pointer items-center gap-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]"
         >
           {newSession ? (
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="size-[16px] shrink-0" aria-hidden>
@@ -616,7 +616,7 @@ function CalendarMenu({ anchor, onClose, selected, onSelect }: {
           <button type="button" aria-label="上一月" onClick={() => shiftMonth(-1)} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
             <img src="/assets/cal-left.svg" alt="" className="size-[16px]" />
           </button>
-          <span className="flex-1 text-center  text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">
+          <span className="flex-1 text-center text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">
             {view.year}年{view.month}月
           </span>
           <button type="button" aria-label="下一月" onClick={() => shiftMonth(1)} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
@@ -627,7 +627,7 @@ function CalendarMenu({ anchor, onClose, selected, onSelect }: {
         <div ref={unlockScroll} className="flex flex-col gap-[16px]">
           <div className="flex gap-[4px]">
             {["日", "一", "二", "三", "四", "五", "六"].map(label => (
-              <span key={label} className="flex-1 text-center  text-[12px] leading-[18px] tracking-[0.012px] text-[rgba(0,0,0,0.26)]">
+              <span key={label} className="flex-1 text-center text-[12px] leading-[18px] tracking-[0.012px] text-[rgba(0,0,0,0.26)]">
                 {label}
               </span>
             ))}
@@ -675,7 +675,7 @@ function YearDateChip({ month, day, onMonthChange, onDayChange }: {
       <button
         type="button"
         onClick={event => setAnchor(current => current ? null : event.currentTarget)}
-        className="flex h-[32px] shrink-0 cursor-pointer items-center justify-center gap-[8px] rounded-[4px] bg-[#f7f7f7] px-[8px]  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6]"
+        className="flex h-[32px] shrink-0 cursor-pointer items-center justify-center gap-[8px] rounded-[4px] bg-[#f7f7f7] px-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6]"
       >
         <span className="whitespace-nowrap">{month}月{day}</span>
         {/* Figma 9785:71155：月日 chip 同样带 down-small 箭头（16×16） */}

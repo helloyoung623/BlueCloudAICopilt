@@ -54,7 +54,7 @@ function MenuCell({ className, propValue = "default" }: MenuCellProps) {
       <div className={className || "h-[40px] relative rounded-[4px] w-[224px]"} data-name="状态=置顶">
         <div className="flex flex-row items-center overflow-clip rounded-[inherit] size-full">
           <div className="content-stretch flex gap-[8px] items-center pl-[12px] pr-[4px] py-[8px] relative size-full">
-            <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">标题标题标题标题</p>
+            <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">标题标题标题标题</p>
             <div className="relative rounded-[4px] shrink-0 size-[24px]" data-name="Icon Button">
               <div className="content-stretch flex items-start p-[4px] relative size-full">
                 <div className="flex-[1_0_0] h-full min-w-px overflow-clip relative" data-name="iconbase/top">
@@ -79,7 +79,7 @@ function MenuCell({ className, propValue = "default" }: MenuCellProps) {
       <button className={className || "bg-[#f2f2f2] cursor-pointer h-[40px] relative rounded-[4px] w-[224px]"} data-name="状态=hover">
         <div className="flex flex-row items-center overflow-clip rounded-[inherit] size-full">
           <div className="content-stretch flex gap-[4px] items-center pl-[12px] pr-[4px] py-[8px] relative size-full">
-            <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic overflow-hidden relative text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis text-left tracking-[0.014px] whitespace-nowrap">标题标题标题标题</p>
+            <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic overflow-hidden relative text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis text-left tracking-[0.014px] whitespace-nowrap">标题标题标题标题</p>
             <div className="relative rounded-[4px] shrink-0 size-[24px]" data-name="Icon Button">
               <div className="content-stretch flex items-start p-[4px] relative size-full">
                 <div className="flex-[1_0_0] h-full min-w-px overflow-clip relative" data-name="iconbase/more-vertical">
@@ -101,7 +101,7 @@ function MenuCell({ className, propValue = "default" }: MenuCellProps) {
       <button className={className || "bg-[#f7f7f7] cursor-pointer h-[40px] relative rounded-[4px] w-[224px]"} data-name="状态=selected">
         <div className="flex flex-row items-center overflow-clip rounded-[inherit] size-full">
           <div className="content-stretch flex gap-[4px] items-center pl-[12px] pr-[4px] py-[8px] relative size-full">
-            <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic overflow-hidden relative text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis text-left tracking-[0.014px] whitespace-nowrap">标题标题标题标题</p>
+            <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic overflow-hidden relative text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis text-left tracking-[0.014px] whitespace-nowrap">标题标题标题标题</p>
           </div>
         </div>
       </button>
@@ -111,7 +111,7 @@ function MenuCell({ className, propValue = "default" }: MenuCellProps) {
     <div className={className || "h-[40px] relative rounded-[4px] w-[224px]"} data-name="状态=default">
       <div className="flex flex-row items-center overflow-clip rounded-[inherit] size-full">
         <div className="content-stretch flex gap-[8px] items-center pl-[12px] pr-[4px] py-[8px] relative size-full">
-          <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">标题标题标题标题</p>
+          <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">标题标题标题标题</p>
         </div>
       </div>
     </div>
@@ -121,8 +121,8 @@ function MenuCell({ className, propValue = "default" }: MenuCellProps) {
 function Head() {
   return (
     <div className="bg-white h-[120px] relative shrink-0 w-full" data-name="head">
-      <p className="[word-break:break-word] absolute  leading-[24px] left-[24px] not-italic text-[16px] text-[rgba(0,0,0,0.88)] top-[12px] tracking-[0.016px] whitespace-nowrap">任务</p>
-      <p className="[word-break:break-word] absolute  leading-[22px] left-[24px] not-italic text-[14px] text-[rgba(0,0,0,0.38)] top-[89px] tracking-[0.014px] whitespace-nowrap">历史记录</p>
+      <p className="[word-break:break-word] absolute leading-[24px] left-[24px] not-italic text-[16px] text-[rgba(0,0,0,0.88)] top-[12px] tracking-[0.016px] whitespace-nowrap">任务</p>
+      <p className="[word-break:break-word] absolute leading-[22px] left-[24px] not-italic text-[14px] text-[rgba(0,0,0,0.38)] top-[89px] tracking-[0.014px] whitespace-nowrap">历史记录</p>
       <div className="absolute left-[196px] rounded-[4px] size-[32px] top-[8px]" data-name="Icon Button">
         <div className="flex flex-row items-center justify-center size-full">
           <div className="content-stretch flex items-center justify-center p-[4px] relative size-full">
@@ -157,7 +157,7 @@ function Head() {
                 </svg>
               </div>
             </div>
-            <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">新任务</p>
+            <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">新任务</p>
           </div>
         </div>
         <div aria-hidden className="absolute border border-[#e6e6e6] border-solid inset-0 pointer-events-none rounded-[4px]" />
@@ -175,7 +175,7 @@ function Component2() {
       <div className="h-[40px] relative rounded-[4px] shrink-0 w-full" data-name=".menu cell">
         <div className="flex flex-row items-center overflow-clip rounded-[inherit] size-full">
           <div className="content-stretch flex gap-[8px] items-center pl-[12px] pr-[4px] py-[8px] relative size-full">
-            <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">历史对话标题</p>
+            <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">历史对话标题</p>
           </div>
         </div>
       </div>
@@ -183,7 +183,7 @@ function Component2() {
       <button className="bg-[#f2f2f2] cursor-pointer h-[40px] relative rounded-[4px] shrink-0 w-full" data-name=".menu cell">
         <div className="flex flex-row items-center overflow-clip rounded-[inherit] size-full">
           <div className="content-stretch flex gap-[4px] items-center pl-[12px] pr-[4px] py-[8px] relative size-full">
-            <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic overflow-hidden relative text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis text-left tracking-[0.014px] whitespace-nowrap">历史对话标题</p>
+            <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic overflow-hidden relative text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis text-left tracking-[0.014px] whitespace-nowrap">历史对话标题</p>
             <div className="relative rounded-[4px] shrink-0 size-[24px]" data-name="Icon Button">
               <div className="content-stretch flex items-start p-[4px] relative size-full">
                 <div className="flex-[1_0_0] h-full min-w-px overflow-clip relative" data-name="iconbase/more-vertical">
@@ -201,7 +201,7 @@ function Component2() {
       <div className="h-[40px] relative rounded-[4px] shrink-0 w-full" data-name=".menu cell">
         <div className="flex flex-row items-center overflow-clip rounded-[inherit] size-full">
           <div className="content-stretch flex gap-[8px] items-center pl-[12px] pr-[4px] py-[8px] relative size-full">
-            <p className="[word-break:break-word] flex-[1_0_0]  leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">历史对话标题</p>
+            <p className="[word-break:break-word] flex-[1_0_0] leading-[22px] min-w-px not-italic relative text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">历史对话标题</p>
           </div>
         </div>
       </div>
@@ -236,7 +236,7 @@ function More() {
           <div className="relative rounded-[30px] shrink-0 size-[24px]" data-name="Avatar">
             <AvatarL />
           </div>
-          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">张三李四王麻子</p>
+          <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">张三李四王麻子</p>
         </div>
       </div>
     </div>
@@ -259,7 +259,7 @@ function Slot() {
           <div className="content-stretch flex flex-col gap-[8px] items-end max-w-[inherit] relative size-full">
             <div className="content-stretch flex gap-[12px] items-center max-w-[680px] relative shrink-0" data-name="_UserMessage/default">
               <div className="bg-[#f7f7f7] content-stretch flex items-start justify-center max-w-[680px] px-[12px] py-[8px] relative rounded-bl-[8px] rounded-br-[8px] rounded-tl-[8px] shrink-0" data-name="UserMessage">
-                <p className="[word-break:break-word] flex-[1_0_0]  leading-[26px] max-w-[656px] min-w-px not-italic overflow-hidden relative text-[16px] text-[rgba(0,0,0,0.88)] text-ellipsis">提问问题</p>
+                <p className="[word-break:break-word] flex-[1_0_0] leading-[26px] max-w-[656px] min-w-px not-italic overflow-hidden relative text-[16px] text-[rgba(0,0,0,0.88)] text-ellipsis">提问问题</p>
               </div>
             </div>
           </div>
@@ -268,7 +268,7 @@ function Slot() {
       <div className="relative shrink-0 w-full" data-name="_AIMessage">
         <div className="content-stretch flex flex-col gap-[12px] items-start relative size-full">
           <div className="content-stretch flex flex-col gap-[12px] items-start relative shrink-0 w-full" data-name="内容">
-            <p className="[word-break:break-word]  leading-[28px] min-w-full not-italic relative shrink-0 text-[16px] text-[rgba(0,0,0,0.88)] tracking-[0.16px] w-[min-content]">回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容</p>
+            <p className="[word-break:break-word] leading-[28px] min-w-full not-italic relative shrink-0 text-[16px] text-[rgba(0,0,0,0.88)] tracking-[0.16px] w-[min-content]">回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容回答的内容</p>
           </div>
           <div className="content-stretch flex items-center relative shrink-0 w-full" data-name="MessageActions">
             <div className="content-stretch flex gap-[8px] items-center relative shrink-0" data-name="Slot">
@@ -348,7 +348,7 @@ function Slot() {
                     </div>
                   </div>
                 </div>
-                <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.6)] text-center tracking-[0.014px] whitespace-nowrap">9个来源</p>
+                <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.6)] text-center tracking-[0.014px] whitespace-nowrap">9个来源</p>
               </div>
             </div>
           </div>
@@ -363,7 +363,7 @@ function ChatContainer() {
     <div className="bg-white relative shrink-0 w-full" data-name="chat Container">
       <div className="overflow-clip rounded-[inherit] size-full">
         <div className="content-stretch flex flex-col gap-[8px] items-start pb-[48px] pt-[12px] px-[12px] relative size-full">
-          <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.26)] tracking-[0.014px] whitespace-nowrap">有问题，尽管问；/调用技能</p>
+          <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.26)] tracking-[0.014px] whitespace-nowrap">有问题，尽管问；/调用技能</p>
         </div>
       </div>
     </div>
@@ -385,7 +385,7 @@ function Component5() {
           </svg>
         </div>
       </div>
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">来源</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">来源</p>
     </div>
   );
 }
@@ -426,7 +426,7 @@ function Ingput() {
                         </svg>
                       </div>
                     </div>
-                    <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">技能</p>
+                    <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-center tracking-[0.014px] whitespace-nowrap">技能</p>
                   </div>
                 </div>
               </div>
@@ -470,7 +470,7 @@ function Component4() {
 function Component6() {
   return (
     <div className="content-stretch flex items-center justify-center p-[4px] relative shrink-0" data-name="申明">
-      <p className="[word-break:break-word]  leading-[normal] not-italic relative shrink-0 text-[10px] text-[rgba(0,0,0,0.26)] text-right tracking-[0.01px] whitespace-nowrap">内容由AI生成，仅供参考</p>
+      <p className="[word-break:break-word] leading-[normal] not-italic relative shrink-0 text-[10px] text-[rgba(0,0,0,0.26)] text-right tracking-[0.01px] whitespace-nowrap">内容由AI生成，仅供参考</p>
     </div>
   );
 }
@@ -482,7 +482,7 @@ function LActionBar() {
 function Title() {
   return (
     <div className="-translate-y-1/2 absolute content-stretch flex gap-[4px] items-center justify-center left-0 overflow-clip right-0 rounded-[4px] top-1/2" data-name="title">
-      <p className="[word-break:break-word]  leading-[22px] not-italic overflow-hidden relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis tracking-[0.014px] whitespace-nowrap">标题标题标题标题</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic overflow-hidden relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] text-ellipsis tracking-[0.014px] whitespace-nowrap">标题标题标题标题</p>
       <div className="relative rounded-[4px] shrink-0 size-[24px]" data-name="Icon Button">
         <div className="content-stretch flex items-start p-[4px] relative size-full">
           <div className="flex-[1_0_0] h-full min-w-px overflow-clip relative" data-name="iconbase/more-horizontal">
@@ -548,7 +548,7 @@ function Component1() {
 function Frame() {
   return (
     <div className="content-stretch flex flex-[1_0_0] gap-[8px] items-center min-w-px relative">
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">置顶此对话</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">置顶此对话</p>
     </div>
   );
 }
@@ -556,7 +556,7 @@ function Frame() {
 function Frame1() {
   return (
     <div className="content-stretch flex flex-[1_0_0] gap-[8px] items-center min-w-px relative">
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">编辑名称</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">编辑名称</p>
     </div>
   );
 }
@@ -564,7 +564,7 @@ function Frame1() {
 function Frame2() {
   return (
     <div className="content-stretch flex flex-[1_0_0] gap-[8px] items-center min-w-px relative">
-      <p className="[word-break:break-word]  leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">删除</p>
+      <p className="[word-break:break-word] leading-[22px] not-italic relative shrink-0 text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">删除</p>
     </div>
   );
 }
