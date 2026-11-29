@@ -32,6 +32,19 @@ after(async () => {
   await app?.close();
 });
 
+// 等指示线 opacity 走到期望值（CSS 过渡结束），替代固定 sleep 猜时间。
+// 断言本身仍由调用方的 assert.equal 负责，这里只负责「等到可以断言的时刻」。
+async function waitLineOpacity(page, expected) {
+  await page.waitForFunction(
+    ({ sel, expected }) => {
+      const el = document.querySelector(sel)?.querySelector(".resize-indicator");
+      return !!el && getComputedStyle(el).opacity === expected;
+    },
+    { timeout: 3000 },
+    { sel: HANDLE, expected },
+  );
+}
+
 // 侧栏宽度、主内容区的位置、手柄自己报的宽度（aria-valuenow）
 async function measure(page) {
   return page.evaluate((selector) => {
@@ -150,6 +163,26 @@ async function panelState(page, title, closeLabel) {
 const requirementState = (page) => panelState(page, "确认制作需求", "关闭需求确认");
 const outlineState = (page) => panelState(page, "PPT大纲", "关闭大纲");
 
+// 等对话区布局稳定（侧栏收起 / viewport 变化后）：chat 宽度连续两帧一致。
+// 原来固定 sleep(400)，现在改为等可观察条件，不削弱任何位置断言。
+async function waitChatSettled(page) {
+  await page.waitForFunction(
+    () => {
+      const chat = document.querySelector(".chat-layout");
+      if (!chat) return false;
+      const width = Math.round(chat.getBoundingClientRect().width);
+      const stable = window.__chatStable;
+      if (stable && stable.width === width && stable.frame >= 1) {
+        window.__chatStable = null;
+        return true;
+      }
+      window.__chatStable = { width, frame: stable?.width === width ? stable.frame + 1 : 0 };
+      return false;
+    },
+    { timeout: 5000, polling: "raf" },
+  );
+}
+
 // 弹层必须整体落在对话区里：不越过左侧导航，右边缘不超出对话区
 function assertInsideChat(state, label) {
   assert.ok(state, `${label}：弹层应存在`);
@@ -237,13 +270,13 @@ test("拖动时侧栏右边缘显示渐变指示线（Figma 10209:42379）", { t
 
     // hover 热区 → 线淡入
     await page.mouse.move(x, y);
-    await sleep(220);
+    await waitLineOpacity(page, "1");
     assert.equal(await lineOpacity(), "1", "悬停热区时指示线显示");
 
     // 拖动中保持显示
     await page.mouse.down();
     await page.mouse.move(x + 60, y, { steps: 8 });
-    await sleep(120);
+    await waitLineOpacity(page, "1");
     assert.equal(await lineOpacity(), "1", "拖动中指示线保持显示");
 
     // 鼠标操作不应留下焦点环
@@ -253,12 +286,12 @@ test("拖动时侧栏右边缘显示渐变指示线（Figma 10209:42379）", { t
 
     await page.mouse.up();
     // 松手时鼠标仍停在热区（手柄随侧栏移到了 x+60），保持显示
-    await sleep(120);
+    await waitLineOpacity(page, "1");
     assert.equal(await lineOpacity(), "1", "松手后鼠标仍在热区，指示线保持显示");
 
     // 鼠标真正移开热区后隐藏
     await page.mouse.move(x + 120, y);
-    await sleep(220);
+    await waitLineOpacity(page, "0");
     assert.equal(await lineOpacity(), "0", "鼠标移开热区后指示线隐藏");
   });
 });
@@ -372,7 +405,7 @@ test("侧栏收起后，PPT 需求确认弹层回到对话区中央且不越界"
 
     // 收起左侧导航：对话区变成整个窗口
     await page.click('[aria-label="收起侧边栏"]');
-    await sleep(400);
+    await waitChatSettled(page);
 
     const state = await requirementState(page);
     assertInsideChat(state, "侧栏收起");
@@ -390,7 +423,7 @@ test("窗口尺寸变化后，PPT 需求确认弹层跟着对话区收缩", { ti
     await openRequirementPanel(page);
 
     await page.setViewport({ width: 800, height: 700, deviceScaleFactor: 1 });
-    await sleep(400);
+    await waitChatSettled(page);
 
     const state = await requirementState(page);
     assertInsideChat(state, "窗口缩到 800");
