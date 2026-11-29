@@ -589,7 +589,7 @@ export async function clickText(page, text, retries = 8) {
       await sleep(400);
       return true;
     }
-    await sleep(250);
+    await sleep(100);
   }
   return false;
 }

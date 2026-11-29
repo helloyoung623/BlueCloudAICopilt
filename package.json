@@ -13,7 +13,7 @@
     "serve": "node server/index.mjs",
     "format": "oxfmt",
     "test": "node --test src/app/components/*.test.mjs src/app/agent-client.test.mjs src/app/view-state.test.mjs src/app/chat/*.test.mjs src/app/automation/*.test.mjs src/app/platform/*.test.mjs src/app/projects/*.test.mjs src/app/sidebar/*.test.mjs server/automation-seed.test.mjs server/guards.test.mjs server/calculate.test.mjs",
-    "test:browser": "node --test --test-concurrency=1 tests/browser/*.test.mjs",
+    "test:browser": "node --test --test-concurrency=2 tests/browser/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "build:check": "node scripts/build-check.mjs",
     "check": "pnpm test && pnpm typecheck && pnpm build:check"
