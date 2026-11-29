@@ -35,10 +35,16 @@ jobs:
       # = pnpm test && pnpm typecheck && pnpm build:check
       - run: pnpm check
 
+  # 每个测试文件各占一台 runner 并行跑：互不抢 CPU，总耗时约等于最慢的那个文件。
   browser:
-    name: 浏览器回归
+    name: 浏览器回归 (${{ matrix.file }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      # 某一个文件失败时，其余文件继续跑完，方便一次看清所有失败。
+      fail-fast: false
+      matrix:
+        file: [regression, sidebar-resize, project-settings, platform-font-weight]
     steps:
       - uses: actions/checkout@v4
 
@@ -72,8 +78,6 @@ jobs:
           echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
           "$CHROME_PATH" --version
 
-      # 每个测试文件由 harness 自行构建到唯一临时目录并起本地服务；
-      # test:browser 脚本把 --test-concurrency=1 放在文件参数前，确保真的串行，
-      # 避免多个 Vite 构建 + Chrome 实例同时抢资源导致页面加载超时。
+      # 每个 job 只跑一个测试文件，该文件内部的用例仍是串行（它们共用一个 mock 单例）。
       - name: 浏览器回归
-        run: pnpm test:browser
+        run: node --test tests/browser/${{ matrix.file }}.test.mjs
