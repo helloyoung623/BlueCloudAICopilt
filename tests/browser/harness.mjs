@@ -536,6 +536,19 @@ export async function withPage(browser, app, fn, options = {}) {
   page.on("pageerror", (error) => errors.push(String(error)));
   await attachGuard(page, mock);
 
+  // fastPptTimers：仅给「测弹层布局、与定时器时长无关」的用例用。
+  // 在页面脚本运行前包装 setTimeout，只把产品演示链路的 15s / 24s 两个定时器缩到 1/50；
+  // 其余延时（含 useCountdown 的 1000ms 计数、生成状态/迟到事件）一律原样，避免影响断言语义。
+  if (options.fastPptTimers) {
+    await page.evaluateOnNewDocument(() => {
+      const nativeSetTimeout = window.setTimeout;
+      window.setTimeout = function (handler, timeout, ...args) {
+        const delay = timeout === 15000 || timeout === 24000 ? timeout / 50 : timeout;
+        return nativeSetTimeout.call(window, handler, delay, ...args);
+      };
+    });
+  }
+
   let result;
   let failure = null;
   try {

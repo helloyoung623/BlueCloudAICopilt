@@ -434,7 +434,7 @@ test("侧栏拖宽、窗口 1024 时，PPT 需求确认弹层整体落在对话�
     assert.equal(state.chat.right, 1024, "对话区右边缘应是窗口右边缘");
     assert.equal(state.panel.width, state.chat.width - 32, "弹层宽度应随对话区收缩");
     assert.ok(state.panel.width < 800, "对话区变窄后弹层不应还占 800");
-  });
+  }, { fastPptTimers: true });
 });
 
 test("侧栏收起后，PPT 需求确认弹层回到对话区中央且不越界", { timeout: 120000 }, async () => {
@@ -453,7 +453,7 @@ test("侧栏收起后，PPT 需求确认弹层回到对话区中央且不越界"
     const panelCenter = Math.round((state.panel.left + state.panel.right) / 2);
     const chatCenter = Math.round((state.chat.left + state.chat.right) / 2);
     assert.equal(panelCenter, chatCenter, "弹层应居中在对话区里");
-  });
+  }, { fastPptTimers: true });
 });
 
 test("窗口尺寸变化后，PPT 需求确认弹层跟着对话区收缩", { timeout: 120000 }, async () => {
@@ -468,7 +468,7 @@ test("窗口尺寸变化后，PPT 需求确认弹层跟着对话区收缩", { ti
     assertInsideChat(state, "窗口缩到 800");
     assert.equal(state.chat.width, 320, "对话区应被压到最小宽度 320");
     assert.equal(state.panel.width, 288, "弹层宽度应跟着对话区收缩到 288");
-  });
+  }, { fastPptTimers: true });
 });
 
 test("PPT 需求确认弹层的确认按钮用真实点击能推进到下一阶段（大纲弹层），大纲弹层也落在对话区内", { timeout: 180000 }, async () => {
@@ -525,7 +525,7 @@ test("PPT 需求确认弹层：底栏不再有模式下拉框，四组选项宽�
     assert.equal(new Set(widths).size, 1, `四组选项宽度应一致，实际是 ${JSON.stringify(detail.groups)}`);
     const columns = new Set(detail.groups.map((g) => g.columns));
     assert.equal(columns.size, 1, `四组选项列数应一致，实际是 ${JSON.stringify(detail.groups.map((g) => g.columns))}`);
-  });
+  }, { fastPptTimers: true });
 });
 
 test("侧栏拖宽、窗口 1024 时，PPT 需求确认弹层的关闭按钮能真正关掉弹层", { timeout: 120000 }, async () => {
@@ -536,7 +536,7 @@ test("侧栏拖宽、窗口 1024 时，PPT 需求确认弹层的关闭按钮能�
     await page.click('[aria-label="关闭需求确认"]');
     await page.waitForFunction(() => !document.body.innerText.includes("确认制作需求"), { timeout: 8000 });
     assert.equal(await requirementState(page), null, "点关闭后弹层应消失");
-  });
+  }, { fastPptTimers: true });
 });
 
 test("侧栏拖宽、窗口 1024 时，PPT 需求确认弹层的确认按钮能真正推进流程", { timeout: 120000 }, async () => {
@@ -550,7 +550,7 @@ test("侧栏拖宽、窗口 1024 时，PPT 需求确认弹层的确认按钮能�
     await realClickButton(page, "确认制作需求", "确认");
     await page.waitForFunction(() => !document.body.innerText.includes("确认制作需求"), { timeout: 8000 });
     assert.equal(await requirementState(page), null, "点确认后需求确认弹层应消失");
-  });
+  }, { fastPptTimers: true });
 });
 
 test("375px 移动端：PPT 需求确认弹层落在对话区内，内容与控件可操作", { timeout: 120000 }, async () => {
@@ -610,5 +610,5 @@ test("375px 移动端：PPT 需求确认弹层落在对话区内，内容与控�
     await page.click('[aria-label="关闭需求确认"]');
     await page.waitForFunction(() => !document.body.innerText.includes("确认制作需求"), { timeout: 8000 });
     assert.equal(await requirementState(page), null, "点关闭后弹层应消失");
-  });
+  }, { fastPptTimers: true });
 });
