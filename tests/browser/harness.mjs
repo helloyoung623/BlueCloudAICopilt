@@ -16,11 +16,6 @@ export const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 export const CHAT_TEXTAREA = 'textarea[placeholder="有问题，尽管问；/调用技能"]';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// 点击/就绪后等 React 把状态提交到 DOM：两帧后同步更新必然落地。
-// 用来替换原先固定的 400ms / 500ms 空等，不削弱任何断言（断言仍由用例自己负责）。
-const settle = (page) =>
-  page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
-
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -549,7 +544,7 @@ export async function withPage(browser, app, fn, options = {}) {
       await options.ready(page);
     } else {
       await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
-      await settle(page);
+      await sleep(500);
     }
     result = await fn({ page, mock, errors });
   } catch (error) {
@@ -591,7 +586,7 @@ export async function clickText(page, text, retries = 8) {
       return false;
     }, text);
     if (hit) {
-      await settle(page);
+      await sleep(400);
       return true;
     }
     await sleep(100);
