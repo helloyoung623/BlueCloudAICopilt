@@ -242,3 +242,26 @@ html.dark[data-os="win"] {
   opacity: 0;
   transition: opacity 150ms ease;
 }
+
+/* --nav-width 是 PPT 弹层对齐对话区用的自定义属性。注册成 <length> 后才能参与
+   transition，侧栏展开/收起时弹层跟着对话区一起平滑移动，而不是瞬间跳到新位置。 */
+@property --nav-width {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+.app-shell {
+  transition: --nav-width 200ms ease-in-out;
+}
+
+/* 拖动侧栏时关掉 --nav-width 过渡，PPT 弹层跟手而不是滞后 200ms */
+.app-shell--no-transition {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell {
+    transition: none;
+  }
+}

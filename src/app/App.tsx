@@ -285,6 +285,8 @@ export default function App() {
   const [pptPages, setPptPages] = useState<PptPageCount>("智能匹配");
   const [stage, setStage] = useState<PptStage>("idle");
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  // 拖动中禁用宽度过渡：拖动要实时跟手，只有展开/收起才走 200ms 动画
+  const [sidebarDragging, setSidebarDragging] = useState(false);
   // 侧边栏宽度：桌面端可拖右边缘调整，记住上次拖到的宽度
   const [sidebarWidth, setSidebarWidth] = useState(() => readStoredSidebarWidth());
   const [searchOpen, setSearchOpen] = useState(false);
@@ -1904,7 +1906,7 @@ export default function App() {
         --nav-width：左侧导航实际占掉的宽度（收起或移动端时为 0）。
         PPT 弹层按它对齐到对话区里，不越过导航、也不越过窗口右边缘。 */}
     <div
-      className="w-screen h-screen flex flex-row overflow-hidden relative"
+      className={`app-shell w-screen h-screen flex flex-row overflow-hidden relative ${sidebarDragging ? "app-shell--no-transition" : ""}`}
       style={{ "--nav-width": `${isMobile || !sidebarOpen ? 0 : sidebarWidth}px` } as React.CSSProperties}
     >
       <ConversationDomainProvider value={conversationDomain}>
@@ -1916,6 +1918,7 @@ export default function App() {
         sidebarOpen={sidebarOpen}
         width={sidebarWidth}
         onWidthChange={setSidebarWidth}
+        onDraggingChange={setSidebarDragging}
         projectListOpen={projectListOpen}
         automationOpen={automationOpen}
         libraryOpen={libraryOpen}

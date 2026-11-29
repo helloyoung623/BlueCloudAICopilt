@@ -20,6 +20,9 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
   onHoverChange?: (hovering: boolean) => void;
 }) {
   const drag = useRef<{ startX: number; startWidth: number; latestWidth: number } | null>(null);
+  // 松手后延迟解除 dragging 的计时器；下一次 pointerdown 要取消它，
+  // 否则旧计时器会在新拖动中途恢复宽度过渡，导致主内容区滞后。
+  const dragEndTimer = useRef<number | null>(null);
   // hover 或拖动时显示那条渐变指示线（与详情栏拖动线统一样式，Figma 10209:42379）
   const [lineActive, setLineActive] = useState(false);
   // 双击复位：pointerdown 里自己记时间戳判断，不依赖 dblclick
@@ -32,6 +35,7 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
   useEffect(() => () => {
     document.body.style.userSelect = "";
     document.body.style.cursor = "";
+    if (dragEndTimer.current !== null) window.clearTimeout(dragEndTimer.current);
   }, []);
 
   const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -49,7 +53,15 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
       const movingWider = target >= current.startWidth;
       live.current.onWidthChange(movingWider ? 272 : 240);
     }
-    live.current.onDraggingChange?.(false);
+    // 稍后再解除拖动标记：pointerup 里可能有吸附宽度要提交，React 的渲染时机
+    // 不保证赶在同一帧的 rAF 之前；提前恢复过渡会让壳从旧宽度补一段多余动画。
+    // 下一次 pointerdown 会取消这个计时器，避免连续拖动时旧计时器中途恢复过渡。
+    const notifyDragEnd = live.current.onDraggingChange;
+    if (dragEndTimer.current !== null) window.clearTimeout(dragEndTimer.current);
+    dragEndTimer.current = window.setTimeout(() => {
+      dragEndTimer.current = null;
+      notifyDragEnd?.(false);
+    }, 220);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
@@ -69,6 +81,10 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
     onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => {
       if (event.button !== 0) return;
       event.preventDefault();
+      if (dragEndTimer.current !== null) {
+        window.clearTimeout(dragEndTimer.current);
+        dragEndTimer.current = null;
+      }
       // 第二下（320ms 内、位置基本没动）视为双击 → 复位到默认宽度
       const previous = lastDown.current;
       if (previous && Date.now() - previous.time < 320

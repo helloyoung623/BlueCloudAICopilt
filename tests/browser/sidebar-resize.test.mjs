@@ -148,11 +148,13 @@ async function panelState(page, title, closeLabel) {
       return { left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) };
     };
     const handle = document.querySelector('[role="separator"][aria-label="调整侧边栏宽度"]');
+    // 收起后侧栏外层壳 width=0（内层仍挂载），要以壳的实际宽度为准判断有没有盖住对话区
+    const shell = document.querySelector(".sidebar-shell");
     return {
       viewportWidth: window.innerWidth,
       // 对话区 = 侧栏右边那块主内容区
       chat: box(document.querySelector(".chat-layout")),
-      sidebar: box(handle ? handle.parentElement : null),
+      sidebar: box(shell ?? (handle ? handle.parentElement : null)),
       panel: box(panel),
       close: describe(panel.querySelector(`[aria-label="${closeLabel}"]`)),
       confirm: describe([...panel.querySelectorAll("button")].find((b) => b.textContent.trim() === "确认")),
@@ -293,6 +295,43 @@ test("拖动时侧栏右边缘显示渐变指示线（Figma 10209:42379）", { t
     await page.mouse.move(x + 120, y);
     await waitLineOpacity(page, "0");
     assert.equal(await lineOpacity(), "0", "鼠标移开热区后指示线隐藏");
+  });
+});
+
+test("侧栏展开/收起带 200ms 宽度过渡，--nav-width 同步过渡", { timeout: 60000 }, async () => {
+  await withPage(browser, app, async ({ page }) => {
+    await resetWidth(page);
+    const SHELL = ".sidebar-shell";
+
+    const css = await page.$eval(SHELL, (el) => {
+      const cs = getComputedStyle(el);
+      return { prop: cs.transitionProperty, dur: cs.transitionDuration };
+    });
+    assert.match(css.prop, /width/, "外壳应对 width 做过渡");
+    assert.match(css.dur, /0\.2s/, "过渡时长应为 200ms");
+    const navProp = await page.$eval(".app-shell", (el) => getComputedStyle(el).transitionProperty);
+    assert.match(navProp, /--nav-width/, "--nav-width 也应参与过渡，PPT 弹层才跟着移动");
+
+    // 监听 width 的 transitionend，证明确实是动画而不是瞬间切换
+    await page.$eval(SHELL, (el) => {
+      window.__sidebarWidthEnded = false;
+      el.addEventListener("transitionend", (event) => {
+        if (event.propertyName === "width") window.__sidebarWidthEnded = true;
+      });
+    });
+
+    await page.click('[aria-label="收起侧边栏"]');
+    await page.waitForFunction(() => window.__sidebarWidthEnded === true, { timeout: 3000 });
+    await sleep(60);
+    assert.equal(await page.$eval(SHELL, (el) => Math.round(el.getBoundingClientRect().width)), 0, "收起后外壳宽度应为 0");
+    assert.equal((await measure(page)).mainLeft, 0, "收起后主内容区应顶到最左");
+
+    await page.$eval(SHELL, (el) => { window.__sidebarWidthEnded = false; });
+    await page.click('[aria-label="展开侧边栏"]');
+    await page.waitForFunction(() => window.__sidebarWidthEnded === true, { timeout: 3000 });
+    await sleep(60);
+    assert.equal(await page.$eval(SHELL, (el) => Math.round(el.getBoundingClientRect().width)), DEFAULT_WIDTH, "展开后外壳应回到默认宽度");
+    assert.equal((await measure(page)).mainLeft, DEFAULT_WIDTH, "展开后主内容区应让位到 240");
   });
 });
 
