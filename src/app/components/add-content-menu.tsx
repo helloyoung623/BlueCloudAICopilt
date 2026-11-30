@@ -7,6 +7,7 @@ import {
   isConnected, isEnabled, orderedConnected, orderedAvailable, toggleConnectorEnabled,
   useConnectorState,
 } from "./connectors-store";
+import { useLocale } from "../i18n";
 
 // ============================================================================
 // 「添加内容」面板（Figma 9622:48317 / 9709:63275）
@@ -59,6 +60,7 @@ export function AddContentMenu({
   // 传入后才显示「连接器」入口（Figma 10117:83601）
   onOpenConnectors?: () => void;
 }) {
+  const { t } = useLocale();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -95,7 +97,7 @@ export function AddContentMenu({
     if (loadingId) return;
     setLoadingId(id);
     const timer = setTimeout(() => {
-      toast.success(`已连接 ${name}`);
+      toast.success(`${t("已连接 ")}${name}`);
       storeConnect(id);
       setLoadingId(null);
       connectTimers.current = connectTimers.current.filter(t => t !== timer);
@@ -132,12 +134,12 @@ export function AddContentMenu({
       <button
         ref={buttonRef}
         type="button"
-        aria-label="添加内容"
+        aria-label={t("添加内容")}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setMenuOpen(!open)}
         className={`flex size-[30px] cursor-pointer items-center justify-center rounded-full border-0 ${open ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}
-        title="添加内容"
+        title={t("添加内容")}
       >
         <img src={iconSrc} alt="" className={iconClassName} />
       </button>
@@ -160,7 +162,7 @@ export function AddContentMenu({
           anchor={buttonRef.current}
           gap={8}
           role="menu"
-          aria-label="添加内容"
+          aria-label={t("添加内容")}
           className={`${menuClassName ?? "w-[192px]"} overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]`}
         >
           <div className="flex w-full flex-col py-[4px]">
@@ -174,7 +176,7 @@ export function AddContentMenu({
               className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left font-normal hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
             >
               <img src="/assets/f811e.svg" alt="" className="shrink-0" />
-              <span className="min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">上传本地文件</span>
+              <span className="min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("上传本地文件")}</span>
             </button>
             {SOURCE_ITEMS
               .filter(item => !("source" in item) || item.source !== "项目资料" || hasProject)
@@ -197,12 +199,12 @@ export function AddContentMenu({
                       if ("action" in item) { openConnectors(); return; }
                       setMenuOpen(false);
                       if ("source" in item) onSelectSource(item.source);
-                      else toast.info(item.message);
+                      else toast.info(t(item.message));
                     }}
                     className={`flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left font-normal ${"action" in item && connectorsOpen ? "bg-[#f2f2f2]" : "hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"}`}
                   >
                     <img src={`/assets/${item.icon}.svg`} alt="" className="shrink-0" />
-                    <span className="min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{item.label}</span>
+                    <span className="min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(item.label)}</span>
                     {"arrow" in item && item.arrow && <img src="/assets/fb6a4.svg" alt="" className="shrink-0" />}
                   </button>
                 </Fragment>
@@ -215,7 +217,7 @@ export function AddContentMenu({
             submenuAlign="bottom"
             anchor={connectorRowRef.current}
             role="menu"
-            aria-label="连接器"
+            aria-label={t("连接器")}
             onMouseEnter={openConnectors}
             onMouseLeave={deferCloseConnectors}
             className="w-[232px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
@@ -234,7 +236,7 @@ export function AddContentMenu({
                         type="button"
                         role="switch"
                         aria-checked={enabled}
-                        aria-label={`${enabled ? "关闭" : "启用"}${item.name}`}
+                        aria-label={`${t(enabled ? "关闭" : "启用")} ${item.name}`}
                         onClick={() => toggleConnectorEnabled(item.id)}
                         className="flex shrink-0 cursor-pointer items-center border-0 bg-transparent p-0"
                       >
@@ -249,7 +251,7 @@ export function AddContentMenu({
                       >
                         {loading
                           ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
-                          : "连接"}
+                          : t("连接")}
                       </button>
                     )}
                   </div>
@@ -263,7 +265,7 @@ export function AddContentMenu({
                 className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left font-normal hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
               >
                 <img src="/assets/connector-manage-icon.svg" alt="" className="size-[16px] shrink-0" />
-                <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">管理连接器</span>
+                <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("管理连接器")}</span>
               </button>
             </div>
           </OperationMenu>

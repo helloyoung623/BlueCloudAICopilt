@@ -29,29 +29,49 @@ function buildDefaultEndDate(now = new Date()): CalendarDate {
 }
 
 const joinChoices = (values: string[]) => values.join("、");
+type Translate = (text: string) => string;
+
+function formatMonthDay(month: number, day: string, english: boolean): string {
+  const dayNumber = day.replace(/号$/, "");
+  return english ? `${month}/${dayNumber}` : `${month}月${day}`;
+}
+
+function formatDayChoices(values: string[], translate: Translate, english: boolean): string {
+  if (!english) return joinChoices(values);
+  return values.map(value => {
+    const day = /^(\d+)号$/.exec(value);
+    if (!day) return translate(value);
+    const number = Number(day[1]);
+    const suffix = number % 100 >= 11 && number % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[number % 10] ?? "th";
+    return `${number}${suffix}`;
+  }).join(", ");
+}
 
 // 把排期条件压成卡片副标题里的「周期 · 说明」两段文本
-export function summarizeSchedule(schedule: ScheduleState): { cycle: string; description: string } {
+export function summarizeSchedule(schedule: ScheduleState, t: Translate = text => text): { cycle: string; description: string } {
+  const english = t("每天") !== "每天";
   const { time } = schedule;
   switch (schedule.cycle) {
     case "仅一次":
-      return { cycle: schedule.cycle, description: `${schedule.yearMonth}月${schedule.yearDay} ${time}` };
+      return { cycle: t(schedule.cycle), description: `${formatMonthDay(schedule.yearMonth, schedule.yearDay, english)} ${time}` };
     case "每周":
-      return { cycle: schedule.cycle, description: `${joinChoices(schedule.weekdays)} ${time}` };
+      return { cycle: t(schedule.cycle), description: `${formatDayChoices(schedule.weekdays, t, english)} ${time}` };
     case "每月":
-      return { cycle: schedule.cycle, description: `${joinChoices(schedule.monthDays)} ${time}` };
+      return { cycle: t(schedule.cycle), description: `${formatDayChoices(schedule.monthDays, t, english)} ${time}` };
     case "每年":
-      return { cycle: schedule.cycle, description: `${schedule.yearMonth}月${schedule.yearDay} ${time}` };
+      return { cycle: t(schedule.cycle), description: `${formatMonthDay(schedule.yearMonth, schedule.yearDay, english)} ${time}` };
     case "自定义": {
-      const every = `每 ${schedule.customInterval} ${schedule.customUnit}`;
+      const unit = t(schedule.customUnit);
+      const singularUnit = english && schedule.customInterval === 1 ? unit.replace(/s$/, "") : unit;
+      const every = english ? `Every ${schedule.customInterval} ${singularUnit}` : `每 ${schedule.customInterval} ${schedule.customUnit}`;
       // 分 / 小时只到单位为止（Figma 10000:58940），没有具体时刻
-      if (schedule.customUnit === "分" || schedule.customUnit === "小时") return { cycle: schedule.cycle, description: every };
-      if (schedule.customUnit === "周") return { cycle: schedule.cycle, description: `${every} ${joinChoices(schedule.weekdays)} ${time}` };
-      if (schedule.customUnit === "月") return { cycle: schedule.cycle, description: `${every} ${joinChoices(schedule.customMonthDays)} ${time}` };
-      return { cycle: schedule.cycle, description: `${every} ${time}` };
+      if (schedule.customUnit === "分" || schedule.customUnit === "小时") return { cycle: t(schedule.cycle), description: every };
+      if (schedule.customUnit === "周") return { cycle: t(schedule.cycle), description: english ? `${every} on ${formatDayChoices(schedule.weekdays, t, english)} ${time}` : `${every} ${joinChoices(schedule.weekdays)} ${time}` };
+      if (schedule.customUnit === "月") return { cycle: t(schedule.cycle), description: english ? `${every} on ${formatDayChoices(schedule.customMonthDays, t, english)} ${time}` : `${every} ${joinChoices(schedule.customMonthDays)} ${time}` };
+      return { cycle: t(schedule.cycle), description: english ? `${every} ${time}` : `${every} ${time}` };
     }
     default:
-      return { cycle: schedule.cycle, description: `${time} 自动执行` };
+      return { cycle: t(schedule.cycle), description: english ? time : `${time} 自动执行` };
   }
 }
 
@@ -59,9 +79,9 @@ export function summarizeSchedule(schedule: ScheduleState): { cycle: string; des
 // 设计稿的副标题是「时间 · 任务内容」两段（如「每天 · 每个工作日晚自动生成并推送日报」），
 // 不能直接拿 cycle + description 拼 —— 那会拼出「每周 · 周日 09:00」这种同义重复。
 // 这里只保留具体执行时间（周几 / 几号 + 时刻）；「每天」把前缀留下，读起来才完整。
-export function cardTimeLabel(schedule: ScheduleState): string {
-  const { description } = summarizeSchedule(schedule);
-  if (schedule.cycle === "每天") return `每天 ${description.replace(" 自动执行", "")}`;
+export function cardTimeLabel(schedule: ScheduleState, t: Translate = text => text): string {
+  const { description } = summarizeSchedule(schedule, t);
+  if (schedule.cycle === "每天") return `${t("每天")} ${description.replace(" 自动执行", "")}`;
   return description;
 }
 
@@ -69,11 +89,11 @@ export function cardTimeLabel(schedule: ScheduleState): string {
 // 例：周日 09:00 · 帮我创建一个自动化任务，每天早上汇总未读邮件
 // 指令始终显示：即便任务名与内容相同（新建弹窗里名字回退成内容）也要带上指令，
 // 否则副标题只剩「周二 13:30」、看起来像漏了内容（用户反馈过）。title 参数保留兼容调用方。
-export function cardSubtitle(schedule: ScheduleState, prompt: string, status?: AutomationTab, _title?: string): string {
+export function cardSubtitle(schedule: ScheduleState, prompt: string, status?: AutomationTab, _title?: string, t: Translate = text => text): string {
   // 「就」里那段话可能是多行的，压成一行交给 CSS 截断，避免卡片被撑高
   const detail = prompt.trim().replace(/\s+/g, " ");
-  if (status === "已暂停") return detail ? `已暂停 · ${detail}` : "已暂停";
-  const when = cardTimeLabel(schedule);
+  if (status === "已暂停") return detail ? `${t("已暂停")} · ${detail}` : t("已暂停");
+  const when = cardTimeLabel(schedule, t);
   return detail ? `${when} · ${detail}` : when;
 }
 

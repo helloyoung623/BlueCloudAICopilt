@@ -7,6 +7,7 @@ import { OUTLOOK_EMAILS, OUTLOOK_NARROW_BREAKPOINT, OutlookEmailList, emailBlob,
 import type { OutlookEmail } from "./outlook-emails";
 import { CloudFileList, collectCloudFiles, ONE_DRIVE_ROOT, SHAREPOINT_ROOT, CLOUD_KIND_FILTERS } from "./cloud-file-list";
 import type { CloudEntry, CloudFileKind } from "./cloud-file-list";
+import { useLocale } from "../i18n";
 
 // 点击「上传文件」下拉里的云来源（Figma 9484:51165）后弹出的「选择文件」（Figma 9553:41101）
 // 结构：标题 / 云来源页签 / 搜索 + 筛选 / 可多选列表 / 已选数量 + 取消 + 确定
@@ -48,6 +49,7 @@ export function SelectFileDialog({ initialTab, onClose, onConfirm }: {
   onClose: () => void;
   onConfirm: (files: { name: string; size: number }[], source: CloudSourceTab) => void;
 }) {
+  const { t, locale } = useLocale();
   const [tab, setTab] = useState<CloudSourceTab>(initialTab);
   const [query, setQuery] = useState("");
   const [queryFocused, setQueryFocused] = useState(false);
@@ -152,9 +154,9 @@ export function SelectFileDialog({ initialTab, onClose, onConfirm }: {
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent aria-describedby={undefined} className="flex max-h-[calc(100dvh-32px)] w-[720px] max-w-[calc(100%-32px)] flex-col gap-0 overflow-hidden rounded-[12px] border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden">
         <div className="relative shrink-0 px-[24px] py-[16px]">
-          <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">选择文件</DialogTitle>
+          <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">{t("选择文件")}</DialogTitle>
           <DialogClose asChild>
-            <button type="button" aria-label="关闭选择文件弹窗" className="absolute right-[24px] top-[16px] flex size-[24px] items-center justify-center rounded-[4px] outline-none hover:bg-[#f7f7f7]">
+            <button type="button" aria-label={t("关闭选择文件弹窗")} className="absolute right-[24px] top-[16px] flex size-[24px] items-center justify-center rounded-[4px] outline-none hover:bg-[#f7f7f7]">
               <img src="/assets/f802d.svg" alt="" />
             </button>
           </DialogClose>
@@ -163,10 +165,10 @@ export function SelectFileDialog({ initialTab, onClose, onConfirm }: {
         <div className="min-h-0 px-[24px]">
           <div className="flex h-[420px] min-h-0 flex-col gap-[16px]">
             {/* 云来源页签：整行 48 高（含底部 1px 分隔线），选中项 2px 蓝线压住分隔线 */}
-            <div role="tablist" aria-label="文件来源" className="flex h-[48px] shrink-0 items-end gap-[24px] border-b border-[#e6e6e6]">
+            <div role="tablist" aria-label={t("文件来源")} className="flex h-[48px] shrink-0 items-end gap-[24px] border-b border-[#e6e6e6]">
               {CLOUD_SOURCE_TABS.map(item => (
                 <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); setSelected(new Set()); setQuery(""); setCloudKind("all"); setFormats([]); setTimeFilter(null); }} className={`relative flex h-full shrink-0 cursor-pointer items-center text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${tab === item ? "text-[#1e63f5]" : "text-[rgba(0,0,0,0.6)] hover:text-[rgba(0,0,0,0.88)]"}`}>
-                  <span className={tab === item ? "font-medium" : "font-normal"}>{item}</span>
+                  <span className={tab === item ? "font-medium" : "font-normal"}>{t(item)}</span>
                   {tab === item && <span aria-hidden className="absolute inset-x-0 bottom-[-1px] h-[2px] bg-[#1e63f5]" />}
                 </button>
               ))}
@@ -176,8 +178,8 @@ export function SelectFileDialog({ initialTab, onClose, onConfirm }: {
               <label className="flex h-[32px] min-w-0 flex-1 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] pl-[8px] pr-[16px]">
                 <img src={queryFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"} alt="" className="size-[16px] shrink-0" />
                 <input
-                  aria-label="搜索文件名称"
-                  placeholder="搜索"
+                  aria-label={t("搜索文件名称")}
+                  placeholder={t("搜索")}
                   value={query}
                   onChange={event => setQuery(event.target.value)}
                   onFocus={() => setQueryFocused(true)}
@@ -185,12 +187,12 @@ export function SelectFileDialog({ initialTab, onClose, onConfirm }: {
                   className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
                 />
                 {query && (
-                  <button type="button" aria-label="清空搜索" onMouseDown={event => event.preventDefault()} onClick={() => setQuery("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
+                  <button type="button" aria-label={t("清空搜索")} onMouseDown={event => event.preventDefault()} onClick={() => setQuery("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
                     <img src="/assets/f802d.svg" alt="" className="size-[12px]" />
                   </button>
                 )}
               </label>
-              <button type="button" aria-label="筛选" aria-haspopup="menu" aria-expanded={Boolean(filterAnchor)} onClick={event => setFilterAnchor(current => current ? null : event.currentTarget)} className={`flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2] ${formats.length || timeFilter || cloudKind !== "all" ? "bg-[#ebf4ff]" : ""}`}>
+              <button type="button" aria-label={t("筛选")} aria-haspopup="menu" aria-expanded={Boolean(filterAnchor)} onClick={event => setFilterAnchor(current => current ? null : event.currentTarget)} className={`flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2] ${formats.length || timeFilter || cloudKind !== "all" ? "bg-[#ebf4ff]" : ""}`}>
                 <img src="/assets/project-filter.svg" alt="" className="size-[20px]" />
               </button>
             </div>
@@ -228,7 +230,7 @@ export function SelectFileDialog({ initialTab, onClose, onConfirm }: {
                     </span>
                   </button>
                 );
-              }) : <p role="status" className="px-[8px] py-[24px] text-center text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">没有匹配的文件</p>}
+              }) : <p role="status" className="px-[8px] py-[24px] text-center text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">{t("没有匹配的文件")}</p>}
               </div>
               )}
             </div>
@@ -236,24 +238,24 @@ export function SelectFileDialog({ initialTab, onClose, onConfirm }: {
         </div>
 
         <div className="flex shrink-0 items-center justify-between gap-[24px] px-[24px] py-[24px]">
-          <span aria-live="polite" className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">已选择{selectedCount}个文件</span>
+          <span aria-live="polite" className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{locale === "en" ? `${selectedCount} ${t("已选择文件")}` : `已选择${selectedCount}个文件`}</span>
           <div className="flex shrink-0 items-center gap-[24px]">
             <DialogClose asChild>
-              <button type="button" className="rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]">取消</button>
+              <button type="button" className="rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]">{t("取消")}</button>
             </DialogClose>
-            <button type="button" disabled={selectedCount === 0} onClick={confirm} className="rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#4788ff] active:bg-[#0e45cf] disabled:bg-[#99c3ff] disabled:text-white/55">确定</button>
+            <button type="button" disabled={selectedCount === 0} onClick={confirm} className="rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#4788ff] active:bg-[#0e45cf] disabled:bg-[#99c3ff] disabled:text-white/55">{t("确定")}</button>
           </div>
         </div>
 
         {filterAnchor && (
-          <OperationMenu ref={filterMenuRef} anchor={filterAnchor} gap={8} align="end" role="menu" aria-label="筛选文件" className="w-[168px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+          <OperationMenu ref={filterMenuRef} anchor={filterAnchor} gap={8} align="end" role="menu" aria-label={t("筛选文件")} className="w-[168px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
             <div className="flex flex-col py-[4px]">
               {/* 云盘页签（OneDrive/SharePoint）与输入框一样按类型筛选；产物按格式；邮件只看时间 */}
               {isCloudTree && CLOUD_KIND_FILTERS.map(filter => {
                 const on = cloudKind === filter.value;
                 return (
                   <button key={filter.value} type="button" role="menuitemradio" aria-checked={on} onClick={() => { setCloudKind(filter.value); setFilterAnchor(null); }} className={`flex w-full cursor-pointer rounded-[8px] px-[8px] py-[8px] text-left text-[14px] font-normal hover:bg-[#f2f2f2] ${on ? "text-[#1e63f5]" : "text-[rgba(0,0,0,0.88)]"}`}>
-                    {filter.label}
+                    {t(filter.label)}
                   </button>
                 );
               })}
@@ -261,7 +263,7 @@ export function SelectFileDialog({ initialTab, onClose, onConfirm }: {
                 const on = formats.includes(format);
                 return (
                   <button key={format} type="button" role="menuitemcheckbox" aria-checked={on} onClick={() => setFormats(current => on ? current.filter(item => item !== format) : [...current, format])} className="flex w-full cursor-pointer items-center justify-between rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] hover:bg-[#f7f7f7]">
-                    {format}{on && <img src="/assets/ecd73.svg" alt="" />}
+                    {t(format)}{on && <img src="/assets/ecd73.svg" alt="" />}
                   </button>
                 );
               })}

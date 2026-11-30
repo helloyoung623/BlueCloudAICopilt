@@ -1,6 +1,7 @@
 import { useState } from "react";
 import svgPaths from "@/imports/默认首页-1/svg-4ly00k0kqz";
 import svgPptToggle from "@/imports/Container/svg-ky29gei8j7";
+import { useLocale } from "../i18n";
 
 // ── gradient AI icon ──────────────────────────────────────────────────────────
 
@@ -25,6 +26,7 @@ function AIIcon({ uid }: { uid: string }) {
 
 
 function PptGenerationToggle({ selected, onChange, borderless = false }: { selected: boolean; onChange: (selected: boolean) => void; borderless?: boolean }) {
+  const { t } = useLocale();
   const [hovered, setHovered] = useState(false);
   const showClose = selected && hovered;
 
@@ -32,7 +34,7 @@ function PptGenerationToggle({ selected, onChange, borderless = false }: { selec
     <button
       type="button"
       aria-pressed={selected}
-      aria-label={selected ? "取消 PPT 生成" : "启用 PPT 生成"}
+      aria-label={t(selected ? "取消 PPT 生成" : "启用 PPT 生成")}
       onClick={() => onChange(!selected)}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -55,7 +57,7 @@ function PptGenerationToggle({ selected, onChange, borderless = false }: { selec
           </svg>
         )}
       </span>
-      <span className="whitespace-nowrap text-[14px] leading-[22px] tracking-[0.014px] font-normal">PPT生成</span>
+      <span className="whitespace-nowrap text-[14px] leading-[22px] tracking-[0.014px] font-normal">{t("PPT生成")}</span>
     </button>
   );
 }

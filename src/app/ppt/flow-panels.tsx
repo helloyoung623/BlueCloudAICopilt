@@ -7,6 +7,7 @@ import imgStyle1 from "@/imports/需求确认-1/29d4a489057188d7298a9a9f8b923d2d
 import imgStyle2 from "@/imports/需求确认-1/f49f63a62b02589f759f36fc0961c6709a8e1bdf.png";
 import imgStyle3 from "@/imports/需求确认-1/9b2936619dc23e46dde47ce229cadb09c1b911ab.png";
 import type { OutlinePage, PptPageCount } from "./types";
+import { useLocale } from "../i18n";
 
 function mockOutlinePages(): OutlinePage[] {
   return [
@@ -114,8 +115,9 @@ function useCountdown(active: boolean, seconds: number, onDone: () => void) {
 // ── panel close button ────────────────────────────────────────────────────────
 
 function CloseBtn({ onClick, label }: { onClick: () => void; label: string }) {
+  const { t } = useLocale();
   return (
-    <button onClick={onClick} aria-label={label} className="w-[24px] h-[24px] flex items-center justify-center rounded-[4px] hover:bg-[#f7f7f7] shrink-0 cursor-pointer">
+    <button onClick={onClick} aria-label={t(label)} className="w-[24px] h-[24px] flex items-center justify-center rounded-[4px] hover:bg-[#f7f7f7] shrink-0 cursor-pointer">
       <svg width="11" height="11" viewBox="0 0 10.371 10.371" fill="none">
         <path d={svgPanel.p28244cc0} fill="black" fillOpacity="0.88" />
       </svg>
@@ -130,15 +132,16 @@ function PanelFooter({ count, cancelled, onConfirm }: {
   cancelled: boolean;
   onConfirm: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <div className="shrink-0 px-[16px] py-[16px] flex flex-wrap items-center gap-[16px] bg-[rgba(255,255,255,0.92)] border-t border-[#f2f2f2]">
       <p className="min-w-[140px] flex-1 text-[14px] leading-[22px]">
         {!cancelled && (
-          <><span className="text-[#1e63f5] font-medium">{count}S</span><span className="text-[rgba(0,0,0,0.38)]"> 后自动确认</span></>
+          <><span className="text-[#1e63f5] font-medium">{count}S</span><span className="text-[rgba(0,0,0,0.38)]">{t("后自动确认")}</span></>
         )}
       </p>
       <button onClick={onConfirm} className="bg-[#1e63f5] text-white text-[14px] leading-[22px] font-normal px-[16px] py-[5px] rounded-[8px] cursor-pointer hover:opacity-90 transition-opacity">
-        确认
+        {t("确认")}
       </button>
     </div>
   );
@@ -147,11 +150,12 @@ function PanelFooter({ count, cancelled, onConfirm }: {
 // ── requirement panel ─────────────────────────────────────────────────────────
 
 function OptionItem({ label, selected, onClick, image }: { label: string; selected: boolean; onClick: () => void; image?: string }) {
+  const { t } = useLocale();
   return (
     <div onClick={onClick} className="relative rounded-[8px] cursor-pointer min-w-0">
       <div aria-hidden className={`absolute inset-0 rounded-[8px] border pointer-events-none ${selected ? "border-[#1e63f5]" : "border-[#e6e6e6]"}`} />
       <div className="flex items-center px-[12px] py-[8px] gap-[10px]">
-        <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] whitespace-nowrap">{label}</span>
+        <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] whitespace-nowrap">{t(label)}</span>
         {image && <div className="absolute h-[22px] right-[8px] top-[8px] w-[39px] rounded-[4px] overflow-hidden"><img src={image} alt="" className="w-full h-full object-cover" /></div>}
       </div>
     </div>
@@ -159,11 +163,12 @@ function OptionItem({ label, selected, onClick, image }: { label: string; select
 }
 
 function GridItem({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
+  const { t } = useLocale();
   return (
     <div onClick={onClick} className="relative rounded-[8px] cursor-pointer">
       <div aria-hidden className={`absolute inset-0 rounded-[8px] border pointer-events-none ${selected ? "border-[#1e63f5]" : "border-[#e6e6e6]"}`} />
       <div className="px-[12px] py-[8px]">
-        <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] whitespace-nowrap">{label}</span>
+        <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] whitespace-nowrap">{t(label)}</span>
       </div>
     </div>
   );
@@ -175,6 +180,7 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages }: {
   onConfirm: () => void;
   initialPages: PptPageCount;
 }) {
+  const { t } = useLocale();
   const [style, setStyle] = useState("科技现代");
   const [scenes, setScenes] = useState<string[]>(["商业路演"]);
   const [audience, setAudience] = useState<string[]>(["投资人"]);
@@ -210,17 +216,17 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages }: {
       {/* header */}
       <div className="shrink-0 px-[16px] pt-[16px] pb-[8px]">
         <div className="flex items-center justify-between">
-          <span className="text-[16px] font-medium leading-[24px] text-[rgba(0,0,0,0.88)]">确认制作需求</span>
+          <span className="text-[16px] font-medium leading-[24px] text-[rgba(0,0,0,0.88)]">{t("确认制作需求")}</span>
           <CloseBtn label="关闭需求确认" onClick={onClose} />
         </div>
-        <p className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)] mt-[2px]">确保 AI 生成的方向符合您的预期</p>
+        <p className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)] mt-[2px]">{t("确保 AI 生成的方向符合您的预期")}</p>
       </div>
 
       {/* body */}
       <div ref={scrollRef} onScroll={handleInteract} onClick={handleInteract} className="flex-1 overflow-y-auto min-h-0 px-[16px] pb-[16px] flex flex-col gap-[16px]">
         {/* 视觉风格 */}
         <div className="flex flex-col gap-[12px]">
-          <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">视觉风格</span>
+          <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{t("视觉风格")}</span>
           <div className="grid grid-cols-2 gap-[12px] @min-[520px]:grid-cols-3">
             <OptionItem label="科技现代" image={imgStyle1} selected={style === "科技现代"} onClick={() => setStyle("科技现代")} />
             <OptionItem label="商务风"   image={imgStyle2} selected={style === "商务风"}   onClick={() => setStyle("商务风")} />
@@ -236,7 +242,7 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages }: {
                 onClick={openMoreStyles}
                 className={`relative flex w-full items-center justify-between rounded-[8px] px-[12px] py-[8px] text-left cursor-pointer ${moreStylesOpen ? "bg-[#f7f7f7]" : "bg-white"}`}
               >
-                <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)]">更多</span>
+                <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)]">{t("更多")}</span>
                 <svg width="10" height="12" viewBox="0 0 5.30321 9.19243" fill="none" className="-scale-x-100"><path d={svgPanel.p5e65780} fill="black" fillOpacity="0.38" /></svg>
                 <span aria-hidden className="absolute inset-0 rounded-[8px] border border-[#e6e6e6] pointer-events-none" />
               </button>
@@ -254,7 +260,7 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages }: {
                       onClick={() => { setStyle(option); setMoreStylesOpen(false); }}
                       className={`flex w-full items-center justify-between rounded-[8px] px-[8px] py-[11px] text-left text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] transition-colors ${style === option ? "" : "hover:bg-[#f7f7f7]"}`}
                     >
-                      <span>{option}</span>
+                      <span>{t(option)}</span>
                       {style === option && <span aria-hidden className="text-[16px] leading-[16px] text-[#1e63f5]">✓</span>}
                     </button>
                   ))}
@@ -266,7 +272,7 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages }: {
 
         {/* 演示场景 */}
         <div className="flex flex-col gap-[12px]">
-          <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">演示场景（可多选）</span>
+          <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{t("演示场景（可多选）")}</span>
           <div className="grid grid-cols-2 gap-[12px] @min-[520px]:grid-cols-3">
             {["商业路演", "内部汇报", "其他"].map(s => (
               <OptionItem key={s} label={s} selected={scenes.includes(s)} onClick={() => toggle(scenes, s, setScenes)} />
@@ -276,7 +282,7 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages }: {
 
         {/* 受众对象 */}
         <div className="flex flex-col gap-[12px]">
-          <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">受众对象（可多选）</span>
+          <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{t("受众对象（可多选）")}</span>
           <div className="grid grid-cols-2 gap-[12px] @min-[520px]:grid-cols-3">
             {["投资人", "管理层", "客户", "团队成员", "其他"].map(s => (
               <GridItem key={s} label={s} selected={audience.includes(s)} onClick={() => toggle(audience, s, setAudience)} />
@@ -286,7 +292,7 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages }: {
 
         {/* 页数 */}
         <div className="flex flex-col gap-[12px]">
-          <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">页数</span>
+          <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{t("页数")}</span>
           <div className="grid grid-cols-2 gap-[12px] @min-[520px]:grid-cols-3">
             {(["5～8页", "8～12页", "12～18页"] as PptPageCount[]).map(s => (
               <OptionItem key={s} label={s} selected={pages === s} onClick={() => setPages(s as "5～8页" | "8～12页" | "12～18页")} />
@@ -296,10 +302,10 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages }: {
 
         {/* 补充说明 */}
         <div className="flex flex-col gap-[12px]">
-          <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">其他需求</span>
+          <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{t("其他需求")}</span>
           <div className="relative rounded-[8px] h-[40px]">
             <div aria-hidden className="absolute inset-0 rounded-[8px] border border-[#e6e6e6] pointer-events-none" />
-            <input className="w-full h-full px-[12px] text-[14px] leading-[22px] placeholder:text-[rgba(0,0,0,0.26)] bg-transparent outline-none" placeholder="请输入您想强调的关键数据、特定观点或特殊要求…" onFocus={handleInteract} />
+            <input className="w-full h-full px-[12px] text-[14px] leading-[22px] placeholder:text-[rgba(0,0,0,0.26)] bg-transparent outline-none" placeholder={t("请输入您想强调的关键数据、特定观点或特殊要求…")} onFocus={handleInteract} />
           </div>
         </div>
       </div>
@@ -319,6 +325,7 @@ function VisualizationSubmenu({ onSelect, anchor, onMouseEnter, onMouseLeave }: 
   onMouseEnter: () => void;
   onMouseLeave: () => void;
 }) {
+  const { t } = useLocale();
   const styles = ["智能匹配", "折线图", "柱状图", "饼图"];
   return (
     <OperationMenu submenu anchor={anchor} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave} className="w-[168px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
@@ -329,7 +336,7 @@ function VisualizationSubmenu({ onSelect, anchor, onMouseEnter, onMouseLeave }: 
           onClick={event => { event.stopPropagation(); onSelect(style); }}
           className="flex w-full items-center justify-between rounded-[8px] px-[8px] py-[7px] text-left hover:bg-[#f7f7f7]"
         >
-          <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)]">{style}</span>
+          <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)]">{t(style)}</span>
           {index === 0 && <span className="text-[#1e63f5]">✓</span>}
         </button>
       ))}
@@ -343,6 +350,7 @@ function PresentationMenu({ mode, onChange, onClose, anchor }: {
   onChange: (mode: PresentationMode) => void;
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const [visualHovered, setVisualHovered] = useState(false);
   const visualRef = useRef<HTMLDivElement>(null);
   const closeVisualTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -368,8 +376,8 @@ function PresentationMenu({ mode, onChange, onClose, anchor }: {
           {mode === "smart" && <span className="size-[8px] rounded-full bg-[#1e63f5]" />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)]">智能呈现</span>
-          <span className="block text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)] font-normal">AI 综合内容，自动匹配最佳呈现方式</span>
+          <span className="block text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)]">{t("智能呈现")}</span>
+          <span className="block text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)] font-normal">{t("AI 综合内容，自动匹配最佳呈现方式")}</span>
         </span>
       </button>
       <div ref={visualRef} className="relative" onMouseEnter={openVisualMenu} onMouseLeave={deferCloseVisualMenu}>
@@ -382,8 +390,8 @@ function PresentationMenu({ mode, onChange, onClose, anchor }: {
             {mode === "visual" && <span className="size-[8px] rounded-full bg-[#1e63f5]" />}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)]">可视化呈现</span>
-            <span className="block max-w-[220px] break-words pr-[8px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)] font-normal">把数据、流程和知识概念转成直观图表可视化</span>
+            <span className="block text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)]">{t("可视化呈现")}</span>
+            <span className="block max-w-[220px] break-words pr-[8px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)] font-normal">{t("把数据、流程和知识概念转成直观图表可视化")}</span>
           </span>
           <span className="mt-[5px] text-[rgba(0,0,0,0.26)]">›</span>
         </button>
@@ -398,11 +406,12 @@ function OutlinePageCard({ page, presentation, onPresentationChange }: {
   presentation: PresentationMode;
   onPresentationChange: (mode: PresentationMode) => void;
 }) {
+  const { t, locale } = useLocale();
   const [hovered, setHovered] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const presentationTriggerRef = useRef<HTMLButtonElement>(null);
   const showControl = hovered || menuOpen || presentation === "visual";
-  const label = presentation === "visual" ? "呈现形式：可视化呈现" : "呈现形式：智能呈现";
+  const label = t(presentation === "visual" ? "呈现形式：可视化呈现" : "呈现形式：智能呈现");
 
   return (
     <div
@@ -412,7 +421,7 @@ function OutlinePageCard({ page, presentation, onPresentationChange }: {
     >
       <div className="flex flex-col gap-[8px] items-start p-[8px]">
         <div className="relative w-full min-h-[20px]">
-          <p className="font-normal leading-[20px] text-[12px] text-[rgba(0,0,0,0.38)] tracking-[0.012px] whitespace-nowrap">{page.pageLabel}</p>
+          <p className="font-normal leading-[20px] text-[12px] text-[rgba(0,0,0,0.38)] tracking-[0.012px] whitespace-nowrap">{locale === "en" ? page.pageLabel.replace("第", "Page ").replace("页", "") : page.pageLabel}</p>
           {showControl && (
             <div className="absolute right-0 top-0 z-10">
               <button
@@ -449,6 +458,7 @@ function OutlinePageCard({ page, presentation, onPresentationChange }: {
 function OutlinePanel({ visible, onClose, onConfirm }: {
   visible: boolean; onClose: () => void; onConfirm: () => void;
 }) {
+  const { t } = useLocale();
   const [pages, setPages] = useState<OutlinePage[]>([]);
   const [showAiEdit, setShowAiEdit] = useState(false);
   const [aiEditText, setAiEditText] = useState("");
@@ -480,7 +490,7 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
       setPages(mockOutlinePages().map((p, i) => ({
         ...p,
         content: i === 0
-          ? { type: "text" as const, text: p.content.type === "text" ? p.content.text + "（已根据您的需求调整）" : (p.content as unknown as { text: string }).text }
+          ? { type: "text" as const, text: p.content.type === "text" ? p.content.text + t("（已根据您的需求调整）") : (p.content as unknown as { text: string }).text }
           : p.content,
       })));
       setIsRegenerating(false);
@@ -492,10 +502,10 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
       {/* header — matches Frame4 from design */}
       <div className="shrink-0 bg-[rgba(255,255,255,0.5)] px-[16px] pt-[16px] pb-[12px]">
         <div className="flex items-center justify-between w-full">
-          <p className="text-[16px] font-medium leading-[24px] text-[rgba(0,0,0,0.88)] tracking-[0.016px]">PPT大纲</p>
+          <p className="text-[16px] font-medium leading-[24px] text-[rgba(0,0,0,0.88)] tracking-[0.016px]">{t("PPT大纲")}</p>
           <CloseBtn label="关闭大纲" onClick={onClose} />
         </div>
-        <p className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)] tracking-[0.014px] mt-[2px] w-full">AI将依据此大纲生成PPT，请核对</p>
+        <p className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)] tracking-[0.014px] mt-[2px] w-full">{t("AI将依据此大纲生成PPT，请核对")}</p>
       </div>
 
       {/* body — scrollable page cards, matches Frame7 */}
@@ -503,7 +513,7 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
         {isRegenerating ? (
           <div className="flex items-center justify-center py-[40px] gap-[8px] text-[14px] text-[rgba(0,0,0,0.38)]">
             <span className="animate-spin w-[16px] h-[16px] border-2 border-[#1e63f5] border-t-transparent rounded-full inline-block" />
-            AI 正在优化大纲…
+            {t("AI 正在优化大纲…")}
           </div>
         ) : (
           pages.map(p => <OutlinePageCard
@@ -527,13 +537,13 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
             onChange={e => setAiEditText(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter") handleAiSubmit(); if (e.key === "Escape") setShowAiEdit(false); }}
             className="flex-1 text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] placeholder:text-[rgba(0,0,0,0.26)] outline-none bg-transparent"
-            placeholder="描述你的修改需求，Enter 确认…"
+            placeholder={t("描述你的修改需求，Enter 确认…")}
           />
           <button onClick={() => setShowAiEdit(false)}
-            className="text-[13px] text-[rgba(0,0,0,0.38)] px-[8px] py-[3px] cursor-pointer hover:text-[rgba(0,0,0,0.6)]">取消</button>
+            className="text-[13px] text-[rgba(0,0,0,0.38)] px-[8px] py-[3px] cursor-pointer hover:text-[rgba(0,0,0,0.6)]">{t("取消")}</button>
           <button onClick={handleAiSubmit} disabled={!aiEditText.trim()}
             className={`text-[13px] leading-[20px] px-[12px] py-[3px] rounded-[6px] transition-colors cursor-pointer ${aiEditText.trim() ? "bg-[#1e63f5] text-white" : "bg-[#f2f2f2] text-[rgba(0,0,0,0.26)]"}`}
-          >生成</button>
+          >{t("生成")}</button>
         </div>
       )}
 
@@ -541,7 +551,7 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
       <div className="shrink-0 bg-[rgba(255,255,255,0.5)] border-t border-[#f2f2f2]">
         <div className="flex flex-wrap items-center gap-[12px] px-[16px] py-[16px]">
           <p className="min-w-[140px] flex-1 text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">
-            {!cancelled && <><span className="text-[#1e63f5] font-normal">{count}S</span><span className="text-[rgba(0,0,0,0.88)]"> 后自动确认</span></>}
+            {!cancelled && <><span className="text-[#1e63f5] font-normal">{count}S</span><span className="text-[rgba(0,0,0,0.88)]">{t("后自动确认")}</span></>}
           </p>
           {/* AI编辑 button */}
           <button onClick={handleAiEditClick}
@@ -550,12 +560,12 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
             <svg width="16" height="16" viewBox="0 0 14 14.6644" fill="none" className="shrink-0">
               <path d={svgOutline.p3fbfc4c0} fill="black" fillOpacity="0.88" />
             </svg>
-            <span className="text-[14px] leading-[22px] font-normal text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">AI编辑</span>
+            <span className="text-[14px] leading-[22px] font-normal text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{t("AI编辑")}</span>
           </button>
           {/* 确认 button */}
           <button onClick={handleConfirm}
             className="bg-[#1e63f5] text-[rgba(255,255,255,0.98)] text-[14px] font-normal leading-[22px] tracking-[0.014px] px-[16px] py-[5px] rounded-[8px] cursor-pointer hover:opacity-90 transition-opacity">
-            确认
+            {t("确认")}
           </button>
         </div>
       </div>

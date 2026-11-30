@@ -1,5 +1,6 @@
 import { useState } from "react";
 import svgPpt from "@/imports/Ppt/svg-51inp52nxe";
+import { useLocale } from "../i18n";
 
 export const PPT_FILE_NAME = "文件名称.PPT";
 // PPT 预览面板已拆到 ppt-panel.tsx（按需加载），这里保留页数常量供其复用。
@@ -63,6 +64,7 @@ function IconButton({ path, viewBox, inset, onClick, label }: {
 }
 
 export function PptResultMessage({ onOpen, onRegenerate }: { onOpen: () => void; onRegenerate?: () => void }) {
+  const { t } = useLocale();
   const [copied, setCopied] = useState(false);
   const summary = `信息的分析报告 PPT 已经为您制作完成。\n这份 PPT 共 ${SLIDE_COUNT} 页，采用了专业、现代的商务风格，通过时间轴、图表和数据卡片等形式，清晰地梳理了历史、缴费趋势和核心权益`;
   return (
@@ -75,9 +77,9 @@ export function PptResultMessage({ onOpen, onRegenerate }: { onOpen: () => void;
         <PptFileCard onOpen={onOpen} />
       </div>
       <div className="flex items-center gap-[8px]">
-        <IconButton label="重新生成" onClick={onRegenerate} path={svgPpt.p31ce5e00} viewBox="0 0 13.3333 13.3333" inset="8.33%" />
-        <IconButton label={copied ? "已复制" : "复制"} onClick={() => { navigator.clipboard?.writeText(summary); setCopied(true); window.setTimeout(() => setCopied(false), 1500); }} path={svgPpt.p2431f370} viewBox="0 0 13.3333 13.3333" inset="8.33%" />
-        {copied && <span className="text-[12px] leading-[20px] text-[rgba(0,0,0,0.38)]">已复制</span>}
+        <IconButton label={t("重新生成")} onClick={onRegenerate} path={svgPpt.p31ce5e00} viewBox="0 0 13.3333 13.3333" inset="8.33%" />
+        <IconButton label={t(copied ? "已复制" : "复制")} onClick={() => { navigator.clipboard?.writeText(summary); setCopied(true); window.setTimeout(() => setCopied(false), 1500); }} path={svgPpt.p2431f370} viewBox="0 0 13.3333 13.3333" inset="8.33%" />
+        {copied && <span className="text-[12px] leading-[20px] text-[rgba(0,0,0,0.38)]">{t("已复制")}</span>}
       </div>
     </div>
   );

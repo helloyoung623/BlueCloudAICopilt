@@ -15,6 +15,7 @@ import { AvatarInitialText } from "../components/avatar-initial-text";
 import { ChatInput } from "../chat/ChatInput";
 import type { HistoryItem } from "../chat/types";
 import type { ProjectItem } from "./types";
+import { useLocale } from "../i18n";
 
 function TaskProjectMoveMenu({ projects, projectId, onMove, onCreate }: {
   projects: ProjectItem[];
@@ -22,6 +23,7 @@ function TaskProjectMoveMenu({ projects, projectId, onMove, onCreate }: {
   onMove: (projectId: number | undefined) => void;
   onCreate: () => void;
 }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -48,11 +50,11 @@ function TaskProjectMoveMenu({ projects, projectId, onMove, onCreate }: {
         }
       }} className={`flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] ${open ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}>
         <img src="/assets/1d8f2.svg" alt="" className="shrink-0" />
-        <span className="min-w-0 flex-1">移动到项目</span>
+        <span className="min-w-0 flex-1">{t("移动到项目")}</span>
         <img src="/assets/fb6a4.svg" alt="" className="shrink-0" />
       </button>
       {open && (
-        <OperationMenu submenu anchor={triggerRef.current} role="menu" aria-label="移动到项目" onMouseEnter={openMenu} onMouseLeave={deferClose} onPointerDown={event => event.stopPropagation()} onKeyDown={event => {
+        <OperationMenu submenu anchor={triggerRef.current} role="menu" aria-label={t("移动到项目")} onMouseEnter={openMenu} onMouseLeave={deferClose} onPointerDown={event => event.stopPropagation()} onKeyDown={event => {
           if (event.key === "Escape" || event.key === "ArrowLeft") {
             event.stopPropagation();
             setOpen(false);
@@ -61,7 +63,7 @@ function TaskProjectMoveMenu({ projects, projectId, onMove, onCreate }: {
         }} className="w-[232px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
           <div className="flex max-h-[480px] flex-col overflow-y-auto py-[4px]">
             {targets.length === 0 ? (
-              <div className="px-[8px] py-[11px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">暂无项目</div>
+              <div className="px-[8px] py-[11px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">{t("暂无项目")}</div>
             ) : targets.map(project => (
               <button key={project.id} type="button" role="menuitem" onClick={() => onMove(project.id)} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]">
                 <img src="/assets/d95df.svg" alt="" className="shrink-0" />
@@ -70,11 +72,11 @@ function TaskProjectMoveMenu({ projects, projectId, onMove, onCreate }: {
             ))}
             <div className="relative h-px w-full"><img src="/assets/4b9c6.svg" alt="" className="absolute left-0 top-0" /></div>
             <button type="button" role="menuitem" onClick={onCreate} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]">
-              <img src="/assets/eede2.svg" alt="" className="shrink-0" />新建项目
+              <img src="/assets/eede2.svg" alt="" className="shrink-0" />{t("新建项目")}
             </button>
             {projectId !== undefined && (
               <button type="button" role="menuitem" onClick={() => onMove(undefined)} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]">
-                <img src="/assets/6ec2b.svg" alt="" className="shrink-0" />从项目中移出
+                <img src="/assets/6ec2b.svg" alt="" className="shrink-0" />{t("从项目中移出")}
               </button>
             )}
           </div>
@@ -92,6 +94,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
   editProject?: ProjectItem | null;
   onEdit?: (updates: { name: string; description: string }) => void;
 }) {
+  const { t } = useLocale();
   const editing = Boolean(editProject);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -132,12 +135,12 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
           <div className="flex w-full flex-col gap-[4px] px-[24px] py-[16px]">
             <div className="relative h-[24px] w-full">
               <DialogTitle className=" text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">
-                {editing ? "编辑项目信息" : "新建项目"}
+                {t(editing ? "编辑项目信息" : "新建项目")}
               </DialogTitle>
               <DialogClose asChild>
                 <button
                   type="button"
-                  aria-label={editing ? "关闭编辑项目信息弹窗" : "关闭新建项目弹窗"}
+                  aria-label={t(editing ? "关闭编辑项目信息弹窗" : "关闭新建项目弹窗")}
                   className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]"
                 >
                   <img src="/assets/f802d.svg" alt="" />
@@ -149,7 +152,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
           <div className="flex w-full flex-col items-start px-[12px] pt-[16px]">
             <label className="flex w-full flex-col gap-[8px] pb-[24px]">
               <span className="pl-[12px] text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
-                项目名称
+                {t("项目名称")}
               </span>
               <div className="px-[12px]">
                 <div className="flex h-[32px] w-full items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] px-[12px] focus-within:border-[#1e63f5]">
@@ -159,7 +162,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
                     maxLength={30}
                     value={name}
                     onChange={event => setName(event.target.value)}
-                    placeholder="请输入项目名称"
+                    placeholder={t("请输入项目名称")}
                     className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
                   />
                   <span className="shrink-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
@@ -171,7 +174,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
 
             <label className="flex w-full flex-col gap-[8px] pb-[24px]">
               <span className="pl-[12px] text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
-                简介
+                {t("简介")}
               </span>
               <div className="px-[12px]">
                 <div className="relative w-full overflow-hidden rounded-[8px] border border-[#e6e6e6] focus-within:border-[#1e63f5]">
@@ -179,7 +182,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
                     value={description}
                     onChange={event => setDescription(event.target.value)}
                     maxLength={100}
-                    placeholder="请描述项目简介"
+                    placeholder={t("请描述项目简介")}
                     className="block h-[78px] w-full resize-none bg-white p-[12px] pb-[24px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
                   />
                   <img src="/assets/166cb.svg" alt="" className="pointer-events-none absolute bottom-[4px] right-[4px]" />
@@ -194,7 +197,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
                 type="button"
                 className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]"
               >
-                取消
+                {t("取消")}
               </button>
             </DialogClose>
             <button
@@ -202,7 +205,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
               disabled={!name.trim()}
               className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99C3FF] disabled:hover:bg-[#99C3FF]"
             >
-              确定
+              {t("确定")}
             </button>
           </div>
         </form>
@@ -225,6 +228,7 @@ function TransferConfirmDialog({ member, onCancel, onConfirm }: {
   onCancel: () => void;
   onConfirm: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <Dialog open={member !== null} onOpenChange={open => { if (!open) onCancel(); }}>
       <DialogContent
@@ -236,27 +240,27 @@ function TransferConfirmDialog({ member, onCancel, onConfirm }: {
           <div className="flex w-full items-center gap-[8px]">
             <img src="/assets/transfer-warning.svg" alt="" className="size-[24px] shrink-0" />
             <DialogTitle className="min-w-0 flex-1 text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
-              确定移交要移交此项目吗？
+              {t("确定移交要移交此项目吗？")}
             </DialogTitle>
             <DialogClose asChild>
-              <button type="button" aria-label="关闭移交确认弹窗" className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
+              <button type="button" aria-label={t("关闭移交确认弹窗")} className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
                 <img src="/assets/f802d.svg" alt="" />
               </button>
             </DialogClose>
           </div>
           {/* 正文：与标题文字左对齐（16 + 24 + 8 = 48） */}
           <p className="pl-[32px] text-[14px] font-normal leading-[22px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
-            确定要将此项目及其关联资源移交给 {member} 吗？移交后您将失去管理权限
+            {t("确定要将此项目及其关联资源移交给 ")}{member}{t(" 吗？移交后您将失去管理权限")}
           </p>
           {/* 按钮：取消 / 确定 */}
           <div className="flex w-full items-center justify-end gap-[24px] py-[16px]">
             <DialogClose asChild>
               <button type="button" className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]">
-                取消
+                {t("取消")}
               </button>
             </DialogClose>
             <button type="button" onClick={onConfirm} className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1]">
-              确定
+              {t("确定")}
             </button>
           </div>
         </div>
@@ -280,6 +284,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
   // 侧栏外点关闭依赖此 ref 判断「点击是否在菜单内」，卡片场景由自身 cardRef 兜底、可不传
   innerRef?: React.Ref<HTMLDivElement>;
 }) {
+  const { t } = useLocale();
   const [transferOpen, setTransferOpen] = useState(false);
   const [memberSearch, setMemberSearch] = useState("");
   const [memberSearchFocused, setMemberSearchFocused] = useState(false);
@@ -307,7 +312,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
     <OperationMenu anchor={anchor}
       ref={innerRef}
       role="menu"
-      aria-label="项目操作"
+      aria-label={t("项目操作")}
       gap={gap}
       onKeyDown={event => {
         if (event.key === "Escape") { closeMenus(); anchor?.focus(); }
@@ -322,7 +327,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
           className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
         >
           <img src="/assets/e2b81.svg" alt="" className="shrink-0" />
-          <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">编辑项目信息</span>
+          <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("编辑项目信息")}</span>
         </button>
         <div className="relative" onMouseEnter={openTransfer} onMouseLeave={deferCloseTransfer}>
           <button
@@ -335,7 +340,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
             className={`flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left ${transferOpen ? "bg-[#f7f7f7]" : "hover:bg-[#f7f7f7]"}`}
           >
             <img src="/assets/65325.svg" alt="" className="shrink-0" />
-            <span className="min-w-0 flex-1 text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">移交项目</span>
+            <span className="min-w-0 flex-1 text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("移交项目")}</span>
             <img src="/assets/fb6a4.svg" alt="" className="shrink-0" />
           </button>
           {transferOpen && (
@@ -354,11 +359,11 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
                     onChange={event => setMemberSearch(event.target.value)}
                     onFocus={() => setMemberSearchFocused(true)}
                     onBlur={() => setMemberSearchFocused(false)}
-                    placeholder="搜索"
+                    placeholder={t("搜索")}
                     className="min-w-0 flex-1 bg-transparent text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
                   />
                   {memberSearch && (
-                    <button type="button" aria-label="清空搜索" onMouseDown={event => event.preventDefault()} onClick={() => setMemberSearch("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
+                    <button type="button" aria-label={t("清空搜索")} onMouseDown={event => event.preventDefault()} onClick={() => setMemberSearch("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
                       <img src="/assets/f802d.svg" alt="" className="size-[12px]" />
                     </button>
                   )}
@@ -383,7 +388,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
                     </span>
                   </button>
                 ))}
-                {members.length === 0 && <p className="px-[8px] py-[10px] text-[14px] text-[rgba(0,0,0,0.38)]">没有匹配的成员</p>}
+                {members.length === 0 && <p className="px-[8px] py-[10px] text-[14px] text-[rgba(0,0,0,0.38)]">{t("没有匹配的成员")}</p>}
               </div>
             </OperationMenu>
           )}
@@ -395,7 +400,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
           className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
         >
           <img src="/assets/ae0d0.svg" alt="" className="shrink-0" />
-          <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">归档</span>
+          <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("归档")}</span>
         </button>
         <button
           type="button"
@@ -404,7 +409,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
           className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
         >
           <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />
-          <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">删除</span>
+          <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("删除")}</span>
         </button>
       </div>
     </OperationMenu>
@@ -420,6 +425,7 @@ function ProjectCard({ project, onOpen, onRename, onArchive, onDelete, onTransfe
   onTransfer?: (member: string) => void;
   menuOnly?: boolean;
 }) {
+  const { t } = useLocale();
   const [hovered, setHovered] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
@@ -439,7 +445,7 @@ function ProjectCard({ project, onOpen, onRename, onArchive, onDelete, onTransfe
   return (
     <div ref={cardRef} className="relative min-w-0">
       {menuOnly ? (
-        <button type="button" aria-label="项目操作" aria-haspopup="menu" aria-expanded={menuOpen} onClick={event => {
+        <button type="button" aria-label={t("项目操作")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={event => {
           setMenuAnchor(event.currentTarget);
           setMenuOpen(open => !open);
         }} className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
@@ -469,13 +475,13 @@ function ProjectCard({ project, onOpen, onRename, onArchive, onDelete, onTransfe
             {project.name}
           </p>
           <p className="w-full truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">
-            {project.description || "暂无描述"}
+            {project.description || t("暂无描述")}
           </p>
         </div>
         {(hovered || menuOpen) && (
           <button
             type="button"
-            aria-label={`${project.name}更多操作`}
+            aria-label={`${project.name}${t("更多操作")}`}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             onClick={event => {
@@ -516,11 +522,12 @@ function ProjectHeaderActions({ project, onEdit, onTransfer, onArchive, onDelete
   showPanelToggle: boolean;
   onTogglePanel: () => void;
 }) {
+  const { t } = useLocale();
   const [editOpen, setEditOpen] = useState(false);
   return (
     <div className="relative flex shrink-0 items-center gap-[8px]">
       <ProjectCard project={project} menuOnly onOpen={() => {}} onRename={() => setEditOpen(true)} onTransfer={onTransfer} onArchive={onArchive} onDelete={onDelete} />
-      {showPanelToggle && <button type="button" aria-label={panelOpen ? "收起右侧边栏" : "展开右侧边栏"} aria-expanded={panelOpen} aria-controls="project-configuration" onClick={onTogglePanel} className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
+      {showPanelToggle && <button type="button" aria-label={t(panelOpen ? "收起右侧边栏" : "展开右侧边栏")} aria-expanded={panelOpen} aria-controls="project-configuration" onClick={onTogglePanel} className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
         <img src="/assets/a8ef3.svg" alt="" />
       </button>}
       <CreateProjectDialog
@@ -528,7 +535,7 @@ function ProjectHeaderActions({ project, onEdit, onTransfer, onArchive, onDelete
         onOpenChange={setEditOpen}
         onCreate={() => {}}
         editProject={project}
-        onEdit={updates => { onEdit(updates); toast.success("项目信息已更新"); }}
+        onEdit={updates => { onEdit(updates); toast.success(t("项目信息已更新")); }}
       />
     </div>
   );
@@ -549,6 +556,7 @@ function TagTabs<T extends string>({ items, active, onChange }: {
   active: T;
   onChange: (item: T) => void;
 }) {
+  const { t } = useLocale();
   return (
     <div className="flex shrink-0 items-center gap-[16px] pb-[16px]">
       {items.map(item => (
@@ -559,7 +567,7 @@ function TagTabs<T extends string>({ items, active, onChange }: {
           aria-pressed={active === item}
           className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[16px] font-normal text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${active === item ? "rounded-[8px] bg-[#f7f7f7] text-[rgba(0,0,0,0.88)]" : "rounded-[4px] bg-transparent text-[rgba(0,0,0,0.6)] hover:rounded-[8px] hover:bg-[#f2f2f2]"}`}
         >
-          {item}
+          {t(item)}
         </button>
       ))}
     </div>
@@ -577,6 +585,7 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
   onDeleteProject: (id: number) => void;
   onTransferProject: (id: number, member: string) => void;
 }) {
+  const { t } = useLocale();
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<ProjectItem | null>(null);
   const [projectTab, setProjectTab] = useState<(typeof PROJECT_TABS)[number]>("全部");
@@ -596,11 +605,11 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
       <main className="relative min-h-0 flex-1 overflow-y-auto bg-white px-[16px] min-[800px]:px-[24px]">
         <div className="mx-auto flex min-h-full w-full max-w-[960px] flex-col">
           <ListPageHeader
-            title="项目"
+            title={t("项目")}
             query={projectQuery}
             onQueryChange={setProjectQuery}
-            searchPlaceholder="搜索项目"
-            searchAriaLabel="搜索项目"
+            searchPlaceholder={t("搜索项目")}
+            searchAriaLabel={t("搜索项目")}
           >
             <button
               type="button"
@@ -609,13 +618,13 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
             >
               <img src="/assets/c136c.svg" alt="" className="shrink-0" />
               <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)]">
-                新建项目
+                {t("新建项目")}
               </span>
             </button>
             {/* <560px：Filled Primary Button 收起为 32x32 蓝色 add-circle-fill 图标按钮 */}
             <button
               type="button"
-              aria-label="新建项目"
+              aria-label={t("新建项目")}
               onClick={() => setCreateProjectOpen(true)}
               className="hidden size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#ebf4ff] active:bg-[#99c3ff] max-[559px]:flex"
             >
@@ -629,11 +638,11 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
             <div className="flex flex-1 items-center justify-center pb-[260px]">
               <div className="flex w-[320px] flex-col items-center justify-end">
                 <div className="mb-[-80px] size-[320px] shrink-0 overflow-hidden">
-                  <img src="/assets/projects-empty-design.png" alt="暂无项目" className="size-[320px] max-w-none object-cover" />
+                  <img src="/assets/projects-empty-design.png" alt={t("暂无项目")} className="size-[320px] max-w-none object-cover" />
                 </div>
                 <div className="flex w-full flex-col items-center justify-center gap-[4px] pb-[32px]">
                   <p className="whitespace-nowrap text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
-                    暂无项目
+                    {t("暂无项目")}
                   </p>
                 </div>
               </div>
@@ -679,19 +688,19 @@ const formatArchiveTime = (timestamp?: number) => {
 };
 
 // Figma 9244:31284「Action toast」：白底胶囊、描边 #38E38A、绿色对勾 +「已归档」+ 蓝色「撤销」
-function showArchiveToast(onUndo: () => void) {
+function showArchiveToast(onUndo: () => void, t: (text: string) => string) {
   const id = toast.custom(() => (
     <div className="flex h-[44px] items-center gap-[8px] rounded-full border border-[#38e38a] bg-white pl-[8px] pr-[16px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="shrink-0" aria-hidden>
         <circle cx="12" cy="12" r="10" fill="#38e38a" />
         <path d="M7.6 12.3l2.9 2.9 5.9-6.4" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      <span className="min-w-0 flex-1 whitespace-nowrap text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">已归档</span>
+      <span className="min-w-0 flex-1 whitespace-nowrap text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{t("已归档")}</span>
       <button
         type="button"
         onClick={() => { toast.dismiss(id); onUndo(); }}
         className="shrink-0 cursor-pointer bg-transparent text-[14px] font-normal leading-[22px] text-[#1e63f5]"
-      >撤销</button>
+      >{t("撤销")}</button>
     </div>
   ), { duration: 5000 });
 }
@@ -707,6 +716,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
   onUnarchiveTask: (id: number) => void;
   onDeleteTask: (id: number) => void;
 }) {
+  const { t } = useLocale();
   const [tab, setTab] = useState<"任务" | "项目">("任务");
   const [editingProject, setEditingProject] = useState<ProjectItem | null>(null);
   const [cardMenu, setCardMenu] = useState<{ id: number; anchor: HTMLElement } | null>(null);
@@ -763,10 +773,10 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
   return (
     <main className="relative min-h-0 flex-1 overflow-y-auto bg-transparent px-[16px] min-[800px]:px-[24px]">
       <div className="mx-auto flex min-h-full w-full max-w-[960px] flex-col pb-[40px]">
-        <h1 className="flex h-[44px] items-end pb-[16px] pt-[20px] text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[rgba(0,0,0,0.88)]">归档数据</h1>
-        <div role="tablist" aria-label="归档数据" className="flex shrink-0 items-center gap-[16px]">
+        <h1 className="flex h-[44px] items-end pb-[16px] pt-[20px] text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[rgba(0,0,0,0.88)]">{t("归档数据")}</h1>
+        <div role="tablist" aria-label={t("归档数据")} className="flex shrink-0 items-center gap-[16px]">
           {(["任务", "项目"] as const).map(item => (
-            <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); closeMenus(); }} className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[16px] font-normal text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${tab === item ? "rounded-[8px] bg-[#f7f7f7] text-[rgba(0,0,0,0.88)]" : "rounded-[8px] bg-transparent text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"}`}>{item}</button>
+            <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); closeMenus(); }} className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[16px] font-normal text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${tab === item ? "rounded-[8px] bg-[#f7f7f7] text-[rgba(0,0,0,0.88)]" : "rounded-[8px] bg-transparent text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"}`}>{t(item)}</button>
           ))}
         </div>
         {tab === "项目" ? (
@@ -785,11 +795,11 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                   </div>
                   <div className="ml-[12px] min-w-0 flex-1">
                     <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{project.name}</p>
-                    <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{project.description || "暂无描述"}</p>
+                    <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{project.description || t("暂无描述")}</p>
                   </div>
                   <button
                     type="button"
-                    aria-label={`${project.name}归档操作`}
+                    aria-label={`${project.name}${t("归档操作")}`}
                     aria-haspopup="menu"
                     aria-expanded={cardMenu?.id === project.id}
                     onClick={event => { event.stopPropagation(); const target = event.currentTarget; setCardMenu(menu => menu?.id === project.id ? null : { id: project.id, anchor: target }); setTransferSubmenuOpen(false); }}
@@ -800,7 +810,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                 </div>
               ))}
             </div>
-          ) : emptyState("暂无归档项目")
+          ) : emptyState(t("暂无归档项目"))
         ) : archivedTasks.length > 0 ? (
           <div className="mt-[16px] flex flex-col">
             {archivedTasks.map(task => (
@@ -816,7 +826,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                 <span className="shrink-0 text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.26)] transition-opacity group-hover:opacity-0">{formatArchiveTime(task.createdAt)}</span>
                 <button
                   type="button"
-                  aria-label={`${task.title}归档操作`}
+                  aria-label={`${task.title}${t("归档操作")}`}
                   aria-haspopup="menu"
                   aria-expanded={taskMenu?.id === task.id}
                   onClick={event => { event.stopPropagation(); const target = event.currentTarget; setTaskMenu(menu => menu?.id === task.id ? null : { id: task.id, anchor: target }); }}
@@ -827,13 +837,13 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
               </div>
             ))}
           </div>
-        ) : emptyState("暂无归档任务")}
+        ) : emptyState(t("暂无归档任务"))}
       </div>
       {cardMenu && menuProject && (
         <OperationMenu
           ref={menuRef}
           role="menu"
-          aria-label="归档项目操作"
+          aria-label={t("归档项目操作")}
           anchor={cardMenu.anchor}
           align="end"
           onKeyDown={event => { if (event.key === "Escape") { closeMenus(); cardMenu.anchor.focus(); } }}
@@ -842,11 +852,11 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
           <div className="flex w-full flex-col py-[4px]">
             <button type="button" role="menuitem" onClick={() => { onUnarchiveProject(menuProject.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
               <img src="/assets/ae0d0.svg" alt="" className="shrink-0" />
-              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">取消归档</span>
+              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("取消归档")}</span>
             </button>
             <button type="button" role="menuitem" onClick={() => { setEditingProject(menuProject); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
               <img src="/assets/e2b81.svg" alt="" className="shrink-0" />
-              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">编辑项目信息</span>
+              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("编辑项目信息")}</span>
             </button>
             <div className="relative" onMouseEnter={openTransfer} onMouseLeave={deferCloseTransfer}>
               <button
@@ -859,7 +869,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                 className={`flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left ${transferSubmenuOpen ? "bg-[#f7f7f7]" : "hover:bg-[#f7f7f7]"}`}
               >
                 <img src="/assets/65325.svg" alt="" className="shrink-0" />
-                <span className="min-w-0 flex-1 text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">移交项目</span>
+                <span className="min-w-0 flex-1 text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("移交项目")}</span>
                 <img src="/assets/fb6a4.svg" alt="" className="shrink-0" />
               </button>
               {transferSubmenuOpen && (
@@ -878,11 +888,11 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                         onChange={event => setMemberSearch(event.target.value)}
                         onFocus={() => setMemberSearchFocused(true)}
                         onBlur={() => setMemberSearchFocused(false)}
-                        placeholder="搜索"
+                        placeholder={t("搜索")}
                         className="min-w-0 flex-1 bg-transparent text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
                       />
                       {memberSearch && (
-                        <button type="button" aria-label="清空搜索" onMouseDown={event => event.preventDefault()} onClick={() => setMemberSearch("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
+                        <button type="button" aria-label={t("清空搜索")} onMouseDown={event => event.preventDefault()} onClick={() => setMemberSearch("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
                           <img src="/assets/f802d.svg" alt="" className="size-[12px]" />
                         </button>
                       )}
@@ -907,14 +917,14 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                         </span>
                       </button>
                     ))}
-                    {members.length === 0 && <p className="px-[8px] py-[10px] text-[14px] text-[rgba(0,0,0,0.38)]">没有匹配的成员</p>}
+                    {members.length === 0 && <p className="px-[8px] py-[10px] text-[14px] text-[rgba(0,0,0,0.38)]">{t("没有匹配的成员")}</p>}
                   </div>
                 </OperationMenu>
               )}
             </div>
             <button type="button" role="menuitem" onClick={() => { onDeleteProject(menuProject.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
               <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />
-              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">删除</span>
+              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("删除")}</span>
             </button>
           </div>
         </OperationMenu>
@@ -923,7 +933,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
         <OperationMenu
           ref={menuRef}
           role="menu"
-          aria-label="归档任务操作"
+          aria-label={t("归档任务操作")}
           anchor={taskMenu.anchor}
           align="end"
           onKeyDown={event => { if (event.key === "Escape") { closeMenus(); taskMenu.anchor.focus(); } }}
@@ -932,11 +942,11 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
           <div className="flex w-full flex-col py-[4px]">
             <button type="button" role="menuitem" onClick={() => { onUnarchiveTask(menuTask.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
               <img src="/assets/ae0d0.svg" alt="" className="shrink-0" />
-              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">取消归档</span>
+              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("取消归档")}</span>
             </button>
             <button type="button" role="menuitem" onClick={() => { onDeleteTask(menuTask.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
               <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />
-              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">删除</span>
+              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("删除")}</span>
             </button>
           </div>
         </OperationMenu>
@@ -958,20 +968,21 @@ function ProjectConfigurationSections({ project, onEditInstruction, onAddMember 
   onEditInstruction: () => void;
   onAddMember: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <>
       <div className="relative flex flex-col gap-[8px] border-b border-[#e6e6e6] p-[16px]">
-        <p className="text-[14px] font-bold leading-[24px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">指令</p>
-        <button type="button" aria-label="编辑指令" onClick={onEditInstruction} className="absolute right-[16px] top-[16px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
+        <p className="text-[14px] font-bold leading-[24px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("指令")}</p>
+        <button type="button" aria-label={t("编辑指令")} onClick={onEditInstruction} className="absolute right-[16px] top-[16px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
           <img src="/assets/49891.svg" alt="" />
         </button>
         <p className={`break-words whitespace-pre-wrap text-[12px] font-normal leading-[20px] tracking-[0.012px] ${project.instruction ? "text-[rgba(0,0,0,0.88)]" : "text-[rgba(0,0,0,0.38)]"}`}>
-          {project.instruction || "设定项目背景与规范，让 AI 与你高效协作"}
+          {project.instruction || t("设定项目背景与规范，让 AI 与你高效协作")}
         </p>
       </div>
       <div className="relative flex flex-col gap-[8px] p-[16px]">
-        <p className="text-[14px] font-bold leading-[24px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">成员</p>
-        <button type="button" aria-label="添加成员" onClick={onAddMember} className="absolute right-[16px] top-[16px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
+        <p className="text-[14px] font-bold leading-[24px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("成员")}</p>
+        <button type="button" aria-label={t("添加成员")} onClick={onAddMember} className="absolute right-[16px] top-[16px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
           <img src="/assets/49891.svg" alt="" />
         </button>
         {project.members?.length ? (
@@ -981,7 +992,7 @@ function ProjectConfigurationSections({ project, onEditInstruction, onAddMember 
             ))}
             {project.members.length > 8 && <span className="ml-[8px] rounded-full border border-[#ebf4ff] px-[4px] text-[12px] text-[#1e63f5]">+{project.members.length - 8}</span>}
           </div>
-        ) : <p className=" text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">协作者</p>}
+        ) : <p className=" text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{t("协作者")}</p>}
       </div>
     </>
   );
@@ -1012,6 +1023,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
   // 文件导入会话挂在全局（App 根），浮窗不随项目页卸载而消失
   onStartImport: (files: { name: string; size: number }[], source: CloudSourceTab, projectId: number) => void;
 }) {
+  const { t, locale } = useLocale();
   const [instructionOpen, setInstructionOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [tab, setTab] = useState<"任务" | "来源" | "产物" | "配置">("任务");
@@ -1129,22 +1141,22 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-[16px] font-bold leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">{project.name}</p>
-              <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{project.description || "暂无简介"}</p>
+              <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{project.description || t("暂无简介")}</p>
             </div>
           </div>
           {/* Figma 9234:27120 / 9393:81788：Tag-2 胶囊 Tab（65x36 选中 r8 文字 0.88 / 默认 r4 文字 0.6，
               hover 参照 Tag 变体 r8 #F2F2F2），右侧同行放 Search Input 256x32 + 筛选 32x32 +（来源）上传 141x32 */}
           <div ref={filesToolbarRef} className="mt-[16px] flex h-[36px] shrink-0 items-center justify-between gap-[16px]">
-            <div ref={filesTabsRef} role="tablist" aria-label="项目内容" className="flex shrink-0 items-center gap-[16px]">
+            <div ref={filesTabsRef} role="tablist" aria-label={t("项目内容")} className="flex shrink-0 items-center gap-[16px]">
               {(compact ? (["任务", "来源", "产物", "配置"] as const) : (["任务", "来源", "产物"] as const)).map(item => (
-                <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); setTaskMenu(null); setUploadMenuAnchor(null); }} className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[16px] font-normal text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${tab === item ? "rounded-[8px] bg-[#f7f7f7] text-[rgba(0,0,0,0.88)]" : "rounded-[8px] bg-transparent text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"}`}>{item}</button>
+                <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); setTaskMenu(null); setUploadMenuAnchor(null); }} className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[16px] font-normal text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${tab === item ? "rounded-[8px] bg-[#f7f7f7] text-[rgba(0,0,0,0.88)]" : "rounded-[8px] bg-transparent text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"}`}>{t(item)}</button>
               ))}
             </div>
             {(tab === "来源" || tab === "产物") && (
               <div className={`flex min-w-0 items-center gap-[16px] ${filesSearchCollapsed && filesSearchOpen ? "flex-1" : "shrink-0"}`}>
                 {filesSearchCollapsed && !filesSearchOpen ? (
                   // 收起态：32x32 搜索图标按钮，点击展开输入框（与列表页搜索交互一致）
-                  <button type="button" aria-label="搜索文件名称" aria-expanded={false} onClick={() => setFilesSearchOpen(true)} className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2] active:bg-[#dcdcdc]">
+                  <button type="button" aria-label={t("搜索文件名称")} aria-expanded={false} onClick={() => setFilesSearchOpen(true)} className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2] active:bg-[#dcdcdc]">
                     <img src="/assets/project-search-btn.svg" alt="" className="size-[20px]" />
                   </button>
                 ) : (
@@ -1157,8 +1169,8 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                     <input
                       ref={filesSearchCollapsed ? collapsedSearchInputRef : undefined}
                       autoFocus={filesSearchCollapsed}
-                      aria-label="搜索文件名称"
-                      placeholder="搜索文件名称"
+                      aria-label={t("搜索文件名称")}
+                      placeholder={t("搜索文件名称")}
                       value={filesQuery}
                       onChange={event => setFilesQuery(event.target.value)}
                       onFocus={() => setFilesSearchFocused(true)}
@@ -1169,7 +1181,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                       className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
                     />
                     {filesQuery && (
-                      <button type="button" aria-label="清空搜索" onMouseDown={event => event.preventDefault()} onClick={() => setFilesQuery("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
+                      <button type="button" aria-label={t("清空搜索")} onMouseDown={event => event.preventDefault()} onClick={() => setFilesQuery("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
                         <img src="/assets/f802d.svg" alt="" className="size-[12px]" />
                       </button>
                     )}
@@ -1177,7 +1189,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                 )}
                 <FileFilterButton
                   key={tab}
-                  ariaLabel="筛选"
+                  ariaLabel={t("筛选")}
                   statuses={tab === "来源" ? sourceStatuses : undefined}
                   onStatusesChange={tab === "来源" ? setSourceStatuses : undefined}
                   selectedFormats={tab === "来源" ? sourceFormats : artifactFormats}
@@ -1191,14 +1203,14 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                 {tab === "来源" && (
                   <button ref={filesUploadRef} type="button" aria-haspopup="menu" aria-expanded={Boolean(uploadMenuAnchor)} onClick={event => setUploadMenuAnchor(current => current ? null : event.currentTarget)} className="flex h-[32px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[4px] border border-[#1e63f5] px-[16px] text-[14px] font-normal leading-[22px] text-[#1e63f5] hover:bg-[#ebf4ff]">
                     <img src="/assets/project-add-blue.svg" alt="" className="size-[16px] shrink-0" />
-                    上传文件
+                    {t("上传文件")}
                     <img src="/assets/project-direction-down-blue.svg" alt="" className="size-[16px] shrink-0" />
                   </button>
                 )}
               </div>
             )}
           </div>
-          <input ref={uploadInputRef} aria-label="上传项目来源文件" type="file" multiple hidden onChange={event => {
+          <input ref={uploadInputRef} aria-label={t("上传项目来源文件")} type="file" multiple hidden onChange={event => {
             const { additions, errors } = pickSourceFiles(event.target.files ?? new FileList());
             errors.forEach(error => toast.error(error));
             if (additions.length) {
@@ -1209,7 +1221,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
           }} />
           {/* Figma 9484:51165：240 宽下拉，右上角对按钮右下角，逐项 44 高 */}
           {uploadMenuAnchor && (
-            <OperationMenu ref={uploadMenuRef} anchor={uploadMenuAnchor} gap={8} align="end" role="menu" aria-label="上传文件方式" className="w-[240px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+            <OperationMenu ref={uploadMenuRef} anchor={uploadMenuAnchor} gap={8} align="end" role="menu" aria-label={t("上传文件方式")} className="w-[240px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
               <div className="flex flex-col py-[4px]">
                 {UPLOAD_MENU_ITEMS.map(item => (
                   <button key={item.label} type="button" role="menuitem" onClick={() => {
@@ -1218,7 +1230,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                     else uploadInputRef.current?.click();
                   }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f7f7f7]">
                     <img src={item.icon} alt="" className="size-[16px] shrink-0" />
-                    {item.label}
+                    {t(item.label)}
                   </button>
                 ))}
               </div>
@@ -1233,7 +1245,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
           )}
           {/* Figma 9234:27120：Tag-2 底边 y=100（y64 + 高36），Item List 顶边 y=116 → 页签行与列表间距 16px。
               「任务」页签另有自己的 12px，「配置」页签内层已带 16px，都不能再叠这一层，否则间距翻倍。 */}
-          <div role="tabpanel" aria-label={tab} className={`min-h-0 flex-1 ${tab === "任务" ? "-mx-[8px] overflow-y-auto pt-[12px]" : tab === "配置" ? "flex flex-col" : "flex flex-col pt-[16px]"}`}>
+          <div role="tabpanel" aria-label={t(tab)} className={`min-h-0 flex-1 ${tab === "任务" ? "-mx-[8px] overflow-y-auto pt-[12px]" : tab === "配置" ? "flex flex-col" : "flex flex-col pt-[16px]"}`}>
             {tab === "配置" ? (
               // Figma 8819:63414：窄屏把指令 / 成员收进「配置」页签，卡片满宽、圆角 12、边框 #E6E6E6
               <div className="min-h-0 flex-1 overflow-y-auto pt-[16px]">
@@ -1249,13 +1261,13 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                   <div key={task.id} data-project-task={task.id} className={`group flex min-h-[40px] shrink-0 items-center gap-[12px] rounded-[8px] px-[8px] py-[8px] hover:bg-[#f2f2f2] focus-within:bg-[#f2f2f2] ${taskMenu?.id === task.id ? "bg-[#f2f2f2]" : ""}`}>
                     <button type="button" onClick={() => onSelectTask(task.id)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-[12px] bg-transparent p-0 text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
                       <span className="truncate">{task.title}</span>
-                      {task.pinned && <img src="/assets/896b2.svg" alt="已置顶" className="shrink-0" />}
+                      {task.pinned && <img src="/assets/896b2.svg" alt={t("已置顶")} className="shrink-0" />}
                     </button>
                     <div className="relative flex h-[24px] min-w-[24px] shrink-0 items-center justify-end">
                       <time className={`text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.26)] group-hover:invisible group-focus-within:invisible max-sm:hidden ${taskMenu?.id === task.id ? "invisible" : ""}`}>
                         {task.createdAt ? new Date(task.createdAt).toLocaleString("sv-SE", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}
                       </time>
-                      <button type="button" aria-label={`任务操作 ${task.title}`} aria-haspopup="menu" aria-expanded={taskMenu?.id === task.id} onClick={event => setTaskMenu(taskMenu?.id === task.id ? null : { id: task.id, anchor: event.currentTarget })} className={`absolute right-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6] group-hover:visible group-focus-within:visible [@media(hover:none)]:visible ${taskMenu?.id === task.id ? "visible" : "invisible"}`}>
+                      <button type="button" aria-label={`${t("任务操作")} ${task.title}`} aria-haspopup="menu" aria-expanded={taskMenu?.id === task.id} onClick={event => setTaskMenu(taskMenu?.id === task.id ? null : { id: task.id, anchor: event.currentTarget })} className={`absolute right-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6] group-hover:visible group-focus-within:visible [@media(hover:none)]:visible ${taskMenu?.id === task.id ? "visible" : "invisible"}`}>
                         <img src="/assets/bfc6f.svg" alt="" />
                       </button>
                     </div>
@@ -1265,17 +1277,17 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
             ) : (
               <div className="flex min-h-[240px] flex-col items-center justify-center py-[24px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">
                 <img src="/assets/b7105.png" alt="" className="size-[180px] object-cover" />
-                <p className="font-medium">暂无项目任务</p>
-                <p>快去输入问题发起新的咨询</p>
+                <p className="font-medium">{t("暂无项目任务")}</p>
+                <p>{t("快去输入问题发起新的咨询")}</p>
               </div>
             )}
           </div>
           {tab === "任务" && <div className="mx-auto w-full max-w-[800px] shrink-0 px-[16px] pt-[16px] max-sm:px-0">
-            <ChatInput {...inputProps} placeholder={`在“${project.name}”中开始对话`} />
+            <ChatInput {...inputProps} placeholder={locale === "en" ? `Start a chat in “${project.name}”` : `在“${project.name}”中开始对话`} />
           </div>}
         </div>
         <div className="h-[20px] shrink-0 p-[4px] opacity-0">
-          <span className="text-[10px] text-[rgba(0,0,0,0.26)]">内容由AI生成，仅供参考</span>
+          <span className="text-[10px] text-[rgba(0,0,0,0.26)]">{t("内容由AI生成，仅供参考")}</span>
         </div>
       </div>
 
@@ -1284,7 +1296,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
         <ProjectConfigurationSections project={project} onEditInstruction={() => setInstructionOpen(true)} onAddMember={() => setMembersOpen(true)} />
       </div>}
         {menuTask && taskMenu && (
-          <OperationMenu ref={taskMenuRef} anchor={taskMenu.anchor} gap={4} role="menu" aria-label="项目任务操作" onKeyDown={event => {
+          <OperationMenu ref={taskMenuRef} anchor={taskMenu.anchor} gap={4} role="menu" aria-label={t("项目任务操作")} onKeyDown={event => {
             if (event.key === "Escape") { taskMenu.anchor.focus(); setTaskMenu(null); }
           }} className="w-[192px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
             <div className="flex flex-col py-[4px]">
@@ -1293,7 +1305,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
               { label: "重命名", icon: "e2b81", action: () => setRenamingTask({ id: menuTask.id, title: menuTask.title }) },
             ].map(item => (
               <button key={item.label} type="button" role="menuitem" onClick={() => { item.action(); setTaskMenu(null); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] hover:bg-[#f7f7f7]">
-                <img src={`/assets/${item.icon}.svg`} alt="" className="shrink-0" />{item.label}
+                <img src={`/assets/${item.icon}.svg`} alt="" className="shrink-0" />{t(item.label)}
               </button>
             ))}
             <TaskProjectMoveMenu
@@ -1310,7 +1322,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
               }}
             />
             <button type="button" role="menuitem" onClick={() => { onDeleteTask(menuTask.id); setTaskMenu(null); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] hover:bg-[#f7f7f7]">
-              <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />删除
+              <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />{t("删除")}
             </button>
             </div>
           </OperationMenu>
@@ -1326,7 +1338,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
         />
         <Dialog open={renamingTask !== null} onOpenChange={open => { if (!open) setRenamingTask(null); }}>
           <DialogContent aria-describedby={undefined} className="w-[400px] max-w-[calc(100vw-32px)] rounded-[16px] p-[24px]">
-            <DialogTitle>重命名任务</DialogTitle>
+            <DialogTitle>{t("重命名任务")}</DialogTitle>
             <form onSubmit={event => {
               event.preventDefault();
               if (!renamingTask?.title.trim()) return;
@@ -1334,12 +1346,12 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
               setRenamingTask(null);
             }} className="flex flex-col gap-[16px]">
               <label className="flex flex-col gap-[8px] text-[14px] font-normal">
-                任务名称
+                {t("任务名称")}
                 <input autoFocus value={renamingTask?.title ?? ""} onChange={event => setRenamingTask(current => current ? { ...current, title: event.target.value } : null)} className="h-[40px] rounded-[8px] border border-[#e6e6e6] px-[12px] outline-none focus:border-[#1e63f5]" />
               </label>
               <div className="flex justify-end gap-[8px]">
-                <button type="button" onClick={() => setRenamingTask(null)} className="cursor-pointer rounded-[8px] border border-[#e6e6e6] px-[16px] py-[8px] text-[14px] font-normal">取消</button>
-                <button type="submit" disabled={!renamingTask?.title.trim()} className="cursor-pointer rounded-[8px] bg-[#1e63f5] px-[16px] py-[8px] text-[14px] font-normal text-white disabled:cursor-not-allowed disabled:opacity-40">确定</button>
+                <button type="button" onClick={() => setRenamingTask(null)} className="cursor-pointer rounded-[8px] border border-[#e6e6e6] px-[16px] py-[8px] text-[14px] font-normal">{t("取消")}</button>
+                <button type="submit" disabled={!renamingTask?.title.trim()} className="cursor-pointer rounded-[8px] bg-[#1e63f5] px-[16px] py-[8px] text-[14px] font-normal text-white disabled:cursor-not-allowed disabled:opacity-40">{t("确定")}</button>
               </div>
             </form>
           </DialogContent>

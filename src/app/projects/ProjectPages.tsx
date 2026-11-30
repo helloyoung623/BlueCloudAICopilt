@@ -9,6 +9,7 @@ import {
   showArchiveToast,
 } from "./ProjectViews";
 import type { ProjectItem } from "./types";
+import { useLocale } from "../i18n";
 
 // 项目页在 App 里只剩「页面切换 + 少量回调胶水」。这里按页面职责收拢这些胶水，
 // 不改任何文案、状态写入路径或页面顺序。
@@ -33,6 +34,7 @@ export function ProjectArchivePage({
   onRequestDeleteTask: (id: number) => void;
   onRequestTransfer: (projectId: number, member: string) => void;
 }) {
+  const { t } = useLocale();
   return (
     <ArchiveView
       projects={projects}
@@ -40,18 +42,18 @@ export function ProjectArchivePage({
       onUnarchiveProject={id => {
         setProjects(current => current.map(project => project.id === id ? { ...project, archived: false } : project));
         setHistory(current => current.map(task => task.projectId === id ? { ...task, archived: false } : task));
-        toast.success("项目已取消归档");
+        toast.success(t("项目已取消归档"));
       }}
       onEditProject={(id, updates) => {
         setProjects(current => current.map(project => project.id === id ? { ...project, name: updates.name, description: updates.description } : project));
-        toast.success("项目信息已更新");
+        toast.success(t("项目信息已更新"));
       }}
       onTransferProject={onRequestTransfer}
       onDeleteProject={onRequestDeleteProject}
       onSelectTask={onSelectTask}
       onUnarchiveTask={id => {
         setHistory(current => current.map(task => task.id === id ? { ...task, archived: false } : task));
-        toast.success("任务已取消归档");
+        toast.success(t("任务已取消归档"));
       }}
       onDeleteTask={onRequestDeleteTask}
     />
@@ -73,6 +75,7 @@ export function ProjectListPage({
   onRequestDeleteProject: (id: number) => void;
   onRequestTransfer: (projectId: number, member: string) => void;
 }) {
+  const { t } = useLocale();
   return (
     <ProjectListView
       projects={projects}
@@ -91,7 +94,7 @@ export function ProjectListPage({
         showArchiveToast(() => {
           setProjects(current => current.map(project => project.id === id ? { ...project, archived: false } : project));
           setHistory(current => current.map(item => item.projectId === id ? { ...item, archived: false } : item));
-        });
+        }, t);
       }}
       onDeleteProject={onRequestDeleteProject}
       onTransferProject={onRequestTransfer}
@@ -171,6 +174,7 @@ export function ProjectHeaderActionsHost({
   onRequestDeleteProject: (id: number) => void;
   onRequestTransfer: (projectId: number, member: string) => void;
 }) {
+  const { t } = useLocale();
   return (
     <ProjectHeaderActions
       key={project.id}
@@ -187,7 +191,7 @@ export function ProjectHeaderActionsHost({
         showArchiveToast(() => {
           setProjects(current => current.map(item => item.id === projectId ? { ...item, archived: false } : item));
           setHistory(current => current.map(task => task.projectId === projectId ? { ...task, archived: false } : task));
-        });
+        }, t);
         onOpenProjects();
       }}
       onDelete={() => onRequestDeleteProject(project.id)}

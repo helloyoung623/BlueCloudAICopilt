@@ -6,6 +6,7 @@ import { OperationMenu } from "../components/operation-menu";
 import { SmallTip } from "../components/task-artifacts";
 import { UserAvatar } from "../components/user-avatar";
 import { useUserProfile } from "../user-profile";
+import { useLocale } from "../i18n";
 import { SidebarResizeHandle } from "./SidebarResizeHandle";
 import { clampSidebarWidth, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_WIDE } from "./sidebar-width";
 import svgSidebar from "@/imports/历史对话操作项/svg-1dh84d0t2n";
@@ -32,6 +33,7 @@ const initialMemories = [
 ];
 
 function MemoryModal({ onClose }: { onClose: () => void }) {
+  const { t } = useLocale();
   const [enabled, setEnabled] = useState(true);
   const [memories, setMemories] = useState(initialMemories);
   const [memoryInput, setMemoryInput] = useState("");
@@ -85,11 +87,11 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
             id="memory-title"
             className="absolute left-[24px] top-[26px] text-[20px] font-semibold leading-[28px] tracking-[0.02px] text-[rgba(0,0,0,0.88)]"
           >
-            记忆
+            {t("记忆")}
           </h2>
           <button
             type="button"
-            aria-label="关闭记忆管理"
+            aria-label={t("关闭记忆管理")}
             onClick={onClose}
             className="absolute right-[24px] top-[24px] flex size-[32px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]"
           >
@@ -99,9 +101,9 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
 
         <div className="flex shrink-0 items-center gap-[12px] px-[24px]">
           <div className="min-w-0 flex-1">
-            <p className=" text-[16px] font-semibold leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">允许记忆</p>
+            <p className=" text-[16px] font-semibold leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">{t("允许记忆")}</p>
             <p className="mt-[4px] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
-              允许 AI从对话中提取并记住相关上下文，以便在未来对话中提供更连贯、个性化的回应。
+              {t("允许 AI从对话中提取并记住相关上下文，以便在未来对话中提供更连贯、个性化的回应。")}
             </p>
           </div>
           {enabled && (
@@ -111,13 +113,13 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
                 onClick={() => setMemories([])}
                 className="shrink-0 cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] leading-[22px] tracking-[0.014px] text-[#fc5926]"
               >
-                重置
+                {t("重置")}
               </button>
               <button
                 type="button"
                 className="shrink-0 cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] leading-[22px] tracking-[0.014px] text-[#1e63f5]"
               >
-                导入
+                {t("导入")}
               </button>
             </>
           )}
@@ -125,7 +127,7 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
             type="button"
             role="switch"
             aria-checked={enabled}
-            aria-label="允许记忆"
+            aria-label={t("允许记忆")}
             onClick={() => setEnabled(value => !value)}
             className="shrink-0 cursor-pointer rounded-full"
           >
@@ -155,13 +157,13 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
                   <input
                     value={memoryInput}
                     onChange={event => setMemoryInput(event.target.value)}
-                    aria-label="添加或删除记忆"
-                    placeholder="告诉我记住什么？忘记什么？"
+                    aria-label={t("添加或删除记忆")}
+                    placeholder={t("告诉我记住什么？忘记什么？")}
                     className="min-w-0 flex-1 bg-transparent text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
                   />
                   <button
                     type="submit"
-                    aria-label="提交记忆"
+                    aria-label={t("提交记忆")}
                     disabled={!memoryInput.trim()}
                     className={`flex size-[24px] shrink-0 items-center justify-center rounded-full ${
                       memoryInput.trim() ? "cursor-pointer bg-[#1e63f5]" : "cursor-default bg-[#f2f2f2]"
@@ -179,7 +181,7 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
               >
                 <img src="/assets/34657.svg" alt="" className="shrink-0 animate-spin" />
                 <span className="whitespace-nowrap text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
-                  正在更新记忆
+                  {t("正在更新记忆")}
                 </span>
               </div>
             )}
@@ -194,7 +196,7 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
         >
           <img src="/assets/00c34.svg" alt="" className="shrink-0" />
           <span className="whitespace-nowrap text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
-            记忆更新成功
+            {t("记忆更新成功")}
           </span>
         </div>
       )}
@@ -220,6 +222,7 @@ const TaskOperationsMenu = forwardRef<HTMLDivElement, {
   onDelete: () => void;
   onClose: () => void;
 }>(({ anchor, task, projects, align, gap, onTogglePin, onRename, onMove, onCreateProject, onArchive, onDelete, onClose }, ref) => {
+  const { t } = useLocale();
   const itemClassName = "flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]";
   const labelClassName = "whitespace-nowrap  font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]";
   return (
@@ -229,7 +232,7 @@ const TaskOperationsMenu = forwardRef<HTMLDivElement, {
       align={align}
       gap={gap}
       role="menu"
-      aria-label="任务操作"
+      aria-label={t("任务操作")}
       onKeyDown={event => {
         if (event.key !== "Escape") return;
         onClose();
@@ -240,7 +243,7 @@ const TaskOperationsMenu = forwardRef<HTMLDivElement, {
       <div className="flex flex-col py-[4px]">
         <button type="button" role="menuitem" onClick={() => { onTogglePin(); onClose(); }} className={itemClassName}>
           <img src={task.pinned ? "/assets/67fe6.svg" : "/assets/4363a.svg"} alt="" className="shrink-0" />
-          <span className={labelClassName}>{task.pinned ? "取消置顶" : "置顶此对话"}</span>
+          <span className={labelClassName}>{t(task.pinned ? "取消置顶" : "置顶此对话")}</span>
         </button>
         <button
           type="button"
@@ -249,7 +252,7 @@ const TaskOperationsMenu = forwardRef<HTMLDivElement, {
           className={itemClassName}
         >
           <img src="/assets/e2b81.svg" alt="" className="shrink-0" />
-          <span className={labelClassName}>重命名</span>
+          <span className={labelClassName}>{t("重命名")}</span>
         </button>
         <TaskProjectMoveMenu
           key={task.id}
@@ -260,11 +263,11 @@ const TaskOperationsMenu = forwardRef<HTMLDivElement, {
         />
         <button type="button" role="menuitem" onClick={() => { onArchive(); onClose(); }} className={itemClassName}>
           <img src="/assets/ae0d0.svg" alt="" className="shrink-0" />
-          <span className={labelClassName}>归档</span>
+          <span className={labelClassName}>{t("归档")}</span>
         </button>
         <button type="button" role="menuitem" onClick={() => { onDelete(); onClose(); }} className={itemClassName}>
           <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />
-          <span className={labelClassName}>删除</span>
+          <span className={labelClassName}>{t("删除")}</span>
         </button>
       </div>
     </OperationMenu>
@@ -278,6 +281,7 @@ function LogoutDialog({ open, onOpenChange, onConfirm }: {
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -288,12 +292,12 @@ function LogoutDialog({ open, onOpenChange, onConfirm }: {
           <div className="flex items-center gap-[8px]">
             <img src="/assets/c6dca.svg" alt="" className="size-[24px] shrink-0" />
             <DialogTitle className="min-w-0 flex-1 truncate text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
-              确认退出登录？
+              {t("确认退出登录？")}
             </DialogTitle>
             <DialogClose asChild>
               <button
                 type="button"
-                aria-label="关闭退出登录弹窗"
+                aria-label={t("关闭退出登录弹窗")}
                 className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
               >
                 <img src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
@@ -301,7 +305,7 @@ function LogoutDialog({ open, onOpenChange, onConfirm }: {
             </DialogClose>
           </div>
           <p className="pl-[32px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
-            退出登录不会丢失任何数据，你仍可以登录此账号。
+            {t("退出登录不会丢失任何数据，你仍可以登录此账号。")}
           </p>
           <div className="flex items-center justify-end gap-[24px] pb-[16px] pt-[16px]">
             <DialogClose asChild>
@@ -309,7 +313,7 @@ function LogoutDialog({ open, onOpenChange, onConfirm }: {
                 type="button"
                 className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"
               >
-                取消
+                {t("取消")}
               </button>
             </DialogClose>
             <DialogClose asChild>
@@ -318,7 +322,7 @@ function LogoutDialog({ open, onOpenChange, onConfirm }: {
                 onClick={onConfirm}
                 className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1]"
               >
-                确定
+                {t("确定")}
               </button>
             </DialogClose>
           </div>
@@ -339,6 +343,7 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
   title: string;
   onSubmit: (title: string) => void;
 }) {
+  const { t } = useLocale();
   const [value, setValue] = useState("");
   useEffect(() => {
     if (open) setValue(initialTitle);
@@ -361,12 +366,12 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
           <div className="flex flex-col gap-[4px] px-[24px] pb-[16px] pt-[16px]">
             <div className="relative h-[24px] w-full">
               <DialogTitle className=" text-[16px] font-medium leading-[24px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
-                重命名
+                {t("重命名")}
               </DialogTitle>
               <DialogClose asChild>
                 <button
                   type="button"
-                  aria-label="关闭重命名弹窗"
+                  aria-label={t("关闭重命名弹窗")}
                   className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]"
                 >
                   <img src="/assets/f802d.svg" alt="" className="size-[16px]" />
@@ -382,8 +387,8 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
                 maxLength={30}
                 value={value}
                 onChange={event => setValue(event.target.value)}
-                placeholder="请输入"
-                aria-label="任务名称"
+                placeholder={t("请输入")}
+                aria-label={t("任务名称")}
                 className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
               />
               <span className="shrink-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
@@ -397,7 +402,7 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
                 type="button"
                 className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]"
               >
-                取消
+                {t("取消")}
               </button>
             </DialogClose>
             <button
@@ -405,7 +410,7 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
               disabled={!value.trim()}
               className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99C3FF] disabled:hover:bg-[#99C3FF]"
             >
-              确定
+              {t("确定")}
             </button>
           </div>
         </form>
@@ -452,6 +457,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   onSelect: (id: number) => void;
   onSelectProject: (id: number) => void;
 }) {
+  const { locale, setLocale, t } = useLocale();
   // 会话域：任务投影（不含 messages）、活动会话、执行中/未读标记，以及置顶/重命名/移动/归档这些操作。
   // 从 Context 取而不是由 App 逐层传，流式正文变化时这里不会跟着重渲染。
   const { tasks, activeId, runningTaskIds, unreadTaskIds, actions: taskActions } = useConversationDomain();
@@ -468,6 +474,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   const [renameTaskId, setRenameTaskId] = useState<number | null>(null);
   const [profileHovered, setProfileHovered] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [languagePanelOpen, setLanguagePanelOpen] = useState(false);
   // 退出登录先弹确认，确定后才跳回登录页
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
@@ -495,6 +502,9 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   };
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const profileTriggerRef = useRef<HTMLButtonElement>(null);
+  const languageRowRef = useRef<HTMLButtonElement>(null);
+  const languagePanelRef = useRef<HTMLDivElement>(null);
+  const languagePanelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const memoryRowRef = useRef<HTMLButtonElement>(null);
   const memoryPanelRef = useRef<HTMLDivElement>(null);
   const memoryPanelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -514,13 +524,25 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     if (memoryPanelTimer.current) clearTimeout(memoryPanelTimer.current);
     memoryPanelTimer.current = setTimeout(() => setMemoryPanelOpen(false), 140);
   };
+  const openLanguagePanel = () => {
+    if (languagePanelTimer.current) clearTimeout(languagePanelTimer.current);
+    setLanguagePanelOpen(true);
+  };
+  const deferCloseLanguagePanel = () => {
+    if (languagePanelTimer.current) clearTimeout(languagePanelTimer.current);
+    languagePanelTimer.current = setTimeout(() => setLanguagePanelOpen(false), 140);
+  };
 
   useEffect(() => () => {
     if (memoryPanelTimer.current) clearTimeout(memoryPanelTimer.current);
+    if (languagePanelTimer.current) clearTimeout(languagePanelTimer.current);
   }, []);
 
   useEffect(() => {
-    if (!profileMenuOpen) setMemoryPanelOpen(false);
+    if (!profileMenuOpen) {
+      setMemoryPanelOpen(false);
+      setLanguagePanelOpen(false);
+    }
   }, [profileMenuOpen]);
 
   useEffect(() => {
@@ -533,6 +555,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         profileMenuOpen &&
         !profileMenuRef.current?.contains(e.target as Node) &&
         !memoryPanelRef.current?.contains(e.target as Node) &&
+        !languagePanelRef.current?.contains(e.target as Node) &&
         !profileTriggerRef.current?.contains(e.target as Node)
       ) {
         setProfileMenuOpen(false);
@@ -561,7 +584,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   const renderStatusIcon = (isRunning: boolean, isUnread: boolean) => {
     if (isRunning) {
       return (
-        <span aria-label="AI 执行中" className="flex size-[24px] items-center justify-center">
+        <span aria-label={t("AI 执行中")} className="flex size-[24px] items-center justify-center">
           {/* dotSize 2.4：与对话内 RadarArcLoader 同尺寸（16px 框内实际点径 2.42px），
               此时 gap 正好是整数 1px（2.4×5 + 1×4 = 16），两点阵的疏密才对得上 */}
           <DotmCircular2 className="text-[rgba(0,0,0,0.88)]" size={16} dotSize={2.4} speed={1.8} opacityBase={0.12} opacityMid={0.42} opacityPeak={1} />
@@ -569,7 +592,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       );
     }
     if (isUnread) {
-      return <img src="/assets/task-unread.svg" alt="未查看" aria-label="未查看" className="size-[24px]" />;
+      return <img src="/assets/task-unread.svg" alt={t("未查看")} aria-label={t("未查看")} className="size-[24px]" />;
     }
     return null;
   };
@@ -586,7 +609,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     const moreButton = (
       <button
         type="button"
-        aria-label="任务更多操作"
+        aria-label={t("任务更多操作")}
         onClick={event => {
           event.stopPropagation();
           if (hasMenu) {
@@ -654,7 +677,11 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       <div className="relative w-full shrink-0 bg-white" style={{ height: headHeight }}>
         {/* logo：窄版居中在 y=52，宽版上移到 y=20（Figma 宽版稿），左边距始终 24px */}
         <div className="absolute left-[24px] h-[16px] w-[160.403px]" style={{ top: logoTop }}>
-          <img alt="世纪互联办公智能体" className="absolute inset-0 block size-full max-w-none" src="/assets/9d907.svg" />
+          <img
+            alt={t("世纪互联办公智能体")}
+            className="block h-4 w-auto"
+            src={locale === "en" ? "/assets/21v-office-agent-en.svg" : "/assets/9d907.svg"}
+          />
         </div>
         {/* 窄版操作项组：logo 上方（y=12），随拖宽淡出到 0% */}
         <div aria-hidden={layoutT > 0.5 ? true : undefined} className="absolute left-[20px] top-[12px] flex items-center gap-[8px]" style={{ opacity: 1 - layoutT, pointerEvents: layoutT > 0.5 ? "none" : undefined }}>
@@ -662,7 +689,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           <button
             type="button"
             onClick={onClose}
-            aria-label={layoutT > 0.5 ? undefined : "收起侧边栏"}
+            aria-label={layoutT > 0.5 ? undefined : t("收起侧边栏")}
             className="flex size-[24px] cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]"
           >
             <span className="relative h-full min-w-px flex-1">
@@ -672,7 +699,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           {/* search button */}
           <button
             type="button"
-            aria-label={layoutT > 0.5 ? undefined : "搜索"}
+            aria-label={layoutT > 0.5 ? undefined : t("搜索")}
             onClick={onSearch}
             className="flex size-[24px] cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]"
           >
@@ -686,7 +713,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           {/* search button */}
           <button
             type="button"
-            aria-label={layoutT > 0.5 ? "搜索" : undefined}
+            aria-label={layoutT > 0.5 ? t("搜索") : undefined}
             onClick={onSearch}
             className="flex size-[24px] cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]"
           >
@@ -698,7 +725,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           <button
             type="button"
             onClick={onClose}
-            aria-label={layoutT > 0.5 ? (mobile ? "关闭侧边栏" : "收起侧边栏") : undefined}
+            aria-label={layoutT > 0.5 ? t(mobile ? "关闭侧边栏" : "收起侧边栏") : undefined}
             className="flex size-[24px] cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]"
           >
             <span className="relative h-full min-w-px flex-1">
@@ -725,7 +752,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 : "font-normal"
             }`}
           >
-            新任务
+            {t("新任务")}
           </span>
         </button>
       </div>
@@ -751,7 +778,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/6bcaa.svg" />
             </span>
             <span className={`min-w-px flex-1 truncate text-left  text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${projectListOpen ? "font-medium" : "font-normal"}`}>
-              项目
+              {t("项目")}
             </span>
           </button>
           {/* 自动化任务 —— Figma 9625:49728：选中态 #F7F7F7/r8，图标「时间范围-线」9625:49605 */}
@@ -766,7 +793,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/automation-nav-clock.svg" />
             </span>
             <span className={`min-w-px flex-1 truncate text-left  text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${automationOpen ? "font-medium" : "font-normal"}`}>
-              自动化任务
+              {t("自动化任务")}
             </span>
           </button>
           {/* 资料库 */}
@@ -779,7 +806,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/f7258.svg" />
             </span>
             <span className={`min-w-px flex-1 truncate text-left  text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${libraryOpen ? "font-medium" : "font-normal"}`}>
-              资料库
+              {t("资料库")}
             </span>
           </button>
           {/* 会议助手 */}
@@ -791,7 +818,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/bacdf.svg" />
             </span>
             <span className="min-w-px flex-1 truncate text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
-              会议助手
+              {t("会议助手")}
             </span>
           </button>
         </div>
@@ -807,7 +834,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             onClick={() => setProjectsExpanded(expanded => !expanded)}
             className="flex w-full cursor-pointer items-center gap-[4px] rounded-[4px] px-[12px] py-[var(--spacing)] pr-[36px] text-left hover:bg-[#f7f7f7]"
           >
-            <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">项目</span>
+            <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("项目")}</span>
             <svg
               aria-hidden
               className={`size-[16px] shrink-0 text-[rgba(0,0,0,0.38)] transition-opacity ${projectsExpanded ? "opacity-0 group-hover:opacity-100" : "opacity-100"}`}
@@ -820,7 +847,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           {(!projectsExpanded || visibleSidebarProjects.length > 0) && (
             <button
               type="button"
-              aria-label="新建项目"
+              aria-label={t("新建项目")}
               onClick={() => setCreateProjectOpen(true)}
               className="absolute right-[4px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--Background-Gray-Hover,#E6E6E6)]"
             >
@@ -829,10 +856,10 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           )}
           {/* Figma 101:1826：有项目展开时，x=156 处出现「折叠所有项目」入口；全部收起后自行消失 */}
           {hasExpandedProjects && (
-            <SmallTip label="折叠所有项目" side="top">
+            <SmallTip label={t("折叠所有项目")} side="top">
               <button
                 type="button"
-                aria-label="折叠所有项目"
+                aria-label={t("折叠所有项目")}
                 onClick={() => setExpandedProjectIds(new Set())}
                 className="absolute right-[36px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--Background-Gray-Hover,#E6E6E6)]"
               >
@@ -845,12 +872,12 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           <div className="flex w-full flex-col items-start p-[8px]">
             <button
               type="button"
-              aria-label="新建项目"
+              aria-label={t("新建项目")}
               onClick={() => setCreateProjectOpen(true)}
               className="flex cursor-pointer items-center gap-[8px] rounded-[4px] px-[4px] py-[3px] hover:bg-[#f7f7f7]"
             >
               <img src="/assets/4fe43.svg" alt="" className="shrink-0" />
-              <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">新建项目</span>
+              <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("新建项目")}</span>
             </button>
           </div>
         )}
@@ -927,7 +954,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                       <>
                         <button
                           type="button"
-                          aria-label="项目更多操作"
+                          aria-label={t("项目更多操作")}
                           onClick={event => {
                             event.stopPropagation();
                             if (hasProjectMenu) {
@@ -1003,7 +1030,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                         })}
                         className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)] hover:bg-[var(--Background-Gray-Hover,#E6E6E6)]"
                       >
-                        {tasksCollapsed ? "更多任务" : "收起"}
+                        {t(tasksCollapsed ? "更多任务" : "收起")}
                       </button>
                     </div>
                   )}
@@ -1016,11 +1043,11 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               <div className="flex w-full flex-col items-start px-[8px] pb-[8px]">
                 <button
                   type="button"
-                  aria-label={projectsCollapsed ? "展开全部项目" : "收起部分项目"}
+                  aria-label={t(projectsCollapsed ? "展开全部项目" : "收起部分项目")}
                   onClick={() => setProjectsShowAll(showAll => !showAll)}
                   className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)] hover:bg-[var(--Background-Gray-Hover,#E6E6E6)]"
                 >
-                  {projectsCollapsed ? "更多项目" : "收起"}
+                  {t(projectsCollapsed ? "更多项目" : "收起")}
                 </button>
               </div>
             )}
@@ -1040,7 +1067,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             onClick={() => setTasksExpanded(expanded => !expanded)}
             className="flex w-full cursor-pointer items-center gap-[4px] rounded-[4px] px-[12px] py-[var(--spacing)] text-left hover:bg-[#f7f7f7]"
           >
-            <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">任务</span>
+            <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("任务")}</span>
             <svg
               aria-hidden
               className={`size-[16px] shrink-0 text-[rgba(0,0,0,0.38)] transition-opacity ${tasksExpanded ? "opacity-0 group-hover:opacity-100" : "opacity-100"}`}
@@ -1054,7 +1081,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
 
         {tasksExpanded && <div className="flex w-full flex-col">
           {standaloneTasks.length === 0 ? (
-            <p className="p-[12px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]">暂无任务</p>
+            <p className="p-[12px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]">{t("暂无任务")}</p>
           ) : standaloneTasks.map(item => {
               const isActive = activeId === item.id;
               const isHover = hoverId === item.id;
@@ -1099,7 +1126,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             showArchiveToast(() => {
               setProjects(items => items.map(item => item.id === projectId ? { ...item, archived: false } : item));
               taskActions.archiveProjectTasks(projectId, false);
-            });
+            }, t);
             onOpenProjects();
           }}
           onDelete={() => {
@@ -1122,7 +1149,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         editProject={sidebarEditProjectId === null ? null : projects.find(item => item.id === sidebarEditProjectId) ?? null}
         onEdit={updates => {
           setProjects(items => items.map(item => item.id === sidebarEditProjectId ? { ...item, name: updates.name, description: updates.description } : item));
-          toast.success("项目信息已更新");
+          toast.success(t("项目信息已更新"));
         }}
       />
 
@@ -1152,7 +1179,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           }}
           onArchive={() => {
             taskActions.archiveTask(menuTask.id, true);
-            showArchiveToast(() => taskActions.archiveTask(menuTask.id, false));
+            showArchiveToast(() => taskActions.archiveTask(menuTask.id, false), t);
           }}
           onDelete={() => onRequestDeleteTask(menuTask.id)}
           onClose={closeContextMenu}
@@ -1163,7 +1190,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         <OperationMenu anchor={profileTriggerRef.current}
           ref={profileMenuRef}
           role="menu"
-          aria-label="用户菜单"
+          aria-label={t("用户菜单")}
           className="w-[192px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           <div className="flex w-full flex-col py-[4px]">
@@ -1175,7 +1202,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             >
               <img src="/assets/d0cd0.svg" alt="" className="size-[16px] shrink-0" />
               <span className="flex min-w-0 flex-1 items-center gap-[4px]">
-                <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">剩余用量</span>
+                <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("剩余用量")}</span>
                 <span className="font-['TCloudNumber:Regular'] font-normal text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)]">90%</span>
               </span>
               <img src="/assets/c29c9.svg" alt="" className="size-[16px] shrink-0" />
@@ -1193,9 +1220,9 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               className={`flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] ${memoryPanelOpen ? "bg-[#f2f2f2]" : "hover:bg-[#f2f2f2]"}`}
             >
               <img src="/assets/7ba18.svg" alt="" className="size-[16px] shrink-0" />
-              <span className="min-w-0 flex-1 whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">记忆</span>
+              <span className="min-w-0 flex-1 whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("记忆")}</span>
               <span className="flex shrink-0 items-center gap-[4px]">
-                <span className="whitespace-nowrap font-normal text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.6)]">{memoryEnabled ? "已开启" : "已关闭"}</span>
+                <span className="whitespace-nowrap font-normal text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.6)]">{t(memoryEnabled ? "已开启" : "已关闭")}</span>
                 <img src="/assets/c29c9.svg" alt="" className="size-[16px] shrink-0" />
               </span>
             </button>
@@ -1211,7 +1238,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     否则会整体偏下 2px、贴到框底，看起来就是歪的。 */}
                 <path d="M13.333 13.333V4.667L12 2H1.333L0 4.669V13.333C0 13.702.298 14 .667 14H12.667C13.035 14 13.333 13.702 13.333 13.333ZM1.333 6H12V12.667H1.333V6ZM2.157 3.333H11.176L11.843 4.667H1.491L2.157 3.333ZM8.667 7.333H4.667V8.667H8.667V7.333Z" transform="translate(1.333 0)" fill="black" fillOpacity="0.26" />
               </svg>
-              <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">归档数据</span>
+              <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("归档数据")}</span>
             </button>
             <button
               type="button"
@@ -1220,7 +1247,23 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]"
             >
               <img src="/assets/connector-plug.svg" alt="" className="size-[16px] shrink-0" />
-              <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">连接器</span>
+              <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("连接器")}</span>
+            </button>
+            <button
+              ref={languageRowRef}
+              type="button"
+              role="menuitem"
+              aria-haspopup="menu"
+              aria-expanded={languagePanelOpen}
+              onMouseEnter={openLanguagePanel}
+              onMouseLeave={deferCloseLanguagePanel}
+              onFocus={openLanguagePanel}
+              onClick={openLanguagePanel}
+              className={`flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] ${languagePanelOpen ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}
+            >
+              <img src="/assets/language-globe.svg" alt="" className="size-[16px] shrink-0" />
+              <span className="min-w-0 flex-1 whitespace-nowrap text-[rgba(0,0,0,0.88)]">{t("语言")}</span>
+              <img src="/assets/c29c9.svg" alt="" className="size-[16px] shrink-0" />
             </button>
             <button
               type="button"
@@ -1229,7 +1272,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]"
             >
               <img src="/assets/89936.svg" alt="" className="size-[16px] shrink-0" />
-              <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">问题反馈</span>
+              <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("问题反馈")}</span>
             </button>
             <div className="mx-[8px] h-px bg-[#f2f2f2]" />
             <button
@@ -1239,7 +1282,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]"
             >
               <img src="/assets/9a53a.svg" alt="" className="size-[16px] shrink-0" />
-              <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">退出登录</span>
+              <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("退出登录")}</span>
             </button>
           </div>
         </OperationMenu>
@@ -1250,7 +1293,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           submenu
           anchor={memoryRowRef.current}
           role="dialog"
-          aria-label="记忆"
+          aria-label={t("记忆")}
           onMouseEnter={openMemoryPanel}
           onMouseLeave={deferCloseMemoryPanel}
           className="w-[192px] rounded-[12px] bg-white p-[16px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
@@ -1261,7 +1304,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               type="button"
               role="switch"
               aria-checked={memoryEnabled}
-              aria-label="允许记忆"
+              aria-label={t("允许记忆")}
               onClick={() => setMemoryEnabled(value => !value)}
               className="flex h-[20px] w-[40px] shrink-0 cursor-pointer items-center"
             >
@@ -1269,11 +1312,44 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             </button>
           </div>
           <div className="mt-[12px] w-[160px]">
-            <p className=" text-[16px] font-semibold leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">允许记忆</p>
+            <p className=" text-[16px] font-semibold leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">{t("允许记忆")}</p>
             <p className="mt-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
-              允许 AI从对话中提取并记住相关上下文，以便在未来对话中提供更连贯、个性化的回应。
+              {t("允许 AI从对话中提取并记住相关上下文，以便在未来对话中提供更连贯、个性化的回应。")}
             </p>
           </div>
+        </OperationMenu>
+      )}
+      {profileMenuOpen && languagePanelOpen && (
+        <OperationMenu
+          ref={languagePanelRef}
+          submenu
+          anchor={languageRowRef.current}
+          role="menu"
+          aria-label={t("语言")}
+          onMouseEnter={openLanguagePanel}
+          onMouseLeave={deferCloseLanguagePanel}
+          className="w-[168px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+        >
+          {(["zh-CN", "en"] as const).map(option => {
+            const selected = locale === option;
+            const label = option === "zh-CN" ? "简体中文" : "English";
+            return (
+              <button
+                key={option}
+                type="button"
+                role="menuitemradio"
+                aria-checked={selected}
+                onClick={() => {
+                  setLocale(option);
+                  setLanguagePanelOpen(false);
+                }}
+                className={`flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f7f7f7] ${selected ? "font-medium" : "font-normal"}`}
+              >
+                <span className="min-w-0 flex-1 whitespace-nowrap">{t(label)}</span>
+                {selected && <img src="/assets/language-selected.svg" alt="" className="size-[16px] shrink-0" />}
+              </button>
+            );
+          })}
         </OperationMenu>
       )}
 

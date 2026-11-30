@@ -6,6 +6,7 @@ import type { AutomationTask, RunRecord } from "./types";
 import { RUN_DOT_COLOR, RUN_LABEL_COLOR, TASK_OPERATIONS } from "./constants";
 import { automationIconSrc, cardSubtitle } from "./utils";
 import { useDismissOnOutside } from "./hooks";
+import { useLocale } from "../../i18n";
 
 // 任务卡片（Figma 9625:49728 #9706:63239 / #9706:63243）
 // h≈48，圆角 8px，32px 文档图标 + 标题 Medium/T2 + 副标题 Regular/T2(0.6)。
@@ -19,6 +20,7 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
   onOpen: (task: AutomationTask) => void;
   active: boolean;
 }) {
+  const { t } = useLocale();
   const [moreAnchor, setMoreAnchor] = useState<HTMLButtonElement | null>(null);
   useDismissOnOutside(moreAnchor, setMoreAnchor);
 
@@ -53,7 +55,7 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
         <span className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
           {/* Figma 9872:63193 / 9872:63219：副标题是「时间 · 任务内容」，已暂停时前缀换成「已暂停 ·」；
               时间从 schedule 实时算，详情栏改完周期这里立刻跟着变 */}
-          {cardSubtitle(task.schedule, task.prompt, task.status, task.title)}
+          {cardSubtitle(task.schedule, task.prompt, task.status, task.title, t)}
         </span>
       </div>
 
@@ -62,8 +64,8 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
         {/* Figma 9872:63221：已暂停时按钮变为 iconbase/start（启动），点击恢复启用 */}
         <button
           type="button"
-          aria-label={task.status === "已暂停" ? `启用 ${task.title}` : `暂停 ${task.title}`}
-          title={task.status === "已暂停" ? "启用" : "暂停"}
+          aria-label={`${t(task.status === "已暂停" ? "启用" : "暂停")} ${task.title}`}
+          title={t(task.status === "已暂停" ? "启用" : "暂停")}
           onClick={event => {
             event.stopPropagation();
             onOperate(task.status === "已暂停" ? "启用" : "暂停", task);
@@ -78,8 +80,8 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
         </button>
         <button
           type="button"
-          aria-label={`更多操作 ${task.title}`}
-          title="更多"
+          aria-label={`${t("更多操作")} ${task.title}`}
+          title={t("更多")}
           onClick={event => {
             event.stopPropagation();
             setMoreAnchor(current => current ? null : event.currentTarget);
@@ -112,7 +114,7 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
                 className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]"
               >
                 <img src={`/assets/${operation.icon}`} alt="" className="size-[16px] shrink-0" />
-                <span className="whitespace-nowrap">{operation.label}</span>
+                <span className="whitespace-nowrap">{t(operation.label)}</span>
               </button>
             ))}
           </div>
@@ -127,9 +129,10 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
 // （非蓝色原图），且「暂无自动化任务」文字已按 gap -80px 叠在插图下部留白区，
 // 整图渲染保证颜色/位置与设计稿零误差。显示为 320×320。
 function AutomationEmpty() {
+  const { t } = useLocale();
   return (
     <div className="flex w-full flex-col items-center justify-center pt-[40px]">
-      <img src="/assets/automation-empty-design.png" alt="暂无自动化任务" className="size-[320px] max-w-full" />
+      <img src="/assets/automation-empty-design.png" alt={t("暂无自动化任务")} className="size-[320px] max-w-full" />
     </div>
   );
 }
@@ -140,6 +143,7 @@ function AutomationEmpty() {
 // 内容卡 4px 8px / r4，hover 变 #F2F2F2 / r8 并在耗时行右侧露出图钉（设计稿里图钉默认 opacity 0）
 // ============================================================================
 function RunRecordList({ records, onLocate }: { records: RunRecord[]; onLocate?: (record: RunRecord) => void }) {
+  const { t } = useLocale();
   return (
     <div className="flex flex-col gap-[16px] px-[12px]">
       {records.map((record, index) => (
@@ -154,7 +158,7 @@ function RunRecordList({ records, onLocate }: { records: RunRecord[]; onLocate?:
           </span>
           <div className="group flex min-w-0 flex-1 flex-col gap-[4px] rounded-[4px] px-[8px] py-[4px] hover:rounded-[8px] hover:bg-[#f2f2f2]">
             <span className=" text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
-              {record.time} · <span style={{ color: RUN_LABEL_COLOR[record.status] }}>{record.status}</span>
+              {record.time} · <span style={{ color: RUN_LABEL_COLOR[record.status] }}>{t(record.status)}</span>
             </span>
             {/* 正文最多显示 5 行，超出省略 */}
             <span className="line-clamp-5 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
@@ -163,14 +167,14 @@ function RunRecordList({ records, onLocate }: { records: RunRecord[]; onLocate?:
             {record.duration && (
               <div className="flex items-center gap-[4px]">
                 <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
-                  耗时：{record.duration}
+                  {t("耗时")}：{record.duration}
                 </span>
                 {/* 图钉：hover 显形 + 浅灰底；tips「定位到消息位置」 */}
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
                       type="button"
-                      aria-label="定位到消息位置"
+                      aria-label={t("定位到消息位置")}
                       onClick={event => { event.stopPropagation(); onLocate?.(record); }}
                       className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] opacity-0 transition-all group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-[rgba(0,0,0,0.08)]"
                     >
@@ -182,7 +186,7 @@ function RunRecordList({ records, onLocate }: { records: RunRecord[]; onLocate?:
                     sideOffset={4}
                     className="rounded-[4px] bg-[rgba(0,0,0,0.75)] px-[8px] py-[3px] text-[12px] font-normal leading-[20px] text-white"
                   >
-                    定位到消息位置
+                    {t("定位到消息位置")}
                   </TooltipContent>
                 </Tooltip>
               </div>

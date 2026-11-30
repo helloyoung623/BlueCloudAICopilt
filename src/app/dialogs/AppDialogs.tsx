@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../components/ui/dialog";
+import { useLocale } from "../i18n";
 
 const SEARCH_TIME = "2026-09-12 18:32";
 const SEARCH_PAGE_SIZE = 10;
@@ -19,6 +20,7 @@ function DeleteProjectDialog({ open, onOpenChange, onConfirm }: {
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -28,12 +30,12 @@ function DeleteProjectDialog({ open, onOpenChange, onConfirm }: {
         <div className="flex items-center gap-[8px] px-[16px] pt-[24px]">
           <img src="/assets/dialog-delete-icon.svg" alt="" className="size-[24px] shrink-0" />
           <DialogTitle className="min-w-0 flex-1 text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
-            确定要删除此项目吗？
+            {t("确定要删除此项目吗？")}
           </DialogTitle>
           <DialogClose asChild>
             <button
               type="button"
-              aria-label="关闭删除项目弹窗"
+              aria-label={`${t("关闭")} ${t("删除项目")} ${t("弹窗")}`}
               className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
             >
               <img src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
@@ -41,7 +43,7 @@ function DeleteProjectDialog({ open, onOpenChange, onConfirm }: {
           </DialogClose>
         </div>
         <p className="px-[16px] pb-0 pl-[48px] pt-[16px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
-          删除后项目将被永久删除，项目内所有任务及产物，且不可恢复。
+          {t("删除后项目将被永久删除，项目内所有任务及产物，且不可恢复。")}
         </p>
         <div className="flex items-center justify-end gap-[24px] px-[16px] pb-[16px] pt-[16px]">
           <DialogClose asChild>
@@ -49,7 +51,7 @@ function DeleteProjectDialog({ open, onOpenChange, onConfirm }: {
               type="button"
               className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"
             >
-              取消
+              {t("取消")}
             </button>
           </DialogClose>
           <button
@@ -57,7 +59,7 @@ function DeleteProjectDialog({ open, onOpenChange, onConfirm }: {
             onClick={onConfirm}
             className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1]"
           >
-            确定
+            {t("确定")}
           </button>
         </div>
       </DialogContent>
@@ -76,6 +78,7 @@ function DeleteChatTaskDialog({ open, onOpenChange, onConfirm }: {
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -86,12 +89,12 @@ function DeleteChatTaskDialog({ open, onOpenChange, onConfirm }: {
           <div className="flex items-center gap-[8px]">
             <img src="/assets/dialog-delete-icon.svg" alt="" className="size-[24px] shrink-0" />
             <DialogTitle className="min-w-0 flex-1 truncate text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
-              确定删除此任务？
+              {t("确定删除此任务？")}
             </DialogTitle>
             <DialogClose asChild>
               <button
                 type="button"
-                aria-label="关闭删除任务弹窗"
+                aria-label={`${t("关闭")} ${t("删除任务")} ${t("弹窗")}`}
                 className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
               >
                 <img src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
@@ -99,7 +102,7 @@ function DeleteChatTaskDialog({ open, onOpenChange, onConfirm }: {
             </DialogClose>
           </div>
           <p className="pl-[32px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
-            删除后，聊天记录将不可恢复。
+            {t("删除后，聊天记录将不可恢复。")}
           </p>
           <div className="flex items-center justify-end gap-[24px] pb-[16px] pt-[16px]">
             <DialogClose asChild>
@@ -107,7 +110,7 @@ function DeleteChatTaskDialog({ open, onOpenChange, onConfirm }: {
                 type="button"
                 className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"
               >
-                取消
+                {t("取消")}
               </button>
             </DialogClose>
             <DialogClose asChild>
@@ -116,7 +119,7 @@ function DeleteChatTaskDialog({ open, onOpenChange, onConfirm }: {
                 onClick={onConfirm}
                 className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1]"
               >
-                确定
+                {t("确定")}
               </button>
             </DialogClose>
           </div>
@@ -134,6 +137,7 @@ function DeleteChatTaskDialog({ open, onOpenChange, onConfirm }: {
  * ------------------------------------------------------------------ */
 
 function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { t } = useLocale();
   const [tab, setTab] = useState<"任务" | "项目">("任务");
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
@@ -199,7 +203,7 @@ function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void })
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="搜索"
+        aria-label={t("搜索")}
         onMouseDown={event => {
           const target = event.target as HTMLElement;
           if (!target.closest("input, button")) inputRef.current?.blur();
@@ -209,10 +213,10 @@ function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void })
         {/* 标题 / 搜索框 / Tab —— 设计稿 Frame 1182，内容左右各内缩 16px → 768 宽 */}
         <div className="flex shrink-0 flex-col gap-[12px] px-[16px] pb-[12px]">
           <div className="flex h-[32px] items-center justify-between">
-            <span className="text-[16px] leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">搜索</span>
+            <span className="text-[16px] leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">{t("搜索")}</span>
             <button
               type="button"
-              aria-label="关闭搜索"
+              aria-label={`${t("关闭")} ${t("搜索")}`}
               onClick={onClose}
               className="flex size-[32px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]"
             >
@@ -232,13 +236,13 @@ function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void })
               onChange={event => setQuery(event.target.value)}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
-              placeholder="搜索"
+              placeholder={t("搜索")}
               className="h-[22px] min-w-0 flex-1 border-0 bg-transparent p-0 font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.4)]"
             />
             {query && (
               <button
                 type="button"
-                aria-label="清空搜索"
+                aria-label={t("清空搜索")}
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => { setQuery(""); inputRef.current?.focus(); }}
                 className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center opacity-30 hover:opacity-60"
@@ -257,7 +261,7 @@ function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void })
                 onClick={() => setTab(item)}
                 className={`flex h-[32px] cursor-pointer items-center rounded-[4px] px-[8px] font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${tab === item ? "bg-[#f7f7f7]" : "bg-transparent hover:bg-[#f2f2f2]"}`}
               >
-                {item}
+                {t(item)}
               </button>
             ))}
           </div>
@@ -265,7 +269,7 @@ function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void })
 
         {isEmpty ? (
           <div className="flex min-h-0 flex-1 items-center justify-center">
-            <img alt="未找到任何结果" className="size-[240px]" src="/assets/search-dialog-empty.png" />
+            <img alt={t("未找到任何结果")} className="size-[240px]" src="/assets/search-dialog-empty.png" />
           </div>
         ) : (
           <div ref={listRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto px-[8px]">
@@ -279,7 +283,7 @@ function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void })
                   <span className="shrink-0 text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)] group-hover:hidden">{SEARCH_TIME}</span>
                   <button
                     type="button"
-                    aria-label={`更多操作：${title}`}
+                    aria-label={`${t("更多操作")}: ${title}`}
                     className="hidden size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] group-hover:flex"
                   >
                     <img alt="" className="size-[16px]" src="/assets/search-dialog-more.svg" />
@@ -287,7 +291,7 @@ function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void })
                 </div>
               ))}
               {showNoMore && (
-                <div className="flex h-[32px] items-center justify-center text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]">没有更多了</div>
+                <div className="flex h-[32px] items-center justify-center text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]">{t("没有更多了")}</div>
               )}
             </div>
           </div>

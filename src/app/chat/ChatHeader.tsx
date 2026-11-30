@@ -7,6 +7,7 @@ import { RenameTaskDialog, TaskOperationsMenu } from "../sidebar/Sidebar";
 import { CreateProjectDialog, showArchiveToast } from "../projects/ProjectViews";
 import type { HistoryItem } from "../chat/types";
 import type { ProjectItem } from "../projects/types";
+import { useLocale } from "../i18n";
 
 function ChatHeader({ title, projectBreadcrumb, projectOverview, actions, sidebarOpen, onSidebarToggle, onNewChat, mobile = false }: {
   mobile?: boolean;
@@ -18,27 +19,28 @@ function ChatHeader({ title, projectBreadcrumb, projectOverview, actions, sideba
   onSidebarToggle?: () => void;
   onNewChat?: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <div className="relative z-30 flex h-[48px] min-h-[48px] w-full shrink-0 items-center gap-[8px] bg-transparent px-[16px] py-0">
       {mobile ? (
         <>
           <SheetTrigger asChild>
-            <button type="button" aria-label="展开导航" className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] p-[4px] hover:bg-[#f7f7f7]">
+            <button type="button" aria-label={t("展开导航")} className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] p-[4px] hover:bg-[#f7f7f7]">
               <img alt="" src="/assets/81b0c.svg" />
             </button>
           </SheetTrigger>
-          <button type="button" onClick={onNewChat} aria-label="新建对话" className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] p-[4px] hover:bg-[#f7f7f7]">
+          <button type="button" onClick={onNewChat} aria-label={t("新建对话")} className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] p-[4px] hover:bg-[#f7f7f7]">
             <img alt="" src="/assets/200cc.svg" />
           </button>
         </>
       ) : !sidebarOpen && (
         <>
-          <button className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]" onClick={onSidebarToggle} aria-label="展开侧边栏">
+          <button className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]" onClick={onSidebarToggle} aria-label={t("展开侧边栏")}>
             <span aria-hidden className="relative size-[16px] shrink-0">
               <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/0c886.svg" />
             </span>
           </button>
-          <button className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]" onClick={onNewChat} aria-label="新建对话">
+          <button className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]" onClick={onNewChat} aria-label={t("新建对话")}>
             <span aria-hidden className="relative size-[16px] shrink-0">
               <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/a4798.svg" />
             </span>
@@ -47,7 +49,7 @@ function ChatHeader({ title, projectBreadcrumb, projectOverview, actions, sideba
       )}
       {projectOverview ? (
         <div className={`absolute top-1/2 right-[88px] flex -translate-y-1/2 items-center gap-[8px] overflow-hidden ${sidebarOpen ? "left-[16px]" : "left-[96px]"}`}>
-          <button type="button" onClick={projectOverview.onOpenProjects} className="shrink-0 cursor-pointer bg-transparent p-0 text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)] hover:text-[rgba(0,0,0,0.88)]">项目</button>
+          <button type="button" onClick={projectOverview.onOpenProjects} className="shrink-0 cursor-pointer bg-transparent p-0 text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)] hover:text-[rgba(0,0,0,0.88)]">{t("项目")}</button>
           <span className="text-[12px] text-[rgba(0,0,0,0.26)]">/</span>
           <span className="truncate text-[14px] font-normal leading-[22px]">{projectOverview.name}</span>
         </div>
@@ -80,6 +82,7 @@ function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects,
   // 删除任务先弹确认（Figma 459:38570），由 App 层执行真正的删除
   onRequestDeleteTask: (id: number) => void;
 }) {
+  const { t } = useLocale();
   const [menuOpen, setMenuOpen] = useState(false);
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
@@ -105,12 +108,12 @@ function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects,
       <TaskArtifactsButton
         artifacts={artifacts}
         onLocate={onLocateArtifact}
-        onDownload={artifact => toast.success(`本地示例：开始下载${artifact.name}`)}
+        onDownload={artifact => toast.success(`${t("本地示例：开始下载")}${artifact.name}`)}
       />
       <button
         ref={triggerRef}
         type="button"
-        aria-label="任务操作"
+        aria-label={t("任务操作")}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         onClick={() => setMenuOpen(open => !open)}
@@ -134,7 +137,7 @@ function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects,
           onCreateProject={() => setCreateProjectOpen(true)}
           onArchive={() => {
             updateTask({ archived: true });
-            showArchiveToast(() => updateTask({ archived: false }));
+            showArchiveToast(() => updateTask({ archived: false }), t);
           }}
           onDelete={() => onRequestDeleteTask(task.id)}
           onClose={() => setMenuOpen(false)}

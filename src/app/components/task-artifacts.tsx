@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { OperationMenu } from "./operation-menu";
 import { cn } from "./ui/utils";
+import { useLocale } from "../i18n";
 
 export type TaskArtifactExtension = "pdf" | "docx" | "xlsx" | "pptx" | "html" | "eml";
 export type TaskArtifact = { id: string; name: string; extension: TaskArtifactExtension; size: string };
@@ -87,11 +88,12 @@ function ArtifactFileInfo({ artifact }: { artifact: TaskArtifact }) {
 }
 
 export function ArtifactFileCard({ artifact, onDownload }: { artifact: TaskArtifact; onDownload: (artifact: TaskArtifact) => void }) {
+  const { t } = useLocale();
   return (
     <div data-artifact-id={artifact.id} className="group flex h-[50px] min-w-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] transition-colors">
       <ArtifactFileInfo artifact={artifact} />
       <span className="hidden group-hover:flex group-focus-within:flex">
-        <ArtifactIconButton label="下载" icon="/assets/2aa92.svg" onClick={() => onDownload(artifact)} />
+        <ArtifactIconButton label={t("下载")} icon="/assets/2aa92.svg" onClick={() => onDownload(artifact)} />
       </span>
     </div>
   );
@@ -102,6 +104,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload }: {
   onLocate: (artifact: LocatedTaskArtifact) => void;
   onDownload: (artifact: TaskArtifact) => void;
 }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -130,11 +133,11 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload }: {
 
   return (
     <>
-      <SmallTip label="产物">
+      <SmallTip label={t("产物")}>
         <button
           ref={triggerRef}
           type="button"
-          aria-label="产物"
+          aria-label={t("产物")}
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen(current => !current)}
@@ -152,15 +155,15 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload }: {
           align="end"
           gap={2}
           role="dialog"
-          aria-label="产物"
+          aria-label={t("产物")}
           className={`flex w-[256px] flex-col gap-[12px] rounded-[8px] border border-[#f2f2f2] bg-white p-[12px] drop-shadow-[0_0_6px_rgba(0,0,0,0.08)] ${artifacts.length ? "items-start" : "items-center"}`}
         >
           {artifacts.length ? artifacts.map(artifact => (
             <div key={artifact.id} className="group flex h-[56px] w-full shrink-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px]">
               <ArtifactFileInfo artifact={artifact} />
               <span className="hidden items-center gap-[8px] group-hover:flex group-focus-within:flex">
-                <ArtifactIconButton label="定位到消息位置" icon="/assets/b120a.svg" onClick={() => { setOpen(false); onLocate(artifact); }} />
-                <ArtifactIconButton label="下载" icon="/assets/2aa92.svg" onClick={() => onDownload(artifact)} />
+                <ArtifactIconButton label={t("定位到消息位置")} icon="/assets/b120a.svg" onClick={() => { setOpen(false); onLocate(artifact); }} />
+                <ArtifactIconButton label={t("下载")} icon="/assets/2aa92.svg" onClick={() => onDownload(artifact)} />
               </span>
             </div>
           )) : (
@@ -168,7 +171,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload }: {
               <div className="relative mb-[-22px] size-[200px] shrink-0 overflow-clip">
                 <img alt="" className="pointer-events-none absolute inset-0 size-full max-w-none object-cover" src="/assets/c0d09.png" />
               </div>
-              <p className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">暂无文件</p>
+              <p className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("暂无文件")}</p>
             </div>
           )}
         </OperationMenu>

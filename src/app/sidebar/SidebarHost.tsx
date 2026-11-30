@@ -2,6 +2,7 @@ import { useCallback, useState, type ComponentProps } from "react";
 import { SheetContent, SheetTitle } from "../components/ui/sheet";
 import { Sidebar } from "./Sidebar";
 import { clampSidebarWidth, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_WIDE } from "./sidebar-width";
+import { useLocale } from "../i18n";
 
 // 侧栏在两层之间：会话域（任务投影 / 活动会话 / 执行中 / 未读）由 ConversationDomainProvider
 // 直接提供给 Sidebar，这里只承接「桌面常驻 / 移动端抽屉」两种装载方式，原来的条件与文案原样保留。
@@ -13,6 +14,7 @@ type Props = ComponentProps<typeof Sidebar> & {
 };
 
 export function SidebarHost({ isMobile, sidebarOpen, onDraggingChange, ...sidebarProps }: Props) {
+  const { t } = useLocale();
   const [dragging, setDragging] = useState(false);
   const handleDragging = useCallback((value: boolean) => {
     setDragging(value);
@@ -44,7 +46,7 @@ export function SidebarHost({ isMobile, sidebarOpen, onDraggingChange, ...sideba
           className="max-w-full gap-0 border-0 p-0 shadow-none [&>button]:hidden"
           style={{ width: SIDEBAR_WIDTH_WIDE }}
         >
-          <SheetTitle className="sr-only">导航</SheetTitle>
+          <SheetTitle className="sr-only">{t("导航")}</SheetTitle>
           {sidebar}
         </SheetContent>
       )}

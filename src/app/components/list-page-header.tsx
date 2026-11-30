@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocale } from "../i18n";
 
 // 列表页共享组件（项目页 / 自动化任务页 / 资料库页复用同一套 Figma 组件、响应式规则与交互）
 // Figma 9187:44647 / 9532:10168 / 9598:39360「Search Input」「Icon Button」
@@ -17,6 +18,7 @@ export function ListPageSearch({ value, onValueChange, placeholder, ariaLabel, n
   narrowPlaceholder?: string;
   forceNarrow?: boolean;
 }) {
+  const { t } = useLocale();
   const [focused, setFocused] = useState(false);
   const [open, setOpen] = useState(false);
   // 兜底：展开状态下内容被清空且输入框已失焦（如失焦后点击 ✕ 清空，onBlur 已错过）→ 自动收起。
@@ -45,7 +47,7 @@ export function ListPageSearch({ value, onValueChange, placeholder, ariaLabel, n
         {value && (
           <button
             type="button"
-            aria-label="清空搜索"
+            aria-label={t("清空搜索")}
             onClick={() => onValueChange("")}
             className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center"
           >
@@ -74,7 +76,7 @@ export function ListPageSearch({ value, onValueChange, placeholder, ariaLabel, n
             {value && (
               <button
                 type="button"
-                aria-label="清空搜索"
+                aria-label={t("清空搜索")}
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => onValueChange("")}
                 className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center"

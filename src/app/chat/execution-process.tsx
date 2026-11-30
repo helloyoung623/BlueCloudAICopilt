@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { RadarArcLoader } from "../components/radar-arc-loader";
 import svgProgress from "@/imports/渐进式ReAct/svg-x4n03n8we0";
 import type { AgentRound, ProcessPreset, ProcessVariant, ToolKind } from "./types";
+import { useLocale } from "../i18n";
 
 const REACT_ICONS: Partial<Record<ToolKind, string>> = {
   memory: "/assets/react-memory.svg", clarify: "/assets/react-clarify.svg", terminal: "/assets/react-terminal.svg",
@@ -122,6 +123,7 @@ function doneSummary(summary: string) {
 }
 
 function IntentBlock({ running, stopped = false, summary, title, actions, progress, stepEndRef, animateIn = false }: { running: boolean; stopped?: boolean; summary: string; title?: string; actions: AgentRound["actions"]; progress: AgentRound["progress"]; stepEndRef?: { current: HTMLDivElement | null }; animateIn?: boolean }) {
+  const { t } = useLocale();
   const [expanded, setExpanded] = useState(running);
   useEffect(() => { setExpanded(running); }, [running]);
   const hasSummary = summary.trim().length > 0;
@@ -174,7 +176,7 @@ function IntentBlock({ running, stopped = false, summary, title, actions, progre
       {generatingShown && (
         <div className="flex items-center gap-[8px] text-[14px] leading-[22px] tracking-[0.014px]">
           <RadarArcLoader />
-          <ToolLoading text="正在生成回答" />
+          <ToolLoading text={t("正在生成回答")} />
         </div>
       )}
       <div ref={stepEndRef} aria-hidden className="h-px w-full shrink-0" />
@@ -264,11 +266,12 @@ const PROCESS_PRESETS: Record<ProcessVariant, ProcessPreset> = {
 };
 
 function ExecutionProcess({ running, stopped = false, instant = false, progress, controlled = false, summary, rounds, onProgress, variant = "requirement", preset: customPreset, onGoalDone }: { running: boolean; stopped?: boolean; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void }) {
+  const { t } = useLocale();
   const preset = customPreset ?? PROCESS_PRESETS[variant];
   const actions = preset.actions;
   const total = actions.length;
   // 被用户中断的一轮：收尾文案是「已停止生成」，不能写成「任务已完成」。
-  const finishedLabel = stopped ? "已停止生成" : "任务已完成";
+  const finishedLabel = t(stopped ? "已停止生成" : "任务已完成");
   // 恢复用的进度快照（不放进 effect 依赖，避免上报后自我重置）
   const progressRef = useRef(progress);
   progressRef.current = progress;
@@ -509,11 +512,12 @@ function ExecutionProcess({ running, stopped = false, instant = false, progress,
 
 // once the whole task is done, all stages collapse into a single "任务已完成"
 function MergedProcess({ presets }: { presets: ProcessPreset[] }) {
+  const { t } = useLocale();
   const [expanded, setExpanded] = useState(false);
   return (
     <div className="w-full max-w-[768px] flex flex-col gap-[12px]">
       <button onClick={() => setExpanded(v => !v)} className="flex self-start items-center gap-[8px] text-left">
-        <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap font-normal">任务已完成</span>
+        <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap font-normal">{t("任务已完成")}</span>
         <TaskIcon type="chevron" expanded={expanded} />
       </button>
       {expanded && <div className="flex flex-col gap-[20px]">

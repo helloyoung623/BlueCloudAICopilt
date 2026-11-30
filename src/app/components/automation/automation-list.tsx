@@ -9,6 +9,7 @@ import { CreateAutomationDialog } from "./create-automation-dialog";
 import { AutomationEmpty, AutomationTaskCard } from "./automation-task-card";
 import { TagTabs } from "./automation-controls";
 import { DeleteTaskDialog } from "./delete-task-dialog";
+import { useLocale } from "../../i18n";
 
 export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, onLocateRun, navCollapsed = false, onSidebarToggle, onNewChat }: {
   // 任务数据由 App 持有：点「创建」会跳到会话页，本组件随即卸载，
@@ -29,6 +30,7 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
   onSidebarToggle?: () => void;
   onNewChat?: () => void;
 }) {
+  const { t } = useLocale();
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<AutomationTab>("已启用");
   const [createOpen, setCreateOpen] = useState(false);
@@ -79,12 +81,12 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
     if (label === "暂停") {
       onTasksChange(current => current.map(item => item.id === task.id ? { ...item, status: "已暂停" } : item));
       // 同一 id 覆盖前一条提示，避免连续切换时 toast 堆叠
-      toast.success("任务已暂停", { id: "automation-task-status" });
+      toast.success(t("任务已暂停"), { id: "automation-task-status" });
       return;
     }
     if (label === "启用") {
       onTasksChange(current => current.map(item => item.id === task.id ? { ...item, status: "已启用" } : item));
-      toast.success("任务已开启", { id: "automation-task-status" });
+      toast.success(t("任务已开启"), { id: "automation-task-status" });
       return;
     }
     // 「立即执行」整体交给 App：除了插运行记录，还要把执行结果写进落点会话
@@ -115,7 +117,7 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
             <button
               type="button"
               onClick={onSidebarToggle}
-              aria-label="展开侧边栏"
+              aria-label={t("展开侧边栏")}
               className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]"
             >
               <span aria-hidden className="relative size-[16px] shrink-0">
@@ -125,7 +127,7 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
             <button
               type="button"
               onClick={onNewChat}
-              aria-label="新建对话"
+              aria-label={t("新建对话")}
               className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]"
             >
               <span aria-hidden className="relative size-[16px] shrink-0">
@@ -143,11 +145,11 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
               导航收起时按钮占 12~36px，仍在 48px 之上，不会压住标题。 */}
           <div className="mx-auto flex min-h-full w-full max-w-[960px] flex-col min-[800px]:pt-[48px]">
             <ListPageHeader
-              title="自动化任务"
+              title={t("自动化任务")}
               query={query}
               onQueryChange={setQuery}
-              searchPlaceholder="搜索自动化任务名称"
-              searchAriaLabel="搜索自动化任务"
+              searchPlaceholder={t("搜索自动化任务名称")}
+              searchAriaLabel={t("搜索自动化任务")}
               compactSearch={compactHeader}
             >
               {/* 常规：Figma 9625:49728 Filled Primary Button / r4 / #1E63F5 / 左加号 +「新建」
@@ -158,14 +160,14 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
                 className={`shrink-0 cursor-pointer items-center justify-center gap-[8px] rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] hover:bg-[#1554d1] ${compactHeader ? "hidden" : "hidden min-[560px]:flex"}`}
               >
                 <img src="/assets/automation-create-add.svg" alt="" className="size-[16px] shrink-0" />
-                <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)]">新建</span>
+                <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)]">{t("新建")}</span>
               </button>
               {/* 列变窄 / <560px：收起为 32x32 图标按钮，与项目页「新建项目」收起态完全同款
                   （透明底 + 20px 蓝色 add-circle-fill 圆形图标，hover #EBF4FF / active #99C3FF），
                   不再是蓝底白加号的方块。 */}
               <button
                 type="button"
-                aria-label="新建"
+                aria-label={t("新建")}
                 onClick={() => setCreateOpen(true)}
                 className={`size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#ebf4ff] active:bg-[#99c3ff] ${compactHeader ? "flex" : "hidden max-[559px]:flex"}`}
               >
