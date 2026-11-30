@@ -13,7 +13,7 @@ import type { ProjectFiles } from "../components/project-files";
 import { OperationMenu } from "../components/operation-menu";
 import { RichText, RICH_TEXT_CSS, normalizeAiHtml, visibleTextLength, truncateHtmlByVisibleText } from "../components/rich-text";
 import { TASK_OPERATIONS } from "../components/automation/constants";
-import { automationIconSrc, cardSubtitle } from "../components/automation/utils";
+import { automationIconSrc, cardSubtitle, cardSubtitleFromSummary } from "../components/automation/utils";
 import { useDismissOnOutside } from "../components/automation/hooks";
 import type { AutomationIcon, AutomationCardStatus, ScheduleState } from "../components/automation/types";
 import { ExecutionProcess, MergedProcess, PROCESS_PRESETS } from "./execution-process";
@@ -74,7 +74,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
       : automation.schedule
         // 已暂停时副标题前缀换成「已暂停 ·」，与任务列表卡片一致
         ? cardSubtitle(automation.schedule, automation.prompt ?? "", paused ? "已暂停" : undefined, automation.title, t)
-        : `${t(automation.cycle)} · ${automation.description}`;
+        : cardSubtitleFromSummary(automation.cycle, automation.description, t);
   return (
     <>
       <style>{AUTOMATION_CARD_CSS}</style>

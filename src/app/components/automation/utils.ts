@@ -85,6 +85,43 @@ export function cardTimeLabel(schedule: ScheduleState, t: Translate = text => te
   return description;
 }
 
+export function cardSubtitleFromSummary(cycle: string, description: string, t: Translate): string {
+  const english = t("每天") !== "每天";
+  if (!english) return `${cycle} · ${description}`;
+  if (cycle === "每天") return `${t(cycle)} ${description.replace(/ 自动执行$/, "")}`;
+
+  const timed = /^(.*?)\s+(\d{1,2}:\d{2})$/.exec(description);
+  const scheduleText = timed?.[1] ?? description;
+  const time = timed?.[2];
+  if (cycle === "每周" || cycle === "每月") {
+    const values = scheduleText.split("、");
+    const formatted = formatDayChoices(values, t, true);
+    return time ? `${formatted} ${time}` : `${t(cycle)} · ${description}`;
+  }
+
+  if (cycle === "每年" || cycle === "仅一次") {
+    const date = /^(\d+)月(.+)$/.exec(scheduleText);
+    if (date && time) return `${formatMonthDay(Number(date[1]), date[2], true)} ${time}`;
+  }
+
+  if (cycle === "自定义") {
+    const custom = /^每\s+(\d+)\s+(分|小时|天|周|月)(?:\s+(.+))?$/.exec(scheduleText);
+    if (custom) {
+      const interval = Number(custom[1]);
+      const unit = t(custom[2]);
+      const singularUnit = interval === 1 ? unit.replace(/s$/, "") : unit;
+      const every = `Every ${interval} ${singularUnit}`;
+      const detail = custom[3];
+      if (detail && (custom[2] === "周" || custom[2] === "月")) {
+        return `${every} on ${formatDayChoices(detail.split("、"), t, true)}${time ? ` ${time}` : ""}`;
+      }
+      return `${every}${time ? ` ${time}` : ""}`;
+    }
+  }
+
+  return `${t(cycle)} · ${description}`;
+}
+
 // 卡片副标题 = 时间 · 任务内容（已暂停时前缀换成「已暂停」，Figma 9872:63219）。
 // 例：周日 09:00 · 帮我创建一个自动化任务，每天早上汇总未读邮件
 // 指令始终显示：即便任务名与内容相同（新建弹窗里名字回退成内容）也要带上指令，
