@@ -9,6 +9,7 @@ import { OUTLOOK_EMAILS, OUTLOOK_NARROW_BREAKPOINT, OutlookEmailList, emailBlob,
 import type { OutlookEmail } from "./outlook-emails";
 import { PopoverContent } from "./ui/popover";
 import type { ProjectFiles } from "../projects/types";
+import { useLocale } from "../i18n";
 
 export type AttachmentSource = "Outlook" | "OneDrive" | "SharePoint" | "项目资料" | "产物";
 type FileKind = "all" | "image" | "document" | "email";
@@ -142,6 +143,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
   onRemove: (id: string) => void;
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   // 搜索与筛选属于「当前这一层列表」，按 scope 存放而不是 tab 级全局变量：
   // scope key = OneDrive / 项目资料 / 产物 / Outlook，SharePoint 为 sp:root 或 sp:${站点id}。
   // 进入站点 → 新空作用域；返回站点列表 → 销毁站点作用域并清空站点层搜索；站点 A/B 互不串。
@@ -383,7 +385,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
       align="start"
       sideOffset={8}
       collisionPadding={8}
-      aria-label="选择工作内容"
+      aria-label={t("选择工作内容")}
       onOpenAutoFocus={event => {
         event.preventDefault();
         searchRef.current?.focus();
@@ -409,7 +411,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
       }}
       className="z-[350] flex h-[420px] max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] flex-col gap-[16px] overflow-hidden rounded-[20px] border border-[#f2f2f2] bg-white pl-[16px] pr-0 pt-0 pb-[12px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
-      <div role="tablist" aria-label="文件来源" className="flex h-[48px] shrink-0 gap-[24px] overflow-x-auto border-b border-[#e6e6e6] pr-[16px]">
+      <div role="tablist" aria-label={t("文件来源")} className="flex h-[48px] shrink-0 gap-[24px] overflow-x-auto border-b border-[#e6e6e6] pr-[16px]">
         {(["Outlook", "OneDrive", "SharePoint", "项目资料", "产物"] as const).filter(tab => tab !== "项目资料" || hasProject).map(tab => (
           <button
             key={tab}
@@ -421,7 +423,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
             onClick={() => changeTab(tab)}
             className={`h-[48px] shrink-0 cursor-pointer border-b-2 bg-transparent p-0 text-[16px] leading-[24px] tracking-[0.016px] ${source === tab ? "border-[#1e63f5] font-medium text-[#1e63f5]" : "border-transparent font-normal text-[rgba(0,0,0,0.6)]"}`}
           >
-            {tab}
+            {t(tab)}
           </button>
         ))}
       </div>
@@ -439,7 +441,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
             className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
           />
           {query && (
-            <button type="button" aria-label="清空搜索" onMouseDown={event => event.preventDefault()} onClick={() => setQuery("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
+            <button type="button" aria-label={t("清空搜索")} onMouseDown={event => event.preventDefault()} onClick={() => setQuery("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
               <img src="/assets/f802d.svg" alt="" className="size-[12px]" />
             </button>
           )}
@@ -459,11 +461,11 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
           />
         ) : (
           <>
-            <button ref={filterRef} type="button" aria-label={`筛选文件：${FILTERS.find(filter => filter.value === kind)?.label}`} aria-haspopup="menu" aria-expanded={filterOpen} onClick={() => setFilterOpen(open => !open)} className={`flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] ${filterOpen || kind !== "all" ? "bg-[#ebf4ff]" : "hover:bg-[#f2f2f2]"}`}>
+            <button ref={filterRef} type="button"             aria-label={`${t("筛选文件")}: ${t(FILTERS.find(filter => filter.value === kind)?.label ?? "全部类型")}`} aria-haspopup="menu" aria-expanded={filterOpen} onClick={() => setFilterOpen(open => !open)} className={`flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] ${filterOpen || kind !== "all" ? "bg-[#ebf4ff]" : "hover:bg-[#f2f2f2]"}`}>
               <img src="/assets/6d02b.svg" alt="" />
             </button>
             {filterOpen && (
-              <OperationMenu ref={filterMenuRef} anchor={filterRef.current} gap={4} role="menu" aria-label="文件类型" onKeyDown={event => {
+              <OperationMenu ref={filterMenuRef} anchor={filterRef.current} gap={4} role="menu" aria-label={t("文件类型")} onKeyDown={event => {
                 if (event.key === "Escape") {
                   event.stopPropagation();
                   setFilterOpen(false);
@@ -474,7 +476,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
                   <button key={filter.value} type="button" role="menuitemradio" aria-checked={kind === filter.value} onClick={() => {
                     setKind(filter.value);
                     setFilterOpen(false);
-                  }} className={`flex w-full cursor-pointer rounded-[8px] px-[8px] py-[8px] text-left text-[14px] font-normal hover:bg-[#f2f2f2] ${kind === filter.value ? "text-[#1e63f5]" : ""}`}>{filter.label}</button>
+                  }} className={`flex w-full cursor-pointer rounded-[8px] px-[8px] py-[8px] text-left text-[14px] font-normal hover:bg-[#f2f2f2] ${kind === filter.value ? "text-[#1e63f5]" : ""}`}>{t(filter.label)}</button>
                 ))}
                 {/* Figma 9773:69397：非「全部类型」时显示重置入口 */}
                 {kind !== "all" && <FilterResetRow onReset={() => setKind("all")} />}
@@ -497,8 +499,8 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
         <div className="flex flex-col gap-[16px]">
           {/* 面包屑（Figma 9622:48275 / 9661:46705）：进入文件夹/站点后出现，12px，最后一级 0.88、其余 0.38、分隔符 0.26 */}
           {isCloudTree && cloudTrail.length > 0 && (
-            <nav aria-label="当前位置" className="flex flex-wrap items-center gap-[8px] text-[12px] leading-[20px] tracking-[0.012px]">
-              <button type="button" onClick={() => navigateTrail([])} className="cursor-pointer text-[12px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)] hover:text-[rgba(0,0,0,0.88)]">{source}</button>
+            <nav aria-label={t("当前位置")} className="flex flex-wrap items-center gap-[8px] text-[12px] leading-[20px] tracking-[0.012px]">
+              <button type="button" onClick={() => navigateTrail([])} className="cursor-pointer text-[12px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)] hover:text-[rgba(0,0,0,0.88)]">{t(source)}</button>
               {cloudTrail.map((crumb, index) => (
                 <span key={crumb.id} className="flex items-center gap-[8px]">
                   <span aria-hidden className="text-[12px] font-normal leading-[20px] text-[rgba(0,0,0,0.26)]">/</span>
@@ -541,7 +543,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
                   ) : (
                     <button
                       type="button"
-                      aria-label={selected ? `取消选择 ${entry.name}` : `选择 ${entry.name}`}
+                      aria-label={`${t(selected ? "取消选择" : "选择")} ${entry.name}`}
                       aria-pressed={selected}
                       onClick={event => { event.stopPropagation(); openCloudEntry(entry, true); }}
                       className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center p-0"
@@ -560,17 +562,17 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className={`truncate text-[14px] leading-[22px] tracking-[0.014px] ${entry.disabled ? "text-[rgba(0,0,0,0.26)]" : "text-[rgba(0,0,0,0.88)]"}`}>{entry.name}</span>
-                    <span className={`truncate text-[12px] leading-[20px] tracking-[0.012px] ${entry.disabled ? "text-[rgba(0,0,0,0.26)]" : "text-[rgba(0,0,0,0.6)]"}`}>{pending ? "读取中" : entry.meta}</span>
+                    <span className={`truncate text-[12px] leading-[20px] tracking-[0.012px] ${entry.disabled ? "text-[rgba(0,0,0,0.26)]" : "text-[rgba(0,0,0,0.6)]"}`}>{pending ? t("读取中") : entry.meta}</span>
                   </span>
                 </div>
               );
             })}
-            {!cloudVisibleEntries.length && <p className="py-[40px] text-center text-[14px] text-[rgba(0,0,0,0.38)]">没有匹配的文件</p>}
+            {!cloudVisibleEntries.length && <p className="py-[40px] text-center text-[14px] text-[rgba(0,0,0,0.38)]">{t("没有匹配的文件")}</p>}
           </div>
         </div>
         )}
       </div>
-      <span className="sr-only">当前使用本地示例文件，选中文件会添加到输入框附件。</span>
+      <span className="sr-only">{t("当前使用本地示例文件，选中文件会添加到输入框附件。")}</span>
     </PopoverContent>
   );
 }

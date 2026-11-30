@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import ShapeWaves from "./components/shape-waves";
 import { resetUserProfile } from "./user-profile";
+import { useLocale } from "./i18n";
 import "./login-page.css";
 
 /**
@@ -10,6 +11,7 @@ import "./login-page.css";
  * 背景由 ShapeWaves 生成：灰色三角点阵，鼠标划过亮成品牌蓝。
  */
 export default function LoginPage() {
+  const { locale, t } = useLocale();
   // 设计稿中协议勾选框为已选状态（CheckBox Icon · Status=Selected）
   const [agreed, setAgreed] = useState(true);
   // 窄屏（<800px）点阵用更浅的灰，与两段式布局的留白更搭
@@ -20,11 +22,11 @@ export default function LoginPage() {
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    document.title = "登录 · 世纪互联办公智能体";
+    document.title = t("登录 · 世纪互联办公智能体");
     return () => {
       if (timerRef.current) window.clearTimeout(timerRef.current);
     };
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 799px)");
@@ -87,14 +89,14 @@ export default function LoginPage() {
       </div>
 
       <div className="login-card">
-        <h1 className="login-card__title">欢迎登录</h1>
+        <h1 className="login-card__title">{t("欢迎登录")}</h1>
 
         <div className="login-card__brand">
           <img className="login-card__mark" src="/assets/login/login-logo.svg" alt="" />
           <img
             className="login-card__wordmark"
-            src="/assets/login/login-wordmark.svg"
-            alt="世纪互联办公智能体"
+            src={locale === "en" ? "/assets/21v-office-agent-en.svg" : "/assets/login/login-wordmark.svg"}
+            alt={t("世纪互联办公智能体")}
           />
         </div>
 
@@ -112,7 +114,7 @@ export default function LoginPage() {
             ) : (
               <img className="login-submit__icon" src="/assets/login/login-ms-icon.svg" alt="" />
             )}
-            <span>{loading ? "登录中" : "使用微软账号登录"}</span>
+            <span>{t(loading ? "登录中" : "使用微软账号登录")}</span>
           </button>
 
           <div className="login-agreement">
@@ -121,7 +123,7 @@ export default function LoginPage() {
               className="login-check"
               role="checkbox"
               aria-checked={agreed}
-              aria-label="同意用户协议和隐私政策"
+              aria-label={t("同意用户协议和隐私政策")}
               onClick={() => setAgreed((value) => !value)}
             >
               <span className="login-check__box">
@@ -130,13 +132,13 @@ export default function LoginPage() {
             </button>
 
             <p className="login-agreement__text">
-              请阅读并同意
+              {t("请阅读并同意")}
               <button type="button" className="login-agreement__link">
-                《用户协议》
+                {t("《用户协议》")}
               </button>
-              和
+              {t("和")}
               <button type="button" className="login-agreement__link">
-                《隐私政策》
+                {t("《隐私政策》")}
               </button>
             </p>
           </div>

@@ -11,6 +11,7 @@ import type { ChatAttachment } from "../components/attachment-tray";
 import type { ProjectItem } from "../projects/types";
 import { DEMO_PROJECT_FILES } from "../components/project-files";
 import { CreateProjectDialog } from "../projects/ProjectViews";
+import { useLocale } from "../i18n";
 
 function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCreateProject }: {
   projects: ProjectItem[];
@@ -18,6 +19,7 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
   onSelectProject: (id: number | null) => void;
   onCreateProject: (project: Omit<ProjectItem, "id">) => void;
 }) {
+  const { t } = useLocale();
   const [menuOpen, setMenuOpen] = useState(false);
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
@@ -40,7 +42,7 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
             <div className="flex max-h-[470px] w-full shrink-0 flex-col overflow-x-hidden overflow-y-auto py-[4px]">
               {projects.length === 0 && (
                 <div className="shrink-0 rounded-[8px] px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
-                  暂无项目
+                  {t("暂无项目")}
                 </div>
               )}
               {projects.map(project => {
@@ -78,7 +80,7 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
                 className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
               >
                 <img src="/assets/eede2.svg" alt="" className="shrink-0" />
-                <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">新建项目</span>
+                <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("新建项目")}</span>
               </button>
               {selectedProject && <button
                 type="button"
@@ -90,7 +92,7 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
                 className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
               >
                 <img src="/assets/92b7f.svg" alt="" className="shrink-0" />
-                <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">不选择项目</span>
+                <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("不选择项目")}</span>
               </button>}
             </div>
           </OperationMenu>
@@ -105,7 +107,7 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
           >
             <img src={selectedProject ? "/assets/6bcaa.svg" : "/assets/658f1.svg"} alt="" className="shrink-0" />
             <span className={`truncate  text-[14px] font-normal leading-[22px] tracking-[0.014px] ${selectedProject ? "text-[rgba(0,0,0,0.88)]" : "text-[rgba(0,0,0,0.6)]"}`}>
-              {selectedProject?.name ?? "选择项目"}
+              {selectedProject?.name ?? t("选择项目")}
             </span>
           </button>
         </div>
@@ -147,6 +149,7 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
   onCreateProject: (project: Omit<ProjectItem, "id">) => void;
   onOpenConnectors?: () => void;
 }) {
+  const { t } = useLocale();
   const selectedProject = projects.find(project => project.id === selectedProjectId);
   // 问候语里的名字：当前是本地随机身份，接入真实登录后自动变成账号名称
   const profile = useUserProfile();
@@ -166,14 +169,14 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
           <div className="flex flex-col items-center w-full">
             <div className="shrink-0 flex items-center gap-[8px] pt-[32px] pb-[20px]" data-suggest-in style={suggestInStyle(8, 0)}>
               <svg width="80" height="1" viewBox="0 0 80 1" fill="none"><path d="M0 0.5H80" stroke="url(#gl)" /><defs><linearGradient id="gl" x1="0" y1="1" x2="80" y2="1" gradientUnits="userSpaceOnUse"><stop stopOpacity="0" /><stop offset="1" stopOpacity="0.3" /></linearGradient></defs></svg>
-              <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] whitespace-nowrap">试试这些</span>
+              <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] whitespace-nowrap">{t("试试这些")}</span>
               <svg width="80" height="1" viewBox="0 0 80 1" fill="none"><path d="M0 0.5H80" stroke="url(#gr)" /><defs><linearGradient id="gr" x1="0" y1="1" x2="80" y2="1" gradientUnits="userSpaceOnUse"><stop stopOpacity="0.3" /><stop offset="1" stopOpacity="0" /></linearGradient></defs></svg>
             </div>
             <div className="shrink-0 flex flex-wrap items-center justify-center gap-[12px]">
               {SUGGESTIONS.map((s, i) => (
-                <button key={s} onClick={() => onSend(s)} data-suggest-in style={suggestInStyle(18 + i * 7, 0.08 + i * 0.075)} className="flex items-center gap-[10px] px-[8px] py-[8px] bg-[#f7f7f7] hover:bg-[#e6e6e6] rounded-[8px] transition-colors cursor-pointer">
+                <button key={s} onClick={() => onSend(t(s))} data-suggest-in style={suggestInStyle(18 + i * 7, 0.08 + i * 0.075)} className="flex items-center gap-[10px] px-[8px] py-[8px] bg-[#f7f7f7] hover:bg-[#e6e6e6] rounded-[8px] transition-colors cursor-pointer">
                   <AIIcon uid={`s${i}`} />
-                  <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] whitespace-nowrap font-normal">{s}</span>
+                  <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] whitespace-nowrap font-normal">{t(s)}</span>
                 </button>
               ))}
             </div>
@@ -205,7 +208,7 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
         </div>
       </div>
       <div className="flex h-[22px] shrink-0 items-center justify-center p-[4px] opacity-0">
-        <span className="text-[10px] text-[rgba(0,0,0,0.26)]">内容由AI生成，仅供参考</span>
+        <span className="text-[10px] text-[rgba(0,0,0,0.26)]">{t("内容由AI生成，仅供参考")}</span>
       </div>
     </div>
   );

@@ -1,3 +1,5 @@
+import { useLocale } from "../i18n";
+
 // Figma 9650:46400 / 1132:19398「Outlook 选择面板」邮件列表。
 // 输入框附件面板与「选择文件」弹窗的 Outlook 页签共用这套数据与行样式，
 // 行形态由面板宽度决定（< 640px 无头像、正文换行），不在数据里写死。
@@ -70,6 +72,8 @@ export function OutlookEmailList({ emails, isSelected, onToggle, narrow, classNa
   narrow: boolean;
   className?: string;
 }) {
+  const { t } = useLocale();
+
   return (
     <div className={`flex flex-col gap-[16px] ${className}`}>
       {emails.map(email => {
@@ -117,7 +121,7 @@ export function OutlookEmailList({ emails, isSelected, onToggle, narrow, classNa
           </button>
         );
       })}
-      {!emails.length && <p className="py-[40px] text-center text-[14px] text-[rgba(0,0,0,0.38)]">没有匹配的邮件</p>}
+      {!emails.length && <p className="py-[40px] text-center text-[14px] text-[rgba(0,0,0,0.38)]">{t("没有匹配的邮件")}</p>}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { SmallTip } from "./task-artifacts";
 import { AiHighlight, AI_HIGHLIGHT_CSS } from "./ai-highlight";
+import { useLocale } from "../i18n";
 
 /**
  * AI 回答内的搜索结果卡片（Figma AI-Chat-Component）：
@@ -105,13 +106,14 @@ function CardActionButton({ icon, label, payload, wide, onQuote }: {
 // AI划重点已抽为独立组件 ./ai-highlight.tsx：文件卡片与邮件卡片共用同一套样式（以文件卡片为准）
 
 export function OneDriveCard({ files, onQuote }: { files: OneDriveFile[]; onQuote?: (payload: QuotePayload) => void }) {
+  const { t } = useLocale();
   const ref = useRef<HTMLDivElement>(null);
   const width = useCardWidth(ref);
   const wide = width >= 560;
   return (
     <div className="ac-wrap" ref={ref}>
       <div className="ac-card">
-        <div className="ac-head"><span>文件</span></div>
+        <div className="ac-head"><span>{t("文件")}</span></div>
         <div className="ac-scroll">
           <div className="ac-list">
             {files.map((f, i) => {
@@ -123,10 +125,10 @@ export function OneDriveCard({ files, onQuote }: { files: OneDriveFile[]; onQuot
                 key: quoteKey,
                 name: f.name,
                 // 与「加号」上传附件同款副标题：类型 · 大小（文件夹用「文件夹」占位）
-                subtitle: `${extension ? extension.toUpperCase() : "文件夹"} · ${size}`,
+                subtitle: `${extension ? extension.toUpperCase() : t("文件夹")} · ${size}`,
                 icon: FILE_ICONS[f.kind],
                 badge: "/assets/badge-onedrive.svg",
-                quoteText: `引用 OneDrive 文件：${f.name}${f.highlight ? `（${f.highlight}）` : ""}`,
+                quoteText: `${t("引用 OneDrive 文件：")}${f.name}${f.highlight ? ` (${f.highlight})` : ""}`,
               };
               return (
                 <div className="ac-file-row" key={`${f.name}-${i}`}>
@@ -137,9 +139,9 @@ export function OneDriveCard({ files, onQuote }: { files: OneDriveFile[]; onQuot
                     <span className="ac-file-sub">{f.meta}</span>
                   </div>
                   <div className="ac-card-actions">
-                    <CardActionButton icon="/assets/card-quote.svg" label="引用" payload={payload} wide={wide} onQuote={onQuote} />
-                    <CardActionButton icon="/assets/card-download.svg" label="下载" payload={payload} wide={wide} onQuote={onQuote} />
-                    <CardActionButton icon="/assets/card-open.svg" label="在 OneDrive 中打开" payload={payload} wide={wide} onQuote={onQuote} />
+                    <CardActionButton icon="/assets/card-quote.svg" label={t("引用")} payload={payload} wide={wide} onQuote={onQuote} />
+                    <CardActionButton icon="/assets/card-download.svg" label={t("下载")} payload={payload} wide={wide} onQuote={onQuote} />
+                    <CardActionButton icon="/assets/card-open.svg" label={t("在 OneDrive 中打开")} payload={payload} wide={wide} onQuote={onQuote} />
                   </div>
                 </div>
               );
@@ -160,6 +162,7 @@ function MailAvatar({ sender, colorIndex }: { sender: string; colorIndex: number
 }
 
 export function OutlookCard({ mails, onQuote }: { mails: OutlookMail[]; onQuote?: (payload: QuotePayload) => void }) {
+  const { t } = useLocale();
   const ref = useRef<HTMLDivElement>(null);
   const width = useCardWidth(ref);
   const wide = width >= 560;
@@ -181,7 +184,7 @@ export function OutlookCard({ mails, onQuote }: { mails: OutlookMail[]; onQuote?
                 subtitle: `${m.sender}${m.time ? ` · ${m.time}` : ""}`,
                 icon: "/assets/attachment-email.svg",
                 badge: "/assets/badge-outlook.svg",
-                quoteText: `引用邮件：${m.sender} - ${m.title}${m.body ? `：${m.body}` : ""}`,
+                quoteText: `${t("引用邮件：")}${m.sender} - ${m.title}${m.body ? `: ${m.body}` : ""}`,
               };
               return (
                 <div className="ac-mail-row" key={`${m.sender}-${i}`}>
@@ -201,9 +204,9 @@ export function OutlookCard({ mails, onQuote }: { mails: OutlookMail[]; onQuote?
                     {m.highlight && <AiHighlight text={m.highlight} />}
                   </div>
                   <div className="ac-card-actions ac-mail-actions">
-                    <CardActionButton icon="/assets/card-quote.svg" label="引用" payload={payload} wide={wide} onQuote={onQuote} />
-                    <CardActionButton icon="/assets/card-open.svg" label="在 Outlook 中打开" payload={payload} wide={wide} onQuote={onQuote} />
-                    <CardActionButton icon="/assets/card-more.svg" label="更多" payload={payload} wide={wide} onQuote={onQuote} />
+                    <CardActionButton icon="/assets/card-quote.svg" label={t("引用")} payload={payload} wide={wide} onQuote={onQuote} />
+                    <CardActionButton icon="/assets/card-open.svg" label={t("在 Outlook 中打开")} payload={payload} wide={wide} onQuote={onQuote} />
+                    <CardActionButton icon="/assets/card-more.svg" label={t("更多")} payload={payload} wide={wide} onQuote={onQuote} />
                   </div>
                 </div>
               );

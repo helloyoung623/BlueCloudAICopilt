@@ -9,6 +9,7 @@ import { FileFilterButton, formatByExtension, hasActiveFileFilters, matchFileFil
 import type { FileFormat, TimeFilter } from "./file-filter";
 import { resolveLibraryEmptyState } from "./library-empty-state";
 import type { LibraryRecoveryAction } from "./library-empty-state";
+import { useLocale } from "../i18n";
 import "./library-view.css";
 
 type LibraryFile = {
@@ -117,6 +118,7 @@ export function LibraryView({ active, onAddToTask, projects, onUploadToProject, 
   /** 「上传到项目 → 新建项目」：交给上层唤起创建项目弹窗 */
   onCreateProject: () => void;
 }) {
+  const { t, locale } = useLocale();
   const [files, setFiles] = useState(makeExampleFiles);
   const [query, setQuery] = useState("");
   const [selectedFormats, setSelectedFormats] = useState<FileFormat[]>([]);
@@ -206,7 +208,7 @@ export function LibraryView({ active, onAddToTask, projects, onUploadToProject, 
     } else if (action === "添加到任务") {
       onAddToTask?.(file);
     } else {
-      toast.info(`「${action}」为交互示例，未连接真实文件或任务`);
+      toast.info(`${t(action)} ${t("为交互示例，未连接真实文件或任务")}`);
     }
   };
 
@@ -214,11 +216,11 @@ export function LibraryView({ active, onAddToTask, projects, onUploadToProject, 
     <div ref={viewRef} className="library-surface library-view">
       <div className="mx-auto w-full max-w-[960px]">
         <ListPageHeader
-          title="资料库"
+          title={t("资料库")}
           query={query}
           onQueryChange={setQuery}
-          searchPlaceholder="搜索文件名称"
-          searchAriaLabel="搜索文件名称"
+          searchPlaceholder={t("搜索文件名称")}
+          searchAriaLabel={t("搜索文件名称")}
         >
           <FileFilterButton
             active={active}
@@ -234,10 +236,10 @@ export function LibraryView({ active, onAddToTask, projects, onUploadToProject, 
         {visible.length ? <div className="library-scroll">
           <table className="library-table">
             <colgroup><col /><col className="library-col-source" /><col className="library-col-time" /><col className="library-col-size" /></colgroup>
-            <thead><tr><th>文件名</th><th className="library-col-source">来源</th><th className="library-col-time">更新时间</th><th className="library-col-size">大小</th></tr></thead>
+            <thead><tr><th>{t("文件名")}</th><th className="library-col-source">{t("来源")}</th><th className="library-col-time">{t("更新时间")}</th><th className="library-col-size">{t("大小")}</th></tr></thead>
             <tbody>{visible.map(file => <tr key={file.id} data-menu-open={menu?.file.id === file.id || undefined}>
               <td><div className="library-filename"><FileIcon icon={file.icon} /><SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span tabIndex={0} className="min-w-0 max-w-full truncate">{file.name}</span></SmallTip></div>
-                <button type="button" aria-label={`文件操作 ${file.name}`} aria-haspopup="menu" aria-expanded={menu?.file.id === file.id} onClick={event => { setProjectAnchor(null); setMenu(current => current?.file.id === file.id ? null : { file, anchor: event.currentTarget }); }} className="library-row-action"><img src="/assets/64110.svg" alt="" /></button>
+                <button type="button" aria-label={`${t("文件操作")} ${file.name}`} aria-haspopup="menu" aria-expanded={menu?.file.id === file.id} onClick={event => { setProjectAnchor(null); setMenu(current => current?.file.id === file.id ? null : { file, anchor: event.currentTarget }); }} className="library-row-action"><img src="/assets/64110.svg" alt="" /></button>
               </td>
               <td className="library-col-source truncate" title={file.source}>{formatSource(file.source)}</td>
               <td className="library-col-time">{format(file.modified, "yyyy/MM/dd")}</td>
@@ -246,8 +248,8 @@ export function LibraryView({ active, onAddToTask, projects, onUploadToProject, 
           </table>
         </div> : <div className={`library-empty${recovery ? " library-empty-recovery" : ""}`}>
           <img src="/assets/c0d09.png" alt="" />
-          <span>{emptyState.title}</span>
-          {recovery && <button type="button" className="library-empty-action" onClick={() => applyRecovery(recovery.action)}>{recovery.label}</button>}
+          <span>{t(emptyState.title)}</span>
+          {recovery && <button type="button" className="library-empty-action" onClick={() => applyRecovery(recovery.action)}>{t(recovery.label)}</button>}
         </div>}
       </div>
 
@@ -261,14 +263,14 @@ export function LibraryView({ active, onAddToTask, projects, onUploadToProject, 
               if (isProject) { openProjectMenu(event.currentTarget); return; }
               chooseAction(action.label, menu.file);
             }} className={`flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] text-left ${isProject && projectAnchor ? "bg-[#f2f2f2]" : "hover:bg-[#f2f2f2]"}`}>
-            <img src={`/assets/${action.icon}.svg`} alt="" /><span className="flex-1">{action.label}</span>{isProject && <img src="/assets/chevron-right-line.svg" alt="" aria-hidden />}
+            <img src={`/assets/${action.icon}.svg`} alt="" /><span className="flex-1">{t(action.label)}</span>{isProject && <img src="/assets/chevron-right-line.svg" alt="" aria-hidden />}
           </button>;
         })}
       </OperationMenu>}
-      {active && menu && projectAnchor && <OperationMenu ref={projectMenuRef} anchor={projectAnchor} submenu role="menu" aria-label="选择项目" onMouseEnter={() => { if (projectCloseTimer.current) clearTimeout(projectCloseTimer.current); }} onMouseLeave={deferCloseProjectMenu} className="library-surface w-[232px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+      {active && menu && projectAnchor && <OperationMenu ref={projectMenuRef} anchor={projectAnchor} submenu role="menu" aria-label={t("选择项目")} onMouseEnter={() => { if (projectCloseTimer.current) clearTimeout(projectCloseTimer.current); }} onMouseLeave={deferCloseProjectMenu} className="library-surface w-[232px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
         <div className="flex max-h-[480px] flex-col overflow-y-auto py-[4px]">
           {projects.length === 0 && (
-            <div className="px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">暂无项目</div>
+            <div className="px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("暂无项目")}</div>
           )}
           {projects.map(project => (
             <button key={project.id} type="button" role="menuitem" onClick={() => {
@@ -288,7 +290,7 @@ export function LibraryView({ active, onAddToTask, projects, onUploadToProject, 
             setMenu(null);
             onCreateProject();
           }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
-            <img src="/assets/eede2.svg" alt="" className="shrink-0" />新建项目
+            <img src="/assets/eede2.svg" alt="" className="shrink-0" />{t("新建项目")}
           </button>
         </div>
       </OperationMenu>}
@@ -297,43 +299,43 @@ export function LibraryView({ active, onAddToTask, projects, onUploadToProject, 
           {dialog?.type === "delete" ? <>
             <div className="flex items-center gap-[8px] px-[16px] pt-[24px]">
               <img src="/assets/dialog-delete-icon.svg" alt="" className="size-[24px] shrink-0" />
-              <DialogTitle className="flex-1 text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">确定删除？</DialogTitle>
-              <DialogClose aria-label="关闭" className="relative flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]">
+              <DialogTitle className="flex-1 text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">{t("确定删除？")}</DialogTitle>
+              <DialogClose aria-label={t("关闭")} className="relative flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]">
                 <img src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
               </DialogClose>
             </div>
-            <p className="px-[16px] pb-0 pl-[48px] pt-[16px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">确认删除“{dialog.file.name}”吗？删除后将不可恢复。</p>
+            <p className="px-[16px] pb-0 pl-[48px] pt-[16px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{locale === "en" ? `${t("确认删除文件")}${dialog.file.name}${t("删除后将不可恢复。")}` : `确认删除“${dialog.file.name}”吗？删除后将不可恢复。`}</p>
             <div className="flex items-center justify-end gap-[24px] px-[16px] pb-[16px] pt-[24px]">
-              <DialogClose asChild><button type="button" className="rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]">取消</button></DialogClose>
+              <DialogClose asChild><button type="button" className="rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]">{t("取消")}</button></DialogClose>
               <button type="button" onClick={() => {
                 if (!dialog) return;
                 setFiles(current => current.filter(file => file.id !== dialog.file.id));
                 setDialog(null);
-              }} className="rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#1755e0]">确定</button>
+              }} className="rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#1755e0]">{t("确定")}</button>
             </div>
           </> : <>
             <div className="flex items-center justify-between px-[24px] pb-[4px] pt-[16px]">
-              <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">重命名</DialogTitle>
-              <DialogClose aria-label="关闭" className="relative flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]">
+              <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">{t("重命名")}</DialogTitle>
+              <DialogClose aria-label={t("关闭")} className="relative flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]">
                 <img src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
               </DialogClose>
             </div>
             <div className="px-[12px] pb-0 pt-[16px]">
               <div className="px-[12px] pb-[24px]">
                 <div className="flex h-[32px] items-center gap-[8px] rounded-[4px] border border-[#e6e6e6] px-[8px] focus-within:border-[#1e63f5]">
-                  <input autoFocus value={draftName} maxLength={30} onChange={event => setDraftName(event.target.value)} placeholder="请输入" aria-label="文件名称" className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]" />
+                  <input autoFocus value={draftName} maxLength={30} onChange={event => setDraftName(event.target.value)} placeholder={t("请输入")} aria-label={t("文件名称")} className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]" />
                   <span className="shrink-0 text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">{draftName.length}/30</span>
                 </div>
               </div>
             </div>
             <div className="flex items-center justify-end gap-[24px] border-t border-[#f2f2f2] px-[24px] py-[16px]">
-              <DialogClose asChild><button type="button" className="rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]">取消</button></DialogClose>
+              <DialogClose asChild><button type="button" className="rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]">{t("取消")}</button></DialogClose>
               <button type="button" onClick={() => {
                 if (!dialog) return;
-                if (!draftName.trim()) { toast.error("文件名称不能为空"); return; }
+                if (!draftName.trim()) { toast.error(t("文件名称不能为空")); return; }
                 setFiles(current => current.map(file => file.id === dialog.file.id ? { ...file, name: draftName.trim() } : file));
                 setDialog(null);
-              }} className="rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#1755e0]">确定</button>
+              }} className="rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#1755e0]">{t("确定")}</button>
             </div>
           </>}
         </DialogContent>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { OperationMenu } from "./operation-menu";
+import { useLocale } from "../i18n";
 
 export type AttachmentStatus = "uploading" | "processing" | "ready" | "failed" | "parse-error" | "expired";
 
@@ -104,12 +105,12 @@ export function getAttachmentIcon(extension: string) {
   return "/assets/select-file-other.svg";
 }
 
-function statusLabel(status: AttachmentStatus) {
-  if (status === "uploading") return "上传中";
-  if (status === "processing") return "解析中";
-  if (status === "failed") return "上传失败";
-  if (status === "parse-error") return "解析失败";
-  if (status === "expired") return "文件已失效";
+function statusLabel(status: AttachmentStatus, t: (text: string) => string) {
+  if (status === "uploading") return t("上传中");
+  if (status === "processing") return t("解析中");
+  if (status === "failed") return t("上传失败");
+  if (status === "parse-error") return t("解析失败");
+  if (status === "expired") return t("文件已失效");
   return null;
 }
 
@@ -129,7 +130,8 @@ export function AttachmentTile({
   // 消息流里的附件是只读展示，不显示移除按钮
   showRemove?: boolean;
 }) {
-  const label = statusLabel(attachment.status);
+  const { t } = useLocale();
+  const label = statusLabel(attachment.status, t);
   const hasError = ["failed", "parse-error", "expired"].includes(attachment.status);
   const isPending = attachment.status === "uploading" || attachment.status === "processing";
   const removeIcon = "/assets/attachment-remove.svg";
@@ -155,8 +157,8 @@ export function AttachmentTile({
         {showRemove && (
           <button
             type="button"
-            aria-label={`移除附件 ${attachment.name}`}
-            title="移除附件"
+            aria-label={`${t("移除附件")} ${attachment.name}`}
+            title={t("移除附件")}
             onClick={() => onRemove?.(attachment.id)}
             className={`absolute -right-[8px] -top-[8px] z-10 flex size-[16px] cursor-pointer items-center justify-center border-0 bg-transparent p-0 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 ${hasError ? "opacity-100" : ""}`}
           >
@@ -201,8 +203,8 @@ export function AttachmentTile({
       {showRemove && (
         <button
           type="button"
-          aria-label={`移除附件 ${attachment.name}`}
-          title="移除附件"
+          aria-label={`${t("移除附件")} ${attachment.name}`}
+          title={t("移除附件")}
           onClick={() => onRemove?.(attachment.id)}
           className={`absolute -right-[8px] -top-[8px] z-10 flex size-[16px] cursor-pointer items-center justify-center border-0 bg-transparent p-0 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 ${hasError ? "opacity-100" : ""}`}
         >

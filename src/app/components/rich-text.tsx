@@ -1,9 +1,11 @@
 import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Copy, Download } from "lucide-react";
+import { useLocale } from "../i18n";
 
 /** 表格/代码块头部的复制按钮：点击写剪贴板并切勾（与回复区复制同一张 success 图），1.5s 后复位；失败立即收回。 */
 function RichCopyButton({ text, label }: { text: string; label: string }) {
+  const { t } = useLocale();
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -15,8 +17,8 @@ function RichCopyButton({ text, label }: { text: string; label: string }) {
     })?.catch(() => setCopied(false));
   };
   return (
-    <button type="button" className="acrt-icon-btn" aria-label={copied ? "已复制" : label}
-      title={copied ? "已复制" : label} onClick={onClick}>
+    <button type="button" className="acrt-icon-btn" aria-label={copied ? t("已复制") : label}
+      title={copied ? t("已复制") : label} onClick={onClick}>
       {copied
         ? <img src="/assets/msg-copy-success.svg" alt="" className="acrt-copy-check size-[16px]" />
         : <Copy size={16} />}
@@ -82,11 +84,11 @@ function positiveInt(raw: string | null): number | undefined {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 }
 
-function childrenOf(node: Element, prefix: string): ReactNode[] {
-  return parseNodes(Array.from(node.childNodes), prefix);
+function childrenOf(node: Element, prefix: string, t: (text: string) => string): ReactNode[] {
+  return parseNodes(Array.from(node.childNodes), prefix, t);
 }
 
-function parseNodes(nodes: Node[], prefix: string): ReactNode[] {
+function parseNodes(nodes: Node[], prefix: string, t: (text: string) => string): ReactNode[] {
   const out: ReactNode[] = [];
   nodes.forEach((node, i) => {
     const key = `${prefix}-${i}`;
@@ -99,7 +101,7 @@ function parseNodes(nodes: Node[], prefix: string): ReactNode[] {
     const el = node as Element;
     const tag = el.tagName.toLowerCase();
     if (DROP_ENTIRELY.has(tag)) return;
-    const kids = childrenOf(el, key);
+    const kids = childrenOf(el, key, t);
     switch (tag) {
       case "h1": case "h2": case "h3": case "h4": case "h5": case "h6":
         out.push(createElement(tag, { key }, kids));
@@ -147,7 +149,7 @@ function parseNodes(nodes: Node[], prefix: string): ReactNode[] {
             align={cell.getAttribute("data-align") === "right" || numericCols.has(ci) ? "right" : undefined}
             colSpan={positiveInt(cell.getAttribute("colspan"))}
             rowSpan={positiveInt(cell.getAttribute("rowspan"))}>
-            {childrenOf(cell, cellKey)}
+            {childrenOf(cell, cellKey, t)}
           </CellTag>
         );
         const built = sections.map((section, si) => {
@@ -173,10 +175,10 @@ function parseNodes(nodes: Node[], prefix: string): ReactNode[] {
         out.push(
           <div className="acrt-table-block" key={key}>
             <div className="acrt-table-head">
-              <span>表格</span>
+              <span>{t("表格")}</span>
               <div className="acrt-table-tools">
-                <RichCopyButton text={tablePlain} label="复制表格" />
-                <button type="button" className="acrt-icon-btn" aria-label="下载表格（示例样式）" title="下载表格（示例样式）"><Download size={16} /></button>
+                <RichCopyButton text={tablePlain} label={t("复制表格")} />
+                <button type="button" className="acrt-icon-btn" aria-label={t("下载表格（示例样式）")} title={t("下载表格（示例样式）")}><Download size={16} /></button>
               </div>
             </div>
             <div className="acrt-table-wrap"><table className="acrt-table">{built}</table></div>
@@ -188,7 +190,7 @@ function parseNodes(nodes: Node[], prefix: string): ReactNode[] {
         const codeEl = el.querySelector("code");
         const raw = codeEl?.textContent ?? el.textContent ?? "";
         const langRaw = codeEl?.getAttribute("class")?.match(/language-([\w+#-]+)/)?.[1] ?? "";
-        out.push(<CodeBlock key={key} code={raw} lang={langRaw} />);
+        out.push(<CodeBlock key={key} code={raw} lang={langRaw} t={t} />);
         break;
       }
       case "code": {
@@ -259,12 +261,12 @@ function highlight(code: string): ReactNode[] {
   return nodes;
 }
 
-function CodeBlock({ code, lang }: { code: string; lang: string }) {
+function CodeBlock({ code, lang, t }: { code: string; lang: string; t: (text: string) => string }) {
   return (
     <div className="acrt-code">
       <div className="acrt-code-head">
-        <span>{lang ? (LANG_LABEL[lang.toLowerCase()] ?? lang) : "代码"}</span>
-        <RichCopyButton text={code} label="复制代码" />
+        <span>{lang ? (LANG_LABEL[lang.toLowerCase()] ?? lang) : t("代码")}</span>
+        <RichCopyButton text={code} label={t("复制代码")} />
       </div>
       <pre className="acrt-code-body"><code>{highlight(code)}</code></pre>
     </div>
@@ -272,10 +274,11 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
 }
 
 export function RichText({ html, animate }: { html: string; animate?: boolean }) {
+  const { t } = useLocale();
   const nodes = useMemo(() => {
     const doc = new DOMParser().parseFromString(html, "text/html");
-    return parseNodes(Array.from(doc.body.childNodes), "acrt");
-  }, [html]);
+    return parseNodes(Array.from(doc.body.childNodes), "acrt", t);
+  }, [html, t]);
   return <div className={`acrt${animate ? " acrt--animate" : ""}`}>{nodes}</div>;
 }
 

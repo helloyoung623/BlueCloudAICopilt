@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { createPortal } from "react-dom";
 import { addMonths, addYears, format, startOfDay } from "date-fns";
-import { zhCN } from "date-fns/locale";
+import { enUS, zhCN } from "date-fns/locale";
 import type { DateRange } from "react-day-picker";
 import { OperationMenu } from "./operation-menu";
 import { ProjectMemberTag } from "./project-settings-dialogs";
 import { Calendar } from "./ui/calendar";
+import { useLocale } from "../i18n";
 import "./library-view.css";
 
 // 文件筛选：资料库与项目「来源 / 产物」共用同一套字段与交互
@@ -42,6 +43,7 @@ function RangeCalendarPopover({ value, placement, containerRef, onSelect }: {
   containerRef: RefObject<HTMLDivElement | null>;
   onSelect: (from: Date, to: Date) => void;
 }) {
+  const { t, locale } = useLocale();
   const [start, setStart] = useState<Date | undefined>();
   const [month, setMonth] = useState(() => value?.kind === "custom" ? value.from : new Date());
   const [top, setTop] = useState(placement.top);
@@ -68,22 +70,22 @@ function RangeCalendarPopover({ value, placement, containerRef, onSelect }: {
   const months = [month, addMonths(month, 1)];
   const grid = (shownMonth: Date, index: number) => <Calendar
     mode="range" month={shownMonth} onMonthChange={next => setMonth(addMonths(next, -index))}
-    selected={selected} onDayClick={chooseDay} locale={zhCN} weekStartsOn={0} showOutsideDays={false}
+    selected={selected} onDayClick={chooseDay} locale={locale === "en" ? enUS : zhCN} weekStartsOn={0} showOutsideDays={false}
     className="p-0" fixedWeeks classNames={CALENDAR_CLASSNAMES} />;
   return createPortal(
-    <div ref={containerRef} role="dialog" aria-label="选择日期" className="library-surface library-calendar-popover"
+    <div ref={containerRef} role="dialog" aria-label={t("选择日期")} className="library-surface library-calendar-popover"
       style={{ position: "fixed", left: placement.left, top, zIndex: 400 }}>
       {months.map((shownMonth, index) => <div key={index} className="library-cal-month">
         <div className="library-cal-head">
-          <button type="button" aria-label="上一年" onClick={() => setMonth(current => addYears(current, -1))}><img src="/assets/cal-double-left.svg" alt="" /></button>
-          <button type="button" aria-label="上个月" onClick={() => setMonth(current => addMonths(current, -1))}><img src="/assets/cal-left.svg" alt="" /></button>
-          <span>{format(shownMonth, "yyyy年M月")}</span>
-          <button type="button" aria-label="下个月" onClick={() => setMonth(current => addMonths(current, 1))}><img src="/assets/cal-right.svg" alt="" /></button>
-          <button type="button" aria-label="下一年" onClick={() => setMonth(current => addYears(current, 1))}><img src="/assets/cal-double-right.svg" alt="" /></button>
+          <button type="button" aria-label={t("上一年")} onClick={() => setMonth(current => addYears(current, -1))}><img src="/assets/cal-double-left.svg" alt="" /></button>
+          <button type="button" aria-label={t("上个月")} onClick={() => setMonth(current => addMonths(current, -1))}><img src="/assets/cal-left.svg" alt="" /></button>
+          <span>{locale === "en" ? format(shownMonth, "MMMM yyyy", { locale: enUS }) : format(shownMonth, "yyyy年M月")}</span>
+          <button type="button" aria-label={t("下个月")} onClick={() => setMonth(current => addMonths(current, 1))}><img src="/assets/cal-right.svg" alt="" /></button>
+          <button type="button" aria-label={t("下一年")} onClick={() => setMonth(current => addYears(current, 1))}><img src="/assets/cal-double-right.svg" alt="" /></button>
         </div>
         <div className="library-cal-divider" />
         <div className="library-cal-weekdays" aria-hidden>
-          {["日", "一", "二", "三", "四", "五", "六"].map(label => <span key={label}>{label}</span>)}
+          {(locale === "en" ? ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] : ["日", "一", "二", "三", "四", "五", "六"]).map(label => <span key={label}>{label}</span>)}
         </div>
         {grid(shownMonth, index)}
       </div>)}
@@ -100,6 +102,7 @@ function DateRangeSheet({ value, open, onClose, onSelect }: {
   onClose: () => void;
   onSelect: (from: Date, to: Date) => void;
 }) {
+  const { t, locale } = useLocale();
   const [start, setStart] = useState<Date | undefined>();
   const [month, setMonth] = useState(() => value?.kind === "custom" ? value.from : new Date());
   const selected: DateRange | undefined = start ? { from: start, to: undefined }
@@ -127,24 +130,24 @@ function DateRangeSheet({ value, open, onClose, onSelect }: {
   return createPortal(
     <div className="library-date-layer library-surface" role="presentation">
       <div className="library-date-backdrop" onClick={onClose} />
-      <div className="library-date-sheet" role="dialog" aria-modal="true" aria-label="选择日期">
+      <div className="library-date-sheet" role="dialog" aria-modal="true" aria-label={t("选择日期")}>
         <div className="library-date-sheet-head">
-          <span className="library-date-sheet-title">选择日期</span>
-          <button type="button" aria-label="关闭" onClick={onClose} className="library-date-close">
+          <span className="library-date-sheet-title">{t("选择日期")}</span>
+          <button type="button" aria-label={t("关闭")} onClick={onClose} className="library-date-close">
             <img src="/assets/search-dialog-close.svg" alt="" />
           </button>
         </div>
         <div className="library-date-weekdays" aria-hidden>
-          {["日", "一", "二", "三", "四", "五", "六"].map(label => <span key={label}>{label}</span>)}
+          {(locale === "en" ? ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] : ["日", "一", "二", "三", "四", "五", "六"]).map(label => <span key={label}>{label}</span>)}
         </div>
         <div className="sr-only" aria-live="polite">
-          {start ? `已选开始日期 ${displayDate(start)}，请选择结束日期` : value?.kind === "custom" ? `${displayDate(value.from)} ~ ${displayDate(value.to)}` : "请选择开始日期和结束日期"}
+          {start ? `${t("已选开始日期")} ${displayDate(start)}${t("请选择结束日期")}` : value?.kind === "custom" ? `${displayDate(value.from)} ~ ${displayDate(value.to)}` : t("请选择开始日期和结束日期")}
         </div>
         <div className="library-date-months">
           {months.map((shownMonth, index) => (
             <div key={index} className="library-date-month-block">
-              <div className="library-date-month-title">{format(shownMonth, "yyyy年M月")}</div>
-              <Calendar mode="range" month={shownMonth} onMonthChange={next => setMonth(addMonths(next, -index))} selected={selected} onDayClick={chooseDay} locale={zhCN} weekStartsOn={0} showOutsideDays={false}
+              <div className="library-date-month-title">{locale === "en" ? format(shownMonth, "MMMM yyyy", { locale: enUS }) : format(shownMonth, "yyyy年M月")}</div>
+              <Calendar mode="range" month={shownMonth} onMonthChange={next => setMonth(addMonths(next, -index))} selected={selected} onDayClick={chooseDay} locale={locale === "en" ? enUS : zhCN} weekStartsOn={0} showOutsideDays={false}
                 className="p-0" fixedWeeks classNames={CALENDAR_CLASSNAMES} />
             </div>
           ))}
@@ -159,12 +162,13 @@ function DateRangeSheet({ value, open, onClose, onSelect }: {
 // 三套下拉筛选面板（资料库 / 项目来源产物 / 选择文件 / 附件）共用，
 // 由调用方按需渲染 —— 只有任一筛选项生效时才出现。
 export function FilterResetRow({ onReset }: { onReset: () => void }) {
+  const { t } = useLocale();
   return <>
     <div aria-hidden className="mx-[8px] my-[4px] h-[1px] bg-[#f2f2f2]" />
     <button type="button" role="menuitem" onClick={onReset}
       className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]">
       <img src="/assets/msg-refresh.svg" alt="" className="size-[16px] shrink-0" />
-      <span>重置筛选项</span>
+      <span>{t("重置筛选项")}</span>
     </button>
   </>;
 }
@@ -197,6 +201,7 @@ export function FileFilterButton({ active = true, selectedFormats, onFormatsChan
   uploaderOptions?: string[];
   ariaLabel?: string;
 }) {
+  const { t } = useLocale();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -326,7 +331,7 @@ export function FileFilterButton({ active = true, selectedFormats, onFormatsChan
   }, [calendarOpen, calendarAnchor]);
 
   return <>
-    <button ref={buttonRef} type="button" aria-label={ariaLabel} aria-expanded={open} aria-haspopup="dialog" onClick={() => {
+    <button ref={buttonRef} type="button" aria-label={t(ariaLabel)} aria-expanded={open} aria-haspopup="dialog" onClick={() => {
       setOpen(current => !current);
       closeCalendar();
     }}       className={`library-filter-trigger ${hasFilters ? "library-filter-active" : ""}`}>
@@ -339,7 +344,7 @@ export function FileFilterButton({ active = true, selectedFormats, onFormatsChan
       align="auto"
       gap={4}
       role="dialog"
-      aria-label={ariaLabel}
+      aria-label={t(ariaLabel)}
       className="library-surface library-filter-menu"
       // 点菜单里其它任何选项（状态 / 格式 / 我 / 时间）都收起「选择成员」面板与日期浮层，
       // 只保留「自定义」时间行本身（点它是打开/编辑日期）和上传人摘要行（点它是继续编辑成员）不被误关。
@@ -354,23 +359,23 @@ export function FileFilterButton({ active = true, selectedFormats, onFormatsChan
       {menuTitle && <div className="library-filter-title">{menuTitle}</div>}
       {/* 状态（Figma 10045:64279）：已启用 / 停用，多选；表头「状态」列的同一份口径 */}
       {hasStatus && statuses && onStatusesChange && <>
-        <div className="library-filter-heading">状态</div>
+        <div className="library-filter-heading">{t("状态")}</div>
         {FILE_STATUS_OPTIONS.map(option => <button key={option.value} type="button" role="checkbox" aria-checked={statuses.includes(option.value)} onClick={() => onStatusesChange(statuses.includes(option.value) ? statuses.filter(value => value !== option.value) : [...statuses, option.value])} className="library-filter-item">
-          {option.label}{statuses.includes(option.value) && <img src="/assets/ecd73.svg" alt="" />}
+          {t(option.label)}{statuses.includes(option.value) && <img src="/assets/ecd73.svg" alt="" />}
         </button>)}
       </>}
-      <div className="library-filter-heading">格式</div>
+      <div className="library-filter-heading">{t("格式")}</div>
       {formatOptions.map(item => <button key={item} type="button" role="checkbox" aria-checked={selectedFormats.includes(item)} onClick={() => onFormatsChange(selectedFormats.includes(item) ? selectedFormats.filter(value => value !== item) : [...selectedFormats, item])} className="library-filter-item">
-        {item}{selectedFormats.includes(item) && <img src="/assets/ecd73.svg" alt="" />}
+        {t(item)}{selectedFormats.includes(item) && <img src="/assets/ecd73.svg" alt="" />}
       </button>)}
       {hasUploader && uploader && onUploaderChange && <>
         {/* 上传人（Figma 10045:64279）：我 / 其他人；选了成员后「其他人」换成摘要行，
             摘要行的选中态与「自定义时间」完全一致 —— hover 出「编辑 + 删除」。
             「其他人」与「自定义」日期一致：点击展开「选择成员」面板，点外部或 Esc 收起，
             面板打开期间保持显示，方便连续勾选多个成员；搜索框默认激活。 */}
-        <div className="library-filter-heading">上传人</div>
+        <div className="library-filter-heading">{t("上传人")}</div>
         <button type="button" role="checkbox" aria-checked={uploader.mine} onClick={() => onUploaderChange(prev => ({ ...prev, mine: !prev.mine }))} className="library-filter-item">
-          我{uploader.mine && <img src="/assets/ecd73.svg" alt="" />}
+          {t("我")}{uploader.mine && <img src="/assets/ecd73.svg" alt="" />}
         </button>
         {uploader.members.length === 0 ? (
           <button
@@ -381,37 +386,37 @@ export function FileFilterButton({ active = true, selectedFormats, onFormatsChan
             onClick={openOwnerPicker}
             className="library-filter-item"
           >
-            其他人<span aria-hidden className="flex size-[16px] shrink-0 items-center justify-center"><img src="/assets/c29c9.svg" alt="" /></span>
+            {t("其他人")}<span aria-hidden className="flex size-[16px] shrink-0 items-center justify-center"><img src="/assets/c29c9.svg" alt="" /></span>
           </button>
         ) : (
           <div className="library-value-row" data-selected data-editing={ownerPickerOpen || undefined}>
-            <button ref={setOtherRow} type="button" aria-label={`上传人筛选 ${describeUploaders(uploader.members)}`} onClick={openOwnerPicker} className="library-filter-item library-value-text">
+            <button ref={setOtherRow} type="button" aria-label={`${t("上传人筛选")} ${describeUploaders(uploader.members)}`} onClick={openOwnerPicker} className="library-filter-item library-value-text">
               <span className="truncate">{describeUploaders(uploader.members)}</span>
             </button>
             <img src="/assets/ecd73.svg" alt="" className="library-value-check" />
             <div className="library-value-actions">
-              <button type="button" aria-label="编辑上传人筛选" className="library-value-edit" onClick={openOwnerPicker}><img src="/assets/479d2.svg" alt="" /></button>
-              <button type="button" aria-label="清除上传人筛选" onClick={() => { onUploaderChange(prev => ({ ...prev, members: [] })); closeOwnerPicker(); }}><img src="/assets/c134a.svg" alt="" /></button>
+              <button type="button" aria-label={t("编辑上传人筛选")} className="library-value-edit" onClick={openOwnerPicker}><img src="/assets/479d2.svg" alt="" /></button>
+              <button type="button" aria-label={t("清除上传人筛选")} onClick={() => { onUploaderChange(prev => ({ ...prev, members: [] })); closeOwnerPicker(); }}><img src="/assets/c134a.svg" alt="" /></button>
             </div>
           </div>
         )}
       </>}
-      <div className="library-filter-heading">更新时间</div>
+      <div className="library-filter-heading">{t("更新时间")}</div>
       {([7, 30] as const).map(days => <button key={days} type="button" role="radio" aria-checked={timeFilter?.kind === "recent" && timeFilter.days === days} onClick={() => {
         onTimeFilterChange(timeFilter?.kind === "recent" && timeFilter.days === days ? null : { kind: "recent", days });
         closeCalendar();
       }} className="library-filter-item">
-        近 {days}天{timeFilter?.kind === "recent" && timeFilter.days === days && <img src="/assets/ecd73.svg" alt="" />}
+        {t(days === 7 ? "近 7 天" : "近 30 天")}{timeFilter?.kind === "recent" && timeFilter.days === days && <img src="/assets/ecd73.svg" alt="" />}
       </button>)}
       <div className="library-value-row library-time-row" data-selected={timeFilter?.kind === "custom" || undefined} data-editing={calendarOpen || undefined}>
-        <button type="button" aria-label={timeFilter?.kind === "custom" ? `自定义时间 ${displayDate(timeFilter.from)} 至 ${displayDate(timeFilter.to)}` : "自定义时间"} onClick={event => openCalendar(event.currentTarget)} className="library-filter-item library-value-text">
-          <span className="truncate">{timeFilter?.kind === "custom" ? `${displayDate(timeFilter.from)} ~ ${displayDate(timeFilter.to)}` : "自定义"}</span>
+        <button type="button" aria-label={timeFilter?.kind === "custom" ? `${t("自定义时间")} ${displayDate(timeFilter.from)} ${t("至")} ${displayDate(timeFilter.to)}` : t("自定义时间")} onClick={event => openCalendar(event.currentTarget)} className="library-filter-item library-value-text">
+          <span className="truncate">{timeFilter?.kind === "custom" ? `${displayDate(timeFilter.from)} ~ ${displayDate(timeFilter.to)}` : t("自定义")}</span>
         </button>
         {timeFilter?.kind === "custom" ? <>
           <img src="/assets/ecd73.svg" alt="" className="library-value-check" />
           <div className="library-value-actions">
-            <button type="button" aria-label="编辑自定义时间" className="library-value-edit" onClick={event => openCalendar(event.currentTarget)}><img src="/assets/479d2.svg" alt="" /></button>
-            <button type="button" aria-label="清除自定义时间" onClick={() => { onTimeFilterChange(null); closeCalendar(); }}><img src="/assets/c134a.svg" alt="" /></button>
+            <button type="button" aria-label={t("编辑自定义时间")} className="library-value-edit" onClick={event => openCalendar(event.currentTarget)}><img src="/assets/479d2.svg" alt="" /></button>
+            <button type="button" aria-label={t("清除自定义时间")} onClick={() => { onTimeFilterChange(null); closeCalendar(); }}><img src="/assets/c134a.svg" alt="" /></button>
           </div>
         </> : <img aria-hidden src="/assets/fb6a4.svg" alt="" className="library-value-check" />}
       </div>
@@ -425,15 +430,15 @@ export function FileFilterButton({ active = true, selectedFormats, onFormatsChan
         anchor={otherRow}
         gap={4}
         role="dialog"
-        aria-label="选择上传人"
+        aria-label={t("选择上传人")}
         className="library-surface library-owner-picker"
       >
         <label className="library-owner-search">
           <img src={ownerSearchFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"} alt="" className="size-[16px] shrink-0" />
           <input
             ref={ownerSearchRef}
-            aria-label="搜索上传人"
-            placeholder="搜索"
+            aria-label={t("搜索上传人")}
+            placeholder={t("搜索")}
             value={ownerQuery}
             onChange={event => setOwnerQuery(event.target.value)}
             onFocus={() => setOwnerSearchFocused(true)}
@@ -460,7 +465,7 @@ export function FileFilterButton({ active = true, selectedFormats, onFormatsChan
             );
           })}
           {(uploaderOptions ?? []).filter(name => name.includes(ownerQuery.trim())).length === 0 && (
-            <p role="status" className="library-owner-empty">{uploaderOptions?.length ? "暂无匹配成员" : "暂无可选成员"}</p>
+            <p role="status" className="library-owner-empty">{uploaderOptions?.length ? t("暂无匹配成员") : t("暂无可选成员")}</p>
           )}
         </div>
       </OperationMenu>

@@ -2,6 +2,7 @@
 // 输入框附件面板（attachment-picker）与「选择文件」弹窗（select-file-dialog）共用，
 // 保证两处选择时的内容、层级与交互响应规则一致（Figma 9622:48234 / 48275 / 48350 / 9661:46705）。
 import { useEffect, useState } from "react";
+import { useLocale } from "../i18n";
 import { getAttachmentIcon } from "./attachment-tray";
 
 export type CloudFileKind = "all" | "image" | "document" | "email";
@@ -189,6 +190,7 @@ export function CloudFileList({
   pendingName?: string | null;
   className?: string;
 }) {
+  const { t } = useLocale();
   const [trail, setTrail] = useState<CloudEntry[]>([]);
   // 切换来源时回到根级，避免停留在上一来源的文件夹内
   useEffect(() => setTrail([]), [source]);
@@ -214,8 +216,8 @@ export function CloudFileList({
   return (
     <div className={`flex flex-col gap-[16px] ${className}`}>
       {trail.length > 0 && (
-        <nav aria-label="当前位置" className="flex flex-wrap items-center gap-[8px] text-[12px] leading-[20px] tracking-[0.012px]">
-          <button type="button" onClick={() => setTrail([])} className="cursor-pointer text-[12px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)] hover:text-[rgba(0,0,0,0.88)]">{source}</button>
+        <nav aria-label={t("当前位置")} className="flex flex-wrap items-center gap-[8px] text-[12px] leading-[20px] tracking-[0.012px]">
+          <button type="button" onClick={() => setTrail([])} className="cursor-pointer text-[12px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)] hover:text-[rgba(0,0,0,0.88)]">{t(source)}</button>
           {trail.map((crumb, index) => (
             <span key={crumb.id} className="flex items-center gap-[8px]">
               <span aria-hidden className="text-[12px] font-normal leading-[20px] text-[rgba(0,0,0,0.26)]">/</span>
@@ -253,7 +255,7 @@ export function CloudFileList({
               ) : (
                 <button
                   type="button"
-                  aria-label={selected ? `取消选择 ${entry.name}` : `选择 ${entry.name}`}
+                  aria-label={`${t(selected ? "取消选择" : "选择")} ${entry.name}`}
                   aria-pressed={selected}
                   onClick={event => { event.stopPropagation(); onToggle(entry); }}
                   className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center p-0"
@@ -266,12 +268,12 @@ export function CloudFileList({
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className={`truncate text-[14px] leading-[22px] tracking-[0.014px] ${entry.disabled ? "text-[rgba(0,0,0,0.26)]" : "text-[rgba(0,0,0,0.88)]"}`}>{entry.name}</span>
-                <span className={`truncate text-[12px] leading-[20px] tracking-[0.012px] ${entry.disabled ? "text-[rgba(0,0,0,0.26)]" : "text-[rgba(0,0,0,0.6)]"}`}>{pending ? "读取中" : entry.meta}</span>
+                <span className={`truncate text-[12px] leading-[20px] tracking-[0.012px] ${entry.disabled ? "text-[rgba(0,0,0,0.26)]" : "text-[rgba(0,0,0,0.6)]"}`}>{pending ? t("读取中") : entry.meta}</span>
               </span>
             </div>
           );
         })}
-        {!visible.length && <p className="py-[40px] text-center text-[14px] text-[rgba(0,0,0,0.38)]">没有匹配的文件</p>}
+        {!visible.length && <p className="py-[40px] text-center text-[14px] text-[rgba(0,0,0,0.38)]">{t("没有匹配的文件")}</p>}
       </div>
     </div>
   );

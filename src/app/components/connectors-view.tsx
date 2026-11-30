@@ -6,6 +6,7 @@ import {
   CONNECTORS, orderedAvailable, orderedConnected, useConnectorState,
 } from "./connectors-store";
 import type { ConnectorInfo } from "./connectors-store";
+import { useLocale } from "../i18n";
 
 // Figma 10118:87777 / 10126:98522 / 10122:98024 / 10122:98264
 // 标题下 2 列卡片网格，不做分组；已连接排前、未连接排后。
@@ -26,11 +27,12 @@ function ConnectorCard({
   onConnect: () => void;
   onMoreClick: (anchor: HTMLElement) => void;
 }) {
+  const { t } = useLocale();
   return (
     <div
       role="button"
       tabIndex={0}
-      aria-label={`${connector.name}详情`}
+      aria-label={`${t(connector.name)}${t("详情")}`}
       onClick={onOpen}
       onKeyDown={event => {
         if (event.key === "Enter" || event.key === " ") {
@@ -44,14 +46,14 @@ function ConnectorCard({
         <img src={connector.icon} alt="" className="size-[24px]" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{connector.name}</p>
-        <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{connector.description}</p>
+        <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(connector.name)}</p>
+        <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{t(connector.description)}</p>
       </div>
       {connected ? (
         <button
           type="button"
-          aria-label={`${connector.name}更多`}
-          title="更多"
+          aria-label={`${t(connector.name)}${t("更多")}`}
+          title={t("更多")}
           onClick={event => { event.stopPropagation(); onMoreClick(event.currentTarget); }}
           className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
         >
@@ -60,8 +62,8 @@ function ConnectorCard({
       ) : (
         <button
           type="button"
-          aria-label={`添加${connector.name}`}
-          title="添加"
+          aria-label={`${t("添加")}${t(connector.name)}`}
+          title={t("添加")}
           disabled={loading}
           onClick={event => { event.stopPropagation(); onConnect(); }}
           className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] disabled:cursor-default disabled:hover:bg-transparent"
@@ -93,6 +95,7 @@ function ConnectorDialog({
   onDisconnect: () => void;
   onRevalidate: () => void;
 }) {
+  const { t } = useLocale();
   return (
     <div
       className="fixed inset-0 z-[300] flex items-center justify-center bg-[rgba(0,0,0,0.5)]"
@@ -106,7 +109,7 @@ function ConnectorDialog({
       >
         <button
           type="button"
-          aria-label="关闭"
+          aria-label={t("关闭")}
           onClick={onClose}
           className="absolute right-[12px] top-[12px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
         >
@@ -125,8 +128,8 @@ function ConnectorDialog({
         </div>
 
         <div className="flex w-full flex-col items-center gap-[8px]">
-          <h2 id="connector-dialog-title" className="text-[20px] font-medium leading-[28px] tracking-[0.02px] text-black">连接 {connector.name}</h2>
-          <p className="text-center text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{connector.detail}</p>
+          <h2 id="connector-dialog-title" className="text-[20px] font-medium leading-[28px] tracking-[0.02px] text-black">{t("连接")}{t(connector.name)}</h2>
+          <p className="text-center text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t(connector.detail)}</p>
         </div>
 
         {connected ? (
@@ -137,7 +140,7 @@ function ConnectorDialog({
               className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
             >
               <img src="/assets/connector-refresh.svg" alt="" className="size-[16px]" />
-              重新验证
+              {t("重新验证")}
             </button>
             <button
               type="button"
@@ -145,7 +148,7 @@ function ConnectorDialog({
               className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
             >
               <img src="/assets/connector-delete2.svg" alt="" className="size-[16px]" />
-              解除连接
+              {t("解除连接")}
             </button>
           </div>
         ) : (
@@ -157,7 +160,7 @@ function ConnectorDialog({
           >
             {loading
               ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(255,255,255,0.4)] border-t-white" />
-              : <>{`连接 ${connector.name}`}<img src="/assets/connector-external.svg" alt="" className="size-[16px]" /></>}
+              : <>{t("连接")}{t(connector.name)}<img src="/assets/connector-external.svg" alt="" className="size-[16px]" /></>}
           </button>
         )}
       </section>
@@ -166,6 +169,7 @@ function ConnectorDialog({
 }
 
 export function ConnectorsView() {
+  const { t } = useLocale();
   const state = useConnectorState();
   const connected = orderedConnected(state);
   const available = orderedAvailable(state);
@@ -193,7 +197,7 @@ export function ConnectorsView() {
     if (loadingId) return;
     setLoadingId(item.id);
     const timer = setTimeout(() => {
-      toast.success(`已连接 ${item.name}`);
+      toast.success(`${t("已连接 ")}${t(item.name)}`);
       storeConnect(item.id);
       setDialogId(current => current === item.id ? null : current);
       setLoadingId(null);
@@ -207,11 +211,11 @@ export function ConnectorsView() {
     setDialogId(null);
     setMoreId(null);
     setMoreAnchor(null);
-    toast.success(`已解除连接 ${item.name}`);
+    toast.success(`${t("已解除连接 ")}${t(item.name)}`);
   };
 
   const revalidate = () => {
-    toast.success("重新验证成功");
+    toast.success(t("重新验证成功"));
     setMoreId(null);
     setMoreAnchor(null);
   };
@@ -245,7 +249,7 @@ export function ConnectorsView() {
     // Figma 10126:98522：标题框位于 y=48，网格紧接其下
     <main className="relative min-h-0 flex-1 overflow-y-auto bg-white px-[16px] pt-[48px] min-[800px]:px-[24px]">
       <div className="mx-auto flex min-h-full w-full max-w-[960px] flex-col pb-[40px]">
-        <h1 className="flex h-[44px] items-end pb-[16px] text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[rgba(0,0,0,0.88)]">连接器</h1>
+        <h1 className="flex h-[44px] items-end pb-[16px] text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[rgba(0,0,0,0.88)]">{t("连接器")}</h1>
         {/* 不做分组：已连接的排前面，未连接的排后面，共用一张 2 列网格 */}
         <div className="grid grid-cols-1 gap-[16px] min-[640px]:grid-cols-2">
           {[...connected, ...available].map(connector =>
@@ -260,7 +264,7 @@ export function ConnectorsView() {
           gap={8}
           data-connector-more-menu=""
           role="menu"
-          aria-label="连接器操作"
+          aria-label={t("连接器操作")}
           className="w-[160px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           <div className="flex w-full flex-col py-[4px]">
@@ -271,7 +275,7 @@ export function ConnectorsView() {
               className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
             >
               <img src="/assets/connector-delete.svg" alt="" className="size-[16px] shrink-0" />
-              <span className="min-w-0 flex-1 truncate">解除连接</span>
+              <span className="min-w-0 flex-1 truncate">{t("解除连接")}</span>
             </button>
             <button
               type="button"
@@ -280,7 +284,7 @@ export function ConnectorsView() {
               className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
             >
               <img src="/assets/automation-menu-refresh.svg" alt="" className="size-[16px] shrink-0" />
-              <span className="min-w-0 flex-1 truncate">重新验证</span>
+              <span className="min-w-0 flex-1 truncate">{t("重新验证")}</span>
             </button>
           </div>
         </OperationMenu>

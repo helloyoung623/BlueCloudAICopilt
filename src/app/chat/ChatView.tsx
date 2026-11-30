@@ -13,7 +13,7 @@ import type { ProjectFiles } from "../components/project-files";
 import { OperationMenu } from "../components/operation-menu";
 import { RichText, RICH_TEXT_CSS, normalizeAiHtml, visibleTextLength, truncateHtmlByVisibleText } from "../components/rich-text";
 import { TASK_OPERATIONS } from "../components/automation/constants";
-import { automationIconSrc, cardSubtitle } from "../components/automation/utils";
+import { automationIconSrc, cardSubtitle, cardSubtitleFromSummary } from "../components/automation/utils";
 import { useDismissOnOutside } from "../components/automation/hooks";
 import type { AutomationIcon, AutomationCardStatus, ScheduleState } from "../components/automation/types";
 import { ExecutionProcess, MergedProcess, PROCESS_PRESETS } from "./execution-process";
@@ -24,6 +24,7 @@ import { ANCHOR_GAP, findLastUserIndex, resolveFollowMode } from "./follow-mode"
 import type { FollowMode } from "./follow-mode";
 import type { Message } from "./types";
 import type { PptPageCount } from "../ppt/types";
+import { useLocale } from "../i18n";
 
 const AUTOMATION_CARD_CSS = `
 @keyframes ac-bg{from{opacity:0}to{opacity:1}}
@@ -55,6 +56,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
   // 历史消息（instant）：不播入场/扫光动画，避免切换对话回来像「重新加载」
   instant?: boolean;
 }) {
+  const { t } = useLocale();
   const [moreAnchor, setMoreAnchor] = useState<HTMLButtonElement | null>(null);
   useDismissOnOutside(moreAnchor, setMoreAnchor);
   // 卡片四态（Figma 9908:45451）：已启用/已暂停 显示「时间 · 任务内容」；
@@ -66,13 +68,13 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
   const actionable = !deleted && !ended && Boolean(onOperate);
   // 副标题由 schedule + 「就」的内容拼成（Figma 9925:54915），不再把 cycle 和 description 硬拼
   const subtitle = deleted
-    ? " 已删除"
+    ? ` ${t("已删除")}`
     : ended
-      ? " 已结束"
+      ? ` ${t("已结束")}`
       : automation.schedule
         // 已暂停时副标题前缀换成「已暂停 ·」，与任务列表卡片一致
-        ? cardSubtitle(automation.schedule, automation.prompt ?? "", paused ? "已暂停" : undefined, automation.title)
-        : `${automation.cycle} · ${automation.description}`;
+        ? cardSubtitle(automation.schedule, automation.prompt ?? "", paused ? "已暂停" : undefined, automation.title, t)
+        : cardSubtitleFromSummary(automation.cycle, automation.description, t);
   return (
     <>
       <style>{AUTOMATION_CARD_CSS}</style>
@@ -105,7 +107,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
             {automation.title}
           </span>
           <span className="ac-sub truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
-            {subtitle}
+            {t(subtitle)}
           </span>
         </div>
         {/* 右侧操作项：与自动化任务列表卡片一致（默认隐藏，hover 卡片或菜单展开时显现） */}
@@ -113,8 +115,8 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
           <div className="flex shrink-0 items-center gap-[8px] opacity-0 transition-opacity group-hover/card:opacity-100 group-data-[menu-open=true]/card:opacity-100">
             <button
               type="button"
-              aria-label={paused ? `启用 ${automation.title}` : `暂停 ${automation.title}`}
-              title={paused ? "启用" : "暂停"}
+              aria-label={`${t(paused ? "启用" : "暂停")} ${automation.title}`}
+              title={t(paused ? "启用" : "暂停")}
               onClick={event => {
                 event.stopPropagation();
                 onOperate?.(paused ? "启用" : "暂停", automation.taskId);
@@ -125,8 +127,8 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
             </button>
             <button
               type="button"
-              aria-label={`更多操作 ${automation.title}`}
-              title="更多"
+              aria-label={`${t("更多操作")} ${automation.title}`}
+              title={t("更多")}
               onClick={event => {
                 event.stopPropagation();
                 setMoreAnchor(current => current ? null : event.currentTarget);
@@ -168,7 +170,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
                 className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]"
               >
                 <img src={`/assets/${operation.icon}`} alt="" className="size-[16px] shrink-0" />
-                <span className="whitespace-nowrap">{operation.label}</span>
+                <span className="whitespace-nowrap">{t(operation.label)}</span>
               </button>
             ))}
           </div>
@@ -187,6 +189,7 @@ const USER_TEXT_MAX_HEIGHT = USER_TEXT_MAX_LINES * USER_TEXT_LINE_HEIGHT;
 const USER_FADE_GRADIENT = "linear-gradient(180deg, rgba(247,247,247,0) 0%, rgba(247,247,247,1) 50%)";
 
 function UserMessageText({ text }: { text: string }) {
+  const { t } = useLocale();
   const textRef = useRef<HTMLParagraphElement>(null);
   const [overflow, setOverflow] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -222,7 +225,7 @@ function UserMessageText({ text }: { text: string }) {
             onClick={() => setExpanded(true)}
             className="flex w-fit cursor-pointer items-center gap-[8px] rounded-[8px] px-[4px] py-[3px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] transition-colors hover:bg-[#ececec]"
           >
-            展开
+            {t("展开")}
             <img src="/assets/msg-fold-down.svg" alt="" className="size-[16px]" />
           </button>
         </div>
@@ -234,7 +237,7 @@ function UserMessageText({ text }: { text: string }) {
             onClick={() => setExpanded(false)}
             className="-ml-[4px] flex w-fit cursor-pointer items-center gap-[8px] rounded-[8px] px-[4px] py-[3px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] transition-colors hover:bg-[#ececec]"
           >
-            收起
+            {t("收起")}
             <img src="/assets/msg-fold-up.svg" alt="" className="size-[16px]" />
           </button>
         </div>
@@ -259,6 +262,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
   recommendationKey?: string | null;
   onRecommendationsShown?: (key: string) => void;
 }) {
+  const { t } = useLocale();
   // messages without a running typewriter advance the reveal pointer on mount;
   // process messages advance via onGoalDone once their goal finishes typing
   // 重新生成：重新走一次 AI 执行流程（由会话层处理），不是把同一段文字再打一遍
@@ -345,14 +349,14 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
               side="top"
               label={msg.sendState === "failed" ? (
                 <span className="flex items-center gap-[8px]">
-                  <span>发送失败</span>
-                  <span className="text-[#9cc5ff]">重试</span>
+                  <span>{t("发送失败")}</span>
+                  <span className="text-[#9cc5ff]">{t("重试")}</span>
                 </span>
-              ) : "信息提示"}
+              ) : t("信息提示")}
             >
               <button
                 type="button"
-                aria-label={msg.sendState === "failed" ? "发送失败，点击重试" : "信息提示"}
+                aria-label={t(msg.sendState === "failed" ? "发送失败，点击重试" : "信息提示")}
                 onClick={msg.sendState === "failed" ? () => onRetryMessage?.(index) : undefined}
                 className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center"
               >
@@ -370,20 +374,20 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
         </div>
         {/* 用户消息操作项（Figma 917:11666）：编辑 / 复制 / 删除，hover 消息（含状态图标）时显示，右对齐；图标 hover 复用 SmallTip */}
         <div className="flex items-center justify-end gap-[8px] pt-[12px] opacity-0 transition-opacity group-hover/user:opacity-100">
-          <SmallTip label="编辑" side="top">
+          <SmallTip label={t("编辑")} side="top">
             <button
               type="button"
-              aria-label="编辑"
+              aria-label={t("编辑")}
               onClick={() => onEditMessage?.(index)}
               className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#e6e6e6] hover:opacity-100"
             >
               <img src="/assets/msg-edit.svg" alt="" className="size-[16px]" />
             </button>
           </SmallTip>
-          <SmallTip label={copied ? "已复制" : "复制"} side="top">
+          <SmallTip label={t(copied ? "已复制" : "复制")} side="top">
             <button
               type="button"
-              aria-label="复制"
+              aria-label={t("复制")}
               onClick={handleCopy}
               className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#e6e6e6] hover:opacity-100"
             >
@@ -391,10 +395,10 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
               <img src={copied ? "/assets/msg-copy-success.svg" : "/assets/msg-copy-user.svg"} alt="" className="size-[16px]" />
             </button>
           </SmallTip>
-          <SmallTip label="删除" side="top">
+          <SmallTip label={t("删除")} side="top">
             <button
               type="button"
-              aria-label="删除"
+              aria-label={t("删除")}
               onClick={() => onDeleteMessage?.(index)}
               className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#e6e6e6] hover:opacity-100"
             >
@@ -455,8 +459,8 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
               {isLastAi && (
                 <button
                   type="button"
-                  aria-label="重新生成"
-                  title="重新生成"
+                  aria-label={t("重新生成")}
+                  title={t("重新生成")}
                   onClick={() => onRegenerateMessage?.(index)}
                   className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#f2f2f2] hover:opacity-100"
                 >
@@ -465,8 +469,8 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
               )}
               <button
                 type="button"
-                aria-label="复制"
-                title={copied ? "已复制" : "复制"}
+                aria-label={t("复制")}
+                title={t(copied ? "已复制" : "复制")}
                 onClick={handleCopy}
                 className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#f2f2f2] hover:opacity-100"
               >
@@ -477,7 +481,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
               {Boolean(msg.sources?.length) && (
                 <div className="flex items-center gap-[4px] px-[4px]">
                   <img src="/assets/msg-sources.svg" alt="" className="h-[20px] w-[52px] shrink-0" />
-                  <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">{msg.sources!.length}个来源</span>
+                  <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">{msg.sources!.length}{t("个来源")}</span>
                 </div>
               )}
             </div>
@@ -524,6 +528,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   onAutomationOperate?: (label: string, taskId: string) => void;
   onOpenConnectors?: () => void;
 }) {
+  const { t } = useLocale();
   // 会话与生成属于聊天域：从 Context 取，不再由 App 一层层传下来。
   const { conversationId, messages, running: agentRunning, actions } = useChatDomain();
   const {
@@ -697,7 +702,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
                 }
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
-                    <ChatMessageRow msg={msg} index={i} isLastAi={i === lastAiIndex} instant={Boolean(msg.instant)} advance={advance} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => toast.success(`本地示例：开始下载${artifact.name}`)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onRegenerateMessage={onRegenerateMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
+                    <ChatMessageRow msg={msg} index={i} isLastAi={i === lastAiIndex} instant={Boolean(msg.instant)} advance={advance} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => toast.success(`${t("本地示例：开始下载")}${artifact.name}`)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onRegenerateMessage={onRegenerateMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
                   </div>
                 );
               })}
@@ -712,8 +717,8 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
             {/* 回到底部按钮（Figma 122:1719）：输入框上方 32px 居中；出现动画 缩放 0.8→1、透明度 0→1 */}
             <button
               type="button"
-              aria-label="回到底部"
-              title="回到底部"
+              aria-label={t("回到底部")}
+              title={t("回到底部")}
               onClick={scrollToBottom}
               className={`absolute bottom-[calc(100%+32px)] left-1/2 z-10 flex size-[40px] -translate-x-1/2 items-center justify-center rounded-full border border-[#f2f2f2] bg-white shadow-[0_0_12px_rgba(0,0,0,0.08)] transition-[opacity,translate,scale,box-shadow] duration-200 hover:shadow-[0_0_24px_rgba(0,0,0,0.16)] ${showBackToBottom ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-[32px] scale-0 opacity-0"}`}
             >
@@ -739,7 +744,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
         </div>
       </div>
       <div className="shrink-0 flex items-center justify-center p-[4px]">
-        <span className="text-[10px] text-[rgba(0,0,0,0.26)]">内容由AI生成，仅供参考</span>
+        <span className="text-[10px] text-[rgba(0,0,0,0.26)]">{t("内容由AI生成，仅供参考")}</span>
       </div>
     </div>
   );

@@ -20,6 +20,7 @@ import { ProjectInstructionDialog, ProjectMembersDialog, ProjectMemberTag } from
 import type { ProjectMember } from "./components/project-settings-dialogs";
 import { UserAvatar } from "./components/user-avatar";
 import { useUserProfile } from "./user-profile";
+import { useLocale } from "./i18n";
 import { AttachmentTray, MessageAttachments, MAX_ATTACHMENTS, formatFileSize, getAttachmentExtension, getAttachmentIcon, getAttachmentValidationError, makeVirtualFile, readFileMeta, readVirtualFile } from "./components/attachment-tray";
 import type { ChatAttachment } from "./components/attachment-tray";
 import { AttachmentPicker } from "./components/attachment-picker";
@@ -223,6 +224,7 @@ const buildQueryProcess = (query: string, kind: "outlook" | "onedrive" = "outloo
 const EMPTY_MESSAGES: Message[] = [];
 
 export default function App() {
+  const { t } = useLocale();
   // 登录页跳转过来时带一个一次性标记：等 Toaster 挂载后弹「登录成功」
   useEffect(() => {
     let flag: string | null = null;
@@ -233,9 +235,9 @@ export default function App() {
       flag = null;
     }
     if (!flag) return;
-    const timer = window.setTimeout(() => toast.success("登录成功"), 280);
+    const timer = window.setTimeout(() => toast.success(t("登录成功")), 280);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [t]);
 
   const isMobile = useIsMobile(800);
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
@@ -2128,8 +2130,8 @@ export default function App() {
           <div className="pointer-events-none absolute inset-0 z-[100] flex items-center justify-center bg-white/80 backdrop-blur-[1px]">
             <div className="flex flex-col items-center gap-[8px] rounded-[16px] border-2 border-dashed border-[#1e63f5] px-[40px] py-[32px] text-center text-[16px] text-[rgba(0,0,0,0.88)]">
               <span className="text-[28px] leading-none text-[#1e63f5]">+</span>
-              <span>文件拖放到此处即可上传</span>
-              <span className="text-[12px] text-[rgba(0,0,0,0.38)]">支持图片、PDF、Office 文档及常见文本文件</span>
+              <span>{t("文件拖放到此处即可上传")}</span>
+              <span className="text-[12px] text-[rgba(0,0,0,0.38)]">{t("支持图片、PDF、Office 文档及常见文本文件")}</span>
             </div>
           </div>
         )}

@@ -9,6 +9,7 @@ import { Popover, PopoverAnchor } from "../components/ui/popover";
 import type { ProjectFiles } from "../components/project-files";
 import { PptGenerationToggle } from "../ppt/panels";
 import type { PptPageCount } from "../ppt/types";
+import { useLocale } from "../i18n";
 
 function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
   canSend: boolean;
@@ -16,6 +17,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
   onSend: () => void;
   onStop?: () => void;
 }) {
+  const { t } = useLocale();
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -36,7 +38,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
   return (
     <button
       type="button"
-      aria-label={agentRunning ? "暂停生成" : "发送消息"}
+      aria-label={t(agentRunning ? "暂停生成" : "发送消息")}
       aria-disabled={!agentRunning && !canSend}
       disabled={!agentRunning && !canSend}
       onClick={handleClick}
@@ -77,6 +79,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
   onOpenConnectors?: () => void;
   placeholder?: string;
 }) {
+  const { t } = useLocale();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -160,7 +163,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
               .filter((file): file is File => file !== null);
             if (files.length) onAddFiles(files);
           }}
-          placeholder={placeholder} rows={1} style={{ minHeight: 22, maxHeight: 228 }}
+          placeholder={t(placeholder)} rows={1} style={{ minHeight: 22, maxHeight: 228 }}
           className="relative z-10 block w-[calc(100%+12px)] min-h-[22px] shrink resize-none overflow-y-auto bg-transparent pr-[12px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] placeholder:text-[rgba(0,0,0,0.26)] outline-none"
         />
         <div className="h-[36px] shrink-0" />

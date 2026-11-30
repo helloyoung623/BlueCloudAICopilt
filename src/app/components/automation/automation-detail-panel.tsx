@@ -14,6 +14,7 @@ import { cardSubtitle, describeSchedule } from "./utils";
 import { useDismissOnOutside } from "./hooks";
 import { AdvancedSettings, ScheduleEditor } from "./automation-controls";
 import { RunRecordList } from "./automation-task-card";
+import { useLocale } from "../../i18n";
 
 export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLocateRun, contentAware = false }: {
   task: AutomationTask;
@@ -26,6 +27,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
   // 窗口窄时先由 App 收起左侧导航，而不是把两栏压到 320 以下；会话页保持窗口断点。
   contentAware?: boolean;
 }) {
+  const { t } = useLocale();
   // 统一宽度规则：会话页 / 自动化任务页同一个默认宽度、同一套拖拽范围与铺满断点
   const panelRef = useRef<HTMLElement | null>(null);
   const { overlay, page, pageStyle, dragging, hovering, style: panelStyle, handleProps } = useDetailPanelWidth(panelRef, { contentAware });
@@ -73,7 +75,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
       newSessionEachRun: draft.newSessionEachRun,
     });
     setSavedSignature(signature);
-    toast.success("保存成功", { id: "automation-task-save" });
+    toast.success(t("保存成功"), { id: "automation-task-save" });
     // 保存后收起详情栏（任务页收起右侧详情、会话页收起固定侧栏），
     // toast 是全局的，收起面板不影响提示
     onClose();
@@ -100,7 +102,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
   return (
     <aside
       ref={panelRef}
-      aria-label="自动化任务详情"
+      aria-label={t("自动化任务详情")}
       data-resizing={dragging ? "true" : undefined}
       style={page ? pageStyle : panelStyle}
       className={`flex shrink-0 flex-col gap-[12px] bg-white data-[resizing=true]:select-none ${page
@@ -132,8 +134,8 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
         {page && (
           <button
             type="button"
-            aria-label="返回任务列表"
-            title="返回"
+            aria-label={t("返回任务列表")}
+            title={t("返回")}
             onClick={onClose}
             className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
           >
@@ -141,12 +143,12 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           </button>
         )}
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
-          自动化任务
+          {t("自动化任务")}
         </span>
         <button
           type="button"
-          aria-label={task.status === "已暂停" ? "启用任务" : "暂停任务"}
-          title={task.status === "已暂停" ? "启用" : "暂停"}
+          aria-label={t(task.status === "已暂停" ? "启用任务" : "暂停任务")}
+          title={t(task.status === "已暂停" ? "启用" : "暂停")}
           onClick={() => onOperate(task.status === "已暂停" ? "启用" : "暂停", task)}
           className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
         >
@@ -158,8 +160,8 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
         </button>
         <button
           type="button"
-          aria-label="更多操作"
-          title="更多"
+          aria-label={t("更多操作")}
+          title={t("更多")}
           onClick={event => setMoreAnchor(current => current ? null : event.currentTarget)}
           className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
         >
@@ -168,8 +170,8 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
         {!page && (
           <button
             type="button"
-            aria-label="关闭详情"
-            title="关闭"
+            aria-label={t("关闭详情")}
+            title={t("关闭")}
             onClick={onClose}
             className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
           >
@@ -197,7 +199,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                   className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]"
                 >
                   <img src={`/assets/${operation.icon}`} alt="" className="size-[16px] shrink-0" />
-                  <span className="whitespace-nowrap">{operation.label}</span>
+                  <span className="whitespace-nowrap">{t(operation.label)}</span>
                 </button>
               ))}
             </div>
@@ -219,7 +221,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
               aria-pressed={tab === item}
               className={`flex h-[32px] shrink-0 cursor-pointer items-center gap-[10px] rounded-[4px] px-[8px]  text-[14px] font-normal leading-[22px] tracking-[0.014px] ${tab === item ? "bg-[#f7f7f7] text-[rgba(0,0,0,0.88)]" : "bg-transparent text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"}`}
             >
-              {item}
+              {t(item)}
             </button>
           ))}
         </div>
@@ -229,7 +231,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             <RunRecordList records={task.records} onLocate={onLocateRun} />
           ) : (
             <div className="flex flex-1 flex-col items-center pt-[64px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)]">
-              暂无运行记录
+              {t("暂无运行记录")}
             </div>
           )
         ) : (
@@ -238,7 +240,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             <div className="flex flex-col gap-[8px]">
               <div className="flex items-center gap-[8px] pl-[12px]">
                 <span className=" text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
-                  自动化任务名称
+                  {t("自动化任务名称")}
                 </span>
               </div>
               <div className="px-[12px]">
@@ -247,8 +249,8 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                     value={draft.title}
                     maxLength={30}
                     onChange={event => patchDraft({ title: event.target.value })}
-                    placeholder="名称"
-                    aria-label="自动化任务名称"
+                    placeholder={t("名称")}
+                    aria-label={t("自动化任务名称")}
                     className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.38)]"
                   />
                   <span className="shrink-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
@@ -260,7 +262,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
 
             {/* 当：条件 chip 组（窄栏里自然折行，与设计稿两行一致） */}
             <div className="flex flex-col gap-[12px] px-[12px]">
-              <span className={label}>当</span>
+              <span className={label}>{t("当")}</span>
               <div className="flex flex-wrap items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[12px] py-[8px]">
                 <img src="/assets/automation-time-range.svg" alt="" className="size-[16px] shrink-0" />
                 <ScheduleEditor
@@ -272,7 +274,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
 
             {/* 就：Chat Input（Figma 9897:37323） */}
             <div className="flex flex-col gap-[12px] px-[12px]">
-              <span className={label}>就</span>
+              <span className={label}>{t("就")}</span>
               <Popover open={attachmentSource !== null} onOpenChange={next => { if (!next) setAttachmentSource(null); }}>
                 <PopoverAnchor asChild>
                   <div className="flex w-full flex-col overflow-hidden rounded-[8px] border border-[#e6e6e6] bg-white focus-within:border-[#1e63f5]">
@@ -282,7 +284,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                         rows={1}
                         value={draft.prompt}
                         onChange={event => patchDraft({ prompt: event.target.value })}
-                        placeholder="希望我干什么？"
+                        placeholder={t("希望我干什么？")}
                         className="block min-h-[22px] w-full shrink-0 resize-none bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)] [field-sizing:content]"
                       />
                     </div>
@@ -322,7 +324,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                 onClick={() => setAdvOpen(current => !current)}
                 className="ml-[8px] flex w-fit cursor-pointer items-center gap-[8px] rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]"
               >
-                <span>高级设置</span>
+                <span>{t("高级设置")}</span>
                 <img
                   src={advOpen ? "/assets/automation-up-small.svg" : "/assets/automation-down-small.svg"}
                   alt=""
@@ -352,7 +354,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           onClick={handleSave}
           className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] transition-colors hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99c3ff] disabled:text-[rgba(255,255,255,0.55)] disabled:hover:bg-[#99c3ff]"
         >
-          保存
+          {t("保存")}
         </button>
       </div>
     </aside>

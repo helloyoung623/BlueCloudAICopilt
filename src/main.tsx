@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from "./app/App"
 import LoginPage from "./app/login-page"
+import { LocaleProvider } from "./app/i18n"
 import { applyOsMarker } from "./app/platform/os"
 import './styles/index.css'
 
@@ -21,7 +22,9 @@ const root = ReactDOM.createRoot(document.getElementById('root')!)
 const render = () => {
   root.render(
     <React.StrictMode>
-      {isLoginRoute() ? <LoginPage /> : <App />}
+      <LocaleProvider>
+        {isLoginRoute() ? <LoginPage /> : <App />}
+      </LocaleProvider>
     </React.StrictMode>,
   )
 }

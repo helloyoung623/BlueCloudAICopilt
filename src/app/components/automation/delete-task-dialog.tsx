@@ -1,4 +1,5 @@
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../ui/dialog";
+import { useLocale } from "../../i18n";
 
 // ============================================================================
 // 删除自动化任务确认弹窗（Figma 9877:63376）：风险提示
@@ -12,6 +13,7 @@ export function DeleteTaskDialog({ open, taskTitle, onOpenChange, onConfirm }: {
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
 }) {
+  const { t, locale } = useLocale();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -21,12 +23,12 @@ export function DeleteTaskDialog({ open, taskTitle, onOpenChange, onConfirm }: {
         <div className="flex items-center gap-[8px] px-[16px] pt-[24px]">
           <img src="/assets/dialog-delete-icon.svg" alt="" className="size-[24px] shrink-0" />
           <DialogTitle className="min-w-0 flex-1 truncate text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
-            确定删除？
+            {locale === "en" ? "Delete this task?" : "确定删除？"}
           </DialogTitle>
           <DialogClose asChild>
             <button
               type="button"
-              aria-label="关闭删除任务弹窗"
+              aria-label={t("关闭删除任务弹窗")}
               className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
             >
               <img src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
@@ -34,7 +36,9 @@ export function DeleteTaskDialog({ open, taskTitle, onOpenChange, onConfirm }: {
           </DialogClose>
         </div>
         <p className="px-[16px] pb-0 pl-[48px] pt-[16px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
-          确定要删除「{taskTitle}」吗？此操作无法撤销。删除后不再自动执行。
+          {locale === "en"
+            ? `Are you sure you want to delete “${taskTitle}”? This action cannot be undone. It will no longer run automatically.`
+            : `确定要删除「${taskTitle}」吗？此操作无法撤销。删除后不再自动执行。`}
         </p>
         <div className="flex items-center justify-end gap-[24px] px-[16px] pb-[16px] pt-[16px]">
           <DialogClose asChild>
@@ -42,7 +46,7 @@ export function DeleteTaskDialog({ open, taskTitle, onOpenChange, onConfirm }: {
               type="button"
               className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"
             >
-              取消
+              {t("取消")}
             </button>
           </DialogClose>
           <DialogClose asChild>
@@ -51,7 +55,7 @@ export function DeleteTaskDialog({ open, taskTitle, onOpenChange, onConfirm }: {
               onClick={onConfirm}
               className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1]"
             >
-              确定
+              {t("确定")}
             </button>
           </DialogClose>
         </div>

@@ -10,6 +10,7 @@ import { useDraftAttachments } from "../use-draft-attachments";
 import type { ScheduleState } from "./types";
 import { buildDefaultSchedule } from "./utils";
 import { AdvancedSettings, ScheduleEditor } from "./automation-controls";
+import { useLocale } from "../../i18n";
 
 // ============================================================================
 // 新建自动化任务弹窗（Figma 9665 / 9782 / 9783 / 9785 Modal 720px）
@@ -21,6 +22,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
   // newSessionEachRun：高级设置里「每次执行都开启新会话」的勾选结果，随任务保存
   onCreate: (schedule: ScheduleState, prompt: string, attachments: ChatAttachment[], newSessionEachRun: boolean) => void;
 }) {
+  const { t } = useLocale();
   const [schedule, setSchedule] = useState<ScheduleState>(() => buildDefaultSchedule());
   const [prompt, setPrompt] = useState("");
   // 「就」里的 + 与输入框同一套面板：菜单 → 文件选择/云盘面板 → 附件卡片
@@ -56,12 +58,12 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
         <div className="flex w-full flex-col gap-[4px] px-[24px] py-[16px]">
           <div className="relative h-[24px] w-full">
             <DialogTitle className=" text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">
-              新建自动化任务
+              {t("新建自动化任务")}
             </DialogTitle>
             <DialogClose asChild>
               <button
                 type="button"
-                aria-label="关闭新建自动化任务弹窗"
+                aria-label={`${t("关闭")} ${t("新建自动化任务")} ${t("弹窗")}`}
                 className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]"
               >
                 <img src="/assets/f802d.svg" alt="" />
@@ -74,7 +76,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
         <div className="flex min-h-0 w-full flex-col gap-[24px] overflow-y-auto px-[12px] py-[16px] [scrollbar-width:thin] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[rgba(0,0,0,0.2)] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-[8px]">
           {/* 当 行 */}
           <div className="flex w-full flex-col gap-[12px] px-[12px]">
-            <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">当</span>
+            <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{t("当")}</span>
             <div className="flex min-h-[40px] w-full flex-wrap items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[12px] py-[8px]">
               <img src="/assets/automation-time-range.svg" alt="" className="size-[16px] shrink-0" />
               <ScheduleEditor schedule={schedule} onChange={patchSchedule} />
@@ -83,7 +85,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
 
           {/* 就 行 */}
           <div className="flex w-full flex-col gap-[12px] px-[12px]">
-            <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">就</span>
+            <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{t("就")}</span>
             <Popover open={attachmentSource !== null} onOpenChange={next => { if (!next) setAttachmentSource(null); }}>
               <PopoverAnchor asChild>
                 {/* 滚动区 = 整个文字区（含 12px 内边距），滚动条落在框的最右边；
@@ -95,7 +97,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
                       rows={1}
                       value={prompt}
                       onChange={event => setPrompt(event.target.value)}
-                      placeholder="希望我干什么？"
+                      placeholder={t("希望我干什么？")}
                       className="block min-h-[22px] w-full shrink-0 resize-none bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)] [field-sizing:content]"
                     />
                   </div>
@@ -133,7 +135,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
               onClick={() => setAdvOpen(current => !current)}
               className="flex w-fit cursor-pointer items-center gap-[8px] rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]"
             >
-              <span>高级设置</span>
+              <span>{t("高级设置")}</span>
               <img
                 src={advOpen ? "/assets/automation-up-small.svg" : "/assets/automation-down-small.svg"}
                 alt=""
@@ -152,7 +154,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
               type="button"
               className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]"
             >
-              取消
+              {t("取消")}
             </button>
           </DialogClose>
           <button
@@ -166,7 +168,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
             }}
             className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99c3ff] disabled:text-[rgba(255,255,255,0.55)] disabled:hover:bg-[#99c3ff]"
           >
-            创建
+            {t("创建")}
           </button>
         </div>
       </DialogContent>

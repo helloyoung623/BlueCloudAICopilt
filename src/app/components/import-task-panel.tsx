@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { getAttachmentIcon, formatFileSize } from "./attachment-tray";
+import { useLocale } from "../i18n";
 
 // TaskPanel（文件导入悬浮面板）交互规范 9753:63653：
 // - 页面右下角悬浮固定，宽 360，最大高度 400（超出时头部固定、列表区滚动）
@@ -50,18 +51,19 @@ function IconButton({ icon, label, onClick }: { icon: string; label: string; onC
 // 行第二行状态文案（12/20）：
 // 上传中 = 蓝字 + Loading；失败 = 红字；完成 = 灰字「格式 · 体积」
 function RowStatusLine({ task }: { task: ImportTask }) {
+  const { t } = useLocale();
   if (task.status === "uploading") {
     return (
       <span className="flex items-center gap-[4px]">
         <img src="/assets/attachment-loading.svg" alt="" className="size-[16px] animate-spin" />
-        <span className="text-[12px] font-normal leading-[20px] text-[#1e63f5]">上传中</span>
+        <span className="text-[12px] font-normal leading-[20px] text-[#1e63f5]">{t("上传中")}</span>
       </span>
     );
   }
   if (task.status === "failed") {
     return (
       <span className="text-[12px] font-normal leading-[20px] text-[#fc5926]">
-        {task.failKind === "parse" ? "解析失败" : "上传失败"}
+        {t(task.failKind === "parse" ? "解析失败" : "上传失败")}
       </span>
     );
   }
@@ -74,6 +76,7 @@ function RowStatusLine({ task }: { task: ImportTask }) {
 }
 
 function TaskRow({ task, onRetry }: { task: ImportTask; onRetry: (id: string) => void }) {
+  const { t } = useLocale();
   const failed = task.status === "failed";
   return (
     <div
@@ -91,7 +94,7 @@ function TaskRow({ task, onRetry }: { task: ImportTask; onRetry: (id: string) =>
       {failed && (
         <button
           type="button"
-          aria-label={`重试 ${task.name}`}
+          aria-label={`${t("重试")} ${task.name}`}
           onClick={() => onRetry(task.id)}
           className="mr-[4px] flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6]"
         >
@@ -101,7 +104,7 @@ function TaskRow({ task, onRetry }: { task: ImportTask; onRetry: (id: string) =>
       {/* 完成行：右侧完成图标（9540:10217），与重试图标同一右侧基线 */}
       {task.status === "done" && (
         <span className="mr-[4px] flex size-[24px] shrink-0 items-center justify-center">
-          <img src={HEAD_ICONS.done} alt="已完成" className="size-[16px]" />
+          <img src={HEAD_ICONS.done} alt={t("已完成")} className="size-[16px]" />
         </span>
       )}
     </div>
@@ -116,11 +119,12 @@ export function ImportTaskPanel({ tasks, collapsed, onToggleCollapsed, onRetry, 
   onRetryAll: () => void;
   onClose: () => void;
 }) {
+  const { t } = useLocale();
   const total = tasks.length;
   const doneCount = tasks.filter(task => task.status === "done").length;
   const hasFailed = tasks.some(task => task.status === "failed");
   const importing = tasks.some(task => task.status === "uploading");
-  const title = `${importing ? "文件导入中" : "文件导入已完成"}（${doneCount}/${total}）`;
+  const title = `${t(importing ? "文件导入中" : "文件导入已完成")} (${doneCount}/${total})`;
 
   // 记录累加（新批次追加在末尾）：列表超出 400 高时自动滚到底部，保证新一批任务可见
   const listRef = useRef<HTMLDivElement>(null);
@@ -133,12 +137,12 @@ export function ImportTaskPanel({ tasks, collapsed, onToggleCollapsed, onRetry, 
     // 收起胶囊态（9545:40028）：256 宽，仅标题 + 展开按钮
     return (
       <section
-        aria-label="文件导入面板"
+        aria-label={t("文件导入面板")}
         className="fixed bottom-[32px] right-[32px] z-50 flex w-[256px] flex-col rounded-[8px] border border-[#f2f2f2] bg-white shadow-[0_0_12px_rgba(0,0,0,0.08)]"
       >
         <div className="flex items-center gap-[12px] px-[16px] py-[8px]">
           <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{title}</span>
-          <IconButton icon={HEAD_ICONS.expand} label="展开文件导入面板" onClick={onToggleCollapsed} />
+          <IconButton icon={HEAD_ICONS.expand} label={t("展开文件导入面板")} onClick={onToggleCollapsed} />
         </div>
       </section>
     );
@@ -146,15 +150,15 @@ export function ImportTaskPanel({ tasks, collapsed, onToggleCollapsed, onRetry, 
 
   return (
     <section
-      aria-label="文件导入面板"
+      aria-label={t("文件导入面板")}
       className="fixed bottom-[32px] right-[32px] z-50 flex max-h-[400px] w-[360px] flex-col rounded-[8px] border border-[#f2f2f2] bg-white shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
       <div className="flex shrink-0 items-center gap-[12px] px-[16px] py-[8px]">
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{title}</span>
-        {hasFailed && <IconButton icon={HEAD_ICONS.refresh} label="全部重试" onClick={onRetryAll} />}
-        <IconButton icon={HEAD_ICONS.collapse} label="收起文件导入面板" onClick={onToggleCollapsed} />
+        {hasFailed && <IconButton icon={HEAD_ICONS.refresh} label={t("全部重试")} onClick={onRetryAll} />}
+        <IconButton icon={HEAD_ICONS.collapse} label={t("收起文件导入面板")} onClick={onToggleCollapsed} />
         {/* 关闭按钮仅当队列中无上传中/处理中任务时显示 */}
-        {!importing && <IconButton icon={HEAD_ICONS.close} label="关闭文件导入面板" onClick={onClose} />}
+        {!importing && <IconButton icon={HEAD_ICONS.close} label={t("关闭文件导入面板")} onClick={onClose} />}
       </div>
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
         {/* 列表上内边距 4px（Figma 9540:10224 / 9544:34255：padding 4px 16px 16px） */}
