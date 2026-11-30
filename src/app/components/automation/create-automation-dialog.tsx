@@ -50,7 +50,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
           标题栏与底部操作区固定不动（grid: auto / minmax(0,1fr) / auto） */}
       <DialogContent
         aria-describedby={undefined}
-        className="grid max-h-[calc(100vh-64px)] w-[720px] max-w-[calc(100%-32px)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden rounded-[12px] border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[720px] [&>button]:hidden"
+        className="grid max-h-[calc(100vh-64px)] w-[720px] max-w-[calc(100%-32px)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden rounded-[12px] border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
       >
         {/* 标题栏：padding 16px 24px */}
         <div className="flex w-full flex-col gap-[4px] px-[24px] py-[16px]">
