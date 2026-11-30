@@ -37,7 +37,7 @@ pnpm check
 这一条等价于依次执行：
 
 ```bash
-pnpm test        # node:test，39 个用例
+pnpm test        # node:test 单元测试
 pnpm typecheck   # tsc --noEmit
 pnpm build:check # 真实跑一次 vite build，产物写到临时目录
 ```
@@ -62,7 +62,7 @@ git push -u origin <branch>
 
 ### 6. 等 CI 绿，再合并
 
-- PR 上会自动跑 `CI`（名称：测试 + 类型检查 + 构建），全绿才允许合并
+- PR 上会自动运行普通检查和浏览器回归，确认所有检查通过后再合并
 - 合并方式用 **squash**，保持 `main` 历史干净
 - 合并后 Vercel 会自动重新部署到生产环境
 
@@ -128,16 +128,18 @@ cp .env.example .env
 
 ## 三、CI 做了什么
 
-`.github/workflows/ci.yml`，PR 和推 `main` 都会跑：
+`.github/workflows/ci.yml` 在 PR 和推送 `main` 时运行普通检查：
 
 1. `pnpm/action-setup@v4` —— 显式钉 pnpm `10.34.3`
 2. `actions/setup-node@v4` —— Node 22，带 pnpm 缓存
 3. `pnpm install --frozen-lockfile`
 4. `pnpm check` —— test → typecheck → build 三合一
 
+浏览器回归会自动发现 `tests/browser/*.test.mjs`，为每个测试文件单独运行一个任务；
+新增符合命名规则的测试文件无需修改 CI 配置。找不到测试文件时，发现任务会失败。
 同一分支多次推送会自动取消旧运行。
 
-浏览器回归是单独的可选命令，不进 `pnpm check`（CI 容器不保证有本机 Chrome）：
+浏览器回归不包含在 `pnpm check` 中；CI 会在独立任务中运行，本地可单独执行：
 
 ```bash
 pnpm test:browser
@@ -145,7 +147,8 @@ pnpm test:browser
 
 它会在临时目录跑一次生产构建，并起一个本地 HTTP 服务同时提供静态站点和
 `/api/chat` 的可控 SSE，全程离线、不访问真实模型。需要本机 Chrome，不在默认路径时
-设置 `CHROME_PATH`。
+设置 `CHROME_PATH`。公共测试工具会将页面未捕获的 JavaScript 异常计为测试失败，
+并在测试本身失败时附上异常信息。
 
 注意：`/api/chat` 必须由这个本地服务用 `res.write` 分批下发，**不要**改成
 `req.respond()` 塞 `ReadableStream` —— Puppeteer 只接受 string/Buffer，那样

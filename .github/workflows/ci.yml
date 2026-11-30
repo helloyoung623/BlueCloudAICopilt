@@ -35,16 +35,37 @@ jobs:
       # = pnpm test && pnpm typecheck && pnpm build:check
       - run: pnpm check
 
+  discover-browser-tests:
+    name: 发现浏览器测试
+    runs-on: ubuntu-latest
+    outputs:
+      files: ${{ steps.discover.outputs.files }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 列出浏览器测试文件
+        id: discover
+        run: |
+          node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
+          import { readdirSync } from "node:fs";
+          const files = readdirSync("tests/browser").filter(name => name.endsWith(".test.mjs")).sort();
+          if (files.length === 0) throw new Error("没有找到浏览器测试文件");
+          console.log(`files=${JSON.stringify(files)}`);
+          NODE
+
   # 每个测试文件各占一台 runner 并行跑：互不抢 CPU，总耗时约等于最慢的那个文件。
   browser:
     name: 浏览器回归 (${{ matrix.file }})
+    needs: discover-browser-tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       # 某一个文件失败时，其余文件继续跑完，方便一次看清所有失败。
       fail-fast: false
       matrix:
-        file: [regression, sidebar-resize, project-settings, platform-font-weight]
+        file: ${{ fromJSON(needs.discover-browser-tests.outputs.files) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -80,4 +101,6 @@ jobs:
 
       # 每个 job 只跑一个测试文件，该文件内部的用例仍是串行（它们共用一个 mock 单例）。
       - name: 浏览器回归
-        run: node --test tests/browser/${{ matrix.file }}.test.mjs
+        env:
+          BROWSER_TEST_FILE: ${{ matrix.file }}
+        run: node --test "tests/browser/$BROWSER_TEST_FILE"

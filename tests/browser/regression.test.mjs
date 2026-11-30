@@ -1145,6 +1145,37 @@ test("测试守卫：出现外部请求会被判为失败，不会静默放过",
   );
 });
 
+test("测试守卫：页面 JavaScript 异常会被判为失败", { timeout: 60000 }, async () => {
+  await assert.rejects(
+    withPage(browser, app, async ({ page }) => {
+      const pageError = new Promise(resolve => page.once("pageerror", resolve));
+      await page.evaluate(() => setTimeout(() => { throw new Error("页面异常探针"); }, 0));
+      await pageError;
+    }),
+    /页面 JavaScript 异常：[\s\S]*页面异常探针/,
+  );
+});
+
+test("测试守卫：保留原始失败并附上页面和 mock 异常", { timeout: 60000 }, async () => {
+  const original = new Error("原始测试失败");
+  await assert.rejects(
+    withPage(browser, app, async ({ page, mock }) => {
+      const pageError = new Promise(resolve => page.once("pageerror", resolve));
+      await page.evaluate(() => setTimeout(() => { throw new Error("页面异常探针"); }, 0));
+      await pageError;
+      mock.recordError("mock 异常探针");
+      throw original;
+    }),
+    error => {
+      assert.equal(error, original);
+      assert.match(error.message, /原始测试失败/);
+      assert.match(error.message, /页面 JavaScript 异常：[\s\S]*页面异常探针/);
+      assert.match(error.message, /mock \/ 拦截记录到的异常：[\s\S]*mock 异常探针/);
+      return true;
+    },
+  );
+});
+
 test("项目文件筛选：格式筛选只留匹配行，重置后恢复", { timeout: 90000 }, async () => {
   const fixture = makeFixtureFiles(["report.pdf", "metrics.xlsx", "notes.txt"]);
   try {
