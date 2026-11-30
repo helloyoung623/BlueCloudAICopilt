@@ -23,7 +23,7 @@ export function DeleteTaskDialog({ open, taskTitle, onOpenChange, onConfirm }: {
         <div className="flex items-center gap-[8px] px-[16px] pt-[24px]">
           <img src="/assets/dialog-delete-icon.svg" alt="" className="size-[24px] shrink-0" />
           <DialogTitle className="min-w-0 flex-1 truncate text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
-            {t("确认删除任务？")}
+            {locale === "en" ? "Delete this task?" : "确定删除？"}
           </DialogTitle>
           <DialogClose asChild>
             <button

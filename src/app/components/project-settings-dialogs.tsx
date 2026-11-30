@@ -30,14 +30,15 @@ function SettingsDialog({ title, closeIcon, rounded, onClose, onSave, disabled =
   disabled?: boolean;
   children: ReactNode;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const closeLabel = locale === "en" ? `Close ${t(title)} dialog` : `关闭${t(title)}弹窗`;
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent aria-describedby={undefined} className={`flex max-h-[calc(100dvh-32px)] w-[720px] max-w-[calc(100%-32px)] flex-col gap-0 overflow-hidden border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] ${rounded} [&>button]:hidden`}>
         <div className="relative shrink-0 px-[24px] py-[16px]">
           <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">{t(title)}</DialogTitle>
           <DialogClose asChild>
-            <button type="button" aria-label={`${t("关闭")} ${t(title)} ${t("弹窗")}`} className="absolute right-[24px] top-[16px] flex size-[24px] items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
+            <button type="button" aria-label={closeLabel} className="absolute right-[24px] top-[16px] flex size-[24px] items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
               <img src={closeIcon} alt="" />
             </button>
           </DialogClose>
@@ -135,7 +136,7 @@ export function ProjectMembersDialog({ members, onClose, onSave }: {
               {matches.map(member => {
                 const selected = draft.some(item => item.id === member.id);
                 return (
-                  <button key={member.id} type="button" aria-label={`${t("选择")} ${member.name}`} aria-pressed={selected} onClick={() => setDraft(current => selected ? current.filter(item => item.id !== member.id) : [...current, { ...member, role: "使用者" }])} className="flex h-[44px] w-full items-center justify-between rounded-[8px] px-[8px] py-[10px] hover:bg-[#f7f7f7]">
+                  <button key={member.id} type="button" aria-label={locale === "en" ? `${t("选择")} ${member.name}` : `${t("选择")}${member.name}`} aria-pressed={selected} onClick={() => setDraft(current => selected ? current.filter(item => item.id !== member.id) : [...current, { ...member, role: "使用者" }])} className="flex h-[44px] w-full items-center justify-between rounded-[8px] px-[8px] py-[10px] hover:bg-[#f7f7f7]">
                     <ProjectMemberTag member={member} />
                     {selected && <img src="/assets/ecd73.svg" alt="" />}
                   </button>
@@ -151,10 +152,10 @@ export function ProjectMembersDialog({ members, onClose, onSave }: {
                 <div key={member.id} className="flex min-h-[28px] items-center gap-[16px]">
                   <div className="min-w-0 flex-1"><ProjectMemberTag member={member} /></div>
                   <div className="flex shrink-0 items-center gap-[10px]">
-                    <button type="button" aria-label={`${member.name} ${t("角色")}: ${t(member.role)}`} aria-haspopup="menu" aria-expanded={roleMenu?.id === member.id} onClick={event => setRoleMenu(roleMenu?.id === member.id ? null : { id: member.id, anchor: event.currentTarget })} className="flex items-center gap-[8px] rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] hover:bg-[#f7f7f7]">
+                    <button type="button" aria-label={locale === "en" ? `${member.name} ${t("角色")}: ${t(member.role)}` : `${member.name}${t("角色")}：${t(member.role)}`} aria-haspopup="menu" aria-expanded={roleMenu?.id === member.id} onClick={event => setRoleMenu(roleMenu?.id === member.id ? null : { id: member.id, anchor: event.currentTarget })} className="flex items-center gap-[8px] rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] hover:bg-[#f7f7f7]">
                       {t(member.role)}<img src="/assets/27bf2.svg" alt="" />
                     </button>
-                    <button type="button" aria-label={`${t("移除")} ${member.name}`} onClick={() => { setDraft(current => current.filter(item => item.id !== member.id)); setRoleMenu(null); }} className="flex size-[24px] items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]"><img src="/assets/6bde7.svg" alt="" /></button>
+                    <button type="button" aria-label={locale === "en" ? `${t("移除")} ${member.name}` : `${t("移除")}${member.name}`} onClick={() => { setDraft(current => current.filter(item => item.id !== member.id)); setRoleMenu(null); }} className="flex size-[24px] items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]"><img src="/assets/6bde7.svg" alt="" /></button>
                   </div>
                 </div>
               ))}
