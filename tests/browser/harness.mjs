@@ -536,6 +536,19 @@ export async function withPage(browser, app, fn, options = {}) {
   page.on("pageerror", (error) => errors.push(String(error)));
   await attachGuard(page, mock);
 
+  // fastPptTimers：仅给「测弹层布局、与定时器时长无关」的用例用。
+  // 在页面脚本运行前包装 setTimeout，只把产品演示链路的 15s / 24s 两个定时器缩到 1/50；
+  // 其余延时（含 useCountdown 的 1000ms 计数、生成状态/迟到事件）一律原样，避免影响断言语义。
+  if (options.fastPptTimers) {
+    await page.evaluateOnNewDocument(() => {
+      const nativeSetTimeout = window.setTimeout;
+      window.setTimeout = function (handler, timeout, ...args) {
+        const delay = timeout === 15000 || timeout === 24000 ? timeout / 50 : timeout;
+        return nativeSetTimeout.call(window, handler, delay, ...args);
+      };
+    });
+  }
+
   let result;
   let failure = null;
   try {
@@ -553,15 +566,21 @@ export async function withPage(browser, app, fn, options = {}) {
 
   await page.close().catch(() => {});
 
+  const diagnostics = [];
+  if (errors.length) {
+    diagnostics.push(`页面 JavaScript 异常：\n- ${errors.join("\n- ")}`);
+  }
+  if (mock.errors.length) {
+    diagnostics.push(`mock / 拦截记录到的异常：\n- ${mock.errors.join("\n- ")}`);
+  }
   if (failure) {
-    if (mock.errors.length) {
-      failure.message += `\n\nmock / 拦截记录到的异常：\n- ${mock.errors.join("\n- ")}`;
+    if (diagnostics.length) {
+      failure.message += `\n\n${diagnostics.join("\n\n")}`;
     }
     throw failure;
   }
-  // mock 与拦截异常一律算失败，不允许默默吞掉。
-  if (mock.errors.length) {
-    throw new Error(`mock / 拦截记录到异常：\n- ${mock.errors.join("\n- ")}`);
+  if (diagnostics.length) {
+    throw new Error(diagnostics.join("\n\n"));
   }
   return result;
 }
@@ -589,7 +608,7 @@ export async function clickText(page, text, retries = 8) {
       await sleep(400);
       return true;
     }
-    await sleep(250);
+    await sleep(100);
   }
   return false;
 }
