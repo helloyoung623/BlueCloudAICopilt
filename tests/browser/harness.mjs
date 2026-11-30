@@ -566,15 +566,21 @@ export async function withPage(browser, app, fn, options = {}) {
 
   await page.close().catch(() => {});
 
+  const diagnostics = [];
+  if (errors.length) {
+    diagnostics.push(`页面 JavaScript 异常：\n- ${errors.join("\n- ")}`);
+  }
+  if (mock.errors.length) {
+    diagnostics.push(`mock / 拦截记录到的异常：\n- ${mock.errors.join("\n- ")}`);
+  }
   if (failure) {
-    if (mock.errors.length) {
-      failure.message += `\n\nmock / 拦截记录到的异常：\n- ${mock.errors.join("\n- ")}`;
+    if (diagnostics.length) {
+      failure.message += `\n\n${diagnostics.join("\n\n")}`;
     }
     throw failure;
   }
-  // mock 与拦截异常一律算失败，不允许默默吞掉。
-  if (mock.errors.length) {
-    throw new Error(`mock / 拦截记录到异常：\n- ${mock.errors.join("\n- ")}`);
+  if (diagnostics.length) {
+    throw new Error(diagnostics.join("\n\n"));
   }
   return result;
 }
