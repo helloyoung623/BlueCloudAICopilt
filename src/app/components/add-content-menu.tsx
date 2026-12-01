@@ -262,7 +262,7 @@ export function AddContentMenu({
                 type="button"
                 role="menuitem"
                 onClick={() => { setMenuOpen(false); onOpenConnectors?.(); }}
-                className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left font-normal hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
+                className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left font-normal hover:bg-[#f7f7f7] focus-visible:bg-[#f7f7f7]"
               >
                 <img src="/assets/connector-manage-icon.svg" alt="" className="size-[16px] shrink-0" />
                 <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("管理连接器")}</span>
