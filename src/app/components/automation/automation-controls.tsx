@@ -523,7 +523,7 @@ function AdvancedSettings({ newSession, onNewSessionChange, executionTime }: {
         <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{t("结束时间")}</span>
         <div className={`flex flex-col gap-[8px] ${locale === "en" ? "w-full" : "relative w-fit self-start"}`}>
           {END_MODES.map(mode => (
-            <div key={mode} className={`flex items-center ${locale === "en" ? "min-h-[32px] flex-wrap gap-x-[8px] gap-y-[4px]" : "h-[22px]"}`}>
+            <div key={mode} className={`flex items-center ${locale === "en" ? "min-h-[22px] flex-wrap gap-x-[8px] gap-y-[4px]" : "h-[22px]"}`}>
               <button
                 type="button"
                 role="radio"
