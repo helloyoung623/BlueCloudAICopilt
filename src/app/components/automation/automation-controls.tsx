@@ -45,7 +45,7 @@ function SelectChip({ options, value, onChange, width = 120, forceBelow = false,
   // chip 右侧显示 down-small 箭头（Figma 9698:62714：所有周期 chip 均带箭头）
   arrow?: boolean;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   useDismissOnOutside(anchor, setAnchor);
   const unlockScroll = useUnlockScrollInDialog();
@@ -64,7 +64,7 @@ function SelectChip({ options, value, onChange, width = 120, forceBelow = false,
         gap={8}
         forceBelow={forceBelow}
         className="flex flex-col rounded-[12px] border border-[#f2f2f2] bg-white p-[4px] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
-        style={{ width }}
+        style={{ width: locale === "en" ? width + 32 : width }}
         onClick={event => event.stopPropagation()}
         onPointerDown={event => event.stopPropagation()}
       >
@@ -143,7 +143,7 @@ function MultiSelectChip({ options, values, onChange, ariaLabel, width = 120, fo
         gap={8}
         forceBelow={forceBelow}
         className="flex flex-col rounded-[12px] border border-[#f2f2f2] bg-white p-[4px] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
-        style={{ width }}
+        style={{ width: locale === "en" ? width + 32 : width }}
         onClick={event => event.stopPropagation()}
         onPointerDown={event => event.stopPropagation()}
       >
@@ -481,7 +481,7 @@ function AdvancedSettings({ newSession, onNewSessionChange, executionTime }: {
   // 「当」的执行时刻：指定时间的截止时刻默认跟它一致（都是当前时间派生）
   executionTime: string;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [endMode, setEndMode] = useState<EndMode>("永不");
   const [endDate, setEndDate] = useState<CalendarDate>(() => buildDefaultEndDate());
   const [endDateAnchor, setEndDateAnchor] = useState<HTMLButtonElement | null>(null);
@@ -490,6 +490,30 @@ function AdvancedSettings({ newSession, onNewSessionChange, executionTime }: {
   const [endTime, setEndTime] = useState(executionTime);
   const [repeatTimes, setRepeatTimes] = useState<number>(10);
   const [timezone, setTimezone] = useState<string>(TIMEZONES[0]);
+
+  // 结束时间的两个控件抽成变量：中文沿用原绝对定位（x=89），英文文案（On a date /
+  // After a number of runs）比中文长得多，绝对定位会压住文字，改为内联跟在单选项后面。
+  const endDateField = (
+    <button
+      type="button"
+      aria-label={t("选择结束日期")}
+      onClick={event => setEndDateAnchor(current => current ? null : event.currentTarget)}
+      className="flex h-[32px] w-[136px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[4px] border border-[#e6e6e6] bg-white px-[8px] text-left hover:border-[#1e63f5]"
+    >
+      <img src="/assets/automation-date-range.svg" alt="" className="size-[16px] shrink-0" />
+      <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+        {`${endDate.year}/${String(endDate.month).padStart(2, "0")}/${String(endDate.day).padStart(2, "0")}`}
+      </span>
+    </button>
+  );
+  const endTimeField = <TimeChip value={endTime} onChange={setEndTime} variant="field" />;
+  const repeatField = <NumberStepper value={repeatTimes} onChange={setRepeatTimes} width={120} suffix={t("次后")} min={1} max={99} />;
+  const calendarMenu = endDateAnchor && <CalendarMenu
+    anchor={endDateAnchor}
+    onClose={() => setEndDateAnchor(null)}
+    selected={endDate}
+    onSelect={setEndDate}
+  />;
   return (
     <div className="flex w-full flex-col gap-[24px]">
       {/* 结束时间：竖排单选（Figma 9904:38083 Radio-Group：Style=Vertical，行高 22、gap 8）。
@@ -497,59 +521,41 @@ function AdvancedSettings({ newSession, onNewSessionChange, executionTime }: {
           不参与排版，所以切换选项时三行位置完全不动（无抖动），两者左边线严格同一条 x 轴。 */}
       <div className="flex w-full flex-col gap-[8px] px-[12px]">
         <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{t("结束时间")}</span>
-        <div className="relative flex w-fit flex-col gap-[8px] self-start">
+        <div className={`flex flex-col gap-[8px] ${locale === "en" ? "w-full" : "relative w-fit self-start"}`}>
           {END_MODES.map(mode => (
-            <button
-              key={mode}
-              type="button"
-              role="radio"
-              aria-checked={endMode === mode}
-              onClick={() => setEndMode(mode)}
-              className="flex h-[22px] cursor-pointer items-center gap-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]"
-            >
-              <img
-                src={endMode === mode ? "/assets/automation-radio-on.svg" : "/assets/automation-radio-off.svg"}
-                alt=""
-                className="size-[16px] shrink-0"
-              />
-              <span className="whitespace-nowrap">{t(mode)}</span>
-            </button>
-          ))}
-
-          {/* Figma 9904:38096：指定时间 → DatePicker 136×32（#E6E6E6 描边，r4），绝对值 x=89 / y=25。
-              点击弹出与「每年」月日 chip 同一个「选择日」面板（9849:42119），不再是浏览器原生日期控件。 */}
-          {endMode === "指定时间" && (
-            <Fragment>
+            <div key={mode} className={`flex items-center ${locale === "en" ? "min-h-[22px] flex-wrap gap-x-[8px] gap-y-[4px]" : "h-[22px]"}`}>
               <button
                 type="button"
-                aria-label={t("选择结束日期")}
-                onClick={event => setEndDateAnchor(current => current ? null : event.currentTarget)}
-                className="absolute left-[89px] top-[25px] flex h-[32px] w-[136px] cursor-pointer items-center gap-[8px] rounded-[4px] border border-[#e6e6e6] bg-white px-[8px] text-left hover:border-[#1e63f5]"
+                role="radio"
+                aria-checked={endMode === mode}
+                onClick={() => setEndMode(mode)}
+                className="flex h-[22px] shrink-0 cursor-pointer items-center gap-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]"
               >
-                <img src="/assets/automation-date-range.svg" alt="" className="size-[16px] shrink-0" />
-                <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
-                  {`${endDate.year}/${String(endDate.month).padStart(2, "0")}/${String(endDate.day).padStart(2, "0")}`}
-                </span>
+                <img
+                  src={endMode === mode ? "/assets/automation-radio-on.svg" : "/assets/automation-radio-off.svg"}
+                  alt=""
+                  className="size-[16px] shrink-0"
+                />
+                <span className="whitespace-nowrap">{t(mode)}</span>
               </button>
-              {endDateAnchor && <CalendarMenu
-                anchor={endDateAnchor}
-                onClose={() => setEndDateAnchor(null)}
-                selected={endDate}
-                onSelect={setEndDate}
-              />}
-              {/* 时刻框：Figma 9904:38056，绝对 x=233（89 + 日期框 136 + 8），同高 32，
-                  点开就是「当」那套 24h 双列滚轮 */}
-              <div className="absolute left-[233px] top-[25px]">
-                <TimeChip value={endTime} onChange={setEndTime} variant="field" />
-              </div>
+              {/* 英文：文案比中文长，控件内联跟在单选项后，窄栏可换行，绝不压住文字 */}
+              {locale === "en" && endMode === mode && mode === "指定时间" && (
+                <div className="flex flex-wrap items-center gap-[8px]">{endDateField}{endTimeField}{calendarMenu}</div>
+              )}
+              {locale === "en" && endMode === mode && mode === "重复" && repeatField}
+            </div>
+          ))}
+
+          {/* 中文沿用原绝对定位（x=89 / y=25、55）：三行位置恒定、两控件左边线同一条 x 轴 */}
+          {locale !== "en" && endMode === "指定时间" && (
+            <Fragment>
+              <div className="absolute left-[89px] top-[25px]">{endDateField}</div>
+              {calendarMenu}
+              <div className="absolute left-[233px] top-[25px]">{endTimeField}</div>
             </Fragment>
           )}
-
-          {/* Figma 9904:38428：重复 → 120 宽步进器 + 「次后」后缀，绝对值 x=89 / y=55 */}
-          {endMode === "重复" && (
-            <div className="absolute left-[89px] top-[55px]">
-              <NumberStepper value={repeatTimes} onChange={setRepeatTimes} width={120} suffix={t("次后")} min={1} max={99} />
-            </div>
+          {locale !== "en" && endMode === "重复" && (
+            <div className="absolute left-[89px] top-[55px]">{repeatField}</div>
           )}
         </div>
       </div>
