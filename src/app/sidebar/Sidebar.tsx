@@ -1191,7 +1191,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           ref={profileMenuRef}
           role="menu"
           aria-label={t("用户菜单")}
-          className="w-[192px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className={`${locale === "en" ? "w-[208px]" : "w-[192px]"} overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]`}
         >
           <div className="flex w-full flex-col py-[4px]">
             <button
