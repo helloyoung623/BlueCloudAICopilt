@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 export const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
-export const CHAT_TEXTAREA = 'textarea[placeholder="有问题，尽管问；/调用技能"]';
+export const CHAT_TEXTAREA = 'textarea[placeholder="有问题，尽管问"]';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const MIME = {
