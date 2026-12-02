@@ -4,6 +4,7 @@ import App from "./app/App"
 import LoginPage from "./app/login-page"
 import { LocaleProvider } from "./app/i18n"
 import { applyOsMarker } from "./app/platform/os"
+import LogoSplash, { hasSplashPlayed, markSplashPlayed } from "./app/components/logo-splash"
 import './styles/index.css'
 
 // 必须在 React 渲染前给 html 打平台标记，避免字体字重首屏闪烁
@@ -19,11 +20,19 @@ const isLoginRoute = () => {
 
 const root = ReactDOM.createRoot(document.getElementById('root')!)
 
+// 冷启动 logo 动画：本次会话首次进入时播放一次，结束后进入正常页面。
+let splashDone = hasSplashPlayed()
+const onSplashDone = () => {
+  markSplashPlayed()
+  splashDone = true
+  render()
+}
+
 const render = () => {
   root.render(
     <React.StrictMode>
       <LocaleProvider>
-        {isLoginRoute() ? <LoginPage /> : <App />}
+        {splashDone ? (isLoginRoute() ? <LoginPage /> : <App />) : <LogoSplash onDone={onSplashDone} />}
       </LocaleProvider>
     </React.StrictMode>,
   )
