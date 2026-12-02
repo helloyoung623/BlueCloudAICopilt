@@ -127,6 +127,8 @@ const englishTranslations: Record<string, string> = {
   "暂停生成": "Pause generation",
   "发送消息": "Send message",
   "有问题，尽管问；/调用技能": "Ask a question or use / to call a skill",
+  "有问题，尽管问": "Ask anything",
+  "嗨，需要我为你做些什么？": "Hi, what can I do for you?",
   "展开导航": "Open navigation",
   "展开侧边栏": "Expand sidebar",
   "新建对话": "New chat",
