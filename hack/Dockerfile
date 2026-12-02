@@ -1,0 +1,10 @@
+FROM m.daocloud.io/docker.io/library/nginx
+LABEL authors="lizhuo"
+
+COPY a.conf /etc/nginx/conf.d/a.conf
+
+COPY dist /usr/share/nginx/html
+
+EXPOSE 80
+
+CMD ["nginx", "-g", "daemon off;"]
