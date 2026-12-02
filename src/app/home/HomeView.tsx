@@ -160,10 +160,11 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
       <style>{`@keyframes suggestIn{0%{opacity:0;transform:translateY(var(--suggest-shift,14px)) scale(.98)}100%{opacity:1;transform:translateY(0) scale(1)}}
 @media (prefers-reduced-motion: reduce){[data-suggest-in]{animation:none!important;opacity:1!important;transform:none!important}}`}</style>
       <div className="conversation-gutter relative flex-1 min-h-0">
-        <div className="conversation-content relative mx-auto flex h-full min-h-0 w-full flex-col items-center pt-[clamp(16px,14vh,160px)] [@media(max-height:520px)]:pt-0">
+        <div className="conversation-content relative mx-auto flex h-full min-h-0 w-full flex-col items-center">
           {/* 矮窗口（如预览面板约 400px 高）时，欢迎区可压缩滚动，保证底部输入框和发送按钮始终可见 */}
-          <div className="flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto [@media(max-height:520px)]:hidden">
-          <div className="shrink-0 flex items-baseline gap-[8px] pb-[16px]">
+          <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-y-auto [@media(max-height:520px)]:hidden">
+          <div className="flex flex-col items-center translate-y-[-80px]">
+          <div className="shrink-0 flex items-baseline gap-[8px]">
             <span className="text-[46px] font-semibold leading-[56px] text-[rgba(0,0,0,0.88)] tracking-[0.046px]">Hi，{profile.displayName}</span>
           </div>
           <div className="flex flex-col items-center w-full">
@@ -182,7 +183,8 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
             </div>
           </div>
           </div>
-          <div className="mt-auto w-full shrink-0 shadow-none">
+          </div>
+          <div className="mt-auto w-full shrink-0 [filter:drop-shadow(0_0_12px_rgba(0,0,0,0.08))]">
             <HomeProjectPicker
               projects={projects}
               selectedProjectId={selectedProjectId}

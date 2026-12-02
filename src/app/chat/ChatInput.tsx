@@ -61,7 +61,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
   );
 }
 
-function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, agentRunning = false, onStop, onOpenConnectors, placeholder = "有问题，尽管问；/调用技能" }: {
+function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, agentRunning = false, onStop, onOpenConnectors, shadowed = false, placeholder = "有问题，尽管问；/调用技能" }: {
   value: string;
   onChange: (v: string) => void;
   onSend: (text?: string, attachments?: ChatAttachment[]) => void;
@@ -77,6 +77,8 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
   agentRunning?: boolean;
   onStop?: () => void;
   onOpenConnectors?: () => void;
+  /** 输入框本体自带阴影（首页由外层容器统一投影，对话页单独开启） */
+  shadowed?: boolean;
   placeholder?: string;
 }) {
   const { t } = useLocale();
@@ -152,7 +154,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
       if (!open) setAttachmentSource(null);
     }}>
     <PopoverAnchor asChild>
-    <div ref={cardRef} className="relative flex w-full flex-col overflow-hidden rounded-[20px] border border-[#e6e6e6] bg-white shadow-none" style={{ maxHeight: cardMaxHeight }}>
+    <div ref={cardRef} className={`relative flex w-full flex-col overflow-hidden rounded-[20px] border border-[#e6e6e6] bg-white ${shadowed ? "shadow-[0_0_12px_rgba(0,0,0,0.08)]" : "shadow-none"}`} style={{ maxHeight: cardMaxHeight }}>
       <div className="flex min-h-0 flex-1 flex-col px-[12px] pt-[12px] pb-[12px]" onPointerDown={() => textareaRef.current?.focus()}>
         <AttachmentTray attachments={attachments} onRemove={onRemoveAttachment} />
         <textarea ref={textareaRef} value={value} onChange={e => onChange(e.target.value)} onKeyDown={handleKeyDown}

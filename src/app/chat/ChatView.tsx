@@ -740,6 +740,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
               agentRunning={agentRunning}
               onStop={onStop}
               onOpenConnectors={onOpenConnectors}
+              shadowed
             />
         </div>
       </div>
