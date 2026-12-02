@@ -4,7 +4,9 @@ import { useEffect, useRef } from "react";
 // 移植自独立预览页 logo-3d-flip-v3.html；Three.js 作为本地静态资源按需加载，不依赖外网。
 
 const S = 420;
-export const SPLASH_END = 3.0;
+const HOLD = 0.7;          // 先静止展示完整 logo 的时长（秒）
+const FLIP_DURATION = 3.0; // 完整 logo 出现后，翻转动画的时长（秒）
+export const SPLASH_END = HOLD + FLIP_DURATION;
 const SPLASH_KEY = "wb:logo-splash-done";
 const THREE_SRC = "/vendor/three.min.js";
 
@@ -210,7 +212,9 @@ type Parts = ReturnType<typeof buildScene>;
 
 function renderScene(parts: Parts, renderer: TRenderer, scene: TObject3D, camera: TCamera, t: number) {
   const { THREE, logo, items, tealGroup, deep } = parts;
-  const o = cl((t - 0.25) / 2.3);
+  // HOLD 之前保持完整 logo 静止；之后才进入翻转（翻转内部时序与原动画一致）。
+  const ft = Math.max(0, t - HOLD);
+  const o = cl((ft - 0.25) / 2.3);
   const w = Math.sin(Math.PI * o);
   logo.rotation.set(-0.2 * w, 0.6 * w, 0);
   camera.position.set(0, 0, 666);
@@ -219,7 +223,7 @@ function renderScene(parts: Parts, renderer: TRenderer, scene: TObject3D, camera
   const cTeal = new THREE.Color(0x00d6b9);
   const cDeep = new THREE.Color(0x0e45cf);
   for (const it of items) {
-    const e = eio(cl((t - it.d) / 1.6));
+    const e = eio(cl((ft - it.d) / 1.6));
     it.w.position.set(it.c.x, it.c.y, it.z * Math.sin(Math.PI * e));
     it.w.rotation.set(0, it.ang * e, 0);
     if (it.o === tealGroup) {
