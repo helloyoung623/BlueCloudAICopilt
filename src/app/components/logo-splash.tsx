@@ -1,22 +1,14 @@
 import { useEffect, useRef } from "react";
 
-// 启动页 logo 粒子动画：粒子从四周带弧度汇聚成品牌 logo，随后淡淡外溢消散。
-// 移植自独立预览页 logo-particles_1.html，逻辑保持一致；去掉预览用的「重播」按钮，
-// 改由外层在动画结束时卸载本组件并进入产品。
+// 启动页 logo 3D 翻转动画：三个构件（上蓝臂、下蓝臂、青色菱形）原地翻转归位成品牌 logo。
+// 移植自独立预览页 logo-3d-flip-v3.html；Three.js 作为本地静态资源按需加载，不依赖外网。
 
 const S = 420;
-const OX = 160;
-const OY = 160;
-const CX = 210;
-const CY = 210;
-
-const TEAL = "M34.7303 39.977L24.7306 49.9767L34.7303 59.9765L24.7296 69.9763L4.7301 49.9767L24.7306 29.9772L34.7303 39.977Z";
-const BLUE = "M94.7299 39.977L84.7301 49.9767L94.7299 59.9765L72.7297 81.9767C68.3114 86.395 61.148 86.3949 56.7297 81.9766L34.7304 59.9765L44.7301 49.9767L34.7304 39.977L24.7306 49.9767L56.7297 17.9769C61.148 13.5585 68.3114 13.5585 72.7297 17.9768L94.7299 39.977ZM44.7301 49.9767L64.7297 69.9763L84.7301 49.9767L64.7297 29.9772L44.7301 49.9767Z";
-const DEEP = "M34.7301 39.9768L44.7301 49.9768L34.7301 59.9767L24.7302 49.9768L34.7301 39.9768Z";
-
-const DUR = 1.05;
-export const SPLASH_END = 2.7;
+const HOLD = 0.7;          // 先静止展示完整 logo 的时长（秒）
+const FLIP_DURATION = 3.0; // 完整 logo 出现后，翻转动画的时长（秒）
+export const SPLASH_END = HOLD + FLIP_DURATION;
 const SPLASH_KEY = "wb:logo-splash-done";
+const THREE_SRC = "/vendor/three.min.js";
 
 /** 本次浏览器会话是否已经播过启动动画（同会话内不重复播放）。 */
 export function hasSplashPlayed(): boolean {
@@ -35,43 +27,83 @@ export function markSplashPlayed(): void {
   }
 }
 
-function solid(g: CanvasRenderingContext2D, alpha: number, dpr: number) {
-  g.save();
-  g.globalAlpha = alpha;
-  g.setTransform(dpr, 0, 0, dpr, OX * dpr, OY * dpr);
-  g.fillStyle = "#00D6B9";
-  g.fill(new Path2D(TEAL));
-  g.fillStyle = "#1E63F5";
-  g.fill(new Path2D(BLUE), "evenodd");
-  g.fillStyle = "#0E45CF";
-  g.fill(new Path2D(DEEP));
-  g.restore();
+// Three.js r128 全局对象的最小类型声明（只覆盖本动画用到的 API）。
+type TVec2 = { x: number; y: number; toArray(): [number, number] };
+type TVec3 = { x: number; y: number; z: number; set(x: number, y: number, z: number): void; sub(v: TVec3): TVec3; copy(v: TVec3): TVec3 };
+type TShape = {
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  bezierCurveTo(x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): void;
+};
+type TGeometry = { translate(x: number, y: number, z: number): void; dispose(): void };
+type TMaterial = { color: { copy(c: TColor): TColor; lerp(c: TColor, a: number): TColor }; dispose(): void };
+type TColor = { copy(c: TColor): TColor; lerp(c: TColor, a: number): TColor };
+type TObject3D = {
+  position: TVec3;
+  rotation: { set(x: number, y: number, z: number): void };
+  add(o: TObject3D): void;
+  material?: TMaterial | TMaterial[];
+  geometry?: TGeometry;
+};
+type TGroup = TObject3D;
+type TMesh = TObject3D;
+type TCamera = TObject3D & { lookAt(x: number, y: number, z: number): void };
+type TBox3 = { setFromObject(o: TObject3D): { getCenter(v: TVec3): TVec3 } };
+type TRenderer = {
+  setPixelRatio(r: number): void;
+  setSize(w: number, h: number, updateStyle: boolean): void;
+  render(scene: TObject3D, camera: TObject3D): void;
+  dispose(): void;
+};
+type TThree = {
+  Vector2: new (x: number, y: number) => TVec2;
+  Vector3: new (x?: number, y?: number, z?: number) => TVec3;
+  Shape: new () => TShape;
+  ExtrudeGeometry: new (shape: TShape, opts: Record<string, unknown>) => TGeometry;
+  MeshBasicMaterial: new (opts: { color: number }) => TMaterial;
+  Mesh: new (geometry: TGeometry, material: TMaterial[]) => TMesh;
+  Group: new () => TGroup;
+  Box3: new () => TBox3;
+  Color: new (color: number) => TColor;
+  Scene: new () => TObject3D & { add(o: TObject3D): void; traverse(fn: (o: TObject3D) => void): void };
+  PerspectiveCamera: new (fov: number, aspect: number, near: number, far: number) => TCamera;
+  WebGLRenderer: new (opts: { canvas: HTMLCanvasElement; antialias: boolean; alpha: boolean; preserveDrawingBuffer: boolean }) => TRenderer;
+};
+
+declare global {
+  interface Window { THREE?: TThree }
 }
 
-type Particle = { tx: number; ty: number; sx: number; sy: number; c: string; r: number; dl: number; sw: number; ph: number };
-type Burst = { x: number; y: number; ang: number; dist: number; c: string; r: number; dl: number };
+const CX = 49.73;
+const CY = 51.9;
 
-// 采样和随机数只做一次，组件卸载/重播不重复计算。
-let cache: { particles: Particle[]; bursts: Burst[] } | null = null;
+function loadThree(): Promise<TThree> {
+  if (window.THREE) return Promise.resolve(window.THREE);
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(`script[data-logo-three]`);
+    const script = existing ?? document.createElement("script");
+    const done = () => {
+      if (window.THREE) resolve(window.THREE);
+      else reject(new Error("Three.js 加载失败"));
+    };
+    if (existing) {
+      done();
+      return;
+    }
+    script.src = THREE_SRC;
+    script.async = true;
+    script.dataset.logoThree = "1";
+    script.onload = done;
+    script.onerror = () => reject(new Error("Three.js 加载失败"));
+    document.head.appendChild(script);
+  });
+}
 
-function buildParticles(): { particles: Particle[]; bursts: Burst[] } {
-  if (cache) return cache;
+type Cmd = [string, ...number[]];
+type Item = { w: TGroup; c: TVec3; o: TObject3D; d: number; ang: number; z: number };
 
-  const off = document.createElement("canvas");
-  off.width = off.height = S;
-  const og = off.getContext("2d", { willReadFrequently: true })!;
-  og.save();
-  og.setTransform(1, 0, 0, 1, OX, OY);
-  og.fillStyle = "#00D6B9";
-  og.fill(new Path2D(TEAL));
-  og.fillStyle = "#1E63F5";
-  og.fill(new Path2D(BLUE), "evenodd");
-  og.fillStyle = "#0E45CF";
-  og.fill(new Path2D(DEEP));
-  og.restore();
-
-  const img = og.getImageData(0, 0, S, S).data;
-  let seed = 7;
+function buildScene(THREE: TThree) {
+  let seed = 11;
   const rnd = () => {
     seed |= 0;
     seed = (seed + 0x6d2b79f5) | 0;
@@ -80,111 +112,128 @@ function buildParticles(): { particles: Particle[]; bursts: Burst[] } {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 
-  const particles: Particle[] = [];
-  const step = 1.4;
-  for (let y = 0; y < S; y += step) {
-    for (let x = 0; x < S; x += step) {
-      const jx = x + (rnd() - 0.5) * step;
-      const jy = y + (rnd() - 0.5) * step;
-      const i = ((jy | 0) * S + (jx | 0)) * 4;
-      if (img[i + 3] > 200) {
-        const a = rnd() * 6.283;
-        const r = 70 + rnd() * 60;
-        const tx = jx;
-        const ty = jy;
-        const d = Math.hypot(tx - CX, ty - CY);
-        particles.push({
-          tx,
-          ty,
-          sx: CX + Math.cos(a) * r,
-          sy: CY + Math.sin(a) * r,
-          c: `rgb(${img[i]},${img[i + 1]},${img[i + 2]})`,
-          r: 0.65 + rnd() * 0.55,
-          dl: 0.1 + rnd() * 0.3 + (d / 110) * 0.12,
-          sw: (rnd() - 0.5) * 2 * 22,
-          ph: rnd(),
-        });
+  const V = (x: number, y: number) => new THREE.Vector2(x - CX, -(y - CY));
+  const path = (...cmds: Cmd[]) => {
+    const s = new THREE.Shape();
+    for (const c of cmds) {
+      if (c[0] === "M") s.moveTo(...V(c[1], c[2]).toArray());
+      else if (c[0] === "L") s.lineTo(...V(c[1], c[2]).toArray());
+      else if (c[0] === "C") {
+        const p = [V(c[1], c[2]), V(c[3], c[4]), V(c[5], c[6])];
+        s.bezierCurveTo(p[0].x, p[0].y, p[1].x, p[1].y, p[2].x, p[2].y);
       }
     }
-  }
+    return s;
+  };
 
-  const bursts: Burst[] = [];
-  for (let k = 0; k < 170; k++) {
-    const q = particles[(rnd() * particles.length) | 0];
-    const ang = Math.atan2(q.ty - CY, q.tx - CX);
-    bursts.push({
-      x: q.tx,
-      y: q.ty,
-      ang: ang + (rnd() - 0.5) * 0.6,
-      dist: 15 + rnd() * 30,
-      c: q.c,
-      r: 0.6 + rnd() * 0.7,
-      dl: rnd() * 0.25,
+  const mesh = (shape: TShape, face: number, side: number, noBevel = false) => {
+    const g = new THREE.ExtrudeGeometry(shape, {
+      depth: 8,
+      bevelEnabled: !noBevel,
+      bevelThickness: 0.8,
+      bevelSize: 0.6,
+      bevelOffset: -0.6,
+      bevelSegments: 1,
+      curveSegments: 14,
     });
-  }
+    g.translate(0, 0, -4);
+    return new THREE.Mesh(g, [
+      new THREE.MeshBasicMaterial({ color: face }),
+      new THREE.MeshBasicMaterial({ color: side }),
+    ]);
+  };
 
-  cache = { particles, bursts };
-  return cache;
+  const topArm = mesh(
+    path(["M", 34.7304, 39.977], ["L", 56.7297, 17.9769],
+      ["C", 61.148, 13.5585, 68.3114, 13.5585, 72.7297, 17.9768],
+      ["L", 94.7299, 39.977], ["L", 84.7301, 49.9767],
+      ["L", 64.7297, 29.9772], ["L", 44.7301, 49.9767]),
+    0x1e63f5, 0x1649b8,
+  );
+  const botArm = mesh(
+    path(["M", 34.7304, 59.9765], ["L", 56.7297, 81.9766],
+      ["C", 61.148, 86.3949, 68.3114, 86.395, 72.7297, 81.9767],
+      ["L", 94.7299, 59.9765], ["L", 84.7301, 49.9767],
+      ["L", 64.7297, 69.9763], ["L", 44.7301, 49.9767]),
+    0x1e63f5, 0x1649b8,
+  );
+  const teal = mesh(
+    path(["M", 24.7306, 29.9772], ["L", 44.7301, 49.9767],
+      ["L", 24.7296, 69.9763], ["L", 4.7301, 49.9767]),
+    0x00d6b9, 0x00a892, true,
+  );
+  const dg = new THREE.ExtrudeGeometry(
+    path(["M", 34.7301, 39.9768], ["L", 44.7301, 49.9768],
+      ["L", 34.7301, 59.9767], ["L", 24.7302, 49.9768]),
+    { depth: 8.4, bevelEnabled: false },
+  );
+  dg.translate(0, 0, -4.2);
+  const deep = new THREE.Mesh(dg, [
+    new THREE.MeshBasicMaterial({ color: 0x0e45cf }),
+    new THREE.MeshBasicMaterial({ color: 0x0e45cf }),
+  ]);
+  const tealGroup = new THREE.Group();
+  tealGroup.add(teal);
+  tealGroup.add(deep);
+
+  // 以各自包围盒中心为轴心，让构件原地翻转
+  const wrap = (o: TObject3D) => {
+    const c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
+    o.position.sub(c);
+    const w = new THREE.Group();
+    w.add(o);
+    w.position.copy(c);
+    return { w, c, o };
+  };
+
+  const logo = new THREE.Group();
+  const specs: [TObject3D, number, number, number][] = [
+    [topArm, 0.25, Math.PI * 2, 30],
+    [botArm, 0.45, -Math.PI * 2, -30],
+    [tealGroup, 0.65, Math.PI * 2, 45],
+  ];
+  const items: Item[] = specs.map(([o, d, ang, z]) => {
+    const it = wrap(o);
+    logo.add(it.w);
+    return { ...it, d, ang, z };
+  });
+
+  return { THREE, logo, items, tealGroup, deep };
 }
 
 const cl = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const sm = (a: number, b: number, t: number) => {
-  const v = cl((t - a) / (b - a));
+const sm = (a: number, b: number, x: number) => {
+  const v = cl((x - a) / (b - a));
   return v * v * (3 - 2 * v);
 };
+const eio = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
-function render(
-  ctx: CanvasRenderingContext2D,
-  canvas: HTMLCanvasElement,
-  dpr: number,
-  particles: Particle[],
-  bursts: Burst[],
-  t: number,
-) {
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+type Parts = ReturnType<typeof buildScene>;
 
-  const s = sm(1.15, 1.7, t);
-  const fadeIn = sm(0, 0.5, t);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+function renderScene(parts: Parts, renderer: TRenderer, scene: TObject3D, camera: TCamera, t: number) {
+  const { THREE, logo, items, tealGroup, deep } = parts;
+  // HOLD 之前保持完整 logo 静止；之后才进入翻转（翻转内部时序与原动画一致）。
+  const ft = Math.max(0, t - HOLD);
+  const o = cl((ft - 0.25) / 2.3);
+  const w = Math.sin(Math.PI * o);
+  logo.rotation.set(-0.2 * w, 0.6 * w, 0);
+  camera.position.set(0, 0, 666);
+  camera.lookAt(0, 0, 0);
 
-  for (const p of particles) {
-    const q = cl((t - p.dl) / DUR);
-    const e = 1 - Math.pow(1 - q, 3.2);
-    const dx = p.tx - p.sx;
-    const dy = p.ty - p.sy;
-    const len = Math.hypot(dx, dy) || 1;
-    const curve = Math.sin(q * Math.PI) * p.sw;
-    let x = p.sx + dx * e + (-dy / len) * curve;
-    let y = p.sy + dy * e + (dx / len) * curve;
-    // 未启动的粒子在原地轻微漂浮
-    if (q === 0) {
-      x += Math.sin(t * 2 + p.ph * 6.283);
-      y += Math.cos(t * 2.3 + p.ph * 6.283);
+  const cTeal = new THREE.Color(0x00d6b9);
+  const cDeep = new THREE.Color(0x0e45cf);
+  for (const it of items) {
+    const e = eio(cl((ft - it.d) / 1.6));
+    it.w.position.set(it.c.x, it.c.y, it.z * Math.sin(Math.PI * e));
+    it.w.rotation.set(0, it.ang * e, 0);
+    if (it.o === tealGroup) {
+      const m = sm(0, 0.2, e) * (1 - sm(0.7, 1, e));
+      const mats = deep.material as TMaterial[];
+      mats[0].color.copy(cDeep).lerp(cTeal, m);
+      mats[1].color.copy(mats[0].color);
     }
-    const alpha = fadeIn * (1 - cl((s - 0.6) / 0.4)) * (0.35 + 0.65 * cl(e * 1.4 + 0.2));
-    if (alpha <= 0.01) continue;
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = p.c;
-    ctx.beginPath();
-    ctx.arc(x, y, p.r * (0.8 + 0.5 * e), 0, 6.283);
-    ctx.fill();
   }
-  ctx.globalAlpha = 1;
-  if (s > 0) solid(ctx, s, dpr);
-
-  // 落定后的粒子外溢
-  for (const b of bursts) {
-    const u = cl((t - 1.5 - b.dl) / 0.9);
-    if (u <= 0 || u >= 1) continue;
-    const ee = 1 - Math.pow(1 - u, 2.5);
-    ctx.globalAlpha = 0.75 * (1 - u);
-    ctx.fillStyle = b.c;
-    ctx.beginPath();
-    ctx.arc(b.x + Math.cos(b.ang) * b.dist * ee, b.y + Math.sin(b.ang) * b.dist * ee, b.r * (1 - u * 0.7), 0, 6.283);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
+  renderer.render(scene, camera);
 }
 
 export default function LogoSplash({ onDone }: { onDone: () => void }) {
@@ -194,47 +243,71 @@ export default function LogoSplash({ onDone }: { onDone: () => void }) {
   onDoneRef.current = onDone;
 
   useEffect(() => {
+    let disposed = false;
+    let cleanup: (() => void) | undefined;
+    let raf = 0;
+
     const finish = () => {
       if (doneRef.current) return;
       doneRef.current = true;
       onDoneRef.current();
     };
 
-    const canvas = canvasRef.current;
-    if (!canvas) {
-      finish();
-      return;
-    }
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = S * dpr;
-    canvas.height = S * dpr;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      finish();
-      return;
-    }
-    const { particles, bursts } = buildParticles();
+    const start = async () => {
+      const canvas = canvasRef.current;
+      if (!canvas) { finish(); return; }
+      try {
+        const THREE = await loadThree();
+        if (disposed) return;
 
-    // 减弱动画偏好：直接显示终态，短暂驻留后进入产品
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      render(ctx, canvas, dpr, particles, bursts, SPLASH_END);
-      const id = window.setTimeout(finish, 160);
-      return () => window.clearTimeout(id);
-    }
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+        renderer.setPixelRatio(dpr);
+        renderer.setSize(S, S, false);
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(35, 1, 10, 3000);
+        const parts = buildScene(THREE);
+        scene.add(parts.logo);
 
-    let raf = 0;
-    const t0 = performance.now();
-    const frame = (now: number) => {
-      const t = Math.min((now - t0) / 1000, SPLASH_END);
-      render(ctx, canvas, dpr, particles, bursts, t);
-      if (t < SPLASH_END) {
+        const draw = (t: number) => renderScene(parts, renderer, scene, camera, t);
+        cleanup = () => {
+          renderer.dispose();
+          scene.traverse((obj) => {
+            if (obj.geometry) obj.geometry.dispose();
+            const material = obj.material;
+            if (Array.isArray(material)) material.forEach((m) => m.dispose());
+            else material?.dispose();
+          });
+        };
+
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          draw(SPLASH_END);
+          const id = window.setTimeout(finish, 160);
+          cleanup = () => { window.clearTimeout(id); renderer.dispose(); };
+          return;
+        }
+
+        const t0 = performance.now();
+        const frame = (now: number) => {
+          if (disposed) return;
+          const t = Math.min((now - t0) / 1000, SPLASH_END);
+          draw(t);
+          if (t < SPLASH_END) raf = requestAnimationFrame(frame);
+          else finish();
+        };
         raf = requestAnimationFrame(frame);
-      } else {
+      } catch {
+        // WebGL 不可用 / Three.js 加载失败：跳过动画直接进入产品，不阻塞使用
         finish();
       }
     };
-    raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+
+    void start();
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(raf);
+      cleanup?.();
+    };
   }, []);
 
   return (
