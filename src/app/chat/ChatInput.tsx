@@ -61,7 +61,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
   );
 }
 
-function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, agentRunning = false, onStop, onOpenConnectors, shadowed = false, placeholder = "有问题，尽管问；/调用技能" }: {
+function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, agentRunning = false, onStop, onOpenConnectors, shadowed = false, placeholder = "有问题，尽管问" }: {
   value: string;
   onChange: (v: string) => void;
   onSend: (text?: string, attachments?: ChatAttachment[]) => void;

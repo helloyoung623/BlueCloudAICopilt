@@ -17,6 +17,20 @@
   max-width: 800px;
 }
 
+/* 首页欢迎语：可用内容宽度 < 800px 时降为 T5（24/32），否则 T6（32/42）。
+   用容器查询跟随实际内容区宽度，而不是视口宽度。 */
+.home-greeting-scope {
+  container: home-greeting / inline-size;
+}
+
+@container home-greeting (width < 800px) {
+  .home-greeting {
+    font-size: 24px;
+    line-height: 32px;
+    letter-spacing: 0.024px;
+  }
+}
+
 .conversation-messages {
   padding-inline: 0;
 }

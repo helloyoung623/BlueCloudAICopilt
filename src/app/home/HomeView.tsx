@@ -3,7 +3,6 @@ import type { CSSProperties } from "react";
 import { motion } from "motion/react";
 import { OperationMenu } from "../components/operation-menu";
 import { HomeBackground } from "../components/home-background";
-import { useUserProfile } from "../user-profile";
 import { ChatInput } from "../chat/ChatInput";
 import { AIIcon } from "../ppt/panels";
 import type { PptPageCount } from "../ppt/types";
@@ -151,8 +150,6 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
 }) {
   const { t } = useLocale();
   const selectedProject = projects.find(project => project.id === selectedProjectId);
-  // 问候语里的名字：当前是本地随机身份，接入真实登录后自动变成账号名称
-  const profile = useUserProfile();
   return (
     // 背景层（点阵 + 开场 shader）已上移到主内容区最外层的 HomeBackground（含顶栏整块），
     // 这里保持透明让背景透出，自身不再画任何背景。
@@ -162,10 +159,10 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
       <div className="conversation-gutter relative flex-1 min-h-0">
         <div className="conversation-content relative mx-auto flex h-full min-h-0 w-full flex-col items-center">
           {/* 矮窗口（如预览面板约 400px 高）时，欢迎区可压缩滚动，保证底部输入框和发送按钮始终可见 */}
-          <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-y-auto [@media(max-height:520px)]:hidden">
+          <div className="home-greeting-scope flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-y-auto [@media(max-height:520px)]:hidden">
           <div className="flex flex-col items-center translate-y-[-80px]">
           <div className="shrink-0 flex items-baseline gap-[8px]">
-            <span className="text-[46px] font-semibold leading-[56px] text-[rgba(0,0,0,0.88)] tracking-[0.046px]">Hi，{profile.displayName}</span>
+            <span className="home-greeting font-['PingFang SC'] text-[32px] font-medium leading-[42px] text-[rgba(0,0,0,0.88)] tracking-[0.032px]">{t("嗨，需要我为你做些什么？")}</span>
           </div>
           <div className="flex flex-col items-center w-full">
             <div className="shrink-0 flex items-center gap-[8px] pt-[32px] pb-[20px]" data-suggest-in style={suggestInStyle(8, 0)}>
