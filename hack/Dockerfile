@@ -1,4 +1,4 @@
-FROM m.daocloud.io/docker.io/library/nginx
+FROM m.daocloud.io/docker.io/library/nginx:1.31.10-alpine-perl
 LABEL authors="lizhuo"
 
 COPY hack/a.conf /etc/nginx/conf.d/a.conf
