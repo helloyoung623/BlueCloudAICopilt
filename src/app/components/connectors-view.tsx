@@ -159,7 +159,10 @@ function ConnectorDialog({
             className="flex cursor-pointer items-center gap-[8px] rounded-[8px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1] disabled:cursor-default disabled:bg-[#99c3ff]"
           >
             {loading
-              ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(255,255,255,0.4)] border-t-white" />
+              ? <>
+                  <span className="block size-[16px] shrink-0 animate-spin rounded-full border-[1.5px] border-[rgba(255,255,255,0.38)] border-t-[rgba(255,255,255,0.98)]" />
+                  {t("授权中")}
+                </>
               : <>{t("连接")}{t(connector.name)}<img src="/assets/connector-external.svg" alt="" className="size-[16px]" /></>}
           </button>
         )}

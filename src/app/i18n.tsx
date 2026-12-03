@@ -135,6 +135,7 @@ const englishTranslations: Record<string, string> = {
   "重新验证": "Revalidate",
   "解除连接": "Disconnect",
   "连接": "Connect",
+  "授权中": "Authorizing",
   "已连接": "Connected",
   "已解除连接": "Disconnected",
   "重新验证成功": "Revalidation successful",
