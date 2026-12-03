@@ -40,12 +40,39 @@ export const WORKBENCH_TOOL = {
                 description: '这个模块要展示的字段或指标，2~6 条，每条 2~10 字，写字段名不要写句子',
                 items: { type: 'string' },
               },
+              metrics: {
+                type: 'array',
+                description: [
+                  '能取到真实数值的指标，0~4 条。只有「指数/个股行情」和「城市天气」两类现在能真的取数，',
+                  '其余字段只写进 items 等接入数据源，**绝对不要在这里编数字**。',
+                ].join(''),
+                items: {
+                  type: 'object',
+                  properties: {
+                    label: { type: 'string', description: '指标名，2~10 字，如「上证指数」「深圳气温」' },
+                    kind: {
+                      type: 'string',
+                      enum: ['stock', 'weather'],
+                      description: 'stock=指数/个股行情（走腾讯财经）；weather=城市天气（走 Open-Meteo）',
+                    },
+                    query: {
+                      type: 'string',
+                      description: 'stock 填行情代码或市场别名（上证指数 / 美股 / usNVDA）；weather 填城市名（深圳）',
+                    },
+                    field: {
+                      type: 'string',
+                      description: '取哪个数值：stock 可填 price / changePct / change；weather 可填 temperature / humidity / condition。不填按指标名推断',
+                    },
+                  },
+                  required: ['label', 'kind', 'query'],
+                },
+              },
               source: {
                 type: 'string',
                 description: '数据来源，短标签：连接器 / 项目资料 / 手动录入 / 数据库。不确定就不填',
               },
             },
-            required: ['title', 'items'],
+            required: ['title'],
           },
         },
       },
@@ -56,6 +83,84 @@ export const WORKBENCH_TOOL = {
 
 const MAX_MODULES = 6
 const MAX_ITEMS = 8
+const MAX_METRICS = 4
+
+// 目前真的能取数的两类来源：行情（腾讯财经）与天气（Open-Meteo），都免 key。
+// 其它字段只能等数据源接入，不能编数字。
+const METRIC_KINDS = new Set(['stock', 'weather'])
+const METRIC_FIELDS = {
+  stock: ['price', 'changePct', 'change'],
+  weather: ['temperature', 'humidity', 'condition'],
+}
+
+/** 指标声明的归一：kind/query 缺一不可，field 不在白名单就丢掉（回落到按指标名推断）。 */
+function normalizeMetrics(raw) {
+  if (!Array.isArray(raw)) return []
+  const out = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    const kind = stripTags(entry.kind).toLowerCase()
+    const query = cleanText(entry.query, 32)
+    const label = cleanText(entry.label, 16) || query
+    if (!METRIC_KINDS.has(kind) || !query || !label) continue
+    const field = stripTags(entry.field)
+    out.push({ label, kind, query, ...(METRIC_FIELDS[kind].includes(field) ? { field } : {}) })
+    if (out.length >= MAX_METRICS) break
+  }
+  return out
+}
+
+// 弱模型经常老老实实把「上证指数」写进 items 就不管了，不会主动声明 metrics。
+// 这里按字段名自己认一遍：指数名走白名单（不会误判），天气词把城市名抠出来再取数。
+// 认错了也不出假数据——取数失败时指标会被丢掉，模块回到只列字段的样子。
+const WEATHER_HINT = /天气|气温|温度|湿度|降雨|降水|风力|空气质量/
+const WEATHER_NOISE = /(天气预报|天气状况|天气情况|天气|气温|温度|湿度|降雨|降水|风力|空气质量|状况|情况|预报|今日|今天|明日|明天|最高|最低|平均|指数|数值)/g
+
+/** 「深圳天气状况」→「深圳」；抠不出地名（只剩「气温」）就返回空。 */
+function extractPlace(text) {
+  const place = stripTags(text)
+    .replace(WEATHER_NOISE, ' ')
+    .replace(/[的市省区县站]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (place.length < 2 || place.length > 12) return ''
+  return /^[\u4e00-\u9fa5a-zA-Z·\s]+$/u.test(place) ? place : ''
+}
+
+/**
+ * 从字段名反推能取数的指标（模型没声明 metrics 时用）。
+ * isStockToken 由调用方注入（tools.mjs 的行情别名表），避免这里再去依赖网络模块。
+ */
+export function inferWorkbenchMetrics(doc, { isStockToken } = {}) {
+  if (!doc || !Array.isArray(doc.modules)) return doc
+  const modules = doc.modules.map(module => {
+    const declared = Array.isArray(module.metrics) ? module.metrics : []
+    // 去重按「来源 + 指标名」：同一个城市的气温/湿度是两条，模型已经写过的同名指标则不再重复加
+    const keyOf = metric => `${metric.kind}:${metric.query}:${metric.label}`
+    const seen = new Set(declared.map(keyOf))
+    const metrics = [...declared]
+    const push = metric => {
+      if (metrics.length >= MAX_METRICS) return
+      const key = keyOf(metric)
+      if (seen.has(key)) return
+      seen.add(key)
+      metrics.push(metric)
+    }
+    for (const item of module.items ?? []) {
+      if (typeof isStockToken === 'function' && isStockToken(item)) {
+        push({ label: item, kind: 'stock', query: item })
+        continue
+      }
+      if (!WEATHER_HINT.test(item)) continue
+      // 字段里没有地名时，只从**带天气词的模块标题**里取（「深圳天气」可以，「通勤」不行）
+      const place = extractPlace(item) || (WEATHER_HINT.test(module.title) ? extractPlace(module.title) : '')
+      if (!place) continue
+      push({ label: item, kind: 'weather', query: place, field: guessWeatherField(item) })
+    }
+    return metrics.length ? { ...module, metrics } : module
+  })
+  return { ...doc, modules }
+}
 
 /** 去标签 + 解实体 + 折空白；模型给的文本经常带 markdown 或换行，统一压成一行。 */
 function stripTags(value) {
@@ -113,9 +218,11 @@ export function normalizeWorkbench(input, { fallbackName = '' } = {}) {
       .map(item => (typeof item === 'string' ? cleanText(item, 40) : cleanText(item?.label ?? item?.name ?? item?.title, 40)))
       .filter(Boolean)
       .slice(0, MAX_ITEMS)
-    if (!items.length) continue
+    const metrics = normalizeMetrics(entry.metrics ?? entry.indicators)
+    // 只有字段、或只有能取数的指标，都算能画的模块；两者都没有就没必要占一张卡
+    if (!items.length && !metrics.length) continue
     const source = cleanText(entry.source, 20)
-    modules.push({ title, items, ...(source ? { source } : {}) })
+    modules.push({ title, items, ...(metrics.length ? { metrics } : {}), ...(source ? { source } : {}) })
     if (modules.length >= MAX_MODULES) break
   }
   if (!modules.length) return null
@@ -179,6 +286,107 @@ function escapeHtml(value) {
     .replace(/>/g, '&gt;')
 }
 
+// ── 真实数值 ──────────────────────────────────────────────────────────────────
+// 面板里的字段原本只有名字（「进行中项目数」），看着像占位。现在能取到真实数值的
+// 指标会在服务端就取好：行情走腾讯财经、天气走 Open-Meteo，两者都免 key。
+// 取不到就保留指标名、不出数值（面板显示「—」），绝不拿编的数字糊上去。
+
+function withTimeout(promise, ms) {
+  if (!ms || ms <= 0) return promise
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('取数超时')), ms)
+    promise.then(
+      value => { clearTimeout(timer); resolve(value) },
+      error => { clearTimeout(timer); reject(error) },
+    )
+  })
+}
+
+const signed = value => (Number(value) > 0 ? `+${value}` : String(value))
+
+/** 模型没给 field 时按指标名推断取哪个数，避免「上证指数」显示成涨跌额。 */
+function guessStockField(label) {
+  if (/涨幅|涨跌|变化率|percent/i.test(label)) return 'changePct'
+  if (/涨跌额|变动额/.test(label)) return 'change'
+  return 'price'
+}
+
+function guessWeatherField(label) {
+  if (/湿度/.test(label)) return 'humidity'
+  if (/天气|状况|天况/.test(label)) return 'condition'
+  return 'temperature'
+}
+
+/** 腾讯行情的时间是 20251203150000 这种紧凑格式，转成「12月03日 15:00」再给面板。 */
+function formatQuoteTime(value) {
+  const match = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(String(value ?? ''))
+  if (!match) return String(value ?? '').trim()
+  const [, , month, day, hour, minute] = match
+  return `${Number(month)}月${day}日 ${hour}:${minute}`
+}
+
+async function resolveMetric(metric, { fetchQuote, fetchWeather, timeoutMs }) {
+  const { label } = metric
+  try {
+    if (metric.kind === 'stock') {
+      if (typeof fetchQuote !== 'function') return { label }
+      const output = await withTimeout(Promise.resolve(fetchQuote(metric.query)), timeoutMs)
+      const quote = Array.isArray(output?.quotes) ? output.quotes[0] : null
+      if (!quote) return { label }
+      const field = metric.field ?? guessStockField(label)
+      const value = field === 'changePct'
+        ? `${signed(quote.changePct)}%`
+        : field === 'change'
+          ? signed(quote.change)
+          : String(quote.price)
+      // 指标名通常就是标的名（「上证指数」），重名就不重复，只留时间和更精确的名称
+      const note = [quote.name && quote.name !== label ? quote.name : '', formatQuoteTime(quote.observedAt)]
+        .filter(Boolean)
+        .join(' · ')
+      return { label, value, ...(note ? { note } : {}) }
+    }
+    if (metric.kind === 'weather') {
+      if (typeof fetchWeather !== 'function') return { label }
+      const output = await withTimeout(Promise.resolve(fetchWeather(metric.query, 1)), timeoutMs)
+      if (!output) return { label }
+      const value = output[metric.field ?? guessWeatherField(label)]
+      if (!value) return { label }
+      // 地点 + 今日温度区间（状况已经在数值里，不在备注里重复一遍）
+      const range = output.todayLow && output.todayHigh ? `${output.todayLow}~${output.todayHigh}` : ''
+      const note = [output.location, range].filter(Boolean).join(' · ')
+      return { label, value: String(value), ...(note ? { note } : {}) }
+    }
+    return { label }
+  } catch {
+    // 网络不通 / 代码不认识：这一项退回「只有名字」，不影响其它指标和其它模块
+    return { label }
+  }
+}
+
+/**
+ * 给结构补真实数值。fetcher 由调用方注入（tools.mjs 的行情/天气实现），
+ * 单测里换成假的，不碰网络。
+ */
+export async function enrichWorkbenchMetrics(doc, { fetchQuote, fetchWeather, timeoutMs = 6000 } = {}) {
+  if (!doc || !Array.isArray(doc.modules)) return doc
+  // 同一标的/城市在多个模块里出现时只取一次数（反推出来的指标尤其容易重复）。
+  // field 也算进 key：「深圳气温」和「深圳湿度」查的是同一个城市，但取的是不同数值。
+  const cache = new Map()
+  const cached = (metric, load) => {
+    const key = `${metric.kind}:${metric.query}:${metric.field ?? ''}`
+    if (!cache.has(key)) cache.set(key, load())
+    return cache.get(key)
+  }
+  const modules = await Promise.all(doc.modules.map(async module => {
+    const metrics = Array.isArray(module.metrics) ? module.metrics : []
+    if (!metrics.length) return module
+    const resolved = await Promise.all(metrics.map(metric => cached(metric, () => resolveMetric(metric, { fetchQuote, fetchWeather, timeoutMs }))))
+    // 一个数值都没取到（离线）时不留一片「—」，回到只列字段的样子
+    return resolved.some(item => item.value) ? { ...module, metrics: resolved } : { ...module, metrics: undefined }
+  }))
+  return { ...doc, modules: modules.map(({ metrics, ...module }) => (metrics ? { ...module, metrics } : module)) }
+}
+
 /**
  * 工作台轮次的正文收口：细节已经全在右侧面板里，正文只该说清「这是什么、有几块、下一步」。
  * 弱模型爱把每个模块的字段整段复述一遍（正文和面板重复、又长又像清单），
@@ -188,9 +396,13 @@ export function composeWorkbenchAnswer(doc) {
   const titles = doc.modules.map(module => module.title).filter(Boolean).join("、")
   const purpose = String(doc.purpose ?? "").trim().replace(/[。.]$/u, "")
   const lead = purpose ? `已按「${doc.name}」搭好工作台。${purpose}。` : `已按「${doc.name}」搭好工作台。`
-  return [
-    `<p>${escapeHtml(lead)}</p>`,
-    `<p>分${escapeHtml(titles)}共 ${doc.modules.length} 个模块，右侧面板能直接看到每个模块要盯的字段；补上数据源后就会显示实时数值。</p>`,
-  ].join("")
+  const live = doc.modules.reduce(
+    (sum, module) => sum + (module.metrics ?? []).filter(metric => metric.value).length,
+    0,
+  )
+  const tail = live
+    ? `分${escapeHtml(titles)}共 ${doc.modules.length} 个模块，其中 ${live} 个指标已是实时数值；其余字段接入数据源后同理会显示数值。`
+    : `分${escapeHtml(titles)}共 ${doc.modules.length} 个模块，右侧面板能直接看到每个模块要盯的字段；补上数据源后就会显示实时数值。`
+  return [`<p>${escapeHtml(lead)}</p>`, `<p>${tail}</p>`].join("")
 }
 
