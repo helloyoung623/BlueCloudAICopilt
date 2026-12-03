@@ -244,7 +244,7 @@ const LOCATION_ALIASES = {
   杭州: 'Hangzhou, China',
 }
 
-async function getWeather(location, days = 1) {
+export async function getWeather(location, days = 1) {
   const placeQuery = String(location ?? '').trim()
   if (!placeQuery) throw new Error('请告诉我要查询哪个地点')
   const resolvedQuery = LOCATION_ALIASES[placeQuery] ?? placeQuery
@@ -372,6 +372,9 @@ const STOCK_ALIAS = {
   标普: 'usINX', 标普500: 'usINX', 标普500指数: 'usINX',
   美股: 'usIXIC,usDJI,usINX', 美股三大指数: 'usIXIC,usDJI,usINX', 美股大盘: 'usIXIC,usDJI,usINX',
   上证: 'sh000001', 上证指数: 'sh000001', a股: 'sh000001,sz399001', 大盘: 'sh000001,sz399001',
+  深证: 'sz399001', 深证成指: 'sz399001', 深成指: 'sz399001', 深指: 'sz399001',
+  沪深300: 'sh000300', 中证500: 'sh000905',
+  创业板: 'sz399006', 创业板指: 'sz399006', 科创50: 'sh000688',
   恒生: 'hkHSI', 恒生指数: 'hkHSI', 港股: 'hkHSI',
 }
 const STOCK_TOOL = {
@@ -400,7 +403,15 @@ export const TOOL_SCHEMAS = [
   WORKBENCH_TOOL,
 ]
 
-async function fetchStockQuote(rawSymbols) {
+/** 一个字段名能不能直接当行情代码用（工作台自动补数值时判断「上证指数」这类字段）。 */
+export function isStockToken(value) {
+  const token = String(value ?? '').trim()
+  if (!token) return false
+  const key = token.toLowerCase()
+  return Boolean(STOCK_ALIAS[key] || STOCK_ALIAS[token] || /^(us|sh|sz|hk)[a-z0-9.]+$/i.test(key))
+}
+
+export async function fetchStockQuote(rawSymbols) {
   const tokens = String(rawSymbols ?? '').split(/[,，\s]+/).filter(Boolean)
   if (!tokens.length) throw new Error('行情代码为空')
   const codes = [...new Set(tokens.map(t => {

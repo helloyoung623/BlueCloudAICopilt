@@ -19,7 +19,9 @@ export type AgentRound = { summary: string; title?: string; actions: ProcessPres
 
 // 右侧分栏渲染的工作台结构：服务端 create_workbench 的产出（或从正文反推的等价结构）。
 // module.source 是数据来源短标签（连接器 / 项目资料 / 手动录入），没有就不画。
-export type WorkbenchModule = { title: string; items: string[]; source?: string };
+// module.metrics 是服务端已经取到真实数值的指标（行情 / 天气），取不到数值时只有 label。
+export type WorkbenchMetric = { label: string; value?: string; note?: string };
+export type WorkbenchModule = { title: string; items: string[]; source?: string; metrics?: WorkbenchMetric[] };
 export type WorkbenchDoc = { name: string; purpose?: string; modules: WorkbenchModule[] };
 
 export type Message = {
