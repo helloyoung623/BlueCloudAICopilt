@@ -607,18 +607,31 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   // 当前这一轮撑不满一屏时补的空白高度。
   const spacerRef = useRef<HTMLDivElement>(null);
   const [spacerHeight, setSpacerHeight] = useState(0);
+  // 计算时要读「当前渲染出来的补白高度」（不放进 effect 依赖：它每帧在变，effect 会跟着重跑）
+  const spacerHeightRef = useRef(0);
+  spacerHeightRef.current = spacerHeight;
 
   // 当前这一轮（锚点 → 本轮末尾）的高度不够一屏就补一段空白：
   // 这样这一轮永远能被滚到视口顶部，之前那轮的回答也就被顶上去了。
   // 首轮（只有一条用户提问）没有「上一轮」要顶，补白只会凭空造出可滚动区域和「回到底部」按钮，直接跳过。
+  // 补白高度按「内容底部正好落在钉顶后的视口底部」精确算：多一像素就能往下滚进空白，
+  // 少一像素这一轮就贴不到顶。回答结束后也不撤——新消息要一直停在视口起点。
   const syncSpacer = () => {
     const el = scrollRef.current;
     const spacer = spacerRef.current;
     const anchor = anchorElRef.current;
     if (!el || !spacer) return;
-    if (!anchor || !anchor.isConnected || lastUserIndexRef.current <= 0) { setSpacerHeight(0); return; }
-    const roundHeight = spacer.getBoundingClientRect().top - anchor.getBoundingClientRect().top;
-    const next = Math.max(0, Math.round(el.clientHeight - roundHeight));
+    if (!anchor || !anchor.isConnected || lastUserIndexRef.current <= 0) {
+      setSpacerHeight(prev => (prev === 0 ? prev : 0));
+      return;
+    }
+    // 锚点在内容坐标系里的位置：与当前 scrollTop 无关，钉顶后它就是 scrollTop 的目标值。
+    const anchorOffset =
+      anchor.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    const pinnedTop = Math.max(0, anchorOffset - ANCHOR_GAP);
+    // 减掉当前补白，得到「不含补白」的内容总高（含本轮末尾的底部内边距）。
+    const contentHeight = el.scrollHeight - spacerHeightRef.current;
+    const next = Math.max(0, Math.round(pinnedTop + el.clientHeight - contentHeight));
     setSpacerHeight(prev => (prev === next ? prev : next));
   };
 
@@ -761,8 +774,8 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
                   </div>
                 );
               })}
-              {/* 当前这一轮撑不满一屏时补的空白：保证这一轮能被顶到视口顶部，之前那轮的回答被推上去 */}
-              <div ref={spacerRef} aria-hidden style={{ height: spacerHeight }} />
+              {/* 本轮生成中补的空白：让这一轮能被顶到视口顶部；run.end 后撤掉，避免回答下方留一屏空白 */}
+              <div ref={spacerRef} data-spacer aria-hidden style={{ height: spacerHeight }} />
             </div>
           </div>
         </div>
