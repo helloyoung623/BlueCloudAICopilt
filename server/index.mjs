@@ -3,11 +3,11 @@ import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { loadModelConfig, validateModelConfig, checkEnvFileSafety } from './env.mjs'
-import { TOOL_SCHEMAS, TOOL_META, executeTool } from './tools.mjs'
+import { TOOL_SCHEMAS, TOOL_META, executeTool, fetchStockQuote, getWeather, isStockToken } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { readIconSvg, readKubaiAsset } from './icons.mjs'
 import { sanitizeAutomationSeed } from './automation-seed.mjs'
-import { composeWorkbenchAnswer, parseWorkbenchFromHtml } from './workbench.mjs'
+import { composeWorkbenchAnswer, enrichWorkbenchMetrics, inferWorkbenchMetrics, parseWorkbenchFromHtml } from './workbench.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATIC_DIR = path.join(ROOT, 'dist')
@@ -860,7 +860,18 @@ export async function handleChat(req, res) {
         let workbenchDoc = null
         if (workbenchRound) {
           const builtLog = [...toolLog].reverse().find(entry => entry.name === 'create_workbench' && entry.output?.workbench)
-          workbenchDoc = builtLog?.output.workbench ?? parseWorkbenchFromHtml(finalAnswer, lastUserContent)
+          const parsed = builtLog?.output.workbench ?? parseWorkbenchFromHtml(finalAnswer, lastUserContent)
+          // 声明的指标在这一步就取真实数值（行情走腾讯财经、天气走 Open-Meteo，都免 key）；
+          // 取不到的保留指标名、不出数值，面板显示「—」，不编数字。
+          // 模型经常只把「上证指数」写进字段、不声明指标：先按字段名反推（指数走白名单，天气抠城市名），
+          // 再统一取数。反推认错不会出假数据——取不到就丢掉这条指标。
+          workbenchDoc = parsed
+            ? await enrichWorkbenchMetrics(
+              inferWorkbenchMetrics(parsed, { isStockToken }),
+              { fetchQuote: fetchStockQuote, fetchWeather: getWeather, timeoutMs: 5000 },
+            )
+            : null
+          if (closed) return
           // 细节都在右侧面板：正文还整段复述字段时就换成两句短说明，避免正文与面板重复
           if (workbenchDoc && htmlToPlain(finalAnswer).replace(/\s/g, '').length > 140) {
             finalAnswer = composeWorkbenchAnswer(workbenchDoc)

@@ -45,7 +45,7 @@ import { INITIAL_TASKS as INITIAL_AUTOMATION_TASKS, TASK_OPERATIONS } from "./co
 import { summarizeSchedule, describeSchedule, cardSubtitle, resolveAutomationIcon, automationIconSrc, buildRunRecords, makeRunRecord, buildDefaultSchedule } from "./components/automation/utils";
 import { useDismissOnOutside } from "./components/automation/hooks";
 import type { AutomationIcon, AutomationTask, AutomationCardStatus, ScheduleState, RunRecord } from "./components/automation/types";
-import type { AgentRound, HistoryItem, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc, WorkbenchModule } from "./chat/types";
+import type { AgentRound, HistoryItem, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc, WorkbenchMetric, WorkbenchModule } from "./chat/types";
 import { deriveRunningTaskIds, findLastIndex, freezePreviousMessages, getAnswerDoneKey, sameIdSet, sameSidebarTasks, toInstantMessages, toSidebarTasks } from "./chat/conversation-state";
 import { ConversationDomainProvider, useLatestHandlers, useStableValue } from "./chat/conversation-context";
 import type { ConversationActions } from "./chat/conversation-context";
@@ -119,9 +119,21 @@ const readWorkbenchDoc = (value: unknown): WorkbenchDoc | null => {
       const items = (Array.isArray(entry.items) ? entry.items : [])
         .filter((item): item is string => typeof item === "string" && Boolean(item.trim()))
         .map(item => item.trim());
-      if (!title || !items.length) return null;
+      // 指标是服务端已经取好数值的（行情/天气），没有 value 就只当占位显示「—」
+      const metrics = (Array.isArray(entry.metrics) ? entry.metrics : [])
+        .map(rawMetric => {
+          if (!rawMetric || typeof rawMetric !== "object") return null;
+          const metric = rawMetric as Record<string, unknown>;
+          const label = typeof metric.label === "string" ? metric.label.trim() : "";
+          if (!label) return null;
+          const value = typeof metric.value === "string" ? metric.value.trim() : "";
+          const note = typeof metric.note === "string" ? metric.note.trim() : "";
+          return { label, ...(value ? { value } : {}), ...(note ? { note } : {}) };
+        })
+        .filter((metric): metric is WorkbenchMetric => metric !== null);
+      if (!title || (!items.length && !metrics.length)) return null;
       const source = typeof entry.source === "string" ? entry.source.trim() : "";
-      return { title, items, ...(source ? { source } : {}) };
+      return { title, items, ...(metrics.length ? { metrics } : {}), ...(source ? { source } : {}) };
     })
     .filter((module): module is WorkbenchModule => module !== null);
   if (!name || !modules.length) return null;

@@ -250,6 +250,14 @@ function createSession({ res, call, mock }) {
     return true;
   };
 
+  // 模拟服务端在正文之前下发结构化工作台（真实服务端拿到 create_workbench 产出后、
+  // 发 answer.start 之前发这个事件），右侧分栏据此把动效换成模块卡片。
+  session.workbenchBuild = (doc) => {
+    if (!session.open) return false;
+    res.write(sseFrame("workbench.build", { workbench: doc }));
+    return true;
+  };
+
   // 只发 answer.end：正文结束，推荐追问还在服务端生成，连接保持打开。
   // 用来验证「正文一到 answer.end 就恢复发送按钮」，以及之后旧轮次迟到的 run.end。
   session.answerEnd = () => {
