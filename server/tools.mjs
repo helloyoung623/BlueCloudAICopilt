@@ -1,7 +1,7 @@
 // Agent 工具注册表：模型自主选择工具，服务端负责执行。
 // 每个工具 = OpenAI-compatible function schema（给模型）+ 执行函数（在服务端跑）+ UI 元信息（图标/文案）。
 // 零 key 工具：时间 / 计算 / 天气（Open-Meteo 免费公开接口）。
-// 联网搜索工具：配置 BRAVE_SEARCH_API_KEY 后自动出现，未配置时不暴露给模型，避免模型误调用。
+// 联网搜索：配置 Brave key 时搜索网页，否则使用公开新闻搜索源。
 
 import { parseEnvFile } from './env.mjs'
 import { searchKubaiIcon } from './icons.mjs'
@@ -60,12 +60,13 @@ const WEB_SEARCH_TOOL = {
   type: 'function',
   function: {
     name: 'web_search',
-    description: '联网搜索最新资讯（Bing 新闻源）。当用户问实时新闻、近期事件、价格、赛事结果、你不知道的事实或知识可能过期时使用，不要编造。',
+    description: '联网搜索最新资讯。配置 Brave 时搜索网页，否则搜索新闻。当用户问实时新闻、近期事件、价格、赛事结果或知识可能过期时使用，不要编造。',
     parameters: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: '搜索关键词，尽量具体，可带时间/地点' },
+        query: { type: 'string', description: '提取用户问题中的核心搜索关键词，可带时间/地点；不要直接用整句提问，也不要添加用户未要求的范围。' },
         count: { type: 'number', description: '返回条数，默认 5，最多 8' },
+        freshness: { type: 'string', enum: ['today'], description: '仅当用户明确要求今天的最新消息时填 today；历史资料不要填。' },
       },
       required: ['query'],
     },
@@ -297,49 +298,170 @@ export async function getWeather(location, days = 1) {
   }
 }
 
-async function webSearch(query, count = 5) {
+function todayNewsRequest(text) {
+  const value = String(text ?? '')
+  return /今天|今日/.test(value)
+    && /新闻|资讯|要闻|头条|大事|事件|发生/.test(value)
+    && !/历史上的今天|历史上.{0,8}今天|往年|过去.{0,6}年|\d+\s*年前|[一二三四五六七八九十]+年前/.test(value)
+}
+
+function broadNewsRequest(text) {
+  const remaining = String(text ?? '')
+    .replace(/今天|今日|最近|最新|新闻|资讯|要闻|头条|大事情|大事|事件|发生|值得关注|重要|重大|有哪些|有那些|哪一些|有什么|有啥|哪些|那些|什么事|什么|啥事|总结|汇总|概括|整理|列出|主要|简要|重点|了|的|请|帮我|查一下|看看|介绍|告诉我|一下|情况|吗|呢|和|与|以及|[\s，。？！、,.?!]/g, '')
+  return !remaining
+}
+
+export function isBroadTodayNewsRequest(text) {
+  return todayNewsRequest(text) && broadNewsRequest(text)
+}
+
+function isPublishedToday(value, now = new Date()) {
+  const date = new Date(value)
+  if (!value || Number.isNaN(date.getTime()) || date > now) return false
+  const format = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' })
+  return format.format(date) === format.format(now)
+}
+
+function currentNewsResults(results, today, limit) {
+  return results.filter(item => item.title && /^https?:\/\//i.test(item.url)
+    && (!today || (isPublishedToday(item.publishedAt)
+      && !/(?:\d+|[一二三四五六七八九十百]+)\s*年前的今天|历史上的今天/.test(item.title))))
+    .slice(0, limit)
+}
+
+async function webSearch(query, count = 5, options = {}) {
   const searchQuery = String(query ?? '').trim()
   if (!searchQuery) throw new Error('搜索关键词为空')
-  // 配了 Brave key 走 Brave；没配 key 走 Bing RSS（免 key），保证「查一下最新消息」永远可用
-  const results = SEARCH_API_KEY
-    ? await braveSearch(searchQuery, count)
-    : await bingSearch(searchQuery, count)
+  const userText = String(options.userText ?? '')
+  const today = todayNewsRequest(userText)
+    || (options.freshness === 'today' && !userText)
+    || (options.freshness === 'today' && /今天|今日/.test(userText) && !/历史|往年|年前/.test(userText))
+  const headlines = today && broadNewsRequest(userText || searchQuery)
+  const limit = Math.min(8, Math.max(1, Number(count) || 5))
+  const summarySearch = headlines ? await newsSummaries(limit) : null
+  const results = summarySearch
+    ? summarySearch.results
+    : SEARCH_API_KEY
+      ? await braveSearch(searchQuery, limit, today)
+      : await newsSearch(searchQuery, limit, { today, headlines })
+  if (!results.length) throw new Error(today ? '没有找到发布时间可确认的今日新闻，请调整关键词或稍后重试' : '搜索没有返回结果，请尝试调整关键词')
   return {
     query: searchQuery,
     results,
+    ...(today ? { notice: headlines
+      ? '以下是北京时间今天发布的报道及新闻源提供的摘要，不是全文；发布时间不等于事件发生时间。仅据摘要总结，无法确认的时间和细节不要推测。'
+      : '以下是北京时间今天发布的报道；发布时间不等于事件发生时间，只有标题不能确认事件发生日期或正文细节。' } : {}),
+    ...(summarySearch?.warnings.length ? { warnings: summarySearch.warnings } : {}),
     sources: results.map(item => ({ title: item.title, url: item.url, kind: 'web' })),
   }
 }
 
-async function braveSearch(searchQuery, count) {
-  const limit = Math.min(8, Math.max(1, Number(count) || 5))
+async function newsSummaries(limit) {
+  const feeds = [
+    { name: 'BBC 中文', url: 'https://feeds.bbci.co.uk/zhongwen/simp/rss.xml' },
+    { name: 'BBC 国际', url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
+    { name: '卫报国际', url: 'https://www.theguardian.com/world/rss' },
+  ]
+  const settled = await Promise.allSettled(feeds.map(async feed => {
+    const response = await fetch(feed.url, { signal: AbortSignal.timeout(8000) })
+    if (!response.ok) throw new Error(`${feed.name}：HTTP ${response.status}`)
+    const xml = await response.text()
+    const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, item]) => {
+      const title = decodeXmlText(/<title>([\s\S]*?)<\/title>/.exec(item)?.[1])
+      const url = decodeXmlText(/<link>([\s\S]*?)<\/link>/.exec(item)?.[1])
+      const publishedAt = decodeXmlText(/<pubDate>([\s\S]*?)<\/pubDate>/.exec(item)?.[1])
+      const snippet = decodeXmlText(/<description>([\s\S]*?)<\/description>/.exec(item)?.[1])
+        .replace(/\s*Continue reading(?:\.\.\.|…).*$/i, '').trim().slice(0, 1000)
+      return { title, url, publishedAt, snippet, publisher: feed.name }
+    })
+    return currentNewsResults(items.filter(item => item.snippet.length >= 30), true, limit)
+  }))
+  const warnings = settled.filter(result => result.status === 'rejected')
+    .map(result => result.reason?.message ?? '新闻源请求失败')
+  const usable = settled.filter(result => result.status === 'fulfilled').map(result => result.value)
+  const results = []
+  const seen = new Set()
+  for (let i = 0; results.length < limit && usable.some(items => i < items.length); i++) {
+    for (const items of usable) {
+      const item = items[i]
+      if (item && results.length < limit && !seen.has(item.url)) {
+        seen.add(item.url)
+        results.push(item)
+      }
+    }
+  }
+  if (!results.length) {
+    throw new Error(`没有获取到今天可用于总结的新闻摘要${warnings.length ? `：${warnings.join('；')}` : ''}`)
+  }
+  return { results, warnings }
+}
+
+async function braveSearch(searchQuery, limit, today) {
   const url = new URL('https://api.search.brave.com/res/v1/web/search')
   url.searchParams.set('q', searchQuery)
   url.searchParams.set('count', String(limit))
+  if (today) url.searchParams.set('freshness', 'pd')
   const data = await fetchJson(url, {
     headers: {
       Accept: 'application/json',
       'X-Subscription-Token': SEARCH_API_KEY,
     },
   })
-  return (data?.web?.results ?? []).slice(0, limit).map(item => ({
+  const results = (data?.web?.results ?? []).map(item => ({
     title: item.title,
     url: item.url,
     snippet: item.description,
+    publishedAt: item.page_age,
   }))
+  return currentNewsResults(results, today, limit)
+}
+
+async function newsSearch(searchQuery, limit, options) {
+  try {
+    return await googleNewsSearch(searchQuery, limit, options)
+  } catch (googleError) {
+    try {
+      return await bingSearch(searchQuery, limit, options.today)
+    } catch (bingError) {
+      throw new Error(`新闻搜索失败：Google 新闻：${googleError.message}；Bing 新闻：${bingError.message}`)
+    }
+  }
+}
+
+async function googleNewsSearch(searchQuery, limit, { today, headlines }) {
+  const url = new URL(headlines ? 'https://news.google.com/rss' : 'https://news.google.com/rss/search')
+  if (!headlines) url.searchParams.set('q', today ? `${searchQuery} when:1d` : searchQuery)
+  url.searchParams.set('hl', 'zh-CN')
+  url.searchParams.set('gl', 'CN')
+  url.searchParams.set('ceid', 'CN:zh-Hans')
+  const response = await fetch(url, { signal: AbortSignal.timeout(8000) })
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  const xml = await response.text()
+  const results = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, item]) => {
+    let title = decodeXmlText(/<title>([\s\S]*?)<\/title>/.exec(item)?.[1])
+    const link = decodeXmlText(/<link>([\s\S]*?)<\/link>/.exec(item)?.[1])
+    const source = decodeXmlText(/<source(?:\s[^>]*)?>([\s\S]*?)<\/source>/.exec(item)?.[1])
+    if (source && title.endsWith(` - ${source}`)) title = title.slice(0, -source.length - 3)
+    const pubDate = decodeXmlText(/<pubDate>([\s\S]*?)<\/pubDate>/.exec(item)?.[1])
+    const date = new Date(pubDate)
+    const time = pubDate && !Number.isNaN(date.getTime()) ? date.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : ''
+    return { title, url: link, snippet: time ? `发布时间：${time}` : '', publishedAt: pubDate }
+  })
+  const filtered = currentNewsResults(results, today, limit)
+  if (!filtered.length) throw new Error(today ? '没有符合今日发布时间的新闻结果' : '没有返回有效新闻结果')
+  return filtered
 }
 
 // Bing 新闻 RSS：免 key、结构化（XML）、国内直连。网页搜索 RSS 对脚本限流，
-// 新闻源稳定且覆盖 agent 场景里绝大多数搜索诉求（「最新消息」「行情」「近况」）。
-async function bingSearch(searchQuery, count) {
-  const limit = Math.min(8, Math.max(1, Number(count) || 5))
+// Google 新闻不可用时尝试；部分网络环境会返回 HTML 而不是 RSS。
+async function bingSearch(searchQuery, limit, today) {
   const url = new URL('https://www.bing.com/news/search')
   url.searchParams.set('q', searchQuery)
   url.searchParams.set('format', 'rss')
-  const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' } })
+  const response = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' } })
   if (!response.ok) throw new Error(`Bing 搜索失败：HTTP ${response.status}`)
   const xml = await response.text()
-  const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, limit)
+  const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)]
   const results = items.map(([, item]) => {
     const rawLink = decodeXmlText(/<link>([\s\S]*?)<\/link>/.exec(item)?.[1])
     // Bing 新闻的 link 是跳转页，真实地址藏在 url= 参数里
@@ -350,10 +472,11 @@ async function bingSearch(searchQuery, count) {
     const source = decodeXmlText(/<News:Source>([\s\S]*?)<\/News:Source>/.exec(item)?.[1])
     const time = pubDate ? new Date(pubDate).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : ''
     const label = source ? `${title}（${source}${time ? ' · ' + time : ''}）` : title
-    return { title: label, url: realUrl ? decodeURIComponent(realUrl) : rawLink, snippet: time ? `${time} ${snippet}` : snippet }
-  }).filter(r => r.title)
-  if (!results.length) throw new Error('Bing 新闻搜索没有返回结果')
-  return results
+    return { title: label, url: realUrl ? decodeURIComponent(realUrl) : rawLink, snippet: time ? `${time} ${snippet}` : snippet, publishedAt: pubDate }
+  })
+  const filtered = currentNewsResults(results, today, limit)
+  if (!filtered.length) throw new Error(today ? 'Bing 新闻没有符合今日发布时间的结果' : 'Bing 新闻搜索没有返回结果')
+  return filtered
 }
 
 function decodeXmlText(value) {
@@ -392,7 +515,7 @@ const STOCK_TOOL = {
   },
 }
 
-// 给模型的 tools 数组：web_search 走 Bing RSS 兜底（免 key），stock_quote 走腾讯财经（免 key），都永远可用。
+// web_search 无 key 时使用新闻源，stock_quote 使用腾讯财经（免 key）。
 export const TOOL_SCHEMAS = [
   TIME_TOOL,
   CALC_TOOL,
@@ -658,7 +781,7 @@ export async function executeTool(name, args, context = {}) {
       return { ok: true, output: await getWeather(input.location, input.days) }
     }
     if (name === 'web_search') {
-      return { ok: true, output: await webSearch(input.query, input.count) }
+      return { ok: true, output: await webSearch(input.query, input.count, { freshness: input.freshness, userText: context.userText }) }
     }
     if (name === 'stock_quote') {
       return { ok: true, output: await fetchStockQuote(input.symbols) }
