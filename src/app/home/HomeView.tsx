@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { motion } from "motion/react";
 import { OperationMenu } from "../components/operation-menu";
+
 import { ConnectorMenuPanel } from "../components/connector-menu-panel";
 import { HomeBackground } from "../components/home-background";
 import { ChatInput } from "../chat/ChatInput";
@@ -152,7 +153,13 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
 // ── header ────────────────────────────────────────────────────────────────────
 
 
-const SUGGESTIONS = ["找出近一周的邮件", "创建一个自动化任务，每天早上汇总未读邮件", "生成一份智能助手项目汇报PPT"];
+// 推荐问题按输入框当前功能切换：默认 / PPT 生成 / 构建工作台（Figma 10319:60095 / 10322:62796）
+type SuggestMode = "default" | "ppt" | "workbench";
+const SUGGESTION_SETS: Record<SuggestMode, string[]> = {
+  default: ["找出近一周的邮件", "创建一个自动化任务，每天早上汇总未读邮件", "生成一份智能助手项目汇报PPT"],
+  ppt: ["生成一份智能助手项目汇报PPT", "把这份会议纪要整理成 PPT", "做一份产品介绍 PPT 大纲"],
+  workbench: ["构建一个什么样的工作台", "帮我搭建一个项目管理工作台", "创建一个数据分析工作台"],
+};
 
 // 推荐问题入场：淡入 + 上浮，位移逐颗加大形成视差层次（只走 transform/opacity，不占布局）
 function suggestInStyle(shift: number, delay: number): CSSProperties {
@@ -162,7 +169,7 @@ function suggestInStyle(shift: number, delay: number): CSSProperties {
   } as unknown as CSSProperties;
 }
 
-function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRemoveAttachment, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors }: {
+function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRemoveAttachment, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors }: {
   input: string;
   onInputChange: (v: string) => void;
   onSend: (text?: string, attachments?: ChatAttachment[]) => void;
@@ -171,6 +178,7 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
   onRemoveAttachment: (id: string) => void;
   pptGeneration: boolean; onPptGenerationChange: (selected: boolean) => void;
   pptPages: PptPageCount; onPptPagesChange: (pages: PptPageCount) => void;
+  workbenchMode: boolean; onWorkbenchModeChange: (selected: boolean) => void;
   projects: ProjectItem[];
   selectedProjectId: number | null;
   onSelectProject: (id: number | null) => void;
@@ -179,38 +187,40 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
 }) {
   const { t } = useLocale();
   const selectedProject = projects.find(project => project.id === selectedProjectId);
+  // 推荐问题跟随功能切换：PPT 生成 / 构建工作台互斥，三个问题集各自独立。
+  // activeMode 变化即换一组问题，容器 key 变化触发重挂载 → 逐条错峰淡入，提示用户问题已刷新。
+  const activeMode: SuggestMode = workbenchMode ? "workbench" : pptGeneration ? "ppt" : "default";
+  const suggestions = SUGGESTION_SETS[activeMode];
+  // 用户开始输入文字或添加附件后，推荐问题让位给输入内容
+  const showSuggestions = input.trim().length === 0 && attachments.length === 0;
   return (
     // 背景层（点阵 + 开场 shader）已上移到主内容区最外层的 HomeBackground（含顶栏整块），
     // 这里保持透明让背景透出，自身不再画任何背景。
-    <div className="flex-1 min-h-0 bg-transparent flex flex-col overflow-hidden">
+    <div data-home-view className="flex-1 min-h-0 bg-transparent flex flex-col overflow-hidden">
       <style>{`@keyframes suggestIn{0%{opacity:0;transform:translateY(var(--suggest-shift,14px)) scale(.98)}100%{opacity:1;transform:translateY(0) scale(1)}}
 @media (prefers-reduced-motion: reduce){[data-suggest-in]{animation:none!important;opacity:1!important;transform:none!important}}`}</style>
       <div className="conversation-gutter relative flex-1 min-h-0">
         <div className="conversation-content relative mx-auto flex h-full min-h-0 w-full flex-col items-center">
-          {/* 矮窗口（如预览面板约 400px 高）时，欢迎区可压缩滚动，保证底部输入框和发送按钮始终可见 */}
+          {/* 欢迎语单独居中；推荐问题已按设计稿移到输入框上方 */}
           <div className="home-greeting-scope flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-y-auto [@media(max-height:520px)]:hidden">
           <div className="flex flex-col items-center translate-y-[-80px]">
           <div className="shrink-0 flex items-baseline gap-[8px]">
             <span className="home-greeting font-['PingFang SC'] text-[32px] font-medium leading-[42px] text-[rgba(0,0,0,0.88)] tracking-[0.032px]">{t("嗨，需要我为你做些什么？")}</span>
           </div>
-          <div className="flex flex-col items-center w-full">
-            <div className="shrink-0 flex items-center gap-[8px] pt-[32px] pb-[20px]" data-suggest-in style={suggestInStyle(8, 0)}>
-              <svg width="80" height="1" viewBox="0 0 80 1" fill="none"><path d="M0 0.5H80" stroke="url(#gl)" /><defs><linearGradient id="gl" x1="0" y1="1" x2="80" y2="1" gradientUnits="userSpaceOnUse"><stop stopOpacity="0" /><stop offset="1" stopOpacity="0.3" /></linearGradient></defs></svg>
-              <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] whitespace-nowrap">{t("试试这些")}</span>
-              <svg width="80" height="1" viewBox="0 0 80 1" fill="none"><path d="M0 0.5H80" stroke="url(#gr)" /><defs><linearGradient id="gr" x1="0" y1="1" x2="80" y2="1" gradientUnits="userSpaceOnUse"><stop stopOpacity="0.3" /><stop offset="1" stopOpacity="0" /></linearGradient></defs></svg>
-            </div>
-            <div className="shrink-0 flex flex-wrap items-center justify-center gap-[12px]">
-              {SUGGESTIONS.map((s, i) => (
-                <button key={s} onClick={() => onSend(t(s))} data-suggest-in style={suggestInStyle(18 + i * 7, 0.08 + i * 0.075)} className="flex items-center gap-[10px] px-[8px] py-[8px] bg-[#f7f7f7] hover:bg-[#e6e6e6] rounded-[8px] transition-colors cursor-pointer">
-                  <AIIcon uid={`s${i}`} />
-                  <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] whitespace-nowrap font-normal">{t(s)}</span>
-                </button>
-              ))}
-            </div>
           </div>
           </div>
+          <div className="mt-auto w-full shrink-0">
+          {/* 推荐问题：纵向 3 条，默认透明无背景无阴影，hover 才出灰底；三条统一宽度撑满整行（设计稿 fill 布局），位于灰条上方。
+              输入文字/加附件时用 invisible 隐藏而非卸载，保留占位，避免欢迎区 flex-1 变高导致欢迎语下移。 */}
+          <div key={activeMode} className={`flex w-full flex-col items-start gap-[8px] px-[24px] pb-[12px] ${showSuggestions ? "" : "invisible"}`}>
+            {suggestions.map((s, i) => (
+              <button key={s} onClick={() => onSend(t(s))} data-suggest-in style={suggestInStyle(12 + i * 6, 0.06 + i * 0.09)} className="flex w-full items-center gap-[10px] rounded-[8px] bg-transparent px-[8px] py-[8px] text-left transition-colors cursor-pointer hover:bg-[#f7f7f7]">
+                <AIIcon uid={`s-${activeMode}-${i}`} />
+                <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] whitespace-nowrap font-normal">{t(s)}</span>
+              </button>
+            ))}
           </div>
-          <div className="mt-auto w-full shrink-0 [filter:drop-shadow(0_0_12px_rgba(0,0,0,0.08))]">
+          <div className="[filter:drop-shadow(0_0_12px_rgba(0,0,0,0.08))]">
             <HomeProjectPicker
               projects={projects}
               selectedProjectId={selectedProjectId}
@@ -231,8 +241,11 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
               onPptGenerationChange={onPptGenerationChange}
               pptPages={pptPages}
               onPptPagesChange={onPptPagesChange}
+              workbenchMode={workbenchMode}
+              onWorkbenchModeChange={onWorkbenchModeChange}
               onOpenConnectors={onOpenConnectors}
             />
+          </div>
           </div>
         </div>
       </div>

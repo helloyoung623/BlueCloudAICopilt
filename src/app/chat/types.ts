@@ -33,6 +33,8 @@ export type Message = {
   preset?: ProcessPreset;
   artifacts?: TaskArtifact[];
   automation?: { taskId: string; title: string; cycle: string; description: string; icon: AutomationIcon; iconUrl?: string; status?: AutomationCardStatus; schedule?: ScheduleState; prompt?: string };
+  // 工作台构建完成后挂在回答下方的卡片（Figma 10310:68244）：点击重新展开右侧工作台预览
+  workbench?: { name: string; date: string };
   automationPending?: boolean;
   followUps?: string[];
   verify?: { ok: boolean; retried?: boolean; note?: string };

@@ -7,7 +7,7 @@ import { AttachmentTray } from "../components/attachment-tray";
 import type { ChatAttachment } from "../components/attachment-tray";
 import { Popover, PopoverAnchor } from "../components/ui/popover";
 import type { ProjectFiles } from "../components/project-files";
-import { PptGenerationToggle } from "../ppt/panels";
+import { PptGenerationToggle, WorkbenchToggle } from "../ppt/panels";
 import type { PptPageCount } from "../ppt/types";
 import { useLocale } from "../i18n";
 
@@ -61,7 +61,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
   );
 }
 
-function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, agentRunning = false, onStop, onOpenConnectors, shadowed = false, placeholder = "有问题，尽管问" }: {
+function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode = false, onWorkbenchModeChange, agentRunning = false, onStop, onOpenConnectors, shadowed = false, showModeTools = true, placeholder = "有问题，尽管问" }: {
   value: string;
   onChange: (v: string) => void;
   onSend: (text?: string, attachments?: ChatAttachment[]) => void;
@@ -74,11 +74,15 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
   onPptGenerationChange: (selected: boolean) => void;
   pptPages: PptPageCount;
   onPptPagesChange: (pages: PptPageCount) => void;
+  workbenchMode?: boolean;
+  onWorkbenchModeChange?: (selected: boolean) => void;
   agentRunning?: boolean;
   onStop?: () => void;
   onOpenConnectors?: () => void;
   /** 输入框本体自带阴影（首页由外层容器统一投影，对话页单独开启） */
   shadowed?: boolean;
+  /** 对话页（发送消息后）隐藏 PPT 生成 / 构建工作台按钮 */
+  showModeTools?: boolean;
   placeholder?: string;
 }) {
   const { t } = useLocale();
@@ -180,9 +184,31 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
           onOpenConnectors={onOpenConnectors}
           menuClassName="w-[240px]"
         />
-        <div className="shrink-0">
-          <PptGenerationToggle selected={pptGeneration} onChange={onPptGenerationChange} borderless />
-        </div>
+        {/* PPT 生成与构建工作台互斥：选中一个时另一个消失，取消选中后两个都回来；对话页不显示 */}
+        {showModeTools && !workbenchMode && (
+          <div className="shrink-0">
+            <PptGenerationToggle
+              selected={pptGeneration}
+              onChange={selected => {
+                onPptGenerationChange(selected);
+                if (selected) onWorkbenchModeChange?.(false);
+              }}
+              borderless
+            />
+          </div>
+        )}
+        {showModeTools && !pptGeneration && onWorkbenchModeChange && (
+          <div className="shrink-0">
+            <WorkbenchToggle
+              selected={workbenchMode}
+              onChange={selected => {
+                onWorkbenchModeChange(selected);
+                if (selected) onPptGenerationChange(false);
+              }}
+              borderless
+            />
+          </div>
+        )}
         </div>
       </div>
       {/* 发送按钮绝对定位在输入框右下角内侧：工具栏再挤也不会把按钮挤到边框外 */}

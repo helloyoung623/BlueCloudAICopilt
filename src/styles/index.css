@@ -6,6 +6,12 @@
   container: chat-layout / inline-size;
 }
 
+/* 工作台分栏时，让左栏对话区本身成为 chat-layout 容器：padding / 富文本等响应式规则
+   跟随对话区真实宽度（<560 用窄版），而不是含右侧面板的整个主区宽度。 */
+.chat-pane {
+  container: chat-layout / inline-size;
+}
+
 /* 首页背景由 HomeBackground 组件绘制（点阵 canvas + 开场 5s shader 光效），
    挂在主内容区最外层并盖满含顶栏的整块区域；页面容器保持白底或透明。 */
 
