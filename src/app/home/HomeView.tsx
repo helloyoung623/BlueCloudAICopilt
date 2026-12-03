@@ -196,7 +196,7 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
   return (
     // 背景层（点阵 + 开场 shader）已上移到主内容区最外层的 HomeBackground（含顶栏整块），
     // 这里保持透明让背景透出，自身不再画任何背景。
-    <div className="flex-1 min-h-0 bg-transparent flex flex-col overflow-hidden">
+    <div data-home-view className="flex-1 min-h-0 bg-transparent flex flex-col overflow-hidden">
       <style>{`@keyframes suggestIn{0%{opacity:0;transform:translateY(var(--suggest-shift,14px)) scale(.98)}100%{opacity:1;transform:translateY(0) scale(1)}}
 @media (prefers-reduced-motion: reduce){[data-suggest-in]{animation:none!important;opacity:1!important;transform:none!important}}`}</style>
       <div className="conversation-gutter relative flex-1 min-h-0">

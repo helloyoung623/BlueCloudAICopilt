@@ -591,6 +591,10 @@ export const chatText = (page) =>
 export const waitForText = (page, text, timeout = 10000) =>
   page.waitForFunction((needle) => document.body.innerText.includes(needle), { timeout }, text);
 
+// 「回到新任务页」的稳定判定：不依赖会被设计稿改掉的文案（例如首页推荐问题标题）
+export const waitForHome = (page, timeout = 8000) =>
+  page.waitForSelector("[data-home-view]", { timeout });
+
 export async function clickText(page, text, retries = 8) {
   for (let i = 0; i < retries; i += 1) {
     const hit = await page.evaluate((needle) => {

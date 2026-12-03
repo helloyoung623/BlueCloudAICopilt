@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatText, clickAria, clickSidebarTask, clickText, hasVisibleButton, sendMessage, sleep, waitForPause, waitForText, waitForCalls, withPage } from "./harness.mjs";
+import { chatText, clickAria, clickSidebarTask, clickText, hasVisibleButton, sendMessage, sleep, waitForPause, waitForText, waitForCalls, withPage, waitForHome } from "./harness.mjs";
 import { TITLE, OTHER_TITLE, STREAM_PROMPT, CHUNK_1, CHUNK_2, RUNNING_SUMMARY, LATE_CHUNK, createAutomation, armTimerCapture, disarmTimerCapture, fireCapturedTimers, clickMenuItemWithImmediateTimer, openAutomationMore, clickMenuItem } from "./support/regression-helpers.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
@@ -37,7 +37,7 @@ test("删除正在生成的会话：连接被中断，迟到的正文不会重�
     assert.equal(session.open, false);
     assert.equal(session.write(`data: ${JSON.stringify({ type: "message.delta", data: { text: LATE_CHUNK } })}\n\n`), false);
 
-    await waitForText(page, "试试这些", 8000);
+    await waitForHome(page);
     const home = await chatText(page);
     assert.ok(!home.includes(CHUNK_1), "删除后不应还看得到原会话内容");
     assert.ok(!home.includes(LATE_CHUNK), "删除后的迟到事件不应重建会话");
@@ -67,7 +67,7 @@ test("删除带未读的会话：只移除这一条，其他会话的未读保�
     const sessionA = await mock.waitForSession();
     await waitForPause(page);
     assert.ok(await clickText(page, "新任务"), "生成中切到新任务");
-    await waitForText(page, "试试这些", 8000);
+    await waitForHome(page);
     assert.equal(sessionA.beginAnswer(CHUNK_1), true);
     assert.equal(sessionA.finish(), true);
     await page.waitForFunction(() => document.querySelectorAll('img[aria-label="未查看"]').length === 1, { timeout: 10000 });
@@ -77,7 +77,7 @@ test("删除带未读的会话：只移除这一条，其他会话的未读保�
     const sessionB = await mock.waitForSession();
     await waitForPause(page);
     assert.ok(await clickText(page, "新任务"), "再次切到新任务");
-    await waitForText(page, "试试这些", 8000);
+    await waitForHome(page);
     assert.equal(sessionB.beginAnswer(CHUNK_2), true);
     assert.equal(sessionB.finish(), true);
     await page.waitForFunction(() => document.querySelectorAll('img[aria-label="未查看"]').length === 2, { timeout: 10000 });

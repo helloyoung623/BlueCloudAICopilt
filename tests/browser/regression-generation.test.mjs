@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatText, clickAria, clickSidebarTask, clickText, hasVisibleActions, hasVisibleButton, sendMessage, sleep, waitForIdle, waitForPause, waitForText, waitForActions, waitForCalls, withPage } from "./harness.mjs";
+import { chatText, clickAria, clickSidebarTask, clickText, hasVisibleActions, hasVisibleButton, sendMessage, sleep, waitForIdle, waitForPause, waitForText, waitForActions, waitForCalls, withPage, waitForHome } from "./harness.mjs";
 import { STREAM_PROMPT, CHUNK_1, CHUNK_2, RUNNING_TEXT, RUNNING_SUMMARY, LATE_CHUNK, AUTOMATION_BODY, LATE_OLD_TEXT, startAutomationCreation } from "./support/regression-helpers.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
@@ -31,7 +31,7 @@ test("生成中切换会话再返回：流式内容落在原会话，新会话�
     assert.ok(!(await hasVisibleButton(page, "发送消息")), "正文还在生成，不应出现发送按钮");
 
     assert.ok(await clickText(page, "新任务"), "生成中应能切到新任务");
-    await waitForText(page, "试试这些", 8000);
+    await waitForHome(page);
     const home = await chatText(page);
     assert.ok(!home.includes(CHUNK_1), "新任务不应出现原会话的流式正文");
     assert.ok(!home.includes(STREAM_PROMPT), "新任务不应混入原会话消息");

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { chatText, clickAria, clickSidebarTask, clickText, makeFixtureFiles, sendMessage, sleep, typeVisible, waitForIdle, waitForPause, waitForText, waitForActions, waitForCalls, withPage } from "./harness.mjs";
+import { chatText, clickAria, clickSidebarTask, clickText, makeFixtureFiles, sendMessage, sleep, typeVisible, waitForIdle, waitForPause, waitForText, waitForActions, waitForCalls, withPage, waitForHome } from "./harness.mjs";
 import { OTHER_TITLE, STREAM_PROMPT, CHUNK_1, CHUNK_2, RUNNING_SUMMARY, LATE_CHUNK, LATE_OLD_TEXT, probeSnapshot, probeSettle, ids, texts, armTimerCapture, disarmTimerCapture, fireCapturedTimers, clickRetryButton, makeFailedMessage, createOpenProbe } from "./support/regression-helpers.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
@@ -21,7 +21,7 @@ test("后台会话完成后侧栏显示未读，打开该会话即清除", { tim
     await waitForPause(page);
 
     assert.ok(await clickText(page, "新任务"), "生成中切到新任务");
-    await waitForText(page, "试试这些", 8000);
+    await waitForHome(page);
 
     // 切走期间让原会话正常完成：正文落到后台会话，侧栏应从未读图标提示。
     assert.equal(session.beginAnswer(CHUNK_1), true);
