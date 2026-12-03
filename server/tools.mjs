@@ -5,6 +5,7 @@
 
 import { parseEnvFile } from './env.mjs'
 import { searchKubaiIcon } from './icons.mjs'
+import { WORKBENCH_TOOL, buildWorkbench } from './workbench.mjs'
 
 const ENV = { ...parseEnvFile(), ...process.env }
 const SEARCH_API_KEY = String(ENV.BRAVE_SEARCH_API_KEY ?? '').trim()
@@ -123,6 +124,7 @@ export const TOOL_META = {
   web_search: { label: '搜索最新信息', icon: 'search', running: '正在联网检索信息' },
   stock_quote: { label: '查询股票行情', icon: 'react-read', running: '正在查询实时行情' },
   create_automation: { label: '创建自动化任务', icon: 'react-execute', running: '正在创建自动化任务' },
+  create_workbench: { label: '构建工作台', icon: 'react-generate', running: '正在构建工作台' },
 }
 
 /** 安全地计算数学表达式：只允许数字与运算符，不用 eval/Function，避免任意代码执行。 */
@@ -242,7 +244,7 @@ const LOCATION_ALIASES = {
   杭州: 'Hangzhou, China',
 }
 
-async function getWeather(location, days = 1) {
+export async function getWeather(location, days = 1) {
   const placeQuery = String(location ?? '').trim()
   if (!placeQuery) throw new Error('请告诉我要查询哪个地点')
   const resolvedQuery = LOCATION_ALIASES[placeQuery] ?? placeQuery
@@ -370,6 +372,9 @@ const STOCK_ALIAS = {
   标普: 'usINX', 标普500: 'usINX', 标普500指数: 'usINX',
   美股: 'usIXIC,usDJI,usINX', 美股三大指数: 'usIXIC,usDJI,usINX', 美股大盘: 'usIXIC,usDJI,usINX',
   上证: 'sh000001', 上证指数: 'sh000001', a股: 'sh000001,sz399001', 大盘: 'sh000001,sz399001',
+  深证: 'sz399001', 深证成指: 'sz399001', 深成指: 'sz399001', 深指: 'sz399001',
+  沪深300: 'sh000300', 中证500: 'sh000905',
+  创业板: 'sz399006', 创业板指: 'sz399006', 科创50: 'sh000688',
   恒生: 'hkHSI', 恒生指数: 'hkHSI', 港股: 'hkHSI',
 }
 const STOCK_TOOL = {
@@ -395,9 +400,18 @@ export const TOOL_SCHEMAS = [
   STOCK_TOOL,
   WEB_SEARCH_TOOL,
   CREATE_AUTOMATION_TOOL,
+  WORKBENCH_TOOL,
 ]
 
-async function fetchStockQuote(rawSymbols) {
+/** 一个字段名能不能直接当行情代码用（工作台自动补数值时判断「上证指数」这类字段）。 */
+export function isStockToken(value) {
+  const token = String(value ?? '').trim()
+  if (!token) return false
+  const key = token.toLowerCase()
+  return Boolean(STOCK_ALIAS[key] || STOCK_ALIAS[token] || /^(us|sh|sz|hk)[a-z0-9.]+$/i.test(key))
+}
+
+export async function fetchStockQuote(rawSymbols) {
   const tokens = String(rawSymbols ?? '').split(/[,，\s]+/).filter(Boolean)
   if (!tokens.length) throw new Error('行情代码为空')
   const codes = [...new Set(tokens.map(t => {
@@ -664,6 +678,11 @@ export async function executeTool(name, args, context = {}) {
         const icon = await searchKubaiIcon([input.iconKeywords, output.automation.title, output.automation.goal])
         if (icon) output.automation.icon = icon
       }
+      return { ok: true, output }
+    }
+    if (name === 'create_workbench') {
+      // 结构不合法不算失败：返回 created:false 让它补充模块，而不是道歉说工具坏了。
+      const output = buildWorkbench(input, { fallbackText: context.userText })
       return { ok: true, output }
     }
     return { ok: false, output: { error: `未知工具：${name}` } }

@@ -17,6 +17,13 @@ export type ProcessPreset = { goal?: string; running: string; summary?: string; 
 // 真 agent 的一轮「行动说明 + 执行意图」：每轮工具调用产生一组。
 export type AgentRound = { summary: string; title?: string; actions: ProcessPreset["actions"]; progress: { shown: number; batchStart: number }; slots?: number[] };
 
+// 右侧分栏渲染的工作台结构：服务端 create_workbench 的产出（或从正文反推的等价结构）。
+// module.source 是数据来源短标签（连接器 / 项目资料 / 手动录入），没有就不画。
+// module.metrics 是服务端已经取到真实数值的指标（行情 / 天气），取不到数值时只有 label。
+export type WorkbenchMetric = { label: string; value?: string; note?: string };
+export type WorkbenchModule = { title: string; items: string[]; source?: string; metrics?: WorkbenchMetric[] };
+export type WorkbenchDoc = { name: string; purpose?: string; modules: WorkbenchModule[] };
+
 export type Message = {
   role: "user" | "ai" | "process" | "result";
   text: string;
@@ -34,7 +41,7 @@ export type Message = {
   artifacts?: TaskArtifact[];
   automation?: { taskId: string; title: string; cycle: string; description: string; icon: AutomationIcon; iconUrl?: string; status?: AutomationCardStatus; schedule?: ScheduleState; prompt?: string };
   // 工作台构建完成后挂在回答下方的卡片（Figma 10310:68244）：点击重新展开右侧工作台预览
-  workbench?: { name: string; date: string };
+  workbench?: { name: string; date: string; doc?: WorkbenchDoc };
   automationPending?: boolean;
   followUps?: string[];
   verify?: { ok: boolean; retried?: boolean; note?: string };

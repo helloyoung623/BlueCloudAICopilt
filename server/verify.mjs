@@ -33,7 +33,8 @@ function findDoneClaim(plain) {
 const APOLOGY = /(未能|没能|无法|失败|出错|抱歉|暂时不|没有成功|未成功|不具备|不支持|做不到)/
 
 // 有真实副作用的工具：它们没成功，正文就不能说「已经做了」。
-const WRITE_TOOLS = new Set(['create_automation'])
+// create_workbench 也算：说「已经搭好工作台」必须有真实的结构产出兜底。
+const WRITE_TOOLS = new Set(['create_automation', 'create_workbench'])
 
 export function verifyAnswer({ answerHtml, toolLog = [], sources = [] }) {
   const plain = stripHtml(answerHtml)
@@ -55,7 +56,7 @@ export function verifyAnswer({ answerHtml, toolLog = [], sources = [] }) {
   const claims = findDoneClaim(plain)
   const okWrites = toolLog.filter(entry => entry.ok && WRITE_TOOLS.has(entry.name)
     && !(entry.output && entry.output.created === false))
-  const failedWrites = toolLog.filter(entry => entry.name === 'create_automation'
+  const failedWrites = toolLog.filter(entry => WRITE_TOOLS.has(entry.name)
     && entry.output && entry.output.created === false)
   const failedTools = toolLog.filter(entry => !entry.ok)
   // 工具报错、正文却像一切正常，是最伤信任的一种，单独成一条

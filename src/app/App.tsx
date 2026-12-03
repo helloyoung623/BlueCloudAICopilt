@@ -45,7 +45,7 @@ import { INITIAL_TASKS as INITIAL_AUTOMATION_TASKS, TASK_OPERATIONS } from "./co
 import { summarizeSchedule, describeSchedule, cardSubtitle, resolveAutomationIcon, automationIconSrc, buildRunRecords, makeRunRecord, buildDefaultSchedule } from "./components/automation/utils";
 import { useDismissOnOutside } from "./components/automation/hooks";
 import type { AutomationIcon, AutomationTask, AutomationCardStatus, ScheduleState, RunRecord } from "./components/automation/types";
-import type { AgentRound, HistoryItem, Message, ProcessPreset, ProcessVariant, ToolKind } from "./chat/types";
+import type { AgentRound, HistoryItem, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc, WorkbenchMetric, WorkbenchModule } from "./chat/types";
 import { deriveRunningTaskIds, findLastIndex, freezePreviousMessages, getAnswerDoneKey, sameIdSet, sameSidebarTasks, toInstantMessages, toSidebarTasks } from "./chat/conversation-state";
 import { ConversationDomainProvider, useLatestHandlers, useStableValue } from "./chat/conversation-context";
 import type { ConversationActions } from "./chat/conversation-context";
@@ -103,6 +103,42 @@ const condenseWorkbenchName = (raw: string): string => {
 };
 const formatWorkbenchDate = (date: Date): string =>
   `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`;
+
+// 事件里的工作台结构按字段白名单读：SSE 是外部输入，缺字段/类型不对时直接放弃，
+// 绝不让面板拿半截数据渲染出空白卡片。
+const readWorkbenchDoc = (value: unknown): WorkbenchDoc | null => {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  const name = typeof record.name === "string" ? record.name.trim() : "";
+  const purpose = typeof record.purpose === "string" ? record.purpose.trim() : "";
+  const modules = (Array.isArray(record.modules) ? record.modules : [])
+    .map(raw => {
+      if (!raw || typeof raw !== "object") return null;
+      const entry = raw as Record<string, unknown>;
+      const title = typeof entry.title === "string" ? entry.title.trim() : "";
+      const items = (Array.isArray(entry.items) ? entry.items : [])
+        .filter((item): item is string => typeof item === "string" && Boolean(item.trim()))
+        .map(item => item.trim());
+      // 指标是服务端已经取好数值的（行情/天气），没有 value 就只当占位显示「—」
+      const metrics = (Array.isArray(entry.metrics) ? entry.metrics : [])
+        .map(rawMetric => {
+          if (!rawMetric || typeof rawMetric !== "object") return null;
+          const metric = rawMetric as Record<string, unknown>;
+          const label = typeof metric.label === "string" ? metric.label.trim() : "";
+          if (!label) return null;
+          const value = typeof metric.value === "string" ? metric.value.trim() : "";
+          const note = typeof metric.note === "string" ? metric.note.trim() : "";
+          return { label, ...(value ? { value } : {}), ...(note ? { note } : {}) };
+        })
+        .filter((metric): metric is WorkbenchMetric => metric !== null);
+      if (!title || (!items.length && !metrics.length)) return null;
+      const source = typeof entry.source === "string" ? entry.source.trim() : "";
+      return { title, items, ...(metrics.length ? { metrics } : {}), ...(source ? { source } : {}) };
+    })
+    .filter((module): module is WorkbenchModule => module !== null);
+  if (!name || !modules.length) return null;
+  return { name, purpose, modules };
+};
 
 // 自动化任务不再由前端关键词拦截：是不是「要创建一个定时任务」由模型自己判断，
 // 条件不齐时模型先追问，齐了才调 create_automation 工具。前端只接工具结果落库。
@@ -307,6 +343,18 @@ export default function App() {
   // mounted 让关闭时先播完收起动画再卸载面板内容，避免内容瞬间消失。
   const [workbenchResizing, setWorkbenchResizing] = useState(false);
   const [workbenchMounted, setWorkbenchMounted] = useState(false);
+  // 右侧分栏渲染的工作台结构：服务端 create_workbench 的产出（或从正文反推的等价结构）。
+  // ref 与 state 同步维护：事件回调闭包里读 ref 才拿得到本轮最新值，state 负责触发重渲染。
+  const workbenchDocRef = useRef<WorkbenchDoc | null>(null);
+  const [workbenchDoc, setWorkbenchDoc] = useState<WorkbenchDoc | null>(null);
+  const applyWorkbenchDoc = useCallback((doc: WorkbenchDoc | null) => {
+    workbenchDocRef.current = doc;
+    setWorkbenchDoc(doc);
+  }, []);
+  // 换会话 / 回到首页时，右侧分栏里那份结构已经对不上当前对话，直接清掉（面板开着就回到空态）
+  useEffect(() => {
+    applyWorkbenchDoc(null);
+  }, [activeHistoryId, applyWorkbenchDoc]);
   useEffect(() => {
     if (workbenchPanelOpen) {
       setWorkbenchMounted(true);
@@ -1040,11 +1088,19 @@ export default function App() {
             || (event.type === "plan.summary" && /workbench|工作台/i.test(planText));
           if (workbenchStarting || event.type === "answer.start") {
             pendingWorkbenchRef.current = false;
+            // 新一轮工作台先清掉上一份结构，面板回到「正在生成工作台」动效
+            applyWorkbenchDoc(null);
             // 窄窗口下按实际内容区宽度夹紧：两侧都要保住 320px 下限
             const containerWidth = detailContentRef.current?.getBoundingClientRect().width ?? 0;
             if (containerWidth) setWorkbenchRatio(clampWorkbenchRatio(workbenchRatioRef.current, containerWidth));
             setWorkbenchPanelOpen(true);
           }
+        }
+        if (event.type === "workbench.build") {
+          // 服务端已在正文之前把结构算好（create_workbench 产出，或从正文 h3/li 反推）。
+          // 收到就立刻把「正在生成工作台」的动效换成真的模块卡片。
+          const doc = readWorkbenchDoc(event.data.workbench);
+          if (doc) applyWorkbenchDoc(doc);
         }
         if (event.type === "plan.summary") {
           // 「正在思考」结束后，先落一行用户可见的行动说明 / 下一步计划 / 推理摘要，
@@ -1385,8 +1441,14 @@ export default function App() {
           // 工作台任务：构建完成后把卡片挂到回答下方（名称取本轮请求，日期取当天）
           const workbenchPending = pendingWorkbenchCardRef.current;
           pendingWorkbenchCardRef.current = null;
+          // 名称优先用服务端结构化时给的（模型自己概括的更好），没有才回退到本轮提问文案
+          const workbenchDocNow = workbenchDocRef.current;
           const workbenchCard = workbenchPending && workbenchPending.conversationId === convId && workbenchPending.runId === runId
-            ? { name: condenseWorkbenchName(workbenchPending.name), date: formatWorkbenchDate(new Date()) }
+            ? {
+                name: workbenchDocNow?.name || condenseWorkbenchName(workbenchPending.name),
+                date: formatWorkbenchDate(new Date()),
+                ...(workbenchDocNow ? { doc: workbenchDocNow } : {}),
+              }
             : undefined;
           applyToConversation(convId, prev => {
             const next = hadRealTools
@@ -2155,7 +2217,7 @@ export default function App() {
               onStop={handleStop}
               onOpenAutomation={setChatAutomationId}
               onAutomationOperate={handleChatCardOperate}
-              onOpenWorkbench={() => setWorkbenchPanelOpen(true)}
+              onOpenWorkbench={doc => { applyWorkbenchDoc(doc ?? null); setWorkbenchPanelOpen(true); }}
               onOpenConnectors={handleOpenConnectors}
             />
             </ChatDomainProvider>
@@ -2241,7 +2303,7 @@ export default function App() {
           }}
         >
           {workbenchMounted && (
-            <WorkbenchPanel onClose={() => setWorkbenchPanelOpen(false)} loading={agentRunning} />
+            <WorkbenchPanel doc={workbenchDoc} onClose={() => setWorkbenchPanelOpen(false)} loading={agentRunning} />
           )}
         </div>
         </div>

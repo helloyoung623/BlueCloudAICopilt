@@ -11,7 +11,7 @@ function modelStream(delta) {
   return new Response(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`)
 }
 
-async function runChat({ prompt, firstDelta, answer }) {
+async function runChat({ prompt, firstDelta, answer, workbench = false }) {
   const originalFetch = globalThis.fetch
   let modelCalls = 0
   globalThis.fetch = async (input, options) => {
@@ -35,7 +35,7 @@ async function runChat({ prompt, firstDelta, answer }) {
     }
     throw new Error(`Unexpected request: ${url.hostname}`)
   }
-  const req = Readable.from([Buffer.from(JSON.stringify({ messages: [{ role: 'user', content: prompt }] }))])
+  const req = Readable.from([Buffer.from(JSON.stringify({ messages: [{ role: 'user', content: prompt }], workbench }))])
   const res = new EventEmitter()
   const chunks = []
   res.writeHead = () => {}
@@ -144,5 +144,25 @@ test('自动化条件不齐时，不把核对条件写成已配置任务', async
   assert.equal(plan.text, '正在核对自动化任务条件')
   assert.equal(result.label, '核对任务条件')
   assert.equal(result.output.created, false)
+  assert.ok(events.some(event => event.event === 'run.end'))
+})
+
+test('工作台工具保留真实步骤并输出工作台结构', async () => {
+  const events = await runChat({
+    prompt: '构建项目管理工作台',
+    workbench: true,
+    firstDelta: {
+      tool_calls: [toolCall(0, 'create_workbench', {
+        name: '项目管理工作台',
+        purpose: '了解项目进展',
+        modules: [{ title: '项目概览', items: ['项目名称', '负责人'] }],
+      })],
+    },
+    answer: '<p>工作台展示项目概览，帮助了解项目进展。</p>',
+  })
+  const plan = events.find(event => event.event === 'plan.summary')?.data
+  assert.equal(plan.title, '工作台构建')
+  assert.deepEqual(plan.intents, [{ type: 'generate', text: '构建工作台「项目管理工作台」', status: 'running' }])
+  assert.equal(events.find(event => event.event === 'workbench.build')?.data.workbench.name, '项目管理工作台')
   assert.ok(events.some(event => event.event === 'run.end'))
 })
