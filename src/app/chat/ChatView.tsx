@@ -472,7 +472,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
               给 markdown 就归一化成白名单标签（如 1. 2. 3. → <ol><li>）。
               打字期间按可见字符数截断 HTML 逐字揭示，标签结构始终完整，富文本样式不退化。 */}
           <RichText html={truncateHtmlByVisibleText(fullHtml, revealed)} animate={Boolean(msg.animateRich && !localInstant)} />
-          {/* 结果自检「核对回答与依据」属于工具执行步骤，统一只出现在上方执行过程里（verify.start 已追加到最后一轮），
+          {/* 结果自检属于工具执行步骤，统一只出现在上方执行过程里（verify.start 已追加到最后一轮），
               绝不能再在正文与产物之间插一行，否则会打断「正文 → 产物 → 操作项」的顺序。
               没通过时服务端已把没对上的地方写在正文开头，这里不重复。 */}
           {/* 搜索结果卡片（Figma OneDrive 7297:71832 / Outlook 7287:69977）：引用回填输入框 */}
