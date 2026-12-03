@@ -16,6 +16,8 @@ import { Sheet } from "./components/ui/sheet";
 import { useIsMobile } from "./components/ui/use-mobile";
 import { OperationMenu } from "./components/operation-menu";
 import { AddContentMenu } from "./components/add-content-menu";
+import { WorkbenchPanel } from "./components/workbench-panel";
+import { WorkbenchResizeHandle, clampWorkbenchRatio, readWorkbenchRatio, saveWorkbenchRatio } from "./components/workbench-resize-handle";
 import { ProjectInstructionDialog, ProjectMembersDialog, ProjectMemberTag } from "./components/project-settings-dialogs";
 import type { ProjectMember } from "./components/project-settings-dialogs";
 import { UserAvatar } from "./components/user-avatar";
@@ -88,6 +90,19 @@ const ImportTaskPanel = lazy(() => import("./components/import-task-panel").then
 // ── helpers ───────────────────────────────────────────────────────────────────
 
 const isPPTIntent = (t: string) => /ppt|演示|幻灯|slide/i.test(t) || t.includes("PPT");
+
+// 工作台卡片：名称取本轮请求（去掉「帮我/请/一个」等口头前缀，过长截断），日期 YYYY.MM.DD
+const condenseWorkbenchName = (raw: string): string => {
+  const cleaned = raw
+    .replace(/^(请|帮我|帮忙|麻烦)?\s*/u, "")
+    .replace(/^(搭建|构建|创建|生成|做|搭建一个|构建一个|创建一个)\s*/u, "")
+    .replace(/^一个\s*/u, "")
+    .trim();
+  const name = cleaned || raw.trim();
+  return name.length > 20 ? `${name.slice(0, 20)}…` : name;
+};
+const formatWorkbenchDate = (date: Date): string =>
+  `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`;
 
 // 自动化任务不再由前端关键词拦截：是不是「要创建一个定时任务」由模型自己判断，
 // 条件不齐时模型先追问，齐了才调 create_automation 工具。前端只接工具结果落库。
@@ -284,6 +299,34 @@ export default function App() {
   }, [dispatchConversation]);
   const [input, setInput] = useState("");
   const [pptGeneration, setPptGeneration] = useState(false);
+  // 构建工作台与 PPT 生成互斥：选中一个另一个自动关掉，切会话/发送后一起复位
+  const [workbenchMode, setWorkbenchMode] = useState(false);
+  // 工作台预览分栏：agent 开始生成工作台时打开，关闭后恢复单栏对话
+  const [workbenchPanelOpen, setWorkbenchPanelOpen] = useState(false);
+  // 展开/收起是宽度过渡（不是硬切）；拖拽手柄时关掉过渡保证跟手。
+  // mounted 让关闭时先播完收起动画再卸载面板内容，避免内容瞬间消失。
+  const [workbenchResizing, setWorkbenchResizing] = useState(false);
+  const [workbenchMounted, setWorkbenchMounted] = useState(false);
+  useEffect(() => {
+    if (workbenchPanelOpen) {
+      setWorkbenchMounted(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setWorkbenchMounted(false), 380);
+    return () => window.clearTimeout(timer);
+  }, [workbenchPanelOpen]);
+  // 对话区宽度占比（默认 1/4）：拖拽手柄调整，记住到 localStorage，两侧各保 320px 下限
+  const [workbenchRatio, setWorkbenchRatioState] = useState(readWorkbenchRatio);
+  const workbenchRatioRef = useRef(workbenchRatio);
+  const setWorkbenchRatio = useCallback((next: number) => {
+    workbenchRatioRef.current = next;
+    setWorkbenchRatioState(next);
+    saveWorkbenchRatio(next);
+  }, []);
+  // 本轮是否为工作台任务：发送时捕获（workbenchMode 会被立即复位），执行开始时据此开分栏；
+  // 同时记下本轮请求文案，构建完成后用它命名回答下方的工作台卡片。
+  const pendingWorkbenchRef = useRef(false);
+  const pendingWorkbenchCardRef = useRef<{ conversationId: number; runId: number; name: string } | null>(null);
   const [pptPages, setPptPages] = useState<PptPageCount>("智能匹配");
   const [stage, setStage] = useState<PptStage>("idle");
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -676,6 +719,8 @@ export default function App() {
     clearDraftAttachments(true);
     setInput("");
     setPptGeneration(false);
+    setWorkbenchMode(false);
+    setWorkbenchPanelOpen(false);
     setStage("idle");
     dispatchView({ type: "chatKeepArchive" });
     setActiveHistoryId(null);
@@ -801,9 +846,14 @@ export default function App() {
     const runId = generationRuns.nextRunId();
     // 重新生成不应清空用户正在编辑的草稿
     if (!isRegenerate) {
+      // 发送前捕获工作台意图：workbenchMode 马上会被复位，留到执行开始时开分栏
+      pendingWorkbenchRef.current = workbenchMode;
       setInput("");
       clearDraftAttachments(false);
       setPptGeneration(false);
+      setWorkbenchMode(false);
+      // 新一轮开始先收起上一轮的工作台预览，等 agent 真正开始构建再打开
+      setWorkbenchPanelOpen(false);
     }
     // 自动化任务不再在这里拦截：说「以后每天早上九点提醒我」时，
     // 由模型自己判断是自动化意图 → 条件齐全才调 create_automation 工具，
@@ -833,6 +883,10 @@ export default function App() {
       : (live.conversations.find(item => item.id === convId)?.messages ?? (live.activeId === convId ? live.draft : []));
     // 该会话的最新运行轮次：切到别的任务不会作废它，只有本会话再发新一轮才会
     generationRuns.claimRun(convId, runId);
+    // 工作台任务：记下本轮请求文案，构建完成后用它命名回答下方的工作台卡片
+    pendingWorkbenchCardRef.current = pendingWorkbenchRef.current
+      ? { conversationId: convId, runId, name: text }
+      : null;
     // 弹窗创建自动化任务：这一轮的结构化条件按「会话+轮次」登记，
     // 服务端据此补齐工具参数（模型不用再追问），前端据此保证任务与卡片跟弹窗一致
     if (options?.launch) launchAutomation.current.set(`${convId}:${runId}`, options.launch);
@@ -970,6 +1024,28 @@ export default function App() {
 
       // 会话 + runId 守卫和结束事件判定由 agent-stream 服务负责；这里只把事件映射成消息。
       const handleEvent = (event: AgentEvent) => {
+        // 工作台预览分栏：不是消息一发出就弹，而是 agent 真的开始构建工作台才出现。
+        // 触发点：① 工作台相关的工具调用（tool.call 的 name/label 命中工作台）
+        //        ② plan.summary 里下发的执行意图明确写了工作台
+        //        ③ 兜底：整轮没有可识别的工具事件时，正文开始（answer.start）再打开
+        // 只开一次；用户手动关掉后本轮不再自动弹出。
+        if (pendingWorkbenchRef.current) {
+          const data = event.data as Record<string, unknown>;
+          const toolText = `${data.name ?? ""} ${data.label ?? ""} ${data.running ?? ""}`;
+          const planIntents = Array.isArray(data.intents) ? data.intents : [];
+          const planText = [data.text, data.title, ...planIntents.map(i => i?.text)]
+            .filter(part => typeof part === "string").join(" ");
+          const workbenchStarting =
+            (event.type === "tool.call" && /workbench|工作台|构建.{0,4}应用/i.test(toolText))
+            || (event.type === "plan.summary" && /workbench|工作台/i.test(planText));
+          if (workbenchStarting || event.type === "answer.start") {
+            pendingWorkbenchRef.current = false;
+            // 窄窗口下按实际内容区宽度夹紧：两侧都要保住 320px 下限
+            const containerWidth = detailContentRef.current?.getBoundingClientRect().width ?? 0;
+            if (containerWidth) setWorkbenchRatio(clampWorkbenchRatio(workbenchRatioRef.current, containerWidth));
+            setWorkbenchPanelOpen(true);
+          }
+        }
         if (event.type === "plan.summary") {
           // 「正在思考」结束后，先落一行用户可见的行动说明 / 下一步计划 / 推理摘要，
           // 再等 tool.call 推进「显示执行意图」里每条的状态。每一轮工具调用各自成块。
@@ -1307,6 +1383,12 @@ export default function App() {
               prompt: launch.meta.goal,
             };
           }
+          // 工作台任务：构建完成后把卡片挂到回答下方（名称取本轮请求，日期取当天）
+          const workbenchPending = pendingWorkbenchCardRef.current;
+          pendingWorkbenchCardRef.current = null;
+          const workbenchCard = workbenchPending && workbenchPending.conversationId === convId && workbenchPending.runId === runId
+            ? { name: condenseWorkbenchName(workbenchPending.name), date: formatWorkbenchDate(new Date()) }
+            : undefined;
           applyToConversation(convId, prev => {
             const next = hadRealTools
               ? prev.map(m => (m.role === "process" && m.thinking ? { ...m, thinking: false } : m))
@@ -1315,9 +1397,9 @@ export default function App() {
             const content = finalText || "（模型未返回内容）";
             const follow = automation ? AUTOMATION_FOLLOW_UPS : (followUps.length ? followUps : undefined);
             if (idx !== -1) {
-              next[idx] = { ...next[idx], text: content, plainText: plainText, streaming: false, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, ...(automation ? { automation } : {}) };
+              next[idx] = { ...next[idx], text: content, plainText: plainText, streaming: false, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}) };
             } else {
-              next.push({ role: "ai", text: content, plainText: plainText, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, ...(automation ? { automation } : {}) });
+              next.push({ role: "ai", text: content, plainText: plainText, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}) });
             }
             return next;
           });
@@ -1464,6 +1546,8 @@ export default function App() {
     clearDraftAttachments(true);
     setInput("");
     setPptGeneration(false);
+    setWorkbenchPanelOpen(false);
+    setWorkbenchMode(false);
     setPptPages("智能匹配");
     setStage("idle");
     dispatchView({ type: "chat" });
@@ -1498,7 +1582,9 @@ export default function App() {
     clearDraft();
     clearDraftAttachments(true);
     setInput("");
+    setWorkbenchPanelOpen(false);
     setPptGeneration(false);
+    setWorkbenchMode(false);
     setStage("idle");
     dispatchView({ type: "open", view: "projects" });
     setActiveHistoryId(null);
@@ -1523,8 +1609,10 @@ export default function App() {
     dispatchView({ type: "chat" });
     setSelectedProjectId(null);
     setActiveProjectId(null);
+    setWorkbenchPanelOpen(false);
     setStage("idle");
     setPptGeneration(false);
+    setWorkbenchMode(false);
     // 附件交给新会话与新建的任务：预览地址要继续用，不能回收
     clearDraftAttachments(!attachments?.length);
     handleSend(launch.instruction, attachments ?? [], {
@@ -1644,9 +1732,11 @@ export default function App() {
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
     clearDraft();
+    setWorkbenchPanelOpen(false);
     clearDraftAttachments(true);
     setInput("");
     setPptGeneration(false);
+    setWorkbenchMode(false);
     setStage("idle");
     dispatchView({ type: "open", view: "automation" });
     setActiveHistoryId(null);
@@ -1657,10 +1747,12 @@ export default function App() {
   const handleOpenArchive = () => {
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
+    setWorkbenchPanelOpen(false);
     clearDraft();
     clearDraftAttachments(true);
     setInput("");
     setPptGeneration(false);
+    setWorkbenchMode(false);
     setStage("idle");
     dispatchView({ type: "open", view: "archive" });
     setActiveHistoryId(null);
@@ -1670,11 +1762,13 @@ export default function App() {
   // Figma 10118:87777：输入框 + 菜单 / 头像菜单的「连接器」都进入同一页
   const handleOpenConnectors = () => {
     setMobileNavigationOpen(false);
+    setWorkbenchPanelOpen(false);
     generationRuns.invalidateGlobal();
     clearDraft();
     clearDraftAttachments(true);
     setInput("");
     setPptGeneration(false);
+    setWorkbenchMode(false);
     setStage("idle");
     dispatchView({ type: "open", view: "connectors" });
     setActiveHistoryId(null);
@@ -1955,6 +2049,18 @@ export default function App() {
         {!libraryOpen && !automationOpen && !archiveOpen && !connectorOpen && !projectListOpen && !activeProject && messages.length === 0 && (
           <HomeBackground />
         )}
+        {/* 工作台构建中：对话区（默认 1/4，最小 320px）与工作台预览区（默认 3/4，最小 320px）分栏；
+            未打开时保持原来的单列结构，不影响其他页面。 */}
+        <div className="flex min-h-0 flex-1 flex-row">
+        <div
+          className="chat-pane relative flex min-h-0 min-w-[320px] flex-col"
+          style={{
+            flex: "0 0 auto",
+            width: workbenchPanelOpen ? `${workbenchRatio * 100}%` : "100%",
+            // 展开/收起走缓出曲线；拖拽时关掉过渡，保证跟手
+            transition: workbenchResizing ? "none" : "width 360ms cubic-bezier(0.4, 0, 0.2, 1)",
+          }}
+        >
         {/* 自动化任务页（Figma 9937:57105）与连接器页（Figma 10118:87777）没有全局顶栏；
             移动端保留顶栏以免失去导航入口 */}
         {(automationOpen || connectorOpen) && !isMobile ? null : (
@@ -2039,12 +2145,15 @@ export default function App() {
               onOpenPpt={() => setStage("preview")}
               onRegeneratePpt={handleOutlineConfirm}
               pptGeneration={pptGeneration}
-              onPptGenerationChange={setPptGeneration}
+              onPptGenerationChange={(selected) => { setPptGeneration(selected); if (selected) setWorkbenchMode(false); }}
               pptPages={pptPages}
               onPptPagesChange={setPptPages}
+              workbenchMode={workbenchMode}
+              onWorkbenchModeChange={(selected) => { setWorkbenchMode(selected); if (selected) setPptGeneration(false); }}
               onStop={handleStop}
               onOpenAutomation={setChatAutomationId}
               onAutomationOperate={handleChatCardOperate}
+              onOpenWorkbench={() => setWorkbenchPanelOpen(true)}
               onOpenConnectors={handleOpenConnectors}
             />
             </ChatDomainProvider>
@@ -2071,9 +2180,11 @@ export default function App() {
                   onAddFiles: handleAddFiles,
                   onRemoveAttachment: handleRemoveAttachment,
                   pptGeneration,
-                  onPptGenerationChange: setPptGeneration,
+                  onPptGenerationChange: (selected: boolean) => { setPptGeneration(selected); if (selected) setWorkbenchMode(false); },
                   pptPages,
                   onPptPagesChange: setPptPages,
+                  workbenchMode,
+                  onWorkbenchModeChange: (selected: boolean) => { setWorkbenchMode(selected); if (selected) setPptGeneration(false); },
                   onOpenConnectors: handleOpenConnectors,
                 }}
               />
@@ -2085,9 +2196,11 @@ export default function App() {
               onAddFiles={handleAddFiles}
               onRemoveAttachment={handleRemoveAttachment}
               pptGeneration={pptGeneration}
-              onPptGenerationChange={setPptGeneration}
+              onPptGenerationChange={(selected) => { setPptGeneration(selected); if (selected) setWorkbenchMode(false); }}
               pptPages={pptPages}
               onPptPagesChange={setPptPages}
+              workbenchMode={workbenchMode}
+              onWorkbenchModeChange={(selected) => { setWorkbenchMode(selected); if (selected) setPptGeneration(false); }}
               projects={projects}
               selectedProjectId={selectedProjectId}
               onSelectProject={setSelectedProjectId}
@@ -2099,6 +2212,37 @@ export default function App() {
               onOpenConnectors={handleOpenConnectors}
             />
         }
+        {workbenchPanelOpen && (
+          <WorkbenchResizeHandle
+            ratio={workbenchRatio}
+            onRatioChange={setWorkbenchRatio}
+            onResizingChange={setWorkbenchResizing}
+          />
+        )}
+        </div>
+        {/* 分栏容器常驻（宽度 0 ↔ 比例%），这样首次展开才有过渡的起始值；
+            面板内容按 mounted 延迟卸载，关闭动画播完再销毁 */}
+        <div
+          aria-hidden={!workbenchPanelOpen}
+          className="flex min-h-0 min-w-0 flex-col overflow-hidden"
+          style={{
+            flex: "0 0 auto",
+            width: workbenchPanelOpen ? `${(1 - workbenchRatio) * 100}%` : "0%",
+            opacity: workbenchPanelOpen ? 1 : 0,
+            pointerEvents: workbenchPanelOpen ? "auto" : "none",
+            // 展开：先把宽度推出来，内容晚 140ms 淡入；收起：内容先退场
+            transition: workbenchResizing
+              ? "none"
+              : workbenchPanelOpen
+                ? "width 360ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms ease-out 120ms"
+                : "width 360ms cubic-bezier(0.4, 0, 0.2, 1), opacity 130ms ease-out",
+          }}
+        >
+          {workbenchMounted && (
+            <WorkbenchPanel onClose={() => setWorkbenchPanelOpen(false)} loading={agentRunning} />
+          )}
+        </div>
+        </div>
         <CreateProjectDialog
           open={libraryCreateProjectOpen}
           onOpenChange={setLibraryCreateProjectOpen}

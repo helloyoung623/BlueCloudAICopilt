@@ -180,6 +180,50 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
   );
 }
 
+// 工作台构建完成后挂在回答下方的卡片（Figma 10310:68244）：
+// #F7F7F7 底、r8、p8/12、g8；32×32 蓝→青渐变方块图标（内含白色四宫格，即「应用-面」）；
+// 标题「工作台名称」14/22 Medium 0.88，副标题日期 14/22 Regular 0.6。整卡可点，重新展开右侧预览。
+function WorkbenchCard({ workbench, onOpen, instant = false }: {
+  workbench: NonNullable<Message["workbench"]>;
+  onOpen?: () => void;
+  instant?: boolean;
+}) {
+  const { t } = useLocale();
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      data-workbench-card
+      onClick={() => onOpen?.()}
+      onKeyDown={event => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        onOpen?.();
+      }}
+      className={`flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[12px] py-[8px] text-left transition-colors hover:bg-[#f2f2f2]${instant ? "" : ""}`}
+    >
+      <span
+        aria-hidden
+        className="flex size-[32px] shrink-0 items-center justify-center rounded-[8px]"
+        style={{ backgroundImage: "linear-gradient(90deg, rgba(30,99,245,1) 0%, rgba(19,194,194,1) 100%)" }}
+      >
+        {/* 设计稿组件 10311:41504「应用-面」：实心四宫格（两大两小错位） */}
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="M8.66667 14V7.33333H14V14H8.66667ZM2 8.66667V2H7.33333V8.66667H2ZM6 7.33333V3.33333H3.33333V7.33333H6ZM2 14V10H7.33333V14H2ZM3.33333 12.6667H6V11.3333H3.33333V12.6667ZM10 12.6667H12.6667V8.66667H10V12.6667ZM8.66667 2H14V6H8.66667V2ZM10 3.33333V4.66667H12.6667V3.33333H10Z" fill="#FFFFFF" />
+        </svg>
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-[4px]">
+        <span className="truncate text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+          {workbench.name || t("工作台")}
+        </span>
+        <span className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+          {workbench.date}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 // 用户消息长文本折叠（Figma 7631:98626 折叠态 / 7976:38094 展开态）：
 // 正文 16px/26px，超过 7 行（26×7=182px）折叠；折叠时底部渐变遮罩（透明→#F7F7F7）+「展开」向下箭头，
 // 展开后完整文字 + 静态渐变条 +「收起」向上箭头。气泡需 relative 以承载绝对定位的遮罩。
@@ -246,12 +290,13 @@ function UserMessageText({ text }: { text: string }) {
   );
 }
 
-function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onRegenerateMessage, onProcessProgress, recommendationKey, onRecommendationsShown }: {
+function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onRegenerateMessage, onProcessProgress, recommendationKey, onRecommendationsShown }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void;
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
   onDownloadArtifact: (artifact: TaskArtifact) => void;
   onOpenAutomation?: (taskId: string) => void;
   onAutomationOperate?: (label: string, taskId: string) => void;
+  onOpenWorkbench?: () => void;
   onFollowUp?: (text: string) => void;
   onQuote?: (payload: QuotePayload) => void;
   onEditMessage?: (index: number) => void;
@@ -441,6 +486,10 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
           {msg.automation && textDone && (
             <AutomationCard automation={msg.automation} onOpen={onOpenAutomation} onOperate={onAutomationOperate} instant={localInstant} />
           )}
+          {/* 工作台卡片（Figma 10310:68244）：构建完成后挂出，点击重新展开右侧工作台预览 */}
+          {msg.workbench && textDone && (
+            <WorkbenchCard workbench={msg.workbench} onOpen={onOpenWorkbench} instant={localInstant} />
+          )}
           {msg.artifacts && msg.artifacts.length > 0 && (
             <div className="artifact-grid grid w-full gap-[12px]">
               {msg.artifacts.map(artifact => <ArtifactFileCard key={artifact.id} artifact={artifact} onDownload={onDownloadArtifact} />)}
@@ -509,7 +558,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
   );
 }
 
-function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, onStop, onOpenAutomation, onAutomationOperate, onOpenConnectors }: {
+function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onOpenConnectors }: {
   input: string;
   onInputChange: (v: string) => void;
   onSend: (text?: string, attachments?: ChatAttachment[]) => void;
@@ -523,9 +572,11 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
   pptGeneration: boolean; onPptGenerationChange: (selected: boolean) => void;
   pptPages: PptPageCount; onPptPagesChange: (pages: PptPageCount) => void;
+  workbenchMode: boolean; onWorkbenchModeChange: (selected: boolean) => void;
   onStop: () => void;
   onOpenAutomation?: (taskId: string) => void;
   onAutomationOperate?: (label: string, taskId: string) => void;
+  onOpenWorkbench?: () => void;
   onOpenConnectors?: () => void;
 }) {
   const { t } = useLocale();
@@ -550,18 +601,22 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   const prevConversationRef = useRef(conversationId);
   const prevLastUserIndexRef = useRef(-1);
   const lastUserIndex = useMemo(() => findLastUserIndex(messages), [messages]);
+  // 常驻 ref：ResizeObserver 的回调捕获首次渲染的 syncSpacer，读 ref 才能拿到最新轮次
+  const lastUserIndexRef = useRef(lastUserIndex);
+  lastUserIndexRef.current = lastUserIndex;
   // 当前这一轮撑不满一屏时补的空白高度。
   const spacerRef = useRef<HTMLDivElement>(null);
   const [spacerHeight, setSpacerHeight] = useState(0);
 
   // 当前这一轮（锚点 → 本轮末尾）的高度不够一屏就补一段空白：
   // 这样这一轮永远能被滚到视口顶部，之前那轮的回答也就被顶上去了。
+  // 首轮（只有一条用户提问）没有「上一轮」要顶，补白只会凭空造出可滚动区域和「回到底部」按钮，直接跳过。
   const syncSpacer = () => {
     const el = scrollRef.current;
     const spacer = spacerRef.current;
     const anchor = anchorElRef.current;
     if (!el || !spacer) return;
-    if (!anchor || !anchor.isConnected) { setSpacerHeight(0); return; }
+    if (!anchor || !anchor.isConnected || lastUserIndexRef.current <= 0) { setSpacerHeight(0); return; }
     const roundHeight = spacer.getBoundingClientRect().top - anchor.getBoundingClientRect().top;
     const next = Math.max(0, Math.round(el.clientHeight - roundHeight));
     setSpacerHeight(prev => (prev === next ? prev : next));
@@ -702,7 +757,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
                 }
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
-                    <ChatMessageRow msg={msg} index={i} isLastAi={i === lastAiIndex} instant={Boolean(msg.instant)} advance={advance} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => toast.success(`${t("本地示例：开始下载")}${artifact.name}`)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onRegenerateMessage={onRegenerateMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
+                    <ChatMessageRow msg={msg} index={i} isLastAi={i === lastAiIndex} instant={Boolean(msg.instant)} advance={advance} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => toast.success(`${t("本地示例：开始下载")}${artifact.name}`)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onRegenerateMessage={onRegenerateMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
                   </div>
                 );
               })}
@@ -737,10 +792,13 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
               onPptGenerationChange={onPptGenerationChange}
               pptPages={pptPages}
               onPptPagesChange={onPptPagesChange}
+              workbenchMode={workbenchMode}
+              onWorkbenchModeChange={onWorkbenchModeChange}
               agentRunning={agentRunning}
               onStop={onStop}
               onOpenConnectors={onOpenConnectors}
               shadowed
+              showModeTools={false}
             />
         </div>
       </div>
