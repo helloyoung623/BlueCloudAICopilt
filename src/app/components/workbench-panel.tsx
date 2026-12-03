@@ -32,22 +32,26 @@ function WorkbenchModuleCard({ module, index }: { module: WorkbenchDoc["modules"
       {/* 已经取到真实数值的指标：名字在左、数值在右（等宽数字），取不到数值时显示「—」 */}
       {metrics.length > 0 && (
         <ul className="flex flex-col gap-[6px]" data-workbench-metrics>
-          {metrics.map((metric, i) => (
-            <li key={`${metric.label}-${i}`} className="flex min-w-0 flex-col">
-              <div className="flex min-w-0 items-baseline justify-between gap-[8px]">
-                <span className="min-w-0 truncate text-[12px] font-normal leading-[18px] text-[rgba(0,0,0,0.6)]">{metric.label}</span>
-                <span
-                  data-workbench-metric-value
-                  className={`shrink-0 text-[13px] font-medium leading-[20px] tabular-nums ${metric.value ? "text-[rgba(0,0,0,0.88)]" : "text-[rgba(0,0,0,0.38)]"}`}
-                >
-                  {metric.value ?? "—"}
-                </span>
-              </div>
-              {metric.note && (
-                <span className="truncate text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">{metric.note}</span>
-              )}
-            </li>
-          ))}
+          {metrics.map((metric, i) => {
+            // 同一张卡里几个指标共用一条备注（同一城市的气温/湿度/状况）时只显示一次，不刷三遍
+            const showNote = Boolean(metric.note) && metric.note !== metrics[i - 1]?.note;
+            return (
+              <li key={`${metric.label}-${i}`} className="flex min-w-0 flex-col">
+                <div className="flex min-w-0 items-baseline justify-between gap-[8px]">
+                  <span className="min-w-0 truncate text-[12px] font-normal leading-[18px] text-[rgba(0,0,0,0.6)]">{metric.label}</span>
+                  <span
+                    data-workbench-metric-value
+                    className={`shrink-0 text-[13px] font-medium leading-[20px] tabular-nums ${metric.value ? "text-[rgba(0,0,0,0.88)]" : "text-[rgba(0,0,0,0.38)]"}`}
+                  >
+                    {metric.value ?? "—"}
+                  </span>
+                </div>
+                {showNote && (
+                  <span className="truncate text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">{metric.note}</span>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {chips.length > 0 && (

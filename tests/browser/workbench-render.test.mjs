@@ -22,8 +22,12 @@ const WORKBENCH_DOC = {
       title: "进度看板",
       items: ["各阶段任务数", "延期任务数"],
       source: "连接器",
-      // 服务端已经用公开数据源取到的真实数值（这里由 mock 直接下发）
-      metrics: [{ label: "上证指数", value: "3320.42", note: "12月03日 15:00" }],
+      // 服务端已经用公开数据源取到的真实数值（这里由 mock 直接下发）；
+      // 两条指标共用一条备注，面板只该显示一次
+      metrics: [
+        { label: "上证指数", value: "3320.42", note: "12月03日 15:00" },
+        { label: "深证成指", value: "11035.2", note: "12月03日 15:00" },
+      ],
     },
     { title: "风险预警", items: ["高风险任务", "阻塞事项"] },
   ],
@@ -87,6 +91,12 @@ test("构建工作台：动效先出，结构到后渲染模块卡片，关闭�
     assert.equal(metric.label, "上证指数", "指标名照结构显示");
     assert.equal(metric.value, "3320.42", "面板要显示服务端取到的真实数值，而不是只列字段名");
     assert.match(metric.note, /12月03日 15:00/, "数值要带取数时间，用户才知道新不新");
+    // 两条指标共用一条备注时只显示一次，别把同一行小字刷两遍
+    const rows = await page.$$eval("[data-workbench-metrics] li", nodes =>
+      nodes.map(li => ({ value: li.querySelector("[data-workbench-metric-value]")?.textContent?.trim() ?? "", noteLines: li.children.length - 1 })),
+    );
+    assert.deepEqual(rows.map(row => row.value), ["3320.42", "11035.2"], "同一模块的多条指标都要显示数值");
+    assert.equal(rows.filter(row => row.noteLines > 0).length, 1, "重复的备注只保留第一条");
     const asideNow = await page.evaluate(() => document.querySelector("aside")?.innerText ?? "");
     assert.ok(asideNow.includes("公开数据源"), "有实时数值时脚注要说明数值来自公开数据源");
     assert.ok(
