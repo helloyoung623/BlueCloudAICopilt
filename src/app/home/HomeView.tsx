@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { motion } from "motion/react";
 import { OperationMenu } from "../components/operation-menu";
+import { ConnectorMenuPanel } from "../components/connector-menu-panel";
 import { HomeBackground } from "../components/home-background";
 import { ChatInput } from "../chat/ChatInput";
 import { AIIcon } from "../ppt/panels";
@@ -12,26 +13,32 @@ import { DEMO_PROJECT_FILES } from "../components/project-files";
 import { CreateProjectDialog } from "../projects/ProjectViews";
 import { useLocale } from "../i18n";
 
-function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCreateProject }: {
+function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors }: {
   projects: ProjectItem[];
   selectedProjectId: number | null;
   onSelectProject: (id: number | null) => void;
   onCreateProject: (project: Omit<ProjectItem, "id">) => void;
+  onOpenConnectors?: () => void;
 }) {
   const { t } = useLocale();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [connectorsOpen, setConnectorsOpen] = useState(false);
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const connectorButtonRef = useRef<HTMLButtonElement>(null);
   const selectedProject = projects.find(project => project.id === selectedProjectId) ?? null;
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen && !connectorsOpen) return;
     const closeOnOutsideClick = (event: MouseEvent) => {
-      if (!pickerRef.current?.contains(event.target as Node)) setMenuOpen(false);
+      if (!pickerRef.current?.contains(event.target as Node)) {
+        setMenuOpen(false);
+        setConnectorsOpen(false);
+      }
     };
     document.addEventListener("mousedown", closeOnOutsideClick);
     return () => document.removeEventListener("mousedown", closeOnOutsideClick);
-  }, [menuOpen]);
+  }, [menuOpen, connectorsOpen]);
 
   return (
     <>
@@ -96,20 +103,42 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
             </div>
           </OperationMenu>
         )}
-        <div className="flex h-[40px] w-full items-center overflow-hidden rounded-t-[16px] bg-[#f7f7f7] py-[4px] pl-[8px] pr-[4px]">
+        <div className="flex h-[40px] w-full items-center gap-[8px] overflow-hidden rounded-t-[16px] bg-[#f7f7f7] py-[4px] pl-[8px] pr-[4px]">
           <button
             type="button"
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            onClick={() => setMenuOpen(open => !open)}
+            onClick={() => { setMenuOpen(open => !open); setConnectorsOpen(false); }}
             className={`flex min-w-0 cursor-pointer items-center gap-[8px] rounded-full px-[8px] py-[4px] transition-colors ${menuOpen ? "bg-[#e6e6e6]" : "hover:bg-[#e6e6e6]"}`}
           >
-            <img src={selectedProject ? "/assets/6bcaa.svg" : "/assets/658f1.svg"} alt="" className="shrink-0" />
-            <span className={`truncate  text-[14px] font-normal leading-[22px] tracking-[0.014px] ${selectedProject ? "text-[rgba(0,0,0,0.88)]" : "text-[rgba(0,0,0,0.6)]"}`}>
+            <img src="/assets/6bcaa.svg" alt="" className="shrink-0" />
+            <span className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
               {selectedProject?.name ?? t("选择项目")}
             </span>
           </button>
+          <button
+            ref={connectorButtonRef}
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={connectorsOpen}
+            onClick={() => { setConnectorsOpen(open => !open); setMenuOpen(false); }}
+            className={`flex shrink-0 cursor-pointer items-center gap-[8px] rounded-full px-[8px] py-[4px] transition-colors ${connectorsOpen ? "bg-[#e6e6e6]" : "hover:bg-[#e6e6e6]"}`}
+          >
+            <img src="/assets/connector-plug-dark.svg" alt="" className="size-[16px] shrink-0" />
+            <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("连接器")}</span>
+          </button>
         </div>
+        {connectorsOpen && connectorButtonRef.current && (
+          <OperationMenu
+            anchor={connectorButtonRef.current}
+            gap={8}
+            role="menu"
+            aria-label={t("连接器")}
+            className="w-[232px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          >
+            <ConnectorMenuPanel onManage={() => { setConnectorsOpen(false); onOpenConnectors?.(); }} />
+          </OperationMenu>
+        )}
       </div>
       <CreateProjectDialog
         open={createProjectOpen}
@@ -187,6 +216,7 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
               selectedProjectId={selectedProjectId}
               onSelectProject={onSelectProject}
               onCreateProject={onCreateProject}
+              onOpenConnectors={onOpenConnectors}
             />
             <ChatInput
               value={input}

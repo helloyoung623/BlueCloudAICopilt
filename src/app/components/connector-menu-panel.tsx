@@ -1,0 +1,83 @@
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import {
+  connectConnector as storeConnect,
+  isConnected, isEnabled, orderedConnected, orderedAvailable, toggleConnectorEnabled,
+  useConnectorState,
+} from "./connectors-store";
+import { useLocale } from "../i18n";
+
+// 连接器下拉面板内容（Figma 10117:78156 / 10306:61558）：
+// 已连接排在前面带开关、未连接显示「连接」，底部分隔线 + 管理连接器。
+// 「添加内容」子面板与首页灰条「连接器」入口共用这一份，避免两处各写一遍走偏。
+export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
+  const { t, locale } = useLocale();
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => { timers.current.forEach(clearTimeout); }, []);
+
+  const state = useConnectorState();
+  const rows = [...orderedConnected(state), ...orderedAvailable(state)];
+
+  // 连接是模拟交互：loading 1.5s → toast → 该行变开关（默认打开）并排到前面
+  const connect = (id: string, name: string) => {
+    if (loadingId) return;
+    setLoadingId(id);
+    const timer = setTimeout(() => {
+      toast.success(`${t("已连接 ")}${name}`);
+      storeConnect(id);
+      setLoadingId(null);
+      timers.current = timers.current.filter(t => t !== timer);
+    }, 1500);
+    timers.current.push(timer);
+  };
+
+  return (
+    <div className="flex w-full flex-col py-[4px]">
+      {rows.map(item => {
+        const connected = isConnected(state, item.id);
+        const enabled = isEnabled(state, item.id);
+        const loading = loadingId === item.id;
+        return (
+          <div key={item.id} role="menuitem" className="flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] hover:bg-[#f7f7f7]">
+            <img src="/assets/connector-list-icon.svg" alt="" className="size-[16px] shrink-0" />
+            <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{item.name}</span>
+            {connected ? (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={enabled}
+                aria-label={`${t(enabled ? "关闭" : "启用")} ${item.name}`}
+                onClick={() => toggleConnectorEnabled(item.id)}
+                className="flex shrink-0 cursor-pointer items-center border-0 bg-transparent p-0"
+              >
+                <img src={enabled ? "/assets/connector-switch-on.svg" : "/assets/connector-switch-off.svg"} alt="" className="h-[12px] w-[24px]" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => connect(item.id, item.name)}
+                className={`flex h-[24px] translate-x-[4px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent px-[4px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] disabled:cursor-default disabled:hover:bg-transparent ${locale === "en" ? "w-[64px]" : "w-[40px]"}`}
+              >
+                {loading
+                  ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
+                  : t("连接")}
+              </button>
+            )}
+          </div>
+        );
+      })}
+      <div role="separator" className="mx-[8px] h-px bg-[#f2f2f2]" />
+      <button
+        type="button"
+        role="menuitem"
+        onClick={onManage}
+        className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left font-normal hover:bg-[#f7f7f7] focus-visible:bg-[#f7f7f7]"
+      >
+        <img src="/assets/connector-manage-icon.svg" alt="" className="size-[16px] shrink-0" />
+        <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("管理连接器")}</span>
+      </button>
+    </div>
+  );
+}
