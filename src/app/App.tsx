@@ -344,11 +344,8 @@ export default function App() {
   const [workbenchResizing, setWorkbenchResizing] = useState(false);
   const [workbenchMounted, setWorkbenchMounted] = useState(false);
   // 右侧分栏渲染的工作台结构：服务端 create_workbench 的产出（或从正文反推的等价结构）。
-  // ref 与 state 同步维护：事件回调闭包里读 ref 才拿得到本轮最新值，state 负责触发重渲染。
-  const workbenchDocRef = useRef<WorkbenchDoc | null>(null);
   const [workbenchDoc, setWorkbenchDoc] = useState<WorkbenchDoc | null>(null);
   const applyWorkbenchDoc = useCallback((doc: WorkbenchDoc | null) => {
-    workbenchDocRef.current = doc;
     setWorkbenchDoc(doc);
   }, []);
   // 换会话 / 回到首页时，右侧分栏里那份结构已经对不上当前对话，直接清掉（面板开着就回到空态）
@@ -371,10 +368,6 @@ export default function App() {
     setWorkbenchRatioState(next);
     saveWorkbenchRatio(next);
   }, []);
-  // 本轮是否为工作台任务：发送时捕获（workbenchMode 会被立即复位），执行开始时据此开分栏；
-  // 同时记下本轮请求文案，构建完成后用它命名回答下方的工作台卡片。
-  const pendingWorkbenchRef = useRef(false);
-  const pendingWorkbenchCardRef = useRef<{ conversationId: number; runId: number; name: string } | null>(null);
   const [pptPages, setPptPages] = useState<PptPageCount>("智能匹配");
   const [stage, setStage] = useState<PptStage>("idle");
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -887,6 +880,7 @@ export default function App() {
     if (!text) return;
     if (sentAttachments.some(attachment => attachment.status !== "ready")) return;
     const isRegenerate = typeof options?.regenerateFrom === "number";
+    const workbenchRequest = !isRegenerate && workbenchMode ? text : null;
     // 弹窗创建自动化任务时强制开新会话：不能落到用户上一次看的那条任务里
     const forceNew = options?.forceNewConversation === true;
     const targetProjectId = forceNew ? null : (activeProjectId ?? selectedProjectId);
@@ -894,8 +888,6 @@ export default function App() {
     const runId = generationRuns.nextRunId();
     // 重新生成不应清空用户正在编辑的草稿
     if (!isRegenerate) {
-      // 发送前捕获工作台意图：workbenchMode 马上会被复位，留到执行开始时开分栏
-      pendingWorkbenchRef.current = workbenchMode;
       setInput("");
       clearDraftAttachments(false);
       setPptGeneration(false);
@@ -931,10 +923,6 @@ export default function App() {
       : (live.conversations.find(item => item.id === convId)?.messages ?? (live.activeId === convId ? live.draft : []));
     // 该会话的最新运行轮次：切到别的任务不会作废它，只有本会话再发新一轮才会
     generationRuns.claimRun(convId, runId);
-    // 工作台任务：记下本轮请求文案，构建完成后用它命名回答下方的工作台卡片
-    pendingWorkbenchCardRef.current = pendingWorkbenchRef.current
-      ? { conversationId: convId, runId, name: text }
-      : null;
     // 弹窗创建自动化任务：这一轮的结构化条件按「会话+轮次」登记，
     // 服务端据此补齐工具参数（模型不用再追问），前端据此保证任务与卡片跟弹窗一致
     if (options?.launch) launchAutomation.current.set(`${convId}:${runId}`, options.launch);
@@ -1058,6 +1046,11 @@ export default function App() {
       let aiAppended = false;
       let fullText = "";
       let answerStarted = false;
+      let workbenchOpening = Boolean(workbenchRequest);
+      let workbenchDocForRun: WorkbenchDoc | null = null;
+      const getWorkbenchCard = (): Message["workbench"] => workbenchRequest && workbenchDocForRun
+        ? { name: workbenchDocForRun.name || condenseWorkbenchName(workbenchRequest), date: formatWorkbenchDate(new Date()), doc: workbenchDocForRun }
+        : undefined;
       // 结果自检结论：verify.result 在 answer.start 之前就到，先存着，建消息时带上
       let verifyState: Message["verify"];
 
@@ -1077,7 +1070,7 @@ export default function App() {
         //        ② plan.summary 里下发的执行意图明确写了工作台
         //        ③ 兜底：整轮没有可识别的工具事件时，正文开始（answer.start）再打开
         // 只开一次；用户手动关掉后本轮不再自动弹出。
-        if (pendingWorkbenchRef.current) {
+        if (workbenchOpening) {
           const data = event.data as Record<string, unknown>;
           const toolText = `${data.name ?? ""} ${data.label ?? ""} ${data.running ?? ""}`;
           const planIntents = Array.isArray(data.intents) ? data.intents : [];
@@ -1086,21 +1079,30 @@ export default function App() {
           const workbenchStarting =
             (event.type === "tool.call" && /workbench|工作台|构建.{0,4}应用/i.test(toolText))
             || (event.type === "plan.summary" && /workbench|工作台/i.test(planText));
-          if (workbenchStarting || event.type === "answer.start") {
-            pendingWorkbenchRef.current = false;
+          if (workbenchStarting || event.type === "workbench.build" || event.type === "answer.start") {
+            workbenchOpening = false;
             // 新一轮工作台先清掉上一份结构，面板回到「正在生成工作台」动效
-            applyWorkbenchDoc(null);
-            // 窄窗口下按实际内容区宽度夹紧：两侧都要保住 320px 下限
-            const containerWidth = detailContentRef.current?.getBoundingClientRect().width ?? 0;
-            if (containerWidth) setWorkbenchRatio(clampWorkbenchRatio(workbenchRatioRef.current, containerWidth));
-            setWorkbenchPanelOpen(true);
+            if (activeHistoryIdRef.current === convId) {
+              applyWorkbenchDoc(null);
+              // 窄窗口下按实际内容区宽度夹紧：两侧都要保住 320px 下限
+              const containerWidth = detailContentRef.current?.getBoundingClientRect().width ?? 0;
+              if (containerWidth) setWorkbenchRatio(clampWorkbenchRatio(workbenchRatioRef.current, containerWidth));
+              setWorkbenchPanelOpen(true);
+            }
           }
         }
         if (event.type === "workbench.build") {
           // 服务端已在正文之前把结构算好（create_workbench 产出，或从正文 h3/li 反推）。
           // 收到就立刻把「正在生成工作台」的动效换成真的模块卡片。
           const doc = readWorkbenchDoc(event.data.workbench);
-          if (doc) applyWorkbenchDoc(doc);
+          if (doc && workbenchRequest) {
+            workbenchDocForRun = doc;
+            if (activeHistoryIdRef.current === convId) applyWorkbenchDoc(doc);
+            const workbench = getWorkbenchCard();
+            applyToConversation(convId, prev => prev.map(m =>
+              m.role === "ai" && m.streaming && m.runId === runId ? { ...m, workbench } : m,
+            ));
+          }
         }
         if (event.type === "plan.summary") {
           // 「正在思考」结束后，先落一行用户可见的行动说明 / 下一步计划 / 推理摘要，
@@ -1302,11 +1304,11 @@ export default function App() {
           }
         } else if (event.type === "verify.start" || event.type === "verify.retry") {
           // 结果自检：正文发出前，服务端先拿回答跟本轮工具的真实记录对账。
-          // 在最后一轮执行过程末尾补一条「核对回答与依据」（重写时再补一条），
+          // 在最后一轮执行过程末尾补一条检查（重写时再补一条），
           // 复用同一套逐条揭示，所以它会排在动作行之后。
           const label = typeof event.data.label === "string" && event.data.label
             ? event.data.label
-            : (event.type === "verify.retry" ? "按依据重写回答" : "核对回答与依据");
+            : (event.type === "verify.retry" ? "按依据重写回答" : "检查回答和工具状态");
           const icon: ToolKind = event.type === "verify.retry" ? "react-analyze" : "react-check";
           applyToConversation(convId, prev => {
             const next = [...prev];
@@ -1355,7 +1357,8 @@ export default function App() {
             const pendingCard = pendingAutomation.current.get(`${convId}:${runId}`);
             // 从弹窗发起创建时卡片要等 run.end 兜底生成，这期间也别先出操作项。
             const cardPending = !pendingCard && launchAutomation.current.has(`${convId}:${runId}`);
-            if (!next.some(m => m.role === "ai" && m.streaming)) next.push({ role: "ai", text: "", instant: true, streaming: true, needsTypewriter: true, runId, ...(pendingCard ? { automation: pendingCard } : {}), ...(cardPending ? { automationPending: true } : {}), ...(verifyState ? { verify: verifyState } : {}) });
+            const workbench = getWorkbenchCard();
+            if (!next.some(m => m.role === "ai" && m.streaming)) next.push({ role: "ai", text: "", instant: true, streaming: true, needsTypewriter: true, runId, ...(workbench ? { workbench } : {}), ...(pendingCard ? { automation: pendingCard } : {}), ...(cardPending ? { automationPending: true } : {}), ...(verifyState ? { verify: verifyState } : {}) });
             return next;
           });
           // 指针推进由 ChatView 内部的 ChatMessageRow（打字完成回调 advance）负责，
@@ -1375,7 +1378,8 @@ export default function App() {
               aiAppended = true;
               const pendingCard = pendingAutomation.current.get(`${convId}:${runId}`);
               const cardPending = !pendingCard && launchAutomation.current.has(`${convId}:${runId}`);
-              next.push({ role: "ai", text: fullText, instant: true, streaming: true, needsTypewriter: true, runId, ...(pendingCard ? { automation: pendingCard } : {}), ...(cardPending ? { automationPending: true } : {}), ...(verifyState ? { verify: verifyState } : {}) });
+              const workbench = getWorkbenchCard();
+              next.push({ role: "ai", text: fullText, instant: true, streaming: true, needsTypewriter: true, runId, ...(workbench ? { workbench } : {}), ...(pendingCard ? { automation: pendingCard } : {}), ...(cardPending ? { automationPending: true } : {}), ...(verifyState ? { verify: verifyState } : {}) });
             }
             return next;
           });
@@ -1439,17 +1443,7 @@ export default function App() {
             };
           }
           // 工作台任务：构建完成后把卡片挂到回答下方（名称取本轮请求，日期取当天）
-          const workbenchPending = pendingWorkbenchCardRef.current;
-          pendingWorkbenchCardRef.current = null;
-          // 名称优先用服务端结构化时给的（模型自己概括的更好），没有才回退到本轮提问文案
-          const workbenchDocNow = workbenchDocRef.current;
-          const workbenchCard = workbenchPending && workbenchPending.conversationId === convId && workbenchPending.runId === runId
-            ? {
-                name: workbenchDocNow?.name || condenseWorkbenchName(workbenchPending.name),
-                date: formatWorkbenchDate(new Date()),
-                ...(workbenchDocNow ? { doc: workbenchDocNow } : {}),
-              }
-            : undefined;
+          const workbenchCard = getWorkbenchCard();
           applyToConversation(convId, prev => {
             const next = hadRealTools
               ? prev.map(m => (m.role === "process" && m.thinking ? { ...m, thinking: false } : m))
@@ -1488,9 +1482,9 @@ export default function App() {
         messages: apiMessages,
         automationRun: options?.automationRun === true,
         automationSeed: options?.launch?.seed,
-        // 本轮是工作台任务（发送时已登记的卡片轮次与 runId 对齐即可）：服务端据此摘掉
+        // 本轮是工作台任务：服务端据此摘掉
         // create_automation 并换用工作台系统提示，不能再把「搭建工作台」答成定时任务。
-        workbench: pendingWorkbenchCardRef.current?.runId === runId,
+        workbench: Boolean(workbenchRequest),
         callbacks: {
           onEvent: handleEvent,
           onBodyOnly: () => {

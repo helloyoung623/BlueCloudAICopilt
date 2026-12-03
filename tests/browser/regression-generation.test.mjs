@@ -10,6 +10,16 @@ setupBrowserFixture(fixture => {
   ({ app, browser } = fixture);
 });
 
+test("对话消息区保留 56px 底部留白", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page }) => {
+    assert.ok(await sendMessage(page, "你好"));
+    await waitForIdle(page);
+    await page.waitForSelector(".conversation-messages");
+    const padding = await page.$eval(".conversation-messages", el => getComputedStyle(el).paddingBottom);
+    assert.equal(padding, "56px");
+  });
+});
+
 test("AI 回答中的 Markdown 链接使用富文本链接样式", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     mock.hold();

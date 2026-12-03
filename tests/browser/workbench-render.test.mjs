@@ -3,7 +3,7 @@
 // 这三件事之前都是空白占位，任何一处回退用户看到的都是一片白，所以需要浏览器级别兜住。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatText, clickAria, sendMessage, sleep, waitForIdle, waitForPause, waitForText, withPage } from "./harness.mjs";
+import { chatText, clickAria, clickSidebarTask, clickText, sendMessage, sleep, waitForCalls, waitForHome, waitForIdle, waitForPause, waitForText, withPage } from "./harness.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app;
@@ -107,9 +107,12 @@ test("构建工作台：动效先出，结构到后渲染模块卡片，关闭�
 
     // ③ 正文收尾后回答下方挂工作台卡片
     assert.equal(session.beginAnswer("<p>已按「项目管理工作台」搭好工作台。</p>"), true);
+    assert.equal(session.write('event: answer.end\ndata: {}\n\n'), true);
+    await page.waitForSelector("[data-workbench-card]", { timeout: 10000 });
+    assert.equal(session.open, true, "推荐问题尚未返回时卡片就应出现");
     session.finish();
     await waitForIdle(page);
-    await page.waitForSelector("[data-workbench-card]", { timeout: 10000 });
+    assert.equal(await page.$$eval("[data-workbench-card]", nodes => nodes.length), 1, "整轮结束后不能重复生成卡片");
     const chat = await chatText(page);
     assert.ok(chat.includes("搭好工作台"), "正文要保留");
 
@@ -165,9 +168,41 @@ test("结构缺失时给空态，不一直停在生成动效", { timeout: 120000
     await waitForIdle(page);
 
     await page.waitForSelector("[data-workbench-empty]", { timeout: 10000 });
+    assert.equal(await page.$("[data-workbench-card]"), null, "没有真实结构时不能显示成功卡片");
     assert.equal(await page.$("[data-workbench-loading]"), null, "收尾后不能还停在生成动效上");
     const aside = await page.evaluate(() => document.querySelector("aside")?.innerText ?? "");
     assert.ok(aside.includes("还没有生成工作台"), "空态要说明这里还没有结构");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+test("不同会话的工作台结构和卡片互不覆盖", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    const first = await startWorkbenchRound(page, mock);
+    assert.ok(await clickText(page, "新任务"));
+    await waitForHome(page);
+
+    assert.ok(await clickAria(page, "启用构建工作台"));
+    mock.hold({ summary: "正在构建另一个工作台", title: "构建工作台" });
+    assert.ok(await sendMessage(page, "搭建销售工作台"));
+    const second = await waitForCalls(mock, 2);
+    assert.notEqual(first, second);
+    const secondDoc = { ...WORKBENCH_DOC, name: "销售工作台" };
+    second.workbenchBuild(secondDoc);
+    second.beginAnswer("<p>销售工作台已生成。</p>");
+    second.finish();
+    await page.waitForSelector("[data-workbench-card]", { timeout: 10000 });
+
+    first.workbenchBuild(WORKBENCH_DOC);
+    first.beginAnswer("<p>项目工作台已生成。</p>");
+    first.finish();
+    await sleep(500);
+    assert.ok((await chatText(page)).includes("销售工作台"), "后台工作台不能覆盖当前会话");
+    assert.ok(await clickSidebarTask(page, WORKBENCH_PROMPT));
+    await page.waitForSelector("[data-workbench-card]", { timeout: 10000 });
+    assert.ok((await chatText(page)).includes("项目管理工作台"), "卡片应属于原会话");
+    await page.click("[data-workbench-card]");
+    await page.waitForFunction(() => (document.querySelector("aside")?.innerText ?? "").includes("项目管理工作台"), { timeout: 8000 });
+    assert.deepEqual(errors, []);
   });
 });
