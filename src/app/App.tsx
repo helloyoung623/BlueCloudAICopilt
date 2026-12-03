@@ -1427,6 +1427,9 @@ export default function App() {
         messages: apiMessages,
         automationRun: options?.automationRun === true,
         automationSeed: options?.launch?.seed,
+        // 本轮是工作台任务（发送时已登记的卡片轮次与 runId 对齐即可）：服务端据此摘掉
+        // create_automation 并换用工作台系统提示，不能再把「搭建工作台」答成定时任务。
+        workbench: pendingWorkbenchCardRef.current?.runId === runId,
         callbacks: {
           onEvent: handleEvent,
           onBodyOnly: () => {
