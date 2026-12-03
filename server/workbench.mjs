@@ -185,12 +185,12 @@ function escapeHtml(value) {
  * 超过一句半时就换成按结构生成的两句话。
  */
 export function composeWorkbenchAnswer(doc) {
-  const titles = doc.modules.map(module => module.title).filter(Boolean).join('、')
-  const purpose = String(doc.purpose ?? '').trim().replace(/[。.]$/u, '')
-  const lead = purpose ? `已按「${doc.name}」把工作台搭好：${purpose}。` : `已按「${doc.name}」把工作台搭好。`
+  const titles = doc.modules.map(module => module.title).filter(Boolean).join("、")
+  const purpose = String(doc.purpose ?? "").trim().replace(/[。.]$/u, "")
+  const lead = purpose ? `已按「${doc.name}」搭好工作台。${purpose}。` : `已按「${doc.name}」搭好工作台。`
   return [
     `<p>${escapeHtml(lead)}</p>`,
-    `<p>分为 ${escapeHtml(titles)} ${doc.modules.length} 个模块，右侧面板可以直接看到每个模块要盯的字段；补上数据源后就会显示实时数值。</p>`,
-  ].join('')
+    `<p>分${escapeHtml(titles)}共 ${doc.modules.length} 个模块，右侧面板能直接看到每个模块要盯的字段；补上数据源后就会显示实时数值。</p>`,
+  ].join("")
 }
 
