@@ -5,6 +5,7 @@
 
 import { parseEnvFile } from './env.mjs'
 import { searchKubaiIcon } from './icons.mjs'
+import { WORKBENCH_TOOL, buildWorkbench } from './workbench.mjs'
 
 const ENV = { ...parseEnvFile(), ...process.env }
 const SEARCH_API_KEY = String(ENV.BRAVE_SEARCH_API_KEY ?? '').trim()
@@ -123,6 +124,7 @@ export const TOOL_META = {
   web_search: { label: '搜索最新信息', icon: 'search', running: '正在联网检索信息' },
   stock_quote: { label: '查询股票行情', icon: 'react-read', running: '正在查询实时行情' },
   create_automation: { label: '创建自动化任务', icon: 'react-execute', running: '正在创建自动化任务' },
+  create_workbench: { label: '构建工作台', icon: 'react-generate', running: '正在构建工作台' },
 }
 
 /** 安全地计算数学表达式：只允许数字与运算符，不用 eval/Function，避免任意代码执行。 */
@@ -395,6 +397,7 @@ export const TOOL_SCHEMAS = [
   STOCK_TOOL,
   WEB_SEARCH_TOOL,
   CREATE_AUTOMATION_TOOL,
+  WORKBENCH_TOOL,
 ]
 
 async function fetchStockQuote(rawSymbols) {
@@ -664,6 +667,11 @@ export async function executeTool(name, args, context = {}) {
         const icon = await searchKubaiIcon([input.iconKeywords, output.automation.title, output.automation.goal])
         if (icon) output.automation.icon = icon
       }
+      return { ok: true, output }
+    }
+    if (name === 'create_workbench') {
+      // 结构不合法不算失败：返回 created:false 让它补充模块，而不是道歉说工具坏了。
+      const output = buildWorkbench(input, { fallbackText: context.userText })
       return { ok: true, output }
     }
     return { ok: false, output: { error: `未知工具：${name}` } }

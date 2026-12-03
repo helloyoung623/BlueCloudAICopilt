@@ -7,6 +7,7 @@ import { TOOL_SCHEMAS, TOOL_META, executeTool } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { readIconSvg, readKubaiAsset } from './icons.mjs'
 import { sanitizeAutomationSeed } from './automation-seed.mjs'
+import { composeWorkbenchAnswer, parseWorkbenchFromHtml } from './workbench.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATIC_DIR = path.join(ROOT, 'dist')
@@ -77,7 +78,7 @@ const SYSTEM_PROMPT = [
   '- type 只能取：read（读取网页/文档）、memory（检索记忆/上下文）、clarify（向用户澄清）、run（运行脚本/命令）、think（逻辑拆解/规划）、skill（调用特定技能）、analyze（归纳提炼信息）、generate（产出草稿/内容）、verify（核对检查）、summarize（整合汇总）、execute（外部真实执行）、error（受阻/未命中兜底）。',
   '- text：用户直接看到的短句，必须自带明确的动作动词（获取…／加载…／提炼出…／运行…），不得带「读取；」「思考：」这类类型前缀或分号，不得出现工具名、函数名、参数名；连续同类碎片动作合并成一条。',
   '- 不要写「展示执行意图」这类界面用语，不要写内部链式思考，不要长篇解释，也不要用 HTML 标签。最终回答（不调用工具时）仍然只输出 HTML 片段，绝不输出 JSON。',
-  '【工作台】用户要求「搭建 / 构建 / 创建一个工作台、看板、仪表盘、数据面板」时，要的是这个工作台包含哪些模块、每个模块看什么数据，不是定时任务：不要调用 create_automation，不要自行脑补「定期汇总」「到点提醒」这类排期，也不要搜「XX 工具推荐」来回答。直接用 HTML 给出工作台方案：先一句 <p> 说明用途，再用 3~5 个 <h3> 分模块，每个模块用 <ul> 写清展示的字段/指标、数据来源（连接器 / 项目资料 / 手动录入）和更新方式。',
+  '【工作台】用户要求「搭建 / 构建 / 创建一个工作台、看板、仪表盘、数据面板」时，要的是这个工作台包含哪些模块、每个模块看什么数据，不是定时任务：不要调用 create_automation，不要自行脑补「定期汇总」「到点提醒」这类排期，也不要搜「XX 工具推荐」来回答。先调用 create_workbench 把名称、用途、3~5 个模块和每个模块要展示的字段交出去（右侧面板据此渲染），正文只写一小段说明用途与模块名，不要把字段再罗列一遍。',
   '【自动化任务】用户表达「以后」「每次」「每天」「每周」「每月」「定时」「到点提醒我」「定期汇总」这类重复性安排时，属于创建自动化任务，交给 create_automation 处理。只要判断出是这类意图就立刻调用 create_automation，把用户已经说出的条件原样填进参数（说「每天」填 cycle=每天，说「九点」填 time=09:00），没说到的不要填、也不要自己猜（「早上」「上午」「定期」「有空的时候」绝不许默认成 09:00）。title 必须是这件事的概括：15 字以内最好、最多不超过 30 字（如「汇总未读邮件」「每日新闻简报」），不许照抄用户整段指令、不要带「帮我创建」「每天 9 点」这类外壳。工具返回 created:false 时说明还缺条件：把 question 原文转述给用户，不要改写、不要自己另编问题，也绝对不能说「已创建」。用户补齐后再次调用；只有 created:true 才能说创建成功，并说明周期与时刻。',
   '【输出格式】只输出 HTML 片段，不要 Markdown，不要用 ``` 包裹，不要在 HTML 外写任何解释文字。',
   '严格只用这些标签：<p> <h1>-<h6> <strong> <b> <del> <s> <br> <ul> <ol> <li> <hr> <blockquote>',
@@ -92,8 +93,8 @@ const SYSTEM_PROMPT = [
 // 这里的约束要比通用规则更硬：哪怕用户这句话里有「项目管理」这类容易被联想成定时任务的字眼，
 // 也必须产出工作台本身，不能退化成 create_automation 的任务详情，也不能变成工具推荐清单。
 const WORKBENCH_PROMPT = [
-  '\n【本轮是「构建工作台」】用户点了工作台入口，右侧分栏正在等这份工作台方案。直接输出方案本身：绝对不要调用 create_automation，不要追问「是否需要定时更新」，更不要输出「任务名称 / 执行周期 / 执行时刻 / 任务内容」这类自动化任务字段，也不要罗列市面上的项目管理或工作台软件推荐。',
-  '结构要求：先用一句 <p> 说明这个工作台用来盯什么；再用 3~5 个 <h3> 分模块（例如 项目概览、进度看板、待办清单、里程碑、风险预警），每个模块下用 <ul> 写清要展示的字段或指标、数据来源（哪个连接器 / 项目资料 / 手动录入）、更新方式；最后一句 <p> 说明下一步可以补什么数据。',
+  '\n【本轮是「构建工作台」】用户点了工作台入口，右侧分栏正在等这份工作台的结构。必须先把结构交给 create_workbench：工作台名称、一句话用途、3~5 个模块，每个模块给 2~6 个要展示的字段或指标（写字段名，不要写句子），能判断数据来源就填 source。工具调用完成后，正文只写一小段：先说这个工作台用来盯什么，再点出几个模块的名字，最后一句说明下一步可以补什么数据。',
+  '硬性禁止：绝对不要调用 create_automation；不要追问「是否需要定时更新」；不要输出「任务名称 / 执行周期 / 执行时刻 / 任务内容」这类自动化任务字段；不要把模块和字段在正文里再完整罗列一遍；不要罗列市面上的项目管理或工作台软件推荐。',
 ].join('')
 
 // Agent 循环上限：防止模型反复调工具导致无限循环 / 烧 token。
@@ -272,6 +273,10 @@ function describeToolAction(name, args) {
   if (name === 'create_automation') {
     const title = clip(input.title, 20)
     return title ? `创建自动化任务「${title}」` : '创建自动化任务'
+  }
+  if (name === 'create_workbench') {
+    const title = clip(input.name, 16)
+    return title ? `构建工作台「${title}」` : '构建工作台'
   }
   return String(TOOL_META[name]?.label ?? name).split('；').pop()?.trim() || name
 }
@@ -572,9 +577,13 @@ export async function handleChat(req, res) {
   // 「构建工作台」同理：用户要的是工作台方案，模型很容易把「搭建」读成「建个定时任务定期汇总」，
   // 把工具摘掉才是硬约束，光靠 prompt 拦不住弱模型。
   const workbenchRound = body.workbench === true
-  const activeTools = (body.automationRun === true || workbenchRound)
-    ? TOOL_SCHEMAS.filter(tool => tool.function.name !== 'create_automation')
-    : TOOL_SCHEMAS
+  // 工作台轮次只挂 create_workbench：这一轮的唯一产物是结构化工作台，
+  // 留太多工具它就会跑去联网搜「工作台软件推荐」，或者又把 create_automation 翻出来。
+  const activeTools = workbenchRound
+    ? TOOL_SCHEMAS.filter(tool => tool.function.name === 'create_workbench')
+    : body.automationRun === true
+      ? TOOL_SCHEMAS.filter(tool => tool.function.name !== 'create_automation')
+      : TOOL_SCHEMAS
   // 新建自动化任务弹窗发起的一轮：四项条件在弹窗里已经填齐。
   // 带着结构化 seed 进来，一是让模型不用再追问、直接调工具，二是参数以用户填的为准。
   // 前端 payload 不可信：字段白名单 / 类型 / 长度 / 控制字符在独立模块里校验后再拼进 prompt。
@@ -846,6 +855,17 @@ export async function handleChat(req, res) {
         let finalAnswer = normalized === answer ? answer : normalized
         let verdict = null
         let retried = false
+        // 工作台轮次的结构：正文收口与面板下发共用同一份。
+        // 优先用 create_workbench 的真实产出；模型没调工具时按正文 h3/li 反推，保证面板不留白。
+        let workbenchDoc = null
+        if (workbenchRound) {
+          const builtLog = [...toolLog].reverse().find(entry => entry.name === 'create_workbench' && entry.output?.workbench)
+          workbenchDoc = builtLog?.output.workbench ?? parseWorkbenchFromHtml(finalAnswer, lastUserContent)
+          // 细节都在右侧面板：正文还整段复述字段时就换成两句短说明，避免正文与面板重复
+          if (workbenchDoc && htmlToPlain(finalAnswer).replace(/\s/g, '').length > 140) {
+            finalAnswer = composeWorkbenchAnswer(workbenchDoc)
+          }
+        }
         if (toolLog.length) {
           sse(res, 'verify.start', { attempt: 1, label: '核对回答与依据' })
           verdict = verifyAnswer({ answerHtml: finalAnswer, toolLog, sources: collectedSources })
@@ -870,6 +890,10 @@ export async function handleChat(req, res) {
           sse(res, 'verify.result', { ok: verdict.ok, retried, note: verdict.note })
           if (closed) return
         }
+
+        // 工作台结构先交给右侧分栏，再发正文：面板从「正在生成工作台」动效直接换成模块卡片
+        if (workbenchDoc) sse(res, 'workbench.build', { workbench: workbenchDoc })
+        if (closed) return
 
         sse(res, 'answer.start', {})
         if (finalAnswer === text) {
