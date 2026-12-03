@@ -601,26 +601,6 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   const prevConversationRef = useRef(conversationId);
   const prevLastUserIndexRef = useRef(-1);
   const lastUserIndex = useMemo(() => findLastUserIndex(messages), [messages]);
-  // 常驻 ref：ResizeObserver 的回调捕获首次渲染的 syncSpacer，读 ref 才能拿到最新轮次
-  const lastUserIndexRef = useRef(lastUserIndex);
-  lastUserIndexRef.current = lastUserIndex;
-  // 当前这一轮撑不满一屏时补的空白高度。
-  const spacerRef = useRef<HTMLDivElement>(null);
-  const [spacerHeight, setSpacerHeight] = useState(0);
-
-  // 当前这一轮（锚点 → 本轮末尾）的高度不够一屏就补一段空白：
-  // 这样这一轮永远能被滚到视口顶部，之前那轮的回答也就被顶上去了。
-  // 首轮（只有一条用户提问）没有「上一轮」要顶，补白只会凭空造出可滚动区域和「回到底部」按钮，直接跳过。
-  const syncSpacer = () => {
-    const el = scrollRef.current;
-    const spacer = spacerRef.current;
-    const anchor = anchorElRef.current;
-    if (!el || !spacer) return;
-    if (!anchor || !anchor.isConnected || lastUserIndexRef.current <= 0) { setSpacerHeight(0); return; }
-    const roundHeight = spacer.getBoundingClientRect().top - anchor.getBoundingClientRect().top;
-    const next = Math.max(0, Math.round(el.clientHeight - roundHeight));
-    setSpacerHeight(prev => (prev === next ? prev : next));
-  };
 
   // 把当前这一轮钉到视口顶部，之前那轮的回答就被推到上面去了。
   const scrollToAnchor = () => {
@@ -655,7 +635,6 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
       anchorIndexRef.current = lastUserIndex;
       anchorElRef.current = anchor;
     }
-    syncSpacer();
     if (followModeRef.current !== "anchor") return;
     scrollToAnchor();
     const id = requestAnimationFrame(() => { if (followModeRef.current === "anchor") scrollToAnchor(); });
@@ -671,7 +650,6 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
     const inner = contentRef.current;
     if (!el || !inner) return;
     const observer = new ResizeObserver(() => {
-      syncSpacer();
       const mode = followModeRef.current;
       if (mode === "anchor") {
         // 内容长高都在当前这一轮下面，锚点位置不变，重新贴一次即可。
@@ -761,8 +739,6 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
                   </div>
                 );
               })}
-              {/* 当前这一轮撑不满一屏时补的空白：保证这一轮能被顶到视口顶部，之前那轮的回答被推上去 */}
-              <div ref={spacerRef} aria-hidden style={{ height: spacerHeight }} />
             </div>
           </div>
         </div>
