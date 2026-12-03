@@ -454,6 +454,40 @@ function dashedParagraphsToLists(html: string): string {
   return changed ? body.innerHTML : html;
 }
 
+function markdownLinksInHtml(html: string): string {
+  if (!/\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)/.test(html)) return html;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (!node.parentElement?.closest("a,code,pre,script,style,textarea")) nodes.push(node);
+  }
+  let changed = false;
+  for (const node of nodes) {
+    const text = node.data;
+    const links = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g;
+    const fragment = doc.createDocumentFragment();
+    let end = 0;
+    let match: RegExpExecArray | null;
+    while ((match = links.exec(text))) {
+      const href = safeHref(match[2]);
+      if (!href) continue;
+      fragment.append(doc.createTextNode(text.slice(end, match.index)));
+      const anchor = doc.createElement("a");
+      anchor.setAttribute("href", href);
+      anchor.textContent = match[1];
+      fragment.append(anchor);
+      end = match.index + match[0].length;
+    }
+    if (end === 0) continue;
+    fragment.append(doc.createTextNode(text.slice(end)));
+    node.replaceWith(fragment);
+    changed = true;
+  }
+  return changed ? doc.body.innerHTML : html;
+}
+
 /**
  * AI 正文归一化为白名单 HTML：
  *  - 模型按提示词输出了 HTML → 原样交给 RichText（它内部有 DOMParser 白名单过滤，script/style 会被丢掉）
@@ -467,10 +501,10 @@ export function normalizeAiHtml(raw: string): string {
   const fence = s.match(/^```(?:html|markdown|md)?\s*\n([\s\S]*?)\n?```$/i);
   if (fence) s = fence[1].trim();
   // 出现白名单块级/行内标签就当作 HTML（不合法的属性会被 RichText 忽略）
-  if (/<\/?(?:p|h[1-6]|ol|ul|li|strong|b|del|s|code|pre|blockquote|hr|table|thead|tbody|tfoot|tr|th|td|a|br|div|span)\b/i.test(s)) return dashedParagraphsToLists(s);
+  if (/<\/?(?:p|h[1-6]|ol|ul|li|strong|b|del|s|code|pre|blockquote|hr|table|thead|tbody|tfoot|tr|th|td|a|br|div|span)\b/i.test(s)) return markdownLinksInHtml(dashedParagraphsToLists(s));
   // 明显的 markdown 结构才转换，纯文本仍走原逻辑（避免把含「1.」的普通句子误转成列表）
   if (/^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```|\|.*\|)/m.test(s)) return markdownToHtml(s);
-  return plainTextToHtml(s);
+  return markdownLinksInHtml(plainTextToHtml(s));
 }
 
 /**

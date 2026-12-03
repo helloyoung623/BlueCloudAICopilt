@@ -78,14 +78,7 @@ const SYSTEM_PROMPT = [
   '【未来几天也用天气工具】用户问「未来三天」「这周末」的天气或适不适合出行/跑步时，直接用 get_weather 并带上 days 参数（如 days:3），不要用 web_search 查天气。',
   '【不许说「我需要调用更多工具」】工具调用只发生在正文之前。正文里写「我需要调用更多工具」「还需要再查一下」「等我查完再告诉您」等于让用户空等一个不会发生的动作。拿不到的数据就直说「当前工具只能拿到实时天气和未来 7 天预报」，然后基于已有信息给结论或替代方案。',
   '【多问题必须逐项回答】用户一句话里有多个诉求时，必须逐项回答，不能只回答工具能查的那一项。例如「重庆天气如何、适合出游吗、推荐去哪」：天气用 get_weather 查，是否适合出游和地点推荐要结合天气结果继续分析并给出建议。工具只负责提供事实，不代替其余问题的判断、建议和推荐。',
-  '【调用工具前必须先输出执行意图】决定调用工具后，先输出一个 JSON 对象（纯文本，不要用 ``` 包裹，前后不要写任何解释），然后在同一条回复里紧接着发起 tool_calls。只输出 JSON、不发起 tool_calls 是最严重的错误，工具不会被执行。例如：',
-  '{"title":"天气查询与出行建议","summary":"正在获取重庆天气并判断是否适合出游","intent_collection":[{"type":"think","text":"拆解天气与出行建议的评估维度","status":"done"},{"type":"read","text":"获取重庆的实时天气","status":"running"}]}',
-  '- title：概括这一组动作的静态短语（4～10 字，名词性，如「天气查询与出行建议」「算式计算」），不带时态、不写「显示执行意图」这类功能名。',
-  '- summary：整个任务的概括，要覆盖用户这次的全部诉求，而不是当前某一步。必须以「正在」开头，不超过 40 字。例如用户问「重庆和北京天气对比、推荐去哪玩、消费高不高」时写「正在查询重庆与北京的天气情况，对比并给出出行与消费建议」，不要写成「正在查询重庆天气」。',
-  '- intent_collection：本轮要执行的动作，1～4 条，按执行顺序排列；已完成的 status 为 done 并排在前面，正在执行的 status 为 running 并排在后面。',
-  '- type 只能取：read（读取网页/文档）、memory（检索记忆/上下文）、clarify（向用户澄清）、run（运行脚本/命令）、think（逻辑拆解/规划）、skill（调用特定技能）、analyze（归纳提炼信息）、generate（产出草稿/内容）、verify（核对检查）、summarize（整合汇总）、execute（外部真实执行）、error（受阻/未命中兜底）。',
-  '- text：用户直接看到的短句，必须自带明确的动作动词（获取…／加载…／提炼出…／运行…），不得带「读取；」「思考：」这类类型前缀或分号，不得出现工具名、函数名、参数名；连续同类碎片动作合并成一条。',
-  '- 不要写「展示执行意图」这类界面用语，不要写内部链式思考，不要长篇解释，也不要用 HTML 标签。最终回答（不调用工具时）仍然只输出 HTML 片段，绝不输出 JSON。',
+  '【执行范围】只处理用户实际提出的需求，不要自行添加其他目的或声称做了没有执行的事。需要工具时直接发起 tool_calls，不要输出执行计划 JSON。',
   '【工作台】用户要求「搭建 / 构建 / 创建一个工作台、看板、仪表盘、数据面板」时，要的是这个工作台包含哪些模块、每个模块看什么数据，不是定时任务：不要调用 create_automation，不要自行脑补「定期汇总」「到点提醒」这类排期，也不要搜「XX 工具推荐」来回答。先调用 create_workbench 把名称、用途、3~5 个模块和每个模块要展示的字段交出去（右侧面板据此渲染），正文只写一小段说明用途与模块名，不要把字段再罗列一遍。',
   '【自动化任务】用户表达「以后」「每次」「每天」「每周」「每月」「定时」「到点提醒我」「定期汇总」这类重复性安排时，属于创建自动化任务，交给 create_automation 处理。只要判断出是这类意图就立刻调用 create_automation，把用户已经说出的条件原样填进参数（说「每天」填 cycle=每天，说「九点」填 time=09:00），没说到的不要填、也不要自己猜（「早上」「上午」「定期」「有空的时候」绝不许默认成 09:00）。title 必须是这件事的概括：15 字以内最好、最多不超过 30 字（如「汇总未读邮件」「每日新闻简报」），不许照抄用户整段指令、不要带「帮我创建」「每天 9 点」这类外壳。工具返回 created:false 时说明还缺条件：把 question 原文转述给用户，不要改写、不要自己另编问题，也绝对不能说「已创建」。用户补齐后再次调用；只有 created:true 才能说创建成功，并说明周期与时刻。',
   '【输出格式】只输出 HTML 片段，不要 Markdown，不要用 ``` 包裹，不要在 HTML 外写任何解释文字。',
@@ -289,14 +282,6 @@ function describeToolAction(name, args) {
   return String(TOOL_META[name]?.label ?? name).split('；').pop()?.trim() || name
 }
 
-// ── 执行意图（plan）───────────────────────────────────────────────────────────
-// 规范（过程透明度）：外层一句「行动说明」，内层是一组 { type, text, status } 的执行意图。
-// type 只作为图标语义，界面上绝不展示；text 必须是自带动词的完整短句。
-const INTENT_TYPES = new Set([
-  'read', 'memory', 'clarify', 'run', 'think', 'skill',
-  'analyze', 'generate', 'verify', 'summarize', 'execute', 'error',
-])
-
 /**
  * 一句话行动说明里的「目标短语」。刻意与动作文案（describeToolAction）措辞不同：
  * 行动说明讲这一轮要达成什么，动作讲具体执行了什么，避免两层文案一字不差地重复。
@@ -315,12 +300,11 @@ function describeToolGoal(name, args) {
   if (name === 'calculate') return '计算您给出的算式'
   if (name === 'web_search') return '检索相关资料'
   if (name === 'stock_quote') return '查询实时行情'
-  if (name === 'create_automation') return '配置自动化任务'
+  if (name === 'create_automation') return '核对自动化任务条件'
   return describeToolAction(name, args)
 }
 
-// 意图集合的「标题短语」：折叠入口不写死功能名（「显示执行意图」这类界面用语），
-// 而是概括这一组动作在做什么的静态短语——「天气查询与出行建议」「算式计算」。
+// 意图集合的标题短语。
 const INTENT_TOPIC = {
   get_weather: '天气查询',
   get_current_time: '时间查询',
@@ -328,14 +312,9 @@ const INTENT_TOPIC = {
   web_search: '资料检索',
   stock_quote: '行情查询',
   create_automation: '自动化配置',
+  create_workbench: '工作台构建',
 }
-const INTENT_TYPE_TOPIC = {
-  read: '信息读取', memory: '上下文调取', clarify: '需求确认', run: '任务执行',
-  think: '需求拆解', skill: '技能调用', analyze: '要点归纳', generate: '内容生成',
-  verify: '结果核对', summarize: '内容汇总', execute: '任务执行', error: '问题排查',
-}
-
-// 真实工具 → 意图类型。仅用于模型没写意图时的兜底补位。
+// 真实工具 → 意图类型。
 const TOOL_INTENT_TYPE = {
   get_weather: 'read',
   web_search: 'read',
@@ -343,42 +322,16 @@ const TOOL_INTENT_TYPE = {
   get_current_time: 'read',
   calculate: 'run',
   create_automation: 'execute',
+  create_workbench: 'generate',
 }
 
-// 取到事实之后必然还要做的一步归纳：不编造未发生的动作，只用用户问题里真实存在的诉求推导。
-const JUDGEMENT_PATTERN = /适合|推荐|建议|好不好|值不值|怎么样|如何|该不该|能不能|对比|分析|评价/
-const FOLLOW_UP_INTENT = {
-  get_weather: { type: 'analyze', text: '结合天气判断是否适合出行', summary: '判断是否适合出行', topic: '出行建议' },
-  web_search: { type: 'analyze', text: '归纳检索结果中的关键信息', summary: '归纳检索结果', topic: '结论归纳' },
-  stock_quote: { type: 'analyze', text: '结合行情解读市场表现', summary: '解读行情表现', topic: '行情解读' },
-  calculate: { type: 'verify', text: '核对计算结果并解释过程', summary: '核对计算结果', topic: '结果核对' },
-  get_current_time: { type: 'analyze', text: '结合当前时间给出安排建议', summary: '给出安排建议', topic: '安排建议' },
-}
-
-/**
- * 折叠入口的标题：概括这一组执行意图的静态短语。
- * 不写死「显示执行意图」这类功能名，也不带时态（时态归「行动说明」）。
- */
-function intentSetTitle(actions, follow) {
+function intentSetTitle(actions) {
   const topics = []
   for (const { name } of actions) {
-    const topic = INTENT_TOPIC[name] ?? INTENT_TYPE_TOPIC[TOOL_INTENT_TYPE[name] ?? 'read']
+    const topic = INTENT_TOPIC[name] ?? '任务执行'
     if (topic && !topics.includes(topic)) topics.push(topic)
   }
-  if (follow?.topic && !topics.includes(follow.topic)) topics.push(follow.topic)
   return topics.slice(0, 3).join('与') || '执行过程'
-}
-
-/** 去掉模型残留的分类前缀：「读取；加载…」「思考：拆解…」，规范禁止这类前缀。
- *  顺带去掉句首的「正在」——时态由 status 决定，文案统一用动词原形，避免「正在正在…」。 */
-function stripIntentPrefix(text) {
-  return String(text ?? '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/^[一-龥A-Za-z]{1,6}\s*[；;]\s*/, '')
-    .replace(/^(读取|思考|分析|检索|执行|生成|校验|汇总|提取|加载|运行|调用|确认|整理|查询)\s*[:：]\s*/, '')
-    .replace(/^正在/, '')
-    .trim()
 }
 
 /**
@@ -403,34 +356,6 @@ function tidySummary(text) {
   if (!/^(正在|已经|已)/.test(summary)) summary = `正在${summary.replace(/^[，,、]/, '')}`
   if (summary.length > 36) summary = `${summary.slice(0, 35)}…`
   return summary.replace(/[。.]$/, '')
-}
-
-function parseIntentPlan(rawText) {
-  const raw = String(rawText ?? '').trim()
-  if (!raw) return null
-  const text = raw.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim()
-  const start = text.indexOf('{')
-  const end = text.lastIndexOf('}')
-  if (start === -1 || end <= start) return null
-  let parsed
-  try { parsed = JSON.parse(text.slice(start, end + 1)) } catch { return null }
-  if (!parsed || typeof parsed !== 'object') return null
-
-  const list = Array.isArray(parsed.intent_collection) ? parsed.intent_collection
-    : Array.isArray(parsed.intents) ? parsed.intents : []
-  const intents = []
-  for (const item of list) {
-    if (!item || typeof item !== 'object') continue
-    const label = stripIntentPrefix(item.text)
-    if (!label) continue
-    const type = INTENT_TYPES.has(item.type) ? item.type : 'think'
-    intents.push({ type, text: label, status: item.status === 'done' ? 'done' : 'running' })
-    if (intents.length >= 4) break
-  }
-  const summary = typeof parsed.summary === 'string' ? parsed.summary : ''
-  const title = typeof parsed.title === 'string' ? parsed.title.replace(/\s+/g, ' ').replace(/^显示/, '').trim().slice(0, 14) : ''
-  if (!summary && !intents.length) return null
-  return { summary, title, intents }
 }
 
 /**
@@ -459,14 +384,9 @@ function stripPlanJson(rawText) {
 }
 
 /**
- * 组装一轮的执行意图：
- * - 模型按规范给了 intent_collection → 按 done → running 重排后直接用；
- * - 模型没给（当前 glm-4-flash 在 tools + stream 下只发 tool_calls、不写计划文本）→
- *   按真实工具动作生成，一个工具一条意图；用户问的是「怎么样／适合吗／推荐哪」时，
- *   补一条取到事实后必然要做的归纳步骤，不编造没有发生的动作；
- * - slots 记录「第 i 个 tool_call 对应第几条意图」，前端据此推进状态而不是靠文案匹配。
+ * 只根据实际工具调用生成执行步骤；slots 将每个调用对应到它的步骤。
  */
-function buildPlanRound(toolCalls, modelPlan, userText) {
+function buildPlanRound(toolCalls) {
   const actions = toolCalls.map((tc) => {
     let args = {}
     try { args = JSON.parse(tc.function.arguments || '{}') } catch { /* 参数异常时用无对象文案 */ }
@@ -477,27 +397,6 @@ function buildPlanRound(toolCalls, modelPlan, userText) {
     }
   })
 
-  if (modelPlan?.intents?.length) {
-    const done = []
-    const running = []
-    for (const item of modelPlan.intents) (item.status === 'done' ? done : running).push(item)
-    const intents = [...done, ...running]
-    const slots = []
-    let cursor = done.length
-    for (const { name, action } of actions) {
-      if (cursor < intents.length) {
-        slots.push(cursor)
-        cursor += 1
-      } else {
-        intents.push({ type: TOOL_INTENT_TYPE[name] ?? 'read', text: action, status: 'running' })
-        slots.push(intents.length - 1)
-      }
-    }
-    const summary = tidySummary(modelPlan.summary) || `正在${actions.map(a => a.goal).join('，')}`
-    const title = modelPlan.title || intentSetTitle(actions, null)
-    return { summary, title, intents, slots }
-  }
-
   const intents = []
   const slots = []
   actions.forEach(({ name, action }, index) => {
@@ -505,14 +404,9 @@ function buildPlanRound(toolCalls, modelPlan, userText) {
     slots.push(index)
   })
 
-  const follow = JUDGEMENT_PATTERN.test(String(userText ?? ''))
-    ? FOLLOW_UP_INTENT[actions[actions.length - 1]?.name]
-    : null
-  if (follow) intents.push({ type: follow.type, text: follow.text, status: 'running' })
-
   const head = actions.map(a => a.goal).join('，')
-  const summary = tidySummary(follow ? `${head}并${follow.summary}` : head)
-  return { summary, title: intentSetTitle(actions, follow), intents, slots }
+  const summary = tidySummary(head)
+  return { summary, title: intentSetTitle(actions), intents, slots }
 }
 
 async function serveStatic(req, res, urlPath) {
@@ -708,38 +602,6 @@ export async function handleChat(req, res) {
   }
 
   try {
-    // ── 先给整件事一句概括 ──
-    // 模型每轮只会概括「当前这一步」（正在查询重庆天气），多步任务就变成好几个块、
-    // 好几行行动说明。这里先单独让它把整件事概括成一句话，前端只渲染这一行。
-    let taskPlan = null
-    const askedText = [...messages].reverse().find(m => m.role === 'user')?.content ?? ''
-    if (!body.automationRun && !automationSeed && askedText.trim().length >= 8) {
-      try {
-        const { text: planText } = await callModel({
-          tools: undefined,
-          messages: [
-            ...conversation,
-            {
-              role: 'user',
-              content: '（系统提示：先用一句话概括我这次要办的整件事，要覆盖全部诉求；再给它一个 4～10 字的名词性短语。只输出 JSON，例如 {"title":"天气查询与出行建议","summary":"正在查询重庆与北京的天气情况，对比并给出出行与消费建议"}。不要调用工具，不要输出任何其他内容。）',
-            },
-          ],
-        })
-        // 注意：这里不能先过 stripPlanJson——它会把「含 title+summary 的 JSON」整段剥掉，
-        // 而这段恰恰就是我们想要的。直接取第一个 JSON 对象。
-        const json = /\{[\s\S]*\}/.exec(planText)
-        if (json) {
-          const parsed = JSON.parse(json[0])
-          if (parsed?.summary) {
-            taskPlan = {
-              title: String(parsed.title ?? '').trim().slice(0, 20),
-              summary: String(parsed.summary).trim().slice(0, 60),
-            }
-          }
-        }
-      } catch { /* 概括失败不影响主流程：回退到模型的单步 summary */ }
-    }
-
     // ── Agent 循环：plan → 模型出 tool_call → 执行工具 → 结果回灌 → 再调模型，直到模型不再要工具 ──
     // 用 while 而不是 for：步数用尽后还要再跑一轮「撤掉工具、强制收口」，
     // 否则多工具任务会在第 N 步被硬切断，用户一个字都收不到。
@@ -821,7 +683,7 @@ export async function handleChat(req, res) {
           const tcId = `fake_${Date.now()}`
           const meta = TOOL_META[fakeName] ?? { label: fakeName, icon: 'tool' }
           const fakeCall = { id: tcId, function: { name: fakeName, arguments: JSON.stringify(fakeArgs) } }
-          const plan = buildPlanRound([fakeCall], null, lastUserContent)
+          const plan = buildPlanRound([fakeCall])
           sse(res, 'plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
           conversation.push({ role: 'assistant', content: '', tool_calls: [{ id: tcId, type: 'function', function: fakeCall.function }] })
           const action = describeToolAction(fakeName, fakeArgs)
@@ -984,17 +846,11 @@ export async function handleChat(req, res) {
         continue
       }
 
-      // 有工具调用：模型在 tool_calls 前会先输出一段执行意图 JSON（summary + intent_collection）。
-      // 这里解析成「一句行动说明 + 一组带类型的执行意图」，解析不出来时按真实工具动作兜底，
-      // 保证前端拿到的永远是规范结构，不会把「我将…回答您的全部问题」这类原话漏到界面上。
-      const plan = buildPlanRound(
-        toolCalls,
-        parseIntentPlan(htmlToPlain(text).trim()),
-        [...messages].reverse().find(m => m.role === 'user')?.content,
-      )
+      // 展示的步骤只来自本轮实际工具调用，不采用模型自行生成的计划。
+      const plan = buildPlanRound(toolCalls)
       // 意图随摘要一起下发：前端在摘要出现的同一刻就能渲染出执行中的意图，
       // 不必等 tool.call 才出现动作行，避免工具很快返回时「摘要 → 完成」之间没有任何执行反馈。
-      sse(res, 'plan.summary', { text: taskPlan?.summary || plan.summary, title: taskPlan?.title || plan.title, round: step, intents: plan.intents, slots: plan.slots })
+      sse(res, 'plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
 
       for (const tc of toolCalls) {
         if (closed) return
