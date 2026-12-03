@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { loadModelConfig, validateModelConfig, checkEnvFileSafety } from './env.mjs'
 import { TOOL_SCHEMAS, TOOL_META, executeTool, fetchStockQuote, getWeather, isStockToken } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
+import { checkBodySize, createRateLimiter, getClientIp, readLimit, DEFAULT_MAX_BODY_BYTES, DEFAULT_RATE_PER_MIN } from './guards.mjs'
 import { readIconSvg, readKubaiAsset } from './icons.mjs'
 import { sanitizeAutomationSeed } from './automation-seed.mjs'
 import { composeWorkbenchAnswer, enrichWorkbenchMetrics, inferWorkbenchMetrics, parseWorkbenchFromHtml } from './workbench.mjs'
@@ -12,6 +13,13 @@ import { composeWorkbenchAnswer, enrichWorkbenchMetrics, inferWorkbenchMetrics, 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATIC_DIR = path.join(ROOT, 'dist')
 const PORT = Number(process.env.PORT || 8787)
+// 本地/Vercel 保持回环地址；云端沙箱部署时通过 HOST=0.0.0.0 放开绑定
+const HOST = process.env.HOST || '127.0.0.1'
+
+// 沙箱独立部署时没有 Vercel 那层防护，这里补上同等入口限流，防止公开链接被刷 key。
+const MAX_BODY_BYTES = readLimit(process.env.CHAT_MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES)
+const RATE_PER_MIN = readLimit(process.env.CHAT_RATE_LIMIT_PER_MIN, DEFAULT_RATE_PER_MIN)
+const limiter = createRateLimiter({ max: RATE_PER_MIN })
 
 const config = loadModelConfig()
 const validation = validateModelConfig(config)
@@ -1061,6 +1069,14 @@ createServer((req, res) => {
     return
   }
   if (req.method === 'POST' && url === '/api/chat') {
+    const size = checkBodySize(req, MAX_BODY_BYTES)
+    if (!size.ok) { sendJson(res, size.status, { error: size.error }); return }
+    const rate = limiter.check(getClientIp(req))
+    if (!rate.ok) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec))
+      sendJson(res, 429, { error: '请求太频繁，请稍后再试' })
+      return
+    }
     handleChat(req, res).catch(error => {
       if (!res.headersSent) sendJson(res, 500, { error: error?.message ?? 'internal error' })
       else res.end()
@@ -1098,8 +1114,8 @@ createServer((req, res) => {
     return
   }
   sendJson(res, 405, { error: 'method not allowed' })
-}).listen(PORT, '127.0.0.1', () => {
-  console.log(`BlueCloud AI Copilot 已启动：http://127.0.0.1:${PORT}/`)
+}).listen(PORT, HOST, () => {
+  console.log(`BlueCloud AI Copilot 已启动：http://${HOST}:${PORT}/`)
   console.log(`模型：${config.model}（key 仅存于服务端）`)
 })
 }
