@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { buildWorkbench, deriveWorkbenchName, normalizeWorkbench, parseWorkbenchFromHtml } from './workbench.mjs'
+import { buildWorkbench, composeWorkbenchAnswer, deriveWorkbenchName, normalizeWorkbench, parseWorkbenchFromHtml } from './workbench.mjs'
 
 test('deriveWorkbenchName 去掉口头前缀', () => {
   assert.equal(deriveWorkbenchName('帮我搭建一个项目管理工作台'), '项目管理工作台')
@@ -71,4 +71,15 @@ test('buildWorkbench 结构不合法时返回追问而不是失败', () => {
   const good = buildWorkbench({ name: '工作台', modules: [{ title: '概览', items: ['字段'] }] })
   assert.equal(good.created, true)
   assert.equal(good.workbench.modules.length, 1)
+})
+
+test('composeWorkbenchAnswer 只留两句短说明，不再复述字段', () => {
+  const doc = { name: '数据分析工作台', purpose: '监控核心指标。', modules: [{ title: '数据概览', items: ['日报'] }, { title: '趋势', items: ['环比'] }] }
+  const html = composeWorkbenchAnswer(doc)
+  assert.match(html, /^<p>已按「数据分析工作台」搭好工作台。监控核心指标。<\/p>/)
+  assert.match(html, /分数据概览、趋势共 2 个模块/)
+  // 字段名不进正文：细节都在右侧面板
+  assert.ok(!html.includes('日报'))
+  // 中文语句里不该出现「分为 」这类夹空格的写法
+  assert.ok(!html.includes('分为 '))
 })
