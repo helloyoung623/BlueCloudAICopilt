@@ -607,45 +607,33 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   // 当前这一轮撑不满一屏时补的空白高度。
   const spacerRef = useRef<HTMLDivElement>(null);
   const [spacerHeight, setSpacerHeight] = useState(0);
-  // 本轮回答结束后停止补白：补白只服务「新消息从视口起点开始」这一件事，
-  // 留着不撤会在回答下方留出一段没有内容的空白，用户还能继续往下滚。
-  const spacerPausedRef = useRef(false);
-  // 给收尾流程读当前补白高度（不放进 effect 依赖：高度每次都在变，effect 会跟着重跑）
+  // 计算时要读「当前渲染出来的补白高度」（不放进 effect 依赖：它每帧在变，effect 会跟着重跑）
   const spacerHeightRef = useRef(0);
   spacerHeightRef.current = spacerHeight;
 
   // 当前这一轮（锚点 → 本轮末尾）的高度不够一屏就补一段空白：
   // 这样这一轮永远能被滚到视口顶部，之前那轮的回答也就被顶上去了。
   // 首轮（只有一条用户提问）没有「上一轮」要顶，补白只会凭空造出可滚动区域和「回到底部」按钮，直接跳过。
+  // 补白高度按「内容底部正好落在钉顶后的视口底部」精确算：多一像素就能往下滚进空白，
+  // 少一像素这一轮就贴不到顶。回答结束后也不撤——新消息要一直停在视口起点。
   const syncSpacer = () => {
     const el = scrollRef.current;
     const spacer = spacerRef.current;
     const anchor = anchorElRef.current;
     if (!el || !spacer) return;
     if (!anchor || !anchor.isConnected || lastUserIndexRef.current <= 0) {
-      setSpacerHeight(0);
+      setSpacerHeight(prev => (prev === 0 ? prev : 0));
       return;
     }
-    // 本轮已结束：保持当前高度不动（撤白由下面的收尾流程负责，直接归零会让画面跳一下）
-    if (spacerPausedRef.current) return;
-    const roundHeight = spacer.getBoundingClientRect().top - anchor.getBoundingClientRect().top;
-    const next = Math.max(0, Math.round(el.clientHeight - roundHeight));
+    // 锚点在内容坐标系里的位置：与当前 scrollTop 无关，钉顶后它就是 scrollTop 的目标值。
+    const anchorOffset =
+      anchor.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    const pinnedTop = Math.max(0, anchorOffset - ANCHOR_GAP);
+    // 减掉当前补白，得到「不含补白」的内容总高（含本轮末尾的底部内边距）。
+    const contentHeight = el.scrollHeight - spacerHeightRef.current;
+    const next = Math.max(0, Math.round(pinnedTop + el.clientHeight - contentHeight));
     setSpacerHeight(prev => (prev === next ? prev : next));
   };
-
-  // 本轮生成结束（run.end）后把这段补白撤掉：内容已经定格，留着就是回答下方一段空页面，
-  // 而且还能继续往下滚。撤白会让 scrollHeight 变短，浏览器把 scrollTop 夹到底部，
-  // 同时切到「贴底」，画面一次落定到本轮末尾。
-  const wasRunningRef = useRef(agentRunning);
-  useLayoutEffect(() => {
-    const was = wasRunningRef.current;
-    wasRunningRef.current = agentRunning;
-    if (!was || agentRunning) return;
-    spacerPausedRef.current = true;
-    if (spacerHeightRef.current <= 0) return;
-    followModeRef.current = "tail";
-    setSpacerHeight(0);
-  }, [agentRunning]);
 
   // 把当前这一轮钉到视口顶部，之前那轮的回答就被推到上面去了。
   const scrollToAnchor = () => {
@@ -671,8 +659,6 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
       anchorIndexRef.current = -1;
       anchorElRef.current = null;
       anchorScrollTopRef.current = 0;
-      // 新一轮（或换会话）重新允许补白：补白的作用是让新消息从视口起点开始。
-      spacerPausedRef.current = false;
     }
     if (lastUserIndex < 0) return;
     if (lastUserIndex !== anchorIndexRef.current || !anchorElRef.current?.isConnected) {
