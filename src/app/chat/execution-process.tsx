@@ -390,11 +390,17 @@ function ExecutionProcess({ running, stopped = false, instant = false, progress,
   // （compressActions：天气查询合并成「获取A和B天气」，其余动作按文案去重）。
   // 任务完成后（Figma 4379:44310）整块收进一行灰色「任务已完成 〉」。
   if (controlled && rounds && rounds.length > 0) {
-    const allActions = compressActions(rounds.flatMap(round => round.actions));
+    const allActions = compressActions(rounds.flatMap(round => round.actions.slice(0, round.progress.shown)));
+    const pendingActions = rounds.flatMap(round => round.actions.slice(round.progress.batchStart, round.progress.shown));
+    const hasPendingWeather = pendingActions.some(action => /^获取(.+?)天气$/.test(action.label));
+    const firstPending = allActions.findIndex(action =>
+      pendingActions.some(pending => pending.label === action.label)
+      || (hasPendingWeather && /^获取(.+?)天气$/.test(action.label))
+    );
     const headRound = rounds[0];
     const mergedProgress = {
-      shown: rounds.reduce((sum, round) => sum + (round.progress?.shown ?? round.actions.length), 0),
-      batchStart: rounds.reduce((sum, round) => sum + (round.progress?.batchStart ?? round.actions.length), 0),
+      shown: allActions.length,
+      batchStart: firstPending === -1 ? allActions.length : firstPending,
     };
     if (!running) {
       return (

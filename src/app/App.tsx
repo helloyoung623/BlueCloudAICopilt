@@ -1049,8 +1049,7 @@ export default function App() {
         if (event.type === "plan.summary") {
           // 「正在思考」结束后，先落一行用户可见的行动说明 / 下一步计划 / 推理摘要，
           // 再等 tool.call 推进「显示执行意图」里每条的状态。每一轮工具调用各自成块。
-          // 服务端随摘要一起下发本轮的执行意图集合（type/text/status），前端立刻按 status 渲染
-          // 已完成与执行中，否则工具很快返回时，摘要与「已完成」之间没有任何执行反馈。
+          // 服务端随摘要下发工具步骤，等待 tool.call 后再显示对应动作。
           const textSummary = typeof event.data.text === "string" ? event.data.text.trim() : "";
           // 折叠入口标题：概括这一组动作的静态短语（天气查询与出行建议），不是固定功能名
           const textTitle = typeof event.data.title === "string" ? event.data.title.trim() : "";
@@ -1074,14 +1073,14 @@ export default function App() {
               const target = rounds[roundIndex];
               // 服务端预置的意图优先（同一批动作在 tool.call 里按 slots 认领，不重复追加）
               rounds[roundIndex] = plannedActions.length && target.actions.length === 0
-                ? { ...target, summary: textSummary || target.summary, title: textTitle || target.title, actions: plannedActions, progress: { shown: plannedActions.length, batchStart }, slots }
+                ? { ...target, summary: textSummary || target.summary, title: textTitle || target.title, actions: plannedActions, progress: { shown: batchStart, batchStart }, slots }
                 : { ...target, summary: textSummary || target.summary, title: textTitle || target.title };
             } else {
               rounds.push({
                 summary: textSummary,
                 title: textTitle,
                 actions: plannedActions,
-                progress: { shown: plannedActions.length, batchStart },
+                progress: { shown: batchStart, batchStart },
                 slots,
               });
             }
@@ -1152,7 +1151,7 @@ export default function App() {
               actions: roundActions,
               slots: claim >= 0 ? targetRound.slots : [...(targetRound.slots ?? []), activeIndex],
               // batchStart 指向刚认领的这一条：它之后的都算执行中
-              progress: { shown: roundActions.length, batchStart: activeIndex },
+              progress: { shown: Math.max(targetRound.progress.shown, activeIndex + 1), batchStart: activeIndex },
             };
             next[idx] = {
               ...next[idx],
@@ -1183,7 +1182,7 @@ export default function App() {
               if (finalLabel && roundActions[activeIndex] && roundActions[activeIndex].label !== finalLabel) {
                 roundActions[activeIndex] = { ...roundActions[activeIndex], label: finalLabel };
               }
-              rounds[target] = { ...targetRound, actions: roundActions, progress: { shown: roundActions.length, batchStart: roundActions.length } };
+              rounds[target] = { ...targetRound, actions: roundActions, progress: { shown: targetRound.progress.shown, batchStart: Math.min(activeIndex + 1, targetRound.progress.shown) } };
             }
             next[idx] = { ...next[idx], rounds, progress: { shown: actions.length, batchStart: actions.length } };
             return next;

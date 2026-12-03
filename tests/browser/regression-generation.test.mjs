@@ -10,6 +10,94 @@ setupBrowserFixture(fixture => {
   ({ app, browser } = fixture);
 });
 
+test("AI 回答中的 Markdown 链接使用富文本链接样式", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    mock.hold();
+    assert.ok(await sendMessage(page, "检查新闻链接"));
+    const session = await mock.waitForSession();
+    assert.equal(session.beginAnswer(
+      '<p>链接：[点击查看](https://news.example.com/article?a=1&amp;b=2)</p>' +
+      '<p>已有链接：<a href="https://example.com/">原链接</a></p>' +
+      '<p>代码：<code>[示例](https://example.com/code)</code></p>' +
+      '<p>不安全：[危险](javascript:alert)</p>',
+    ), true);
+    assert.equal(session.finish(), true);
+    await page.waitForFunction(
+      () => document.querySelector(".acrt code")?.textContent?.includes("[示例](https://example.com/code)") &&
+        document.querySelector(".acrt")?.textContent?.includes("[危险](javascript:alert)"),
+      { timeout: 15000 },
+    );
+    const rendered = await page.evaluate(() => {
+      const root = document.querySelector(".acrt");
+      return [...root.querySelectorAll("a")].map(link => ({
+        text: link.textContent,
+        href: link.href,
+        target: link.target,
+        rel: link.rel,
+        color: getComputedStyle(link).color,
+        decoration: getComputedStyle(link).textDecorationLine,
+      }));
+    });
+    assert.equal(rendered.length, 2, "只应渲染有效链接，不应转换代码或不安全链接");
+    assert.deepEqual(rendered[0], {
+      text: "点击查看",
+      href: "https://news.example.com/article?a=1&b=2",
+      target: "_blank",
+      rel: "noopener noreferrer",
+      color: "rgb(28, 97, 241)",
+      decoration: "underline",
+    });
+    assert.equal(rendered[1].text, "原链接");
+
+    await waitForIdle(page);
+    mock.hold();
+    assert.ok(await sendMessage(page, "检查纯文本链接"));
+    const plainSession = await mock.waitForSession();
+    assert.equal(plainSession.beginAnswer("链接：[查看原文](https://example.com/news)"), true);
+    assert.equal(plainSession.finish(), true);
+    await page.waitForFunction(
+      () => [...document.querySelectorAll(".acrt a")].some(link => link.textContent === "查看原文"),
+      { timeout: 15000 },
+    );
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+test("多个工具步骤只在真实调用后显示，不提前标记完成", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    mock.hold();
+    assert.ok(await sendMessage(page, "检查多步工具调用"));
+    const session = await mock.waitForSession();
+    const send = (event, data) => session.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    send("plan.summary", {
+      text: "正在查询资料",
+      title: "资料查询",
+      round: 0,
+      intents: [
+        { type: "read", text: "获取北京天气", status: "running" },
+        { type: "read", text: "获取上海天气", status: "running" },
+      ],
+      slots: [0, 1],
+    });
+    send("tool.call", { callId: "first", name: "first", label: "获取北京天气", icon: "react-read", round: 0, args: {} });
+    send("tool.result", { callId: "first", name: "first", label: "获取北京天气", ok: true, round: 0, output: {} });
+    await waitForText(page, "获取北京天气", 15000);
+    assert.ok(!(await chatText(page)).includes("上海"), "未调用的步骤不应显示为正在执行或已完成");
+
+    send("tool.call", { callId: "second", name: "second", label: "获取上海天气", icon: "react-read", round: 0, args: {} });
+    await waitForText(page, "正在获取北京和上海天气", 15000);
+    send("tool.result", { callId: "second", name: "second", label: "获取上海天气", ok: true, round: 0, output: {} });
+    await page.waitForFunction(
+      () => document.body.textContent?.includes("获取北京和上海天气") && !document.body.textContent?.includes("正在获取北京和上海天气"),
+      { timeout: 10000 },
+    );
+    assert.equal(session.beginAnswer("两项查询已完成。"), true);
+    assert.equal(session.finish(), true);
+    await waitForIdle(page);
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
 test("生成中切换会话再返回：流式内容落在原会话，新会话不串台也不重复请求", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     mock.hold();
