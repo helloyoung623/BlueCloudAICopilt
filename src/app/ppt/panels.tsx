@@ -62,4 +62,42 @@ function PptGenerationToggle({ selected, onChange, borderless = false }: { selec
   );
 }
 
-export { AIIcon, PptGenerationToggle };
+// ── 构建工作台 toggle（与 PPT 生成同款样式，两者互斥由上层控制） ──────────────
+function WorkbenchToggle({ selected, onChange, borderless = false }: { selected: boolean; onChange: (selected: boolean) => void; borderless?: boolean }) {
+  const { t } = useLocale();
+  const [hovered, setHovered] = useState(false);
+  const showClose = selected && hovered;
+  const iconColor = selected ? "#1E63F5" : "rgba(0,0,0,0.88)";
+
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      aria-label={t(selected ? "取消构建工作台" : "启用构建工作台")}
+      onClick={() => onChange(!selected)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className={`shrink-0 box-border flex items-center gap-[4px] rounded-full px-[8px] py-[4px] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#1e63f5] focus-visible:ring-offset-2 ${borderless ? "border-0" : "border"} ${
+        selected
+          ? `${borderless ? "" : "border-transparent"} bg-[#ebf4ff] text-[#1e63f5]`
+          : `${borderless ? "" : "border-[#f2f2f2]"} text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]`
+      }`}
+    >
+      <span className="relative size-[16px] shrink-0 overflow-hidden" aria-hidden>
+        {showClose ? (
+          <svg className="absolute inset-[8.33%]" fill="none" viewBox="0 0 13.3333 13.3333" preserveAspectRatio="none">
+            <path d={svgPptToggle.p2186600} fill="#1E63F5" />
+          </svg>
+        ) : (
+          // 设计稿原始图标：组件 10300:59236「应用-线」，实心四宫格（两大两小错位）
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="absolute inset-0">
+            <path d="M8.66667 14V7.33333H14V14H8.66667ZM2 8.66667V2H7.33333V8.66667H2ZM6 7.33333V3.33333H3.33333V7.33333H6ZM2 14V10H7.33333V14H2ZM3.33333 12.6667H6V11.3333H3.33333V12.6667ZM10 12.6667H12.6667V8.66667H10V12.6667ZM8.66667 2H14V6H8.66667V2ZM10 3.33333V4.66667H12.6667V3.33333H10Z" fill={iconColor} />
+          </svg>
+        )}
+      </span>
+      <span className="whitespace-nowrap text-[14px] leading-[22px] tracking-[0.014px] font-normal">{t("构建工作台")}</span>
+    </button>
+  );
+}
+
+export { AIIcon, PptGenerationToggle, WorkbenchToggle };
