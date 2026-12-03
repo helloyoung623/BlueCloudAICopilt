@@ -34,10 +34,13 @@ export type StreamChatOptions = {
   automationRun?: boolean;
   // 本轮来自「新建自动化任务」弹窗：条件已填齐，服务端据此补齐 create_automation 的参数。
   automationSeed?: { title?: string; goal: string; cycle?: string; time: string; weekdays: string[]; monthDays: string[] };
+  // 本轮是「构建工作台」入口发起的：服务端据此摘掉 create_automation，并改用工作台专用的系统提示，
+  // 避免把「帮我搭建一个项目管理工作台」答成「创建定时汇总任务」。
+  workbench?: boolean;
   onEvent: (event: AgentEvent) => void;
 };
 
-export async function streamChat({ messages, runId, signal, automationRun, automationSeed, onEvent }: StreamChatOptions): Promise<void> {
+export async function streamChat({ messages, runId, signal, automationRun, automationSeed, workbench, onEvent }: StreamChatOptions): Promise<void> {
   const response = await fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -46,6 +49,7 @@ export async function streamChat({ messages, runId, signal, automationRun, autom
       runId,
       ...(automationRun ? { automationRun: true } : {}),
       ...(automationSeed ? { automationSeed } : {}),
+      ...(workbench ? { workbench: true } : {}),
     }),
     signal,
   });
