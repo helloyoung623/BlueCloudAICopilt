@@ -203,7 +203,7 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
         <div className="conversation-content relative mx-auto flex h-full min-h-0 w-full flex-col items-center">
           {/* 欢迎语单独居中；推荐问题已按设计稿移到输入框上方 */}
           <div className="home-greeting-scope flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-y-auto [@media(max-height:520px)]:hidden">
-          <div className="flex flex-col items-center translate-y-[-80px]">
+          <div className="flex flex-col items-center">
           <div className="shrink-0 flex items-baseline gap-[8px]">
             <span className="home-greeting font-['PingFang SC'] text-[32px] font-medium leading-[42px] text-[rgba(0,0,0,0.88)] tracking-[0.032px]">{t("嗨，需要我为你做些什么？")}</span>
           </div>
