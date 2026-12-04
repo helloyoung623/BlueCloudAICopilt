@@ -7,6 +7,11 @@ export const DEFAULT_ENV_FILE = path.join(ROOT, '.env.local')
 
 export const DEFAULT_BASE_URL = 'https://open.bigmodel.cn/api/paas/v4'
 export const DEFAULT_MODEL = 'glm-4-flash'
+// DeepSeek 走同一个 GPUStack 网关的 OpenAI 兼容接口，key 同样只放服务端环境变量。
+export const DEFAULT_DEEPSEEK_BASE_URL = 'https://52op.xyz:32473/gpustack/v1'
+export const DEFAULT_DEEPSEEK_MODEL = 'deepseek-v4.1-flash-1017'
+// 模型开关密码：打开任意一个模型都要先输入这 6 位数字密码（前端只负责收集，比对在服务端）。
+export const SWITCH_CODE_LENGTH = 6
 
 export function parseEnvFile(filePath = DEFAULT_ENV_FILE) {
   let content
@@ -49,6 +54,52 @@ export function loadModelConfig(options = {}) {
     baseUrl: read('ZHIPU_BASE_URL', DEFAULT_BASE_URL).replace(/\/+$/, ''),
     model: read('ZHIPU_MODEL', DEFAULT_MODEL),
   }
+}
+
+/** DeepSeek 配置：key 缺省时也能启动，只有真正切到 DeepSeek 时才报错。 */
+export function loadDeepSeekConfig(options = {}) {
+  const filePath = options.envFile ?? DEFAULT_ENV_FILE
+  const fromFile = parseEnvFile(filePath)
+  const read = (key, fallback = '') => {
+    const value = process.env[key] ?? fromFile[key] ?? fallback
+    return String(value).trim()
+  }
+
+  return {
+    apiKey: read('DEEPSEEK_API_KEY'),
+    baseUrl: read('DEEPSEEK_BASE_URL', DEFAULT_DEEPSEEK_BASE_URL).replace(/\/+$/, ''),
+    model: read('DEEPSEEK_MODEL', DEFAULT_DEEPSEEK_MODEL),
+  }
+}
+
+/**
+ * 模型开关密码。password 用于比对，secret 用于给「已解锁」凭证签名；
+ * 没单独配 secret 时退化为用 password 签名，少一个要维护的环境变量。
+ */
+export function loadModelSwitch(options = {}) {
+  const filePath = options.envFile ?? DEFAULT_ENV_FILE
+  const fromFile = parseEnvFile(filePath)
+  const read = (key, fallback = '') => {
+    const value = process.env[key] ?? fromFile[key] ?? fallback
+    return String(value).trim()
+  }
+
+  return {
+    password: read('MODEL_SWITCH_PASSWORD'),
+    secret: read('MODEL_SWITCH_SECRET'),
+  }
+}
+
+/** 密码必须是 6 位数字：前端是六格输入，位数和类型都定死。 */
+export function validateModelSwitch(switchConfig = {}) {
+  const errors = []
+  const password = String(switchConfig.password ?? '')
+  if (!password) {
+    errors.push('MODEL_SWITCH_PASSWORD 为空，模型开关无法启用（需在 Vercel 环境变量里配置 6 位数字密码）')
+  } else if (!new RegExp(`^\\d{${SWITCH_CODE_LENGTH}}$`).test(password)) {
+    errors.push(`MODEL_SWITCH_PASSWORD 必须是 ${SWITCH_CODE_LENGTH} 位数字`)
+  }
+  return { ok: errors.length === 0, errors }
 }
 
 export function checkEnvFileSafety(filePath = DEFAULT_ENV_FILE) {
@@ -114,29 +165,36 @@ export function maskSecret(value) {
 function runCheck() {
   const envFile = DEFAULT_ENV_FILE
   const config = loadModelConfig({ envFile })
+  const deepseek = loadDeepSeekConfig({ envFile })
+  const modelSwitch = loadModelSwitch({ envFile })
   const safety = checkEnvFileSafety(envFile)
   const result = validateModelConfig(config)
+  const switchResult = validateModelSwitch(modelSwitch)
 
   console.log('模型配置检查')
   console.log(`  配置文件: ${envFile}`)
-  console.log(`  Key:      ${maskSecret(config.apiKey)}`)
-  console.log(`  接口地址: ${config.baseUrl}`)
-  console.log(`  模型:     ${config.model}`)
+  console.log(`  智谱 Key:  ${maskSecret(config.apiKey)}`)
+  console.log(`  智谱地址:  ${config.baseUrl}`)
+  console.log(`  智谱模型:  ${config.model}`)
+  console.log(`  DS Key:    ${maskSecret(deepseek.apiKey)}`)
+  console.log(`  DS 地址:   ${deepseek.baseUrl}`)
+  console.log(`  DS 模型:   ${deepseek.model}`)
+  console.log(`  开关密码:  ${modelSwitch.password ? `${modelSwitch.password.length} 位` : '(未配置)'}`)
 
-  for (const error of [...safety.errors, ...result.errors]) {
+  for (const error of [...safety.errors, ...result.errors, ...switchResult.errors]) {
     console.log(`  [错误] ${error}`)
   }
   for (const warning of result.warnings) {
     console.log(`  [提示] ${warning}`)
   }
 
-  if (safety.ok && result.ok) {
+  if (safety.ok && result.ok && switchResult.ok) {
     console.log('  检查通过')
   } else {
     console.log('  检查未通过')
   }
 
-  process.exitCode = safety.ok && result.ok ? 0 : 1
+  process.exitCode = safety.ok && result.ok && switchResult.ok ? 0 : 1
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

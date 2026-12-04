@@ -23,6 +23,7 @@ import type { ProjectMember } from "./components/project-settings-dialogs";
 import { UserAvatar } from "./components/user-avatar";
 import { useUserProfile } from "./user-profile";
 import { useLocale } from "./i18n";
+import { currentModelRequest } from "./model-store";
 import { AttachmentTray, MessageAttachments, MAX_ATTACHMENTS, formatFileSize, getAttachmentExtension, getAttachmentIcon, getAttachmentValidationError, makeVirtualFile, readFileMeta, readVirtualFile } from "./components/attachment-tray";
 import type { ChatAttachment } from "./components/attachment-tray";
 import { AttachmentPicker } from "./components/attachment-picker";
@@ -957,6 +958,18 @@ export default function App() {
     const targetProjectId = forceNew ? null : (activeProjectId ?? selectedProjectId);
     const shouldGeneratePpt = !isRegenerate && (pptGeneration || isPPTIntent(text));
     const runId = generationRuns.nextRunId();
+    // 演示入口（模拟失败/模拟提示）、富文本示例、卡片示例都不打真实模型；
+    // 其余路径都必须先启用模型 —— 两个开关默认都关闭，所以这道拦截放在清空草稿之前，
+    // 用户输入的内容要原样留在输入框里，等他去用户菜单「模型」里输密码打开。
+    const sendState: Message["sendState"] = text.includes("模拟失败") ? "failed" : text.includes("模拟提示") ? "info" : undefined;
+    const isRichSample = text.includes("富文本示例");
+    const cardSample = (text.includes("邮件卡片") || text.includes("找出近一周的邮件")) ? "outlook" : text.includes("文件卡片") ? "onedrive" : null;
+    const needsRealModel = !shouldGeneratePpt && !sendState && !isRichSample && !cardSample;
+    const modelRequest = currentModelRequest();
+    if (needsRealModel && !modelRequest) {
+      toast.error(t("请先在用户菜单「模型」中打开一个模型"));
+      return;
+    }
     // 重新生成不应清空用户正在编辑的草稿
     if (!isRegenerate) {
       setInput("");
@@ -1000,8 +1013,8 @@ export default function App() {
     setSelectedProjectId(null);
     // 演示入口（Figma 9369:50206 用户消息变体）：
     //   「模拟失败」→ 红色感叹号 + 发送失败/重试；「模拟提示」→ info 图标。
-    // 二者作为独立消息展示，不进入 AI 流程；其余普通提问保持原样。
-    const demoState: Message["sendState"] = text.includes("模拟失败") ? "failed" : text.includes("模拟提示") ? "info" : undefined;
+    // 二者作为独立消息展示，不进入 AI 流程；其余普通提问保持原样。（sendState 已在前面判定）
+    const demoState = sendState;
     // 新一轮消息进来前，先把之前的消息标记成「历史态」（instant）：
     // 旧回答不该再播一次打字 / 卡片入场，否则新消息一落地，上面的 AI 回复看起来像重新加载了一遍。
     // 仍在执行中的 process（thinking）跳过，避免把它切成"恢复进度"态。
@@ -1012,7 +1025,7 @@ export default function App() {
       return;
     }
     // 富文本示例：跳过 15s 执行过程，直接给出一条覆盖全部标签的 AI 回答
-    if (text.includes("富文本示例")) {
+    if (isRichSample) {
       const appendRich: (list: Message[]) => Message[] = prev => [
         ...freezePrevious(prev),
         { role: "user", text, attachments: sentAttachments },
@@ -1023,7 +1036,7 @@ export default function App() {
     }
     // 搜索结果卡片示例：和普通提问一样先跑执行过程，结束后再返回 OneDrive / Outlook 卡片
     // 首页推荐问题「找出近一周的邮件」也走 Outlook 邮件卡片演示
-    const cardDemo = (text.includes("邮件卡片") || text.includes("找出近一周的邮件")) ? "outlook" : text.includes("文件卡片") ? "onedrive" : null;
+    const cardDemo = cardSample;
     const useRealAgent = !shouldGeneratePpt && !cardDemo;
     const processText = text || "处理上传的文件";
     // 同一会话里发起新一轮前，先把上一轮没收尾的残留收掉：断开旧请求、保留已收到的正文、
@@ -1118,14 +1131,17 @@ export default function App() {
       let fullText = "";
       let answerStarted = false;
       let workbenchOpening = Boolean(workbenchRequest);
+      // 本轮是不是工作台任务：开关显式发起，或者服务端按用户原话判成工作台意图（intent.mode）。
+      // 后者是「说了要做工作台却没进流程」的修复点 —— 面板与卡片都以它为准。
+      let workbenchRun = Boolean(workbenchRequest);
       let workbenchDocForRun: WorkbenchDoc | null = null;
       // spec 路径的页面结构：只挂在消息上（刷新即失），不建 Artifact。
       let workbenchSpecForRun: PageSpec | null = null;
       // 新消息只存 artifactId；创建失败时退回旧结构（doc），旧消息本来也只有 doc。
       let workbenchArtifactIdForRun: string | null = null;
-      const getWorkbenchCard = (): Message["workbench"] => workbenchRequest && (workbenchDocForRun || workbenchSpecForRun)
+      const getWorkbenchCard = (): Message["workbench"] => workbenchRun && (workbenchDocForRun || workbenchSpecForRun)
         ? {
-            name: workbenchDocForRun?.name || workbenchSpecForRun?.title || condenseWorkbenchName(workbenchRequest),
+            name: workbenchDocForRun?.name || workbenchSpecForRun?.title || condenseWorkbenchName(workbenchRequest ?? text),
             date: formatWorkbenchDate(new Date()),
             ...(workbenchArtifactIdForRun
               ? { artifactId: workbenchArtifactIdForRun }
@@ -1148,6 +1164,12 @@ export default function App() {
 
       // 会话 + runId 守卫和结束事件判定由 agent-stream 服务负责；这里只把事件映射成消息。
       const handleEvent = (event: AgentEvent) => {
+        // 服务端按用户原话判出的意图：判成工作台时，即便用户没点开关也要进流程。
+        // 这条事件在 run.start 之后紧接着到达，早于任何工具调用与正文。
+        if (event.type === "intent.mode" && event.data?.mode === "workbench") {
+          workbenchRun = true;
+          workbenchOpening = true;
+        }
         // 工作台预览分栏：不是消息一发出就弹，而是 agent 真的开始构建工作台才出现。
         // 触发点：① 工作台相关的工具调用（tool.call 的 name/label 命中工作台）
         //        ② plan.summary 里下发的执行意图明确写了工作台
@@ -1182,7 +1204,7 @@ export default function App() {
           //         doc  = 旧的固定骨架（走 Artifact，完全不变）。
           const spec = readPageSpec((event.data as { spec?: unknown } | undefined)?.spec);
           const doc = readWorkbenchDoc(event.data.workbench);
-          if (spec && workbenchRequest) {
+          if (spec && workbenchRun) {
             workbenchDocForRun = { name: spec.title, ...(spec.purpose ? { purpose: spec.purpose } : {}), modules: [] };
             workbenchSpecForRun = spec;
             if (activeHistoryIdRef.current === convId) applyWorkbenchSpec(spec);
@@ -1192,7 +1214,7 @@ export default function App() {
               m.role === "ai" && m.streaming && m.runId === runId ? { ...m, workbench } : m,
             ));
           }
-          if (doc && workbenchRequest && !spec) {
+          if (doc && workbenchRun && !spec) {
             workbenchDocForRun = doc;
             if (activeHistoryIdRef.current === convId) applyWorkbenchDoc(doc);
             // 工作台成为独立 Artifact：消息只持 id，面板改为回放它的操作日志。
@@ -1590,11 +1612,13 @@ export default function App() {
         conversationId: convId,
         runId,
         messages: apiMessages,
+        model: modelRequest?.model,
+        modelToken: modelRequest?.token,
         automationRun: options?.automationRun === true,
         automationSeed: options?.launch?.seed,
         // 本轮是工作台任务：服务端据此摘掉
         // create_automation 并换用工作台系统提示，不能再把「搭建工作台」答成定时任务。
-        workbench: Boolean(workbenchRequest),
+        workbench: workbenchRun,
         callbacks: {
           onEvent: handleEvent,
           onBodyOnly: () => {

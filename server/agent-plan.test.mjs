@@ -5,8 +5,14 @@ import { Readable } from 'node:stream'
 
 process.env.ZHIPU_API_KEY = 'test-key-for-local-agent-tests'
 process.env.ZHIPU_BASE_URL = 'http://localhost:9876'
+// 模型开关上线后 /api/chat 必须带解锁凭证；这批用例只关心执行过程，统一用测试密码签一个
+process.env.MODEL_SWITCH_PASSWORD = '123456'
+process.env.MODEL_SWITCH_SECRET = 'test-secret-for-local-agent-tests'
 const { handleChat } = await import('./index.mjs')
 const { SPEC_PROMPT_MARK } = await import('./page-generator.mjs')
+const { issueModelToken } = await import('./model-access.mjs')
+
+const MODEL_TOKEN = issueModelToken({ secret: process.env.MODEL_SWITCH_SECRET, ttlMs: 60 * 60 * 1000 })
 
 function modelStream(delta) {
   return new Response(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`)
@@ -30,15 +36,16 @@ const SAMPLE_PAGE = {
   },
 }
 
-async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, workbench = false, spec, specFailThen = null, news = false, reviewFails = false, reviewEmptyOnce = false }) {
+async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, workbench = false, spec, specFailThen = null, news = false, reviewFails = false, reviewEmptyOnce = false, capture = null }) {
   const originalFetch = globalThis.fetch
   let modelCalls = 0
   let specCalls = 0
   globalThis.fetch = async (input, options) => {
     const url = new URL(input)
-    if (url.hostname === 'localhost') {
-      const body = JSON.parse(options.body)
-      if (!body.stream) {
+  if (url.hostname === 'localhost') {
+    const body = JSON.parse(options.body)
+    capture?.push(body)
+    if (!body.stream) {
         // 页面编排走的是「只输出 JSON」的非流式通道，靠 system 提示词里的标记认出来
         if (String(body.messages?.[0]?.content ?? '').includes(SPEC_PROMPT_MARK)) {
           specCalls++
@@ -47,6 +54,7 @@ async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, wor
         }
         return Response.json({ choices: [{ message: { content: '{"questions":["还需要查看哪些细节？","还有什么需要注意？","帮我整理一份清单？"]}' } }] })
       }
+      capture?.push(body)
       modelCalls++
       if (news === true && modelCalls === 2) {
         const toolMessage = body.messages.find(message => message.role === 'tool')
@@ -82,7 +90,7 @@ async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, wor
     }
     throw new Error(`Unexpected request: ${url.hostname}`)
   }
-  const req = Readable.from([Buffer.from(JSON.stringify({ messages: [{ role: 'user', content: prompt }], workbench }))])
+  const req = Readable.from([Buffer.from(JSON.stringify({ messages: [{ role: 'user', content: prompt }], workbench, model: 'zhipu', modelToken: MODEL_TOKEN }))])
   const res = new EventEmitter()
   const chunks = []
   res.writeHead = () => {}
@@ -360,4 +368,35 @@ test('新闻摘要不可用时不伪造总结', async () => {
   assert.equal(result.ok, false)
   assert.match(answer, /无法获取足够的今日新闻内容/)
   assert.doesNotMatch(answer, /虚构的新闻内容/)
+})
+
+test('用户原话是工作台意图时，不点开关也进工作台流程', async () => {
+  const bodies = []
+  const events = await runChat({
+    prompt: '帮我生成一个项目管理工作台',
+    capture: bodies,
+  })
+  const mode = events.find(event => event.event === 'intent.mode')?.data
+  assert.equal(mode.mode, 'workbench')
+  // 工作台轮次不进工具循环：模型只收到一次「只输出 JSON」的页面编排请求，不挂任何工具
+  const specCall = bodies.find(body => !body.stream
+    && String(body.messages?.[0]?.content ?? '').includes(SPEC_PROMPT_MARK))
+  assert.ok(specCall, '应发出非流式的页面编排请求')
+  assert.equal(specCall.tools, undefined)
+  const build = events.find(event => event.event === 'workbench.build')?.data
+  assert.equal(build.spec.title, '项目管理工作台')
+  assert.ok(events.some(event => event.event === 'answer.start'))
+})
+
+test('纯名词提问不触发工作台轮次', async () => {
+  const bodies = []
+  const events = await runChat({
+    prompt: '工作台是什么',
+    firstDelta: { content: '' },
+    answer: '<p>工作台是集中查看关键指标的页面。</p>',
+    capture: bodies,
+  })
+  assert.equal(events.find(event => event.event === 'intent.mode')?.data.mode, 'chat')
+  assert.ok(bodies[0].tools.length > 1)
+  assert.ok(!events.some(event => event.event === 'workbench.build'))
 })

@@ -2,12 +2,15 @@ import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { loadModelConfig, validateModelConfig, checkEnvFileSafety } from './env.mjs'
+import { loadModelConfig, loadDeepSeekConfig, loadModelSwitch, validateModelConfig, validateModelSwitch, checkEnvFileSafety } from './env.mjs'
+import { createModelAuthHandler, resolveChatModel } from './model-access.mjs'
 import { TOOL_SCHEMAS, TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { checkBodySize, createRateLimiter, getClientIp, readLimit, DEFAULT_MAX_BODY_BYTES, DEFAULT_RATE_PER_MIN } from './guards.mjs'
 import { readIconSvg, readKubaiAsset } from './icons.mjs'
 import { sanitizeAutomationSeed } from './automation-seed.mjs'
+import { fetchUpstream } from './upstream.mjs'
+import { detectIntent } from './intent.mjs'
 import { composeSpecAnswer } from './workbench.mjs'
 import { fallbackSpec } from './spec.mjs'
 import { generatePageSpec } from './page-generator.mjs'
@@ -26,6 +29,13 @@ const limiter = createRateLimiter({ max: RATE_PER_MIN })
 const config = loadModelConfig()
 const validation = validateModelConfig(config)
 const safety = checkEnvFileSafety()
+// 模型开关密码有问题不拦启动：拦了会让整个服务起不来，而它只影响「打开模型开关」这一个动作，
+// 由 /api/model 把错误原文回给前端；这里只记日志提醒。
+const switchValidation = validateModelSwitch(loadModelSwitch())
+if (!switchValidation.ok) {
+  console.error('模型开关配置不合法：')
+  console.error(switchValidation.errors.join('\n'))
+}
 // 配置不合法不在 import 时退出：独立进程（npm run serve）启动前再检查退出，
 // Serverless（api/chat.mjs）里由 handler 把错误以 500 返回，进程必须保活
 const startupErrors = [...safety.errors, ...validation.errors]
@@ -97,6 +107,19 @@ const SYSTEM_PROMPT = [
 // 独立的「只输出 JSON」请求生成，正文由服务端收口。原来那段 WORKBENCH_PROMPT 里的
 // 排版规则 / 信息形态规则 / 数据纪律已搬到 pageSpecPrompt()，与组件清单放在一处维护。
 
+// 用户这句话本身就是「调研 / 要看最新动态」，先联网再回答，不要凭记忆答。
+// 只加约束、不摘工具：仍然允许并行调用多个工具（查行情、算数）来把结论坐实。
+const RESEARCH_PROMPT = [
+  '\n【本轮是调研 / 资讯类问题】先调用 web_search 拿到真实资料再写正文，不要凭记忆作答；信息面广时分两三次不同关键词的搜索，不要用整句问话当关键词。',
+  '正文给结论和要点，按「发生了什么 / 关键细节 / 对我们的影响」这类结构分条写；来源由界面单独展示，正文不要罗列媒体名和链接。',
+  '搜不到或结果过时就如实说明局限，不要编造时间、数字和结论。',
+].join('')
+
+// 用户这句话是在安排一件重复性的事：直接建任务，不要先聊一轮。
+const AUTOMATION_PROMPT = [
+  '\n【本轮是自动化任务意图】用户这句话是在安排「按周期自动执行」的事，不是要一段解释。条件说全了就直接调用 create_automation；缺条件时工具会返回 question，把问题原样转述给用户即可，不要自己补默认时刻，也不要说「已创建」。',
+].join('')
+
 // Agent 循环上限：防止模型反复调工具导致无限循环 / 烧 token。
 // 6 步对多工具任务太紧（查两地天气+两次计算+检索+建任务就会撞上限），放宽到 12；
 // 撞上限时不再中止，而是撤掉工具强制模型用已有结果收口作答。
@@ -143,7 +166,7 @@ function normalizeFollowUp(value) {
 
 const BANNED_FOLLOWUP = /^(请|帮我)?总结(一下|下)?(这段|上述|以上)?(内容|要点)|展开(讲讲|说说)|有没有(其他|别的)(案例|例子)|还有什么|更多(信息|细节)/
 
-async function generateFollowUps({ userText, answerHtml, signal }) {
+async function generateFollowUps({ userText, answerHtml, modelConfig = config, signal }) {
   const answer = htmlToPlain(answerHtml).slice(0, 6000)
   if (!userText || !answer) return []
   const requestMessages = [
@@ -156,14 +179,14 @@ async function generateFollowUps({ userText, answerHtml, signal }) {
   let best = []
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const upstream = await fetch(`${config.baseUrl}/chat/completions`, {
+      const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${config.apiKey}`,
+          Authorization: `Bearer ${modelConfig.apiKey}`,
         },
         body: JSON.stringify({
-          model: config.model,
+          model: modelConfig.model,
           messages: requestMessages,
           stream: false,
           temperature: 0.5,
@@ -430,6 +453,22 @@ async function serveStatic(req, res, urlPath) {
   }
 }
 
+/**
+ * fetch 抛出时 error.message 只有一句「fetch failed」，真正原因藏在 error.cause 里
+ * （ENOTFOUND 解析失败 / ECONNREFUSED 对端拒绝 / UND_ERR_CONNECT_TIMEOUT 连不上 / 证书校验失败）。
+ * 不透出来的话，线上只能看到「模型调用失败」，分不清是 key、模型 ID 还是网络，
+ * 排查时只能靠猜 —— 52op 那条 DeepSeek 链路就是这么卡住的。
+ */
+function describeUpstreamError(error, baseUrl) {
+  const message = String(error?.message ?? '').trim() || '模型调用失败'
+  const cause = error?.cause
+  const code = cause?.code ?? cause?.errno ?? ''
+  const detail = typeof cause?.message === 'string' && cause.message !== message ? cause.message : ''
+  const suffix = [code, detail].filter(Boolean).join('；')
+  if (!suffix) return message
+  return `${message}：${suffix}${baseUrl ? `（${baseUrl}）` : ''}`
+}
+
 export async function handleChat(req, res) {
   let body
   try {
@@ -450,6 +489,24 @@ export async function handleChat(req, res) {
     sendJson(res, 400, { error: 'messages is empty' }); return
   }
 
+  // 一句话意图：以前只有「构建工作台」开关能进流程，用户明确说了「做个工作台」却不触发。
+  // 这里先按原话判一次（纯规则、零额外延迟），命中就把这一轮路由成对应模式；
+  // 没命中仍然交给模型自己判断（create_workbench / create_automation 本来就常驻工具表）。
+  const lastUserText = [...messages].reverse().find(m => m.role === 'user')?.content ?? ''
+  const explicitWorkbench = body.workbench === true
+  const intent = explicitWorkbench
+    ? { mode: 'workbench', reason: 'explicit:workbench' }
+    : detectIntent(lastUserText)
+
+  // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
+  // body.model 只决定「用哪个」，没有有效凭证一律拒绝 —— 不回退到默认模型，
+  // 否则用户关掉开关后仍然能聊，密码就形同虚设。
+  const selection = resolveChatModel({ requested: body.model, token: body.modelToken })
+  if (selection.error) {
+    sendJson(res, 403, { error: selection.error }); return
+  }
+  const modelConfig = selection.config
+
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
@@ -457,13 +514,15 @@ export async function handleChat(req, res) {
     'X-Accel-Buffering': 'no',
   })
   sse(res, 'run.start', { runId: body.runId ?? null })
+  // 意图先下发：前端据此决定要不要打开右侧工作台分栏（不再只认输入框那颗开关）。
+  sse(res, 'intent.mode', { mode: intent.mode, reason: intent.reason })
 
   const controller = new AbortController()
   // 模型请求硬超时：Vercel 函数机房（境外）连 open.bigmodel.cn 可能长期无响应，
   // 不兜底的话前端会永远停在「正在思考」。到时主动 abort，由主流程 catch 发 run.error。
   // 工作台轮次要连做两次结构化生成（首次 + 一次修复），这个模型出 JSON 又慢，
   // 整轮给到 110s：每次调用自己也有超时，这里只是防止整轮吊死。
-  const workbenchRound = body.workbench === true
+  const workbenchRound = explicitWorkbench || intent.mode === 'workbench'
   let upstreamTimedOut = false
   const upstreamGuard = setTimeout(() => {
     upstreamTimedOut = true
@@ -476,6 +535,8 @@ export async function handleChat(req, res) {
   // 正是线上「无限正在思考」且 45s 超时兜底看似没生效的根因。客户端断开必然伴随 res close。
   res.on('close', close)
 
+  // 「立即执行」模式下直接把 create_automation 从工具表里摘掉：
+  // 光靠 system 说不许建，弱模型仍会把执行文案当成新建任务去追问排期；工具不在，就无从误调。
   // 工作台轮次不进 Agent 循环（页面结构由 page-generator 单独生成），这里只保留 automationRun 的差异。
   const activeTools = body.automationRun === true
     ? TOOL_SCHEMAS.filter(tool => tool.function.name !== 'create_automation')
@@ -492,7 +553,13 @@ export async function handleChat(req, res) {
     : automationSeed
       // 弹窗已填齐任务名 / 周期 / 时刻 / 执行内容，模型只负责确认 + 补图标关键词，不要再追问。
       ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。\n【本次来自「新建自动化任务」弹窗】用户已在表单里填齐条件（任务名：${automationSeed.title || '未填写，请你按执行内容概括一个 15 字以内的短标题（最多 30 字）'}；周期：${automationSeed.cycle ?? ''}；时刻：${automationSeed.time ?? ''}；执行内容：${automationSeed.goal ?? ''}）。这是确定的创建指令：不要再追问任何一项，直接调用 create_automation，参数沿用用户填写的内容；title 必须是这件事的概括（15 字以内最好，最多 30 字），不许照抄执行内容原文或「帮我创建…」这类外壳；同时给出 2~4 个描述任务语义的英文 iconKeywords（如 "mail inbox"）。工具返回 created:true 后用一两句话确认周期与时刻，不要说「已创建」以外的额外承诺。`
-      : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。` }, ...messages]
+      : intent.mode === 'research'
+        // 调研 / 资讯类：先联网再答，不要凭记忆编最新动态。
+        ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${RESEARCH_PROMPT}`
+        : intent.mode === 'automation'
+          // 重复性安排：直接建任务，不要先聊一轮再问要不要建。
+          ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${AUTOMATION_PROMPT}`
+          : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。` }, ...messages]
   let usage = null
   // 真实来源：只有工具在 output 里带 sources 时才累积；无来源的回答 run.end 下发空数组，前端据此不显示来源徽标。
   let collectedSources = []
@@ -509,14 +576,15 @@ export async function handleChat(req, res) {
   async function callModel(options = {}) {
     const messages = options.messages ?? conversation
     const tools = 'tools' in options ? options.tools : activeTools
-    const upstream = await fetch(`${config.baseUrl}/chat/completions`, {
+    // 连不上（跨境丢包）时自动再试一次：握手阶段失败还没消费任何流，重试是安全的。
+    const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.apiKey}`,
+        Authorization: `Bearer ${modelConfig.apiKey}`,
       },
       body: JSON.stringify({
-        model: config.model,
+        model: modelConfig.model,
         messages,
         tools,
         tool_choice: 'auto',
@@ -693,7 +761,7 @@ export async function handleChat(req, res) {
         if (attempts > 0 && remaining < 12000) break
         attempts += 1
         const result = await generatePageSpec({
-          config,
+          config: modelConfig,
           userText: lastUserContent,
           previousErrors: attempts > 1 ? specErrors : [],
           signal: controller.signal,
@@ -943,6 +1011,7 @@ export async function handleChat(req, res) {
         const followUps = await generateFollowUps({
           userText: lastUser?.content ?? '',
           answerHtml: finalAnswer,
+          modelConfig,
           signal: controller.signal,
         })
         if (closed) return
@@ -1053,7 +1122,7 @@ export async function handleChat(req, res) {
     // 尽力把失败告诉前端：连接真断了写入会被 sse 内部吞掉，不会抛错
     sse(res, 'run.error', {
       code: upstreamTimedOut ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_FAILED',
-      message: upstreamTimedOut ? '模型服务响应超时，请稍后重试' : error?.message ?? '模型调用失败',
+      message: upstreamTimedOut ? '模型服务响应超时，请稍后重试' : describeUpstreamError(error, modelConfig?.baseUrl),
     })
   } finally {
     clearTimeout(upstreamGuard)
@@ -1067,6 +1136,8 @@ const isMainProcess = process.argv[1] && import.meta.url === pathToFileURL(proce
 if (isMainProcess) {
   if (startupErrors.length) process.exit(1)
 
+  const handleModelAuth = createModelAuthHandler()
+
 // CopilotKit Runtime 懒加载：只有真的用到工作台页面时才把 runtime 依赖拉起来，
 // serverless 里也不会因为它拖慢冷启动。
 let copilotListenerPromise
@@ -1078,7 +1149,20 @@ function getCopilotListener() {
 createServer((req, res) => {
   const url = req.url ?? '/'
   if (req.method === 'GET' && url === '/api/health') {
-    sendJson(res, 200, { ok: true, model: config.model })
+    const deepseek = loadDeepSeekConfig()
+    sendJson(res, 200, {
+      ok: true,
+      model: config.model,
+      models: { zhipu: config.model, deepseek: deepseek.model },
+      modelSwitchConfigured: validateModelSwitch(loadModelSwitch()).ok,
+    })
+    return
+  }
+  if (req.method === 'POST' && url === '/api/model') {
+    handleModelAuth(req, res).catch(error => {
+      if (!res.headersSent) sendJson(res, 500, { ok: false, error: error?.message ?? 'internal error' })
+      else res.end()
+    })
     return
   }
   if (req.method === 'POST' && url === '/api/chat') {
