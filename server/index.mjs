@@ -440,6 +440,22 @@ async function serveStatic(req, res, urlPath) {
   }
 }
 
+/**
+ * fetch 抛出时 error.message 只有一句「fetch failed」，真正原因藏在 error.cause 里
+ * （ENOTFOUND 解析失败 / ECONNREFUSED 对端拒绝 / UND_ERR_CONNECT_TIMEOUT 连不上 / 证书校验失败）。
+ * 不透出来的话，线上只能看到「模型调用失败」，分不清是 key、模型 ID 还是网络，
+ * 排查时只能靠猜 —— 52op 那条 DeepSeek 链路就是这么卡住的。
+ */
+function describeUpstreamError(error, baseUrl) {
+  const message = String(error?.message ?? '').trim() || '模型调用失败'
+  const cause = error?.cause
+  const code = cause?.code ?? cause?.errno ?? ''
+  const detail = typeof cause?.message === 'string' && cause.message !== message ? cause.message : ''
+  const suffix = [code, detail].filter(Boolean).join('；')
+  if (!suffix) return message
+  return `${message}：${suffix}${baseUrl ? `（${baseUrl}）` : ''}`
+}
+
 export async function handleChat(req, res) {
   let body
   try {
@@ -981,7 +997,7 @@ export async function handleChat(req, res) {
     // 尽力把失败告诉前端：连接真断了写入会被 sse 内部吞掉，不会抛错
     sse(res, 'run.error', {
       code: upstreamTimedOut ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_FAILED',
-      message: upstreamTimedOut ? '模型服务响应超时，请稍后重试' : error?.message ?? '模型调用失败',
+      message: upstreamTimedOut ? '模型服务响应超时，请稍后重试' : describeUpstreamError(error, modelConfig?.baseUrl),
     })
   } finally {
     clearTimeout(upstreamGuard)
