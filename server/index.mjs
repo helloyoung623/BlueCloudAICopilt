@@ -10,6 +10,7 @@ import { checkBodySize, createRateLimiter, getClientIp, readLimit, DEFAULT_MAX_B
 import { readIconSvg, readKubaiAsset } from './icons.mjs'
 import { sanitizeAutomationSeed } from './automation-seed.mjs'
 import { fetchUpstream } from './upstream.mjs'
+import { detectIntent } from './intent.mjs'
 import { composeWorkbenchAnswer, enrichWorkbenchMetrics, inferWorkbenchMetrics, parseWorkbenchFromHtml } from './workbench.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -106,6 +107,19 @@ const SYSTEM_PROMPT = [
 const WORKBENCH_PROMPT = [
   '\n【本轮是「构建工作台」】用户点了工作台入口，右侧分栏正在等这份工作台的结构。必须先把结构交给 create_workbench：工作台名称、一句话用途、3~5 个模块，每个模块给 2~6 个要展示的字段或指标（写字段名，不要写句子），能判断数据来源就填 source。工具调用完成后，正文只写一小段：先说这个工作台用来盯什么，再点出几个模块的名字，最后一句说明下一步可以补什么数据。',
   '硬性禁止：绝对不要调用 create_automation；不要追问「是否需要定时更新」；不要输出「任务名称 / 执行周期 / 执行时刻 / 任务内容」这类自动化任务字段；不要把模块和字段在正文里再完整罗列一遍；不要罗列市面上的项目管理或工作台软件推荐。',
+].join('')
+
+// 用户这句话本身就是「调研 / 要看最新动态」，先联网再回答，不要凭记忆答。
+// 只加约束、不摘工具：仍然允许并行调用多个工具（查行情、算数）来把结论坐实。
+const RESEARCH_PROMPT = [
+  '\n【本轮是调研 / 资讯类问题】先调用 web_search 拿到真实资料再写正文，不要凭记忆作答；信息面广时分两三次不同关键词的搜索，不要用整句问话当关键词。',
+  '正文给结论和要点，按「发生了什么 / 关键细节 / 对我们的影响」这类结构分条写；来源由界面单独展示，正文不要罗列媒体名和链接。',
+  '搜不到或结果过时就如实说明局限，不要编造时间、数字和结论。',
+].join('')
+
+// 用户这句话是在安排一件重复性的事：直接建任务，不要先聊一轮。
+const AUTOMATION_PROMPT = [
+  '\n【本轮是自动化任务意图】用户这句话是在安排「按周期自动执行」的事，不是要一段解释。条件说全了就直接调用 create_automation；缺条件时工具会返回 question，把问题原样转述给用户即可，不要自己补默认时刻，也不要说「已创建」。',
 ].join('')
 
 // Agent 循环上限：防止模型反复调工具导致无限循环 / 烧 token。
@@ -477,6 +491,15 @@ export async function handleChat(req, res) {
     sendJson(res, 400, { error: 'messages is empty' }); return
   }
 
+  // 一句话意图：以前只有「构建工作台」开关能进流程，用户明确说了「做个工作台」却不触发。
+  // 这里先按原话判一次（纯规则、零额外延迟），命中就把这一轮路由成对应模式；
+  // 没命中仍然交给模型自己判断（create_workbench / create_automation 本来就常驻工具表）。
+  const lastUserText = [...messages].reverse().find(m => m.role === 'user')?.content ?? ''
+  const explicitWorkbench = body.workbench === true
+  const intent = explicitWorkbench
+    ? { mode: 'workbench', reason: 'explicit:workbench' }
+    : detectIntent(lastUserText)
+
   // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
   // body.model 只决定「用哪个」，没有有效凭证一律拒绝 —— 不回退到默认模型，
   // 否则用户关掉开关后仍然能聊，密码就形同虚设。
@@ -493,6 +516,8 @@ export async function handleChat(req, res) {
     'X-Accel-Buffering': 'no',
   })
   sse(res, 'run.start', { runId: body.runId ?? null })
+  // 意图先下发：前端据此决定要不要打开右侧工作台分栏（不再只认输入框那颗开关）。
+  sse(res, 'intent.mode', { mode: intent.mode, reason: intent.reason })
 
   const controller = new AbortController()
   // 模型请求硬超时：Vercel 函数机房（境外）连 open.bigmodel.cn 可能长期无响应，
@@ -513,7 +538,7 @@ export async function handleChat(req, res) {
   // 光靠 system 说不许建，弱模型仍会把执行文案当成新建任务去追问排期；工具不在，就无从误调。
   // 「构建工作台」同理：用户要的是工作台方案，模型很容易把「搭建」读成「建个定时任务定期汇总」，
   // 把工具摘掉才是硬约束，光靠 prompt 拦不住弱模型。
-  const workbenchRound = body.workbench === true
+  const workbenchRound = explicitWorkbench || intent.mode === 'workbench'
   // 工作台轮次只挂 create_workbench：这一轮的唯一产物是结构化工作台，
   // 留太多工具它就会跑去联网搜「工作台软件推荐」，或者又把 create_automation 翻出来。
   const activeTools = workbenchRound
@@ -536,7 +561,13 @@ export async function handleChat(req, res) {
     : automationSeed
       // 弹窗已填齐任务名 / 周期 / 时刻 / 执行内容，模型只负责确认 + 补图标关键词，不要再追问。
       ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。\n【本次来自「新建自动化任务」弹窗】用户已在表单里填齐条件（任务名：${automationSeed.title || '未填写，请你按执行内容概括一个 15 字以内的短标题（最多 30 字）'}；周期：${automationSeed.cycle ?? ''}；时刻：${automationSeed.time ?? ''}；执行内容：${automationSeed.goal ?? ''}）。这是确定的创建指令：不要再追问任何一项，直接调用 create_automation，参数沿用用户填写的内容；title 必须是这件事的概括（15 字以内最好，最多 30 字），不许照抄执行内容原文或「帮我创建…」这类外壳；同时给出 2~4 个描述任务语义的英文 iconKeywords（如 "mail inbox"）。工具返回 created:true 后用一两句话确认周期与时刻，不要说「已创建」以外的额外承诺。`
-      : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。` }, ...messages]
+      : intent.mode === 'research'
+        // 调研 / 资讯类：先联网再答，不要凭记忆编最新动态。
+        ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${RESEARCH_PROMPT}`
+        : intent.mode === 'automation'
+          // 重复性安排：直接建任务，不要先聊一轮再问要不要建。
+          ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${AUTOMATION_PROMPT}`
+          : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。` }, ...messages]
   let usage = null
   // 真实来源：只有工具在 output 里带 sources 时才累积；无来源的回答 run.end 下发空数组，前端据此不显示来源徽标。
   let collectedSources = []

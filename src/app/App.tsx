@@ -1060,9 +1060,12 @@ export default function App() {
       let fullText = "";
       let answerStarted = false;
       let workbenchOpening = Boolean(workbenchRequest);
+      // 本轮是不是工作台任务：开关显式发起，或者服务端按用户原话判成工作台意图（intent.mode）。
+      // 后者是「说了要做工作台却没进流程」的修复点 —— 面板与卡片都以它为准。
+      let workbenchRun = Boolean(workbenchRequest);
       let workbenchDocForRun: WorkbenchDoc | null = null;
-      const getWorkbenchCard = (): Message["workbench"] => workbenchRequest && workbenchDocForRun
-        ? { name: workbenchDocForRun.name || condenseWorkbenchName(workbenchRequest), date: formatWorkbenchDate(new Date()), doc: workbenchDocForRun }
+      const getWorkbenchCard = (): Message["workbench"] => workbenchRun && workbenchDocForRun
+        ? { name: workbenchDocForRun.name || condenseWorkbenchName(workbenchRequest ?? text), date: formatWorkbenchDate(new Date()), doc: workbenchDocForRun }
         : undefined;
       // 结果自检结论：verify.result 在 answer.start 之前就到，先存着，建消息时带上
       let verifyState: Message["verify"];
@@ -1078,6 +1081,12 @@ export default function App() {
 
       // 会话 + runId 守卫和结束事件判定由 agent-stream 服务负责；这里只把事件映射成消息。
       const handleEvent = (event: AgentEvent) => {
+        // 服务端按用户原话判出的意图：判成工作台时，即便用户没点开关也要进流程。
+        // 这条事件在 run.start 之后紧接着到达，早于任何工具调用与正文。
+        if (event.type === "intent.mode" && event.data?.mode === "workbench") {
+          workbenchRun = true;
+          workbenchOpening = true;
+        }
         // 工作台预览分栏：不是消息一发出就弹，而是 agent 真的开始构建工作台才出现。
         // 触发点：① 工作台相关的工具调用（tool.call 的 name/label 命中工作台）
         //        ② plan.summary 里下发的执行意图明确写了工作台
@@ -1108,7 +1117,7 @@ export default function App() {
           // 服务端已在正文之前把结构算好（create_workbench 产出，或从正文 h3/li 反推）。
           // 收到就立刻把「正在生成工作台」的动效换成真的模块卡片。
           const doc = readWorkbenchDoc(event.data.workbench);
-          if (doc && workbenchRequest) {
+          if (doc && workbenchRun) {
             workbenchDocForRun = doc;
             if (activeHistoryIdRef.current === convId) applyWorkbenchDoc(doc);
             const workbench = getWorkbenchCard();
@@ -1499,7 +1508,7 @@ export default function App() {
         automationSeed: options?.launch?.seed,
         // 本轮是工作台任务：服务端据此摘掉
         // create_automation 并换用工作台系统提示，不能再把「搭建工作台」答成定时任务。
-        workbench: Boolean(workbenchRequest),
+        workbench: workbenchRun,
         callbacks: {
           onEvent: handleEvent,
           onBodyOnly: () => {
