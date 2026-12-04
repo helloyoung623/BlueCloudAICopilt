@@ -17,7 +17,7 @@ function modelStream(delta) {
   return new Response(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`)
 }
 
-async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, workbench = false, news = false, reviewFails = false, reviewEmptyOnce = false }) {
+async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, workbench = false, news = false, reviewFails = false, reviewEmptyOnce = false, capture = null }) {
   const originalFetch = globalThis.fetch
   let modelCalls = 0
   globalThis.fetch = async (input, options) => {
@@ -27,6 +27,7 @@ async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, wor
       if (!body.stream) {
         return Response.json({ choices: [{ message: { content: '{"questions":["还需要查看哪些细节？","还有什么需要注意？","帮我整理一份清单？"]}' } }] })
       }
+      capture?.push(body)
       modelCalls++
       if (news === true && modelCalls === 2) {
         const toolMessage = body.messages.find(message => message.role === 'tool')
@@ -280,4 +281,43 @@ test('新闻摘要不可用时不伪造总结', async () => {
   assert.equal(result.ok, false)
   assert.match(answer, /无法获取足够的今日新闻内容/)
   assert.doesNotMatch(answer, /虚构的新闻内容/)
+})
+
+test('用户原话是工作台意图时，不点开关也进工作台流程', async () => {
+  const bodies = []
+  const events = await runChat({
+    prompt: '帮我生成一个项目管理工作台',
+    firstDelta: {
+      tool_calls: [toolCall(0, 'create_workbench', {
+        name: '项目管理工作台',
+        purpose: '盯住项目进度与风险',
+        modules: [
+          { title: '项目概览', items: ['进行中项目', '已完成项目'] },
+          { title: '风险预警', items: ['延期任务', '阻塞问题'] },
+          { title: '本周进度', items: ['完成率', '本周新增'] },
+        ],
+      })],
+    },
+    answer: '<p>这个工作台用来盯项目进度，包含项目概览、风险预警与本周进度。</p>',
+    capture: bodies,
+  })
+  const mode = events.find(event => event.event === 'intent.mode')?.data
+  assert.equal(mode.mode, 'workbench')
+  // 工作台轮次只挂 create_workbench：把「搭建工作台」答成定时任务是历史坑
+  assert.deepEqual(bodies[0].tools.map(tool => tool.function.name), ['create_workbench'])
+  assert.match(bodies[0].messages[0].content, /本轮是「构建工作台」/)
+  assert.ok(events.some(event => event.event === 'workbench.build'))
+})
+
+test('纯名词提问不触发工作台轮次', async () => {
+  const bodies = []
+  const events = await runChat({
+    prompt: '工作台是什么',
+    firstDelta: { content: '' },
+    answer: '<p>工作台是集中查看关键指标的页面。</p>',
+    capture: bodies,
+  })
+  assert.equal(events.find(event => event.event === 'intent.mode')?.data.mode, 'chat')
+  assert.ok(bodies[0].tools.length > 1)
+  assert.ok(!events.some(event => event.event === 'workbench.build'))
 })
