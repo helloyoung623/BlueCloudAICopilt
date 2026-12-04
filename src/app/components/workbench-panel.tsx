@@ -1,12 +1,12 @@
 import { useLocale } from "../i18n";
 import { SmallTip } from "./task-artifacts";
-import { BinaryOrbits } from "./binary-orbits";
+import { Ripple } from "./ripple";
 import type { WorkbenchDoc } from "../chat/types";
 
 /**
  * 工作台预览面板（Figma 10328:65346 右侧「工作台」）。
  * agent 构建工作台期间与对话区分栏出现：
- *   生成中 → Binary Orbits（Mono 浅色）+「正在生成工作台」；
+ *   生成中 → Ripple 点阵球（Fabric Kit 浅色）+「正在生成工作台」；
  *   结构到位 → 按 create_workbench 的模块真的画出来（用途 + 模块卡片 + 每张卡要看的字段）。
  * 标题栏提供「更多 / 关闭」，关闭后由父级收起面板恢复单栏。
  */
@@ -100,11 +100,12 @@ function WorkbenchPanel({ doc, loading = false, onClose }: { doc?: WorkbenchDoc 
         </div>
       </div>
       {generating ? (
-        <div className="relative min-h-0 flex-1 overflow-hidden bg-white" data-workbench-loading>
-          <BinaryOrbits />
-          <div className="pointer-events-none absolute inset-x-0 bottom-[24px] flex justify-center">
-            <span className="text-[13px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)]">{t("正在生成工作台")}</span>
-          </div>
+        <div
+          className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-[12px] overflow-hidden bg-white"
+          data-workbench-loading
+        >
+          <Ripple state="thinking" size={128} aria-hidden />
+          <span className="text-[13px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)]">{t("正在生成工作台")}</span>
         </div>
       ) : doc ? (
         <div className="@container min-h-0 flex-1 overflow-y-auto px-[16px] py-[16px]" data-workbench-preview>

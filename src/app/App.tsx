@@ -892,8 +892,8 @@ export default function App() {
       clearDraftAttachments(false);
       setPptGeneration(false);
       setWorkbenchMode(false);
-      // 新一轮开始先收起上一轮的工作台预览，等 agent 真正开始构建再打开
-      setWorkbenchPanelOpen(false);
+      // 发新消息不收起工作台预览：用户可能正对着预览区问下一句，
+      // 收起来再被 agent 重新打开会闪一下，也打断了正在看的内容。
     }
     // 自动化任务不再在这里拦截：说「以后每天早上九点提醒我」时，
     // 由模型自己判断是自动化意图 → 条件齐全才调 create_automation 工具，
