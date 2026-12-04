@@ -5,7 +5,13 @@ import { Readable } from 'node:stream'
 
 process.env.ZHIPU_API_KEY = 'test-key-for-local-agent-tests'
 process.env.ZHIPU_BASE_URL = 'http://localhost:9876'
+// 模型开关上线后 /api/chat 必须带解锁凭证；这批用例只关心执行过程，统一用测试密码签一个
+process.env.MODEL_SWITCH_PASSWORD = '123456'
+process.env.MODEL_SWITCH_SECRET = 'test-secret-for-local-agent-tests'
 const { handleChat } = await import('./index.mjs')
+const { issueModelToken } = await import('./model-access.mjs')
+
+const MODEL_TOKEN = issueModelToken({ secret: process.env.MODEL_SWITCH_SECRET, ttlMs: 60 * 60 * 1000 })
 
 function modelStream(delta) {
   return new Response(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`)
@@ -56,7 +62,7 @@ async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, wor
     }
     throw new Error(`Unexpected request: ${url.hostname}`)
   }
-  const req = Readable.from([Buffer.from(JSON.stringify({ messages: [{ role: 'user', content: prompt }], workbench }))])
+  const req = Readable.from([Buffer.from(JSON.stringify({ messages: [{ role: 'user', content: prompt }], workbench, model: 'zhipu', modelToken: MODEL_TOKEN }))])
   const res = new EventEmitter()
   const chunks = []
   res.writeHead = () => {}

@@ -23,6 +23,7 @@ import type { ProjectMember } from "./components/project-settings-dialogs";
 import { UserAvatar } from "./components/user-avatar";
 import { useUserProfile } from "./user-profile";
 import { useLocale } from "./i18n";
+import { currentModelRequest } from "./model-store";
 import { AttachmentTray, MessageAttachments, MAX_ATTACHMENTS, formatFileSize, getAttachmentExtension, getAttachmentIcon, getAttachmentValidationError, makeVirtualFile, readFileMeta, readVirtualFile } from "./components/attachment-tray";
 import type { ChatAttachment } from "./components/attachment-tray";
 import { AttachmentPicker } from "./components/attachment-picker";
@@ -886,6 +887,18 @@ export default function App() {
     const targetProjectId = forceNew ? null : (activeProjectId ?? selectedProjectId);
     const shouldGeneratePpt = !isRegenerate && (pptGeneration || isPPTIntent(text));
     const runId = generationRuns.nextRunId();
+    // 演示入口（模拟失败/模拟提示）、富文本示例、卡片示例都不打真实模型；
+    // 其余路径都必须先启用模型 —— 两个开关默认都关闭，所以这道拦截放在清空草稿之前，
+    // 用户输入的内容要原样留在输入框里，等他去用户菜单「模型」里输密码打开。
+    const sendState: Message["sendState"] = text.includes("模拟失败") ? "failed" : text.includes("模拟提示") ? "info" : undefined;
+    const isRichSample = text.includes("富文本示例");
+    const cardSample = (text.includes("邮件卡片") || text.includes("找出近一周的邮件")) ? "outlook" : text.includes("文件卡片") ? "onedrive" : null;
+    const needsRealModel = !shouldGeneratePpt && !sendState && !isRichSample && !cardSample;
+    const modelRequest = currentModelRequest();
+    if (needsRealModel && !modelRequest) {
+      toast.error(t("请先在用户菜单「模型」中打开一个模型"));
+      return;
+    }
     // 重新生成不应清空用户正在编辑的草稿
     if (!isRegenerate) {
       setInput("");
@@ -929,8 +942,8 @@ export default function App() {
     setSelectedProjectId(null);
     // 演示入口（Figma 9369:50206 用户消息变体）：
     //   「模拟失败」→ 红色感叹号 + 发送失败/重试；「模拟提示」→ info 图标。
-    // 二者作为独立消息展示，不进入 AI 流程；其余普通提问保持原样。
-    const demoState: Message["sendState"] = text.includes("模拟失败") ? "failed" : text.includes("模拟提示") ? "info" : undefined;
+    // 二者作为独立消息展示，不进入 AI 流程；其余普通提问保持原样。（sendState 已在前面判定）
+    const demoState = sendState;
     // 新一轮消息进来前，先把之前的消息标记成「历史态」（instant）：
     // 旧回答不该再播一次打字 / 卡片入场，否则新消息一落地，上面的 AI 回复看起来像重新加载了一遍。
     // 仍在执行中的 process（thinking）跳过，避免把它切成"恢复进度"态。
@@ -941,7 +954,7 @@ export default function App() {
       return;
     }
     // 富文本示例：跳过 15s 执行过程，直接给出一条覆盖全部标签的 AI 回答
-    if (text.includes("富文本示例")) {
+    if (isRichSample) {
       const appendRich: (list: Message[]) => Message[] = prev => [
         ...freezePrevious(prev),
         { role: "user", text, attachments: sentAttachments },
@@ -952,7 +965,7 @@ export default function App() {
     }
     // 搜索结果卡片示例：和普通提问一样先跑执行过程，结束后再返回 OneDrive / Outlook 卡片
     // 首页推荐问题「找出近一周的邮件」也走 Outlook 邮件卡片演示
-    const cardDemo = (text.includes("邮件卡片") || text.includes("找出近一周的邮件")) ? "outlook" : text.includes("文件卡片") ? "onedrive" : null;
+    const cardDemo = cardSample;
     const useRealAgent = !shouldGeneratePpt && !cardDemo;
     const processText = text || "处理上传的文件";
     // 同一会话里发起新一轮前，先把上一轮没收尾的残留收掉：断开旧请求、保留已收到的正文、
@@ -1480,6 +1493,8 @@ export default function App() {
         conversationId: convId,
         runId,
         messages: apiMessages,
+        model: modelRequest?.model,
+        modelToken: modelRequest?.token,
         automationRun: options?.automationRun === true,
         automationSeed: options?.launch?.seed,
         // 本轮是工作台任务：服务端据此摘掉

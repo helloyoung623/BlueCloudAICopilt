@@ -348,7 +348,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
               role="menu"
               onMouseEnter={openTransfer}
               onMouseLeave={deferCloseTransfer}
-              className="w-[208px] overflow-hidden rounded-[8px] bg-white shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+              className="w-[208px] overflow-hidden rounded-[8px] bg-white py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
             >
               <div className="bg-white px-[16px] py-[4px]">
                 <label className="flex h-[32px] items-center gap-[8px] border-b border-[#1e63f5]">
@@ -369,7 +369,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
                   )}
                 </label>
               </div>
-              <div className="max-h-[480px] overflow-y-auto px-[8px]">
+              <div className="max-h-[480px] overflow-y-auto px-[8px] py-[4px]">
                 {members.map((member, index) => (
                   <button
                     key={`${member}-${index}`}
@@ -877,7 +877,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                   role="menu"
                   onMouseEnter={openTransfer}
                   onMouseLeave={deferCloseTransfer}
-                  className="w-[208px] overflow-hidden rounded-[8px] bg-white shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+                  className="w-[208px] overflow-hidden rounded-[8px] bg-white py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
                 >
                   <div className="bg-white px-[16px] py-[4px]">
                     <label className="flex h-[32px] items-center gap-[8px] border-b border-[#1e63f5]">
@@ -898,7 +898,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                       )}
                     </label>
                   </div>
-                  <div className="max-h-[480px] overflow-y-auto px-[8px]">
+                  <div className="max-h-[480px] overflow-y-auto px-[8px] py-[4px]">
                     {members.map((member, index) => (
                       <button
                         key={`${member}-${index}`}

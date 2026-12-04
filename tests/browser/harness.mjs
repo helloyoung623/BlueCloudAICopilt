@@ -429,6 +429,24 @@ export async function startApp(options = {}) {
       hub.mock.handleChat(req, res);
       return;
     }
+    // 模型开关密码接口：回归里固定密码 123456，其余一律 401。
+    if (pathname === "/api/model") {
+      let raw = "";
+      req.setEncoding("utf8");
+      req.on("data", chunk => { raw += chunk; });
+      req.on("end", () => {
+        let body = {};
+        try { body = JSON.parse(raw || "{}"); } catch { body = {}; }
+        if (String(body.password ?? "") === "123456") {
+          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
+            .end(JSON.stringify({ ok: true, token: "browser-test-token", expiresAt: Date.now() + 3600000 }));
+          return;
+        }
+        res.writeHead(401, { "Content-Type": "application/json; charset=utf-8" })
+          .end(JSON.stringify({ ok: false, error: "密码错误，请重新输入" }));
+      });
+      return;
+    }
     // 其余接口本回归不覆盖，明确返回 404（前端对这些调用有本地回退），不算异常。
     if (pathname.startsWith("/api/")) {
       res.writeHead(404, { "Content-Type": "application/json" }).end("{}");
@@ -542,6 +560,9 @@ export async function withPage(browser, app, fn, options = {}) {
   const mock = app.mockForPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
+  // 模型开关默认全部关闭（用户菜单「模型」里打开要先输 6 位密码）。
+  // 回归用例重点不在这一步，页面脚本运行前预置成「智谱已解锁」，避免每条用例都先过弹窗。
+  await page.evaluateOnNewDocument(() => { window.__wbModelAutostart = true; });
   await attachGuard(page, mock);
 
   // fastPptTimers：仅给「测弹层布局、与定时器时长无关」的用例用。
