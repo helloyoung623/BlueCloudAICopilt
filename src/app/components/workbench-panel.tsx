@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useLocale } from "../i18n";
+import { ModuleCard, workbenchGridClass } from "../workbench/module-card";
 import { OperationMenu } from "./operation-menu";
 import { SmallTip } from "./task-artifacts";
 import { Ripple } from "./ripple";
@@ -9,7 +11,8 @@ import type { WorkbenchDoc } from "../chat/types";
  * 工作台预览面板（Figma 10328:65346 右侧「工作台」）。
  * agent 构建工作台期间与对话区分栏出现：
  *   生成中 → Ripple 点阵球（Fabric Kit 浅色）+「正在生成工作台」；
- *   结构到位 → 按 create_workbench 的模块真的画出来（用途 + 模块卡片 + 每张卡要看的字段）。
+ *   结构到位 → 页面交给 CopilotKit 的 generative UI 渲染（组件目录在 ../workbench/catalog.tsx）；
+ *              surface 还没建好时退回本地的同一套组件，页面不会空白。
  * 标题栏：生成中只有「关闭」；结构到位后才出现「更多」（菜单项还没设计，先留空）。
  */
 
@@ -19,68 +22,48 @@ import type { WorkbenchDoc } from "../chat/types";
  */
 type WorkbenchMoreItem = { id: string; label: string; icon: string; onSelect: () => void };
 const WORKBENCH_MORE_ITEMS: WorkbenchMoreItem[] = [];
-function WorkbenchModuleCard({ module, index }: { module: WorkbenchDoc["modules"][number]; index: number }) {
-  const { t } = useLocale();
-  const metrics = module.metrics ?? [];
-  // 指标已经有名字了，字段里重复的那条（「深圳天气」既是指标又是字段）不再重复画一遍
-  const chips = module.items.filter(item => !metrics.some(metric => metric.label === item));
+
+// 生成式 UI 那套（CopilotKit + 组件目录）单独打成一个异步 chunk：工作台页面出现时才拉，
+// 不把 recharts / mermaid / shiki 这些一起塞进首屏。
+const WorkbenchPageSurface = lazy(() =>
+  import("../workbench/workbench-surface").then(module => ({ default: module.WorkbenchPageSurface })),
+);
+
+/**
+ * 生成式 UI 这一层出事（runtime 不可用、操作被拒、chunk 加载失败）不能让整个面板白掉：
+ * 捕获后直接退回本地那套组件，页面照常显示结构。
+ */
+class SurfaceBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+/** surface 建好之前的兜底：和 CopilotKit 渲染的是同一批组件、同一条列数规则，视觉完全一致。 */
+function LegacyDoc({ doc }: { doc: WorkbenchDoc }) {
+  const modules = doc.modules.slice(0, 8);
   return (
-    <section
-      data-workbench-module
-      className="flex min-w-0 flex-col gap-[10px] rounded-[10px] border border-[#f2f2f2] bg-white p-[12px]"
-    >
-      <div className="flex min-w-0 items-center gap-[8px]">
-        <span
-          aria-hidden
-          className="flex size-[20px] shrink-0 items-center justify-center rounded-[6px] bg-[#f7f7f7] text-[11px] font-medium leading-[16px] text-[rgba(0,0,0,0.6)]"
-        >
-          {index + 1}
-        </span>
-        <span className="min-w-0 truncate text-[13px] font-medium leading-[20px] text-[rgba(0,0,0,0.88)]">{module.title}</span>
+    <div className="@container flex min-w-0 flex-col" data-workbench-preview data-workbench-legacy>
+      {doc.purpose && (
+        <p className="mb-[12px] text-[13px] font-normal leading-[20px] text-[rgba(0,0,0,0.6)]">{doc.purpose}</p>
+      )}
+      <div className={workbenchGridClass(modules.length)}>
+        {modules.map((module, index) => (
+          <ModuleCard
+            key={`${module.title}-${index}`}
+            title={module.title}
+            index={index}
+            items={module.items}
+            metrics={module.metrics}
+            source={module.source}
+          />
+        ))}
       </div>
-      {/* 已经取到真实数值的指标：名字在左、数值在右（等宽数字），取不到数值时显示「—」 */}
-      {metrics.length > 0 && (
-        <ul className="flex flex-col gap-[6px]" data-workbench-metrics>
-          {metrics.map((metric, i) => {
-            // 同一张卡里几个指标共用一条备注（同一城市的气温/湿度/状况）时只显示一次，不刷三遍
-            const showNote = Boolean(metric.note) && metric.note !== metrics[i - 1]?.note;
-            return (
-              <li key={`${metric.label}-${i}`} className="flex min-w-0 flex-col">
-                <div className="flex min-w-0 items-baseline justify-between gap-[8px]">
-                  <span className="min-w-0 truncate text-[12px] font-normal leading-[18px] text-[rgba(0,0,0,0.6)]">{metric.label}</span>
-                  <span
-                    data-workbench-metric-value
-                    className={`shrink-0 text-[13px] font-medium leading-[20px] tabular-nums ${metric.value ? "text-[rgba(0,0,0,0.88)]" : "text-[rgba(0,0,0,0.38)]"}`}
-                  >
-                    {metric.value ?? "—"}
-                  </span>
-                </div>
-                {showNote && (
-                  <span className="truncate text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">{metric.note}</span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {chips.length > 0 && (
-        <ul className="flex flex-wrap gap-[6px]">
-          {chips.map((item, i) => (
-            <li
-              key={`${item}-${i}`}
-              className="max-w-full truncate rounded-[6px] bg-[#f7f7f7] px-[8px] py-[3px] text-[12px] font-normal leading-[18px] text-[rgba(0,0,0,0.6)]"
-            >
-              {item}
-            </li>
-          ))}
-        </ul>
-      )}
-      {module.source && (
-        <span className="text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">
-          {t("数据来源")}：{module.source}
-        </span>
-      )}
-    </section>
+    </div>
   );
 }
 
@@ -196,22 +179,13 @@ function WorkbenchPanel({ doc, loading = false, onClose }: { doc?: WorkbenchDoc 
           <span className="text-[13px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)]">{t("正在生成工作台")}</span>
         </div>
       ) : doc ? (
-        <div className="@container min-h-0 flex-1 overflow-y-auto px-[16px] py-[16px]" data-workbench-preview>
-          {doc.purpose && (
-            <p className="mb-[12px] text-[13px] font-normal leading-[20px] text-[rgba(0,0,0,0.6)]">{doc.purpose}</p>
-          )}
-          {/* 模块卡片：分栏够宽（≥440px）排两列，≥820px 且模块够多才三列。
-              只有两个模块时硬上三列会留一列空白，所以列数跟着模块数走；
-              auto-rows-min 让每张卡只包住自己的内容，不被同行的高卡片拉出空白 */}
-          <div
-            className={`grid auto-rows-min gap-[12px] ${
-              doc.modules.length <= 2 ? "grid-cols-1 @[440px]:grid-cols-2" : "grid-cols-1 @[440px]:grid-cols-2 @[820px]:grid-cols-3"
-            }`}
-          >
-            {doc.modules.map((module, index) => (
-              <WorkbenchModuleCard key={`${module.title}-${index}`} module={module} index={index} />
-            ))}
-          </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-[16px] py-[16px]">
+          {/* 页面本体由 CopilotKit 的 generative UI 渲染；surface 还没建好时用同一批组件兜底 */}
+          <SurfaceBoundary fallback={<LegacyDoc doc={doc} />}>
+            <Suspense fallback={<LegacyDoc doc={doc} />}>
+              <WorkbenchPageSurface doc={doc} fallback={<LegacyDoc doc={doc} />} />
+            </Suspense>
+          </SurfaceBoundary>
           <p className="mt-[12px] text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">
             {liveCount > 0
               ? t("数值来自公开数据源，打开面板时刷新")

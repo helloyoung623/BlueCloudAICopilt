@@ -977,6 +977,14 @@ const isMainProcess = process.argv[1] && import.meta.url === pathToFileURL(proce
 if (isMainProcess) {
   if (startupErrors.length) process.exit(1)
 
+// CopilotKit Runtime 懒加载：只有真的用到工作台页面时才把 runtime 依赖拉起来，
+// serverless 里也不会因为它拖慢冷启动。
+let copilotListenerPromise
+function getCopilotListener() {
+  copilotListenerPromise ??= import('./copilotkit.mjs').then(module => module.createCopilotListener(config))
+  return copilotListenerPromise
+}
+
 createServer((req, res) => {
   const url = req.url ?? '/'
   if (req.method === 'GET' && url === '/api/health') {
@@ -995,6 +1003,13 @@ createServer((req, res) => {
     handleChat(req, res).catch(error => {
       if (!res.headersSent) sendJson(res, 500, { error: error?.message ?? 'internal error' })
       else res.end()
+    })
+    return
+  }
+  // CopilotKit Runtime：工作台页面的生成式 UI 与将来的 agent 通路
+  if (url.startsWith('/api/copilotkit')) {
+    getCopilotListener().then(listener => listener(req, res)).catch(error => {
+      sendJson(res, 500, { error: error?.message ?? 'copilot runtime failed' })
     })
     return
   }
