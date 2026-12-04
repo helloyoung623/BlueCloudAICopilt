@@ -45,7 +45,7 @@ import { INITIAL_TASKS as INITIAL_AUTOMATION_TASKS, TASK_OPERATIONS } from "./co
 import { summarizeSchedule, describeSchedule, cardSubtitle, resolveAutomationIcon, automationIconSrc, buildRunRecords, makeRunRecord, buildDefaultSchedule } from "./components/automation/utils";
 import { useDismissOnOutside } from "./components/automation/hooks";
 import type { AutomationIcon, AutomationTask, AutomationCardStatus, ScheduleState, RunRecord } from "./components/automation/types";
-import type { AgentRound, HistoryItem, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc, WorkbenchMetric, WorkbenchModule } from "./chat/types";
+import type { AgentRound, HistoryItem, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc } from "./chat/types";
 import { deriveRunningTaskIds, findLastIndex, freezePreviousMessages, getAnswerDoneKey, sameIdSet, sameSidebarTasks, toInstantMessages, toSidebarTasks } from "./chat/conversation-state";
 import { ConversationDomainProvider, useLatestHandlers, useStableValue } from "./chat/conversation-context";
 import type { ConversationActions } from "./chat/conversation-context";
@@ -104,41 +104,37 @@ const condenseWorkbenchName = (raw: string): string => {
 const formatWorkbenchDate = (date: Date): string =>
   `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`;
 
-// 事件里的工作台结构按字段白名单读：SSE 是外部输入，缺字段/类型不对时直接放弃，
-// 绝不让面板拿半截数据渲染出空白卡片。
-const readWorkbenchDoc = (value: unknown): WorkbenchDoc | null => {
-  if (!value || typeof value !== "object") return null;
-  const record = value as Record<string, unknown>;
-  const name = typeof record.name === "string" ? record.name.trim() : "";
-  const purpose = typeof record.purpose === "string" ? record.purpose.trim() : "";
-  const modules = (Array.isArray(record.modules) ? record.modules : [])
-    .map(raw => {
-      if (!raw || typeof raw !== "object") return null;
-      const entry = raw as Record<string, unknown>;
-      const title = typeof entry.title === "string" ? entry.title.trim() : "";
-      const items = (Array.isArray(entry.items) ? entry.items : [])
-        .filter((item): item is string => typeof item === "string" && Boolean(item.trim()))
-        .map(item => item.trim());
-      // 指标是服务端已经取好数值的（行情/天气），没有 value 就只当占位显示「—」
-      const metrics = (Array.isArray(entry.metrics) ? entry.metrics : [])
-        .map(rawMetric => {
-          if (!rawMetric || typeof rawMetric !== "object") return null;
-          const metric = rawMetric as Record<string, unknown>;
-          const label = typeof metric.label === "string" ? metric.label.trim() : "";
-          if (!label) return null;
-          const value = typeof metric.value === "string" ? metric.value.trim() : "";
-          const note = typeof metric.note === "string" ? metric.note.trim() : "";
-          return { label, ...(value ? { value } : {}), ...(note ? { note } : {}) };
-        })
-        .filter((metric): metric is WorkbenchMetric => metric !== null);
-      if (!title || (!items.length && !metrics.length)) return null;
-      const source = typeof entry.source === "string" ? entry.source.trim() : "";
-      return { title, items, ...(metrics.length ? { metrics } : {}), ...(source ? { source } : {}) };
-    })
-    .filter((module): module is WorkbenchModule => module !== null);
-  if (!name || !modules.length) return null;
-  return { name, purpose, modules };
-};
+import { readWorkbenchDoc } from "./workbench/doc";
+import { docFromOps } from "./workbench/operations";
+import { LocalArtifactStore, opsOf } from "./workbench/artifact";
+import type { Artifact, ArtifactOperation } from "./workbench/artifact";
+import { createArtifactFromDoc, readArtifactDoc, saveDocToArtifact, migrateLegacyCard } from "./workbench/artifact-bridge";
+import { seedDemoArtifact, wantsDemoPreview } from "./workbench/demo-seed";
+import { readPageSpec } from "./workbench/spec";
+import type { PageSpec } from "./workbench/spec";
+import type { WorkbenchCardRef } from "./workbench/artifact-bridge";
+
+// 本地原型用的 ArtifactStore 单例；将来换服务端实现只改这一处。
+const artifactStore = new LocalArtifactStore();
+
+/**
+ * 跑批留档用：把这一次生成的原始输出与结构挂到 window 上，
+ * 由 puppeteer 脚本一次读走（raw / spec / problems / 来自 SSE 的 errors）。
+ * 只存在内存里，不落库、不参与渲染。
+ */
+function recordPlaygroundRun(data: Record<string, unknown> | undefined, spec: PageSpec) {
+  if (typeof window === "undefined") return;
+  const bag = ((window as unknown as Record<string, unknown>).__wbRun ?? {}) as Record<string, unknown>;
+  const debug = (data?.debug ?? {}) as Record<string, unknown>;
+  (window as unknown as Record<string, unknown>).__wbRun = {
+    ...bag,
+    raw: debug.raw ?? null,
+    spec,
+    serverErrors: Array.isArray(debug.errors) ? debug.errors : [],
+    attempts: typeof debug.attempts === "number" ? debug.attempts : 1,
+    receivedAt: Date.now(),
+  };
+}
 
 // 自动化任务不再由前端关键词拦截：是不是「要创建一个定时任务」由模型自己判断，
 // 条件不齐时模型先追问，齐了才调 create_automation 工具。前端只接工具结果落库。
@@ -343,15 +339,90 @@ export default function App() {
   // mounted 让关闭时先播完收起动画再卸载面板内容，避免内容瞬间消失。
   const [workbenchResizing, setWorkbenchResizing] = useState(false);
   const [workbenchMounted, setWorkbenchMounted] = useState(false);
-  // 右侧分栏渲染的工作台结构：服务端 create_workbench 的产出（或从正文反推的等价结构）。
+  // 右侧分栏的工作台结构。新工作台以 artifactId + ops 为准；doc 保留用于旧消息兼容与标题/脚注。
   const [workbenchDoc, setWorkbenchDoc] = useState<WorkbenchDoc | null>(null);
-  const applyWorkbenchDoc = useCallback((doc: WorkbenchDoc | null) => {
+  const [workbenchArtifactId, setWorkbenchArtifactId] = useState<string | null>(null);
+  const [workbenchOps, setWorkbenchOps] = useState<ArtifactOperation[] | null>(null);
+  // 模型直接给的页面结构（G1 的新路径）。只放内存：刷新即失，不建 Artifact、不写库。
+  const [workbenchSpec, setWorkbenchSpec] = useState<PageSpec | null>(null);
+  // 当前已保存版本号（P2-0 编辑态显示「当前 v2」）；旧消息没有 Artifact 时为 null。
+  const [workbenchVersion, setWorkbenchVersion] = useState<number | null>(null);
+  // 首页的「最近工作台」入口：刷新页面后靠它重新打开 Artifact（聊天消息只在内存里）。
+  const [recentArtifacts, setRecentArtifacts] = useState<Artifact[]>([]);
+  const refreshRecentArtifacts = useCallback(() => {
+    artifactStore.list().then(setRecentArtifacts).catch(() => setRecentArtifacts([]));
+  }, []);
+  useEffect(() => {
+    refreshRecentArtifacts();
+  }, [refreshRecentArtifacts]);
+  const applyWorkbenchDoc = useCallback((
+    doc: WorkbenchDoc | null,
+    artifactId: string | null = null,
+    ops: ArtifactOperation[] | null = null,
+    version: number | null = null,
+  ) => {
     setWorkbenchDoc(doc);
+    setWorkbenchArtifactId(artifactId);
+    setWorkbenchOps(ops);
+    setWorkbenchVersion(version);
+    setWorkbenchSpec(null);
+  }, []);
+  // spec 路径：只有内存状态。doc 只留标题/用途（面板头部与消息卡片要用），不带模块，
+  // 所以它既不会走旧渲染路径，也不会被写进 Artifact。
+  const applyWorkbenchSpec = useCallback((spec: PageSpec) => {
+    setWorkbenchSpec(spec);
+    setWorkbenchDoc({ name: spec.title, ...(spec.purpose ? { purpose: spec.purpose } : {}), modules: [] });
+    setWorkbenchArtifactId(null);
+    setWorkbenchOps(null);
+    setWorkbenchVersion(null);
   }, []);
   // 换会话 / 回到首页时，右侧分栏里那份结构已经对不上当前对话，直接清掉（面板开着就回到空态）
   useEffect(() => {
     applyWorkbenchDoc(null);
   }, [activeHistoryId, applyWorkbenchDoc]);
+
+  const openArtifactById = useCallback((id: string) => {
+    readArtifactDoc(artifactStore, id).then(result => {
+      if (!result) return;
+      const doc = result.doc ?? { name: result.artifact.title, modules: [] };
+      applyWorkbenchDoc(doc, result.artifact.id, opsOf(result.artifact), result.artifact.currentVersion);
+      setWorkbenchPanelOpen(true);
+    }).catch(() => {});
+  }, [applyWorkbenchDoc]);
+
+  // 本地预览入口：带 ?demo=workbench 打开时补一份示例工作台并展开右侧分栏。
+  // 不带参数完全不触发，聊天生成与首页最近工作台两条正常路径不受影响。
+  useEffect(() => {
+    if (!wantsDemoPreview()) return;
+    let alive = true;
+    seedDemoArtifact(artifactStore).then(id => {
+      if (alive && id) openArtifactById(id);
+    }).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [openArtifactById]);
+
+  const renameArtifact = useCallback((title: string) => {
+    if (!workbenchArtifactId) return;
+    artifactStore.updateMeta(workbenchArtifactId, { title }).then(artifact => {
+      setWorkbenchDoc(prev => prev ? { ...prev, name: artifact.title } : prev);
+      refreshRecentArtifacts();
+    }).catch(() => {});
+  }, [workbenchArtifactId, refreshRecentArtifacts]);
+
+  // 保存草稿：追加一版（历史不动），标题变了再同步元数据；调用方拿到 Promise 才知道成功与否。
+  const saveArtifact = useCallback(async (doc: WorkbenchDoc) => {
+    if (!workbenchArtifactId) return;
+    const saved = await saveDocToArtifact(artifactStore, workbenchArtifactId, doc, { label: "手动编辑" });
+    const titled = doc.name && doc.name !== saved.title
+      ? await artifactStore.updateMeta(workbenchArtifactId, { title: doc.name })
+      : saved;
+    setWorkbenchDoc(doc);
+    setWorkbenchOps(opsOf(titled));
+    setWorkbenchVersion(titled.currentVersion);
+    refreshRecentArtifacts();
+  }, [workbenchArtifactId, refreshRecentArtifacts]);
   useEffect(() => {
     if (workbenchPanelOpen) {
       setWorkbenchMounted(true);
@@ -1048,8 +1119,20 @@ export default function App() {
       let answerStarted = false;
       let workbenchOpening = Boolean(workbenchRequest);
       let workbenchDocForRun: WorkbenchDoc | null = null;
-      const getWorkbenchCard = (): Message["workbench"] => workbenchRequest && workbenchDocForRun
-        ? { name: workbenchDocForRun.name || condenseWorkbenchName(workbenchRequest), date: formatWorkbenchDate(new Date()), doc: workbenchDocForRun }
+      // spec 路径的页面结构：只挂在消息上（刷新即失），不建 Artifact。
+      let workbenchSpecForRun: PageSpec | null = null;
+      // 新消息只存 artifactId；创建失败时退回旧结构（doc），旧消息本来也只有 doc。
+      let workbenchArtifactIdForRun: string | null = null;
+      const getWorkbenchCard = (): Message["workbench"] => workbenchRequest && (workbenchDocForRun || workbenchSpecForRun)
+        ? {
+            name: workbenchDocForRun?.name || workbenchSpecForRun?.title || condenseWorkbenchName(workbenchRequest),
+            date: formatWorkbenchDate(new Date()),
+            ...(workbenchArtifactIdForRun
+              ? { artifactId: workbenchArtifactIdForRun }
+              : workbenchSpecForRun
+                ? { spec: workbenchSpecForRun }
+                : { doc: workbenchDocForRun! }),
+          }
         : undefined;
       // 结果自检结论：verify.result 在 answer.start 之前就到，先存着，建消息时带上
       let verifyState: Message["verify"];
@@ -1093,11 +1176,38 @@ export default function App() {
         }
         if (event.type === "workbench.build") {
           // 服务端已在正文之前把结构算好（create_workbench 产出，或从正文 h3/li 反推）。
-          // 收到就立刻把「正在生成工作台」的动效换成真的模块卡片。
+          // 收到就立刻把「正在生成工作台」的动效换成真的页面。
+          //
+          // 两条路：spec = 模型直接给的组件树（页面形状由它决定，只放内存）；
+          //         doc  = 旧的固定骨架（走 Artifact，完全不变）。
+          const spec = readPageSpec((event.data as { spec?: unknown } | undefined)?.spec);
           const doc = readWorkbenchDoc(event.data.workbench);
-          if (doc && workbenchRequest) {
+          if (spec && workbenchRequest) {
+            workbenchDocForRun = { name: spec.title, ...(spec.purpose ? { purpose: spec.purpose } : {}), modules: [] };
+            workbenchSpecForRun = spec;
+            if (activeHistoryIdRef.current === convId) applyWorkbenchSpec(spec);
+            recordPlaygroundRun(event.data, spec);
+            const workbench = getWorkbenchCard();
+            applyToConversation(convId, prev => prev.map(m =>
+              m.role === "ai" && m.streaming && m.runId === runId ? { ...m, workbench } : m,
+            ));
+          }
+          if (doc && workbenchRequest && !spec) {
             workbenchDocForRun = doc;
             if (activeHistoryIdRef.current === convId) applyWorkbenchDoc(doc);
+            // 工作台成为独立 Artifact：消息只持 id，面板改为回放它的操作日志。
+            // 存储失败时保留 doc-only 消息，旧渲染路径照常工作。
+            createArtifactFromDoc(artifactStore, doc).then(artifact => {
+              workbenchArtifactIdForRun = artifact.id;
+              if (activeHistoryIdRef.current === convId) applyWorkbenchDoc(doc, artifact.id, opsOf(artifact), artifact.currentVersion);
+              // 卡片可能已先写入 doc-only 版本，这里回填 id 引用；两种到达顺序都要对。
+              applyToConversation(convId, prev => prev.map(m =>
+                m.role === "ai" && m.runId === runId && m.workbench
+                  ? { ...m, workbench: { name: m.workbench.name, date: m.workbench.date, artifactId: artifact.id } }
+                  : m,
+              ));
+              refreshRecentArtifacts();
+            }).catch(() => {});
             const workbench = getWorkbenchCard();
             applyToConversation(convId, prev => prev.map(m =>
               m.role === "ai" && m.streaming && m.runId === runId ? { ...m, workbench } : m,
@@ -2211,7 +2321,39 @@ export default function App() {
               onStop={handleStop}
               onOpenAutomation={setChatAutomationId}
               onAutomationOperate={handleChatCardOperate}
-              onOpenWorkbench={doc => { applyWorkbenchDoc(doc ?? null); setWorkbenchPanelOpen(true); }}
+              onOpenWorkbench={card => {
+                if (!card) {
+                  applyWorkbenchDoc(null);
+                  setWorkbenchPanelOpen(true);
+                  return;
+                }
+                // spec 路径只有内存结构：重新打开就是把这份 spec 再喂一次 surface。
+                if (card.spec) {
+                  applyWorkbenchSpec(card.spec);
+                  setWorkbenchPanelOpen(true);
+                  return;
+                }
+                if (card.artifactId) {
+                  openArtifactById(card.artifactId);
+                  return;
+                }
+                // 旧消息只有 doc：照常显示，同时惰性迁移成 Artifact 并把 id 回填到消息。
+                // 迁移失败不阻塞显示，也不改动原消息。
+                if (card.doc) {
+                  applyWorkbenchDoc(card.doc);
+                  const conversationId = activeHistoryIdRef.current;
+                  migrateLegacyCard(artifactStore, card).then(artifact => {
+                    if (!artifact || !conversationId) return;
+                    applyToConversation(conversationId, prev => prev.map(m =>
+                      m.role === "ai" && m.workbench && m.workbench.name === card.name && !m.workbench.artifactId
+                        ? { ...m, workbench: { ...m.workbench, artifactId: artifact.id } }
+                        : m,
+                    ));
+                    refreshRecentArtifacts();
+                  }).catch(() => {});
+                }
+                setWorkbenchPanelOpen(true);
+              }}
               onOpenConnectors={handleOpenConnectors}
             />
             </ChatDomainProvider>
@@ -2247,6 +2389,8 @@ export default function App() {
                 }}
               />
           : <HomeView
+              artifacts={recentArtifacts}
+              onOpenArtifact={openArtifactById}
               input={input}
               onInputChange={setInput}
               onSend={handleSend}
@@ -2297,7 +2441,17 @@ export default function App() {
           }}
         >
           {workbenchMounted && (
-            <WorkbenchPanel doc={workbenchDoc} onClose={() => setWorkbenchPanelOpen(false)} loading={agentRunning} />
+            <WorkbenchPanel
+              doc={workbenchDoc}
+              ops={workbenchOps}
+              spec={workbenchSpec}
+              artifactId={workbenchArtifactId}
+              version={workbenchVersion}
+              onRename={renameArtifact}
+              onSave={saveArtifact}
+              onClose={() => setWorkbenchPanelOpen(false)}
+              loading={agentRunning}
+            />
           )}
         </div>
         </div>

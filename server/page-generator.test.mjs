@@ -1,0 +1,91 @@
+// 页面编排通道的单元测试：只测「提示词 / 取 JSON / 失败归类」，网络一律用假 fetch。
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { generatePageSpec, pageSpecPrompt, parseSpecJson, SPEC_PROMPT_MARK, specRepairNote } from './page-generator.mjs'
+import { SPEC_COMPONENTS } from './spec.mjs'
+
+const GOOD_PAGE = {
+  title: '客户管理工作台',
+  purpose: '盯住重点客户的跟进节奏',
+  intent: '客户经理按客户看进展，所以左列表右详情。',
+  tree: {
+    component: 'Page',
+    children: [{
+      component: 'Split',
+      props: { ratio: '1:2' },
+      children: [
+        { component: 'Section', props: { title: '客户列表' }, children: [{ component: 'ListBlock', props: { entries: [{ title: '甲公司', status: 'ok' }] } }] },
+        { component: 'Section', props: { title: '跟进记录', sample: true }, children: [{ component: 'TimelineBlock', props: { events: [{ time: '本周', title: '电话回访' }] } }] },
+      ],
+    }],
+  },
+}
+
+/** 用假 fetch 顶掉真网络：content 就是模型这次的原话。 */
+async function withFakeModel(content, run) {
+  const original = globalThis.fetch
+  globalThis.fetch = async () => Response.json({ choices: [{ message: { content }, finish_reason: content ? 'stop' : 'stop' }] })
+  try {
+    return await run()
+  } finally {
+    globalThis.fetch = original
+  }
+}
+
+test('提示词带标记、带全部组件清单，且要求只输出 JSON', () => {
+  const prompt = pageSpecPrompt()
+  assert.ok(prompt.startsWith(SPEC_PROMPT_MARK))
+  for (const name of Object.keys(SPEC_COMPONENTS)) {
+    assert.ok(prompt.includes(`- ${name}`), `提示词应列出 ${name}`)
+  }
+  assert.match(prompt, /只输出一个 JSON/)
+  assert.match(prompt, /intent/)
+})
+
+test('取 JSON：容忍代码围栏、前后客套话、多包一层 page', () => {
+  assert.deepEqual(parseSpecJson('```json\n{"title":"x","tree":{"component":"Page"}}\n```'), {
+    title: 'x',
+    tree: { component: 'Page' },
+  })
+  assert.equal(parseSpecJson('好的，结构如下：{"title":"x"} 希望合适').title, 'x')
+  assert.deepEqual(parseSpecJson('{"page":{"title":"x","tree":{"component":"Page"}}}'), {
+    title: 'x',
+    tree: { component: 'Page' },
+  })
+  assert.equal(parseSpecJson(''), null)
+  assert.equal(parseSpecJson('没有 JSON'), null)
+  assert.equal(parseSpecJson('{"title":'), null)
+})
+
+test('生成成功：返回合法 spec 与模型原文', async () => {
+  const result = await withFakeModel(JSON.stringify(GOOD_PAGE), () =>
+    generatePageSpec({ config: { baseUrl: 'http://localhost:1', apiKey: 'k', model: 'm' }, userText: '做一个客户管理工作台' }))
+  assert.equal(result.ok, true, result.errors.join('；'))
+  assert.equal(result.spec.title, '客户管理工作台')
+  const split = result.spec.nodes.find(node => node.component === 'Split')
+  assert.ok(split.slots.left && split.slots.right, 'Split 的 children 要映射成 left/right')
+  // raw 是模型原话：跑批留档要这一份
+  assert.equal(result.raw, JSON.stringify(GOOD_PAGE))
+})
+
+test('模型没输出内容时判失败，并把 finish_reason 写进错误', async () => {
+  const result = await withFakeModel('', () =>
+    generatePageSpec({ config: { baseUrl: 'http://localhost:1', apiKey: 'k', model: 'm' }, userText: '做一个工作台' }))
+  assert.equal(result.ok, false)
+  assert.equal(result.spec, null)
+  assert.match(result.errors.join(' '), /没有输出内容/)
+})
+
+test('结构不合法时把校验错误原样带出（调用方据此再要一次）', async () => {
+  const bad = { title: '坏的', tree: { component: 'ChartBlock', props: {} } }
+  const result = await withFakeModel(JSON.stringify(bad), () =>
+    generatePageSpec({ config: { baseUrl: 'http://localhost:1', apiKey: 'k', model: 'm' }, userText: '做一个工作台' }))
+  assert.equal(result.ok, false)
+  assert.match(result.errors.join(' '), /未登记的组件/)
+})
+
+test('修复提示把错误逐条列给模型，并要求仍只输出 JSON', () => {
+  const note = specRepairNote(['节点 n1 用了未登记的组件', '节点 root 没有任何子节点'])
+  assert.match(note, /节点 n1 用了未登记的组件/)
+  assert.match(note, /只输出 JSON/)
+})

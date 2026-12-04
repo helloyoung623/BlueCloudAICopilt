@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import { useLocale } from "../i18n";
+import { FieldsBlock } from "./blocks";
 
 /**
  * 一张工作台模块卡：标题 + 指标 + 字段标签 + 数据来源。
@@ -23,6 +25,7 @@ export function ModuleCard({
   items = [],
   metrics = [],
   source,
+  children,
 }: {
   title: string;
   /** 卡片序号（从 0 开始）：页面上显示成 1、2、3。不传就退成标题首字 */
@@ -30,10 +33,14 @@ export function ModuleCard({
   items?: string[];
   metrics?: ModuleCardMetric[];
   source?: string;
+  /** 模块的展示块（表格 / 清单 / 进度 / 时间线），由模型在 create_workbench 里挑 */
+  children?: ReactNode;
 }) {
   const { t } = useLocale();
   // 指标已经有名字了，字段里重复的那条（「深圳天气」既是指标又是字段）不再重复画一遍
   const chips = items.filter(item => !metrics.some(metric => metric.label === item));
+  // 插槽没传内容时是 undefined，但生成式 UI 也可能给一个空数组——两种都退回字段标签
+  const blocks = Array.isArray(children) ? (children.length ? children : null) : children;
   return (
     <section
       data-workbench-module
@@ -71,18 +78,7 @@ export function ModuleCard({
           })}
         </ul>
       )}
-      {chips.length > 0 && (
-        <ul className="flex flex-wrap gap-[6px]">
-          {chips.map((item, i) => (
-            <li
-              key={`${item}-${i}`}
-              className="max-w-full truncate rounded-[6px] bg-[#f7f7f7] px-[8px] py-[3px] text-[12px] font-normal leading-[18px] text-[rgba(0,0,0,0.6)]"
-            >
-              {item}
-            </li>
-          ))}
-        </ul>
-      )}
+      {blocks ?? <FieldsBlock items={chips} />}
       {source && (
         <span className="text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">
           {t("数据来源")}：{source}

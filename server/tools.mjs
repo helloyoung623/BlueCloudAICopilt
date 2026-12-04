@@ -804,7 +804,7 @@ export async function executeTool(name, args, context = {}) {
       return { ok: true, output }
     }
     if (name === 'create_workbench') {
-      // 结构不合法不算失败：返回 created:false 让它补充模块，而不是道歉说工具坏了。
+      // 结构不合法不算失败：返回 created:false + specError，让模型改一次，而不是道歉说工具坏了。
       const output = buildWorkbench(input, { fallbackText: context.userText })
       return { ok: true, output }
     }

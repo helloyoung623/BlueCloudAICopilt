@@ -28,6 +28,8 @@ export type RippleProps = Omit<React.HTMLAttributes<HTMLSpanElement>, "children"
   label?: string;
   /** 点阵球的颜色，默认浅色主题下的柔灰 */
   color?: string;
+  /** 拿到引擎句柄（诊断「球不动」这类只在真浏览器里复现的问题用） */
+  onEngine?: (engine: RippleEngine) => void;
 };
 
 /**
@@ -44,6 +46,7 @@ export function Ripple({
   color = "#737373",
   className = "",
   style,
+  onEngine,
   ...props
 }: RippleProps) {
   const root = React.useRef<HTMLSpanElement>(null);
@@ -54,6 +57,7 @@ export function Ripple({
     if (!root.current) return;
     const instance = new RippleEngine(root.current, { state, size, speed, paused, level });
     engine.current = instance;
+    onEngine?.(instance);
     return () => {
       engine.current = null;
       instance.destroy();

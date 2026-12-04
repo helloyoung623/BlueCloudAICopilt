@@ -22,6 +22,10 @@ const WORKBENCH_DOC = {
       title: "进度看板",
       items: ["各阶段任务数", "延期任务数"],
       source: "连接器",
+      // 模型自己挑的展示形态：这一块画成表格，而不是一排灰标签
+      blocks: [
+        { type: "table", columns: ["阶段", "任务数"], rows: [["需求", "12"], ["开发", "8"]] },
+      ],
       // 服务端已经用公开数据源取到的真实数值（这里由 mock 直接下发）；
       // 两条指标共用一条备注，面板只该显示一次
       metrics: [
@@ -94,6 +98,33 @@ test("构建工作台：动效先出，结构到后渲染模块卡片，关闭�
     assert.deepEqual(cards[0].items, ["进行中项目数", "本周完成率"], "每张卡显示该模块要看的字段");
     assert.match(cards[0].footer, /项目资料/, "有数据来源时要标出来");
     assert.equal(cards[2].footer.includes("数据来源"), false, "没有数据来源的模块不显示这一行");
+
+    // 页面必须由 CopilotKit 的 surface 画出来；退回本地兜底（LegacyDoc）虽然长得一样，
+    // 但说明生成式 UI 这一层没生效，框架等于白换 —— 这里守住它
+    await page.waitForFunction(() => !document.querySelector("[data-workbench-legacy]"), { timeout: 8000 });
+    assert.equal(
+      await page.evaluate(() => Boolean(document.querySelector("[data-workbench-legacy]"))),
+      false,
+      "模块卡片应由生成式 UI 渲染，不走本地兜底",
+    );
+    // 光看 legacy 不存在还不够（fallback 可能没渲染）：surface 自己挂上来的标记必须出现，
+    // 且目录里新加的展示块也要出现在 surface 里 —— 防止白名单漏组件导致静默降级
+    assert.equal(
+      await page.$eval("[data-generative-ui-surface]", el => el.getAttribute("data-generative-ui-surface")),
+      "workbench",
+      "CopilotKit surface 应真实挂载",
+    );
+    assert.ok(await page.$("[data-workbench-table]"), "目录新增的 TableBlock 也要在 surface 里渲染，白名单不能漏");
+
+    // 模型挑了 table 的模块要真的画成表格（表头 + 数据行），不是退成一排字段标签
+    const table = await page.$eval("[data-workbench-table]", el => ({
+      headers: [...el.querySelectorAll("th")].map(node => node.textContent?.trim() ?? ""),
+      rows: [...el.querySelectorAll("tbody tr")].map(row => [...row.querySelectorAll("td")].map(cell => cell.textContent?.trim() ?? "")),
+    }));
+    assert.deepEqual(table.headers, ["阶段", "任务数"], "表格表头照结构显示");
+    assert.deepEqual(table.rows, [["需求", "12"], ["开发", "8"]], "表格数据行照结构显示");
+    // 这一块里只剩两条指标行（li），字段不再重复画成灰标签
+    assert.equal(cards[1].items.length, 2, "有表格的模块不再把同一批内容重复画成字段标签");
 
     // 真实数值：指标名在左、数值在右（取不到数值时显示「—」），脚注说明数值来自哪里
     const metric = await page.$eval("[data-workbench-metrics]", el => ({

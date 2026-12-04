@@ -1,0 +1,168 @@
+// 工作台页面结构的生成通道：一次非流式结构化生成，不依赖 tool_calls。
+//
+// 为什么不用工具（create_workbench 的 page）：实测 glm-4-flash 在带 page 的工具 schema 下
+// 会「生成了 token 但上游把这次 completion 丢掉」——finish_reason=stop、content 为空、
+// completion_tokens 却有 100~600；同一个 schema 换个形状，成功率就在 0%~100% 之间乱跳，
+// 连 tool_choice=required 都不保证。但同一个模型被要求「只输出 JSON」时，5/5 都能给出
+// 可解析、可校验的组件树。
+//
+// 所以这条链路自己负责：拼提示词 → 调一次非流式 → 取出 JSON → normalizeSpec 校验。
+// 失败不在这里重试：调用方按「首次 + 最多一次修复」决定要不要带着错误再要一次。
+
+import { normalizeSpec, specCatalogText } from './spec.mjs'
+
+/** 测试和日志用它认出「这次请求是页面编排」，而不是推荐追问或正文生成。 */
+export const SPEC_PROMPT_MARK = '【页面编排器】'
+
+const RULES = [
+  '【怎么挑容器】要「列表里选一条、右边出详情」用 Split（left 放队列/列表，right 放详情）；'
+    + '几块要并列、或其中一块该比别的更宽用 GridRow（props.cols 写总列数，props.spans 与 children 顺序一一对应，写每块跨几列）；'
+    + '只是「从上到下一件事」就直接在 Page 下排 Section。不要把所有东西都纵向堆成 Section。',
+  '【怎么挑内容】按信息形态挑，不要一律用 FieldsBlock：多行同类数据用 TableBlock（示例数据也要给 columns 和 rows）；'
+    + '按时间排的事件用 TimelineBlock；有完成度/占比用 ProgressBlock；有一批带状态的条目、队列用 ListBlock；'
+    + '只有在「完全不知道要展示什么内容、只知道要盯哪些字段」时才用 FieldsBlock。',
+  '【先写 intent】intent 是设计理由：谁在看、第一眼要看到什么、为什么这样分区（40~80 字）。它不参与渲染，但决定后面的结构，所以先想清楚再排 tree。',
+  '【数据纪律】没有真实数据时按信息形态给结构（表格给表头和示例行、队列给带状态的条目、占比给进度条、时间线给事件），'
+    + '并把对应 Section 的 props.sample 设为 true（标题旁会显示「示例数据」）；绝对不要编造看起来像真的业务数字。',
+  '【内容必须写全】选了内容组件就把它的数据一起写出来，缺字段这一块就画不出来：'
+    + 'TableBlock 要 columns + rows；ListBlock 要 entries（每条 {title, meta?, status?}）；'
+    + 'ProgressBlock 要 bars（{label, value}）；TimelineBlock 要 events（{time, title, detail?}）；FieldsBlock 要 items（字符串数组）。'
+    + 'status 只写 ok / warn / risk / todo 四个值。',
+  '【规模】节点总数控制在 6~10 个（最多 12），嵌套不超过 4 层；表格 2~3 行、清单 2~3 条、时间线 2 条、'
+    + '进度 2 条、字段 3~5 个。文字要短：区块标题 4~10 字，单元格与条目不超过 8 字。'
+    + '宁少不炸：少写一块也比写超时/写坏括号好。一页只留一个视觉重心，不要给每个区块都套边框。',
+]
+
+/** 页面编排的 system 提示词（组件清单从 spec.mjs 的同一张表派生）。 */
+export function pageSpecPrompt() {
+  return [
+    `${SPEC_PROMPT_MARK}你只负责一件事：按用户的任务设计一页工作台的结构，并且只输出一个 JSON 对象。`,
+    '不要输出 Markdown、不要代码围栏、不要任何解释文字，第一个字符必须是 { ，最后一个字符必须是 }。',
+    '',
+    'JSON 结构：',
+    '{"title":"页面名 8~14 字","purpose":"一句话说明这页盯什么、谁在看","intent":"设计理由 40~80 字","tree":组件树根节点}',
+    '',
+    '组件树：每个节点是 {"component":"组件名","props":{…}}；要往下放节点就加 "children":[子节点…]；'
+      + 'Split 的两栏分别写在 "left" 和 "right"，不要用 children。',
+    '【怎么写】子节点直接用 children，不要用 slots 再包一层（少一层就少几十个 token）。'
+      + '不要为了省 token 把 JSON 挤成一行 —— 括号容易错、整页就废了，正常缩进写。',
+    '组件只能使用下面清单里的，props 也只能写该组件声明的字段——多写一个清单外的字段，整页都会渲染失败。',
+    '',
+    '【积木清单】',
+    specCatalogText(),
+    '',
+    ...RULES,
+  ].join('\n')
+}
+
+/**
+ * 从模型输出里取 JSON：去代码围栏、去掉 JSON 前后的客套话。
+ * 只做「取出来」，不判断结构对不对（那是 normalizeSpec 的事）。
+ */
+export function parseSpecJson(input) {
+  const raw = String(input ?? '').trim()
+  if (!raw) return null
+  const unfenced = raw
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/```\s*$/i, '')
+    .trim()
+  const start = unfenced.indexOf('{')
+  const end = unfenced.lastIndexOf('}')
+  if (start === -1 || end <= start) return null
+  let parsed = null
+  try { parsed = JSON.parse(unfenced.slice(start, end + 1)) } catch { return null }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+  // 模型偶尔多包一层 {"page":{…}}：按参数名拆掉，别为这个格式差异浪费一次重试
+  if (!parsed.tree && parsed.page && typeof parsed.page === 'object' && !Array.isArray(parsed.page)) {
+    return { ...parsed.page, ...(parsed.data && !parsed.page.data ? { data: parsed.data } : {}) }
+  }
+  return parsed
+}
+
+/** 修复提示：把校验错误逐条回给模型，要求它只改这些地方、仍只输出 JSON。 */
+export function specRepairNote(errors) {
+  const list = (Array.isArray(errors) ? errors : []).filter(Boolean).slice(0, 6)
+  return [
+    `（系统提示：上一份结构没通过校验，逐条改掉下面的问题，重新输出完整 JSON；仍然只输出 JSON，不要解释。）`,
+    `问题：\n- ${list.join('\n- ') || '结构不合法'}`,
+  ].join('\n')
+}
+
+/**
+ * 生成一次页面结构。
+ * 返回 { ok, spec, raw, errors, elapsedMs, reason }：
+ * reason 说明这次为什么没成 —— 'invalid_spec' / 'invalid_json' 是「有东西可改」，值得再要一次；
+ * 'timeout' / 'empty' / 'http' 再要一次基本还是同样的结果，调用方据此决定不浪费第二次。
+ */
+export async function generatePageSpec({
+  config,
+  userText,
+  previousErrors = [],
+  signal,
+  timeoutMs = 45000,
+  maxTokens = 3600,
+} = {}) {
+  const startedAt = Date.now()
+  const messages = [{ role: 'system', content: pageSpecPrompt() }]
+  if (previousErrors.length) messages.push({ role: 'user', content: specRepairNote(previousErrors) })
+  messages.push({ role: 'user', content: `任务：${String(userText ?? '').trim() || '一个数据工作台'}\n现在只输出 JSON。` })
+
+  const timeout = AbortSignal.timeout(Math.max(3000, Number(timeoutMs) || 30000))
+  const composed = typeof AbortSignal.any === 'function' && signal
+    ? AbortSignal.any([signal, timeout])
+    : timeout
+
+  let content = ''
+  let failure = ''
+  let reason = ''
+  try {
+    const response = await fetch(`${config.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` },
+      body: JSON.stringify({
+        model: config.model,
+        messages,
+        stream: false,
+        temperature: 0.4,
+        max_tokens: maxTokens,
+      }),
+      signal: composed,
+    })
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '')
+      let message = `模型服务返回 ${response.status}`
+      try {
+        const parsed = JSON.parse(detail)
+        if (parsed?.error?.message) message = parsed.error.message
+      } catch { /* 不是 JSON，保留默认提示 */ }
+      failure = message
+      reason = 'http'
+    } else {
+      const data = await response.json()
+      content = String(data?.choices?.[0]?.message?.content ?? '')
+      const finishReason = data?.choices?.[0]?.finish_reason ?? ''
+      if (!content.trim()) {
+        failure = `模型这次没有输出内容（finish_reason=${finishReason || '未知'}）`
+        reason = 'empty'
+      }
+    }
+  } catch (error) {
+    const timedOut = error?.name === 'TimeoutError' || /abort/i.test(error?.message ?? '')
+    failure = timedOut ? '页面编排请求超时' : `页面编排请求失败：${error?.message ?? '未知错误'}`
+    reason = timedOut ? 'timeout' : 'http'
+  }
+
+  const elapsedMs = Date.now() - startedAt
+  if (failure) return { ok: false, spec: null, raw: content, errors: [failure], elapsedMs, reason }
+
+  const payload = parseSpecJson(content)
+  if (!payload) {
+    return { ok: false, spec: null, raw: content, errors: ['模型输出的内容里没有可解析的 JSON'], elapsedMs, reason: 'invalid_json' }
+  }
+
+  const checked = normalizeSpec(payload)
+  if (!checked.ok) {
+    return { ok: false, spec: null, raw: content, errors: checked.errors, elapsedMs, reason: 'invalid_spec' }
+  }
+  return { ok: true, spec: checked.spec, raw: content, errors: [], elapsedMs, reason: '' }
+}

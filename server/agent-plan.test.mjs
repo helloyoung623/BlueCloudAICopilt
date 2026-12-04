@@ -6,19 +6,45 @@ import { Readable } from 'node:stream'
 process.env.ZHIPU_API_KEY = 'test-key-for-local-agent-tests'
 process.env.ZHIPU_BASE_URL = 'http://localhost:9876'
 const { handleChat } = await import('./index.mjs')
+const { SPEC_PROMPT_MARK } = await import('./page-generator.mjs')
 
 function modelStream(delta) {
   return new Response(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`)
 }
 
-async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, workbench = false, news = false, reviewFails = false, reviewEmptyOnce = false }) {
+// 合法的页面结构（工作台轮次的非流式生成通道用它做模型回复）
+const SAMPLE_PAGE = {
+  title: '项目管理工作台',
+  purpose: '盯住每个项目的进度与风险',
+  intent: '项目经理早上先看风险再看进度，所以左栏放风险队列、右栏放进度表。',
+  tree: {
+    component: 'Page',
+    children: [{
+      component: 'Split',
+      props: { ratio: '1:2' },
+      children: [
+        { component: 'Section', props: { title: '风险与待办' }, children: [{ component: 'ListBlock', props: { entries: [{ title: '交付延期', status: 'risk' }] } }] },
+        { component: 'Section', props: { title: '项目进度', sample: true }, children: [{ component: 'TableBlock', props: { columns: ['项目', '状态'], rows: [['A 项目', '进行中']] } }] },
+      ],
+    }],
+  },
+}
+
+async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, workbench = false, spec, specFailThen = null, news = false, reviewFails = false, reviewEmptyOnce = false }) {
   const originalFetch = globalThis.fetch
   let modelCalls = 0
+  let specCalls = 0
   globalThis.fetch = async (input, options) => {
     const url = new URL(input)
     if (url.hostname === 'localhost') {
       const body = JSON.parse(options.body)
       if (!body.stream) {
+        // 页面编排走的是「只输出 JSON」的非流式通道，靠 system 提示词里的标记认出来
+        if (String(body.messages?.[0]?.content ?? '').includes(SPEC_PROMPT_MARK)) {
+          specCalls++
+          const payload = specCalls === 1 && specFailThen ? specFailThen : (spec ?? SAMPLE_PAGE)
+          return Response.json({ choices: [{ message: { content: JSON.stringify(payload) }, finish_reason: 'stop' }] })
+        }
         return Response.json({ choices: [{ message: { content: '{"questions":["还需要查看哪些细节？","还有什么需要注意？","帮我整理一份清单？"]}' } }] })
       }
       modelCalls++
@@ -168,23 +194,83 @@ test('自动化条件不齐时，不把核对条件写成已配置任务', async
   assert.ok(events.some(event => event.event === 'run.end'))
 })
 
-test('工作台工具保留真实步骤并输出工作台结构', async () => {
-  const events = await runChat({
-    prompt: '构建项目管理工作台',
-    workbench: true,
-    firstDelta: {
-      tool_calls: [toolCall(0, 'create_workbench', {
-        name: '项目管理工作台',
-        purpose: '了解项目进展',
-        modules: [{ title: '项目概览', items: ['项目名称', '负责人'] }],
-      })],
-    },
-    answer: '<p>工作台展示项目概览，帮助了解项目进展。</p>',
-  })
-  const plan = events.find(event => event.event === 'plan.summary')?.data
+test('工作台轮次用一次 JSON 生成页面结构，并把 spec 下发给右侧面板', async () => {
+  const events = await runChat({ prompt: '构建项目管理工作台', workbench: true })
+  const build = events.find(event => event.event === 'workbench.build')?.data
+  assert.equal(build.workbench.name, '项目管理工作台')
+  // 结构真的被解析成 nodes/slots：Page > Split > (left/right)
+  assert.ok(build.spec.nodes.length >= 4)
+  assert.deepEqual(build.spec.nodes[0].slots.children, ['n1'])
+  const split = build.spec.nodes.find(node => node.component === 'Split')
+  assert.ok(split.slots.left && split.slots.right)
+  assert.equal(build.debug.failed, false)
+  assert.equal(build.debug.attempts, 1)
+  // 正文由服务端收口，不再让模型复述结构；intent 原样带出，能对上「它想做什么 / 画成什么」
+  const answer = events.find(event => event.event === 'run.end')?.data.text
+  assert.match(answer, /项目管理工作台/)
+  assert.match(answer, /编排思路：项目经理早上先看风险/)
+  assert.ok(events.some(event => event.event === 'run.end'))
+})
+
+test('工作台轮次也要有执行过程：结构算完之前先下发计划与步骤', async () => {
+  const events = await runChat({ prompt: '构建项目管理工作台', workbench: true })
+  const buildIndex = events.findIndex(event => event.event === 'workbench.build')
+  const planIndex = events.findIndex(event => event.event === 'plan.summary')
+  const callIndex = events.findIndex(event => event.event === 'tool.call')
+  // 前端靠 plan.summary 里的「工作台」打开右侧分栏、靠 tool.call 开始转步骤；
+  // 这两个事件早于 workbench.build，面板才会先显示「正在生成工作台」再换成页面。
+  assert.ok(planIndex !== -1 && callIndex !== -1)
+  assert.ok(planIndex < buildIndex)
+  assert.ok(callIndex < buildIndex)
+  const plan = events[planIndex].data
+  assert.match(plan.text, /工作台/)
   assert.equal(plan.title, '工作台构建')
-  assert.deepEqual(plan.intents, [{ type: 'generate', text: '构建工作台「项目管理工作台」', status: 'running' }])
-  assert.equal(events.find(event => event.event === 'workbench.build')?.data.workbench.name, '项目管理工作台')
+  assert.deepEqual(plan.intents.map(intent => intent.text), ['编排页面结构'])
+  assert.deepEqual(plan.slots, [0])
+  const call = events[callIndex].data
+  assert.equal(call.name, 'create_workbench')
+  assert.equal(call.icon, 'react-generate')
+  assert.equal(call.round, 0)
+  // 步骤必须收口：失败也要如实结束，不能留一条永远转圈的执行意图
+  const last = events.filter(event => event.event === 'tool.result').pop()?.data
+  assert.equal(last.ok, true)
+  assert.equal(last.label, '已生成页面结构')
+})
+
+test('工作台结构第一次不合法时，带校验错误再要一次', async () => {
+  // 第一次故意给一个未登记的组件，第二次才给合法结构
+  const events = await runChat({
+    prompt: '构建运营数据报表工作台',
+    workbench: true,
+    specFailThen: { title: '坏的', intent: '坏的', tree: { component: 'ChartBlock', props: {} } },
+  })
+  const build = events.find(event => event.event === 'workbench.build')?.data
+  assert.equal(build.debug.attempts, 2)
+  assert.equal(build.debug.failed, false)
+  assert.equal(build.spec.title, '项目管理工作台')
+  // 第一次的错误要留在 debug 里，跑批留档能看出模型错在哪
+  assert.match(build.debug.errors.join('\n'), /ChartBlock/)
+  // 修正过程也要看得见：第一步收成「未通过校验」，第二步是「修正页面结构」
+  const plans = events.filter(event => event.event === 'plan.summary').map(event => event.data)
+  assert.deepEqual(plans.map(plan => plan.intents[0].text), ['编排页面结构', '修正页面结构'])
+  assert.equal(plans[1].round, 1)
+  const results = events.filter(event => event.event === 'tool.result').map(event => event.data)
+  assert.equal(results[0].ok, false)
+  assert.equal(results[0].label, '页面结构未通过校验')
+  assert.equal(results[1].ok, true)
+  assert.equal(results[1].round, 1)
+})
+
+test('工作台结构两次都不合法时下发可解释的兜底页，不白屏', async () => {
+  const badPage = { title: '坏的', intent: '坏的', tree: { component: 'ChartBlock', props: {} } }
+  const events = await runChat({ prompt: '构建客户管理工作台', workbench: true, spec: badPage, specFailThen: badPage })
+  const build = events.find(event => event.event === 'workbench.build')?.data
+  assert.equal(build.debug.failed, true)
+  assert.equal(build.debug.attempts, 2)
+  assert.equal(build.spec.title, '生成失败')
+  assert.ok(build.spec.nodes.length >= 3)
+  // 原始输出（模型的原话）随 debug 下发，供 playground-runs 留档
+  assert.match(build.debug.raw, /ChartBlock/)
   assert.ok(events.some(event => event.event === 'run.end'))
 })
 
