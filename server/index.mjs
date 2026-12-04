@@ -9,6 +9,7 @@ import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { checkBodySize, createRateLimiter, getClientIp, readLimit, DEFAULT_MAX_BODY_BYTES, DEFAULT_RATE_PER_MIN } from './guards.mjs'
 import { readIconSvg, readKubaiAsset } from './icons.mjs'
 import { sanitizeAutomationSeed } from './automation-seed.mjs'
+import { fetchUpstream } from './upstream.mjs'
 import { composeWorkbenchAnswer, enrichWorkbenchMetrics, inferWorkbenchMetrics, parseWorkbenchFromHtml } from './workbench.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -166,7 +167,7 @@ async function generateFollowUps({ userText, answerHtml, modelConfig = config, s
   let best = []
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const upstream = await fetch(`${modelConfig.baseUrl}/chat/completions`, {
+      const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -552,7 +553,8 @@ export async function handleChat(req, res) {
   async function callModel(options = {}) {
     const messages = options.messages ?? conversation
     const tools = 'tools' in options ? options.tools : activeTools
-    const upstream = await fetch(`${modelConfig.baseUrl}/chat/completions`, {
+    // 连不上（跨境丢包）时自动再试一次：握手阶段失败还没消费任何流，重试是安全的。
+    const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
