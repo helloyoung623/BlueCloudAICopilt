@@ -2,7 +2,8 @@ import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { loadModelConfig, validateModelConfig, checkEnvFileSafety } from './env.mjs'
+import { loadModelConfig, loadDeepSeekConfig, loadModelSwitch, validateModelConfig, validateModelSwitch, checkEnvFileSafety } from './env.mjs'
+import { createModelAuthHandler, resolveChatModel } from './model-access.mjs'
 import { TOOL_SCHEMAS, TOOL_META, executeTool, fetchStockQuote, getWeather, isStockToken, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { checkBodySize, createRateLimiter, getClientIp, readLimit, DEFAULT_MAX_BODY_BYTES, DEFAULT_RATE_PER_MIN } from './guards.mjs'
@@ -24,6 +25,13 @@ const limiter = createRateLimiter({ max: RATE_PER_MIN })
 const config = loadModelConfig()
 const validation = validateModelConfig(config)
 const safety = checkEnvFileSafety()
+// 模型开关密码有问题不拦启动：拦了会让整个服务起不来，而它只影响「打开模型开关」这一个动作，
+// 由 /api/model 把错误原文回给前端；这里只记日志提醒。
+const switchValidation = validateModelSwitch(loadModelSwitch())
+if (!switchValidation.ok) {
+  console.error('模型开关配置不合法：')
+  console.error(switchValidation.errors.join('\n'))
+}
 // 配置不合法不在 import 时退出：独立进程（npm run serve）启动前再检查退出，
 // Serverless（api/chat.mjs）里由 handler 把错误以 500 返回，进程必须保活
 const startupErrors = [...safety.errors, ...validation.errors]
@@ -145,7 +153,7 @@ function normalizeFollowUp(value) {
 
 const BANNED_FOLLOWUP = /^(请|帮我)?总结(一下|下)?(这段|上述|以上)?(内容|要点)|展开(讲讲|说说)|有没有(其他|别的)(案例|例子)|还有什么|更多(信息|细节)/
 
-async function generateFollowUps({ userText, answerHtml, signal }) {
+async function generateFollowUps({ userText, answerHtml, modelConfig = config, signal }) {
   const answer = htmlToPlain(answerHtml).slice(0, 6000)
   if (!userText || !answer) return []
   const requestMessages = [
@@ -158,14 +166,14 @@ async function generateFollowUps({ userText, answerHtml, signal }) {
   let best = []
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const upstream = await fetch(`${config.baseUrl}/chat/completions`, {
+      const upstream = await fetch(`${modelConfig.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${config.apiKey}`,
+          Authorization: `Bearer ${modelConfig.apiKey}`,
         },
         body: JSON.stringify({
-          model: config.model,
+          model: modelConfig.model,
           messages: requestMessages,
           stream: false,
           temperature: 0.5,
@@ -452,6 +460,15 @@ export async function handleChat(req, res) {
     sendJson(res, 400, { error: 'messages is empty' }); return
   }
 
+  // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
+  // body.model 只决定「用哪个」，没有有效凭证一律拒绝 —— 不回退到默认模型，
+  // 否则用户关掉开关后仍然能聊，密码就形同虚设。
+  const selection = resolveChatModel({ requested: body.model, token: body.modelToken })
+  if (selection.error) {
+    sendJson(res, 403, { error: selection.error }); return
+  }
+  const modelConfig = selection.config
+
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
@@ -519,14 +536,14 @@ export async function handleChat(req, res) {
   async function callModel(options = {}) {
     const messages = options.messages ?? conversation
     const tools = 'tools' in options ? options.tools : activeTools
-    const upstream = await fetch(`${config.baseUrl}/chat/completions`, {
+    const upstream = await fetch(`${modelConfig.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.apiKey}`,
+        Authorization: `Bearer ${modelConfig.apiKey}`,
       },
       body: JSON.stringify({
-        model: config.model,
+        model: modelConfig.model,
         messages,
         tools,
         tool_choice: 'auto',
@@ -854,6 +871,7 @@ export async function handleChat(req, res) {
         const followUps = await generateFollowUps({
           userText: lastUser?.content ?? '',
           answerHtml: finalAnswer,
+          modelConfig,
           signal: controller.signal,
         })
         if (closed) return
@@ -977,10 +995,25 @@ const isMainProcess = process.argv[1] && import.meta.url === pathToFileURL(proce
 if (isMainProcess) {
   if (startupErrors.length) process.exit(1)
 
+  const handleModelAuth = createModelAuthHandler()
+
 createServer((req, res) => {
   const url = req.url ?? '/'
   if (req.method === 'GET' && url === '/api/health') {
-    sendJson(res, 200, { ok: true, model: config.model })
+    const deepseek = loadDeepSeekConfig()
+    sendJson(res, 200, {
+      ok: true,
+      model: config.model,
+      models: { zhipu: config.model, deepseek: deepseek.model },
+      modelSwitchConfigured: validateModelSwitch(loadModelSwitch()).ok,
+    })
+    return
+  }
+  if (req.method === 'POST' && url === '/api/model') {
+    handleModelAuth(req, res).catch(error => {
+      if (!res.headersSent) sendJson(res, 500, { ok: false, error: error?.message ?? 'internal error' })
+      else res.end()
+    })
     return
   }
   if (req.method === 'POST' && url === '/api/chat') {

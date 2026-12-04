@@ -1,0 +1,246 @@
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "../components/ui/dialog";
+import { useLocale } from "../i18n";
+import "./model-password-dialog.css";
+
+// 六格密码输入（Figma 之外的交互参照 lucianlabs #406 的验证码样式，2026-12-04 用户指定）：
+// 数字弹入、光标自动前进、粘贴一次填满、错误抖动清空、正确时六格合并成一个勾。
+// 打开任意一个模型开关都要过一次这里；关闭不需要。
+const LENGTH = 6;
+const emptyDigits = () => Array<string>(LENGTH).fill("");
+
+// status 只表达「正在校验 / 已通过」，输错的抖动和提示单独用 invalid / error 表达：
+// 否则 700ms 后要退回 idle 才能重输，红框和「密码错误」会跟着一起消失。
+type Status = "idle" | "checking" | "success";
+
+function reducedMotion() {
+  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+}
+const wait = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
+
+export function ModelPasswordDialog({ open, onOpenChange, onUnlock }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onUnlock: (code: string) => Promise<{ ok: boolean; error?: string }>;
+}) {
+  const { t, locale } = useLocale();
+  const [digits, setDigits] = useState<string[]>(emptyDigits);
+  const [status, setStatus] = useState<Status>("idle");
+  const [invalid, setInvalid] = useState(false);
+  const [message, setMessage] = useState("");
+  const inputs = useRef<Array<HTMLInputElement | null>>([]);
+  // 输入 / 校验是异步的，回调里拿 state 会读到旧值，统一走 ref 镜像
+  const digitsRef = useRef<string[]>(emptyDigits());
+  const statusRef = useRef<Status>("idle");
+  const aliveRef = useRef(true);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => { aliveRef.current = false; };
+  }, []);
+
+  // 每次打开都从零开始：密码不缓存，关闭即作废。
+  // 聚焦交给 Dialog 的 onOpenAutoFocus 同步完成（Radix 默认会先聚焦右上角关闭按钮，
+  // 用 setTimeout 补一次会在用户已经开始打字时把焦点抢回第 1 格）。
+  useEffect(() => {
+    if (!open) return;
+    digitsRef.current = emptyDigits();
+    setDigits(emptyDigits());
+    statusRef.current = "idle";
+    setStatus("idle");
+    setInvalid(false);
+    setMessage("");
+  }, [open]);
+
+  const submit = async (code: string) => {
+    if (statusRef.current !== "idle") return;
+    statusRef.current = "checking";
+    setStatus("checking");
+    const startedAt = Date.now();
+    const result = await onUnlock(code);
+    // 校验再快也让「波纹」走完一整拍，否则看起来像没反应就出结果
+    const minDelay = reducedMotion() ? 200 : 700;
+    const elapsed = Date.now() - startedAt;
+    if (elapsed < minDelay) await wait(minDelay - elapsed);
+    if (!aliveRef.current) return;
+
+    if (result.ok) {
+      statusRef.current = "success";
+      setStatus("success");
+      await wait(reducedMotion() ? 500 : 900);
+      if (!aliveRef.current) return;
+      onOpenChange(false);
+      return;
+    }
+
+    // 输错：先抖一下 + 红框，700ms 后清空格子回到可输入状态；
+    // 「密码错误」这句话留着，直到用户重新敲一个数字才消失。
+    statusRef.current = "idle";
+    setStatus("idle");
+    setInvalid(true);
+    setMessage(result.error ?? t("密码错误，请重新输入"));
+    await wait(reducedMotion() ? 300 : 700);
+    if (!aliveRef.current) return;
+    digitsRef.current = emptyDigits();
+    setDigits(emptyDigits());
+    setInvalid(false);
+    inputs.current[0]?.focus({ preventScroll: true });
+  };
+
+  const commit = (next: string[], focusAt: number) => {
+    digitsRef.current = next;
+    setDigits(next);
+    if (focusAt >= LENGTH) inputs.current[LENGTH - 1]?.blur();
+    else inputs.current[focusAt]?.focus({ preventScroll: true });
+    if (next.every(Boolean)) void submit(next.join(""));
+  };
+
+  const typeInto = (index: number, raw: string) => {
+    if (statusRef.current !== "idle") return;
+    if (message) setMessage("");
+    if (invalid) setInvalid(false);
+    const cleaned = raw.replace(/\D/g, "");
+    const next = [...digitsRef.current];
+    if (!cleaned) {
+      next[index] = "";
+      commit(next, index);
+      return;
+    }
+    // 已经填过的格子再输入时，浏览器会把新旧字符拼在一起，取最后一个才是刚敲下的
+    next[index] = cleaned.slice(-1);
+    commit(next, index + 1);
+  };
+
+  const fillFrom = (index: number, text: string) => {
+    if (statusRef.current !== "idle") return;
+    const chars = text.replace(/\D/g, "").split("");
+    if (!chars.length) return;
+    const next = [...digitsRef.current];
+    let start = chars.length >= LENGTH ? 0 : index;
+    let cursor = start;
+    for (const char of chars) {
+      if (cursor >= LENGTH) break;
+      next[cursor] = char;
+      cursor += 1;
+    }
+    setMessage("");
+    commit(next, cursor);
+  };
+
+  const rowClass = [
+    "mpd-row",
+    // 红框跟着错误提示走（不清空到一半就消失），抖动只在失败那一拍
+    message && "is-err",
+    invalid && "is-shake",
+    status === "checking" && "is-busy",
+    status === "success" && "is-merge",
+  ].filter(Boolean).join(" ");
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        aria-describedby={undefined}
+        onOpenAutoFocus={event => {
+          // 默认会聚焦到 DOM 里第一个可聚焦元素（右上角关闭按钮），这里改成第一格
+          event.preventDefault();
+          inputs.current[0]?.focus({ preventScroll: true });
+        }}
+        className="w-[340px] max-w-[calc(100%-32px)] gap-0 overflow-hidden rounded-[12px] border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+      >
+        <div className="mpd relative flex flex-col px-[24px] pb-[24px] pt-[16px]">
+          {/* 弹窗外框与「重命名」弹窗一致：480 宽、16px 标题、右上角唯一的关闭按钮，不带底部按钮 */}
+          <div className="relative h-[24px] w-full">
+            <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
+              {t("输入模型使用密码")}
+            </DialogTitle>
+            <DialogClose asChild>
+              <button
+                type="button"
+                aria-label={t("关闭输入密码弹窗")}
+                className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]"
+              >
+                <img src="/assets/f802d.svg" alt="" className="size-[16px]" />
+              </button>
+            </DialogClose>
+          </div>
+          <div className="mpd-wrap mt-[24px]">
+            <div className={rowClass} role="group" aria-label={t("6 位密码")}>
+              {digits.map((digit, index) => (
+                <div
+                  key={index}
+                  className={`mpd-box ${digit ? "is-fill" : ""}`}
+                  style={{
+                    "--i": index,
+                    "--mx": `${(2.5 - index) * 50}px`,
+                    "--d": Math.abs(2.5 - index) * 2,
+                  } as CSSProperties}
+                >
+                  <input
+                    ref={node => { inputs.current[index] = node; }}
+                    className="mpd-input"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    autoComplete={index === 0 ? "one-time-code" : "off"}
+                    maxLength={1}
+                    value={digit}
+                    aria-label={locale === "en" ? `Digit ${index + 1}` : `第 ${index + 1} 位`}
+                    onChange={event => typeInto(index, event.target.value)}
+                    onFocus={event => event.target.select()}
+                    onPaste={event => {
+                      const text = event.clipboardData?.getData("text");
+                      if (!text) return;
+                      event.preventDefault();
+                      fillFrom(index, text);
+                    }}
+                    onKeyDown={event => {
+                      if (statusRef.current !== "idle") return;
+                      if (event.key === "Backspace") {
+                        event.preventDefault();
+                        const next = [...digitsRef.current];
+                        if (next[index]) {
+                          next[index] = "";
+                          commit(next, index);
+                        } else if (index > 0) {
+                          next[index - 1] = "";
+                          commit(next, index - 1);
+                        }
+                        return;
+                      }
+                      if (event.key === "ArrowLeft" && index > 0) {
+                        event.preventDefault();
+                        inputs.current[index - 1]?.focus({ preventScroll: true });
+                      }
+                      if (event.key === "ArrowRight" && index < LENGTH - 1) {
+                        event.preventDefault();
+                        inputs.current[index + 1]?.focus({ preventScroll: true });
+                      }
+                    }}
+                  />
+                  {digit && <span key={digit} className="mpd-glyph is-pop" aria-hidden="true">{digit}</span>}
+                </div>
+              ))}
+            </div>
+            {/* 正确时六格向中间合并、留一枚勾 */}
+            <svg className="mpd-check" viewBox="0 0 60 60" aria-hidden="true">
+              <circle cx="30" cy="30" r="30" />
+              <path d="M18 30.5l8 8L42.5 22" />
+            </svg>
+          </div>
+
+          {/* 提示文字浮在底部留白里，不撑高弹窗：标题到输入区、输入区到弹窗底都是 24px */}
+          <p
+            role="status"
+            className={`absolute inset-x-[24px] bottom-[4px] text-center text-[12px] leading-[16px] tracking-[0.012px] ${message ? "text-[#d93a55]" : "text-[rgba(0,0,0,0.38)]"}`}
+          >
+            {message}
+          </p>
+          <span className="mpd-live" aria-live="polite">
+            {status === "success" ? t("已验证") : message}
+          </span>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
