@@ -14,8 +14,9 @@
  *   speaking   随语句微微涨缩，一道软褶滚过
  *   done       平滑静止
  *   error      整颗球变红
- * 状态之间是混合过渡，不会硬切；prefers-reduced-motion 时静止绘制当前状态；
- * 离开视口或标签页隐藏时停帧。原实现靠 mount.js 全局劫持 EventTarget 做清理，
+ * 状态之间是混合过渡，不会硬切；prefers-reduced-motion 时降到极慢速（不硬停：
+ * 加载指示器一停就成了「静态图」，用户只会以为卡死）；离开视口或标签页隐藏时停帧。
+ * 原实现靠 mount.js 全局劫持 EventTarget 做清理，
  * 这里改成类自己记录监听与观察者，destroy() 精确回收，不污染全局。
  */
 
@@ -138,6 +139,9 @@ export class RippleEngine {
   private io: IntersectionObserver;
   private themes: MutationObserver;
   private onVisibility: () => void;
+  private watchdog = 0;
+  /** 已画出的动画帧数；只用于诊断「球看起来不动」 */
+  private frames = 0;
 
   constructor(root: HTMLElement, { state = "thinking", size = 64, speed = 1, paused = false, level }: RippleOptions = {}) {
     this.root = root;
@@ -164,6 +168,28 @@ export class RippleEngine {
     this.onVisibility = () => this.wake();
     document.addEventListener("visibilitychange", this.onVisibility);
     this.reduce.addEventListener?.("change", this.onVisibility);
+    // IntersectionObserver 偶尔会在元素已经在屏幕里时报一次 not intersecting（面板刚展开、
+    // 父级还在过渡时最容易），之后不再回调，动画就永远停在第一帧。这里兜一层：
+    // 只要判定「不该跑」但其实在视口里，就自己纠正回来。
+    this.watchdog = window.setInterval(() => {
+      if (this.raf || this.paused) return;
+      const r = this.root.getBoundingClientRect();
+      const onScreen = r.width > 0 && r.height > 0
+        && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+      if (onScreen) { this.visible = true; this.wake(); }
+    }, 1500);
+  }
+
+  /** 诊断快照：给「球看起来不动」这类问题定位用，不参与绘制 */
+  snapshot(): { running: boolean; paused: boolean; visible: boolean; hidden: boolean; reduce: boolean; frames: number } {
+    return {
+      running: this.running,
+      paused: this.paused,
+      visible: this.visible,
+      hidden: document.hidden,
+      reduce: this.reduce.matches,
+      frames: this.frames,
+    };
   }
 
   /** 任意修改 state / size / speed / paused / level */
@@ -181,6 +207,8 @@ export class RippleEngine {
   destroy(): void {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
+    window.clearInterval(this.watchdog);
+    this.watchdog = 0;
     this.io.disconnect();
     this.themes.disconnect();
     document.removeEventListener("visibilitychange", this.onVisibility);
@@ -205,16 +233,23 @@ export class RippleEngine {
   }
 
   private get running(): boolean {
-    return !this.paused && this.visible && !document.hidden && !this.reduce.matches;
+    // prefers-reduced-motion 不在这里硬停（会变成静态图，看着像卡死）：交给 frame() 降速
+    return !this.paused && this.visible && !document.hidden;
   }
 
   private frame(now: number): void {
     this.raf = 0;
-    const dt = Math.min(1 / 20, Math.max(0, (now - this.last) / 1000)) * this.speed;
+    // 减弱动态效果时降到 18% 速度：仍在呼吸，但不晃眼
+    const damping = this.reduce.matches ? 0.18 : 1;
+    const dt = Math.min(1 / 20, Math.max(0, (now - this.last) / 1000)) * this.speed * damping;
     this.last = now;
     if (!this.running) {
       Object.assign(this.p, MODES[this.state]);
-      this.draw();
+      try {
+        this.draw();
+      } catch {
+        /* 静止帧画失败也不该抛到 rAF 外面 */
+      }
       return;
     }
     this.t += dt;
@@ -225,8 +260,15 @@ export class RippleEngine {
     }
     this.spin += dt * this.p.spin;
     this.run += dt * this.p.pace;
-    this.draw();
+    this.frames += 1;
+    // 先排下一帧再画：draw() 里任何一次异常（主题色读不到、路径过大等）都不该把整条
+    // 动画链带走——否则上一帧画完就永远停在那儿，看起来像「球卡死了」，控制台还只有一条错。
     this.raf = requestAnimationFrame(t => this.frame(t));
+    try {
+      this.draw();
+    } catch {
+      /* 这一帧画不出来就丢帧，下一帧继续 */
+    }
   }
 
   /** 这一帧的褶皱：[横穿脸面的位置, 深度, 宽度]。每道褶从一侧跑出去、再从另一侧回来 */

@@ -22,7 +22,8 @@ import { useChatDomain } from "./chat-domain";
 import { getAnswerDoneKey } from "./conversation-state";
 import { ANCHOR_GAP, findLastUserIndex, resolveFollowMode } from "./follow-mode";
 import type { FollowMode } from "./follow-mode";
-import type { Message, WorkbenchDoc } from "./types";
+import type { Message } from "./types";
+import type { WorkbenchCardRef } from "../workbench/artifact-bridge";
 import type { PptPageCount } from "../ppt/types";
 import { useLocale } from "../i18n";
 
@@ -185,7 +186,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
 // 标题「工作台名称」14/22 Medium 0.88，副标题日期 14/22 Regular 0.6。整卡可点，重新展开右侧预览。
 function WorkbenchCard({ workbench, onOpen, instant = false }: {
   workbench: NonNullable<Message["workbench"]>;
-  onOpen?: (doc?: WorkbenchDoc) => void;
+  onOpen?: (card?: WorkbenchCardRef) => void;
   instant?: boolean;
 }) {
   const { t } = useLocale();
@@ -194,11 +195,11 @@ function WorkbenchCard({ workbench, onOpen, instant = false }: {
       role="button"
       tabIndex={0}
       data-workbench-card
-      onClick={() => onOpen?.(workbench.doc)}
+      onClick={() => onOpen?.(workbench)}
       onKeyDown={event => {
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
-        onOpen?.(workbench.doc);
+        onOpen?.(workbench);
       }}
       className={`flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[12px] py-[8px] text-left transition-colors hover:bg-[#f2f2f2]${instant ? "" : ""}`}
     >
@@ -296,7 +297,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
   onDownloadArtifact: (artifact: TaskArtifact) => void;
   onOpenAutomation?: (taskId: string) => void;
   onAutomationOperate?: (label: string, taskId: string) => void;
-  onOpenWorkbench?: (doc?: WorkbenchDoc) => void;
+  onOpenWorkbench?: (card?: WorkbenchCardRef) => void;
   onFollowUp?: (text: string) => void;
   onQuote?: (payload: QuotePayload) => void;
   onEditMessage?: (index: number) => void;
@@ -576,7 +577,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   onStop: () => void;
   onOpenAutomation?: (taskId: string) => void;
   onAutomationOperate?: (label: string, taskId: string) => void;
-  onOpenWorkbench?: (doc?: WorkbenchDoc) => void;
+  onOpenWorkbench?: (card?: WorkbenchCardRef) => void;
   onOpenConnectors?: () => void;
 }) {
   const { t } = useLocale();

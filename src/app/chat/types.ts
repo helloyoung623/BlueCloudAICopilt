@@ -3,6 +3,7 @@ import type { ChatAttachment } from "../components/attachment-tray";
 import type { TaskArtifact } from "../components/task-artifacts";
 import type { AgentSource } from "../agent-client";
 import type { AutomationIcon, AutomationCardStatus, ScheduleState } from "../components/automation/types";
+import type { PageSpec } from "../workbench/spec";
 
 // 执行过程里一种步骤图标的语义键；界面只用它选图标，不显示 type 文字。
 export type ToolKind = "search" | "read" | "extract" | "analyze" | "generate" | "check" | "summarize" | "execute" | "fail" | "chevron"
@@ -21,7 +22,23 @@ export type AgentRound = { summary: string; title?: string; actions: ProcessPres
 // module.source 是数据来源短标签（连接器 / 项目资料 / 手动录入），没有就不画。
 // module.metrics 是服务端已经取到真实数值的指标（行情 / 天气），取不到数值时只有 label。
 export type WorkbenchMetric = { label: string; value?: string; note?: string };
-export type WorkbenchModule = { title: string; items: string[]; source?: string; metrics?: WorkbenchMetric[] };
+
+// 模块的展示形态：模型在 create_workbench 里自己挑，页面按块画，不再只有「一排灰标签」。
+// fields 是没有数据时的兜底（只有字段名），其余四种都要求真实内容。
+export type WorkbenchBlock =
+  | { type: "fields"; items: string[] }
+  | { type: "table"; columns: string[]; rows: string[][] }
+  | { type: "list"; entries: { title: string; meta?: string; status?: "ok" | "warn" | "risk" | "todo" }[] }
+  | { type: "progress"; bars: { label: string; value: number }[] }
+  | { type: "timeline"; events: { time: string; title: string; detail?: string }[] };
+
+export type WorkbenchModule = {
+  title: string;
+  items: string[];
+  source?: string;
+  metrics?: WorkbenchMetric[];
+  blocks?: WorkbenchBlock[];
+};
 export type WorkbenchDoc = { name: string; purpose?: string; modules: WorkbenchModule[] };
 
 export type Message = {
@@ -40,8 +57,9 @@ export type Message = {
   preset?: ProcessPreset;
   artifacts?: TaskArtifact[];
   automation?: { taskId: string; title: string; cycle: string; description: string; icon: AutomationIcon; iconUrl?: string; status?: AutomationCardStatus; schedule?: ScheduleState; prompt?: string };
-  // 工作台构建完成后挂在回答下方的卡片（Figma 10310:68244）：点击重新展开右侧工作台预览
-  workbench?: { name: string; date: string; doc?: WorkbenchDoc };
+  // 工作台构建完成后挂在回答下方的卡片（Figma 10310:68244）：点击重新展开右侧工作台预览。
+  // 新消息只存 artifactId（内容独立持久化）；旧消息保留 doc，保证历史记录照常显示。
+  workbench?: { name: string; date: string; artifactId?: string; doc?: WorkbenchDoc; spec?: PageSpec };
   automationPending?: boolean;
   followUps?: string[];
   verify?: { ok: boolean; retried?: boolean; note?: string };
