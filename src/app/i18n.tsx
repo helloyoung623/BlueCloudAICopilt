@@ -167,6 +167,7 @@ const englishTranslations: Record<string, string> = {
   "在对话框里描述你要盯的数据，这里会显示模块结构": "Describe the data you want to track and the modules will show up here",
   "接入数据源后，这里的字段会显示实时数值": "Values fill in once data sources are connected",
   "数值来自公开数据源，打开面板时刷新": "Values come from public data sources and refresh when the panel opens",
+  "暂无可用操作": "No actions yet",
   "返回": "Back",
   "下一步": "Next",
   "上一步": "Previous",

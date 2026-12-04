@@ -43,8 +43,10 @@ export type RippleOptions = {
 };
 
 // 这个尺寸的球该有多少点（小球按比例更密），以及半径占盒子的比例
+// 原组件按 20 / 64 两档调参、点数上限 6400；大尺寸（工作台 240px）沿用它会让
+// 点间距被拉到 6px 以上，球面变成稀疏的网格、露出大片空洞，所以上限放到 16000。
 const dotsFor = (size: number): number =>
-  Math.round(size <= 32 ? size * size * 1.6 : Math.min(6400, size * size * (size <= 64 ? 0.6 : 0.42)));
+  Math.round(size <= 32 ? size * size * 1.6 : Math.min(16000, size * size * (size <= 64 ? 0.6 : 0.42)));
 const RADIUS = 0.43;
 // 褶皱扫过球面的角度（弧度，从水平算起）：略微斜一点，像布料
 const ANGLE = 0.55;
@@ -193,7 +195,7 @@ export class RippleEngine {
     this.canvas.width = this.canvas.height = Math.round(size * dpr);
     this.canvas.style.width = this.canvas.style.height = `${size}px`;
     const spacing = size * RADIUS * Math.sqrt((4 * Math.PI) / this.dots.length);
-    this.dotRadius = Math.max(0.45 / dpr, spacing * 0.27);
+    this.dotRadius = Math.max(0.45 / dpr, spacing * (size > 128 ? 0.32 : 0.27));
   }
 
   private wake(): void {
@@ -323,7 +325,7 @@ export class RippleEngine {
       target.moveTo(px + r, py);
       target.arc(px, py, r, 0, 6.2832);
     }
-    g.fillStyle = `rgba(${col},${size <= 32 ? 0.08 : 0.13})`;
+    g.fillStyle = `rgba(${col},${size <= 32 ? 0.08 : size > 128 ? 0.17 : 0.13})`;
     g.fill(off);
     g.fillStyle = `rgba(${col},0.82)`; // 略低于全不透明，亮着的点压在暗底上更柔
     g.fill(on);
