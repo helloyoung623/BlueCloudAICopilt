@@ -1,15 +1,24 @@
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "../i18n";
+import { OperationMenu } from "./operation-menu";
 import { SmallTip } from "./task-artifacts";
-import { BinaryOrbits } from "./binary-orbits";
+import { Ripple } from "./ripple";
 import type { WorkbenchDoc } from "../chat/types";
 
 /**
  * 工作台预览面板（Figma 10328:65346 右侧「工作台」）。
  * agent 构建工作台期间与对话区分栏出现：
- *   生成中 → Binary Orbits（Mono 浅色）+「正在生成工作台」；
+ *   生成中 → Ripple 点阵球（Fabric Kit 浅色）+「正在生成工作台」；
  *   结构到位 → 按 create_workbench 的模块真的画出来（用途 + 模块卡片 + 每张卡要看的字段）。
- * 标题栏提供「更多 / 关闭」，关闭后由父级收起面板恢复单栏。
+ * 标题栏：生成中只有「关闭」；结构到位后才出现「更多」（菜单项还没设计，先留空）。
  */
+
+/**
+ * 「更多」菜单项。功能还在设计，先留空数组——加一项就会出现在菜单里，
+ * 面板这边不用再改。
+ */
+type WorkbenchMoreItem = { id: string; label: string; icon: string; onSelect: () => void };
+const WORKBENCH_MORE_ITEMS: WorkbenchMoreItem[] = [];
 function WorkbenchModuleCard({ module, index }: { module: WorkbenchDoc["modules"][number]; index: number }) {
   const { t } = useLocale();
   const metrics = module.metrics ?? [];
@@ -78,6 +87,38 @@ function WorkbenchModuleCard({ module, index }: { module: WorkbenchDoc["modules"
 function WorkbenchPanel({ doc, loading = false, onClose }: { doc?: WorkbenchDoc | null; loading?: boolean; onClose: () => void }) {
   const { t } = useLocale();
   const generating = loading && !doc;
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const closeMore = useCallback(() => setMoreOpen(false), []);
+
+  // 结构被换掉（新一轮开始生成）时把菜单收掉，免得菜单挂在没有标题的面板上
+  useEffect(() => {
+    if (!doc) setMoreOpen(false);
+  }, [doc]);
+
+  // 点面板外 / Esc 关菜单。菜单是 portal 到 body 的，按下时还在 document 捕获阶段，
+  // 所以不能靠冒泡里的 stopPropagation，只能按节点归属判断。
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (moreRef.current?.contains(target) || target.closest("[data-workbench-more-menu]")) return;
+      setMoreOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setMoreOpen(false);
+      moreRef.current?.focus();
+    };
+    document.addEventListener("mousedown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [moreOpen]);
+
   // 有几个指标真的拿到了数值：拿到了就说数据来自哪，没拿到才说「接入后显示」
   const liveCount = doc ? doc.modules.reduce((sum, module) => sum + (module.metrics ?? []).filter(metric => metric.value).length, 0) : 0;
   return (
@@ -87,11 +128,23 @@ function WorkbenchPanel({ doc, loading = false, onClose }: { doc?: WorkbenchDoc 
           {doc?.name || t("工作台")}
         </span>
         <div className="flex shrink-0 items-center gap-[8px]">
-          <SmallTip label={t("更多")}>
-            <button type="button" aria-label={t("更多")} className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
-              <img src="/assets/automation-more.svg" alt="" className="size-[16px]" />
-            </button>
-          </SmallTip>
+          {/* 生成中不出现「更多」：这时菜单里没有任何能作用的东西，等结构画出来再给 */}
+          {doc && (
+            <SmallTip label={t("更多")}>
+              <button
+                ref={moreRef}
+                type="button"
+                onClick={() => setMoreOpen(open => !open)}
+                aria-label={t("更多")}
+                aria-haspopup="menu"
+                aria-expanded={moreOpen}
+                data-workbench-more
+                className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]"
+              >
+                <img src="/assets/automation-more.svg" alt="" className="size-[16px]" />
+              </button>
+            </SmallTip>
+          )}
           <SmallTip label={t("关闭")}>
             <button type="button" onClick={onClose} aria-label={t("关闭")} className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
               <img src="/assets/automation-close.svg" alt="" className="size-[16px]" />
@@ -99,12 +152,48 @@ function WorkbenchPanel({ doc, loading = false, onClose }: { doc?: WorkbenchDoc 
           </SmallTip>
         </div>
       </div>
-      {generating ? (
-        <div className="relative min-h-0 flex-1 overflow-hidden bg-white" data-workbench-loading>
-          <BinaryOrbits />
-          <div className="pointer-events-none absolute inset-x-0 bottom-[24px] flex justify-center">
-            <span className="text-[13px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)]">{t("正在生成工作台")}</span>
+      {doc && moreOpen && (
+        <OperationMenu
+          anchor={moreRef.current}
+          align="end"
+          gap={4}
+          role="menu"
+          aria-label={t("更多")}
+          data-workbench-more-menu=""
+          className="w-[160px] overflow-visible rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+        >
+          <div className="flex flex-col py-[4px]">
+            {WORKBENCH_MORE_ITEMS.length > 0 ? (
+              WORKBENCH_MORE_ITEMS.map(item => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    closeMore();
+                    item.onSelect();
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[9px] text-left text-[13px] font-normal leading-[20px] hover:bg-[#f7f7f7]"
+                >
+                  <img src={item.icon} alt="" className="shrink-0" />
+                  <span className="whitespace-nowrap text-[rgba(0,0,0,0.88)]">{t(item.label)}</span>
+                </button>
+              ))
+            ) : (
+              <div className="px-[8px] py-[9px] text-[13px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)]" data-workbench-more-empty>
+                {t("暂无可用操作")}
+              </div>
+            )}
           </div>
+        </OperationMenu>
+      )}
+      {generating ? (
+        <div
+          className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-[16px] overflow-hidden bg-white"
+          data-workbench-loading
+        >
+          <Ripple state="thinking" size={240} aria-hidden />
+          <span className="text-[13px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)]">{t("正在生成工作台")}</span>
         </div>
       ) : doc ? (
         <div className="@container min-h-0 flex-1 overflow-y-auto px-[16px] py-[16px]" data-workbench-preview>

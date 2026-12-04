@@ -1,5 +1,5 @@
 // 「构建工作台」右侧分栏回归：
-//   生成中 → Binary Orbits 动效；结构到达 → 按模块画的卡片；关掉面板后点回答下方卡片能整份重开。
+//   生成中 → Ripple 点阵球动效；结构到达 → 按模块画的卡片；关掉面板后点回答下方卡片能整份重开。
 // 这三件事之前都是空白占位，任何一处回退用户看到的都是一片白，所以需要浏览器级别兜住。
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -70,11 +70,24 @@ test("构建工作台：动效先出，结构到后渲染模块卡片，关闭�
     await page.waitForSelector("[data-workbench-loading]", { timeout: 8000 });
     await waitForText(page, "正在生成工作台", 8000);
     assert.equal((await moduleCards(page)).length, 0, "结构还没到就不该画模块");
+    // 生成中标题栏只留「关闭」：这时「更多」里没有任何能作用的东西
+    assert.equal(
+      await page.evaluate(() => Boolean(document.querySelector("[data-workbench-more]"))),
+      false,
+      "生成中不该出现「更多」",
+    );
 
     // ② 结构到达 → 立刻换成模块卡片
     assert.equal(session.workbenchBuild(WORKBENCH_DOC), true, "应能模拟 workbench.build");
     await page.waitForFunction(() => document.querySelectorAll("[data-workbench-module]").length === 3, { timeout: 8000 });
     await page.waitForFunction(() => !document.querySelector("[data-workbench-loading]"), { timeout: 8000 });
+    // 生成完才给「更多」，点了能开菜单，Esc 收起来
+    await page.waitForSelector("[data-workbench-more]", { timeout: 4000 });
+    await page.click("[data-workbench-more]");
+    await page.waitForSelector("[data-workbench-more-menu]", { timeout: 4000 });
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.querySelector("[data-workbench-more-menu]"), { timeout: 4000 });
+    assert.equal(await page.$$eval("[data-workbench-module]", nodes => nodes.length), 3, "开合菜单不影响已经画好的模块");
 
     const cards = await moduleCards(page);
     assert.deepEqual(cards.map(card => card.title), ["项目概览", "进度看板", "风险预警"], "模块顺序与结构一致");
