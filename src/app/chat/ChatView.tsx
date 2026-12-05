@@ -22,6 +22,8 @@ import { useChatDomain } from "./chat-domain";
 import { getAnswerDoneKey } from "./conversation-state";
 import { ANCHOR_GAP, findLastUserIndex, resolveFollowMode } from "./follow-mode";
 import type { FollowMode } from "./follow-mode";
+import { ChatTimelineNavigator } from "./chat-timeline-navigator";
+import { TIMELINE_JUMP_GAP, TIMELINE_SCROLL_DURATION, collectUserRounds, easeOutCubic } from "./timeline-navigator-core";
 import type { Message } from "./types";
 import type { WorkbenchCardRef } from "../workbench/artifact-bridge";
 import type { PptPageCount } from "../ppt/types";
@@ -48,6 +50,30 @@ const AUTOMATION_CARD_CSS = `
 .ac-static,.ac-static .ac-icon,.ac-static .ac-title,.ac-static .ac-sub{animation:none;opacity:1;transform:none}
 .ac-static .ac-sweep{animation:none;opacity:0}
 `;
+
+// 时间轴跳转落位后，目标提问「气泡容器」的 2 秒背景闪烁高亮（#EBF4FF → 原底色）。
+// 直接给 .user-message 容器做 background-color 动画：文字浮在容器之上，颜色完全不受影响。
+const TIMELINE_FLASH_CSS = `
+@keyframes tl-flash{from{background-color:#EBF4FF}to{background-color:#f7f7f7}}
+.user-message[data-tl-flash]{animation:tl-flash 2s ease-out forwards}
+@media (prefers-reduced-motion: reduce){.user-message[data-tl-flash]{animation:none;background-color:#EBF4FF}}
+`;
+const TIMELINE_FLASH_MS = 2000;
+const flashTimers = new WeakMap<HTMLElement, number>();
+
+function flashUserMessage(row: HTMLElement) {
+  const bubble = row.querySelector<HTMLElement>(".user-message");
+  if (!bubble) return;
+  const prev = flashTimers.get(bubble);
+  if (prev !== undefined) window.clearTimeout(prev);
+  bubble.removeAttribute("data-tl-flash");
+  void bubble.offsetWidth; // 强制 reflow，保证连点同一条也能重新播放动画
+  bubble.setAttribute("data-tl-flash", "true");
+  flashTimers.set(bubble, window.setTimeout(() => {
+    bubble.removeAttribute("data-tl-flash");
+    flashTimers.delete(bubble);
+  }, TIMELINE_FLASH_MS));
+}
 
 function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
   automation: NonNullable<Message["automation"]>;
@@ -595,6 +621,10 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   // 「当前这一轮」＝最近一条用户提问。发消息后这一轮钉在视口顶部，之前那轮的回答
   // 被整体推到上面（要回头看可以往上滚）——用户每次都像在开一个新对话。
   const followModeRef = useRef<FollowMode>("anchor");
+  // 时间轴程序跳转期间：平滑滚动启动瞬间位置还在锚点附近，handleScroll 会把模式误判回
+  // anchor 并让 useLayoutEffect 把页面拉回当前轮。跳转期间屏蔽跟随判定，滚动落定后恢复。
+  const timelineJumpRef = useRef(false);
+  const timelineJumpAnimRef = useRef<number | null>(null); // 时间轴跳转的 rAF，重复点击时取消上一段
   const anchorElRef = useRef<HTMLElement | null>(null);
   const anchorIndexRef = useRef(-1);
   // 把锚点顶到视口顶部时用的 scrollTop（内容不够长时浏览器会夹紧，这里记实际值）。
@@ -670,9 +700,9 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
       anchorElRef.current = anchor;
     }
     syncSpacer();
-    if (followModeRef.current !== "anchor") return;
+    if (timelineJumpRef.current || followModeRef.current !== "anchor") return;
     scrollToAnchor();
-    const id = requestAnimationFrame(() => { if (followModeRef.current === "anchor") scrollToAnchor(); });
+    const id = requestAnimationFrame(() => { if (!timelineJumpRef.current && followModeRef.current === "anchor") scrollToAnchor(); });
     return () => cancelAnimationFrame(id);
   });
 
@@ -686,6 +716,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
     if (!el || !inner) return;
     const observer = new ResizeObserver(() => {
       syncSpacer();
+      if (timelineJumpRef.current) return; // 时间轴跳转中，别抢滚动条
       const mode = followModeRef.current;
       if (mode === "anchor") {
         // 内容长高都在当前这一轮下面，锚点位置不变，重新贴一次即可。
@@ -709,6 +740,9 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
     if (!el) return;
     const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     setShowBackToBottom(distanceToBottom > 80);
+    // 时间轴跳转期间不改写跟随模式：平滑滚动刚启动时仍停在锚点附近，
+    // 若此时判成 anchor，下面的 useLayoutEffect 会把页面拉回当前轮，跳转就失效了。
+    if (timelineJumpRef.current) return;
     // 拿「上次把锚点顶到顶部时记下的位置」做比较，而不是现场量：
     // 上面那一轮的高度会变（执行过程收起等），现场量会把程序自己的滚动误判成用户滚动。
     const anchorDelta = anchor ? el.scrollTop - anchorScrollTopRef.current : null;
@@ -721,6 +755,84 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
     followModeRef.current = "tail";
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, []);
+
+  // 时间轴跳转：屏蔽锚点跟随，避免「钉住当前轮」的逻辑把滚动位置抢回去
+  //（尤其点击上方历史轮次时，滚动启动瞬间仍在锚点附近，最容易被误判成 anchor）。
+  // 用固定 240ms 的 rAF 缓动代替原生 smooth：后者时长随距离变化，远距离可达 500ms+，
+  // 且自定义动画不触发 scrollend，因此收口统一由动画完成回调（onDone）驱动。
+  // 滚到该提问气泡上方留 20px；结束/被打断后解除屏蔽，保持 free 让用户自由浏览历史。
+  const jumpToTimelineRound = useCallback((messageIndex: number, onDone?: () => void) => {
+    const el = scrollRef.current;
+    const target = el?.querySelector<HTMLElement>(`[data-message-index="${messageIndex}"]`);
+    if (!el || !target) { onDone?.(); return; }
+    const scroller = el;
+    const targetRow = target;
+
+    // 连点不同刻度时取消上一段动画（只清理，不触发它的 onDone）
+    if (timelineJumpAnimRef.current !== null) cancelAnimationFrame(timelineJumpAnimRef.current);
+
+    const offset = target.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    const to = Math.max(0, offset - TIMELINE_JUMP_GAP);
+    const from = el.scrollTop;
+    const delta = to - from;
+
+    timelineJumpRef.current = true;
+    followModeRef.current = "free";
+
+    let rafId = 0;
+    let fallbackId = 0;
+    let settled = false;
+
+    function cleanup() {
+      if (rafId) cancelAnimationFrame(rafId);
+      window.clearTimeout(fallbackId);
+      scroller.removeEventListener("wheel", interrupt);
+      scroller.removeEventListener("touchstart", interrupt);
+      timelineJumpAnimRef.current = null;
+    }
+    function interrupt() { finish(); } // 用户手动滚轮/触摸：立即让出滚动条
+    function finish() {
+      if (settled) return;
+      settled = true;
+      timelineJumpRef.current = false;
+      // 跳到历史轮后保持自由浏览：动画期间 handleScroll 被屏蔽，最后写入的
+      // 可能仍是启动瞬间的 anchor；这里显式置 free，避免解除屏蔽后被拉回当前轮。
+      followModeRef.current = "free";
+      anchorScrollTopRef.current = scroller.scrollTop;
+      cleanup();
+      flashUserMessage(targetRow); // 落位后目标提问气泡闪烁 1 秒 #EBF4FF
+      onDone?.();
+    }
+
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (Math.abs(delta) < 0.5 || reduceMotion) {
+      el.scrollTop = to;
+      finish();
+      return;
+    }
+
+    el.addEventListener("wheel", interrupt, { passive: true });
+    el.addEventListener("touchstart", interrupt, { passive: true });
+    const start = performance.now();
+    const step = (now: number) => {
+      if (settled) return;
+      const p = Math.min(1, (now - start) / TIMELINE_SCROLL_DURATION);
+      el.scrollTop = from + delta * easeOutCubic(p);
+      if (p < 1) {
+        rafId = requestAnimationFrame(step);
+        timelineJumpAnimRef.current = rafId;
+      } else {
+        finish();
+      }
+    };
+    rafId = requestAnimationFrame(step);
+    timelineJumpAnimRef.current = rafId;
+    // rAF 在后台标签页会被暂停，兜底直接落位并收口，避免标志卡死
+    fallbackId = window.setTimeout(() => { el.scrollTop = to; finish(); }, TIMELINE_SCROLL_DURATION + 200);
+  }, []);
+
+  // 时间轴刻度所依据的用户提问轮次（只取 role=user 且有文本的消息）。
+  const timelineRounds = useMemo(() => collectUserRounds(messages), [messages]);
 
   // reveal messages one at a time: the next message renders only after the
   // current one has finished its typewriter / entrance
@@ -755,9 +867,11 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   const answerDoneKey = getAnswerDoneKey(conversationId, messages);
   return (
     <div className="flex-1 min-h-0 bg-white flex flex-col">
-      <style>{`@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}@keyframes followUpIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}${RICH_TEXT_CSS}${RESULT_CARD_CSS}`}</style>
-      <div ref={scrollRef} data-chat-scroll onScroll={handleScroll} className="flex-1 min-h-0 overflow-y-auto [overflow-anchor:none]">
-        <div className="conversation-gutter min-h-full pt-[16px]">
+      <style>{`@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}@keyframes followUpIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}${RICH_TEXT_CSS}${RESULT_CARD_CSS}${TIMELINE_FLASH_CSS}`}</style>
+      {/* 时间轴定位层：relative 只包住对话滚动区（不含输入框），导航条 right-0 + top-1/2 贴右边缘垂直居中 */}
+      <div className="relative min-h-0 flex-1">
+        <div ref={scrollRef} data-chat-scroll onScroll={handleScroll} className="h-full min-h-0 overflow-y-auto [overflow-anchor:none]">
+          <div className="conversation-gutter min-h-full pt-[16px]">
           <div className="conversation-content mx-auto w-full">
             <div ref={contentRef} className="conversation-messages flex flex-col pt-[16px] pb-[56px]">
               {messages.map((msg, i) => {
@@ -780,6 +894,9 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
             </div>
           </div>
         </div>
+      </div>
+        {/* 对话时间轴导航条：固定悬浮在对话流右侧，垂直居中；显示条件与滚动联动都在组件内部处理 */}
+        <ChatTimelineNavigator scrollRef={scrollRef} rounds={timelineRounds} onJump={jumpToTimelineRound} />
       </div>
       <div aria-hidden={!showInput} className={`conversation-gutter shrink-0 transition-opacity duration-200 ${showInput ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
         <div className="conversation-content relative mx-auto w-full">
