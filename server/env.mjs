@@ -7,9 +7,10 @@ export const DEFAULT_ENV_FILE = path.join(ROOT, '.env.local')
 
 export const DEFAULT_BASE_URL = 'https://open.bigmodel.cn/api/paas/v4'
 export const DEFAULT_MODEL = 'glm-4-flash'
-// DeepSeek 走同一个 GPUStack 网关的 OpenAI 兼容接口，key 同样只放服务端环境变量。
-export const DEFAULT_DEEPSEEK_BASE_URL = 'https://52op.xyz:32473/gpustack/v1'
-export const DEFAULT_DEEPSEEK_MODEL = 'deepseek-v4.1-flash-1017'
+// DeepSeek 默认走官方 OpenAI 兼容接口；第三方 GPUStack 网关的 key 已出现过 401，
+// 官方 key 只需 DEEPSEEK_API_KEY 一个变量即可，基址和模型名不再依赖中转。
+export const DEFAULT_DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
+export const DEFAULT_DEEPSEEK_MODEL = 'deepseek-flash'
 // 模型开关密码：打开任意一个模型都要先输入这 6 位数字密码（前端只负责收集，比对在服务端）。
 export const SWITCH_CODE_LENGTH = 6
 

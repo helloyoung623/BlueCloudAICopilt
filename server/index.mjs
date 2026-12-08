@@ -9,7 +9,7 @@ import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { checkBodySize, createRateLimiter, getClientIp, readLimit, DEFAULT_MAX_BODY_BYTES, DEFAULT_RATE_PER_MIN } from './guards.mjs'
 import { readIconSvg, readKubaiAsset } from './icons.mjs'
 import { sanitizeAutomationSeed } from './automation-seed.mjs'
-import { fetchUpstream } from './upstream.mjs'
+import { fetchUpstream, describeUpstreamResponse } from './upstream.mjs'
 import { detectIntent } from './intent.mjs'
 import { composeSpecAnswer } from './workbench.mjs'
 import { fallbackSpec } from './spec.mjs'
@@ -597,12 +597,7 @@ export async function handleChat(req, res) {
 
     if (!upstream.ok || !upstream.body) {
       const detail = await upstream.text().catch(() => '')
-      let message = `模型服务返回 ${upstream.status}`
-      try {
-        const parsed = JSON.parse(detail)
-        if (parsed?.error?.message) message = parsed.error.message
-      } catch { /* 响应不是 JSON，保留默认提示 */ }
-      const error = new Error(message)
+      const error = new Error(describeUpstreamResponse(upstream.status, detail))
       error.code = upstream.status
       throw error
     }

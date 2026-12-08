@@ -40,3 +40,19 @@ export async function fetchUpstream(url, init = {}, options = {}) {
   }
   throw lastError
 }
+
+/**
+ * 解析上游非 2xx 响应体，给前端一句能直接用于排查的提示。
+ * 官方 OpenAI 风格返回 { error: { message } }，GPUStack 网关返回顶层 { message }，
+ * 两种都要认；401 额外点明是 API Key 问题，避免只显示「模型服务返回 401」。
+ */
+export function describeUpstreamResponse(status, detail) {
+  let message = `模型服务返回 ${status}`
+  try {
+    const parsed = JSON.parse(detail)
+    const raw = parsed?.error?.message ?? parsed?.message ?? (typeof parsed?.error === 'string' ? parsed.error : '')
+    if (typeof raw === 'string' && raw.trim()) message = raw.trim()
+  } catch { /* 响应不是 JSON，保留默认提示 */ }
+  if (Number(status) === 401) return `模型认证失败：${message}（请检查服务端 DEEPSEEK_API_KEY / ZHIPU_API_KEY）`
+  return message
+}

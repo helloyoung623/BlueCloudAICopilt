@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fetchUpstream, isRetryableUpstreamError } from './upstream.mjs'
+import { fetchUpstream, isRetryableUpstreamError, describeUpstreamResponse } from './upstream.mjs'
 
 function connectTimeout() {
   const error = new TypeError('fetch failed')
@@ -105,4 +105,17 @@ test('fetchUpstream: attempts 可调，最少尝试一次', async () => {
   } finally {
     globalThis.fetch = original
   }
+})
+
+test('describeUpstreamResponse: 兼容两种错误体，401 直接点明 key 问题', () => {
+  assert.equal(
+    describeUpstreamResponse(401, '{"code":401,"reason":"Unauthorized","message":"Invalid authentication credentials"}'),
+    '模型认证失败：Invalid authentication credentials（请检查服务端 DEEPSEEK_API_KEY / ZHIPU_API_KEY）',
+  )
+  assert.equal(
+    describeUpstreamResponse(401, '{"error":{"message":"Incorrect API key provided"}}'),
+    '模型认证失败：Incorrect API key provided（请检查服务端 DEEPSEEK_API_KEY / ZHIPU_API_KEY）',
+  )
+  assert.equal(describeUpstreamResponse(429, '{"message":"rate limited"}'), 'rate limited')
+  assert.equal(describeUpstreamResponse(500, 'boom'), '模型服务返回 500')
 })
