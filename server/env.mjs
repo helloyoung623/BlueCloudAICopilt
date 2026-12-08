@@ -42,6 +42,18 @@ export function parseEnvFile(filePath = DEFAULT_ENV_FILE) {
   return result
 }
 
+/**
+ * API Key 规范化：Vercel 面板粘贴时常带引号、Bearer 前缀、换行或零宽字符。
+ * 这些不会改变错误信息里显示的尾号，却会让上游判定 key 无效（401）；
+ * 这里统一清掉，只保留 key 本体。正常 key 不含空白，不受影响。
+ */
+export function normalizeApiKey(value) {
+  let key = String(value ?? '').replace(/^\uFEFF/, '').trim()
+  key = key.replace(/^Bearer\s+/i, '').trim()
+  key = key.replace(/^["'`]+|["'`]+$/g, '').trim()
+  return key.replace(/[\s\u200B-\u200D\uFEFF]/g, '')
+}
+
 export function loadModelConfig(options = {}) {
   const filePath = options.envFile ?? DEFAULT_ENV_FILE
   const fromFile = parseEnvFile(filePath)
@@ -51,7 +63,7 @@ export function loadModelConfig(options = {}) {
   }
 
   return {
-    apiKey: read('ZHIPU_API_KEY'),
+    apiKey: normalizeApiKey(read('ZHIPU_API_KEY')),
     baseUrl: read('ZHIPU_BASE_URL', DEFAULT_BASE_URL).replace(/\/+$/, ''),
     model: read('ZHIPU_MODEL', DEFAULT_MODEL),
   }
@@ -67,7 +79,7 @@ export function loadDeepSeekConfig(options = {}) {
   }
 
   return {
-    apiKey: read('DEEPSEEK_API_KEY'),
+    apiKey: normalizeApiKey(read('DEEPSEEK_API_KEY')),
     baseUrl: read('DEEPSEEK_BASE_URL', DEFAULT_DEEPSEEK_BASE_URL).replace(/\/+$/, ''),
     model: read('DEEPSEEK_MODEL', DEFAULT_DEEPSEEK_MODEL),
   }

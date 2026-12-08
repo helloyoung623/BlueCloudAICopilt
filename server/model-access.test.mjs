@@ -8,6 +8,7 @@ import {
   safeEqual,
   DEFAULT_TOKEN_TTL_MS,
 } from './model-access.mjs'
+import { normalizeApiKey } from './env.mjs'
 
 const SECRET = '123456'
 const NOW = 1_700_000_000_000
@@ -104,4 +105,15 @@ test('resolveChatModel: 密码不是 6 位数字时算配置错误', () => {
     deepseekConfig,
   })
   assert.ok(result.error.includes('MODEL_SWITCH_PASSWORD'))
+})
+
+test('normalizeApiKey: 去掉引号、Bearer 前缀、换行与零宽字符', () => {
+  assert.equal(normalizeApiKey('sk-abc123'), 'sk-abc123')
+  assert.equal(normalizeApiKey('  "sk-abc123"  '), 'sk-abc123')
+  assert.equal(normalizeApiKey("'sk-abc123'"), 'sk-abc123')
+  assert.equal(normalizeApiKey('Bearer sk-abc123'), 'sk-abc123')
+  assert.equal(normalizeApiKey('Bearer  sk-abc123\n'), 'sk-abc123')
+  assert.equal(normalizeApiKey('sk-abc\u200B123'), 'sk-abc123')
+  assert.equal(normalizeApiKey('sk-abc 123'), 'sk-abc123')
+  assert.equal(normalizeApiKey(null), '')
 })

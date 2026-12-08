@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["hnd1"],
+  "regions": ["hkg1"],
   "rewrites": [
     { "source": "/login", "destination": "/index.html" },
     { "source": "/login.html", "destination": "/index.html" }
