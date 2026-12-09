@@ -7,9 +7,13 @@ export const DEFAULT_ENV_FILE = path.join(ROOT, '.env.local')
 
 export const DEFAULT_BASE_URL = 'https://open.bigmodel.cn/api/paas/v4'
 export const DEFAULT_MODEL = 'glm-4-flash'
-// DeepSeek 默认走 GPUStack 网关的 OpenAI 兼容接口：本项目实际持有的 key 由 GPUStack 平台签发
-// （gpustack_ 前缀），发给 DeepSeek 官方必然 401。基址和模型名写死在这里，
-// 线上只需要配 DEEPSEEK_API_KEY 一项；若要改用官方 key，显式配 DEEPSEEK_BASE_URL / DEEPSEEK_MODEL 覆盖即可。
+// DeepSeek 两套上游，按 API Key 前缀自动选择（线上只需要配 DEEPSEEK_API_KEY 一项）：
+//   sk-        → 官方 API。Vercel（境外机房）出网稳定，推荐；模型名用当前官方文档的 deepseek-v4-flash。
+//   gpustack_  → 自建 GPUStack 网关。key 由 GPUStack 签发，发给官方必 401；
+//                但该网关在大陆、非标准端口 32473，Vercel 函数常因 TCP 握手超时连不上。
+// 显式配置 DEEPSEEK_BASE_URL / DEEPSEEK_MODEL 时，以显式配置为准。
+export const OFFICIAL_DEEPSEEK_BASE_URL = 'https://api.deepseek.com'
+export const OFFICIAL_DEEPSEEK_MODEL = 'deepseek-v4-flash'
 export const DEFAULT_DEEPSEEK_BASE_URL = 'https://52op.xyz:32473/gpustack/v1'
 export const DEFAULT_DEEPSEEK_MODEL = 'deepseek-v4.1-flash-1017'
 // 模型开关密码：打开任意一个模型都要先输入这 6 位数字密码（前端只负责收集，比对在服务端）。
@@ -70,19 +74,35 @@ export function loadModelConfig(options = {}) {
   }
 }
 
-/** DeepSeek 配置：key 缺省时也能启动，只有真正切到 DeepSeek 时才报错。 */
+/**
+ * DeepSeek 配置：key 缺省时也能启动，只有真正切到 DeepSeek 时才报错。
+ * 官方 key（sk- 前缀）自动走官方 API，GPUStack key 继续走原网关；显式 BASE_URL/MODEL 优先。
+ */
 export function loadDeepSeekConfig(options = {}) {
   const filePath = options.envFile ?? DEFAULT_ENV_FILE
   const fromFile = parseEnvFile(filePath)
-  const read = (key, fallback = '') => {
-    const value = process.env[key] ?? fromFile[key] ?? fallback
-    return String(value).trim()
+  // 与 loadModelConfig 不同：这里要区分「没配」和「配了空串」，空串也算显式覆盖。
+  const readRaw = key => {
+    const value = process.env[key] ?? fromFile[key]
+    return value === undefined ? undefined : String(value).trim()
   }
 
+  const apiKey = normalizeApiKey(readRaw('DEEPSEEK_API_KEY'))
+  const official = /^sk-/i.test(apiKey)
+  const defaultBaseUrl = official ? OFFICIAL_DEEPSEEK_BASE_URL : DEFAULT_DEEPSEEK_BASE_URL
+  const defaultModel = official ? OFFICIAL_DEEPSEEK_MODEL : DEFAULT_DEEPSEEK_MODEL
+  let rawBaseUrl = readRaw('DEEPSEEK_BASE_URL')
+  let rawModel = readRaw('DEEPSEEK_MODEL')
+  // 历史上 .env.example 曾把 GPUStack 的基址/模型写成非注释行，Vercel 上可能残留旧值。
+  // 换成 sk- key 后若还带着这两个旧值，会继续打不通 / 官方报 404；这里把它们视同未配置。
+  if (official && rawBaseUrl?.replace(/\/+$/, '') === DEFAULT_DEEPSEEK_BASE_URL) rawBaseUrl = undefined
+  if (official && rawModel === DEFAULT_DEEPSEEK_MODEL) rawModel = undefined
+
   return {
-    apiKey: normalizeApiKey(read('DEEPSEEK_API_KEY')),
-    baseUrl: read('DEEPSEEK_BASE_URL', DEFAULT_DEEPSEEK_BASE_URL).replace(/\/+$/, ''),
-    model: read('DEEPSEEK_MODEL', DEFAULT_DEEPSEEK_MODEL),
+    apiKey,
+    baseUrl: (rawBaseUrl || defaultBaseUrl).replace(/\/+$/, ''),
+    model: rawModel || defaultModel,
+    provider: official ? 'official' : 'gpustack',
   }
 }
 
@@ -191,6 +211,7 @@ function runCheck() {
   console.log(`  智谱地址:  ${config.baseUrl}`)
   console.log(`  智谱模型:  ${config.model}`)
   console.log(`  DS Key:    ${maskSecret(deepseek.apiKey)}`)
+  console.log(`  DS 上游:   ${deepseek.provider === 'official' ? '官方 API（sk- key 自动识别）' : 'GPUStack 网关（gpustack_ key）'}`)
   console.log(`  DS 地址:   ${deepseek.baseUrl}`)
   console.log(`  DS 模型:   ${deepseek.model}`)
   console.log(`  开关密码:  ${modelSwitch.password ? `${modelSwitch.password.length} 位` : '(未配置)'}`)

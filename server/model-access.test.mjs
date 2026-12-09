@@ -8,7 +8,7 @@ import {
   safeEqual,
   DEFAULT_TOKEN_TTL_MS,
 } from './model-access.mjs'
-import { normalizeApiKey } from './env.mjs'
+import { normalizeApiKey, loadDeepSeekConfig } from './env.mjs'
 
 const SECRET = '123456'
 const NOW = 1_700_000_000_000
@@ -105,6 +105,47 @@ test('resolveChatModel: 密码不是 6 位数字时算配置错误', () => {
     deepseekConfig,
   })
   assert.ok(result.error.includes('MODEL_SWITCH_PASSWORD'))
+})
+
+test('loadDeepSeekConfig: sk- key 自动走官方 API，gpustack_ key 保留原网关，显式配置优先', () => {
+  const keys = ['DEEPSEEK_API_KEY', 'DEEPSEEK_BASE_URL', 'DEEPSEEK_MODEL']
+  const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]))
+  const envFile = '/definitely/not/exist/.env.local'
+  try {
+    for (const key of keys) delete process.env[key]
+
+    process.env.DEEPSEEK_API_KEY = 'Bearer "sk-test123"'
+    const official = loadDeepSeekConfig({ envFile })
+    assert.equal(official.apiKey, 'sk-test123')
+    assert.equal(official.provider, 'official')
+    assert.equal(official.baseUrl, 'https://api.deepseek.com')
+    assert.equal(official.model, 'deepseek-v4-flash')
+
+    process.env.DEEPSEEK_API_KEY = 'gpustack_test123'
+    const gpustack = loadDeepSeekConfig({ envFile })
+    assert.equal(gpustack.provider, 'gpustack')
+    assert.equal(gpustack.baseUrl, 'https://52op.xyz:32473/gpustack/v1')
+    assert.equal(gpustack.model, 'deepseek-v4.1-flash-1017')
+
+    process.env.DEEPSEEK_API_KEY = 'sk-test123'
+    process.env.DEEPSEEK_BASE_URL = 'https://custom.example/v1/'
+    process.env.DEEPSEEK_MODEL = 'custom-model'
+    const overridden = loadDeepSeekConfig({ envFile })
+    assert.equal(overridden.baseUrl, 'https://custom.example/v1')
+    assert.equal(overridden.model, 'custom-model')
+
+    // 残留的 GPUStack 旧配置不能把官方 key 又带回那条不通的链路
+    process.env.DEEPSEEK_BASE_URL = 'https://52op.xyz:32473/gpustack/v1/'
+    process.env.DEEPSEEK_MODEL = 'deepseek-v4.1-flash-1017'
+    const stale = loadDeepSeekConfig({ envFile })
+    assert.equal(stale.baseUrl, 'https://api.deepseek.com')
+    assert.equal(stale.model, 'deepseek-v4-flash')
+  } finally {
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key]
+      else process.env[key] = saved[key]
+    }
+  }
 })
 
 test('normalizeApiKey: 去掉引号、Bearer 前缀、换行与零宽字符', () => {
