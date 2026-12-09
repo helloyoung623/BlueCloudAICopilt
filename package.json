@@ -94,5 +94,11 @@
     "react-dom": {
       "optional": true
     }
+  },
+  "pnpm": {
+    "overrides": {
+      "vite": "6.3.5",
+      "zod": "3.25.76"
+    }
   }
 }
