@@ -10,13 +10,15 @@ setupBrowserFixture(fixture => {
   ({ app, browser } = fixture);
 });
 
-test("对话消息区保留 56px 底部留白", { timeout: 90000 }, async () => {
+// 80px 而不是 56px：悬浮在输入框上方的「回到底部」按钮约 32px 高，留白不足时
+// 最新一行会被它压住（见 chat-auto-scroll 的「底部留白至少 80px」）。
+test("对话消息区保留 80px 底部留白", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page }) => {
     assert.ok(await sendMessage(page, "你好"));
     await waitForIdle(page);
     await page.waitForSelector(".conversation-messages");
     const padding = await page.$eval(".conversation-messages", el => getComputedStyle(el).paddingBottom);
-    assert.equal(padding, "56px");
+    assert.equal(padding, "80px");
   });
 });
 
