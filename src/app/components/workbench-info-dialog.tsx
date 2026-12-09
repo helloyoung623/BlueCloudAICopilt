@@ -1,0 +1,193 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
+import { useLocale } from "../i18n";
+
+/**
+ * 工作台「编辑信息」弹窗 — Figma 10427:65959 / 10427:66750。
+ *
+ * 720 宽、12 圆角；标题「编辑信息」16/24 Medium + 右上关闭；
+ * 内容区只有「名称」一项：图标按钮（点开 16 宫格图标面板）+ 输入框（10 字上限）；
+ * 底部取消 / 确定。名字为空时确定禁用（设计稿里的浅蓝态）。
+ */
+
+export const WORKBENCH_ICONS = [
+  { id: "app", label: "应用", src: "/assets/workbench-icon-app.svg" },
+  { id: "book", label: "文档", src: "/assets/workbench-icon-book.svg" },
+  { id: "user", label: "个人", src: "/assets/workbench-icon-user.svg" },
+  { id: "group", label: "小组", src: "/assets/workbench-icon-group.svg" },
+  { id: "team", label: "团队", src: "/assets/workbench-icon-team.svg" },
+  { id: "table", label: "表格", src: "/assets/workbench-icon-table.svg" },
+  { id: "date", label: "日期", src: "/assets/workbench-icon-date.svg" },
+  { id: "region", label: "地区", src: "/assets/workbench-icon-region.svg" },
+  { id: "goods", label: "商品", src: "/assets/workbench-icon-goods.svg" },
+  { id: "phone", label: "电话", src: "/assets/workbench-icon-phone.svg" },
+  { id: "mail", label: "邮件", src: "/assets/workbench-icon-mail.svg" },
+  { id: "webhook", label: "集成", src: "/assets/workbench-icon-webhook.svg" },
+  { id: "upload", label: "上传", src: "/assets/workbench-icon-upload.svg" },
+  { id: "company", label: "公司", src: "/assets/workbench-icon-company.svg" },
+  { id: "global", label: "全球", src: "/assets/workbench-icon-global.svg" },
+  { id: "bot", label: "智能体", src: "/assets/workbench-icon-bot.svg" },
+] as const;
+
+export function workbenchIconSrc(icon?: string | null) {
+  return WORKBENCH_ICONS.find(item => item.id === icon)?.src ?? WORKBENCH_ICONS[0].src;
+}
+
+export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  name: string;
+  icon?: string | null;
+  onConfirm: (name: string, icon: string) => void;
+}) {
+  const { t } = useLocale();
+  const [draftName, setDraftName] = useState("");
+  const [draftIcon, setDraftIcon] = useState<string>(WORKBENCH_ICONS[0].id);
+  const [iconPanelOpen, setIconPanelOpen] = useState(false);
+  const iconButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setDraftName(name);
+    setDraftIcon(icon ?? WORKBENCH_ICONS[0].id);
+    setIconPanelOpen(false);
+    // 只在打开时重置草稿：输入过程中父组件的 name 不会变
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    if (!iconPanelOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (iconButtonRef.current?.contains(target) || target.closest("[data-workbench-icon-panel]")) return;
+      setIconPanelOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIconPanelOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [iconPanelOpen]);
+
+  const tooLong = draftName.length > 10;
+  // 已有名字可能超过 10 字（模型起的标题）：不改名就照原样放过，一旦要改就必须压到 10 字内
+  const valid = draftName.trim().length > 0 && (!tooLong || draftName === name);
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!valid) return;
+    onConfirm(draftName.trim(), draftIcon);
+    onOpenChange(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        aria-describedby={undefined}
+        className="w-[720px] max-w-[calc(100%-32px)] gap-0 overflow-visible rounded-[12px] border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+      >
+        <form onSubmit={submit}>
+          {/* 标题 */}
+          <div className="flex items-center justify-between px-[24px] py-[16px]">
+            <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
+              {t("编辑信息")}
+            </DialogTitle>
+            <DialogClose asChild>
+              <button
+                type="button"
+                aria-label={t("关闭编辑信息弹窗")}
+                className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]"
+              >
+                <img src="/assets/search-dialog-close.svg" alt="" className="size-[16px]" />
+              </button>
+            </DialogClose>
+          </div>
+
+          {/* 名称字段：图标面板打开时底部让出空间，避免盖住取消 / 确定 */}
+          <div className="px-[12px] pt-[16px]">
+            <div className={iconPanelOpen ? "pb-[120px]" : "pb-[24px]"}>
+              <p className="pl-[12px] text-[14px] font-medium leading-[22px] tracking-[0.001em] text-[rgba(0,0,0,0.6)]">
+                {t("名称")}
+              </p>
+              <div className="relative flex items-center gap-[8px] px-[12px] pt-[8px]">
+                <button
+                  ref={iconButtonRef}
+                  type="button"
+                  aria-label={t("选择图标")}
+                  aria-expanded={iconPanelOpen}
+                  onClick={() => setIconPanelOpen(open => !open)}
+                  className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#e6e6e6] bg-white hover:bg-[#e6e6e6]"
+                >
+                  <img src={workbenchIconSrc(draftIcon)} alt="" className="size-[16px]" />
+                </button>
+                {iconPanelOpen && (
+                  <div
+                    data-workbench-icon-panel=""
+                    className="absolute left-[12px] top-[44px] z-[60] rounded-[8px] border border-[#f2f2f2] bg-white p-[16px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+                  >
+                    <div className="grid grid-cols-8 gap-[12px]">
+                      {WORKBENCH_ICONS.map(item => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          title={t(item.label)}
+                          aria-label={t(item.label)}
+                          aria-pressed={draftIcon === item.id}
+                          onClick={() => { setDraftIcon(item.id); setIconPanelOpen(false); }}
+                          className={`flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7] ${draftIcon === item.id ? "bg-[#f7f7f7]" : ""}`}
+                        >
+                          <img src={item.src} alt="" className="size-[16px]" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div className="flex h-[32px] min-w-0 flex-1 items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] px-[12px] focus-within:border-[#1e63f5]">
+                  <input
+                    autoFocus
+                    value={draftName}
+                    onChange={event => setDraftName(event.target.value)}
+                    maxLength={10}
+                    placeholder={t("请输入工作台名称")}
+                    aria-label={t("工作台名称")}
+                    className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+                  />
+                  <span className={`shrink-0 text-[14px] font-normal leading-[22px] ${tooLong ? "text-[#d93025]" : "text-[rgba(0,0,0,0.38)]"}`}>
+                    {draftName.length}/10
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 底部操作区 */}
+          <div className="flex items-center justify-end gap-[24px] border-t border-[#f2f2f2] px-[24px] py-[24px]">
+            <DialogClose asChild>
+              <button
+                type="button"
+                className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"
+              >
+                {t("取消")}
+              </button>
+            </DialogClose>
+            <button
+              type="submit"
+              disabled={!valid}
+              className={`cursor-pointer rounded-[4px] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] ${
+                valid
+                  ? "bg-[#1e63f5] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1]"
+                  : "cursor-not-allowed bg-[#99c3ff] text-[rgba(255,255,255,0.55)]"
+              }`}
+            >
+              {t("确定")}
+            </button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -74,6 +74,101 @@
   font-weight: 400;
 }
 
+/* 例外：侧栏「更多」里当前所在页的那一项，要和侧栏外面的选中项一样加粗。
+   上面那条规则带后代选择器，权重比工具类 .font-medium 高，必须在这里显式覆盖。 */
+[data-operation-menu] [role="menuitem"][data-active],
+[data-operation-menu] [role="menuitem"][data-active] * {
+  font-weight: 500;
+}
+
+/* 操作菜单入场：面板首次定位到锚点旁（visibility 转 visible）那一帧开始播放，
+   淡入 + 从锚点方向推入 4px + 0.98 缩放，150ms 收尾。
+   只对显式传 animateIn 的菜单生效，其余菜单保持瞬时出现；减少动效偏好下直接不播。 */
+@keyframes operation-menu-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+[data-operation-menu][data-enter] {
+  animation: operation-menu-in 150ms cubic-bezier(0.2, 0, 0, 1) both;
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-operation-menu][data-enter] {
+    animation: none;
+  }
+}
+
+/* 「自定义导航」编辑器入场：淡入 + 轻微上浮，和浮层动画同一节奏（160ms） */
+@keyframes nav-editor-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.nav-editor-in {
+  animation: nav-editor-in 160ms cubic-bezier(0.2, 0, 0, 1) both;
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-editor-in {
+    animation: none;
+  }
+}
+
+/* 拖动中捏起来的那张卡片：轻微放大 + 浮起，配合指针移动才不显得「硬切」 */
+/* 捏起来的那张卡片：只做一点放大入场；透明度交给卡片自己的 80% 白底，不叠两层 */
+@keyframes nav-drag-lift {
+  from {
+    transform: scale(0.97);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.nav-drag-lift {
+  animation: nav-drag-lift 140ms cubic-bezier(0.2, 0, 0, 1);
+  will-change: opacity, transform;
+}
+
+/* 落点指示线：出现时机做一次轻微缩放入场，之后靠 transform 过渡在行间滑动 */
+@keyframes nav-drop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.nav-drop-in {
+  animation: nav-drop-in 120ms cubic-bezier(0.2, 0, 0, 1);
+  transform-origin: left center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-drag-lift,
+  .nav-drop-in {
+    animation: none;
+  }
+}
+
 /* 附件选择面板：细滚动条贴面板右边缘 */
 .outlook-scroll {
   scrollbar-color: auto;

@@ -156,7 +156,17 @@ export class RippleEngine {
     this.p = { ...MODES[state] };
     this.set({ state, size, speed, paused, level });
     this.io = new IntersectionObserver(([entry]) => {
-      this.visible = entry.isIntersecting;
+      // 面板刚展开（宽度过渡）时 IO 可能先报一次 isIntersecting=false 且之后不再回调，
+      // 信了它动画就停在第一帧、只能等 watchdog 1.5s 自纠（用户看到「球卡一两秒」）。
+      // 报 false 的当下就用真实几何位置复核：元素其实有尺寸且在视口内就当可见。
+      if (!entry.isIntersecting) {
+        const r = this.root.getBoundingClientRect();
+        const onScreen = r.width > 0 && r.height > 0
+          && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+        this.visible = onScreen;
+      } else {
+        this.visible = true;
+      }
       this.wake();
     });
     // 主题切换（页面级或上层容器）时用新墨色重画，静止状态也要重画

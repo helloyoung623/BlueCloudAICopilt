@@ -28,6 +28,8 @@ import type { Message } from "./types";
 import type { WorkbenchCardRef } from "../workbench/artifact-bridge";
 import type { PptPageCount } from "../ppt/types";
 import { useLocale } from "../i18n";
+import { specWorkbenchKey, useNavWorkbenchIcon } from "../workbench/navigation-store";
+import { workbenchIconSrc } from "../components/workbench-info-dialog";
 
 const AUTOMATION_CARD_CSS = `
 @keyframes ac-bg{from{opacity:0}to{opacity:1}}
@@ -208,14 +210,18 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
 }
 
 // 工作台构建完成后挂在回答下方的卡片（Figma 10310:68244）：
-// #F7F7F7 底、r8、p8/12、g8；32×32 蓝→青渐变方块图标（内含白色四宫格，即「应用-面」）；
-// 标题「工作台名称」14/22 Medium 0.88，副标题日期 14/22 Regular 0.6。整卡可点，重新展开右侧预览。
+// #F7F7F7 底、r8、p8/12、g8；左侧 32×32 白色方块（r8）里放 16×16 图标；
+// 标题「工作台名称」14/22 Medium 0.88，副标题「生成中 / 日期」14/22 Regular 0.6。整卡可点，重新展开右侧预览。
+// 图标不是写死的：取「更多 → 编辑信息」里选的那个（见 navigation-store 的图标表），换图标卡片跟着变。
 function WorkbenchCard({ workbench, onOpen, instant = false }: {
   workbench: NonNullable<Message["workbench"]>;
   onOpen?: (card?: WorkbenchCardRef) => void;
   instant?: boolean;
 }) {
   const { t } = useLocale();
+  // 与工作台面板同口径：有 artifact 用 artifactId，spec 路径用结构哈希
+  const navKey = workbench.artifactId ?? (workbench.spec ? specWorkbenchKey(workbench.spec) : null);
+  const iconId = useNavWorkbenchIcon(navKey);
   return (
     <div
       role="button"
@@ -229,15 +235,9 @@ function WorkbenchCard({ workbench, onOpen, instant = false }: {
       }}
       className={`flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[12px] py-[8px] text-left transition-colors hover:bg-[#f2f2f2]${instant ? "" : ""}`}
     >
-      <span
-        aria-hidden
-        className="flex size-[32px] shrink-0 items-center justify-center rounded-[8px]"
-        style={{ backgroundImage: "linear-gradient(90deg, rgba(30,99,245,1) 0%, rgba(19,194,194,1) 100%)" }}
-      >
-        {/* 设计稿组件 10311:41504「应用-面」：实心四宫格（两大两小错位） */}
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path d="M8.66667 14V7.33333H14V14H8.66667ZM2 8.66667V2H7.33333V8.66667H2ZM6 7.33333V3.33333H3.33333V7.33333H6ZM2 14V10H7.33333V14H2ZM3.33333 12.6667H6V11.3333H3.33333V12.6667ZM10 12.6667H12.6667V8.66667H10V12.6667ZM8.66667 2H14V6H8.66667V2ZM10 3.33333V4.66667H12.6667V3.33333H10Z" fill="#FFFFFF" />
-        </svg>
+      {/* 白底 32 方块 + 16 图标（Figma 10310:68244 里的 Icon 层），不再是蓝青渐变 */}
+      <span aria-hidden data-workbench-card-icon className="flex size-[32px] shrink-0 items-center justify-center rounded-[8px] bg-white">
+        <img src={workbenchIconSrc(iconId)} alt="" className="size-[16px]" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-[4px]">
         <span className="truncate text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">

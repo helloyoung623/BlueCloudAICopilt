@@ -72,7 +72,7 @@ test("构建工作台：动效先出，结构到后渲染模块卡片，关闭�
 
     // ① 分栏在结构到达前是动效，不能是一片空白
     await page.waitForSelector("[data-workbench-loading]", { timeout: 8000 });
-    await waitForText(page, "正在生成工作台", 8000);
+    await waitForText(page, "生成中", 8000);
     assert.equal((await moduleCards(page)).length, 0, "结构还没到就不该画模块");
     // 生成中标题栏只留「关闭」：这时「更多」里没有任何能作用的东西
     assert.equal(
