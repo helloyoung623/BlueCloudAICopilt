@@ -3,8 +3,8 @@
 // ① 收起区只剩一项时，往上拖到展示区最后一行下沿下方松手也要能进展示区。
 //    曾因「去掉被拖行后收起区为空」把判定窗口从下沿+16px 收窄到 +0px，
 //    同样的落点手势在还剩别的收起项时成功、只剩一项时失效（用户实测）。
-// ② 展示区唯一的项被拖起（原位收成 0 高）后视觉上就是空的：标题「展示（n/5）」要隐藏、
-//    换成虚线落区，与展示区本来为空的状态一致；松手原位放回则恢复。
+// ② 展示区唯一的项被拖起时，原位仍留一张 ghost 卡片，所以「展示（n/5）」标题照常显示、
+//    不换成虚线落区（与收起区同一套逻辑：原位还在，title 就在）；松手原位放回保持。
 // ③ 侧栏「更多」hover 时文字加粗（font-weight 500），与选中态一致。
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -87,7 +87,7 @@ test("自定义导航：收起区末项可拖进展示区（最后一行下沿�
   });
 });
 
-test("自定义导航：展示区唯一项拖起时隐藏标题并出现虚线落区", { timeout: 180000 }, async () => {
+test("自定义导航：展示区唯一项拖起时标题仍显示（原位行淡显）", { timeout: 180000 }, async () => {
   await withPage(browser, app, async ({ page }) => {
     await page.waitForSelector("textarea", { timeout: 20000 });
     await openNavEditor(page);
@@ -101,7 +101,7 @@ test("自定义导航：展示区唯一项拖起时隐藏标题并出现虚线�
     assert.deepEqual(mid.rows.filter(r => !r.collapsed).map(r => r.id), ["projects"], "应只剩 projects 在展示区");
     assert.match(mid.title ?? "", /展示（1\/5）/, "唯一项在展示区时标题显示 1/5");
 
-    // 拖起唯一的 projects：标题隐藏、出现展示区虚线落区
+    // 拖起唯一的 projects：原位还留着 ghost 卡片，标题照常显示、不出虚线落区
     const handle = await page.$('[data-nav-row-drag="projects"]');
     const box = await handle.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -111,9 +111,11 @@ test("自定义导航：展示区唯一项拖起时隐藏标题并出现虚线�
     const during = await page.evaluate(() => ({
       title: document.querySelector("[data-nav-col-title='shown']")?.textContent ?? null,
       shownDrop: Boolean(document.querySelector("[data-nav-shown-drop]")),
+      ghost: Boolean(document.querySelector("[data-nav-drag-origin]")),
     }));
-    assert.equal(during.title, null, "唯一的展示项被拖起后标题应隐藏");
-    assert.ok(during.shownDrop, "应出现「拖动到这将直接展示」虚线落区");
+    assert.equal(during.title, "展示（1/5）", "原位有 ghost，标题仍显示");
+    assert.ok(during.ghost, "原位卡片应存在");
+    assert.equal(during.shownDrop, false, "原本有项时不应出现「拖动到这将直接展示」虚线落区");
 
     // 原位放回：标题恢复
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
