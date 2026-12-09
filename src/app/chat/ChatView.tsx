@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import { ArtifactFileCard, SmallTip } from "../components/task-artifacts";
@@ -20,7 +21,7 @@ import { ExecutionProcess, MergedProcess, PROCESS_PRESETS } from "./execution-pr
 import { ChatInput } from "./ChatInput";
 import { useChatDomain } from "./chat-domain";
 import { getAnswerDoneKey } from "./conversation-state";
-import { ANCHOR_GAP, findLastUserIndex, resolveFollowMode } from "./follow-mode";
+import { ANCHOR_GAP, FOLLOW_THRESHOLD, USER_SCROLL_INTENT_MS, findLastUserIndex, resolveFollowMode } from "./follow-mode";
 import type { FollowMode } from "./follow-mode";
 import { ChatTimelineNavigator } from "./chat-timeline-navigator";
 import { TIMELINE_JUMP_GAP, TIMELINE_SCROLL_DURATION, collectUserRounds, easeOutCubic } from "./timeline-navigator-core";
@@ -318,6 +319,18 @@ function UserMessageText({ text }: { text: string }) {
   );
 }
 
+// 每条消息的入场：挂载时从「下 32px + 透明」滑到原位（300ms），只播一次。
+// play 在挂载那一刻定下并存进 ref：正文流式变长、推荐问题后到都只是重渲染，不会重播也不会被撤销。
+// 不播时直接返回 children（不额外套一层 div），历史消息的 DOM 结构与原来完全一致。
+function MessageEnter({ play, onEntered, children }: { play: boolean; onEntered?: () => void; children: ReactNode }) {
+  const played = useRef(play).current;
+  const latest = useRef(onEntered);
+  latest.current = onEntered;
+  useEffect(() => { if (played) latest.current?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!played) return <>{children}</>;
+  return <div className="msg-enter">{children}</div>;
+}
+
 function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onRegenerateMessage, onProcessProgress, recommendationKey, onRecommendationsShown }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void;
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
@@ -586,6 +599,13 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
   );
 }
 
+// 入场动画用来判断「这条消息是不是第一次出现」的身份 key：
+// 会话 + 下标 + 角色，再带上本轮 runId（重新生成出来的新回答才算新的一条）。
+function enterKeyOf(conversationId: number | null, msg: Message, index: number): string {
+  const base = `${conversationId ?? "draft"}-${index}-${msg.role}`;
+  return msg.runId === undefined ? base : `${base}#${msg.runId}`;
+}
+
 function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onOpenConnectors }: {
   input: string;
   onInputChange: (v: string) => void;
@@ -621,15 +641,70 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   const scrollRef = useRef<HTMLDivElement>(null);
   // 「当前这一轮」＝最近一条用户提问。发消息后这一轮钉在视口顶部，之前那轮的回答
   // 被整体推到上面（要回头看可以往上滚）——用户每次都像在开一个新对话。
+  // 但本轮内容超过一屏后就不再钉了：交还给贴底跟随，提问自然滚出视口，正文一直在视野里。
   const followModeRef = useRef<FollowMode>("anchor");
   // 时间轴程序跳转期间：平滑滚动启动瞬间位置还在锚点附近，handleScroll 会把模式误判回
   // anchor 并让 useLayoutEffect 把页面拉回当前轮。跳转期间屏蔽跟随判定，滚动落定后恢复。
   const timelineJumpRef = useRef(false);
   const timelineJumpAnimRef = useRef<number | null>(null); // 时间轴跳转的 rAF，重复点击时取消上一段
+  // 新消息平滑贴底的 rAF 与监听清理（见 smoothFollowNewMessage）
+  const smoothTailRef = useRef<number | null>(null);
+  const smoothTailCleanupRef = useRef<(() => void) | null>(null);
+  // 流式跟随的持续 rAF（见 startTailFollow）：内容每长高一点就朝新底部缓动一帧
+  const tailFollowRef = useRef<number | null>(null);
+  // 用户主动上滚后暂停自动跟随；滚回底部附近或发下一条消息时恢复
+  const userPausedRef = useRef(false);
+  // 上一次 scroll 事件的位置，用来判断这一下是「往上翻」还是「往下走」
+  const lastScrollTopRef = useRef(0);
+  // 用户「手动上滚」的意图时间戳（滚轮向上 / 触摸 / 方向键 / 按下鼠标）。
+  // 只凭 scrollTop 变小会误判：执行过程收起、占位块被替换时内容变短，浏览器会把
+  // scrollTop 夹紧往下，看起来像上滚，跟随就会被永久暂停——真实预览里「回复很长却
+  // 不跟着滚」正是这么来的。
+  const lastUserScrollIntentRef = useRef(0);
+
+  // 流式跟随用的常驻缓动：内容每长高一次就启动，每帧把 scrollTop 往「内容最底部」
+  // 推进剩余距离的 30%（下限 1px），所以逐字输出时看起来是被底部轻轻拽着走，
+  // 而不是每来一段就「跳」一下。已经在跟的时候不重复起帧——新高度下一帧自然会读到。
+  const stopTailFollow = () => {
+    if (tailFollowRef.current !== null) {
+      cancelAnimationFrame(tailFollowRef.current);
+      tailFollowRef.current = null;
+    }
+  };
+  const startTailFollow = () => {
+    const el = scrollRef.current;
+    if (!el || tailFollowRef.current !== null) return;
+    // 关掉动效偏好时不做缓动，直接贴底
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      el.scrollTop = el.scrollHeight;
+      return;
+    }
+    const step = () => {
+      tailFollowRef.current = null;
+      const scroller = scrollRef.current;
+      // 用户已上滚、或已经不在贴底姿态：立刻停帧，绝不把人拽回底部
+      if (!scroller || followModeRef.current !== "tail" || userPausedRef.current) return;
+      const target = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      const distance = target - scroller.scrollTop;
+      if (distance <= 0.5) { scroller.scrollTop = target; return; }
+      scroller.scrollTop = Math.min(target, scroller.scrollTop + Math.max(1, distance * 0.3));
+      tailFollowRef.current = requestAnimationFrame(step);
+    };
+    tailFollowRef.current = requestAnimationFrame(step);
+  };
+  // 新消息入场时那段一次性缓动（280ms）的取消入口；与常驻的 tailFollow 互斥使用。
+  const cancelSmoothTail = useCallback(() => {
+    if (smoothTailRef.current !== null) { cancelAnimationFrame(smoothTailRef.current); smoothTailRef.current = null; }
+    smoothTailCleanupRef.current?.();
+    smoothTailCleanupRef.current = null;
+  }, []);
   const anchorElRef = useRef<HTMLElement | null>(null);
   const anchorIndexRef = useRef(-1);
   // 把锚点顶到视口顶部时用的 scrollTop（内容不够长时浏览器会夹紧，这里记实际值）。
   const anchorScrollTopRef = useRef(0);
+  // 本轮回答超过一屏后，把「钉住提问」交还给「贴底跟随」：提问自然滚出视口。
+  // 一旦交出，本轮不再重新钉顶（否则执行过程收起、内容变短时会把人拽回提问位置）。
+  const anchorReleasedRef = useRef(false);
   const prevConversationRef = useRef(conversationId);
   const prevLastUserIndexRef = useRef(-1);
   const lastUserIndex = useMemo(() => findLastUserIndex(messages), [messages]);
@@ -677,6 +752,18 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
     anchorScrollTopRef.current = el.scrollTop;
   };
 
+  // 这一轮（提问 → 本轮末尾）是否已经超过一屏。超过就说明「钉住提问」已经没意义了：
+  // 提问硬留在顶部只会让正文一路长出屏幕，用户得手动追。
+  // 判定只看真实内容，减掉补白（补白本身就是为了把本轮顶到视口顶部才补的）。
+  const roundExceedsViewport = () => {
+    const el = scrollRef.current;
+    const anchor = anchorElRef.current;
+    if (!el || !anchor || !anchor.isConnected) return false;
+    const anchorOffset = anchor.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+    const contentHeight = el.scrollHeight - spacerHeightRef.current;
+    return contentHeight - anchorOffset + ANCHOR_GAP >= el.clientHeight;
+  };
+
   // useLayoutEffect：切会话或新的一轮开始时，在绘制前就把这一轮定位到视口顶部，
   // 用 useEffect 会先画出「停在旧滚动位置」的一帧，看起来像内容重新加载了一次。
   // 图标/字体高度在下一帧才最终确定，补一次 rAF 校正，避免停在差十几像素的位置。
@@ -688,9 +775,13 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
       prevConversationRef.current = conversationId;
       prevLastUserIndexRef.current = lastUserIndex;
       followModeRef.current = "anchor";
+      // 发下一条消息（或换会话）＝重新开始跟：清掉「用户上滚暂停」的标记
+      userPausedRef.current = false;
+      stopTailFollow();
       anchorIndexRef.current = -1;
       anchorElRef.current = null;
       anchorScrollTopRef.current = 0;
+      anchorReleasedRef.current = false;
     }
     if (lastUserIndex < 0) return;
     if (lastUserIndex !== anchorIndexRef.current || !anchorElRef.current?.isConnected) {
@@ -701,9 +792,12 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
       anchorElRef.current = anchor;
     }
     syncSpacer();
-    if (timelineJumpRef.current || followModeRef.current !== "anchor") return;
+    // 已经交给贴底跟随了（本轮超过一屏），就不要再把提问拽回视口顶部
+    if (timelineJumpRef.current || followModeRef.current !== "anchor" || anchorReleasedRef.current) return;
     scrollToAnchor();
-    const id = requestAnimationFrame(() => { if (!timelineJumpRef.current && followModeRef.current === "anchor") scrollToAnchor(); });
+    const id = requestAnimationFrame(() => {
+      if (!timelineJumpRef.current && followModeRef.current === "anchor" && !anchorReleasedRef.current) scrollToAnchor();
+    });
     return () => cancelAnimationFrame(id);
   });
 
@@ -720,42 +814,144 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
       if (timelineJumpRef.current) return; // 时间轴跳转中，别抢滚动条
       const mode = followModeRef.current;
       if (mode === "anchor") {
+        // 本轮回答已经超过一屏：提问不再钉在视口顶部，交给贴底跟随，
+        // 提问随之被自然滚出视口（用户想回看往上滚即可）。
+        if (roundExceedsViewport()) {
+          anchorReleasedRef.current = true;
+          followModeRef.current = "tail";
+          if (smoothTailRef.current === null && !userPausedRef.current) startTailFollow();
+          return;
+        }
+        stopTailFollow();
         // 内容长高都在当前这一轮下面，锚点位置不变，重新贴一次即可。
         scrollToAnchor();
         return;
       }
-      if (mode !== "tail") return;
-      // 内容刚变高这一帧的 scrollHeight 可能还没算完，放到下一帧再贴底，避免永远差几十像素
-      el.scrollTop = el.scrollHeight;
-      requestAnimationFrame(() => { if (followModeRef.current === "tail") el.scrollTop = el.scrollHeight; });
+      if (mode !== "tail" || userPausedRef.current) { stopTailFollow(); return; }
+      // 新消息的平滑贴底正在跑：让它自己把长高的部分追完，别另起一段缓动
+      if (smoothTailRef.current !== null) return;
+      // 逐字输出时内容会一路长高：起一段缓动逐帧追底部，而不是瞬时吸附，
+      // 视觉上是被底部轻轻拽着走；用户上滚时 startTailFollow 内部会自行停帧。
+      startTailFollow();
     });
     observer.observe(inner);
     return () => observer.disconnect();
   }, []);
 
-  // 回到底部按钮：距底部超过 80px（即下方还有 >80px 内容被遮住）时显示
+  // 回到底部按钮：离底部超过跟随阈值（80px）时显示
   const [showBackToBottom, setShowBackToBottom] = useState(false);
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     const anchor = anchorElRef.current;
     if (!el) return;
     const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setShowBackToBottom(distanceToBottom > 80);
+    setShowBackToBottom(distanceToBottom > FOLLOW_THRESHOLD);
+    // 这一下是往上翻还是往下走：拿上一次 scroll 的位置比较（程序自己的滚动也是 scroll 事件，
+    // 但它朝下、且会落在底部附近，不会被误判成「用户上滚」）。
+    const delta = el.scrollTop - lastScrollTopRef.current;
+    lastScrollTopRef.current = el.scrollTop;
     // 时间轴跳转期间不改写跟随模式：平滑滚动刚启动时仍停在锚点附近，
     // 若此时判成 anchor，下面的 useLayoutEffect 会把页面拉回当前轮，跳转就失效了。
     if (timelineJumpRef.current) return;
+    // scrollTop 变小有两种来路：用户自己往上翻，或者内容变短（执行过程收起、占位块被替换）
+    // 后浏览器把滚动位置夹紧。只有紧接着真实输入的那一下才算「用户上滚」。
+    const userUp = delta < -1 && performance.now() - lastUserScrollIntentRef.current < USER_SCROLL_INTENT_MS;
+    if (userUp) {
+      // 用户主动向上滚（哪怕只滚一小段就进了 80px 判定带）：立刻暂停自动跟随，绝不拽回底部。
+      userPausedRef.current = true;
+      cancelSmoothTail();
+      stopTailFollow();
+    } else if (delta < -1) {
+      // 内容变短导致的夹紧：不算上滚，也不解除跟随——正在贴底就重新贴回去。
+      if (anchorReleasedRef.current && !userPausedRef.current) startTailFollow();
+    } else if (delta > 1 && distanceToBottom <= FOLLOW_THRESHOLD) {
+      // 自己滚回底部附近：恢复跟随，之后内容继续长高就跟到底
+      userPausedRef.current = false;
+    }
     // 拿「上次把锚点顶到顶部时记下的位置」做比较，而不是现场量：
     // 上面那一轮的高度会变（执行过程收起等），现场量会把程序自己的滚动误判成用户滚动。
     const anchorDelta = anchor ? el.scrollTop - anchorScrollTopRef.current : null;
+    // 本轮已经交出钉顶（回答超过一屏）后不再回到 anchor：否则往回滚到提问位置时
+    // 又会被重新钉在顶部，跟贴底跟随来回打架。
+    // 交出后也不拿「距底 > 80px」判 free —— 内容长高快于缓动时距离会短暂超过阈值，
+    // 那是在追，不是用户离开；只有用户上滚（delta < -1，上面已置暂停）才停下来。
+    if (anchorReleasedRef.current) {
+      followModeRef.current = userPausedRef.current ? "free" : "tail";
+      return;
+    }
     // 停在锚点附近＝还在「当前这一轮」上；贴底＝在读最新一段；其余＝用户自己在翻历史。
     followModeRef.current = resolveFollowMode({ anchorDelta, distanceToBottom });
+  }, [cancelSmoothTail]);
+  // 记录真实的「用户想往上翻」输入：滚轮向上、触摸、方向键、按下鼠标（含拖滚动条）。
+  // handleScroll 靠这个时间戳区分「用户上滚」和「内容变短被夹紧」，不靠 scrollTop 差值猜。
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const mark = () => { lastUserScrollIntentRef.current = performance.now(); };
+    const onWheel = (event: WheelEvent) => { if (event.deltaY < 0) mark(); };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "ArrowUp" || event.key === "PageUp" || event.key === "Home") mark();
+    };
+    el.addEventListener("wheel", onWheel, { passive: true });
+    el.addEventListener("touchstart", mark, { passive: true });
+    el.addEventListener("touchmove", mark, { passive: true });
+    el.addEventListener("pointerdown", mark);
+    el.addEventListener("keydown", onKeyDown);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", mark);
+      el.removeEventListener("touchmove", mark);
+      el.removeEventListener("pointerdown", mark);
+      el.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
+  // 新消息出现时平滑贴底：原生 smooth 会被「内容继续变高」时的 scrollTop 赋值打断，
+  // 这里自己缓动，每帧重读 scrollHeight（回答还在长高也跟着走）。
+  // 只在「已经贴底」的跟随姿态下接手——钉住当前轮（anchor）/ 用户翻历史（free）都不抢滚动条。
   const scrollToBottom = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
     followModeRef.current = "tail";
+    // 点「回到底部」＝用户明确要跟最新内容，解除上滚暂停
+    userPausedRef.current = false;
+    cancelSmoothTail();
+    stopTailFollow();
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, []);
+  }, [cancelSmoothTail]);
+  const smoothFollowNewMessage = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (followModeRef.current !== "tail" || userPausedRef.current) return;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduceMotion) { el.scrollTop = el.scrollHeight; return; }
+    // 入场缓动与流式跟随不并存：这一段自己会把长高的部分追完
+    stopTailFollow();
+    cancelSmoothTail();
+    const from = el.scrollTop;
+    const start = performance.now();
+    // 用户自己滚轮/触摸就立即让出滚动条，不跟用户抢
+    const interrupt = () => cancelSmoothTail();
+    el.addEventListener("wheel", interrupt, { passive: true });
+    el.addEventListener("touchstart", interrupt, { passive: true });
+    smoothTailCleanupRef.current = () => {
+      el.removeEventListener("wheel", interrupt);
+      el.removeEventListener("touchstart", interrupt);
+    };
+    const step = (now: number) => {
+      smoothTailRef.current = null;
+      const scroller = scrollRef.current;
+      if (!scroller || followModeRef.current !== "tail") { smoothTailCleanupRef.current?.(); smoothTailCleanupRef.current = null; return; }
+      const p = Math.min(1, (now - start) / 280);
+      const target = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      scroller.scrollTop = from + (target - from) * easeOutCubic(p);
+      if (p < 1) { smoothTailRef.current = requestAnimationFrame(step); return; }
+      scroller.scrollTop = scroller.scrollHeight;
+      smoothTailCleanupRef.current?.();
+      smoothTailCleanupRef.current = null;
+    };
+    smoothTailRef.current = requestAnimationFrame(step);
+  }, [cancelSmoothTail]);
+  useEffect(() => () => { cancelSmoothTail(); stopTailFollow(); }, [cancelSmoothTail]);
 
   // 时间轴跳转：屏蔽锚点跟随，避免「钉住当前轮」的逻辑把滚动位置抢回去
   //（尤其点击上方历史轮次时，滚动启动瞬间仍在锚点附近，最容易被误判成 anchor）。
@@ -866,27 +1062,67 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   // 用户一发新消息，旧回答立即降为 hover 显示、推荐问题和重新生成按钮都消失。
   const lastAiIndex = messages.length - 1;
   const answerDoneKey = getAnswerDoneKey(conversationId, messages);
+  // 入场动画的「新消息」判定：比对上一次提交里已经出现过的消息 key。
+  // 切会话是整表替换、挂载时已在的历史消息是整批揭示，先把它们记为「已出现」，
+  // 不播入场；同一会话里新追加、并且第一次出现在页面上的那一条才播一次。
+  // 空会话拿到 id（首条提问）不算切换，否则第一次发消息不播入场。
+  const enterStateRef = useRef<{ conv: number | null; keys: Set<string> }>({
+    conv: conversationId,
+    // 挂载时就已存在的历史消息（带 instant 标记）先记为「已出现」：
+    // 它们可能因为 revealed 落后而晚一帧才挂载，不能被当成新消息滑进来。
+    keys: new Set(messages.flatMap((msg, i) => (msg.instant ? [enterKeyOf(conversationId, msg, i)] : []))),
+  });
+  const enterState = enterStateRef.current;
+  // 从历史载入的会话整批消息都带 instant（handleSelectHistory 用 toInstantMessages 打的标）。
+  // 空会话发第一条消息也会让 id 从 null 变成新值，但那条消息没有 instant 标记，
+  // 靠这一点区分「打开历史会话」和「在新会话里发第一条消息」。
+  const bulkHistory = messages.length > 0 && messages.every(msg => msg.instant);
+  const conversationSwitched = enterState.conv !== conversationId && !(enterState.conv === null && !bulkHistory);
+  const canEnter = !conversationSwitched;
+  // 本次提交里真正渲染出来的消息 key（渲染阶段收集，布局阶段并进已出现集合）
+  const enteredKeys = new Set<string>();
+  useLayoutEffect(() => {
+    const keys = conversationSwitched ? new Set<string>() : new Set(enterState.keys);
+    if (conversationSwitched) {
+      // 历史消息可能还在逐条揭示（revealed 落后），这里把整批 key 先记为已出现，
+      // 免得它们下一帧挂载时才被当成「新消息」滑进来。
+      messages.forEach((msg, i) => { if (msg.instant) keys.add(enterKeyOf(conversationId, msg, i)); });
+    }
+    enteredKeys.forEach(key => keys.add(key));
+    enterStateRef.current = { conv: conversationId, keys };
+  });
   return (
     <div className="flex-1 min-h-0 bg-white flex flex-col">
-      <style>{`@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}@keyframes followUpIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}${RICH_TEXT_CSS}${RESULT_CARD_CSS}${TIMELINE_FLASH_CSS}`}</style>
+      <style>{`@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}@keyframes followUpIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}@keyframes msgEnter{0%{opacity:0;transform:translateY(32px)}100%{opacity:1;transform:translateY(0)}}.msg-enter{animation:msgEnter 300ms cubic-bezier(0.22,1,0.36,1) backwards}@media (prefers-reduced-motion: reduce){.msg-enter{animation:none}}${RICH_TEXT_CSS}${RESULT_CARD_CSS}${TIMELINE_FLASH_CSS}`}</style>
       {/* 时间轴定位层：relative 只包住对话滚动区（不含输入框），导航条 right-0 + top-1/2 贴右边缘垂直居中 */}
       <div className="relative min-h-0 flex-1">
         <div ref={scrollRef} data-chat-scroll onScroll={handleScroll} className="h-full min-h-0 overflow-y-auto [overflow-anchor:none]">
           <div className="conversation-gutter min-h-full pt-[16px]">
           <div className="conversation-content mx-auto w-full">
-            <div ref={contentRef} className="conversation-messages flex flex-col pt-[16px] pb-[56px]">
+            {/* 底部留白 80px：输入框是滚动区外面的兄弟节点（结构上不重叠），
+                但这 80px 还要避开悬浮在输入框上方的「回到底部」按钮（40px 高 + 距输入框 32px），
+                免得最新一行字压在它下面。 */}
+            <div ref={contentRef} className="conversation-messages flex flex-col pt-[16px] pb-[80px]">
               {messages.map((msg, i) => {
                 if (i > revealed) return null;
                 // key 带上会话 id + 消息角色：切换会话、以及同一 index 上 process→ai 替换时都强制重挂。
                 // 否则无工具轮里 process 被移除、ai 补到同一 index，React 会复用 process 的 ChatMessageRow
                 // 实例（revealed 仍是 MAX_SAFE_INTEGER），正文就会整段蹦出来而不是逐字打字。
                 const rowKey = `${conversationId ?? "draft"}-${i}-${msg.role}`;
+                // 入场动画：这条消息第一次出现在页面上时播一次（300ms 上滑 32px + 渐显）。
+                // 挂载后正文继续流式变长只是重渲染，不会重播；动画放在行内层，
+                // 外层 data-message-index / data-round-start 的布局盒子不受 transform 影响，滚动定位照旧。
+                const enterKey = enterKeyOf(conversationId, msg, i);
+                const enter = canEnter && !enterState.keys.has(enterKey);
+                enteredKeys.add(enterKey);
                 if (msg.role === "process" && taskComplete) {
                   return i === firstProcessIndex ? <div key={rowKey} className={`w-full ${spacingBefore(i)}`}><MergedProcess presets={processPresets} /></div> : null;
                 }
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
-                    <ChatMessageRow msg={msg} index={i} isLastAi={i === lastAiIndex} instant={Boolean(msg.instant)} advance={advance} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => toast.success(`${t("本地示例：开始下载")}${artifact.name}`)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onRegenerateMessage={onRegenerateMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
+                    <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
+                      <ChatMessageRow msg={msg} index={i} isLastAi={i === lastAiIndex} instant={Boolean(msg.instant)} advance={advance} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => toast.success(`${t("本地示例：开始下载")}${artifact.name}`)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onRegenerateMessage={onRegenerateMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
+                    </MessageEnter>
                   </div>
                 );
               })}
