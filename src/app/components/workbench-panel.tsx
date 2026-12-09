@@ -35,7 +35,9 @@ function WorkbenchPanel({
   artifactId,
   version,
   loading = false,
+  fullscreen = false,
   onClose,
+  onToggleFullscreen,
   onRename,
   onSave,
   onDelete,
@@ -50,7 +52,11 @@ function WorkbenchPanel({
   /** 当前已保存的版本号，编辑态显示「当前 v2」，让「保存」有明确落点。 */
   version?: number | null;
   loading?: boolean;
+  /** 全屏：面板铺满整个主区域（对话区被盖住），标题栏右侧的「全屏」换成「收起」 */
+  fullscreen?: boolean;
   onClose: () => void;
+  /** 全屏 / 退出全屏。没有它时不画这个按钮（分栏以外的调用方不用感知） */
+  onToggleFullscreen?: () => void;
   onRename?: (title: string) => void;
   /** 保存草稿：追加新版本后由 App 填新的 doc / ops。 */
   onSave?: (doc: WorkbenchDoc) => Promise<void> | void;
@@ -266,7 +272,10 @@ function WorkbenchPanel({
 
   const liveCount = doc ? doc.modules.reduce((sum, module) => sum + (module.metrics ?? []).filter(metric => metric.value).length, 0) : 0;
   return (
-    <aside className="flex h-full min-h-0 w-full flex-col border-l border-[#f2f2f2] bg-white">
+    <aside
+      className={`flex h-full min-h-0 w-full flex-col bg-white ${fullscreen ? "" : "border-l border-[#f2f2f2]"}`}
+      data-workbench-panel-fullscreen={fullscreen ? "" : undefined}
+    >
       <div className="flex h-[48px] shrink-0 items-center justify-between border-b border-[#f2f2f2] px-[16px]">
         {editing ? (
           <input
@@ -313,6 +322,27 @@ function WorkbenchPanel({
                 className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6]"
               >
                 <img src="/assets/automation-more.svg" alt="" className="size-[16px]" />
+              </button>
+            </SmallTip>
+          )}
+          {/* 全屏 / 收起：和「更多」「关闭」同一组，全屏时图标换成朝内的双箭头 */}
+          {onToggleFullscreen && (
+            <SmallTip label={t(fullscreen ? "退出全屏" : "全屏")}>
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                aria-label={t(fullscreen ? "退出全屏" : "全屏")}
+                aria-pressed={fullscreen}
+                data-workbench-fullscreen={fullscreen ? "on" : "off"}
+                className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6]"
+              >
+                <img
+                  // 注意仓库里这两个素材的名字和内/外是反的：taskpanel-collapse 是朝外的「全屏」，
+                  // taskpanel-expand 是朝内的「收起」（import-task-panel 里也是这么用的）
+                  src={fullscreen ? "/assets/taskpanel-expand.svg" : "/assets/taskpanel-collapse.svg"}
+                  alt=""
+                  className="size-[16px]"
+                />
               </button>
             </SmallTip>
           )}

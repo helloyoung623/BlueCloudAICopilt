@@ -341,6 +341,74 @@ export default function App() {
   // mounted 让关闭时先播完收起动画再卸载面板内容，避免内容瞬间消失。
   const [workbenchResizing, setWorkbenchResizing] = useState(false);
   const [workbenchMounted, setWorkbenchMounted] = useState(false);
+  // 工作台全屏（Figma 10482:86325）：预览区铺满整个主区域、把对话区盖住，侧栏不动。
+  // 只有「分栏 / 全屏」两种落点，closing 是收起动画的那一小段 —— 播完才回分栏，宽度不会硬切。
+  const [workbenchFsPhase, setWorkbenchFsPhase] = useState<"off" | "on" | "closing">("off");
+  const workbenchFullscreen = workbenchFsPhase !== "off";
+  const workbenchPanelRef = useRef<HTMLDivElement | null>(null);
+  // 进入全屏的动画起点：点「全屏」那一刻量到的分栏宽度；面板关着时是 0（从右边铺开）
+  const [workbenchFsFrom, setWorkbenchFsFrom] = useState(0);
+  // 这次进入要不要播「铺开」动画：侧栏导航进来是「一打开就是全屏」，
+  // 从关闭态铺开那 320ms 反而是多余的过场，所以不进动画直接落在满宽。
+  const [workbenchFsEntry, setWorkbenchFsEntry] = useState<"grow" | "none">("grow");
+  const enterWorkbenchFullscreen = useCallback((options?: { instant?: boolean }) => {
+    setWorkbenchFsFrom(workbenchPanelRef.current?.offsetWidth ?? 0);
+    setWorkbenchFsEntry(options?.instant ? "none" : "grow");
+    setWorkbenchFsPhase("on");
+  }, []);
+  const toggleWorkbenchFullscreen = useCallback(() => {
+    // 「收起」动画没播完又点了一下：按再次铺开处理，起点取当前宽度
+    if (workbenchFsPhase !== "on") {
+      enterWorkbenchFullscreen();
+      return;
+    }
+    setWorkbenchFsPhase("closing");
+  }, [workbenchFsPhase, enterWorkbenchFullscreen]);
+  // 面板关掉（右上角关闭、删掉工作台、切会话等所有路径）时退出全屏，下次打开回到分栏
+  useEffect(() => {
+    if (!workbenchPanelOpen) setWorkbenchFsPhase("off");
+  }, [workbenchPanelOpen]);
+  // 收起方式：标题栏「关闭」保留 360ms 收起过渡；页面级跳转（新任务 / 切任务 / 回首页 / 换页面）
+  // 用 instant 直接消失 —— 尤其是全屏态下播过渡，等于把整块主区域从右往左扫一遍，
+  // 看着像布局在动（用户反馈的那个「从右往左移动」）。
+  const [workbenchInstantClose, setWorkbenchInstantClose] = useState(false);
+  const closeWorkbenchPanel = useCallback((options?: { instant?: boolean }) => {
+    if (options?.instant) {
+      setWorkbenchInstantClose(true);
+      // 同一批里落回分栏样式，这一帧就已经是 width 0，不会先从满宽收一遍
+      setWorkbenchFsPhase("off");
+    }
+    setWorkbenchPanelOpen(false);
+  }, []);
+  // 这次关闭已经落在最终宽度，把标记撤掉，下次打开/关闭仍有过渡
+  useEffect(() => {
+    if (!workbenchInstantClose) return;
+    const timer = window.setTimeout(() => setWorkbenchInstantClose(false), 90);
+    return () => window.clearTimeout(timer);
+  }, [workbenchInstantClose]);
+  // 收起动画兜底：系统开了「减少动效」时关键帧被关掉、animationend 不会来，
+  // 那个状态下整块会一直停在 closing（贴右绝对层 + 图标像收起）。
+  // 用一个略长于动画的定时器兜住，超过就直接落回分栏。
+  useEffect(() => {
+    if (workbenchFsPhase !== "closing") return;
+    const timer = window.setTimeout(() => {
+      setWorkbenchFsPhase(phase => (phase === "closing" ? "off" : phase));
+    }, 340);
+    return () => window.clearTimeout(timer);
+  }, [workbenchFsPhase]);
+  // 全屏时 Esc 退出：输入框里的 Esc（取消改名）和弹窗自己的 Esc 不抢
+  useEffect(() => {
+    if (!workbenchFullscreen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      setWorkbenchFsPhase(phase => (phase === "on" ? "closing" : phase));
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [workbenchFullscreen]);
   // 右侧分栏的工作台结构。新工作台以 artifactId + ops 为准；doc 保留用于旧消息兼容与标题/脚注。
   const [workbenchDoc, setWorkbenchDoc] = useState<WorkbenchDoc | null>(null);
   const [workbenchArtifactId, setWorkbenchArtifactId] = useState<string | null>(null);
@@ -378,31 +446,39 @@ export default function App() {
     setWorkbenchOps(null);
     setWorkbenchVersion(null);
   }, []);
-  // 换会话 / 回到首页时，右侧分栏里那份结构已经对不上当前对话，直接清掉（面板开着就回到空态）
+  // 换会话 / 回到首页时，右侧分栏里那份结构已经对不上当前对话：结构清掉，面板一起收起。
+  // 只清结构不收面板的话，切到一个没有工作台的任务会白撑一块空面板（用户看到的「自动展开」）。
+  // 本轮「正在生成工作台」是流事件里自己开面板，不依赖切换时保住开启状态。
   useEffect(() => {
     applyWorkbenchDoc(null);
-  }, [activeHistoryId, applyWorkbenchDoc]);
+    closeWorkbenchPanel({ instant: true });
+  }, [activeHistoryId, applyWorkbenchDoc, closeWorkbenchPanel]);
 
-  const openArtifactById = useCallback((id: string) => {
+  const openArtifactById = useCallback((id: string, options?: { fullscreen?: boolean }) => {
     readArtifactDoc(artifactStore, id).then(result => {
       if (!result) return;
       const doc = result.doc ?? { name: result.artifact.title, modules: [] };
       applyWorkbenchDoc(doc, result.artifact.id, opsOf(result.artifact), result.artifact.currentVersion);
       setWorkbenchPanelOpen(true);
+      // 导航进来的工作台直接全屏：结构就绪的同一次提交里把落点定成「满屏」，不播铺开动画
+      if (options?.fullscreen) enterWorkbenchFullscreen({ instant: true });
     }).catch(() => {});
-  }, [applyWorkbenchDoc]);
+  }, [applyWorkbenchDoc, enterWorkbenchFullscreen]);
 
   // 侧栏「更多」里的导航项：spec 路径没有 Artifact，导航项自带结构快照，重新打开就再喂一次渲染器。
+  // 从导航进入的工作台默认全屏展示（Figma 10482:86325），想看分栏再点标题栏「收起」。
   const openNavWorkbench = useCallback((id: string) => {
     const entry = getNavWorkbench(id);
     if (entry?.spec) {
       // 用导航项上的名字（可能被「编辑信息」改过），结构标题跟着走
       applyWorkbenchSpec({ ...entry.spec, title: entry.name });
       setWorkbenchPanelOpen(true);
+      // 顶部打开的：进入即满屏，不走「从右边铺开」那段
+      enterWorkbenchFullscreen({ instant: true });
       return;
     }
-    openArtifactById(id);
-  }, [applyWorkbenchSpec, openArtifactById]);
+    openArtifactById(id, { fullscreen: true });
+  }, [applyWorkbenchSpec, openArtifactById, enterWorkbenchFullscreen]);
 
   // 本地预览入口：带 ?demo=workbench 打开时补一份示例工作台并展开右侧分栏。
   // 不带参数完全不触发，聊天生成与首页最近工作台两条正常路径不受影响。
@@ -444,11 +520,11 @@ export default function App() {
   // 导航面板的入口由面板层按 id 移除。
   const deleteArtifact = useCallback(() => {
     if (workbenchArtifactId) artifactStore.remove(workbenchArtifactId).catch(() => {});
-    setWorkbenchPanelOpen(false);
+    closeWorkbenchPanel({ instant: true });
     applyWorkbenchDoc(null);
     refreshRecentArtifacts();
     toast(t("工作台已删除"));
-  }, [workbenchArtifactId, applyWorkbenchDoc, refreshRecentArtifacts, t]);
+  }, [workbenchArtifactId, applyWorkbenchDoc, refreshRecentArtifacts, closeWorkbenchPanel, t]);
 
   // 保存草稿：追加一版（历史不动），标题变了再同步元数据；调用方拿到 Promise 才知道成功与否。
   const saveArtifact = useCallback(async (doc: WorkbenchDoc) => {
@@ -848,6 +924,8 @@ export default function App() {
     dispatchView({ type: "chatKeepArchive" });
     clearDraftAttachments(true);
     setInput("");
+    // 切到的任务有没有工作台都不该继承上一个任务的预览区：页内跳转直接收起
+    closeWorkbenchPanel({ instant: true });
     setActiveHistoryId(id);
     setActiveProjectId(item.projectId ?? null);
     setSelectedProjectId(null);
@@ -871,7 +949,7 @@ export default function App() {
     setInput("");
     setPptGeneration(false);
     setWorkbenchMode(false);
-    setWorkbenchPanelOpen(false);
+    closeWorkbenchPanel({ instant: true });
     setStage("idle");
     dispatchView({ type: "chatKeepArchive" });
     setActiveHistoryId(null);
@@ -1776,7 +1854,7 @@ export default function App() {
     clearDraftAttachments(true);
     setInput("");
     setPptGeneration(false);
-    setWorkbenchPanelOpen(false);
+    closeWorkbenchPanel({ instant: true });
     setWorkbenchMode(false);
     setPptPages("智能匹配");
     setStage("idle");
@@ -1812,7 +1890,7 @@ export default function App() {
     clearDraft();
     clearDraftAttachments(true);
     setInput("");
-    setWorkbenchPanelOpen(false);
+    closeWorkbenchPanel({ instant: true });
     setPptGeneration(false);
     setWorkbenchMode(false);
     setStage("idle");
@@ -1839,7 +1917,7 @@ export default function App() {
     dispatchView({ type: "chat" });
     setSelectedProjectId(null);
     setActiveProjectId(null);
-    setWorkbenchPanelOpen(false);
+    closeWorkbenchPanel({ instant: true });
     setStage("idle");
     setPptGeneration(false);
     setWorkbenchMode(false);
@@ -1962,7 +2040,7 @@ export default function App() {
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
     clearDraft();
-    setWorkbenchPanelOpen(false);
+    closeWorkbenchPanel({ instant: true });
     clearDraftAttachments(true);
     setInput("");
     setPptGeneration(false);
@@ -1977,7 +2055,7 @@ export default function App() {
   const handleOpenArchive = () => {
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
-    setWorkbenchPanelOpen(false);
+    closeWorkbenchPanel({ instant: true });
     clearDraft();
     clearDraftAttachments(true);
     setInput("");
@@ -1992,7 +2070,7 @@ export default function App() {
   // Figma 10118:87777：输入框 + 菜单 / 头像菜单的「连接器」都进入同一页
   const handleOpenConnectors = () => {
     setMobileNavigationOpen(false);
-    setWorkbenchPanelOpen(false);
+    closeWorkbenchPanel({ instant: true });
     generationRuns.invalidateGlobal();
     clearDraft();
     clearDraftAttachments(true);
@@ -2288,8 +2366,12 @@ export default function App() {
           style={{
             flex: "0 0 auto",
             width: workbenchPanelOpen ? `${workbenchRatio * 100}%` : "100%",
-            // 展开/收起走缓出曲线；拖拽时关掉过渡，保证跟手
-            transition: workbenchResizing ? "none" : "width 360ms cubic-bezier(0.4, 0, 0.2, 1)",
+            // 展开/收起走缓出曲线；拖拽时关掉过渡，保证跟手。
+            // 页面级跳转（新任务/切任务）用 instant：面板瞬间收起时对话区也从 25% 回到 100%，
+            // 这里再播 360ms 就是用户看到的「布局从右往左移动」。
+            transition: workbenchResizing || workbenchInstantClose
+              ? "none"
+              : "width 360ms cubic-bezier(0.4, 0, 0.2, 1)",
           }}
         >
         {/* 自动化任务页（Figma 9937:57105）与连接器页（Figma 10118:87777）没有全局顶栏；
@@ -2477,7 +2559,7 @@ export default function App() {
               onOpenConnectors={handleOpenConnectors}
             />
         }
-        {workbenchPanelOpen && (
+        {workbenchPanelOpen && !workbenchFullscreen && (
           <WorkbenchResizeHandle
             ratio={workbenchRatio}
             onRatioChange={setWorkbenchRatio}
@@ -2486,11 +2568,20 @@ export default function App() {
         )}
         </div>
         {/* 分栏容器常驻（宽度 0 ↔ 比例%），这样首次展开才有过渡的起始值；
-            面板内容按 mounted 延迟卸载，关闭动画播完再销毁 */}
+            面板内容按 mounted 延迟卸载，关闭动画播完再销毁。
+            全屏时它变成贴右的绝对层（定位参照外层 chat-layout，连顶栏一起盖住），
+            只靠动画改宽度：右边缘不动，宽出来的部分朝左吃掉对话区。 */}
         <div
+          ref={workbenchPanelRef}
           aria-hidden={!workbenchPanelOpen}
-          className="flex min-h-0 min-w-0 flex-col overflow-hidden"
-          style={{
+          data-workbench-panel-wrap
+          data-workbench-panel-fs={workbenchFsPhase}
+          className={`flex min-h-0 min-w-0 flex-col overflow-hidden ${
+            workbenchFsPhase === "on"
+              ? workbenchFsEntry === "grow" ? "workbench-fs-grow" : ""
+              : workbenchFsPhase === "closing" ? "workbench-fs-shrink" : ""
+          }`}
+          style={(workbenchFsPhase === "off" ? {
             flex: "0 0 auto",
             // 百分比是相对分栏容器算的，但对话区还有 320px 最小宽度：
             // 窗口不够宽时 25%/75% 会被左栏最小宽顶出容器，把面板右侧（更多/关闭）推出视口。
@@ -2501,11 +2592,33 @@ export default function App() {
             opacity: workbenchPanelOpen ? 1 : 0,
             pointerEvents: workbenchPanelOpen ? "auto" : "none",
             // 展开：先把宽度推出来，内容晚 140ms 淡入；收起：内容先退场
-            transition: workbenchResizing
+            transition: workbenchResizing || workbenchInstantClose
               ? "none"
               : workbenchPanelOpen
                 ? "width 360ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms ease-out 120ms"
                 : "width 360ms cubic-bezier(0.4, 0, 0.2, 1), opacity 130ms ease-out",
+          } : {
+            // 全屏层：宽度交给 workbench-fs-grow / workbench-fs-shrink 的关键帧，
+            // 这里给的 width 只在「减少动效」把动画关掉时兜底
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 30,
+            width: workbenchFsPhase === "on"
+              ? "100%"
+              : `min(${(1 - workbenchRatio) * 100}%, calc(100% - ${WORKBENCH_MIN_WIDTH}px))`,
+            opacity: 1,
+            pointerEvents: "auto",
+            transition: "none",
+            "--wb-fs-from": `${workbenchFsFrom}px`,
+            "--wb-fs-to": `min(${(1 - workbenchRatio) * 100}%, calc(100% - ${WORKBENCH_MIN_WIDTH}px))`,
+          }) as CSSProperties}
+          // 收起动画播完才回分栏：中途切回 flex 会看到一次宽度硬切
+          onAnimationEnd={event => {
+            if (event.target !== event.currentTarget) return;
+            if (event.animationName !== "workbench-fs-shrink") return;
+            setWorkbenchFsPhase("off");
           }}
         >
           {workbenchMounted && (
@@ -2515,6 +2628,8 @@ export default function App() {
               spec={workbenchSpec}
               artifactId={workbenchArtifactId}
               version={workbenchVersion}
+              fullscreen={workbenchFsPhase === "on"}
+              onToggleFullscreen={toggleWorkbenchFullscreen}
               onRename={renameArtifact}
               onSave={saveArtifact}
               onDelete={deleteArtifact}

@@ -169,6 +169,42 @@
   }
 }
 
+/* 工作台全屏：面板是贴右的绝对定位层，只改 width —— 右边缘不动，宽出来的部分朝左
+   盖住对话区，读起来就是「预览区被放大」而不是「弹出一层浮层」。
+   起始 / 收尾宽度（分栏宽度、占比算出的宽度）由 App 以 CSS 变量传进来。 */
+@keyframes workbench-fs-grow {
+  from {
+    width: var(--wb-fs-from, 100%);
+  }
+  to {
+    width: 100%;
+  }
+}
+
+@keyframes workbench-fs-shrink {
+  from {
+    width: 100%;
+  }
+  to {
+    width: var(--wb-fs-to, 100%);
+  }
+}
+
+.workbench-fs-grow {
+  animation: workbench-fs-grow 320ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.workbench-fs-shrink {
+  animation: workbench-fs-shrink 300ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workbench-fs-grow,
+  .workbench-fs-shrink {
+    animation: none;
+  }
+}
+
 /* 附件选择面板：细滚动条贴面板右边缘 */
 .outlook-scroll {
   scrollbar-color: auto;
