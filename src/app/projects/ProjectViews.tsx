@@ -272,7 +272,7 @@ function TransferConfirmDialog({ member, onCancel, onConfirm }: {
 
 // 项目操作菜单：项目页卡片与侧栏「···」共用同一份操作项（编辑项目信息 / 移交项目 / 归档 / 删除），
 // 保证两处的字段、图标、移交子菜单与确认弹窗完全一致
-function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchive, onDelete, onTransfer, innerRef }: {
+function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchive, onDelete, onTransfer, onTogglePinned, innerRef }: {
   project: ProjectItem;
   anchor: HTMLElement | null;
   // 卡片内锚定用 0，仅菜单按钮（menuOnly）场景留 8px 视觉间隙
@@ -282,6 +282,8 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
   onArchive: () => void;
   onDelete: () => void;
   onTransfer?: (member: string) => void;
+  // 侧栏项目菜单才提供置顶入口；项目卡片菜单沿用原有四项（编辑/移交/归档/删除）
+  onTogglePinned?: (id: number, pinned: boolean) => void;
   // 侧栏外点关闭依赖此 ref 判断「点击是否在菜单内」，卡片场景由自身 cardRef 兜底、可不传
   innerRef?: React.Ref<HTMLDivElement>;
 }) {
@@ -321,6 +323,17 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
       className="w-[192px] overflow-visible rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
       <div className="flex w-full flex-col py-[4px]">
+        {onTogglePinned && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => { onTogglePinned(project.id, !project.pinned); closeMenus(); }}
+            className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
+          >
+            <img src={project.pinned ? "/assets/67fe6.svg" : "/assets/4363a.svg"} alt="" className="shrink-0" />
+            <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(project.pinned ? "取消置顶项目" : "置顶此项目")}</span>
+          </button>
+        )}
         <button
           type="button"
           role="menuitem"

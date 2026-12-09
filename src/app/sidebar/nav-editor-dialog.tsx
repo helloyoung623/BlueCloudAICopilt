@@ -39,6 +39,8 @@ type DragState = {
   slot: number;
   /** 落点归属：显示区还是收起区。 */
   section: NavDropSection;
+  /** 按下时这一行属于哪个区，全程不变；「原位还在」后用它区分「展示区只剩被拖行自己」和「展示区本来就空」。 */
+  originSection: NavDropSection;
   /** 落点蓝线在列表内部的 y；null = 收起区为空，靠虚线落区提示。 */
   gapTop: number | null;
   /** 行在视口里的位置 / 尺寸，克隆卡片照抄。 */
@@ -93,11 +95,10 @@ export function NavEditorDialog({ open, onClose }: { open: boolean; onClose: () 
   const { rows, displayed, collapsed } = splitNavRows(byId, layout);
   const total = rows.length;
   const dragging = byId.get(drag?.id ?? "");
-  // 被捏起来的那一项已经离开列表：收起区是否变空，要按「抽走它之后」算
-  const collapsedAfter = drag ? collapsed.filter(entry => entry.id !== drag.id) : collapsed;
-  const dropToCollapsed = drag?.section === "collapsed" && collapsedAfter.length === 0;
-  // 一个都没展示（含拖动中唯一的展示项被捏走的空窗）：上方那块虚线落区就是「展示」，落进去要跟着高亮
-  const dropToShown = drag?.section === "shown" && displayed.filter(entry => entry.id !== drag.id).length === 0;
+  // 原位会留一张 ghost 卡片，所以「分区是否为空 / 标题是否显示」都按原始布局判断，
+  // 不把正在拖的那一项抽掉——否则原位明明还有卡片，标题却先消失了。
+  const dropToCollapsed = drag?.section === "collapsed" && collapsed.length === 0;
+  const dropToShown = drag?.section === "shown" && displayed.length === 0;
 
   useEffect(() => {
     if (open) return;
@@ -160,6 +161,7 @@ export function NavEditorDialog({ open, onClose }: { open: boolean; onClose: () 
     const rect = rowEl.getBoundingClientRect();
     const listRect = listEl.getBoundingClientRect();
     geomRef.current = { height: rect.height };
+    const originSection: NavDropSection = index < displayed.length ? "shown" : "collapsed";
     // 把指针捕获在弹窗上：即使松手时指针已经离开窗口，也能收到 pointerup，不会卡在「拖动中」
     try {
       sectionRef.current?.setPointerCapture(event.pointerId);
@@ -177,7 +179,8 @@ export function NavEditorDialog({ open, onClose }: { open: boolean; onClose: () 
       from: index,
       // 插入位以「去掉自己之后」的列表为下标：下标等于自己时视觉上正好是原位
       slot: index,
-      section: index < displayed.length ? "shown" : "collapsed",
+      section: originSection,
+      originSection,
       gapTop: null,
       left: rect.left,
       rowTop: rect.top,
@@ -244,14 +247,22 @@ export function NavEditorDialog({ open, onClose }: { open: boolean; onClose: () 
       } else if (slot < shownHidden) section = "shown";
       else if (slot > shownHidden) section = "collapsed";
       else {
-        // 分界 = 显示区最后一行的下沿：还在这一行的下半部分就是「排在最后一个之后」，再往下才收起
-        const base = lastShown ? lastShown.top + lastShown.height : 0;
+        // 分界 = 展示区最后一行的下沿：还在这一行的下半部分就是「排在最后一个之后」，再往下才收起。
+        // 原位还在，展示区只剩被拖的这一行自己时 lastShown=null，但这一行仍占着原来的高度——
+        // 拿它自己的下沿当分界。否则 base=0 会把第一行的中心当作收起区，松手就把唯一展示项收起了。
+        let base: number;
+        if (lastShown) base = lastShown.top + lastShown.height;
+        else if (active.originSection === "shown") {
+          const originEl = listEl.querySelector<HTMLElement>(`[data-nav-row="${active.id}"]`)?.getBoundingClientRect();
+          base = originEl ? originEl.bottom - listRect.top : active.rowTop - listRect.top + active.height;
+        } else base = 0;
         // 从收起区往上拖：不管收起区还剩没剩别的行，贴着最后一行下沿（含下方 ~16px 空隙）都算
         // 「展示区末尾」。之前窗口在「收起区只剩被拖的这一行」时收窄到下沿 +0px，同样的落点
         // 手势在还剩别的行时能进展示区、只剩一项时进不去（用户实测「剩一个拖不到上面去」）。
         // 从展示区往下拖的判定不动：下方那块「拖动到这将其收起」的虚线落区仍然算收起。
         const upward = active.section === "collapsed";
-        const threshold = base + (hasCollapsed || upward ? (lastShown?.height ?? g.height) / 2 : 6);
+        const refHeight = lastShown?.height ?? g.height;
+        const threshold = base + (hasCollapsed || upward ? refHeight / 2 : 6);
         if (upward) {
           if (yLocal < threshold - SLOT_HYSTERESIS) section = "shown";
         } else if (yLocal > threshold + SLOT_HYSTERESIS) section = "collapsed";
@@ -332,12 +343,13 @@ export function NavEditorDialog({ open, onClose }: { open: boolean; onClose: () 
 
   if (!open) return null;
 
-  const rowInner = (entry: NavEntry, dragHandle: React.ReactNode, clone = false) => (
+  // dim = 拖动时留在原位的那张卡片（Figma 10439:69271）：灰底 + 26% 文字，不是消失
+  const rowInner = (entry: NavEntry, dragHandle: React.ReactNode, clone = false, dim = false) => (
     <>
-      <img src={entry.icon} alt="" className="size-[16px] shrink-0" />
+      <img src={entry.icon} alt="" className={`size-[16px] shrink-0 ${dim ? "opacity-30" : ""}`} />
       <span
         className={`min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${
-          clone ? "text-[rgba(0,0,0,0.8)]" : "text-[rgba(0,0,0,0.88)]"
+          dim ? "text-[rgba(0,0,0,0.26)]" : clone ? "text-[rgba(0,0,0,0.8)]" : "text-[rgba(0,0,0,0.88)]"
         }`}
       >
         {entry.label}
@@ -363,37 +375,42 @@ export function NavEditorDialog({ open, onClose }: { open: boolean; onClose: () 
 
   const renderRow = (entry: NavEntry, index: number) => {
     const isDragged = drag?.id === entry.id;
+    const handle = (
+      <button
+        type="button"
+        aria-label={t("拖动排序")}
+        data-nav-row-drag={entry.id}
+        onPointerDown={event => beginDrag(event, entry, index)}
+        className="flex size-[24px] shrink-0 cursor-grab touch-none items-center justify-center rounded-[4px] active:cursor-grabbing"
+      >
+        <img src="/assets/nav-drag-vertical.svg" alt="" className="size-[16px]" />
+      </button>
+    );
+    // 原位还在：被拖的这一行保持在原位、占着原来的高度（后面的行不上移），只是内容淡显。
+    // 跟手的是另外一张卡片（下面的 clone）。之前把行收成 0 高 + 另画 ghost 是错解。
     return (
       <div
         key={entry.id}
         data-nav-row={entry.id}
         data-nav-row-index={index}
-        // 被捏起来的行收成 0 高度：列表自然合上、原位不显示任何东西（150ms 是给上下两行滑的，
-        // 不是硬切）。用的都是内联样式，松手后 React 一渲染就回到整行。
-        style={isDragged ? {
-          height: 0,
-          paddingTop: 0,
-          paddingBottom: 0,
-          opacity: 0,
-          overflow: "hidden",
-          transition: "height 150ms cubic-bezier(0.2, 0, 0, 1), padding 150ms cubic-bezier(0.2, 0, 0, 1), opacity 90ms linear",
-        } : undefined}
         className={`group relative flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] ${
-          isDragged ? "" : `transition-colors duration-150 ${drag ? "" : "hover:bg-[#f7f7f7]"}`
+          isDragged
+            ? "bg-[#f7f7f7]"
+            : `transition-colors duration-150 ${drag ? "" : "hover:bg-[#f7f7f7]"}`
         }`}
       >
-        {rowInner(
-          entry,
-          <button
-            type="button"
-            aria-label={t("拖动排序")}
-            data-nav-row-drag={entry.id}
-            onPointerDown={event => beginDrag(event, entry, index)}
-            className="flex size-[24px] shrink-0 cursor-grab touch-none items-center justify-center rounded-[4px] active:cursor-grabbing"
-          >
-            <img src="/assets/nav-drag-vertical.svg" alt="" className="size-[16px]" />
-          </button>,
-        )}
+        {isDragged ? (
+          <div aria-hidden data-nav-drag-origin className="flex w-full items-center gap-[8px]">
+            {rowInner(
+              entry,
+              // 原位占位卡片：前面的项图标保留（dim 时 opacity-30 淡显），
+              // 但右侧拖拽手柄不画图片，只留 24px 空槽保持文字位置不跳动。
+              <span className="flex size-[24px] shrink-0 items-center justify-center" />,
+              true,
+              true,
+            )}
+          </div>
+        ) : rowInner(entry, handle)}
       </div>
     );
   };
@@ -433,10 +450,10 @@ export function NavEditorDialog({ open, onClose }: { open: boolean; onClose: () 
         </div>
 
         <div ref={listRef} className="relative flex flex-col">
-          {/* 展示区一个都没有时和收起区空态一致：不出标题，直接给虚线落区。
-              拖动中展示区唯一的项被捏走（原位收成 0 高度）后视觉上也是空的，同样算——
-              否则标题孤零零悬在空区域上，用户以为没生效（截图反馈过）。 */}
-          {displayed.filter(entry => entry.id !== drag?.id).length > 0 && (
+          {/* 分区标题按「原始布局是否非空」判断：拖动时原位还留着一张 ghost 卡片，
+              这一区就不是空的，标题必须跟着在（用户截图反馈「原位还在，title 就要在」）。
+              两个区用同一套逻辑；只有原本就一个都没有，才不出标题、直接给虚线落区。 */}
+          {displayed.length > 0 && (
             <p
               data-nav-col-title="shown"
               className="select-none px-[8px] pt-[12px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]"
@@ -446,8 +463,8 @@ export function NavEditorDialog({ open, onClose }: { open: boolean; onClose: () 
           )}
           {displayed.map((entry, index) => renderRow(entry, index))}
 
-          {/* 一个都没展示时（Figma 10460:69682）：展示区的位置换成虚线落区，收起区照常列在下面 */}
-          {displayed.filter(entry => entry.id !== drag?.id).length === 0 && (
+          {/* 原本一个都没展示时（Figma 10460:69682）：展示区的位置换成虚线落区，收起区照常列在下面 */}
+          {displayed.length === 0 && (
             <div className="px-[8px] pb-[8px] pt-[12px]">
               <div
                 data-nav-shown-drop=""
@@ -462,8 +479,9 @@ export function NavEditorDialog({ open, onClose }: { open: boolean; onClose: () 
             </div>
           )}
 
-          {/* 收起区为空时不留分区标题，直接给一块虚线落区（Figma 10447:69538） */}
-          {collapsedAfter.length === 0 ? (
+          {/* 收起区按原始布局判断是否为空：原本有项（含拖动中原位还留着 ghost 的那一项）
+              就照常出「收起」标题；只有原本一个都没有才换成虚线落区（Figma 10447:69538）。 */}
+          {collapsed.length === 0 ? (
             <div className="px-[8px] pb-[8px] pt-[12px]">
               <div
                 data-nav-fold-zone=""
@@ -491,7 +509,7 @@ export function NavEditorDialog({ open, onClose }: { open: boolean; onClose: () 
             </>
           )}
 
-          {/* 落点：列表已经合上，只留一条 2px 蓝线 + 圆环，跟着插入位滑动 */}
+          {/* 落点：Figma 10439:69320 的双向箭头——2px 蓝线 + 两端 11px 实心三角，跟着插入位滑动 */}
           {drag && drag.gapTop != null && (
             <div
               aria-hidden
@@ -503,9 +521,14 @@ export function NavEditorDialog({ open, onClose }: { open: boolean; onClose: () 
                 transition: "transform 150ms cubic-bezier(0.2, 0, 0, 1)",
               }}
             >
-              <div className="nav-drop-in flex h-[2px] w-full items-center">
-                <span className="size-[12px] shrink-0 -translate-x-[2px] rounded-full border-2 border-[#1E63F5] bg-white" />
-                <span className="-ml-[10px] h-[2px] flex-1 bg-[#1E63F5]" />
+              <div className="nav-drop-in relative flex h-[12px] w-full items-center">
+                {/* 线铺满整行（不设 margin），两端端点正好停在三角底边、由上层三角盖住线头；
+                    用负 margin 会让线伸出三角形外「出头」，用正 margin 又会露缝。 */}
+                <span className="h-[2px] flex-1 bg-[#1E63F5]" />
+                {/* 三角用 top-1/2 + -translate-y-1/2 与线共用同一条水平中线；
+                    之前 top-0 让 11px 三角中心落在 5.5px、2px 线中心在 6px，差 0.5px 看着没居中。 */}
+                <img src="/assets/nav-drag-arrow-left.svg" alt="" className="absolute left-0 top-1/2 z-10 size-[11px] -translate-y-1/2" />
+                <img src="/assets/nav-drag-arrow-right.svg" alt="" className="absolute right-0 top-1/2 z-10 size-[11px] -translate-y-1/2" />
               </div>
             </div>
           )}

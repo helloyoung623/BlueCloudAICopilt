@@ -233,17 +233,18 @@ function WorkbenchCard({ workbench, onOpen, instant = false }: {
         event.preventDefault();
         onOpen?.(workbench);
       }}
-      className={`flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[12px] py-[8px] text-left transition-colors hover:bg-[#f2f2f2]${instant ? "" : ""}`}
+      className="flex h-[56px] w-[448px] max-w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[12px] py-[8px] text-left transition-colors hover:bg-[#f2f2f2]"
     >
       {/* 白底 32 方块 + 16 图标（Figma 10310:68244 里的 Icon 层），不再是蓝青渐变 */}
       <span aria-hidden data-workbench-card-icon className="flex size-[32px] shrink-0 items-center justify-center rounded-[8px] bg-white">
         <img src={workbenchIconSrc(iconId)} alt="" className="size-[16px]" />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-[4px]">
-        <span className="truncate text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+      {/* 56 高 - 上下 8 padding = 40 内容：20 + 2 + 18，两行文字刚好不挤 */}
+      <div className="flex min-w-0 flex-1 flex-col gap-[2px]">
+        <span className="truncate text-[14px] font-medium leading-[20px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
           {workbench.name || t("工作台")}
         </span>
-        <span className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+        <span className="truncate text-[12px] font-normal leading-[18px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
           {workbench.date}
         </span>
       </div>
