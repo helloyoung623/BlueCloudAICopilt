@@ -172,6 +172,8 @@ const englishTranslations: Record<string, string> = {
   "完成": "Done",
   "关闭": "Close",
   "工作台": "Workbench",
+  "全屏": "Full screen",
+  "退出全屏": "Exit full screen",
   "编辑信息": "Edit info",
   "关闭编辑信息弹窗": "Close edit info dialog",
   "添加到导航": "Add to navigation",

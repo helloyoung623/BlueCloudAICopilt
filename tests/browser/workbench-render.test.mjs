@@ -93,6 +93,107 @@ test("构建工作台：动效先出，结构到后渲染模块卡片，关闭�
     await page.waitForFunction(() => !document.querySelector("[data-workbench-more-menu]"), { timeout: 4000 });
     assert.equal(await page.$$eval("[data-workbench-module]", nodes => nodes.length), 3, "开合菜单不影响已经画好的模块");
 
+    // ②′ 全屏（Figma 10482:86325）：标题栏右侧「全屏」→ 预览区铺满整个主区域、把对话区盖住，
+    // 对话区宽度不动（回来时不用重排），图标换成朝内的「收起」，再点一次回到分栏。
+    const splitState = () => page.evaluate(() => {
+      const wrap = document.querySelector("[data-workbench-panel-wrap]");
+      const pane = document.querySelector(".chat-pane");
+      const layout = document.querySelector(".chat-layout");
+      const header = wrap?.querySelector("aside > div");
+      const rect = el => (el ? Math.round(el.getBoundingClientRect().width) : 0);
+      return {
+        wrap: rect(wrap),
+        left: wrap ? Math.round(wrap.getBoundingClientRect().left) : 0,
+        chat: rect(pane),
+        layout: rect(layout),
+        header: rect(header),
+        headerHeight: header ? Math.round(header.getBoundingClientRect().height) : 0,
+        phase: wrap?.getAttribute("data-workbench-panel-fs") ?? "",
+        label: document.querySelector("[data-workbench-fullscreen]")?.getAttribute("aria-label") ?? "",
+        // 图标按图形语义取：朝外＝全屏（素材名 taskpanel-collapse），朝内＝收起（素材名 taskpanel-expand）
+        icon: (document.querySelector("[data-workbench-fullscreen] img")?.getAttribute("src") ?? "").split("/").pop() ?? "",
+      };
+    });
+    // 分栏自己的展开动画（360ms）播完再量宽度，否则量到的是中间值
+    await sleep(600);
+    const split = await splitState();
+    assert.equal(split.phase, "off", "默认是分栏");
+    assert.equal(split.label, "全屏", "默认给出「全屏」入口");
+    assert.equal(split.icon, "taskpanel-collapse.svg", "分栏态是朝外的双箭头（素材名叫 collapse，图形是向外扩）");
+
+    await page.click("[data-workbench-fullscreen]");
+    await page.waitForFunction(() => {
+      const wrap = document.querySelector("[data-workbench-panel-wrap]");
+      const layout = document.querySelector(".chat-layout");
+      if (!wrap || !layout) return false;
+      return Math.round(wrap.getBoundingClientRect().width) === Math.round(layout.getBoundingClientRect().width);
+    }, { timeout: 4000 });
+    const full = await splitState();
+    assert.equal(full.wrap, full.layout, "全屏时预览区铺满整个主区域");
+    assert.equal(full.left, split.left - full.chat, "全屏层贴右展开，正好吃掉对话区那块宽度");
+    assert.equal(full.chat, split.chat, "对话区宽度不动，退出全屏不用重排");
+    assert.equal(full.header, full.layout, "标题栏跟着铺满（48 高 + 底部一条分割线）");
+    assert.equal(full.headerHeight, 48, "标题栏高度按设计稿保持 48");
+    assert.equal(full.label, "退出全屏", "全屏后同一个按钮变成「收起」");
+    assert.equal(full.icon, "taskpanel-expand.svg", "全屏态是朝内的双箭头（素材名叫 expand，图形是向内收）");
+    assert.equal(await page.$$eval("[data-workbench-module]", nodes => nodes.length), 3, "全屏只改落点，模块不动");
+
+    // Esc 也能退出全屏
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.querySelector("[data-workbench-panel-fs]")?.getAttribute("data-workbench-panel-fs") === "off", { timeout: 4000 });
+    const restored = await splitState();
+    assert.equal(restored.wrap, split.wrap, "退出全屏回到原分栏宽度");
+    assert.equal(restored.label, "全屏", "按钮文案跟着回到「全屏」");
+    assert.equal(restored.icon, "taskpanel-collapse.svg", "退出全屏后图标也回到朝外的「全屏」");
+
+    // ②″ 从导航进入工作台默认全屏：先加入导航，关掉面板，再从侧栏「更多」点回来
+    await page.click("[data-workbench-more]");
+    await page.waitForSelector("[data-workbench-more-item=\"navigation\"]", { timeout: 4000 });
+    await page.click("[data-workbench-more-item=\"navigation\"]");
+    await sleep(300);
+    assert.ok(await page.evaluate(() => {
+      const button = document.querySelector('aside button[aria-label="关闭"]');
+      if (!button) return false;
+      button.click();
+      return true;
+    }), "分栏应提供关闭按钮");
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("[data-workbench-panel-wrap]");
+      return !panel || Math.round(panel.getBoundingClientRect().width) === 0;
+    }, { timeout: 8000 });
+    await page.evaluate(() => {
+      const trigger = [...document.querySelectorAll("button")].find(node => (node.textContent || "").trim() === "更多");
+      trigger?.click();
+    });
+    const fromNav = await page.evaluate(name => {
+      const item = [...document.querySelectorAll('[role="menuitem"]')].find(node => (node.textContent || "").includes(name));
+      if (!item) return null;
+      item.click();
+      return item.textContent;
+    }, WORKBENCH_DOC.name);
+    assert.ok(fromNav, "导航里应有刚加入的工作台");
+    await page.waitForFunction(() => document.querySelector("[data-workbench-panel-fs]")?.getAttribute("data-workbench-panel-fs") === "on", { timeout: 8000 });
+    // 导航进来是「一出现就是全屏」，不播从右边铺开那 320ms 的过场：
+    // 动画名必须是 none，且这一刻就已经是满宽（有动画的话这里只会是几十个百分点）
+    const navState = await splitState();
+    assert.equal(
+      await page.evaluate(() => {
+        const wrap = document.querySelector("[data-workbench-panel-wrap]");
+        return wrap ? getComputedStyle(wrap).animationName : "";
+      }),
+      "none",
+      "从导航进入不播铺开动画",
+    );
+    assert.equal(navState.wrap, navState.layout, "导航进来的工作台直接铺满主区域");
+    assert.equal(navState.label, "退出全屏", "导航进来的工作台处于全屏态");
+    assert.equal(navState.icon, "taskpanel-expand.svg", "导航全屏进来的图标同样是朝内");
+    assert.equal(await page.$$eval("[data-workbench-module]", nodes => nodes.length), 3, "导航重开的结构与之前一致");
+
+    // 收起回分栏，后面的断言（关闭 → 点卡片重开）按分栏继续
+    await page.click("[data-workbench-fullscreen]");
+    await page.waitForFunction(() => document.querySelector("[data-workbench-panel-fs]")?.getAttribute("data-workbench-panel-fs") === "off", { timeout: 4000 });
+    await sleep(400);
+
     const cards = await moduleCards(page);
     assert.deepEqual(cards.map(card => card.title), ["项目概览", "进度看板", "风险预警"], "模块顺序与结构一致");
     assert.deepEqual(cards[0].items, ["进行中项目数", "本周完成率"], "每张卡显示该模块要看的字段");
@@ -248,5 +349,125 @@ test("不同会话的工作台结构和卡片互不覆盖", { timeout: 120000 },
     await page.click("[data-workbench-card]");
     await page.waitForFunction(() => (document.querySelector("aside")?.innerText ?? "").includes("项目管理工作台"), { timeout: 8000 });
     assert.deepEqual(errors, []);
+  });
+});
+
+// 用户在 A 任务的预览区开着工作台，然后从侧栏点开一个根本没有工作台的 B 任务：
+// 右侧不能还白撑着一块空面板（切会话只清结构、不收面板就会出现这个「自动展开」）。
+test("切到没有工作台的任务时分栏收起，不白撑空面板", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    const session = await startWorkbenchRound(page, mock);
+    session.workbenchBuild(WORKBENCH_DOC);
+    session.beginAnswer("<p>已搭好工作台。</p>");
+    session.finish();
+    await waitForIdle(page);
+    await page.waitForSelector("[data-workbench-card]", { timeout: 10000 });
+    await sleep(600);
+    assert.ok((await panelWidth(page)) > 0, "工作台轮次应把分栏推出来");
+
+    // 另起一个普通任务（不构建工作台）
+    assert.ok(await clickText(page, "新任务"));
+    await waitForHome(page);
+    mock.hold();
+    assert.ok(await sendMessage(page, "帮我看下今天的日程"));
+    const second = await waitForCalls(mock, 2);
+    second.beginAnswer("<p>今天有两场会议。</p>");
+    second.finish();
+    await waitForIdle(page);
+    await sleep(400);
+
+    // 回到工作台那个任务，点回答下方卡片把分栏重新打开
+    assert.ok(await clickSidebarTask(page, WORKBENCH_PROMPT));
+    await page.waitForSelector("[data-workbench-card]", { timeout: 10000 });
+    await page.click("[data-workbench-card]");
+    await page.waitForFunction(() => (document.querySelector("aside")?.innerText ?? "").includes("项目管理工作台"), { timeout: 8000 });
+    await sleep(500);
+    assert.ok((await panelWidth(page)) > 0, "点卡片后分栏应展开");
+
+    // 再切到那个没有工作台的任务：分栏必须收起
+    assert.ok(await clickSidebarTask(page, "帮我看下今天的日程"));
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("aside");
+      return !panel || panel.getBoundingClientRect().width === 0;
+    }, { timeout: 8000 });
+    assert.equal(await panelWidth(page), 0, "切到没有工作台的任务，分栏不能还展开着");
+    assert.ok((await chatText(page)).includes("今天有两场会议"), "切过去的正文正常");
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+// 全屏态下点「新任务」时，预览区必须当场消失：走 360ms 收起过渡的话，
+// 整块 100% 宽的覆盖层会从右往左扫过主区域，看着就是布局在动。
+test("导航全屏进来后点「新任务」，预览区直接收起不横扫", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    const session = await startWorkbenchRound(page, mock);
+    session.workbenchBuild(WORKBENCH_DOC);
+    session.beginAnswer("<p>已搭好工作台。</p>");
+    session.finish();
+    await waitForIdle(page);
+    await page.waitForSelector("[data-workbench-card]", { timeout: 10000 });
+
+    // 加入导航 → 关掉面板 → 从侧栏「更多」点进来（全屏）
+    await page.click("[data-workbench-more]");
+    await page.waitForSelector("[data-workbench-more-item=\"navigation\"]", { timeout: 4000 });
+    await page.click("[data-workbench-more-item=\"navigation\"]");
+    await sleep(300);
+    await page.evaluate(() => document.querySelector('aside button[aria-label="关闭"]')?.click());
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("[data-workbench-panel-wrap]");
+      return !panel || Math.round(panel.getBoundingClientRect().width) === 0;
+    }, { timeout: 8000 });
+    await page.evaluate(() => {
+      const trigger = [...document.querySelectorAll("button")].find(node => (node.textContent || "").trim() === "更多");
+      trigger?.click();
+    });
+    const fromNav = await page.evaluate(name => {
+      const item = [...document.querySelectorAll('[role="menuitem"]')].find(node => (node.textContent || "").includes(name));
+      if (!item) return false;
+      item.click();
+      return true;
+    }, WORKBENCH_DOC.name);
+    assert.ok(fromNav, "导航里应有刚加入的工作台");
+    await page.waitForFunction(() => document.querySelector("[data-workbench-panel-fs]")?.getAttribute("data-workbench-panel-fs") === "on", { timeout: 8000 });
+    await sleep(400);
+
+    // 点「新任务」后逐帧采宽度：预览区先满宽、然后直接 0；对话区也要一帧回到满宽
+    // （对话区自己有 360ms 的 width 过渡，全屏时被压在 25%，关闭时播放就是「从右往左长开」）
+    const sweep = await page.evaluate(async () => {
+      const wrap = document.querySelector("[data-workbench-panel-wrap]");
+      const layout = document.querySelector(".chat-layout");
+      const pane = document.querySelector(".chat-pane");
+      const button = [...document.querySelectorAll("button")].find(node => (node.textContent || "").trim() === "新任务");
+      const paneStart = Math.round(pane.getBoundingClientRect().width);
+      button?.click();
+      const layoutWidth = Math.round(layout.getBoundingClientRect().width);
+      const samples = [];
+      const paneSamples = [];
+      const started = performance.now();
+      while (performance.now() - started < 400) {
+        samples.push(Math.round(wrap.getBoundingClientRect().width));
+        paneSamples.push(Math.round(pane.getBoundingClientRect().width));
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+      return { layoutWidth, paneStart, samples, paneSamples, transition: getComputedStyle(wrap).transitionDuration };
+    });
+    await waitForHome(page);
+    assert.ok(sweep.samples.length >= 3, "采样应覆盖到点完之后的几帧");
+    assert.equal(sweep.samples[0], sweep.layoutWidth, "点之前是全屏覆盖层");
+    assert.equal(sweep.samples.at(-1), 0, "点完预览区应收起");
+    assert.equal(
+      sweep.samples.filter(width => width > 0 && width < sweep.layoutWidth * 0.9).length,
+      0,
+      "预览区收起过程中不能出现半路宽度（有过渡就会扫过去）",
+    );
+    assert.equal(sweep.paneSamples.at(-1), sweep.layoutWidth, "点完对话区应占满主区域");
+    assert.equal(
+      sweep.paneSamples.filter(width => width > sweep.paneStart + 40 && width < sweep.layoutWidth - 40).length,
+      0,
+      "对话区也不能播宽度过渡（否则内容从右往左长开）",
+    );
+    await sleep(400);
+    assert.equal(await panelWidth(page), 0, "稍后也不能再撑开");
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });
