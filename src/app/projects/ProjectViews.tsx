@@ -16,6 +16,7 @@ import { ChatInput } from "../chat/ChatInput";
 import type { HistoryItem } from "../chat/types";
 import type { ProjectItem } from "./types";
 import { useLocale } from "../i18n";
+import { showActionToast } from "../components/action-toast";
 
 function TaskProjectMoveMenu({ projects, projectId, onMove, onCreate }: {
   projects: ProjectItem[];
@@ -687,22 +688,10 @@ const formatArchiveTime = (timestamp?: number) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
-// Figma 9244:31284「Action toast」：白底胶囊、描边 #38E38A、绿色对勾 +「已归档」+ 蓝色「撤销」
+// Figma 9244:31284「Action toast」：白底胶囊 + 绿色对勾 +「已归档」+ 蓝色「撤销」。
+// 样式体在 components/action-toast.tsx，和「已添加到导航菜单」共用同一份。
 function showArchiveToast(onUndo: () => void, t: (text: string) => string) {
-  const id = toast.custom(() => (
-    <div className="flex h-[44px] items-center gap-[8px] rounded-full border border-[#38e38a] bg-white pl-[8px] pr-[16px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="shrink-0" aria-hidden>
-        <circle cx="12" cy="12" r="10" fill="#38e38a" />
-        <path d="M7.6 12.3l2.9 2.9 5.9-6.4" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-      <span className="min-w-0 flex-1 whitespace-nowrap text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{t("已归档")}</span>
-      <button
-        type="button"
-        onClick={() => { toast.dismiss(id); onUndo(); }}
-        className="shrink-0 cursor-pointer bg-transparent text-[14px] font-normal leading-[22px] text-[#1e63f5]"
-      >{t("撤销")}</button>
-    </div>
-  ), { duration: 5000 });
+  showActionToast({ message: t("已归档"), actionLabel: t("撤销"), onAction: onUndo });
 }
 
 function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTransferProject, onDeleteProject, onSelectTask, onUnarchiveTask, onDeleteTask }: {

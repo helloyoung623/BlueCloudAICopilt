@@ -3,9 +3,13 @@ import { useLocale } from "../i18n";
 import { OperationMenu } from "./operation-menu";
 import { SmallTip } from "./task-artifacts";
 import { Ripple } from "./ripple";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
+import { WorkbenchInfoDialog } from "./workbench-info-dialog";
 import { WorkspaceRenderer } from "../workbench/workspace-renderer";
 import { WorkbenchDocEditor } from "../workbench/doc-editor";
 import { cloneDoc, normalizeDoc, sameDoc } from "../workbench/doc-edit";
+import { addNavWorkbench, hasNavWorkbench, removeNavWorkbench, setNavEditorOpen, updateNavWorkbench, useNavWorkbenches, specWorkbenchKey, renameNavWorkbenchSpec } from "../workbench/navigation-store";
+import { showActionToast } from "./action-toast";
 import type { ArtifactOperation } from "../workbench/artifact";
 import type { PageSpec } from "../workbench/spec";
 import type { WorkbenchDoc } from "../chat/types";
@@ -13,7 +17,7 @@ import type { WorkbenchDoc } from "../chat/types";
 /**
  * 工作台预览面板（Figma 10328:65346 右侧「工作台」）。
  * agent 构建工作台期间与对话区分栏出现：
- *   生成中 → Ripple 点阵球（Fabric Kit 浅色）+「正在生成工作台」；
+ *   生成中 → Ripple 点阵球（Fabric Kit 浅色）+「生成中」；
  *   结构到位 → 页面交给 WorkspaceRenderer（CopilotKit surface，Artifact 的操作日志驱动）；
  *   编辑中 → 交给 WorkbenchDocEditor 编草稿，保存后追加新版本再回到 surface。
  * 标题栏：生成中只有「关闭」；结构到位后才出现「编辑」「更多」。
@@ -23,7 +27,6 @@ import type { WorkbenchDoc } from "../chat/types";
  */
 
 type WorkbenchMoreItem = { id: string; label: string; icon?: string; onSelect: () => void };
-const WORKBENCH_MORE_ITEMS: WorkbenchMoreItem[] = [];
 
 function WorkbenchPanel({
   doc,
@@ -35,6 +38,7 @@ function WorkbenchPanel({
   onClose,
   onRename,
   onSave,
+  onDelete,
 }: {
   doc?: WorkbenchDoc | null;
   /** Artifact 的操作日志；有它时优先回放，不用 doc 重新生成。 */
@@ -50,21 +54,11 @@ function WorkbenchPanel({
   onRename?: (title: string) => void;
   /** 保存草稿：追加新版本后由 App 填新的 doc / ops。 */
   onSave?: (doc: WorkbenchDoc) => Promise<void> | void;
+  /** 删除当前 Artifact：App 层负责确认与清状态，这里只负责发起。 */
+  onDelete?: () => void;
 }) {
   const { t } = useLocale();
   const generating = loading && !doc && !spec;
-  // 生成一次结构要 20~35s，光靠一颗点阵球容易被当成卡死：从第 3 秒起把已等待的秒数写在文案后面，
-  // 让「它还在跑」变成可读的事实，而不是只能看动画。
-  const [waited, setWaited] = useState(0);
-  useEffect(() => {
-    if (!generating) {
-      setWaited(0);
-      return;
-    }
-    const startedAt = Date.now();
-    const timer = window.setInterval(() => setWaited(Math.floor((Date.now() - startedAt) / 1000)), 1000);
-    return () => window.clearInterval(timer);
-  }, [generating]);
   // 点阵球「不动」只在真浏览器里复现（headless 里一切正常），所以让前端自己看一眼：
   // 进加载态 4s 后如果 600ms 内一帧都没出，把引擎状态报给 /api/client-diag，日志里能看原因。
   const rippleApi = useRef<{ snapshot: () => Record<string, unknown> } | null>(null);
@@ -102,6 +96,15 @@ function WorkbenchPanel({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  // 「更多」菜单三项：编辑信息 / 添加到导航 / 删除（Figma 10411:64018 / 10427:66147）
+  const [infoDialogOpen, setInfoDialogOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const navWorkbenches = useNavWorkbenches();
+  // spec 路径（模型直接给页面结构）不会落成 Artifact，没有 artifactId；
+  // 用结构算出的稳定 key 顶上，改名 / 加入导航对两条路径行为一致。
+  const workbenchKey = artifactId ?? (spec ? specWorkbenchKey(spec) : null);
+  const inNavigation = Boolean(workbenchKey && navWorkbenches.some(item => item.id === workbenchKey));
+  const [icon, setIcon] = useState<string>("app");
 
   const editing = draft !== null && Boolean(doc);
   // 与「已保存内容」逐字段比较，决定保存按钮是否可用、状态条显示什么
@@ -114,7 +117,12 @@ function WorkbenchPanel({
     setEditingTitle(false);
     setConfirmClose(false);
     setMoreOpen(false);
-  }, [artifactId]);
+    setConfirmDelete(false);
+    const saved = workbenchKey ? navWorkbenches.find(item => item.id === workbenchKey) : undefined;
+    setIcon(saved?.icon ?? "app");
+    // 切换工作台时取一次已保存的图标；之后 iconPanelOpen / navWorkbenches 变化不应重置
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workbenchKey]);
 
   useEffect(() => {
     if (doc && !editing) setTitleDraft(doc.name);
@@ -172,10 +180,39 @@ function WorkbenchPanel({
     setDraft(cloneDoc(doc));
     setSaveError(false);
   };
-  // 编辑的 UI 入口按产品要求暂时收起（界面回到原设计），这里保留引用，
-  // 接回入口时只要在标题栏或菜单里调 startEditing 即可。
   void startEditing;
 
+  /** 编辑信息确定：改标题（Artifact 走 App 的 renameArtifact，spec 路径改内存结构），同步导航面板名字与图标。 */
+  const commitInfo = (nextName: string, nextIcon: string) => {
+    setIcon(nextIcon);
+    if (nextName !== doc?.name) onRename?.(nextName);
+    if (workbenchKey) {
+      updateNavWorkbench(workbenchKey, { name: nextName, icon: nextIcon });
+      renameNavWorkbenchSpec(workbenchKey, nextName);
+    }
+  };
+
+  /** 加入 / 取消导航：spec 路径把结构快照一起存进导航项，点条目时才能重新打开。 */
+  const toggleNavigation = () => {
+    if (!workbenchKey) return;
+    if (hasNavWorkbench(workbenchKey)) {
+      removeNavWorkbench(workbenchKey);
+      return;
+    }
+    addNavWorkbench({
+      id: workbenchKey,
+      name: doc?.name || t("工作台"),
+      icon,
+      ...(artifactId ? {} : spec ? { spec } : {}),
+    });
+    // 新加进来的项默认排在最后、落进「更多」，所以提示里直接说在「更多」中，
+    // 并给一个直达「自定义导航」（拖动排序那个弹窗）的入口。
+    showActionToast({
+      message: t("已添加到导航菜单「更多」中"),
+      actionLabel: t("自定义导航"),
+      onAction: () => setNavEditorOpen(true),
+    });
+  };
   const cancelEditing = () => {
     setDraft(null);
     setSaveError(false);
@@ -205,9 +242,27 @@ function WorkbenchPanel({
     onClose();
   };
 
-  // 标题栏与「更多」菜单保持原设计：没有任何新增按钮或菜单项。
-  // 编辑能力的 UI 入口暂时收起（结构、保存、版本追加都还在），等正式入口定下来再接。
-  const moreItems: WorkbenchMoreItem[] = WORKBENCH_MORE_ITEMS;
+  // 菜单固定三项（Figma 10411:64018）：编辑信息 / 添加到导航（已加入则取消） / 删除。
+  const moreItems: WorkbenchMoreItem[] = [
+    {
+      id: "edit",
+      label: t("编辑信息"),
+      icon: "/assets/workbench-menu-edit.svg",
+      onSelect: () => setInfoDialogOpen(true),
+    },
+    {
+      id: "navigation",
+      label: t(inNavigation ? "取消导航" : "添加到导航"),
+      icon: inNavigation ? "/assets/workbench-menu-unsubscribe.svg" : "/assets/workbench-menu-subscribe.svg",
+      onSelect: toggleNavigation,
+    },
+    {
+      id: "delete",
+      label: t("删除"),
+      icon: "/assets/workbench-menu-delete.svg",
+      onSelect: () => setConfirmDelete(true),
+    },
+  ];
 
   const liveCount = doc ? doc.modules.reduce((sum, module) => sum + (module.metrics ?? []).filter(metric => metric.value).length, 0) : 0;
   return (
@@ -239,11 +294,11 @@ function WorkbenchPanel({
             className="min-w-0 flex-1 rounded-[4px] border border-[#e6e6e6] px-[4px] text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)] outline-none"
           />
         ) : (
-          <span className="min-w-0 truncate text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">
+          <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">
             {doc?.name || t("工作台")}
           </span>
         )}
-        <div className="flex shrink-0 items-center gap-[4px]">
+        <div className="flex shrink-0 items-center gap-[8px]">
           {/* 生成中不出现「更多」：这时菜单里没有任何能作用的东西，等结构画出来再给 */}
           {!editing && doc && (
             <SmallTip label={t("更多")}>
@@ -282,33 +337,86 @@ function WorkbenchPanel({
           role="menu"
           aria-label={t("更多")}
           data-workbench-more-menu=""
-          className="w-[160px] overflow-visible rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[192px] overflow-visible rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           <div className="flex flex-col py-[4px]">
-            {moreItems.length > 0 ? (
-              moreItems.map(item => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    closeMore();
-                    item.onSelect();
-                  }}
-                  className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[9px] text-left text-[13px] font-normal leading-[20px] hover:bg-[#f7f7f7]"
-                >
-                  {item.icon && <img src={item.icon} alt="" className="shrink-0" />}
-                  <span className="whitespace-nowrap text-[rgba(0,0,0,0.88)]">{t(item.label)}</span>
-                </button>
-              ))
-            ) : (
-              <div className="px-[8px] py-[9px] text-[13px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)]" data-workbench-more-empty>
-                {t("暂无可用操作")}
-              </div>
-            )}
+            {moreItems.map(item => (
+              <button
+                key={item.id}
+                type="button"
+                role="menuitem"
+                data-workbench-more-item={item.id}
+                onClick={() => {
+                  closeMore();
+                  item.onSelect();
+                }}
+                className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] hover:bg-[#f7f7f7]"
+              >
+                {item.icon && <img src={item.icon} alt="" className="size-[16px] shrink-0" />}
+                <span className="whitespace-nowrap text-[rgba(0,0,0,0.88)]">{item.label}</span>
+              </button>
+            ))}
           </div>
         </OperationMenu>
       )}
+
+      {/* 编辑信息：改名称 / 图标，确定后同步 Artifact 标题与导航面板 */}
+      <WorkbenchInfoDialog
+        open={infoDialogOpen}
+        onOpenChange={setInfoDialogOpen}
+        name={doc?.name ?? t("工作台")}
+        icon={icon}
+        onConfirm={commitInfo}
+      />
+
+      {/* 删除确认 — Figma 10433:69236：480 宽 / 24px 16px 0 / 红色取消圆 +「确定删除？」20/28 + 右上关闭 */}
+      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <DialogContent
+          aria-describedby={undefined}
+          className="w-[480px] max-w-[calc(100%-32px)] gap-0 overflow-hidden rounded-[8px] border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+        >
+          <div className="flex items-center gap-[8px] px-[16px] pt-[24px]">
+            <img src="/assets/workbench-delete-error.svg" alt="" className="size-[24px] shrink-0" />
+            <DialogTitle className="min-w-0 flex-1 text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
+              {t("确定删除？")}
+            </DialogTitle>
+            <DialogClose asChild>
+              <button
+                type="button"
+                aria-label={t("关闭删除工作台弹窗")}
+                className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
+              >
+                <img src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
+              </button>
+            </DialogClose>
+          </div>
+          <p className="px-[16px] pb-0 pl-[32px] pt-[16px] text-[14px] font-normal leading-[22px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
+            {t("确认删除“{name}”吗？删除后将不可恢复。").replace("{name}", doc?.name || t("工作台"))}
+          </p>
+          <div className="flex items-center justify-end gap-[24px] px-[16px] pb-[16px] pt-[16px]">
+            <DialogClose asChild>
+              <button
+                type="button"
+                className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"
+              >
+                {t("取消")}
+              </button>
+            </DialogClose>
+            <button
+              type="button"
+              data-workbench-delete-confirm
+              onClick={() => {
+                setConfirmDelete(false);
+                if (workbenchKey) removeNavWorkbench(workbenchKey);
+                onDelete?.();
+              }}
+              className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1]"
+            >
+              {t("确定")}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
       {confirmClose && (
         <OperationMenu
           anchor={closeRef.current}
@@ -391,11 +499,14 @@ function WorkbenchPanel({
             state="thinking"
             size={240}
             aria-hidden
-            onEngine={(api) => { rippleApi.current = api; }}
+            onEngine={(api) => {
+              rippleApi.current = api;
+              // 浏览器回归用：直接观测引擎帧数，锁「球卡住不动」这类问题
+              (window as unknown as { __wbRipple?: { snapshot(): { frames: number } } }).__wbRipple = api;
+            }}
           />
           <span className="text-[13px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)]">
-            {t("正在生成工作台")}
-            {waited >= 3 ? ` · ${waited}s` : ""}
+            {t("生成中")}
           </span>
         </div>
       ) : (doc || ops?.length || spec) ? (

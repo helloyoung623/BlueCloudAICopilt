@@ -17,7 +17,7 @@ import { useIsMobile } from "./components/ui/use-mobile";
 import { OperationMenu } from "./components/operation-menu";
 import { AddContentMenu } from "./components/add-content-menu";
 import { WorkbenchPanel } from "./components/workbench-panel";
-import { WorkbenchResizeHandle, clampWorkbenchRatio, readWorkbenchRatio, saveWorkbenchRatio } from "./components/workbench-resize-handle";
+import { WorkbenchResizeHandle, WORKBENCH_MIN_WIDTH, clampWorkbenchRatio, readWorkbenchRatio, saveWorkbenchRatio } from "./components/workbench-resize-handle";
 import { ProjectInstructionDialog, ProjectMembersDialog, ProjectMemberTag } from "./components/project-settings-dialogs";
 import type { ProjectMember } from "./components/project-settings-dialogs";
 import { UserAvatar } from "./components/user-avatar";
@@ -112,6 +112,7 @@ import type { Artifact, ArtifactOperation } from "./workbench/artifact";
 import { createArtifactFromDoc, readArtifactDoc, saveDocToArtifact, migrateLegacyCard } from "./workbench/artifact-bridge";
 import { seedDemoArtifact, wantsDemoPreview } from "./workbench/demo-seed";
 import { readPageSpec } from "./workbench/spec";
+import { getNavWorkbench, specWorkbenchKey } from "./workbench/navigation-store";
 import type { PageSpec } from "./workbench/spec";
 import type { WorkbenchCardRef } from "./workbench/artifact-bridge";
 
@@ -391,6 +392,18 @@ export default function App() {
     }).catch(() => {});
   }, [applyWorkbenchDoc]);
 
+  // 侧栏「更多」里的导航项：spec 路径没有 Artifact，导航项自带结构快照，重新打开就再喂一次渲染器。
+  const openNavWorkbench = useCallback((id: string) => {
+    const entry = getNavWorkbench(id);
+    if (entry?.spec) {
+      // 用导航项上的名字（可能被「编辑信息」改过），结构标题跟着走
+      applyWorkbenchSpec({ ...entry.spec, title: entry.name });
+      setWorkbenchPanelOpen(true);
+      return;
+    }
+    openArtifactById(id);
+  }, [applyWorkbenchSpec, openArtifactById]);
+
   // 本地预览入口：带 ?demo=workbench 打开时补一份示例工作台并展开右侧分栏。
   // 不带参数完全不触发，聊天生成与首页最近工作台两条正常路径不受影响。
   useEffect(() => {
@@ -405,12 +418,37 @@ export default function App() {
   }, [openArtifactById]);
 
   const renameArtifact = useCallback((title: string) => {
-    if (!workbenchArtifactId) return;
+    // spec 路径（模型直给页面结构）没有 Artifact：只改内存里的标题，面板头部 / 消息卡片立刻跟上
+    setWorkbenchDoc(prev => prev ? { ...prev, name: title } : prev);
+    setWorkbenchSpec(prev => prev ? { ...prev, title } : prev);
+    if (!workbenchArtifactId) {
+      // 消息卡片的名字也要跟上。specWorkbenchKey 不含 title（见 navigation-store），改名前后 key 一致
+      const key = workbenchSpec ? specWorkbenchKey(workbenchSpec) : null;
+      if (key) {
+        setMessages(prev => prev.map(msg =>
+          msg.workbench?.spec && specWorkbenchKey(msg.workbench.spec) === key
+            ? { ...msg, workbench: { ...msg.workbench, name: title } } : msg));
+      }
+      return;
+    }
     artifactStore.updateMeta(workbenchArtifactId, { title }).then(artifact => {
       setWorkbenchDoc(prev => prev ? { ...prev, name: artifact.title } : prev);
+      // 编辑信息改完名后，回答下方卡片与侧栏「更多」面板同步新名字
+      setMessages(prev => prev.map(msg => msg.workbench?.artifactId === workbenchArtifactId
+        ? { ...msg, workbench: { ...msg.workbench, name: artifact.title } } : msg));
       refreshRecentArtifacts();
     }).catch(() => {});
-  }, [workbenchArtifactId, refreshRecentArtifacts]);
+  }, [workbenchArtifactId, workbenchSpec, refreshRecentArtifacts]);
+
+  // 删除工作台：有 Artifact 就从 store 移除，spec 路径只有内存；两种都收起面板并清状态。
+  // 导航面板的入口由面板层按 id 移除。
+  const deleteArtifact = useCallback(() => {
+    if (workbenchArtifactId) artifactStore.remove(workbenchArtifactId).catch(() => {});
+    setWorkbenchPanelOpen(false);
+    applyWorkbenchDoc(null);
+    refreshRecentArtifacts();
+    toast(t("工作台已删除"));
+  }, [workbenchArtifactId, applyWorkbenchDoc, refreshRecentArtifacts, t]);
 
   // 保存草稿：追加一版（历史不动），标题变了再同步元数据；调用方拿到 Promise 才知道成功与否。
   const saveArtifact = useCallback(async (doc: WorkbenchDoc) => {
@@ -2185,6 +2223,7 @@ export default function App() {
     onRequestDeleteTask: handleRequestDeleteChatTask,
     onRequestTransfer: requestTransfer,
     onSearch: () => setSearchOpen(true),
+    onOpenWorkbench: openNavWorkbench,
   });
 
   return (
@@ -2453,7 +2492,12 @@ export default function App() {
           className="flex min-h-0 min-w-0 flex-col overflow-hidden"
           style={{
             flex: "0 0 auto",
-            width: workbenchPanelOpen ? `${(1 - workbenchRatio) * 100}%` : "0%",
+            // 百分比是相对分栏容器算的，但对话区还有 320px 最小宽度：
+            // 窗口不够宽时 25%/75% 会被左栏最小宽顶出容器，把面板右侧（更多/关闭）推出视口。
+            // 用 min() 让右栏在窄窗口下让出那部分，两侧合计始终等于容器宽。
+            width: workbenchPanelOpen
+              ? `min(${(1 - workbenchRatio) * 100}%, calc(100% - ${WORKBENCH_MIN_WIDTH}px))`
+              : "0%",
             opacity: workbenchPanelOpen ? 1 : 0,
             pointerEvents: workbenchPanelOpen ? "auto" : "none",
             // 展开：先把宽度推出来，内容晚 140ms 淡入；收起：内容先退场
@@ -2473,6 +2517,7 @@ export default function App() {
               version={workbenchVersion}
               onRename={renameArtifact}
               onSave={saveArtifact}
+              onDelete={deleteArtifact}
               onClose={() => setWorkbenchPanelOpen(false)}
               loading={agentRunning}
             />

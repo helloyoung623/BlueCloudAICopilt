@@ -14,6 +14,9 @@ import { clampSidebarWidth, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_WIDE } from "./
 import svgSidebar from "@/imports/历史对话操作项/svg-1dh84d0t2n";
 import { CreateProjectDialog, ProjectActionsMenu, TaskProjectMoveMenu, showArchiveToast } from "../projects/ProjectViews";
 import { useConversationDomain } from "../chat/conversation-context";
+import { removeNavWorkbench, setNavEditorOpen, useNavEditorOpen } from "../workbench/navigation-store";
+import { useNavEntries } from "./nav-items";
+import { NavEditorDialog } from "./nav-editor-dialog";
 import type { SidebarTask } from "../chat/conversation-state";
 import type { ProjectItem } from "../projects/types";
 
@@ -427,7 +430,7 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
  * 列表滚动到底部自动加载，每批 10 条，「没有更多了」仅在发生一次加载后出现
  * ------------------------------------------------------------------ */
 
-function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenConnectors, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, connectorOpen, activeProjectId, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, mobile = false, width, onWidthChange, onDraggingChange }: {
+function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenConnectors, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, connectorOpen, activeProjectId, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, onOpenWorkbench, mobile = false, width, onWidthChange, onDraggingChange }: {
   onSearch: () => void;
   mobile?: boolean;
   // 侧边栏宽度：桌面端可拖右边缘调整，由 App 持有（窄屏自动收起的阈值要跟着实际宽度走）
@@ -449,6 +452,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   onOpenArchive: () => void;
   onOpenLibrary: () => void;
   onOpenConnectors: () => void;
+  /** 侧栏「更多」导航面板里点已添加的工作台 → 重新打开对应 Artifact。 */
+  onOpenWorkbench?: (id: string) => void;
   onNewProjectTask: (projectId: number) => void;
   projectListOpen: boolean;
   automationOpen: boolean;
@@ -517,6 +522,36 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   const memoryRowRef = useRef<HTMLButtonElement>(null);
   const memoryPanelRef = useRef<HTMLDivElement>(null);
   const memoryPanelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 侧栏「更多」导航面板：会议助手 + 用户添加到导航的工作台 + 自定义导航
+  // 设计稿是 hover「更多」就在右侧弹出浮层（不是点击后在下方展开），这里两种都支持。
+  const [moreNavOpen, setMoreNavOpen] = useState(false);
+  const moreNavRef = useRef<HTMLButtonElement>(null);
+  const moreNavPanelRef = useRef<HTMLDivElement>(null);
+  const moreNavTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openMoreNav = () => {
+    if (moreNavTimer.current) clearTimeout(moreNavTimer.current);
+    setMoreNavOpen(true);
+  };
+  const deferCloseMoreNav = () => {
+    if (moreNavTimer.current) clearTimeout(moreNavTimer.current);
+    moreNavTimer.current = setTimeout(() => setMoreNavOpen(false), 140);
+  };
+  const { displayed: navDisplayed, collapsed: navCollapsed } = useNavEntries();
+  /**
+   * 收起区里的一项当前是不是正在看的那一页。
+   * 「更多」按钮也要跟着高亮，否则从「更多」里点进去之后，侧栏看不出自己在哪一页。
+   */
+  const navEntryActive = (entry: { id: string }) =>
+    entry.id === "projects" ? projectListOpen
+      : entry.id === "automation" ? automationOpen
+      : entry.id === "library" ? libraryOpen
+      : false;
+  const moreNavActive = moreNavOpen || navCollapsed.some(navEntryActive);
+  // 文字加粗只跟「当前页是某个收起项」走：hover 弹出浮层（moreNavOpen）只变背景，不加粗（用户明确要求）
+  const moreNavBold = navCollapsed.some(navEntryActive);
+  // 「更多 → 自定义导航」的编辑器（Figma 10427:65864）。
+  // 状态放全局 store：工作台面板「添加到导航」后的 toast 也能拉起同一个弹窗。
+  const navEditorOpen = useNavEditorOpen();
   const standaloneTasks = tasks.filter(item => item.projectId === undefined && !item.archived);
   // 归档项目从侧栏「项目」分组移除（归档页仍可查看/取消归档），与项目列表页口径一致
   const visibleSidebarProjects = projects.filter(project => !project.archived);
@@ -596,6 +631,28 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, [profileMenuOpen]);
+
+  // 「更多」导航面板：点面板外或 Esc 收起
+  useEffect(() => {
+    if (!moreNavOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (moreNavRef.current?.contains(target) || target.closest("[data-sidebar-more-nav]")) return;
+      setMoreNavOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setMoreNavOpen(false);
+      moreNavRef.current?.focus();
+    };
+    document.addEventListener("mousedown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [moreNavOpen]);
 
   useEffect(() => {
     if (activeId === null) return;
@@ -796,64 +853,201 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
 
       {/* 滚动区域：新任务以下所有内容（导航 / 项目 / 任务）整体滚动；容器铺满 240px，滚动条贴侧栏最右侧 */}
       <div ref={scrollRef} onScroll={handleSidebarScroll} className="sidebar-scroll flex min-h-0 w-full flex-1 flex-col overflow-y-auto px-[12px]">
-        {/* 导航项相对滚动区顶部 0/40/80/120，与原 head 内 y=124/164/204/244 对齐 */}
-        <div className="relative h-[172px] w-full shrink-0">
-          {/* 项目 */}
+        {/* 导航项：顺序和显示数量来自「更多 → 自定义导航」（默认 3 个 + 更多）。
+            「新任务」在上面的固定 head 里，不参与排序；「更多」永远最后一项，收纳折叠的导航项 */}
+        <div className="flex w-full shrink-0 flex-col" data-sidebar-nav>
+          {navDisplayed.map(entry => {
+            const active = entry.id === "projects" ? projectListOpen
+              : entry.id === "automation" ? automationOpen
+              : entry.id === "library" ? libraryOpen
+              : false;
+            const handleClick = entry.workbenchId
+              ? () => onOpenWorkbench?.(entry.workbenchId as string)
+              : entry.id === "projects" ? onOpenProjects
+              : entry.id === "automation" ? onOpenAutomation
+              : entry.id === "library" ? onOpenLibrary
+              // 会议助手暂无独立页面，点一下只收起浮层
+              : () => setMoreNavOpen(false);
+            // 自定义工作台行：hover 整行时行尾浮出「取消导航」（Figma 10444:69362），
+            // 按钮绝对定位、不占位，所以平时标题撑满、不位移
+            if (entry.workbenchId) {
+              return (
+                <div
+                  key={entry.id}
+                  data-sidebar-nav-item={entry.id}
+                  className={`group relative flex h-[40px] w-full items-center gap-[8px] overflow-clip rounded-[8px] py-[8px] pl-[12px] pr-[4px] transition-colors ${
+                    active ? "bg-[#f7f7f7]" : "hover:bg-[#f2f2f2]"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={handleClick}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-[8px] text-left"
+                  >
+                    <span className="relative size-[16px] shrink-0">
+                      <img alt="" className="absolute inset-0 block size-full max-w-none" src={entry.icon} />
+                    </span>
+                    <span
+                      className={`min-w-px flex-1 truncate text-left text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${
+                        active ? "font-medium" : "font-normal"
+                      } group-hover:pr-[26px]`}
+                    >
+                      {entry.label}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t("取消导航")}
+                    data-sidebar-nav-remove={entry.workbenchId}
+                    onClick={() => removeNavWorkbench(entry.workbenchId as string)}
+                    className="absolute right-[4px] top-1/2 flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[4px] opacity-0 pointer-events-none transition-opacity hover:bg-[#e6e6e6] focus-visible:opacity-100 focus-visible:pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto"
+                  >
+                    <img src="/assets/workbench-menu-unsubscribe.svg" alt="" className="size-[16px]" />
+                  </button>
+                </div>
+              );
+            }
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                data-sidebar-nav-item={entry.id}
+                onClick={handleClick}
+                className={`flex h-[40px] w-full cursor-pointer items-center gap-[8px] overflow-clip rounded-[8px] py-[8px] pl-[12px] pr-[4px] transition-colors ${
+                  active ? "bg-[#f7f7f7]" : "hover:bg-[#f2f2f2]"
+                }`}
+              >
+                <span className="relative size-[16px] shrink-0">
+                  <img alt="" className="absolute inset-0 block size-full max-w-none" src={entry.icon} />
+                </span>
+                <span
+                  className={`min-w-px flex-1 truncate text-left text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${
+                    active ? "font-medium" : "font-normal"
+                  }`}
+                >
+                  {entry.label}
+                </span>
+              </button>
+            );
+          })}
+          {/* 更多 — Figma 10427:67437：右侧弹出浮层，收纳折叠的导航项 + 自定义导航入口 */}
           <button
+            ref={moreNavRef}
             type="button"
-            onClick={onOpenProjects}
-            className={`absolute left-0 top-0 flex h-[40px] w-full cursor-pointer items-center gap-[8px] overflow-clip rounded-[8px] py-[8px] pl-[12px] pr-[4px] transition-colors ${
-              projectListOpen ? "bg-[#f7f7f7]" : "hover:bg-[#f2f2f2]"
+            aria-haspopup="menu"
+            aria-expanded={moreNavOpen}
+            data-sidebar-more-trigger
+            onMouseEnter={openMoreNav}
+            onMouseLeave={deferCloseMoreNav}
+            onClick={openMoreNav}
+            data-active={moreNavActive ? "" : undefined}
+            className={`flex h-[40px] w-full cursor-pointer items-center gap-[8px] overflow-clip rounded-[8px] py-[8px] pl-[12px] pr-[4px] transition-colors ${
+              moreNavActive ? "bg-[#f7f7f7]" : "hover:bg-[#f2f2f2]"
             }`}
           >
             <span className="relative size-[16px] shrink-0">
-              <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/6bcaa.svg" />
+              <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/workbench-nav-more.svg" />
             </span>
-            <span className={`min-w-px flex-1 truncate text-left  text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${projectListOpen ? "font-medium" : "font-normal"}`}>
-              {t("项目")}
-            </span>
-          </button>
-          {/* 自动化任务 —— Figma 9625:49728：选中态 #F7F7F7/r8，图标「时间范围-线」9625:49605 */}
-          <button
-            type="button"
-            onClick={onOpenAutomation}
-            className={`absolute left-0 top-[40px] flex h-[40px] w-full cursor-pointer items-center gap-[8px] overflow-clip rounded-[8px] py-[8px] pl-[12px] pr-[4px] transition-colors ${
-              automationOpen ? "bg-[#f7f7f7]" : "hover:bg-[#f2f2f2]"
-            }`}
-          >
-            <span className="relative size-[16px] shrink-0">
-              <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/automation-nav-clock.svg" />
-            </span>
-            <span className={`min-w-px flex-1 truncate text-left  text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${automationOpen ? "font-medium" : "font-normal"}`}>
-              {t("自动化任务")}
-            </span>
-          </button>
-          {/* 资料库 */}
-          <button
-            type="button"
-            onClick={onOpenLibrary}
-            className={`absolute left-0 top-[80px] flex h-[40px] w-full cursor-pointer items-center gap-[8px] overflow-clip rounded-[8px] py-[8px] pl-[12px] pr-[4px] transition-colors ${libraryOpen ? "bg-[#f7f7f7]" : "hover:bg-[#f2f2f2]"}`}
-          >
-            <span className="relative size-[16px] shrink-0">
-              <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/f7258.svg" />
-            </span>
-            <span className={`min-w-px flex-1 truncate text-left  text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${libraryOpen ? "font-medium" : "font-normal"}`}>
-              {t("资料库")}
-            </span>
-          </button>
-          {/* 会议助手 */}
-          <button
-            type="button"
-            className="absolute left-0 top-[120px] flex h-[40px] w-full cursor-pointer items-center gap-[8px] overflow-clip rounded-[8px] py-[8px] pl-[12px] pr-[4px] transition-colors hover:bg-[#f2f2f2]"
-          >
-            <span className="relative size-[16px] shrink-0">
-              <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/bacdf.svg" />
-            </span>
-            <span className="min-w-px flex-1 truncate text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
-              {t("会议助手")}
+            <span
+              className={`min-w-px flex-1 truncate text-left text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${
+                moreNavBold ? "font-medium" : "font-normal"
+              }`}
+            >
+              {t("更多")}
             </span>
           </button>
         </div>
+
+        {moreNavOpen && (
+          <OperationMenu
+            ref={moreNavPanelRef}
+            anchor={moreNavRef.current}
+            submenu
+            submenuAlign="top"
+            gap={4}
+            animateIn
+            role="menu"
+            aria-label={t("更多")}
+            data-sidebar-more-nav=""
+            onMouseEnter={openMoreNav}
+            onMouseLeave={deferCloseMoreNav}
+            // 子面板默认离锚点 4px，设计稿是 8px（侧栏 228 → 面板 236）
+            style={{ marginLeft: 4 }}
+            className="w-[192px] overflow-visible rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          >
+            <div className="flex flex-col py-[4px]">
+              {/* 折叠区：没显示在侧栏的导航项按编辑器里的顺序排在这里。
+                  自定义工作台点开对应 Artifact，行尾「取消导航」只在 hover 该行时出现（设计稿 10444:69362） */}
+              {navCollapsed.map(entry => entry.workbenchId ? (
+                <div
+                  key={entry.id}
+                  className="group relative flex w-full items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] hover:bg-[#f2f2f2]"
+                  data-nav-workbench={entry.workbenchId}
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setMoreNavOpen(false); onOpenWorkbench?.(entry.workbenchId as string); }}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-[8px] text-left"
+                  >
+                    <img src={entry.icon} alt="" className="size-[16px] shrink-0" />
+                    {/* 默认文字撑满容器（取消按钮绝对定位、不占位）；hover 出行尾按钮时右侧留 30px 让位 */}
+                    <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] group-hover:pr-[30px]">{entry.label}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={t("取消导航")}
+                    data-nav-workbench-remove
+                    onClick={() => removeNavWorkbench(entry.workbenchId as string)}
+                    className="absolute right-[8px] top-1/2 flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[4px] opacity-0 pointer-events-none transition-opacity hover:bg-[#e6e6e6] focus-visible:opacity-100 focus-visible:pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto"
+                  >
+                    <img src="/assets/workbench-menu-unsubscribe.svg" alt="" className="size-[16px]" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  key={entry.id}
+                  type="button"
+                  role="menuitem"
+                  data-nav-collapsed-item={entry.id}
+                  data-active={navEntryActive(entry) ? "" : undefined}
+                  onClick={() => {
+                    setMoreNavOpen(false);
+                    if (entry.id === "projects") onOpenProjects();
+                    else if (entry.id === "automation") onOpenAutomation();
+                    else if (entry.id === "library") onOpenLibrary();
+                  }}
+                  className={`flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] ${
+                    navEntryActive(entry) ? "bg-[#f7f7f7] font-medium" : "font-normal hover:bg-[#f2f2f2]"
+                  }`}
+                >
+                  <img src={entry.icon} alt="" className="size-[16px] shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                </button>
+              ))}
+
+              {/* 分组分隔线：「工作台条目之后、自定义导航之前」，1px #F2F2F2，左右各缩进 8px（10444:69362）。
+                  一个工作台都没加进导航时上面没有行，这条线就失去分组意义，直接隐藏。 */}
+              {navCollapsed.length > 0 && (
+                <div className="px-[8px]" data-sidebar-more-divider aria-hidden>
+                  <div className="h-px w-full bg-[#f2f2f2]" />
+                </div>
+              )}
+
+              {/* 自定义导航 */}
+              <button
+                type="button"
+                role="menuitem"
+                data-sidebar-nav-customize
+                onClick={() => { setMoreNavOpen(false); setNavEditorOpen(true); }}
+                className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]"
+              >
+                <img src="/assets/workbench-nav-custom.svg" alt="" className="size-[16px] shrink-0" />
+                <span className="whitespace-nowrap">{t("自定义导航")}</span>
+              </button>
+            </div>
+          </OperationMenu>
+        )}
 
       {/* projects */}
       {visibleSidebarProjects.length > 0 && (
@@ -1503,6 +1697,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           }
         }}
       />
+      <NavEditorDialog open={navEditorOpen} onClose={() => setNavEditorOpen(false)} />
       {memoryOpen && <MemoryModal onClose={() => setMemoryOpen(false)} />}
       {/* 右边缘的拖拽手柄：只在桌面端出现，移动端是固定宽度的抽屉 */}
       {!mobile && onWidthChange && (
