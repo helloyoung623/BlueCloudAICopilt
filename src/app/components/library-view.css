@@ -129,8 +129,8 @@
 .library-owner-picker { width: 240px; padding: 4px 8px 8px; border-radius: 12px; background: white; font-family: var(--app-font-sans); box-shadow: inset 0 0 0 1px #f2f2f2, 0 0 12px rgba(0, 0, 0, 0.08); }
 .library-owner-search { display: flex; align-items: center; gap: 8px; height: 32px; margin: 4px 8px 8px; border-bottom: 1px solid #e6e6e6; }
 .library-owner-search:focus-within { border-bottom-color: #1e63f5; }
-.library-owner-search input { min-width: 0; flex: 1; background: transparent; font-size: 14px; line-height: 22px; letter-spacing: 0.014px; color: rgba(0, 0, 0, 0.88); outline: none; }
-.library-owner-search input::placeholder { color: rgba(0, 0, 0, 0.26); }
+.library-owner-search input { min-width: 0; flex: 1; background: transparent; font-size: 14px; line-height: 22px; font-weight: 400; letter-spacing: 0.014px; color: rgba(0, 0, 0, 0.88); outline: none; }
+.library-owner-search input::placeholder { color: rgba(0, 0, 0, 0.26); font-weight: 400; }
 .library-owner-list { max-height: 264px; overflow-y: auto; }
 .library-owner-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 44px; padding: 10px 8px; border-radius: 8px; }
 .library-owner-option:hover { background: #f2f2f2; }
