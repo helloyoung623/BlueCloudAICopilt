@@ -6,12 +6,12 @@
 // /api/chat 由 res.write 分批下发 SSE，测试拿到 session 句柄后可以显式追加 chunk、
 // 收尾或取消，全程不出网、不访问真实模型。
 import { createServer } from "node:http";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { DEFAULT_CONFIG, buildStamp, ensureBuild } from "./support/build-cache.mjs";
 
 export const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 export const CHAT_TEXTAREA = 'textarea[placeholder="有问题，尽管问"]';
@@ -406,128 +406,50 @@ function buildApp(outDir, configPath) {
 //
 // 为什么要共享：每个测试文件都在 before() 里 startApp()，各自构建一次（12k 模块），
 // 于是「一个分片 = Σ(每个文件的构建 + 测试)」，分片越多、固定开销越多。
-// 设了 BROWSER_BUILD_DIR 后，同一分片里第一个起来的文件负责构建，其余文件只起静态服务复用产物。
+// 设了 BROWSER_BUILD_DIR 后，同一分片里第一个起来的文件负责构建，其余文件复用产物。
 //
-// 安全边界：
-// - 只有显式设置 BROWSER_BUILD_DIR 才启用；不设就是原来的「一个文件一份临时产物」，
-//   本地跑单文件、并发跑全量都不会受影响。
-// - 构建产物与构建输入绑定：stamp = git HEAD + 构建配置/依赖的 mtime；工作区有未提交改动时
-//   stamp 每次都变，等价于不共享，避免拿到过期的 src 产物。
-// - 构建过程加目录锁（mkdir 原子性）串行化；产物先建在 .staging-<pid>，构建成功后再整体换入，
-//   正在读旧产物的进程不会读到半个目录。probe 产物放在 <root>/probe，主构建不会清掉它。
+// 缓存正确性（不能静默用旧产物）由 support/build-cache.mjs 保证：
+// - 产物目录名 = 构建输入的内容哈希（覆盖未跟踪文件、已改未提交文件、被删文件、configPath、kind）
+// - 产物目录不可变：新构建落到新目录，正在读旧目录的进程不会读到新旧混合的版本
+// - 目录锁串行化并发构建，抢到锁后二次检查
+// 不设 BROWSER_BUILD_DIR 时完全走旧路径：一个文件一份临时产物，close() 时删除。
 // ---------------------------------------------------------------------------
-const BUILD_MARKER = ".build-complete";
-const BUILD_LOCK = ".build.lock";
-
-function buildStamp() {
-  const parts = [];
-  const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" });
-  parts.push(head.status === 0 ? head.stdout.trim() : "no-git");
-  for (const file of ["vite.figma.config.ts", "package.json", "pnpm-lock.yaml"]) {
-    try {
-      parts.push(`${file}:${statSync(join(repoRoot, file)).mtimeMs}`);
-    } catch {
-      parts.push(`${file}:missing`);
-    }
-  }
-  // 未提交的改动也要进 stamp：改了 src 却复用旧产物会静默跑错版本。
-  const diff = spawnSync("git", ["diff", "HEAD"], { cwd: repoRoot, encoding: "utf8" });
-  parts.push(diff.status === 0 ? createHash("sha1").update(diff.stdout).digest("hex") : `no-diff:${Date.now()}`);
-  return createHash("sha1").update(parts.join("|")).digest("hex");
-}
-
-const sleepSync = (ms) => {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-};
-
-function withBuildLock(root, fn) {
-  mkdirSync(root, { recursive: true });
-  const lock = join(root, BUILD_LOCK);
-  const deadline = Date.now() + 15 * 60 * 1000;
-  for (;;) {
-    try {
-      mkdirSync(lock);
-      break;
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
-      if (Date.now() > deadline) throw new Error(`等待共享构建锁超时：${lock}`);
-      sleepSync(250);
-    }
-  }
-  try {
-    return fn();
-  } finally {
-    rmSync(lock, { recursive: true, force: true });
-  }
-}
-
-const readMarker = (file) => {
-  try {
-    return readFileSync(file, "utf8");
-  } catch {
-    return null;
-  }
-};
-
-/** 把 staging 里的产物整体换进 root，保留 probe/ 子目录。 */
-function promoteBuild(staging, root) {
-  for (const entry of readdirSync(staging)) {
-    rmSync(join(root, entry), { recursive: true, force: true });
-    renameSync(join(staging, entry), join(root, entry));
-  }
-}
-
-function ensureSharedBuild(root, options) {
-  const stamp = buildStamp();
-  const mainMarker = join(root, BUILD_MARKER);
-
-  if (readMarker(mainMarker) !== stamp) {
-    withBuildLock(root, () => {
-      if (readMarker(mainMarker) === stamp) return;
-      const staging = `${root}.staging-${process.pid}`;
-      rmSync(staging, { recursive: true, force: true });
-      try {
-        buildApp(staging, options.configPath);
-        promoteBuild(staging, root);
-      } catch (error) {
-        // 构建失败时不能留下旧 stamp，否则后面的文件会误以为产物可用。
-        rmSync(mainMarker, { force: true });
-        throw error;
-      } finally {
-        rmSync(staging, { recursive: true, force: true });
-      }
-      writeFileSync(mainMarker, stamp);
-    });
-  }
-
-  if (!options.probe) return;
-  const probeDir = join(root, "probe");
-  const probeMarker = join(probeDir, BUILD_MARKER);
-  if (readMarker(probeMarker) === stamp) return;
-  withBuildLock(root, () => {
-    if (readMarker(probeMarker) === stamp) return;
-    buildProbe(probeDir);
-    writeFileSync(probeMarker, stamp);
-  });
-}
-
 // ---------------------------------------------------------------------------
 // 静态站点 + /api/chat 同源服务：这样前端 fetch("/api/chat") 直接命中 mock，
 // 不需要再拦截这个请求，也不会碰到真实模型。
 // ---------------------------------------------------------------------------
 export async function startApp(options = {}) {
   const sharedRoot = process.env.BROWSER_BUILD_DIR ? resolve(process.env.BROWSER_BUILD_DIR) : null;
-  const outDir = sharedRoot ?? mkdtempSync(join(tmpdir(), "bluecloud-browser-"));
-  try {
-    if (sharedRoot) {
-      ensureSharedBuild(sharedRoot, options);
-    } else {
-      buildApp(outDir, options.configPath);
-      if (options.probe) buildProbe(join(outDir, "probe"));
+  const configPath = options.configPath ?? DEFAULT_CONFIG;
+  const probeConfig = "tests/browser/probe/vite.probe.config.mjs";
+  let outDir;
+  let probeDir = null;
+
+  if (sharedRoot) {
+    outDir = ensureBuild({
+      root: sharedRoot,
+      stamp: buildStamp({ repoRoot, configPath }),
+      build: (dir) => buildApp(dir, configPath),
+    });
+    if (options.probe) {
+      probeDir = ensureBuild({
+        root: join(sharedRoot, "probe"),
+        stamp: buildStamp({ repoRoot, configPath: probeConfig, kind: "probe" }),
+        build: (dir) => buildProbe(dir),
+      });
     }
-  } catch (error) {
-    if (!sharedRoot) rmSync(outDir, { recursive: true, force: true });
-    throw error;
+  } else {
+    outDir = mkdtempSync(join(tmpdir(), "bluecloud-browser-"));
+    try {
+      buildApp(outDir, configPath);
+      if (options.probe) {
+        probeDir = join(outDir, "probe");
+        buildProbe(probeDir);
+      }
+    } catch (error) {
+      rmSync(outDir, { recursive: true, force: true });
+      throw error;
+    }
   }
 
   const hub = { mock: null };
@@ -578,7 +500,7 @@ export async function startApp(options = {}) {
       res.writeHead(204).end();
       return;
     }
-    serveStatic({ outDir, pathname, res, mock: hub.mock });
+    serveStatic({ outDir, probeDir, pathname, res, mock: hub.mock });
   });
 
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
@@ -594,20 +516,34 @@ export async function startApp(options = {}) {
     },
     async close() {
       hub.mock = null;
-      await new Promise((done) => server.close(done));
-      // 共享产物归分片所有，单个文件收尾时不能删。
+      // Chrome 关闭后仍可能留一条 keep-alive 连接，server.close() 会一直等它，
+      // 表现为「用例全跑完进程不退出」。这里主动掐断残留连接。
+      const closed = new Promise((done) => server.close(done));
+      server.closeAllConnections?.();
+      await closed;
+      // 共享产物是不可变目录、归分片所有，单个文件收尾时不能删；
+      // 本地跑（没设 BROWSER_BUILD_DIR）才清理临时产物。
       if (!sharedRoot) rmSync(outDir, { recursive: true, force: true });
     },
   };
 }
 
-function serveStatic({ outDir, pathname, res, mock }) {
-  if (pathname === "/") {
-    sendFile({ outDir, res, mock, filePath: join(outDir, "index.html") });
+function serveStatic({ outDir, probeDir, pathname, res, mock }) {
+  // 探针页住在独立目录里（共享模式下是 <root>/probe/builds/<stamp>），URL 仍是 /probe/…
+  if (probeDir && (pathname === "/probe" || pathname.startsWith("/probe/"))) {
+    serveFromDir({ dir: probeDir, pathname: pathname.slice("/probe".length) || "/", res, mock });
     return;
   }
-  const requested = resolve(outDir, `.${pathname}`);
-  if (!requested.startsWith(outDir + sep)) {
+  serveFromDir({ dir: outDir, pathname, res, mock });
+}
+
+function serveFromDir({ dir, pathname, res, mock }) {
+  if (pathname === "/") {
+    sendFile({ outDir: dir, res, mock, filePath: join(dir, "index.html") });
+    return;
+  }
+  const requested = resolve(dir, `.${pathname}`);
+  if (!requested.startsWith(dir + sep)) {
     mock?.recordError(`请求越出构建目录：${pathname}`);
     res.writeHead(403).end();
     return;
@@ -619,15 +555,15 @@ function serveStatic({ outDir, pathname, res, mock }) {
     isDirectory = false;
   }
   if (isDirectory) {
-    sendFile({ outDir, res, mock, filePath: join(requested, "index.html") });
+    sendFile({ outDir: dir, res, mock, filePath: join(requested, "index.html") });
     return;
   }
   if (!extname(pathname)) {
     // 前端路由路径统一回退到 index.html
-    sendFile({ outDir, res, mock, filePath: join(outDir, "index.html") });
+    sendFile({ outDir: dir, res, mock, filePath: join(dir, "index.html") });
     return;
   }
-  sendFile({ outDir, res, mock, filePath: requested });
+  sendFile({ outDir: dir, res, mock, filePath: requested });
 }
 
 function sendFile({ outDir, res, mock, filePath }) {

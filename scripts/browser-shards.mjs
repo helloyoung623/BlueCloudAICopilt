@@ -203,15 +203,18 @@ function main() {
     const target = options.target ?? DEFAULT_TARGET_SECONDS;
     const lines = [
       `共 ${items.length} 个文件 → ${shards.length} 个分片（目标 ${target} 秒测试时间）`,
-      "固定开销按 55 秒/分片算上限：分片内只构建一次（BROWSER_BUILD_DIR），实际低于该上限。",
+      "估算口径：墙钟 ≈ 55（沿用旧 CI「每文件 55 秒」里的安装 + 一次构建 + 起浏览器）",
+      "          + 测试时间合计 + (文件数 - 1) × 每文件额外启动开销（本机实测约 1.5–3 秒，CI 未知）。",
+      "这些是估算，不是 CI 实测值；probe 构建（约 1 秒/分片，本机）未计入。",
     ];
     for (const shard of shards) {
       const names = shard.files ? shard.files.split(" ") : [];
+      const extra = Math.max(0, names.length - 1);
       lines.push(
-        `${shard.name}: ${names.length} 个文件，测试 ${shard.weight} 秒，估算任务 ≤ ${shard.weight + 55} 秒`,
+        `${shard.name}: ${names.length} 个文件，测试 ${shard.weight} 秒，估算 ${shard.weight + 55}～${shard.weight + 55 + extra * 3} 秒` +
+          (extra ? `（含 ${extra} 个额外启动）` : "（单文件分片，没有额外启动）"),
       );
     }
-    lines.push(`最大估算任务 ≤ ${Math.max(...shards.map((shard) => shard.weight)) + 55} 秒`);
     process.stderr.write(`${lines.join("\n")}\n`);
   }
 }
