@@ -34,12 +34,12 @@ async function createAutomation(page, mock, options = {}) {
     await page.waitForSelector('button[role="checkbox"]', { timeout: 8000 });
     assert.ok(await page.evaluate(() => {
       const box = [...document.querySelectorAll('button[role="checkbox"]')].find(
-        item => (item.textContent || "").includes("每次执行都开启新会话"),
+        item => (item.textContent || "").includes("每次执行都新建任务"),
       );
       if (!box) return false;
       box.click();
       return true;
-    }), "应能勾选每次执行都开启新会话");
+    }), "应能勾选每次执行都新建任务");
   }
   assert.ok(await clickText(page, "创建"), "应能提交创建");
   await page.waitForFunction(() => !!document.querySelector("[data-automation-card]"), { timeout: 15000 });

@@ -9,6 +9,7 @@ import { Popover, PopoverAnchor } from "../ui/popover";
 import { useDraftAttachments } from "../use-draft-attachments";
 import { useDetailPanelWidth } from "../use-detail-panel-width";
 import type { AutomationTask, DetailDraft, DetailTab, RunRecord, ScheduleState } from "./types";
+import type { ProjectItem } from "../../projects/types";
 import { DETAIL_TABS, TASK_OPERATIONS } from "./constants";
 import { cardSubtitle, describeSchedule } from "./utils";
 import { useDismissOnOutside } from "./hooks";
@@ -16,7 +17,7 @@ import { AdvancedSettings, ScheduleEditor } from "./automation-controls";
 import { RunRecordList } from "./automation-task-card";
 import { useLocale } from "../../i18n";
 
-export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLocateRun, contentAware = false }: {
+export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLocateRun, contentAware = false, conversations, projects, onCreateProject }: {
   task: AutomationTask;
   onClose: () => void;
   onOperate: (label: string, task: AutomationTask) => void;
@@ -26,6 +27,10 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
   // 自动化任务页传 true：并排条件按内容区实际宽度（640）判断，
   // 窗口窄时先由 App 收起左侧导航，而不是把两栏压到 320 以下；会话页保持窗口断点。
   contentAware?: boolean;
+  // 高级设置「运行于 / 项目」用同一份数据源（已有任务、项目列表）
+  conversations: { id: number; title: string }[];
+  projects: ProjectItem[];
+  onCreateProject: (project: Omit<ProjectItem, "id">) => number;
 }) {
   const { t } = useLocale();
   // 统一宽度规则：会话页 / 自动化任务页同一个默认宽度、同一套拖拽范围与铺满断点
@@ -45,6 +50,9 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
     schedule: item.schedule,
     attachments: item.attachments ?? [],
     newSessionEachRun: item.newSessionEachRun ?? false,
+    targetConversationId: item.targetConversationId,
+    targetTaskName: item.targetTaskName ?? "",
+    projectId: item.projectId ?? null,
   });
   const saveSignature = (item: DetailDraft) => JSON.stringify({
     title: item.title,
@@ -52,6 +60,9 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
     schedule: item.schedule,
     attachments: (item.attachments ?? []).map(attachment => attachment.id),
     newSessionEachRun: item.newSessionEachRun ?? false,
+    targetConversationId: item.targetConversationId ?? null,
+    targetTaskName: item.targetTaskName ?? "",
+    projectId: item.projectId ?? null,
   });
   const [draft, setDraft] = useState<DetailDraft>(() => draftFrom(task));
   const [savedSignature, setSavedSignature] = useState(() => saveSignature(draftFrom(task)));
@@ -73,6 +84,9 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
       schedule: draft.schedule,
       attachments: draft.attachments,
       newSessionEachRun: draft.newSessionEachRun,
+      targetConversationId: draft.targetConversationId,
+      targetTaskName: draft.targetTaskName,
+      projectId: draft.projectId,
     });
     setSavedSignature(signature);
     toast.success(t("保存成功"), { id: "automation-task-save" });
@@ -337,6 +351,21 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                   newSession={draft.newSessionEachRun ?? false}
                   onNewSessionChange={value => patchDraft({ newSessionEachRun: value })}
                   executionTime={draft.schedule.time}
+                  runTarget={{
+                    conversationId: draft.targetConversationId ?? "source",
+                    taskName: draft.targetTaskName ?? "",
+                    projectId: draft.projectId ?? null,
+                  }}
+                  onRunTargetChange={patch => {
+                    if ("conversationId" in patch) {
+                      patchDraft({ targetConversationId: patch.conversationId === "source" ? undefined : patch.conversationId });
+                    }
+                    if ("taskName" in patch) patchDraft({ targetTaskName: patch.taskName });
+                    if ("projectId" in patch) patchDraft({ projectId: patch.projectId });
+                  }}
+                  conversations={conversations}
+                  projects={projects}
+                  onCreateProject={onCreateProject}
                 />
               )}
             </div>

@@ -153,14 +153,14 @@ test("自动化立即执行：80ms 内切换会话仍写回原定会话", { time
     const session = mock.sessions[2];
     assert.equal(session.body.automationRun, true);
     const userTurns = session.body.messages.filter((message) => message.role === "user").map((turn) => turn.content);
-    assert.ok(userTurns.some((text) => text.includes(`每天早上${TITLE}`)), "任务内容应写回创建会话");
+    assert.ok(userTurns.some((text) => text.includes(`每天早上${TITLE}`)), "任务内容应写回「运行于」指定的会话");
     assert.ok(!userTurns.some((text) => text.includes(OTHER_TITLE)), "任务内容不应串到当前会话");
     assert.ok(!(await chatText(page)).includes(`每天早上${TITLE}`), "用户切换到别的会话后不应被强行带回");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });
 
-test("自动化立即执行：原定会话在 80ms 内被删除则不补发", { timeout: 90000 }, async () => {
+test("自动化立即执行：「新建一个任务」新建的会话在 80ms 内被删除则不补发", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     await createAutomation(page, mock);
     await clickText(page, "自动化任务");
@@ -172,13 +172,15 @@ test("自动化立即执行：原定会话在 80ms 内被删除则不补发", { 
     assert.ok(await clickMenuItem(page, "立即执行"));
     await disarmTimerCapture(page);
 
-    // 定时器触发前删掉落点会话：与「删除正在生成的会话」一致，延迟发送直接作废
+    // 定时器触发前删掉落点会话：与「删除正在生成的会话」一致，延迟发送直接作废。
+    // 默认「新建一个任务」会在创建时先新建一条会话，落点是它而不是创建自动化的那条会话。
+    const targetTitle = `${TITLE}（自动化）`;
     const row = await page.evaluateHandle((needle) => {
       const leaf = [...document.querySelectorAll("*")].find(
         (node) => node.children.length === 0 && (node.textContent || "").trim() === needle,
       );
       return (leaf?.closest('[role="button"]') || leaf) ?? null;
-    }, TITLE);
+    }, targetTitle);
     assert.ok(row.asElement(), "应能找到落点会话");
     await row.asElement().hover();
     await sleep(200);

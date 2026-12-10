@@ -58,7 +58,7 @@ import { finalizeBodyOnlyMessages, finalizeInterruptedMessages, isGenerating } f
 import { useGenerationRuns } from "./chat/use-generation-runs";
 import { startAgentStream } from "./chat/agent-stream";
 import type { OutlinePage, PptPageCount, PptStage } from "./ppt/types";
-import { buildAutomationLaunch, type AutomationLaunchInput } from "./automation/launch";
+import { buildAutomationLaunch, type AutomationLaunch, type AutomationLaunchInput } from "./automation/launch";
 import { addSourcesToProject, buildImportTasks, parseFileSize } from "./projects/project-files";
 import { ExecutionProcess, MergedProcess, PROCESS_PRESETS, intentIcon, runningActionText, toToolKind } from "./chat/execution-process";
 import { ChatInput } from "./chat/ChatInput";
@@ -155,7 +155,7 @@ type AgentAutomationOutput = { created: boolean; missing?: string[]; question?: 
 // 「新建自动化任务」弹窗发起的一轮：seed 给服务端补参数，meta 用来还原任务与卡片。
 type LaunchAutomationPayload = {
   seed: { title?: string; goal: string; cycle?: string; time: string; weekdays: string[]; monthDays: string[] };
-  meta: { title: string; goal: string; schedule: ScheduleState; newSessionEachRun: boolean; attachments?: ChatAttachment[] };
+  meta: AutomationLaunch["meta"];
 };
 
 // mock files produced by the AI for requests that ask for a document-like output
@@ -599,6 +599,12 @@ export default function App() {
   // 列表页、会话详情栏、创建流程三处都改任务，统一从 applyTasks 走，卡片状态就不会漏同步。
   const automationTasksRef = useRef<AutomationTask[]>(automationTasks);
   automationTasksRef.current = automationTasks;
+  // 新建项目统一走这里并返回新 id：首页输入框与自动化表单的「新建项目」都要选中刚建的项目
+  const createProject = (project: Omit<ProjectItem, "id">) => {
+    const id = Date.now();
+    setProjects(current => [...current, { ...project, id }]);
+    return id;
+  };
   const applyTasks = (updater: AutomationTask[] | ((current: AutomationTask[]) => AutomationTask[])) => {
     const next = typeof updater === "function" ? updater(automationTasksRef.current) : updater;
     automationTasksRef.current = next;
@@ -705,6 +711,46 @@ export default function App() {
     setHistory(SIDEBAR_DEMO_TASKS);
     nextHistoryId.current = sidebarDemoNextId();
   }, [setHistory]);
+  // 高级设置选「新建一个任务」时，创建任务就先建好落点会话（任务名由表单填），
+  // 之后每次执行写回这条会话。这里只建空会话，不切换页面、不发消息。
+  const createAutomationTargetConversation = (name: string, projectId?: number | null) => {
+    const id = nextHistoryId.current++;
+    const title = name.trim().slice(0, 20) || "自动化任务";
+    setHistory(current => [{
+      id,
+      title,
+      createdAt: Date.now(),
+      messages: [],
+      ...(projectId != null ? { projectId } : {}),
+    }, ...current]);
+    return id;
+  };
+  // 把弹窗里的落点设置收敛成任务字段：选了已有任务直接用它的会话 id；
+  // 选「新建一个任务」则在这里先建好会话。注意副作用要在 applyTasks 的 updater 之外做完。
+  const automationTargetFields = (
+    runTarget: AutomationLaunch["meta"]["runTarget"],
+    fallbackName: string | undefined,
+    newSessionEachRun: boolean,
+  ) => {
+    if (!runTarget) return {};
+    // 「项目」只在勾选新会话时生效；不勾选时自动建出来的落点会话也不该挂到这个项目下。
+    const projectFields = runTarget.projectId !== undefined && newSessionEachRun
+      ? { projectId: runTarget.projectId }
+      : {};
+    // 勾选新会话时每次都新开，不需要预先建一条永远不会写入的落点会话。
+    if (newSessionEachRun) return projectFields;
+    const chosenId = typeof runTarget.conversationId === "number" ? runTarget.conversationId : undefined;
+    // Figma 里「新建一个任务」没有单独的名字输入框：落点会话名沿用自动化任务标题加后缀，
+    // 既保证默认值真的先建一条任务，又不和「创建自动化的那条会话」重名（侧栏两条一样分不清）。
+    const fallback = fallbackName?.trim();
+    const name = runTarget.taskName?.trim() || (fallback ? `${fallback}（自动化）` : "");
+    const targetConversationId = chosenId ?? (name ? createAutomationTargetConversation(name) : undefined);
+    return {
+      ...projectFields,
+      ...(targetConversationId !== undefined ? { targetConversationId } : {}),
+      ...(name ? { targetTaskName: name } : {}),
+    };
+  };
   // 运行号、每个会话的生成状态、SSE 控制器和计时器统一由这个控制器按会话管理；
   // App 只把状态快照用于 UI，把事件映射成消息，不再直接持有这些 ref / setState。
   const { states: generationByConversation, controller: generationRuns } = useGenerationRuns();
@@ -1532,6 +1578,13 @@ export default function App() {
               // 检索失败时按任务语义退回本地图标。
               const icon = resolveAutomationIcon(`${title} ${goal} ${created.icon?.name ?? ""}`);
               const iconUrl = created.icon?.url;
+              const targetFields = launch
+                ? automationTargetFields(
+                    launch.meta.runTarget,
+                    launch.meta.title || launch.meta.goal,
+                    launch.meta.newSessionEachRun,
+                  )
+                : {};
               applyTasks(current => [{
                 id: taskId,
                 title,
@@ -1546,6 +1599,7 @@ export default function App() {
                 records: buildRunRecords(goal, schedule.time, convId),
                 newSessionEachRun: launch?.meta.newSessionEachRun ?? false,
                 sourceConversationId: convId,
+                ...targetFields,
                 ...(launch?.meta.attachments?.length ? { attachments: launch.meta.attachments } : {}),
               }, ...current]);
               pendingAutomation.current.set(`${convId}:${runId}`, {
@@ -1676,6 +1730,11 @@ export default function App() {
             const taskId = `automation-${Date.now()}`;
             const seedTitle = condenseAutomationTitle(launch.meta.title, launch.meta.goal);
             const icon = resolveAutomationIcon(`${seedTitle} ${launch.meta.goal}`);
+            const targetFields = automationTargetFields(
+              launch.meta.runTarget,
+              launch.meta.title || launch.meta.goal,
+              launch.meta.newSessionEachRun,
+            );
             applyTasks(current => [{
               id: taskId,
               title: seedTitle,
@@ -1688,6 +1747,7 @@ export default function App() {
               records: buildRunRecords(launch.meta.goal, launch.meta.schedule.time, convId),
               newSessionEachRun: launch.meta.newSessionEachRun,
               sourceConversationId: convId,
+              ...targetFields,
               ...(launch.meta.attachments?.length ? { attachments: launch.meta.attachments } : {}),
             }, ...current]);
             automation = {
@@ -1943,9 +2003,10 @@ export default function App() {
 
   // 「立即执行」= 把任务内容当作一条消息发进落点会话，走真实的执行流程（发送 → 过程 → 回复），
   // 不是再生成一张任务卡片。落点由执行方式决定：
-  //   勾选「每次执行都开启新会话」→ 每次执行都新开一个对话；
-  //   未勾选 → 写回创建本任务的会话（sourceConversationId）；
-  //   未勾选但那个会话已被删除 → 当次也新开一个对话兜底。
+  //   勾选「每次执行都新建任务」→ 每次执行都新开一个对话，挂在任务指定的项目下；
+  //   未勾选 → 写回「运行于」选的会话（创建时先新建的任务 / 指定已有任务），
+  //            没指定时退回创建本任务的会话（sourceConversationId）；
+  //   落点会话已被删除 → 当次也新开一个对话兜底。
   // 执行时会切到落点会话，直观看到任务真的跑了起来。
   const handleRunAutomationTask = (task: AutomationTask) => {
     const gotoConversation = (id: number) => {
@@ -1958,12 +2019,20 @@ export default function App() {
       setSelectedProjectId(null);
       setActiveHistoryId(id);
     };
-    const sourceExists = task.sourceConversationId !== undefined && history.some(item => item.id === task.sourceConversationId);
+    const exists = (id: number | undefined) => id !== undefined && history.some(item => item.id === id);
+    // 优先级：「运行于」明确指定的会话 > 创建本任务的会话；两者都不在就新开。
+    const targetId = task.targetConversationId;
+    const sourceId = task.sourceConversationId;
+    const runInId = task.newSessionEachRun
+      ? undefined
+      : exists(targetId) ? targetId
+        : exists(sourceId) ? sourceId
+          : undefined;
     // 这次执行落在哪个对话的第几条消息：运行记录要记下来，图钉才能定位回去
     let runConversationId: number;
     let runMessageIndex: number;
-    if (!task.newSessionEachRun && sourceExists && task.sourceConversationId !== undefined) {
-      const convId = task.sourceConversationId;
+    if (runInId !== undefined) {
+      const convId = runInId;
       runConversationId = convId;
       const base = activeHistoryIdRef.current === convId ? messages : (history.find(i => i.id === convId)?.messages ?? []);
       // 发送后追加的那条用户消息的位置
@@ -1979,9 +2048,15 @@ export default function App() {
       const id = nextHistoryId.current++;
       runConversationId = id;
       runMessageIndex = 0;
-      setHistory(h => [{ id, title: task.title.slice(0, 20), createdAt: Date.now(), messages: [] }, ...h]);
+      setHistory(h => [{
+        id,
+        title: task.title.slice(0, 20),
+        createdAt: Date.now(),
+        messages: [],
+        ...(task.projectId != null ? { projectId: task.projectId } : {}),
+      }, ...h]);
       gotoConversation(id);
-      setActiveProjectId(null);
+      setActiveProjectId(task.projectId ?? null);
       clearDraft();
     }
     applyTasks(current => current.map(item => item.id === task.id
@@ -2430,7 +2505,7 @@ export default function App() {
         </div>
         )}
         {libraryOpen ? null : automationOpen
-          ? <Suspense fallback={null}><AutomationView tasks={automationTasks} onTasksChange={applyTasks} onLaunchChat={handleLaunchAutomationChat} onRunTask={handleRunAutomationTask} onLocateRun={handleLocateRunRecord} navCollapsed={!isMobile && !sidebarOpen} onSidebarToggle={() => setSidebarOpen(o => !o)} onNewChat={handleNewChat} /></Suspense>
+          ? <Suspense fallback={null}><AutomationView tasks={automationTasks} onTasksChange={applyTasks} onLaunchChat={handleLaunchAutomationChat} onRunTask={handleRunAutomationTask} onLocateRun={handleLocateRunRecord} navCollapsed={!isMobile && !sidebarOpen} onSidebarToggle={() => setSidebarOpen(o => !o)} onNewChat={handleNewChat} conversations={history.map(item => ({ id: item.id, title: item.title }))} projects={projects.filter(project => !project.archived)} onCreateProject={createProject} /></Suspense>
           : archiveOpen
           ? <ProjectArchivePage
               projects={projects}
@@ -2563,8 +2638,7 @@ export default function App() {
               selectedProjectId={selectedProjectId}
               onSelectProject={setSelectedProjectId}
               onCreateProject={project => {
-                const id = Date.now();
-                setProjects(current => [...current, { ...project, id }]);
+                const id = createProject(project);
                 setSelectedProjectId(id);
               }}
               onOpenConnectors={handleOpenConnectors}
@@ -2698,6 +2772,9 @@ export default function App() {
           onClose={() => setChatAutomationId(null)}
           onOperate={handleChatAutomationOperate}
           onLocateRun={record => handleLocateRunRecord(chatAutomationTask, record)}
+          conversations={history.map(item => ({ id: item.id, title: item.title }))}
+          projects={projects.filter(project => !project.archived)}
+          onCreateProject={createProject}
           onChange={patch => {
             const targetId = chatAutomationTask.id;
             applyTasks(current => current.map(item => item.id === targetId ? { ...item, ...patch } : item));

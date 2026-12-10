@@ -1,10 +1,19 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { OperationMenu } from "../operation-menu";
-import type { CalendarDate, CustomUnit, Cycle, EndMode, ScheduleState } from "./types";
+import type { AutomationRunTarget, CalendarDate, CustomUnit, Cycle, EndMode, ScheduleState } from "./types";
+import type { ProjectItem } from "../../projects/types";
+import { CreateProjectDialog } from "../../projects/ProjectViews";
 import { CYCLE_DIVIDERS, CUSTOM_UNITS, CYCLES, DAYS, END_MODES, HOUR_OPTIONS, MINUTE_OPTIONS, TIMEZONES, WEEKDAYS, WHEEL_CENTER_TOP, WHEEL_ROW_H } from "./constants";
 import { buildDefaultEndDate, joinChoices } from "./utils";
 import { useDismissOnOutside, useUnlockScrollInDialog } from "./hooks";
 import { useLocale } from "../../i18n";
+
+// 下拉面板宽度：撑满触发框（anchor），但最大 360px（Figma _MenuCell：默认 168 / 最大 400，
+// 这里按「运行于 / 项目 / 时区」输入框的观感取 360 上限）。trigger 是撑满整行的输入框，
+// 取 trigger 宽度与 360 的较小值，窄容器（如详情栏）也不会溢出。
+function anchoredMenuWidth(anchor: HTMLElement | null, max = 360): number {
+  return Math.min(anchor?.getBoundingClientRect().width ?? max, max);
+}
 
 // Tag-2 组件 Size=L（与项目页/自动化页共用同一套 Figma 组件 9625:52202）
 function TagTabs<T extends string>({ items, active, onChange, pbClass = "pb-[16px]" }: {
@@ -344,7 +353,8 @@ function NumberStepper({ value, onChange, min = 1, max = 999, width = 80, suffix
   );
 }
 
-// 时区下拉（Figma 9783:70668）：256×32、#E6E6E6 描边、r4、右侧 down-small
+// 时区下拉（Figma 9904:38026 / 9783:70644）：与「运行于 / 项目」同一套「常规」输入框，
+// horizontal=fill 撑满整行、#E6E6E6 描边、r8、右侧 down-small
 function TimezoneSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const { t } = useLocale();
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
@@ -354,16 +364,16 @@ function TimezoneSelect({ value, onChange }: { value: string; onChange: (value: 
       <button
         type="button"
         onClick={event => setAnchor(current => current ? null : event.currentTarget)}
-        className="flex h-[32px] w-auto min-w-[256px] shrink-0 cursor-pointer items-center justify-between gap-[8px] self-start rounded-[8px] border border-[#e6e6e6] px-[8px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:border-[#1e63f5]"
+        className="flex h-[32px] w-full cursor-pointer items-center justify-between gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[8px] text-left hover:border-[#1e63f5]"
       >
-        <span className="min-w-0 flex-1 whitespace-nowrap text-left">{t(value)}</span>
+        <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(value)}</span>
         <img src="/assets/automation-down-small.svg" alt="" className="size-[16px] shrink-0" />
       </button>
       {anchor && <OperationMenu
         anchor={anchor}
         gap={8}
         className="flex flex-col rounded-[12px] border border-[#f2f2f2] bg-white p-[4px] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
-        style={{ width: 256 }}
+        style={{ width: anchoredMenuWidth(anchor) }}
         onClick={event => event.stopPropagation()}
         onPointerDown={event => event.stopPropagation()}
       >
@@ -471,15 +481,178 @@ function ScheduleEditor({ schedule, onChange }: {
 }
 
 // ============================================================================
-// 高级设置（Figma 9783:70644 / 9904:38056 / 9904:38242）
-// 结束时间（三选一）+ 执行方式（复选框）+ 时区下拉；弹窗与详情栏共用
+// 高级设置（Figma 9783:70644 / 10490:33968 / 10505:54454 / 10514:60104）
+// 结束时间（三选一）+ 执行方式（复选框）+ 落点字段（运行于 / 项目）+ 时区下拉。
+// 未勾选「每次执行都新建任务」→ 显示「运行于」：新建一个任务 / 已有任务；
+// 勾选 → 显示「项目」：交互与新任务输入框的项目选择器一致（项目 / 新建项目 / 不选择项目）。
+// 弹窗与详情栏共用这一套。
 // ============================================================================
-function AdvancedSettings({ newSession, onNewSessionChange, executionTime }: {
-  // 「每次执行都开启新会话」由外部（弹窗 / 详情栏）持有：弹窗创建时要带上，详情栏编辑时要回写任务
+
+// 「运行于」：不勾选新会话时的落点。选「新建一个任务」时创建时先新建一条会话，
+// 名字沿用自动化任务标题（见 App 的 automationTargetFields），之后每次执行都写回它。
+function RunInField({ value, onValueChange, conversations }: {
+  value: number | "source";
+  onValueChange: (value: number | "source") => void;
+  conversations: { id: number; title: string }[];
+}) {
+  const { t } = useLocale();
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  useDismissOnOutside(anchor, setAnchor);
+  const selectedName = value === "source"
+    ? t("新建一个任务")
+    : conversations.find(item => item.id === value)?.title ?? t("新建一个任务");
+  const pick = (next: number | "source") => { onValueChange(next); setAnchor(null); };
+
+  return (
+    <div className="flex w-full flex-col gap-[8px] px-[12px]">
+      <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{t("运行于")}</span>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={Boolean(anchor)}
+        onClick={event => setAnchor(current => current ? null : event.currentTarget)}
+        className="flex h-[32px] w-full cursor-pointer items-center justify-between gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[8px] text-left hover:border-[#1e63f5]"
+      >
+        <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{selectedName}</span>
+        <img src="/assets/automation-down-small.svg" alt="" className="size-[16px] shrink-0" />
+      </button>
+      {anchor && <OperationMenu anchor={anchor} gap={8} role="menu" aria-label={t("运行于")} className="flex flex-col overflow-y-auto rounded-[12px] border border-[#f2f2f2] bg-white p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]" style={{ width: anchoredMenuWidth(anchor) }}>
+        <button
+          type="button"
+          role="menuitemradio"
+          aria-checked={value === "source"}
+          onClick={() => pick("source")}
+          className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
+        >
+          <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${value === "source" ? "font-medium" : "font-normal"}`}>{t("新建一个任务")}</span>
+          {value === "source" && <img src="/assets/ecd73.svg" alt="" className="shrink-0" />}
+        </button>
+        {/* 没有已有任务时不画分隔线：只有「新建一个任务」一项，线是多余的 */}
+        {conversations.length > 0 && <div className="my-[4px] h-px shrink-0 bg-[#f2f2f2]" />}
+        {conversations.map(item => (
+          <button
+            key={item.id}
+            type="button"
+            role="menuitemradio"
+            aria-checked={value === item.id}
+            onClick={() => pick(item.id)}
+            className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
+          >
+            <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${value === item.id ? "font-medium" : "font-normal"}`}>{item.title}</span>
+            {value === item.id && <img src="/assets/ecd73.svg" alt="" className="shrink-0" />}
+          </button>
+        ))}
+      </OperationMenu>}
+    </div>
+  );
+}
+
+// 「项目」：与首页新任务输入框同一套项目菜单（项目列表 / 新建项目 / 不选择项目）。
+function ProjectField({ value, onChange, projects, onCreateProject }: {
+  value: number | null;
+  onChange: (value: number | null) => void;
+  projects: ProjectItem[];
+  onCreateProject: (project: Omit<ProjectItem, "id">) => number;
+}) {
+  const { t } = useLocale();
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  useDismissOnOutside(anchor, setAnchor);
+  const selected = projects.find(project => project.id === value) ?? null;
+
+  return (
+    <div className="flex w-full flex-col gap-[8px] px-[12px]">
+      <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{t("项目")}</span>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={Boolean(anchor)}
+        aria-label={t("选择项目")}
+        onClick={event => setAnchor(current => current ? null : event.currentTarget)}
+        className="flex h-[32px] w-full cursor-pointer items-center justify-between gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[8px] text-left hover:border-[#1e63f5]"
+      >
+        <span className={`min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${selected ? "text-[rgba(0,0,0,0.88)]" : "text-[rgba(0,0,0,0.26)]"}`}>
+          {selected?.name ?? t("请选择")}
+        </span>
+        <img src="/assets/automation-down-small.svg" alt="" className="size-[16px] shrink-0" />
+      </button>
+      {anchor && <OperationMenu anchor={anchor} gap={8} role="menu" aria-label={t("选择项目")} className="flex max-h-[480px] w-[232px] flex-col overflow-y-auto rounded-[12px] border border-[#f2f2f2] bg-white p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+        {/* 与首页新任务输入框同一套空态：没有任何项目时给「暂无项目」占位，不留一条空白行 */}
+        {projects.length === 0 && (
+          <div className="shrink-0 rounded-[8px] px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
+            {t("暂无项目")}
+          </div>
+        )}
+        {projects.map(project => {
+          const isSelected = selected?.id === project.id;
+          return (
+            <button
+              key={project.id}
+              type="button"
+              role="menuitemradio"
+              aria-checked={isSelected}
+              onClick={() => { onChange(project.id); setAnchor(null); }}
+              className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
+            >
+              <img src="/assets/d95df.svg" alt="" className="shrink-0" />
+              <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${isSelected ? "font-medium" : "font-normal"}`}>{project.name}</span>
+              {isSelected && <img src="/assets/ecd73.svg" alt="" className="shrink-0" />}
+            </button>
+          );
+        })}
+        <div className="relative h-0 w-full shrink-0">
+          <img src="/assets/4b9c6.svg" alt="" className="absolute left-0 top-[-0.5px] max-w-none" />
+        </div>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => { setAnchor(null); setCreateOpen(true); }}
+          className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
+        >
+          <img src="/assets/eede2.svg" alt="" className="shrink-0" />
+          <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("新建项目")}</span>
+        </button>
+        {selected && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => { onChange(null); setAnchor(null); }}
+            className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
+          >
+            <img src="/assets/92b7f.svg" alt="" className="shrink-0" />
+            <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("不选择项目")}</span>
+          </button>
+        )}
+      </OperationMenu>}
+      <CreateProjectDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onCreate={project => { onChange(onCreateProject(project)); setCreateOpen(false); }}
+      />
+    </div>
+  );
+}
+
+function AdvancedSettings({
+  newSession,
+  onNewSessionChange,
+  executionTime,
+  runTarget,
+  onRunTargetChange,
+  conversations,
+  projects,
+  onCreateProject,
+}: {
+  // 「每次执行都新建任务」由外部（弹窗 / 详情栏）持有：弹窗创建时要带上，详情栏编辑时要回写任务
   newSession: boolean;
   onNewSessionChange: (value: boolean) => void;
   // 「当」的执行时刻：指定时间的截止时刻默认跟它一致（都是当前时间派生）
   executionTime: string;
+  runTarget: AutomationRunTarget;
+  onRunTargetChange: (patch: Partial<AutomationRunTarget>) => void;
+  conversations: { id: number; title: string }[];
+  projects: ProjectItem[];
+  onCreateProject: (project: Omit<ProjectItem, "id">) => number;
 }) {
   const { t, locale } = useLocale();
   const [endMode, setEndMode] = useState<EndMode>("永不");
@@ -560,7 +733,7 @@ function AdvancedSettings({ newSession, onNewSessionChange, executionTime }: {
         </div>
       </div>
 
-      {/* 执行方式：复选框「每次执行都开启新会话」 */}
+      {/* 执行方式：复选框「每次执行都新建任务」 */}
       <div className="flex w-full flex-col gap-[8px] px-[12px]">
         <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{t("执行方式")}</span>
         <button
@@ -578,9 +751,25 @@ function AdvancedSettings({ newSession, onNewSessionChange, executionTime }: {
           ) : (
             <img src="/assets/automation-checkbox-off.svg" alt="" className="size-[16px] shrink-0" />
           )}
-          <span className="whitespace-nowrap">{t("每次执行都开启新会话")}</span>
+          <span className="whitespace-nowrap">{t("每次执行都新建任务")}</span>
         </button>
       </div>
+
+      {/* 落点：勾新会话 → 项目；不勾 → 运行于（任务名 / 已有任务） */}
+      {newSession ? (
+        <ProjectField
+          value={runTarget.projectId}
+          onChange={projectId => onRunTargetChange({ projectId })}
+          projects={projects}
+          onCreateProject={onCreateProject}
+        />
+      ) : (
+        <RunInField
+          value={runTarget.conversationId}
+          onValueChange={conversationId => onRunTargetChange({ conversationId })}
+          conversations={conversations}
+        />
+      )}
 
       {/* 时区：256×32 下拉（#E6E6E6 描边） */}
       <div className="flex w-full flex-col gap-[8px] px-[12px]">
