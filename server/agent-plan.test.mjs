@@ -6,7 +6,8 @@ import { Readable } from 'node:stream'
 process.env.ZHIPU_API_KEY = 'test-key-for-local-agent-tests'
 process.env.ZHIPU_BASE_URL = 'http://localhost:9876'
 // 模型开关上线后 /api/chat 必须带解锁凭证；这批用例只关心执行过程，统一用测试密码签一个
-process.env.MODEL_SWITCH_PASSWORD = '123456'
+// （密码不能是 123456 这类弱值，服务端会按配置错误拒绝，与用例关注点无关）
+process.env.MODEL_SWITCH_PASSWORD = '483927'
 process.env.MODEL_SWITCH_SECRET = 'test-secret-for-local-agent-tests'
 const { handleChat } = await import('./index.mjs')
 const { SPEC_PROMPT_MARK } = await import('./page-generator.mjs')

@@ -7,13 +7,32 @@ export const DEFAULT_ENV_FILE = path.join(ROOT, '.env.local')
 
 export const DEFAULT_BASE_URL = 'https://open.bigmodel.cn/api/paas/v4'
 export const DEFAULT_MODEL = 'glm-4-flash'
-// DeepSeek 默认走 GPUStack 网关的 OpenAI 兼容接口：本项目实际持有的 key 由 GPUStack 平台签发
-// （gpustack_ 前缀），发给 DeepSeek 官方必然 401。基址和模型名写死在这里，
-// 线上只需要配 DEEPSEEK_API_KEY 一项；若要改用官方 key，显式配 DEEPSEEK_BASE_URL / DEEPSEEK_MODEL 覆盖即可。
-export const DEFAULT_DEEPSEEK_BASE_URL = 'https://52op.xyz:32473/gpustack/v1'
+// DeepSeek 的上游地址不内置任何默认值：公开仓库里的默认基址等于把内部网关地址公开，
+// 也会让「没配地址」悄悄变成「请求发给某个第三方」。必须显式配 DEEPSEEK_BASE_URL，
+// 没配时按配置错误处理，由调用方（resolveChatModel）直接报错，不发任何请求。
+export const DEFAULT_DEEPSEEK_BASE_URL = ''
 export const DEFAULT_DEEPSEEK_MODEL = 'deepseek-v4.1-flash-1017'
 // 模型开关密码：打开任意一个模型都要先输入这 6 位数字密码（前端只负责收集，比对在服务端）。
 export const SWITCH_CODE_LENGTH = 6
+// 凭证签名密钥：独立于密码的高熵字符串，少于这个长度就挡不住离线穷举。
+export const MODEL_SWITCH_SECRET_MIN_LENGTH = 32
+// 缺失 secret 时给运维的生成命令，报错信息里原样带出来。
+export const MODEL_SWITCH_SECRET_HINT = 'openssl rand -base64 32'
+// 撞库脚本第一批就会试的 6 位数字。密码空间本来只有 100 万，这些等于没有密码。
+const COMMON_WEAK_SWITCH_PASSWORDS = new Set([
+  '123456',
+  '654321',
+  '111111',
+  '000000',
+  '121212',
+  '112233',
+  '123123',
+  '123321',
+  '666666',
+  '888888',
+  '999999',
+  '520520',
+])
 
 export function parseEnvFile(filePath = DEFAULT_ENV_FILE) {
   let content
@@ -87,8 +106,9 @@ export function loadDeepSeekConfig(options = {}) {
 }
 
 /**
- * 模型开关密码。password 用于比对，secret 用于给「已解锁」凭证签名；
- * 没单独配 secret 时退化为用 password 签名，少一个要维护的环境变量。
+ * 模型开关配置：password 用于比对，secret 用于给「已解锁」凭证签名。
+ * 两者必须都配：secret 缺失时不再退回用 password 签名 —— 6 位数字只有 100 万种组合，
+ * 凭证一旦泄露就能离线穷举出密码，进而伪造任意凭证。
  */
 export function loadModelSwitch(options = {}) {
   const filePath = options.envFile ?? DEFAULT_ENV_FILE
@@ -104,15 +124,59 @@ export function loadModelSwitch(options = {}) {
   }
 }
 
-/** 密码必须是 6 位数字：前端是六格输入，位数和类型都定死。 */
+/** 6 位数字密码里的弱值：重复、连续、常见撞库值。返回原因文本，空字符串表示不算弱密码。 */
+export function describeWeakSwitchPassword(password) {
+  const value = String(password ?? '')
+  if (!value) return ''
+  if (COMMON_WEAK_SWITCH_PASSWORDS.has(value)) {
+    return `是常见弱密码（${value}），撞库脚本第一批就会试它`
+  }
+  if (/^(\d)\1+$/.test(value)) {
+    return '所有位都是同一个数字，实际只有 10 种可能'
+  }
+  const digits = [...value].map(Number)
+  const step = digits[1] - digits[0]
+  if ((step === 1 || step === -1) && digits.every((digit, index) => index === 0 || digit - digits[index - 1] === step)) {
+    return '是连续递增/递减数字，实际只有十几种可能'
+  }
+  if (/^(\d{2,3})\1+$/.test(value)) {
+    return '由重复的数字片段拼成，组合数太少'
+  }
+  return ''
+}
+
+/**
+ * 模型开关配置校验。密码必须是 6 位数字且不是弱值；
+ * 签名密钥必须存在、至少 32 个字符，并且不能复用密码。
+ */
 export function validateModelSwitch(switchConfig = {}) {
   const errors = []
   const password = String(switchConfig.password ?? '')
+  const secret = String(switchConfig.secret ?? '')
+
   if (!password) {
     errors.push('MODEL_SWITCH_PASSWORD 为空，模型开关无法启用（需在 Vercel 环境变量里配置 6 位数字密码）')
   } else if (!new RegExp(`^\\d{${SWITCH_CODE_LENGTH}}$`).test(password)) {
     errors.push(`MODEL_SWITCH_PASSWORD 必须是 ${SWITCH_CODE_LENGTH} 位数字`)
+  } else {
+    const weakReason = describeWeakSwitchPassword(password)
+    if (weakReason) {
+      errors.push(`MODEL_SWITCH_PASSWORD ${weakReason}，请换一个没有规律的 6 位数字`)
+    }
   }
+
+  if (!secret) {
+    errors.push(
+      `MODEL_SWITCH_SECRET 为空：凭证签名必须用独立密钥，不能拿密码凑合（否则拿到一个凭证就能离线穷举出密码）。生成方式：${MODEL_SWITCH_SECRET_HINT}`,
+    )
+  } else if (secret === password) {
+    errors.push('MODEL_SWITCH_SECRET 不能与 MODEL_SWITCH_PASSWORD 相同，签名密钥必须是独立的高熵字符串')
+  } else if (secret.length < MODEL_SWITCH_SECRET_MIN_LENGTH) {
+    errors.push(
+      `MODEL_SWITCH_SECRET 只有 ${secret.length} 个字符，至少需要 ${MODEL_SWITCH_SECRET_MIN_LENGTH} 个。重新生成：${MODEL_SWITCH_SECRET_HINT}`,
+    )
+  }
+
   return { ok: errors.length === 0, errors }
 }
 
@@ -194,6 +258,7 @@ function runCheck() {
   console.log(`  DS 地址:   ${deepseek.baseUrl}`)
   console.log(`  DS 模型:   ${deepseek.model}`)
   console.log(`  开关密码:  ${modelSwitch.password ? `${modelSwitch.password.length} 位` : '(未配置)'}`)
+  console.log(`  签名密钥:  ${modelSwitch.secret ? `${modelSwitch.secret.length} 个字符` : '(未配置)'}`)
 
   for (const error of [...safety.errors, ...result.errors, ...switchResult.errors]) {
     console.log(`  [错误] ${error}`)
