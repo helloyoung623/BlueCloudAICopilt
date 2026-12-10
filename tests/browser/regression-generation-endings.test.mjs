@@ -1,7 +1,7 @@
-// 流的收尾与异常：answer.end / run.end 各种到达顺序、连接中途断开、请求失败。
+// 流的收尾与异常：answer.end / run.end 的各种到达顺序、连接中途断开、请求失败。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatText, clickAria, hasVisibleActions, hasVisibleButton, sendMessage, sleep, waitForIdle, waitForPause, waitForText, waitForActions, waitForCalls, withPage } from "./harness.mjs";
+import { chatText, clickAria, sendMessage, sleep, waitForIdle, waitForPause, waitForText, waitForActions, waitForCalls, withPage, hasVisibleActions, hasVisibleButton } from "./harness.mjs";
 import { STREAM_PROMPT, CHUNK_1, RUNNING_TEXT, RUNNING_SUMMARY, AUTOMATION_BODY, LATE_OLD_TEXT, startAutomationCreation } from "./support/regression-helpers.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
@@ -9,6 +9,29 @@ let app;
 let browser;
 setupBrowserFixture(fixture => {
   ({ app, browser } = fixture);
+});
+
+test("正文正常结束：answer.end 后恢复发送按钮，不显示已停止生成", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    mock.hold({ summary: RUNNING_SUMMARY, title: "读取未读邮件", tool: RUNNING_TEXT });
+    assert.ok(await sendMessage(page, "正常跑完"));
+    const session = await mock.waitForSession();
+    await waitForPause(page);
+
+    assert.equal(session.beginAnswer(CHUNK_1), true, "应能显式开始正文");
+    await waitForText(page, CHUNK_1, 10000);
+    assert.ok(await hasVisibleButton(page, "暂停生成"), "正文阶段仍在生成中");
+
+    assert.equal(session.finish(), true, "应能正常收尾这次回答");
+    await waitForIdle(page);
+    await sleep(400);
+    assert.ok(await hasVisibleButton(page, "发送消息"), "正文结束后应恢复发送按钮");
+    const chat = await chatText(page);
+    assert.ok(chat.includes(CHUNK_1), "完整正文应保留");
+    assert.ok(!chat.includes("已停止生成"), "正常结束不应显示已停止生成");
+    assert.ok(chat.includes("任务已完成"), "正常结束的执行过程应显示任务已完成");
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
 });
 
 test("请求失败：按失败处理并保留失败提示，不与主动停止混淆", { timeout: 90000 }, async () => {

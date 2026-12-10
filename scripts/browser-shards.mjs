@@ -5,6 +5,9 @@
 // 一个文件一个 CI 任务时，固定开销被重复了 N 遍，而且最慢的那个文件决定整个 PR 的墙钟。
 // 这里改成「按耗时装箱」：一个任务跑一组文件，任务数从「文件数」降到「分片数」。
 //
+// 一个分片 = 一次构建（tests/browser/harness.mjs 的 BROWSER_BUILD_DIR 共享产物）+ 该分片所有文件的测试时间，
+// 所以 CI 的浏览器任务要设置 BROWSER_BUILD_DIR（见 PR 里的 ci.yml）。
+//
 // 权重口径：timings.json 里的值是「测试本身耗时」（CI 任务耗时 − 55 秒固定开销），
 // 没有记录的新文件用 15 + 8 × 用例数 估算；整份文件被 test.skip 的按 0 计。
 //
@@ -52,14 +55,18 @@ export function countSkippedTests(source) {
 }
 
 /**
- * 没有 timings 记录时的默认权重。
- * 整份文件都是 test.skip（一个 test( 都没有、又确实写了 skip）说明它在 CI 上一秒都不跑，权重记 0。
+ * 整份文件都是 test.skip（一个 test( 都没有、又确实写了 skip）：它在 CI 上一秒测试都不跑。
+ * 注意这只决定「测试时间」，不决定「运行开销」——文件仍会起进程、起浏览器；
+ * 分片内共享构建之后这部分成本很小，但仍然存在。
  */
+export function isWholeFileSkipped(source) {
+  return countTests(source) === 0 && countSkippedTests(source) > 0;
+}
+
+/** 没有 timings 记录时的默认权重。 */
 export function estimateWeight(source) {
-  const tests = countTests(source);
-  const skipped = countSkippedTests(source);
-  if (tests === 0 && skipped > 0) return 0;
-  return DEFAULT_WEIGHT_BASE + DEFAULT_WEIGHT_PER_TEST * tests;
+  if (isWholeFileSkipped(source)) return 0;
+  return DEFAULT_WEIGHT_BASE + DEFAULT_WEIGHT_PER_TEST * countTests(source);
 }
 
 /** 列出第一层（不递归进子目录）的测试文件，按名字排序保证确定性。 */
@@ -99,14 +106,22 @@ export function loadTimings(path) {
   return parsed;
 }
 
-/** 每个文件的权重：有 timings 用 timings，没有就按用例数估算。 */
+/**
+ * 每个文件的权重。优先级：
+ * 1. 整份文件 test.skip → 0（不管 timings.json 里有没有旧记录，规则优先）；
+ * 2. timings.json 里有实测值 → 用实测值；
+ * 3. 都没有 → 15 + 8 × 用例数。
+ */
 export function buildItems(dir, timings) {
   return collectTestFiles(dir).map((name) => {
+    const source = readFileSync(join(dir, name), "utf8");
+    if (isWholeFileSkipped(source)) {
+      return { name, weight: 0, source: "skipped" };
+    }
     const measured = timings[name];
     if (typeof measured === "number") {
       return { name, weight: measured, source: "timings" };
     }
-    const source = readFileSync(join(dir, name), "utf8");
     return { name, weight: estimateWeight(source), source: "default" };
   });
 }
@@ -135,11 +150,15 @@ export function packShards(items, options = {}) {
     }
     const heaviest = Math.max(...bins.map((bin) => bin.weight));
     if (heaviest <= target || count >= maxShards || count >= items.length) {
-      return bins.map((bin, index) => ({
-        name: `shard-${index + 1}`,
-        files: bin.files.map((item) => item.name).sort().join(" "),
-        weight: bin.weight,
-      }));
+      // 空分片会让 CI 那个任务无文件可跑（直接失败），所以永远不输出空分片；
+      // 序号按「非空分片」重新连续编号。
+      return bins
+        .filter((bin) => bin.files.length > 0)
+        .map((bin, index) => ({
+          name: `shard-${index + 1}`,
+          files: bin.files.map((item) => item.name).sort().join(" "),
+          weight: bin.weight,
+        }));
     }
     count += 1;
   }
@@ -183,15 +202,16 @@ function main() {
   if (options.report) {
     const target = options.target ?? DEFAULT_TARGET_SECONDS;
     const lines = [
-      `共 ${items.length} 个文件 → ${shards.length} 个分片（目标 ${target} 秒，固定开销按 55 秒算）`,
+      `共 ${items.length} 个文件 → ${shards.length} 个分片（目标 ${target} 秒测试时间）`,
+      "固定开销按 55 秒/分片算上限：分片内只构建一次（BROWSER_BUILD_DIR），实际低于该上限。",
     ];
     for (const shard of shards) {
       const names = shard.files ? shard.files.split(" ") : [];
       lines.push(
-        `${shard.name}: ${names.length} 个文件，测试 ${shard.weight} 秒，估算任务 ${shard.weight + 55} 秒`,
+        `${shard.name}: ${names.length} 个文件，测试 ${shard.weight} 秒，估算任务 ≤ ${shard.weight + 55} 秒`,
       );
     }
-    lines.push(`最大估算任务 ${Math.max(...shards.map((shard) => shard.weight)) + 55} 秒`);
+    lines.push(`最大估算任务 ≤ ${Math.max(...shards.map((shard) => shard.weight)) + 55} 秒`);
     process.stderr.write(`${lines.join("\n")}\n`);
   }
 }

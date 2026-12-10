@@ -67,6 +67,39 @@ test("装箱：分片数不超过上限", () => {
   assert.equal(shards.length, MAX_SHARDS, `分片数应被压在上限 ${MAX_SHARDS}`);
 });
 
+test("装箱：任何有效输入都不会产出空分片", () => {
+  const combos = [
+    [86, 0, 0],
+    [0, 0, 86],
+    [86, 0, 0, 0, 0],
+    [86, 1, 0, 0, 0, 0],
+    [0, 0, 0],
+    [86],
+    [0],
+    [100, 10],
+    [1, 1, 1],
+    [200, 0],
+    [86, 74, 72, 0, 0, 0, 0],
+    [80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80, 80],
+  ];
+  for (const weights of combos) {
+    const shards = packShards(items(weights), { target: 75, maxShards: MAX_SHARDS });
+    assert.ok(shards.length >= 1, `权重 ${JSON.stringify(weights)} 至少要有一个分片`);
+    shards.forEach((shard, index) => {
+      assert.ok(
+        shard.files.split(" ").filter(Boolean).length > 0,
+        `权重 ${JSON.stringify(weights)} 产出了空分片 ${shard.name}`,
+      );
+      assert.equal(shard.name, `shard-${index + 1}`, "分片序号必须连续");
+    });
+    assert.deepEqual(
+      shards.flatMap((shard) => shard.files.split(" ")).sort(),
+      items(weights).map((item) => item.name).sort(),
+      `权重 ${JSON.stringify(weights)} 的分片必须正好覆盖全部文件`,
+    );
+  }
+});
+
 test("装箱：分片名与 files 字段格式固定", () => {
   const shards = packShards(items([10, 10]), { target: 75, maxShards: 14 });
   assert.deepEqual(shards.map((shard) => shard.name), ["shard-1"]);
@@ -108,6 +141,27 @@ test("权重来源：timings 里有记录就用记录值，没有才用默认估
   );
 });
 
+test("权重：整份 test.skip 的文件即使 timings 里有旧记录也记 0", () => {
+  withTempDir(
+    {
+      "skipped.test.mjs": ['test.skip("a", () => {});', 'test.skip("b", () => {});'].join("\n"),
+      "mixed.test.mjs": ['test("a", () => {});', 'test.skip("b", () => {});'].join("\n"),
+      "plain.test.mjs": 'test("a", () => {});',
+    },
+    (dir) => {
+      const built = buildItems(dir, { "skipped.test.mjs": 55, "mixed.test.mjs": 33 });
+      assert.deepEqual(
+        built.map((item) => [item.name, item.weight, item.source]),
+        [
+          ["mixed.test.mjs", 33, "timings"],
+          ["plain.test.mjs", 15 + 8, "default"],
+          ["skipped.test.mjs", 0, "skipped"],
+        ],
+      );
+    },
+  );
+});
+
 test("文件名校验：只放行 /^[A-Za-z0-9._-]+\\.test\\.mjs$/", () => {
   assert.equal(assertValidFileName("sidebar-row-drag.test.mjs"), "sidebar-row-drag.test.mjs");
   for (const bad of ["a b.test.mjs", "．test.mjs", "index.test.js", "支持/中文.test.mjs", "../evil.test.mjs"]) {
@@ -136,6 +190,12 @@ test("端到端：真实仓库的分片结果满足任务数上限且覆盖全�
     shards.flatMap((shard) => shard.files.split(" ")).sort(),
     built.map((item) => item.name).sort(),
   );
+  // 墙钟预算：135 秒任务 − 55 秒固定开销 = 80 秒测试时间。
+  // 这条是守卫而不是愿望：timings.json 一改、或新增慢文件，就必须重新拆分/重算分片，
+  // 不能让某个分片无声无息地越过预算。
+  const heaviest = Math.max(...shards.map((shard) => shard.weight));
+  assert.ok(heaviest <= 80, `最重分片 ${heaviest} 秒超过 80 秒预算（135 秒任务 − 55 秒固定开销）`);
+
   // 单文件分片的时间就是它自己的测试时间，多文件分片是加总
   for (const shard of shards) {
     const names = shard.files.split(" ");

@@ -6,7 +6,8 @@
 // /api/chat 由 res.write 分批下发 SSE，测试拿到 session 句柄后可以显式追加 chunk、
 // 收尾或取消，全程不出网、不访问真实模型。
 import { createServer } from "node:http";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -389,24 +390,143 @@ function buildProbe(outDir) {
   }
 }
 
+function buildApp(outDir, configPath) {
+  const build = spawnSync(
+    process.platform === "win32" ? "pnpm.cmd" : "pnpm",
+    ["exec", "vite", "build", "--config", configPath ?? "vite.figma.config.ts", "--outDir", outDir, "--emptyOutDir"],
+    { cwd: repoRoot, encoding: "utf8" },
+  );
+  if (build.error || build.status !== 0) {
+    throw new Error(`生产构建失败：${build.error?.message ?? (build.stderr || "").slice(-1200)}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 分片内共享构建：一个 CI 分片跑一组文件时，应用只需要构建一次。
+//
+// 为什么要共享：每个测试文件都在 before() 里 startApp()，各自构建一次（12k 模块），
+// 于是「一个分片 = Σ(每个文件的构建 + 测试)」，分片越多、固定开销越多。
+// 设了 BROWSER_BUILD_DIR 后，同一分片里第一个起来的文件负责构建，其余文件只起静态服务复用产物。
+//
+// 安全边界：
+// - 只有显式设置 BROWSER_BUILD_DIR 才启用；不设就是原来的「一个文件一份临时产物」，
+//   本地跑单文件、并发跑全量都不会受影响。
+// - 构建产物与构建输入绑定：stamp = git HEAD + 构建配置/依赖的 mtime；工作区有未提交改动时
+//   stamp 每次都变，等价于不共享，避免拿到过期的 src 产物。
+// - 构建过程加目录锁（mkdir 原子性）串行化；产物先建在 .staging-<pid>，构建成功后再整体换入，
+//   正在读旧产物的进程不会读到半个目录。probe 产物放在 <root>/probe，主构建不会清掉它。
+// ---------------------------------------------------------------------------
+const BUILD_MARKER = ".build-complete";
+const BUILD_LOCK = ".build.lock";
+
+function buildStamp() {
+  const parts = [];
+  const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" });
+  parts.push(head.status === 0 ? head.stdout.trim() : "no-git");
+  for (const file of ["vite.figma.config.ts", "package.json", "pnpm-lock.yaml"]) {
+    try {
+      parts.push(`${file}:${statSync(join(repoRoot, file)).mtimeMs}`);
+    } catch {
+      parts.push(`${file}:missing`);
+    }
+  }
+  // 未提交的改动也要进 stamp：改了 src 却复用旧产物会静默跑错版本。
+  const diff = spawnSync("git", ["diff", "HEAD"], { cwd: repoRoot, encoding: "utf8" });
+  parts.push(diff.status === 0 ? createHash("sha1").update(diff.stdout).digest("hex") : `no-diff:${Date.now()}`);
+  return createHash("sha1").update(parts.join("|")).digest("hex");
+}
+
+const sleepSync = (ms) => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+};
+
+function withBuildLock(root, fn) {
+  mkdirSync(root, { recursive: true });
+  const lock = join(root, BUILD_LOCK);
+  const deadline = Date.now() + 15 * 60 * 1000;
+  for (;;) {
+    try {
+      mkdirSync(lock);
+      break;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      if (Date.now() > deadline) throw new Error(`等待共享构建锁超时：${lock}`);
+      sleepSync(250);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    rmSync(lock, { recursive: true, force: true });
+  }
+}
+
+const readMarker = (file) => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+};
+
+/** 把 staging 里的产物整体换进 root，保留 probe/ 子目录。 */
+function promoteBuild(staging, root) {
+  for (const entry of readdirSync(staging)) {
+    rmSync(join(root, entry), { recursive: true, force: true });
+    renameSync(join(staging, entry), join(root, entry));
+  }
+}
+
+function ensureSharedBuild(root, options) {
+  const stamp = buildStamp();
+  const mainMarker = join(root, BUILD_MARKER);
+
+  if (readMarker(mainMarker) !== stamp) {
+    withBuildLock(root, () => {
+      if (readMarker(mainMarker) === stamp) return;
+      const staging = `${root}.staging-${process.pid}`;
+      rmSync(staging, { recursive: true, force: true });
+      try {
+        buildApp(staging, options.configPath);
+        promoteBuild(staging, root);
+      } catch (error) {
+        // 构建失败时不能留下旧 stamp，否则后面的文件会误以为产物可用。
+        rmSync(mainMarker, { force: true });
+        throw error;
+      } finally {
+        rmSync(staging, { recursive: true, force: true });
+      }
+      writeFileSync(mainMarker, stamp);
+    });
+  }
+
+  if (!options.probe) return;
+  const probeDir = join(root, "probe");
+  const probeMarker = join(probeDir, BUILD_MARKER);
+  if (readMarker(probeMarker) === stamp) return;
+  withBuildLock(root, () => {
+    if (readMarker(probeMarker) === stamp) return;
+    buildProbe(probeDir);
+    writeFileSync(probeMarker, stamp);
+  });
+}
+
 // ---------------------------------------------------------------------------
 // 静态站点 + /api/chat 同源服务：这样前端 fetch("/api/chat") 直接命中 mock，
 // 不需要再拦截这个请求，也不会碰到真实模型。
 // ---------------------------------------------------------------------------
 export async function startApp(options = {}) {
-  const outDir = mkdtempSync(join(tmpdir(), "bluecloud-browser-"));
+  const sharedRoot = process.env.BROWSER_BUILD_DIR ? resolve(process.env.BROWSER_BUILD_DIR) : null;
+  const outDir = sharedRoot ?? mkdtempSync(join(tmpdir(), "bluecloud-browser-"));
   try {
-    const build = spawnSync(
-      process.platform === "win32" ? "pnpm.cmd" : "pnpm",
-      ["exec", "vite", "build", "--config", options.configPath ?? "vite.figma.config.ts", "--outDir", outDir, "--emptyOutDir"],
-      { cwd: repoRoot, encoding: "utf8" },
-    );
-    if (build.error || build.status !== 0) {
-      throw new Error(`生产构建失败：${build.error?.message ?? (build.stderr || "").slice(-1200)}`);
+    if (sharedRoot) {
+      ensureSharedBuild(sharedRoot, options);
+    } else {
+      buildApp(outDir, options.configPath);
+      if (options.probe) buildProbe(join(outDir, "probe"));
     }
-    if (options.probe) buildProbe(join(outDir, "probe"));
   } catch (error) {
-    rmSync(outDir, { recursive: true, force: true });
+    if (!sharedRoot) rmSync(outDir, { recursive: true, force: true });
     throw error;
   }
 
@@ -475,7 +595,8 @@ export async function startApp(options = {}) {
     async close() {
       hub.mock = null;
       await new Promise((done) => server.close(done));
-      rmSync(outDir, { recursive: true, force: true });
+      // 共享产物归分片所有，单个文件收尾时不能删。
+      if (!sharedRoot) rmSync(outDir, { recursive: true, force: true });
     },
   };
 }
