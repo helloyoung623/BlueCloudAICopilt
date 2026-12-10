@@ -18,6 +18,7 @@ import { removeNavWorkbench, setNavEditorOpen, useNavEditorOpen } from "../workb
 import { useNavEntries } from "./nav-items";
 import { NavEditorDialog } from "./nav-editor-dialog";
 import { buildPinnedEntries, pinnedEntryKey, showPinnedTaskIcon } from "./pinned-group";
+import { useSidebarRowDrag, type SidebarDragItem, type SidebarDrop, type SidebarDropZone } from "./sidebar-row-drag";
 import type { SidebarTask } from "../chat/conversation-state";
 import type { ProjectItem } from "../projects/types";
 
@@ -561,7 +562,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   // 置顶是「移入置顶区」：置顶的任务 / 项目从下方原来的「任务 / 项目」分组里移出，不再重复出现
   const pinnedEntries = buildPinnedEntries(tasks, projects);
   const hasPinnedProject = pinnedEntries.some(entry => entry.kind === "project");
-  // 项目下的任务同样把已置顶的移走（它们在置顶区单独成行）
+  // 项目下的任务把已置顶的移走（它们在置顶区单独成行）；置顶项目与普通项目共用这一口径
   const projectTasksOf = (projectId: number) =>
     tasks.filter(item => item.projectId === projectId && !item.archived && !item.pinned);
   // 归档项目从侧栏「项目」分组移除（归档页仍可查看/取消归档），与项目列表页口径一致
@@ -569,8 +570,67 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   // 项目 >= 10 时默认只显示前 5 个，点「更多项目」后显示全部；折叠判断用全部项目
   const projectsCollapsed = visibleSidebarProjects.length >= 10 && !projectsShowAll;
   const displayedSidebarProjects = projectsCollapsed ? visibleSidebarProjects.slice(0, 5) : visibleSidebarProjects;
-  // 「折叠所有项目」只在有项目处于展开态时出现；全部收起或「项目」分组自身收起时隐藏
-  const hasExpandedProjects = projectsExpanded && visibleSidebarProjects.some(project => expandedProjectIds.has(project.id));
+  // 「折叠所有项目」只在有项目处于展开态时出现；置顶区的项目也算（两处共用 expandedProjectIds）
+  const hasExpandedProjects = projectsExpanded && (
+    visibleSidebarProjects.some(project =>
+      expandedProjectIds.has(project.id) && projectTasksOf(project.id).length > 0) ||
+    (pinnedExpanded && pinnedEntries.some(entry =>
+      entry.kind === "project" && expandedProjectIds.has(entry.project.id) && projectTasksOf(entry.project.id).length > 0))
+  );
+  // 整行拖拽：只做跨组移动（置顶 / 归属项目 / 从置顶拖回普通区），组内顺序不变。
+  // 任务拖进项目后取消置顶、回到该项目的展开列表；拖回普通任务区则脱离项目成为独立任务。
+  const handleRowDrop = ({ item, zone }: SidebarDrop) => {
+    if (!zone) return;
+    if (item.kind === "task") {
+      if (zone.kind === "pinned") {
+        taskActions.togglePinned(item.id, true);
+      } else if (zone.kind === "project") {
+        taskActions.togglePinned(item.id, false);
+        taskActions.moveTask(item.id, zone.projectId);
+        setExpandedProjectIds(current => new Set(current).add(zone.projectId));
+      } else if (zone.kind === "tasks") {
+        taskActions.togglePinned(item.id, false);
+        taskActions.moveTask(item.id, undefined);
+      }
+    } else {
+      if (zone.kind === "pinned") {
+        setProjects(items => items.map(p => p.id === item.id ? { ...p, pinned: true } : p));
+      } else if (zone.kind === "projects") {
+        // 项目拖到项目区（整块一个区，不区分落在哪个项目上）＝ 取消置顶
+        setProjects(items => items.map(p => p.id === item.id ? { ...p, pinned: false } : p));
+      }
+    }
+  };
+  // 只有「投下去会发生可见变化」才亮灰底、才落数据。
+  // 拖回原区域（任务已在目标分组 / 项目已在目标状态）不算有效投放。
+  const canDropRow = (item: SidebarDragItem, zone: SidebarDropZone) => {
+    if (item.kind === "task") {
+      const task = tasks.find(t => t.id === item.id);
+      if (!task) return false;
+      if (zone.kind === "pinned") return !task.pinned;
+      if (zone.kind === "project") return task.pinned || task.projectId !== zone.projectId;
+      if (zone.kind === "tasks") return task.pinned || task.projectId !== undefined;
+      return false; // projects 空区对任务无意义
+    }
+    const project = projects.find(p => p.id === item.id);
+    if (!project) return false;
+    // 项目不能拖到项目里（含置顶项目块）：项目区整块只承担「取消置顶」，落点不落到某个项目
+    if (zone.kind === "pinned") return !project.pinned;
+    if (zone.kind === "projects") return !!project.pinned;
+    return false;
+  };
+  const { beginDrag, drag, isDragOrigin, hoverZone, zoneClass, cloneRef, cloneOffsetRef } = useSidebarRowDrag(handleRowDrop, canDropRow);
+  const dragItemProps = (item: SidebarDragItem) => ({
+    "data-sidebar-drag-row": item.key,
+    onPointerDown: (event: React.PointerEvent) => beginDrag(event, item),
+  });
+  /** 拖拽中的原位行：不要灰底占位，只把标题文字压到 26% 灰（Figma 拖拽态）。 */
+  const dragOriginText = (key: string) =>
+    isDragOrigin(key) ? "text-[rgba(0,0,0,0.26)]" : "text-[rgba(0,0,0,0.88)]";
+  /** 原位行的前置图标也跟着压灰：图标是 0.88 黑，再乘 0.295 ≈ 文字那层 rgba(0,0,0,0.26)。 */
+  const dragOriginIcon = (key: string) => (isDragOrigin(key) ? "opacity-[0.295]" : "");
+  /** 拖拽中不要再出现行级 hover 灰底：鼠标扫过哪行哪行变深不是投放反馈，只有命中的投放区才变灰。 */
+  const hoverBg = (hovered: boolean) => (hovered && drag === null ? "bg-[#f2f2f2]" : "");
   const openMemoryPanel = () => {
     if (memoryPanelTimer.current) clearTimeout(memoryPanelTimer.current);
     setMemoryPanelOpen(true);
@@ -1061,10 +1121,16 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         )}
 
       {/* 置顶分组（Figma 101:1826）：置顶的任务 + 项目共用一组，排在导航项之后、项目分组之前。
-          置顶项从下方「任务 / 项目」分组移出，只在这里出现；组内有项目时任务行带聊天气泡图标，全是任务时都不带。 */}
+          置顶项从下方「任务 / 项目」分组移出，只在这里出现；组内有项目时任务行带聊天气泡图标，全是任务时都不带。
+          置顶项目可点行展开/收起其下任务，与普通项目共用 expandedProjectIds 和「折叠所有项目」。 */}
       {pinnedEntries.length > 0 && (
-      <div className="shrink-0 w-full pb-[16px] flex flex-col items-start" data-sidebar-pinned>
-        <div className="group sticky top-0 z-20 flex w-full items-center bg-white p-0">
+      <div
+        className={`shrink-0 w-full pb-[16px] flex flex-col items-start rounded-[8px] transition-colors ${zoneClass("pinned")}`}
+        data-sidebar-pinned
+        data-sidebar-drop-zone="pinned"
+      >
+        {/* 分组标题：属于置顶投放区的一部分，拖拽命中时跟整块一起变灰（data-sidebar-drop-ignore 只用于压掉标题内的 hover 灰块） */}
+        <div className={`group sticky top-0 z-20 flex w-full items-center p-0 transition-colors ${zoneClass("pinned") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"}`} data-sidebar-drop-ignore>
           <button
             type="button"
             aria-expanded={pinnedExpanded}
@@ -1074,7 +1140,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("置顶")}</span>
             <svg
               aria-hidden
-              className={`size-[16px] shrink-0 text-[rgba(0,0,0,0.38)] transition-opacity ${pinnedExpanded ? "opacity-0 group-hover:opacity-100" : "opacity-100"}`}
+              className={`size-[16px] shrink-0 text-[rgba(0,0,0,0.38)] transition-opacity ${pinnedExpanded ? `opacity-0 ${drag === null ? "group-hover:opacity-100" : ""}` : "opacity-100"}`}
               viewBox="0 0 16 16"
               fill="none"
             >
@@ -1089,7 +1155,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               if (entry.kind === "task") {
                 const item = entry.task;
                 const isActive = activeId === item.id;
-                const isHover = hoverPinnedTaskId === item.id;
+                const isHover = hoverPinnedTaskId === item.id && drag === null;
                 const hasMenu = menuId === item.id;
                 return (
                   <div
@@ -1097,16 +1163,20 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     role="button"
                     tabIndex={0}
                     data-sidebar-pinned-task={item.id}
+                    {...dragItemProps({
+                      key, kind: "task", id: item.id, title: item.title,
+                      icon: "/assets/sidebar-task-chat.svg", from: "pinned",
+                    })}
                     onMouseEnter={() => setHoverPinnedTaskId(item.id)}
                     onMouseLeave={() => { if (menuId !== item.id) setHoverPinnedTaskId(null); }}
                     onClick={() => { onSelect(item.id); setMenuId(null); }}
                     onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(item.id); setMenuId(null); } }}
-                    className={`flex h-[40px] w-full cursor-pointer items-center gap-[8px] overflow-hidden rounded-[8px] py-[8px] pl-[12px] pr-[4px] text-left transition-colors ${isActive ? "bg-[#f7f7f7]" : isHover ? "bg-[#f2f2f2]" : ""}`}
+                    className={`flex h-[40px] w-full cursor-pointer items-center gap-[8px] overflow-hidden rounded-[8px] py-[8px] pl-[12px] pr-[4px] text-left transition-colors ${isDragOrigin(key) ? "" : isActive ? "bg-[#f7f7f7]" : hoverBg(isHover)}`}
                   >
                     {showPinnedTaskIcon(entry, hasPinnedProject) && (
-                      <img src="/assets/sidebar-task-chat.svg" alt="" className="shrink-0" />
+                      <img src="/assets/sidebar-task-chat.svg" alt="" className={`shrink-0 ${dragOriginIcon(key)}`} />
                     )}
-                    <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${isActive ? "font-medium" : "font-normal"}`}>
+                    <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] ${dragOriginText(key)} ${isActive ? "font-medium" : "font-normal"}`}>
                       {item.title}
                     </span>
                     {/* 置顶分组里不再重复显示置顶标记；loading / 未读 / 更多操作照常 */}
@@ -1115,51 +1185,146 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 );
               }
               const project = entry.project;
-              const isHover = hoverPinnedProjectId === project.id;
+              const isHover = hoverPinnedProjectId === project.id && drag === null;
               const hasMenu = projectMenuId === project.id;
               const projectTasks = projectTasksOf(project.id);
+              // 置顶项目与普通项目共用展开状态：点行展开/收起其下任务。
+              // 任务全被置顶时列表为空，按关闭态显示（即便之前已被自动展开），点行仍直达项目页
+              const isProjectExpanded = projectTasks.length > 0 && expandedProjectIds.has(project.id);
+              const tasksCollapsed = projectTasks.length >= 10 && !expandedTaskProjectIds.has(project.id);
+              const visibleProjectTasks = tasksCollapsed ? projectTasks.slice(0, 5) : projectTasks;
               const projectHasRunningTask = projectTasks.some(task => runningTaskIds.has(task.id));
               const projectHasUnreadTask = projectTasks.some(task => unreadTaskIds.has(task.id));
-              const showStatus = !isHover && !hasMenu && (projectHasRunningTask || projectHasUnreadTask);
+              const showStatus = !isProjectExpanded && !isHover && !hasMenu && (projectHasRunningTask || projectHasUnreadTask);
+              const togglePinnedProject = () => {
+                setProjectMenuId(null);
+                if (projectTasks.length === 0) {
+                  onSelectProject(project.id);
+                  return;
+                }
+                setExpandedProjectIds(current => {
+                  const next = new Set(current);
+                  if (next.has(project.id)) next.delete(project.id);
+                  else next.add(project.id);
+                  return next;
+                });
+              };
               return (
                 <div
                   key={key}
-                  role="button"
-                  tabIndex={0}
-                  data-sidebar-pinned-project={project.id}
-                  onMouseEnter={() => setHoverPinnedProjectId(project.id)}
-                  onMouseLeave={() => { if (projectMenuId !== project.id) setHoverPinnedProjectId(null); }}
-                  onClick={() => { onSelectProject(project.id); setProjectMenuId(null); }}
-                  onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectProject(project.id); setProjectMenuId(null); } }}
-                  className={`flex h-[40px] w-full cursor-pointer items-center gap-[8px] overflow-hidden rounded-[8px] py-[8px] pl-[12px] pr-[4px] text-left transition-colors ${isHover ? "bg-[#f2f2f2]" : ""}`}
+                  className={`w-full rounded-[8px] transition-colors ${zoneClass(`pinned-project:${project.id}`)}`}
+                  data-sidebar-drop-zone={`pinned-project:${project.id}`}
                 >
-                  <img src="/assets/6bcaa.svg" alt="" className="shrink-0" />
-                  <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
-                    {project.name}
-                  </span>
-                  {showStatus && (
-                    <span className="flex size-[24px] shrink-0 items-center justify-center bg-[inherit]">
-                      {renderStatusIcon(projectHasRunningTask, projectHasUnreadTask)}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={isProjectExpanded}
+                    data-sidebar-pinned-project={project.id}
+                    {...dragItemProps({
+                      key, kind: "project", id: project.id, title: project.name,
+                      icon: "/assets/6bcaa.svg", from: "pinned",
+                    })}
+                    onMouseEnter={() => setHoverPinnedProjectId(project.id)}
+                    onMouseLeave={() => { if (!hasMenu) setHoverPinnedProjectId(null); }}
+                    onClick={togglePinnedProject}
+                    onKeyDown={event => {
+                      if (event.key !== "Enter" && event.key !== " ") return;
+                      event.preventDefault();
+                      togglePinnedProject();
+                    }}
+                    className={`flex h-[40px] w-full cursor-pointer items-center gap-[8px] overflow-hidden rounded-[8px] py-[8px] pl-[12px] pr-[4px] text-left transition-colors ${isDragOrigin(key) ? "" : hoverBg(isHover)}`}
+                  >
+                    <img src={isProjectExpanded ? "/assets/bf868.svg" : "/assets/6bcaa.svg"} alt="" className={`shrink-0 ${dragOriginIcon(key)}`} />
+                    <span className={`min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${dragOriginText(key)}`}>
+                      {project.name}
                     </span>
-                  )}
-                  {(isHover || hasMenu) && (
-                    <button
-                      type="button"
-                      aria-label={t("项目更多操作")}
-                      onClick={event => {
-                        event.stopPropagation();
-                        if (hasMenu) { setProjectMenuId(null); return; }
-                        setMenuAnchor(event.currentTarget);
-                        setMenuId(null);
-                        setProjectMenuId(project.id);
-                        setHoverPinnedProjectId(project.id);
-                      }}
-                      className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[rgba(0,0,0,0.06)]"
-                    >
-                      <svg width="3" height="12" viewBox="0 0 2.66667 12" fill="none">
-                        <path d={svgSidebar.p19c91c80} fill="black" fillOpacity="0.38" />
-                      </svg>
-                    </button>
+                    {showStatus && (
+                      <span className="flex size-[24px] shrink-0 items-center justify-center bg-[inherit]">
+                        {renderStatusIcon(projectHasRunningTask, projectHasUnreadTask)}
+                      </span>
+                    )}
+                    {(isHover || hasMenu) && (
+                      <>
+                        <button
+                          type="button"
+                          aria-label={t("项目更多操作")}
+                          onClick={event => {
+                            event.stopPropagation();
+                            if (hasMenu) { setProjectMenuId(null); return; }
+                            setMenuAnchor(event.currentTarget);
+                            setMenuId(null);
+                            setProjectMenuId(project.id);
+                            setHoverPinnedProjectId(project.id);
+                          }}
+                          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[rgba(0,0,0,0.06)]"
+                        >
+                          <svg width="3" height="12" viewBox="0 0 2.66667 12" fill="none">
+                            <path d={svgSidebar.p19c91c80} fill="black" fillOpacity="0.38" />
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`在${project.name}中新建任务`}
+                          onClick={event => {
+                            event.stopPropagation();
+                            setProjectMenuId(null);
+                            onNewProjectTask(project.id);
+                          }}
+                          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[rgba(0,0,0,0.06)]"
+                        >
+                          <img src="/assets/49891.svg" alt="" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  {isProjectExpanded && visibleProjectTasks.map(task => {
+                    const isTaskActive = activeId === task.id;
+                    const isTaskHover = hoverId === task.id && drag === null;
+                    const hasTaskMenu = menuId === task.id;
+                    return (
+                      <div
+                        key={task.id}
+                        role="button"
+                        tabIndex={0}
+                        data-sidebar-pinned-project-task={task.id}
+                        {...dragItemProps({
+                          key: `task:${task.id}`, kind: "task", id: task.id, title: task.title,
+                          icon: "/assets/sidebar-task-chat.svg", from: "project",
+                        })}
+                        onMouseEnter={() => setHoverId(task.id)}
+                        onMouseLeave={() => { if (!hasTaskMenu) setHoverId(null); }}
+                        onClick={() => { onSelect(task.id); setMenuId(null); }}
+                        onKeyDown={event => {
+                          if (event.key !== "Enter" && event.key !== " ") return;
+                          event.preventDefault();
+                          onSelect(task.id);
+                          setMenuId(null);
+                        }}
+                        className={`flex h-[40px] w-full cursor-pointer items-center gap-[4px] overflow-hidden rounded-[8px] py-[8px] pl-[36px] pr-[4px] text-left transition-colors ${isDragOrigin(`task:${task.id}`) ? "" : isTaskActive ? "bg-[#f7f7f7]" : hoverBg(isTaskHover)}`}
+                      >
+                        <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] ${dragOriginText(`task:${task.id}`)} ${isTaskActive ? "font-medium" : "font-normal"}`}>
+                          {task.title}
+                        </span>
+                        {renderTaskTrailing(task.id, Boolean(task.pinned), isTaskHover, hasTaskMenu)}
+                      </div>
+                    );
+                  })}
+                  {isProjectExpanded && projectTasks.length >= 10 && (
+                    <div className="flex w-full flex-col items-start px-[32px] pb-[8px]">
+                      <button
+                        type="button"
+                        aria-label={tasksCollapsed ? `展开${project.name}的全部任务` : `收起${project.name}的任务`}
+                        onClick={() => setExpandedTaskProjectIds(current => {
+                          const next = new Set(current);
+                          if (next.has(project.id)) next.delete(project.id);
+                          else next.add(project.id);
+                          return next;
+                        })}
+                        className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)] hover:bg-[var(--Background-Gray-Hover,#E6E6E6)]"
+                      >
+                        {t(tasksCollapsed ? "更多任务" : "收起")}
+                      </button>
+                    </div>
                   )}
                 </div>
               );
@@ -1172,8 +1337,14 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       {/* projects */}
       {visibleSidebarProjects.length > 0 && (
       <div className="shrink-0 w-full pb-[16px] flex flex-col items-start">
-        {/* 分组标题吸顶：滚到「新任务」下方时固定，项目列表从标题底下滚过 */}
-        <div className="group sticky top-0 z-20 m-0 flex w-full items-center bg-white p-0">
+        {/* 项目分组整块就是「拖出置顶」的投放区：置顶项目拖回来时整块变灰，
+            与「任务」区（置顶任务拖回普通任务）的反馈保持一致；项目块之间的落点不再各自点亮 */}
+        <div
+          className={`flex w-full flex-col items-start rounded-[8px] transition-colors ${zoneClass("projects")}`}
+          data-sidebar-drop-zone={drag !== null ? "projects" : undefined}
+        >
+        {/* 分组标题吸顶：滚到「新任务」下方时固定，项目列表从标题底下滚过；命中本区时标题跟整块一起变灰 */}
+        <div className={`group sticky top-0 z-20 m-0 flex w-full items-center p-0 transition-colors ${zoneClass("projects") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"}`} data-sidebar-drop-ignore>
           <button
             type="button"
             aria-expanded={projectsExpanded}
@@ -1183,7 +1354,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("项目")}</span>
             <svg
               aria-hidden
-              className={`size-[16px] shrink-0 text-[rgba(0,0,0,0.38)] transition-opacity ${projectsExpanded ? "opacity-0 group-hover:opacity-100" : "opacity-100"}`}
+              className={`size-[16px] shrink-0 text-[rgba(0,0,0,0.38)] transition-opacity ${projectsExpanded ? `opacity-0 ${drag === null ? "group-hover:opacity-100" : ""}` : "opacity-100"}`}
               viewBox="0 0 16 16"
               fill="none"
             >
@@ -1236,8 +1407,9 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               const visibleProjectTasks = tasksCollapsed ? projectTasks.slice(0, 5) : projectTasks;
               const isActiveProjectContext = activeProjectId === project.id;
               const isActiveProjectHome = isActiveProjectContext && activeId === null;
-              const isProjectExpanded = expandedProjectIds.has(project.id);
-              const isProjectHover = hoverProjectId === project.id;
+              // 任务全被置顶（已移到置顶区）时列表为空：即便之前自动展开过，也要显示关闭态
+              const isProjectExpanded = projectTasks.length > 0 && expandedProjectIds.has(project.id);
+              const isProjectHover = hoverProjectId === project.id && drag === null;
               const hasProjectMenu = projectMenuId === project.id;
               // 项目折叠时，子任务的 loading / 未读状态上浮到项目行；展开后状态回到各自任务行
               const projectHasRunningTask = projectTasks.some(task => runningTaskIds.has(task.id));
@@ -1245,11 +1417,19 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               const showProjectStatus =
                 !isProjectExpanded && !isProjectHover && !hasProjectMenu && (projectHasRunningTask || projectHasUnreadTask);
               return (
-                <div key={project.id} className="w-full">
+                <div
+                  key={project.id}
+                  className={`w-full rounded-[8px] transition-colors ${zoneClass(`project:${project.id}`)}`}
+                  data-sidebar-drop-zone={`project:${project.id}`}
+                >
                   <div
                     role="button"
                     tabIndex={0}
                     aria-expanded={isProjectExpanded}
+                    {...dragItemProps({
+                      key: `project:${project.id}`, kind: "project", id: project.id, title: project.name,
+                      icon: "/assets/6bcaa.svg", from: "project",
+                    })}
                     onMouseEnter={() => setHoverProjectId(project.id)}
                     onMouseLeave={() => { if (!hasProjectMenu) setHoverProjectId(null); }}
                     onClick={() => {
@@ -1277,10 +1457,10 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                         });
                       }
                     }}
-                    className={`flex h-[40px] w-full cursor-pointer items-center gap-[8px] overflow-hidden rounded-[8px] py-[8px] pl-[12px] pr-[4px] text-left transition-colors ${isActiveProjectHome ? "bg-[#f7f7f7]" : isProjectHover ? "bg-[#f2f2f2]" : ""}`}
+                    className={`flex h-[40px] w-full cursor-pointer items-center gap-[8px] overflow-hidden rounded-[8px] py-[8px] pl-[12px] pr-[4px] text-left transition-colors ${isDragOrigin(`project:${project.id}`) ? "" : isActiveProjectHome ? "bg-[#f7f7f7]" : hoverBg(isProjectHover)}`}
                   >
-                    <img src={isProjectExpanded ? "/assets/bf868.svg" : "/assets/6bcaa.svg"} alt="" className="shrink-0" />
-                    <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+                    <img src={isProjectExpanded ? "/assets/bf868.svg" : "/assets/6bcaa.svg"} alt="" className={`shrink-0 ${dragOriginIcon(`project:${project.id}`)}`} />
+                    <span className={`min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${dragOriginText(`project:${project.id}`)}`}>
                       {project.name}
                     </span>
                     {showProjectStatus && (
@@ -1335,13 +1515,18 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                   </div>
                   {isProjectExpanded && visibleProjectTasks.map(task => {
                     const isTaskActive = activeId === task.id;
-                    const isTaskHover = hoverId === task.id;
+                    const isTaskHover = hoverId === task.id && drag === null;
                     const hasTaskMenu = menuId === task.id;
                     return (
                       <div
                         key={task.id}
                         role="button"
                         tabIndex={0}
+                        data-sidebar-project-task={task.id}
+                        {...dragItemProps({
+                          key: `task:${task.id}`, kind: "task", id: task.id, title: task.title,
+                          icon: "/assets/sidebar-task-chat.svg", from: "project",
+                        })}
                         onMouseEnter={() => setHoverId(task.id)}
                         onMouseLeave={() => { if (!hasTaskMenu) setHoverId(null); }}
                         onClick={() => { onSelect(task.id); setMenuId(null); }}
@@ -1352,9 +1537,9 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                             setMenuId(null);
                           }
                         }}
-                        className={`flex h-[40px] w-full cursor-pointer items-center gap-[4px] overflow-hidden rounded-[8px] py-[8px] pl-[36px] pr-[4px] text-left transition-colors ${isTaskActive ? "bg-[#f7f7f7]" : isTaskHover ? "bg-[#f2f2f2]" : ""}`}
+                        className={`flex h-[40px] w-full cursor-pointer items-center gap-[4px] overflow-hidden rounded-[8px] py-[8px] pl-[36px] pr-[4px] text-left transition-colors ${isDragOrigin(`task:${task.id}`) ? "" : isTaskActive ? "bg-[#f7f7f7]" : hoverBg(isTaskHover)}`}
                       >
-                        <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${isTaskActive ? "font-medium" : "font-normal"}`}>
+                        <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] ${dragOriginText(`task:${task.id}`)} ${isTaskActive ? "font-medium" : "font-normal"}`}>
                           {task.title}
                         </span>
                         {renderTaskTrailing(task.id, Boolean(task.pinned), isTaskHover, hasTaskMenu)}
@@ -1400,13 +1585,14 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           </div>
         )}
       </div>
+      </div>
       )}
 
       {/* tasks */}
       {standaloneTasks.length > 0 && (
-      <div className="flex w-full flex-col items-start">
-        {/* 分组标题吸顶：升到顶部时把「项目」标题顶走，任务列表从其下方滚过 */}
-        <div className="group sticky top-0 z-20 flex w-full shrink-0 items-center bg-white p-0">
+      <div className={`flex w-full flex-col items-start rounded-[8px] transition-colors ${zoneClass("tasks")}`} data-sidebar-drop-zone="tasks">
+        {/* 分组标题吸顶：升到顶部时把「项目」标题顶走，任务列表从其下方滚过；拖拽命中本区时标题跟整块一起变灰 */}
+        <div className={`group sticky top-0 z-20 flex w-full shrink-0 items-center p-0 transition-colors ${zoneClass("tasks") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"}`} data-sidebar-drop-ignore>
           <button
             type="button"
             aria-expanded={tasksExpanded}
@@ -1416,7 +1602,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("任务")}</span>
             <svg
               aria-hidden
-              className={`size-[16px] shrink-0 text-[rgba(0,0,0,0.38)] transition-opacity ${tasksExpanded ? "opacity-0 group-hover:opacity-100" : "opacity-100"}`}
+              className={`size-[16px] shrink-0 text-[rgba(0,0,0,0.38)] transition-opacity ${tasksExpanded ? `opacity-0 ${drag === null ? "group-hover:opacity-100" : ""}` : "opacity-100"}`}
               viewBox="0 0 16 16"
               fill="none"
             >
@@ -1426,25 +1612,27 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         </div>
 
         {tasksExpanded && <div className="flex w-full flex-col">
-          {standaloneTasks.length === 0 ? (
-            <p className="p-[12px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]">{t("暂无任务")}</p>
-          ) : standaloneTasks.map(item => {
+          {standaloneTasks.map(item => {
               const isActive = activeId === item.id;
-              const isHover = hoverId === item.id;
+              const isHover = hoverId === item.id && drag === null;
               const hasMenu = menuId === item.id;
               return (
                 <div key={item.id} className="relative">
                   <div
                     role="button"
                     tabIndex={0}
+                    {...dragItemProps({
+                      key: `task:${item.id}`, kind: "task", id: item.id, title: item.title,
+                      icon: "/assets/sidebar-task-chat.svg", from: "tasks",
+                    })}
                     onMouseEnter={() => setHoverId(item.id)}
                     onMouseLeave={() => { if (menuId !== item.id) setHoverId(null); }}
                     onClick={() => { onSelect(item.id); setMenuId(null); }}
                     onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { onSelect(item.id); setMenuId(null); } }}
                     className={`w-full h-[40px] rounded-[8px] flex items-center pl-[12px] pr-[4px] py-[8px] text-left transition-colors cursor-pointer
-                      ${isActive ? "bg-[#f7f7f7]" : isHover ? "bg-[#f2f2f2]" : ""}`}
+                      ${isDragOrigin(`task:${item.id}`) ? "" : isActive ? "bg-[#f7f7f7]" : hoverBg(isHover)}`}
                   >
-                    <p className={`flex-1 min-w-0 text-[14px] leading-[22px] tracking-[0.014px] truncate ${isActive ? "font-medium" : ""} text-[rgba(0,0,0,0.88)]`}>{item.title}</p>
+                    <p className={`flex-1 min-w-0 text-[14px] leading-[22px] tracking-[0.014px] truncate ${isActive ? "font-medium" : ""} ${dragOriginText(`task:${item.id}`)}`}>{item.title}</p>
                     {renderTaskTrailing(item.id, Boolean(item.pinned), isHover, hasMenu)}
                   </div>
                 </div>
@@ -1454,6 +1642,30 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       </div>
       )}
       </div>
+
+      {/* 整行拖拽跟手卡片：位置直接写 transform（不走 React），松手后随 drag 清空一起消失 */}
+      {drag && (
+        <div
+          ref={cloneRef}
+          aria-hidden
+          data-sidebar-drag-clone
+          className="pointer-events-none fixed left-0 top-0 z-[320]"
+          style={{
+            left: drag.left,
+            top: 0,
+            width: drag.width,
+            height: drag.height,
+            transform: `translate3d(${cloneOffsetRef.current.x}px, ${cloneOffsetRef.current.y}px, 0)`,
+          }}
+        >
+          <div className="sidebar-drag-lift flex h-full w-full items-center gap-[8px] rounded-[8px] bg-[rgba(255,255,255,0.86)] px-[12px] py-[8px] shadow-[0_2px_6px_rgba(0,0,0,0.06),0_10px_28px_rgba(0,0,0,0.12)]">
+            <img src={drag.icon} alt="" className="size-[16px] shrink-0 opacity-80" />
+            <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.8)]">
+              {drag.title}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* context menu — fixed to escape overflow clip */}
       {/* 侧栏项目菜单与项目页卡片菜单共用 ProjectActionsMenu，操作项保持一致（编辑项目信息/移交项目/归档/删除） */}

@@ -111,6 +111,7 @@ import { LocalArtifactStore, opsOf } from "./workbench/artifact";
 import type { Artifact, ArtifactOperation } from "./workbench/artifact";
 import { createArtifactFromDoc, readArtifactDoc, saveDocToArtifact, migrateLegacyCard } from "./workbench/artifact-bridge";
 import { seedDemoArtifact, wantsDemoPreview } from "./workbench/demo-seed";
+import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS, sidebarDemoNextId, wantsSidebarDemo } from "./sidebar/demo-seed";
 import { readPageSpec } from "./workbench/spec";
 import { getNavWorkbench, specWorkbenchKey } from "./workbench/navigation-store";
 import type { PageSpec } from "./workbench/spec";
@@ -694,6 +695,16 @@ export default function App() {
     importTimersRef.current = [];
   }, []);
   const nextHistoryId = useRef(1);
+  // 本地预览入口：?demo=sidebar 注入一份侧栏示例数据（置顶/项目/任务），
+  // 打开即可试拖拽，不用手动建项目和发消息；ref 保证只灌一次，刷新后仍是同一份。
+  const sidebarDemoInjected = useRef(false);
+  useEffect(() => {
+    if (sidebarDemoInjected.current || !wantsSidebarDemo()) return;
+    sidebarDemoInjected.current = true;
+    setProjects(SIDEBAR_DEMO_PROJECTS);
+    setHistory(SIDEBAR_DEMO_TASKS);
+    nextHistoryId.current = sidebarDemoNextId();
+  }, [setHistory]);
   // 运行号、每个会话的生成状态、SSE 控制器和计时器统一由这个控制器按会话管理；
   // App 只把状态快照用于 UI，把事件映射成消息，不再直接持有这些 ref / setState。
   const { states: generationByConversation, controller: generationRuns } = useGenerationRuns();
