@@ -63,11 +63,19 @@ export type AutomationTask = {
   iconUrl?: string;
   // 运行记录（Figma 9908:45451 右侧「运行记录」Tab），新建时铺一组示例，立即执行会插新的一条
   records?: RunRecord[];
-  // 执行方式「每次执行都开启新会话」勾选状态：
+  // 执行方式「每次执行都新建任务」勾选状态：
   //   勾选 → 每次执行都新开一个对话；不勾 → 执行写回创建本任务的会话（该会话已删除则当次也开新会话）
   newSessionEachRun?: boolean;
-  // 创建本任务的会话 id（新建流程里由 AI 承接创建的那个对话），执行结果默认写回这里
+  // 创建本任务的会话 id（新建流程里由 AI 承接创建的那个对话）；默认落点
   sourceConversationId?: number;
+  // 高级设置「运行于」指定的落点会话（不勾选「每次执行都新建任务」时生效）：
+  //   选「新建一个任务」→ 创建任务时先新建一条会话，之后每次执行写回它；
+  //   选已有任务 → 写回那条会话。落点被删除时当次执行退回新开会话。
+  targetConversationId?: number;
+  // 选「新建一个任务」时填的任务名：创建任务时用它给新建的会话命名
+  targetTaskName?: string;
+  // 勾选「每次执行都新建任务」时，每次新建的会话挂在哪个项目下（null = 不选择项目）
+  projectId?: number | null;
 };
 
 type EndMode = (typeof END_MODES)[number];
@@ -77,6 +85,14 @@ export type CalendarDate = { year: number; month: number; day: number };
 type DetailTab = (typeof DETAIL_TABS)[number];
 
 // 详情栏可编辑的字段（草稿）：点「保存」才整体写回任务
-type DetailDraft = Pick<AutomationTask, "title" | "prompt" | "schedule" | "attachments" | "newSessionEachRun">;
+type DetailDraft = Pick<AutomationTask, "title" | "prompt" | "schedule" | "attachments" | "newSessionEachRun" | "targetConversationId" | "targetTaskName" | "projectId">;
+
+// 「运行于」/「项目」字段在弹窗与详情栏之间共用的草稿形态。
+// conversationId 为 "source" 表示选了「新建一个任务」：创建时先新建任务（会话）。
+export type AutomationRunTarget = {
+  conversationId: number | "source";
+  taskName: string;
+  projectId: number | null;
+};
 
 export type { AutomationTab, Cycle, CustomUnit, EndMode, DetailTab, DetailDraft };
