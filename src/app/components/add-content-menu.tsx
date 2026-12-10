@@ -119,7 +119,8 @@ export function AddContentMenu({
         className={`flex size-[30px] cursor-pointer items-center justify-center rounded-full border-0 ${open ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}
         title={t("添加内容")}
       >
-        <img src={iconSrc} alt="" className={iconClassName} />
+        {/* 展开时 + 顺时针转 45° 变「×」：用同一个图标转出来，不换切图，收起时自然转回 */}
+        <img src={iconSrc} alt="" className={`${iconClassName ?? ""} transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "rotate-45" : ""}`} />
       </button>
       <input
         ref={fileInputRef}

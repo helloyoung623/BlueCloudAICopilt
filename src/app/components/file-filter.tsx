@@ -175,7 +175,7 @@ export function FilterResetRow({ onReset }: { onReset: () => void }) {
 
 // 筛选按钮 + 菜单 + 日期浮层/抽屉，资料库与项目「来源 / 产物」共用，
 // 保证字段、选中态、hover、点击响应与键盘行为完全一致。
-export function FileFilterButton({ active = true, selectedFormats, onFormatsChange, formatOptions = FILE_FORMATS, timeFilter, onTimeFilterChange, statuses, onStatusesChange, uploader, onUploaderChange, uploaderOptions, ariaLabel = "筛选", onOpenChange, menuTitle, showCount = false }: {
+export function FileFilterButton({ active = true, selectedFormats, onFormatsChange, formatOptions = FILE_FORMATS, timeFilter, onTimeFilterChange, statuses, onStatusesChange, uploader, onUploaderChange, uploaderOptions, uploaderLabel = "上传人", uploaderEmptyLabel = "其他人", showSelfOption = true, ariaLabel = "筛选", onOpenChange, menuTitle, showCount = false }: {
   // 页面切走后传 false，自动收起菜单与日期层，避免浮层残留在隐藏页面上
   active?: boolean;
   selectedFormats: FileFormat[];
@@ -199,6 +199,13 @@ export function FileFilterButton({ active = true, selectedFormats, onFormatsChan
   onUploaderChange?: (next: UploaderFilter | ((prev: UploaderFilter) => UploaderFilter)) => void;
   // 「其他人」里可选的成员（取当前列表里出现过的上传人，排除「我」）
   uploaderOptions?: string[];
+  // 「人」这一组的文案与形态：项目来源是「上传人：我 / 其他人」，
+  // 邮件是「发件人（收件箱）/ 收件人（发件箱）：请选择」，勾选、摘要行、编辑/删除的交互完全一致。
+  // 只换标题与空态行文案，不动任何交互分支。
+  uploaderLabel?: string;
+  uploaderEmptyLabel?: string;
+  // 邮件里没有「我」这个选项（收件箱的发件人一定不是我），项目来源需要保留
+  showSelfOption?: boolean;
   ariaLabel?: string;
 }) {
   const { t } = useLocale();
@@ -364,39 +371,44 @@ export function FileFilterButton({ active = true, selectedFormats, onFormatsChan
           {t(option.label)}{statuses.includes(option.value) && <img src="/assets/ecd73.svg" alt="" />}
         </button>)}
       </>}
-      <div className="library-filter-heading">{t("格式")}</div>
-      {formatOptions.map(item => <button key={item} type="button" role="checkbox" aria-checked={selectedFormats.includes(item)} onClick={() => onFormatsChange(selectedFormats.includes(item) ? selectedFormats.filter(value => value !== item) : [...selectedFormats, item])} className="library-filter-item">
-        {t(item)}{selectedFormats.includes(item) && <img src="/assets/ecd73.svg" alt="" />}
-      </button>)}
+      {/* 没有格式维度的场景（邮件）不渲染这一组，避免出现一组永远点不动的选项 */}
+      {formatOptions.length > 0 && <>
+        <div className="library-filter-heading">{t("格式")}</div>
+        {formatOptions.map(item => <button key={item} type="button" role="checkbox" aria-checked={selectedFormats.includes(item)} onClick={() => onFormatsChange(selectedFormats.includes(item) ? selectedFormats.filter(value => value !== item) : [...selectedFormats, item])} className="library-filter-item">
+          {t(item)}{selectedFormats.includes(item) && <img src="/assets/ecd73.svg" alt="" />}
+        </button>)}
+      </>}
       {hasUploader && uploader && onUploaderChange && <>
-        {/* 上传人（Figma 10045:64279）：我 / 其他人；选了成员后「其他人」换成摘要行，
+        {/* 「上传人 / 发件人 / 收件人」（Figma 10045:64279 / 10492:35627）：多选；选了成员后空态行换成摘要行，
             摘要行的选中态与「自定义时间」完全一致 —— hover 出「编辑 + 删除」。
-            「其他人」与「自定义」日期一致：点击展开「选择成员」面板，点外部或 Esc 收起，
-            面板打开期间保持显示，方便连续勾选多个成员；搜索框默认激活。 */}
-        <div className="library-filter-heading">{t("上传人")}</div>
-        <button type="button" role="checkbox" aria-checked={uploader.mine} onClick={() => onUploaderChange(prev => ({ ...prev, mine: !prev.mine }))} className="library-filter-item">
+            空态行与「自定义」日期一致：点击展开「选择成员」面板，点外部或 Esc 收起，
+            面板打开期间保持显示，方便连续勾选多个成员；搜索框默认激活。
+            组件只有一套交互，靠 uploaderLabel / uploaderEmptyLabel / showSelfOption 换文案与形态。 */}
+        <div className="library-filter-heading">{t(uploaderLabel)}</div>
+        {showSelfOption && <button type="button" role="checkbox" aria-checked={uploader.mine} onClick={() => onUploaderChange(prev => ({ ...prev, mine: !prev.mine }))} className="library-filter-item">
           {t("我")}{uploader.mine && <img src="/assets/ecd73.svg" alt="" />}
-        </button>
+        </button>}
         {uploader.members.length === 0 ? (
           <button
             ref={setOtherRow}
             type="button"
             aria-haspopup="dialog"
             aria-expanded={ownerPickerOpen}
+            aria-label={`${t("选择")}${t(uploaderLabel)}`}
             onClick={openOwnerPicker}
             className="library-filter-item"
           >
-            {t("其他人")}<span aria-hidden className="flex size-[16px] shrink-0 items-center justify-center"><img src="/assets/c29c9.svg" alt="" /></span>
+            {t(uploaderEmptyLabel)}<span aria-hidden className="flex size-[16px] shrink-0 items-center justify-center"><img src="/assets/c29c9.svg" alt="" /></span>
           </button>
         ) : (
           <div className="library-value-row" data-selected data-editing={ownerPickerOpen || undefined}>
-            <button ref={setOtherRow} type="button" aria-label={`${t("上传人筛选")} ${describeUploaders(uploader.members)}`} onClick={openOwnerPicker} className="library-filter-item library-value-text">
+            <button ref={setOtherRow} type="button" aria-label={`${t(uploaderLabel)}${t("筛选")} ${describeUploaders(uploader.members)}`} onClick={openOwnerPicker} className="library-filter-item library-value-text">
               <span className="truncate">{describeUploaders(uploader.members)}</span>
             </button>
             <img src="/assets/ecd73.svg" alt="" className="library-value-check" />
             <div className="library-value-actions">
-              <button type="button" aria-label={t("编辑上传人筛选")} className="library-value-edit" onClick={openOwnerPicker}><img src="/assets/479d2.svg" alt="" /></button>
-              <button type="button" aria-label={t("清除上传人筛选")} onClick={() => { onUploaderChange(prev => ({ ...prev, members: [] })); closeOwnerPicker(); }}><img src="/assets/c134a.svg" alt="" /></button>
+              <button type="button" aria-label={`${t("编辑")}${t(uploaderLabel)}${t("筛选")}`} className="library-value-edit" onClick={openOwnerPicker}><img src="/assets/479d2.svg" alt="" /></button>
+              <button type="button" aria-label={`${t("清除")}${t(uploaderLabel)}${t("筛选")}`} onClick={() => { onUploaderChange(prev => ({ ...prev, members: [] })); closeOwnerPicker(); }}><img src="/assets/c134a.svg" alt="" /></button>
             </div>
           </div>
         )}
@@ -430,14 +442,14 @@ export function FileFilterButton({ active = true, selectedFormats, onFormatsChan
         anchor={otherRow}
         gap={4}
         role="dialog"
-        aria-label={t("选择上传人")}
+        aria-label={`${t("选择")}${t(uploaderLabel)}`}
         className="library-surface library-owner-picker"
       >
         <label className="library-owner-search">
           <img src={ownerSearchFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"} alt="" className="size-[16px] shrink-0" />
           <input
             ref={ownerSearchRef}
-            aria-label={t("搜索上传人")}
+            aria-label={`${t("搜索")}${t(uploaderLabel)}`}
             placeholder={t("搜索")}
             value={ownerQuery}
             onChange={event => setOwnerQuery(event.target.value)}
