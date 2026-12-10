@@ -5,6 +5,7 @@
 //
 // 密码只存在服务端环境变量里，前端永远拿不到明文，也拿不到「已解锁」的开关状态：
 // 校验通过后签发一个 HMAC 凭证，/api/chat 必须带着它才允许调用模型。
+// 签名密钥是独立的 MODEL_SWITCH_SECRET（≥32 字符），不复用密码 —— 否则凭证泄露即可离线穷举密码。
 // 凭证放内存不落库 —— 用户每次打开开关都要重新输入密码，刷新页面即回到全部关闭。
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { createRateLimiter, getClientIp } from './guards.mjs'
@@ -90,15 +91,18 @@ export function resolveChatModel({
   zhipuConfig = loadModelConfig(),
   deepseekConfig = loadDeepSeekConfig(),
 } = {}) {
-  const secret = switchConfig.secret || switchConfig.password
   const check = validateModelSwitch(switchConfig)
   if (!check.ok) return { error: `服务端配置不完整：${check.errors.join('；')}` }
-  if (!verifyModelToken(token, { secret, now })) {
+  // 签名密钥只认 MODEL_SWITCH_SECRET：退回用密码签名的话，凭证一泄露就能离线穷举出密码。
+  if (!verifyModelToken(token, { secret: switchConfig.secret, now })) {
     return { error: '模型未启用或解锁已失效，请在用户菜单「模型」中重新输入密码' }
   }
 
   const model = requested === 'deepseek' ? 'deepseek' : 'zhipu'
   const config = model === 'deepseek' ? deepseekConfig : zhipuConfig
+  if (model === 'deepseek' && !config.baseUrl) {
+    return { error: '服务端未配置 DEEPSEEK_BASE_URL：DeepSeek 必须显式指定上游地址，服务端不会回退到任何内置地址' }
+  }
   if (!config.apiKey) {
     return { error: model === 'deepseek' ? '服务端未配置 DEEPSEEK_API_KEY' : '服务端未配置 ZHIPU_API_KEY' }
   }
@@ -148,7 +152,7 @@ export function createModelAuthHandler({
     }
 
     const issuedAt = now()
-    const token = issueModelToken({ secret: switchConfig.secret || switchConfig.password, now: issuedAt })
+    const token = issueModelToken({ secret: switchConfig.secret, now: issuedAt })
     jsonResponse(res, 200, { ok: true, token, expiresAt: issuedAt + DEFAULT_TOKEN_TTL_MS })
   }
 }
