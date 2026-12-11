@@ -8,13 +8,14 @@ import {
   safeEqual,
   DEFAULT_TOKEN_TTL_MS,
 } from './model-access.mjs'
-import { normalizeApiKey } from './env.mjs'
+import { normalizeApiKey, validateModelSwitch, DEFAULT_DEEPSEEK_BASE_URL, MODEL_SWITCH_SECRET_MIN_LENGTH } from './env.mjs'
 
-const SECRET = '123456'
+const PASSWORD = '483927'
+const SECRET = 'test-secret-9f2c4b7e1d8a6350f4c2e1b7'
 const NOW = 1_700_000_000_000
 const zhipuConfig = { apiKey: 'zhipu-key-xxxxxxxxxxxx', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash' }
-const deepseekConfig = { apiKey: 'deepseek-key-xxxxxxxxxx', baseUrl: 'https://52op.xyz:32473/gpustack/v1', model: 'deepseek-v4.1-flash-1017' }
-const switchConfig = { password: SECRET, secret: '' }
+const deepseekConfig = { apiKey: 'deepseek-key-xxxxxxxxxx', baseUrl: 'https://deepseek.example.com/v1', model: 'deepseek-v4.1-flash-1017' }
+const switchConfig = { password: PASSWORD, secret: SECRET }
 
 test('isSwitchCode: 只接受 6 位数字', () => {
   assert.equal(isSwitchCode('123456'), true)
@@ -105,6 +106,84 @@ test('resolveChatModel: 密码不是 6 位数字时算配置错误', () => {
     deepseekConfig,
   })
   assert.ok(result.error.includes('MODEL_SWITCH_PASSWORD'))
+})
+
+test('validateModelSwitch: 没配 MODEL_SWITCH_SECRET 时拒绝，并给出生成命令', () => {
+  const result = validateModelSwitch({ password: PASSWORD, secret: '' })
+  assert.equal(result.ok, false)
+  const message = result.errors.join('；')
+  assert.ok(message.includes('MODEL_SWITCH_SECRET'))
+  assert.ok(message.includes('openssl rand -base64 32'))
+})
+
+test('resolveChatModel: 没有 secret 时不放行任何模型，即使凭证本身有效', () => {
+  const token = issueModelToken({ secret: SECRET, now: NOW })
+  assert.ok(token)
+  const result = resolveChatModel({
+    requested: 'zhipu',
+    token,
+    now: NOW + 10,
+    switchConfig: { password: PASSWORD, secret: '' },
+    zhipuConfig,
+    deepseekConfig,
+  })
+  assert.ok(result.error.includes('MODEL_SWITCH_SECRET'))
+  assert.equal(result.model, undefined)
+})
+
+test('validateModelSwitch: secret 太短或与密码相同都被拒绝，达标才通过', () => {
+  const short = validateModelSwitch({ password: PASSWORD, secret: 'a'.repeat(MODEL_SWITCH_SECRET_MIN_LENGTH - 1) })
+  assert.equal(short.ok, false)
+  assert.ok(short.errors.join('；').includes('至少'))
+
+  const same = validateModelSwitch({ password: PASSWORD, secret: PASSWORD })
+  assert.equal(same.ok, false)
+  assert.ok(same.errors.join('；').includes('不能与 MODEL_SWITCH_PASSWORD 相同'))
+
+  const exact = 'a'.repeat(MODEL_SWITCH_SECRET_MIN_LENGTH)
+  assert.equal(validateModelSwitch({ password: PASSWORD, secret: exact }).ok, true)
+})
+
+test('validateModelSwitch: 弱密码（常见值 / 重复 / 连续）都被拒绝', () => {
+  for (const password of ['123456', '654321', '000000', '111111', '121212', '234567', '987654']) {
+    const result = validateModelSwitch({ password, secret: SECRET })
+    assert.equal(result.ok, false, `${password} 应该被拒绝`)
+    assert.ok(result.errors.join('；').includes('MODEL_SWITCH_PASSWORD'))
+  }
+  // 没有规律的 6 位数字不受影响
+  assert.equal(validateModelSwitch({ password: '483927', secret: SECRET }).ok, true)
+})
+
+test('旧凭证：用密码当签名密钥签发的凭证在新规则下验证失败', () => {
+  const legacyToken = issueModelToken({ secret: PASSWORD, now: NOW })
+  assert.ok(legacyToken)
+  assert.equal(verifyModelToken(legacyToken, { secret: SECRET, now: NOW + 10 }), false)
+
+  const result = resolveChatModel({
+    requested: 'zhipu',
+    token: legacyToken,
+    now: NOW + 10,
+    switchConfig,
+    zhipuConfig,
+    deepseekConfig,
+  })
+  assert.ok(result.error)
+  assert.equal(result.model, undefined)
+})
+
+test('DeepSeek: 没配 base URL 时报配置错误，不回退到任何默认地址', () => {
+  assert.equal(DEFAULT_DEEPSEEK_BASE_URL, '')
+  const token = issueModelToken({ secret: SECRET, now: NOW })
+  const result = resolveChatModel({
+    requested: 'deepseek',
+    token,
+    now: NOW + 10,
+    switchConfig,
+    zhipuConfig,
+    deepseekConfig: { ...deepseekConfig, baseUrl: '' },
+  })
+  assert.ok(result.error.includes('DEEPSEEK_BASE_URL'))
+  assert.equal(result.model, undefined)
 })
 
 test('normalizeApiKey: 去掉引号、Bearer 前缀、换行与零宽字符', () => {
