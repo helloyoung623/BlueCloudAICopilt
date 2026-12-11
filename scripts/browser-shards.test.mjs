@@ -203,3 +203,23 @@ test("端到端：真实仓库的分片结果满足任务数上限且覆盖全�
     assert.equal(shard.weight, expected);
   }
 });
+
+test("probe 检测：含 `probe: true` 的文件会标记，所在分片标记 probe", () => {
+  withTempDir(
+    {
+      "plain.test.mjs": 'test("a", () => {});',
+      "store.test.mjs": 'setupBrowserFixture(() => {}, { probe: true });\ntest("b", () => {});',
+    },
+    (dir) => {
+      const items = buildItems(dir, {});
+      const store = items.find((item) => item.name === "store.test.mjs");
+      const plain = items.find((item) => item.name === "plain.test.mjs");
+      assert.equal(store.probe, true, "probe: true 的文件要被标记");
+      assert.equal(plain.probe, false, "没有 probe: true 的文件不能被标记");
+
+      const shards = packShards(items, { target: 75, maxShards: 14 });
+      const probeShard = shards.find((shard) => shard.files.includes("store.test.mjs"));
+      assert.equal(probeShard.probe, true, "含 probe 文件的分片要标记 probe");
+    },
+  );
+});

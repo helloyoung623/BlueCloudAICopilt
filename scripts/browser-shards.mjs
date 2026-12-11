@@ -34,6 +34,9 @@ export const DEFAULT_WEIGHT_PER_TEST = 8;
 
 const TEST_CALL = /^\s*test\(/gm;
 const SKIP_CALL = /^\s*test\.skip\(/gm;
+// 文件里 `{ probe: true }` 说明它会额外构建探针页（tests/browser/probe），
+// 该文件所在分片要多付一次 probe 构建。
+const PROBE_CALL = /\bprobe\s*:\s*true\b/;
 
 export function assertValidFileName(name) {
   if (!FILE_NAME_PATTERN.test(name)) {
@@ -115,14 +118,15 @@ export function loadTimings(path) {
 export function buildItems(dir, timings) {
   return collectTestFiles(dir).map((name) => {
     const source = readFileSync(join(dir, name), "utf8");
+    const probe = PROBE_CALL.test(source);
     if (isWholeFileSkipped(source)) {
-      return { name, weight: 0, source: "skipped" };
+      return { name, weight: 0, source: "skipped", probe };
     }
     const measured = timings[name];
     if (typeof measured === "number") {
-      return { name, weight: measured, source: "timings" };
+      return { name, weight: measured, source: "timings", probe };
     }
-    return { name, weight: estimateWeight(source), source: "default" };
+    return { name, weight: estimateWeight(source), source: "default", probe };
   });
 }
 
@@ -158,6 +162,7 @@ export function packShards(items, options = {}) {
           name: `shard-${index + 1}`,
           files: bin.files.map((item) => item.name).sort().join(" "),
           weight: bin.weight,
+          probe: bin.files.some((item) => item.probe),
         }));
     }
     count += 1;
@@ -205,14 +210,15 @@ function main() {
       `共 ${items.length} 个文件 → ${shards.length} 个分片（目标 ${target} 秒测试时间）`,
       "估算口径：墙钟 ≈ 55（沿用旧 CI「每文件 55 秒」里的安装 + 一次构建 + 起浏览器）",
       "          + 测试时间合计 + (文件数 - 1) × 每文件额外启动开销（本机实测约 1.5–3 秒，CI 未知）。",
-      "这些是估算，不是 CI 实测值；probe 构建（约 1 秒/分片，本机）未计入。",
+      "这些是估算，不是 CI 实测值。含 probe:true 文件的分片会额外构建探针页（本机约 1 秒，CI 未知）。",
     ];
     for (const shard of shards) {
       const names = shard.files ? shard.files.split(" ") : [];
       const extra = Math.max(0, names.length - 1);
       lines.push(
         `${shard.name}: ${names.length} 个文件，测试 ${shard.weight} 秒，估算 ${shard.weight + 55}～${shard.weight + 55 + extra * 3} 秒` +
-          (extra ? `（含 ${extra} 个额外启动）` : "（单文件分片，没有额外启动）"),
+          (extra ? `（含 ${extra} 个额外启动）` : "（单文件分片，没有额外启动）") +
+          (shard.probe ? "；另含 probe 构建（本机约 1 秒，CI 未知）" : ""),
       );
     }
     process.stderr.write(`${lines.join("\n")}\n`);

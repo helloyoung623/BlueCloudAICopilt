@@ -30,6 +30,7 @@ export const DEFAULT_CONFIG = "vite.figma.config.ts";
  * 参与哈希的构建输入。必须是「会影响产物内容」的东西：
  * 源码、静态资源、构建配置、依赖锁，以及 vite.figma.config.ts 会读的 .figma/make/。
  * 探针构建（tests/browser/probe）也要算进来，它同样是分片内共享的产物。
+ * PostCSS 配置也在列：改一个 plugin 就会改变 CSS 产物。
  */
 export const BUILD_INPUTS = [
   "src",
@@ -41,7 +42,18 @@ export const BUILD_INPUTS = [
   "pnpm-lock.yaml",
   ".figma/make",
   "tests/browser/probe",
+  "postcss.config.mjs",
+  "postcss.config.js",
+  "postcss.config.cjs",
+  "postcss.config.ts",
 ];
+
+/**
+ * 会影响产物内容的环境变量。vite.figma.config.ts 用 FIGMA_PUBLIC_URL 决定 base，
+ * base 一变，产物里的资源 URL 就变——所以必须进产物戳，否则改了环境变量会复用旧产物。
+ * 这里只放「真的改变产物」的变量；PORT 之类只影响 dev/preview 服务器，不放。
+ */
+export const BUILD_ENV_VARS = ["FIGMA_PUBLIC_URL"];
 
 /** 产物目录里的完成标记；只会出现在已经 rename 到位的目录里。 */
 export const BUILD_COMPLETE = ".build-complete";
@@ -85,15 +97,47 @@ function gitHead(repoRoot) {
   return head.status === 0 ? head.stdout.trim() : "no-git";
 }
 
+/** 单个文件的内容哈希；文件不存在时给一个稳定标记，删掉文件也会改变哈希。 */
+function hashFile(repoRoot, path) {
+  const abs = resolve(repoRoot, path);
+  try {
+    return sha1(readFileSync(abs));
+  } catch {
+    return "missing";
+  }
+}
+
+/** 环境变量对产物戳的贡献：只取 BUILD_ENV_VARS，未设置与空串也区分开。 */
+function hashEnv(envVars) {
+  return (envVars ?? BUILD_ENV_VARS)
+    .map((name) => `${name}=${process.env[name] === undefined ? "<unset>" : process.env[name]}`)
+    .join("\n");
+}
+
 /**
  * 产物戳：决定产物目录名。
- * - configPath 参与计算：换一份 vite 配置就是另一份产物，不会复用错的目录。
+ * - configPath 的**内容**参与计算：换一份 vite 配置、或改了配置内容，都落到另一份产物，
+ *   不会复用错目录。默认的 vite.figma.config.ts 本身也在 BUILD_INPUTS 里，这里再算一遍无害。
  * - kind 参与计算：应用构建和探针构建互不覆盖。
+ * - 会改变产物内容的环境变量（BUILD_ENV_VARS）参与计算。
  * - HEAD 参与计算只为可读性/可排查，正确性靠输入哈希（含未跟踪文件内容）。
  */
-export function buildStamp({ repoRoot, configPath = DEFAULT_CONFIG, kind = "app", inputs = BUILD_INPUTS }) {
+export function buildStamp({
+  repoRoot,
+  configPath = DEFAULT_CONFIG,
+  kind = "app",
+  inputs = BUILD_INPUTS,
+  envVars = BUILD_ENV_VARS,
+}) {
   return sha1(
-    [kind, resolve(repoRoot, configPath), gitHead(repoRoot), hashInputs(repoRoot, inputs)].join("|"),
+    [
+      kind,
+      resolve(repoRoot, configPath),
+      hashFile(repoRoot, configPath),
+      gitHead(repoRoot),
+      hashInputs(repoRoot, inputs),
+      hashEnv(envVars),
+    ].join("|"),
   );
 }
 

@@ -3,13 +3,15 @@
 // 这些测试全部在临时目录里用「假构建」跑，不调用 vite、不启动浏览器，
 // 所以能进 pnpm test；真构建只在 tests/browser 的浏览器回归里发生。
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
   BUILD_COMPLETE,
+  BUILD_ENV_VARS,
+  BUILD_INPUTS,
   buildStamp,
   ensureBuild,
   hashInputs,
@@ -106,6 +108,66 @@ test("产物戳：未提交改动、未跟踪文件都会让戳失效（不会�
   });
 });
 
+test("产物戳：PostCSS 配置内容参与计算（改了 plugin 就换产物）", () => {
+  withRepo((repo) => {
+    const postcss = join(repo, "postcss.config.mjs");
+    // 用真实的 BUILD_INPUTS 目录清单（而不是本文件的精简 INPUTS），验证 postcss 确实被计入。
+    const fullStamp = () => buildStamp({ repoRoot: repo });
+    const without = fullStamp();
+    writeFileSync(postcss, "export default {}\n");
+    const withEmpty = fullStamp();
+    assert.notEqual(withEmpty, without, "加了 PostCSS 配置后产物戳要变");
+
+    writeFileSync(postcss, "export default { plugins: [somePlugin()] }\n");
+    assert.notEqual(fullStamp(), withEmpty, "PostCSS 配置内容变了产物戳必须变");
+  });
+});
+
+test("BUILD_INPUTS 包含 PostCSS 配置与自定义 configPath 之外的构建输入", () => {
+  assert.ok(
+    BUILD_INPUTS.some((input) => input.startsWith("postcss.config.")),
+    "PostCSS 配置必须列入 BUILD_INPUTS",
+  );
+});
+
+test("产物戳：自定义 configPath 的文件内容参与计算", () => {
+  withRepo((repo) => {
+    const custom = "vite.custom.config.ts";
+    writeFileSync(join(repo, custom), "export default { base: '/a/' }\n");
+    const first = stamp(repo, { configPath: custom });
+    assert.equal(stamp(repo, { configPath: custom }), first, "同一份自定义配置必须稳定");
+
+    writeFileSync(join(repo, custom), "export default { base: '/b/' }\n");
+    assert.notEqual(stamp(repo, { configPath: custom }), first, "自定义配置内容变了必须换产物");
+
+    rmSync(join(repo, custom));
+    assert.notEqual(stamp(repo, { configPath: custom }), first, "自定义配置被删也必须换产物");
+  });
+});
+
+test("产物戳：会改变产物内容的环境变量参与计算", () => {
+  withRepo((repo) => {
+    const before = process.env.FIGMA_PUBLIC_URL;
+    try {
+      delete process.env.FIGMA_PUBLIC_URL;
+      const unset = stamp(repo);
+      process.env.FIGMA_PUBLIC_URL = "https://cdn.example.com";
+      const set = stamp(repo);
+      assert.notEqual(set, unset, "FIGMA_PUBLIC_URL 从无到有必须换产物");
+      process.env.FIGMA_PUBLIC_URL = "https://other.example.com";
+      assert.notEqual(stamp(repo), set, "FIGMA_PUBLIC_URL 的值变了必须换产物");
+    } finally {
+      if (before === undefined) delete process.env.FIGMA_PUBLIC_URL;
+      else process.env.FIGMA_PUBLIC_URL = before;
+    }
+  });
+});
+
+test("BUILD_ENV_VARS 只列会影响产物内容的变量", () => {
+  // 这里用「未设置」快照回归：不在列表里的变量即使变了也不该影响产物戳。
+  assert.deepEqual(BUILD_ENV_VARS, ["FIGMA_PUBLIC_URL"], "构建相关环境变量清单被误改");
+});
+
 const fakeBuild = (log) => (dir) => {
   log?.push(dir);
   mkdirSync(join(dir, "assets"), { recursive: true });
@@ -187,8 +249,9 @@ test("目录锁：函数抛错也要释放，不会把后面的人卡死", () =>
   });
 });
 
-test("目录锁：多进程并发时同一戳只构建一次", () => {
-  withRepo((repo) => {
+test("目录锁：真正同时启动多进程时，同一戳只构建一次", async () => {
+  const repo = initRepo();
+  try {
     const root = join(repo, "cache");
     const log = join(repo, "builds.log");
     const stampValue = stamp(repo);
@@ -196,23 +259,49 @@ test("目录锁：多进程并发时同一戳只构建一次", () => {
       import { ensureBuild } from ${JSON.stringify(new URL("../tests/browser/support/build-cache.mjs", import.meta.url).href)};
       import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
       import { join } from "node:path";
+      const log = ${JSON.stringify(log)};
+      appendFileSync(log, "start:" + process.pid + ":" + Date.now() + "\\n");
       ensureBuild({
         root: ${JSON.stringify(root)},
         stamp: ${JSON.stringify(stampValue)},
         build: (dir) => {
-          appendFileSync(${JSON.stringify(log)}, process.pid + "\\n");
+          appendFileSync(log, "build:" + process.pid + "\\n");
           Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
           mkdirSync(join(dir, "assets"), { recursive: true });
           writeFileSync(join(dir, "index.html"), "<div>built</div>\\n");
         },
       });
+      appendFileSync(log, "end:" + process.pid + ":" + Date.now() + "\\n");
     `;
-    const children = [0, 1, 2].map(() =>
-      spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" }),
+
+    // 关键：先用 spawn（异步）把三个进程全部 launch 出来，再统一等结束。
+    // spawnSync 是一个跑完再跑下一个，等于串行，测不出并发锁。
+    const children = await Promise.all(
+      [0, 1, 2].map(() => new Promise((resolve) => {
+        const child = spawn(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" });
+        let stderr = "";
+        child.stderr.on("data", (chunk) => { stderr += chunk; });
+        child.on("close", (code) => resolve({ code, stderr }));
+      })),
     );
-    for (const child of children) assert.equal(child.status, 0, child.stderr);
+    for (const child of children) assert.equal(child.code, 0, child.stderr);
+
     const lines = readFileSync(log, "utf8").trim().split("\n").filter(Boolean);
-    assert.equal(lines.length, 1, `三个进程并发只应真正构建一次，实际 ${lines.length} 次`);
+    const starts = lines.filter((l) => l.startsWith("start:")).map((l) => Number(l.split(":")[2]));
+    const ends = lines.filter((l) => l.startsWith("end:")).map((l) => Number(l.split(":")[2]));
+    const builds = lines.filter((l) => l.startsWith("build:"));
+
+    assert.equal(builds.length, 1, `三个进程并发只应真正构建一次，实际 ${builds.length} 次`);
+    assert.equal(starts.length, 3, "三个进程都应该启动");
+    assert.equal(ends.length, 3, "三个进程都应该结束");
+    // 三个进程的启动时间要早于任意一个进程的结束时间，才算真正重叠（并发），
+    // 而不是「跑完一个再跑下一个」的串行。
+    assert.ok(
+      Math.max(...starts) < Math.min(...ends),
+      `进程没有真正重叠：start=${starts} end=${ends}`,
+    );
     assert.ok(existsSync(join(root, "builds", stampValue, BUILD_COMPLETE)));
-  });
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });
