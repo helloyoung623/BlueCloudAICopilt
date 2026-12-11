@@ -1,5 +1,5 @@
 import type { ChatAttachment } from "../components/attachment-tray";
-import type { ScheduleState } from "../components/automation/types";
+import type { AutomationRunTarget, ScheduleState } from "../components/automation/types";
 import { condenseAutomationTitle } from "../automation-title.ts";
 
 // 「新建自动化任务」弹窗点创建时生成的请求参数。纯函数：不碰 UI 状态，也不发请求。
@@ -11,6 +11,8 @@ export type AutomationLaunchInput = {
   newSessionEachRun: boolean;
   title?: string;
   goal?: string;
+  // 高级设置的落点：不勾选时写进指定会话 / 创建时先新建的会话；勾选时决定新会话所属项目
+  runTarget?: AutomationRunTarget;
 };
 
 export type AutomationLaunch = {
@@ -19,14 +21,21 @@ export type AutomationLaunch = {
   goal: string;
   title: string;
   seed: { title?: string; goal: string; cycle?: string; time: string; weekdays: string[]; monthDays: string[] };
-  meta: { title: string; goal: string; schedule: ScheduleState; newSessionEachRun: boolean; attachments?: ChatAttachment[] };
+  meta: {
+    title: string;
+    goal: string;
+    schedule: ScheduleState;
+    newSessionEachRun: boolean;
+    attachments?: ChatAttachment[];
+    runTarget?: AutomationLaunchInput["runTarget"];
+  };
 };
 
 export function buildAutomationLaunch(
   input: AutomationLaunchInput,
   describeSchedule: (schedule: ScheduleState) => string,
 ): AutomationLaunch {
-  const { schedule, prompt, attachments, newSessionEachRun } = input;
+  const { schedule, prompt, attachments, newSessionEachRun, runTarget } = input;
   const goal = input.goal?.trim() || prompt;
   const title = input.title?.trim()
     ? condenseAutomationTitle(input.title, goal)
@@ -50,6 +59,13 @@ export function buildAutomationLaunch(
       weekdays: schedule.cycle === "每周" ? schedule.weekdays : [],
       monthDays: schedule.cycle === "每月" ? schedule.monthDays : schedule.cycle === "每年" ? [schedule.yearDay] : [],
     },
-    meta: { title, goal, schedule, newSessionEachRun, ...(attachments?.length ? { attachments } : {}) },
+    meta: {
+      title,
+      goal,
+      schedule,
+      newSessionEachRun,
+      ...(runTarget ? { runTarget } : {}),
+      ...(attachments?.length ? { attachments } : {}),
+    },
   };
 }

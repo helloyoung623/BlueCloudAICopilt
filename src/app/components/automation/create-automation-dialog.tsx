@@ -7,7 +7,8 @@ import type { AttachmentSource } from "../attachment-picker";
 import { AttachmentTray } from "../attachment-tray";
 import type { ChatAttachment } from "../attachment-tray";
 import { useDraftAttachments } from "../use-draft-attachments";
-import type { ScheduleState } from "./types";
+import type { AutomationRunTarget, ScheduleState } from "./types";
+import type { ProjectItem } from "../../projects/types";
 import { buildDefaultSchedule } from "./utils";
 import { AdvancedSettings, ScheduleEditor } from "./automation-controls";
 import { useLocale } from "../../i18n";
@@ -15,12 +16,16 @@ import { useLocale } from "../../i18n";
 // ============================================================================
 // 新建自动化任务弹窗（Figma 9665 / 9782 / 9783 / 9785 Modal 720px）
 // ============================================================================
-function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
+function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, projects, onCreateProject }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   // 点「创建」发起一个新会话，由 AI 创建这条任务（Figma 9625:49728）
-  // newSessionEachRun：高级设置里「每次执行都开启新会话」的勾选结果，随任务保存
-  onCreate: (schedule: ScheduleState, prompt: string, attachments: ChatAttachment[], newSessionEachRun: boolean) => void;
+  // newSessionEachRun：高级设置里「每次执行都新建任务」的勾选结果，随任务保存
+  onCreate: (schedule: ScheduleState, prompt: string, attachments: ChatAttachment[], newSessionEachRun: boolean, runTarget: AutomationRunTarget) => void;
+  // 已有任务（会话）与新任务输入框同一份项目列表，供高级设置里的落点字段选择
+  conversations: { id: number; title: string }[];
+  projects: ProjectItem[];
+  onCreateProject: (project: Omit<ProjectItem, "id">) => number;
 }) {
   const { t } = useLocale();
   const [schedule, setSchedule] = useState<ScheduleState>(() => buildDefaultSchedule());
@@ -31,6 +36,10 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
   // 高级设置（Figma 9783:70644）：默认收起；勾选项放外层，创建时一并带出
   const [advOpen, setAdvOpen] = useState(false);
   const [newSessionEachRun, setNewSessionEachRun] = useState(false);
+  // 高级设置里的落点：默认「新建一个任务」（创建时先新建任务），
+  // 勾选新会话后改用「项目」。切换执行方式不清空各自的字段，来回调不用重填。
+  const [runTarget, setRunTarget] = useState<AutomationRunTarget>({ conversationId: "source", taskName: "", projectId: null });
+  const patchRunTarget = (patch: Partial<AutomationRunTarget>) => setRunTarget(current => ({ ...current, ...patch }));
 
   useEffect(() => {
     if (open) {
@@ -39,6 +48,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
       setPrompt("");
       setAdvOpen(false);
       setNewSessionEachRun(false);
+      setRunTarget({ conversationId: "source", taskName: "", projectId: null });
       setAttachmentSource(null);
       clearAttachments();
     }
@@ -144,7 +154,16 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
             </button>
           </div>
 
-          {advOpen && <AdvancedSettings newSession={newSessionEachRun} onNewSessionChange={setNewSessionEachRun} executionTime={schedule.time} />}
+          {advOpen && <AdvancedSettings
+            newSession={newSessionEachRun}
+            onNewSessionChange={setNewSessionEachRun}
+            executionTime={schedule.time}
+            runTarget={runTarget}
+            onRunTargetChange={patchRunTarget}
+            conversations={conversations}
+            projects={projects}
+            onCreateProject={onCreateProject}
+          />}
         </div>
 
         {/* 操作区：padding 24px, flex-end, gap 24px, 上边框 */}
@@ -161,7 +180,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate }: {
             type="button"
             disabled={!prompt.trim()}
             onClick={() => {
-              onCreate(schedule, prompt.trim(), attachments, newSessionEachRun);
+              onCreate(schedule, prompt.trim(), attachments, newSessionEachRun, runTarget);
               // 附件已带进新会话，预览地址还要继续用，不能回收
               clearAttachments(false);
               onOpenChange(false);

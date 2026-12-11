@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ListPageHeader } from "../list-page-header";
 import type { ChatAttachment } from "../attachment-tray";
-import type { AutomationTab, AutomationTask, RunRecord, ScheduleState } from "./types";
+import type { AutomationRunTarget, AutomationTab, AutomationTask, RunRecord, ScheduleState } from "./types";
+import type { ProjectItem } from "../../projects/types";
 import { AUTOMATION_TABS } from "./constants";
 import { AutomationDetailPanel } from "./automation-detail-panel";
 import { CreateAutomationDialog } from "./create-automation-dialog";
@@ -11,12 +12,12 @@ import { TagTabs } from "./automation-controls";
 import { DeleteTaskDialog } from "./delete-task-dialog";
 import { useLocale } from "../../i18n";
 
-export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, onLocateRun, navCollapsed = false, onSidebarToggle, onNewChat }: {
+export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, onLocateRun, navCollapsed = false, onSidebarToggle, onNewChat, conversations, projects, onCreateProject }: {
   // 任务数据由 App 持有：点「创建」会跳到会话页，本组件随即卸载，
   // 任务必须活在上一层，AI 创建完成后回到这里才看得到。
   tasks: AutomationTask[];
   onTasksChange: (updater: (current: AutomationTask[]) => AutomationTask[]) => void;
-  onLaunchChat: (payload: { schedule: ScheduleState; prompt: string; attachments?: ChatAttachment[]; newSessionEachRun: boolean }) => void;
+  onLaunchChat: (payload: { schedule: ScheduleState; prompt: string; attachments?: ChatAttachment[]; newSessionEachRun: boolean; runTarget?: AutomationRunTarget }) => void;
   // 运行记录图钉：跳到该次执行所在的会话消息（对话已删 → App 层 toast 提示）
   onLocateRun?: (task: AutomationTask, record: RunRecord) => void;
   // 「立即执行」的落点会话（创建会话 or 新开会话）只有 App 知道：会话列表、导航切换都活在那一层
@@ -29,6 +30,10 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
   navCollapsed?: boolean;
   onSidebarToggle?: () => void;
   onNewChat?: () => void;
+  // 高级设置「运行于 / 项目」需要的数据：已有任务（会话）与项目列表
+  conversations: { id: number; title: string }[];
+  projects: ProjectItem[];
+  onCreateProject: (project: Omit<ProjectItem, "id">) => number;
 }) {
   const { t } = useLocale();
   const [query, setQuery] = useState("");
@@ -101,8 +106,8 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
 
   // 点「创建」：不是直接往列表塞一条，而是发起一个新会话（任务），
   // 由 AI 承接并完成创建 —— 排期、「就」的内容与执行方式一起带进会话。
-  const handleCreate = (schedule: ScheduleState, prompt: string, attachments: ChatAttachment[], newSessionEachRun: boolean) => {
-    onLaunchChat({ schedule, prompt, attachments, newSessionEachRun });
+  const handleCreate = (schedule: ScheduleState, prompt: string, attachments: ChatAttachment[], newSessionEachRun: boolean, runTarget?: AutomationRunTarget) => {
+    onLaunchChat({ schedule, prompt, attachments, newSessionEachRun, ...(runTarget ? { runTarget } : {}) });
   };
 
   return (
@@ -203,12 +208,22 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
             onClose={() => setDetailId(null)}
             onOperate={handleOperate}
             onLocateRun={record => onLocateRun?.(detailTask, record)}
+            conversations={conversations}
+            projects={projects}
+            onCreateProject={onCreateProject}
             contentAware
             onChange={patch => onTasksChange(current => current.map(item => item.id === detailTask.id ? { ...item, ...patch } : item))}
           />
         )}
       </div>
-      <CreateAutomationDialog open={createOpen} onOpenChange={setCreateOpen} onCreate={handleCreate} />
+      <CreateAutomationDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onCreate={handleCreate}
+        conversations={conversations}
+        projects={projects}
+        onCreateProject={onCreateProject}
+      />
       <DeleteTaskDialog open={deleteTask !== null} taskTitle={deleteTask?.title ?? ""} onOpenChange={next => { if (!next) setDeleteTaskId(null); }} onConfirm={confirmDeleteTask} />
     </>
   );

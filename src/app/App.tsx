@@ -17,12 +17,13 @@ import { useIsMobile } from "./components/ui/use-mobile";
 import { OperationMenu } from "./components/operation-menu";
 import { AddContentMenu } from "./components/add-content-menu";
 import { WorkbenchPanel } from "./components/workbench-panel";
-import { WorkbenchResizeHandle, clampWorkbenchRatio, readWorkbenchRatio, saveWorkbenchRatio } from "./components/workbench-resize-handle";
+import { WorkbenchResizeHandle, WORKBENCH_MIN_WIDTH, clampWorkbenchRatio, readWorkbenchRatio, saveWorkbenchRatio } from "./components/workbench-resize-handle";
 import { ProjectInstructionDialog, ProjectMembersDialog, ProjectMemberTag } from "./components/project-settings-dialogs";
 import type { ProjectMember } from "./components/project-settings-dialogs";
 import { UserAvatar } from "./components/user-avatar";
 import { useUserProfile } from "./user-profile";
 import { useLocale } from "./i18n";
+import { currentModelRequest } from "./model-store";
 import { AttachmentTray, MessageAttachments, MAX_ATTACHMENTS, formatFileSize, getAttachmentExtension, getAttachmentIcon, getAttachmentValidationError, makeVirtualFile, readFileMeta, readVirtualFile } from "./components/attachment-tray";
 import type { ChatAttachment } from "./components/attachment-tray";
 import { AttachmentPicker } from "./components/attachment-picker";
@@ -45,7 +46,7 @@ import { INITIAL_TASKS as INITIAL_AUTOMATION_TASKS, TASK_OPERATIONS } from "./co
 import { summarizeSchedule, describeSchedule, cardSubtitle, resolveAutomationIcon, automationIconSrc, buildRunRecords, makeRunRecord, buildDefaultSchedule } from "./components/automation/utils";
 import { useDismissOnOutside } from "./components/automation/hooks";
 import type { AutomationIcon, AutomationTask, AutomationCardStatus, ScheduleState, RunRecord } from "./components/automation/types";
-import type { AgentRound, HistoryItem, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc, WorkbenchMetric, WorkbenchModule } from "./chat/types";
+import type { AgentRound, HistoryItem, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc } from "./chat/types";
 import { deriveRunningTaskIds, findLastIndex, freezePreviousMessages, getAnswerDoneKey, sameIdSet, sameSidebarTasks, toInstantMessages, toSidebarTasks } from "./chat/conversation-state";
 import { ConversationDomainProvider, useLatestHandlers, useStableValue } from "./chat/conversation-context";
 import type { ConversationActions } from "./chat/conversation-context";
@@ -57,7 +58,7 @@ import { finalizeBodyOnlyMessages, finalizeInterruptedMessages, isGenerating } f
 import { useGenerationRuns } from "./chat/use-generation-runs";
 import { startAgentStream } from "./chat/agent-stream";
 import type { OutlinePage, PptPageCount, PptStage } from "./ppt/types";
-import { buildAutomationLaunch, type AutomationLaunchInput } from "./automation/launch";
+import { buildAutomationLaunch, type AutomationLaunch, type AutomationLaunchInput } from "./automation/launch";
 import { addSourcesToProject, buildImportTasks, parseFileSize } from "./projects/project-files";
 import { ExecutionProcess, MergedProcess, PROCESS_PRESETS, intentIcon, runningActionText, toToolKind } from "./chat/execution-process";
 import { ChatInput } from "./chat/ChatInput";
@@ -104,41 +105,39 @@ const condenseWorkbenchName = (raw: string): string => {
 const formatWorkbenchDate = (date: Date): string =>
   `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`;
 
-// 事件里的工作台结构按字段白名单读：SSE 是外部输入，缺字段/类型不对时直接放弃，
-// 绝不让面板拿半截数据渲染出空白卡片。
-const readWorkbenchDoc = (value: unknown): WorkbenchDoc | null => {
-  if (!value || typeof value !== "object") return null;
-  const record = value as Record<string, unknown>;
-  const name = typeof record.name === "string" ? record.name.trim() : "";
-  const purpose = typeof record.purpose === "string" ? record.purpose.trim() : "";
-  const modules = (Array.isArray(record.modules) ? record.modules : [])
-    .map(raw => {
-      if (!raw || typeof raw !== "object") return null;
-      const entry = raw as Record<string, unknown>;
-      const title = typeof entry.title === "string" ? entry.title.trim() : "";
-      const items = (Array.isArray(entry.items) ? entry.items : [])
-        .filter((item): item is string => typeof item === "string" && Boolean(item.trim()))
-        .map(item => item.trim());
-      // 指标是服务端已经取好数值的（行情/天气），没有 value 就只当占位显示「—」
-      const metrics = (Array.isArray(entry.metrics) ? entry.metrics : [])
-        .map(rawMetric => {
-          if (!rawMetric || typeof rawMetric !== "object") return null;
-          const metric = rawMetric as Record<string, unknown>;
-          const label = typeof metric.label === "string" ? metric.label.trim() : "";
-          if (!label) return null;
-          const value = typeof metric.value === "string" ? metric.value.trim() : "";
-          const note = typeof metric.note === "string" ? metric.note.trim() : "";
-          return { label, ...(value ? { value } : {}), ...(note ? { note } : {}) };
-        })
-        .filter((metric): metric is WorkbenchMetric => metric !== null);
-      if (!title || (!items.length && !metrics.length)) return null;
-      const source = typeof entry.source === "string" ? entry.source.trim() : "";
-      return { title, items, ...(metrics.length ? { metrics } : {}), ...(source ? { source } : {}) };
-    })
-    .filter((module): module is WorkbenchModule => module !== null);
-  if (!name || !modules.length) return null;
-  return { name, purpose, modules };
-};
+import { readWorkbenchDoc } from "./workbench/doc";
+import { docFromOps } from "./workbench/operations";
+import { LocalArtifactStore, opsOf } from "./workbench/artifact";
+import type { Artifact, ArtifactOperation } from "./workbench/artifact";
+import { createArtifactFromDoc, readArtifactDoc, saveDocToArtifact, migrateLegacyCard } from "./workbench/artifact-bridge";
+import { seedDemoArtifact, wantsDemoPreview } from "./workbench/demo-seed";
+import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS, sidebarDemoNextId, wantsSidebarDemo } from "./sidebar/demo-seed";
+import { readPageSpec } from "./workbench/spec";
+import { getNavWorkbench, specWorkbenchKey } from "./workbench/navigation-store";
+import type { PageSpec } from "./workbench/spec";
+import type { WorkbenchCardRef } from "./workbench/artifact-bridge";
+
+// 本地原型用的 ArtifactStore 单例；将来换服务端实现只改这一处。
+const artifactStore = new LocalArtifactStore();
+
+/**
+ * 跑批留档用：把这一次生成的原始输出与结构挂到 window 上，
+ * 由 puppeteer 脚本一次读走（raw / spec / problems / 来自 SSE 的 errors）。
+ * 只存在内存里，不落库、不参与渲染。
+ */
+function recordPlaygroundRun(data: Record<string, unknown> | undefined, spec: PageSpec) {
+  if (typeof window === "undefined") return;
+  const bag = ((window as unknown as Record<string, unknown>).__wbRun ?? {}) as Record<string, unknown>;
+  const debug = (data?.debug ?? {}) as Record<string, unknown>;
+  (window as unknown as Record<string, unknown>).__wbRun = {
+    ...bag,
+    raw: debug.raw ?? null,
+    spec,
+    serverErrors: Array.isArray(debug.errors) ? debug.errors : [],
+    attempts: typeof debug.attempts === "number" ? debug.attempts : 1,
+    receivedAt: Date.now(),
+  };
+}
 
 // 自动化任务不再由前端关键词拦截：是不是「要创建一个定时任务」由模型自己判断，
 // 条件不齐时模型先追问，齐了才调 create_automation 工具。前端只接工具结果落库。
@@ -156,7 +155,7 @@ type AgentAutomationOutput = { created: boolean; missing?: string[]; question?: 
 // 「新建自动化任务」弹窗发起的一轮：seed 给服务端补参数，meta 用来还原任务与卡片。
 type LaunchAutomationPayload = {
   seed: { title?: string; goal: string; cycle?: string; time: string; weekdays: string[]; monthDays: string[] };
-  meta: { title: string; goal: string; schedule: ScheduleState; newSessionEachRun: boolean; attachments?: ChatAttachment[] };
+  meta: AutomationLaunch["meta"];
 };
 
 // mock files produced by the AI for requests that ask for a document-like output
@@ -343,15 +342,203 @@ export default function App() {
   // mounted 让关闭时先播完收起动画再卸载面板内容，避免内容瞬间消失。
   const [workbenchResizing, setWorkbenchResizing] = useState(false);
   const [workbenchMounted, setWorkbenchMounted] = useState(false);
-  // 右侧分栏渲染的工作台结构：服务端 create_workbench 的产出（或从正文反推的等价结构）。
-  const [workbenchDoc, setWorkbenchDoc] = useState<WorkbenchDoc | null>(null);
-  const applyWorkbenchDoc = useCallback((doc: WorkbenchDoc | null) => {
-    setWorkbenchDoc(doc);
+  // 工作台全屏（Figma 10482:86325）：预览区铺满整个主区域、把对话区盖住，侧栏不动。
+  // 只有「分栏 / 全屏」两种落点，closing 是收起动画的那一小段 —— 播完才回分栏，宽度不会硬切。
+  const [workbenchFsPhase, setWorkbenchFsPhase] = useState<"off" | "on" | "closing">("off");
+  const workbenchFullscreen = workbenchFsPhase !== "off";
+  const workbenchPanelRef = useRef<HTMLDivElement | null>(null);
+  // 进入全屏的动画起点：点「全屏」那一刻量到的分栏宽度；面板关着时是 0（从右边铺开）
+  const [workbenchFsFrom, setWorkbenchFsFrom] = useState(0);
+  // 这次进入要不要播「铺开」动画：侧栏导航进来是「一打开就是全屏」，
+  // 从关闭态铺开那 320ms 反而是多余的过场，所以不进动画直接落在满宽。
+  const [workbenchFsEntry, setWorkbenchFsEntry] = useState<"grow" | "none">("grow");
+  const enterWorkbenchFullscreen = useCallback((options?: { instant?: boolean }) => {
+    setWorkbenchFsFrom(workbenchPanelRef.current?.offsetWidth ?? 0);
+    setWorkbenchFsEntry(options?.instant ? "none" : "grow");
+    setWorkbenchFsPhase("on");
   }, []);
-  // 换会话 / 回到首页时，右侧分栏里那份结构已经对不上当前对话，直接清掉（面板开着就回到空态）
+  const toggleWorkbenchFullscreen = useCallback(() => {
+    // 「收起」动画没播完又点了一下：按再次铺开处理，起点取当前宽度
+    if (workbenchFsPhase !== "on") {
+      enterWorkbenchFullscreen();
+      return;
+    }
+    setWorkbenchFsPhase("closing");
+  }, [workbenchFsPhase, enterWorkbenchFullscreen]);
+  // 面板关掉（右上角关闭、删掉工作台、切会话等所有路径）时退出全屏，下次打开回到分栏
+  useEffect(() => {
+    if (!workbenchPanelOpen) setWorkbenchFsPhase("off");
+  }, [workbenchPanelOpen]);
+  // 收起方式：标题栏「关闭」保留 360ms 收起过渡；页面级跳转（新任务 / 切任务 / 回首页 / 换页面）
+  // 用 instant 直接消失 —— 尤其是全屏态下播过渡，等于把整块主区域从右往左扫一遍，
+  // 看着像布局在动（用户反馈的那个「从右往左移动」）。
+  const [workbenchInstantClose, setWorkbenchInstantClose] = useState(false);
+  const closeWorkbenchPanel = useCallback((options?: { instant?: boolean }) => {
+    if (options?.instant) {
+      setWorkbenchInstantClose(true);
+      // 同一批里落回分栏样式，这一帧就已经是 width 0，不会先从满宽收一遍
+      setWorkbenchFsPhase("off");
+    }
+    setWorkbenchPanelOpen(false);
+  }, []);
+  // 这次关闭已经落在最终宽度，把标记撤掉，下次打开/关闭仍有过渡
+  useEffect(() => {
+    if (!workbenchInstantClose) return;
+    const timer = window.setTimeout(() => setWorkbenchInstantClose(false), 90);
+    return () => window.clearTimeout(timer);
+  }, [workbenchInstantClose]);
+  // 收起动画兜底：系统开了「减少动效」时关键帧被关掉、animationend 不会来，
+  // 那个状态下整块会一直停在 closing（贴右绝对层 + 图标像收起）。
+  // 用一个略长于动画的定时器兜住，超过就直接落回分栏。
+  useEffect(() => {
+    if (workbenchFsPhase !== "closing") return;
+    const timer = window.setTimeout(() => {
+      setWorkbenchFsPhase(phase => (phase === "closing" ? "off" : phase));
+    }, 340);
+    return () => window.clearTimeout(timer);
+  }, [workbenchFsPhase]);
+  // 全屏时 Esc 退出：输入框里的 Esc（取消改名）和弹窗自己的 Esc 不抢
+  useEffect(() => {
+    if (!workbenchFullscreen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      setWorkbenchFsPhase(phase => (phase === "on" ? "closing" : phase));
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [workbenchFullscreen]);
+  // 右侧分栏的工作台结构。新工作台以 artifactId + ops 为准；doc 保留用于旧消息兼容与标题/脚注。
+  const [workbenchDoc, setWorkbenchDoc] = useState<WorkbenchDoc | null>(null);
+  const [workbenchArtifactId, setWorkbenchArtifactId] = useState<string | null>(null);
+  const [workbenchOps, setWorkbenchOps] = useState<ArtifactOperation[] | null>(null);
+  // 模型直接给的页面结构（G1 的新路径）。只放内存：刷新即失，不建 Artifact、不写库。
+  const [workbenchSpec, setWorkbenchSpec] = useState<PageSpec | null>(null);
+  // 当前已保存版本号（P2-0 编辑态显示「当前 v2」）；旧消息没有 Artifact 时为 null。
+  const [workbenchVersion, setWorkbenchVersion] = useState<number | null>(null);
+  // 首页的「最近工作台」入口：刷新页面后靠它重新打开 Artifact（聊天消息只在内存里）。
+  const [recentArtifacts, setRecentArtifacts] = useState<Artifact[]>([]);
+  const refreshRecentArtifacts = useCallback(() => {
+    artifactStore.list().then(setRecentArtifacts).catch(() => setRecentArtifacts([]));
+  }, []);
+  useEffect(() => {
+    refreshRecentArtifacts();
+  }, [refreshRecentArtifacts]);
+  const applyWorkbenchDoc = useCallback((
+    doc: WorkbenchDoc | null,
+    artifactId: string | null = null,
+    ops: ArtifactOperation[] | null = null,
+    version: number | null = null,
+  ) => {
+    setWorkbenchDoc(doc);
+    setWorkbenchArtifactId(artifactId);
+    setWorkbenchOps(ops);
+    setWorkbenchVersion(version);
+    setWorkbenchSpec(null);
+  }, []);
+  // spec 路径：只有内存状态。doc 只留标题/用途（面板头部与消息卡片要用），不带模块，
+  // 所以它既不会走旧渲染路径，也不会被写进 Artifact。
+  const applyWorkbenchSpec = useCallback((spec: PageSpec) => {
+    setWorkbenchSpec(spec);
+    setWorkbenchDoc({ name: spec.title, ...(spec.purpose ? { purpose: spec.purpose } : {}), modules: [] });
+    setWorkbenchArtifactId(null);
+    setWorkbenchOps(null);
+    setWorkbenchVersion(null);
+  }, []);
+  // 换会话 / 回到首页时，右侧分栏里那份结构已经对不上当前对话：结构清掉，面板一起收起。
+  // 只清结构不收面板的话，切到一个没有工作台的任务会白撑一块空面板（用户看到的「自动展开」）。
+  // 本轮「正在生成工作台」是流事件里自己开面板，不依赖切换时保住开启状态。
   useEffect(() => {
     applyWorkbenchDoc(null);
-  }, [activeHistoryId, applyWorkbenchDoc]);
+    closeWorkbenchPanel({ instant: true });
+  }, [activeHistoryId, applyWorkbenchDoc, closeWorkbenchPanel]);
+
+  const openArtifactById = useCallback((id: string, options?: { fullscreen?: boolean }) => {
+    readArtifactDoc(artifactStore, id).then(result => {
+      if (!result) return;
+      const doc = result.doc ?? { name: result.artifact.title, modules: [] };
+      applyWorkbenchDoc(doc, result.artifact.id, opsOf(result.artifact), result.artifact.currentVersion);
+      setWorkbenchPanelOpen(true);
+      // 导航进来的工作台直接全屏：结构就绪的同一次提交里把落点定成「满屏」，不播铺开动画
+      if (options?.fullscreen) enterWorkbenchFullscreen({ instant: true });
+    }).catch(() => {});
+  }, [applyWorkbenchDoc, enterWorkbenchFullscreen]);
+
+  // 侧栏「更多」里的导航项：spec 路径没有 Artifact，导航项自带结构快照，重新打开就再喂一次渲染器。
+  // 从导航进入的工作台默认全屏展示（Figma 10482:86325），想看分栏再点标题栏「收起」。
+  const openNavWorkbench = useCallback((id: string) => {
+    const entry = getNavWorkbench(id);
+    if (entry?.spec) {
+      // 用导航项上的名字（可能被「编辑信息」改过），结构标题跟着走
+      applyWorkbenchSpec({ ...entry.spec, title: entry.name });
+      setWorkbenchPanelOpen(true);
+      // 顶部打开的：进入即满屏，不走「从右边铺开」那段
+      enterWorkbenchFullscreen({ instant: true });
+      return;
+    }
+    openArtifactById(id, { fullscreen: true });
+  }, [applyWorkbenchSpec, openArtifactById, enterWorkbenchFullscreen]);
+
+  // 本地预览入口：带 ?demo=workbench 打开时补一份示例工作台并展开右侧分栏。
+  // 不带参数完全不触发，聊天生成与首页最近工作台两条正常路径不受影响。
+  useEffect(() => {
+    if (!wantsDemoPreview()) return;
+    let alive = true;
+    seedDemoArtifact(artifactStore).then(id => {
+      if (alive && id) openArtifactById(id);
+    }).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [openArtifactById]);
+
+  const renameArtifact = useCallback((title: string) => {
+    // spec 路径（模型直给页面结构）没有 Artifact：只改内存里的标题，面板头部 / 消息卡片立刻跟上
+    setWorkbenchDoc(prev => prev ? { ...prev, name: title } : prev);
+    setWorkbenchSpec(prev => prev ? { ...prev, title } : prev);
+    if (!workbenchArtifactId) {
+      // 消息卡片的名字也要跟上。specWorkbenchKey 不含 title（见 navigation-store），改名前后 key 一致
+      const key = workbenchSpec ? specWorkbenchKey(workbenchSpec) : null;
+      if (key) {
+        setMessages(prev => prev.map(msg =>
+          msg.workbench?.spec && specWorkbenchKey(msg.workbench.spec) === key
+            ? { ...msg, workbench: { ...msg.workbench, name: title } } : msg));
+      }
+      return;
+    }
+    artifactStore.updateMeta(workbenchArtifactId, { title }).then(artifact => {
+      setWorkbenchDoc(prev => prev ? { ...prev, name: artifact.title } : prev);
+      // 编辑信息改完名后，回答下方卡片与侧栏「更多」面板同步新名字
+      setMessages(prev => prev.map(msg => msg.workbench?.artifactId === workbenchArtifactId
+        ? { ...msg, workbench: { ...msg.workbench, name: artifact.title } } : msg));
+      refreshRecentArtifacts();
+    }).catch(() => {});
+  }, [workbenchArtifactId, workbenchSpec, refreshRecentArtifacts]);
+
+  // 删除工作台：有 Artifact 就从 store 移除，spec 路径只有内存；两种都收起面板并清状态。
+  // 导航面板的入口由面板层按 id 移除。
+  const deleteArtifact = useCallback(() => {
+    if (workbenchArtifactId) artifactStore.remove(workbenchArtifactId).catch(() => {});
+    closeWorkbenchPanel({ instant: true });
+    applyWorkbenchDoc(null);
+    refreshRecentArtifacts();
+    toast(t("工作台已删除"));
+  }, [workbenchArtifactId, applyWorkbenchDoc, refreshRecentArtifacts, closeWorkbenchPanel, t]);
+
+  // 保存草稿：追加一版（历史不动），标题变了再同步元数据；调用方拿到 Promise 才知道成功与否。
+  const saveArtifact = useCallback(async (doc: WorkbenchDoc) => {
+    if (!workbenchArtifactId) return;
+    const saved = await saveDocToArtifact(artifactStore, workbenchArtifactId, doc, { label: "手动编辑" });
+    const titled = doc.name && doc.name !== saved.title
+      ? await artifactStore.updateMeta(workbenchArtifactId, { title: doc.name })
+      : saved;
+    setWorkbenchDoc(doc);
+    setWorkbenchOps(opsOf(titled));
+    setWorkbenchVersion(titled.currentVersion);
+    refreshRecentArtifacts();
+  }, [workbenchArtifactId, refreshRecentArtifacts]);
   useEffect(() => {
     if (workbenchPanelOpen) {
       setWorkbenchMounted(true);
@@ -412,6 +599,12 @@ export default function App() {
   // 列表页、会话详情栏、创建流程三处都改任务，统一从 applyTasks 走，卡片状态就不会漏同步。
   const automationTasksRef = useRef<AutomationTask[]>(automationTasks);
   automationTasksRef.current = automationTasks;
+  // 新建项目统一走这里并返回新 id：首页输入框与自动化表单的「新建项目」都要选中刚建的项目
+  const createProject = (project: Omit<ProjectItem, "id">) => {
+    const id = Date.now();
+    setProjects(current => [...current, { ...project, id }]);
+    return id;
+  };
   const applyTasks = (updater: AutomationTask[] | ((current: AutomationTask[]) => AutomationTask[])) => {
     const next = typeof updater === "function" ? updater(automationTasksRef.current) : updater;
     automationTasksRef.current = next;
@@ -508,6 +701,56 @@ export default function App() {
     importTimersRef.current = [];
   }, []);
   const nextHistoryId = useRef(1);
+  // 本地预览入口：?demo=sidebar 注入一份侧栏示例数据（置顶/项目/任务），
+  // 打开即可试拖拽，不用手动建项目和发消息；ref 保证只灌一次，刷新后仍是同一份。
+  const sidebarDemoInjected = useRef(false);
+  useEffect(() => {
+    if (sidebarDemoInjected.current || !wantsSidebarDemo()) return;
+    sidebarDemoInjected.current = true;
+    setProjects(SIDEBAR_DEMO_PROJECTS);
+    setHistory(SIDEBAR_DEMO_TASKS);
+    nextHistoryId.current = sidebarDemoNextId();
+  }, [setHistory]);
+  // 高级设置选「新建一个任务」时，创建任务就先建好落点会话（任务名由表单填），
+  // 之后每次执行写回这条会话。这里只建空会话，不切换页面、不发消息。
+  const createAutomationTargetConversation = (name: string, projectId?: number | null) => {
+    const id = nextHistoryId.current++;
+    const title = name.trim().slice(0, 20) || "自动化任务";
+    setHistory(current => [{
+      id,
+      title,
+      createdAt: Date.now(),
+      messages: [],
+      ...(projectId != null ? { projectId } : {}),
+    }, ...current]);
+    return id;
+  };
+  // 把弹窗里的落点设置收敛成任务字段：选了已有任务直接用它的会话 id；
+  // 选「新建一个任务」则在这里先建好会话。注意副作用要在 applyTasks 的 updater 之外做完。
+  const automationTargetFields = (
+    runTarget: AutomationLaunch["meta"]["runTarget"],
+    fallbackName: string | undefined,
+    newSessionEachRun: boolean,
+  ) => {
+    if (!runTarget) return {};
+    // 「项目」只在勾选新会话时生效；不勾选时自动建出来的落点会话也不该挂到这个项目下。
+    const projectFields = runTarget.projectId !== undefined && newSessionEachRun
+      ? { projectId: runTarget.projectId }
+      : {};
+    // 勾选新会话时每次都新开，不需要预先建一条永远不会写入的落点会话。
+    if (newSessionEachRun) return projectFields;
+    const chosenId = typeof runTarget.conversationId === "number" ? runTarget.conversationId : undefined;
+    // Figma 里「新建一个任务」没有单独的名字输入框：落点会话名沿用自动化任务标题加后缀，
+    // 既保证默认值真的先建一条任务，又不和「创建自动化的那条会话」重名（侧栏两条一样分不清）。
+    const fallback = fallbackName?.trim();
+    const name = runTarget.taskName?.trim() || (fallback ? `${fallback}（自动化）` : "");
+    const targetConversationId = chosenId ?? (name ? createAutomationTargetConversation(name) : undefined);
+    return {
+      ...projectFields,
+      ...(targetConversationId !== undefined ? { targetConversationId } : {}),
+      ...(name ? { targetTaskName: name } : {}),
+    };
+  };
   // 运行号、每个会话的生成状态、SSE 控制器和计时器统一由这个控制器按会话管理；
   // App 只把状态快照用于 UI，把事件映射成消息，不再直接持有这些 ref / setState。
   const { states: generationByConversation, controller: generationRuns } = useGenerationRuns();
@@ -738,6 +981,8 @@ export default function App() {
     dispatchView({ type: "chatKeepArchive" });
     clearDraftAttachments(true);
     setInput("");
+    // 切到的任务有没有工作台都不该继承上一个任务的预览区：页内跳转直接收起
+    closeWorkbenchPanel({ instant: true });
     setActiveHistoryId(id);
     setActiveProjectId(item.projectId ?? null);
     setSelectedProjectId(null);
@@ -761,7 +1006,7 @@ export default function App() {
     setInput("");
     setPptGeneration(false);
     setWorkbenchMode(false);
-    setWorkbenchPanelOpen(false);
+    closeWorkbenchPanel({ instant: true });
     setStage("idle");
     dispatchView({ type: "chatKeepArchive" });
     setActiveHistoryId(null);
@@ -886,14 +1131,26 @@ export default function App() {
     const targetProjectId = forceNew ? null : (activeProjectId ?? selectedProjectId);
     const shouldGeneratePpt = !isRegenerate && (pptGeneration || isPPTIntent(text));
     const runId = generationRuns.nextRunId();
+    // 演示入口（模拟失败/模拟提示）、富文本示例、卡片示例都不打真实模型；
+    // 其余路径都必须先启用模型 —— 两个开关默认都关闭，所以这道拦截放在清空草稿之前，
+    // 用户输入的内容要原样留在输入框里，等他去用户菜单「模型」里输密码打开。
+    const sendState: Message["sendState"] = text.includes("模拟失败") ? "failed" : text.includes("模拟提示") ? "info" : undefined;
+    const isRichSample = text.includes("富文本示例");
+    const cardSample = (text.includes("邮件卡片") || text.includes("找出近一周的邮件")) ? "outlook" : text.includes("文件卡片") ? "onedrive" : null;
+    const needsRealModel = !shouldGeneratePpt && !sendState && !isRichSample && !cardSample;
+    const modelRequest = currentModelRequest();
+    if (needsRealModel && !modelRequest) {
+      toast.error(t("请先在用户菜单「模型」中打开一个模型"));
+      return;
+    }
     // 重新生成不应清空用户正在编辑的草稿
     if (!isRegenerate) {
       setInput("");
       clearDraftAttachments(false);
       setPptGeneration(false);
       setWorkbenchMode(false);
-      // 新一轮开始先收起上一轮的工作台预览，等 agent 真正开始构建再打开
-      setWorkbenchPanelOpen(false);
+      // 发新消息不收起工作台预览：用户可能正对着预览区问下一句，
+      // 收起来再被 agent 重新打开会闪一下，也打断了正在看的内容。
     }
     // 自动化任务不再在这里拦截：说「以后每天早上九点提醒我」时，
     // 由模型自己判断是自动化意图 → 条件齐全才调 create_automation 工具，
@@ -929,8 +1186,8 @@ export default function App() {
     setSelectedProjectId(null);
     // 演示入口（Figma 9369:50206 用户消息变体）：
     //   「模拟失败」→ 红色感叹号 + 发送失败/重试；「模拟提示」→ info 图标。
-    // 二者作为独立消息展示，不进入 AI 流程；其余普通提问保持原样。
-    const demoState: Message["sendState"] = text.includes("模拟失败") ? "failed" : text.includes("模拟提示") ? "info" : undefined;
+    // 二者作为独立消息展示，不进入 AI 流程；其余普通提问保持原样。（sendState 已在前面判定）
+    const demoState = sendState;
     // 新一轮消息进来前，先把之前的消息标记成「历史态」（instant）：
     // 旧回答不该再播一次打字 / 卡片入场，否则新消息一落地，上面的 AI 回复看起来像重新加载了一遍。
     // 仍在执行中的 process（thinking）跳过，避免把它切成"恢复进度"态。
@@ -941,7 +1198,7 @@ export default function App() {
       return;
     }
     // 富文本示例：跳过 15s 执行过程，直接给出一条覆盖全部标签的 AI 回答
-    if (text.includes("富文本示例")) {
+    if (isRichSample) {
       const appendRich: (list: Message[]) => Message[] = prev => [
         ...freezePrevious(prev),
         { role: "user", text, attachments: sentAttachments },
@@ -952,7 +1209,7 @@ export default function App() {
     }
     // 搜索结果卡片示例：和普通提问一样先跑执行过程，结束后再返回 OneDrive / Outlook 卡片
     // 首页推荐问题「找出近一周的邮件」也走 Outlook 邮件卡片演示
-    const cardDemo = (text.includes("邮件卡片") || text.includes("找出近一周的邮件")) ? "outlook" : text.includes("文件卡片") ? "onedrive" : null;
+    const cardDemo = cardSample;
     const useRealAgent = !shouldGeneratePpt && !cardDemo;
     const processText = text || "处理上传的文件";
     // 同一会话里发起新一轮前，先把上一轮没收尾的残留收掉：断开旧请求、保留已收到的正文、
@@ -1047,9 +1304,24 @@ export default function App() {
       let fullText = "";
       let answerStarted = false;
       let workbenchOpening = Boolean(workbenchRequest);
+      // 本轮是不是工作台任务：开关显式发起，或者服务端按用户原话判成工作台意图（intent.mode）。
+      // 后者是「说了要做工作台却没进流程」的修复点 —— 面板与卡片都以它为准。
+      let workbenchRun = Boolean(workbenchRequest);
       let workbenchDocForRun: WorkbenchDoc | null = null;
-      const getWorkbenchCard = (): Message["workbench"] => workbenchRequest && workbenchDocForRun
-        ? { name: workbenchDocForRun.name || condenseWorkbenchName(workbenchRequest), date: formatWorkbenchDate(new Date()), doc: workbenchDocForRun }
+      // spec 路径的页面结构：只挂在消息上（刷新即失），不建 Artifact。
+      let workbenchSpecForRun: PageSpec | null = null;
+      // 新消息只存 artifactId；创建失败时退回旧结构（doc），旧消息本来也只有 doc。
+      let workbenchArtifactIdForRun: string | null = null;
+      const getWorkbenchCard = (): Message["workbench"] => workbenchRun && (workbenchDocForRun || workbenchSpecForRun)
+        ? {
+            name: workbenchDocForRun?.name || workbenchSpecForRun?.title || condenseWorkbenchName(workbenchRequest ?? text),
+            date: formatWorkbenchDate(new Date()),
+            ...(workbenchArtifactIdForRun
+              ? { artifactId: workbenchArtifactIdForRun }
+              : workbenchSpecForRun
+                ? { spec: workbenchSpecForRun }
+                : { doc: workbenchDocForRun! }),
+          }
         : undefined;
       // 结果自检结论：verify.result 在 answer.start 之前就到，先存着，建消息时带上
       let verifyState: Message["verify"];
@@ -1065,6 +1337,12 @@ export default function App() {
 
       // 会话 + runId 守卫和结束事件判定由 agent-stream 服务负责；这里只把事件映射成消息。
       const handleEvent = (event: AgentEvent) => {
+        // 服务端按用户原话判出的意图：判成工作台时，即便用户没点开关也要进流程。
+        // 这条事件在 run.start 之后紧接着到达，早于任何工具调用与正文。
+        if (event.type === "intent.mode" && event.data?.mode === "workbench") {
+          workbenchRun = true;
+          workbenchOpening = true;
+        }
         // 工作台预览分栏：不是消息一发出就弹，而是 agent 真的开始构建工作台才出现。
         // 触发点：① 工作台相关的工具调用（tool.call 的 name/label 命中工作台）
         //        ② plan.summary 里下发的执行意图明确写了工作台
@@ -1093,11 +1371,38 @@ export default function App() {
         }
         if (event.type === "workbench.build") {
           // 服务端已在正文之前把结构算好（create_workbench 产出，或从正文 h3/li 反推）。
-          // 收到就立刻把「正在生成工作台」的动效换成真的模块卡片。
+          // 收到就立刻把「正在生成工作台」的动效换成真的页面。
+          //
+          // 两条路：spec = 模型直接给的组件树（页面形状由它决定，只放内存）；
+          //         doc  = 旧的固定骨架（走 Artifact，完全不变）。
+          const spec = readPageSpec((event.data as { spec?: unknown } | undefined)?.spec);
           const doc = readWorkbenchDoc(event.data.workbench);
-          if (doc && workbenchRequest) {
+          if (spec && workbenchRun) {
+            workbenchDocForRun = { name: spec.title, ...(spec.purpose ? { purpose: spec.purpose } : {}), modules: [] };
+            workbenchSpecForRun = spec;
+            if (activeHistoryIdRef.current === convId) applyWorkbenchSpec(spec);
+            recordPlaygroundRun(event.data, spec);
+            const workbench = getWorkbenchCard();
+            applyToConversation(convId, prev => prev.map(m =>
+              m.role === "ai" && m.streaming && m.runId === runId ? { ...m, workbench } : m,
+            ));
+          }
+          if (doc && workbenchRun && !spec) {
             workbenchDocForRun = doc;
             if (activeHistoryIdRef.current === convId) applyWorkbenchDoc(doc);
+            // 工作台成为独立 Artifact：消息只持 id，面板改为回放它的操作日志。
+            // 存储失败时保留 doc-only 消息，旧渲染路径照常工作。
+            createArtifactFromDoc(artifactStore, doc).then(artifact => {
+              workbenchArtifactIdForRun = artifact.id;
+              if (activeHistoryIdRef.current === convId) applyWorkbenchDoc(doc, artifact.id, opsOf(artifact), artifact.currentVersion);
+              // 卡片可能已先写入 doc-only 版本，这里回填 id 引用；两种到达顺序都要对。
+              applyToConversation(convId, prev => prev.map(m =>
+                m.role === "ai" && m.runId === runId && m.workbench
+                  ? { ...m, workbench: { name: m.workbench.name, date: m.workbench.date, artifactId: artifact.id } }
+                  : m,
+              ));
+              refreshRecentArtifacts();
+            }).catch(() => {});
             const workbench = getWorkbenchCard();
             applyToConversation(convId, prev => prev.map(m =>
               m.role === "ai" && m.streaming && m.runId === runId ? { ...m, workbench } : m,
@@ -1273,6 +1578,13 @@ export default function App() {
               // 检索失败时按任务语义退回本地图标。
               const icon = resolveAutomationIcon(`${title} ${goal} ${created.icon?.name ?? ""}`);
               const iconUrl = created.icon?.url;
+              const targetFields = launch
+                ? automationTargetFields(
+                    launch.meta.runTarget,
+                    launch.meta.title || launch.meta.goal,
+                    launch.meta.newSessionEachRun,
+                  )
+                : {};
               applyTasks(current => [{
                 id: taskId,
                 title,
@@ -1287,6 +1599,7 @@ export default function App() {
                 records: buildRunRecords(goal, schedule.time, convId),
                 newSessionEachRun: launch?.meta.newSessionEachRun ?? false,
                 sourceConversationId: convId,
+                ...targetFields,
                 ...(launch?.meta.attachments?.length ? { attachments: launch.meta.attachments } : {}),
               }, ...current]);
               pendingAutomation.current.set(`${convId}:${runId}`, {
@@ -1417,6 +1730,11 @@ export default function App() {
             const taskId = `automation-${Date.now()}`;
             const seedTitle = condenseAutomationTitle(launch.meta.title, launch.meta.goal);
             const icon = resolveAutomationIcon(`${seedTitle} ${launch.meta.goal}`);
+            const targetFields = automationTargetFields(
+              launch.meta.runTarget,
+              launch.meta.title || launch.meta.goal,
+              launch.meta.newSessionEachRun,
+            );
             applyTasks(current => [{
               id: taskId,
               title: seedTitle,
@@ -1429,6 +1747,7 @@ export default function App() {
               records: buildRunRecords(launch.meta.goal, launch.meta.schedule.time, convId),
               newSessionEachRun: launch.meta.newSessionEachRun,
               sourceConversationId: convId,
+              ...targetFields,
               ...(launch.meta.attachments?.length ? { attachments: launch.meta.attachments } : {}),
             }, ...current]);
             automation = {
@@ -1480,11 +1799,13 @@ export default function App() {
         conversationId: convId,
         runId,
         messages: apiMessages,
+        model: modelRequest?.model,
+        modelToken: modelRequest?.token,
         automationRun: options?.automationRun === true,
         automationSeed: options?.launch?.seed,
         // 本轮是工作台任务：服务端据此摘掉
         // create_automation 并换用工作台系统提示，不能再把「搭建工作台」答成定时任务。
-        workbench: Boolean(workbenchRequest),
+        workbench: workbenchRun,
         callbacks: {
           onEvent: handleEvent,
           onBodyOnly: () => {
@@ -1604,7 +1925,7 @@ export default function App() {
     clearDraftAttachments(true);
     setInput("");
     setPptGeneration(false);
-    setWorkbenchPanelOpen(false);
+    closeWorkbenchPanel({ instant: true });
     setWorkbenchMode(false);
     setPptPages("智能匹配");
     setStage("idle");
@@ -1640,7 +1961,7 @@ export default function App() {
     clearDraft();
     clearDraftAttachments(true);
     setInput("");
-    setWorkbenchPanelOpen(false);
+    closeWorkbenchPanel({ instant: true });
     setPptGeneration(false);
     setWorkbenchMode(false);
     setStage("idle");
@@ -1667,7 +1988,7 @@ export default function App() {
     dispatchView({ type: "chat" });
     setSelectedProjectId(null);
     setActiveProjectId(null);
-    setWorkbenchPanelOpen(false);
+    closeWorkbenchPanel({ instant: true });
     setStage("idle");
     setPptGeneration(false);
     setWorkbenchMode(false);
@@ -1682,9 +2003,10 @@ export default function App() {
 
   // 「立即执行」= 把任务内容当作一条消息发进落点会话，走真实的执行流程（发送 → 过程 → 回复），
   // 不是再生成一张任务卡片。落点由执行方式决定：
-  //   勾选「每次执行都开启新会话」→ 每次执行都新开一个对话；
-  //   未勾选 → 写回创建本任务的会话（sourceConversationId）；
-  //   未勾选但那个会话已被删除 → 当次也新开一个对话兜底。
+  //   勾选「每次执行都新建任务」→ 每次执行都新开一个对话，挂在任务指定的项目下；
+  //   未勾选 → 写回「运行于」选的会话（创建时先新建的任务 / 指定已有任务），
+  //            没指定时退回创建本任务的会话（sourceConversationId）；
+  //   落点会话已被删除 → 当次也新开一个对话兜底。
   // 执行时会切到落点会话，直观看到任务真的跑了起来。
   const handleRunAutomationTask = (task: AutomationTask) => {
     const gotoConversation = (id: number) => {
@@ -1697,12 +2019,20 @@ export default function App() {
       setSelectedProjectId(null);
       setActiveHistoryId(id);
     };
-    const sourceExists = task.sourceConversationId !== undefined && history.some(item => item.id === task.sourceConversationId);
+    const exists = (id: number | undefined) => id !== undefined && history.some(item => item.id === id);
+    // 优先级：「运行于」明确指定的会话 > 创建本任务的会话；两者都不在就新开。
+    const targetId = task.targetConversationId;
+    const sourceId = task.sourceConversationId;
+    const runInId = task.newSessionEachRun
+      ? undefined
+      : exists(targetId) ? targetId
+        : exists(sourceId) ? sourceId
+          : undefined;
     // 这次执行落在哪个对话的第几条消息：运行记录要记下来，图钉才能定位回去
     let runConversationId: number;
     let runMessageIndex: number;
-    if (!task.newSessionEachRun && sourceExists && task.sourceConversationId !== undefined) {
-      const convId = task.sourceConversationId;
+    if (runInId !== undefined) {
+      const convId = runInId;
       runConversationId = convId;
       const base = activeHistoryIdRef.current === convId ? messages : (history.find(i => i.id === convId)?.messages ?? []);
       // 发送后追加的那条用户消息的位置
@@ -1718,9 +2048,15 @@ export default function App() {
       const id = nextHistoryId.current++;
       runConversationId = id;
       runMessageIndex = 0;
-      setHistory(h => [{ id, title: task.title.slice(0, 20), createdAt: Date.now(), messages: [] }, ...h]);
+      setHistory(h => [{
+        id,
+        title: task.title.slice(0, 20),
+        createdAt: Date.now(),
+        messages: [],
+        ...(task.projectId != null ? { projectId: task.projectId } : {}),
+      }, ...h]);
       gotoConversation(id);
-      setActiveProjectId(null);
+      setActiveProjectId(task.projectId ?? null);
       clearDraft();
     }
     applyTasks(current => current.map(item => item.id === task.id
@@ -1790,7 +2126,7 @@ export default function App() {
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
     clearDraft();
-    setWorkbenchPanelOpen(false);
+    closeWorkbenchPanel({ instant: true });
     clearDraftAttachments(true);
     setInput("");
     setPptGeneration(false);
@@ -1805,7 +2141,7 @@ export default function App() {
   const handleOpenArchive = () => {
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
-    setWorkbenchPanelOpen(false);
+    closeWorkbenchPanel({ instant: true });
     clearDraft();
     clearDraftAttachments(true);
     setInput("");
@@ -1820,7 +2156,7 @@ export default function App() {
   // Figma 10118:87777：输入框 + 菜单 / 头像菜单的「连接器」都进入同一页
   const handleOpenConnectors = () => {
     setMobileNavigationOpen(false);
-    setWorkbenchPanelOpen(false);
+    closeWorkbenchPanel({ instant: true });
     generationRuns.invalidateGlobal();
     clearDraft();
     clearDraftAttachments(true);
@@ -2051,6 +2387,7 @@ export default function App() {
     onRequestDeleteTask: handleRequestDeleteChatTask,
     onRequestTransfer: requestTransfer,
     onSearch: () => setSearchOpen(true),
+    onOpenWorkbench: openNavWorkbench,
   });
 
   return (
@@ -2115,8 +2452,12 @@ export default function App() {
           style={{
             flex: "0 0 auto",
             width: workbenchPanelOpen ? `${workbenchRatio * 100}%` : "100%",
-            // 展开/收起走缓出曲线；拖拽时关掉过渡，保证跟手
-            transition: workbenchResizing ? "none" : "width 360ms cubic-bezier(0.4, 0, 0.2, 1)",
+            // 展开/收起走缓出曲线；拖拽时关掉过渡，保证跟手。
+            // 页面级跳转（新任务/切任务）用 instant：面板瞬间收起时对话区也从 25% 回到 100%，
+            // 这里再播 360ms 就是用户看到的「布局从右往左移动」。
+            transition: workbenchResizing || workbenchInstantClose
+              ? "none"
+              : "width 360ms cubic-bezier(0.4, 0, 0.2, 1)",
           }}
         >
         {/* 自动化任务页（Figma 9937:57105）与连接器页（Figma 10118:87777）没有全局顶栏；
@@ -2164,7 +2505,7 @@ export default function App() {
         </div>
         )}
         {libraryOpen ? null : automationOpen
-          ? <Suspense fallback={null}><AutomationView tasks={automationTasks} onTasksChange={applyTasks} onLaunchChat={handleLaunchAutomationChat} onRunTask={handleRunAutomationTask} onLocateRun={handleLocateRunRecord} navCollapsed={!isMobile && !sidebarOpen} onSidebarToggle={() => setSidebarOpen(o => !o)} onNewChat={handleNewChat} /></Suspense>
+          ? <Suspense fallback={null}><AutomationView tasks={automationTasks} onTasksChange={applyTasks} onLaunchChat={handleLaunchAutomationChat} onRunTask={handleRunAutomationTask} onLocateRun={handleLocateRunRecord} navCollapsed={!isMobile && !sidebarOpen} onSidebarToggle={() => setSidebarOpen(o => !o)} onNewChat={handleNewChat} conversations={history.map(item => ({ id: item.id, title: item.title }))} projects={projects.filter(project => !project.archived)} onCreateProject={createProject} /></Suspense>
           : archiveOpen
           ? <ProjectArchivePage
               projects={projects}
@@ -2211,7 +2552,39 @@ export default function App() {
               onStop={handleStop}
               onOpenAutomation={setChatAutomationId}
               onAutomationOperate={handleChatCardOperate}
-              onOpenWorkbench={doc => { applyWorkbenchDoc(doc ?? null); setWorkbenchPanelOpen(true); }}
+              onOpenWorkbench={card => {
+                if (!card) {
+                  applyWorkbenchDoc(null);
+                  setWorkbenchPanelOpen(true);
+                  return;
+                }
+                // spec 路径只有内存结构：重新打开就是把这份 spec 再喂一次 surface。
+                if (card.spec) {
+                  applyWorkbenchSpec(card.spec);
+                  setWorkbenchPanelOpen(true);
+                  return;
+                }
+                if (card.artifactId) {
+                  openArtifactById(card.artifactId);
+                  return;
+                }
+                // 旧消息只有 doc：照常显示，同时惰性迁移成 Artifact 并把 id 回填到消息。
+                // 迁移失败不阻塞显示，也不改动原消息。
+                if (card.doc) {
+                  applyWorkbenchDoc(card.doc);
+                  const conversationId = activeHistoryIdRef.current;
+                  migrateLegacyCard(artifactStore, card).then(artifact => {
+                    if (!artifact || !conversationId) return;
+                    applyToConversation(conversationId, prev => prev.map(m =>
+                      m.role === "ai" && m.workbench && m.workbench.name === card.name && !m.workbench.artifactId
+                        ? { ...m, workbench: { ...m.workbench, artifactId: artifact.id } }
+                        : m,
+                    ));
+                    refreshRecentArtifacts();
+                  }).catch(() => {});
+                }
+                setWorkbenchPanelOpen(true);
+              }}
               onOpenConnectors={handleOpenConnectors}
             />
             </ChatDomainProvider>
@@ -2247,6 +2620,8 @@ export default function App() {
                 }}
               />
           : <HomeView
+              artifacts={recentArtifacts}
+              onOpenArtifact={openArtifactById}
               input={input}
               onInputChange={setInput}
               onSend={handleSend}
@@ -2263,14 +2638,13 @@ export default function App() {
               selectedProjectId={selectedProjectId}
               onSelectProject={setSelectedProjectId}
               onCreateProject={project => {
-                const id = Date.now();
-                setProjects(current => [...current, { ...project, id }]);
+                const id = createProject(project);
                 setSelectedProjectId(id);
               }}
               onOpenConnectors={handleOpenConnectors}
             />
         }
-        {workbenchPanelOpen && (
+        {workbenchPanelOpen && !workbenchFullscreen && (
           <WorkbenchResizeHandle
             ratio={workbenchRatio}
             onRatioChange={setWorkbenchRatio}
@@ -2279,25 +2653,74 @@ export default function App() {
         )}
         </div>
         {/* 分栏容器常驻（宽度 0 ↔ 比例%），这样首次展开才有过渡的起始值；
-            面板内容按 mounted 延迟卸载，关闭动画播完再销毁 */}
+            面板内容按 mounted 延迟卸载，关闭动画播完再销毁。
+            全屏时它变成贴右的绝对层（定位参照外层 chat-layout，连顶栏一起盖住），
+            只靠动画改宽度：右边缘不动，宽出来的部分朝左吃掉对话区。 */}
         <div
+          ref={workbenchPanelRef}
           aria-hidden={!workbenchPanelOpen}
-          className="flex min-h-0 min-w-0 flex-col overflow-hidden"
-          style={{
+          data-workbench-panel-wrap
+          data-workbench-panel-fs={workbenchFsPhase}
+          className={`flex min-h-0 min-w-0 flex-col overflow-hidden ${
+            workbenchFsPhase === "on"
+              ? workbenchFsEntry === "grow" ? "workbench-fs-grow" : ""
+              : workbenchFsPhase === "closing" ? "workbench-fs-shrink" : ""
+          }`}
+          style={(workbenchFsPhase === "off" ? {
             flex: "0 0 auto",
-            width: workbenchPanelOpen ? `${(1 - workbenchRatio) * 100}%` : "0%",
+            // 百分比是相对分栏容器算的，但对话区还有 320px 最小宽度：
+            // 窗口不够宽时 25%/75% 会被左栏最小宽顶出容器，把面板右侧（更多/关闭）推出视口。
+            // 用 min() 让右栏在窄窗口下让出那部分，两侧合计始终等于容器宽。
+            width: workbenchPanelOpen
+              ? `min(${(1 - workbenchRatio) * 100}%, calc(100% - ${WORKBENCH_MIN_WIDTH}px))`
+              : "0%",
             opacity: workbenchPanelOpen ? 1 : 0,
             pointerEvents: workbenchPanelOpen ? "auto" : "none",
             // 展开：先把宽度推出来，内容晚 140ms 淡入；收起：内容先退场
-            transition: workbenchResizing
+            transition: workbenchResizing || workbenchInstantClose
               ? "none"
               : workbenchPanelOpen
                 ? "width 360ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms ease-out 120ms"
                 : "width 360ms cubic-bezier(0.4, 0, 0.2, 1), opacity 130ms ease-out",
+          } : {
+            // 全屏层：宽度交给 workbench-fs-grow / workbench-fs-shrink 的关键帧，
+            // 这里给的 width 只在「减少动效」把动画关掉时兜底
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 30,
+            width: workbenchFsPhase === "on"
+              ? "100%"
+              : `min(${(1 - workbenchRatio) * 100}%, calc(100% - ${WORKBENCH_MIN_WIDTH}px))`,
+            opacity: 1,
+            pointerEvents: "auto",
+            transition: "none",
+            "--wb-fs-from": `${workbenchFsFrom}px`,
+            "--wb-fs-to": `min(${(1 - workbenchRatio) * 100}%, calc(100% - ${WORKBENCH_MIN_WIDTH}px))`,
+          }) as CSSProperties}
+          // 收起动画播完才回分栏：中途切回 flex 会看到一次宽度硬切
+          onAnimationEnd={event => {
+            if (event.target !== event.currentTarget) return;
+            if (event.animationName !== "workbench-fs-shrink") return;
+            setWorkbenchFsPhase("off");
           }}
         >
           {workbenchMounted && (
-            <WorkbenchPanel doc={workbenchDoc} onClose={() => setWorkbenchPanelOpen(false)} loading={agentRunning} />
+            <WorkbenchPanel
+              doc={workbenchDoc}
+              ops={workbenchOps}
+              spec={workbenchSpec}
+              artifactId={workbenchArtifactId}
+              version={workbenchVersion}
+              fullscreen={workbenchFsPhase === "on"}
+              onToggleFullscreen={toggleWorkbenchFullscreen}
+              onRename={renameArtifact}
+              onSave={saveArtifact}
+              onDelete={deleteArtifact}
+              onClose={() => setWorkbenchPanelOpen(false)}
+              loading={agentRunning}
+            />
           )}
         </div>
         </div>
@@ -2349,6 +2772,9 @@ export default function App() {
           onClose={() => setChatAutomationId(null)}
           onOperate={handleChatAutomationOperate}
           onLocateRun={record => handleLocateRunRecord(chatAutomationTask, record)}
+          conversations={history.map(item => ({ id: item.id, title: item.title }))}
+          projects={projects.filter(project => !project.archived)}
+          onCreateProject={createProject}
           onChange={patch => {
             const targetId = chatAutomationTask.id;
             applyTasks(current => current.map(item => item.id === targetId ? { ...item, ...patch } : item));

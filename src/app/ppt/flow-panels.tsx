@@ -248,7 +248,7 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages }: {
               </button>
               {moreStylesOpen && (
                 <OperationMenu anchor={moreStylesTriggerRef.current}
-                  className="w-[192px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+                  className="w-[192px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
                   onMouseEnter={openMoreStyles}
                   onMouseLeave={deferCloseMoreStyles}
                 >
@@ -328,7 +328,7 @@ function VisualizationSubmenu({ onSelect, anchor, onMouseEnter, onMouseLeave }: 
   const { t } = useLocale();
   const styles = ["智能匹配", "折线图", "柱状图", "饼图"];
   return (
-    <OperationMenu submenu anchor={anchor} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave} className="w-[168px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+    <OperationMenu submenu anchor={anchor} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave} className="w-[168px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
       {styles.map((style, index) => (
         <button
           key={style}
@@ -366,7 +366,7 @@ function PresentationMenu({ mode, onChange, onClose, anchor }: {
     if (closeVisualTimer.current) clearTimeout(closeVisualTimer.current);
   }, []);
   return (
-    <OperationMenu anchor={anchor} className="w-[304px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+    <OperationMenu anchor={anchor} className="w-[304px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
       <button
         type="button"
         onClick={event => { event.stopPropagation(); onChange("smart"); onClose(); }}

@@ -1,8 +1,7 @@
 // 工作台结构化产出：把「帮我搭建一个项目管理工作台」落成右侧分栏真的能渲染的结构。
 //
-// 之前这轮只产出 HTML 正文，右侧分栏是空白占位，用户点了「构建工作台」看到的只有一段文字。
-// 现在模型通过 create_workbench 工具交结构（名称/用途/模块/要看的字段），失败时再从正文 HTML 里
-// 按 h3 + li 反推，保证分栏永远有东西可画——不依赖弱模型每次都乖乖调工具。
+// 页面组件树走 page-generator.mjs（一次「只输出 JSON」的独立生成）；这里保留的是
+// 旧 modules 结构的归一与正文反推，旧卡片、旧入口完全不受影响。
 
 /** create_workbench 工具：结构由模型给，字段名固定，前端直接按模块卡片渲染。 */
 export const WORKBENCH_TOOL = {
@@ -12,7 +11,7 @@ export const WORKBENCH_TOOL = {
     description: [
       '把用户要的工作台（看板 / 仪表盘 / 数据面板）落成右侧预览面板可渲染的结构。',
       '用户要求「搭建 / 构建 / 创建 一个工作台、看板、仪表盘」时必须先调用本工具，再写一两句话说明；',
-      '不要把模块和字段再重复罗列进正文，也不要问用户要不要定时更新。',
+      '不要把结构再重复罗列进正文，也不要问用户要不要定时更新。',
     ].join(''),
     parameters: {
       type: 'object',
@@ -67,6 +66,76 @@ export const WORKBENCH_TOOL = {
                   required: ['label', 'kind', 'query'],
                 },
               },
+              blocks: {
+                type: 'array',
+                description: [
+                  '这个模块怎么呈现，1~2 块，按信息形态选，别把同一批内容既写 items 又写 blocks：',
+                  'table=多行同类数据（项目清单、订单、任务表）；list=带状态的条目（风险、待办）；',
+                  'progress=0~100 的占比（完成度、预算消耗）；timeline=按时间排的事件（里程碑、动态）；',
+                  'fields=只有字段名、还没有数据（等接数据源时才用这一种）。',
+                  '选 table/list/progress/timeline 时，每一行都必须是真实存在的内容；不知道具体数值就留空字符串，不要编。',
+                ].join(''),
+                items: {
+                  type: 'object',
+                  properties: {
+                    type: { type: 'string', enum: ['table', 'list', 'progress', 'timeline', 'fields'] },
+                    columns: {
+                      type: 'array',
+                      description: 'type=table：表头，2~5 列，每列 2~6 字，如 ["任务名称","负责人","状态"]',
+                      items: { type: 'string' },
+                    },
+                    rows: {
+                      type: 'array',
+                      description: 'type=table：数据行，1~6 行，每行的单元格数量与 columns 一致',
+                      items: { type: 'array', items: { type: 'string' } },
+                    },
+                    entries: {
+                      type: 'array',
+                      description: 'type=list：条目，1~6 条',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          title: { type: 'string', description: '条目名，4~16 字' },
+                          meta: { type: 'string', description: '副信息，如负责人、截止时间，可省' },
+                          status: { type: 'string', enum: ['ok', 'warn', 'risk', 'todo'], description: 'ok=正常 warn=注意 risk=风险 todo=待办' },
+                        },
+                        required: ['title'],
+                      },
+                    },
+                    bars: {
+                      type: 'array',
+                      description: 'type=progress：进度条，1~5 条，value 是 0~100 的整数',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          label: { type: 'string', description: '进度名，2~10 字' },
+                          value: { type: 'number', description: '0~100' },
+                        },
+                        required: ['label', 'value'],
+                      },
+                    },
+                    events: {
+                      type: 'array',
+                      description: 'type=timeline：事件，1~6 条，按时间先后排',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          time: { type: 'string', description: '时间点，如「12/03」「本周」「Q3」' },
+                          title: { type: 'string', description: '事件名，4~16 字' },
+                          detail: { type: 'string', description: '一句补充，可省' },
+                        },
+                        required: ['time', 'title'],
+                      },
+                    },
+                    names: {
+                      type: 'array',
+                      description: 'type=fields：字段名，2~6 条，每条 2~10 字（这几种里只有它能没有真实内容）',
+                      items: { type: 'string' },
+                    },
+                  },
+                  required: ['type'],
+                },
+              },
               source: {
                 type: 'string',
                 description: '数据来源，短标签：连接器 / 项目资料 / 手动录入 / 数据库。不确定就不填',
@@ -76,7 +145,7 @@ export const WORKBENCH_TOOL = {
           },
         },
       },
-      required: ['name', 'purpose', 'modules'],
+      required: [],
     },
   },
 }
@@ -91,6 +160,106 @@ const METRIC_KINDS = new Set(['stock', 'weather'])
 const METRIC_FIELDS = {
   stock: ['price', 'changePct', 'change'],
   weather: ['temperature', 'humidity', 'condition'],
+}
+
+// ── 模块的展示形态（blocks）──────────────────────────────────────────────────
+// 页面不再是「一张卡只有几个灰标签」：模型按信息形态挑一块来画。
+// 这里只做「可信化」——控制长度、丢掉空块、把行列对齐，绝不替模型补内容。
+
+const MAX_BLOCKS = 2
+const BLOCK_TYPES = new Set(['table', 'list', 'progress', 'timeline', 'fields'])
+const LIST_STATUS = new Set(['ok', 'warn', 'risk', 'todo'])
+
+const textList = (raw, max, limit) =>
+  (Array.isArray(raw) ? raw : [])
+    .map(item => cleanText(item, limit))
+    .filter(Boolean)
+    .slice(0, max)
+
+function normalizeTable(entry) {
+  const columns = textList(entry.columns, 5, 12)
+  const rawRows = Array.isArray(entry.rows) ? entry.rows : []
+  if (columns.length < 2) return null
+  const rows = []
+  for (const row of rawRows) {
+    const cells = Array.isArray(row) ? row : []
+    // 单元格数量对不齐时按表头补齐/截断，前端表格不会错列
+    const normalized = columns.map((_, index) => cleanText(cells[index], 24))
+    if (!normalized.some(Boolean)) continue
+    rows.push(normalized)
+    if (rows.length >= 6) break
+  }
+  return rows.length ? { type: 'table', columns, rows } : null
+}
+
+function normalizeList(entry) {
+  const rawEntries = Array.isArray(entry.entries) ? entry.entries : Array.isArray(entry.items) ? entry.items : []
+  const entries = []
+  for (const item of rawEntries) {
+    if (!item || typeof item !== 'object') continue
+    const title = cleanText(item.title ?? item.label ?? item.name, 24)
+    if (!title) continue
+    const meta = cleanText(item.meta ?? item.note ?? item.detail, 32)
+    const status = stripTags(item.status).toLowerCase()
+    entries.push({ title, ...(meta ? { meta } : {}), ...(LIST_STATUS.has(status) ? { status } : {}) })
+    if (entries.length >= 6) break
+  }
+  return entries.length ? { type: 'list', entries } : null
+}
+
+function normalizeProgress(entry) {
+  const rawBars = Array.isArray(entry.bars) ? entry.bars : Array.isArray(entry.items) ? entry.items : []
+  const bars = []
+  for (const item of rawBars) {
+    if (!item || typeof item !== 'object') continue
+    const label = cleanText(item.label ?? item.title, 20)
+    const value = Number(item.value ?? item.percent)
+    if (!label || !Number.isFinite(value)) continue
+    bars.push({ label, value: Math.max(0, Math.min(100, Math.round(value))) })
+    if (bars.length >= 5) break
+  }
+  return bars.length ? { type: 'progress', bars } : null
+}
+
+function normalizeTimeline(entry) {
+  const rawEvents = Array.isArray(entry.events) ? entry.events : []
+  const events = []
+  for (const item of rawEvents) {
+    if (!item || typeof item !== 'object') continue
+    const title = cleanText(item.title ?? item.label, 24)
+    if (!title) continue
+    const time = cleanText(item.time ?? item.date, 12)
+    const detail = cleanText(item.detail ?? item.meta, 40)
+    events.push({ time, title, ...(detail ? { detail } : {}) })
+    if (events.length >= 6) break
+  }
+  return events.length ? { type: 'timeline', events } : null
+}
+
+function normalizeBlocks(raw) {
+  if (!Array.isArray(raw)) return []
+  const out = []
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue
+    const type = stripTags(entry.type).toLowerCase()
+    if (!BLOCK_TYPES.has(type)) continue
+    const block = type === 'table'
+      ? normalizeTable(entry)
+      : type === 'list'
+        ? normalizeList(entry)
+        : type === 'progress'
+          ? normalizeProgress(entry)
+          : type === 'timeline'
+            ? normalizeTimeline(entry)
+            : (() => {
+                const items = textList(entry.names ?? entry.items, MAX_ITEMS, 20)
+                return items.length ? { type: 'fields', items } : null
+              })()
+    if (!block) continue
+    out.push(block)
+    if (out.length >= MAX_BLOCKS) break
+  }
+  return out
 }
 
 /** 指标声明的归一：kind/query 缺一不可，field 不在白名单就丢掉（回落到按指标名推断）。 */
@@ -219,10 +388,18 @@ export function normalizeWorkbench(input, { fallbackName = '' } = {}) {
       .filter(Boolean)
       .slice(0, MAX_ITEMS)
     const metrics = normalizeMetrics(entry.metrics ?? entry.indicators)
-    // 只有字段、或只有能取数的指标，都算能画的模块；两者都没有就没必要占一张卡
-    if (!items.length && !metrics.length) continue
+    const blocks = normalizeBlocks(entry.blocks ?? entry.layout)
+    // 只有字段、只有能取数的指标、或者有模型挑好的展示形态，都算能画的模块；
+    // 三者都没有就没必要占一张卡
+    if (!items.length && !metrics.length && !blocks.length) continue
     const source = cleanText(entry.source, 20)
-    modules.push({ title, items, ...(metrics.length ? { metrics } : {}), ...(source ? { source } : {}) })
+    modules.push({
+      title,
+      items,
+      ...(metrics.length ? { metrics } : {}),
+      ...(blocks.length ? { blocks } : {}),
+      ...(source ? { source } : {}),
+    })
     if (modules.length >= MAX_MODULES) break
   }
   if (!modules.length) return null
@@ -267,7 +444,14 @@ export function parseWorkbenchFromHtml(html, fallbackName = '') {
   return { name: deriveWorkbenchName(fallbackName) || '工作台', purpose, modules }
 }
 
-/** 工具执行入口：条件不足时返回 created:false（ok:true），让模型追问而不是当成故障。 */
+/**
+ * 工具执行入口（旧 modules 结构）。
+ *
+ * 页面组件树不再走工具：create_workbench 的 page 参数已移除，工作台轮次改用
+ * server/page-generator.mjs 的一次「只输出 JSON」生成 —— 弱模型在带 page 的工具
+ * schema 下经常「有 token、无内容」，成功率在 0%~100% 之间乱跳。
+ * 这里只保留原来的模块结构归一，旧路径与旧卡片完全不受影响。
+ */
 export function buildWorkbench(input, { fallbackText = '' } = {}) {
   const workbench = normalizeWorkbench(input, { fallbackName: fallbackText })
   if (!workbench) {
@@ -404,5 +588,26 @@ export function composeWorkbenchAnswer(doc) {
     ? `分${escapeHtml(titles)}共 ${doc.modules.length} 个模块，其中 ${live} 个指标已是实时数值；其余字段接入数据源后同理会显示数值。`
     : `分${escapeHtml(titles)}共 ${doc.modules.length} 个模块，右侧面板能直接看到每个模块要盯的字段；补上数据源后就会显示实时数值。`
   return [`<p>${escapeHtml(lead)}</p>`, `<p>${tail}</p>`].join("")
+}
+
+/**
+ * spec 轮次的正文收口：页面细节都在右侧面板，正文只说清「这是什么 + 编排思路」。
+ * intent 是模型自己写的设计理由，放在这里能让用户一眼对上"它想做什么"和"实际画成什么"。
+ */
+export function composeSpecAnswer(spec) {
+  const title = escapeHtml(spec.title || '工作台')
+  const purpose = escapeHtml(String(spec.purpose ?? '').replace(/[。.]$/u, ''))
+  const lead = purpose ? `已按「${title}」生成页面。${purpose}。` : `已按「${title}」生成页面。`
+  const sections = (spec.nodes ?? [])
+    .filter(node => node.component === 'Section' && node.props?.title)
+    .map(node => node.props.title)
+    .slice(0, 4)
+  const intent = String(spec.intent ?? '').trim()
+  const tail = intent
+    ? `编排思路：${escapeHtml(intent.length > 90 ? `${intent.slice(0, 90)}…` : intent)}`
+    : sections.length
+      ? `分${escapeHtml(sections.join('、'))}共 ${sections.length} 个区。`
+      : `共 ${spec.nodes?.length ?? 0} 个区块。`
+  return [`<p>${lead}</p>`, `<p>${tail}</p>`].join("")
 }
 

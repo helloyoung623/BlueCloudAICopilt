@@ -74,6 +74,161 @@
   font-weight: 400;
 }
 
+/* 例外：侧栏「更多」里当前所在页的那一项，要和侧栏外面的选中项一样加粗。
+   上面那条规则带后代选择器，权重比工具类 .font-medium 高，必须在这里显式覆盖。 */
+[data-operation-menu] [role="menuitem"][data-active],
+[data-operation-menu] [role="menuitem"][data-active] * {
+  font-weight: 500;
+}
+
+/* 操作菜单入场：面板首次定位到锚点旁（visibility 转 visible）那一帧开始播放，
+   淡入 + 从锚点方向推入 4px + 0.98 缩放，150ms 收尾。
+   只对显式传 animateIn 的菜单生效，其余菜单保持瞬时出现；减少动效偏好下直接不播。 */
+@keyframes operation-menu-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+[data-operation-menu][data-enter] {
+  animation: operation-menu-in 150ms cubic-bezier(0.2, 0, 0, 1) both;
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-operation-menu][data-enter] {
+    animation: none;
+  }
+}
+
+/* 「自定义导航」编辑器入场：淡入 + 轻微上浮，和浮层动画同一节奏（160ms） */
+@keyframes nav-editor-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.nav-editor-in {
+  animation: nav-editor-in 160ms cubic-bezier(0.2, 0, 0, 1) both;
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-editor-in {
+    animation: none;
+  }
+}
+
+/* 拖动中捏起来的那张卡片：轻微放大 + 浮起，配合指针移动才不显得「硬切」 */
+/* 捏起来的那张卡片：只做一点放大入场；透明度交给卡片自己的 80% 白底，不叠两层 */
+@keyframes nav-drag-lift {
+  from {
+    transform: scale(0.97);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.nav-drag-lift {
+  animation: nav-drag-lift 140ms cubic-bezier(0.2, 0, 0, 1);
+  will-change: opacity, transform;
+}
+
+/* 落点指示线：出现时机做一次轻微缩放入场，之后靠 transform 过渡在行间滑动 */
+@keyframes nav-drop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.nav-drop-in {
+  animation: nav-drop-in 120ms cubic-bezier(0.2, 0, 0, 1);
+  transform-origin: left center;
+}
+
+/* 侧栏任务 / 项目整行拖拽的跟手卡片（与导航拖拽同一套浮起动效） */
+.sidebar-drag-lift {
+  animation: nav-drag-lift 140ms cubic-bezier(0.2, 0, 0, 1);
+  will-change: opacity, transform;
+}
+
+/* 只有真的拖起来了才全程抓取态；平时 hover 在行上是点击态（pointer） */
+.sidebar-dragging,
+.sidebar-dragging * {
+  cursor: grabbing !important;
+}
+
+/* 拖拽中分组标题（data-sidebar-drop-ignore）不给任何 hover 反馈：它不在投放区里。
+   只压子元素的 hover 底色，标题自身的白底要留着（吸顶时会盖住下面滚过的行）。 */
+.sidebar-dragging [data-sidebar-drop-ignore] *:hover {
+  background-color: transparent !important;
+}
+
+/* 拖拽中按钮也不给 hover 底色：反馈只应该来自投放区（行级 hover 由组件侧 drag 判断控制） */
+.sidebar-dragging button:hover {
+  background-color: transparent !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-drag-lift,
+  .nav-drop-in,
+  .sidebar-drag-lift {
+    animation: none;
+  }
+}
+
+/* 工作台全屏：面板是贴右的绝对定位层，只改 width —— 右边缘不动，宽出来的部分朝左
+   盖住对话区，读起来就是「预览区被放大」而不是「弹出一层浮层」。
+   起始 / 收尾宽度（分栏宽度、占比算出的宽度）由 App 以 CSS 变量传进来。 */
+@keyframes workbench-fs-grow {
+  from {
+    width: var(--wb-fs-from, 100%);
+  }
+  to {
+    width: 100%;
+  }
+}
+
+@keyframes workbench-fs-shrink {
+  from {
+    width: 100%;
+  }
+  to {
+    width: var(--wb-fs-to, 100%);
+  }
+}
+
+.workbench-fs-grow {
+  animation: workbench-fs-grow 320ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.workbench-fs-shrink {
+  animation: workbench-fs-shrink 300ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workbench-fs-grow,
+  .workbench-fs-shrink {
+    animation: none;
+  }
+}
+
 /* 附件选择面板：细滚动条贴面板右边缘 */
 .outlook-scroll {
   scrollbar-color: auto;

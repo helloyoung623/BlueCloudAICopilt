@@ -21,6 +21,8 @@ export type StartAgentStreamOptions = {
   conversationId: number;
   runId: number;
   messages: StreamChatOptions["messages"];
+  model?: StreamChatOptions["model"];
+  modelToken?: StreamChatOptions["modelToken"];
   automationRun?: boolean;
   automationSeed?: StreamChatOptions["automationSeed"];
   // 「构建工作台」入口发起的一轮：透传给服务端，用于摘掉 create_automation 并换用工作台系统提示。
@@ -35,6 +37,8 @@ export function startAgentStream({
   conversationId,
   runId,
   messages,
+  model,
+  modelToken,
   automationRun,
   automationSeed,
   workbench,
@@ -70,6 +74,8 @@ export function startAgentStream({
     messages,
     runId,
     signal: abortController.signal,
+    model,
+    modelToken,
     automationRun,
     automationSeed,
     workbench,

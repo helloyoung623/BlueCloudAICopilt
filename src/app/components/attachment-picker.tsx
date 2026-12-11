@@ -3,19 +3,19 @@ import { toast } from "sonner";
 import { MAX_ATTACHMENTS, formatFileSize, getAttachmentIcon, makeVirtualFile, stampFileMeta } from "./attachment-tray";
 import type { ChatAttachment } from "./attachment-tray";
 import { OperationMenu } from "./operation-menu";
-import { CLOUD_FORMATS, FileFilterButton, FilterResetRow, formatByExtension, matchFileFilters } from "./file-filter";
-import type { FileFormat, TimeFilter } from "./file-filter";
-import { OUTLOOK_EMAILS, OUTLOOK_NARROW_BREAKPOINT, OutlookEmailList, emailBlob, emailFileName, emailSearchText } from "./outlook-emails";
-import type { OutlookEmail } from "./outlook-emails";
+import { CLOUD_FORMATS, EMPTY_UPLOADER_FILTER, FileFilterButton, formatByExtension, matchFileFilters } from "./file-filter";
+import type { FileFormat, TimeFilter, UploaderFilter } from "./file-filter";
+import { OUTLOOK_MAILBOXES, OUTLOOK_NARROW_BREAKPOINT, OutlookEmailList, emailBlob, emailDate, emailFileName, emailPeople, emailPersonName, emailSearchText, mailboxEmails } from "./outlook-emails";
+import type { Mailbox, OutlookEmail } from "./outlook-emails";
 import { PopoverContent } from "./ui/popover";
 import type { ProjectFiles } from "../projects/types";
 import { useLocale } from "../i18n";
 
 export type AttachmentSource = "Outlook" | "OneDrive" | "SharePoint" | "项目资料" | "产物";
-type FileKind = "all" | "image" | "document" | "email";
-// 一层列表的搜索 + 筛选状态；按作用域保存，离开时销毁
-type ScopeState = { query: string; formats: FileFormat[]; timeFilter: TimeFilter };
-const EMPTY_SCOPE: ScopeState = { query: "", formats: [], timeFilter: null };
+// 一层列表的搜索 + 筛选状态；按作用域保存，离开时销毁。
+// people：「发件人 / 收件人」这组（与项目来源的「上传人」共用同一套筛选判定与交互）。
+type ScopeState = { query: string; formats: FileFormat[]; timeFilter: TimeFilter; people: UploaderFilter };
+const EMPTY_SCOPE: ScopeState = { query: "", formats: [], timeFilter: null, people: EMPTY_UPLOADER_FILTER };
 
 // 邮件数据与行样式见 ./outlook-emails（与「选择文件」弹窗的 Outlook 页签共用）
 const SOURCE_BADGE: Partial<Record<AttachmentSource, string>> = {
@@ -45,7 +45,8 @@ function examplePdf(title: string) {
   return new Blob([`${content}trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`], { type: "application/pdf" });
 }
 
-type ExampleFile = { name: string; kind: Exclude<FileKind, "all">; extension: string; metaLabel?: string } & (
+type FileKind = "image" | "document" | "email";
+type ExampleFile = { name: string; kind: FileKind; extension: string; metaLabel?: string } & (
   { url: string; size: number; blob?: never } | { blob: Blob; url?: never; size?: never }
 );
 
@@ -57,12 +58,6 @@ export const EXAMPLE_FILES: ExampleFile[] = [
   { name: "项目交付说明.pdf", kind: "document", extension: "pdf", blob: examplePdf("Example delivery notes") },
 ];
 
-const FILTERS: { value: FileKind; label: string }[] = [
-  { value: "all", label: "全部类型" },
-  { value: "image", label: "图片" },
-  { value: "document", label: "文档" },
-  { value: "email", label: "邮件文件" },
-];
 
 // ============ 云盘来源列表 ============
 // 数据与云盘树组件见 ./cloud-file-list（与「选择文件」弹窗的 OneDrive / SharePoint 页签共用）。
@@ -145,13 +140,16 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
 }) {
   const { t } = useLocale();
   // 搜索与筛选属于「当前这一层列表」，按 scope 存放而不是 tab 级全局变量：
-  // scope key = OneDrive / 项目资料 / 产物 / Outlook，SharePoint 为 sp:root 或 sp:${站点id}。
+  // scope key = OneDrive / 项目资料 / 产物 / Outlook:收件箱 / Outlook:发件箱，
+  // SharePoint 为 sp:root 或 sp:${站点id}。
   // 进入站点 → 新空作用域；返回站点列表 → 销毁站点作用域并清空站点层搜索；站点 A/B 互不串。
   // OneDrive / 产物 / 项目资料的搜索筛选按产品决策保留，切回 tab 时不丢失。
+  // 收件箱 / 发件箱各自独立作用域：漏斗里那组条件在收件箱是「发件人」、在发件箱是「收件人」，
+  // 分开存才不会把「收件箱筛了张伟」当成「发件箱筛了收件人张伟」。
   const [scopes, setScopes] = useState<Record<string, ScopeState>>({});
   const [queryFocused, setQueryFocused] = useState(false);
-  const [kind, setKind] = useState<FileKind>("all"); // 仅 Outlook 沿用「全部类型/图片/文档/邮件文件」单选
-  const [filterOpen, setFilterOpen] = useState(false);
+  const [mailbox, setMailbox] = useState<Mailbox>("inbox");
+  const [mailboxOpen, setMailboxOpen] = useState(false);
   const [fullFilterOpen, setFullFilterOpen] = useState(false);
   const [pendingName, setPendingName] = useState<string | null>(null);
   // Figma 9650:46400（宽，带头像）/ 1132:19398（窄，无头像+正文换行）：
@@ -161,15 +159,17 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
   // 云盘层级导航：面包屑路径（每级是 folder/site），空数组 = 根级
   const [cloudTrail, setCloudTrail] = useState<CloudEntry[]>([]);
   const pendingRef = useRef(false);
-  const filterRef = useRef<HTMLButtonElement>(null);
-  const filterMenuRef = useRef<HTMLDivElement>(null);
+  const mailboxRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const id = useId();
   const isCloudTree = source === "OneDrive" || source === "SharePoint";
   const currentSite = source === "SharePoint" ? cloudTrail[0] : undefined;
-  const scopeKey = currentSite ? `sp:${currentSite.id}` : source === "SharePoint" ? "sp:root" : source;
+  const scopeKey = currentSite ? `sp:${currentSite.id}` : source === "SharePoint" ? "sp:root" : source === "Outlook" ? `Outlook:${mailbox}` : source;
   const scope = scopes[scopeKey] ?? EMPTY_SCOPE;
-  const { query, formats, timeFilter } = scope;
+  const { query, formats, timeFilter, people } = scope;
+  const isInbox = mailbox === "inbox";
+  // 漏斗里「人」这一组的标题跟着邮箱走：收件箱筛发件人、发件箱筛收件人，两者互斥、不会同时出现
+  const peopleLabel = isInbox ? "发件人" : "收件人";
 
   const updateScope = useCallback((key: string, patch: Partial<ScopeState>) => {
     setScopes(prev => ({ ...prev, [key]: { ...EMPTY_SCOPE, ...prev[key], ...patch } }));
@@ -185,6 +185,9 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
   const setQuery = useCallback((value: string) => updateScope(scopeKey, { query: value }), [scopeKey, updateScope]);
   const setFormats = useCallback((value: FileFormat[]) => updateScope(scopeKey, { formats: value }), [scopeKey, updateScope]);
   const setTimeFilter = useCallback((value: TimeFilter) => updateScope(scopeKey, { timeFilter: value }), [scopeKey, updateScope]);
+  const setPeople = useCallback((value: UploaderFilter | ((prev: UploaderFilter) => UploaderFilter)) => {
+    updateScope(scopeKey, { people: typeof value === "function" ? value(scopes[scopeKey]?.people ?? EMPTY_UPLOADER_FILTER) : value });
+  }, [scopeKey, scopes, updateScope]);
 
   // 层级导航统一走这里：离开站点时销毁该站点作用域，返回站点列表时清空站点层搜索，
   // 已勾选文件（App 层 attachments）不参与，天然跨层保留。
@@ -194,7 +197,6 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
     if (!nextTrail.length && source === "SharePoint") updateScope("sp:root", { query: "" });
     setCloudTrail(nextTrail);
     setFullFilterOpen(false);
-    setFilterOpen(false);
   };
   const changeTab = (tab: AttachmentSource) => {
     if (source === "SharePoint") {
@@ -202,9 +204,8 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
       updateScope("sp:root", { query: "" });
     }
     setCloudTrail([]);
-    setKind("all");
-    setFilterOpen(false);
     setFullFilterOpen(false);
+    setMailboxOpen(false);
     onSourceChange(tab);
   };
   const projectRecords = source === "项目资料" ? projectFiles?.sources.filter(file => file.status === "enabled") : source === "产物" ? projectFiles?.artifacts : undefined;
@@ -215,19 +216,9 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
       ? { name: file.name, kind, extension, blob: file.blob }
       : { name: file.name, kind, extension, url: file.url, size: file.size };
   }) : EXAMPLE_FILES;
-  // 非 Outlook 页签沿用资料库/项目同一套筛选判定：格式（含文件夹）+ 更新时间 + 搜索词。
-  // Outlook 仍用原来的「邮件文件」类型单选，不参与这套字段。
-  const useFullFilter = source !== "Outlook";
-  useEffect(() => {
-    if (!filterOpen) return;
-    const close = (event: PointerEvent) => {
-      if (event.target instanceof Node && !filterRef.current?.contains(event.target) && !filterMenuRef.current?.contains(event.target)) {
-        setFilterOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, [filterOpen]);
+  // 所有页签共用资料库/项目同一套筛选判定：格式（含文件夹 / 邮件无此维度）+ 更新时间 + 搜索词，
+  // 邮件额外多一组「发件人 / 收件人」。
+  const showFormats = source !== "Outlook";
 
   // 面板宽度 < 断点 → 窄版：隐藏头像、正文换行。
   // 面板走 Portal 渲染，故用 callback ref 拿到节点后再 observe（挂载时 panelRef 仍为 null）。
@@ -245,7 +236,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
   const entryOrigin = (entry: CloudEntry) => `${source}:${entry.id}`;
 
   const selectFile = async (item: typeof EXAMPLE_FILES[number], origin: string) => {
-    const name = `${source}-${item.name}`;
+    const name = item.name;
     const selected = attachments.find(attachment => attachment.origin === origin);
     if (selected) {
       onRemove(selected.id);
@@ -289,17 +280,24 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
       toast.error(`最多上传 ${MAX_ATTACHMENTS} 个文件`);
       return;
     }
-    // 设计稿 9935:55306：邮件角标为 Outlook，副标题显示发件人
-    onAddFiles([stampFileMeta(new File([emailBlob(email)], name, { type: "message/rfc822" }), {
+    // 设计稿 9935:55306：邮件角标为 Outlook，副标题显示「对方」（收件箱=发件人，发件箱=收件人）
+    onAddFiles([stampFileMeta(new File([emailBlob(email, mailbox)], name, { type: "message/rfc822" }), {
       badge: OUTLOOK_BADGE,
-      subtitle: email.sender,
+      subtitle: emailPersonName(email, mailbox),
       origin,
     })]);
   };
 
-  const visibleEmails = OUTLOOK_EMAILS.filter(email =>
-    emailSearchText(email).toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  // 邮件列表：搜索（发件人 / 收件人 / 标题 / 正文）+ 更新时间 + 「发件人 / 收件人」筛选。
+  // 邮件没有格式维度，所以 formats 不参与；人名筛选与项目来源的上传人同一份判定（多选 + 摘要行）。
+  const visibleEmails = mailboxEmails(mailbox).filter(email => {
+    if (query.trim() && !emailSearchText(email).toLowerCase().includes(query.trim().toLowerCase())) return false;
+    if (people.members.length > 0 && !people.members.includes(emailPersonName(email, mailbox))) return false;
+    return matchFileFilters(
+      { name: email.title, format: "其他", modified: emailDate(email.time) },
+      { formats: [], timeFilter },
+    );
+  });
 
   // 云盘列表：OneDrive / SharePoint 走层级 mock 数据，产物走真实 artifacts（无文件夹），项目资料沿用真实文件。
   const cloudTreeRoot = source === "OneDrive" ? ONE_DRIVE_ROOT : SHAREPOINT_ROOT;
@@ -338,7 +336,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
     if (entry.kind !== "file") return true;
     return matchFileFilters(
       { name: entry.name, format: cloudEntryFormat(entry), modified: cloudEntryModified(entry) },
-      { formats: useFullFilter ? formats : [], timeFilter: useFullFilter ? timeFilter : null },
+      { formats, timeFilter },
     );
   }));
   // 占位文字写明搜索范围：站点层搜站点名，站点内限定当前站点，其余页签搜文件名
@@ -353,7 +351,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
     if (entry.kind !== "file") {
       if (viaCheckbox) {
         // 站点/文件夹不是真实文件：用虚拟 File 加入输入框，图标与元信息跟随条目。
-        const name = `${source}-${entry.name}`;
+        const name = entry.name;
         const existing = attachments.find(attachment => attachment.origin === origin);
         if (existing) {
           onRemove(existing.id);
@@ -399,33 +397,41 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
         if (event.target instanceof Element && event.target.closest("[data-operation-menu], .library-calendar-popover, .library-date-layer")) event.preventDefault();
       }}
       onEscapeKeyDown={event => {
-        // 筛选菜单/日期层开着时，Esc 先关它们，不能连整个附件面板一起关掉。
+        // 邮箱下拉/筛选菜单/日期层开着时，Esc 先关它们，不能连整个附件面板一起关掉。
         // FileFilterButton 自己有 document 级 Esc 监听会关菜单，这里只负责拦住 Popover 的关闭。
-        if (filterOpen) {
+        if (mailboxOpen) {
           event.preventDefault();
-          setFilterOpen(false);
-          filterRef.current?.focus();
+          setMailboxOpen(false);
+          mailboxRef.current?.focus();
         } else if (fullFilterOpen) {
           event.preventDefault();
         }
       }}
       className="z-[350] flex h-[420px] max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] flex-col gap-[16px] overflow-hidden rounded-[20px] border border-[#f2f2f2] bg-white pl-[16px] pr-0 pt-0 pb-[12px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
-      <div role="tablist" aria-label={t("文件来源")} className="flex h-[48px] shrink-0 gap-[24px] overflow-x-auto border-b border-[#e6e6e6] pr-[16px]">
-        {(["Outlook", "OneDrive", "SharePoint", "项目资料", "产物"] as const).filter(tab => tab !== "项目资料" || hasProject).map(tab => (
-          <button
-            key={tab}
-            id={`${id}-${tab}`}
-            type="button"
-            role="tab"
-            aria-selected={source === tab}
-            aria-controls={`${id}-files`}
-            onClick={() => changeTab(tab)}
-            className={`h-[48px] shrink-0 cursor-pointer border-b-2 bg-transparent p-0 text-[16px] leading-[24px] tracking-[0.016px] ${source === tab ? "border-[#1e63f5] font-medium text-[#1e63f5]" : "border-transparent font-normal text-[rgba(0,0,0,0.6)]"}`}
-          >
-            {t(tab)}
-          </button>
-        ))}
+      {/* 灰色分隔线做成独立的一层放在页签后面：原先把 border-b 挂在 tablist 上时，
+          overflow-x-auto 会把页签的蓝线裁在分隔线上方，看着像灰线盖住了蓝线。 */}
+      <div className="relative shrink-0 pr-[16px]">
+        <div role="tablist" aria-label={t("文件来源")} className="flex h-[48px] gap-[24px] overflow-x-auto">
+          {(["Outlook", "OneDrive", "SharePoint", "项目资料", "产物"] as const).filter(tab => tab !== "项目资料" || hasProject).map(tab => (
+            <button
+              key={tab}
+              id={`${id}-${tab}`}
+              type="button"
+              role="tab"
+              aria-selected={source === tab}
+              aria-controls={`${id}-files`}
+              onClick={() => changeTab(tab)}
+              className={`relative z-10 h-[48px] shrink-0 cursor-pointer border-b-2 bg-transparent p-0 text-[16px] leading-[24px] tracking-[0.016px] ${source === tab ? "border-[#1e63f5] font-medium text-[#1e63f5]" : "border-transparent font-normal text-[rgba(0,0,0,0.6)]"}`}
+            >
+              {t(tab)}
+            </button>
+          ))}
+        </div>
+        {/* 分隔线右端要收在 16px 内边距处（Figma 9650:46400 面板 padding 左右各 16，页签下边框随内容宽）。
+            absolute 定位相对 padding box，父级的 pr-[16px] 管不到它，所以右侧必须显式 right-[16px]，
+            否则这条灰线会一路顶到面板右边圆角，看着像把页签栏和右侧封在一起。 */}
+        <div aria-hidden className="pointer-events-none absolute bottom-0 left-0 right-[16px] h-px bg-[#e6e6e6]" />
       </div>
       <div className="flex shrink-0 items-center gap-[12px] pr-[16px]">
         <label className="flex h-[32px] min-w-0 flex-1 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] pl-[8px] pr-[16px]">
@@ -446,44 +452,84 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
             </button>
           )}
         </label>
-        {/* SharePoint 站点列表页（根级）没有筛选、图标直接隐藏；进入站点后才出现。
-            除 Outlook（沿用邮件类型单选）以外，其他页签统一用完整筛选：格式（文档/表格/文件夹/其他）
-            + 更新时间（近 7 天 / 近 30 天 / 自定义），与资料库/项目筛选同一套组件与交互。 */}
-        {!(source === "SharePoint" && cloudTrail.length === 0) && (useFullFilter ? (
-          <FileFilterButton
-            ariaLabel="筛选"
-            selectedFormats={formats}
-            onFormatsChange={setFormats}
-            formatOptions={CLOUD_FORMATS}
-            timeFilter={timeFilter}
-            onTimeFilterChange={setTimeFilter}
-            onOpenChange={setFullFilterOpen}
-          />
-        ) : (
+        {/* Figma 9650:46402：搜索框右侧「收件箱 ∨」下拉（仅 Outlook）。
+            这份选择决定列表看谁、以及漏斗里那一组筛的是谁 —— 收件箱筛「发件人」、发件箱筛「收件人」，
+            两者互斥，永远不会同时出现在筛选面板里。 */}
+        {source === "Outlook" && (
           <>
-            <button ref={filterRef} type="button"             aria-label={`${t("筛选文件")}: ${t(FILTERS.find(filter => filter.value === kind)?.label ?? "全部类型")}`} aria-haspopup="menu" aria-expanded={filterOpen} onClick={() => setFilterOpen(open => !open)} className={`flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] ${filterOpen || kind !== "all" ? "bg-[#ebf4ff]" : "hover:bg-[#f2f2f2]"}`}>
-              <img src="/assets/6d02b.svg" alt="" />
+            <button
+              ref={mailboxRef}
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={mailboxOpen}
+              aria-label={`${t("邮箱")}: ${t(OUTLOOK_MAILBOXES.find(item => item.value === mailbox)?.label ?? "收件箱")}`}
+              onClick={() => setMailboxOpen(open => !open)}
+              className={`flex h-[28px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${mailboxOpen ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}
+            >
+              {t(OUTLOOK_MAILBOXES.find(item => item.value === mailbox)?.label ?? "收件箱")}
+              <img src="/assets/msg-fold-down.svg" alt="" className="size-[16px] shrink-0" />
             </button>
-            {filterOpen && (
-              <OperationMenu ref={filterMenuRef} anchor={filterRef.current} gap={4} role="menu" aria-label={t("文件类型")} onKeyDown={event => {
-                if (event.key === "Escape") {
-                  event.stopPropagation();
-                  setFilterOpen(false);
-                  filterRef.current?.focus();
-                }
-              }} className="w-[168px] rounded-[12px] border border-[#f2f2f2] bg-white p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
-                {FILTERS.map(filter => (
-                  <button key={filter.value} type="button" role="menuitemradio" aria-checked={kind === filter.value} onClick={() => {
-                    setKind(filter.value);
-                    setFilterOpen(false);
-                  }} className={`flex w-full cursor-pointer rounded-[8px] px-[8px] py-[8px] text-left text-[14px] font-normal hover:bg-[#f2f2f2] ${kind === filter.value ? "text-[#1e63f5]" : ""}`}>{t(filter.label)}</button>
-                ))}
-                {/* Figma 9773:69397：非「全部类型」时显示重置入口 */}
-                {kind !== "all" && <FilterResetRow onReset={() => setKind("all")} />}
+            {mailboxOpen && (
+              <OperationMenu
+                anchor={mailboxRef.current}
+                align="end"
+                gap={4}
+                role="menu"
+                aria-label={t("选择邮箱")}
+                onKeyDown={event => {
+                  if (event.key === "Escape") {
+                    event.stopPropagation();
+                    setMailboxOpen(false);
+                    mailboxRef.current?.focus();
+                  }
+                }}
+                className="w-[160px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+              >
+                <div className="flex flex-col py-[4px]">
+                  {OUTLOOK_MAILBOXES.map(item => (
+                    <button
+                      key={item.value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={mailbox === item.value}
+                      onClick={() => {
+                        setMailbox(item.value);
+                        setMailboxOpen(false);
+                        setFullFilterOpen(false);
+                      }}
+                      className={`flex h-[36px] w-full cursor-pointer items-center justify-between rounded-[8px] px-[8px] text-left text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] ${mailbox === item.value ? "font-medium" : "font-normal"}`}
+                    >
+                      {t(item.label)}
+                      {mailbox === item.value && <img src="/assets/ecd73.svg" alt="" />}
+                    </button>
+                  ))}
+                </div>
               </OperationMenu>
             )}
           </>
-        ))}
+        )}
+        {/* SharePoint 站点列表页（根级）没有筛选、图标直接隐藏；进入站点后才出现。
+            其余页签统一用完整筛选：格式（文档/表格/文件夹/其他）+ 更新时间（近 7 天 / 近 30 天 / 自定义），
+            Outlook 换成「发件人 / 收件人」+ 更新时间 —— 都是同一个 FileFilterButton，
+            与项目「来源」筛上传人完全同一套交互（空态行 → 选择成员浮层 → 摘要行 hover 编辑/删除 → 重置筛选项）。 */}
+        {!(source === "SharePoint" && cloudTrail.length === 0) && (
+          <FileFilterButton
+            key={`${source}-${source === "Outlook" ? mailbox : ""}`}
+            ariaLabel="筛选"
+            selectedFormats={formats}
+            onFormatsChange={setFormats}
+            formatOptions={showFormats ? CLOUD_FORMATS : []}
+            timeFilter={timeFilter}
+            onTimeFilterChange={setTimeFilter}
+            uploader={source === "Outlook" ? people : undefined}
+            onUploaderChange={source === "Outlook" ? setPeople : undefined}
+            uploaderLabel={peopleLabel}
+            uploaderEmptyLabel="请选择"
+            showSelfOption={false}
+            uploaderOptions={source === "Outlook" ? emailPeople(mailbox) : undefined}
+            onOpenChange={setFullFilterOpen}
+          />
+        )}
       </div>
       {/* 面板本体左内边距 16、右侧留给滚动条（pr-0），因此列表内容右侧再补 10px：
           16px 减去 .outlook-scroll 的 6px 滚动条宽度，让行的底色左右同为 16px，滚动条仍贴最右。 */}
@@ -494,6 +540,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
             isSelected={email => attachments.some(attachment => attachment.origin === `Outlook:${email.id}`)}
             onToggle={selectEmail}
             narrow={panelNarrow}
+            mailbox={mailbox}
           />
         ) : (
         <div className="flex flex-col gap-[16px]">
@@ -515,7 +562,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
               const isFile = entry.kind === "file";
               const item = entry.real;
               // 文件夹/站点以虚拟附件名进输入框；文件用真实附件名。选中态统一由 attachments 驱动
-              const name = isFile && item ? `${source}-${item.name}` : `${source}-${entry.name}`;
+              const name = isFile && item ? item.name : entry.name;
               const selected = attachments.some(attachment => attachment.origin === entryOrigin(entry));
               const pending = isFile && pendingName === name;
               return (
@@ -536,7 +583,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
                       openCloudEntry(entry);
                     }
                   }}
-                  className={`flex w-full shrink-0 items-center gap-[8px] rounded-[8px] px-[8px] py-[8px] text-left font-normal outline-none focus-visible:ring-1 focus-visible:ring-[#1c61f1] ${entry.disabled ? "cursor-not-allowed" : "cursor-pointer"} ${selected ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}
+                  className={`group flex w-full shrink-0 items-center gap-[8px] rounded-[8px] px-[8px] py-[8px] text-left font-normal outline-none focus-visible:ring-1 focus-visible:ring-[#1c61f1] ${entry.disabled ? "cursor-not-allowed" : "cursor-pointer"} ${selected ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}
                 >
                   {entry.disabled ? (
                     <img src={CLOUD_UNCHECKED} alt="" className="size-[16px] shrink-0 opacity-40" />
@@ -564,6 +611,16 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
                     <span className={`truncate text-[14px] leading-[22px] tracking-[0.014px] ${entry.disabled ? "text-[rgba(0,0,0,0.26)]" : "text-[rgba(0,0,0,0.88)]"}`}>{entry.name}</span>
                     <span className={`truncate text-[12px] leading-[20px] tracking-[0.012px] ${entry.disabled ? "text-[rgba(0,0,0,0.26)]" : "text-[rgba(0,0,0,0.6)]"}`}>{pending ? t("读取中") : entry.meta}</span>
                   </span>
+                  {/* 可下钻的条目（文件夹 / SharePoint 站点）hover 时右侧浮出 16px 右箭头（Figma 9622:48234 的 Direction right-large）。
+                      平时不占视觉噪音，键盘聚焦时同样出现，方便只靠键盘的人知道这里能进。 */}
+                  {(entry.kind === "folder" || entry.kind === "site") && !entry.disabled && (
+                    <img
+                      src="/assets/file-drill-right.svg"
+                      alt=""
+                      aria-hidden
+                      className="pointer-events-none size-[16px] shrink-0 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                    />
+                  )}
                 </div>
               );
             })}

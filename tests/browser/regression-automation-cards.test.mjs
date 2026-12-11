@@ -159,7 +159,7 @@ test("自动化删除状态同步：列表删除后会话卡片变为已删除",
   });
 });
 
-test("自动化立即执行：请求带 automationRun 且写回创建会话", { timeout: 90000 }, async () => {
+test("自动化立即执行：请求带 automationRun 且写回「新建一个任务」新建的会话", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     await createAutomation(page, mock);
     await clickText(page, "自动化任务");
@@ -174,7 +174,7 @@ test("自动化立即执行：请求带 automationRun 且写回创建会话", { 
     assert.equal(session.body.automationRun, true, "立即执行应带 automationRun");
     const userTurns = session.body.messages.filter((message) => message.role === "user");
     assert.ok(userTurns.some((turn) => turn.content.includes(`每天早上${TITLE}`)), "请求应带上任务内容");
-    assert.ok(await clickSidebarTask(page, TITLE), "执行时应落在创建任务的会话");
+    assert.ok(await clickSidebarTask(page, `${TITLE}（自动化）`), "执行时应落在「新建一个任务」新建的会话");
     assert.ok((await chatText(page)).includes(`每天早上${TITLE}`), "任务内容应出现在落点会话");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });

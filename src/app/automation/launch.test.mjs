@@ -116,3 +116,20 @@ test("passes attachments through to meta without rewriting them", () => {
   }, describeSchedule);
   assert.equal(launch.meta.attachments, attachments);
 });
+
+test("carries run target into meta without rewriting it", () => {
+  const runTarget = { conversationId: "source", taskName: "每日简报落点", projectId: 42 };
+  const launch = buildAutomationLaunch({
+    schedule: { ...baseSchedule },
+    prompt: "生成每日简报",
+    newSessionEachRun: false,
+    runTarget,
+  }, describeSchedule);
+  assert.equal(launch.meta.runTarget, runTarget);
+  assert.equal(launch.meta.runTarget.taskName, "每日简报落点");
+  assert.equal("runTarget" in buildAutomationLaunch({
+    schedule: { ...baseSchedule },
+    prompt: "无落点",
+    newSessionEachRun: true,
+  }, describeSchedule).meta, false);
+});

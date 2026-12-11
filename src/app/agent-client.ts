@@ -10,6 +10,8 @@ export type AgentIntent = { type: string; text: string; status?: "done" | "runni
 
 export type AgentEvent =
   | { type: "run.start"; data: { runId?: number | null } }
+  // 服务端按用户原话判出的意图（工作台 / PPT / 自动化 / 调研），run.start 之后立刻下发
+  | { type: "intent.mode"; data: { mode: "workbench" | "ppt" | "automation" | "research" | "chat"; reason?: string } }
   | { type: "tool.phase"; data: { stage: "start" | "end"; steps?: { label: string; icon: string }[] } }
   | { type: "plan.summary"; data: { text: string; title?: string; round?: number; intents?: AgentIntent[]; slots?: number[]; actions?: { label: string; icon: string; running?: string }[] } }
   | { type: "step.end"; data: { index: number; label?: string } }
@@ -30,6 +32,9 @@ export type StreamChatOptions = {
   messages: ChatTurn[];
   runId: number;
   signal: AbortSignal;
+  // 本轮用哪个模型 + 开关密码换来的凭证（服务端校验不过一律拒答）
+  model?: "zhipu" | "deepseek";
+  modelToken?: string;
   // 本轮是「已有自动化任务的立即执行」：服务端据此禁止再创建自动化任务。
   automationRun?: boolean;
   // 本轮来自「新建自动化任务」弹窗：条件已填齐，服务端据此补齐 create_automation 的参数。
@@ -40,13 +45,14 @@ export type StreamChatOptions = {
   onEvent: (event: AgentEvent) => void;
 };
 
-export async function streamChat({ messages, runId, signal, automationRun, automationSeed, workbench, onEvent }: StreamChatOptions): Promise<void> {
-  const response = await fetch("/api/chat", {
+export async function streamChat({ messages, runId, signal, model, modelToken, automationRun, automationSeed, workbench, onEvent }: StreamChatOptions): Promise<void> {  const response = await fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       messages,
       runId,
+      ...(model ? { model } : {}),
+      ...(modelToken ? { modelToken } : {}),
       ...(automationRun ? { automationRun: true } : {}),
       ...(automationSeed ? { automationSeed } : {}),
       ...(workbench ? { workbench: true } : {}),

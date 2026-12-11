@@ -1,12 +1,10 @@
 name: CI
 
-# PR 和推 main 都跑同一套检查，保证 main 上永远是验证过的版本。
 on:
   pull_request:
   push:
     branches: [main]
 
-# 同一个分支的多次推送只保留最新一次运行。
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -19,8 +17,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # pnpm 版本必须显式钉住：仓库的 lockfile 依赖 pnpm 10 的 overrides 语义，
-      # 用最新 pnpm 装会直接 ERR_PNPM_LOCKFILE_CONFIG_MISMATCH。
       - uses: pnpm/action-setup@v4
         with:
           version: 10.34.3
@@ -32,44 +28,39 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # = pnpm test && pnpm typecheck && pnpm build:check
       - run: pnpm check
 
   discover-browser-tests:
     name: 发现浏览器测试
     runs-on: ubuntu-latest
     outputs:
-      files: ${{ steps.discover.outputs.files }}
+      shards: ${{ steps.discover.outputs.shards }}
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: 列出浏览器测试文件
+
+      - name: 按耗时装箱出分片
         id: discover
         run: |
-          node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
-          import { readdirSync } from "node:fs";
-          const files = readdirSync("tests/browser").filter(name => name.endsWith(".test.mjs")).sort();
-          if (files.length === 0) throw new Error("没有找到浏览器测试文件");
-          console.log(`files=${JSON.stringify(files)}`);
-          NODE
+          node scripts/browser-shards.mjs > shards.json
+          cat shards.json
+          echo "shards=$(cat shards.json)" >> "$GITHUB_OUTPUT"
 
-  # 每个测试文件各占一台 runner 并行跑：互不抢 CPU，总耗时约等于最慢的那个文件。
   browser:
-    name: 浏览器回归 (${{ matrix.file }})
+    name: 浏览器回归 (${{ matrix.shard.name }})
     needs: discover-browser-tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
-      # 某一个文件失败时，其余文件继续跑完，方便一次看清所有失败。
       fail-fast: false
       matrix:
-        file: ${{ fromJSON(needs.discover-browser-tests.outputs.files) }}
+        shard: ${{ fromJSON(needs.discover-browser-tests.outputs.shards) }}
     steps:
       - uses: actions/checkout@v4
 
-      # 与 check job 同样钉住版本：lockfile 依赖 pnpm 10 的 overrides 语义。
       - uses: pnpm/action-setup@v4
         with:
           version: 10.34.3
@@ -81,8 +72,6 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # 测试用 puppeteer-core，不自带浏览器；ubuntu-latest 镜像预装 Chrome/Chromium。
-      # 显式解析并导出 CHROME_PATH，找不到就立刻失败，避免测试阶段才报「找不到 Chrome」。
       - name: 定位 Chrome/Chromium
         run: |
           CHROME_PATH=""
@@ -99,8 +88,18 @@ jobs:
           echo "CHROME_PATH=$CHROME_PATH" >> "$GITHUB_ENV"
           "$CHROME_PATH" --version
 
-      # 每个 job 只跑一个测试文件，该文件内部的用例仍是串行（它们共用一个 mock 单例）。
       - name: 浏览器回归
         env:
-          BROWSER_TEST_FILE: ${{ matrix.file }}
-        run: node --test "tests/browser/$BROWSER_TEST_FILE"
+          BROWSER_BUILD_DIR: ${{ runner.temp }}/browser-build
+          FILES: ${{ matrix.shard.files }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FILES:-}" ]; then
+            echo "::error::该分片没有文件，检查 scripts/browser-shards.mjs 的输出"
+            exit 1
+          fi
+          paths=()
+          for name in $FILES; do
+            paths+=("tests/browser/$name")
+          done
+          node --test --test-concurrency=1 "${paths[@]}"

@@ -2,13 +2,18 @@ import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { loadModelConfig, validateModelConfig, checkEnvFileSafety } from './env.mjs'
-import { TOOL_SCHEMAS, TOOL_META, executeTool, fetchStockQuote, getWeather, isStockToken, isBroadTodayNewsRequest } from './tools.mjs'
+import { loadModelConfig, loadDeepSeekConfig, loadModelSwitch, validateModelConfig, validateModelSwitch, checkEnvFileSafety } from './env.mjs'
+import { createModelAuthHandler, resolveChatModel } from './model-access.mjs'
+import { TOOL_SCHEMAS, TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { checkBodySize, createRateLimiter, getClientIp, readLimit, DEFAULT_MAX_BODY_BYTES, DEFAULT_RATE_PER_MIN } from './guards.mjs'
 import { readIconSvg, readKubaiAsset } from './icons.mjs'
 import { sanitizeAutomationSeed } from './automation-seed.mjs'
-import { composeWorkbenchAnswer, enrichWorkbenchMetrics, inferWorkbenchMetrics, parseWorkbenchFromHtml } from './workbench.mjs'
+import { fetchUpstream, describeUpstreamResponse } from './upstream.mjs'
+import { detectIntent } from './intent.mjs'
+import { composeSpecAnswer } from './workbench.mjs'
+import { fallbackSpec } from './spec.mjs'
+import { generatePageSpec } from './page-generator.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATIC_DIR = path.join(ROOT, 'dist')
@@ -24,6 +29,13 @@ const limiter = createRateLimiter({ max: RATE_PER_MIN })
 const config = loadModelConfig()
 const validation = validateModelConfig(config)
 const safety = checkEnvFileSafety()
+// 模型开关密码有问题不拦启动：拦了会让整个服务起不来，而它只影响「打开模型开关」这一个动作，
+// 由 /api/model 把错误原文回给前端；这里只记日志提醒。
+const switchValidation = validateModelSwitch(loadModelSwitch())
+if (!switchValidation.ok) {
+  console.error('模型开关配置不合法：')
+  console.error(switchValidation.errors.join('\n'))
+}
 // 配置不合法不在 import 时退出：独立进程（npm run serve）启动前再检查退出，
 // Serverless（api/chat.mjs）里由 handler 把错误以 500 返回，进程必须保活
 const startupErrors = [...safety.errors, ...validation.errors]
@@ -91,12 +103,21 @@ const SYSTEM_PROMPT = [
   '开头先用一句 <p> 引导句，再写小节标题；标题与正文的间距由样式自动处理，不要在 HTML 里加空标签或换行来凑间距。',
 ].join('\n')
 
-// 「构建工作台」入口发起的一轮：右侧分栏确认在等这份工作台方案。
-// 这里的约束要比通用规则更硬：哪怕用户这句话里有「项目管理」这类容易被联想成定时任务的字眼，
-// 也必须产出工作台本身，不能退化成 create_automation 的任务详情，也不能变成工具推荐清单。
-const WORKBENCH_PROMPT = [
-  '\n【本轮是「构建工作台」】用户点了工作台入口，右侧分栏正在等这份工作台的结构。必须先把结构交给 create_workbench：工作台名称、一句话用途、3~5 个模块，每个模块给 2~6 个要展示的字段或指标（写字段名，不要写句子），能判断数据来源就填 source。工具调用完成后，正文只写一小段：先说这个工作台用来盯什么，再点出几个模块的名字，最后一句说明下一步可以补什么数据。',
-  '硬性禁止：绝对不要调用 create_automation；不要追问「是否需要定时更新」；不要输出「任务名称 / 执行周期 / 执行时刻 / 任务内容」这类自动化任务字段；不要把模块和字段在正文里再完整罗列一遍；不要罗列市面上的项目管理或工作台软件推荐。',
+// 「构建工作台」入口发起的一轮已经不再走对话模型：页面结构由 page-generator.mjs 用一次
+// 独立的「只输出 JSON」请求生成，正文由服务端收口。原来那段 WORKBENCH_PROMPT 里的
+// 排版规则 / 信息形态规则 / 数据纪律已搬到 pageSpecPrompt()，与组件清单放在一处维护。
+
+// 用户这句话本身就是「调研 / 要看最新动态」，先联网再回答，不要凭记忆答。
+// 只加约束、不摘工具：仍然允许并行调用多个工具（查行情、算数）来把结论坐实。
+const RESEARCH_PROMPT = [
+  '\n【本轮是调研 / 资讯类问题】先调用 web_search 拿到真实资料再写正文，不要凭记忆作答；信息面广时分两三次不同关键词的搜索，不要用整句问话当关键词。',
+  '正文给结论和要点，按「发生了什么 / 关键细节 / 对我们的影响」这类结构分条写；来源由界面单独展示，正文不要罗列媒体名和链接。',
+  '搜不到或结果过时就如实说明局限，不要编造时间、数字和结论。',
+].join('')
+
+// 用户这句话是在安排一件重复性的事：直接建任务，不要先聊一轮。
+const AUTOMATION_PROMPT = [
+  '\n【本轮是自动化任务意图】用户这句话是在安排「按周期自动执行」的事，不是要一段解释。条件说全了就直接调用 create_automation；缺条件时工具会返回 question，把问题原样转述给用户即可，不要自己补默认时刻，也不要说「已创建」。',
 ].join('')
 
 // Agent 循环上限：防止模型反复调工具导致无限循环 / 烧 token。
@@ -145,7 +166,7 @@ function normalizeFollowUp(value) {
 
 const BANNED_FOLLOWUP = /^(请|帮我)?总结(一下|下)?(这段|上述|以上)?(内容|要点)|展开(讲讲|说说)|有没有(其他|别的)(案例|例子)|还有什么|更多(信息|细节)/
 
-async function generateFollowUps({ userText, answerHtml, signal }) {
+async function generateFollowUps({ userText, answerHtml, modelConfig = config, signal }) {
   const answer = htmlToPlain(answerHtml).slice(0, 6000)
   if (!userText || !answer) return []
   const requestMessages = [
@@ -158,14 +179,14 @@ async function generateFollowUps({ userText, answerHtml, signal }) {
   let best = []
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const upstream = await fetch(`${config.baseUrl}/chat/completions`, {
+      const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${config.apiKey}`,
+          Authorization: `Bearer ${modelConfig.apiKey}`,
         },
         body: JSON.stringify({
-          model: config.model,
+          model: modelConfig.model,
           messages: requestMessages,
           stream: false,
           temperature: 0.5,
@@ -432,6 +453,22 @@ async function serveStatic(req, res, urlPath) {
   }
 }
 
+/**
+ * fetch 抛出时 error.message 只有一句「fetch failed」，真正原因藏在 error.cause 里
+ * （ENOTFOUND 解析失败 / ECONNREFUSED 对端拒绝 / UND_ERR_CONNECT_TIMEOUT 连不上 / 证书校验失败）。
+ * 不透出来的话，线上只能看到「模型调用失败」，分不清是 key、模型 ID 还是网络，
+ * 排查时只能靠猜 —— 52op 那条 DeepSeek 链路就是这么卡住的。
+ */
+function describeUpstreamError(error, baseUrl) {
+  const message = String(error?.message ?? '').trim() || '模型调用失败'
+  const cause = error?.cause
+  const code = cause?.code ?? cause?.errno ?? ''
+  const detail = typeof cause?.message === 'string' && cause.message !== message ? cause.message : ''
+  const suffix = [code, detail].filter(Boolean).join('；')
+  if (!suffix) return message
+  return `${message}：${suffix}${baseUrl ? `（${baseUrl}）` : ''}`
+}
+
 export async function handleChat(req, res) {
   let body
   try {
@@ -452,6 +489,24 @@ export async function handleChat(req, res) {
     sendJson(res, 400, { error: 'messages is empty' }); return
   }
 
+  // 一句话意图：以前只有「构建工作台」开关能进流程，用户明确说了「做个工作台」却不触发。
+  // 这里先按原话判一次（纯规则、零额外延迟），命中就把这一轮路由成对应模式；
+  // 没命中仍然交给模型自己判断（create_workbench / create_automation 本来就常驻工具表）。
+  const lastUserText = [...messages].reverse().find(m => m.role === 'user')?.content ?? ''
+  const explicitWorkbench = body.workbench === true
+  const intent = explicitWorkbench
+    ? { mode: 'workbench', reason: 'explicit:workbench' }
+    : detectIntent(lastUserText)
+
+  // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
+  // body.model 只决定「用哪个」，没有有效凭证一律拒绝 —— 不回退到默认模型，
+  // 否则用户关掉开关后仍然能聊，密码就形同虚设。
+  const selection = resolveChatModel({ requested: body.model, token: body.modelToken })
+  if (selection.error) {
+    sendJson(res, 403, { error: selection.error }); return
+  }
+  const modelConfig = selection.config
+
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
@@ -459,15 +514,20 @@ export async function handleChat(req, res) {
     'X-Accel-Buffering': 'no',
   })
   sse(res, 'run.start', { runId: body.runId ?? null })
+  // 意图先下发：前端据此决定要不要打开右侧工作台分栏（不再只认输入框那颗开关）。
+  sse(res, 'intent.mode', { mode: intent.mode, reason: intent.reason })
 
   const controller = new AbortController()
   // 模型请求硬超时：Vercel 函数机房（境外）连 open.bigmodel.cn 可能长期无响应，
   // 不兜底的话前端会永远停在「正在思考」。到时主动 abort，由主流程 catch 发 run.error。
+  // 工作台轮次要连做两次结构化生成（首次 + 一次修复），这个模型出 JSON 又慢，
+  // 整轮给到 110s：每次调用自己也有超时，这里只是防止整轮吊死。
+  const workbenchRound = explicitWorkbench || intent.mode === 'workbench'
   let upstreamTimedOut = false
   const upstreamGuard = setTimeout(() => {
     upstreamTimedOut = true
     controller.abort(new Error('模型服务响应超时，请稍后重试'))
-  }, 45000)
+  }, workbenchRound ? 110000 : 45000)
   let closed = false
   const close = () => { if (!closed) { closed = true; controller.abort() } }
   // 只听 res 的 close：req 的 'close' 在请求体读完（小请求几乎立刻）就触发，
@@ -477,32 +537,29 @@ export async function handleChat(req, res) {
 
   // 「立即执行」模式下直接把 create_automation 从工具表里摘掉：
   // 光靠 system 说不许建，弱模型仍会把执行文案当成新建任务去追问排期；工具不在，就无从误调。
-  // 「构建工作台」同理：用户要的是工作台方案，模型很容易把「搭建」读成「建个定时任务定期汇总」，
-  // 把工具摘掉才是硬约束，光靠 prompt 拦不住弱模型。
-  const workbenchRound = body.workbench === true
-  // 工作台轮次只挂 create_workbench：这一轮的唯一产物是结构化工作台，
-  // 留太多工具它就会跑去联网搜「工作台软件推荐」，或者又把 create_automation 翻出来。
-  const activeTools = workbenchRound
-    ? TOOL_SCHEMAS.filter(tool => tool.function.name === 'create_workbench')
-    : body.automationRun === true
-      ? TOOL_SCHEMAS.filter(tool => tool.function.name !== 'create_automation')
-      : TOOL_SCHEMAS
+  // 工作台轮次不进 Agent 循环（页面结构由 page-generator 单独生成），这里只保留 automationRun 的差异。
+  const activeTools = body.automationRun === true
+    ? TOOL_SCHEMAS.filter(tool => tool.function.name !== 'create_automation')
+    : TOOL_SCHEMAS
   // 新建自动化任务弹窗发起的一轮：四项条件在弹窗里已经填齐。
   // 带着结构化 seed 进来，一是让模型不用再追问、直接调工具，二是参数以用户填的为准。
   // 前端 payload 不可信：字段白名单 / 类型 / 长度 / 控制字符在独立模块里校验后再拼进 prompt。
   const automationSeed = sanitizeAutomationSeed(body.automationSeed)
   // 带 tools 的会话上下文：system + 历史 + 本轮用户消息。工具结果以 role:tool 回灌到这个数组。
-  const conversation = [{ role: 'system', content: workbenchRound
-    // 工作台轮次：右侧分栏在等方案，这里把「不是自动化任务」说到最死，并给出输出结构。
-    ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${WORKBENCH_PROMPT}`
-    : body.automationRun === true
+  const conversation = [{ role: 'system', content: body.automationRun === true
     // 自动化任务的「立即执行」：这条消息本身就是任务的执行内容，不是新建任务的指令。
     // 不拦的话，模型看到「汇总未读邮件」这类文案很容易又调一次 create_automation。
     ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。\n【本次是任务执行】这是用户已有自动化任务的本次执行内容，请直接完成这件事并给出结果：不要调用 create_automation，不要追问执行周期或时刻，也不要声称「已创建 / 创建成功 / 已为您设置定时任务」—— 任务在用户创建时就已存在。缺少数据来源或工具时（例如读不到邮箱），如实说明做不到的部分，不要编造执行结果。`
     : automationSeed
       // 弹窗已填齐任务名 / 周期 / 时刻 / 执行内容，模型只负责确认 + 补图标关键词，不要再追问。
       ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。\n【本次来自「新建自动化任务」弹窗】用户已在表单里填齐条件（任务名：${automationSeed.title || '未填写，请你按执行内容概括一个 15 字以内的短标题（最多 30 字）'}；周期：${automationSeed.cycle ?? ''}；时刻：${automationSeed.time ?? ''}；执行内容：${automationSeed.goal ?? ''}）。这是确定的创建指令：不要再追问任何一项，直接调用 create_automation，参数沿用用户填写的内容；title 必须是这件事的概括（15 字以内最好，最多 30 字），不许照抄执行内容原文或「帮我创建…」这类外壳；同时给出 2~4 个描述任务语义的英文 iconKeywords（如 "mail inbox"）。工具返回 created:true 后用一两句话确认周期与时刻，不要说「已创建」以外的额外承诺。`
-      : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。` }, ...messages]
+      : intent.mode === 'research'
+        // 调研 / 资讯类：先联网再答，不要凭记忆编最新动态。
+        ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${RESEARCH_PROMPT}`
+        : intent.mode === 'automation'
+          // 重复性安排：直接建任务，不要先聊一轮再问要不要建。
+          ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${AUTOMATION_PROMPT}`
+          : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。` }, ...messages]
   let usage = null
   // 真实来源：只有工具在 output 里带 sources 时才累积；无来源的回答 run.end 下发空数组，前端据此不显示来源徽标。
   let collectedSources = []
@@ -519,14 +576,15 @@ export async function handleChat(req, res) {
   async function callModel(options = {}) {
     const messages = options.messages ?? conversation
     const tools = 'tools' in options ? options.tools : activeTools
-    const upstream = await fetch(`${config.baseUrl}/chat/completions`, {
+    // 连不上（跨境丢包）时自动再试一次：握手阶段失败还没消费任何流，重试是安全的。
+    const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.apiKey}`,
+        Authorization: `Bearer ${modelConfig.apiKey}`,
       },
       body: JSON.stringify({
-        model: config.model,
+        model: modelConfig.model,
         messages,
         tools,
         tool_choice: 'auto',
@@ -539,12 +597,7 @@ export async function handleChat(req, res) {
 
     if (!upstream.ok || !upstream.body) {
       const detail = await upstream.text().catch(() => '')
-      let message = `模型服务返回 ${upstream.status}`
-      try {
-        const parsed = JSON.parse(detail)
-        if (parsed?.error?.message) message = parsed.error.message
-      } catch { /* 响应不是 JSON，保留默认提示 */ }
-      const error = new Error(message)
+      const error = new Error(describeUpstreamResponse(upstream.status, detail))
       error.code = upstream.status
       throw error
     }
@@ -646,6 +699,131 @@ export async function handleChat(req, res) {
     let fakeToolTried = false
     // 本轮用户原话（供 create_automation 兜底解析排期用）
     const lastUserContent = [...messages].reverse().find(m => m.role === 'user')?.content ?? ''
+
+    // ── 工作台轮次：页面结构走独立的 JSON 通道，不进 Agent 循环 ──
+    // 弱模型在带 page 的工具 schema 下经常「completion_tokens 有值、content 却是空」，
+    // 同一个 schema 换个形状成功率就在 0%~100% 之间乱跳；而被要求「只输出 JSON」时稳定得多。
+    // 所以这一轮不挂工具、不写正文，由服务端拿结构 + 收口正文（细节都在右侧面板）。
+    // 首次不合法可以带错误再要一次，两次都不行就下发一页可解释的兜底页，不再第三次。
+    if (workbenchRound) {
+      const specStartedAt = Date.now()
+      // 整轮预算：这个模型只有 ~27 token/s，一次结构化生成就要 20~35s；
+      // 只有「结构不合法」才值得再来一次（超时重试只会再超时）。
+      const SPEC_BUDGET_MS = 85000
+      const specRaw = []
+      const specErrors = []
+      let spec = null
+      let attempts = 0
+      let reason = ''
+      // 执行过程不能因为「本轮不进工具循环」就消失：这一轮真的在做的事是
+      // 「编排页面结构 →（结构不合法时）修正结构 → 定稿」，按真实里程碑下发步骤。
+      // 前端另靠 plan.summary 里的「工作台」二字打开右侧分栏，并在拿到结构前显示「正在生成工作台」动效，
+      // 所以这两组事件必须在第一次请求之前就发出去，否则面板要等结构算完才弹、跳过整个加载态。
+      let lastRound = 0
+      const startStep = (round, text, title, label) => {
+        lastRound = round
+        sse(res, 'plan.summary', {
+          text,
+          title,
+          round,
+          intents: [{ type: 'generate', text: label, status: 'running' }],
+          slots: [0],
+        })
+        sse(res, 'tool.call', {
+          callId: `workbench-${round}`,
+          name: 'create_workbench',
+          label,
+          icon: TOOL_META.create_workbench.icon,
+          running: `正在${label}`,
+          round,
+          args: {},
+        })
+      }
+      const endStep = (round, ok, label, output) => {
+        sse(res, 'tool.result', {
+          callId: `workbench-${round}`,
+          name: 'create_workbench',
+          label,
+          ok,
+          round,
+          output,
+        })
+      }
+      startStep(0, '正在编排工作台页面', '工作台构建', '编排页面结构')
+      while (!spec && attempts < 2) {
+        const remaining = SPEC_BUDGET_MS - (Date.now() - specStartedAt)
+        // 剩得太少就别开了：开也大概率超时，还不如直接走兜底页
+        if (attempts > 0 && remaining < 12000) break
+        attempts += 1
+        const result = await generatePageSpec({
+          config: modelConfig,
+          userText: lastUserContent,
+          previousErrors: attempts > 1 ? specErrors : [],
+          signal: controller.signal,
+          timeoutMs: Math.min(attempts > 1 ? 30000 : 42000, remaining),
+        })
+        specRaw.push(result.raw)
+        specErrors.push(...result.errors)
+        reason = result.reason
+        if (result.ok) spec = result.spec
+        if (closed) return
+        // 超时 / 没内容 / 网络错误：再来一次基本还是同样的结果，不浪费第二次
+        if (!spec && !['invalid_spec', 'invalid_json'].includes(reason)) break
+        // 结构不合法且还打算再试：先把这一步收成「未通过校验」，再开一条修正步骤，
+        // 让执行过程如实反映「试了一次、没通过、正在改」，而不是一直转圈。
+        if (!spec && attempts < 2) {
+          const left = SPEC_BUDGET_MS - (Date.now() - specStartedAt)
+          if (left >= 12000) {
+            endStep(lastRound, false, '页面结构未通过校验', { errors: result.errors.slice(0, 4) })
+            startStep(attempts, '正在修正页面结构', '结构修正', '修正页面结构')
+          }
+        }
+      }
+      const specFailed = !spec
+      if (!spec) spec = fallbackSpec(specErrors[0] ?? '模型两次都没有给出合法的页面结构')
+      // 收尾这一步：成功就说已生成，失败（两次都不行 / 超时）也要如实收口，不能留一条永远转圈的步骤。
+      endStep(lastRound, !specFailed, specFailed ? '页面结构未生成' : '已生成页面结构', {
+        name: spec.title,
+        ...(specFailed ? { errors: specErrors.slice(0, 4), reason } : {}),
+      })
+      if (closed) return
+      // 结构先交给右侧分栏，再发正文：面板从「正在生成工作台」动效直接换成页面。
+      // debug 里的 raw 是模型这次的原话（跑批留档用，界面上不显示）。
+      sse(res, 'workbench.build', {
+        workbench: { name: spec.title, ...(spec.purpose ? { purpose: spec.purpose } : {}), modules: [] },
+        spec,
+        debug: {
+          attempts,
+          errors: specErrors.slice(0, 8),
+          raw: specRaw.filter(Boolean).join('\n\n──────\n\n'),
+          elapsedMs: Date.now() - specStartedAt,
+          reason,
+          failed: specFailed,
+        },
+      })
+      if (closed) return
+
+      const finalAnswer = composeSpecAnswer(spec)
+      sse(res, 'answer.start', {})
+      sse(res, 'message.delta', { text: finalAnswer })
+      if (closed) return
+      sse(res, 'answer.end', {})
+      if (closed) return
+      // 这一轮已经花了不少时间（多半是修过一次结构）：推荐追问是锦上添花，
+      // 优先保证 run.end 能在这轮超时前发出去，别为了三条追问把整轮拖断。
+      const specElapsed = Date.now() - specStartedAt
+      const specFollowUps = specElapsed > 30000
+        ? []
+        : await generateFollowUps({
+          userText: lastUserContent,
+          answerHtml: finalAnswer,
+          signal: controller.signal,
+        })
+      if (closed) return
+      sse(res, 'run.end', { text: finalAnswer, plainText: htmlToPlain(finalAnswer), usage, sources: [], followUps: specFollowUps })
+      return
+    }
+
     while (true) {
       if (closed) return
       // 步数用尽：不给工具，只让它把已有结果讲清楚
@@ -768,28 +946,6 @@ export async function handleChat(req, res) {
         let finalAnswer = normalized === answer ? answer : normalized
         let verdict = null
         let retried = false
-        // 工作台轮次的结构：正文收口与面板下发共用同一份。
-        // 优先用 create_workbench 的真实产出；模型没调工具时按正文 h3/li 反推，保证面板不留白。
-        let workbenchDoc = null
-        if (workbenchRound) {
-          const builtLog = [...toolLog].reverse().find(entry => entry.name === 'create_workbench' && entry.output?.workbench)
-          const parsed = builtLog?.output.workbench ?? parseWorkbenchFromHtml(finalAnswer, lastUserContent)
-          // 声明的指标在这一步就取真实数值（行情走腾讯财经、天气走 Open-Meteo，都免 key）；
-          // 取不到的保留指标名、不出数值，面板显示「—」，不编数字。
-          // 模型经常只把「上证指数」写进字段、不声明指标：先按字段名反推（指数走白名单，天气抠城市名），
-          // 再统一取数。反推认错不会出假数据——取不到就丢掉这条指标。
-          workbenchDoc = parsed
-            ? await enrichWorkbenchMetrics(
-              inferWorkbenchMetrics(parsed, { isStockToken }),
-              { fetchQuote: fetchStockQuote, fetchWeather: getWeather, timeoutMs: 5000 },
-            )
-            : null
-          if (closed) return
-          // 细节都在右侧面板：正文还整段复述字段时就换成两句短说明，避免正文与面板重复
-          if (workbenchDoc && htmlToPlain(finalAnswer).replace(/\s/g, '').length > 140) {
-            finalAnswer = composeWorkbenchAnswer(workbenchDoc)
-          }
-        }
         if (toolLog.length && !newsFailed) {
           sse(res, 'verify.start', { attempt: 1, label: '检查回答和工具状态' })
           const newsSummary = isBroadTodayNewsRequest(lastUserContent)
@@ -831,10 +987,6 @@ export async function handleChat(req, res) {
           if (closed) return
         }
 
-        // 工作台结构先交给右侧分栏，再发正文：面板从「正在生成工作台」动效直接换成模块卡片
-        if (workbenchDoc) sse(res, 'workbench.build', { workbench: workbenchDoc })
-        if (closed) return
-
         sse(res, 'answer.start', {})
         if (finalAnswer === text) {
           for (const chunk of textChunks) {
@@ -854,6 +1006,7 @@ export async function handleChat(req, res) {
         const followUps = await generateFollowUps({
           userText: lastUser?.content ?? '',
           answerHtml: finalAnswer,
+          modelConfig,
           signal: controller.signal,
         })
         if (closed) return
@@ -953,7 +1106,8 @@ export async function handleChat(req, res) {
 
         conversation.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(result.output) })
         // 自检依据：工具名、是否成功、真实产出。只记事实，不做解释。
-        toolLog.push({ name: tc.function.name, ok: Boolean(result.ok), output: result.output })
+        // raw 是模型的原始参数（跑批留档用，verify 不读它）。
+        toolLog.push({ name: tc.function.name, ok: Boolean(result.ok), output: result.output, raw: tc.function.arguments })
         const cacheKey = tc.function.name === 'create_automation' ? '' : `${tc.function.name}:${JSON.stringify(args)}`
         if (cacheKey && result.ok) toolCache.set(cacheKey, result.output)
       }
@@ -963,7 +1117,7 @@ export async function handleChat(req, res) {
     // 尽力把失败告诉前端：连接真断了写入会被 sse 内部吞掉，不会抛错
     sse(res, 'run.error', {
       code: upstreamTimedOut ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_FAILED',
-      message: upstreamTimedOut ? '模型服务响应超时，请稍后重试' : error?.message ?? '模型调用失败',
+      message: upstreamTimedOut ? '模型服务响应超时，请稍后重试' : describeUpstreamError(error, modelConfig?.baseUrl),
     })
   } finally {
     clearTimeout(upstreamGuard)
@@ -977,10 +1131,33 @@ const isMainProcess = process.argv[1] && import.meta.url === pathToFileURL(proce
 if (isMainProcess) {
   if (startupErrors.length) process.exit(1)
 
+  const handleModelAuth = createModelAuthHandler()
+
+// CopilotKit Runtime 懒加载：只有真的用到工作台页面时才把 runtime 依赖拉起来，
+// serverless 里也不会因为它拖慢冷启动。
+let copilotListenerPromise
+function getCopilotListener() {
+  copilotListenerPromise ??= import('./copilotkit.mjs').then(module => module.createCopilotListener(config))
+  return copilotListenerPromise
+}
+
 createServer((req, res) => {
   const url = req.url ?? '/'
   if (req.method === 'GET' && url === '/api/health') {
-    sendJson(res, 200, { ok: true, model: config.model })
+    const deepseek = loadDeepSeekConfig()
+    sendJson(res, 200, {
+      ok: true,
+      model: config.model,
+      models: { zhipu: config.model, deepseek: deepseek.model },
+      modelSwitchConfigured: validateModelSwitch(loadModelSwitch()).ok,
+    })
+    return
+  }
+  if (req.method === 'POST' && url === '/api/model') {
+    handleModelAuth(req, res).catch(error => {
+      if (!res.headersSent) sendJson(res, 500, { ok: false, error: error?.message ?? 'internal error' })
+      else res.end()
+    })
     return
   }
   if (req.method === 'POST' && url === '/api/chat') {
@@ -995,6 +1172,29 @@ createServer((req, res) => {
     handleChat(req, res).catch(error => {
       if (!res.headersSent) sendJson(res, 500, { error: error?.message ?? 'internal error' })
       else res.end()
+    })
+    return
+  }
+  // 客户端诊断上报：点阵球「看起来不动」这类只能在真浏览器里复现的问题，
+  // 由前端把引擎状态（running/visible/hidden/reduce/帧数）打过来，落到服务端日志里定位。
+  if (req.method === 'POST' && url === '/api/client-diag') {
+    const size = checkBodySize(req, 16 * 1024)
+    if (!size.ok) { sendJson(res, size.status, { error: size.error }); return }
+    void (async () => {
+      try {
+        const chunks = []
+        for await (const chunk of req) chunks.push(chunk)
+        const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        console.log('[client-diag]', JSON.stringify(payload))
+      } catch { /* 上报坏了不影响任何事 */ }
+      sendJson(res, 200, { ok: true })
+    })()
+    return
+  }
+  // CopilotKit Runtime：工作台页面的生成式 UI 与将来的 agent 通路
+  if (url.startsWith('/api/copilotkit')) {
+    getCopilotListener().then(listener => listener(req, res)).catch(error => {
+      sendJson(res, 500, { error: error?.message ?? 'copilot runtime failed' })
     })
     return
   }

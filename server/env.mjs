@@ -7,6 +7,32 @@ export const DEFAULT_ENV_FILE = path.join(ROOT, '.env.local')
 
 export const DEFAULT_BASE_URL = 'https://open.bigmodel.cn/api/paas/v4'
 export const DEFAULT_MODEL = 'glm-4-flash'
+// DeepSeek 的上游地址不内置任何默认值：公开仓库里的默认基址等于把内部网关地址公开，
+// 也会让「没配地址」悄悄变成「请求发给某个第三方」。必须显式配 DEEPSEEK_BASE_URL，
+// 没配时按配置错误处理，由调用方（resolveChatModel）直接报错，不发任何请求。
+export const DEFAULT_DEEPSEEK_BASE_URL = ''
+export const DEFAULT_DEEPSEEK_MODEL = 'deepseek-v4.1-flash-1017'
+// 模型开关密码：打开任意一个模型都要先输入这 6 位数字密码（前端只负责收集，比对在服务端）。
+export const SWITCH_CODE_LENGTH = 6
+// 凭证签名密钥：独立于密码的高熵字符串，少于这个长度就挡不住离线穷举。
+export const MODEL_SWITCH_SECRET_MIN_LENGTH = 32
+// 缺失 secret 时给运维的生成命令，报错信息里原样带出来。
+export const MODEL_SWITCH_SECRET_HINT = 'openssl rand -base64 32'
+// 撞库脚本第一批就会试的 6 位数字。密码空间本来只有 100 万，这些等于没有密码。
+const COMMON_WEAK_SWITCH_PASSWORDS = new Set([
+  '123456',
+  '654321',
+  '111111',
+  '000000',
+  '121212',
+  '112233',
+  '123123',
+  '123321',
+  '666666',
+  '888888',
+  '999999',
+  '520520',
+])
 
 export function parseEnvFile(filePath = DEFAULT_ENV_FILE) {
   let content
@@ -36,6 +62,18 @@ export function parseEnvFile(filePath = DEFAULT_ENV_FILE) {
   return result
 }
 
+/**
+ * API Key 规范化：Vercel 面板粘贴时常带引号、Bearer 前缀、换行或零宽字符。
+ * 这些不会改变错误信息里显示的尾号，却会让上游判定 key 无效（401）；
+ * 这里统一清掉，只保留 key 本体。正常 key 不含空白，不受影响。
+ */
+export function normalizeApiKey(value) {
+  let key = String(value ?? '').replace(/^\uFEFF/, '').trim()
+  key = key.replace(/^Bearer\s+/i, '').trim()
+  key = key.replace(/^["'`]+|["'`]+$/g, '').trim()
+  return key.replace(/[\s\u200B-\u200D\uFEFF]/g, '')
+}
+
 export function loadModelConfig(options = {}) {
   const filePath = options.envFile ?? DEFAULT_ENV_FILE
   const fromFile = parseEnvFile(filePath)
@@ -45,10 +83,101 @@ export function loadModelConfig(options = {}) {
   }
 
   return {
-    apiKey: read('ZHIPU_API_KEY'),
+    apiKey: normalizeApiKey(read('ZHIPU_API_KEY')),
     baseUrl: read('ZHIPU_BASE_URL', DEFAULT_BASE_URL).replace(/\/+$/, ''),
     model: read('ZHIPU_MODEL', DEFAULT_MODEL),
   }
+}
+
+/** DeepSeek 配置：key 缺省时也能启动，只有真正切到 DeepSeek 时才报错。 */
+export function loadDeepSeekConfig(options = {}) {
+  const filePath = options.envFile ?? DEFAULT_ENV_FILE
+  const fromFile = parseEnvFile(filePath)
+  const read = (key, fallback = '') => {
+    const value = process.env[key] ?? fromFile[key] ?? fallback
+    return String(value).trim()
+  }
+
+  return {
+    apiKey: normalizeApiKey(read('DEEPSEEK_API_KEY')),
+    baseUrl: read('DEEPSEEK_BASE_URL', DEFAULT_DEEPSEEK_BASE_URL).replace(/\/+$/, ''),
+    model: read('DEEPSEEK_MODEL', DEFAULT_DEEPSEEK_MODEL),
+  }
+}
+
+/**
+ * 模型开关配置：password 用于比对，secret 用于给「已解锁」凭证签名。
+ * 两者必须都配：secret 缺失时不再退回用 password 签名 —— 6 位数字只有 100 万种组合，
+ * 凭证一旦泄露就能离线穷举出密码，进而伪造任意凭证。
+ */
+export function loadModelSwitch(options = {}) {
+  const filePath = options.envFile ?? DEFAULT_ENV_FILE
+  const fromFile = parseEnvFile(filePath)
+  const read = (key, fallback = '') => {
+    const value = process.env[key] ?? fromFile[key] ?? fallback
+    return String(value).trim()
+  }
+
+  return {
+    password: read('MODEL_SWITCH_PASSWORD'),
+    secret: read('MODEL_SWITCH_SECRET'),
+  }
+}
+
+/** 6 位数字密码里的弱值：重复、连续、常见撞库值。返回原因文本，空字符串表示不算弱密码。 */
+export function describeWeakSwitchPassword(password) {
+  const value = String(password ?? '')
+  if (!value) return ''
+  if (COMMON_WEAK_SWITCH_PASSWORDS.has(value)) {
+    return `是常见弱密码（${value}），撞库脚本第一批就会试它`
+  }
+  if (/^(\d)\1+$/.test(value)) {
+    return '所有位都是同一个数字，实际只有 10 种可能'
+  }
+  const digits = [...value].map(Number)
+  const step = digits[1] - digits[0]
+  if ((step === 1 || step === -1) && digits.every((digit, index) => index === 0 || digit - digits[index - 1] === step)) {
+    return '是连续递增/递减数字，实际只有十几种可能'
+  }
+  if (/^(\d{2,3})\1+$/.test(value)) {
+    return '由重复的数字片段拼成，组合数太少'
+  }
+  return ''
+}
+
+/**
+ * 模型开关配置校验。密码必须是 6 位数字且不是弱值；
+ * 签名密钥必须存在、至少 32 个字符，并且不能复用密码。
+ */
+export function validateModelSwitch(switchConfig = {}) {
+  const errors = []
+  const password = String(switchConfig.password ?? '')
+  const secret = String(switchConfig.secret ?? '')
+
+  if (!password) {
+    errors.push('MODEL_SWITCH_PASSWORD 为空，模型开关无法启用（需在 Vercel 环境变量里配置 6 位数字密码）')
+  } else if (!new RegExp(`^\\d{${SWITCH_CODE_LENGTH}}$`).test(password)) {
+    errors.push(`MODEL_SWITCH_PASSWORD 必须是 ${SWITCH_CODE_LENGTH} 位数字`)
+  } else {
+    const weakReason = describeWeakSwitchPassword(password)
+    if (weakReason) {
+      errors.push(`MODEL_SWITCH_PASSWORD ${weakReason}，请换一个没有规律的 6 位数字`)
+    }
+  }
+
+  if (!secret) {
+    errors.push(
+      `MODEL_SWITCH_SECRET 为空：凭证签名必须用独立密钥，不能拿密码凑合（否则拿到一个凭证就能离线穷举出密码）。生成方式：${MODEL_SWITCH_SECRET_HINT}`,
+    )
+  } else if (secret === password) {
+    errors.push('MODEL_SWITCH_SECRET 不能与 MODEL_SWITCH_PASSWORD 相同，签名密钥必须是独立的高熵字符串')
+  } else if (secret.length < MODEL_SWITCH_SECRET_MIN_LENGTH) {
+    errors.push(
+      `MODEL_SWITCH_SECRET 只有 ${secret.length} 个字符，至少需要 ${MODEL_SWITCH_SECRET_MIN_LENGTH} 个。重新生成：${MODEL_SWITCH_SECRET_HINT}`,
+    )
+  }
+
+  return { ok: errors.length === 0, errors }
 }
 
 export function checkEnvFileSafety(filePath = DEFAULT_ENV_FILE) {
@@ -114,29 +243,37 @@ export function maskSecret(value) {
 function runCheck() {
   const envFile = DEFAULT_ENV_FILE
   const config = loadModelConfig({ envFile })
+  const deepseek = loadDeepSeekConfig({ envFile })
+  const modelSwitch = loadModelSwitch({ envFile })
   const safety = checkEnvFileSafety(envFile)
   const result = validateModelConfig(config)
+  const switchResult = validateModelSwitch(modelSwitch)
 
   console.log('模型配置检查')
   console.log(`  配置文件: ${envFile}`)
-  console.log(`  Key:      ${maskSecret(config.apiKey)}`)
-  console.log(`  接口地址: ${config.baseUrl}`)
-  console.log(`  模型:     ${config.model}`)
+  console.log(`  智谱 Key:  ${maskSecret(config.apiKey)}`)
+  console.log(`  智谱地址:  ${config.baseUrl}`)
+  console.log(`  智谱模型:  ${config.model}`)
+  console.log(`  DS Key:    ${maskSecret(deepseek.apiKey)}`)
+  console.log(`  DS 地址:   ${deepseek.baseUrl}`)
+  console.log(`  DS 模型:   ${deepseek.model}`)
+  console.log(`  开关密码:  ${modelSwitch.password ? `${modelSwitch.password.length} 位` : '(未配置)'}`)
+  console.log(`  签名密钥:  ${modelSwitch.secret ? `${modelSwitch.secret.length} 个字符` : '(未配置)'}`)
 
-  for (const error of [...safety.errors, ...result.errors]) {
+  for (const error of [...safety.errors, ...result.errors, ...switchResult.errors]) {
     console.log(`  [错误] ${error}`)
   }
   for (const warning of result.warnings) {
     console.log(`  [提示] ${warning}`)
   }
 
-  if (safety.ok && result.ok) {
+  if (safety.ok && result.ok && switchResult.ok) {
     console.log('  检查通过')
   } else {
     console.log('  检查未通过')
   }
 
-  process.exitCode = safety.ok && result.ok ? 0 : 1
+  process.exitCode = safety.ok && result.ok && switchResult.ok ? 0 : 1
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

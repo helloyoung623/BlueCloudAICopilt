@@ -12,13 +12,16 @@
     "env:check": "node server/env.mjs --check",
     "serve": "node server/index.mjs",
     "format": "oxfmt",
-    "test": "node --test src/app/components/*.test.mjs src/app/agent-client.test.mjs src/app/view-state.test.mjs src/app/chat/*.test.mjs src/app/automation/*.test.mjs src/app/platform/*.test.mjs src/app/projects/*.test.mjs src/app/sidebar/*.test.mjs server/automation-seed.test.mjs server/guards.test.mjs server/calculate.test.mjs server/workbench.test.mjs server/agent-plan.test.mjs server/search.test.mjs",
+    "test": "node --test src/app/components/*.test.mjs src/app/agent-client.test.mjs src/app/view-state.test.mjs src/app/chat/*.test.mjs src/app/automation/*.test.mjs src/app/platform/*.test.mjs src/app/projects/*.test.mjs src/app/sidebar/*.test.mjs src/app/workbench/*.test.mjs server/automation-seed.test.mjs server/guards.test.mjs server/calculate.test.mjs server/workbench.test.mjs server/spec.test.mjs server/page-generator.test.mjs server/agent-plan.test.mjs server/search.test.mjs server/model-access.test.mjs server/upstream.test.mjs server/intent.test.mjs scripts/build-cache.test.mjs scripts/browser-shards.test.mjs",
     "test:browser": "node --test --test-concurrency=2 tests/browser/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "build:check": "node scripts/build-check.mjs",
     "check": "pnpm test && pnpm typecheck && pnpm build:check"
   },
   "dependencies": {
+    "@ai-sdk/openai": "^3.0.147",
+    "@copilotkit/react-core": "^1.91.0",
+    "@copilotkit/runtime": "^1.91.0",
     "@outpacelabs/avatars": "^0.6.0",
     "@radix-ui/react-accordion": "1.2.3",
     "@radix-ui/react-alert-dialog": "1.1.6",
@@ -64,7 +67,8 @@
     "sonner": "2.0.3",
     "tailwind-merge": "3.2.0",
     "tw-animate-css": "1.3.8",
-    "vaul": "1.1.2"
+    "vaul": "1.1.2",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.1.12",
@@ -89,6 +93,12 @@
     },
     "react-dom": {
       "optional": true
+    }
+  },
+  "pnpm": {
+    "overrides": {
+      "vite": "6.3.5",
+      "zod": "3.25.76"
     }
   }
 }

@@ -240,3 +240,76 @@ test('inferWorkbenchMetrics 不重复添加模型已经声明的指标', () => {
   assert.equal(modules[0].metrics.length, 1)
   assert.equal(modules[0].metrics[0].field, 'changePct', '已声明的取数口径要保留')
 })
+
+// ── 模块的展示形态（blocks）──────────────────────────────────────────────────
+
+test('normalizeWorkbench 保留模型挑的表格，并把行列对齐', () => {
+  const doc = normalizeWorkbench({
+    name: '项目管理工作台',
+    modules: [{
+      title: '任务清单',
+      blocks: [{
+        type: 'table',
+        columns: ['任务', '负责人', '状态'],
+        // 第二行少一格、第三行全空、第四行多一格
+        rows: [['登录改版', '张三', '进行中'], ['接口联调', '李四'], ['', '', ''], ['回归测试', '王五', '待开始', '多出来的']],
+      }],
+    }],
+  })
+  assert.deepEqual(doc.modules[0].blocks, [{
+    type: 'table',
+    columns: ['任务', '负责人', '状态'],
+    rows: [['登录改版', '张三', '进行中'], ['接口联调', '李四', ''], ['回归测试', '王五', '待开始']],
+  }], '空的单元格补空串、空行丢掉、多出来的列截掉')
+  assert.deepEqual(doc.modules[0].items, [], '只有展示块的模块也要保留，items 不能是 undefined')
+})
+
+test('normalizeWorkbench 归一 list / progress / timeline，脏值直接丢掉', () => {
+  const doc = normalizeWorkbench({
+    name: '风险工作台',
+    modules: [{
+      title: '风险与进度',
+      blocks: [
+        {
+          type: 'list',
+          entries: [
+            { title: '供应商交付延期', meta: '采购部 · 12/05', status: 'risk' },
+            { title: '人员缺口', status: 'unknown' },
+            { title: '', status: 'ok' },
+          ],
+        },
+        { type: 'progress', bars: [{ label: '预算执行', value: 138 }, { label: '开发完成', value: -5 }, { label: '测试覆盖', value: 62.4 }] },
+      ],
+    }],
+  })
+  assert.deepEqual(doc.modules[0].blocks[0], {
+    type: 'list',
+    entries: [{ title: '供应商交付延期', meta: '采购部 · 12/05', status: 'risk' }, { title: '人员缺口' }],
+  }, '没标题的条目丢掉，非法 status 不写进结构')
+  assert.deepEqual(doc.modules[0].blocks[1], {
+    type: 'progress',
+    bars: [{ label: '预算执行', value: 100 }, { label: '开发完成', value: 0 }, { label: '测试覆盖', value: 62 }],
+  }, '百分比夹在 0~100 并取整，进度条不会画出负宽度')
+
+  const timeline = normalizeWorkbench({
+    name: '里程碑',
+    modules: [{
+      title: '关键节点',
+      blocks: [{ type: 'timeline', events: [{ time: '12/01', title: '需求评审', detail: '确认范围' }, { title: '无时间也算' }] }],
+    }],
+  })
+  assert.deepEqual(timeline.modules[0].blocks[0].events.map(event => event.title), ['需求评审', '无时间也算'])
+})
+
+test('normalizeWorkbench 每个模块最多两块，未知形态和空块都不画', () => {
+  const doc = normalizeWorkbench({
+    name: '混搭',
+    modules: [
+      { title: '三块', blocks: [{ type: 'fields', names: ['甲'] }, { type: 'fields', names: ['乙'] }, { type: 'fields', names: ['丙'] }] },
+      { title: '无效', blocks: [{ type: 'chart', data: [1, 2] }, { type: 'table', columns: ['只有一个表头'], rows: [['x']] }] },
+    ],
+  })
+  assert.equal(doc.modules[0].blocks.length, 2, '超过两块截掉，卡片不会被撑成报告')
+  assert.equal(doc.modules.length, 1, '只有无效块的模块不该占一张卡')
+})
+
