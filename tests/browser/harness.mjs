@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { basename, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { DEFAULT_CONFIG, buildStamp, ensureBuild } from "./support/build-cache.mjs";
 
 export const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 export const CHAT_TEXTAREA = 'textarea[placeholder="有问题，尽管问"]';
@@ -389,25 +390,66 @@ function buildProbe(outDir) {
   }
 }
 
+function buildApp(outDir, configPath) {
+  const build = spawnSync(
+    process.platform === "win32" ? "pnpm.cmd" : "pnpm",
+    ["exec", "vite", "build", "--config", configPath ?? "vite.figma.config.ts", "--outDir", outDir, "--emptyOutDir"],
+    { cwd: repoRoot, encoding: "utf8" },
+  );
+  if (build.error || build.status !== 0) {
+    throw new Error(`生产构建失败：${build.error?.message ?? (build.stderr || "").slice(-1200)}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 分片内共享构建：一个 CI 分片跑一组文件时，应用只需要构建一次。
+//
+// 为什么要共享：每个测试文件都在 before() 里 startApp()，各自构建一次（12k 模块），
+// 于是「一个分片 = Σ(每个文件的构建 + 测试)」，分片越多、固定开销越多。
+// 设了 BROWSER_BUILD_DIR 后，同一分片里第一个起来的文件负责构建，其余文件复用产物。
+//
+// 缓存正确性（不能静默用旧产物）由 support/build-cache.mjs 保证：
+// - 产物目录名 = 构建输入的内容哈希（覆盖未跟踪文件、已改未提交文件、被删文件、configPath、kind）
+// - 产物目录不可变：新构建落到新目录，正在读旧目录的进程不会读到新旧混合的版本
+// - 目录锁串行化并发构建，抢到锁后二次检查
+// 不设 BROWSER_BUILD_DIR 时完全走旧路径：一个文件一份临时产物，close() 时删除。
+// ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
 // 静态站点 + /api/chat 同源服务：这样前端 fetch("/api/chat") 直接命中 mock，
 // 不需要再拦截这个请求，也不会碰到真实模型。
 // ---------------------------------------------------------------------------
 export async function startApp(options = {}) {
-  const outDir = mkdtempSync(join(tmpdir(), "bluecloud-browser-"));
-  try {
-    const build = spawnSync(
-      process.platform === "win32" ? "pnpm.cmd" : "pnpm",
-      ["exec", "vite", "build", "--config", options.configPath ?? "vite.figma.config.ts", "--outDir", outDir, "--emptyOutDir"],
-      { cwd: repoRoot, encoding: "utf8" },
-    );
-    if (build.error || build.status !== 0) {
-      throw new Error(`生产构建失败：${build.error?.message ?? (build.stderr || "").slice(-1200)}`);
+  const sharedRoot = process.env.BROWSER_BUILD_DIR ? resolve(process.env.BROWSER_BUILD_DIR) : null;
+  const configPath = options.configPath ?? DEFAULT_CONFIG;
+  const probeConfig = "tests/browser/probe/vite.probe.config.mjs";
+  let outDir;
+  let probeDir = null;
+
+  if (sharedRoot) {
+    outDir = ensureBuild({
+      root: sharedRoot,
+      stamp: buildStamp({ repoRoot, configPath }),
+      build: (dir) => buildApp(dir, configPath),
+    });
+    if (options.probe) {
+      probeDir = ensureBuild({
+        root: join(sharedRoot, "probe"),
+        stamp: buildStamp({ repoRoot, configPath: probeConfig, kind: "probe" }),
+        build: (dir) => buildProbe(dir),
+      });
     }
-    if (options.probe) buildProbe(join(outDir, "probe"));
-  } catch (error) {
-    rmSync(outDir, { recursive: true, force: true });
-    throw error;
+  } else {
+    outDir = mkdtempSync(join(tmpdir(), "bluecloud-browser-"));
+    try {
+      buildApp(outDir, configPath);
+      if (options.probe) {
+        probeDir = join(outDir, "probe");
+        buildProbe(probeDir);
+      }
+    } catch (error) {
+      rmSync(outDir, { recursive: true, force: true });
+      throw error;
+    }
   }
 
   const hub = { mock: null };
@@ -458,7 +500,7 @@ export async function startApp(options = {}) {
       res.writeHead(204).end();
       return;
     }
-    serveStatic({ outDir, pathname, res, mock: hub.mock });
+    serveStatic({ outDir, probeDir, pathname, res, mock: hub.mock });
   });
 
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
@@ -474,19 +516,34 @@ export async function startApp(options = {}) {
     },
     async close() {
       hub.mock = null;
-      await new Promise((done) => server.close(done));
-      rmSync(outDir, { recursive: true, force: true });
+      // Chrome 关闭后仍可能留一条 keep-alive 连接，server.close() 会一直等它，
+      // 表现为「用例全跑完进程不退出」。这里主动掐断残留连接。
+      const closed = new Promise((done) => server.close(done));
+      server.closeAllConnections?.();
+      await closed;
+      // 共享产物是不可变目录、归分片所有，单个文件收尾时不能删；
+      // 本地跑（没设 BROWSER_BUILD_DIR）才清理临时产物。
+      if (!sharedRoot) rmSync(outDir, { recursive: true, force: true });
     },
   };
 }
 
-function serveStatic({ outDir, pathname, res, mock }) {
-  if (pathname === "/") {
-    sendFile({ outDir, res, mock, filePath: join(outDir, "index.html") });
+function serveStatic({ outDir, probeDir, pathname, res, mock }) {
+  // 探针页住在独立目录里（共享模式下是 <root>/probe/builds/<stamp>），URL 仍是 /probe/…
+  if (probeDir && (pathname === "/probe" || pathname.startsWith("/probe/"))) {
+    serveFromDir({ dir: probeDir, pathname: pathname.slice("/probe".length) || "/", res, mock });
     return;
   }
-  const requested = resolve(outDir, `.${pathname}`);
-  if (!requested.startsWith(outDir + sep)) {
+  serveFromDir({ dir: outDir, pathname, res, mock });
+}
+
+function serveFromDir({ dir, pathname, res, mock }) {
+  if (pathname === "/") {
+    sendFile({ outDir: dir, res, mock, filePath: join(dir, "index.html") });
+    return;
+  }
+  const requested = resolve(dir, `.${pathname}`);
+  if (!requested.startsWith(dir + sep)) {
     mock?.recordError(`请求越出构建目录：${pathname}`);
     res.writeHead(403).end();
     return;
@@ -498,15 +555,15 @@ function serveStatic({ outDir, pathname, res, mock }) {
     isDirectory = false;
   }
   if (isDirectory) {
-    sendFile({ outDir, res, mock, filePath: join(requested, "index.html") });
+    sendFile({ outDir: dir, res, mock, filePath: join(requested, "index.html") });
     return;
   }
   if (!extname(pathname)) {
     // 前端路由路径统一回退到 index.html
-    sendFile({ outDir, res, mock, filePath: join(outDir, "index.html") });
+    sendFile({ outDir: dir, res, mock, filePath: join(dir, "index.html") });
     return;
   }
-  sendFile({ outDir, res, mock, filePath: requested });
+  sendFile({ outDir: dir, res, mock, filePath: requested });
 }
 
 function sendFile({ outDir, res, mock, filePath }) {

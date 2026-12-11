@@ -12,7 +12,7 @@
     "env:check": "node server/env.mjs --check",
     "serve": "node server/index.mjs",
     "format": "oxfmt",
-    "test": "node --test src/app/components/*.test.mjs src/app/agent-client.test.mjs src/app/view-state.test.mjs src/app/chat/*.test.mjs src/app/automation/*.test.mjs src/app/platform/*.test.mjs src/app/projects/*.test.mjs src/app/sidebar/*.test.mjs src/app/workbench/*.test.mjs server/automation-seed.test.mjs server/guards.test.mjs server/calculate.test.mjs server/workbench.test.mjs server/spec.test.mjs server/page-generator.test.mjs server/agent-plan.test.mjs server/search.test.mjs server/model-access.test.mjs server/upstream.test.mjs server/intent.test.mjs",
+    "test": "node --test src/app/components/*.test.mjs src/app/agent-client.test.mjs src/app/view-state.test.mjs src/app/chat/*.test.mjs src/app/automation/*.test.mjs src/app/platform/*.test.mjs src/app/projects/*.test.mjs src/app/sidebar/*.test.mjs src/app/workbench/*.test.mjs server/automation-seed.test.mjs server/guards.test.mjs server/calculate.test.mjs server/workbench.test.mjs server/spec.test.mjs server/page-generator.test.mjs server/agent-plan.test.mjs server/search.test.mjs server/model-access.test.mjs server/upstream.test.mjs server/intent.test.mjs scripts/build-cache.test.mjs scripts/browser-shards.test.mjs",
     "test:browser": "node --test --test-concurrency=2 tests/browser/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "build:check": "node scripts/build-check.mjs",
