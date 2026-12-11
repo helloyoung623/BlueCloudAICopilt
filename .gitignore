@@ -32,3 +32,6 @@ preview-site/
 
 # 忽略 node_modules 符号链接（worktree 共享依赖用）
 node_modules
+
+# macOS Finder 元数据
+.DS_Store

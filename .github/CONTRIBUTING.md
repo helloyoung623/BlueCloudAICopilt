@@ -26,7 +26,7 @@ git checkout -b <type>/<description> origin/main
 
 ### 2. 改代码
 
-见 `guidelines/Guidelines.md`（设计规范）和 `AGENTS.md`（关键文件）。
+见 `guidelines/Guidelines.md`（设计规范）和 `AGENTS.md`（目录地图、文件放置规范、多 AI 协作规则）。
 
 ### 3. 本地跑完整质量闸门
 
@@ -222,6 +222,7 @@ git revert -m 1 <sha>   # 回滚某个 PR 的合并
 
 如果你在自动化工具里操作这个仓库：
 
+- **先读 [`AGENTS.md`](../AGENTS.md)**：新文件放哪、怎么命名、多个 AI 如何用独立 worktree 避免互相覆盖，都以它为准
 - **不要直推 `main`** —— GitHub 会拒绝，而且这是有意的
 - **先本地跑 `pnpm check`**，全绿再推分支
 - **PR 描述写大白话**（改了什么 / 为什么 / 风险在哪），不要堆 diff
