@@ -58,7 +58,7 @@
 | 模型切换方式 | **系统按任务类型自动选**：简单任务用快模型，复杂任务用强模型；只在用户已解锁的模型里选；失败仍按顺序降级 |
 | 前端事件协议 | **保留现有自研 SSE 事件**，后端把 LangGraph 的运行过程映射成这些事件；新增事件只做加法 |
 | 高危操作（需要人工审批） | **删除任何数据**、**覆盖或修改已有文件**。创建自动化任务、发邮件等**不算**高危 |
-| 部署 | **Vercel Pro**（函数最长 300 秒）+ **托管 Postgres**（推荐 Neon，通过 Vercel Marketplace 创建，自动注入 `DATABASE_URL`） |
+| 部署 | **零预算**：继续用 **Vercel Hobby（免费版）**，开启 Fluid compute 后函数最长 300 秒（2026-12 官方文档：Hobby 默认和上限都是 300 秒）；数据库用 **Neon 免费版**（每个项目 1 GB 存储、每月 100 CU 小时，空闲自动休眠），通过 Vercel Marketplace 创建，自动注入 `DATABASE_URL`。**不许引入任何需要付费的服务。** |
 | Skill 来源 | 开发者在仓库里写 `SKILL.md`，走 PR 上线；界面上传以后再说 |
 | 演示模式 | **必须继续可用** |
 | 验收方式 | 每个阶段一个 PR → 执行 AI 提 PR → 验收 AI 按清单审核 → 产品负责人合并 |
@@ -488,9 +488,9 @@ export function orderModels(models, tier, { fast = 'zhipu', strong = 'deepseek' 
 
 #### 1C-开工前提（产品负责人先完成，执行 AI 不要自己做）
 
-1. Vercel 项目升级为 Pro。
-2. 在 Vercel 项目的 Storage / Marketplace 里创建 Neon Postgres（区域选离 `hkg1` 最近的新加坡），连接到本项目的 Preview 和 Production 环境，确认环境变量里出现了 `DATABASE_URL`（要用带 `-pooler` 的连接池地址）。
-3. 执行 AI 本地开发**不需要**数据库：没有 `DATABASE_URL` 时自动用内存 checkpointer。
+1. 在 Vercel 项目的 Storage / Marketplace 里创建 Neon Postgres，**选 Free 免费档**（区域选离 `hkg1` 最近的新加坡），连接到本项目的 Preview 和 Production 环境，确认环境变量里出现了 `DATABASE_URL`（要用带 `-pooler` 的连接池地址）。不需要绑信用卡，也不需要升级 Vercel。
+2. 执行 AI 本地开发**不需要**数据库：没有 `DATABASE_URL` 时自动用内存 checkpointer。
+3. 免费额度说明：Neon 空闲 5 分钟后自动休眠，下次请求冷启动需要几百毫秒，这是正常现象，不算 bug。每次运行的检查点数据很小，1 GB 存储足够第一期使用；过期检查点的清理放到第四期统一处理。
 
 #### 1C-目标
 
@@ -583,7 +583,7 @@ export async function getCheckpointer() { /* … */ }
 4. 写 SSE 响应头，发 `sse(res, 'run.resume', { threadId, approvalId, decision })`，然后 `graph.stream(new Command({ resume: { approvalId, decision } }), sameConfig)`，后续逻辑和 `handleChat` 共用（把驱动循环抽成一个函数 `driveGraph(graph, input, config, ctx)`，两边都调用）。
 5. 可能再次遇到下一个高危调用，再次暂停，流程相同。
 
-**`vercel.json`**：加上 `"functions": { "api/chat.mjs": { "maxDuration": 300 }, "api/chat-resume.mjs": { "maxDuration": 300 } }`，同时把两个文件里的 `export const maxDuration` 改成 300，并更新那行注释（从 Hobby 60s 改为 Pro 300s）。
+**`vercel.json`**：加上顶层字段 `"fluid": true`（显式开启 Fluid compute；Hobby 免费版只有开启 Fluid compute 才能跑到 300 秒），以及 `"functions": { "api/chat.mjs": { "maxDuration": 300 }, "api/chat-resume.mjs": { "maxDuration": 300 } }`。同时把两个文件里的 `export const maxDuration` 改成 300，注释改为「Vercel Hobby + Fluid compute 上限 300s」。**不要**写超过 300 的值，否则免费版部署会失败。
 
 #### 1C-前端设计
 
@@ -735,7 +735,7 @@ export function renderSkillCatalog(skills) { /* 生成「可用技能」清单�
 ### 5.1 第二期：调研 / 资料整理 → 结构化报告
 
 - **做法**：新增 Skill `research-report`（`when: [research]`、`model_tier: strong`）。新增只读工具 `fetch_page`（抓取网页正文，限制大小和超时，过滤脚本）。报告结构固定为：结论摘要 → 分节正文 → 每条结论都带来源引用 → 不确定或信息不足的地方单独列出。复用现有的结果自检（`verify.mjs`）检查「结论都有来源」。
-- **会用到的第一期能力**：Skill、强模型路由、300 秒时长。
+- **会用到的第一期能力**：Skill、强模型路由、300 秒时长（免费版上限就是 300 秒，单轮调研必须在这个时间内结束，方案里要设计好总时长预算）。
 - **待确认问题**：
   1. 报告是作为聊天里的一条消息展示，还是生成一份可以下载的文档（后者依赖第三期）？
   2. 搜索服务：现在是 Brave（境外）加 RSS 兜底。是否要换成国内服务（例如博查、Bing 中国）？费用谁出？
@@ -744,7 +744,7 @@ export function renderSkillCatalog(skills) { /* 生成「可用技能」清单�
 
 ### 5.2 第三期：真实生成 Word / Excel / PPT 并可下载
 
-- **做法**：在服务端用 `docx`、`exceljs`、`pptxgenjs` 生成文件，存到 Vercel Blob，返回下载链接；替换前端现在本地 mock 的产物下载。覆盖已有文件的操作登记为 `dangerous`，走 1C 的审批流程（这是审批机制第一次接入真实业务）。
+- **做法**：在服务端用 `docx`、`exceljs`、`pptxgenjs` 生成文件，存到 Vercel Blob（Hobby 有免费额度，开工前核对当时的额度），返回下载链接；替换前端现在本地 mock 的产物下载。覆盖已有文件的操作登记为 `dangerous`，走 1C 的审批流程（这是审批机制第一次接入真实业务）。
 - **待确认问题**：
   1. 有没有公司模板（字体、配色、Logo）？
   2. 文件保存多久？要不要按用户隔离？产品目前**没有真实登录**，按什么区分用户？
@@ -752,12 +752,14 @@ export function renderSkillCatalog(skills) { /* 生成「可用技能」清单�
 
 ### 5.3 第四期：自动化任务真的按计划在后台执行
 
-- **做法**：自动化任务的配置从浏览器 localStorage 迁到 Postgres；用 Vercel Cron（每分钟一次）找出到期任务，用同一张图在无界面模式下执行；运行记录写库，前端拉取展示。
+- **做法**：自动化任务的配置从浏览器 localStorage 迁到 Postgres；由一个定时触发器定期调用受保护的 `/api/automation-tick` 接口，接口找出到期任务，用同一张图在无界面模式下执行；运行记录写库，前端拉取展示。
+- **零预算限制**：Vercel Hobby 的 Cron **每天只能触发一次**，而且时间误差最多 59 分钟，满足不了「每天 9:00 执行」这种需求。免费的替代方案要在开工前评估：GitHub Actions 定时任务（最短每 5 分钟一次，私有仓库每月有免费分钟数上限，而且经常延迟）、cron-job.org 这类免费外部定时服务（可以每分钟一次，接口要用密钥保护）。
 - **待确认问题**：
   1. **用户身份**：任务存到服务端就必须知道是谁的任务。产品现在是本地随机身份。要先做登录（微软 / 谷歌？）吗？这是第四、五期的硬前提。
   2. 后台执行时遇到高危操作怎么办：直接跳过并记录？暂停，等用户下次打开时确认？还是发通知？
   3. 后台执行用谁的模型额度？密码开关在后台执行时怎么处理？
   4. 执行失败要不要重试？要不要通知用户？用什么渠道通知？
+  5. 定时触发器用哪种免费方案？可以接受的执行时间误差是多少（准点、5 分钟内，还是 1 小时内）？
 
 ### 5.4 第五期：资料库上传、检索、引用
 
@@ -803,3 +805,4 @@ export function renderSkillCatalog(skills) { /* 生成「可用技能」清单�
 1. 1B 的 `model.selected` / `model.fallback` 要不要在界面上显示（例如在执行过程里显示「由 DeepSeek 回答」「智谱超时，已切换到 DeepSeek」）？目前方案是只下发事件、不做界面。
 2. 快 / 强模型的默认分档：快 = 智谱 `glm-4-flash`，强 = DeepSeek。两个其实都是 flash 档，「强」只是相对的。如果希望有一个真正的强模型（例如智谱的旗舰版），需要你确认费用后再改 `ZHIPU_MODEL` 或新增配置。
 3. 第二至五期各自的「待确认问题」（第 5 节）。
+4. **免费版的使用条款风险**：Vercel 官方规定 Hobby 只能用于个人、非商业用途。如果这个产品要正式对外商用，按条款需要升级 Pro，或者迁到自己的服务器（仓库里已有 `deploy/` Docker 配置，但目前只打包了前端静态文件，后端 Node 服务需要另外部署）。开发和演示阶段不受影响。
