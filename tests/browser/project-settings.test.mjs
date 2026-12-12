@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import puppeteer from "puppeteer-core";
-import { clickText, resolveChrome, startApp, waitForText, withPage } from "./harness.mjs";
+import { BROWSER_ARGS, clickText, resolveChrome, startApp, waitForText, withPage } from "./harness.mjs";
 
 const INSTRUCTION_TEXTAREA = 'textarea[aria-label="项目指令"]';
 const LIMIT = 1000;
@@ -25,7 +25,7 @@ before(async () => {
   browser = await puppeteer.launch({
     executablePath: resolveChrome(),
     headless: "new",
-    args: ["--no-sandbox"],
+    args: BROWSER_ARGS,
   });
 });
 

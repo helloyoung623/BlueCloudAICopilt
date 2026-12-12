@@ -1,6 +1,6 @@
 import { after, before } from "node:test";
 import puppeteer from "puppeteer-core";
-import { resolveChrome, startApp } from "../harness.mjs";
+import { BROWSER_ARGS, resolveChrome, startApp } from "../harness.mjs";
 
 export function setupBrowserFixture(setFixture, { probe = false } = {}) {
   let app;
@@ -11,7 +11,7 @@ export function setupBrowserFixture(setFixture, { probe = false } = {}) {
     browser = await puppeteer.launch({
       executablePath: resolveChrome(),
       headless: "new",
-      args: ["--no-sandbox"],
+      args: BROWSER_ARGS,
     });
     setFixture({ app, browser });
   });

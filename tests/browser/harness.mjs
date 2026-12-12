@@ -57,6 +57,20 @@ export function resolveChrome() {
   return found;
 }
 
+/**
+ * 回归浏览器的启动参数：显式声明「桌面鼠标设备」能力。
+ *
+ * 无头 Chrome 在某些环境（CI 容器）里会把 (hover: hover) 报成 false。Tailwind 产出的
+ * hover / group-hover 规则被包在 @media (hover:hover) 里，这时鼠标事件照常派发、
+ * :hover 也命中了那一行，但规则不生效 —— 表现为「行内操作项 hover 后永不显形」，
+ * 排查起来非常像产品 bug，实际上是运行环境没有 hover 能力（CI 上真踩过这一条）。
+ * 这是桌面 Web 应用，回归按桌面指针设备跑，所以把 hover + fine pointer 固定住。
+ */
+export const BROWSER_ARGS = [
+  "--no-sandbox",
+  "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
+];
+
 // ---------------------------------------------------------------------------
 // 可控 SSE mock：每个页面一份，互不影响；所有异常都进 errors，由 withPage 断言为空。
 // ---------------------------------------------------------------------------

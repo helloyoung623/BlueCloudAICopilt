@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import puppeteer from "puppeteer-core";
-import { resolveChrome, startApp, withPage } from "./harness.mjs";
+import { BROWSER_ARGS, resolveChrome, startApp, withPage } from "./harness.mjs";
 
 const WIN_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 const MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
@@ -18,7 +18,7 @@ before(async () => {
   browser = await puppeteer.launch({
     executablePath: resolveChrome(),
     headless: "new",
-    args: ["--no-sandbox"],
+    args: BROWSER_ARGS,
   });
 });
 

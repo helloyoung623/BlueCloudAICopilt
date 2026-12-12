@@ -29,10 +29,12 @@ const opts = { modelAutostart: false, skipSplash: true };
 /**
  * hover 产物面板的某一行，直到行内操作项真的显形。
  *
- * 不能用「算一次坐标 + mouse.move」：定位会滚动聊天区，CI 上滚动/高亮动画比本地慢，
- * 算坐标时行还没落位（甚至在折叠线以下），鼠标就停在空处，操作项永远不出现。
- * 这里用 ElementHandle.hover()——Puppeteer 会先把元素滚进视口再移到它的中心，
- * 并且每一轮重新取一次当前行，确认显形才返回。
+ * 「hover 即展开」是这条用例要验的产品行为，所以这里坚持用真实鼠标移动，不用 JS 强制显形。
+ * 两点必要的前置：
+ * ・切换定位后聊天区会滚动/高亮，CI 比本地慢，算一次坐标就 mouse.move 可能停在空处，
+ *   因此每一轮重新取当前行，用 ElementHandle.hover()（会先滚进视口再移到中心）；
+ * ・指针若已经停在同一坐标，再 move 过去不会派发 mousemove，hover 态不会被触发，
+ *   所以先挪到无关处再 hover。
  */
 async function hoverArtifactRow(page, fileName, labels, timeout = 10000) {
   const visibleLabels = () => page.evaluate(({ needle, expected }) => {
@@ -46,24 +48,12 @@ async function hoverArtifactRow(page, fileName, labels, timeout = 10000) {
       .filter(label => expected.includes(label));
   }, { needle: fileName, expected: labels });
 
-  const deadline = Date.now() + timeout;
-  // headless 里页面不在前台时 :hover / onMouseEnter 不一定生效（同一份交互代码在本地
-  // 有窗口焦点才稳），所以先置前，再把指针挪到无关处制造一次真实的 mousemove：
-  // 上一轮若已经停在同一坐标，再 move 过去不会派发事件，行内 hover 态就不会被触发。
   await page.bringToFront();
   await page.mouse.move(4, 4);
 
-  // 项目 CSS 用的是 Tailwind 的 group-hover，产物里它被包在 @media (hover:hover) 里。
-  // 没有 hover 能力的运行环境（部分 CI 容器 / 触屏模式）下，卡片确实被 :hover 命中，
-  // 但这条规则不会生效 —— 这时改走同一份设计的键盘通路 group-focus-within：
-  // 两个操作项本来就有这个可见路径（可访问性），断言口径仍是「操作项显形且只有这两项」。
-  const hoverCapable = await page.evaluate(() => matchMedia("(hover: hover)").matches);
-
+  const deadline = Date.now() + timeout;
   let rowFound = false;
-  const startedAt = Date.now();
   while (Date.now() < deadline) {
-    // 先给 hover 机会（这是这条用例本来要验的行为），2.5 秒还不见效再走键盘可见通路。
-    const useHover = hoverCapable && Date.now() - startedAt < 2500;
     const handle = await page.evaluateHandle((needle) => {
       const panel = document.querySelector('[role="dialog"][aria-label="产物"]');
       return [...(panel?.querySelectorAll("[data-artifact-id]") ?? [])]
@@ -72,33 +62,32 @@ async function hoverArtifactRow(page, fileName, labels, timeout = 10000) {
     const row = handle.asElement();
     if (row) {
       rowFound = true;
-      if (useHover) {
-        await row.hover().catch(() => {});
-      } else {
-        await page.evaluate((needle) => {
-          const panel = document.querySelector('[role="dialog"][aria-label="产物"]');
-          const target = [...(panel?.querySelectorAll("[data-artifact-id]") ?? [])]
-            .find(node => (node.textContent || "").includes(needle));
-          target?.querySelector('button[aria-label="更多"]')?.focus();
-        }, fileName);
-      }
+      await row.hover().catch(() => {});
+      const shown = await visibleLabels();
+      if (shown.length === labels.length) return;
     }
-    const shown = await visibleLabels();
-    if (shown.length === labels.length) return;
     await sleep(200);
   }
   const shown = await visibleLabels();
-  // 失败时把现场带出来：行到底在不在、鼠标下面命中的是谁，避免下轮只能猜。
+  // 失败时把现场带出来：行在不在、指针命中了谁、环境有没有 hover 能力，避免下一轮只能猜。
   const diagnostic = await page.evaluate((needle) => {
     const panel = document.querySelector('[role="dialog"][aria-label="产物"]');
     const row = [...(panel?.querySelectorAll("[data-artifact-id]") ?? [])]
       .find(node => (node.textContent || "").includes(needle));
-    const hovered = [...document.querySelectorAll(":hover")]
-      .map(node => node.getAttribute("aria-label") || node.getAttribute("data-artifact-id") || node.tagName)
-      .slice(-4);
-    return { row: Boolean(row), hovered };
+    return {
+      row: Boolean(row),
+      hoverCapable: matchMedia("(hover: hover)").matches,
+      hovered: [...document.querySelectorAll(":hover")]
+        .map(node => node.getAttribute("aria-label") || node.getAttribute("data-artifact-id") || node.tagName)
+        .slice(-4),
+    };
   }, fileName);
-  assert.deepEqual(shown, labels, `hover「${fileName}」后行内操作项应显形（找到行=${rowFound}/${diagnostic.row}，hover 可用=${hoverCapable}，hover 链=${JSON.stringify(diagnostic.hovered)}）`);
+  assert.deepEqual(
+    shown,
+    labels,
+    `hover「${fileName}」后行内操作项应显形（找到行=${rowFound}/${diagnostic.row}，`
+      + `hover 可用=${diagnostic.hoverCapable}，hover 链=${JSON.stringify(diagnostic.hovered)}）`,
+  );
 }
 
 async function openLibrary(page) {
