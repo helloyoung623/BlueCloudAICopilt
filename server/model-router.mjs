@@ -33,9 +33,15 @@ export function modelRouteWarnings(env = process.env) {
 }
 
 /** 本轮任务偏快还是偏强；reason 是固定文案，供 model.selected 使用，不含用户输入和密钥。 */
-export function classifyTask({ intentMode, automationRun = false, hasAutomationSeed = false, userText = '' } = {}) {
+export function classifyTask({ intentMode, automationRun = false, hasAutomationSeed = false, userText = '', skillRoute = null } = {}) {
   if (STRONG_INTENTS.has(intentMode)) {
     return { tier: 'strong', reason: `intent:${intentMode}` }
+  }
+  // 1D：本轮意图命中的 Skill 声明了 model_tier: strong 时，同样按复杂任务处理。
+  // 放在意图判定之后，已经由意图命中的场景保持原来的 reason（research / automation 两个技能
+  // 本来就命中上面的规则），既有事件的 model.selected 一个字都不变。
+  if (skillRoute?.tier === 'strong' && skillRoute.skill) {
+    return { tier: 'strong', reason: `skill:${skillRoute.skill}` }
   }
   if (automationRun === true) {
     return { tier: 'strong', reason: 'automation-run' }

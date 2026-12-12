@@ -16,6 +16,7 @@ import { composeSpecAnswer } from './workbench.mjs'
 import { fallbackSpec } from './spec.mjs'
 import { generatePageSpec } from './page-generator.mjs'
 import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
+import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATIC_DIR = path.join(ROOT, 'dist')
@@ -46,6 +47,9 @@ if (!switchValidation.ok) {
 // 配置不合法不在 import 时退出：独立进程（npm run serve）启动前再检查退出，
 // Serverless（api/chat.mjs）里由 handler 把错误以 500 返回，进程必须保活
 const startupErrors = [...safety.errors, ...validation.errors]
+// 技能是系统提示词的一部分（调研 / 自动化两段按意图拼进 system）。加载失败不能只吞掉：
+// 少了正文等于悄悄换了一套提示词，所以按「配置不完整」统一报出去，和缺 API Key 同样处理。
+if (PROJECT_SKILLS_ERROR) startupErrors.push(`技能目录加载失败：${PROJECT_SKILLS_ERROR.message}`)
 if (startupErrors.length) {
   console.error('模型配置不合法，请先运行 npm run env:check')
   console.error(startupErrors.join('\n'))
@@ -114,18 +118,9 @@ const SYSTEM_PROMPT = [
 // 独立的「只输出 JSON」请求生成，正文由服务端收口。原来那段 WORKBENCH_PROMPT 里的
 // 排版规则 / 信息形态规则 / 数据纪律已搬到 pageSpecPrompt()，与组件清单放在一处维护。
 
-// 用户这句话本身就是「调研 / 要看最新动态」，先联网再回答，不要凭记忆答。
-// 只加约束、不摘工具：仍然允许并行调用多个工具（查行情、算数）来把结论坐实。
-const RESEARCH_PROMPT = [
-  '\n【本轮是调研 / 资讯类问题】先调用 web_search 拿到真实资料再写正文，不要凭记忆作答；信息面广时分两三次不同关键词的搜索，不要用整句问话当关键词。',
-  '正文给结论和要点，按「发生了什么 / 关键细节 / 对我们的影响」这类结构分条写；来源由界面单独展示，正文不要罗列媒体名和链接。',
-  '搜不到或结果过时就如实说明局限，不要编造时间、数字和结论。',
-].join('')
-
-// 用户这句话是在安排一件重复性的事：直接建任务，不要先聊一轮。
-const AUTOMATION_PROMPT = [
-  '\n【本轮是自动化任务意图】用户这句话是在安排「按周期自动执行」的事，不是要一段解释。条件说全了就直接调用 create_automation；缺条件时工具会返回 question，把问题原样转述给用户即可，不要自己补默认时刻，也不要说「已创建」。',
-].join('')
+// 用户这句话本身就是「调研 / 要看最新动态」或「在安排一件重复性的事」时，追加的提示词已经不在这里：
+// 它们迁到了 server/skills/research/SKILL.md 与 server/skills/automation/SKILL.md，
+// 由 skillsForIntent 按本轮意图取出来拼进系统提示词（正文逐字节与原常量一致，黄金快照守着）。
 
 // Agent 循环上限：防止模型反复调工具导致无限循环 / 烧 token。
 // 6 步对多工具任务太紧（查两地天气+两次计算+检索+建任务就会撞上限），放宽到 12；
@@ -310,6 +305,10 @@ function describeToolAction(name, args) {
   if (name === 'create_workbench') {
     const title = clip(input.name, 16)
     return title ? `构建工作台「${title}」` : '构建工作台'
+  }
+  if (name === 'load_skill') {
+    const skill = clip(input.name, 20)
+    return skill ? `加载技能「${skill}」` : '加载技能'
   }
   return String(TOOL_META[name]?.label ?? name).split('；').pop()?.trim() || name
 }
@@ -527,6 +526,9 @@ export async function handleChat(req, res) {
     sendJson(res, 403, { error: selection.error }); return
   }
   const demoMode = selection.scope === 'demo'
+  // 本轮意图命中的技能（when 含该意图）：正文拼进系统提示词，strong 声明参与本轮的分档路由。
+  // 演示模式仍然只用智谱，不参与 Skill 分档路由。
+  const intentSkills = skillsForIntent(PROJECT_SKILLS, intent.mode)
   const route = demoMode
     ? { tier: 'fast', reason: 'demo-mode' }
     : classifyTask({
@@ -534,6 +536,7 @@ export async function handleChat(req, res) {
       automationRun: body.automationRun === true,
       hasAutomationSeed: Boolean(automationSeed),
       userText: lastUserText,
+      skillRoute: skillRouteTier(intentSkills),
     })
   // 只排序 resolveChatModels 已经放行的模型，绝不新增未授权 / 未配置的模型。
   const orderedModels = demoMode ? selection.models : orderModels(selection.models, route.tier, loadModelRouteConfig())
@@ -575,13 +578,19 @@ export async function handleChat(req, res) {
   // 「立即执行」模式下直接把 create_automation 从工具表里摘掉：
   // 光靠 system 说不许建，弱模型仍会把执行文案当成新建任务去追问排期；工具不在，就无从误调。
   // 工作台轮次不进 Agent 循环（页面结构由 page-generator 单独生成），这里只保留 automationRun 的差异。
-  const activeTools = body.automationRun === true
+  const baseTools = body.automationRun === true
     ? TOOL_SCHEMAS.filter(tool => tool.function.name !== 'create_automation')
     : TOOL_SCHEMAS
+  // load_skill 默认关闭：现在的 flash 模型偏弱，多一个工具容易乱调，只有 AGENT_SKILL_TOOL=1 才挂上。
+  const skillToolOn = skillToolEnabled()
+  const activeTools = skillToolOn ? [...baseTools, LOAD_SKILL_TOOL] : baseTools
   // 新建自动化任务弹窗发起的一轮：四项条件在弹窗里已经填齐。
   // 带着结构化 seed 进来，一是让模型不用再追问、直接调工具，二是参数以用户填的为准。
   // 前端 payload 不可信：上面已用 sanitizeAutomationSeed 清洗，这里直接用清洗后的结果。
   // 带 tools 的会话上下文：system + 历史 + 本轮用户消息。工具结果以 role:tool 回灌到这个数组。
+  // 命中意图的技能正文按 name 顺序接在系统提示词末尾，每个技能前补一个换行 ——
+  // 迁移前这两段是 '\n' + 正文，拼出来必须一个字节都不差（黄金快照的 messages 哈希守着）。
+  const intentSkillText = intentSkills.map(skill => `\n${skill.body}`).join('')
   const conversation = [{ role: 'system', content: body.automationRun === true
     // 自动化任务的「立即执行」：这条消息本身就是任务的执行内容，不是新建任务的指令。
     // 不拦的话，模型看到「汇总未读邮件」这类文案很容易又调一次 create_automation。
@@ -589,15 +598,14 @@ export async function handleChat(req, res) {
     : automationSeed
       // 弹窗已填齐任务名 / 周期 / 时刻 / 执行内容，模型只负责确认 + 补图标关键词，不要再追问。
       ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。\n【本次来自「新建自动化任务」弹窗】用户已在表单里填齐条件（任务名：${automationSeed.title || '未填写，请你按执行内容概括一个 15 字以内的短标题（最多 30 字）'}；周期：${automationSeed.cycle ?? ''}；时刻：${automationSeed.time ?? ''}；执行内容：${automationSeed.goal ?? ''}）。这是确定的创建指令：不要再追问任何一项，直接调用 create_automation，参数沿用用户填写的内容；title 必须是这件事的概括（15 字以内最好，最多 30 字），不许照抄执行内容原文或「帮我创建…」这类外壳；同时给出 2~4 个描述任务语义的英文 iconKeywords（如 "mail inbox"）。工具返回 created:true 后用一两句话确认周期与时刻，不要说「已创建」以外的额外承诺。`
-      : intent.mode === 'research'
-        // 调研 / 资讯类：先联网再答，不要凭记忆编最新动态。
-        ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${RESEARCH_PROMPT}`
-        : intent.mode === 'automation'
-          // 重复性安排：直接建任务，不要先聊一轮再问要不要建。
-          ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${AUTOMATION_PROMPT}`
-          : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。` }, ...messages]
+      // 调研 / 资讯类先联网再答、重复性安排直接建任务，两段都来自技能正文；
+      // 没有技能命中本轮意图时 intentSkillText 为空，系统提示词与引入技能机制前完全一致。
+      : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${intentSkillText}` }, ...messages]
   if (demoMode) conversation[0].content += '\n【演示模式】工具提供的是模拟数据和模拟操作，不代表真实资讯、行情或外部操作；涉及这些结果时明确说明是演示数据。'
   else conversation[0].content += '\n【真实模式·能力边界】当前没有接入真实邮件（Outlook / OneDrive / SharePoint）读取工具，也没有后台定时执行服务：create_automation 只把任务配置保存在本地，不会在设定时间真实运行。用户要求查找真实邮件、汇总未读邮件或建立自动执行任务时，必须明确说明这些真实能力尚未接入，并说明你能做的只是给出方法或保存本地配置；绝不能编造邮件列表、邮件正文、读取结果或声称任务已经真实执行过。'
+  // 技能清单只在 load_skill 开启时才追加；关闭时系统提示词与引入技能机制前一个字都不差。
+  const skillCatalog = skillToolOn ? renderSkillCatalog(PROJECT_SKILLS) : ''
+  if (skillCatalog) conversation[0].content += `\n${skillCatalog}`
   // 本轮用户原话（供工作台轮次和图输入用）。原代码里同一个表达式算了好几次，统一在这里取一次，值完全一样。
   const lastUserContent = lastUserText
 
@@ -914,6 +922,8 @@ export async function handleChat(req, res) {
     buildPlanRound,
     describeToolAction,
     generateFollowUps: (userText, answerHtml) => generateFollowUps({ userText, answerHtml, modelConfigs, signal: controller.signal }),
+    // load_skill 的执行体在 skills.mjs：只按已加载的技能名查，不碰文件系统，也不接受路径。
+    loadSkill: name => loadSkillByName(name, PROJECT_SKILLS),
     usage: null,
   }
   const input = {

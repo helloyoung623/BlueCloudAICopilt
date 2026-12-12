@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["hkg1"],
+  "functions": {
+    "api/chat.mjs": {
+      "includeFiles": "server/skills/**"
+    }
+  },
   "rewrites": [
     { "source": "/login", "destination": "/index.html" },
     { "source": "/login.html", "destination": "/index.html" }

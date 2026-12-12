@@ -126,6 +126,8 @@ export const TOOL_META = {
   stock_quote: { label: '查询股票行情', icon: 'react-read', running: '正在查询实时行情' },
   create_automation: { label: '创建自动化任务', icon: 'react-execute', running: '正在创建自动化任务' },
   create_workbench: { label: '构建工作台', icon: 'react-generate', running: '正在构建工作台' },
+  // 只有 AGENT_SKILL_TOOL=1 时才会出现在工具表里（见 server/skills.mjs）。
+  load_skill: { label: '加载技能', icon: 'react-read', running: '正在加载技能' },
 }
 
 /** 安全地计算数学表达式：只允许数字与运算符，不用 eval/Function，避免任意代码执行。 */
@@ -786,7 +788,7 @@ export async function executeTool(name, args, context = {}) {
         if (!symbols) throw new Error('行情代码为空')
         return { ok: true, output: { quotes: [{ name: symbols, price: 100, change: 0, changePct: 0 }], demo: true } }
       }
-      if (!['get_current_time', 'calculate', 'create_automation', 'create_workbench'].includes(name)) {
+      if (!['get_current_time', 'calculate', 'create_automation', 'create_workbench', 'load_skill'].includes(name)) {
         return { ok: false, output: { error: `演示模式不支持工具：${name}` } }
       }
     }
@@ -827,6 +829,13 @@ export async function executeTool(name, args, context = {}) {
       // 结构不合法不算失败：返回 created:false + specError，让模型改一次，而不是道歉说工具坏了。
       const output = buildWorkbench(input, { fallbackText: context.userText })
       return { ok: true, output }
+    }
+    if (name === 'load_skill') {
+      // 实现放在 server/skills.mjs（只按已加载的技能名查，不读文件、不接受路径），
+      // 由 RunContext 传进来，避免 tools.mjs 与 skills.mjs 互相 import。
+      const resolve = context.loadSkill
+      if (typeof resolve !== 'function') return { ok: false, output: { error: '技能加载器未启用，无法加载技能。' } }
+      return resolve(input.name)
     }
     return { ok: false, output: { error: `未知工具：${name}` } }
   } catch (error) {
