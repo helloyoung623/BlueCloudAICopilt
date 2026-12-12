@@ -14,6 +14,7 @@ import { detectIntent } from './intent.mjs'
 import { composeSpecAnswer } from './workbench.mjs'
 import { fallbackSpec } from './spec.mjs'
 import { generatePageSpec } from './page-generator.mjs'
+import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATIC_DIR = path.join(ROOT, 'dist')
@@ -574,22 +575,14 @@ export async function handleChat(req, res) {
           : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。` }, ...messages]
   if (demoMode) conversation[0].content += '\n【演示模式】工具提供的是模拟数据和模拟操作，不代表真实资讯、行情或外部操作；涉及这些结果时明确说明是演示数据。'
   else conversation[0].content += '\n【真实模式·能力边界】当前没有接入真实邮件（Outlook / OneDrive / SharePoint）读取工具，也没有后台定时执行服务：create_automation 只把任务配置保存在本地，不会在设定时间真实运行。用户要求查找真实邮件、汇总未读邮件或建立自动执行任务时，必须明确说明这些真实能力尚未接入，并说明你能做的只是给出方法或保存本地配置；绝不能编造邮件列表、邮件正文、读取结果或声称任务已经真实执行过。'
-  let usage = null
-  // 真实来源：只有工具在 output 里带 sources 时才累积；无来源的回答 run.end 下发空数组，前端据此不显示来源徽标。
-  let collectedSources = []
-  // create_automation 判定条件不齐时，服务端给的标准追问。模型偶尔会把它包装成
-  // 「已创建自动化任务，但需要您提供…」—— 这种「已创建」是硬伤，下面用它兜底纠正。
-  let clarifyQuestion = ''
+  // 本轮用户原话（供工作台轮次和图输入用）。原代码里同一个表达式算了好几次，统一在这里取一次，值完全一样。
+  const lastUserContent = lastUserText
 
-  // 本轮所有工具的真实执行记录：结果自检拿它跟回答逐条对账。
-  const toolLog = []
-  // 本轮已执行过的工具结果：同参数重复调用直接复用，避免「同一个城市查两遍」。
-  const toolCache = new Map()
-
-  /** 用指定模型配置调一次模型（流式），把这一轮的正文 chunk 收进 textChunks，把 tool_calls 按 index 拼完整。 */
+  /** 用指定模型配置调一次模型（流式），把这一轮的正文 chunk 收进 textChunks，把 tool_calls 按 index 拼完整。
+   * messages / tools 必须显式传入（节点里传 state.conversation），不再读闭包里的 conversation / activeTools。 */
   async function callModelOnce(modelConfig, options = {}) {
-    const messages = options.messages ?? conversation
-    const tools = 'tools' in options ? options.tools : activeTools
+    const messages = options.messages
+    const tools = options.tools
     // 单模型超时用独立的 AbortController：到点只 abort 这一次调用，让 withModelFallback 换模型重试；
     // 整轮超时 / 用户停止走外层 controller.signal，二者不能混成一个信号。
     const callController = new AbortController()
@@ -644,7 +637,7 @@ export async function handleChat(req, res) {
           if (!data) continue
           let parsed
           try { parsed = JSON.parse(data) } catch { continue }
-          if (parsed?.usage) usage = parsed.usage
+          if (parsed?.usage) ctx.usage = parsed.usage
           if (parsed?.choices?.[0]?.finish_reason) finishReason = parsed.choices[0].finish_reason
           const delta = parsed?.choices?.[0]?.delta ?? {}
 
@@ -700,7 +693,7 @@ export async function handleChat(req, res) {
   }
 
   /** 自检不通过：让模型只重写正文（不带工具），按真实执行结果把话说回来。 */
-  async function rewriteAnswer(previous, verdict) {
+  async function rewriteAnswer(previous, verdict, conversation) {
     const { text } = await callModel({
       messages: [
         ...conversation,
@@ -712,7 +705,7 @@ export async function handleChat(req, res) {
     return stripPlanJson(text).trim()
   }
 
-  async function checkNewsSummary(previous, log, question) {
+  async function checkNewsSummary(previous, log, question, conversation) {
     const sources = log.filter(entry => entry.name === 'web_search' && entry.ok)
       .flatMap(entry => entry.output?.results ?? [])
     const options = {
@@ -745,439 +738,166 @@ export async function handleChat(req, res) {
     return ''
   }
 
-  try {
-    // ── Agent 循环：plan → 模型出 tool_call → 执行工具 → 结果回灌 → 再调模型，直到模型不再要工具 ──
-    // 用 while 而不是 for：步数用尽后还要再跑一轮「撤掉工具、强制收口」，
-    // 否则多工具任务会在第 N 步被硬切断，用户一个字都收不到。
-    let step = 0
-    let capped = false
-    let dupStreak = 0
-    let automationTried = false
-    let jsonRetried = false
-    // 「正文提工具却没调」的重试也只给一次，避免和 jsonRetried 互相喂招死循环
-    let toolMentionRetried = false
-    // 「纸面工具调用」解析替执行也只做一次
-    let fakeToolTried = false
-    // 本轮用户原话（供 create_automation 兜底解析排期用）
-    const lastUserContent = [...messages].reverse().find(m => m.role === 'user')?.content ?? ''
-
     // ── 工作台轮次：页面结构走独立的 JSON 通道，不进 Agent 循环 ──
     // 弱模型在带 page 的工具 schema 下经常「completion_tokens 有值、content 却是空」，
     // 同一个 schema 换个形状成功率就在 0%~100% 之间乱跳；而被要求「只输出 JSON」时稳定得多。
     // 所以这一轮不挂工具、不写正文，由服务端拿结构 + 收口正文（细节都在右侧面板）。
     // 首次不合法可以带错误再要一次，两次都不行就下发一页可解释的兜底页，不再第三次。
-    if (workbenchRound) {
-      const specStartedAt = Date.now()
-      // 整轮预算：这个模型只有 ~27 token/s，一次结构化生成就要 20~35s；
-      // 只有「结构不合法」才值得再来一次（超时重试只会再超时）。
-      const SPEC_BUDGET_MS = 150000
-      const specRaw = []
-      const specErrors = []
-      let spec = null
-      let attempts = 0
-      let reason = ''
-      // 执行过程不能因为「本轮不进工具循环」就消失：这一轮真的在做的事是
-      // 「编排页面结构 →（结构不合法时）修正结构 → 定稿」，按真实里程碑下发步骤。
-      // 前端另靠 plan.summary 里的「工作台」二字打开右侧分栏，并在拿到结构前显示「正在生成工作台」动效，
-      // 所以这两组事件必须在第一次请求之前就发出去，否则面板要等结构算完才弹、跳过整个加载态。
-      let lastRound = 0
-      const startStep = (round, text, title, label) => {
-        lastRound = round
-        sse(res, 'plan.summary', {
-          text,
-          title,
-          round,
-          intents: [{ type: 'generate', text: label, status: 'running' }],
-          slots: [0],
-        })
-        sse(res, 'tool.call', {
-          callId: `workbench-${round}`,
-          name: 'create_workbench',
-          label,
-          icon: TOOL_META.create_workbench.icon,
-          running: `正在${label}`,
-          round,
-          args: {},
-        })
-      }
-      const endStep = (round, ok, label, output) => {
-        sse(res, 'tool.result', {
-          callId: `workbench-${round}`,
-          name: 'create_workbench',
-          label,
-          ok,
-          round,
-          output,
-        })
-      }
-      startStep(0, '正在编排工作台页面', '工作台构建', '编排页面结构')
-      while (!spec && attempts < 2) {
-        const remaining = SPEC_BUDGET_MS - (Date.now() - specStartedAt)
-        // 剩得太少就别开了：开也大概率超时，还不如直接走兜底页
-        if (attempts > 0 && remaining < 12000) break
-        attempts += 1
-        const result = await generatePageSpec({
-          configs: modelConfigs,
-          userText: lastUserContent,
-          previousErrors: attempts > 1 ? specErrors : [],
-          signal: controller.signal,
-          timeoutMs: Math.min(attempts > 1 ? 30000 : 42000, remaining),
-        })
-        specRaw.push(result.raw)
-        specErrors.push(...result.errors)
-        reason = result.reason
-        if (result.ok) spec = result.spec
-        if (closed) return
-        // 超时 / 没内容 / 网络错误：再来一次基本还是同样的结果，不浪费第二次
-        if (!spec && !['invalid_spec', 'invalid_json'].includes(reason)) break
-        // 结构不合法且还打算再试：先把这一步收成「未通过校验」，再开一条修正步骤，
-        // 让执行过程如实反映「试了一次、没通过、正在改」，而不是一直转圈。
-        if (!spec && attempts < 2) {
-          const left = SPEC_BUDGET_MS - (Date.now() - specStartedAt)
-          if (left >= 12000) {
-            endStep(lastRound, false, '页面结构未通过校验', { errors: result.errors.slice(0, 4) })
-            startStep(attempts, '正在修正页面结构', '结构修正', '修正页面结构')
-          }
-        }
-      }
-      const specFailed = !spec
-      if (!spec) spec = fallbackSpec(specErrors[0] ?? '模型两次都没有给出合法的页面结构')
-      // 收尾这一步：成功就说已生成，失败（两次都不行 / 超时）也要如实收口，不能留一条永远转圈的步骤。
-      endStep(lastRound, !specFailed, specFailed ? '页面结构未生成' : '已生成页面结构', {
-        name: spec.title,
-        ...(specFailed ? { errors: specErrors.slice(0, 4), reason } : {}),
+  async function runWorkbenchRound() {
+    const specStartedAt = Date.now()
+    // 整轮预算：这个模型只有 ~27 token/s，一次结构化生成就要 20~35s；
+    // 只有「结构不合法」才值得再来一次（超时重试只会再超时）。
+    const SPEC_BUDGET_MS = 150000
+    const specRaw = []
+    const specErrors = []
+    let spec = null
+    let attempts = 0
+    let reason = ''
+    // 执行过程不能因为「本轮不进工具循环」就消失：这一轮真的在做的事是
+    // 「编排页面结构 →（结构不合法时）修正结构 → 定稿」，按真实里程碑下发步骤。
+    // 前端另靠 plan.summary 里的「工作台」二字打开右侧分栏，并在拿到结构前显示「正在生成工作台」动效，
+    // 所以这两组事件必须在第一次请求之前就发出去，否则面板要等结构算完才弹、跳过整个加载态。
+    let lastRound = 0
+    const startStep = (round, text, title, label) => {
+      lastRound = round
+      sse(res, 'plan.summary', {
+        text,
+        title,
+        round,
+        intents: [{ type: 'generate', text: label, status: 'running' }],
+        slots: [0],
       })
-      if (closed) return
-      // 结构先交给右侧分栏，再发正文：面板从「正在生成工作台」动效直接换成页面。
-      // debug 里的 raw 是模型这次的原话（跑批留档用，界面上不显示）。
-      sse(res, 'workbench.build', {
-        workbench: { name: spec.title, ...(spec.purpose ? { purpose: spec.purpose } : {}), modules: [] },
-        spec,
-        debug: {
-          attempts,
-          errors: specErrors.slice(0, 8),
-          raw: specRaw.filter(Boolean).join('\n\n──────\n\n'),
-          elapsedMs: Date.now() - specStartedAt,
-          reason,
-          failed: specFailed,
-        },
+      sse(res, 'tool.call', {
+        callId: `workbench-${round}`,
+        name: 'create_workbench',
+        label,
+        icon: TOOL_META.create_workbench.icon,
+        running: `正在${label}`,
+        round,
+        args: {},
       })
-      if (closed) return
-
-      const finalAnswer = specFailed ? '<p>工作台生成失败，请稍后重试。</p>' : composeSpecAnswer(spec)
-      sse(res, 'answer.start', {})
-      sse(res, 'message.delta', { text: finalAnswer })
-      if (closed) return
-      sse(res, 'answer.end', {})
-      if (closed) return
-      // 这一轮已经花了不少时间（多半是修过一次结构）：推荐追问是锦上添花，
-      // 优先保证 run.end 能在这轮超时前发出去，别为了三条追问把整轮拖断。
-      const specElapsed = Date.now() - specStartedAt
-      const specFollowUps = specElapsed > 30000
-        ? []
-        : await generateFollowUps({
-          userText: lastUserContent,
-          answerHtml: finalAnswer,
-          modelConfigs,
-          signal: controller.signal,
-        })
-      if (closed) return
-      sse(res, 'run.end', { text: finalAnswer, plainText: htmlToPlain(finalAnswer), usage, sources: [], followUps: specFollowUps })
-      return
     }
-
-    while (true) {
-      if (closed) return
-      // 步数用尽：不给工具，只让它把已有结果讲清楚
-      if (step >= MAX_AGENT_STEPS) {
-        capped = true
-        conversation.push({
-          role: 'user',
-          content: '（系统提示：工具调用步数已用尽。请立刻停止调用工具，直接基于上面已经拿到的结果组织最终回答；确实没查到的部分，明确说明缺什么，不要编造。）',
-        })
-      }
-      const newsFailed = isBroadTodayNewsRequest(lastUserContent)
-        && toolLog.some(entry => entry.name === 'web_search')
-        && toolLog.every(entry => entry.name === 'web_search')
-        && !toolLog.some(entry => entry.name === 'web_search' && entry.ok)
-      const failureAnswer = '<p>暂时无法获取足够的今日新闻内容进行总结，请稍后重试。</p>'
-      const { text, textChunks, toolCalls } = newsFailed
-        ? { text: failureAnswer, textChunks: [failureAnswer], toolCalls: [] }
-        : await callModel(capped ? { tools: undefined } : {})
-      if (process.env.AGENT_DEBUG) console.log(`[round ${step}${capped ? ' capped' : ''}] calls=${toolCalls.map(t => t.function.name).join(',') || '-'} text=${htmlToPlain(text || '').slice(0, 40)}`)
-      if (closed) return
-
-      if (toolCalls.length === 0) {
-        // ── 漏项补做：多诉求任务里模型常常做完前几项就收口，把「建一个自动化任务」
-        // 这类要求整段忘掉（正文里还说已经做了）。收口前补一次，不给它悄悄跳过的机会。
-        if (!capped && !automationTried) {
-          const askedText = [...messages].reverse().find(m => m.role === 'user')?.content ?? ''
-          const wantsAutomation = /(自动化任务|定时任务)/.test(askedText)
-            || /(每天|每周|每月|每年|以后每).{0,24}(提醒我|发我|发给我|告诉我|汇总|推送|生成)/.test(askedText)
-            || /(创建|建|设置|加|做)一?个.{0,10}(自动化|定时|提醒)/.test(askedText)
-          const alreadyCalled = toolLog.some(entry => entry.name === 'create_automation')
-          if (wantsAutomation && !alreadyCalled) {
-            automationTried = true
-            conversation.push({ role: 'assistant', content: '还有一项要求没执行，我补上。' })
-            conversation.push({
-              role: 'user',
-              content: '（系统提示：用户还要求创建一个自动化任务，你还没有调用 create_automation。现在立刻调用它把任务建好（周期和时刻按用户原话）。这一轮只调用工具、不要写正文，完整回答等所有工具都执行完再一次性写。）',
-            })
-            step++
-            continue
-          }
-        }
-        // 模型不再请求工具 → 这一轮就是最终回答。此时才发 answer.start 并回放正文，
-        // 前端逐块收到 delta，仍有逐字渲染的观感，但绝不会跟工具阶段重叠。
-        // 模型有时会只输出执行意图 JSON 却不真的调工具，这种 JSON 绝不能当正文给用户看。
-        let rawAnswer = stripPlanJson(text)
-        // 模型只吐了执行意图 JSON、没写正文：再给它一次机会（只一次，避免死循环）
-        if (!rawAnswer.trim() && !jsonRetried) {
-          jsonRetried = true
-          conversation.push({ role: 'assistant', content: '（只输出了计划，没有写正文）' })
-          conversation.push({
-            role: 'user',
-            content: '（系统提示：你刚才只输出了计划 JSON，既没调用工具也没写正文。现在立刻发起 tool_calls 去执行（如果还需要查数据），或者直接用中文写回答正文；不要再输出任何 JSON、代码块或英文键名。）',
-          })
-          step++
-          continue
-        }
-        // 模型没调工具、正文却在说「调用工具 / 帮您查 / 需要查询」：它把该自己做的动作
-        // 推回给了用户（实测「现在美股的情况」被回「您需要我调用工具来获取…吗？」）。
-        // 这种正文绝不能发出去——注入系统提示强制它要么调工具、要么基于已有知识直接作答。
-        const plainNow = htmlToPlain(rawAnswer)
-        // 弱模型有时把工具调用写成正文文本（"web_search {\"query\":…}"）：解析成真实调用替它执行，
-        // 结果回灌 conversation（与真实 tool_call 同一套事件流），下一轮模型基于结果写正文。
-        const fakeBody = plainNow.trim().replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/i, '')
-        const fakeMatch = /^([a-z_]+)\s*[:：]?\s*(\{[\s\S]*\})\s*$/.exec(fakeBody)
-        // 只认本轮真正挂上的工具：automationRun / workbench 轮次已把 create_automation 摘掉，
-        // 这里若仍按全量 TOOL_SCHEMAS 判断，模型把调用写成正文文本就会被替它真执行，等于绕过摘除。
-        const parsedName = fakeMatch && activeTools.some(t => t.function.name === fakeMatch[1]) ? fakeMatch[1] : null
-        // 明确要求今日新闻概览时，模型漏掉工具调用也要先执行真实搜索，不能直接凭记忆作答。
-        const needsNewsSearch = !parsedName && !capped && isBroadTodayNewsRequest(lastUserContent)
-          && !toolLog.some(entry => entry.name === 'web_search')
-          && activeTools.some(t => t.function.name === 'web_search')
-        const fakeName = parsedName || (needsNewsSearch ? 'web_search' : null)
-        let fakeArgs = null
-        if (parsedName) { try { fakeArgs = JSON.parse(fakeMatch[2]) } catch { fakeArgs = null } }
-        else if (needsNewsSearch) fakeArgs = { query: '今日新闻头条', freshness: 'today' }
-        if (fakeName && fakeArgs && typeof fakeArgs === 'object' && !fakeToolTried) {
-          fakeToolTried = true
-          const tcId = `fake_${Date.now()}`
-          const meta = TOOL_META[fakeName] ?? { label: fakeName, icon: 'tool' }
-          const fakeCall = { id: tcId, function: { name: fakeName, arguments: JSON.stringify(fakeArgs) } }
-          const plan = buildPlanRound([fakeCall])
-          sse(res, 'plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
-          conversation.push({ role: 'assistant', content: '', tool_calls: [{ id: tcId, type: 'function', function: fakeCall.function }] })
-          const action = describeToolAction(fakeName, fakeArgs)
-          sse(res, 'tool.call', { callId: tcId, name: fakeName, label: action, icon: meta.icon, running: `正在${action}`, round: step, args: fakeArgs })
-          const result = await executeTool(fakeName, fakeArgs, { userText: lastUserContent, demo: demoMode })
-          if (fakeName === 'create_automation' && result.output?.created === false && result.output?.question) {
-            clarifyQuestion = String(result.output.question)
-          }
-          sse(res, 'tool.result', { callId: tcId, name: fakeName, label: action, ok: result.ok, round: step, output: result.output })
-          if (result.ok && Array.isArray(result.output?.sources) && result.output.sources.length) {
-            collectedSources.push(...result.output.sources)
-          }
-          conversation.push({ role: 'tool', tool_call_id: tcId, content: JSON.stringify(result.output) })
-          toolLog.push({ name: fakeName, ok: Boolean(result.ok), output: result.output })
-          step++
-          continue
-        }
-        if (!toolMentionRetried && !capped && /工具|需要[^，。；]{0,6}(查|搜索|检索|获取)|无法(提供|获取)[^，。；？！]{0,8}最新/.test(plainNow)) {
-          toolMentionRetried = true
-          conversation.push({ role: 'assistant', content: rawAnswer })
-          conversation.push({
-            role: 'user',
-            content: '（系统提示：你刚才的回答在「提工具」但没有调用任何工具，这是不允许的。要么现在就发起 tool_calls 调用合适的工具（实时行情、新闻、价格用 web_search），要么直接基于已有知识用中文写完整回答，不许反问用户「要不要查」、不许在正文里提「调用工具」。二选一，现在就做。）',
-          })
-          step++
-          continue
-        }
-        if (!rawAnswer.trim()) rawAnswer = '（暂时没有生成可展示的内容，请重试一次）'
-        // 条件不齐（created:false）时，模型喜欢写「已创建…，但需要您提供…」：
-        // 只保留服务端生成的那句追问，别让用户以为任务已经建好了。
-        const answer = clarifyQuestion && /已(为您)?创建|创建成功|已设置|已经创建|创建好了/.test(htmlToPlain(rawAnswer))
-          ? `<p>${clarifyQuestion.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`
-          : rawAnswer
-
-        // ── 结果自检：正文还压在服务端缓冲里，先拿它跟本轮工具的真实记录对一遍账 ──
-        // 不通过就让模型带着问题重写一次；重写仍不通过，把没对上的地方写在回答前面。
-        // 只在本轮真的调过工具时展示「核对」这一步，纯聊天不打扰用户。
-        const normalized = plainToHtml(answer)
-        let finalAnswer = normalized === answer ? answer : normalized
-        let verdict = null
-        let retried = false
-        if (toolLog.length && !newsFailed) {
-          sse(res, 'verify.start', { attempt: 1, label: '检查回答和工具状态' })
-          const newsSummary = isBroadTodayNewsRequest(lastUserContent)
-            && toolLog.some(entry => entry.name === 'web_search' && entry.ok)
-            && toolLog.every(entry => entry.name === 'web_search')
-          if (newsSummary) {
-            const checked = await checkNewsSummary(finalAnswer, toolLog, lastUserContent)
-            if (htmlToPlain(checked).trim().length >= 8) {
-              const urls = new Set(toolLog.flatMap(entry => entry.output?.results?.map(result => result.url) ?? []))
-              const body = plainToHtml(checked)
-                .replace(/^<p>\s*(?:以下|下面)(?:是|为)?[^<。！？.!?]{0,60}(?:新闻|事件|报道|消息)[：:。]?\s*<\/p>\s*/i, '')
-                .replace(/\s*\[[^\]]+\]\((https?:\/\/[^\s)]+)\)/g, (match, url) => urls.has(url) ? '' : match)
-                .replace(/\s*<a\s+[^>]*href=["'](https?:\/\/[^"']+)["'][^>]*>[^<]*<\/a>/gi, (match, url) => urls.has(url) ? '' : match)
-              finalAnswer = (demoMode
-                ? '<p>以下内容为模拟资讯，仅供演示。</p>'
-                : '<p>以下根据部分今日发布的新闻摘要整理；报道发布时间不一定是事件发生时间。</p>') + body
-            } else {
-              finalAnswer = '<p>已获取新闻摘要，但暂时无法可靠生成总结，请稍后重试。</p>'
-            }
-          }
-          verdict = verifyAnswer({ answerHtml: finalAnswer, toolLog, sources: collectedSources })
-          // 留住「核对中」这一行的可见时间（前端逐条揭示是 400ms 一拍），
-          // 否则两个事件同帧到达，用户根本看不到这一步在跑
-          await new Promise(resolve => setTimeout(resolve, 520))
-          if (closed) return
-          if (!verdict.ok && !newsSummary) {
-            retried = true
-            sse(res, 'verify.retry', { attempt: 2, label: '发现不一致，按依据重写', note: verdict.note })
-            const rewritten = await rewriteAnswer(finalAnswer, verdict)
-            if (closed) return
-            if (htmlToPlain(rewritten).trim().length >= 8) finalAnswer = rewritten
-            verdict = verifyAnswer({ answerHtml: finalAnswer, toolLog, sources: collectedSources })
-            await new Promise(resolve => setTimeout(resolve, 260))
-            if (closed) return
-            if (!verdict.ok) {
-              const note = String(verdict.note).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-              finalAnswer = `<p>有一项没能核对通过：${note}。下面是按现有依据整理的内容，请再确认。</p>${finalAnswer}`
-            }
-          }
-          sse(res, 'verify.result', { ok: verdict.ok, retried, note: verdict.note })
-          if (closed) return
-        }
-
-        sse(res, 'answer.start', {})
-        if (finalAnswer === text) {
-          for (const chunk of textChunks) {
-            if (closed) break
-            sse(res, 'message.delta', { text: chunk })
-          }
-        } else {
-          sse(res, 'message.delta', { text: finalAnswer })
-        }
-        if (closed) return
-        // 正文已经发完：先单独发 answer.end，让前端立刻收尾打字机、出操作项，
-        // 不能等推荐追问生成（那次调用要好几秒），否则操作项会跟推荐问题一起冒出来。
-        sse(res, 'answer.end', {})
-        if (closed) return
-        // 推荐追问基于本轮问题和最终回答单独生成；生成失败就返回空数组，前端不展示通用模板。
-        const lastUser = [...messages].reverse().find(m => m.role === 'user')
-        const followUps = await generateFollowUps({
-          userText: lastUser?.content ?? '',
-          answerHtml: finalAnswer,
-          modelConfigs,
-          signal: controller.signal,
-        })
-        if (closed) return
-        sse(res, 'run.end', { text: finalAnswer, plainText: htmlToPlain(finalAnswer), usage, sources: collectedSources, followUps })
-        return
-      }
-
-      // 工具已撤掉还要求调工具：模型没听话，不能再转圈。直接把已有结果收口。
-      if (capped) {
-        const fallback = '<p>这个问题要跑的步骤超过了单轮上限，我先按已经拿到的结果说：能查到的部分见上，没查到的先不动手，避免给你错的结论。</p>'
-        sse(res, 'answer.start', {})
-        sse(res, 'message.delta', { text: fallback })
-        sse(res, 'answer.end', {})
-        sse(res, 'run.end', { text: fallback, plainText: htmlToPlain(fallback), usage, sources: collectedSources, followUps: [] })
-        return
-      }
-
-      conversation.push({ role: 'assistant', content: text || '', tool_calls: toolCalls })
-
-      // 重复调用吸收：模型经常把「刚查过的天气」再查一遍。整轮都是同参数重复调用时，
-      // 直接用上次结果回灌，不执行也不发事件——否则用户会看到「获取重庆天气」重复两遍，
-      // 既浪费步数又显得笨。（写工具不去重，每次调用都可能有副作用。）
-      const cacheKeyOf = (tc) => {
-        if (tc.function.name === 'create_automation') return ''
-        try {
-          return `${tc.function.name}:${JSON.stringify(JSON.parse(tc.function.arguments || '{}'))}`
-        } catch { return '' }
-      }
-      if (toolCalls.length > 0 && toolCalls.every(tc => {
-        const key = cacheKeyOf(tc)
-        return key && toolCache.has(key)
-      })) {
-        // 连续第二次还在重复：说明提示没劝住它，别再空转，直接进收口轮。
-        dupStreak += 1
-        if (dupStreak >= 2) capped = true
-        for (const tc of toolCalls) {
-          const cached = toolCache.get(cacheKeyOf(tc))
-          conversation.push({
-            role: 'tool',
-            tool_call_id: tc.id,
-            content: `${JSON.stringify(cached)}\n（这条结果本轮已经拿到过，不要重复调用同一工具，直接用已有结果回答。）`,
-          })
-        }
-        conversation.push({
-          role: 'user',
-          content: '（系统提示：上面这些结果你已经拿到了，不要再调用同一个工具。现在请直接用它们回答用户，缺的部分说明缺什么。）',
-        })
-        step++
-        continue
-      }
-
-      // 展示的步骤只来自本轮实际工具调用，不采用模型自行生成的计划。
-      const plan = buildPlanRound(toolCalls)
-      // 意图随摘要一起下发：前端在摘要出现的同一刻就能渲染出执行中的意图，
-      // 不必等 tool.call 才出现动作行，避免工具很快返回时「摘要 → 完成」之间没有任何执行反馈。
-      sse(res, 'plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
-
-      for (const tc of toolCalls) {
-        if (closed) return
-        const meta = TOOL_META[tc.function.name] ?? { label: tc.function.name, icon: 'tool', running: `正在执行 ${tc.function.name}` }
-        let args = {}
-        try { args = JSON.parse(tc.function.arguments || '{}') } catch { /* 参数不是 JSON，按空对象执行，工具会回灌错误 */ }
-        // 弹窗创建：用户填的条件是唯一事实来源，模型漏字段/改时刻都以 seed 为准，
-        // 避免它把「每天 15:49」写成 09:00 或反过来追问用户。
-        if (automationSeed && tc.function.name === 'create_automation') {
-          args = {
-            ...args,
-            title: automationSeed.title || args.title,
-            goal: automationSeed.goal || args.goal,
-            cycle: automationSeed.cycle || args.cycle,
-            time: automationSeed.time || args.time,
-            weekdays: automationSeed.weekdays?.length ? automationSeed.weekdays : args.weekdays,
-            monthDays: automationSeed.monthDays?.length ? automationSeed.monthDays : args.monthDays,
-          }
-        }
-        // UI 不显示工具名，显示带执行对象的动作：获取重庆天气 / 计算 (128*36+50)/2。
-        const action = describeToolAction(tc.function.name, args)
-        sse(res, 'tool.call', { callId: tc.id, name: tc.function.name, label: action, icon: meta.icon, running: `正在${action}`, round: step, args })
-
-        const result = await executeTool(tc.function.name, args, {
-          // 弹窗创建以表单为准，不拿用户原话卡时刻
-          userText: automationSeed ? '' : ([...messages].reverse().find(m => m.role === 'user')?.content ?? ''),
-          demo: demoMode,
-        })
-        // 条件不齐时任务并没有创建：动作文案改成「核对任务条件」，
-        // 否则用户展开执行过程会看到「创建自动化任务」已完成，误以为已经建好。
-        const resultLabel = tc.function.name === 'create_automation' && result.output?.created === false ? '核对任务条件' : action
-        sse(res, 'tool.result', { callId: tc.id, name: tc.function.name, label: resultLabel, ok: result.ok, round: step, output: result.output })
-        if (tc.function.name === 'create_automation' && result.output?.created === false && result.output?.question) {
-          clarifyQuestion = String(result.output.question)
-        }
-
-        // 工具可在 output.sources 里返回真实来源（如联网搜索 / 文件检索的结果引用）；
-        // 累积后随 run.end 下发，前端只在收到非空 sources 时才显示来源徽标。
-        if (result.ok && Array.isArray(result.output?.sources) && result.output.sources.length) {
-          collectedSources.push(...result.output.sources)
-        }
-
-        conversation.push({ role: 'tool', tool_call_id: tc.id, content: JSON.stringify(result.output) })
-        // 自检依据：工具名、是否成功、真实产出。只记事实，不做解释。
-        // raw 是模型的原始参数（跑批留档用，verify 不读它）。
-        toolLog.push({ name: tc.function.name, ok: Boolean(result.ok), output: result.output, raw: tc.function.arguments })
-        const cacheKey = tc.function.name === 'create_automation' ? '' : `${tc.function.name}:${JSON.stringify(args)}`
-        if (cacheKey && result.ok) toolCache.set(cacheKey, result.output)
-      }
-      step++
+    const endStep = (round, ok, label, output) => {
+      sse(res, 'tool.result', {
+        callId: `workbench-${round}`,
+        name: 'create_workbench',
+        label,
+        ok,
+        round,
+        output,
+      })
     }
+    startStep(0, '正在编排工作台页面', '工作台构建', '编排页面结构')
+    while (!spec && attempts < 2) {
+      const remaining = SPEC_BUDGET_MS - (Date.now() - specStartedAt)
+      // 剩得太少就别开了：开也大概率超时，还不如直接走兜底页
+      if (attempts > 0 && remaining < 12000) break
+      attempts += 1
+      const result = await generatePageSpec({
+        configs: modelConfigs,
+        userText: lastUserContent,
+        previousErrors: attempts > 1 ? specErrors : [],
+        signal: controller.signal,
+        timeoutMs: Math.min(attempts > 1 ? 30000 : 42000, remaining),
+      })
+      specRaw.push(result.raw)
+      specErrors.push(...result.errors)
+      reason = result.reason
+      if (result.ok) spec = result.spec
+      if (closed) return
+      // 超时 / 没内容 / 网络错误：再来一次基本还是同样的结果，不浪费第二次
+      if (!spec && !['invalid_spec', 'invalid_json'].includes(reason)) break
+      // 结构不合法且还打算再试：先把这一步收成「未通过校验」，再开一条修正步骤，
+      // 让执行过程如实反映「试了一次、没通过、正在改」，而不是一直转圈。
+      if (!spec && attempts < 2) {
+        const left = SPEC_BUDGET_MS - (Date.now() - specStartedAt)
+        if (left >= 12000) {
+          endStep(lastRound, false, '页面结构未通过校验', { errors: result.errors.slice(0, 4) })
+          startStep(attempts, '正在修正页面结构', '结构修正', '修正页面结构')
+        }
+      }
+    }
+    const specFailed = !spec
+    if (!spec) spec = fallbackSpec(specErrors[0] ?? '模型两次都没有给出合法的页面结构')
+    // 收尾这一步：成功就说已生成，失败（两次都不行 / 超时）也要如实收口，不能留一条永远转圈的步骤。
+    endStep(lastRound, !specFailed, specFailed ? '页面结构未生成' : '已生成页面结构', {
+      name: spec.title,
+      ...(specFailed ? { errors: specErrors.slice(0, 4), reason } : {}),
+    })
+    if (closed) return
+    // 结构先交给右侧分栏，再发正文：面板从「正在生成工作台」动效直接换成页面。
+    // debug 里的 raw 是模型这次的原话（跑批留档用，界面上不显示）。
+    sse(res, 'workbench.build', {
+      workbench: { name: spec.title, ...(spec.purpose ? { purpose: spec.purpose } : {}), modules: [] },
+      spec,
+      debug: {
+        attempts,
+        errors: specErrors.slice(0, 8),
+        raw: specRaw.filter(Boolean).join('\n\n──────\n\n'),
+        elapsedMs: Date.now() - specStartedAt,
+        reason,
+        failed: specFailed,
+      },
+    })
+    if (closed) return
+
+    const finalAnswer = specFailed ? '<p>工作台生成失败，请稍后重试。</p>' : composeSpecAnswer(spec)
+    sse(res, 'answer.start', {})
+    sse(res, 'message.delta', { text: finalAnswer })
+    if (closed) return
+    sse(res, 'answer.end', {})
+    if (closed) return
+    // 这一轮已经花了不少时间（多半是修过一次结构）：推荐追问是锦上添花，
+    // 优先保证 run.end 能在这轮超时前发出去，别为了三条追问把整轮拖断。
+    const specElapsed = Date.now() - specStartedAt
+    const specFollowUps = specElapsed > 30000
+      ? []
+      : await generateFollowUps({
+        userText: lastUserContent,
+        answerHtml: finalAnswer,
+        modelConfigs,
+        signal: controller.signal,
+      })
+    if (closed) return
+    sse(res, 'run.end', { text: finalAnswer, plainText: htmlToPlain(finalAnswer), usage: ctx.usage, sources: [], followUps: specFollowUps })
+    return
+  }
+
+  // 运行时上下文：res / AbortController / 模型配置（含 API Key）/ 函数一律走 ctx，不进图状态。
+  const ctx = {
+    res,
+    emit: (event, payload) => sse(res, event, payload),
+    isClosed: () => closed,
+    signal: controller.signal,
+    modelConfigs,
+    activeTools,
+    automationSeed,
+    callModel,
+    rewriteAnswer,
+    checkNewsSummary,
+    runWorkbenchRound,
+    // 节点里要用到的纯函数，原样挂到 ctx 上（不进图状态）
+    stripPlanJson,
+    htmlToPlain,
+    plainToHtml,
+    buildPlanRound,
+    describeToolAction,
+    generateFollowUps: (userText, answerHtml) => generateFollowUps({ userText, answerHtml, modelConfigs, signal: controller.signal }),
+    usage: null,
+  }
+  const input = {
+    messages,
+    lastUserContent,
+    intentMode: intent.mode,
+    workbenchRound,
+    demoMode,
+    automationSeed,
+    activeToolNames: activeTools.map(tool => tool.function.name),
+  }
+
+  try {
+    const graph = buildChatGraph(ctx)
+    await graph.invoke(initialChatState(input, conversation), { recursionLimit: RECURSION_LIMIT })
   } catch (error) {
     // 尽力把失败告诉前端：连接真断了写入会被 sse 内部吞掉，不会抛错
     sse(res, 'run.error', {

@@ -1,0 +1,4915 @@
+{
+  "plain-chat": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "chat",
+          "reason": "default"
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>您好，有什么可以帮您？</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>您好，有什么可以帮您？</p>",
+          "plainText": "您好，有什么可以帮您？",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "670d9743542c",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "1e40be02c529",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "single-tool": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "chat",
+          "reason": "default"
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 0,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 128×36+50",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "tc-1",
+          "name": "calculate",
+          "label": "计算 128×36+50",
+          "icon": "react-analyze",
+          "running": "正在计算 128×36+50",
+          "round": 0,
+          "args": {
+            "expression": "128*36+50"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "tc-1",
+          "name": "calculate",
+          "label": "计算 128×36+50",
+          "ok": true,
+          "round": 0,
+          "output": {
+            "expression": "128*36+50",
+            "result": 4658
+          }
+        }
+      },
+      {
+        "event": "verify.start",
+        "data": {
+          "attempt": 1,
+          "label": "检查回答和工具状态"
+        }
+      },
+      {
+        "event": "verify.result",
+        "data": {
+          "ok": true,
+          "retried": false,
+          "note": ""
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>128 乘 36 再加 50 的结果是 4658。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>128 乘 36 再加 50 的结果是 4658。</p>",
+          "plainText": "128 乘 36 再加 50 的结果是 4658。",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "71aa0f675293",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "71aa0f675293",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "28edb3c42648",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "bd1a0d1f75fe",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "two-tools-one-round": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "chat",
+          "reason": "default"
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式，计算您给出的算式",
+          "title": "算式计算",
+          "round": 0,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 2+2",
+              "status": "running"
+            },
+            {
+              "type": "run",
+              "text": "计算 3+3",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0,
+            1
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "tc-a",
+          "name": "calculate",
+          "label": "计算 2+2",
+          "icon": "react-analyze",
+          "running": "正在计算 2+2",
+          "round": 0,
+          "args": {
+            "expression": "2+2"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "tc-a",
+          "name": "calculate",
+          "label": "计算 2+2",
+          "ok": true,
+          "round": 0,
+          "output": {
+            "expression": "2+2",
+            "result": 4
+          }
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "tc-b",
+          "name": "calculate",
+          "label": "计算 3+3",
+          "icon": "react-analyze",
+          "running": "正在计算 3+3",
+          "round": 0,
+          "args": {
+            "expression": "3+3"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "tc-b",
+          "name": "calculate",
+          "label": "计算 3+3",
+          "ok": true,
+          "round": 0,
+          "output": {
+            "expression": "3+3",
+            "result": 6
+          }
+        }
+      },
+      {
+        "event": "verify.start",
+        "data": {
+          "attempt": 1,
+          "label": "检查回答和工具状态"
+        }
+      },
+      {
+        "event": "verify.result",
+        "data": {
+          "ok": true,
+          "retried": false,
+          "note": ""
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>2+2 等于 4，3+3 等于 6。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>2+2 等于 4，3+3 等于 6。</p>",
+          "plainText": "2+2 等于 4，3+3 等于 6。",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "ecb35fcf660b",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "ecb35fcf660b",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate",
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "8aa2fbab6104",
+            "toolCalls": null
+          },
+          {
+            "role": "tool",
+            "content": "944649e75ec0",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "6c3f50a79862",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "duplicate-tool-call": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "chat",
+          "reason": "default"
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 0,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 1+1",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "dup-1",
+          "name": "calculate",
+          "label": "计算 1+1",
+          "icon": "react-analyze",
+          "running": "正在计算 1+1",
+          "round": 0,
+          "args": {
+            "expression": "1+1"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "dup-1",
+          "name": "calculate",
+          "label": "计算 1+1",
+          "ok": true,
+          "round": 0,
+          "output": {
+            "expression": "1+1",
+            "result": 2
+          }
+        }
+      },
+      {
+        "event": "verify.start",
+        "data": {
+          "attempt": 1,
+          "label": "检查回答和工具状态"
+        }
+      },
+      {
+        "event": "verify.result",
+        "data": {
+          "ok": true,
+          "retried": false,
+          "note": ""
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>1+1 的结果是 2，不再重复计算。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>1+1 的结果是 2，不再重复计算。</p>",
+          "plainText": "1+1 的结果是 2，不再重复计算。",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "2d4243a5bb63",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "2d4243a5bb63",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "f49c5ecda05c",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "2d4243a5bb63",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "f49c5ecda05c",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "830481a30f25",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "91057b168093",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "2d4243a5bb63",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "f49c5ecda05c",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "830481a30f25",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "91057b168093",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "830481a30f25",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "91057b168093",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "fe463bb9a45e",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "fake-tool-text": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "chat",
+          "reason": "default"
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 0,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 1+1",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "fake_1",
+          "name": "calculate",
+          "label": "计算 1+1",
+          "icon": "react-analyze",
+          "running": "正在计算 1+1",
+          "round": 0,
+          "args": {
+            "expression": "1+1"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "fake_1",
+          "name": "calculate",
+          "label": "计算 1+1",
+          "ok": true,
+          "round": 0,
+          "output": {
+            "expression": "1+1",
+            "result": 2
+          }
+        }
+      },
+      {
+        "event": "verify.start",
+        "data": {
+          "attempt": 1,
+          "label": "检查回答和工具状态"
+        }
+      },
+      {
+        "event": "verify.retry",
+        "data": {
+          "attempt": 2,
+          "label": "发现不一致，按依据重写",
+          "note": "回答内容过短，可能没有真正生成"
+        }
+      },
+      {
+        "event": "verify.result",
+        "data": {
+          "ok": false,
+          "retried": true,
+          "note": "回答内容过短，可能没有真正生成"
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>有一项没能核对通过：回答内容过短，可能没有真正生成。下面是按现有依据整理的内容，请再确认。</p><p>计算结果是 2。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>有一项没能核对通过：回答内容过短，可能没有真正生成。下面是按现有依据整理的内容，请再确认。</p><p>计算结果是 2。</p>",
+          "plainText": "有一项没能核对通过：回答内容过短，可能没有真正生成。下面是按现有依据整理的内容，请再确认。\n计算结果是 2。",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "856a55d485ee",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "856a55d485ee",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "f49c5ecda05c",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "856a55d485ee",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "f49c5ecda05c",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "c640f48da001",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "1731cdcec661",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "d94f2bab7b12",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "json-only-answer": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "chat",
+          "reason": "default"
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>这是最终回答，已经为您整理好。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>这是最终回答，已经为您整理好。</p>",
+          "plainText": "这是最终回答，已经为您整理好。",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "0cfe1045df77",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "0cfe1045df77",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "03fd201f27b2",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "5ab4f1108b4b",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "9ca81fe80362",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "tool-mention-retry": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "chat",
+          "reason": "default"
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>抱歉，当前无法获取实时行情，以下是已知信息。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>抱歉，当前无法获取实时行情，以下是已知信息。</p>",
+          "plainText": "抱歉，当前无法获取实时行情，以下是已知信息。",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "bd901f1dc4ba",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "bd901f1dc4ba",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "4ca301bc9f72",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "0a5fc34ea675",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "45e0cd1d24b6",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "automation-missed": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "automation",
+          "reason": "automation:frequency+action"
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>每天早上9点提醒您喝水，这个安排已经记下了。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>每天早上9点提醒您喝水，这个安排已经记下了。</p>",
+          "plainText": "每天早上9点提醒您喝水，这个安排已经记下了。",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "cf003a95112d",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "4010de0a9da8",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "cf003a95112d",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "4010de0a9da8",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "138ca5c971dc",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "b9246d25e61d",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "bc17418b59c0",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "step-capped": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "chat",
+          "reason": "default"
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 0,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 0+0",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "cap-0",
+          "name": "calculate",
+          "label": "计算 0+0",
+          "icon": "react-analyze",
+          "running": "正在计算 0+0",
+          "round": 0,
+          "args": {
+            "expression": "0+0"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "cap-0",
+          "name": "calculate",
+          "label": "计算 0+0",
+          "ok": true,
+          "round": 0,
+          "output": {
+            "expression": "0+0",
+            "result": 0
+          }
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 1,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 1+0",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "cap-1",
+          "name": "calculate",
+          "label": "计算 1+0",
+          "icon": "react-analyze",
+          "running": "正在计算 1+0",
+          "round": 1,
+          "args": {
+            "expression": "1+0"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "cap-1",
+          "name": "calculate",
+          "label": "计算 1+0",
+          "ok": true,
+          "round": 1,
+          "output": {
+            "expression": "1+0",
+            "result": 1
+          }
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 2,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 2+0",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "cap-2",
+          "name": "calculate",
+          "label": "计算 2+0",
+          "icon": "react-analyze",
+          "running": "正在计算 2+0",
+          "round": 2,
+          "args": {
+            "expression": "2+0"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "cap-2",
+          "name": "calculate",
+          "label": "计算 2+0",
+          "ok": true,
+          "round": 2,
+          "output": {
+            "expression": "2+0",
+            "result": 2
+          }
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 3,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 3+0",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "cap-3",
+          "name": "calculate",
+          "label": "计算 3+0",
+          "icon": "react-analyze",
+          "running": "正在计算 3+0",
+          "round": 3,
+          "args": {
+            "expression": "3+0"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "cap-3",
+          "name": "calculate",
+          "label": "计算 3+0",
+          "ok": true,
+          "round": 3,
+          "output": {
+            "expression": "3+0",
+            "result": 3
+          }
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 4,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 4+0",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "cap-4",
+          "name": "calculate",
+          "label": "计算 4+0",
+          "icon": "react-analyze",
+          "running": "正在计算 4+0",
+          "round": 4,
+          "args": {
+            "expression": "4+0"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "cap-4",
+          "name": "calculate",
+          "label": "计算 4+0",
+          "ok": true,
+          "round": 4,
+          "output": {
+            "expression": "4+0",
+            "result": 4
+          }
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 5,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 5+0",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "cap-5",
+          "name": "calculate",
+          "label": "计算 5+0",
+          "icon": "react-analyze",
+          "running": "正在计算 5+0",
+          "round": 5,
+          "args": {
+            "expression": "5+0"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "cap-5",
+          "name": "calculate",
+          "label": "计算 5+0",
+          "ok": true,
+          "round": 5,
+          "output": {
+            "expression": "5+0",
+            "result": 5
+          }
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 6,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 6+0",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "cap-6",
+          "name": "calculate",
+          "label": "计算 6+0",
+          "icon": "react-analyze",
+          "running": "正在计算 6+0",
+          "round": 6,
+          "args": {
+            "expression": "6+0"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "cap-6",
+          "name": "calculate",
+          "label": "计算 6+0",
+          "ok": true,
+          "round": 6,
+          "output": {
+            "expression": "6+0",
+            "result": 6
+          }
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 7,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 7+0",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "cap-7",
+          "name": "calculate",
+          "label": "计算 7+0",
+          "icon": "react-analyze",
+          "running": "正在计算 7+0",
+          "round": 7,
+          "args": {
+            "expression": "7+0"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "cap-7",
+          "name": "calculate",
+          "label": "计算 7+0",
+          "ok": true,
+          "round": 7,
+          "output": {
+            "expression": "7+0",
+            "result": 7
+          }
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 8,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 8+0",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "cap-8",
+          "name": "calculate",
+          "label": "计算 8+0",
+          "icon": "react-analyze",
+          "running": "正在计算 8+0",
+          "round": 8,
+          "args": {
+            "expression": "8+0"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "cap-8",
+          "name": "calculate",
+          "label": "计算 8+0",
+          "ok": true,
+          "round": 8,
+          "output": {
+            "expression": "8+0",
+            "result": 8
+          }
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 9,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 9+0",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "cap-9",
+          "name": "calculate",
+          "label": "计算 9+0",
+          "icon": "react-analyze",
+          "running": "正在计算 9+0",
+          "round": 9,
+          "args": {
+            "expression": "9+0"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "cap-9",
+          "name": "calculate",
+          "label": "计算 9+0",
+          "ok": true,
+          "round": 9,
+          "output": {
+            "expression": "9+0",
+            "result": 9
+          }
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 10,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 10+0",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "cap-10",
+          "name": "calculate",
+          "label": "计算 10+0",
+          "icon": "react-analyze",
+          "running": "正在计算 10+0",
+          "round": 10,
+          "args": {
+            "expression": "10+0"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "cap-10",
+          "name": "calculate",
+          "label": "计算 10+0",
+          "ok": true,
+          "round": 10,
+          "output": {
+            "expression": "10+0",
+            "result": 10
+          }
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 11,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 11+0",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "cap-11",
+          "name": "calculate",
+          "label": "计算 11+0",
+          "icon": "react-analyze",
+          "running": "正在计算 11+0",
+          "round": 11,
+          "args": {
+            "expression": "11+0"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "cap-11",
+          "name": "calculate",
+          "label": "计算 11+0",
+          "ok": true,
+          "round": 11,
+          "output": {
+            "expression": "11+0",
+            "result": 11
+          }
+        }
+      },
+      {
+        "event": "verify.start",
+        "data": {
+          "attempt": 1,
+          "label": "检查回答和工具状态"
+        }
+      },
+      {
+        "event": "verify.result",
+        "data": {
+          "ok": true,
+          "retried": false,
+          "note": "计算结果是 11，回答里没有出现这个数字"
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>已完成全部计算，结果如上。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>已完成全部计算，结果如上。</p>",
+          "plainText": "已完成全部计算，结果如上。",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "f53bc3a81290",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "f53bc3a81290",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "8fbfae614f8d",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "f53bc3a81290",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "8fbfae614f8d",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "c6269ef68d1a",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "f53bc3a81290",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "8fbfae614f8d",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "c6269ef68d1a",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "7980728284ab",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "f53bc3a81290",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "8fbfae614f8d",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "c6269ef68d1a",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "7980728284ab",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "b27a866280e0",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "f53bc3a81290",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "8fbfae614f8d",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "c6269ef68d1a",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "7980728284ab",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "b27a866280e0",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "1d91cabd69cb",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "f53bc3a81290",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "8fbfae614f8d",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "c6269ef68d1a",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "7980728284ab",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "b27a866280e0",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "1d91cabd69cb",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "98f9f14d1fac",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "f53bc3a81290",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "8fbfae614f8d",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "c6269ef68d1a",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "7980728284ab",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "b27a866280e0",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "1d91cabd69cb",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "98f9f14d1fac",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "96044ae81892",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "f53bc3a81290",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "8fbfae614f8d",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "c6269ef68d1a",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "7980728284ab",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "b27a866280e0",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "1d91cabd69cb",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "98f9f14d1fac",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "96044ae81892",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "37ad37e8d849",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "f53bc3a81290",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "8fbfae614f8d",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "c6269ef68d1a",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "7980728284ab",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "b27a866280e0",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "1d91cabd69cb",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "98f9f14d1fac",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "96044ae81892",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "37ad37e8d849",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "dcbe6b0e708b",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "f53bc3a81290",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "8fbfae614f8d",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "c6269ef68d1a",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "7980728284ab",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "b27a866280e0",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "1d91cabd69cb",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "98f9f14d1fac",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "96044ae81892",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "37ad37e8d849",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "dcbe6b0e708b",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "06fec0e5e91a",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "f53bc3a81290",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "8fbfae614f8d",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "c6269ef68d1a",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "7980728284ab",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "b27a866280e0",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "1d91cabd69cb",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "98f9f14d1fac",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "96044ae81892",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "37ad37e8d849",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "dcbe6b0e708b",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "06fec0e5e91a",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "d3d1a1a6297d",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "f53bc3a81290",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "8fbfae614f8d",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "c6269ef68d1a",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "7980728284ab",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "b27a866280e0",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "1d91cabd69cb",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "98f9f14d1fac",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "96044ae81892",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "37ad37e8d849",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "dcbe6b0e708b",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "06fec0e5e91a",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "d3d1a1a6297d",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "0b60b5aa884b",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "418069367d4a",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "a407c6434e78",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "verify-rewrite": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "chat",
+          "reason": "default"
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在计算您给出的算式",
+          "title": "算式计算",
+          "round": 0,
+          "intents": [
+            {
+              "type": "run",
+              "text": "计算 2+2",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "vr-1",
+          "name": "calculate",
+          "label": "计算 2+2",
+          "icon": "react-analyze",
+          "running": "正在计算 2+2",
+          "round": 0,
+          "args": {
+            "expression": "2+2"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "vr-1",
+          "name": "calculate",
+          "label": "计算 2+2",
+          "ok": true,
+          "round": 0,
+          "output": {
+            "expression": "2+2",
+            "result": 4
+          }
+        }
+      },
+      {
+        "event": "verify.start",
+        "data": {
+          "attempt": 1,
+          "label": "检查回答和工具状态"
+        }
+      },
+      {
+        "event": "verify.retry",
+        "data": {
+          "attempt": 2,
+          "label": "发现不一致，按依据重写",
+          "note": "回答里说「已经删除」，但本轮没有任何成功的执行记录"
+        }
+      },
+      {
+        "event": "verify.result",
+        "data": {
+          "ok": true,
+          "retried": true,
+          "note": ""
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>2+2 的结果是 4，仅做了计算，没有执行其他操作。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>2+2 的结果是 4，仅做了计算，没有执行其他操作。</p>",
+          "plainText": "2+2 的结果是 4，仅做了计算，没有执行其他操作。",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "6d3240c5e4ae",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "6d3240c5e4ae",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "8aa2fbab6104",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "6d3240c5e4ae",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "calculate"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "8aa2fbab6104",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "7193f012fc32",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "23987d66dbc3",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "1ea52d934284",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "workbench-round": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "workbench",
+          "reason": "explicit:workbench"
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在编排工作台页面",
+          "title": "工作台构建",
+          "round": 0,
+          "intents": [
+            {
+              "type": "generate",
+              "text": "编排页面结构",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "workbench-0",
+          "name": "create_workbench",
+          "label": "编排页面结构",
+          "icon": "react-generate",
+          "running": "正在编排页面结构",
+          "round": 0,
+          "args": {}
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "workbench-0",
+          "name": "create_workbench",
+          "label": "已生成页面结构",
+          "ok": true,
+          "round": 0,
+          "output": {
+            "name": "项目管理工作台"
+          }
+        }
+      },
+      {
+        "event": "workbench.build",
+        "data": {
+          "workbench": {
+            "name": "项目管理工作台",
+            "purpose": "盯住每个项目的进度与风险",
+            "modules": []
+          },
+          "spec": {
+            "title": "项目管理工作台",
+            "purpose": "盯住每个项目的进度与风险",
+            "intent": "项目经理早上先看风险再看进度，所以左栏放风险队列、右栏放进度表。",
+            "root": "root",
+            "nodes": [
+              {
+                "id": "root",
+                "component": "Page",
+                "props": {},
+                "slots": {
+                  "children": [
+                    "n1"
+                  ]
+                }
+              },
+              {
+                "id": "n1",
+                "component": "Split",
+                "props": {
+                  "ratio": "1:2"
+                },
+                "slots": {
+                  "left": "n2",
+                  "right": "n4"
+                }
+              },
+              {
+                "id": "n2",
+                "component": "Section",
+                "props": {
+                  "title": "风险与待办"
+                },
+                "slots": {
+                  "children": [
+                    "n3"
+                  ]
+                }
+              },
+              {
+                "id": "n3",
+                "component": "ListBlock",
+                "props": {
+                  "entries": [
+                    {
+                      "title": "交付延期",
+                      "status": "risk"
+                    }
+                  ]
+                },
+                "slots": {}
+              },
+              {
+                "id": "n4",
+                "component": "Section",
+                "props": {
+                  "title": "项目进度",
+                  "sample": true
+                },
+                "slots": {
+                  "children": [
+                    "n5"
+                  ]
+                }
+              },
+              {
+                "id": "n5",
+                "component": "TableBlock",
+                "props": {
+                  "columns": [
+                    "项目",
+                    "状态"
+                  ],
+                  "rows": [
+                    [
+                      "A 项目",
+                      "进行中"
+                    ]
+                  ]
+                },
+                "slots": {}
+              }
+            ],
+            "depth": 4
+          },
+          "debug": {
+            "attempts": 1,
+            "errors": [],
+            "raw": "{\"title\":\"项目管理工作台\",\"purpose\":\"盯住每个项目的进度与风险\",\"intent\":\"项目经理早上先看风险再看进度，所以左栏放风险队列、右栏放进度表。\",\"tree\":{\"component\":\"Page\",\"children\":[{\"component\":\"Split\",\"props\":{\"ratio\":\"1:2\"},\"children\":[{\"component\":\"Section\",\"props\":{\"title\":\"风险与待办\"},\"children\":[{\"component\":\"ListBlock\",\"props\":{\"entries\":[{\"title\":\"交付延期\",\"status\":\"risk\"}]}}]},{\"component\":\"Section\",\"props\":{\"title\":\"项目进度\",\"sample\":true},\"children\":[{\"component\":\"TableBlock\",\"props\":{\"columns\":[\"项目\",\"状态\"],\"rows\":[[\"A 项目\",\"进行中\"]]}}]}]}]}}",
+            "elapsedMs": 0,
+            "reason": "",
+            "failed": false
+          }
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>已按「项目管理工作台」生成页面。盯住每个项目的进度与风险。</p><p>编排思路：项目经理早上先看风险再看进度，所以左栏放风险队列、右栏放进度表。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>已按「项目管理工作台」生成页面。盯住每个项目的进度与风险。</p><p>编排思路：项目经理早上先看风险再看进度，所以左栏放风险队列、右栏放进度表。</p>",
+          "plainText": "已按「项目管理工作台」生成页面。盯住每个项目的进度与风险。\n编排思路：项目经理早上先看风险再看进度，所以左栏放风险队列、右栏放进度表。",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 3600,
+        "messages": [
+          {
+            "role": "system",
+            "content": "7600077e1ded",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "c2307a75f2a3",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "9dcfead24983",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "research-intent": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "research",
+          "reason": "research:strong"
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在检索相关资料",
+          "title": "资料检索",
+          "round": 0,
+          "intents": [
+            {
+              "type": "read",
+              "text": "搜索「国产大模型 价格」",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "rs-1",
+          "name": "web_search",
+          "label": "搜索「国产大模型 价格」",
+          "icon": "search",
+          "running": "正在搜索「国产大模型 价格」",
+          "round": 0,
+          "args": {
+            "query": "国产大模型 价格"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "rs-1",
+          "name": "web_search",
+          "label": "搜索「国产大模型 价格」",
+          "ok": true,
+          "round": 0,
+          "output": {
+            "query": "国产大模型 价格",
+            "results": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "snippet": "发布时间：2024/1/1 08:00:00",
+                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "snippet": "发布时间：2024/1/1 08:00:00",
+                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+              }
+            ],
+            "sources": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "kind": "web"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "kind": "web"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": "verify.start",
+        "data": {
+          "attempt": 1,
+          "label": "检查回答和工具状态"
+        }
+      },
+      {
+        "event": "verify.result",
+        "data": {
+          "ok": true,
+          "retried": false,
+          "note": ""
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>近期多家厂商调整了价格，具体以官方公告为准。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>近期多家厂商调整了价格，具体以官方公告为准。</p>",
+          "plainText": "近期多家厂商调整了价格，具体以官方公告为准。",
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "dd39139e960d",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "6c2996db1e06",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "dd39139e960d",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "6c2996db1e06",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "web_search"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "72623a58c2dd",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "a49b6d70aecf",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "news-summary": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "research",
+          "reason": "research:time+news"
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在检索相关资料",
+          "title": "资料检索",
+          "round": 0,
+          "intents": [
+            {
+              "type": "read",
+              "text": "搜索「今日新闻」",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "nw-1",
+          "name": "web_search",
+          "label": "搜索「今日新闻」",
+          "icon": "search",
+          "running": "正在搜索「今日新闻」",
+          "round": 0,
+          "args": {
+            "query": "今日新闻",
+            "freshness": "today"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "nw-1",
+          "name": "web_search",
+          "label": "搜索「今日新闻」",
+          "ok": true,
+          "round": 0,
+          "output": {
+            "query": "今日新闻",
+            "results": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "publishedAt": "<TODAY>",
+                "snippet": "官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publisher": "BBC 中文"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "publishedAt": "<TODAY>",
+                "snippet": "这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publisher": "BBC 中文"
+              }
+            ],
+            "notice": "以下是北京时间今天发布的报道及新闻源提供的摘要，不是全文；发布时间不等于事件发生时间。仅据摘要总结，无法确认的时间和细节不要推测。",
+            "sources": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "kind": "web"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "kind": "web"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": "verify.start",
+        "data": {
+          "attempt": 1,
+          "label": "检查回答和工具状态"
+        }
+      },
+      {
+        "event": "verify.result",
+        "data": {
+          "ok": true,
+          "retried": false,
+          "note": ""
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>以下根据部分今日发布的新闻摘要整理；报道发布时间不一定是事件发生时间。</p><ul><li>某国官员称正在调查相关传闻，核实后将公布结果。</li></ul>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>以下根据部分今日发布的新闻摘要整理；报道发布时间不一定是事件发生时间。</p><ul><li>某国官员称正在调查相关传闻，核实后将公布结果。</li></ul>",
+          "plainText": "以下根据部分今日发布的新闻摘要整理；报道发布时间不一定是事件发生时间。\n某国官员称正在调查相关传闻，核实后将公布结果。",
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "dd39139e960d",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "0ad9b4b78e93",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "dd39139e960d",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "0ad9b4b78e93",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "web_search"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "e682f90f338e",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": "auto",
+        "max_tokens": 2048,
+        "messages": [
+          {
+            "role": "system",
+            "content": "089c7db1d6d1",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "b24da3088bfb",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "45649611a392",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "model-fallback": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "chat",
+          "reason": "default"
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>这是智谱的回答。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>这是智谱的回答。</p>",
+          "plainText": "这是智谱的回答。",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "670d9743542c",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "670d9743542c",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "892098c9b407",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "892098c9b407",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "892098c9b407",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "all-models-fail": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "chat",
+          "reason": "default"
+        }
+      },
+      {
+        "event": "run.error",
+        "data": {
+          "code": "UPSTREAM_FAILED",
+          "message": "模型服务返回 500"
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "670d9743542c",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "5db03b1efd1f",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "670d9743542c",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "demo-mode": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "chat",
+          "reason": "default"
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>这是演示模式的回答。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>这是演示模式的回答。</p>",
+          "plainText": "这是演示模式的回答。",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "eb3e3eebfd6a",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "670d9743542c",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "6077b35a1d7c",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "automation-run": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "chat",
+          "reason": "default"
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>好的。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>好的。</p>",
+          "plainText": "好的。",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "e43104f53598",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "46dbf19c09f6",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "e43104f53598",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "46dbf19c09f6",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "4390cd61e8dd",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "0a5fc34ea675",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "486d9f2b7df5",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "automation-seed": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "automation",
+          "reason": "automation:frequency+action"
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在核对自动化任务条件",
+          "title": "自动化配置",
+          "round": 0,
+          "intents": [
+            {
+              "type": "execute",
+              "text": "创建自动化任务「喝水提醒」",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "as-1",
+          "name": "create_automation",
+          "label": "创建自动化任务「喝水提醒」",
+          "icon": "react-execute",
+          "running": "正在创建自动化任务「喝水提醒」",
+          "round": 0,
+          "args": {
+            "title": "喝水提醒",
+            "goal": "提醒喝水",
+            "cycle": "每天",
+            "time": "09:00"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "as-1",
+          "name": "create_automation",
+          "label": "创建自动化任务「喝水提醒」",
+          "ok": true,
+          "round": 0,
+          "output": {
+            "created": true,
+            "automation": {
+              "title": "喝水提醒",
+              "goal": "提醒喝水",
+              "cycle": "每天",
+              "time": "09:00",
+              "weekdays": [],
+              "monthDays": []
+            }
+          }
+        }
+      },
+      {
+        "event": "verify.start",
+        "data": {
+          "attempt": 1,
+          "label": "检查回答和工具状态"
+        }
+      },
+      {
+        "event": "verify.result",
+        "data": {
+          "ok": true,
+          "retried": false,
+          "note": ""
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>已创建每天早上9点的喝水提醒任务。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>已创建每天早上9点的喝水提醒任务。</p>",
+          "plainText": "已创建每天早上9点的喝水提醒任务。",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "711bbf5f8558",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "f6429ed35f4f",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "711bbf5f8558",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "f6429ed35f4f",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "create_automation"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "44368532fcdc",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "e3824fb033b3",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  }
+}
