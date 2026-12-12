@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { modelRouteWarnings } from './model-router.mjs'
+import { modelRouteWarnings, readModelRouteConfig } from './model-router.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const DEFAULT_ENV_FILE = path.join(ROOT, '.env.local')
@@ -123,6 +123,32 @@ export function loadModelSwitch(options = {}) {
     password: read('MODEL_SWITCH_PASSWORD'),
     secret: read('MODEL_SWITCH_SECRET'),
   }
+}
+
+/**
+ * 模型分档配置的来源合并：进程环境变量优先，.env.local 兜底 —— 与 loadModelConfig /
+ * loadDeepSeekConfig / loadModelSwitch 完全相同的约定。只取实际生效的那一个来源，
+ * 这样 warning 也不会对「已经被环境变量覆盖的文件非法值」误报。
+ */
+function modelRouteEnv(options = {}) {
+  const filePath = options.envFile ?? DEFAULT_ENV_FILE
+  const fromFile = parseEnvFile(filePath)
+  const merged = {}
+  for (const key of ['MODEL_ROUTE_FAST', 'MODEL_ROUTE_STRONG']) {
+    const value = process.env[key] ?? fromFile[key]
+    if (value !== undefined) merged[key] = String(value).trim()
+  }
+  return merged
+}
+
+/** 模型分档配置：非法值由 readModelRouteConfig 回退默认值，绝不把未知模型放进路由。 */
+export function loadModelRouteConfig(options = {}) {
+  return readModelRouteConfig(modelRouteEnv(options))
+}
+
+/** env:check 用的分档 warning，与 loadModelRouteConfig 读同一份合并后的配置。 */
+export function modelRouteConfigWarnings(options = {}) {
+  return modelRouteWarnings(modelRouteEnv(options))
 }
 
 /** 6 位数字密码里的弱值：重复、连续、常见撞库值。返回原因文本，空字符串表示不算弱密码。 */
@@ -249,7 +275,7 @@ function runCheck() {
   const safety = checkEnvFileSafety(envFile)
   const result = validateModelConfig(config)
   const switchResult = validateModelSwitch(modelSwitch)
-  const routeWarnings = modelRouteWarnings()
+  const routeWarnings = modelRouteConfigWarnings({ envFile })
 
   console.log('模型配置检查')
   console.log(`  配置文件: ${envFile}`)

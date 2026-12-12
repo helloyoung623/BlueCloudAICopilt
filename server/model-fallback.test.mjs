@@ -14,6 +14,9 @@ process.env.MODEL_SWITCH_PASSWORD = '483927'
 process.env.MODEL_SWITCH_SECRET = 'test-secret-for-model-fallback-tests-0123456789'
 // 单模型超时压到 150ms，测试不用真的等 25s
 process.env.CHAT_MODEL_CALL_TIMEOUT_MS = '150'
+// 路由分档固定为默认值：外部环境和 .env.local 里的 MODEL_ROUTE_* 都不能改变本文件断言的模型顺序。
+process.env.MODEL_ROUTE_FAST = 'zhipu'
+process.env.MODEL_ROUTE_STRONG = 'deepseek'
 
 const { handleChat } = await import('./index.mjs')
 const { issueModelToken } = await import('./model-access.mjs')

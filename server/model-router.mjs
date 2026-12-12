@@ -44,7 +44,10 @@ export function classifyTask({ intentMode, automationRun = false, hasAutomationS
     return { tier: 'strong', reason: 'automation-seed' }
   }
   const text = String(userText ?? '')
-  if (text.replace(/\s/g, '').length > 120) {
+  // 按 Unicode 码点计数，不是 UTF-16 码元：一个表情（如 😀）在 .length 里占 2，
+  // 会把「120 个中文+表情」误判成超过 120 字。展开成数组后一个表情只算一个字。
+  const compact = [...text.replace(/\s/g, '')]
+  if (compact.length > 120) {
     return { tier: 'strong', reason: 'long-input' }
   }
   const connectorCount = CONNECTOR_WORDS.reduce((sum, word) => sum + text.split(word).length - 1, 0)

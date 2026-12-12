@@ -2,9 +2,9 @@ import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { loadModelConfig, loadDeepSeekConfig, loadModelSwitch, validateModelConfig, validateModelSwitch, checkEnvFileSafety } from './env.mjs'
+import { loadModelConfig, loadDeepSeekConfig, loadModelSwitch, loadModelRouteConfig, validateModelConfig, validateModelSwitch, checkEnvFileSafety } from './env.mjs'
 import { createModelAuthHandler, createDemoModelAuthHandler, resolveChatModels, withModelFallback } from './model-access.mjs'
-import { classifyTask, orderModels, readModelRouteConfig } from './model-router.mjs'
+import { classifyTask, orderModels } from './model-router.mjs'
 import { TOOL_SCHEMAS, TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { checkBodySize, createRateLimiter, getClientIp, readLimit, DEFAULT_MAX_BODY_BYTES, DEFAULT_RATE_PER_MIN } from './guards.mjs'
@@ -536,7 +536,7 @@ export async function handleChat(req, res) {
       userText: lastUserText,
     })
   // 只排序 resolveChatModels 已经放行的模型，绝不新增未授权 / 未配置的模型。
-  const orderedModels = demoMode ? selection.models : orderModels(selection.models, route.tier, readModelRouteConfig())
+  const orderedModels = demoMode ? selection.models : orderModels(selection.models, route.tier, loadModelRouteConfig())
   // 按顺序尝试的模型配置（降级链）；每个模型调用失败且未停止时换下一个，绝不重复执行工具。
   const modelConfigs = orderedModels.map(m => m.config)
   const modelIds = orderedModels.map(m => m.model)

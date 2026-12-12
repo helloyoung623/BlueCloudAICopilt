@@ -18,6 +18,10 @@ delete process.env.SEARCH_API_KEY
 // tools.mjs 读取的是 BRAVE_SEARCH_API_KEY，且会先合并 .env.local；这里显式置空，覆盖外部环境和 .env.local。
 process.env.BRAVE_SEARCH_API_KEY = ''
 delete process.env.AGENT_DEBUG
+// 路由分档固定为默认值：外部环境和 .env.local 里的 MODEL_ROUTE_* 都不能改变快照里的首选模型。
+// 「自定义配置生效」由 model-router.test.mjs 的专门用例覆盖，这里只守默认行为。
+process.env.MODEL_ROUTE_FAST = 'zhipu'
+process.env.MODEL_ROUTE_STRONG = 'deepseek'
 
 const { handleChat } = await import('./index.mjs')
 const { issueModelToken } = await import('./model-access.mjs')
