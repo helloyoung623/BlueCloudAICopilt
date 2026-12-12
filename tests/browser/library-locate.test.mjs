@@ -26,6 +26,46 @@ async function libraryStillVisible(page) {
 }
 const opts = { modelAutostart: false, skipSplash: true };
 
+/**
+ * hover 产物面板的某一行，直到行内操作项真的显形。
+ *
+ * 不能只算一次坐标就 mouse.move：定位会滚动聊天区，CI 上滚动/高亮动画比本地慢，
+ * 算坐标时行还没落位，鼠标就停在空处，操作项永远不出现。这里每一轮都重新量一次
+ * 位置再 hover，确认显形才返回，比固定 sleep 更能反映「hover 即展开」的真实行为。
+ */
+async function hoverArtifactRow(page, fileName, labels, timeout = 10000) {
+  const visibleLabels = () => page.evaluate(({ needle, expected }) => {
+    const panel = document.querySelector('[role="dialog"][aria-label="产物"]');
+    const row = [...(panel?.querySelectorAll("[data-artifact-id]") ?? [])]
+      .find(node => (node.textContent || "").includes(needle));
+    if (!row) return [];
+    return [...row.querySelectorAll("button")]
+      .filter(node => (node.closest("span")?.getClientRects().length ?? 0) > 0)
+      .map(node => node.getAttribute("aria-label"))
+      .filter(label => expected.includes(label));
+  }, { needle: fileName, expected: labels });
+
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const point = await page.evaluate((needle) => {
+      const panel = document.querySelector('[role="dialog"][aria-label="产物"]');
+      const row = [...(panel?.querySelectorAll("[data-artifact-id]") ?? [])]
+        .find(node => (node.textContent || "").includes(needle));
+      if (!row) return null;
+      const rect = row.getBoundingClientRect();
+      return { x: rect.x + 40, y: rect.y + rect.height / 2 };
+    }, fileName);
+    if (point) {
+      await page.mouse.move(point.x, point.y);
+      const shown = await visibleLabels();
+      if (shown.length === labels.length) return;
+    }
+    await sleep(200);
+  }
+  const shown = await visibleLabels();
+  assert.deepEqual(shown, labels, `hover「${fileName}」后行内操作项应显形`);
+}
+
 async function openLibrary(page) {
   const clicked = await page.evaluate(() => {
     const target = document.querySelector('[data-sidebar-nav-item="library"]');
@@ -272,16 +312,8 @@ test("产物面板每行的「更多」：hover 即展开，六项与资料库�
       return { x: rect.x + 40, y: rect.y + rect.height / 2 };
     });
     assert.ok(rowBox, "产物面板里应有「项目方案.pdf」这一行");
-    await page.mouse.move(rowBox.x, rowBox.y);
-    // hover 才显形的操作项要等到真的渲染出来：CI 上 React 更新比本地慢，
-    // 固定 sleep(120) 会偶发读不到按钮，断言就成了空数组。
-    await page.waitForFunction(() => {
-      const panel = document.querySelector('[role="dialog"][aria-label="产物"]');
-      const row = [...(panel?.querySelectorAll("[data-artifact-id]") ?? [])]
-        .find(node => (node.textContent || "").includes("项目方案.pdf"));
-      const button = row?.querySelector('button[aria-label="更多"]');
-      return Boolean(button && button.getClientRects().length > 0);
-    }, { timeout: 5000 });
+    // hover 才显形的操作项：每一轮重新量位置，确认显形再断言。
+    await hoverArtifactRow(page, "项目方案.pdf", ["定位到消息位置", "更多"]);
 
     // 设计稿：hover 只给「定位到消息位置」+「更多」，不再有单独的下载图标
     const rowButtons = await page.evaluate(() => {
@@ -401,13 +433,7 @@ test("产物面板「上传到项目」：与资料库同一条导入链路，�
       return { x: r.x + 40, y: r.y + r.height / 2 };
     });
     await page.mouse.move(boxes.x, boxes.y);
-    await page.waitForFunction(() => {
-      const panel = document.querySelector('[role="dialog"][aria-label="产物"]');
-      const row = [...(panel?.querySelectorAll("[data-artifact-id]") ?? [])]
-        .find(node => (node.textContent || "").includes("项目方案.pdf"));
-      const button = row?.querySelector('button[aria-label="更多"]');
-      return Boolean(button && button.getClientRects().length > 0);
-    }, { timeout: 5000 });
+    await hoverArtifactRow(page, "项目方案.pdf", ["更多"], 8000);
     const moreBox = await page.evaluate(() => {
       const panel = document.querySelector('[role="dialog"][aria-label="产物"]');
       const row = [...(panel?.querySelectorAll("[data-artifact-id]") ?? [])]
