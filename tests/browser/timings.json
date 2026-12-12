@@ -16,6 +16,7 @@
   "regression-conversations.test.mjs": 62,
   "regression-generation-endings.test.mjs": 75,
   "regression-generation.test.mjs": 70,
+  "sidebar-empty-task.test.mjs": 9,
   "sidebar-pinned-project.test.mjs": 18,
   "sidebar-ppt-layout.test.mjs": 72,
   "sidebar-ppt-smoke.test.mjs": 57,

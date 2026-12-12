@@ -301,6 +301,11 @@ export default function App() {
   const messages = activeHistoryId === null
     ? conversationState.draft
     : (history.find(item => item.id === activeHistoryId)?.messages ?? EMPTY_MESSAGES);
+  // 当前是不是「会话视图」：选中了某个会话，或草稿里已经有消息。
+  // 不能拿「消息条数」当判据：自动化落点会话等空会话一条消息都没有，
+  // 用条数判断会让「点击任务」落到首页（data-home-view）——
+  // 顶栏显示任务名，正文却是「新任务」页。
+  const showConversationView = activeHistoryId !== null || messages.length > 0;
   const unreadTaskIds = conversationState.unread;
   const shownRecommendationKeys = conversationState.shownRecommendations;
   const activeHistoryIdRef = useRef<number | null>(null);
@@ -2178,11 +2183,13 @@ export default function App() {
     setSelectedProjectId(projectId);
   };
   const firstMessageTitle = messages[0]?.text || messages[0]?.attachments?.[0]?.name || "新对话";
+  const activeTask = history.find(item => item.id === activeHistoryId) ?? null;
+  // 标题：有消息时仍用首条需求文案；空会话（自动化落点等）没有消息可取名，
+  // 退回任务名，否则顶栏空着、看起来像没打开任何任务。
   const chatTitle = messages.length > 0
     ? firstMessageTitle.slice(0, 20) + (firstMessageTitle.length > 20 ? "…" : "")
-    : undefined;
+    : activeTask?.title;
   const activeProject = projects.find(project => project.id === activeProjectId) ?? null;
-  const activeTask = history.find(item => item.id === activeHistoryId) ?? null;
 
   // 删除会话的唯一出口：会话本身（含未读 / 执行中记忆 / 已展示推荐 key）、这一会话的生成请求、
   // 定时器、以及按「会话:轮次」登记的运行期缓存，全部在这里一次性回收。
@@ -2441,7 +2448,7 @@ export default function App() {
       >
         {/* 首页背景层（点阵 + 开场 5s shader 光效）：挂在主内容区最外层，absolute inset-0
             连顶栏一起盖满，避免顶部出现白色缺口。仅首页挂载；负 z 在白底之上、内容之下。 */}
-        {!libraryOpen && !automationOpen && !archiveOpen && !connectorOpen && !projectListOpen && !activeProject && messages.length === 0 && (
+        {!libraryOpen && !automationOpen && !archiveOpen && !connectorOpen && !projectListOpen && !activeProject && !showConversationView && (
           <HomeBackground />
         )}
         {/* 工作台构建中：对话区（默认 1/4，最小 320px）与工作台预览区（默认 3/4，最小 320px）分栏；
@@ -2478,7 +2485,7 @@ export default function App() {
               onRequestDeleteProject={handleRequestDeleteProject}
               onRequestTransfer={requestTransfer}
             />
-          ) : activeTask && messages.length > 0 ? (
+          ) : activeTask ? (
             <TaskHeaderActions
               key={activeTask.id}
               task={activeTask}
@@ -2528,7 +2535,7 @@ export default function App() {
               onRequestDeleteProject={handleRequestDeleteProject}
               onRequestTransfer={requestTransfer}
             />
-          : messages.length > 0
+          : showConversationView
             ? <ChatDomainProvider value={chatDomain}>
               <ChatView
               input={input}
