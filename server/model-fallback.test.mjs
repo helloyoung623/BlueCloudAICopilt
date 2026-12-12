@@ -1,5 +1,5 @@
 // 模型选择与降级的服务端集成测试：走真实 /api/chat 入口（handleChat），
-// 只 mock 上游模型，验证「非演示默认 DeepSeek、失败/超时/提前断流降级智谱、
+// 只 mock 上游模型，验证「简单任务默认智谱、复杂任务默认 DeepSeek、失败/超时/提前断流降级、
 // 用户主动停止不降级、双模型失败明确报错、工具不重复执行、演示凭证只允许智谱」。
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -14,6 +14,9 @@ process.env.MODEL_SWITCH_PASSWORD = '483927'
 process.env.MODEL_SWITCH_SECRET = 'test-secret-for-model-fallback-tests-0123456789'
 // 单模型超时压到 150ms，测试不用真的等 25s
 process.env.CHAT_MODEL_CALL_TIMEOUT_MS = '150'
+// 路由分档固定为默认值：外部环境和 .env.local 里的 MODEL_ROUTE_* 都不能改变本文件断言的模型顺序。
+process.env.MODEL_ROUTE_FAST = 'zhipu'
+process.env.MODEL_ROUTE_STRONG = 'deepseek'
 
 const { handleChat } = await import('./index.mjs')
 const { issueModelToken } = await import('./model-access.mjs')
@@ -75,6 +78,8 @@ async function runChat({
   zhipuChat,
   specDeepseek,
   specZhipu,
+  automationRun,
+  automationSeed,
   res,
 }) {
   const originalFetch = globalThis.fetch
@@ -125,6 +130,8 @@ async function runChat({
     workbench,
     model,
     modelToken: token,
+    ...(automationRun ? { automationRun: true } : {}),
+    ...(automationSeed ? { automationSeed } : {}),
   }))])
   const sink = res ?? new EventEmitter()
   const chunks = []
@@ -144,83 +151,138 @@ async function runChat({
   return { events, chatCalls, specCalls }
 }
 
-test('非演示默认 DeepSeek：单模型超时后降级智谱，答案来自智谱', async () => {
+test('简单任务默认智谱：超时后降级 DeepSeek，并下发两个运行事件', async () => {
   const result = await runChat({
     prompt: '你好',
-    deepseekChat: (n, init) => hangUntilAborted(init),
-    zhipuChat: deltaStream({ content: '<p>智谱回答</p>' }),
+    zhipuChat: (n, init) => hangUntilAborted(init),
+    deepseekChat: deltaStream({ content: '<p>DeepSeek 回答</p>' }),
   })
-  assert.deepEqual(result.chatCalls, ['deepseek', 'zhipu'])
+  assert.deepEqual(result.chatCalls, ['zhipu', 'deepseek'])
+  const eventOrder = result.events.map(e => e.event)
+  assert.deepEqual(eventOrder.slice(0, 3), ['run.start', 'intent.mode', 'model.selected'])
+  assert.ok(eventOrder.indexOf('model.selected') < eventOrder.indexOf('model.fallback'))
+  assert.deepEqual(result.events.find(e => e.event === 'model.selected')?.data, {
+    model: 'zhipu', tier: 'fast', reason: 'default-fast',
+  })
+  assert.deepEqual(result.events.find(e => e.event === 'model.fallback')?.data, {
+    from: 'zhipu', to: 'deepseek', reason: '模型调用失败',
+  })
+  const leak = JSON.stringify(result.events.filter(e => ['model.selected', 'model.fallback'].includes(e.event)))
+  assert.doesNotMatch(leak, /apiKey|baseUrl|Authorization|test-key|\.test/i)
   const answer = result.events.find(e => e.event === 'run.end')?.data.text
-  assert.match(answer, /智谱回答/)
+  assert.match(answer, /DeepSeek 回答/)
   assert.ok(!result.events.some(e => e.event === 'run.error'))
 })
 
-test('DeepSeek 提前断流：降级智谱，且不拼接两次内容', async () => {
+test('首选模型提前断流：降级且事件给出固定原因，不拼接两次内容', async () => {
   const result = await runChat({
     prompt: '你好',
-    deepseekChat: earlyEndStream({ content: '<p>半截内容' }),
-    zhipuChat: deltaStream({ content: '<p>智谱完整回答</p>' }),
+    zhipuChat: earlyEndStream({ content: '<p>半截内容' }),
+    deepseekChat: deltaStream({ content: '<p>完整回答</p>' }),
   })
-  assert.deepEqual(result.chatCalls, ['deepseek', 'zhipu'])
+  assert.deepEqual(result.chatCalls, ['zhipu', 'deepseek'])
+  assert.deepEqual(result.events.find(e => e.event === 'model.fallback')?.data, {
+    from: 'zhipu', to: 'deepseek', reason: '模型响应提前结束',
+  })
   const answer = result.events.find(e => e.event === 'run.end')?.data.text
-  assert.match(answer, /智谱完整回答/)
+  assert.match(answer, /完整回答/)
   assert.doesNotMatch(answer, /半截内容/)
   assert.ok(!result.events.some(e => e.event === 'run.error'))
 })
 
-test('DeepSeek 返回完整但空的流：降级智谱', async () => {
+test('首选模型返回完整但空的流：降级且事件给出固定原因', async () => {
   const result = await runChat({
     prompt: '你好',
-    deepseekChat: deltaStream({ content: '' }),
-    zhipuChat: deltaStream({ content: '<p>智谱完整回答</p>' }),
+    zhipuChat: deltaStream({ content: '' }),
+    deepseekChat: deltaStream({ content: '<p>完整回答</p>' }),
   })
-  assert.deepEqual(result.chatCalls, ['deepseek', 'zhipu'])
-  assert.match(result.events.find(e => e.event === 'run.end')?.data.text, /智谱完整回答/)
+  assert.deepEqual(result.chatCalls, ['zhipu', 'deepseek'])
+  assert.deepEqual(result.events.find(e => e.event === 'model.fallback')?.data, {
+    from: 'zhipu', to: 'deepseek', reason: '模型返回空内容',
+  })
+  assert.match(result.events.find(e => e.event === 'run.end')?.data.text, /完整回答/)
 })
 
-test('用户主动停止：不降级、智谱零调用', async () => {
+test('用户主动停止：不降级、备选模型零调用', async () => {
   const sink = new EventEmitter()
   const result = await runChat({
     prompt: '你好',
-    deepseekChat: (n, init) => {
+    zhipuChat: (n, init) => {
       // 请求发出后立刻模拟用户停止：res close → 外层 controller.abort
       setTimeout(() => sink.emit('close'), 20)
       return hangUntilAborted(init)
     },
-    zhipuChat: deltaStream({ content: '<p>智谱回答</p>' }),
+    deepseekChat: deltaStream({ content: '<p>备选回答</p>' }),
     res: sink,
   })
-  assert.deepEqual(result.chatCalls, ['deepseek'])
+  assert.deepEqual(result.chatCalls, ['zhipu'])
+  assert.equal(result.events.filter(e => e.event === 'model.fallback').length, 0)
 })
 
-test('双模型都失败：明确 run.error，且都尝试过', async () => {
+test('两个模型都失败：明确 run.error，且只发一次真实降级事件', async () => {
   const result = await runChat({
     prompt: '你好',
-    deepseekChat: new Response('unavailable', { status: 500 }),
-    zhipuChat: new Response('unavailable', { status: 503 }),
+    zhipuChat: new Response('unavailable', { status: 500 }),
+    deepseekChat: new Response('unavailable', { status: 503 }),
   })
-  assert.deepEqual(result.chatCalls, ['deepseek', 'zhipu'])
+  assert.deepEqual(result.chatCalls, ['zhipu', 'deepseek'])
+  assert.deepEqual(result.events.find(e => e.event === 'model.fallback')?.data.reason, '模型服务返回错误')
+  assert.equal(result.events.filter(e => e.event === 'model.fallback').length, 1)
   assert.ok(result.events.some(e => e.event === 'run.error'))
   assert.ok(!result.events.some(e => e.event === 'run.end'))
+})
+
+test('只剩一个模型时失败：不虚报降级', async () => {
+  const result = await runChat({
+    prompt: '你好',
+    model: 'zhipu',
+    zhipuChat: new Response('unavailable', { status: 500 }),
+  })
+  assert.deepEqual(result.chatCalls, ['zhipu'])
+  assert.equal(result.events.filter(e => e.event === 'model.fallback').length, 0)
+  assert.ok(result.events.some(e => e.event === 'run.error'))
+})
+
+test('非法 automationSeed 不算复杂任务，仍走快模型', async () => {
+  const result = await runChat({
+    prompt: '你好',
+    automationSeed: { title: 123 },
+    zhipuChat: deltaStream({ content: '<p>智谱回答</p>' }),
+  })
+  assert.deepEqual(result.events.find(e => e.event === 'model.selected')?.data, {
+    model: 'zhipu', tier: 'fast', reason: 'default-fast',
+  })
+  assert.deepEqual(result.chatCalls, ['zhipu'])
+})
+
+test('automationRun 走强模型', async () => {
+  const result = await runChat({
+    prompt: '汇总未读邮件',
+    automationRun: true,
+    deepseekChat: deltaStream({ content: '<p>DeepSeek 回答</p>' }),
+  })
+  assert.deepEqual(result.events.find(e => e.event === 'model.selected')?.data, {
+    model: 'deepseek', tier: 'strong', reason: 'automation-run',
+  })
+  assert.deepEqual(result.chatCalls, ['deepseek'])
 })
 
 test('降级重试不会重复执行工具：第一步工具只执行一次', async () => {
   const toolCall = { index: 0, id: 'call-1', type: 'function', function: { name: 'calculate', arguments: JSON.stringify({ expression: '2+2' }) } }
   const result = await runChat({
     prompt: '计算 2+2',
-    // 第一次（工具轮）：deepseek 正常给 tool_call 并收尾；第二次（正文轮）：提前断流 → 降级智谱
-    deepseekChat: (n) => {
+    // 第一次（工具轮）：智谱正常给 tool_call 并收尾；第二次（正文轮）：提前断流 → 降级 DeepSeek
+    zhipuChat: (n) => {
       if (n === 1) return toolCallStream(toolCall)
-      return earlyEndStream({ content: '<p>deepseek 半截' })
+      return earlyEndStream({ content: '<p>智谱半截' })
     },
-    zhipuChat: deltaStream({ content: '<p>智谱重算：结果=4</p>' }),
+    deepseekChat: deltaStream({ content: '<p>DeepSeek 重算：结果=4</p>' }),
   })
   const toolResults = result.events.filter(e => e.event === 'tool.result' && e.data.name === 'calculate')
   assert.equal(toolResults.length, 1, 'calculate 工具只能执行一次')
   const answer = result.events.find(e => e.event === 'run.end')?.data.text
-  assert.match(answer, /智谱重算/)
-  assert.doesNotMatch(answer, /deepseek 半截/)
+  assert.match(answer, /DeepSeek 重算/)
+  assert.doesNotMatch(answer, /智谱半截/)
 })
 
 test('演示凭证进 /api/chat：即使 body 请求 deepseek 也只调智谱', async () => {

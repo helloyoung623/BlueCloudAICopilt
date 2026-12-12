@@ -15,6 +15,14 @@
         }
       },
       {
+        "event": "model.selected",
+        "data": {
+          "model": "zhipu",
+          "tier": "fast",
+          "reason": "default-fast"
+        }
+      },
+      {
         "event": "answer.start",
         "data": {}
       },
@@ -102,6 +110,14 @@
         "data": {
           "mode": "chat",
           "reason": "default"
+        }
+      },
+      {
+        "event": "model.selected",
+        "data": {
+          "model": "zhipu",
+          "tier": "fast",
+          "reason": "default-fast"
         }
       },
       {
@@ -291,6 +307,14 @@
         "data": {
           "mode": "chat",
           "reason": "default"
+        }
+      },
+      {
+        "event": "model.selected",
+        "data": {
+          "model": "zhipu",
+          "tier": "fast",
+          "reason": "default-fast"
         }
       },
       {
@@ -520,6 +544,14 @@
         "data": {
           "mode": "chat",
           "reason": "default"
+        }
+      },
+      {
+        "event": "model.selected",
+        "data": {
+          "model": "zhipu",
+          "tier": "fast",
+          "reason": "default-fast"
         }
       },
       {
@@ -831,6 +863,14 @@
         }
       },
       {
+        "event": "model.selected",
+        "data": {
+          "model": "zhipu",
+          "tier": "fast",
+          "reason": "default-fast"
+        }
+      },
+      {
         "event": "plan.summary",
         "data": {
           "text": "正在计算您给出的算式",
@@ -1068,6 +1108,14 @@
         }
       },
       {
+        "event": "model.selected",
+        "data": {
+          "model": "zhipu",
+          "tier": "fast",
+          "reason": "default-fast"
+        }
+      },
+      {
         "event": "answer.start",
         "data": {}
       },
@@ -1191,6 +1239,14 @@
         "data": {
           "mode": "chat",
           "reason": "default"
+        }
+      },
+      {
+        "event": "model.selected",
+        "data": {
+          "model": "zhipu",
+          "tier": "fast",
+          "reason": "default-fast"
         }
       },
       {
@@ -1320,6 +1376,14 @@
         }
       },
       {
+        "event": "model.selected",
+        "data": {
+          "model": "deepseek",
+          "tier": "strong",
+          "reason": "intent:automation"
+        }
+      },
+      {
         "event": "answer.start",
         "data": {}
       },
@@ -1349,7 +1413,7 @@
     ],
     "modelRequests": [
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": [
           "get_current_time",
           "calculate",
@@ -1375,7 +1439,7 @@
         ]
       },
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": [
           "get_current_time",
           "calculate",
@@ -1411,7 +1475,7 @@
         ]
       },
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": null,
         "tool_choice": null,
         "max_tokens": 220,
@@ -1443,6 +1507,14 @@
         "data": {
           "mode": "chat",
           "reason": "default"
+        }
+      },
+      {
+        "event": "model.selected",
+        "data": {
+          "model": "zhipu",
+          "tier": "fast",
+          "reason": "default-fast"
         }
       },
       {
@@ -3348,6 +3420,14 @@
         }
       },
       {
+        "event": "model.selected",
+        "data": {
+          "model": "zhipu",
+          "tier": "fast",
+          "reason": "default-fast"
+        }
+      },
+      {
         "event": "plan.summary",
         "data": {
           "text": "正在计算您给出的算式",
@@ -3585,6 +3665,14 @@
         }
       },
       {
+        "event": "model.selected",
+        "data": {
+          "model": "deepseek",
+          "tier": "strong",
+          "reason": "intent:workbench"
+        }
+      },
+      {
         "event": "plan.summary",
         "data": {
           "text": "正在编排工作台页面",
@@ -3760,7 +3848,7 @@
     ],
     "modelRequests": [
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": null,
         "tool_choice": null,
         "max_tokens": 3600,
@@ -3778,7 +3866,7 @@
         ]
       },
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": null,
         "tool_choice": null,
         "max_tokens": 220,
@@ -3810,6 +3898,14 @@
         "data": {
           "mode": "research",
           "reason": "research:strong"
+        }
+      },
+      {
+        "event": "model.selected",
+        "data": {
+          "model": "deepseek",
+          "tier": "strong",
+          "reason": "intent:research"
         }
       },
       {
@@ -3939,7 +4035,7 @@
     ],
     "modelRequests": [
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": [
           "get_current_time",
           "calculate",
@@ -3965,7 +4061,7 @@
         ]
       },
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": [
           "get_current_time",
           "calculate",
@@ -4003,7 +4099,7 @@
         ]
       },
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": null,
         "tool_choice": null,
         "max_tokens": 220,
@@ -4035,6 +4131,14 @@
         "data": {
           "mode": "research",
           "reason": "research:time+news"
+        }
+      },
+      {
+        "event": "model.selected",
+        "data": {
+          "model": "deepseek",
+          "tier": "strong",
+          "reason": "intent:research"
         }
       },
       {
@@ -4168,7 +4272,7 @@
     ],
     "modelRequests": [
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": [
           "get_current_time",
           "calculate",
@@ -4194,7 +4298,7 @@
         ]
       },
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": [
           "get_current_time",
           "calculate",
@@ -4232,7 +4336,7 @@
         ]
       },
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": null,
         "tool_choice": "auto",
         "max_tokens": 2048,
@@ -4250,7 +4354,7 @@
         ]
       },
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": null,
         "tool_choice": null,
         "max_tokens": 220,
@@ -4285,6 +4389,22 @@
         }
       },
       {
+        "event": "model.selected",
+        "data": {
+          "model": "zhipu",
+          "tier": "fast",
+          "reason": "default-fast"
+        }
+      },
+      {
+        "event": "model.fallback",
+        "data": {
+          "from": "zhipu",
+          "to": "deepseek",
+          "reason": "模型服务返回错误"
+        }
+      },
+      {
         "event": "answer.start",
         "data": {}
       },
@@ -4314,32 +4434,6 @@
     ],
     "modelRequests": [
       {
-        "model": "deepseek-v4.1-flash-1017",
-        "tools": [
-          "get_current_time",
-          "calculate",
-          "get_weather",
-          "stock_quote",
-          "web_search",
-          "create_automation",
-          "create_workbench"
-        ],
-        "tool_choice": "auto",
-        "max_tokens": null,
-        "messages": [
-          {
-            "role": "system",
-            "content": "5db03b1efd1f",
-            "toolCalls": null
-          },
-          {
-            "role": "user",
-            "content": "670d9743542c",
-            "toolCalls": null
-          }
-        ]
-      },
-      {
         "model": "glm-4-flash",
         "tools": [
           "get_current_time",
@@ -4367,36 +4461,26 @@
       },
       {
         "model": "deepseek-v4.1-flash-1017",
-        "tools": null,
-        "tool_choice": null,
-        "max_tokens": 220,
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
         "messages": [
           {
             "role": "system",
-            "content": "1b7c149bbf31",
+            "content": "5db03b1efd1f",
             "toolCalls": null
           },
           {
             "role": "user",
-            "content": "892098c9b407",
-            "toolCalls": null
-          }
-        ]
-      },
-      {
-        "model": "deepseek-v4.1-flash-1017",
-        "tools": null,
-        "tool_choice": null,
-        "max_tokens": 220,
-        "messages": [
-          {
-            "role": "system",
-            "content": "1b7c149bbf31",
-            "toolCalls": null
-          },
-          {
-            "role": "user",
-            "content": "892098c9b407",
+            "content": "670d9743542c",
             "toolCalls": null
           }
         ]
@@ -4437,6 +4521,22 @@
         }
       },
       {
+        "event": "model.selected",
+        "data": {
+          "model": "zhipu",
+          "tier": "fast",
+          "reason": "default-fast"
+        }
+      },
+      {
+        "event": "model.fallback",
+        "data": {
+          "from": "zhipu",
+          "to": "deepseek",
+          "reason": "模型服务返回错误"
+        }
+      },
+      {
         "event": "run.error",
         "data": {
           "code": "UPSTREAM_FAILED",
@@ -4446,7 +4546,7 @@
     ],
     "modelRequests": [
       {
-        "model": "deepseek-v4.1-flash-1017",
+        "model": "glm-4-flash",
         "tools": [
           "get_current_time",
           "calculate",
@@ -4472,7 +4572,7 @@
         ]
       },
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": [
           "get_current_time",
           "calculate",
@@ -4512,6 +4612,14 @@
         "data": {
           "mode": "chat",
           "reason": "default"
+        }
+      },
+      {
+        "event": "model.selected",
+        "data": {
+          "model": "zhipu",
+          "tier": "fast",
+          "reason": "demo-mode"
         }
       },
       {
@@ -4605,6 +4713,14 @@
         }
       },
       {
+        "event": "model.selected",
+        "data": {
+          "model": "deepseek",
+          "tier": "strong",
+          "reason": "automation-run"
+        }
+      },
+      {
         "event": "answer.start",
         "data": {}
       },
@@ -4634,7 +4750,7 @@
     ],
     "modelRequests": [
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": [
           "get_current_time",
           "calculate",
@@ -4659,7 +4775,7 @@
         ]
       },
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": [
           "get_current_time",
           "calculate",
@@ -4694,7 +4810,7 @@
         ]
       },
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": null,
         "tool_choice": null,
         "max_tokens": 220,
@@ -4726,6 +4842,14 @@
         "data": {
           "mode": "automation",
           "reason": "automation:frequency+action"
+        }
+      },
+      {
+        "event": "model.selected",
+        "data": {
+          "model": "deepseek",
+          "tier": "strong",
+          "reason": "intent:automation"
         }
       },
       {
@@ -4829,7 +4953,7 @@
     ],
     "modelRequests": [
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": [
           "get_current_time",
           "calculate",
@@ -4855,7 +4979,7 @@
         ]
       },
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": [
           "get_current_time",
           "calculate",
@@ -4893,7 +5017,7 @@
         ]
       },
       {
-        "model": "glm-4-flash",
+        "model": "deepseek-v4.1-flash-1017",
         "tools": null,
         "tool_choice": null,
         "max_tokens": 220,
@@ -4906,6 +5030,371 @@
           {
             "role": "user",
             "content": "e3824fb033b3",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "route-strong-research": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "research",
+          "reason": "research:strong"
+        }
+      },
+      {
+        "event": "model.selected",
+        "data": {
+          "model": "deepseek",
+          "tier": "strong",
+          "reason": "intent:research"
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在检索相关资料",
+          "title": "资料检索",
+          "round": 0,
+          "intents": [
+            {
+              "type": "read",
+              "text": "搜索「2026 国内大模型 价格战」",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "rr-1",
+          "name": "web_search",
+          "label": "搜索「2026 国内大模型 价格战」",
+          "icon": "search",
+          "running": "正在搜索「2026 国内大模型 价格战」",
+          "round": 0,
+          "args": {
+            "query": "2026 国内大模型 价格战"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "rr-1",
+          "name": "web_search",
+          "label": "搜索「2026 国内大模型 价格战」",
+          "ok": true,
+          "round": 0,
+          "output": {
+            "query": "2026 国内大模型 价格战",
+            "results": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "snippet": "发布时间：2024/1/1 08:00:00",
+                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "snippet": "发布时间：2024/1/1 08:00:00",
+                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+              }
+            ],
+            "sources": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "kind": "web"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "kind": "web"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": "verify.start",
+        "data": {
+          "attempt": 1,
+          "label": "检查回答和工具状态"
+        }
+      },
+      {
+        "event": "verify.result",
+        "data": {
+          "ok": true,
+          "retried": false,
+          "note": ""
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>调研结论：价格战仍在继续，具体以官方公告为准。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>调研结论：价格战仍在继续，具体以官方公告为准。</p>",
+          "plainText": "调研结论：价格战仍在继续，具体以官方公告为准。",
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "dd39139e960d",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "b605a165b479",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "dd39139e960d",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "b605a165b479",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "web_search"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "2537215322c7",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "fa357e4dccf4",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "route-fallback-event": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "research",
+          "reason": "research:strong"
+        }
+      },
+      {
+        "event": "model.selected",
+        "data": {
+          "model": "deepseek",
+          "tier": "strong",
+          "reason": "intent:research"
+        }
+      },
+      {
+        "event": "model.fallback",
+        "data": {
+          "from": "deepseek",
+          "to": "zhipu",
+          "reason": "模型服务返回错误"
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>由备选模型完成调研。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>由备选模型完成调研。</p>",
+          "plainText": "由备选模型完成调研。",
+          "sources": [],
+          "followUps": [
+            "这个结果是怎么算出来的？",
+            "还有需要补充的吗？",
+            "帮我整理成一份清单？"
+          ]
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "dd39139e960d",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "b605a165b479",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "dd39139e960d",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "b605a165b479",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 220,
+        "messages": [
+          {
+            "role": "system",
+            "content": "1b7c149bbf31",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "9be338af2c84",
             "toolCalls": null
           }
         ]

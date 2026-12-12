@@ -2,8 +2,9 @@ import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { loadModelConfig, loadDeepSeekConfig, loadModelSwitch, validateModelConfig, validateModelSwitch, checkEnvFileSafety } from './env.mjs'
+import { loadModelConfig, loadDeepSeekConfig, loadModelSwitch, loadModelRouteConfig, validateModelConfig, validateModelSwitch, checkEnvFileSafety } from './env.mjs'
 import { createModelAuthHandler, createDemoModelAuthHandler, resolveChatModels, withModelFallback } from './model-access.mjs'
+import { classifyTask, orderModels } from './model-router.mjs'
 import { TOOL_SCHEMAS, TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { checkBodySize, createRateLimiter, getClientIp, readLimit, DEFAULT_MAX_BODY_BYTES, DEFAULT_RATE_PER_MIN } from './guards.mjs'
@@ -478,6 +479,15 @@ function describeUpstreamError(error, baseUrl) {
   return `${message}：${suffix}${baseUrl ? `（${baseUrl}）` : ''}`
 }
 
+// model.fallback 只下发固定分类，不把上游异常原文 / baseUrl / Key 带进 SSE。
+function fallbackReason(error) {
+  const code = error?.code
+  if (code === 'STREAM_ENDED_EARLY') return '模型响应提前结束'
+  if (code === 'EMPTY_MODEL_RESPONSE') return '模型返回空内容'
+  if (typeof code === 'number' && code >= 400) return '模型服务返回错误'
+  return '模型调用失败'
+}
+
 export async function handleChat(req, res) {
   let body
   try {
@@ -506,19 +516,31 @@ export async function handleChat(req, res) {
   const intent = explicitWorkbench
     ? { mode: 'workbench', reason: 'explicit:workbench' }
     : detectIntent(lastUserText)
+  // 自动化 seed 必须先清洗：只有合法 seed 才算复杂任务，原始请求字段存在不算。
+  const automationSeed = sanitizeAutomationSeed(body.automationSeed)
 
   // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
-  // body.model 决定降级链的顺序：显式智谱（演示模式前端强制 zhipu）只允许智谱；
-  // 其余默认 DeepSeek 优先、失败降级智谱。没有有效凭证一律拒绝 —— 不回退到默认模型，
-  // 否则用户关掉开关后仍然能聊，密码就形同虚设。
+  // resolveChatModels 只决定「哪些模型已解锁」；本阶段再按任务类型给这批模型排序。
+  // 没有有效凭证一律拒绝 —— 不回退到默认模型，否则用户关掉开关后仍然能聊，密码就形同虚设。
   const selection = resolveChatModels({ requested: body.model, token: body.modelToken })
   if (selection.error) {
     sendJson(res, 403, { error: selection.error }); return
   }
-  // 按顺序尝试的模型配置（降级链）；每个模型调用失败且未停止时换下一个，绝不重复执行工具。
-  const modelConfigs = selection.models.map(m => m.config)
-  const modelConfig = modelConfigs[0]
   const demoMode = selection.scope === 'demo'
+  const route = demoMode
+    ? { tier: 'fast', reason: 'demo-mode' }
+    : classifyTask({
+      intentMode: intent.mode,
+      automationRun: body.automationRun === true,
+      hasAutomationSeed: Boolean(automationSeed),
+      userText: lastUserText,
+    })
+  // 只排序 resolveChatModels 已经放行的模型，绝不新增未授权 / 未配置的模型。
+  const orderedModels = demoMode ? selection.models : orderModels(selection.models, route.tier, loadModelRouteConfig())
+  // 按顺序尝试的模型配置（降级链）；每个模型调用失败且未停止时换下一个，绝不重复执行工具。
+  const modelConfigs = orderedModels.map(m => m.config)
+  const modelIds = orderedModels.map(m => m.model)
+  const modelConfig = modelConfigs[0]
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -529,6 +551,8 @@ export async function handleChat(req, res) {
   sse(res, 'run.start', { runId: body.runId ?? null })
   // 意图先下发：前端据此决定要不要打开右侧工作台分栏（不再只认输入框那颗开关）。
   sse(res, 'intent.mode', { mode: intent.mode, reason: intent.reason })
+  // 本轮首选模型；只代表尝试顺序，不代表最终调用成功。
+  sse(res, 'model.selected', { model: modelIds[0], tier: route.tier, reason: route.reason })
 
   const controller = new AbortController()
   // 模型请求硬超时：Vercel 函数机房（境外）连 open.bigmodel.cn 可能长期无响应，
@@ -556,8 +580,7 @@ export async function handleChat(req, res) {
     : TOOL_SCHEMAS
   // 新建自动化任务弹窗发起的一轮：四项条件在弹窗里已经填齐。
   // 带着结构化 seed 进来，一是让模型不用再追问、直接调工具，二是参数以用户填的为准。
-  // 前端 payload 不可信：字段白名单 / 类型 / 长度 / 控制字符在独立模块里校验后再拼进 prompt。
-  const automationSeed = sanitizeAutomationSeed(body.automationSeed)
+  // 前端 payload 不可信：上面已用 sanitizeAutomationSeed 清洗，这里直接用清洗后的结果。
   // 带 tools 的会话上下文：system + 历史 + 本轮用户消息。工具结果以 role:tool 回灌到这个数组。
   const conversation = [{ role: 'system', content: body.automationRun === true
     // 自动化任务的「立即执行」：这条消息本身就是任务的执行内容，不是新建任务的指令。
@@ -682,13 +705,21 @@ export async function handleChat(req, res) {
   }
 
   /**
-   * 调一次模型，带降级：DeepSeek 失败时按顺序换下一个模型（通常是智谱）。
+   * 调一次模型，带降级：首选模型失败时按顺序换下一个模型。
    * 只在「本次模型调用抛错且连接未被关闭」时降级 —— 此时还没有任何工具被调用，
    * 重试不会重复执行工具或重复写入；用户主动停止（res 关闭 / abort）不降级。
    */
   async function callModel(options = {}) {
     return withModelFallback(modelConfigs, candidate => callModelOnce(candidate, options), {
       isAborted: () => closed || controller.signal.aborted,
+      onFallback: (fromConfig, toConfig, error) => {
+        if (closed || controller.signal.aborted) return
+        sse(res, 'model.fallback', {
+          from: modelIds[modelConfigs.indexOf(fromConfig)] ?? 'unknown',
+          to: modelIds[modelConfigs.indexOf(toConfig)] ?? 'unknown',
+          reason: fallbackReason(error),
+        })
+      },
     })
   }
 

@@ -140,14 +140,19 @@ export function modelConfigProblem(model, config) {
  * 所以换模型重试不会重复执行工具或重复写入；一旦 isAborted() 为真（用户主动停止 / 连接断开）
  * 立即抛错，不再降级。
  */
-export async function withModelFallback(configs, fn, { isAborted = () => false } = {}) {
+export async function withModelFallback(configs, fn, { isAborted = () => false, onFallback } = {}) {
   let lastError = null
-  for (const config of configs) {
+  for (let index = 0; index < configs.length; index++) {
+    const config = configs[index]
     try {
       return await fn(config)
     } catch (error) {
       lastError = error
       if (isAborted()) throw error
+      // 只有确实还有下一个模型、且调用方提供了回调时才通知；最后一个失败不虚报降级。
+      if (typeof onFallback === 'function' && index + 1 < configs.length) {
+        onFallback(config, configs[index + 1], error)
+      }
     }
   }
   throw lastError ?? new Error('没有可用的模型')
