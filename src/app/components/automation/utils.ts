@@ -198,19 +198,9 @@ function runStamp(time: string): string {
   return matched ? `${matched[1].padStart(2, "0")}:01` : "18:01";
 }
 
-// 新建任务时铺一组示例记录：成功 / 未执行 / 失败 / 成功，正文带上一句任务目标，比纯占位更像真跑过
-// conversationId：这组记录归属的会话（创建任务的那个对话），图钉定位要用
-export function buildRunRecords(prompt: string, time: string, conversationId?: number): RunRecord[] {
-  const stamp = runStamp(time);
-  const goal = prompt.trim().replace(/\s+/g, " ");
-  const summary = goal ? `${goal.slice(0, 56)}${goal.length > 56 ? "…" : ""}` : "按计划执行本任务";
-  return [
-    { id: "run-1", time: stamp, status: "成功", text: `对齐本次任务目标：${summary}`, duration: "4m59s", conversationId },
-    { id: "run-2", time: stamp, status: "未执行", text: "本轮未触发（上一轮任务尚未结束，不计入扣费）", conversationId },
-    { id: "run-3", time: stamp, status: "失败", text: "执行失败；你的套餐用量已用完，请升级套餐或等待用量重置", duration: "4m59s", conversationId },
-    { id: "run-4", time: stamp, status: "成功", text: "复核输出要点：字段口径、空值与缺省策略、示例一致性，确认无前后理解偏差。", duration: "4m59s", conversationId },
-  ];
-}
+// 运行记录构造放在纯模块里，方便 Node 单测直接验证示例记录的字段口径。
+// 新建任务不铺示例记录：示例记录只属于预置的演示种子。
+export { buildRunRecords } from "../../automation/run-records.ts";
 
 // 「立即执行」补一条成功记录，插到最前面（最新在上）
 // conversationId / messageIndex：这次执行落在哪个对话的第几条消息（发送出去的那条），供图钉定位

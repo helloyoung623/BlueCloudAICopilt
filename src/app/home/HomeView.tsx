@@ -10,9 +10,10 @@ import { AIIcon } from "../ppt/panels";
 import type { PptPageCount } from "../ppt/types";
 import type { ChatAttachment } from "../components/attachment-tray";
 import type { ProjectItem } from "../projects/types";
-import { DEMO_PROJECT_FILES } from "../components/project-files";
+import { resolveProjectFiles } from "../components/project-files";
 import { CreateProjectDialog } from "../projects/ProjectViews";
 import { useLocale } from "../i18n";
+import { useDemoMode } from "../demo-mode";
 import type { Artifact } from "../workbench/artifact";
 
 function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors }: {
@@ -190,6 +191,7 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
   onOpenArtifact?: (id: string) => void;
 }) {
   const { t } = useLocale();
+  const { isDemoMode } = useDemoMode();
   const selectedProject = projects.find(project => project.id === selectedProjectId);
   // 推荐问题跟随功能切换：PPT 生成 / 构建工作台互斥，三个问题集各自独立。
   // activeMode 变化即换一组问题，容器 key 变化触发重挂载 → 逐条错峰淡入，提示用户问题已刷新。
@@ -212,8 +214,9 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
             <span className="home-greeting font-['PingFang SC'] text-[32px] font-medium leading-[42px] text-[rgba(0,0,0,0.88)] tracking-[0.032px]">{t("嗨，需要我为你做些什么？")}</span>
           </div>
           </div>
-          {/* 工作台是独立 Artifact：刷新页面后聊天消息不在了，从这里重新打开 */}
-          {artifacts && artifacts.length > 0 && onOpenArtifact && (
+          {/* 工作台是独立 Artifact：刷新页面后聊天消息不在了，从这里重新打开。
+              演示模式不展示这块（只隐藏入口，不删除 Artifact 数据，其他入口照常可用）。 */}
+          {!isDemoMode && artifacts && artifacts.length > 0 && onOpenArtifact && (
             <div className="mt-[20px] w-full max-w-[640px] px-[24px]" data-home-artifacts>
               <p className="mb-[8px] text-[12px] font-normal leading-[18px] text-[rgba(0,0,0,0.38)]">{t("最近工作台")}</p>
               <div className="flex flex-col gap-[6px]">
@@ -256,7 +259,7 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
             <ChatInput
               value={input}
               hasProject={Boolean(selectedProject)}
-              projectFiles={selectedProject ? selectedProject.files ?? DEMO_PROJECT_FILES : undefined}
+              projectFiles={selectedProject ? resolveProjectFiles(selectedProject.files, isDemoMode) : undefined}
               onChange={onInputChange}
               onSend={onSend}
               attachments={attachments}

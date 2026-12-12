@@ -1,0 +1,289 @@
+// 模型选择与降级的服务端集成测试：走真实 /api/chat 入口（handleChat），
+// 只 mock 上游模型，验证「非演示默认 DeepSeek、失败/超时/提前断流降级智谱、
+// 用户主动停止不降级、双模型失败明确报错、工具不重复执行、演示凭证只允许智谱」。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import { Readable } from 'node:stream'
+
+process.env.ZHIPU_API_KEY = 'zhipu-test-key-000000000000000000000000'
+process.env.ZHIPU_BASE_URL = 'http://zhipu.test'
+process.env.DEEPSEEK_API_KEY = 'deepseek-test-key-00000000000000000000'
+process.env.DEEPSEEK_BASE_URL = 'http://deepseek.test'
+process.env.MODEL_SWITCH_PASSWORD = '483927'
+process.env.MODEL_SWITCH_SECRET = 'test-secret-for-model-fallback-tests-0123456789'
+// 单模型超时压到 150ms，测试不用真的等 25s
+process.env.CHAT_MODEL_CALL_TIMEOUT_MS = '150'
+
+const { handleChat } = await import('./index.mjs')
+const { issueModelToken } = await import('./model-access.mjs')
+const { SPEC_PROMPT_MARK } = await import('./page-generator.mjs')
+
+const SECRET = process.env.MODEL_SWITCH_SECRET
+const FULL_TOKEN = issueModelToken({ secret: SECRET, ttlMs: 60 * 60 * 1000 })
+const DEMO_TOKEN = issueModelToken({ secret: SECRET, ttlMs: 60 * 60 * 1000, scope: 'demo' })
+
+function sse(obj) {
+  return `data: ${JSON.stringify(obj)}\n\n`
+}
+
+/** 正常收尾的流：一个 delta + [DONE]。 */
+function deltaStream(delta) {
+  return new Response(sse({ choices: [{ delta }] }) + 'data: [DONE]\n\n')
+}
+
+/** 提前断流的流：有 delta，但既没有 [DONE] 也没有 finish_reason。 */
+function earlyEndStream(delta) {
+  return new Response(sse({ choices: [{ delta }] }))
+}
+
+/** 带 tool_calls 并正常收尾的流。 */
+function toolCallStream(toolCall) {
+  return new Response(
+    sse({ choices: [{ delta: { tool_calls: [toolCall] }, finish_reason: 'tool_calls' }] })
+    + 'data: [DONE]\n\n',
+  )
+}
+
+/** 永不返回、只在 signal 被 abort 时才抛错：模拟单模型超时 / 挂起。 */
+function hangUntilAborted(init) {
+  return new Promise((_, reject) => {
+    const signal = init?.signal
+    if (signal?.aborted) { reject(new Error('aborted')); return }
+    signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+  })
+}
+
+/** 推荐追问（非流式）快速成功，避免干扰降级计数。 */
+function followupResponse() {
+  return Response.json({ choices: [{ message: { content: '{"questions":["还有补充吗？","举个例子？","注意事项？"]}' }, finish_reason: 'stop' }] })
+}
+
+function classify(init) {
+  const body = JSON.parse(init.body)
+  if (body.stream === true) return 'chat'
+  if (String(body.messages?.[0]?.content ?? '').includes(SPEC_PROMPT_MARK)) return 'spec'
+  return 'followup'
+}
+
+async function runChat({
+  prompt,
+  model = 'deepseek',
+  token = FULL_TOKEN,
+  workbench = false,
+  deepseekChat,
+  zhipuChat,
+  specDeepseek,
+  specZhipu,
+  res,
+}) {
+  const originalFetch = globalThis.fetch
+  const chatCalls = []
+  const specCalls = []
+  let deepseekChatIndex = 0
+  let zhipuChatIndex = 0
+  let deepseekSpecIndex = 0
+  let zhipuSpecIndex = 0
+
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input)
+    const kind = classify(init)
+    if (kind === 'chat') {
+      if (url.hostname === 'deepseek.test') {
+        deepseekChatIndex += 1
+        chatCalls.push('deepseek')
+        const behavior = deepseekChat ?? deltaStream({ content: '<p>deepseek 默认回答</p>' })
+        return typeof behavior === 'function' ? behavior(deepseekChatIndex, init) : behavior
+      }
+      if (url.hostname === 'zhipu.test') {
+        zhipuChatIndex += 1
+        chatCalls.push('zhipu')
+        const behavior = zhipuChat ?? deltaStream({ content: '<p>zhipu 默认回答</p>' })
+        return typeof behavior === 'function' ? behavior(zhipuChatIndex, init) : behavior
+      }
+    }
+    if (kind === 'spec') {
+      if (url.hostname === 'deepseek.test') {
+        deepseekSpecIndex += 1
+        specCalls.push('deepseek')
+        return specDeepseek ?? Response.json({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] })
+      }
+      if (url.hostname === 'zhipu.test') {
+        zhipuSpecIndex += 1
+        specCalls.push('zhipu')
+        return specZhipu ?? Response.json({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] })
+      }
+    }
+    if (kind === 'followup') {
+      return followupResponse()
+    }
+    throw new Error(`Unexpected upstream host: ${url.hostname}`)
+  }
+
+  const req = Readable.from([Buffer.from(JSON.stringify({
+    messages: [{ role: 'user', content: prompt }],
+    workbench,
+    model,
+    modelToken: token,
+  }))])
+  const sink = res ?? new EventEmitter()
+  const chunks = []
+  sink.writeHead = sink.writeHead ?? (() => {})
+  sink.write = sink.write ?? (chunk => chunks.push(chunk))
+  sink.end = sink.end ?? (() => {})
+  try {
+    await handleChat(req, sink)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+  const events = chunks.map(chunk => {
+    const event = /^event: (.+)$/m.exec(chunk)?.[1]
+    const data = /^data: (.+)$/m.exec(chunk)?.[1]
+    return { event, data: data ? JSON.parse(data) : null }
+  })
+  return { events, chatCalls, specCalls }
+}
+
+test('非演示默认 DeepSeek：单模型超时后降级智谱，答案来自智谱', async () => {
+  const result = await runChat({
+    prompt: '你好',
+    deepseekChat: (n, init) => hangUntilAborted(init),
+    zhipuChat: deltaStream({ content: '<p>智谱回答</p>' }),
+  })
+  assert.deepEqual(result.chatCalls, ['deepseek', 'zhipu'])
+  const answer = result.events.find(e => e.event === 'run.end')?.data.text
+  assert.match(answer, /智谱回答/)
+  assert.ok(!result.events.some(e => e.event === 'run.error'))
+})
+
+test('DeepSeek 提前断流：降级智谱，且不拼接两次内容', async () => {
+  const result = await runChat({
+    prompt: '你好',
+    deepseekChat: earlyEndStream({ content: '<p>半截内容' }),
+    zhipuChat: deltaStream({ content: '<p>智谱完整回答</p>' }),
+  })
+  assert.deepEqual(result.chatCalls, ['deepseek', 'zhipu'])
+  const answer = result.events.find(e => e.event === 'run.end')?.data.text
+  assert.match(answer, /智谱完整回答/)
+  assert.doesNotMatch(answer, /半截内容/)
+  assert.ok(!result.events.some(e => e.event === 'run.error'))
+})
+
+test('DeepSeek 返回完整但空的流：降级智谱', async () => {
+  const result = await runChat({
+    prompt: '你好',
+    deepseekChat: deltaStream({ content: '' }),
+    zhipuChat: deltaStream({ content: '<p>智谱完整回答</p>' }),
+  })
+  assert.deepEqual(result.chatCalls, ['deepseek', 'zhipu'])
+  assert.match(result.events.find(e => e.event === 'run.end')?.data.text, /智谱完整回答/)
+})
+
+test('用户主动停止：不降级、智谱零调用', async () => {
+  const sink = new EventEmitter()
+  const result = await runChat({
+    prompt: '你好',
+    deepseekChat: (n, init) => {
+      // 请求发出后立刻模拟用户停止：res close → 外层 controller.abort
+      setTimeout(() => sink.emit('close'), 20)
+      return hangUntilAborted(init)
+    },
+    zhipuChat: deltaStream({ content: '<p>智谱回答</p>' }),
+    res: sink,
+  })
+  assert.deepEqual(result.chatCalls, ['deepseek'])
+})
+
+test('双模型都失败：明确 run.error，且都尝试过', async () => {
+  const result = await runChat({
+    prompt: '你好',
+    deepseekChat: new Response('unavailable', { status: 500 }),
+    zhipuChat: new Response('unavailable', { status: 503 }),
+  })
+  assert.deepEqual(result.chatCalls, ['deepseek', 'zhipu'])
+  assert.ok(result.events.some(e => e.event === 'run.error'))
+  assert.ok(!result.events.some(e => e.event === 'run.end'))
+})
+
+test('降级重试不会重复执行工具：第一步工具只执行一次', async () => {
+  const toolCall = { index: 0, id: 'call-1', type: 'function', function: { name: 'calculate', arguments: JSON.stringify({ expression: '2+2' }) } }
+  const result = await runChat({
+    prompt: '计算 2+2',
+    // 第一次（工具轮）：deepseek 正常给 tool_call 并收尾；第二次（正文轮）：提前断流 → 降级智谱
+    deepseekChat: (n) => {
+      if (n === 1) return toolCallStream(toolCall)
+      return earlyEndStream({ content: '<p>deepseek 半截' })
+    },
+    zhipuChat: deltaStream({ content: '<p>智谱重算：结果=4</p>' }),
+  })
+  const toolResults = result.events.filter(e => e.event === 'tool.result' && e.data.name === 'calculate')
+  assert.equal(toolResults.length, 1, 'calculate 工具只能执行一次')
+  const answer = result.events.find(e => e.event === 'run.end')?.data.text
+  assert.match(answer, /智谱重算/)
+  assert.doesNotMatch(answer, /deepseek 半截/)
+})
+
+test('演示凭证进 /api/chat：即使 body 请求 deepseek 也只调智谱', async () => {
+  const result = await runChat({
+    prompt: '你好',
+    model: 'deepseek',
+    token: DEMO_TOKEN,
+    zhipuChat: deltaStream({ content: '<p>演示智谱回答</p>' }),
+  })
+  assert.deepEqual(result.chatCalls, ['zhipu'])
+  const answer = result.events.find(e => e.event === 'run.end')?.data.text
+  assert.match(answer, /演示智谱回答/)
+})
+
+test('演示凭证的工具使用模拟数据，不访问真实天气服务', async () => {
+  const call = { index: 0, id: 'demo-weather', type: 'function', function: { name: 'get_weather', arguments: JSON.stringify({ location: '北京' }) } }
+  const result = await runChat({
+    prompt: '北京天气怎么样',
+    token: DEMO_TOKEN,
+    zhipuChat: n => n === 1 ? toolCallStream(call) : deltaStream({ content: '<p>北京演示天气为24°C。</p>' }),
+  })
+  const tool = result.events.find(e => e.event === 'tool.result' && e.data.name === 'get_weather')
+  assert.equal(tool?.data.ok, true)
+  assert.equal(tool.data.output.demo, true)
+  assert.equal(tool.data.output.temperature, '24°C')
+  assert.deepEqual(result.chatCalls, ['zhipu', 'zhipu'])
+})
+
+test('演示新闻使用模拟搜索并明确标识，不冒充实时资讯', async () => {
+  const call = { index: 0, id: 'demo-news', type: 'function', function: { name: 'web_search', arguments: JSON.stringify({ query: '今日新闻' }) } }
+  const result = await runChat({
+    prompt: '今天有哪些新闻？',
+    token: DEMO_TOKEN,
+    zhipuChat: n => n === 1 ? toolCallStream(call) : deltaStream({ content: '<ul><li>这是一条演示资讯，仅用于展示。</li></ul>' }),
+  })
+  const tool = result.events.find(e => e.event === 'tool.result' && e.data.name === 'web_search')
+  assert.equal(tool?.data.output.demo, true)
+  assert.match(result.events.find(e => e.event === 'run.end')?.data.text, /模拟资讯，仅供演示/)
+})
+
+test('工作台：DeepSeek 空输出降级智谱，最终下发智谱结构', async () => {
+  const SAMPLE_PAGE = {
+    title: '项目管理工作台',
+    purpose: '盯住项目进度',
+    intent: '项目经理先看风险再看进度。',
+    tree: { component: 'Page', children: [{ component: 'Section', props: { title: '项目进度', sample: true }, children: [{ component: 'ListBlock', props: { entries: [{ title: 'A 项目', status: 'ok' }] } }] }] },
+  }
+  const result = await runChat({
+    prompt: '构建项目管理工作台',
+    workbench: true,
+    specDeepseek: Response.json({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] }),
+    specZhipu: Response.json({ choices: [{ message: { content: JSON.stringify(SAMPLE_PAGE) }, finish_reason: 'stop' }] }),
+  })
+
+  assert.deepEqual(result.specCalls, ['deepseek', 'zhipu'])
+  const build = result.events.find(e => e.event === 'workbench.build')?.data
+  assert.equal(build.spec.title, '项目管理工作台')
+  assert.equal(build.debug.failed, false)
+})
+
+test('工作台两模型都无输出时明确报告失败', async () => {
+  const result = await runChat({ prompt: '构建项目管理工作台', workbench: true })
+  assert.deepEqual(result.specCalls, ['deepseek', 'zhipu'])
+  assert.equal(result.events.find(e => e.event === 'workbench.build')?.data.debug.failed, true)
+  assert.match(result.events.find(e => e.event === 'run.end')?.data.text, /工作台生成失败/)
+})

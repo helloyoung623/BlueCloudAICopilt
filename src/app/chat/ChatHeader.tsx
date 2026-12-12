@@ -72,7 +72,7 @@ function ChatHeader({ title, projectBreadcrumb, projectOverview, actions, sideba
   );
 }
 
-function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects, onLocateArtifact, onRequestDeleteTask }: {
+function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects, onLocateArtifact, onRequestDeleteTask, onUploadArtifactToProject, onCreateProjectForUpload }: {
   task: HistoryItem;
   projects: ProjectItem[];
   artifacts: LocatedTaskArtifact[];
@@ -81,6 +81,10 @@ function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects,
   onLocateArtifact: (artifact: LocatedTaskArtifact) => void;
   // 删除任务先弹确认（Figma 459:38570），由 App 层执行真正的删除
   onRequestDeleteTask: (id: number) => void;
+  // 产物「上传到项目」：与资料库同一条导入链路，由 App 层执行
+  onUploadArtifactToProject?: (artifact: LocatedTaskArtifact, projectId: number) => void;
+  // 「上传到项目 → 新建项目」：交给 App 层唤起创建项目弹窗
+  onCreateProjectForUpload?: () => void;
 }) {
   const { t } = useLocale();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -109,6 +113,9 @@ function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects,
         artifacts={artifacts}
         onLocate={onLocateArtifact}
         onDownload={artifact => toast.success(`${t("本地示例：开始下载")}${artifact.name}`)}
+        projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))}
+        onUploadToProject={onUploadArtifactToProject}
+        onCreateProject={onCreateProjectForUpload}
       />
       <button
         ref={triggerRef}

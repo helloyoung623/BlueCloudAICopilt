@@ -141,10 +141,11 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           />
         </div>
       )}
-      {/* header：标题 + 暂停/运行中 + 更多 + 关闭（Figma 9897:2990）
+      {/* header：标题 + 暂停/运行中 + 更多 + 关闭（Figma 9937:57105）
+          图标按钮统一 24×24、图标 16×16、按钮间距 8px，标题占满剩余宽度靠右排按钮。
           < 640 铺满态换成「左箭头返回 + 标题 + 暂停 + 更多」（Figma 10038:61163），
           返回箭头等价于关闭：回到任务列表 */}
-      <header className="flex h-[48px] shrink-0 items-center gap-[10px] border-b border-[#f2f2f2] px-[16px] py-[8px]">
+      <header className="flex h-[48px] shrink-0 items-center gap-[8px] border-b border-[#f2f2f2] px-[16px] py-[8px]">
         {page && (
           <button
             type="button"
@@ -164,12 +165,12 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           aria-label={t(task.status === "已暂停" ? "启用任务" : "暂停任务")}
           title={t(task.status === "已暂停" ? "启用" : "暂停")}
           onClick={() => onOperate(task.status === "已暂停" ? "启用" : "暂停", task)}
-          className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
+          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
         >
           <img
             src={task.status === "已暂停" ? "/assets/automation-start.svg" : "/assets/automation-pause.svg"}
             alt=""
-            className="size-[20px]"
+            className="size-[16px]"
           />
         </button>
         <button
@@ -177,9 +178,9 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           aria-label={t("更多操作")}
           title={t("更多")}
           onClick={event => setMoreAnchor(current => current ? null : event.currentTarget)}
-          className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
+          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
         >
-          <img src="/assets/automation-more.svg" alt="" className="size-[20px]" />
+          <img src="/assets/automation-more.svg" alt="" className="size-[16px]" />
         </button>
         {!page && (
           <button
@@ -189,7 +190,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             onClick={onClose}
             className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
           >
-            {/* 关闭图标用 0.88 的深色版：与左侧「暂停 / 更多」两个 20px 0.88 图标同色，
+            {/* 关闭图标用 0.88 的深色版：与左侧「暂停 / 更多」两个 16px 0.88 图标同色，
                 公共的 f802d.svg 是 0.6，只适合弹窗标题栏 */}
             <img src="/assets/automation-close.svg" alt="" className="size-[16px]" />
           </button>

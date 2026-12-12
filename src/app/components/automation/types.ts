@@ -68,11 +68,11 @@ export type AutomationTask = {
   newSessionEachRun?: boolean;
   // 创建本任务的会话 id（新建流程里由 AI 承接创建的那个对话）；默认落点
   sourceConversationId?: number;
-  // 高级设置「运行于」指定的落点会话（不勾选「每次执行都新建任务」时生效）：
-  //   选「新建一个任务」→ 创建任务时先新建一条会话，之后每次执行写回它；
-  //   选已有任务 → 写回那条会话。落点被删除时当次执行退回新开会话。
+  // 高级设置「运行于」选「已有任务」时的落点会话（不勾选「每次执行都新建任务」时生效）。
+  // 选「新建一个任务」不写这个字段：执行直接写回创建本任务的会话（sourceConversationId），
+  // 不再额外建一条空会话。落点被删除时当次执行退回新开会话。
   targetConversationId?: number;
-  // 选「新建一个任务」时填的任务名：创建任务时用它给新建的会话命名
+  // 历史字段：早先「新建一个任务」用它给额外建的空落点会话命名，现不再写入，保留只为兼容旧数据。
   targetTaskName?: string;
   // 勾选「每次执行都新建任务」时，每次新建的会话挂在哪个项目下（null = 不选择项目）
   projectId?: number | null;
@@ -88,7 +88,7 @@ type DetailTab = (typeof DETAIL_TABS)[number];
 type DetailDraft = Pick<AutomationTask, "title" | "prompt" | "schedule" | "attachments" | "newSessionEachRun" | "targetConversationId" | "targetTaskName" | "projectId">;
 
 // 「运行于」/「项目」字段在弹窗与详情栏之间共用的草稿形态。
-// conversationId 为 "source" 表示选了「新建一个任务」：创建时先新建任务（会话）。
+// conversationId 为 "source" 表示选了「新建一个任务」：就在创建这条任务的会话里执行。
 export type AutomationRunTarget = {
   conversationId: number | "source";
   taskName: string;

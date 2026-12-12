@@ -5,14 +5,14 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import puppeteer from "puppeteer-core";
-import { clickSidebarTask, clickText, resolveChrome, sendMessage, sleep, startApp, waitForCalls, withPage } from "./harness.mjs";
+import { BROWSER_ARGS, clickSidebarTask, clickText, resolveChrome, sendMessage, sleep, startApp, waitForCalls, withPage } from "./harness.mjs";
 
 let app;
 let browser;
 
 before(async () => {
   app = await startApp();
-  browser = await puppeteer.launch({ executablePath: resolveChrome(), headless: "new", args: ["--no-sandbox"] });
+  browser = await puppeteer.launch({ executablePath: resolveChrome(), headless: "new", args: BROWSER_ARGS });
 });
 
 after(async () => {

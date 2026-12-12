@@ -8,7 +8,7 @@
 // ③ 侧栏「更多」hover 时文字加粗（font-weight 500），与选中态一致。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sleep, withPage } from "./harness.mjs";
+import { sleep, startInRealMode, withPage } from "./harness.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app;
@@ -89,6 +89,8 @@ test("自定义导航：收起区末项可拖进展示区（最后一行下沿�
 
 test("自定义导航：展示区唯一项拖起时标题仍显示（原位行淡显）", { timeout: 180000 }, async () => {
   await withPage(browser, app, async ({ page }) => {
+    // 演示模式是产品默认值且会注入演示种子，这里要先回到干净的真实模式基线。
+    await startInRealMode(page);
     await page.waitForSelector("textarea", { timeout: 20000 });
     await openNavEditor(page);
 

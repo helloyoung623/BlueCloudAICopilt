@@ -24,6 +24,12 @@ test("cloud files are added as enabled sources owned by me", () => {
   assert.equal(files[0].url, "/assets/attachment-example.jpeg");
 });
 
+test("real mode cloud files do not carry the local demo attachment URL", () => {
+  const files = createCloudSourceFiles([{ name: "a.pdf", size: 100 }], { demo: false });
+  assert.equal(files[0].url, "", "真实模式不能拿示例图片冒充真实文件");
+  assert.equal(files[0].size, 100, "真实文件字节数仍要保留");
+});
+
 test("addSourcesToProject only touches the target project and appends", () => {
   const original = { sources: [], artifacts: [] };
   const projects = [

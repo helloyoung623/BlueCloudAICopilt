@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { PageSpec } from "./spec";
+import { loadJSON, saveJSON, scopedKey, subscribeDemoMode } from "../mode-data.ts";
 
 /**
  * 侧栏「更多」导航面板里的工作台入口，与工作台面板「更多 → 添加到导航」共享同一份状态。
@@ -111,6 +112,7 @@ export function applyNavLayout(next: NavLayout) {
     && normalized.order.every((id, index) => id === layout.order[index]);
   if (same) return;
   layout = normalized;
+  persist();
   emit();
 }
 
@@ -185,6 +187,7 @@ export function addNavWorkbench(item: NavWorkbench) {
   setNavWorkbenchIcon(item.id, item.icon);
   // 新加进来的排在最后 → 落进「更多」，和设计稿的默认状态一致；用户可在编辑器里拖上去
   layout = normalizeLayout({ order: [...layout.order, `${NAV_WORKBENCH_PREFIX}${item.id}`], displayed: layout.displayed });
+  persist();
   emit();
 }
 
@@ -192,6 +195,7 @@ export function removeNavWorkbench(id: string) {
   if (!items.some(entry => entry.id === id)) return;
   items = items.filter(entry => entry.id !== id);
   layout = normalizeLayout({ order: layout.order, displayed: layout.displayed });
+  persist();
   emit();
 }
 
@@ -232,6 +236,7 @@ export function setNavWorkbenchIcon(id: string, icon: string) {
   }
   if (items.some(entry => entry.id === id && entry.icon !== icon)) {
     items = items.map(entry => entry.id === id ? { ...entry, icon } : entry);
+    persist();
     emit();
   }
 }
@@ -241,6 +246,7 @@ export function updateNavWorkbench(id: string, patch: { name?: string; icon?: st
   if (patch.icon) setNavWorkbenchIcon(id, patch.icon);
   if (!items.some(entry => entry.id === id)) return;
   items = items.map(entry => entry.id === id ? { ...entry, ...patch } : entry);
+  persist();
   emit();
 }
 
@@ -249,5 +255,38 @@ export function renameNavWorkbenchSpec(id: string, title: string) {
   const entry = items.find(item => item.id === id);
   if (!entry?.spec) return;
   items = items.map(item => item.id === id && item.spec ? { ...item, spec: { ...item.spec, title } } : item);
+  persist();
   emit();
 }
+
+// ── 演示 / 真实模式分区持久化 ──────────────────────────────────────────────
+// 自定义导航项（顺序 / 显示数量 / 图标）按模式各自保存：演示模式里的「添加到导航」
+// 不会出现在真实模式，刷新后两套仍隔离。编辑弹窗开关是纯 UI 状态，不落盘。
+const NAV_STORAGE_KEY = "bluecloud.nav-workbenches";
+
+type NavPersisted = { items: NavWorkbench[]; layout: NavLayout; icons: Record<string, string> };
+
+function persist() {
+  saveJSON(scopedKey(NAV_STORAGE_KEY), { items, layout, icons } satisfies NavPersisted);
+}
+
+function hydrate() {
+  const persisted = loadJSON<Partial<NavPersisted>>(scopedKey(NAV_STORAGE_KEY));
+  if (persisted && Array.isArray(persisted.items) && Array.isArray(persisted.layout?.order)) {
+    items = persisted.items;
+    layout = normalizeLayout(persisted.layout as NavLayout);
+    icons = persisted.icons && typeof persisted.icons === "object" ? persisted.icons : {};
+  } else {
+    items = EMPTY;
+    layout = { order: [...NAV_BUILTIN_IDS], displayed: NAV_DEFAULT_DISPLAYED };
+    icons = {};
+  }
+  navEditorOpen = false;
+  emitEditor();
+  emitIcons();
+  emit();
+}
+
+// 模块加载时先按当前模式读取；切换模式时重新读取并同步到侧栏。
+hydrate();
+subscribeDemoMode(hydrate);

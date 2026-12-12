@@ -21,6 +21,19 @@ Primary sidebar navigation uses the same `"PingFang SC", sans-serif` font family
 from 400 to 500 and preserves the existing selected background; do not switch
 font-file aliases or increase the size.
 
+## Demo mode
+
+The app's top-edge demo-mode control persists its selection in localStorage.
+Components under `DemoModeProvider` can read `isDemoMode` with `useDemoMode`
+from `src/app/demo-mode.tsx`. Demo and real data are stored separately.
+Exiting demo mode requires the existing model password; a valid access token
+persists across refreshes. Demo requests use a separate, restricted token and
+only Zhipu; real requests prefer DeepSeek and fall back to Zhipu. Demo tool data
+and external actions are simulated.
+The control appears over the centered 400px-wide, 60px-high top region and
+fully hides on pointer exit. Mode changes flip the page over a gray backdrop;
+respect the reduced-motion preference.
+
 ## Library prototype
 
 The library uses in-memory example files, not backend storage. Format filters

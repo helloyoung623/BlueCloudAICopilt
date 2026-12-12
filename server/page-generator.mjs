@@ -96,60 +96,82 @@ export function specRepairNote(errors) {
  */
 export async function generatePageSpec({
   config,
+  configs,
   userText,
   previousErrors = [],
   signal,
   timeoutMs = 45000,
   maxTokens = 3600,
 } = {}) {
+  // configs（降级链）优先；兼容旧的单 config 调用（测试 / 其它入口）。
+  const chain = Array.isArray(configs) && configs.length ? configs : (config ? [config] : [])
   const startedAt = Date.now()
   const messages = [{ role: 'system', content: pageSpecPrompt() }]
   if (previousErrors.length) messages.push({ role: 'user', content: specRepairNote(previousErrors) })
   messages.push({ role: 'user', content: `任务：${String(userText ?? '').trim() || '一个数据工作台'}\n现在只输出 JSON。` })
 
-  const timeout = AbortSignal.timeout(Math.max(3000, Number(timeoutMs) || 30000))
-  const composed = typeof AbortSignal.any === 'function' && signal
-    ? AbortSignal.any([signal, timeout])
-    : timeout
+  const tryOnce = async (cfg) => {
+    // 每个模型给独立的超时窗口：前一个超时不能连累降级后的下一个模型。
+    const timeout = AbortSignal.timeout(Math.max(3000, Number(timeoutMs) || 30000))
+    const composed = typeof AbortSignal.any === 'function' && signal
+      ? AbortSignal.any([signal, timeout])
+      : timeout
+
+    let content = ''
+    let failure = ''
+    let reason = ''
+    try {
+      const response = await fetch(`${cfg.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
+        body: JSON.stringify({
+          model: cfg.model,
+          messages,
+          stream: false,
+          temperature: 0.4,
+          max_tokens: maxTokens,
+        }),
+        signal: composed,
+      })
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '')
+        let message = `模型服务返回 ${response.status}`
+        try {
+          const parsed = JSON.parse(detail)
+          if (parsed?.error?.message) message = parsed.error.message
+        } catch { /* 不是 JSON，保留默认提示 */ }
+        failure = message
+        reason = 'http'
+      } else {
+        const data = await response.json()
+        content = String(data?.choices?.[0]?.message?.content ?? '')
+        const finishReason = data?.choices?.[0]?.finish_reason ?? ''
+        if (!content.trim()) {
+          failure = `模型这次没有输出内容（finish_reason=${finishReason || '未知'}）`
+          reason = 'empty'
+        }
+      }
+    } catch (error) {
+      const timedOut = error?.name === 'TimeoutError' || /abort/i.test(error?.message ?? '')
+      failure = timedOut ? '页面编排请求超时' : `页面编排请求失败：${error?.message ?? '未知错误'}`
+      reason = timedOut ? 'timeout' : 'http'
+    }
+    return { content, failure, reason }
+  }
 
   let content = ''
   let failure = ''
   let reason = ''
-  try {
-    const response = await fetch(`${config.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` },
-      body: JSON.stringify({
-        model: config.model,
-        messages,
-        stream: false,
-        temperature: 0.4,
-        max_tokens: maxTokens,
-      }),
-      signal: composed,
-    })
-    if (!response.ok) {
-      const detail = await response.text().catch(() => '')
-      let message = `模型服务返回 ${response.status}`
-      try {
-        const parsed = JSON.parse(detail)
-        if (parsed?.error?.message) message = parsed.error.message
-      } catch { /* 不是 JSON，保留默认提示 */ }
-      failure = message
-      reason = 'http'
-    } else {
-      const data = await response.json()
-      content = String(data?.choices?.[0]?.message?.content ?? '')
-      const finishReason = data?.choices?.[0]?.finish_reason ?? ''
-      if (!content.trim()) {
-        failure = `模型这次没有输出内容（finish_reason=${finishReason || '未知'}）`
-        reason = 'empty'
-      }
-    }
-  } catch (error) {
-    const timedOut = error?.name === 'TimeoutError' || /abort/i.test(error?.message ?? '')
-    failure = timedOut ? '页面编排请求超时' : `页面编排请求失败：${error?.message ?? '未知错误'}`
-    reason = timedOut ? 'timeout' : 'http'
+  for (const cfg of chain) {
+    const attempt = await tryOnce(cfg)
+    content = attempt.content
+    failure = attempt.failure
+    reason = attempt.reason
+    if (!failure) break
+    // 网络/超时/空输出都算「这个模型不可用」→ 换下一个模型；结构问题（invalid_json/invalid_spec）
+    // 交给调用方按「首次 + 一次修复」原逻辑处理，避免在两个模型之间来回重试同一份坏结构。
+    if (reason !== 'http' && reason !== 'timeout' && reason !== 'empty') break
+    if (signal?.aborted) break
   }
 
   const elapsedMs = Date.now() - startedAt

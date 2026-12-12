@@ -57,6 +57,20 @@ export function resolveChrome() {
   return found;
 }
 
+/**
+ * 回归浏览器的启动参数：显式声明「桌面鼠标设备」能力。
+ *
+ * 无头 Chrome 在某些环境（CI 容器）里会把 (hover: hover) 报成 false。Tailwind 产出的
+ * hover / group-hover 规则被包在 @media (hover:hover) 里，这时鼠标事件照常派发、
+ * :hover 也命中了那一行，但规则不生效 —— 表现为「行内操作项 hover 后永不显形」，
+ * 排查起来非常像产品 bug，实际上是运行环境没有 hover 能力（CI 上真踩过这一条）。
+ * 这是桌面 Web 应用，回归按桌面指针设备跑，所以把 hover + fine pointer 固定住。
+ */
+export const BROWSER_ARGS = [
+  "--no-sandbox",
+  "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
+];
+
 // ---------------------------------------------------------------------------
 // 可控 SSE mock：每个页面一份，互不影响；所有异常都进 errors，由 withPage 断言为空。
 // ---------------------------------------------------------------------------
@@ -67,6 +81,8 @@ function createMockApi() {
     calls: [],
     sessions: [],
     errors: [],
+    // 密码验证接口的响应延迟（毫秒）：回归「验证中途取消」时用它把请求吊在途。
+    modelDelayMs: 0,
   };
   const pendingWaiters = [];
 
@@ -472,6 +488,11 @@ export async function startApp(options = {}) {
       hub.mock.handleChat(req, res);
       return;
     }
+    if (pathname === "/api/model/demo" && req.method === "POST") {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
+        .end(JSON.stringify({ ok: true, token: "browser-demo-token", expiresAt: Date.now() + 3600000, scope: "demo" }));
+      return;
+    }
     // 模型开关密码接口：回归里固定密码 123456，其余一律 401。
     if (pathname === "/api/model") {
       let raw = "";
@@ -480,13 +501,23 @@ export async function startApp(options = {}) {
       req.on("end", () => {
         let body = {};
         try { body = JSON.parse(raw || "{}"); } catch { body = {}; }
-        if (String(body.password ?? "") === "123456") {
-          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
-            .end(JSON.stringify({ ok: true, token: "browser-test-token", expiresAt: Date.now() + 3600000 }));
-          return;
+        const respond = () => {
+          if (String(body.password ?? "") === "123456") {
+            res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
+              .end(JSON.stringify({ ok: true, token: "browser-test-token", expiresAt: Date.now() + 3600000 }));
+            return;
+          }
+          res.writeHead(401, { "Content-Type": "application/json; charset=utf-8" })
+            .end(JSON.stringify({ ok: false, error: "密码错误，请重新输入" }));
+        };
+        if (hub.mock?.modelDelayMs > 0) {
+          // 客户端可能在中途取消（abort），这时不再回包，避免往已断开的连接写数据。
+          const timer = setTimeout(() => { try { respond(); } catch { /* 连接已关，忽略 */ } }, hub.mock.modelDelayMs);
+          res.on("close", () => clearTimeout(timer));
+          res.on("error", () => {});
+        } else {
+          respond();
         }
-        res.writeHead(401, { "Content-Type": "application/json; charset=utf-8" })
-          .end(JSON.stringify({ ok: false, error: "密码错误，请重新输入" }));
       });
       return;
     }
@@ -589,7 +620,7 @@ function sendFile({ outDir, res, mock, filePath }) {
 }
 
 // 拦截只做一件事：确认请求没出网。回归全程必须离线，任何外部请求都记错并掐断。
-async function attachGuard(page, mock) {
+export async function attachGuard(page, mock) {
   await page.setRequestInterception(true);
   page.on("request", (request) => {
     if (request.isInterceptResolutionHandled()) return;
@@ -618,9 +649,18 @@ export async function withPage(browser, app, fn, options = {}) {
   const mock = app.mockForPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  // 模型开关默认全部关闭（用户菜单「模型」里打开要先输 6 位密码）。
-  // 回归用例重点不在这一步，页面脚本运行前预置成「智谱已解锁」，避免每条用例都先过弹窗。
-  await page.evaluateOnNewDocument(() => { window.__wbModelAutostart = true; });
+  // 模型开关默认全部关闭（打开要先输 6 位密码）。
+  // 回归用例重点不在这一步，页面脚本运行前预置成「已解锁」，避免每条用例都先过弹窗；
+  // 专门测密码 / 凭证的用例用 options.modelAutostart = false 关掉这个预置。
+  if (options.modelAutostart !== false) {
+    await page.evaluateOnNewDocument(() => { window.__wbModelAutostart = true; });
+  }
+  // skipSplash：冷启动 logo 动画与本用例无关时跳过，省掉每次约 3.7 秒的等待。
+  if (options.skipSplash) {
+    await page.evaluateOnNewDocument(() => {
+      try { sessionStorage.setItem("wb:logo-splash-done", "1"); } catch { /* 尚未有 origin 时忽略 */ }
+    });
+  }
   await attachGuard(page, mock);
 
   // fastPptTimers：仅给「测弹层布局、与定时器时长无关」的用例用。
@@ -670,6 +710,78 @@ export async function withPage(browser, app, fn, options = {}) {
     throw new Error(diagnostics.join("\n\n"));
   }
   return result;
+}
+
+/**
+ * 等演示模式的翻页动画（2000ms 透视 + rotateY 700ms）真正结束。
+ *
+ * 翻页到 rotateY 90° 附近时页面被压成一条线，元素虽然有 DOM、有 textContent，
+ * 但 getBoundingClientRect 面积为 0，Puppeteer 会直接判成「Node is either not
+ * clickable or not an Element」。所以任何切模式的用例在点页面里的东西之前，
+ * 都必须先等这次动画收尾，而不是只等 localStorage 的开关值。
+ */
+export async function waitForDemoFlipDone(page, timeout = 4000) {
+  await page.waitForFunction(
+    () => {
+      const stage = document.querySelector(".demo-mode-page");
+      if (!stage) return true;
+      const transform = getComputedStyle(stage).transform;
+      return transform === "none" || transform === "matrix(1, 0, 0, 1, 0, 0)";
+    },
+    { timeout },
+  );
+}
+
+/** 顶边演示条：先移到顶部中央把它唤出，再等按钮落到原位（否则点在位移动画中途会失败）。 */
+async function revealDemoBar(page) {
+  await page.bringToFront();
+  await page.mouse.move(720, 5);
+  await page.waitForFunction(
+    () => document.querySelector(".demo-mode-bar")?.classList.contains("demo-mode-bar--visible"),
+    { timeout: 5000 },
+  );
+  await page.waitForFunction(
+    () => Math.abs((document.querySelector(".demo-mode-bar button")?.getBoundingClientRect().top ?? 99)) < 0.1,
+    { timeout: 5000 },
+  );
+}
+
+/**
+ * 把页面切到「真实模式 + 空数据」基线，供与演示模式无关的老用例使用。
+ *
+ * 产品默认是演示模式（localStorage 没有记录时按 on 处理），并会注入演示种子项目/任务；
+ * 老用例假设的是干净的真实模式基线，所以要在开头显式切过去：
+ * ・先清空本地数据，避免同一个 browser context 里前一条用例留下的真实数据串进来；
+ * ・已有有效凭证：直接改开关 + 刷新即可（模型开关 autostart 会给一个本地占位凭证）；
+ * ・没有凭证（例如 modelAutostart:false 的用例）：走产品自己的六格密码校验，
+ *   回归 mock 固定密码 123456，不用假 token 绕过后端语义。
+ */
+export async function startInRealMode(page, password = "123456") {
+  await page.evaluate(() => {
+    try {
+      // 演示模式的种子、上一用例留下的项目/任务都要清掉，否则「空基线」不成立。
+      localStorage.clear();
+      localStorage.setItem("wb:demo-mode", "off");
+    } catch (error) {
+      console.error("无法重置本地数据:", error);
+    }
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
+  await waitForDemoFlipDone(page);
+
+  const alreadyReal = await page.evaluate(() => localStorage.getItem("wb:demo-mode") === "off");
+  if (alreadyReal) return;
+
+  // 没有有效凭证时产品会把开关如实写回 on（既有行为，不改），这里走正常解锁路径。
+  await revealDemoBar(page);
+  await page.click(".demo-mode-bar button");
+  await page.waitForSelector(".mpd-input", { timeout: 8000 });
+  await page.click(".mpd-input");
+  await page.keyboard.type(password, { delay: 30 });
+  await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") === "off", { timeout: 8000 });
+  await page.waitForSelector('[role="dialog"]', { hidden: true, timeout: 8000 });
+  await waitForDemoFlipDone(page);
 }
 
 export const bodyText = (page) => page.evaluate(() => document.body.innerText.replace(/\n+/g, " | "));

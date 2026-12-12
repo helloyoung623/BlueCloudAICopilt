@@ -3,6 +3,8 @@ import ReactDOM from 'react-dom/client'
 import App from "./app/App"
 import LoginPage from "./app/login-page"
 import { LocaleProvider } from "./app/i18n"
+import { DemoModeBar, DemoModePage, DemoModeProvider } from "./app/demo-mode"
+import { Toaster } from "./app/components/ui/sonner"
 import { applyOsMarker } from "./app/platform/os"
 import LogoSplash, { hasSplashPlayed, markSplashPlayed } from "./app/components/logo-splash"
 import './styles/index.css'
@@ -32,7 +34,14 @@ const render = () => {
   root.render(
     <React.StrictMode>
       <LocaleProvider>
-        {splashDone ? (isLoginRoute() ? <LoginPage /> : <App />) : <LogoSplash onDone={onSplashDone} />}
+        {splashDone ? (
+          <DemoModeProvider>
+            <DemoModePage>
+              <DemoModeBar />
+              {isLoginRoute() ? <><LoginPage /><Toaster position="top-center" /></> : <App />}
+            </DemoModePage>
+          </DemoModeProvider>
+        ) : <LogoSplash onDone={onSplashDone} />}
       </LocaleProvider>
     </React.StrictMode>,
   )

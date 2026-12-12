@@ -10,6 +10,7 @@ import type { Mailbox, OutlookEmail } from "./outlook-emails";
 import { PopoverContent } from "./ui/popover";
 import type { ProjectFiles } from "../projects/types";
 import { useLocale } from "../i18n";
+import { useDemoMode } from "../demo-mode";
 
 export type AttachmentSource = "Outlook" | "OneDrive" | "SharePoint" | "项目资料" | "产物";
 // 一层列表的搜索 + 筛选状态；按作用域保存，离开时销毁。
@@ -139,6 +140,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
   onClose: () => void;
 }) {
   const { t } = useLocale();
+  const { isDemoMode } = useDemoMode();
   // 搜索与筛选属于「当前这一层列表」，按 scope 存放而不是 tab 级全局变量：
   // scope key = OneDrive / 项目资料 / 产物 / Outlook:收件箱 / Outlook:发件箱，
   // SharePoint 为 sp:root 或 sp:${站点id}。
@@ -215,7 +217,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
     return file.blob
       ? { name: file.name, kind, extension, blob: file.blob }
       : { name: file.name, kind, extension, url: file.url, size: file.size };
-  }) : EXAMPLE_FILES;
+  }) : (isDemoMode ? EXAMPLE_FILES : []);
   // 所有页签共用资料库/项目同一套筛选判定：格式（含文件夹 / 邮件无此维度）+ 更新时间 + 搜索词，
   // 邮件额外多一组「发件人 / 收件人」。
   const showFormats = source !== "Outlook";
@@ -290,17 +292,25 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
 
   // 邮件列表：搜索（发件人 / 收件人 / 标题 / 正文）+ 更新时间 + 「发件人 / 收件人」筛选。
   // 邮件没有格式维度，所以 formats 不参与；人名筛选与项目来源的上传人同一份判定（多选 + 摘要行）。
-  const visibleEmails = mailboxEmails(mailbox).filter(email => {
+  // 真实模式下只有「项目资料」/「产物」可能有真实数据； Outlook / OneDrive / SharePoint
+  // 没有接入服务端，一律显示明确的未接入提示，但绝不影响真实项目文件与真实产物。
+  const realSourceAvailable = source === "项目资料"
+    ? Boolean(projectFiles?.sources.some(file => file.status === "enabled"))
+    : source === "产物" ? Boolean(projectFiles?.artifacts.length) : false;
+  const showUnconnected = !isDemoMode && !realSourceAvailable;
+
+  const visibleEmails = isDemoMode ? mailboxEmails(mailbox).filter(email => {
     if (query.trim() && !emailSearchText(email).toLowerCase().includes(query.trim().toLowerCase())) return false;
     if (people.members.length > 0 && !people.members.includes(emailPersonName(email, mailbox))) return false;
     return matchFileFilters(
       { name: email.title, format: "其他", modified: emailDate(email.time) },
       { formats: [], timeFilter },
     );
-  });
+  }) : [];
 
-  // 云盘列表：OneDrive / SharePoint 走层级 mock 数据，产物走真实 artifacts（无文件夹），项目资料沿用真实文件。
-  const cloudTreeRoot = source === "OneDrive" ? ONE_DRIVE_ROOT : SHAREPOINT_ROOT;
+  // 云盘列表：OneDrive / SharePoint 的层级 mock 只在演示模式出现；产物优先真实 artifacts，
+  // 项目资料沿用真实项目文件；真实模式没有数据源时一律空列表，由下面给出明确空状态。
+  const cloudTreeRoot: CloudEntry[] = !isDemoMode ? [] : source === "OneDrive" ? ONE_DRIVE_ROOT : SHAREPOINT_ROOT;
   const artifactEntries: CloudEntry[] = (projectFiles?.artifacts ?? []).length
     ? (projectFiles?.artifacts ?? []).map(file => ({
         id: file.id,
@@ -314,7 +324,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
           ? { name: file.name, kind: "document" as const, extension: file.name.split(".").pop()?.toLowerCase() ?? "", blob: file.blob }
           : { name: file.name, kind: "document" as const, extension: file.name.split(".").pop()?.toLowerCase() ?? "", url: file.url, size: file.size },
       }))
-    : DEMO_ARTIFACT_ENTRIES;
+    : (isDemoMode ? DEMO_ARTIFACT_ENTRIES : []);
   const projectEntries: CloudEntry[] = availableFiles.map((file, index) => ({
     id: file.name,
     name: file.name,
@@ -526,7 +536,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
             uploaderLabel={peopleLabel}
             uploaderEmptyLabel="请选择"
             showSelfOption={false}
-            uploaderOptions={source === "Outlook" ? emailPeople(mailbox) : undefined}
+            uploaderOptions={source === "Outlook" && isDemoMode ? emailPeople(mailbox) : []}
             onOpenChange={setFullFilterOpen}
           />
         )}
@@ -534,7 +544,14 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
       {/* 面板本体左内边距 16、右侧留给滚动条（pr-0），因此列表内容右侧再补 10px：
           16px 减去 .outlook-scroll 的 6px 滚动条宽度，让行的底色左右同为 16px，滚动条仍贴最右。 */}
       <div id={`${id}-files`} role="tabpanel" aria-labelledby={`${id}-${source}`} className="outlook-scroll min-h-0 flex-1 overflow-y-auto pr-[calc(16px-6px)] [scrollbar-gutter:stable]">
-        {source === "Outlook" ? (
+        {showUnconnected ? (
+          <div role="status" className="flex flex-col items-center justify-center py-[24px]">
+            <img src="/assets/c0d09.png" alt="" className="-mb-[34px] w-[200px] max-w-full object-contain" />
+            <p className="pb-[16px] text-center text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">
+              {t(source === "Outlook" ? "暂无邮件" : source === "SharePoint" ? "暂无站点" : "暂无文件")}
+            </p>
+          </div>
+        ) : source === "Outlook" ? (
           <OutlookEmailList
             emails={visibleEmails}
             isSelected={email => attachments.some(attachment => attachment.origin === `Outlook:${email.id}`)}
@@ -629,7 +646,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
         </div>
         )}
       </div>
-      <span className="sr-only">{t("当前使用本地示例文件，选中文件会添加到输入框附件。")}</span>
+      <span className="sr-only">{t(isDemoMode ? "当前使用本地示例文件，选中文件会添加到输入框附件。" : "尚未接入真实数据")}</span>
     </PopoverContent>
   );
 }

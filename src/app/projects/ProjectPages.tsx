@@ -82,7 +82,8 @@ export function ProjectListPage({
       onSelectProject={onSelectProject}
       onCreateProject={project => {
         const id = Date.now();
-        setProjects(current => [...current, { ...project, id }]);
+        // 新建项目显式空 files：演示模式下不回退到示例来源/产物（示例只属于预置种子）。
+        setProjects(current => [...current, { ...project, id, files: project.files ?? { sources: [], artifacts: [] } }]);
         onSelectProject(id);
       }}
       onEditProject={(id, updates) => {
@@ -114,6 +115,8 @@ export function ProjectHomePage({
   onRequestDeleteTask,
   onSelectProject,
   onStartImport,
+  onCommitDirectUpload,
+  onPersistProjectFiles,
   inputProps,
 }: {
   project: ProjectItem;
@@ -127,6 +130,9 @@ export function ProjectHomePage({
   onRequestDeleteTask: (id: number) => void;
   onSelectProject: (id: number) => void;
   onStartImport: ComponentProps<typeof ProjectHomeView>["onStartImport"];
+  onCommitDirectUpload: ComponentProps<typeof ProjectHomeView>["onCommitDirectUpload"];
+  /** 面板内非上传改动立即落盘（不经 250ms 防抖），保证刷新不丢 */
+  onPersistProjectFiles?: ComponentProps<typeof ProjectHomeView>["onPersistProjectFiles"];
   inputProps: ComponentProps<typeof ProjectHomeView>["inputProps"];
 }) {
   return (
@@ -134,12 +140,15 @@ export function ProjectHomePage({
       key={project.id}
       project={project}
       onStartImport={onStartImport}
+      onCommitDirectUpload={onCommitDirectUpload}
+      onPersistProjectFiles={onPersistProjectFiles}
       configurationOpen={configurationOpen}
       compact={compact}
       projects={projects}
       onCreateProject={creation => {
         const id = Date.now();
-        setProjects(current => [...current, { ...creation, id }]);
+        // 新建项目显式空 files：演示模式下不回退到示例来源/产物（示例只属于预置种子）。
+        setProjects(current => [...current, { ...creation, id, files: creation.files ?? { sources: [], artifacts: [] } }]);
         return id;
       }}
       tasks={tasks}

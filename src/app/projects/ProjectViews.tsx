@@ -5,7 +5,7 @@ import { OperationMenu } from "../components/operation-menu";
 import { ListPageHeader } from "../components/list-page-header";
 import { FileFilterButton, EMPTY_UPLOADER_FILTER, SELF_OWNER } from "../components/file-filter";
 import type { FileFormat, FileStatus, TimeFilter, UploaderFilter } from "../components/file-filter";
-import { ProjectFilesPanel, DEMO_PROJECT_FILES, pickSourceFiles } from "../components/project-files";
+import { ProjectFilesPanel, resolveProjectFiles, pickSourceFiles } from "../components/project-files";
 import type { ProjectFiles } from "../components/project-files";
 import { SelectFileDialog } from "../components/select-file-dialog";
 import type { CloudSourceTab } from "../components/select-file-dialog";
@@ -14,8 +14,9 @@ import type { ProjectMember } from "../components/project-settings-dialogs";
 import { AvatarInitialText } from "../components/avatar-initial-text";
 import { ChatInput } from "../chat/ChatInput";
 import type { HistoryItem } from "../chat/types";
-import type { ProjectItem } from "./types";
+import type { PickedFile, ProjectFile, ProjectItem } from "./types";
 import { useLocale } from "../i18n";
+import { useDemoMode } from "../demo-mode";
 import { showActionToast } from "../components/action-toast";
 
 function TaskProjectMoveMenu({ projects, projectId, onMove, onCreate }: {
@@ -1009,7 +1010,7 @@ const UPLOAD_MENU_ITEMS: { label: string; icon: string; tab?: CloudSourceTab }[]
   { label: "从产物中添加", icon: "/assets/upload-menu-artifact.svg", tab: "产物" },
 ];
 
-function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask, onDeleteTask, onCreateProject, inputProps, onUpdateProject, onStartImport, configurationOpen, compact }: {
+function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask, onDeleteTask, onCreateProject, inputProps, onUpdateProject, onStartImport, onCommitDirectUpload, onPersistProjectFiles, configurationOpen, compact }: {
   project: ProjectItem;
   configurationOpen: boolean;
   // 详情页宽度 < 800px：右侧配置边栏收起，指令 / 成员并入「配置」页签
@@ -1023,9 +1024,16 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
   inputProps: React.ComponentProps<typeof ChatInput>;
   onUpdateProject: (updates: Pick<ProjectItem, "instruction"> | Pick<ProjectItem, "members"> | Pick<ProjectItem, "files">) => void;
   // 文件导入会话挂在全局（App 根），浮窗不随项目页卸载而消失
-  onStartImport: (files: { name: string; size: number }[], source: CloudSourceTab, projectId: number) => void;
+  onStartImport: (files: PickedFile[], source: CloudSourceTab, projectId: number) => void;
+  // 直接上传：内容提交 + 追加来源 + 落盘由 App 层原子完成，写入失败如实返回
+  onCommitDirectUpload: (projectId: number, files: ProjectFile[]) => Promise<{ added: ProjectFile[]; failed: string[]; stale: boolean }>;
+  // 面板内非上传改动（改名 / 停用 / 删除）立即落盘（不等防抖），刷新不会丢
+  onPersistProjectFiles?: (projectId: number, files: ProjectFiles) => void;
 }) {
   const { t, locale } = useLocale();
+  const { isDemoMode } = useDemoMode();
+  // 真实模式没有项目文件种子：只有演示模式才回退到 DEMO_PROJECT_FILES。
+  const projectFiles = resolveProjectFiles(project.files, isDemoMode);
   const [instructionOpen, setInstructionOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [tab, setTab] = useState<"任务" | "来源" | "产物" | "配置">("任务");
@@ -1045,7 +1053,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
   const [artifactTimeFilter, setArtifactTimeFilter] = useState<TimeFilter>(null);
   // 「其他人」里可选的成员：当前来源列表里真实出现过的上传人（排除「我」），
   // 保证筛选出来的结果不会一片空白
-  const sourceOwners = Array.from(new Set((project.files ?? DEMO_PROJECT_FILES).sources.map(file => file.owner)))
+  const sourceOwners = Array.from(new Set(projectFiles.sources.map(file => file.owner)))
     .filter(owner => owner && owner !== SELF_OWNER);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const filesToolbarRef = useRef<HTMLDivElement>(null);
@@ -1212,14 +1220,16 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
               </div>
             )}
           </div>
-          <input ref={uploadInputRef} aria-label={t("上传项目来源文件")} type="file" multiple hidden onChange={event => {
+          <input ref={uploadInputRef} aria-label={t("上传项目来源文件")} type="file" multiple hidden onChange={async event => {
             const { additions, errors } = pickSourceFiles(event.target.files ?? new FileList());
-            errors.forEach(error => toast.error(error));
-            if (additions.length) {
-              const base = project.files ?? DEMO_PROJECT_FILES;
-              onUpdateProject({ files: { ...base, sources: [...base.sources, ...additions] } });
-            }
             event.target.value = "";
+            errors.forEach(error => toast.error(error));
+            if (!additions.length) return;
+            // 内容提交、追加来源、落盘由 App 层原子完成：写入失败会如实返回，
+            // 不会「列表里有、内容读不到」，切模式 / 并发期间也不会写错数据。
+            const { added, failed, stale } = await onCommitDirectUpload(project.id, additions);
+            if (stale) return;
+            failed.forEach(name => toast.error(`${name} 内容未能保存，未加入来源`));
           }} />
           {/* Figma 9484:51165：240 宽下拉，右上角对按钮右下角，逐项 44 高 */}
           {uploadMenuAnchor && (
@@ -1241,6 +1251,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
           {selectFileTab && (
             <SelectFileDialog
               initialTab={selectFileTab}
+              projectFiles={projectFiles}
               onClose={() => setSelectFileTab(null)}
               onConfirm={(files, source) => onStartImport(files, source, project.id)}
             />
@@ -1256,7 +1267,9 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                 </div>
               </div>
             ) : tab !== "任务" ? (
-              <ProjectFilesPanel key={tab} kind={tab === "来源" ? "sources" : "artifacts"} files={project.files ?? DEMO_PROJECT_FILES} query={filesQuery} formats={tab === "来源" ? sourceFormats : artifactFormats} timeFilter={tab === "来源" ? sourceTimeFilter : artifactTimeFilter} statuses={tab === "来源" ? sourceStatuses : undefined} uploader={tab === "来源" ? sourceUploader : undefined} onChange={files => onUpdateProject({ files })} onUploadToProject={file => onStartImport([{ name: file.name, size: file.blob ? file.blob.size : file.size }], "产物", project.id)} />
+              <ProjectFilesPanel key={tab} kind={tab === "来源" ? "sources" : "artifacts"} files={projectFiles} query={filesQuery} formats={tab === "来源" ? sourceFormats : artifactFormats} timeFilter={tab === "来源" ? sourceTimeFilter : artifactTimeFilter} statuses={tab === "来源" ? sourceStatuses : undefined} uploader={tab === "来源" ? sourceUploader : undefined} onChange={files => onUpdateProject({ files })} onUploadToProject={file => onStartImport([file.blob
+                ? { name: file.name, size: file.blob.size, blob: file.blob }
+                : { name: file.name, size: file.size, ...(file.url ? { url: file.url } : {}) }], "产物", project.id)} />
             ) : orderedTasks.length > 0 ? (
               <div className="flex flex-col gap-[8px]">
                 {orderedTasks.map(task => (

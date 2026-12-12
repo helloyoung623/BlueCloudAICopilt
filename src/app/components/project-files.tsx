@@ -7,6 +7,7 @@ import { formatFileSize, getAttachmentExtension, getAttachmentValidationError } 
 import { formatByExtension, matchFileFilters } from "./file-filter";
 import { createCloudSourceFiles, DEMO_FILE_URL } from "../projects/project-files";
 export { createCloudSourceFiles } from "../projects/project-files";
+import { getFileContent } from "../projects/file-content-store";
 import type { FileFormat, FileStatus, TimeFilter, UploaderFilter } from "./file-filter";
 import { SmallTip } from "./task-artifacts";
 
@@ -85,6 +86,14 @@ const EXTRA_ARTIFACT_SEEDS: Array<[string, number, number]> = [
   ["演示脚本.docx", kb(90), 92],
   ["知识沉淀文档.md", kb(72), 96],
 ];
+
+// 真实模式没有任何示例文件：项目没有 files 时必须是空列表，绝不能回退到演示种子。
+// 演示模式的兜底仍走 DEMO_PROJECT_FILES，保持演示体验不变。
+export const EMPTY_PROJECT_FILES: ProjectFiles = { sources: [], artifacts: [] };
+
+export function resolveProjectFiles(files: ProjectFiles | undefined, demo: boolean): ProjectFiles {
+  return files ?? (demo ? DEMO_PROJECT_FILES : EMPTY_PROJECT_FILES);
+}
 
 export const DEMO_PROJECT_FILES: ProjectFiles = {
   sources: [
@@ -196,6 +205,10 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
     setDownloading(true);
     try {
       let blob = file.blob;
+      // 内容存在浏览器文件库里、还没回填到内存：直接按 id 读回来，别误报「内容不存在」。
+      if (!blob && file.contentPending) blob = await getFileContent(file.id) ?? undefined;
+      if (!blob && file.contentMissing) throw new Error("文件内容未保存到浏览器，无法下载");
+      if (!blob && !file.url) throw new Error("文件内容不存在，无法下载");
       if (file.url) {
         const response = await fetch(file.url);
         if (!response.ok) throw new Error(`下载失败 (${response.status})`);

@@ -1,0 +1,226 @@
+import type { HistoryItem } from "./chat/types";
+import type { ProjectItem } from "./projects/types";
+import type { AutomationTask, AutomationIcon, ScheduleState } from "./components/automation/types";
+import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS } from "./sidebar/demo-seed.ts";
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 演示模式数据隔离的中央层。
+//
+// 职责只有一件事：把「当前是否演示模式」和「数据该落在哪个 localStorage 命名空间」
+// 提供给不挂 React 的模块（agent 流、外部 store、Artifact store），并集中放好
+// 演示模式要注入的示例种子。UI 层的 React 开关仍只有 demo-mode.tsx 那一套，
+// 这里不新增第二套开关。
+//
+// 规则：
+// ・真实数据键保持不变（向后兼容，不迁移、不重命名用户已有数据）；
+// ・演示数据键统一加 `bluecloud.demo.` 前缀，刷新后和真实数据天然隔离；
+// ・历史来源无法判断的一律不动（由 App 侧在必要处向用户确认）。
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const DEMO_STORAGE_PREFIX = "bluecloud.demo.";
+
+// 全局模式快照：由 DemoModeProvider 写入，供非 React 代码同步读取。
+// 模块加载时就按 localStorage 初始化，保证外部 store / Artifact store 在 React
+// 渲染前就能读到正确模式；之后仍由 DemoModeProvider 在切换时同步写回。
+// 语义与 demo-mode.tsx 的 readDemoMode 一致：无记录 / 记录 on / 非法值都算开启，
+// 只有明确的 "off" 才关闭。
+function readStoredDemoMode(): boolean {
+  try {
+    if (typeof window === "undefined") return true;
+    return window.localStorage.getItem("wb:demo-mode") !== "off";
+  } catch {
+    return true;
+  }
+}
+
+let currentMode = readStoredDemoMode();
+const listeners = new Set<() => void>();
+
+export function getDemoMode(): boolean {
+  return currentMode;
+}
+
+export function setGlobalDemoMode(enabled: boolean): void {
+  if (currentMode === enabled) return;
+  currentMode = enabled;
+  listeners.forEach(listener => listener());
+}
+
+/** 非 React 模块订阅模式变化（例如外部 store 切换后重载当前模式的数据）。 */
+export function subscribeDemoMode(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** 按「显式模式」给键加前缀，供切换过程中在还没改全局标志前读写目标模式。 */
+export function scopedKeyFor(demo: boolean, base: string): string {
+  return demo ? `${DEMO_STORAGE_PREFIX}${base}` : base;
+}
+
+/** 按当前全局模式给键加前缀。 */
+export function scopedKey(base: string): string {
+  return scopedKeyFor(getDemoMode(), base);
+}
+
+export function loadJSON<T>(key: string): T | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+/** 写入 JSON；返回是否真的写成功（配额满 / 隐私模式返回 false，由调用方决定是否提示）。 */
+export function saveJSON(key: string, value: unknown): boolean {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    // 隐私模式 / 配额满：不打断主流程，但要让调用方知道没写进去。
+    return false;
+  }
+}
+
+export function removeJSON(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+}
+
+// 兼容 artifact.ts 的 StorageLike：忽略传入键，统一读写当前模式对应的键。
+export type ModeStorageLike = {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+};
+
+/** 把「固定 base 键」包装成按当前模式自动分区的 storage，交给 LocalArtifactStore。 */
+export function modeScopedStorage(base: string): ModeStorageLike {
+  return {
+    getItem: () => loadRaw(scopedKey(base)),
+    setItem: (_key, value) => saveRaw(scopedKey(base), value),
+    removeItem: () => removeRaw(scopedKey(base)),
+  };
+}
+
+function loadRaw(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function saveRaw(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // ignore
+  }
+}
+
+function removeRaw(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 各域示例种子（演示模式首次进入时注入；之后一律以用户操作后的持久化结果为准）。
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const DEMO_PROJECTS: ProjectItem[] = SIDEBAR_DEMO_PROJECTS;
+export const DEMO_TASKS: HistoryItem[] = SIDEBAR_DEMO_TASKS;
+
+export const DEMO_CONNECTOR_STATE = {
+  connectedIds: ["onedrive", "outlook"],
+  enabledIds: ["onedrive", "outlook"],
+} as const;
+
+function demoSchedule(partial: Partial<ScheduleState>): ScheduleState {
+  const base = {
+    cycle: "每天" as ScheduleState["cycle"],
+    weekdays: ["周一"],
+    monthDays: ["1号"],
+    yearMonth: 12,
+    yearDay: "1号",
+    time: "09:00",
+    customInterval: 1,
+    customUnit: "天" as ScheduleState["customUnit"],
+    customMonthDays: ["1号"],
+  };
+  return { ...base, ...partial };
+}
+
+function demoAutomation(
+  id: string,
+  title: string,
+  goal: string,
+  status: AutomationTask["status"],
+  icon: AutomationIcon,
+  schedule: ScheduleState,
+  records: AutomationTask["records"],
+): AutomationTask {
+  const { cycle, weekdays, monthDays, time } = schedule;
+  const description = status === "已启用"
+    ? `${cycle} ${time}执行`
+    : status === "已暂停"
+      ? `${cycle} ${time}执行（已暂停）`
+      : "已结束执行";
+  return {
+    id,
+    title,
+    cycle: `${cycle} · ${time}`,
+    description,
+    status,
+    schedule,
+    prompt: goal,
+    icon,
+    records,
+  };
+}
+
+export const DEMO_AUTOMATION_TASKS: AutomationTask[] = [
+  demoAutomation(
+    "demo-automation-1",
+    "每日早报",
+    "每天早上汇总行业新闻与竞品动态，发一份简报到会话。",
+    "已启用",
+    "newspaper",
+    demoSchedule({ cycle: "每天", weekdays: ["周一", "周二", "周三", "周四", "周五"], time: "08:30" }),
+    [
+      { id: "demo-run-1", time: "08:30", status: "成功", text: "按任务要求执行：汇总行业新闻与竞品动态。", duration: "3m12s" },
+      { id: "demo-run-2", time: "08:31", status: "成功", text: "按任务要求执行：汇总行业新闻与竞品动态。", duration: "2m48s" },
+    ],
+  ),
+  demoAutomation(
+    "demo-automation-2",
+    "每周经营复盘",
+    "每周五下午汇总本周经营数据并输出复盘报告。",
+    "已启用",
+    "chart-bar",
+    demoSchedule({ cycle: "每周", weekdays: ["周五"], time: "17:00" }),
+    [
+      { id: "demo-run-3", time: "17:00", status: "成功", text: "按任务要求执行：汇总本周经营数据并输出复盘报告。", duration: "5m01s" },
+    ],
+  ),
+  demoAutomation(
+    "demo-automation-3",
+    "竞品监控",
+    "每周一监测竞品官网更新并整理成清单。",
+    "已暂停",
+    "radar",
+    demoSchedule({ cycle: "每周", weekdays: ["周一"], time: "10:00" }),
+    [
+      { id: "demo-run-4", time: "10:00", status: "未执行", text: "任务已暂停，尚未执行。" },
+    ],
+  ),
+];

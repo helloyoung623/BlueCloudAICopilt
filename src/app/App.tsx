@@ -23,12 +23,12 @@ import type { ProjectMember } from "./components/project-settings-dialogs";
 import { UserAvatar } from "./components/user-avatar";
 import { useUserProfile } from "./user-profile";
 import { useLocale } from "./i18n";
-import { currentModelRequest } from "./model-store";
+import { currentModelRequest, ensureDemoModelRequest } from "./model-store";
 import { AttachmentTray, MessageAttachments, MAX_ATTACHMENTS, formatFileSize, getAttachmentExtension, getAttachmentIcon, getAttachmentValidationError, makeVirtualFile, readFileMeta, readVirtualFile } from "./components/attachment-tray";
 import type { ChatAttachment } from "./components/attachment-tray";
 import { AttachmentPicker } from "./components/attachment-picker";
 import type { AttachmentSource } from "./components/attachment-picker";
-import { DEMO_PROJECT_FILES, ProjectFilesPanel, createCloudSourceFiles, pickSourceFiles } from "./components/project-files";
+import { resolveProjectFiles, ProjectFilesPanel, createCloudSourceFiles, pickSourceFiles } from "./components/project-files";
 import type { ProjectFiles } from "./components/project-files";
 import { SelectFileDialog } from "./components/select-file-dialog";
 import type { CloudSourceTab } from "./components/select-file-dialog";
@@ -40,10 +40,11 @@ import { toast } from "sonner";
 import { Toaster } from "./components/ui/sonner";
 import { type AgentEvent, type AgentSource } from "./agent-client";
 import { condenseAutomationTitle } from "./automation-title";
+import { resolveCardSample } from "./chat/shortcut-routing.ts";
 import { ListPageHeader } from "./components/list-page-header";
 // 自动化的常量/工具/类型直连子模块；组件走 lazy，避免聚合出口把整模块拖进首屏。
 import { INITIAL_TASKS as INITIAL_AUTOMATION_TASKS, TASK_OPERATIONS } from "./components/automation/constants";
-import { summarizeSchedule, describeSchedule, cardSubtitle, resolveAutomationIcon, automationIconSrc, buildRunRecords, makeRunRecord, buildDefaultSchedule } from "./components/automation/utils";
+import { summarizeSchedule, describeSchedule, cardSubtitle, resolveAutomationIcon, automationIconSrc, makeRunRecord, buildDefaultSchedule } from "./components/automation/utils";
 import { useDismissOnOutside } from "./components/automation/hooks";
 import type { AutomationIcon, AutomationTask, AutomationCardStatus, ScheduleState, RunRecord } from "./components/automation/types";
 import type { AgentRound, HistoryItem, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc } from "./chat/types";
@@ -59,12 +60,13 @@ import { useGenerationRuns } from "./chat/use-generation-runs";
 import { startAgentStream } from "./chat/agent-stream";
 import type { OutlinePage, PptPageCount, PptStage } from "./ppt/types";
 import { buildAutomationLaunch, type AutomationLaunch, type AutomationLaunchInput } from "./automation/launch";
+import { repairLegacyAutomationTargets } from "./automation/target-cleanup";
 import { addSourcesToProject, buildImportTasks, parseFileSize } from "./projects/project-files";
 import { ExecutionProcess, MergedProcess, PROCESS_PRESETS, intentIcon, runningActionText, toToolKind } from "./chat/execution-process";
 import { ChatInput } from "./chat/ChatInput";
 import { requestInputFocus } from "./chat/input-focus";
 import { ChatView } from "./chat/ChatView";
-import type { ProjectItem } from "./projects/types";
+import type { PickedFile, ProjectFile, ProjectItem } from "./projects/types";
 import { CreateProjectDialog, ProjectActionsMenu, TaskProjectMoveMenu, TransferConfirmDialog } from "./projects/ProjectViews";
 import { ProjectArchivePage, ProjectHeaderActionsHost, ProjectHomePage, ProjectListPage } from "./projects/ProjectPages";
 import { SidebarHost } from "./sidebar/SidebarHost";
@@ -112,13 +114,21 @@ import type { Artifact, ArtifactOperation } from "./workbench/artifact";
 import { createArtifactFromDoc, readArtifactDoc, saveDocToArtifact, migrateLegacyCard } from "./workbench/artifact-bridge";
 import { seedDemoArtifact, wantsDemoPreview } from "./workbench/demo-seed";
 import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS, sidebarDemoNextId, wantsSidebarDemo } from "./sidebar/demo-seed";
+import { useDemoMode } from "./demo-mode";
+import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, DEMO_AUTOMATION_TASKS } from "./mode-data.ts";
+import { makeExampleFiles } from "./components/library-example-files";
+import { buildDemoLibrarySources, isUntouchedIntermediateDemoMessages, isUntouchedLegacyDemoMessages, loadSourceLinks, saveSourceLinks, resolveLibraryFileLocation, libraryLocateFailureText, sourceLinkErrorText } from "./components/library-locate";
+import { flashLocatedFileCard, flashLocatedMessageRow } from "./components/locate-animation";
+import { lockLocateScroll, releaseLocateScroll } from "./components/locate-scroll-lock";
+import { toStoredProjects, toStoredProjectsWithContent, fromStoredProjects, loadPendingFileContents, applyFileContents, commitFileContents } from "./projects/project-file-persistence.ts";
+import type { StoredProjectItem } from "./projects/project-file-persistence.ts";
 import { readPageSpec } from "./workbench/spec";
 import { getNavWorkbench, specWorkbenchKey } from "./workbench/navigation-store";
 import type { PageSpec } from "./workbench/spec";
 import type { WorkbenchCardRef } from "./workbench/artifact-bridge";
 
 // 本地原型用的 ArtifactStore 单例；将来换服务端实现只改这一处。
-const artifactStore = new LocalArtifactStore();
+const artifactStore = new LocalArtifactStore(modeScopedStorage("bluecloud.artifacts.v1"));
 
 /**
  * 跑批留档用：把这一次生成的原始输出与结构挂到 window 上，
@@ -273,6 +283,117 @@ const buildQueryProcess = (query: string, kind: "outlook" | "onedrive" = "outloo
 // 未选中会话时消息区展示的空数组；保持引用稳定，避免无关更新触发 ChatView 重渲染。
 const EMPTY_MESSAGES: Message[] = [];
 
+// 持久化前把不可序列化的 Blob / File / 临时 URL 剥掉：刷新恢复后附件仍按元信息展示，
+// 不会把 File 对象序列化成 {} 污染历史数据。真实上传的文件只在内存里，本就不跨刷新。
+function stripBlobFromAttachment(attachment: ChatAttachment): ChatAttachment {
+  const { file: _file, previewUrl: _previewUrl, ...rest } = attachment;
+  return rest as unknown as ChatAttachment;
+}
+
+function sanitizeConversationsForPersist(conversations: HistoryItem[]): HistoryItem[] {
+  return conversations.map(item => ({
+    ...item,
+    messages: item.messages.map(message => (
+      message.attachments?.length
+        ? { ...message, attachments: message.attachments.map(stripBlobFromAttachment) }
+        : message
+    )),
+  }));
+}
+
+// 资料库示例文件 → 模拟来源任务的种子 / 老数据升级。
+// 一致性口径：任务列表与来源关联两处写入任一失败，就回滚到写入前的任务文本并明确提示，
+// 绝不留下「关联指向不存在任务」或「任务存在但没有关联」的中间状态。
+// 已有链接时尊重用户操作：删掉的任务/消息不复活，用户改过的任务消息不覆盖。
+function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
+  const read = loadSourceLinks(true, window.localStorage);
+  if (!read.ok) {
+    toast.error(sourceLinkErrorText(read.error), { id: "library-source-link" });
+    return conversations;
+  }
+
+  const files = makeExampleFiles().map(({ id, name, source, size }) => ({ id, name, source, size }));
+  const built = buildDemoLibrarySources(files, {
+    existingLinks: read.links,
+    reservedIds: conversations.map(item => item.id),
+  });
+  const byId = new Map(conversations.map(item => [item.id, item]));
+  const sources = new Set(files.map(file => file.source));
+  const nextLinks = { ...read.links };
+  let nextConversations = conversations;
+
+  if (Object.keys(read.links).length === 0) {
+    // 首次种子：只补不存在的任务；已有同 id 任务绝不覆盖。
+    const additions = built.conversations
+      .filter(item => !byId.has(item.id))
+      .map<HistoryItem>(item => ({ id: item.id, title: item.title, messages: item.messages, createdAt: Date.now() }));
+    if (additions.length) nextConversations = [...conversations, ...additions];
+    Object.assign(nextLinks, built.links);
+  } else {
+    // 老数据升级：兼容两代旧种子——① 每条文件一条 user/ai 消息；② 一条需求+过程+N 条连续 AI 回复。
+    // 只有逐条与旧种子完全一致（用户没增删没改）的任务才换成新对话，链接沿用原任务 id 与锚点。
+    // 用户改过 / 删过消息的任务一律不碰：不覆盖、不补回、不伪造 AI 回复、不复活已删内容；
+    // 残留的用户附件关联保持原样，定位解析会明确提示「旧版用户上传记录」，绝不跳到用户消息。
+    for (const builtTask of built.conversations) {
+      if (!sources.has(builtTask.key)) continue;
+      const current = byId.get(builtTask.id);
+      if (!current) continue;
+      const groupFiles = files.filter(file => file.source === builtTask.key);
+      if (!groupFiles.length) continue;
+
+      // 未改动的旧任务才升级；其它情况（用户改过、删过、新增过消息）一律保留原样。
+      const untouched = current.messages.some(message => message.role === "process")
+        ? isUntouchedIntermediateDemoMessages(current.messages, builtTask.key, groupFiles)
+        : isUntouchedLegacyDemoMessages(current.messages, groupFiles);
+      if (!untouched) continue;
+      nextConversations = nextConversations.map(item => item.id === current.id
+        ? { ...item, messages: builtTask.messages }
+        : item);
+      for (const file of groupFiles) if (built.links[file.id]) nextLinks[file.id] = built.links[file.id];
+    }
+  }
+
+  const tasksChanged = nextConversations !== conversations;
+  const linksChanged = JSON.stringify(nextLinks) !== JSON.stringify(read.links);
+  if (!tasksChanged && !linksChanged) return conversations;
+
+  const conversationsKey = scopedKeyFor(true, APP_CONVERSATIONS_KEY);
+  let originalRaw: string | null = null;
+  try {
+    originalRaw = window.localStorage.getItem(conversationsKey);
+  } catch {
+    // 读不到原值就不能安全回滚：两处都不要写。
+    toast.error("读取演示任务失败，资料库来源未初始化", { id: "library-source-link" });
+    return conversations;
+  }
+
+  // 先落任务，再落关联：关联不会先于任务出现。
+  if (tasksChanged && !saveJSON(conversationsKey, nextConversations)) {
+    toast.error("演示任务保存失败，资料库来源未初始化", { id: "library-source-link" });
+    return conversations;
+  }
+  const written = saveSourceLinks(true, window.localStorage, nextLinks);
+  if (!written.ok) {
+    // 回滚任务文本，确保不留孤儿任务；关联写入在 saveSourceLinks 内已失败即未改动。
+    let restored = true;
+    try {
+      if (originalRaw === null) window.localStorage.removeItem(conversationsKey);
+      else window.localStorage.setItem(conversationsKey, originalRaw);
+    } catch {
+      restored = false;
+    }
+    toast.error(restored
+      ? `${sourceLinkErrorText(written.error)}，资料库来源未初始化`
+      : "保存来源关联失败，且演示任务回滚失败，请刷新后重试", { id: "library-source-link" });
+    return conversations;
+  }
+  return nextConversations;
+}
+
+// 会话/项目数据的存储键（真实模式用原名；演示模式由 scopedKeyFor 加前缀）。
+const APP_CONVERSATIONS_KEY = "bluecloud.app.conversations";
+const APP_PROJECTS_KEY = "bluecloud.app.projects";
+
 export default function App() {
   const { t } = useLocale();
   // 登录页跳转过来时带一个一次性标记：等 Toaster 挂载后弹「登录成功」
@@ -301,6 +422,11 @@ export default function App() {
   const messages = activeHistoryId === null
     ? conversationState.draft
     : (history.find(item => item.id === activeHistoryId)?.messages ?? EMPTY_MESSAGES);
+  // 当前是不是「会话视图」：选中了某个会话，或草稿里已经有消息。
+  // 不能拿「消息条数」当判据：自动化落点会话等空会话一条消息都没有，
+  // 用条数判断会让「点击任务」落到首页（data-home-view）——
+  // 顶栏显示任务名，正文却是「新任务」页。
+  const showConversationView = activeHistoryId !== null || messages.length > 0;
   const unreadTaskIds = conversationState.unread;
   const shownRecommendationKeys = conversationState.shownRecommendations;
   const activeHistoryIdRef = useRef<number | null>(null);
@@ -568,6 +694,8 @@ export default function App() {
   const [detailCompact, setDetailCompact] = useState(false);
   const detailContentRef = useRef<HTMLDivElement>(null);
   const [activeView, dispatchView] = useReducer(appViewReducer, "chat");
+  const activeViewRef = useRef(activeView);
+  activeViewRef.current = activeView;
   const { projectListOpen, automationOpen, archiveOpen, connectorOpen, libraryOpen } = getViewFlags(activeView);
   // 资料库首次打开后才加载并挂载；之后即使关闭也保持挂载（仅 hidden），保住筛选/滚动状态。
   const [libraryEverOpened, setLibraryEverOpened] = useState(false);
@@ -600,9 +728,10 @@ export default function App() {
   const automationTasksRef = useRef<AutomationTask[]>(automationTasks);
   automationTasksRef.current = automationTasks;
   // 新建项目统一走这里并返回新 id：首页输入框与自动化表单的「新建项目」都要选中刚建的项目
+  // 显式写空 files：演示模式下也不会回退到示例来源/产物；预置演示种子不带 files，仍走演示兜底。
   const createProject = (project: Omit<ProjectItem, "id">) => {
     const id = Date.now();
-    setProjects(current => [...current, { ...project, id }]);
+    setProjects(current => [...current, { ...project, id, files: project.files ?? { sources: [], artifacts: [] } }]);
     return id;
   };
   const applyTasks = (updater: AutomationTask[] | ((current: AutomationTask[]) => AutomationTask[])) => {
@@ -648,18 +777,148 @@ export default function App() {
   const importTimersRef = useRef<number[]>([]);
 
   // 导入完成的文件写入该任务的目标项目「来源」；经 ref 转发保证读到最新状态
-  const appendImportSources = (files: { name: string; size: number }[], projectId: number) => {
-    setProjects(current => addSourcesToProject(current, files, projectId, DEMO_PROJECT_FILES));
+  const appendImportSources = (files: PickedFile[], projectId: number) => {
+    setProjects(current => addSourcesToProject(
+      current,
+      files,
+      projectId,
+      resolveProjectFiles(current.find(project => project.id === projectId)?.files, getDemoMode()),
+      { demo: getDemoMode() },
+    ));
   };
   const appendSourcesRef = useRef(appendImportSources);
   appendSourcesRef.current = appendImportSources;
 
-  // 单个文件延时后标记完成并写入来源
-  const scheduleImport = (task: ImportTask, file: { name: string; size: number }, delay: number) => {
-    const timer = window.setTimeout(() => {
-      importTimersRef.current = importTimersRef.current.filter(item => item !== timer);
+  // 每个导入任务对应的真实内容（blob / url）。重试时不能只剩名字和大小。
+  const importContentRef = useRef(new Map<string, PickedFile>());
+  const hasContent = (file: PickedFile | undefined) => Boolean(file?.blob || file?.url);
+
+  // 把「已经确认提交」的文件追加到项目来源（不改动其它项目）。
+  // 项目在此期间被删掉时返回 null，由调用方如实报失败，而不是假装导入成功。
+  // 基底必须按操作开始时的模式取：预置演示项目本身不带 files，演示模式的底稿就是示例文件；
+  // 早先这里硬编码成 false（真实模式），上传一个文件就会把原有示例来源整批覆盖掉。
+  // 新建项目在 createProject 里已经显式写了空 files，因此不会因为这条兜底被塞进示例数据。
+  const appendCommittedSources = (projects: ProjectItem[], projectId: number, files: ProjectFile[], demo: boolean): ProjectItem[] | null => {
+    if (!projects.some(project => project.id === projectId)) return null;
+    return projects.map(project => {
+      if (project.id !== projectId) return project;
+      const base = resolveProjectFiles(project.files, demo);
+      return { ...project, files: { ...base, sources: [...base.sources, ...files] } };
+    });
+  };
+
+  const markImportFailed = (task: ImportTask) => {
+    setImportTasks(current => current?.map(item => item.id === task.id ? { ...item, status: "failed" as const, failKind: "upload" as const } : item) ?? null);
+  };
+
+  // 一批导入的进度：等这一批每个文件都「真的提交并写进来源」后，才提示已添加几个。
+  // 之前用固定延时直接提示「已添加 N 个」，内容提交失败时也会跳出来，属于谎报成功。
+  const importBatchesRef = useRef(new Map<string, { pending: number; ok: number }>());
+  const settleImportBatch = (batchId: string | undefined, ok: boolean) => {
+    if (!batchId) return;
+    const batch = importBatchesRef.current.get(batchId);
+    if (!batch) return;
+    batch.pending -= 1;
+    if (ok) batch.ok += 1;
+    if (batch.pending > 0) return;
+    importBatchesRef.current.delete(batchId);
+    if (batch.ok) toast.success(`已添加 ${batch.ok} 个文件到来源`);
+  };
+
+  // 串行化「提交内容 → 追加来源 → 落盘」整段：并发导入若各自读同一份 projectsRef 快照，
+  // 再用 setProjects(具体值) 写回，后完成的会覆盖先完成的，导致丢文件。用 Promise 链保证
+  // 每次追加都基于上一次刚写入的最新状态，且写入期间不会插入另一批的落盘。
+  type DirectUploadResult = { added: ProjectFile[]; failed: string[]; stale: boolean };
+  const importCommitChain = useRef<Promise<unknown>>(Promise.resolve());
+
+  // 单个文件延时后写入来源。
+  // 真实模式的关键顺序：先把内容真正提交进浏览器文件库/内联（等事务 oncomplete 或内联读取完成），
+  // 提交 + 项目数据同步落盘都成功，才算成功并提示 —— 这样「上传后马上刷新」也读得到内容；
+  // 任何一步失败就如实标成失败，绝不先显示成「已添加」。
+  const finishImportedFile = async (task: ImportTask, file: PickedFile, batchId?: string) => {
+    const demo = getDemoMode();
+    const switchSeq = modeSwitchSeq.current;
+    if (demo) {
       setImportTasks(current => current?.map(item => item.id === task.id ? { ...item, status: "done" } : item) ?? null);
       appendSourcesRef.current([file], task.projectId);
+      settleImportBatch(batchId, true);
+      return;
+    }
+    if (!hasContent(file)) {
+      markImportFailed(task);
+      toast.error(`${task.name} 没有可保存的内容，未加入来源`, { id: "import-content-missing" });
+      settleImportBatch(batchId, false);
+      return;
+    }
+    // 内容提交本身也进串行链：并发的多次提交不会同时改写同一份项目数据。
+    // 整条链返回 false 表示这一次没有真正写入（切模式 / 失败），由调用方决定提示。
+    const commitOne = async (): Promise<boolean> => {
+      const { saved, failures } = await commitFileContents(createCloudSourceFiles([file], { demo: false }));
+      // 等待提交期间切走了模式 / 又切回来：这次写入针对的已是旧模式，直接作废。
+      if (getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) return false;
+      if (failures.length || !saved.length) return false;
+
+      // 串行链保证此刻没有别的导入在写。基于 ref 的最新快照追加，并立刻把 ref 推进到
+      // 新快照 —— 这样下一个排队的导入读到的就是「已包含本次文件」的状态，不会互相覆盖。
+      const next = appendCommittedSources(projectsRef.current, task.projectId, saved, demo);
+      if (!next) return false;
+      // 先把「元信息 + 内容引用/内联内容」真正落盘，成功才更新界面状态：
+      // 写失败就不加入来源、也不算成功，刷新后更不会冒出读不到内容的条目。
+      if (!persistProjects(demo, next)) return false;
+      projectsRef.current = next;
+      setProjects(next);
+      return true;
+    };
+    const committed = await (importCommitChain.current = importCommitChain.current.then(commitOne, commitOne));
+
+    // 等待期间切过模式：不碰任何状态、也不提示成功（导入面板已被切模式流程清空）。
+    if (getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) {
+      settleImportBatch(batchId, false);
+      return;
+    }
+    if (!committed) {
+      markImportFailed(task);
+      toast.error(`${task.name} 未能保存，请重试`, { id: "import-content-missing" });
+      settleImportBatch(batchId, false);
+      return;
+    }
+    setImportTasks(current => current?.map(item => item.id === task.id ? { ...item, status: "done" } : item) ?? null);
+    settleImportBatch(batchId, true);
+  };
+
+  // 项目详情「上传文件」入口的原子提交。和导入面板共用同一条串行链：
+  // 记录开始时的模式/序号，await 内容提交后校验，串行追加到最新状态并同步落盘。
+  // 返回真正写入的来源文件列表（空数组 = 失败/切模式），由调用方决定提示成功还是失败。
+  const commitDirectUpload = async (
+    projectId: number,
+    files: ProjectFile[],
+  ): Promise<{ added: ProjectFile[]; failed: string[]; stale: boolean }> => {
+    const demo = getDemoMode();
+    const switchSeq = modeSwitchSeq.current;
+    const run = async (): Promise<DirectUploadResult> => {
+      const { saved, failures } = await commitFileContents(files);
+      if (getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) {
+        return { added: [], failed: [], stale: true };
+      }
+      if (!saved.length) return { added: [], failed: failures, stale: false };
+      const next = appendCommittedSources(projectsRef.current, projectId, saved, demo);
+      if (!next) return { added: [], failed: [...failures, ...saved.map(file => file.name)], stale: false };
+      // 先真正落盘，成功才把文件加入界面：写失败就不加入来源、明确告知失败。
+      if (!persistProjects(demo, next)) {
+        return { added: [], failed: [...failures, ...saved.map(file => file.name)], stale: false };
+      }
+      projectsRef.current = next;
+      setProjects(next);
+      return { added: saved, failed: failures, stale: false };
+    };
+    const result = await (importCommitChain.current = importCommitChain.current.then(run, run));
+    return result as DirectUploadResult;
+  };
+
+  const scheduleImport = (task: ImportTask, file: PickedFile, delay: number, batchId?: string) => {
+    const timer = window.setTimeout(() => {
+      importTimersRef.current = importTimersRef.current.filter(item => item !== timer);
+      void finishImportedFile(task, file, batchId);
     }, delay);
     importTimersRef.current.push(timer);
   };
@@ -667,38 +926,62 @@ export default function App() {
   const retryImportTask = (id: string) => {
     const task = importTasks?.find(item => item.id === id);
     if (!task) return;
+    const content = importContentRef.current.get(id) ?? { name: task.name, size: task.size };
+    // 真实模式没有内容就不重试：重试成功只会往来源里塞一个读不出内容的条目。
+    if (!getDemoMode() && !hasContent(content)) {
+      toast.error(`${task.name} 没有可保存的内容，未加入来源`, { id: "import-content-missing" });
+      return;
+    }
     setImportTasks(current => current?.map(item => item.id === id ? { ...item, status: "uploading", failKind: undefined } : item) ?? null);
-    scheduleImport(task, { name: task.name, size: task.size }, 1500);
+    scheduleImport(task, content, 1500);
   };
 
   const retryFailedImports = () => {
     const failed = (importTasks ?? []).filter(item => item.status === "failed");
     if (!failed.length) return;
-    setImportTasks(current => current?.map(item => item.status === "failed" ? { ...item, status: "uploading", failKind: undefined } : item) ?? null);
-    failed.forEach((task, index) => scheduleImport(task, { name: task.name, size: task.size }, 1200 + index * 500));
+    const demo = getDemoMode();
+    const retryable = failed.filter(task => demo || hasContent(importContentRef.current.get(task.id) ?? { name: task.name, size: task.size }));
+    if (!retryable.length) {
+      toast.error("这些文件没有可保存的内容，未加入来源", { id: "import-content-missing" });
+      return;
+    }
+    setImportTasks(current => current?.map(item => retryable.some(task => task.id === item.id) ? { ...item, status: "uploading", failKind: undefined } : item) ?? null);
+    retryable.forEach((task, index) => scheduleImport(
+      task,
+      importContentRef.current.get(task.id) ?? { name: task.name, size: task.size },
+      1200 + index * 500,
+    ));
   };
 
-  const startFileImport = (files: { name: string; size: number }[], source: CloudSourceTab, projectId: number) => {
+  const startFileImport = (files: PickedFile[], source: CloudSourceTab, projectId: number) => {
     // 演示两种失败态（9544:34251）的规则已抽到 projects/project-files.ts
-    const tasks: ImportTask[] = buildImportTasks(files, source, projectId);
+    const demo = getDemoMode();
+    // 真实模式没有内容（既没有 blob 也没有 url）的文件不算导入成功：
+    // 只复制名称和大小后提示「已添加」属于谎报，这里直接标成失败并明确提示。
+    const contentless = demo ? [] : files.filter(file => !hasContent(file)).map(file => file.name);
+    const tasks: ImportTask[] = buildImportTasks(files, source, projectId).map(task =>
+      contentless.includes(task.name) ? { ...task, status: "failed" as const, failKind: "upload" as const } : task);
     setImportCollapsed(false);
     // 记录累加：新批次追加在已有记录之后，不覆盖上一批（面板关闭时为 null，等同新建列表）
     setImportTasks(current => [...(current ?? []), ...tasks]);
+    const scheduled = tasks.filter(task => task.status === "uploading");
+    const batchId = `import-batch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    if (scheduled.length) importBatchesRef.current.set(batchId, { pending: scheduled.length, ok: 0 });
     tasks.forEach((task, index) => {
+      importContentRef.current.set(task.id, files[index]);
       if (task.status !== "uploading") return;
-      scheduleImport(task, files[index], 1200 + index * 600);
+      scheduleImport(task, files[index], 1200 + index * 600, batchId);
     });
-    const okCount = tasks.filter(task => task.status !== "failed").length;
-    const finishTimer = window.setTimeout(() => {
-      importTimersRef.current = importTimersRef.current.filter(item => item !== finishTimer);
-      if (okCount) toast.success(`已添加 ${okCount} 个文件到来源`);
-    }, 1200 + files.length * 600 + 120);
-    importTimersRef.current.push(finishTimer);
+    // 没有内容的文件立刻说清楚，不等本批其它文件跑完。
+    if (contentless.length) {
+      toast.error(`${contentless.slice(0, 2).join("、")}${contentless.length > 2 ? ` 等 ${contentless.length} 个文件` : ""}没有可保存的内容，未加入来源`, { id: "import-content-missing" });
+    }
   };
 
   useEffect(() => () => {
     importTimersRef.current.forEach(timer => window.clearTimeout(timer));
     importTimersRef.current = [];
+    importContentRef.current.clear();
   }, []);
   const nextHistoryId = useRef(1);
   // 本地预览入口：?demo=sidebar 注入一份侧栏示例数据（置顶/项目/任务），
@@ -711,44 +994,25 @@ export default function App() {
     setHistory(SIDEBAR_DEMO_TASKS);
     nextHistoryId.current = sidebarDemoNextId();
   }, [setHistory]);
-  // 高级设置选「新建一个任务」时，创建任务就先建好落点会话（任务名由表单填），
-  // 之后每次执行写回这条会话。这里只建空会话，不切换页面、不发消息。
-  const createAutomationTargetConversation = (name: string, projectId?: number | null) => {
-    const id = nextHistoryId.current++;
-    const title = name.trim().slice(0, 20) || "自动化任务";
-    setHistory(current => [{
-      id,
-      title,
-      createdAt: Date.now(),
-      messages: [],
-      ...(projectId != null ? { projectId } : {}),
-    }, ...current]);
-    return id;
-  };
-  // 把弹窗里的落点设置收敛成任务字段：选了已有任务直接用它的会话 id；
-  // 选「新建一个任务」则在这里先建好会话。注意副作用要在 applyTasks 的 updater 之外做完。
+  // 把弹窗里的落点设置收敛成任务字段：选了已有任务直接用它的会话 id。
+  // 「新建一个任务」= 就在创建这条自动化任务的那条会话（本次新建的任务）里执行，
+  // 由 handleRunAutomationTask 退回 sourceConversationId 兜底；这里不再额外建一条空会话，
+  // 否则侧栏会多出一条永远没内容的「xxx（自动化）」，点开一片空白。
   const automationTargetFields = (
     runTarget: AutomationLaunch["meta"]["runTarget"],
-    fallbackName: string | undefined,
     newSessionEachRun: boolean,
   ) => {
     if (!runTarget) return {};
-    // 「项目」只在勾选新会话时生效；不勾选时自动建出来的落点会话也不该挂到这个项目下。
+    // 「项目」只在勾选新会话时生效；不勾选时落点会话不挂项目。
     const projectFields = runTarget.projectId !== undefined && newSessionEachRun
       ? { projectId: runTarget.projectId }
       : {};
-    // 勾选新会话时每次都新开，不需要预先建一条永远不会写入的落点会话。
+    // 勾选新会话时每次都新开，不需要落点会话。
     if (newSessionEachRun) return projectFields;
     const chosenId = typeof runTarget.conversationId === "number" ? runTarget.conversationId : undefined;
-    // Figma 里「新建一个任务」没有单独的名字输入框：落点会话名沿用自动化任务标题加后缀，
-    // 既保证默认值真的先建一条任务，又不和「创建自动化的那条会话」重名（侧栏两条一样分不清）。
-    const fallback = fallbackName?.trim();
-    const name = runTarget.taskName?.trim() || (fallback ? `${fallback}（自动化）` : "");
-    const targetConversationId = chosenId ?? (name ? createAutomationTargetConversation(name) : undefined);
     return {
       ...projectFields,
-      ...(targetConversationId !== undefined ? { targetConversationId } : {}),
-      ...(name ? { targetTaskName: name } : {}),
+      ...(chosenId !== undefined ? { targetConversationId: chosenId } : {}),
     };
   };
   // 运行号、每个会话的生成状态、SSE 控制器和计时器统一由这个控制器按会话管理；
@@ -759,6 +1023,203 @@ export default function App() {
   // plan.summary 会预置本轮动作（先展示 loading），tool.call 按顺序认领这些动作，
   // 记下每轮已认领数量，避免同一条动作被追加两次。
   const confirmedByRound = useRef(new Map<string, number>());
+  // ── 演示 / 真实模式的数据隔离与持久化 ─────────────────────────────────────
+  // 开关只有 demo-mode.tsx 一套（useDemoMode）；这里负责把两套主数据（会话 / 项目 /
+  // 自动化）按模式分区：切换时先同步保存旧模式、再读取目标模式（内存快照优先，
+  // 其次 localStorage，演示模式首次进入注入种子并立即持久化）；随后掐断进行中的生成，
+  // 避免迟到的回写落到错误模式。刷新后两套数据仍各自从对应命名空间恢复。
+  const { isDemoMode } = useDemoMode();
+  const projectsRef = useRef<ProjectItem[]>(projects);
+  projectsRef.current = projects;
+  const APP_AUTOMATION_KEY = "bluecloud.app.automation";
+
+  type ModeSnapshot = { conversations: HistoryItem[]; projects: ProjectItem[]; automationTasks: AutomationTask[] };
+  const modeSnapshots = useRef<{ real: ModeSnapshot | null; demo: ModeSnapshot | null }>({ real: null, demo: null });
+  const previousDemoMode = useRef<boolean | null>(null);
+  // 每次模式切换自增：定位过程中若切模式，旧定位的滚动任务立即作废。
+  const modeSwitchSeq = useRef(0);
+  // 每次定位请求自增；旧请求即使还在等消息渲染，也不再滚动。
+  const libraryLocateSeq = useRef(0);
+  // 文件内容写入是异步的：按模式各记一个序号，丢掉同一模式里过期的写入。
+  // 分模式而不是全局，是为了让「切走旧模式的最后一次落盘」不被新模式的新写入顶掉。
+  const projectSaveSeq = useRef<{ real: number; demo: number }>({ real: 0, demo: 0 });
+
+  const loadModeSnapshot = useCallback((demo: boolean): ModeSnapshot => {
+    let conversations = loadJSON<HistoryItem[]>(scopedKeyFor(demo, APP_CONVERSATIONS_KEY));
+    const storedProjects = loadJSON<StoredProjectItem[]>(scopedKeyFor(demo, APP_PROJECTS_KEY));
+    let projects: ProjectItem[] | null = storedProjects ? fromStoredProjects(storedProjects) : null;
+    let automationTasks = loadJSON<AutomationTask[]>(scopedKeyFor(demo, APP_AUTOMATION_KEY));
+    // 演示模式没有历史数据时注入种子并立即落盘；之后一律以用户操作结果为准，不重复注入。
+    let seedOk = true;
+    if (demo && conversations === null) {
+      conversations = SIDEBAR_DEMO_TASKS;
+      projects = SIDEBAR_DEMO_PROJECTS;
+      automationTasks = DEMO_AUTOMATION_TASKS;
+      if (!saveJSON(scopedKeyFor(demo, APP_CONVERSATIONS_KEY), conversations)) {
+        seedOk = false;
+        toast.error("演示任务保存失败，资料库来源未初始化", { id: "library-source-link" });
+      }
+      if (!saveJSON(scopedKeyFor(demo, APP_PROJECTS_KEY), toStoredProjects(projects))) {
+        seedOk = false;
+        toast.error("演示项目保存失败，请稍后重试", { id: "demo-seed-save" });
+      }
+      if (!saveJSON(scopedKeyFor(demo, APP_AUTOMATION_KEY), automationTasks)) {
+        seedOk = false;
+        toast.error("演示自动化任务保存失败，请稍后重试", { id: "demo-seed-save" });
+      }
+    }
+    // 资料库示例文件 → 模拟来源任务：种子/升级本函数内一次性落盘（任务 + 关联）。
+    // 初始任务都没写成功时跳过，避免关联指向刷新后不存在的任务。
+    if (demo && seedOk) {
+      conversations = ensureDemoLibrarySources(conversations ?? []);
+    }
+    return { conversations: conversations ?? [], projects: projects ?? [], automationTasks: automationTasks ?? [] };
+  }, []);
+
+  const applyModeSnapshot = useCallback((snapshot: ModeSnapshot) => {
+    // 旧版本选「新建一个任务」时额外建过一条「xxx（自动化）」空落点会话：进入界面之前去掉，
+    // 落点指回创建任务的那条会话。放在这里是因为刷新加载和模式切换都会经过这一步。
+    const { conversations, tasks } = repairLegacyAutomationTargets(snapshot.conversations, snapshot.automationTasks);
+    setProjects(snapshot.projects);
+    automationTasksRef.current = tasks;
+    setAutomationTasks(tasks);
+    dispatchConversation({ type: "replace", state: {
+      conversations,
+      activeId: null,
+      draft: [],
+      unread: new Set<number>(),
+      thinking: new Map<number, boolean>(),
+      shownRecommendations: new Set<string>(),
+    }});
+    const maxId = conversations.reduce((max, item) => Math.max(max, item.id), 0);
+    nextHistoryId.current = maxId > 0 ? maxId + 1 : 1;
+  }, [dispatchConversation]);
+
+  // 项目落盘：先同步写元信息（切模式 / 刷新至少不丢条目），再异步把 Blob 写进 IndexedDB。
+  // 返回「同步落盘是否成功」—— 导入流程必须据此才能提示成功，绝不能在写失败时谎报成功。
+  // 导入的文件在 commitFileContents 阶段已经把内容确认到 IndexedDB 或内联 data URL，
+  // 所以同步这一步落下的就是完整内容，写成功了「立即刷新」就读得到。
+  const persistProjects = useCallback((demo: boolean, list: ProjectItem[]): boolean => {
+    const key = scopedKeyFor(demo, APP_PROJECTS_KEY);
+    const seq = ++projectSaveSeq.current[demo ? "demo" : "real"];
+    const previous = loadJSON<StoredProjectItem[]>(key) ?? [];
+    // 同步写入：与已有存储合并，内容描述不会被降级成纯元信息。
+    const written = saveJSON(key, toStoredProjects(list, previous));
+    if (!written) {
+      toast.error("项目数据保存失败：浏览器存储空间不足，请清理后重试", { id: "project-save-failed" });
+      return false;
+    }
+    void toStoredProjectsWithContent(list, previous).then(({ projects: stored, failures }) => {
+      if (seq !== projectSaveSeq.current[demo ? "demo" : "real"]) return;
+      if (!saveJSON(key, stored)) {
+        toast.error("项目数据保存失败：浏览器存储空间不足，请清理后重试", { id: "project-save-failed" });
+      }
+      if (failures.length) {
+        const names = failures.slice(0, 2).join("、");
+        toast.error(`${names}${failures.length > 2 ? ` 等 ${failures.length} 个文件` : ""}内容保存失败，刷新后可能无法读取`, { id: "project-file-save-failed" });
+      }
+    });
+    return true;
+  }, []);
+
+  // 刷新 / 切模式后，内容还在 IndexedDB 里的文件要异步取回来（取不到就标成内容缺失）。
+  const hydrateProjectFiles = useCallback((list: ProjectItem[], demo: boolean) => {
+    const pending = list.some(project => project.files
+      && [...project.files.sources, ...project.files.artifacts].some(file => file.contentPending));
+    if (!pending) return;
+    void loadPendingFileContents(list).then(({ loaded, missing }) => {
+      if (getDemoMode() !== demo) return;
+      if (!loaded.size && !missing.length) return;
+      setProjects(current => applyFileContents(current, loaded).map(project => project.files
+        ? {
+          ...project,
+          files: {
+            sources: project.files.sources.map(file => missing.includes(file.id) && file.contentPending ? { ...file, contentPending: undefined, contentMissing: true } : file),
+            artifacts: project.files.artifacts.map(file => missing.includes(file.id) && file.contentPending ? { ...file, contentPending: undefined, contentMissing: true } : file),
+          },
+        }
+        : project));
+    });
+  }, []);
+
+  useEffect(() => {
+    const demo = isDemoMode;
+    if (previousDemoMode.current === null) {
+      // 首次挂载：只加载当前模式，不把空状态写进另一套。
+      previousDemoMode.current = demo;
+      const snapshot = loadModeSnapshot(demo);
+      modeSnapshots.current[demo ? "demo" : "real"] = snapshot;
+      applyModeSnapshot(snapshot);
+      hydrateProjectFiles(snapshot.projects, demo);
+      return;
+    }
+    if (previousDemoMode.current === demo) return;
+    const prev = previousDemoMode.current;
+    previousDemoMode.current = demo;
+    modeSwitchSeq.current += 1;
+
+    // 1) 同步保存旧模式（读最新状态，覆盖防抖窗口里尚未落盘的那一次修改）。
+    const currentSnapshot: ModeSnapshot = {
+      conversations: conversationStore.getState().conversations,
+      projects: projectsRef.current,
+      automationTasks: automationTasksRef.current,
+    };
+    modeSnapshots.current[prev ? "demo" : "real"] = currentSnapshot;
+    saveJSON(scopedKeyFor(prev, APP_CONVERSATIONS_KEY), sanitizeConversationsForPersist(currentSnapshot.conversations));
+    persistProjects(prev, currentSnapshot.projects);
+    saveJSON(scopedKeyFor(prev, APP_AUTOMATION_KEY), currentSnapshot.automationTasks);
+
+    // 2) 读取目标模式：内存快照优先（保住本会话里还没落盘的文件/附件），否则回退持久化/种子。
+    const target = modeSnapshots.current[demo ? "demo" : "real"] ?? loadModeSnapshot(demo);
+    modeSnapshots.current[demo ? "demo" : "real"] = target;
+    applyModeSnapshot(target);
+    hydrateProjectFiles(target.projects, demo);
+
+    // 3) 掐断进行中的生成 / 延迟任务 / 文件导入，避免结果写进错误模式。
+    generationRuns.dispose();
+    deferredTimers.current.dispose();
+    importTimersRef.current.forEach(timer => window.clearTimeout(timer));
+    importTimersRef.current = [];
+    importContentRef.current.clear();
+    setImportTasks(null);
+    applyWorkbenchDoc(null);
+    closeWorkbenchPanel({ instant: true });
+  }, [isDemoMode, loadModeSnapshot, applyModeSnapshot, conversationStore, generationRuns, applyWorkbenchDoc, closeWorkbenchPanel]);
+
+  // 会话 / 项目 / 自动化持续落盘（防抖）。切换瞬间「先写旧模式、再读目标模式」由上面的
+  // effect 同步完成，这里的防抖清理会把切换瞬间的过期写入顶掉，最终只留下当前模式的数据。
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      saveJSON(scopedKey(APP_CONVERSATIONS_KEY), sanitizeConversationsForPersist(history));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [history, isDemoMode]);
+
+  useEffect(() => {
+    const demo = isDemoMode;
+    const timer = window.setTimeout(() => {
+      // 先同步写元信息（切模式 / 刷新至少不丢条目），再异步把内容写进 IndexedDB。
+      persistProjects(demo, projects);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [projects, isDemoMode, persistProjects]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      saveJSON(scopedKey(APP_AUTOMATION_KEY), automationTasks);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [automationTasks, isDemoMode]);
+
+  // 演示模式补一份示例工作台；真实模式回到自己那套（各自命名空间）。
+  useEffect(() => {
+    if (isDemoMode) {
+      seedDemoArtifact(artifactStore).then(() => refreshRecentArtifacts()).catch(() => refreshRecentArtifacts());
+    } else {
+      refreshRecentArtifacts();
+    }
+  }, [isDemoMode, refreshRecentArtifacts]);
+
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const attachmentsRef = useRef<ChatAttachment[]>([]);
   const uploadTimers = useRef(new Map<string, number>());
@@ -1120,7 +1581,7 @@ export default function App() {
     handleSend(query, [], { regenerateFrom: index });
   };
 
-  const handleSend = (suggestion?: string, sentAttachments: ChatAttachment[] = [], options?: { automationRun?: boolean; regenerateFrom?: number; launch?: LaunchAutomationPayload; conversationTitle?: string; forceNewConversation?: boolean; runningLabel?: string; conversationId?: number }) => {
+  const handleSend = async (suggestion?: string, sentAttachments: ChatAttachment[] = [], options?: { automationRun?: boolean; regenerateFrom?: number; launch?: LaunchAutomationPayload; conversationTitle?: string; forceNewConversation?: boolean; runningLabel?: string; conversationId?: number }) => {
     const text = (suggestion ?? input).trim();
     if (!text) return;
     if (sentAttachments.some(attachment => attachment.status !== "ready")) return;
@@ -1132,17 +1593,27 @@ export default function App() {
     const shouldGeneratePpt = !isRegenerate && (pptGeneration || isPPTIntent(text));
     const runId = generationRuns.nextRunId();
     // 演示入口（模拟失败/模拟提示）、富文本示例、卡片示例都不打真实模型；
-    // 其余路径都必须先启用模型 —— 两个开关默认都关闭，所以这道拦截放在清空草稿之前，
-    // 用户输入的内容要原样留在输入框里，等他去用户菜单「模型」里输密码打开。
+    // 其余路径都必须先拿到可用模型 —— 这道拦截放在清空草稿之前，用户输入的内容要原样留在输入框里。
     const sendState: Message["sendState"] = text.includes("模拟失败") ? "failed" : text.includes("模拟提示") ? "info" : undefined;
     const isRichSample = text.includes("富文本示例");
-    const cardSample = (text.includes("邮件卡片") || text.includes("找出近一周的邮件")) ? "outlook" : text.includes("文件卡片") ? "onedrive" : null;
+    // 演示模式真实调用智谱：/api/model/demo 换「只允许智谱」的演示凭证（即使浏览器持有完整凭证也不用）；
+    // 非演示模式默认 DeepSeek（服务端降级智谱），需已解锁（退出演示模式时验证过）。
+    const demoMode = getDemoMode();
+    // 快捷入口的示例卡片只在演示模式命中；真实模式这些消息必须走 /api/chat。
+    const cardSample = resolveCardSample(text, demoMode);
     const needsRealModel = !shouldGeneratePpt && !sendState && !isRichSample && !cardSample;
-    const modelRequest = currentModelRequest();
-    if (needsRealModel && !modelRequest) {
-      toast.error(t("请先在用户菜单「模型」中打开一个模型"));
+    const modelRequest = needsRealModel
+      ? (demoMode ? await ensureDemoModelRequest() : currentModelRequest())
+      : null;
+    if (demoMode !== getDemoMode()) {
+      toast.error(t("模式已切换，请重新发送"));
       return;
     }
+    if (needsRealModel && !modelRequest) {
+      toast.error(demoMode ? t("演示模式暂时不可用，请稍后重试") : t("模型访问已失效，请重新验证"));
+      return;
+    }
+    // 真实模式下这两条快捷入口涉及尚未接入的能力：交给真实模型说明，不再弹 toast 打断。
     // 重新生成不应清空用户正在编辑的草稿
     if (!isRegenerate) {
       setInput("");
@@ -1579,11 +2050,7 @@ export default function App() {
               const icon = resolveAutomationIcon(`${title} ${goal} ${created.icon?.name ?? ""}`);
               const iconUrl = created.icon?.url;
               const targetFields = launch
-                ? automationTargetFields(
-                    launch.meta.runTarget,
-                    launch.meta.title || launch.meta.goal,
-                    launch.meta.newSessionEachRun,
-                  )
+                ? automationTargetFields(launch.meta.runTarget, launch.meta.newSessionEachRun)
                 : {};
               applyTasks(current => [{
                 id: taskId,
@@ -1595,8 +2062,9 @@ export default function App() {
                 prompt: goal,
                 icon,
                 ...(iconUrl ? { iconUrl } : {}),
-                // 运行记录挂上本会话 id：点记录上的定位能跳回这段对话
-                records: buildRunRecords(goal, schedule.time, convId),
+                // 新建任务没有任何历史执行：运行记录留空，示例记录只属于预置演示种子。
+                // 用户主动「立即执行」时才由 makeRunRecord 追加真实（演示为模拟）记录。
+                records: [],
                 newSessionEachRun: launch?.meta.newSessionEachRun ?? false,
                 sourceConversationId: convId,
                 ...targetFields,
@@ -1730,11 +2198,7 @@ export default function App() {
             const taskId = `automation-${Date.now()}`;
             const seedTitle = condenseAutomationTitle(launch.meta.title, launch.meta.goal);
             const icon = resolveAutomationIcon(`${seedTitle} ${launch.meta.goal}`);
-            const targetFields = automationTargetFields(
-              launch.meta.runTarget,
-              launch.meta.title || launch.meta.goal,
-              launch.meta.newSessionEachRun,
-            );
+            const targetFields = automationTargetFields(launch.meta.runTarget, launch.meta.newSessionEachRun);
             applyTasks(current => [{
               id: taskId,
               title: seedTitle,
@@ -1744,7 +2208,8 @@ export default function App() {
               schedule: launch.meta.schedule,
               prompt: launch.meta.goal,
               icon,
-              records: buildRunRecords(launch.meta.goal, launch.meta.schedule.time, convId),
+              // 兜底新建的任务同样没有历史执行记录（示例记录只属于预置演示种子）。
+              records: [],
               newSessionEachRun: launch.meta.newSessionEachRun,
               sourceConversationId: convId,
               ...targetFields,
@@ -1801,11 +2266,14 @@ export default function App() {
         messages: apiMessages,
         model: modelRequest?.model,
         modelToken: modelRequest?.token,
+        demoMode,
         automationRun: options?.automationRun === true,
         automationSeed: options?.launch?.seed,
         // 本轮是工作台任务：服务端据此摘掉
         // create_automation 并换用工作台系统提示，不能再把「搭建工作台」答成定时任务。
         workbench: workbenchRun,
+        // 演示模式也已真实调用模型（只允许智谱），统一走 /api/chat，不再有本地模拟流。
+        stream: undefined,
         callbacks: {
           onEvent: handleEvent,
           onBodyOnly: () => {
@@ -1879,11 +2347,14 @@ export default function App() {
     if (convId !== null) generationRuns.begin(convId, runId);
     generationRuns.scheduleGlobal(runId, () => {
       if (convId === null) return;
+      // 这里的 PPT 是产品自带的模拟演示流程，不调用模型，不是真实 AI 产物。
+      // 不写任何真实模式的来源关联：真实资料库数据源尚未接入，不能用模拟产物冒充真实文件。
+      const artifact = { id: `${Date.now()}-pptx`, name: PPT_ARTIFACT_NAME, extension: "pptx" as const, size: "12.6M" };
       applyToConversation(convId, prev => {
         const next = [...prev];
         const idx = findLastIndex(next, m => m.role === "process" && m.thinking);
         if (idx !== -1) next[idx] = { ...next[idx], thinking: false };
-        next.push({ role: "result", text: "", artifacts: [{ id: `${Date.now()}-pptx`, name: PPT_ARTIFACT_NAME, extension: "pptx", size: "12.6M" }] });
+        next.push({ role: "result", text: "", artifacts: [artifact] });
         return next;
       });
       generationRuns.clearState(convId, runId);
@@ -2059,14 +2530,16 @@ export default function App() {
       setActiveProjectId(task.projectId ?? null);
       clearDraft();
     }
+    const demoRun = getDemoMode();
     applyTasks(current => current.map(item => item.id === task.id
       ? {
         ...item,
-        records: [makeRunRecord(item.prompt, runConversationId, runMessageIndex), ...(item.records ?? [])],
+        // 真实模式没有真实执行回执：不写「成功」记录，只更新任务状态。
+        ...(demoRun ? { records: [makeRunRecord(item.prompt, runConversationId, runMessageIndex), ...(item.records ?? [])] } : {}),
         status: item.schedule.cycle === "仅一次" ? "已结束" : item.status,
       }
       : item));
-    toast.success("任务已开始执行", { id: "automation-task-status" });
+    if (demoRun) toast.success("任务已开始执行", { id: "automation-task-status" });
     // 等状态切换落定后再走真实发送流程；不依赖固定延迟是否足够 React 提交：
     // 新建会话由同步 store 登记，提交慢也能识别；已删除则立即识别。
     // automationRun：跳过「创建自动化任务」意图识别（任务文案常含「创建」字样，不能又被拦去新建）；
@@ -2075,7 +2548,7 @@ export default function App() {
     // 按「删除正在生成的会话」既有行为放弃这次延迟发送，不新建、不复活；卸载时清掉定时器。
     deferredTimers.current.schedule(() => {
       if (!conversationStore.getState().conversations.some(item => item.id === runConversationId)) {
-        // 点击时已经提示「任务已开始执行」：目标消失后必须更正，不能让用户以为跑过了。
+        // 演示模式点击时提示过「任务已开始执行」：目标消失后必须更正，不能让用户以为跑过了。
         toast.error("目标会话已删除，任务未执行", { id: "automation-task-status" });
         return;
       }
@@ -2114,11 +2587,97 @@ export default function App() {
       const node = byIndex ?? fallback;
       if (!node) return;
       node.scrollIntoView({ behavior: "smooth", block: "center" });
-      node.animate(
-        [{ backgroundColor: "rgba(30,99,245,0.10)" }, { backgroundColor: "rgba(30,99,245,0)" }],
-        { duration: 1600, easing: "ease-out" },
-      );
+      // 与时间轴（导航）定位完全一致：亮的是消息气泡本身，不是整行铺一条蓝带；
+      // 行内没有气泡（例如落在 AI 产物行）时才退回整行闪烁。
+      flashLocatedMessageRow(node);
     }, 260);
+  };
+
+  // 资料库文件「定位到消息位置」：按当前模式读关联，打开来源任务并滚到文件所在消息。
+  // 关联读写失败、来源任务/消息被删都明确 toast，绝不跳到相邻消息或别的任务。
+  const handleLocateLibraryFile = (file: { id: string; name: string }) => {
+    const read = loadSourceLinks(getDemoMode(), window.localStorage);
+    if (!read.ok) {
+      toast.error(sourceLinkErrorText(read.error), { id: "library-locate" });
+      return;
+    }
+    const result = resolveLibraryFileLocation({
+      fileId: file.id,
+      links: read.links,
+      conversations: history.map(item => ({ id: item.id, messages: item.messages })),
+    });
+    if (result.kind === "missing") {
+      toast.error(libraryLocateFailureText(result.reason), { id: "library-locate" });
+      return;
+    }
+    const target = history.find(item => item.id === result.conversationId);
+    if (!target) {
+      toast.error(libraryLocateFailureText("conversation-deleted"), { id: "library-locate" });
+      return;
+    }
+    // 从现在到定位落位期间，聊天视图不要再自己钉住当前轮 / 贴底跟随：
+    // 否则它会把这次定位滚动拉回最后一轮提问或会话底部（用户看到「跳过去但不在文件上」）。
+    lockLocateScroll();
+    // 与 handleLocateRunRecord 一致的会话切换收敛：关移动导航、切 chat 视图、清草稿/输入。
+    setMobileNavigationOpen(false);
+    setStage("idle");
+    dispatchView({ type: "chat" });
+    setChatAutomationId(null);
+    clearDraftAttachments(true);
+    setInput("");
+    setSelectedProjectId(null);
+    setActiveProjectId(target.projectId ?? null);
+    setActiveHistoryId(target.id);
+    // 整批打 instant，消息才一次挂载出来；但要等目标行真的渲染出来再滚，
+    // 期间用户切会话 / 切模式 / 再次定位，旧请求立即作废，避免滚到错误的消息上。
+    const token = ++libraryLocateSeq.current;
+    const demoAtLocate = getDemoMode();
+    const modeAtLocate = modeSwitchSeq.current;
+    applyToConversation(target.id, toInstantMessages);
+
+    const stillCurrent = () => token === libraryLocateSeq.current
+      && getDemoMode() === demoAtLocate
+      && modeSwitchSeq.current === modeAtLocate
+      && activeViewRef.current === "chat"
+      && activeHistoryIdRef.current === target.id;
+    const deadline = performance.now() + 3000;
+    const scrollWhenReady = () => {
+      if (!stillCurrent()) { releaseLocateScroll(); return; }
+      const scroller = document.querySelector<HTMLElement>("[data-chat-scroll]");
+      const row = scroller?.querySelector<HTMLElement>(`[data-message-index="${result.messageIndex}"]`);
+      if (!row) {
+        if (performance.now() < deadline) window.requestAnimationFrame(scrollWhenReady);
+        else releaseLocateScroll(); // 目标行始终没渲染出来：别让定位锁残留到下一个场景
+        return; // 超时也静默退出，绝不跳到相邻消息
+      }
+      // 目标行刚出现时再校验一次：同一帧里用户可能已切换。
+      if (!stillCurrent()) { releaseLocateScroll(); return; }
+      // 高亮的是文件卡片本身（浅蓝 → 灰 → 浅蓝 → 灰，闪烁两次），
+      // 不把整条消息背景刷成蓝色。锚点就是产物 id，能精确定位到那张卡片。
+      const card = row.querySelector<HTMLElement>(`[data-artifact-id="${result.fileRef}"]`)
+        ?? row.querySelector<HTMLElement>("[data-artifact-id]");
+      if (!card) { releaseLocateScroll(); return; }
+      // 记下我们写进去的位置：中间只要有人滚动过（用户自己翻历史、或别的逻辑仍在抢），
+      // 后续校正立刻停手，绝不和用户抢滚动条。
+      let settledTop: number | null = null;
+      const scrollToCard = () => {
+        if (!stillCurrent()) return false;
+        if (settledTop !== null && scroller && Math.abs(scroller.scrollTop - settledTop) > 4) return false;
+        const latest = document.querySelector<HTMLElement>(`[data-artifact-id="${result.fileRef}"]`);
+        if (!latest) return false;
+        latest.scrollIntoView({ behavior: "instant", block: "center" });
+        if (scroller) settledTop = scroller.scrollTop;
+        return true;
+      };
+      scrollToCard();
+      flashLocatedFileCard(card);
+      // ChatView 自己的锚点/贴底逻辑会在定位之后再次布局（字体、图标、补白），
+      // 所以落位后在布局稳定期内持续校正；已用定位锁拦住自动滚动，这里只兜二次布局的偏差。
+      for (const delay of [80, 200, 400, 900, 1500]) {
+        window.setTimeout(() => { scrollToCard(); }, delay);
+      }
+    };
+    window.requestAnimationFrame(scrollWhenReady);
   };
 
   // Figma 9625:49728：左侧导航「自动化任务」→ 自动化任务页（与项目页互斥，复用同一套组件/响应式）
@@ -2177,10 +2736,14 @@ export default function App() {
     handleNewChat();
     setSelectedProjectId(projectId);
   };
+  // 有任务名时顶部就用任务名，和侧栏保持一致；只有尚未命名的新对话才退回首条消息摘要。
+  // 演示种子任务的 title 是「季度经营复盘」这类名字，不能被第一条用户需求文案顶掉。
   const firstMessageTitle = messages[0]?.text || messages[0]?.attachments?.[0]?.name || "新对话";
-  const chatTitle = messages.length > 0
-    ? firstMessageTitle.slice(0, 20) + (firstMessageTitle.length > 20 ? "…" : "")
-    : undefined;
+  const chatTitle = activeHistoryId !== null && history.find(item => item.id === activeHistoryId)?.title
+    ? history.find(item => item.id === activeHistoryId)!.title
+    : messages.length > 0
+      ? firstMessageTitle.slice(0, 20) + (firstMessageTitle.length > 20 ? "…" : "")
+      : undefined;
   const activeProject = projects.find(project => project.id === activeProjectId) ?? null;
   const activeTask = history.find(item => item.id === activeHistoryId) ?? null;
 
@@ -2299,10 +2862,27 @@ export default function App() {
   ));
   const handleLocateArtifact = (artifact: LocatedTaskArtifact) => {
     const row = document.querySelector<HTMLElement>(`[data-message-index="${artifact.messageIndex}"]`);
-    const target = row?.querySelector<HTMLElement>(`[data-artifact-id="${artifact.id}"]`) ?? row;
-    if (!target) return;
-    target.scrollIntoView({ behavior: "smooth", block: "center" });
-    target.animate([{ boxShadow: "0 0 0 2px #1e63f5" }, { boxShadow: "0 0 0 2px rgba(30,99,245,0)" }], { duration: 1600, easing: "ease-out" });
+    // 和资料库定位保持同一套观感：滚到目标后让文件卡片自身闪烁，不用蓝色描边。
+    // 同样先上定位锁：产物面板的定位也可能被聊天视图的锚点/贴底逻辑拉走。
+    // 这里不切会话、布局变化更少，锁比资料库定位短一些，尽量不影响随后的正常跟随。
+    lockLocateScroll(1500);
+    const card = row?.querySelector<HTMLElement>(`[data-artifact-id="${artifact.id}"]`)
+      ?? row?.querySelector<HTMLElement>("[data-artifact-id]");
+    if (!card) { releaseLocateScroll(); return; }
+    card.scrollIntoView({ behavior: "instant", block: "center" });
+    flashLocatedFileCard(card);
+    // 与资料库定位一致：布局稳定期内持续校正，用「用户是否自己滚动过」作为停手条件。
+    const scroller = document.querySelector<HTMLElement>("[data-chat-scroll]");
+    let settledTop: number | null = scroller?.scrollTop ?? null;
+    for (const delay of [80, 200, 400, 900]) {
+      window.setTimeout(() => {
+        const latest = document.querySelector<HTMLElement>(`[data-artifact-id="${artifact.id}"]`);
+        if (!latest) return;
+        if (settledTop !== null && scroller && Math.abs(scroller.scrollTop - settledTop) > 4) return;
+        latest.scrollIntoView({ behavior: "instant", block: "center" });
+        if (scroller) settledTop = scroller.scrollTop;
+      }, delay);
+    }
   };
   const isFileDrag = (event: React.DragEvent) => Array.from(event.dataTransfer.types).includes("Files");
   const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
@@ -2441,7 +3021,7 @@ export default function App() {
       >
         {/* 首页背景层（点阵 + 开场 5s shader 光效）：挂在主内容区最外层，absolute inset-0
             连顶栏一起盖满，避免顶部出现白色缺口。仅首页挂载；负 z 在白底之上、内容之下。 */}
-        {!libraryOpen && !automationOpen && !archiveOpen && !connectorOpen && !projectListOpen && !activeProject && messages.length === 0 && (
+        {!libraryOpen && !automationOpen && !archiveOpen && !connectorOpen && !projectListOpen && !activeProject && !showConversationView && (
           <HomeBackground />
         )}
         {/* 工作台构建中：对话区（默认 1/4，最小 320px）与工作台预览区（默认 3/4，最小 320px）分栏；
@@ -2478,7 +3058,7 @@ export default function App() {
               onRequestDeleteProject={handleRequestDeleteProject}
               onRequestTransfer={requestTransfer}
             />
-          ) : activeTask && messages.length > 0 ? (
+          ) : activeTask ? (
             <TaskHeaderActions
               key={activeTask.id}
               task={activeTask}
@@ -2488,6 +3068,13 @@ export default function App() {
               setProjects={setProjects}
               onLocateArtifact={handleLocateArtifact}
               onRequestDeleteTask={handleRequestDeleteChatTask}
+              // 产物「上传到项目」：与资料库同一个入口、同一条导入链路（失败提示也一致）
+              onUploadArtifactToProject={(artifact, projectId) => {
+                startFileImport([{ name: artifact.name, size: parseFileSize(artifact.size) }], "产物", projectId);
+                // 导入面板只在「项目 / 资料库」内出现：切到目标项目，才能看到上传进度和落库结果
+                handleSelectProject(projectId);
+              }}
+              onCreateProjectForUpload={() => setLibraryCreateProjectOpen(true)}
             />
           ) : undefined}
           projectBreadcrumb={activeProject && activeTask ? { projectName: activeProject.name, taskName: activeTask.title, onSelectProject: () => handleSelectProject(activeProject.id) } : undefined}
@@ -2500,7 +3087,7 @@ export default function App() {
         {libraryEverOpened && (
         <div className={libraryOpen ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           <Suspense fallback={null}>
-          <LibraryView active={libraryOpen} onAddToTask={handleAddLibraryFileToTask} projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))} onUploadToProject={(file, projectId) => startFileImport([{ name: file.name, size: parseFileSize(file.size) }], "产物", projectId)} onCreateProject={() => setLibraryCreateProjectOpen(true)} />
+          <LibraryView active={libraryOpen} onAddToTask={handleAddLibraryFileToTask} onLocateMessage={handleLocateLibraryFile} projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))} onUploadToProject={(file, projectId) => startFileImport([{ name: file.name, size: parseFileSize(file.size) }], "产物", projectId)} onCreateProject={() => setLibraryCreateProjectOpen(true)} />
           </Suspense>
         </div>
         )}
@@ -2528,7 +3115,7 @@ export default function App() {
               onRequestDeleteProject={handleRequestDeleteProject}
               onRequestTransfer={requestTransfer}
             />
-          : messages.length > 0
+          : showConversationView
             ? <ChatDomainProvider value={chatDomain}>
               <ChatView
               input={input}
@@ -2540,7 +3127,7 @@ export default function App() {
               onRemoveAttachment={handleRemoveAttachment}
               showInput={stage !== "requirement" && stage !== "outline"}
               hasProject={Boolean(activeTaskProject)}
-              projectFiles={activeTaskProject ? activeTaskProject.files ?? DEMO_PROJECT_FILES : undefined}
+              projectFiles={activeTaskProject ? resolveProjectFiles(activeTaskProject.files, isDemoMode) : undefined}
               onOpenPpt={() => setStage("preview")}
               onRegeneratePpt={handleOutlineConfirm}
               pptGeneration={pptGeneration}
@@ -2601,9 +3188,15 @@ export default function App() {
                 onRequestDeleteTask={handleRequestDeleteChatTask}
                 onSelectProject={handleSelectProject}
                 onStartImport={startFileImport}
+                onCommitDirectUpload={commitDirectUpload}
+                onPersistProjectFiles={(projectId, files) => {
+                  // 面板内非上传的文件改动（改名 / 停用 / 删除）立即落盘；写失败要明确提示。
+                  const demo = getDemoMode();
+                  persistProjects(demo, projectsRef.current.map(item => item.id === projectId ? { ...item, files } : item));
+                }}
                 inputProps={{
                   hasProject: true,
-                  projectFiles: activeProject.files ?? DEMO_PROJECT_FILES,
+                  projectFiles: resolveProjectFiles(activeProject.files, isDemoMode),
                   value: input,
                   onChange: setInput,
                   onSend: handleSend,
@@ -2729,7 +3322,7 @@ export default function App() {
           onOpenChange={setLibraryCreateProjectOpen}
           onCreate={project => {
             const id = Date.now();
-            setProjects(current => [...current, { ...project, id }]);
+            setProjects(current => [...current, { ...project, id, files: project.files ?? { sources: [], artifacts: [] } }]);
             handleSelectProject(id);
           }}
         />
@@ -2819,7 +3412,15 @@ export default function App() {
       />
       </Suspense>
     </div>
-    <SearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />
+    <SearchDialog
+      open={searchOpen}
+      onClose={() => setSearchOpen(false)}
+      tasks={history}
+      projects={projects}
+      // 与侧栏同一套入口：点任务进任务详情，点项目进项目详情（都会切回聊天视图）。
+      onOpenTask={id => { dispatchView({ type: "chat" }); handleSelectHistory(id); }}
+      onOpenProject={handleSelectProject}
+    />
     {/* Figma 9244:31238：选人后统一在 App 层弹确认窗，点确定才真正移交 */}
     <TransferConfirmDialog
       member={transferConfirm?.member ?? null}

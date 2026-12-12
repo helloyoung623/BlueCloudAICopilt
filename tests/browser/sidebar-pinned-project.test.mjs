@@ -4,7 +4,7 @@
 // 运行：pnpm test:browser（harness 提供本地 Chrome + 生产构建 + SSE mock）
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clickAria, clickText, sendMessage, sleep, waitForIdle, waitForText, withPage } from "./harness.mjs";
+import { clickAria, clickText, sendMessage, sleep, startInRealMode, waitForIdle, waitForText, withPage } from "./harness.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app;
@@ -76,6 +76,8 @@ async function waitOpen(row) {
 
 test("任务全置顶后项目行显示关闭态，取消置顶后仍可正常展开", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, errors }) => {
+    // 演示模式是产品默认值且会注入演示种子，这里要先回到干净的真实模式基线。
+    await startInRealMode(page);
     // 建两个项目：一个稍后置顶，一个留在下方「项目」分组，保证分组标题仍渲染
     await createProject(page, PROJECT);
     await createProject(page, OTHER_PROJECT);

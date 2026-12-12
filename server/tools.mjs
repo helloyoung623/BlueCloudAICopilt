@@ -770,6 +770,26 @@ function buildAutomation(input, context = {}) {
 export async function executeTool(name, args, context = {}) {
   try {
     const input = args && typeof args === 'object' ? args : {}
+    if (context.demo) {
+      if (name === 'get_weather') {
+        const location = String(input.location ?? '').trim()
+        if (!location) throw new Error('请告诉我要查询哪个地点')
+        return { ok: true, output: { location, condition: '晴（演示数据）', temperature: '24°C', todayHigh: '26°C', todayLow: '18°C', demo: true } }
+      }
+      if (name === 'web_search') {
+        const query = String(input.query ?? '').trim()
+        if (!query) throw new Error('请提供搜索关键词')
+        return { ok: true, output: { query, results: [{ title: '演示资讯', snippet: '这是一条模拟信息，不代表真实资讯。' }], demo: true } }
+      }
+      if (name === 'stock_quote') {
+        const symbols = String(input.symbols ?? '').trim()
+        if (!symbols) throw new Error('行情代码为空')
+        return { ok: true, output: { quotes: [{ name: symbols, price: 100, change: 0, changePct: 0 }], demo: true } }
+      }
+      if (!['get_current_time', 'calculate', 'create_automation', 'create_workbench'].includes(name)) {
+        return { ok: false, output: { error: `演示模式不支持工具：${name}` } }
+      }
+    }
     if (name === 'get_current_time') {
       return { ok: true, output: formatTimeInZone(input.timezone) }
     }
@@ -795,7 +815,7 @@ export async function executeTool(name, args, context = {}) {
       }
       // 条件不齐也算「执行成功」，只是没创建：走 ok:false 会被模型当成工具故障去道歉。
       const output = buildAutomation(input, { fallbackText: context.userText })
-      if (output.created) {
+      if (output.created && !context.demo) {
         // 图标不是写死的：用模型给的英文关键词 + 任务名/内容，去 icons.kubai.design 真实检索。
         // 检索不到（站点不可达 / 关键词太泛）时不下发 icon，前端按任务语义退回本地图标。
         const icon = await searchKubaiIcon([input.iconKeywords, output.automation.title, output.automation.goal])

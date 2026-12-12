@@ -3,7 +3,7 @@ import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { loadModelConfig, loadDeepSeekConfig, loadModelSwitch, validateModelConfig, validateModelSwitch, checkEnvFileSafety } from './env.mjs'
-import { createModelAuthHandler, resolveChatModel } from './model-access.mjs'
+import { createModelAuthHandler, createDemoModelAuthHandler, resolveChatModels, withModelFallback } from './model-access.mjs'
 import { TOOL_SCHEMAS, TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { checkBodySize, createRateLimiter, getClientIp, readLimit, DEFAULT_MAX_BODY_BYTES, DEFAULT_RATE_PER_MIN } from './guards.mjs'
@@ -25,6 +25,11 @@ const HOST = process.env.HOST || '127.0.0.1'
 const MAX_BODY_BYTES = readLimit(process.env.CHAT_MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES)
 const RATE_PER_MIN = readLimit(process.env.CHAT_RATE_LIMIT_PER_MIN, DEFAULT_RATE_PER_MIN)
 const limiter = createRateLimiter({ max: RATE_PER_MIN })
+
+// 单次模型调用的超时：只 abort 这一次调用，触发降级到下一个模型，而不是 abort 整轮。
+// 整轮另有 upstreamGuard 兜底；两者用不同的 AbortSignal 区分，避免「单模型超时」被误判成「用户停止」。
+// 默认 25s；本地测试可用 CHAT_MODEL_CALL_TIMEOUT_MS 调短。
+const MODEL_CALL_TIMEOUT_MS = readLimit(process.env.CHAT_MODEL_CALL_TIMEOUT_MS, 25_000)
 
 const config = loadModelConfig()
 const validation = validateModelConfig(config)
@@ -166,7 +171,7 @@ function normalizeFollowUp(value) {
 
 const BANNED_FOLLOWUP = /^(请|帮我)?总结(一下|下)?(这段|上述|以上)?(内容|要点)|展开(讲讲|说说)|有没有(其他|别的)(案例|例子)|还有什么|更多(信息|细节)/
 
-async function generateFollowUps({ userText, answerHtml, modelConfig = config, signal }) {
+async function generateFollowUps({ userText, answerHtml, modelConfigs = [config], signal }) {
   const answer = htmlToPlain(answerHtml).slice(0, 6000)
   if (!userText || !answer) return []
   const requestMessages = [
@@ -176,10 +181,12 @@ async function generateFollowUps({ userText, answerHtml, modelConfig = config, s
   // 模型偶尔会给出不合格结果（超长/模板化），最多重试一次；仍失败则不展示，绝不用万金油兜底。
   // 但「必须有 3 条」不能当成硬门槛：只要通过校验的条数比上一轮多就保留，
   // 否则一条超长就会把整套追问全丢掉（表现为「回答完没有推荐问题」）。
+  // 外层按降级链逐个尝试模型：DeepSeek 不可用时换智谱，避免推荐追问静默消失。
   let best = []
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
+  for (const modelConfig of modelConfigs) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -212,10 +219,11 @@ async function generateFollowUps({ userText, answerHtml, modelConfig = config, s
         cleaned.push(question)
         if (cleaned.length === 3) break
       }
-      if (cleaned.length > best.length) best = cleaned
-      if (best.length === 3) return best
-    } catch {
-      if (signal?.aborted) return best
+        if (cleaned.length > best.length) best = cleaned
+        if (best.length === 3) return best
+      } catch {
+        if (signal?.aborted) return best
+      }
     }
   }
   return best
@@ -499,13 +507,17 @@ export async function handleChat(req, res) {
     : detectIntent(lastUserText)
 
   // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
-  // body.model 只决定「用哪个」，没有有效凭证一律拒绝 —— 不回退到默认模型，
+  // body.model 决定降级链的顺序：显式智谱（演示模式前端强制 zhipu）只允许智谱；
+  // 其余默认 DeepSeek 优先、失败降级智谱。没有有效凭证一律拒绝 —— 不回退到默认模型，
   // 否则用户关掉开关后仍然能聊，密码就形同虚设。
-  const selection = resolveChatModel({ requested: body.model, token: body.modelToken })
+  const selection = resolveChatModels({ requested: body.model, token: body.modelToken })
   if (selection.error) {
     sendJson(res, 403, { error: selection.error }); return
   }
-  const modelConfig = selection.config
+  // 按顺序尝试的模型配置（降级链）；每个模型调用失败且未停止时换下一个，绝不重复执行工具。
+  const modelConfigs = selection.models.map(m => m.config)
+  const modelConfig = modelConfigs[0]
+  const demoMode = selection.scope === 'demo'
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -527,7 +539,7 @@ export async function handleChat(req, res) {
   const upstreamGuard = setTimeout(() => {
     upstreamTimedOut = true
     controller.abort(new Error('模型服务响应超时，请稍后重试'))
-  }, workbenchRound ? 110000 : 45000)
+  }, workbenchRound ? 180000 : 90000)
   let closed = false
   const close = () => { if (!closed) { closed = true; controller.abort() } }
   // 只听 res 的 close：req 的 'close' 在请求体读完（小请求几乎立刻）就触发，
@@ -560,6 +572,8 @@ export async function handleChat(req, res) {
           // 重复性安排：直接建任务，不要先聊一轮再问要不要建。
           ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${AUTOMATION_PROMPT}`
           : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。` }, ...messages]
+  if (demoMode) conversation[0].content += '\n【演示模式】工具提供的是模拟数据和模拟操作，不代表真实资讯、行情或外部操作；涉及这些结果时明确说明是演示数据。'
+  else conversation[0].content += '\n【真实模式·能力边界】当前没有接入真实邮件（Outlook / OneDrive / SharePoint）读取工具，也没有后台定时执行服务：create_automation 只把任务配置保存在本地，不会在设定时间真实运行。用户要求查找真实邮件、汇总未读邮件或建立自动执行任务时，必须明确说明这些真实能力尚未接入，并说明你能做的只是给出方法或保存本地配置；绝不能编造邮件列表、邮件正文、读取结果或声称任务已经真实执行过。'
   let usage = null
   // 真实来源：只有工具在 output 里带 sources 时才累积；无来源的回答 run.end 下发空数组，前端据此不显示来源徽标。
   let collectedSources = []
@@ -572,77 +586,117 @@ export async function handleChat(req, res) {
   // 本轮已执行过的工具结果：同参数重复调用直接复用，避免「同一个城市查两遍」。
   const toolCache = new Map()
 
-  /** 调一次模型（流式），把这一轮的正文 chunk 收进 textChunks，把 tool_calls 按 index 拼完整。 */
-  async function callModel(options = {}) {
+  /** 用指定模型配置调一次模型（流式），把这一轮的正文 chunk 收进 textChunks，把 tool_calls 按 index 拼完整。 */
+  async function callModelOnce(modelConfig, options = {}) {
     const messages = options.messages ?? conversation
     const tools = 'tools' in options ? options.tools : activeTools
-    // 连不上（跨境丢包）时自动再试一次：握手阶段失败还没消费任何流，重试是安全的。
-    const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${modelConfig.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: modelConfig.model,
-        messages,
-        tools,
-        tool_choice: 'auto',
-        stream: true,
-        temperature: 0.6,
-        ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
-      }),
-      signal: controller.signal,
-    })
+    // 单模型超时用独立的 AbortController：到点只 abort 这一次调用，让 withModelFallback 换模型重试；
+    // 整轮超时 / 用户停止走外层 controller.signal，二者不能混成一个信号。
+    const callController = new AbortController()
+    const callTimer = setTimeout(() => callController.abort(new Error('模型调用超时')), options.timeoutMs ?? MODEL_CALL_TIMEOUT_MS)
+    const signal = typeof AbortSignal.any === 'function'
+      ? AbortSignal.any([controller.signal, callController.signal])
+      : controller.signal
+    try {
+      // 连不上（跨境丢包）时自动再试一次：握手阶段失败还没消费任何流，重试是安全的。
+      const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${modelConfig.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: modelConfig.model,
+          messages,
+          tools,
+          tool_choice: 'auto',
+          stream: true,
+          temperature: 0.6,
+          ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
+        }),
+        signal,
+      })
 
-    if (!upstream.ok || !upstream.body) {
-      const detail = await upstream.text().catch(() => '')
-      const error = new Error(describeUpstreamResponse(upstream.status, detail))
-      error.code = upstream.status
-      throw error
-    }
+      if (!upstream.ok || !upstream.body) {
+        const detail = await upstream.text().catch(() => '')
+        const error = new Error(describeUpstreamResponse(upstream.status, detail))
+        error.code = upstream.status
+        throw error
+      }
 
-    const decoder = new TextDecoder()
-    let buffer = ''
-    const textChunks = []
-    const toolCalls = new Map() // index -> { id, type, function:{ name, arguments } }
-    let finishReason = null
+      const decoder = new TextDecoder()
+      let buffer = ''
+      const textChunks = []
+      const toolCalls = new Map() // index -> { id, type, function:{ name, arguments } }
+      let finishReason = null
+      let sawDone = false
 
-    for await (const chunk of upstream.body) {
-      if (closed) break
-      buffer += decoder.decode(chunk, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() ?? ''
-      for (const raw of lines) {
-        const line = raw.trim()
-        if (!line.startsWith('data:')) continue
-        const data = line.slice(5).trim()
-        if (!data || data === '[DONE]') continue
-        let parsed
-        try { parsed = JSON.parse(data) } catch { continue }
-        if (parsed?.usage) usage = parsed.usage
-        if (parsed?.choices?.[0]?.finish_reason) finishReason = parsed.choices[0].finish_reason
-        const delta = parsed?.choices?.[0]?.delta ?? {}
+      for await (const chunk of upstream.body) {
+        if (closed) break
+        buffer += decoder.decode(chunk, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() ?? ''
+        for (const raw of lines) {
+          const line = raw.trim()
+          if (!line.startsWith('data:')) continue
+          const data = line.slice(5).trim()
+          if (data === '[DONE]') { sawDone = true; continue }
+          if (!data) continue
+          let parsed
+          try { parsed = JSON.parse(data) } catch { continue }
+          if (parsed?.usage) usage = parsed.usage
+          if (parsed?.choices?.[0]?.finish_reason) finishReason = parsed.choices[0].finish_reason
+          const delta = parsed?.choices?.[0]?.delta ?? {}
 
-        // 正文先缓冲，不在流中途推送：工具轮里模型偶尔也会带一句过渡文字，
-        // 只有当整轮结束确认没有 tool_calls 时，才能把正文交给前端（保证「处理完才出正文」）。
-        if (typeof delta.content === 'string' && delta.content.length) textChunks.push(delta.content)
+          // 正文先缓冲，不在流中途推送：工具轮里模型偶尔也会带一句过渡文字，
+          // 只有当整轮结束确认没有 tool_calls 时，才能把正文交给前端（保证「处理完才出正文」）。
+          if (typeof delta.content === 'string' && delta.content.length) textChunks.push(delta.content)
 
-        // 流式 tool_calls：同一 index 的 arguments 会分片到达，必须按 index 累加拼接
-        if (Array.isArray(delta.tool_calls)) {
-          for (const part of delta.tool_calls) {
-            const idx = Number.isInteger(part.index) ? part.index : 0
-            const prev = toolCalls.get(idx) ?? { id: '', type: 'function', function: { name: '', arguments: '' } }
-            if (part.id) prev.id = part.id
-            if (part.type) prev.type = part.type
-            if (part.function?.name) prev.function.name += part.function.name
-            if (part.function?.arguments) prev.function.arguments += part.function.arguments
-            toolCalls.set(idx, prev)
+          // 流式 tool_calls：同一 index 的 arguments 会分片到达，必须按 index 累加拼接
+          if (Array.isArray(delta.tool_calls)) {
+            for (const part of delta.tool_calls) {
+              const idx = Number.isInteger(part.index) ? part.index : 0
+              const prev = toolCalls.get(idx) ?? { id: '', type: 'function', function: { name: '', arguments: '' } }
+              if (part.id) prev.id = part.id
+              if (part.type) prev.type = part.type
+              if (part.function?.name) prev.function.name += part.function.name
+              if (part.function?.arguments) prev.function.arguments += part.function.arguments
+              toolCalls.set(idx, prev)
+            }
           }
         }
       }
+
+      // 流提前结束：既没收到 [DONE] 也没收到 finish_reason，且不是主动停止 / 整轮超时 →
+      // 视为上游异常断流，抛错让 withModelFallback 换模型，绝不把半截内容当成功返回。
+      if (!sawDone && finishReason === null && !controller.signal.aborted) {
+        const error = new Error('模型响应提前中断')
+        error.code = 'STREAM_ENDED_EARLY'
+        throw error
+      }
+
+      const text = textChunks.join('')
+      const calls = [...toolCalls.values()].filter(tc => tc.function.name)
+      if (!text.trim() && calls.length === 0 && !controller.signal.aborted) {
+        const error = new Error('模型没有输出内容')
+        error.code = 'EMPTY_MODEL_RESPONSE'
+        throw error
+      }
+      return { text, textChunks, toolCalls: calls, finishReason }
+    } finally {
+      clearTimeout(callTimer)
     }
-    return { text: textChunks.join(''), textChunks, toolCalls: [...toolCalls.values()].filter(tc => tc.function.name), finishReason }
+  }
+
+  /**
+   * 调一次模型，带降级：DeepSeek 失败时按顺序换下一个模型（通常是智谱）。
+   * 只在「本次模型调用抛错且连接未被关闭」时降级 —— 此时还没有任何工具被调用，
+   * 重试不会重复执行工具或重复写入；用户主动停止（res 关闭 / abort）不降级。
+   */
+  async function callModel(options = {}) {
+    return withModelFallback(modelConfigs, candidate => callModelOnce(candidate, options), {
+      isAborted: () => closed || controller.signal.aborted,
+    })
   }
 
   /** 自检不通过：让模型只重写正文（不带工具），按真实执行结果把话说回来。 */
@@ -676,7 +730,14 @@ export async function handleChat(req, res) {
       maxTokens: 2048,
     }
     for (let attempt = 0; attempt < 2; attempt++) {
-      const { text, finishReason } = await callModel(options)
+      let response
+      try {
+        response = await callModel(options)
+      } catch (error) {
+        if (error?.code === 'EMPTY_MODEL_RESPONSE' && !controller.signal.aborted) continue
+        throw error
+      }
+      const { text, finishReason } = response
       const checked = stripPlanJson(text).trim()
       const incompleteList = /<li\b/i.test(checked) && !/<\/(?:ul|ol)>\s*$/i.test(checked)
       if (finishReason !== 'length' && !incompleteList && htmlToPlain(checked).trim().length >= 8) return checked
@@ -709,7 +770,7 @@ export async function handleChat(req, res) {
       const specStartedAt = Date.now()
       // 整轮预算：这个模型只有 ~27 token/s，一次结构化生成就要 20~35s；
       // 只有「结构不合法」才值得再来一次（超时重试只会再超时）。
-      const SPEC_BUDGET_MS = 85000
+      const SPEC_BUDGET_MS = 150000
       const specRaw = []
       const specErrors = []
       let spec = null
@@ -756,7 +817,7 @@ export async function handleChat(req, res) {
         if (attempts > 0 && remaining < 12000) break
         attempts += 1
         const result = await generatePageSpec({
-          config: modelConfig,
+          configs: modelConfigs,
           userText: lastUserContent,
           previousErrors: attempts > 1 ? specErrors : [],
           signal: controller.signal,
@@ -803,7 +864,7 @@ export async function handleChat(req, res) {
       })
       if (closed) return
 
-      const finalAnswer = composeSpecAnswer(spec)
+      const finalAnswer = specFailed ? '<p>工作台生成失败，请稍后重试。</p>' : composeSpecAnswer(spec)
       sse(res, 'answer.start', {})
       sse(res, 'message.delta', { text: finalAnswer })
       if (closed) return
@@ -817,6 +878,7 @@ export async function handleChat(req, res) {
         : await generateFollowUps({
           userText: lastUserContent,
           answerHtml: finalAnswer,
+          modelConfigs,
           signal: controller.signal,
         })
       if (closed) return
@@ -909,7 +971,7 @@ export async function handleChat(req, res) {
           conversation.push({ role: 'assistant', content: '', tool_calls: [{ id: tcId, type: 'function', function: fakeCall.function }] })
           const action = describeToolAction(fakeName, fakeArgs)
           sse(res, 'tool.call', { callId: tcId, name: fakeName, label: action, icon: meta.icon, running: `正在${action}`, round: step, args: fakeArgs })
-          const result = await executeTool(fakeName, fakeArgs, { userText: lastUserContent })
+          const result = await executeTool(fakeName, fakeArgs, { userText: lastUserContent, demo: demoMode })
           if (fakeName === 'create_automation' && result.output?.created === false && result.output?.question) {
             clarifyQuestion = String(result.output.question)
           }
@@ -959,7 +1021,9 @@ export async function handleChat(req, res) {
                 .replace(/^<p>\s*(?:以下|下面)(?:是|为)?[^<。！？.!?]{0,60}(?:新闻|事件|报道|消息)[：:。]?\s*<\/p>\s*/i, '')
                 .replace(/\s*\[[^\]]+\]\((https?:\/\/[^\s)]+)\)/g, (match, url) => urls.has(url) ? '' : match)
                 .replace(/\s*<a\s+[^>]*href=["'](https?:\/\/[^"']+)["'][^>]*>[^<]*<\/a>/gi, (match, url) => urls.has(url) ? '' : match)
-              finalAnswer = '<p>以下根据部分今日发布的新闻摘要整理；报道发布时间不一定是事件发生时间。</p>' + body
+              finalAnswer = (demoMode
+                ? '<p>以下内容为模拟资讯，仅供演示。</p>'
+                : '<p>以下根据部分今日发布的新闻摘要整理；报道发布时间不一定是事件发生时间。</p>') + body
             } else {
               finalAnswer = '<p>已获取新闻摘要，但暂时无法可靠生成总结，请稍后重试。</p>'
             }
@@ -1006,7 +1070,7 @@ export async function handleChat(req, res) {
         const followUps = await generateFollowUps({
           userText: lastUser?.content ?? '',
           answerHtml: finalAnswer,
-          modelConfig,
+          modelConfigs,
           signal: controller.signal,
         })
         if (closed) return
@@ -1089,6 +1153,7 @@ export async function handleChat(req, res) {
         const result = await executeTool(tc.function.name, args, {
           // 弹窗创建以表单为准，不拿用户原话卡时刻
           userText: automationSeed ? '' : ([...messages].reverse().find(m => m.role === 'user')?.content ?? ''),
+          demo: demoMode,
         })
         // 条件不齐时任务并没有创建：动作文案改成「核对任务条件」，
         // 否则用户展开执行过程会看到「创建自动化任务」已完成，误以为已经建好。
@@ -1132,6 +1197,7 @@ if (isMainProcess) {
   if (startupErrors.length) process.exit(1)
 
   const handleModelAuth = createModelAuthHandler()
+  const handleDemoModelAuth = createDemoModelAuthHandler()
 
 // CopilotKit Runtime 懒加载：只有真的用到工作台页面时才把 runtime 依赖拉起来，
 // serverless 里也不会因为它拖慢冷启动。
@@ -1155,6 +1221,13 @@ createServer((req, res) => {
   }
   if (req.method === 'POST' && url === '/api/model') {
     handleModelAuth(req, res).catch(error => {
+      if (!res.headersSent) sendJson(res, 500, { ok: false, error: error?.message ?? 'internal error' })
+      else res.end()
+    })
+    return
+  }
+  if (req.method === 'POST' && url === '/api/model/demo') {
+    handleDemoModelAuth(req, res).catch(error => {
       if (!res.headersSent) sendJson(res, 500, { ok: false, error: error?.message ?? 'internal error' })
       else res.end()
     })

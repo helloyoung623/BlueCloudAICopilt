@@ -1,0 +1,273 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { sleep, waitForText, withPage } from "./harness.mjs";
+import { setupBrowserFixture } from "./support/browser-fixture.mjs";
+// 真实历史数据快照：老数据用例直接注入这些落盘数据，不用待测构造器生成输入。
+import {
+  intermediateQuarterMessages,
+  legacyQuarterMessages,
+  withTypewriterFlags,
+} from "../../src/app/components/library-locate.legacy-snapshots.mjs";
+
+let app;
+let browser;
+setupBrowserFixture(fixture => {
+  ({ app, browser } = fixture);
+});
+
+const CONVERSATIONS_KEY = "bluecloud.demo.bluecloud.app.conversations";
+const LINKS_KEY = "bluecloud.demo.bluecloud.library.source-links.v1";
+
+async function libraryStillVisible(page) {
+  return page.evaluate(() => {
+    const view = document.querySelector(".library-view");
+    return Boolean(view && view.getClientRects().length > 0);
+  });
+}
+const opts = { modelAutostart: false, skipSplash: true };
+
+async function openLibrary(page) {
+  const clicked = await page.evaluate(() => {
+    const target = document.querySelector('[data-sidebar-nav-item="library"]');
+    if (!(target instanceof HTMLElement)) return false;
+    target.click();
+    return true;
+  });
+  assert.equal(clicked, true, "侧栏应存在资料库入口");
+  await page.waitForSelector(".library-view", { timeout: 8000 });
+}
+
+/** 打开某文件的行菜单并点「定位到消息位置」。 */
+async function clickLocate(page, fileName) {
+  const opened = await page.evaluate((name) => {
+    const rows = [...document.querySelectorAll(".library-table tbody tr")];
+    const row = rows.find(node => (node.textContent || "").includes(name));
+    const button = row?.querySelector(".library-row-action");
+    if (!button) return false;
+    button.click();
+    return true;
+  }, fileName);
+  assert.equal(opened, true, `资料库里找不到文件：${fileName}`);
+  await page.waitForSelector('[role="menuitem"]', { timeout: 5000 });
+  const picked = await page.evaluate(() => {
+    const item = [...document.querySelectorAll('[role="menuitem"]')]
+      .find(node => (node.textContent || "").trim() === "定位到消息位置");
+    if (!item) return false;
+    item.click();
+    return true;
+  });
+  assert.equal(picked, true, "行菜单里找不到「定位到消息位置」");
+}
+
+/** 按来源文本找到演示任务，返回它的 id（找不到返回 null）。 */
+async function taskIdBySource(page, source) {
+  return page.evaluate(({ key, source }) => {
+    const links = JSON.parse(localStorage.getItem("bluecloud.demo.bluecloud.library.source-links.v1") ?? "{}");
+    const id = Object.values(links).find(link => link.conversationKey === source)?.conversationId;
+    if (!id) return null;
+    const conversations = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return conversations.some(item => item.id === id) ? id : null;
+  }, { key: CONVERSATIONS_KEY, source });
+}
+
+/** 把某个来源任务的消息换成给定的真实历史快照，其余任务保持不动。 */
+async function setTaskMessages(page, source, messages) {
+  const id = await page.evaluate(({ key, source, messages }) => {
+    const links = JSON.parse(localStorage.getItem("bluecloud.demo.bluecloud.library.source-links.v1") ?? "{}");
+    const id = Object.values(links).find(link => link.conversationKey === source)?.conversationId;
+    const conversations = JSON.parse(localStorage.getItem(key) ?? "[]");
+    const task = conversations.find(item => item.id === id);
+    if (!task) return null;
+    task.messages = messages;
+    localStorage.setItem(key, JSON.stringify(conversations));
+    return id;
+  }, { key: CONVERSATIONS_KEY, source, messages });
+  assert.ok(id, `找不到来源任务：${source}`);
+  return id;
+}
+
+/** 读取某个来源任务当前落盘的消息。 */
+async function readTaskMessages(page, source) {
+  return page.evaluate(({ key, source }) => {
+    const links = JSON.parse(localStorage.getItem("bluecloud.demo.bluecloud.library.source-links.v1") ?? "{}");
+    const id = Object.values(links).find(link => link.conversationKey === source)?.conversationId;
+    const conversations = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return conversations.find(item => item.id === id)?.messages ?? null;
+  }, { key: CONVERSATIONS_KEY, source });
+}
+
+/** 当前聊天区里真正带产物卡片的那条 AI 消息行（不是提到文件名的用户需求行）。 */
+async function messageRowFor(page, fileName) {
+  return page.evaluate((name) => {
+    const rows = [...document.querySelectorAll("[data-message-index]")];
+    const row = rows.find(node => (node.innerText || "").includes(name) && node.querySelector("[data-artifact-id]"));
+    if (!row) return null;
+    const card = row.querySelector("[data-artifact-id]");
+    const rect = card.getBoundingClientRect();
+    const animation = card.getAnimations()[0];
+    const keyframes = animation?.effect?.getKeyframes?.() ?? [];
+    const colors = keyframes.map(frame => frame.backgroundColor);
+    return {
+      index: Number(row.dataset.messageIndex),
+      artifactId: card.dataset.artifactId ?? null,
+      inViewport: rect.top >= 0 && rect.bottom <= window.innerHeight,
+      animating: Boolean(animation),
+      // 浅蓝 → 灰 → 浅蓝 → 灰：两次闪烁，只作用在卡片上
+      blink: colors.filter(color => /235, 244, 255|#EBF4FF/i.test(color ?? "")).length >= 2
+        && colors.some(color => /247, 247, 247|#f7f7f7/i.test(color ?? "")),
+      rowAnimating: row.getAnimations().length > 0,
+    };
+  }, fileName);
+}
+
+test("旧任务被删过部分消息：残留用户附件关联不跳用户消息，也不复活已删内容", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page }) => {
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await openLibrary(page);
+
+    // 造一份老种子数据，再把其中一条用户上传消息删掉：任务被用户改过，链接仍指向那条附件。
+    const prepared = await page.evaluate((key) => {
+      const conversations = JSON.parse(localStorage.getItem(key));
+      const links = JSON.parse(localStorage.getItem("bluecloud.demo.bluecloud.library.source-links.v1"));
+      const parity = (text) => {
+        let hash = 0;
+        for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+        return hash % 2;
+      };
+      const id = Object.keys(links).find(fileId => parity(fileId) === 1);
+      const link = links[id];
+      const task = conversations.find(item => item.id === link.conversationId);
+      const name = id.replace(/^example-file:/, "");
+      task.messages = [
+        { role: "user", text: "用户自己写的需求" },
+        { role: "user", text: `上传文件：${name}`, instant: true, attachments: [{ id: link.fileRef, name }] },
+      ];
+      // 用户删掉了原来的第二条消息，只留两条：不能靠升级把它补回来。
+      localStorage.setItem(key, JSON.stringify(conversations));
+      return { id, name, conversationId: task.id };
+    }, CONVERSATIONS_KEY);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+
+    const after = await page.evaluate(({ key, id }) => {
+      const conversations = JSON.parse(localStorage.getItem(key));
+      const task = conversations.find(item => item.id === id);
+      return { count: task.messages.length, text: task.messages.map(message => message.text) };
+    }, { key: CONVERSATIONS_KEY, id: prepared.conversationId });
+    assert.equal(after.count, 2, "用户删过的消息不应被复活");
+    assert.deepEqual(after.text, ["用户自己写的需求", `上传文件：${prepared.name}`],
+      "用户改过的老任务消息应原样保留，不伪造 AI 回复");
+
+    await openLibrary(page);
+    await clickLocate(page, prepared.name);
+    await waitForText(page, "来源仍是旧版用户上传记录", 8000);
+    assert.equal(await libraryStillVisible(page), true, "旧关联指向用户附件时不应跳转");
+  }, opts);
+});
+
+test("模拟 PPT 生成流程不写真实模式来源关联", { timeout: 180000 }, async () => {
+  await withPage(browser, app, async ({ page }) => {
+    // 真实模式需要有效凭证；走正常入口解锁后再触发 PPT 模拟流程。
+    await page.evaluate(() => {
+      localStorage.clear();
+      localStorage.removeItem("wb:demo-mode");
+      localStorage.removeItem("wb:model-access");
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".demo-mode-bar button", { timeout: 10000 });
+    await page.bringToFront();
+    await page.mouse.move(720, 5);
+    await page.waitForFunction(
+      () => Math.abs((document.querySelector(".demo-mode-bar button")?.getBoundingClientRect().top ?? 99)) < 0.1,
+      { timeout: 5000 },
+    );
+    await page.click(".demo-mode-bar button");
+    await page.waitForSelector(".mpd-input", { timeout: 5000 });
+    await page.click(".mpd-input");
+    await page.keyboard.type("123456", { delay: 30 });
+    await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") === "off", { timeout: 8000 });
+    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+
+    await page.evaluate(() => {
+      window.__realLinkWrites = [];
+      const nativeSet = Storage.prototype.setItem;
+      Storage.prototype.setItem = function patched(key, value) {
+        if (this === window.localStorage && key === "bluecloud.library.source-links.v1") {
+          window.__realLinkWrites.push(value);
+        }
+        return nativeSet.call(this, key, value);
+      };
+    });
+
+    // 走产品自带的模拟 PPT 链路：消息 → 需求确认 → 大纲确认。
+    const { sendMessage } = await import("./harness.mjs");
+    await sendMessage(page, "帮我生成一份PPT");
+    await page.waitForFunction(() => document.body.innerText.includes("确认制作需求"), { timeout: 45000 });
+    const clickPanelButton = async (title, text) => {
+      const clicked = await page.evaluate((panelTitle, label) => {
+        const panel = [...document.querySelectorAll("div.fixed")].find(el => el.textContent.includes(panelTitle));
+        const button = [...(panel?.querySelectorAll("button") ?? [])].find(el => el.textContent.trim() === label);
+        if (!button) return false;
+        button.click();
+        return true;
+      }, title, text);
+      assert.equal(clicked, true, `应能点击「${title}」里的「${text}」`);
+    };
+    await clickPanelButton("确认制作需求", "确认");
+    await page.waitForFunction(() => document.body.innerText.includes("PPT大纲"), { timeout: 60000 });
+    // 大纲弹层是倒计时自动确认（「后自动确认」），不是按钮；等它自己进入生成流程。
+    await page.waitForFunction(() => document.body.innerText.includes("后自动确认"), { timeout: 8000 });
+    // 模拟产物落地的耗时流程（需求确认 24s + 大纲倒计时 + PPT 模拟生成 20s）
+    await sleep(30000);
+
+    assert.deepEqual(await page.evaluate(() => window.__realLinkWrites), [],
+      "模拟 PPT 是演示流程，不应写真实模式来源关联");
+    assert.equal(await page.evaluate(() => localStorage.getItem("bluecloud.library.source-links.v1")), null,
+      "真实模式资料库数据源缺失，不应出现模拟产物的关联");
+  }, opts);
+});
+
+// 用户实测场景：来源任务的最后一轮回答很长（超过一屏），聊天区会进入「贴底跟随」姿态。
+// 此时从资料库定位首条产物，定位滚动必须留在目标文件卡片上，不能被贴底逻辑拉回会话底部。
+test("最后一轮回答超过一屏时，定位仍停在目标文件卡片上", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page }) => {
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+
+    await openLibrary(page);
+    // 把来源任务最后一条 AI 回复撑到远超一屏：会话随之贴底，这正是用户点定位后
+    // 被拽回会话底部的真实条件。
+    await page.evaluate((key) => {
+      const links = JSON.parse(localStorage.getItem("bluecloud.demo.bluecloud.library.source-links.v1") || "{}");
+      const link = Object.values(links).find(item => item.conversationKey === "季度经营复盘");
+      const conversations = JSON.parse(localStorage.getItem(key) || "[]");
+      const task = conversations.find(item => item.id === link.conversationId);
+      task.messages[task.messages.length - 1].text = Array.from(
+        { length: 60 },
+        (_, index) => `第 ${index + 1} 段补充说明：这一轮回答很长，已经超过一屏。`,
+      ).join("\n\n");
+      localStorage.setItem(key, JSON.stringify(conversations));
+    }, CONVERSATIONS_KEY);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+
+    await openLibrary(page);
+    await clickLocate(page, "项目方案.pdf");
+    await page.waitForSelector("[data-chat-scroll]", { timeout: 8000 });
+    await sleep(1200);
+    const row = await messageRowFor(page, "项目方案.pdf");
+    assert.ok(row, "目标产物行应挂载");
+    assert.equal(row.inViewport, true, "定位后目标文件卡片应留在视口内，不能被贴底逻辑拉回会话底部");
+    const scroller = await page.evaluate(() => {
+      const el = document.querySelector("[data-chat-scroll]");
+      return { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight };
+    });
+    assert.ok(scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 80,
+      "定位后应离开会话底部（贴底位置）");
+  }, opts);
+});

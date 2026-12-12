@@ -2,7 +2,7 @@
 // AI 创建 → 消息只存 id → 刷新后从首页重开 → 修改保存 → 历史聊天链路不受影响。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clickAria, clickText, sendMessage, waitForHome, waitForIdle, waitForPause, waitForText, withPage } from "./harness.mjs";
+import { clickAria, clickText, sendMessage, startInRealMode, waitForHome, waitForIdle, waitForPause, waitForText, withPage } from "./harness.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app;
@@ -45,6 +45,8 @@ async function createRound(page, mock) {
 
 test("Artifact 闭环：创建 → 刷新重开 → 修改保存 → 再次打开", { timeout: 180000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
+    // 演示模式是产品默认值且会注入演示种子，这里要先回到干净的真实模式基线。
+    await startInRealMode(page);
     // 同一个 browser context 里的页面共享 localStorage，每个用例先清干净
     await page.evaluate(() => localStorage.removeItem("bluecloud.artifacts.v1"));
     const session = await createRound(page, mock);

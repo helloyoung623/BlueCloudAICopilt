@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { test } from "node:test";
-import { clickAria, clickText, makeFixtureFiles, sleep, typeVisible, waitForText, withPage } from "./harness.mjs";
+import { clickAria, clickText, makeFixtureFiles, sleep, startInRealMode, typeVisible, waitForText, withPage } from "./harness.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app;
@@ -59,6 +59,8 @@ test("项目文件筛选：格式筛选只留匹配行，重置后恢复", { tim
   const fixture = makeFixtureFiles(["report.pdf", "metrics.xlsx", "notes.txt"]);
   try {
     await withPage(browser, app, async ({ page, errors }) => {
+      // 演示模式是产品默认值且会注入演示种子，这里要先回到干净的真实模式基线。
+      await startInRealMode(page);
       assert.ok(await clickText(page, "项目"), "应能进入项目页");
       assert.ok(await clickText(page, "新建项目"), "应能打开新建项目弹窗");
       await page.waitForSelector('input[placeholder="请输入项目名称"]', { timeout: 8000 });
@@ -81,7 +83,8 @@ test("项目文件筛选：格式筛选只留匹配行，重置后恢复", { tim
       const upload = await page.$('input[aria-label="上传项目来源文件"]');
       assert.ok(upload, "来源页应有上传入口");
       await upload.uploadFile(...fixture.paths);
-      // 项目自带演示文件，不能按总数断言；只确认刚上传的三个文件真的进了列表。
+      // 真实模式基线下的新建项目是空的，列表里就只有刚上传的三个文件。
+      // 不等总数：只确认这三个名字真的进了列表，再按行数做后续比较。
       await page.waitForFunction(
         () => ["report.pdf", "metrics.xlsx", "notes.txt"].every((name) => document.body.innerText.includes(name)),
         { timeout: 10000 },
@@ -89,15 +92,8 @@ test("项目文件筛选：格式筛选只留匹配行，重置后恢复", { tim
       const baselineRows = await page.$$eval("tr[data-project-file]", (rows) => rows.length);
       assert.ok(baselineRows >= 3, `上传后应至少有三行，实际=${baselineRows}`);
 
-      // 先用名称搜索把演示文件收窄到「项目」相关，再叠加格式筛选，
-      // 这样「表格」是否真的筛掉文档可以从行数与文件名上验证，而不是只看控件存在。
-      assert.ok(await typeVisible(page, 'input[aria-label="搜索文件名称"]', "项目"), "应能搜索文件名称");
-      await page.waitForFunction(() => {
-        const rows = [...document.querySelectorAll("tr[data-project-file]")];
-        return rows.length > 0 && rows.length < 30 && rows.every((r) => r.innerText.includes("项目"));
-      }, { timeout: 8000 });
-      const beforeFormat = await page.$$eval("tr[data-project-file]", (rows) => rows.length);
-
+      // 格式筛选：叠加「表格」后行数应变少，且只剩表格文件。
+      // 不依赖项目里预置的示例文件——真实模式基线没有那些种子，断言只看刚上传的这三个。
       assert.ok(await clickAria(page, "筛选"), "应能打开筛选面板");
       await page.waitForSelector('[role="dialog"][aria-label="筛选"]', { timeout: 8000 });
       const checked = await page.evaluate(() => {
@@ -112,10 +108,10 @@ test("项目文件筛选：格式筛选只留匹配行，重置后恢复", { tim
       await page.waitForFunction(
         (expected) => document.querySelectorAll("tr[data-project-file]").length < expected,
         { timeout: 8000 },
-        beforeFormat,
+        baselineRows,
       );
       const visible = await page.$$eval("tr[data-project-file]", (rows) => rows.map((r) => r.innerText));
-      assert.ok(visible.length > 0, "项目相关文件里应有表格文件");
+      assert.ok(visible.length > 0, "刚上传的文件里应有表格文件");
       assert.ok(
         visible.every((text) => /\.(xlsx|xls|csv)/i.test(text)),
         `表格筛选后只剩表格文件，实际=${JSON.stringify(visible)}`,
@@ -129,8 +125,14 @@ test("项目文件筛选：格式筛选只留匹配行，重置后恢复", { tim
       await page.waitForFunction(
         (expected) => document.querySelectorAll("tr[data-project-file]").length === expected,
         { timeout: 8000 },
-        beforeFormat,
+        baselineRows,
       );
+      // 名称搜索单独验一次：搜 notes 只剩 notes.txt，清空后回到全量。
+      assert.ok(await typeVisible(page, 'input[aria-label="搜索文件名称"]', "notes"), "应能搜索文件名称");
+      await page.waitForFunction(() => {
+        const rows = [...document.querySelectorAll("tr[data-project-file]")];
+        return rows.length === 1 && rows[0].innerText.includes("notes.txt");
+      }, { timeout: 8000 });
       assert.ok(await clickAria(page, "清空搜索"), "应能清空名称搜索");
       await page.waitForFunction(
         (expected) => document.querySelectorAll("tr[data-project-file]").length === expected,

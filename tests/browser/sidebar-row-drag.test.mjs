@@ -4,7 +4,7 @@
 // 运行：pnpm exec node --test tests/browser/sidebar-row-drag.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clickAria, clickText, sendMessage, sleep, waitForIdle, waitForText, withPage } from "./harness.mjs";
+import { clickAria, clickText, sendMessage, sleep, startInRealMode, waitForIdle, waitForText, withPage } from "./harness.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app;
@@ -29,6 +29,7 @@ async function createProject(page, name) {
 }
 
 async function hoverRow(page, text) {
+  await page.mouse.move(400, 400);
   const row = await page.evaluateHandle(needle => {
     const leaf = [...document.querySelectorAll("*")].find(
       node => node.children.length === 0 && (node.textContent || "").trim() === needle,
@@ -116,6 +117,8 @@ async function dragTo(page, sourceHandle, resolveTarget, label, alsoCheck, expec
 
 test("整行拖拽：区域边界与任务跨组移动", { timeout: 150000 }, async () => {
   await withPage(browser, app, async ({ page, errors }) => {
+    // 演示模式是产品默认值且会注入演示种子，这里要先回到干净的真实模式基线。
+    await startInRealMode(page);
     // 空区不强行出现：先造一条独立任务做「普通任务区」锚点、一条置顶任务做「置顶区」锚点
     assert.ok(await sendMessage(page, ANCHOR_IN_TASKS), "应能创建独立任务");
     await waitForText(page, `已收到：${ANCHOR_IN_TASKS}`, 10000);
@@ -180,8 +183,8 @@ test("整行拖拽：区域边界与任务跨组移动", { timeout: 150000 }, as
     const normalProjectForInvalid = await rowByText(page, '[data-sidebar-drop-zone^="project:"]', PROJECT_A);
     await dragTo(page, normalProjectForInvalid, () => projectZone(page, PROJECT_B), `项目「${PROJECT_B}」块（无效）`, null, false);
     assert.equal(
-      await page.$eval("[data-sidebar-drop-zone]", () => [...document.querySelectorAll("[data-sidebar-pinned-project]")]
-        .some(n => (n.textContent || "").includes(PROJECT_A))),
+      await page.$eval("[data-sidebar-drop-zone]", (_node, name) => [...document.querySelectorAll("[data-sidebar-pinned-project]")]
+        .some(n => (n.textContent || "").includes(name)), PROJECT_A),
       false,
       "普通项目拖到项目块不应被置顶",
     );

@@ -159,7 +159,7 @@ test("自动化删除状态同步：列表删除后会话卡片变为已删除",
   });
 });
 
-test("自动化立即执行：请求带 automationRun 且写回「新建一个任务」新建的会话", { timeout: 90000 }, async () => {
+test("自动化立即执行：请求带 automationRun 且写回创建任务的那条会话", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     await createAutomation(page, mock);
     await clickText(page, "自动化任务");
@@ -174,8 +174,51 @@ test("自动化立即执行：请求带 automationRun 且写回「新建一个�
     assert.equal(session.body.automationRun, true, "立即执行应带 automationRun");
     const userTurns = session.body.messages.filter((message) => message.role === "user");
     assert.ok(userTurns.some((turn) => turn.content.includes(`每天早上${TITLE}`)), "请求应带上任务内容");
-    assert.ok(await clickSidebarTask(page, `${TITLE}（自动化）`), "执行时应落在「新建一个任务」新建的会话");
+    // 「新建一个任务」= 就在创建这条自动化任务的会话里执行，不再另建一条空会话。
+    assert.ok(await clickSidebarTask(page, TITLE), "执行时应落在创建任务的那条会话");
+    assert.ok(!(await page.evaluate(text => [...document.querySelectorAll("*")]
+      .some(node => node.children.length === 0 && (node.textContent || "").trim() === `${text}（自动化）`), TITLE)),
+      "不应再多建一条「（自动化）」空任务");
     assert.ok((await chatText(page)).includes(`每天早上${TITLE}`), "任务内容应出现在落点会话");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+test("自动化详情 header 图标按钮按设计稿 24×24 / 图标 16×16 / 间距 8px", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page }) => {
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    assert.ok(await clickText(page, "自动化任务"), "应进入自动化任务页");
+    await waitForText(page, "每日早报", 8000);
+    assert.ok(await clickText(page, "每日早报"), "应打开任务详情");
+
+    // Figma 9937:57105：header 48 高、左右 16 内边距、按钮间距 8；
+    // 暂停/更多/关闭三个图标按钮统一 24×24、内含 16×16 图标。
+    const header = await page.$eval('aside[aria-label="自动化任务详情"] header', el => ({
+      gap: getComputedStyle(el).columnGap,
+      height: Math.round(el.getBoundingClientRect().height),
+      paddingLeft: getComputedStyle(el).paddingLeft,
+      paddingRight: getComputedStyle(el).paddingRight,
+      buttons: [...el.querySelectorAll(":scope > button")].map(btn => ({
+        label: btn.getAttribute("aria-label"),
+        w: Math.round(btn.getBoundingClientRect().width),
+        h: Math.round(btn.getBoundingClientRect().height),
+        iconW: btn.querySelector("img") ? Math.round(btn.querySelector("img").getBoundingClientRect().width) : null,
+      })),
+    }));
+    assert.equal(header.gap, "8px", "header 按钮间距应为 8px");
+    assert.equal(header.height, 48, "header 高度应为 48px");
+    assert.equal(header.paddingLeft, "16px", "header 左内边距应为 16px");
+    assert.equal(header.paddingRight, "16px", "header 右内边距应为 16px");
+    assert.deepEqual(
+      header.buttons.map(b => ({ label: b.label, w: b.w, h: b.h, iconW: b.iconW })),
+      [
+        { label: "暂停任务", w: 24, h: 24, iconW: 16 },
+        { label: "更多操作", w: 24, h: 24, iconW: 16 },
+        { label: "关闭详情", w: 24, h: 24, iconW: 16 },
+      ],
+      "三个图标按钮应统一 24×24、图标 16×16",
+    );
   });
 });
