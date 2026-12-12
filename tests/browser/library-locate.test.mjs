@@ -47,9 +47,12 @@ async function hoverArtifactRow(page, fileName, labels, timeout = 10000) {
   }, { needle: fileName, expected: labels });
 
   const deadline = Date.now() + timeout;
-  // 先把指针挪到无关处：如果上一轮已经停在同一坐标，再 move 过去不会派发 mousemove，
-  // 行内 hover 态就不会被触发（CI 上第一次失败正是栽在这里）。
+  // headless 里页面不在前台时 :hover / onMouseEnter 不一定生效（同一份交互代码在本地
+  // 有窗口焦点才稳），所以先置前，再把指针挪到无关处制造一次真实的 mousemove：
+  // 上一轮若已经停在同一坐标，再 move 过去不会派发事件，行内 hover 态就不会被触发。
+  await page.bringToFront();
   await page.mouse.move(4, 4);
+  let rowFound = false;
   while (Date.now() < deadline) {
     const handle = await page.evaluateHandle((needle) => {
       const panel = document.querySelector('[role="dialog"][aria-label="产物"]');
@@ -58,6 +61,7 @@ async function hoverArtifactRow(page, fileName, labels, timeout = 10000) {
     }, fileName);
     const row = handle.asElement();
     if (row) {
+      rowFound = true;
       await row.hover().catch(() => {});
       const shown = await visibleLabels();
       if (shown.length === labels.length) return;
@@ -65,7 +69,17 @@ async function hoverArtifactRow(page, fileName, labels, timeout = 10000) {
     await sleep(200);
   }
   const shown = await visibleLabels();
-  assert.deepEqual(shown, labels, `hover「${fileName}」后行内操作项应显形`);
+  // 失败时把现场带出来：行到底在不在、鼠标下面命中的是谁，避免下轮只能猜。
+  const diagnostic = await page.evaluate((needle) => {
+    const panel = document.querySelector('[role="dialog"][aria-label="产物"]');
+    const row = [...(panel?.querySelectorAll("[data-artifact-id]") ?? [])]
+      .find(node => (node.textContent || "").includes(needle));
+    const hovered = [...document.querySelectorAll(":hover")]
+      .map(node => node.getAttribute("aria-label") || node.getAttribute("data-artifact-id") || node.tagName)
+      .slice(-4);
+    return { row: Boolean(row), hovered };
+  }, fileName);
+  assert.deepEqual(shown, labels, `hover「${fileName}」后行内操作项应显形（找到行=${rowFound}/${diagnostic.row}，hover 链=${JSON.stringify(diagnostic.hovered)}）`);
 }
 
 async function openLibrary(page) {
