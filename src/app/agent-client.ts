@@ -13,6 +13,9 @@ export type AgentEvent =
   | { type: "run.start"; data: { runId?: number | null } }
   // 服务端按用户原话判出的意图（工作台 / PPT / 自动化 / 调研），run.start 之后立刻下发
   | { type: "intent.mode"; data: { mode: "workbench" | "ppt" | "automation" | "research" | "chat"; reason?: string } }
+  // 本轮首选模型与降级情况：仅用于类型定义和排查，前端不展示模型名。
+  | { type: "model.selected"; data: { model: "zhipu" | "deepseek"; tier: "fast" | "strong"; reason: string } }
+  | { type: "model.fallback"; data: { from: string; to: string; reason: string } }
   | { type: "tool.phase"; data: { stage: "start" | "end"; steps?: { label: string; icon: string }[] } }
   | { type: "plan.summary"; data: { text: string; title?: string; round?: number; intents?: AgentIntent[]; slots?: number[]; actions?: { label: string; icon: string; running?: string }[] } }
   | { type: "step.end"; data: { index: number; label?: string } }

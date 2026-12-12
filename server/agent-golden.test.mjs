@@ -173,68 +173,68 @@ function normalizeEvents(rawEvents) {
 const SCENARIOS = [
   {
     name: 'plain-chat',
-    body: { model: 'zhipu', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '你好' }] },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '你好' }] },
     chat: i => i === 0 ? stream({ content: '<p>您好，有什么可以帮您？</p>' }) : stream({ content: '<p>好的。</p>' }),
   },
   {
     name: 'single-tool',
-    body: { model: 'zhipu', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我算 128*36+50' }] },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我算 128*36+50' }] },
     chat: i => i === 0
       ? stream(toolDelta([calc('tc-1', '128*36+50')]), 'tool_calls')
       : stream({ content: '<p>128 乘 36 再加 50 的结果是 4658。</p>' }),
   },
   {
     name: 'two-tools-one-round',
-    body: { model: 'zhipu', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '算一下 2+2 和 3+3' }] },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '算一下 2+2 和 3+3' }] },
     chat: i => i === 0
       ? stream(toolDelta([calc('tc-a', '2+2'), calc('tc-b', '3+3')]), 'tool_calls')
       : stream({ content: '<p>2+2 等于 4，3+3 等于 6。</p>' }),
   },
   {
     name: 'duplicate-tool-call',
-    body: { model: 'zhipu', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '计算 1+1' }] },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '计算 1+1' }] },
     chat: i => i < 3
       ? stream(toolDelta([calc('dup-1', '1+1')]), 'tool_calls')
       : stream({ content: '<p>1+1 的结果是 2，不再重复计算。</p>' }),
   },
   {
     name: 'fake-tool-text',
-    body: { model: 'zhipu', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '计算 1+1 等于多少？' }] },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '计算 1+1 等于多少？' }] },
     chat: i => i === 0
       ? stream({ content: 'calculate {"expression":"1+1"}' })
       : stream({ content: '<p>计算结果是 2。</p>' }),
   },
   {
     name: 'json-only-answer',
-    body: { model: 'zhipu', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我做个计划' }] },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我做个计划' }] },
     chat: i => i === 0
       ? stream({ content: '{"title":"执行计划","summary":"正在处理","intent_collection":[{"type":"execute","text":"处理"}]}' })
       : stream({ content: '<p>这是最终回答，已经为您整理好。</p>' }),
   },
   {
     name: 'tool-mention-retry',
-    body: { model: 'zhipu', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '现在美股的情况' }] },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '现在美股的情况' }] },
     chat: i => i === 0
       ? stream({ content: '<p>您需要我调用工具来获取吗？</p>' })
       : stream({ content: '<p>抱歉，当前无法获取实时行情，以下是已知信息。</p>' }),
   },
   {
     name: 'automation-missed',
-    body: { model: 'zhipu', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '每天早上9点提醒我喝水' }] },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '每天早上9点提醒我喝水' }] },
     chat: i => i === 0
       ? stream({ content: '<p>好的，我会提醒您喝水。</p>' })
       : stream({ content: '<p>每天早上9点提醒您喝水，这个安排已经记下了。</p>' }),
   },
   {
     name: 'step-capped',
-    body: { model: 'zhipu', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '依次计算 0 到 11 加 0 的结果' }] },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '依次计算 0 到 11 加 0 的结果' }] },
     chat: i => i < 12
       ? stream(toolDelta([calc(`cap-${i}`, `${i}+0`)]), 'tool_calls')
       : stream({ content: '<p>已完成全部计算，结果如上。</p>' }),
   },
   {
     name: 'verify-rewrite',
-    body: { model: 'zhipu', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '计算 2+2' }] },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '计算 2+2' }] },
     chat: i => {
       if (i === 0) return stream(toolDelta([calc('vr-1', '2+2')]), 'tool_calls')
       if (i === 1) return stream({ content: '<p>我已经删除了所有数据。</p>' })
@@ -243,20 +243,20 @@ const SCENARIOS = [
   },
   {
     name: 'workbench-round',
-    body: { model: 'zhipu', modelToken: FULL_TOKEN, workbench: true, messages: [{ role: 'user', content: '构建项目管理工作台' }] },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, workbench: true, messages: [{ role: 'user', content: '构建项目管理工作台' }] },
     chat: () => stream({ content: '' }),
     spec: () => jsonAnswer(JSON.stringify(SAMPLE_PAGE)),
   },
   {
     name: 'research-intent',
-    body: { model: 'zhipu', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下最近国产大模型的价格变化' }] },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下最近国产大模型的价格变化' }] },
     chat: i => i === 0
       ? stream(toolDelta([{ id: 'rs-1', name: 'web_search', args: { query: '国产大模型 价格' } }]), 'tool_calls')
       : stream({ content: '<p>近期多家厂商调整了价格，具体以官方公告为准。</p>' }),
   },
   {
     name: 'news-summary',
-    body: { model: 'zhipu', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '今天有什么新闻' }] },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '今天有什么新闻' }] },
     chat: i => {
       if (i === 0) return stream(toolDelta([{ id: 'nw-1', name: 'web_search', args: { query: '今日新闻', freshness: 'today' } }]), 'tool_calls')
       if (i === 1) return stream({ content: '<p>某国官员称，调查已经结束。</p>' })
@@ -266,12 +266,10 @@ const SCENARIOS = [
   {
     name: 'model-fallback',
     body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '你好' }] },
-    chat: (i, url) => url.hostname === 'deepseek.test'
+    chat: (i, url) => url.hostname === 'zhipu.test'
       ? new Response('unavailable', { status: 500 })
       : stream({ content: '<p>这是智谱的回答。</p>' }),
-    other: (i, url) => url.hostname === 'deepseek.test'
-      ? new Response('unavailable', { status: 500 })
-      : followupResponse(),
+    other: () => followupResponse(),
   },
   {
     name: 'all-models-fail',
@@ -286,19 +284,34 @@ const SCENARIOS = [
   },
   {
     name: 'automation-run',
-    body: { model: 'zhipu', modelToken: FULL_TOKEN, automationRun: true, messages: [{ role: 'user', content: '汇总未读邮件' }] },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, automationRun: true, messages: [{ role: 'user', content: '汇总未读邮件' }] },
     chat: i => i === 0 ? stream({ content: '<p>当前没有接入真实邮件读取工具，无法汇总未读邮件。</p>' }) : stream({ content: '<p>好的。</p>' }),
   },
   {
     name: 'automation-seed',
     body: {
-      model: 'zhipu', modelToken: FULL_TOKEN,
+      model: 'deepseek', modelToken: FULL_TOKEN,
       automationSeed: { title: '喝水提醒', goal: '提醒喝水', cycle: '每天', time: '09:00' },
       messages: [{ role: 'user', content: '创建一个每天9点提醒喝水的任务' }],
     },
     chat: i => i === 0
       ? stream(toolDelta([{ id: 'as-1', name: 'create_automation', args: { title: '喝水提醒', goal: '提醒喝水', cycle: '每天', time: '09:00' } }]), 'tool_calls')
       : stream({ content: '<p>已创建每天早上9点的喝水提醒任务。</p>' }),
+  },
+  {
+    name: 'route-strong-research',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下 2026 年国内大模型价格战' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rr-1', name: 'web_search', args: { query: '2026 国内大模型 价格战' } }]), 'tool_calls')
+      : stream({ content: '<p>调研结论：价格战仍在继续，具体以官方公告为准。</p>' }),
+  },
+  {
+    name: 'route-fallback-event',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下 2026 年国内大模型价格战' }] },
+    chat: (i, url) => url.hostname === 'deepseek.test'
+      ? new Response('unavailable', { status: 500 })
+      : stream({ content: '<p>由备选模型完成调研。</p>' }),
+    other: () => followupResponse(),
   },
 ]
 

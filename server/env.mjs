@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { modelRouteWarnings } from './model-router.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const DEFAULT_ENV_FILE = path.join(ROOT, '.env.local')
@@ -248,6 +249,7 @@ function runCheck() {
   const safety = checkEnvFileSafety(envFile)
   const result = validateModelConfig(config)
   const switchResult = validateModelSwitch(modelSwitch)
+  const routeWarnings = modelRouteWarnings()
 
   console.log('模型配置检查')
   console.log(`  配置文件: ${envFile}`)
@@ -263,7 +265,7 @@ function runCheck() {
   for (const error of [...safety.errors, ...result.errors, ...switchResult.errors]) {
     console.log(`  [错误] ${error}`)
   }
-  for (const warning of result.warnings) {
+  for (const warning of [...result.warnings, ...routeWarnings]) {
     console.log(`  [提示] ${warning}`)
   }
 
