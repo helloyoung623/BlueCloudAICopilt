@@ -15,6 +15,8 @@ process.env.DEEPSEEK_BASE_URL = 'http://deepseek.test'
 process.env.MODEL_SWITCH_PASSWORD = '483927'
 process.env.MODEL_SWITCH_SECRET = 'test-secret-for-agent-golden-tests-0123456789'
 delete process.env.SEARCH_API_KEY
+// tools.mjs 读取的是 BRAVE_SEARCH_API_KEY，且会先合并 .env.local；这里显式置空，覆盖外部环境和 .env.local。
+process.env.BRAVE_SEARCH_API_KEY = ''
 delete process.env.AGENT_DEBUG
 
 const { handleChat } = await import('./index.mjs')
