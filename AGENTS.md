@@ -19,6 +19,7 @@ React + Vite + Tailwind 前端，配一个 Node 服务端（`server/`），最�
 | `src/styles/` | 全局样式、主题、字体 |
 | `src/imports/` | Figma Make 导出的设计原稿和素材（**只读**，不要改，也不要往里加新文件） |
 | `server/` | 本地 Node 服务（`pnpm serve`）：agent、搜索、工作台、防护等；主聊天 Agent 图在 `agent-graph.mjs` |
+| `server/skills/` | Agent 技能：`<技能名>/SKILL.md`，新增规则见 `server/skills/README.md` |
 | `api/` | Vercel Serverless 函数 |
 | `public/` | 静态资源：`assets/` 图标图片，`fonts/` 字体，`vendor/` 第三方脚本 |
 | `scripts/` | 构建、检查、测试分片等工程脚本 |
@@ -41,6 +42,7 @@ React + Vite + Tailwind 前端，配一个 Node 服务端（`server/`），最�
 | 单元测试 | 紧挨被测文件 | `<被测文件名>.test.mjs`，并加进 `package.json` 的 `test` 脚本 |
 | 浏览器回归测试 | `tests/browser/` | `<功能>.test.mjs` |
 | 服务端代码 | `server/` | `kebab-case.mjs`，测试 `kebab-case.test.mjs` |
+| 新的 Agent 技能 | `server/skills/<技能名>/SKILL.md` | 目录名即技能名，只允许小写字母、数字、连字符 |
 | 图标 / 图片 | `public/assets/` | 沿用现有命名 |
 | 开发方案、设计说明 | `docs/plans/` | `YYYY-MM-DD-<英文短主题>.md`，标题下一行写 `> 状态：草稿 / 进行中 / 已完成 / 已放弃` |
 | 稳定的设计规则 | 追加到 `guidelines/Guidelines.md` 对应小节 | — |

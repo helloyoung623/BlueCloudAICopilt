@@ -1,6 +1,6 @@
 # 接入 LangGraph.js 作为 Agent Harness
 
-> 状态：进行中
+> 状态：进行中（1A、1B、1D 已完成；1C 按产品负责人决定暂缓，故第一期**尚未**整体完成）
 
 ## 0. 先读这一节
 
@@ -137,6 +137,7 @@ corepack pnpm@10.34.3 add -E @langchain/langgraph@1.8.0 @langchain/core@1.5.4
 | `src/app/chat/approval-card.tsx` | 1C | 审批卡片 |
 | `server/skills.mjs` + `.test.mjs` | 1D | Skill 加载器 |
 | `server/skills/<name>/SKILL.md` | 1D | Skill 文件 |
+| `server/skills/README.md` | 1D | 怎么写 Skill、字段说明、加载边界 |
 | `vercel.json` | 1C、1D | 函数时长、打包 skills 目录 |
 | `package.json` 的 `test` 脚本 | 每个阶段 | 新测试文件必须加进去（AGENTS.md 规定） |
 | `AGENTS.md`、`docs/README.md`、本文档 | 每个阶段 | 同步目录地图、已知限制、状态 |
@@ -482,7 +483,12 @@ export function orderModels(models, tier, { fast = 'zhipu', strong = 'deepseek' 
 
 ---
 
-### 4.3 阶段 1C：高危操作审批暂停 / 恢复
+### 4.3 阶段 1C：高危操作审批暂停 / 恢复（暂缓）
+
+> **2026-12-12 产品负责人决定：本阶段暂缓，1D 先做。** 暂缓期间不实现审批卡片、不接数据库、
+> 不加登录，也不新增任何删除 / 覆盖 / 修改已有文件的真实高危工具；`server/tool-policy.mjs`
+> 与 `TOOL_RISK` 登记**本期不实现**（1D 里 `load_skill` 的 `TOOL_RISK = read` 登记随 1C 一起补，
+> 现阶段不虚构一套审批系统去承接它）。1C 恢复时需要先补齐下面的「开工前提」，再按本节实现。
 
 **分支名：** `feat/agent-approval`
 **PR 标题：** `feat: 高危操作执行前暂停等待用户确认`
@@ -642,7 +648,7 @@ export async function getCheckpointer() { /* … */ }
 
 ---
 
-### 4.4 阶段 1D：Skill 机制
+### 4.4 阶段 1D：Skill 机制（已完成）
 
 **分支名：** `feat/agent-skills`
 **PR 标题：** `feat: 引入 SKILL.md 技能机制`
@@ -726,6 +732,37 @@ export function renderSkillCatalog(skills) { /* 生成「可用技能」清单�
 - [ ] `server/skills/README.md` 存在；`AGENTS.md` 已更新。
 - [ ] `pnpm check`、`pnpm test:browser`、CI 全绿。
 - [ ] 1D 合并后，本文档状态更新为「第一期已完成」。
+  > 暂不适用：1C 已按产品负责人决定暂缓，第一期只剩 1D 完成，整体仍是「进行中」。文档顶部状态与
+  > 4.3 小节已按这个口径标注。
+
+#### 1D-实际实现说明（与上面条文的差异，验收时以这一节为准）
+
+1. **`vercel.json` 没有「两个函数配置」。** 计划写这一条时的假设不成立：当前 `vercel.json` 只有
+   `regions` 和 `rewrites`，一个函数的配置都没有。实际引用 `server/index.mjs`（也就是会读技能文件）
+   的入口只有 `api/chat.mjs`，所以只给它加了 `"includeFiles": "server/skills/**"`；
+   `api/model.mjs`、`api/model/demo.mjs`、`api/icon.mjs` 不读技能，不加。函数时长、内存、
+   `maxDuration` 一律没动（零预算，不改 Production 配置）。
+2. **技能目录解析不依赖 `process.cwd()`。** 用 `import.meta.url` 依次试
+   `./skills/`、`../server/skills/`、`../skills/`，取第一个存在的目录：本地跑源码命中第一个，
+   Vercel 打包后函数入口在 `api/` 下、`includeFiles` 带进来的文件保持项目相对路径，命中第二个。
+   三个都不存在就抛错，错误信息列出试过的绝对路径。
+3. **加载失败不静默。** `server/skills.mjs` 在模块加载时读一次并缓存；失败原因由
+   `PROJECT_SKILLS_ERROR` 交给 `server/index.mjs` 的 `getStartupErrors()`，和「缺 API Key」同样
+   处理：本地 `pnpm serve` 拒绝启动，`/api/chat` 直接 500 并带上原因。绝不带着缺失的提示词继续跑。
+4. **`load_skill` 的执行经 `executeTool` 的 `context.loadSkill` 分发**，不在 `tools.mjs` 里
+   `import` `skills.mjs`：`skills.mjs` 要 import `TOOL_SCHEMAS` 校验工具名，反向 import 会成环。
+   工具函数只在 `AGENT_SKILL_TOOL=1` 时追加到工具表末尾，`TOOL_META` 里的 label 与
+   `describeToolAction` 的「加载技能「<name>」」照计划实现；`TOOL_RISK` 登记随 1C 补。
+5. **`load_skill` 只做名字精确匹配**（去掉首尾空白），不拼路径、不读文件。`../` 之类的输入直接
+   `ok: false`，不存在「目录以外文件」这条路径。
+6. **`model_tier` 只做「快 → 强」的单向提升**，而且放在意图判定之后：`research` / `automation`
+   本来就由 `intent:*` 判成强模型，reason 保持原样，既有 `model.selected` 事件一个字都不变。
+   新增技能若声明 `strong` 且 `when` 命中一个原本走快模型的意图，reason 是 `skill:<name>`。
+7. 新增 `server/skills/README.md`（怎么写技能、字段、加载边界），`AGENTS.md` 的目录地图和
+   文件放置规范各加一行。`server/skills.test.mjs` 已加进 `package.json` 的 `test` 脚本。
+8. 黄金快照只新增 `skill-tool-enabled` 一个场景（`AGENT_SKILL_TOOL=1` + 模型调用 `load_skill`），
+   其余 20 个场景逐字节不变 —— 这就是「迁移后提示词逐字节一致」和「默认关闭时工具表不变」的证据。
+   测试文件顶部显式 `delete process.env.AGENT_SKILL_TOOL`，场景级变量跑完立刻还原。
 
 ---
 
