@@ -29,9 +29,10 @@ const opts = { modelAutostart: false, skipSplash: true };
 /**
  * hover 产物面板的某一行，直到行内操作项真的显形。
  *
- * 不能只算一次坐标就 mouse.move：定位会滚动聊天区，CI 上滚动/高亮动画比本地慢，
- * 算坐标时行还没落位，鼠标就停在空处，操作项永远不出现。这里每一轮都重新量一次
- * 位置再 hover，确认显形才返回，比固定 sleep 更能反映「hover 即展开」的真实行为。
+ * 不能用「算一次坐标 + mouse.move」：定位会滚动聊天区，CI 上滚动/高亮动画比本地慢，
+ * 算坐标时行还没落位（甚至在折叠线以下），鼠标就停在空处，操作项永远不出现。
+ * 这里用 ElementHandle.hover()——Puppeteer 会先把元素滚进视口再移到它的中心，
+ * 并且每一轮重新取一次当前行，确认显形才返回。
  */
 async function hoverArtifactRow(page, fileName, labels, timeout = 10000) {
   const visibleLabels = () => page.evaluate(({ needle, expected }) => {
@@ -46,17 +47,18 @@ async function hoverArtifactRow(page, fileName, labels, timeout = 10000) {
   }, { needle: fileName, expected: labels });
 
   const deadline = Date.now() + timeout;
+  // 先把指针挪到无关处：如果上一轮已经停在同一坐标，再 move 过去不会派发 mousemove，
+  // 行内 hover 态就不会被触发（CI 上第一次失败正是栽在这里）。
+  await page.mouse.move(4, 4);
   while (Date.now() < deadline) {
-    const point = await page.evaluate((needle) => {
+    const handle = await page.evaluateHandle((needle) => {
       const panel = document.querySelector('[role="dialog"][aria-label="产物"]');
-      const row = [...(panel?.querySelectorAll("[data-artifact-id]") ?? [])]
-        .find(node => (node.textContent || "").includes(needle));
-      if (!row) return null;
-      const rect = row.getBoundingClientRect();
-      return { x: rect.x + 40, y: rect.y + rect.height / 2 };
+      return [...(panel?.querySelectorAll("[data-artifact-id]") ?? [])]
+        .find(node => (node.textContent || "").includes(needle)) ?? null;
     }, fileName);
-    if (point) {
-      await page.mouse.move(point.x, point.y);
+    const row = handle.asElement();
+    if (row) {
+      await row.hover().catch(() => {});
       const shown = await visibleLabels();
       if (shown.length === labels.length) return;
     }
