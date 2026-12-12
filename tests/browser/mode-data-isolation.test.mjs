@@ -7,6 +7,7 @@ import {
   waitForCalls,
   waitForHome,
   waitForIdle,
+  waitForDemoFlipDone,
   waitForText,
   withPage,
 } from "./harness.mjs";
@@ -60,6 +61,7 @@ async function enterRealMode(page) {
   await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") === "off", { timeout: 8000 });
   await waitForText(page, "进入演示模式");
   await page.waitForSelector(DIALOG, { hidden: true, timeout: 8000 });
+  await waitForDemoFlipDone(page);
 }
 
 /** 不校验密码地退回演示模式（进入演示模式本来就不需要密码）。 */
@@ -67,6 +69,7 @@ async function enterDemoMode(page) {
   await revealBar(page);
   await page.click(BAR_BUTTON);
   await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") !== "off", { timeout: 8000 });
+  await waitForDemoFlipDone(page);
 }
 
 /**
@@ -247,6 +250,9 @@ test("演示模式仍保留新任务页示例卡片链路不受影响", { timeou
 test("搜索弹窗：真实模式对应真实任务/项目且无 mock，演示模式显示演示数据", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page }) => {
     const openSearch = async () => {
+      // 切模式会翻页 700ms：翻到 rotateY 90° 时页面被压成一条线，
+      // 元素有 DOM 但面积为 0，直接 click 会被判成「not clickable」。先等翻页收尾。
+      await waitForDemoFlipDone(page);
       await page.waitForSelector('button[aria-label="搜索"]', { timeout: 8000 });
       await page.click('button[aria-label="搜索"]');
       await page.waitForSelector(`${DIALOG}[aria-label="搜索"]`, { timeout: 8000 });

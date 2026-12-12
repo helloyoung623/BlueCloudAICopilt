@@ -698,6 +698,78 @@ export async function withPage(browser, app, fn, options = {}) {
   return result;
 }
 
+/**
+ * 等演示模式的翻页动画（2000ms 透视 + rotateY 700ms）真正结束。
+ *
+ * 翻页到 rotateY 90° 附近时页面被压成一条线，元素虽然有 DOM、有 textContent，
+ * 但 getBoundingClientRect 面积为 0，Puppeteer 会直接判成「Node is either not
+ * clickable or not an Element」。所以任何切模式的用例在点页面里的东西之前，
+ * 都必须先等这次动画收尾，而不是只等 localStorage 的开关值。
+ */
+export async function waitForDemoFlipDone(page, timeout = 4000) {
+  await page.waitForFunction(
+    () => {
+      const stage = document.querySelector(".demo-mode-page");
+      if (!stage) return true;
+      const transform = getComputedStyle(stage).transform;
+      return transform === "none" || transform === "matrix(1, 0, 0, 1, 0, 0)";
+    },
+    { timeout },
+  );
+}
+
+/** 顶边演示条：先移到顶部中央把它唤出，再等按钮落到原位（否则点在位移动画中途会失败）。 */
+async function revealDemoBar(page) {
+  await page.bringToFront();
+  await page.mouse.move(720, 5);
+  await page.waitForFunction(
+    () => document.querySelector(".demo-mode-bar")?.classList.contains("demo-mode-bar--visible"),
+    { timeout: 5000 },
+  );
+  await page.waitForFunction(
+    () => Math.abs((document.querySelector(".demo-mode-bar button")?.getBoundingClientRect().top ?? 99)) < 0.1,
+    { timeout: 5000 },
+  );
+}
+
+/**
+ * 把页面切到「真实模式 + 空数据」基线，供与演示模式无关的老用例使用。
+ *
+ * 产品默认是演示模式（localStorage 没有记录时按 on 处理），并会注入演示种子项目/任务；
+ * 老用例假设的是干净的真实模式基线，所以要在开头显式切过去：
+ * ・先清空本地数据，避免同一个 browser context 里前一条用例留下的真实数据串进来；
+ * ・已有有效凭证：直接改开关 + 刷新即可（模型开关 autostart 会给一个本地占位凭证）；
+ * ・没有凭证（例如 modelAutostart:false 的用例）：走产品自己的六格密码校验，
+ *   回归 mock 固定密码 123456，不用假 token 绕过后端语义。
+ */
+export async function startInRealMode(page, password = "123456") {
+  await page.evaluate(() => {
+    try {
+      // 演示模式的种子、上一用例留下的项目/任务都要清掉，否则「空基线」不成立。
+      localStorage.clear();
+      localStorage.setItem("wb:demo-mode", "off");
+    } catch (error) {
+      console.error("无法重置本地数据:", error);
+    }
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
+  await waitForDemoFlipDone(page);
+
+  const alreadyReal = await page.evaluate(() => localStorage.getItem("wb:demo-mode") === "off");
+  if (alreadyReal) return;
+
+  // 没有有效凭证时产品会把开关如实写回 on（既有行为，不改），这里走正常解锁路径。
+  await revealDemoBar(page);
+  await page.click(".demo-mode-bar button");
+  await page.waitForSelector(".mpd-input", { timeout: 8000 });
+  await page.click(".mpd-input");
+  await page.keyboard.type(password, { delay: 30 });
+  await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") === "off", { timeout: 8000 });
+  await page.waitForSelector('[role="dialog"]', { hidden: true, timeout: 8000 });
+  await waitForDemoFlipDone(page);
+}
+
 export const bodyText = (page) => page.evaluate(() => document.body.innerText.replace(/\n+/g, " | "));
 export const chatText = (page) =>
   page.$eval("[data-chat-scroll]", (el) => el.innerText).catch(() => "");

@@ -449,14 +449,16 @@ test("项目数据写入失败时不提示导入成功，文件不进入来源",
 
     await setMode(page, false);
     await createProject(page, "验收-项目数据写失败");
-    // 让「真实模式项目数据」的下一次写入抛配额错误，模拟 localStorage 写失败。
+    // 让「真实模式项目数据」在写入这次上传的文件时抛配额错误，模拟 localStorage 写失败。
+    // 不能只让「下一次写」失败：页面在上传前后还可能有别的项目写入（自动保存、规范化）
+    // 先把那一枪吃掉，真正带文件的那次反而写成功，用例就会假通过/假失败。
     await page.evaluate(() => {
       const real = Storage.prototype.setItem;
-      window.__failProjectSaveOnce = false;
       Storage.prototype.setItem = function (key, value) {
         const name = String(key);
-        if (window.__failProjectSaveOnce && name.includes("bluecloud.app.projects") && !name.includes("demo")) {
-          window.__failProjectSaveOnce = false;
+        const payload = String(value);
+        if (name.includes("bluecloud.app.projects") && !name.includes("demo")
+          && payload.includes("bluecloud-save-fail.txt")) {
           const error = new Error("quota exceeded");
           error.name = "QuotaExceededError";
           throw error;
@@ -464,7 +466,6 @@ test("项目数据写入失败时不提示导入成功，文件不进入来源",
         return real.call(this, key, value);
       };
     });
-    await page.evaluate(() => { window.__failProjectSaveOnce = true; });
     await uploadSource(page, filePath);
 
     // 写失败必须明确提示，且绝不能提示「已添加」。
