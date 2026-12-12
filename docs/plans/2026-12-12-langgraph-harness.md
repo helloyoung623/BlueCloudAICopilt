@@ -1,6 +1,6 @@
 # 接入 LangGraph.js 作为 Agent Harness
 
-> 状态：草稿
+> 状态：进行中
 
 ## 0. 先读这一节
 
@@ -147,7 +147,7 @@ corepack pnpm@10.34.3 add -E @langchain/langgraph@1.8.0 @langchain/core@1.5.4
 
 **顺序固定：1A → 1B → 1C → 1D。** 上一个 PR 合并进 `main` 之后，下一个阶段才能从最新的 `main` 切分支。
 
-### 4.1 阶段 1A：换底座，行为零变化
+### 4.1 阶段 1A：换底座，行为零变化（已完成）
 
 **分支名：** `refactor/langgraph-harness`
 **PR 标题：** `refactor: 主聊天 Agent 循环迁移到 LangGraph（行为不变）`

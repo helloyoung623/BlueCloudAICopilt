@@ -1,0 +1,447 @@
+// 主聊天 Agent 的 LangGraph 图。
+// 只放可序列化的数据进状态；res / AbortController / 模型配置（含 API Key）/ 函数
+// 一律走 ctx（每次请求新建的 RunContext），绝不能进状态，否则接 Postgres 后会被持久化。
+import { Annotation, StateGraph, START, END } from '@langchain/langgraph'
+import { TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
+import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
+
+// 所有字段都用「后写覆盖」：节点返回新值即替换，不做合并。
+// 节点必须返回新数组 / 新对象（[...old, x]），不许原地修改 state 里的数组。
+export const ChatState = Annotation.Root({
+  // 请求里的输入，在整轮里不变（1C 恢复运行时要靠它，所以必须放在状态里）
+  input: Annotation(),          // { messages, lastUserContent, intentMode, workbenchRound, demoMode, automationSeed, activeToolNames }
+  conversation: Annotation(),   // OpenAI 格式消息数组，等同原来的 conversation
+  step: Annotation(),
+  capped: Annotation(),
+  dupStreak: Annotation(),
+  flags: Annotation(),          // { automationTried, jsonRetried, toolMentionRetried, fakeToolTried }
+  toolLog: Annotation(),
+  toolCache: Annotation(),      // 普通对象 { [key]: output }。原来是 Map，Map 不能序列化，必须改成对象
+  collectedSources: Annotation(),
+  clarifyQuestion: Annotation(),
+  pending: Annotation(),        // { calls: [...], source: 'model' | 'fake' } | null，等待 tools 节点执行的调用
+  final: Annotation(),          // { answer, text, textChunks, newsFailed } | null，交给 finalize 节点
+  next: Annotation(),           // 'agent' | 'tools' | 'finalize' | 'end'
+})
+
+export const RECURSION_LIMIT = 100
+
+// Agent 循环上限：防止模型反复调工具导致无限循环 / 烧 token。
+// 6 步对多工具任务太紧（查两地天气+两次计算+检索+建任务就会撞上限），放宽到 12；
+// 撞上限时不再中止，而是撤掉工具强制模型用已有结果收口作答。
+const MAX_AGENT_STEPS = 12
+
+export function initialChatState(input, conversation) {
+  return {
+    input,
+    conversation,
+    step: 0,
+    capped: false,
+    dupStreak: 0,
+    flags: { automationTried: false, jsonRetried: false, toolMentionRetried: false, fakeToolTried: false },
+    toolLog: [],
+    toolCache: {},
+    collectedSources: [],
+    clarifyQuestion: '',
+    pending: null,
+    final: null,
+    next: 'agent',
+  }
+}
+
+/**
+ * @param {object} ctx  RunContext，见 server/index.mjs 里的 createRunContext
+ * @param {{ checkpointer?: any }} [options]
+ */
+export function buildChatGraph(ctx, options = {}) {
+  // route：原 handleChat 里 `if (workbenchRound) { … return }` 的分叉
+  const route = state => (state.input.workbenchRound ? 'workbench' : 'agent')
+
+  // workbench：直接调用 ctx.runWorkbenchRound()（原 if (workbenchRound) {…} 整块搬进 index.mjs 的一个函数）
+  async function workbench() {
+    await ctx.runWorkbenchRound()
+    return { next: 'end' }
+  }
+
+  // agent：原 while(true) 循环体里「调模型」到「决定下一步」的全部逻辑：
+  //   步数用尽 capped 提示 → newsFailed 判断 → callModel →
+  //   toolCalls 为空时：漏项补做 / 只出 JSON 重试 / 纸面工具调用 / 提工具不调重试 / clarifyQuestion 纠正 →
+  //       真正收口时把 answer 等写进 final，next='finalize'
+  //       纸面工具调用：不要在这里执行，写进 pending（source:'fake'），next='tools'
+  //   capped 且仍要调工具 → 原样发兜底文案 + run.end，next='end'
+  //   把 assistant(tool_calls) 推进 conversation →
+  //   重复调用吸收（整轮都命中缓存）→ 回灌缓存结果，next='agent'
+  //   否则 pending = { calls: toolCalls, source: 'model' }，next='tools'
+  // 原来的 `step++; continue` 一律改成「返回 step: state.step + 1, next: 'agent'」。
+  // 原来的 `if (closed) return` 一律改成 `if (ctx.isClosed()) return { next: 'end' }`。
+  async function agent(state) {
+    if (ctx.isClosed()) return { next: 'end' }
+
+    const conversation = state.conversation
+    const step = state.step
+    const flags = state.flags
+    const newsFailed = isBroadTodayNewsRequest(state.input.lastUserContent)
+      && state.toolLog.some(entry => entry.name === 'web_search')
+      && state.toolLog.every(entry => entry.name === 'web_search')
+      && !state.toolLog.some(entry => entry.name === 'web_search' && entry.ok)
+
+    let capped = state.capped
+    let nextConversation = conversation
+    if (step >= MAX_AGENT_STEPS) {
+      capped = true
+      nextConversation = [...conversation, {
+        role: 'user',
+        content: '（系统提示：工具调用步数已用尽。请立刻停止调用工具，直接基于上面已经拿到的结果组织最终回答；确实没查到的部分，明确说明缺什么，不要编造。）',
+      }]
+    }
+
+    const failureAnswer = '<p>暂时无法获取足够的今日新闻内容进行总结，请稍后重试。</p>'
+    const { text, textChunks, toolCalls } = newsFailed
+      ? { text: failureAnswer, textChunks: [failureAnswer], toolCalls: [] }
+      : await ctx.callModel({
+        messages: nextConversation,
+        tools: capped ? undefined : ctx.activeTools,
+      })
+    if (ctx.isClosed()) return { next: 'end', conversation: nextConversation, capped }
+
+    if (toolCalls.length === 0) {
+      // ── 漏项补做：多诉求任务里模型常常做完前几项就收口，把「建一个自动化任务」
+      // 这类要求整段忘掉（正文里还说已经做了）。收口前补一次，不给它悄悄跳过的机会。
+      if (!capped && !flags.automationTried) {
+        const askedText = state.input.lastUserContent
+        const wantsAutomation = /(自动化任务|定时任务)/.test(askedText)
+          || /(每天|每周|每月|每年|以后每).{0,24}(提醒我|发我|发给我|告诉我|汇总|推送|生成)/.test(askedText)
+          || /(创建|建|设置|加|做)一?个.{0,10}(自动化|定时|提醒)/.test(askedText)
+        const alreadyCalled = state.toolLog.some(entry => entry.name === 'create_automation')
+        if (wantsAutomation && !alreadyCalled) {
+          return {
+            conversation: [...nextConversation,
+              { role: 'assistant', content: '还有一项要求没执行，我补上。' },
+              {
+                role: 'user',
+                content: '（系统提示：用户还要求创建一个自动化任务，你还没有调用 create_automation。现在立刻调用它把任务建好（周期和时刻按用户原话）。这一轮只调用工具、不要写正文，完整回答等所有工具都执行完再一次性写。）',
+              }],
+            flags: { ...flags, automationTried: true },
+            capped,
+            step: step + 1,
+            next: 'agent',
+          }
+        }
+      }
+
+      // 模型不再请求工具 → 这一轮就是最终回答。此时才发 answer.start 并回放正文，
+      // 前端逐块收到 delta，仍有逐字渲染的观感，但绝不会跟工具阶段重叠。
+      // 模型有时会只输出执行意图 JSON 却不真的调工具，这种 JSON 绝不能当正文给用户看。
+      let rawAnswer = ctx.stripPlanJson(text)
+      // 模型只吐了执行意图 JSON、没写正文：再给它一次机会（只一次，避免死循环）
+      if (!rawAnswer.trim() && !flags.jsonRetried) {
+        return {
+          conversation: [...nextConversation,
+            { role: 'assistant', content: '（只输出了计划，没有写正文）' },
+            {
+              role: 'user',
+              content: '（系统提示：你刚才只输出了计划 JSON，既没调用工具也没写正文。现在立刻发起 tool_calls 去执行（如果还需要查数据），或者直接用中文写回答正文；不要再输出任何 JSON、代码块或英文键名。）',
+            }],
+          flags: { ...flags, jsonRetried: true },
+          capped,
+          step: step + 1,
+          next: 'agent',
+        }
+      }
+
+      // 模型没调工具、正文却在说「调用工具 / 帮您查 / 需要查询」：它把该自己做的动作
+      // 推回给了用户（实测「现在美股的情况」被回「您需要我调用工具来获取…吗？」）。
+      // 这种正文绝不能发出去——注入系统提示强制它要么调工具、要么基于已有知识直接作答。
+      const plainNow = ctx.htmlToPlain(rawAnswer)
+      // 弱模型有时把工具调用写成正文文本（"web_search {\"query\":…}"）：解析成真实调用替它执行，
+      // 结果回灌 conversation（与真实 tool_call 同一套事件流），下一轮模型基于结果写正文。
+      const fakeBody = plainNow.trim().replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/i, '')
+      const fakeMatch = /^([a-z_]+)\s*[:：]?\s*(\{[\s\S]*\})\s*$/.exec(fakeBody)
+      // 只认本轮真正挂上的工具：automationRun / workbench 轮次已把 create_automation 摘掉，
+      // 这里若仍按全量 TOOL_SCHEMAS 判断，模型把调用写成正文文本就会被替它真执行，等于绕过摘除。
+      const parsedName = fakeMatch && state.input.activeToolNames.includes(fakeMatch[1]) ? fakeMatch[1] : null
+      // 明确要求今日新闻概览时，模型漏掉工具调用也要先执行真实搜索，不能直接凭记忆作答。
+      const needsNewsSearch = !parsedName && !capped && isBroadTodayNewsRequest(state.input.lastUserContent)
+        && !state.toolLog.some(entry => entry.name === 'web_search')
+        && state.input.activeToolNames.includes('web_search')
+      const fakeName = parsedName || (needsNewsSearch ? 'web_search' : null)
+      let fakeArgs = null
+      if (parsedName) { try { fakeArgs = JSON.parse(fakeMatch[2]) } catch { fakeArgs = null } }
+      else if (needsNewsSearch) fakeArgs = { query: '今日新闻头条', freshness: 'today' }
+      if (fakeName && fakeArgs && typeof fakeArgs === 'object' && !flags.fakeToolTried) {
+        const tcId = `fake_${Date.now()}`
+        return {
+          conversation: nextConversation,
+          pending: {
+            calls: [{ id: tcId, function: { name: fakeName, arguments: JSON.stringify(fakeArgs) } }],
+            source: 'fake',
+          },
+          flags: { ...flags, fakeToolTried: true },
+          capped,
+          next: 'tools',
+        }
+      }
+      if (!flags.toolMentionRetried && !capped && /工具|需要[^，。；]{0,6}(查|搜索|检索|获取)|无法(提供|获取)[^，。；？！]{0,8}最新/.test(plainNow)) {
+        return {
+          conversation: [...nextConversation,
+            { role: 'assistant', content: rawAnswer },
+            {
+              role: 'user',
+              content: '（系统提示：你刚才的回答在「提工具」但没有调用任何工具，这是不允许的。要么现在就发起 tool_calls 调用合适的工具（实时行情、新闻、价格用 web_search），要么直接基于已有知识用中文写完整回答，不许反问用户「要不要查」、不许在正文里提「调用工具」。二选一，现在就做。）',
+            }],
+          flags: { ...flags, toolMentionRetried: true },
+          capped,
+          step: step + 1,
+          next: 'agent',
+        }
+      }
+      if (!rawAnswer.trim()) rawAnswer = '（暂时没有生成可展示的内容，请重试一次）'
+      // 条件不齐（created:false）时，模型喜欢写「已创建…，但需要您提供…」：
+      // 只保留服务端生成的那句追问，别让用户以为任务已经建好了。
+      const answer = state.clarifyQuestion && /已(为您)?创建|创建成功|已设置|已经创建|创建好了/.test(ctx.htmlToPlain(rawAnswer))
+        ? `<p>${state.clarifyQuestion.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</p>`
+        : rawAnswer
+
+      return {
+        conversation: nextConversation,
+        capped,
+        final: { answer, text, textChunks, newsFailed },
+        next: 'finalize',
+      }
+    }
+
+    // 工具已撤掉还要求调工具：模型没听话，不能再转圈。直接把已有结果收口。
+    if (capped) {
+      const fallback = '<p>这个问题要跑的步骤超过了单轮上限，我先按已经拿到的结果说：能查到的部分见上，没查到的先不动手，避免给你错的结论。</p>'
+      ctx.emit('answer.start', {})
+      ctx.emit('message.delta', { text: fallback })
+      ctx.emit('answer.end', {})
+      ctx.emit('run.end', { text: fallback, plainText: ctx.htmlToPlain(fallback), usage: ctx.usage, sources: state.collectedSources, followUps: [] })
+      return { next: 'end' }
+    }
+
+    const withAssistant = [...nextConversation, { role: 'assistant', content: text || '', tool_calls: toolCalls }]
+
+    // 重复调用吸收：模型经常把「刚查过的天气」再查一遍。整轮都是同参数重复调用时，
+    // 直接用上次结果回灌，不执行也不发事件——否则用户会看到「获取重庆天气」重复两遍，
+    // 既浪费步数又显得笨。（写工具不去重，每次调用都可能有副作用。）
+    const cacheKeyOf = (tc) => {
+      if (tc.function.name === 'create_automation') return ''
+      try {
+        return `${tc.function.name}:${JSON.stringify(JSON.parse(tc.function.arguments || '{}'))}`
+      } catch { return '' }
+    }
+    if (toolCalls.length > 0 && toolCalls.every(tc => {
+      const key = cacheKeyOf(tc)
+      return key && key in state.toolCache
+    })) {
+      // 连续第二次还在重复：说明提示没劝住它，别再空转，直接进收口轮。
+      const dupStreak = state.dupStreak + 1
+      const nextCapped = dupStreak >= 2
+      const backfilled = toolCalls.reduce((messages, tc) => [...messages, {
+        role: 'tool',
+        tool_call_id: tc.id,
+        content: `${JSON.stringify(state.toolCache[cacheKeyOf(tc)])}\n（这条结果本轮已经拿到过，不要重复调用同一工具，直接用已有结果回答。）`,
+      }], withAssistant)
+      return {
+        conversation: [...backfilled, {
+          role: 'user',
+          content: '（系统提示：上面这些结果你已经拿到了，不要再调用同一个工具。现在请直接用它们回答用户，缺的部分说明缺什么。）',
+        }],
+        dupStreak,
+        capped: nextCapped,
+        step: step + 1,
+        next: 'agent',
+      }
+    }
+
+    return {
+      conversation: withAssistant,
+      pending: { calls: toolCalls, source: 'model' },
+      capped,
+      next: 'tools',
+    }
+  }
+
+  // tools：原「const plan = buildPlanRound(toolCalls) …… for (const tc of toolCalls) {…} step++」整段，
+  //   以及原纸面工具调用分支里「plan.summary → tool.call → executeTool → tool.result」那段。
+  //   source === 'fake' 时保持原纸面分支的差异：不套 automationSeed、userText 用 lastUserContent、
+  //   toolLog 不写 raw、不写 toolCache、额外 push 那条空 content 的 assistant 消息（原代码在纸面分支里 push 的）。
+  //   结束后 pending=null, step+1, next='agent'。
+  async function tools(state) {
+    const { calls, source } = state.pending
+    const step = state.step
+    let conversation = state.conversation
+    const toolLog = [...state.toolLog]
+    const collectedSources = [...state.collectedSources]
+    const toolCache = { ...state.toolCache }
+    let clarifyQuestion = state.clarifyQuestion
+
+    if (source === 'fake') {
+      const tc = calls[0]
+      const fakeArgs = JSON.parse(tc.function.arguments || '{}')
+      const plan = ctx.buildPlanRound([tc])
+      ctx.emit('plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
+      conversation = [...conversation, { role: 'assistant', content: '', tool_calls: [{ id: tc.id, type: 'function', function: tc.function }] }]
+      const action = ctx.describeToolAction(tc.function.name, fakeArgs)
+      ctx.emit('tool.call', { callId: tc.id, name: tc.function.name, label: action, icon: TOOL_META[tc.function.name]?.icon ?? 'tool', running: `正在${action}`, round: step, args: fakeArgs })
+      const result = await executeTool(tc.function.name, fakeArgs, { userText: state.input.lastUserContent, demo: state.input.demoMode })
+      if (tc.function.name === 'create_automation' && result.output?.created === false && result.output?.question) {
+        clarifyQuestion = String(result.output.question)
+      }
+      ctx.emit('tool.result', { callId: tc.id, name: tc.function.name, label: action, ok: result.ok, round: step, output: result.output })
+      if (result.ok && Array.isArray(result.output?.sources) && result.output.sources.length) {
+        collectedSources.push(...result.output.sources)
+      }
+      conversation = [...conversation, { role: 'tool', tool_call_id: tc.id, content: JSON.stringify(result.output) }]
+      toolLog.push({ name: tc.function.name, ok: Boolean(result.ok), output: result.output })
+      return { conversation, toolLog, collectedSources, clarifyQuestion, pending: null, step: step + 1, next: 'agent' }
+    }
+
+    // 展示的步骤只来自本轮实际工具调用，不采用模型自行生成的计划。
+    const plan = ctx.buildPlanRound(calls)
+    // 意图随摘要一起下发：前端在摘要出现的同一刻就能渲染出执行中的意图，
+    // 不必等 tool.call 才出现动作行，避免工具很快返回时「摘要 → 完成」之间没有任何执行反馈。
+    ctx.emit('plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
+
+    for (const tc of calls) {
+      if (ctx.isClosed()) return { next: 'end' }
+      const meta = TOOL_META[tc.function.name] ?? { label: tc.function.name, icon: 'tool', running: `正在执行 ${tc.function.name}` }
+      let args = {}
+      try { args = JSON.parse(tc.function.arguments || '{}') } catch { /* 参数不是 JSON，按空对象执行，工具会回灌错误 */ }
+      // 弹窗创建：用户填的条件是唯一事实来源，模型漏字段/改时刻都以 seed 为准，
+      // 避免它把「每天 15:49」写成 09:00 或反过来追问用户。
+      if (state.input.automationSeed && tc.function.name === 'create_automation') {
+        const seed = state.input.automationSeed
+        args = {
+          ...args,
+          title: seed.title || args.title,
+          goal: seed.goal || args.goal,
+          cycle: seed.cycle || args.cycle,
+          time: seed.time || args.time,
+          weekdays: seed.weekdays?.length ? seed.weekdays : args.weekdays,
+          monthDays: seed.monthDays?.length ? seed.monthDays : args.monthDays,
+        }
+      }
+      // UI 不显示工具名，显示带执行对象的动作：获取重庆天气 / 计算 (128*36+50)/2。
+      const action = ctx.describeToolAction(tc.function.name, args)
+      ctx.emit('tool.call', { callId: tc.id, name: tc.function.name, label: action, icon: meta.icon, running: `正在${action}`, round: step, args })
+
+      const result = await executeTool(tc.function.name, args, {
+        // 弹窗创建以表单为准，不拿用户原话卡时刻
+        userText: state.input.automationSeed ? '' : state.input.lastUserContent,
+        demo: state.input.demoMode,
+      })
+      // 条件不齐时任务并没有创建：动作文案改成「核对任务条件」，
+      // 否则用户展开执行过程会看到「创建自动化任务」已完成，误以为已经建好。
+      const resultLabel = tc.function.name === 'create_automation' && result.output?.created === false ? '核对任务条件' : action
+      ctx.emit('tool.result', { callId: tc.id, name: tc.function.name, label: resultLabel, ok: result.ok, round: step, output: result.output })
+      if (tc.function.name === 'create_automation' && result.output?.created === false && result.output?.question) {
+        clarifyQuestion = String(result.output.question)
+      }
+
+      // 工具可在 output.sources 里返回真实来源（如联网搜索 / 文件检索的结果引用）；
+      // 累积后随 run.end 下发，前端只在收到非空 sources 时才显示来源徽标。
+      if (result.ok && Array.isArray(result.output?.sources) && result.output.sources.length) {
+        collectedSources.push(...result.output.sources)
+      }
+
+      conversation = [...conversation, { role: 'tool', tool_call_id: tc.id, content: JSON.stringify(result.output) }]
+      // 自检依据：工具名、是否成功、真实产出。只记事实，不做解释。
+      // raw 是模型的原始参数（跑批留档用，verify 不读它）。
+      toolLog.push({ name: tc.function.name, ok: Boolean(result.ok), output: result.output, raw: tc.function.arguments })
+      const cacheKey = tc.function.name === 'create_automation' ? '' : `${tc.function.name}:${JSON.stringify(args)}`
+      if (cacheKey && result.ok) toolCache[cacheKey] = result.output
+    }
+    return { conversation, toolLog, collectedSources, toolCache, clarifyQuestion, pending: null, step: step + 1, next: 'agent' }
+  }
+
+  // finalize：原「结果自检」到「run.end」整段（verify.* → answer.* → message.delta → 推荐追问 → run.end）
+  async function finalize(state) {
+    const { answer, text, textChunks, newsFailed } = state.final
+
+    // ── 结果自检：正文还压在服务端缓冲里，先拿它跟本轮工具的真实记录对一遍账 ──
+    // 不通过就让模型带着问题重写一次；重写仍不通过，把没对上的地方写在回答前面。
+    // 只在本轮真的调过工具时展示「核对」这一步，纯聊天不打扰用户。
+    const normalized = ctx.plainToHtml(answer)
+    let finalAnswer = normalized === answer ? answer : normalized
+    let verdict = null
+    let retried = false
+    if (state.toolLog.length && !newsFailed) {
+      ctx.emit('verify.start', { attempt: 1, label: '检查回答和工具状态' })
+      const newsSummary = isBroadTodayNewsRequest(state.input.lastUserContent)
+        && state.toolLog.some(entry => entry.name === 'web_search' && entry.ok)
+        && state.toolLog.every(entry => entry.name === 'web_search')
+      if (newsSummary) {
+        const checked = await ctx.checkNewsSummary(finalAnswer, state.toolLog, state.input.lastUserContent, state.conversation)
+        if (ctx.htmlToPlain(checked).trim().length >= 8) {
+          const urls = new Set(state.toolLog.flatMap(entry => entry.output?.results?.map(result => result.url) ?? []))
+          const body = ctx.plainToHtml(checked)
+            .replace(/^<p>\s*(?:以下|下面)(?:是|为)?[^<。！？.!?]{0,60}(?:新闻|事件|报道|消息)[：:。]?\s*<\/p>\s*/i, '')
+            .replace(/\s*\[[^\]]+\]\((https?:\/\/[^\s)]+)\)/g, (match, url) => urls.has(url) ? '' : match)
+            .replace(/\s*<a\s+[^>]*href=["'](https?:\/\/[^"']+)["'][^>]*>[^<]*<\/a>/gi, (match, url) => urls.has(url) ? '' : match)
+          finalAnswer = (state.input.demoMode
+            ? '<p>以下内容为模拟资讯，仅供演示。</p>'
+            : '<p>以下根据部分今日发布的新闻摘要整理；报道发布时间不一定是事件发生时间。</p>') + body
+        } else {
+          finalAnswer = '<p>已获取新闻摘要，但暂时无法可靠生成总结，请稍后重试。</p>'
+        }
+      }
+      verdict = verifyAnswer({ answerHtml: finalAnswer, toolLog: state.toolLog, sources: state.collectedSources })
+      // 留住「核对中」这一行的可见时间（前端逐条揭示是 400ms 一拍），
+      // 否则两个事件同帧到达，用户根本看不到这一步在跑
+      await new Promise(resolve => setTimeout(resolve, 520))
+      if (ctx.isClosed()) return { next: 'end' }
+      if (!verdict.ok && !newsSummary) {
+        retried = true
+        ctx.emit('verify.retry', { attempt: 2, label: '发现不一致，按依据重写', note: verdict.note })
+        const rewritten = await ctx.rewriteAnswer(finalAnswer, verdict, state.conversation)
+        if (ctx.isClosed()) return { next: 'end' }
+        if (ctx.htmlToPlain(rewritten).trim().length >= 8) finalAnswer = rewritten
+        verdict = verifyAnswer({ answerHtml: finalAnswer, toolLog: state.toolLog, sources: state.collectedSources })
+        await new Promise(resolve => setTimeout(resolve, 260))
+        if (ctx.isClosed()) return { next: 'end' }
+        if (!verdict.ok) {
+          const note = String(verdict.note).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          finalAnswer = `<p>有一项没能核对通过：${note}。下面是按现有依据整理的内容，请再确认。</p>${finalAnswer}`
+        }
+      }
+      ctx.emit('verify.result', { ok: verdict.ok, retried, note: verdict.note })
+      if (ctx.isClosed()) return { next: 'end' }
+    }
+
+    ctx.emit('answer.start', {})
+    if (finalAnswer === text) {
+      for (const chunk of textChunks) {
+        if (ctx.isClosed()) break
+        ctx.emit('message.delta', { text: chunk })
+      }
+    } else {
+      ctx.emit('message.delta', { text: finalAnswer })
+    }
+    if (ctx.isClosed()) return { next: 'end' }
+    // 正文已经发完：先单独发 answer.end，让前端立刻收尾打字机、出操作项，
+    // 不能等推荐追问生成（那次调用要好几秒），否则操作项会跟推荐问题一起冒出来。
+    ctx.emit('answer.end', {})
+    if (ctx.isClosed()) return { next: 'end' }
+    // 推荐追问基于本轮问题和最终回答单独生成；生成失败就返回空数组，前端不展示通用模板。
+    const followUps = await ctx.generateFollowUps(state.input.lastUserContent, finalAnswer)
+    if (ctx.isClosed()) return { next: 'end' }
+    ctx.emit('run.end', { text: finalAnswer, plainText: ctx.htmlToPlain(finalAnswer), usage: ctx.usage, sources: state.collectedSources, followUps })
+    return { next: 'end' }
+  }
+
+  const pick = state => state.next
+
+  return new StateGraph(ChatState)
+    .addNode('workbench', workbench)
+    .addNode('agent', agent)
+    .addNode('tools', tools)
+    .addNode('finalize', finalize)
+    .addConditionalEdges(START, route, ['workbench', 'agent'])
+    .addEdge('workbench', END)
+    .addConditionalEdges('agent', pick, { agent: 'agent', tools: 'tools', finalize: 'finalize', end: END })
+    .addConditionalEdges('tools', pick, { agent: 'agent', end: END })
+    .addEdge('finalize', END)
+    .compile(options.checkpointer ? { checkpointer: options.checkpointer } : {})
+}

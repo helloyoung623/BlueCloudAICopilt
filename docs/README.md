@@ -12,7 +12,7 @@
 | 日期 | 方案 | 状态 |
 |---|---|---|
 | 2026-10-19 | [执行块合并为单个「任务已完成」](plans/2026-10-19-merge-execution-blocks.md) | 已完成 |
-| 2026-12-12 | [接入 LangGraph.js 作为 Agent Harness](plans/2026-12-12-langgraph-harness.md) | 草稿 |
+| 2026-12-12 | [接入 LangGraph.js 作为 Agent Harness](plans/2026-12-12-langgraph-harness.md) | 进行中 |
 
 新增方案时在上表追加一行；状态变化时同步更新文件和本表。
 

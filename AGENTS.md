@@ -18,7 +18,7 @@ React + Vite + Tailwind 前端，配一个 Node 服务端（`server/`），最�
 | `src/app/components/` | 跨功能复用组件；`components/ui/` 是 shadcn 基础组件 |
 | `src/styles/` | 全局样式、主题、字体 |
 | `src/imports/` | Figma Make 导出的设计原稿和素材（**只读**，不要改，也不要往里加新文件） |
-| `server/` | 本地 Node 服务（`pnpm serve`）：agent、搜索、工作台、防护等 |
+| `server/` | 本地 Node 服务（`pnpm serve`）：agent、搜索、工作台、防护等；主聊天 Agent 图在 `agent-graph.mjs` |
 | `api/` | Vercel Serverless 函数 |
 | `public/` | 静态资源：`assets/` 图标图片，`fonts/` 字体，`vendor/` 第三方脚本 |
 | `scripts/` | 构建、检查、测试分片等工程脚本 |
