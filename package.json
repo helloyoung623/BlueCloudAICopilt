@@ -22,6 +22,8 @@
     "@ai-sdk/openai": "^3.0.147",
     "@copilotkit/react-core": "^1.91.0",
     "@copilotkit/runtime": "^1.91.0",
+    "@langchain/core": "1.5.4",
+    "@langchain/langgraph": "1.8.0",
     "@outpacelabs/avatars": "^0.6.0",
     "@radix-ui/react-accordion": "1.2.3",
     "@radix-ui/react-alert-dialog": "1.1.6",
