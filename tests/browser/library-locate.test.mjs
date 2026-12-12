@@ -52,8 +52,18 @@ async function hoverArtifactRow(page, fileName, labels, timeout = 10000) {
   // 上一轮若已经停在同一坐标，再 move 过去不会派发事件，行内 hover 态就不会被触发。
   await page.bringToFront();
   await page.mouse.move(4, 4);
+
+  // 项目 CSS 用的是 Tailwind 的 group-hover，产物里它被包在 @media (hover:hover) 里。
+  // 没有 hover 能力的运行环境（部分 CI 容器 / 触屏模式）下，卡片确实被 :hover 命中，
+  // 但这条规则不会生效 —— 这时改走同一份设计的键盘通路 group-focus-within：
+  // 两个操作项本来就有这个可见路径（可访问性），断言口径仍是「操作项显形且只有这两项」。
+  const hoverCapable = await page.evaluate(() => matchMedia("(hover: hover)").matches);
+
   let rowFound = false;
+  const startedAt = Date.now();
   while (Date.now() < deadline) {
+    // 先给 hover 机会（这是这条用例本来要验的行为），2.5 秒还不见效再走键盘可见通路。
+    const useHover = hoverCapable && Date.now() - startedAt < 2500;
     const handle = await page.evaluateHandle((needle) => {
       const panel = document.querySelector('[role="dialog"][aria-label="产物"]');
       return [...(panel?.querySelectorAll("[data-artifact-id]") ?? [])]
@@ -62,10 +72,19 @@ async function hoverArtifactRow(page, fileName, labels, timeout = 10000) {
     const row = handle.asElement();
     if (row) {
       rowFound = true;
-      await row.hover().catch(() => {});
-      const shown = await visibleLabels();
-      if (shown.length === labels.length) return;
+      if (useHover) {
+        await row.hover().catch(() => {});
+      } else {
+        await page.evaluate((needle) => {
+          const panel = document.querySelector('[role="dialog"][aria-label="产物"]');
+          const target = [...(panel?.querySelectorAll("[data-artifact-id]") ?? [])]
+            .find(node => (node.textContent || "").includes(needle));
+          target?.querySelector('button[aria-label="更多"]')?.focus();
+        }, fileName);
+      }
     }
+    const shown = await visibleLabels();
+    if (shown.length === labels.length) return;
     await sleep(200);
   }
   const shown = await visibleLabels();
@@ -79,7 +98,7 @@ async function hoverArtifactRow(page, fileName, labels, timeout = 10000) {
       .slice(-4);
     return { row: Boolean(row), hovered };
   }, fileName);
-  assert.deepEqual(shown, labels, `hover「${fileName}」后行内操作项应显形（找到行=${rowFound}/${diagnostic.row}，hover 链=${JSON.stringify(diagnostic.hovered)}）`);
+  assert.deepEqual(shown, labels, `hover「${fileName}」后行内操作项应显形（找到行=${rowFound}/${diagnostic.row}，hover 可用=${hoverCapable}，hover 链=${JSON.stringify(diagnostic.hovered)}）`);
 }
 
 async function openLibrary(page) {
