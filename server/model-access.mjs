@@ -15,6 +15,8 @@ import {
   loadModelSwitch,
   validateModelSwitch,
   SWITCH_CODE_LENGTH,
+  MODEL_SWITCH_SECRET_MIN_LENGTH,
+  MODEL_SWITCH_SECRET_HINT,
 } from './env.mjs'
 
 export const MODEL_IDS = ['zhipu', 'deepseek']
@@ -22,8 +24,12 @@ export const MODEL_IDS = ['zhipu', 'deepseek']
 // 凭证有效期：只覆盖一次「打开开关后继续聊天」的时长。用户重新打开开关会拿到新凭证，
 // 所以这里不需要很短；太长也只是让人少输几次密码，风险由服务端限流兜住。
 export const DEFAULT_TOKEN_TTL_MS = 12 * 60 * 60 * 1000
+// 演示凭证：只允许智谱、无需密码，比完整凭证更短，降低被滥用的窗口。
+export const DEMO_TOKEN_TTL_MS = 60 * 60 * 1000
 // 密码错误限流：6 位数字一共 100 万种组合，不拦就能被慢慢试出来。
 const VERIFY_PER_MIN = 6
+// 演示凭证签发限流：无需密码，按 IP 限流，防止公开链接被用来白嫖智谱额度。
+const DEMO_ISSUE_PER_MIN = 30
 
 function jsonResponse(res, status, payload) {
   const body = JSON.stringify(payload)
@@ -58,25 +64,33 @@ function sign(secret, payload) {
   return createHmac('sha256', secret).update(payload).digest('base64url')
 }
 
-/** 签发「模型已解锁」凭证；payload 不透明，只带版本与过期时间。 */
-export function issueModelToken({ secret, ttlMs = DEFAULT_TOKEN_TTL_MS, now = Date.now() } = {}) {
+/** 签发「模型已解锁」凭证；payload 不透明，带版本、过期时间与可选 scope。 */
+export function issueModelToken({ secret, ttlMs = DEFAULT_TOKEN_TTL_MS, now = Date.now(), scope } = {}) {
   if (!secret) return null
-  const payload = Buffer.from(JSON.stringify({ v: 1, exp: now + ttlMs })).toString('base64url')
+  const data = { v: 1, exp: now + ttlMs }
+  if (scope) data.scope = scope
+  const payload = Buffer.from(JSON.stringify(data)).toString('base64url')
   return `${payload}.${sign(secret, payload)}`
 }
 
-export function verifyModelToken(token, { secret, now = Date.now() } = {}) {
-  if (!secret || typeof token !== 'string') return false
+/** 校验并解出凭证：返回 { ok, scope }。scope 为 null 表示完整凭证（未限定模型），'demo' 表示演示凭证（只允许智谱）。 */
+export function decodeModelToken(token, { secret, now = Date.now() } = {}) {
+  if (!secret || typeof token !== 'string') return { ok: false, scope: null }
   const parts = token.split('.')
-  if (parts.length !== 2 || !parts[0] || !parts[1]) return false
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return { ok: false, scope: null }
   const [payload, signature] = parts
-  if (!safeEqual(signature, sign(secret, payload))) return false
+  if (!safeEqual(signature, sign(secret, payload))) return { ok: false, scope: null }
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))
-    return data?.v === 1 && Number(data.exp) > now
+    if (data?.v !== 1 || !(Number(data.exp) > now)) return { ok: false, scope: null }
+    return { ok: true, scope: typeof data.scope === 'string' ? data.scope : null }
   } catch {
-    return false
+    return { ok: false, scope: null }
   }
+}
+
+export function verifyModelToken(token, { secret, now = Date.now() } = {}) {
+  return decodeModelToken(token, { secret, now }).ok
 }
 
 /**
@@ -95,7 +109,7 @@ export function resolveChatModel({
   if (!check.ok) return { error: `服务端配置不完整：${check.errors.join('；')}` }
   // 签名密钥只认 MODEL_SWITCH_SECRET：退回用密码签名的话，凭证一泄露就能离线穷举出密码。
   if (!verifyModelToken(token, { secret: switchConfig.secret, now })) {
-    return { error: '模型未启用或解锁已失效，请在用户菜单「模型」中重新输入密码' }
+    return { error: '模型访问已失效，请重新验证' }
   }
 
   const model = requested === 'deepseek' ? 'deepseek' : 'zhipu'
@@ -107,6 +121,81 @@ export function resolveChatModel({
     return { error: model === 'deepseek' ? '服务端未配置 DEEPSEEK_API_KEY' : '服务端未配置 ZHIPU_API_KEY' }
   }
   return { model, config }
+}
+
+/** 单个模型配置不可用的原因；可用返回 null。 */
+export function modelConfigProblem(model, config) {
+  if (model === 'deepseek' && !config.baseUrl) {
+    return '服务端未配置 DEEPSEEK_BASE_URL：DeepSeek 必须显式指定上游地址，服务端不会回退到任何内置地址'
+  }
+  if (!config.apiKey) {
+    return model === 'deepseek' ? '服务端未配置 DEEPSEEK_API_KEY' : '服务端未配置 ZHIPU_API_KEY'
+  }
+  return null
+}
+
+/**
+ * 按降级链依次执行 fn(config)；fn 抛错且未中止时换下一个模型，全部失败抛最后一个错误。
+ * 供 /api/chat 的模型调用循环使用：降级发生在「单次模型调用」这一层（工具尚未执行），
+ * 所以换模型重试不会重复执行工具或重复写入；一旦 isAborted() 为真（用户主动停止 / 连接断开）
+ * 立即抛错，不再降级。
+ */
+export async function withModelFallback(configs, fn, { isAborted = () => false } = {}) {
+  let lastError = null
+  for (const config of configs) {
+    try {
+      return await fn(config)
+    } catch (error) {
+      lastError = error
+      if (isAborted()) throw error
+    }
+  }
+  throw lastError ?? new Error('没有可用的模型')
+}
+
+/**
+ * 为这一轮聊天选出「模型降级链」（2026-12-11）：
+ * ・显式智谱（演示模式前端强制 zhipu，或用户只开智谱）→ 只允许智谱；
+ * ・其余（含缺省）→ 非演示模式默认 DeepSeek，DeepSeek 没配 / 失败时降级到智谱。
+ * 返回 models 按顺序尝试的 [{model, config}]；一个都不可用时返回 error。
+ * 凭证校验与 resolveChatModel 一致：没有有效凭证一律拒绝，不回退到任何默认模型。
+ */
+export function resolveChatModels({
+  requested,
+  token,
+  now = Date.now(),
+  switchConfig = loadModelSwitch(),
+  zhipuConfig = loadModelConfig(),
+  deepseekConfig = loadDeepSeekConfig(),
+} = {}) {
+  const secret = String(switchConfig.secret ?? '')
+  if (secret.length < MODEL_SWITCH_SECRET_MIN_LENGTH || secret === String(switchConfig.password ?? '')) {
+    return { models: [], error: '服务端模型签名密钥未配置或不安全' }
+  }
+  const decoded = decodeModelToken(token, { secret: switchConfig.secret, now })
+  if (!decoded.ok) {
+    return { models: [], error: '模型访问已失效，请重新验证' }
+  }
+  if (decoded.scope !== 'demo') {
+    const check = validateModelSwitch(switchConfig)
+    if (!check.ok) return { models: [], error: `服务端配置不完整：${check.errors.join('；')}` }
+  }
+
+  // 演示凭证（scope: demo）只允许智谱：即使请求里点名 deepseek 也强制智谱，
+  // 前端即使持有完整凭证，演示模式也不会因此拿到 DeepSeek。
+  const order = decoded.scope === 'demo' ? ['zhipu'] : (requested === 'zhipu' ? ['zhipu'] : ['deepseek', 'zhipu'])
+  const models = []
+  const errors = []
+  for (const model of order) {
+    const config = model === 'deepseek' ? deepseekConfig : zhipuConfig
+    const problem = modelConfigProblem(model, config)
+    if (problem) { errors.push(problem); continue }
+    models.push({ model, config })
+  }
+  if (!models.length) {
+    return { models: [], error: errors[0] ?? '没有可用的模型配置' }
+  }
+  return { models, error: null, scope: decoded.scope }
 }
 
 /**
@@ -154,5 +243,50 @@ export function createModelAuthHandler({
     const issuedAt = now()
     const token = issueModelToken({ secret: switchConfig.secret, now: issuedAt })
     jsonResponse(res, 200, { ok: true, token, expiresAt: issuedAt + DEFAULT_TOKEN_TTL_MS })
+  }
+}
+
+/**
+ * POST /api/model/demo —— 签发「演示模式」凭证。
+ * 无需密码，但：
+ * ・带 scope:"demo"，/api/chat 校验后只允许智谱，不能借此调用 DeepSeek 或进入非演示模式；
+ * ・按 IP 限流（复用 createRateLimiter），防止公开链接白嫖智谱额度；
+ * ・签名密钥仍走 MODEL_SWITCH_SECRET，前端拿不到任何明文密钥。
+ */
+export function createDemoModelAuthHandler({
+  switchConfig = loadModelSwitch(),
+  now = Date.now,
+  limiter = createRateLimiter({ max: DEMO_ISSUE_PER_MIN, windowMs: 60_000 }),
+} = {}) {
+  return async function handleDemoModelAuth(req, res) {
+    if (req.method !== 'POST') {
+      jsonResponse(res, 405, { ok: false, error: 'method not allowed' })
+      return
+    }
+
+    const rate = limiter.check(getClientIp(req))
+    if (!rate.ok) {
+      res.setHeader?.('Retry-After', String(rate.retryAfterSec))
+      jsonResponse(res, 429, { ok: false, error: `尝试次数过多，请 ${rate.retryAfterSec} 秒后再试` })
+      return
+    }
+
+    // 只要求签名密钥可用（无需密码）；密钥缺失/过短时演示模式拿不到凭证，走明确报错。
+    const secret = String(switchConfig.secret ?? '')
+    if (secret.length < MODEL_SWITCH_SECRET_MIN_LENGTH || secret === String(switchConfig.password ?? '')) {
+      jsonResponse(res, 500, {
+        ok: false,
+        error: `服务端未配置模型签名密钥，演示模式暂时不可用（生成方式：${MODEL_SWITCH_SECRET_HINT}）`,
+      })
+      return
+    }
+
+    const issuedAt = now()
+    const token = issueModelToken({ secret, now: issuedAt, scope: 'demo', ttlMs: DEMO_TOKEN_TTL_MS })
+    if (!token) {
+      jsonResponse(res, 500, { ok: false, error: '演示凭证签发失败' })
+      return
+    }
+    jsonResponse(res, 200, { ok: true, token, expiresAt: issuedAt + DEMO_TOKEN_TTL_MS, scope: 'demo' })
   }
 }

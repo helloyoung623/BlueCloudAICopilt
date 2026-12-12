@@ -29,6 +29,7 @@ async function createProject(page, name) {
 }
 
 async function hoverRow(page, text) {
+  await page.mouse.move(400, 400);
   const row = await page.evaluateHandle(needle => {
     const leaf = [...document.querySelectorAll("*")].find(
       node => node.children.length === 0 && (node.textContent || "").trim() === needle,
@@ -180,8 +181,8 @@ test("整行拖拽：区域边界与任务跨组移动", { timeout: 150000 }, as
     const normalProjectForInvalid = await rowByText(page, '[data-sidebar-drop-zone^="project:"]', PROJECT_A);
     await dragTo(page, normalProjectForInvalid, () => projectZone(page, PROJECT_B), `项目「${PROJECT_B}」块（无效）`, null, false);
     assert.equal(
-      await page.$eval("[data-sidebar-drop-zone]", () => [...document.querySelectorAll("[data-sidebar-pinned-project]")]
-        .some(n => (n.textContent || "").includes(PROJECT_A))),
+      await page.$eval("[data-sidebar-drop-zone]", (_node, name) => [...document.querySelectorAll("[data-sidebar-pinned-project]")]
+        .some(n => (n.textContent || "").includes(name)), PROJECT_A),
       false,
       "普通项目拖到项目块不应被置顶",
     );

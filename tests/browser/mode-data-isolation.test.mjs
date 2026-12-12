@@ -1,0 +1,316 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  CHAT_TEXTAREA,
+  clickText,
+  sendMessage,
+  waitForCalls,
+  waitForHome,
+  waitForIdle,
+  waitForText,
+  withPage,
+} from "./harness.mjs";
+import { setupBrowserFixture } from "./support/browser-fixture.mjs";
+
+let app;
+let browser;
+setupBrowserFixture(fixture => {
+  ({ app, browser } = fixture);
+});
+
+const BAR_BUTTON = ".demo-mode-bar button";
+const DIALOG = '[role="dialog"]';
+const EMAIL_SHORTCUT = "找出近一周的邮件";
+const AUTOMATION_SHORTCUT = "创建一个自动化任务，每天早上汇总未读邮件";
+
+const opts = { modelAutostart: false, skipSplash: true };
+
+async function revealBar(page) {
+  await page.bringToFront();
+  await page.mouse.move(720, 5);
+  await page.waitForFunction(
+    () => document.querySelector(".demo-mode-bar")?.classList.contains("demo-mode-bar--visible"),
+    { timeout: 5000 },
+  );
+  // 等按钮落到原位再点：演示条刚显示时还在位移动画中，Puppeteer 会判为不可点击。
+  await page.waitForFunction(
+    () => Math.abs((document.querySelector(".demo-mode-bar button")?.getBoundingClientRect().top ?? 99)) < 0.1,
+    { timeout: 5000 },
+  );
+}
+
+async function typePassword(page, code) {
+  await page.waitForSelector(DIALOG, { timeout: 5000 });
+  await page.waitForSelector(".mpd-input", { timeout: 5000 });
+  await page.click(".mpd-input");
+  await page.keyboard.type(code, { delay: 30 });
+}
+
+/** 从演示模式解锁到真实模式（正常走密码校验）。 */
+async function enterRealMode(page) {
+  await page.evaluate(() => {
+    localStorage.removeItem("wb:demo-mode");
+    localStorage.removeItem("wb:model-access");
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector(BAR_BUTTON, { timeout: 10000 });
+  await revealBar(page);
+  await page.click(BAR_BUTTON);
+  await typePassword(page, "123456");
+  await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") === "off", { timeout: 8000 });
+  await waitForText(page, "进入演示模式");
+  await page.waitForSelector(DIALOG, { hidden: true, timeout: 8000 });
+}
+
+/** 不校验密码地退回演示模式（进入演示模式本来就不需要密码）。 */
+async function enterDemoMode(page) {
+  await revealBar(page);
+  await page.click(BAR_BUTTON);
+  await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") !== "off", { timeout: 8000 });
+}
+
+/**
+ * 确认真实模式真的生效了，而不是「以为在真实模式、其实回落成演示模式」。
+ * 产品行为：wb:demo-mode=off 但拿不到有效凭证时，readDemoMode 会把开关写回 on。
+ * 所以必须同时核对开关、凭证、界面文案三件事；只改 localStorage 开关是不够的。
+ */
+async function assertRealMode(page) {
+  const state = await page.evaluate(() => {
+    let access = null;
+    try { access = JSON.parse(localStorage.getItem("wb:model-access") || "null"); } catch { access = null; }
+    return {
+      flag: localStorage.getItem("wb:demo-mode"),
+      hasAccess: Boolean(
+        access
+        && typeof access.token === "string" && access.token
+        && typeof access.expiresAt === "number" && access.expiresAt > Date.now(),
+      ),
+      barText: (document.querySelector(".demo-mode-bar button")?.textContent || "").trim(),
+    };
+  });
+  assert.equal(state.flag, "off", "真实模式开关必须是 off（被写回 on 就说明回落成演示模式了）");
+  assert.ok(state.hasAccess, "真实模式必须有未过期的模型凭证，否则产品会回落演示模式");
+  assert.match(state.barText, /进入演示模式/, "演示条文案应显示「进入演示模式」才是真实模式");
+}
+
+/** 回到新任务首页并点某条推荐问题。 */
+async function clickShortcut(page, text) {
+  if (!(await page.$("[data-home-view]"))) {
+    assert.ok(await clickText(page, "新任务"), "应能回到新任务页");
+  }
+  await waitForHome(page);
+  const clicked = await page.evaluate((needle) => {
+    const leaf = [...document.querySelectorAll("button")].find(node => (node.textContent || "").trim() === needle);
+    if (!leaf) return false;
+    leaf.click();
+    return true;
+  }, text);
+  assert.equal(clicked, true, `找不到快捷入口：${text}`);
+}
+
+/** 点左侧「资料库」导航。 */
+async function openLibrary(page) {
+  const clicked = await page.evaluate(() => {
+    const target = document.querySelector('[data-sidebar-nav-item="library"]');
+    if (!(target instanceof HTMLElement)) return false;
+    target.click();
+    return true;
+  });
+  assert.equal(clicked, true, "侧栏应存在资料库入口");
+  await page.waitForSelector(".library-view", { timeout: 8000 });
+}
+
+test("真实模式资料库不显示示例文件，切回演示模式恢复示例，刷新后各自保持", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page }) => {
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(BAR_BUTTON, { timeout: 10000 });
+
+    // 演示模式：项目来源/资料库仍有示例文件，示例行为不受真实模式修复影响。
+    await page.click('[data-sidebar-nav-item="projects"]');
+    await waitForText(page, "品牌升级专项", 8000);
+    const opened = await page.evaluate(() => {
+      const target = [...(document.querySelector("main")?.querySelectorAll('[role="button"]') ?? [])]
+        .find(node => (node.textContent || "").includes("品牌升级专项"));
+      if (!target) return false;
+      target.click();
+      return true;
+    });
+    assert.equal(opened, true, "应能打开演示项目");
+    assert.ok(await clickText(page, "来源"), "项目详情页应有「来源」页签");
+    await page.waitForSelector('[data-project-files="sources"]', { timeout: 8000 });
+    await page.waitForSelector('[data-project-files="sources"]', { timeout: 8000 });
+    assert.match(await page.evaluate(() => document.body.innerText), /项目现场照片\.jpeg/);
+
+    await openLibrary(page);
+    assert.match(await page.evaluate(() => document.body.innerText), /项目方案\.pdf/);
+    assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /尚未接入真实数据/);
+
+    await enterRealMode(page);
+    await openLibrary(page);
+    const realText = await page.evaluate(() => document.body.innerText);
+    assert.doesNotMatch(realText, /项目方案\.pdf/, "真实模式不能出现示例文件");
+    assert.match(realText, /暂无资料/, "真实模式需要明确的空状态");
+
+    // 刷新后真实模式仍是空状态
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(BAR_BUTTON, { timeout: 10000 });
+    await openLibrary(page);
+    assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /项目方案\.pdf/);
+
+    // 切回演示模式：示例恢复
+    await enterDemoMode(page);
+    await openLibrary(page);
+    assert.match(await page.evaluate(() => document.body.innerText), /项目方案\.pdf/);
+  }, opts);
+});
+
+test("真实数据不丢失：真实模式会话在模式切换与刷新后仍在，演示会话互不串", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page }) => {
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(BAR_BUTTON, { timeout: 10000 });
+
+    await enterRealMode(page);
+    await sendMessage(page, "真实数据保留验证消息");
+    await waitForText(page, "已收到：真实数据保留验证消息");
+    await waitForIdle(page);
+    await page.waitForFunction(() => {
+      const raw = localStorage.getItem("bluecloud.app.conversations") || "";
+      return raw.includes("真实数据保留验证消息");
+    }, { timeout: 8000 });
+
+    await enterDemoMode(page);
+    await page.waitForFunction(() => !document.body.innerText.includes("真实数据保留验证消息"), { timeout: 8000 });
+    await waitForHome(page);
+    await sendMessage(page, "演示数据隔离验证消息");
+    // 直接验证演示命名空间落库，不依赖演示模型回显（回显受凭证状态影响）。
+    await page.waitForFunction(() => {
+      const raw = localStorage.getItem("bluecloud.demo.bluecloud.app.conversations") || "";
+      return raw.includes("演示数据隔离验证消息");
+    }, { timeout: 8000 });
+    assert.ok(!(await page.evaluate(() => (localStorage.getItem("bluecloud.demo.bluecloud.app.conversations") || "").includes("真实数据保留验证消息"))));
+
+    await enterRealMode(page);
+    await page.waitForFunction(() => document.body.innerText.includes("真实数据保留验证消息"), { timeout: 8000 });
+    assert.ok(!(await page.evaluate(() => document.body.innerText.includes("演示数据隔离验证消息"))));
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.body.innerText.includes("真实数据保留验证消息"), { timeout: 10000 });
+    assert.ok(!(await page.evaluate(() => document.body.innerText.includes("演示数据隔离验证消息"))));
+  }, opts);
+});
+
+test("非演示模式的两个快捷入口交给真实模型，不返回固定示例回复", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    await enterRealMode(page);
+
+    // 邮件快捷入口：应产生 /api/chat 请求，而不是写死的 Outlook 卡片示例。
+    await clickShortcut(page, EMAIL_SHORTCUT);
+    await waitForCalls(mock, 1);
+    await waitForText(page, `已收到：${EMAIL_SHORTCUT}`);
+    await waitForIdle(page);
+    const firstText = await page.evaluate(() => document.body.innerText);
+    assert.doesNotMatch(firstText, /查到了以下邮件，共 3 封/, "不能命中写死的邮件示例回复");
+    assert.equal(mock.calls[0].body.model, "deepseek", "真实模式应走 DeepSeek 优先链路");
+    assert.ok(mock.calls[0].body.modelToken, "真实模式应携带已解锁的模型凭证");
+
+    // 自动化快捷入口：同样交给真实模型，不返回写死的「已创建自动化任务」示例。
+    await clickShortcut(page, AUTOMATION_SHORTCUT);
+    await waitForCalls(mock, 2);
+    await waitForText(page, `已收到：${AUTOMATION_SHORTCUT.slice(0, 30)}`);
+    await waitForIdle(page);
+    const secondText = await page.evaluate(() => document.body.innerText);
+    assert.doesNotMatch(secondText, /已创建自动化任务，之后会按你设定的周期自动执行/, "不能命中写死的自动化示例回复");
+    assert.equal(mock.calls[1].body.model, "deepseek");
+  }, opts);
+});
+
+test("演示模式仍保留新任务页示例卡片链路不受影响", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(BAR_BUTTON, { timeout: 10000 });
+    await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
+
+    // 演示模式种子工作台仍存在（数据不删），但新任务页不展示「最近工作台」入口。
+    assert.equal(await page.$("[data-home-artifacts]"), null, "演示模式新任务页不应出现「最近工作台」");
+    assert.ok(await page.evaluate(() => Boolean(localStorage.getItem("bluecloud.demo.bluecloud.artifacts.v1"))),
+      "演示工作台数据必须保留在演示命名空间");
+
+    await clickShortcut(page, EMAIL_SHORTCUT);
+    await waitForText(page, "查到了以下邮件，共 3 封。", 20000);
+    assert.equal(mock.calls.length, 0, "演示模式的示例卡片不应打真实 /api/chat");
+  }, { ...opts, fastPptTimers: true });
+});
+
+test("搜索弹窗：真实模式对应真实任务/项目且无 mock，演示模式显示演示数据", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page }) => {
+    const openSearch = async () => {
+      await page.waitForSelector('button[aria-label="搜索"]', { timeout: 8000 });
+      await page.click('button[aria-label="搜索"]');
+      await page.waitForSelector(`${DIALOG}[aria-label="搜索"]`, { timeout: 8000 });
+    };
+
+    // 真实模式：清空数据后，走产品自己的「密码解锁」路径进真实模式。
+    // 不能只把 wb:demo-mode 写成 off —— 没有有效凭证时产品会如实回落演示模式（既有行为，不改），
+    // 那样这条用例就会在演示模式里断言真实模式的行为，之前的失败正是这么来的。
+    await page.evaluate(() => localStorage.clear());
+    await enterRealMode(page);
+    await assertRealMode(page);
+    await openSearch();
+    let text = await page.$eval(`${DIALOG}[aria-label="搜索"]`, node => node.innerText);
+    assert.doesNotMatch(text, /智能助手对话|星辰探索计划|智能助手对话|季度经营复盘/, "搜索不应出现硬编码 mock");
+    assert.ok(await page.$(`${DIALOG} img[src*="search-dialog-empty"]`), "真实模式无数据时搜索应显示空态");
+    await page.keyboard.press("Escape");
+
+    // 刷新一次仍应留在真实模式：凭证有效时 readDemoMode 不会把开关写回 on。
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
+    await assertRealMode(page);
+
+    // 演示模式：搜索对应演示种子任务/项目，且仍无旧 mock 任务名。
+    await enterDemoMode(page);
+    await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
+    await openSearch();
+    text = await page.$eval(`${DIALOG}[aria-label="搜索"]`, node => node.innerText);
+    assert.match(text, /下周例会纪要/, "演示模式搜索应显示演示任务");
+    assert.doesNotMatch(text, /智能助手对话|机器学习对话/, "演示模式也不应出现旧 mock 任务名");
+
+    // 点搜索结果进入对应详情：任务 → 该会话，项目 → 项目详情；点完弹窗关闭。
+    const clickInSearch = async (needle) => {
+      const clicked = await page.evaluate(text => {
+        const dialog = document.querySelector('[role="dialog"][aria-label="搜索"]');
+        if (!dialog) return false;
+        const row = [...dialog.querySelectorAll('[role="button"]')].find(node => (node.textContent || "").includes(text));
+        if (!row) return false;
+        row.click();
+        return true;
+      }, needle);
+      assert.ok(clicked, `搜索弹窗应能点击「${needle}」`);
+    };
+
+    await clickInSearch("品牌视觉稿整理");
+    await page.waitForSelector(`${DIALOG}[aria-label="搜索"]`, { hidden: true, timeout: 8000 });
+    await waitForText(page, "已收到：品牌视觉稿整理", 10000);
+
+    await openSearch();
+    // 只在弹窗内点「项目」Tab，避免命中侧栏同名入口。
+    const switched = await page.evaluate(() => {
+      const dialog = document.querySelector('[role="dialog"][aria-label="搜索"]');
+      if (!dialog) return false;
+      const tab = [...dialog.querySelectorAll("button")].find(node => (node.textContent || "").trim() === "项目");
+      if (!tab) return false;
+      tab.click();
+      return true;
+    });
+    assert.ok(switched, "搜索弹窗应能切到「项目」Tab");
+    await page.waitForFunction(() => {
+      const dialog = document.querySelector('[role="dialog"][aria-label="搜索"]');
+      return Boolean(dialog && dialog.innerText.includes("品牌升级专项"));
+    }, { timeout: 8000 });
+    await clickInSearch("品牌升级专项");
+    await page.waitForSelector(`${DIALOG}[aria-label="搜索"]`, { hidden: true, timeout: 8000 });
+    await waitForText(page, "品牌升级专项", 10000);
+  }, opts);
+});

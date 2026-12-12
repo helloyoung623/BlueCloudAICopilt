@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import puppeteer from "puppeteer-core";
-import { CHAT_TEXTAREA, resolveChrome, sendMessage, sleep, startApp, waitForCalls, withPage } from "./harness.mjs";
+import { CHAT_TEXTAREA, clickText, resolveChrome, sendMessage, sleep, startApp, waitForCalls, waitForText, withPage } from "./harness.mjs";
 
 let app;
 let browser;
@@ -99,11 +99,11 @@ test("点击历史刻度平滑跳转，激活态随之更新", async () => {
       const nav = document.querySelector("[data-chat-timeline-nav]");
       nav.querySelectorAll("button[data-active]")[0].click();
     });
-    // 等滚动落位（闪烁标记在动画最后一帧加上，比 scrollTop 阈值更准确地表示「已到位」）
+    // 等滚动落位（目标气泡开始播放闪烁动画，比 scrollTop 阈值更准确地表示「已到位」）
     await page.waitForFunction(() => {
       const el = document.querySelector("[data-chat-scroll]");
-      const row = document.querySelector('[data-message-index="0"]');
-      return (el && el.scrollTop < 400) && row?.querySelector(".user-message")?.hasAttribute("data-tl-flash");
+      const bubble = document.querySelector('[data-message-index="0"] .user-message');
+      return (el && el.scrollTop < 400) && (bubble?.getAnimations?.().length ?? 0) > 0;
     }, { timeout: 4000 });
 
     const after = await navState(page);
@@ -111,30 +111,108 @@ test("点击历史刻度平滑跳转，激活态随之更新", async () => {
     const scrollTop = await page.$eval("[data-chat-scroll]", (el) => el.scrollTop);
     assert.ok(scrollTop >= 0 && scrollTop < 400, `主对话区已滚回顶部附近 [scrollTop=${scrollTop}]`);
 
-    // 目标提问「气泡容器」灰底 #f7f7f7 → #EBF4FF → #f7f7f7，文字颜色不变，2 秒后属性移除
+    // 目标提问「气泡容器」灰底 #f7f7f7 → #EBF4FF → #f7f7f7 → #EBF4FF → #f7f7f7：
+    // 与资料库 / 产物面板 / 自动化定位同一套闪烁（两次呼吸），文字颜色不变。
     const flash = await page.evaluate(() => {
-      const row = document.querySelector('[data-message-index="0"]');
-      const bubble = row?.querySelector(".user-message");
+      const bubble = document.querySelector('[data-message-index="0"] .user-message');
       if (!bubble) return null;
-      const cs = getComputedStyle(bubble);
-      const keyframes = [...document.styleSheets].flatMap((sheet) => {
-        try { return [...sheet.cssRules]; } catch { return []; }
-      }).find((r) => r.type === CSSRule.KEYFRAMES_RULE && r.name === "tl-flash");
-      const frames = keyframes ? [...keyframes.cssRules].map((r) => r.style.backgroundColor) : [];
+      const animation = bubble.getAnimations()[0];
+      const frames = (animation?.effect?.getKeyframes?.() ?? []).map(frame => String(frame.backgroundColor));
       return {
-        has: bubble.hasAttribute("data-tl-flash"),
         frames,
-        duration: cs.animationDuration,
+        duration: animation?.effect?.getTiming?.().duration ?? null,
         textColor: getComputedStyle(bubble.querySelector("p")).color,
       };
     });
-    assert.ok(flash?.has, "目标提问气泡带上闪烁标记");
-    assert.deepEqual(flash.frames, ["rgb(235, 244, 255)", "rgb(247, 247, 247)"], "气泡底色 #EBF4FF → #f7f7f7");
-    assert.equal(flash.duration, "2s", "闪烁动画时长 2 秒");
+    assert.ok(flash && flash.frames.length >= 5, "落位后目标气泡播放闪烁动画");
+    const lightBlueFrames = flash.frames.filter(color => /235, 244, 255|#EBF4FF/i.test(color));
+    const restFrames = flash.frames.filter(color => /247, 247, 247|#f7f7f7/i.test(color));
+    assert.ok(lightBlueFrames.length >= 2, `应浅蓝闪烁两次 [${flash.frames.join(" → ")}]`);
+    assert.ok(restFrames.length >= 2, `两次呼吸之间应回到原底色 [${flash.frames.join(" → ")}]`);
+    assert.equal(flash.duration, 3200, "闪烁时长与资料库定位一致（3.2s）");
+    assert.equal(flash.frames[0].includes("235, 244, 255") || flash.frames[0].includes("#EBF4FF"), true,
+      `落位瞬间就应该是浅蓝，不能先闪回灰 [${flash.frames.join(" → ")}]`);
     assert.equal(flash.textColor, "rgba(0, 0, 0, 0.88)", "文字颜色不受闪烁影响");
-    await sleep(2200);
-    const stillFlashing = await page.$eval('[data-message-index="0"] .user-message', (el) => el.hasAttribute("data-tl-flash"));
-    assert.equal(stillFlashing, false, "2 秒后闪烁标记移除");
+
+    // 动画结束后回到原底色，不残留闪烁写入的内联色。
+    await sleep(3400);
+    const settled = await page.evaluate(() => {
+      const bubble = document.querySelector('[data-message-index="0"] .user-message');
+      if (!bubble) return null;
+      return {
+        animating: bubble.getAnimations().length > 0,
+        inline: bubble.style.backgroundColor,
+        background: getComputedStyle(bubble).backgroundColor,
+      };
+    });
+    assert.equal(settled?.animating, false, "闪烁播放完自动收尾");
+    assert.doesNotMatch(settled?.inline ?? "", /235, 244, 255|#EBF4FF/i, "不残留闪烁写入的内联色");
+    assert.equal(settled?.background, "rgb(247, 247, 247)", "底色回到 #f7f7f7");
+  });
+});
+
+test("定位后折叠态的遮罩与气泡一起变蓝，且同一时刻只有一处闪烁", async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    // 第 1 轮：足够长、会被折叠成 7 行的提问（折叠遮罩盖在气泡下半截）
+    mock.hold();
+    await sendMessage(page, "这是一段很长的问题，用于验证折叠遮罩与气泡一起变色。".repeat(30));
+    await waitForCalls(mock, 1);
+    const first = mock.sessions.at(-1);
+    if (!first.answerStarted) first.beginAnswer();
+    first.delta(`${"很长的回答内容用于撑开滚动区域 ".repeat(60)}\n`);
+    first.finish();
+    await sleep(300);
+    await sendRounds(page, mock, 3, 1); // 累计 4 轮，出现时间轴
+
+    assert.equal((await navState(page))?.count, 4, "应出现 4 条刻度");
+    const folded = await page.evaluate(() => {
+      const bubble = document.querySelector('[data-message-index="0"] .user-message');
+      const mask = bubble?.querySelector('div[style*="linear-gradient"]');
+      return { hasFold: Boolean(mask), text: mask?.textContent?.includes("展开") ?? false };
+    });
+    assert.equal(folded.hasFold, true, "长提问应折叠并带渐变遮罩");
+    assert.equal(folded.text, true, "遮罩里应有「展开」");
+
+    // 跳到第 1 轮：气泡与遮罩必须同时变成同一个浅蓝，遮罩不能停在灰色
+    await page.evaluate(() => {
+      document.querySelectorAll("[data-chat-timeline-nav] button[data-active]")[0].click();
+    });
+    await page.waitForFunction(() => {
+      const bubble = document.querySelector('[data-message-index="0"] .user-message');
+      const mask = bubble?.querySelector('div[style*="linear-gradient"]');
+      return Boolean(mask) && getComputedStyle(mask).backgroundImage.includes("235, 244, 255");
+    }, { timeout: 4000 });
+    const synced = await page.evaluate(() => {
+      const bubble = document.querySelector('[data-message-index="0"] .user-message');
+      const mask = bubble?.querySelector('div[style*="linear-gradient"]');
+      return {
+        bubbleBg: getComputedStyle(bubble).backgroundColor,
+        bubbleVar: getComputedStyle(bubble).getPropertyValue("--user-bubble-bg").trim(),
+        maskImage: getComputedStyle(mask).backgroundImage,
+      };
+    });
+    assert.equal(synced.bubbleBg, "rgb(235, 244, 255)", "气泡本体是浅蓝");
+    assert.match(synced.bubbleVar, /235, 244, 255|#ebf4ff/i, "底色变量同步为浅蓝");
+    assert.match(synced.maskImage, /235, 244, 255/, "折叠遮罩的渐变也变成同一种浅蓝");
+
+    // 连点两条刻度：后来者接管，同一时刻只能有一处亮
+    await page.evaluate(() => {
+      document.querySelectorAll("[data-chat-timeline-nav] button[data-active]")[3].click();
+    });
+    await sleep(120);
+    const lit = await page.evaluate(() => [...document.querySelectorAll(".user-message")]
+      .filter(node => node.getAnimations().length > 0)
+      .map(node => node.parentElement?.getAttribute("data-message-index") ?? "?"));
+    assert.equal(lit.length, 1, `同一时刻只允许一处高亮，实际亮着 ${lit.join(",")}`);
+
+    // 播放完收尾：遮罩回到灰底渐变，不残留内联样式
+    await sleep(3400);
+    const settled = await page.evaluate(() => {
+      const bubble = document.querySelector(`.user-message`);
+      const mask = bubble?.querySelector('div[style*="linear-gradient"]');
+      return mask ? getComputedStyle(mask).backgroundImage : null;
+    });
+    if (settled) assert.match(settled, /247, 247, 247/, "闪烁结束后遮罩回到 #f7f7f7");
   });
 });
 
@@ -148,9 +226,77 @@ test("手动滚动主对话区时 Scroll Spy 实时更新激活刻度", async ()
       return el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
     });
 
-    await page.$eval("[data-chat-scroll]", (el, top) => { el.scrollTop = top - 10; }, firstQuestionTop);
+    await page.$eval("[data-chat-scroll]", (el, top) => {
+      // 模拟真实用户向上滚轮：先给一个上滚意图标记，贴底跟随才不会把人拽回底部
+      el.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
+      el.scrollTop = top - 10;
+    }, firstQuestionTop);
     await sleep(300);
     const state = await navState(page);
     assert.equal(state.active, 1, "滚到第二轮提问时激活第二条刻度");
+  });
+});
+
+// 切进一条「末轮超过一屏」的历史会话时，落位必须一次到底。
+// 之前用补白元素上沿算内容底部，漏了消息容器的 pb-[80px]：
+// 落点差 80px，随后贴底缓动把这段追上来，看起来就是消息流往上滚一下。
+test("切进长会话不出现二次滚动", async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    const SOURCE_TITLE = "来源会话首轮";
+    const LONG_TITLE = "长会话首轮";
+    // 来源会话：首轮长、末轮短 -> 末轮不满一屏 -> 大补白（复现前提）
+    const sendTurn = async (title, long) => {
+      mock.hold();
+      assert.ok(await sendMessage(page, title));
+      await waitForCalls(mock, mock.calls.length + 1);
+      const session = mock.sessions.at(-1);
+      if (!session.answerStarted) session.beginAnswer();
+      session.delta(long ? `${"很长的回答内容用于撑开滚动区域 ".repeat(160)}\n` : "短");
+      session.finish();
+      await sleep(250);
+    };
+    await sendTurn(SOURCE_TITLE, true);
+    await sendTurn("来源会话末轮", false);
+
+    // 目标会话：三轮长回答，末轮远超一屏
+    assert.ok(await clickText(page, "新任务"), "另开一条会话");
+    await sendTurn(LONG_TITLE, true);
+    await sendTurn("长会话第二轮", true);
+    await sendTurn("长会话末轮", true);
+
+    const clickByTitle = (title) => page.evaluate((t) => {
+      const leaf = [...document.querySelectorAll("*")].find(
+        n => n.children.length === 0 && (n.textContent || "").trim() === t,
+      );
+      if (!leaf) return false;
+      (leaf.closest('[role="button"]') || leaf).click();
+      return true;
+    }, title);
+
+    // 切到来源会话停稳，确认它确实带大补白
+    assert.ok(await clickByTitle(SOURCE_TITLE), "应能切到来源会话");
+    await sleep(400);
+    const sourceSpacer = await page.$eval("[data-spacer]", el => Math.round(el.getBoundingClientRect().height));
+    assert.ok(sourceSpacer > 100, `来源会话应有大补白，实际 ${sourceSpacer}px`);
+
+    // 从点击前开始逐帧采样，直到落稳
+    await page.evaluate(() => {
+      window.__samples = [];
+      let n = 0;
+      const tick = () => {
+        const el = document.querySelector("[data-chat-scroll]");
+        window.__samples.push(Math.round(el?.scrollTop ?? 0));
+        if (n++ < 60) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    assert.ok(await clickByTitle(LONG_TITLE), "应能切回长会话");
+    await sleep(1000);
+    const samples = await page.evaluate(() => window.__samples);
+    const max = await page.$eval("[data-chat-scroll]", el => Math.round(el.scrollHeight - el.clientHeight));
+    const settleFrame = samples.findIndex(v => max - v <= 4);
+    assert.ok(settleFrame >= 0 && settleFrame <= 2,
+      `应一次落到底部，实际第 ${settleFrame} 帧才到底，采样=${JSON.stringify(samples)}`);
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });

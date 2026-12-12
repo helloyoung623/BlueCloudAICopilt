@@ -19,10 +19,12 @@ function reducedMotion() {
 }
 const wait = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
 
-export function ModelPasswordDialog({ open, onOpenChange, onUnlock }: {
+export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onUnlock: (code: string) => Promise<{ ok: boolean; error?: string }>;
+  // 验证成功后、弹窗退出动画结束且内容卸载时才回调，供调用方安排后续动效
+  onUnlocked?: () => void;
 }) {
   const { t, locale } = useLocale();
   const [digits, setDigits] = useState<string[]>(emptyDigits);
@@ -34,6 +36,8 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock }: {
   const digitsRef = useRef<string[]>(emptyDigits());
   const statusRef = useRef<Status>("idle");
   const aliveRef = useRef(true);
+  const submissionRef = useRef(0);
+  const unlockedRef = useRef(false);
 
   useEffect(() => {
     aliveRef.current = true;
@@ -44,7 +48,9 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock }: {
   // 聚焦交给 Dialog 的 onOpenAutoFocus 同步完成（Radix 默认会先聚焦右上角关闭按钮，
   // 用 setTimeout 补一次会在用户已经开始打字时把焦点抢回第 1 格）。
   useEffect(() => {
+    submissionRef.current += 1;
     if (!open) return;
+    unlockedRef.current = false;
     digitsRef.current = emptyDigits();
     setDigits(emptyDigits());
     statusRef.current = "idle";
@@ -57,19 +63,21 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock }: {
     if (statusRef.current !== "idle") return;
     statusRef.current = "checking";
     setStatus("checking");
+    const submission = ++submissionRef.current;
     const startedAt = Date.now();
     const result = await onUnlock(code);
     // 校验再快也让「波纹」走完一整拍，否则看起来像没反应就出结果
     const minDelay = reducedMotion() ? 200 : 700;
     const elapsed = Date.now() - startedAt;
     if (elapsed < minDelay) await wait(minDelay - elapsed);
-    if (!aliveRef.current) return;
+    if (!aliveRef.current || submissionRef.current !== submission) return;
 
     if (result.ok) {
+      unlockedRef.current = true;
       statusRef.current = "success";
       setStatus("success");
       await wait(reducedMotion() ? 500 : 900);
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || submissionRef.current !== submission) return;
       onOpenChange(false);
       return;
     }
@@ -81,7 +89,7 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock }: {
     setInvalid(true);
     setMessage(result.error ?? t("密码错误，请重新输入"));
     await wait(reducedMotion() ? 300 : 700);
-    if (!aliveRef.current) return;
+    if (!aliveRef.current || submissionRef.current !== submission) return;
     digitsRef.current = emptyDigits();
     setDigits(emptyDigits());
     setInvalid(false);
@@ -141,6 +149,13 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock }: {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
+        onCloseAutoFocus={() => {
+          // Radix 在退出动画结束、内容卸载后才触发这里；只有验证成功才通知调用方。
+          // 这样页面翻转不会和弹窗（绿色对勾 / 淡出）重叠。
+          if (!unlockedRef.current) return;
+          unlockedRef.current = false;
+          onUnlocked?.();
+        }}
         onOpenAutoFocus={event => {
           // 默认会聚焦到 DOM 里第一个可聚焦元素（右上角关闭按钮），这里改成第一格
           event.preventDefault();
@@ -152,7 +167,7 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock }: {
           {/* 弹窗外框与「重命名」弹窗一致：480 宽、16px 标题、右上角唯一的关闭按钮，不带底部按钮 */}
           <div className="relative h-[24px] w-full">
             <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
-              {t("输入模型使用密码")}
+              {t("输入密码退出演示模式")}
             </DialogTitle>
             <DialogClose asChild>
               <button

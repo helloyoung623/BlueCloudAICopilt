@@ -1,7 +1,10 @@
 import { useSyncExternalStore } from "react";
+import { getDemoMode, loadJSON, saveJSON, scopedKey, subscribeDemoMode, DEMO_CONNECTOR_STATE } from "../mode-data.ts";
 
 // 连接器状态在「输入框 + 子面板」与「连接器管理页」之间共享：
 // 默认全部未连接；任一处连接/解除连接后，另一处同步反映。
+// 状态按演示/真实模式分区持久化：演示模式首次进入给两个已连接示例，
+// 之后连接/断开/启停都保留在各自命名空间，刷新后不串。
 export type ConnectorInfo = {
   id: string;
   name: string;
@@ -34,9 +37,35 @@ export const CONNECTORS: ConnectorInfo[] = [
 ];
 
 type State = { connectedIds: string[]; enabledIds: string[] };
-let state: State = { connectedIds: [], enabledIds: [] };
+
+const STORAGE_KEY = "bluecloud.connectors";
+
+function readState(): State {
+  const persisted = loadJSON<State>(scopedKey(STORAGE_KEY));
+  if (persisted) return persisted;
+  // 演示模式首次进入给示例连接；真实模式保持全部未连接。
+  if (getDemoMode()) {
+    return {
+      connectedIds: [...DEMO_CONNECTOR_STATE.connectedIds],
+      enabledIds: [...DEMO_CONNECTOR_STATE.enabledIds],
+    };
+  }
+  return { connectedIds: [], enabledIds: [] };
+}
+
+function persist() {
+  saveJSON(scopedKey(STORAGE_KEY), state);
+}
+
+let state: State = readState();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(listener => listener());
+
+// 切换模式时重读当前命名空间（真实→空，演示→示例或上次保存的结果）。
+subscribeDemoMode(() => {
+  state = readState();
+  emit();
+});
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -59,6 +88,7 @@ export function connectConnector(id: string) {
     connectedIds: [...state.connectedIds, id],
     enabledIds: [...state.enabledIds, id],
   };
+  persist();
   emit();
 }
 
@@ -68,6 +98,7 @@ export function disconnectConnector(id: string) {
     connectedIds: state.connectedIds.filter(x => x !== id),
     enabledIds: state.enabledIds.filter(x => x !== id),
   };
+  persist();
   emit();
 }
 
@@ -78,6 +109,7 @@ export function toggleConnectorEnabled(id: string) {
       ? state.enabledIds.filter(x => x !== id)
       : [...state.enabledIds, id],
   };
+  persist();
   emit();
 }
 

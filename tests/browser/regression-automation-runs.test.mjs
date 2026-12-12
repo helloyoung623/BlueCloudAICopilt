@@ -160,7 +160,7 @@ test("自动化立即执行：80ms 内切换会话仍写回原定会话", { time
   });
 });
 
-test("自动化立即执行：「新建一个任务」新建的会话在 80ms 内被删除则不补发", { timeout: 90000 }, async () => {
+test("自动化立即执行：落点会话在 80ms 内被删除则不补发", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     await createAutomation(page, mock);
     await clickText(page, "自动化任务");
@@ -173,10 +173,12 @@ test("自动化立即执行：「新建一个任务」新建的会话在 80ms �
     await disarmTimerCapture(page);
 
     // 定时器触发前删掉落点会话：与「删除正在生成的会话」一致，延迟发送直接作废。
-    // 默认「新建一个任务」会在创建时先新建一条会话，落点是它而不是创建自动化的那条会话。
-    const targetTitle = `${TITLE}（自动化）`;
+    // 「新建一个任务」的落点就是创建这条自动化任务的那条会话，没有额外的空会话。
+    const targetTitle = TITLE;
     const row = await page.evaluateHandle((needle) => {
-      const leaf = [...document.querySelectorAll("*")].find(
+      // 只认侧栏任务区的行：自动化列表里也有同名条目，不能点错。
+      const zone = document.querySelector('[data-sidebar-drop-zone="tasks"]');
+      const leaf = [...(zone?.querySelectorAll("*") ?? [])].find(
         (node) => node.children.length === 0 && (node.textContent || "").trim() === needle,
       );
       return (leaf?.closest('[role="button"]') || leaf) ?? null;

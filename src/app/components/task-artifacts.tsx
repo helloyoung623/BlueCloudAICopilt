@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
+import { toast } from "sonner";
 import { OperationMenu } from "./operation-menu";
 import { cn } from "./ui/utils";
 import { useLocale } from "../i18n";
@@ -71,6 +72,43 @@ function ArtifactIconButton({ label, icon, onClick }: { label: string; icon: str
   );
 }
 
+// 产物面板每行的「更多」菜单：与资料库行菜单同一套内容与顺序
+// （Figma DropdownMenu 9694:58995：重命名 / 定位到消息位置 / 添加到任务 / 下载 / 上传到项目 / 删除）
+const ARTIFACT_MENU_ACTIONS = [
+  { label: "重命名", icon: "e2b81" },
+  { label: "定位到消息位置", icon: "locate-message" },
+  { label: "添加到任务", icon: "7f5ce" },
+  { label: "下载", icon: "1d2af" },
+  { label: "上传到项目", icon: "1d8f2" },
+  { label: "删除", icon: "5ff6b" },
+];
+
+function ArtifactMoreButton({ open, onOpen, onLeave }: { open: boolean; onOpen: (anchor: HTMLButtonElement) => void; onLeave: () => void }) {
+  const { t } = useLocale();
+  // 不再挂 tips：hover 就会展开菜单，tips 会和菜单叠在一起
+  return (
+    <button
+      type="button"
+      aria-label={t("更多")}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      // hover 即展开（设计要求），点击对键盘/触屏作为等价入口；不在此处收起，
+      // 否则「悬停展开后顺手点一下」会把刚打开的菜单关掉。
+      onMouseEnter={event => onOpen(event.currentTarget)}
+      onMouseLeave={onLeave}
+      onClick={event => onOpen(event.currentTarget)}
+      className={cn(
+        "flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] focus-visible:outline-none",
+        open ? "bg-[#ebf4ff]" : "hover:bg-[#ebf4ff] focus-visible:bg-[#ebf4ff]",
+      )}
+    >
+      <span aria-hidden className="relative size-[16px] shrink-0">
+        <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/connector-more.svg" />
+      </span>
+    </button>
+  );
+}
+
 function ArtifactFileInfo({ artifact }: { artifact: TaskArtifact }) {
   return (
     <>
@@ -99,15 +137,62 @@ export function ArtifactFileCard({ artifact, onDownload }: { artifact: TaskArtif
   );
 }
 
-export function TaskArtifactsButton({ artifacts, onLocate, onDownload }: {
+export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects = [], onUploadToProject, onCreateProject }: {
   artifacts: LocatedTaskArtifact[];
   onLocate: (artifact: LocatedTaskArtifact) => void;
   onDownload: (artifact: TaskArtifact) => void;
+  /** 「上传到项目」二级菜单的目标项目（与资料库同一份项目列表） */
+  projects?: { id: number; name: string }[];
+  /** 「上传到项目」：走与资料库一致的导入流程；未接入时给明确提示 */
+  onUploadToProject?: (artifact: LocatedTaskArtifact, projectId: number) => void;
+  /** 「上传到项目 → 新建项目」：交给上层唤起创建项目弹窗 */
+  onCreateProject?: () => void;
 }) {
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
+  // 「更多」菜单挂在哪一行：面板关掉时一并收起
+  const [rowMenu, setRowMenu] = useState<{ artifact: LocatedTaskArtifact; anchor: HTMLButtonElement } | null>(null);
+  // 「上传到项目」二级菜单的锚点（项目列表浮层）
+  const [projectAnchor, setProjectAnchor] = useState<HTMLButtonElement | null>(null);
+  const projectCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rowCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+
+  // hover 展开、指针离开「行 + 菜单」才收：留 140ms 给跨过按钮与菜单之间那点间隙
+  const cancelCloseRowMenu = () => {
+    if (rowCloseTimer.current) clearTimeout(rowCloseTimer.current);
+    rowCloseTimer.current = null;
+  };
+  const openRowMenu = (artifact: LocatedTaskArtifact, anchor: HTMLButtonElement) => {
+    cancelCloseRowMenu();
+    setRowMenu({ artifact, anchor });
+  };
+  const deferCloseRowMenu = () => {
+    cancelCloseRowMenu();
+    rowCloseTimer.current = setTimeout(() => setRowMenu(null), 140);
+  };
+
+  const openProjectMenu = (anchor: HTMLButtonElement) => {
+    if (projectCloseTimer.current) clearTimeout(projectCloseTimer.current);
+    setProjectAnchor(anchor);
+  };
+  const deferCloseProjectMenu = () => {
+    if (projectCloseTimer.current) clearTimeout(projectCloseTimer.current);
+    projectCloseTimer.current = setTimeout(() => setProjectAnchor(null), 140);
+  };
+  const cancelCloseProjectMenu = () => {
+    if (projectCloseTimer.current) clearTimeout(projectCloseTimer.current);
+    projectCloseTimer.current = null;
+  };
+  useEffect(() => () => {
+    if (projectCloseTimer.current) clearTimeout(projectCloseTimer.current);
+    if (rowCloseTimer.current) clearTimeout(rowCloseTimer.current);
+  }, []);
+  // 换行 / 收起行菜单时二级菜单跟着收
+  useEffect(() => {
+    setProjectAnchor(null);
+  }, [rowMenu]);
 
   useEffect(() => {
     if (!open) return;
@@ -115,11 +200,23 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload }: {
       const target = event.target;
       if (!(target instanceof Node)) return;
       if (triggerRef.current?.contains(target) || panelRef.current?.contains(target)) return;
+      // 行菜单 / 项目列表都是 portal 到 body 的，点它们里面的项不能把整个面板关掉（否则点击落在已卸载的节点上）
+      if (target instanceof Element && target.closest("[data-operation-menu]")) return;
       if (target instanceof Element && target.closest("[data-radix-popper-content-wrapper]")) return;
       setOpen(false);
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // 一次 Escape 只退一层：项目列表 → 行菜单 → 面板
+      if (projectAnchor) {
+        setProjectAnchor(null);
+        return;
+      }
+      if (rowMenu) {
+        setRowMenu(null);
+        rowMenu.anchor.focus();
+        return;
+      }
       setOpen(false);
       triggerRef.current?.focus();
     };
@@ -129,7 +226,34 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload }: {
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
+  }, [open, rowMenu, projectAnchor]);
+
+  useEffect(() => {
+    if (!open) setRowMenu(null);
   }, [open]);
+
+  const chooseArtifactAction = (label: string, artifact: LocatedTaskArtifact, projectId?: number) => {
+    setRowMenu(null);
+    setProjectAnchor(null);
+    if (label === "定位到消息位置") {
+      // 定位要切滚动位置，先收起面板，免得面板一直压在上面
+      setOpen(false);
+      onLocate(artifact);
+      return;
+    }
+    if (label === "下载") {
+      onDownload(artifact);
+      return;
+    }
+    if (label === "上传到项目" && projectId !== undefined && onUploadToProject) {
+      // 与资料库同一条链路：进入文件导入面板，完成后写进该项目的「来源」
+      setOpen(false);
+      onUploadToProject(artifact, projectId);
+      return;
+    }
+    // 其余操作还没有真实文件/任务可落地：给明确提示，不静默什么都不做。
+    toast.info(`${t(label)} ${t("为交互示例，未连接真实文件或任务")}`);
+  };
 
   return (
     <>
@@ -158,15 +282,32 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload }: {
           aria-label={t("产物")}
           className={`flex w-[256px] flex-col gap-[12px] rounded-[8px] border border-[#f2f2f2] bg-white p-[12px] drop-shadow-[0_0_6px_rgba(0,0,0,0.08)] ${artifacts.length ? "items-start" : "items-center"}`}
         >
-          {artifacts.length ? artifacts.map(artifact => (
-            <div key={artifact.id} className="group flex h-[56px] w-full shrink-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px]">
-              <ArtifactFileInfo artifact={artifact} />
-              <span className="hidden items-center gap-[8px] group-hover:flex group-focus-within:flex">
-                <ArtifactIconButton label={t("定位到消息位置")} icon="/assets/b120a.svg" onClick={() => { setOpen(false); onLocate(artifact); }} />
-                <ArtifactIconButton label={t("下载")} icon="/assets/2aa92.svg" onClick={() => onDownload(artifact)} />
-              </span>
-            </div>
-          )) : (
+          {artifacts.length ? artifacts.map(artifact => {
+            const menuOpen = rowMenu?.artifact.id === artifact.id;
+            return (
+              <div
+                key={artifact.id}
+                data-artifact-id={artifact.id}
+                data-menu-open={menuOpen || undefined}
+                className="group flex h-[56px] w-full shrink-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px]"
+              >
+                <ArtifactFileInfo artifact={artifact} />
+                {/* 菜单打开时指针已经离开这一行：强制保留两个按钮，否则锚点卸载、菜单跟着消失 */}
+                <span
+                  onMouseEnter={cancelCloseRowMenu}
+                  onMouseLeave={deferCloseRowMenu}
+                  className={cn("items-center gap-[8px]", menuOpen ? "flex" : "hidden group-hover:flex group-focus-within:flex")}
+                >
+                  <ArtifactIconButton label={t("定位到消息位置")} icon="/assets/b120a.svg" onClick={() => { setRowMenu(null); setOpen(false); onLocate(artifact); }} />
+                  <ArtifactMoreButton
+                    open={menuOpen}
+                    onOpen={anchor => openRowMenu(artifact, anchor)}
+                    onLeave={deferCloseRowMenu}
+                  />
+                </span>
+              </div>
+            );
+          }) : (
             <div className="flex w-[200px] shrink-0 flex-col items-center justify-end">
               <div className="relative mb-[-22px] size-[200px] shrink-0 overflow-clip">
                 <img alt="" className="pointer-events-none absolute inset-0 size-full max-w-none object-cover" src="/assets/c0d09.png" />
@@ -174,6 +315,90 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload }: {
               <p className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("暂无文件")}</p>
             </div>
           )}
+        </OperationMenu>
+      )}
+      {open && rowMenu && (
+        <OperationMenu
+          anchor={rowMenu.anchor}
+          align="end"
+          gap={4}
+          role="menu"
+          aria-label={t("文件操作")}
+          onMouseEnter={() => { cancelCloseRowMenu(); cancelCloseProjectMenu(); }}
+          onMouseLeave={deferCloseRowMenu}
+          className="w-[192px] rounded-[12px] border border-[#f2f2f2] bg-white p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+        >
+          {ARTIFACT_MENU_ACTIONS.map(action => {
+            const isProject = action.label === "上传到项目";
+            const submenuOpen = isProject && Boolean(projectAnchor);
+            return (
+              <button
+                key={action.label}
+                type="button"
+                role="menuitem"
+                aria-haspopup={isProject ? "menu" : undefined}
+                aria-expanded={isProject ? Boolean(projectAnchor) : undefined}
+                onMouseEnter={isProject ? event => openProjectMenu(event.currentTarget) : undefined}
+                onMouseLeave={isProject ? deferCloseProjectMenu : undefined}
+                onClick={event => {
+                  // 子菜单同时支持悬停和点击展开（键盘/触屏只有点击）
+                  if (isProject) { openProjectMenu(event.currentTarget); return; }
+                  chooseArtifactAction(action.label, rowMenu.artifact);
+                }}
+                className={cn(
+                  "flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] focus-visible:bg-[#f2f2f2] focus-visible:outline-none",
+                  submenuOpen ? "bg-[#f2f2f2]" : "hover:bg-[#f2f2f2]",
+                )}
+              >
+                <img src={`/assets/${action.icon}.svg`} alt="" className="shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{t(action.label)}</span>
+                {isProject && <img src="/assets/chevron-right-line.svg" alt="" aria-hidden className="shrink-0" />}
+              </button>
+            );
+          })}
+        </OperationMenu>
+      )}
+      {open && rowMenu && projectAnchor && (
+        <OperationMenu
+          anchor={projectAnchor}
+          submenu
+          role="menu"
+          aria-label={t("选择项目")}
+          onMouseEnter={() => { cancelCloseProjectMenu(); cancelCloseRowMenu(); }}
+          onMouseLeave={() => { deferCloseProjectMenu(); deferCloseRowMenu(); }}
+          className="w-[232px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+        >
+          <div className="flex max-h-[480px] flex-col overflow-y-auto py-[4px]">
+            {projects.length === 0 && (
+              <div className="px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("暂无项目")}</div>
+            )}
+            {projects.map(project => (
+              <button
+                key={project.id}
+                type="button"
+                role="menuitem"
+                onClick={() => chooseArtifactAction("上传到项目", rowMenu.artifact, project.id)}
+                className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f7f7f7] focus-visible:bg-[#f7f7f7] focus-visible:outline-none"
+              >
+                <img src="/assets/d95df.svg" alt="" className="shrink-0" />
+                <span className="min-w-0 flex-1 truncate" title={project.name}>{project.name}</span>
+              </button>
+            ))}
+            <div className="relative h-px w-full"><img src="/assets/4b9c6.svg" alt="" className="absolute left-0 top-0" /></div>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setProjectAnchor(null);
+                setRowMenu(null);
+                setOpen(false);
+                onCreateProject?.();
+              }}
+              className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f7f7f7] focus-visible:bg-[#f7f7f7] focus-visible:outline-none"
+            >
+              <img src="/assets/eede2.svg" alt="" className="shrink-0" />{t("新建项目")}
+            </button>
+          </div>
         </OperationMenu>
       )}
     </>

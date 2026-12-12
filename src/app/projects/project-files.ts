@@ -1,4 +1,4 @@
-import type { ProjectFile, ProjectFiles } from "./types.ts";
+import type { PickedFile, ProjectFile, ProjectFiles, SourceStatus } from "./types.ts";
 import type { ImportTask } from "../components/import-task-panel.tsx";
 import type { CloudSourceTab } from "../components/select-file-dialog.tsx";
 
@@ -15,29 +15,41 @@ export function parseFileSize(size: string) {
 }
 
 // 云来源（OneDrive / Outlook / SharePoint / 产物）选择文件后加入「来源」。
-export function createCloudSourceFiles(files: { name: string; size: number }[]): ProjectFile[] {
-  return files.map(file => ({
-    id: crypto.randomUUID(),
-    name: file.name,
-    url: DEMO_FILE_URL,
-    size: file.size,
-    owner: "我",
-    createdAt: Date.now(),
-    status: "enabled",
-  }));
+// 有真实内容就带上真实内容（blob / url），绝不只复制名称和大小。
+// demo=false（真实模式）且确实拿不到内容时保留空 url + 字节数并标记 contentMissing：
+// 下载会明确失败，不拿示例附件冒充真实文件，也不谎报导入成功。
+export function createCloudSourceFiles(
+  files: PickedFile[],
+  options: { demo?: boolean } = {},
+): ProjectFile[] {
+  const demo = options.demo !== false;
+  return files.map(file => {
+    const base = {
+      id: crypto.randomUUID(),
+      name: file.name,
+      owner: "我",
+      createdAt: Date.now(),
+      status: "enabled" as SourceStatus,
+    };
+    if (file.blob) return { ...base, blob: file.blob };
+    if (file.url) return { ...base, url: file.url, size: file.size };
+    if (demo) return { ...base, url: DEMO_FILE_URL, size: file.size };
+    return { ...base, url: "", size: file.size, contentMissing: true };
+  });
 }
 
 // 导入完成的文件写入目标项目「来源」；其它项目保持原对象不变。
 export function addSourcesToProject<T extends ProjectItemLike>(
   projects: readonly T[],
-  files: { name: string; size: number }[],
+  files: PickedFile[],
   projectId: number,
   fallbackFiles: ProjectFiles,
+  options: { demo?: boolean } = {},
 ): T[] {
   return projects.map(project => {
     if (project.id !== projectId) return project;
     const base = project.files ?? fallbackFiles;
-    return { ...project, files: { ...base, sources: [...base.sources, ...createCloudSourceFiles(files)] } };
+    return { ...project, files: { ...base, sources: [...base.sources, ...createCloudSourceFiles(files, options)] } };
   });
 }
 
@@ -46,7 +58,7 @@ type ProjectItemLike = { id: number; files?: ProjectFiles };
 // 导入批次：保留原演示口径——第 2 个解析失败、第 4 个上传失败，其余上传中。
 // now/random 可注入，方便测试断言，不改动线上行为。
 export function buildImportTasks(
-  files: { name: string; size: number }[],
+  files: PickedFile[],
   source: CloudSourceTab,
   projectId: number,
   options: { now?: () => number; random?: () => number } = {},

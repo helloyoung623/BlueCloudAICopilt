@@ -3,11 +3,17 @@ import assert from 'node:assert/strict'
 import {
   issueModelToken,
   verifyModelToken,
+  decodeModelToken,
   resolveChatModel,
+  resolveChatModels,
+  withModelFallback,
+  createDemoModelAuthHandler,
   isSwitchCode,
   safeEqual,
   DEFAULT_TOKEN_TTL_MS,
+  DEMO_TOKEN_TTL_MS,
 } from './model-access.mjs'
+import { createRateLimiter } from './guards.mjs'
 import { normalizeApiKey, validateModelSwitch, DEFAULT_DEEPSEEK_BASE_URL, MODEL_SWITCH_SECRET_MIN_LENGTH } from './env.mjs'
 
 const PASSWORD = '483927'
@@ -195,4 +201,204 @@ test('normalizeApiKey: 去掉引号、Bearer 前缀、换行与零宽字符', ()
   assert.equal(normalizeApiKey('sk-abc\u200B123'), 'sk-abc123')
   assert.equal(normalizeApiKey('sk-abc 123'), 'sk-abc123')
   assert.equal(normalizeApiKey(null), '')
+})
+
+// ── resolveChatModels：模型选择 + 降级链（2026-12-11） ──
+
+test('resolveChatModels: 没凭证 / 过期 / 没 secret 一律拒绝，不给任何降级链', () => {
+  for (const token of [undefined, null, '', 'bogus']) {
+    const result = resolveChatModels({ requested: 'deepseek', token, now: NOW, switchConfig, zhipuConfig, deepseekConfig })
+    assert.ok(result.error)
+    assert.deepEqual(result.models, [])
+  }
+  const noSecret = resolveChatModels({
+    requested: 'zhipu',
+    token: issueModelToken({ secret: SECRET, now: NOW }),
+    now: NOW + 10,
+    switchConfig: { password: PASSWORD, secret: '' },
+    zhipuConfig,
+    deepseekConfig,
+  })
+  assert.ok(noSecret.error)
+  assert.deepEqual(noSecret.models, [])
+})
+
+test('resolveChatModels: 显式智谱只给智谱（演示模式只允许智谱）', () => {
+  const token = issueModelToken({ secret: SECRET, now: NOW })
+  const result = resolveChatModels({ requested: 'zhipu', token, now: NOW + 10, switchConfig, zhipuConfig, deepseekConfig })
+  assert.equal(result.error, null)
+  assert.deepEqual(result.models.map(m => m.model), ['zhipu'])
+})
+
+test('resolveChatModels: 非演示默认 DeepSeek 优先、降级智谱', () => {
+  const token = issueModelToken({ secret: SECRET, now: NOW })
+  for (const requested of ['deepseek', undefined, 'gpt-4']) {
+    const result = resolveChatModels({ requested, token, now: NOW + 10, switchConfig, zhipuConfig, deepseekConfig })
+    assert.equal(result.error, null, `requested=${requested}`)
+    assert.deepEqual(result.models.map(m => m.model), ['deepseek', 'zhipu'])
+  }
+})
+
+test('resolveChatModels: DeepSeek 没配时跳过、直接落到智谱', () => {
+  const token = issueModelToken({ secret: SECRET, now: NOW })
+  const result = resolveChatModels({
+    requested: 'deepseek',
+    token,
+    now: NOW + 10,
+    switchConfig,
+    zhipuConfig,
+    deepseekConfig: { ...deepseekConfig, apiKey: '' },
+  })
+  assert.equal(result.error, null)
+  assert.deepEqual(result.models.map(m => m.model), ['zhipu'])
+})
+
+test('resolveChatModels: 两个模型都没配时明确报错', () => {
+  const token = issueModelToken({ secret: SECRET, now: NOW })
+  const result = resolveChatModels({
+    requested: 'deepseek',
+    token,
+    now: NOW + 10,
+    switchConfig,
+    zhipuConfig: { ...zhipuConfig, apiKey: '' },
+    deepseekConfig: { ...deepseekConfig, apiKey: '' },
+  })
+  assert.ok(result.error)
+  assert.deepEqual(result.models, [])
+  assert.match(result.error, /DEEPSEEK_API_KEY|DEEPSEEK_BASE_URL/)
+})
+
+// ── withModelFallback：降级 / 主动停止 / 重复执行 ──
+
+test('withModelFallback: 第一个模型失败换第二个，且只执行一次成功的那次', async () => {
+  const calls = []
+  const result = await withModelFallback(['deepseek', 'zhipu'], async (config) => {
+    calls.push(config)
+    if (config === 'deepseek') throw new Error('deepseek down')
+    return `ok:${config}`
+  })
+  assert.equal(result, 'ok:zhipu')
+  assert.deepEqual(calls, ['deepseek', 'zhipu'])
+})
+
+test('withModelFallback: 第一个成功就不换，不重复执行', async () => {
+  const calls = []
+  const result = await withModelFallback(['deepseek', 'zhipu'], async (config) => {
+    calls.push(config)
+    return `ok:${config}`
+  })
+  assert.equal(result, 'ok:deepseek')
+  assert.deepEqual(calls, ['deepseek'])
+})
+
+test('withModelFallback: 主动停止时立即抛错，不换模型重试', async () => {
+  let aborted = false
+  const calls = []
+  await assert.rejects(
+    withModelFallback(['deepseek', 'zhipu'], async (config) => {
+      calls.push(config)
+      if (config === 'deepseek') { aborted = true; throw new Error('stop') }
+      return 'ok'
+    }, { isAborted: () => aborted }),
+    /stop/,
+  )
+  assert.deepEqual(calls, ['deepseek'])
+})
+
+test('withModelFallback: 两个模型都失败时抛最后一个错误，且都尝试过', async () => {
+  const calls = []
+  await assert.rejects(
+    withModelFallback(['deepseek', 'zhipu'], async (config) => {
+      calls.push(config)
+      throw new Error(`fail:${config}`)
+    }),
+    /fail:zhipu/,
+  )
+  assert.deepEqual(calls, ['deepseek', 'zhipu'])
+})
+
+// ── 演示凭证（scope: demo，只允许智谱）与 /api/model/demo ──
+
+function mockRes() {
+  const out = { status: 0, headers: {}, body: '' }
+  return {
+    out,
+    writeHead(status, headers) { out.status = status; Object.assign(out.headers, headers); return this },
+    setHeader(name, value) { out.headers[name] = value },
+    end(body) { out.body = String(body ?? '') },
+  }
+}
+
+function mockReq(overrides = {}) {
+  return { method: 'POST', headers: {}, socket: { remoteAddress: '127.0.0.1' }, ...overrides }
+}
+
+test('decodeModelToken: 完整凭证 scope=null，演示凭证 scope=demo', () => {
+  const full = issueModelToken({ secret: SECRET, now: NOW })
+  assert.deepEqual(decodeModelToken(full, { secret: SECRET, now: NOW + 1000 }), { ok: true, scope: null })
+
+  const demo = issueModelToken({ secret: SECRET, now: NOW, scope: 'demo', ttlMs: DEMO_TOKEN_TTL_MS })
+  assert.deepEqual(decodeModelToken(demo, { secret: SECRET, now: NOW + 1000 }), { ok: true, scope: 'demo' })
+  // 过期后失效
+  assert.equal(decodeModelToken(demo, { secret: SECRET, now: NOW + DEMO_TOKEN_TTL_MS }).ok, false)
+})
+
+test('resolveChatModels: 演示凭证即使请求 deepseek 也强制只给智谱', () => {
+  const demo = issueModelToken({ secret: SECRET, now: NOW, scope: 'demo' })
+  // 浏览器即使持有完整凭证（非演示），演示模式也走 demo scope → 拿不到 DeepSeek
+  const result = resolveChatModels({ requested: 'deepseek', token: demo, now: NOW + 10, switchConfig, zhipuConfig, deepseekConfig })
+  assert.equal(result.error, null)
+  assert.deepEqual(result.models.map(m => m.model), ['zhipu'])
+})
+
+test('演示凭证无需配置非演示密码，但完整凭证仍须配置密码', () => {
+  const configWithoutPassword = { password: '', secret: SECRET }
+  const demo = issueModelToken({ secret: SECRET, now: NOW, scope: 'demo' })
+  const full = issueModelToken({ secret: SECRET, now: NOW })
+  const options = { requested: 'deepseek', now: NOW + 10, switchConfig: configWithoutPassword, zhipuConfig, deepseekConfig }
+  assert.deepEqual(resolveChatModels({ ...options, token: demo }).models.map(m => m.model), ['zhipu'])
+  assert.ok(resolveChatModels({ ...options, token: full }).error)
+})
+
+test('createDemoModelAuthHandler: 无需密码签发 demo 凭证，且凭证不能调 DeepSeek', async () => {
+  const handler = createDemoModelAuthHandler({ switchConfig, now: () => NOW })
+  const res = mockRes()
+  await handler(mockReq(), res)
+  assert.equal(res.out.status, 200)
+  const payload = JSON.parse(res.out.body)
+  assert.equal(payload.ok, true)
+  assert.equal(payload.scope, 'demo')
+  assert.ok(payload.token)
+  assert.equal(payload.expiresAt, NOW + DEMO_TOKEN_TTL_MS)
+  // 演示凭证解析出 demo scope，进 /api/chat 只允许智谱
+  const resolved = resolveChatModels({ requested: 'deepseek', token: payload.token, now: NOW + 10, switchConfig, zhipuConfig, deepseekConfig })
+  assert.deepEqual(resolved.models.map(m => m.model), ['zhipu'])
+})
+
+test('createDemoModelAuthHandler: 按 IP 限流，超限返回 429', async () => {
+  const limiter = createRateLimiter({ max: 2, windowMs: 60_000, now: () => NOW })
+  const handler = createDemoModelAuthHandler({ switchConfig, now: () => NOW, limiter })
+  const first = mockRes(); await handler(mockReq(), first)
+  const second = mockRes(); await handler(mockReq(), second)
+  const third = mockRes(); await handler(mockReq(), third)
+  assert.equal(first.out.status, 200)
+  assert.equal(second.out.status, 200)
+  assert.equal(third.out.status, 429)
+})
+
+test('createDemoModelAuthHandler: 没配签名密钥时明确失败、不发凭证', async () => {
+  const handler = createDemoModelAuthHandler({ switchConfig: { password: PASSWORD, secret: '' }, now: () => NOW })
+  const res = mockRes()
+  await handler(mockReq(), res)
+  assert.equal(res.out.status, 500)
+  const payload = JSON.parse(res.out.body)
+  assert.equal(payload.ok, false)
+  assert.match(payload.error, /MODEL_SWITCH_SECRET|签名密钥/)
+})
+
+test('createDemoModelAuthHandler: 非 POST 返回 405', async () => {
+  const handler = createDemoModelAuthHandler({ switchConfig, now: () => NOW })
+  const res = mockRes()
+  await handler(mockReq({ method: 'GET' }), res)
+  assert.equal(res.out.status, 405)
 })

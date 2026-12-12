@@ -1,4 +1,5 @@
 import { parseSseBuffer } from "./chat/agent-events.ts";
+import { clearDemoModelAccess, currentDemoModelRequest, ensureDemoModelRequest } from "./model-store.ts";
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
@@ -35,6 +36,7 @@ export type StreamChatOptions = {
   // 本轮用哪个模型 + 开关密码换来的凭证（服务端校验不过一律拒答）
   model?: "zhipu" | "deepseek";
   modelToken?: string;
+  demoMode?: boolean;
   // 本轮是「已有自动化任务的立即执行」：服务端据此禁止再创建自动化任务。
   automationRun?: boolean;
   // 本轮来自「新建自动化任务」弹窗：条件已填齐，服务端据此补齐 create_automation 的参数。
@@ -45,20 +47,27 @@ export type StreamChatOptions = {
   onEvent: (event: AgentEvent) => void;
 };
 
-export async function streamChat({ messages, runId, signal, model, modelToken, automationRun, automationSeed, workbench, onEvent }: StreamChatOptions): Promise<void> {  const response = await fetch("/api/chat", {
+export async function streamChat({ messages, runId, signal, model, modelToken, demoMode, automationRun, automationSeed, workbench, onEvent }: StreamChatOptions): Promise<void> {
+  const send = (token?: string) => fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       messages,
       runId,
       ...(model ? { model } : {}),
-      ...(modelToken ? { modelToken } : {}),
+      ...(token ? { modelToken: token } : {}),
       ...(automationRun ? { automationRun: true } : {}),
       ...(automationSeed ? { automationSeed } : {}),
       ...(workbench ? { workbench: true } : {}),
     }),
     signal,
   });
+  let response = await send(modelToken);
+  if (demoMode && response.status === 403 && !signal.aborted) {
+    if (currentDemoModelRequest()?.token === modelToken) clearDemoModelAccess();
+    const refreshed = await ensureDemoModelRequest({ signal });
+    if (refreshed && !signal.aborted) response = await send(refreshed.token);
+  }
 
   if (!response.ok) {
     const detail = await response.json().catch(() => ({})) as { error?: string };

@@ -4,6 +4,8 @@ import { motion } from "motion/react";
 import { toast } from "sonner";
 import { ArtifactFileCard, SmallTip } from "../components/task-artifacts";
 import type { TaskArtifact } from "../components/task-artifacts";
+import { flashLocatedMessageRow } from "../components/locate-animation";
+import { isLocateScrollLocked } from "../components/locate-scroll-lock";
 import { AttachmentTray, MessageAttachments } from "../components/attachment-tray";
 import type { ChatAttachment } from "../components/attachment-tray";
 import { KubaiIcon, kubaiNameFromUrl } from "../components/kubai-icon";
@@ -54,28 +56,18 @@ const AUTOMATION_CARD_CSS = `
 .ac-static .ac-sweep{animation:none;opacity:0}
 `;
 
-// 时间轴跳转落位后，目标提问「气泡容器」的 2 秒背景闪烁高亮（#EBF4FF → 原底色）。
-// 直接给 .user-message 容器做 background-color 动画：文字浮在容器之上，颜色完全不受影响。
-const TIMELINE_FLASH_CSS = `
-@keyframes tl-flash{from{background-color:#EBF4FF}to{background-color:#f7f7f7}}
-.user-message[data-tl-flash]{animation:tl-flash 2s ease-out forwards}
-@media (prefers-reduced-motion: reduce){.user-message[data-tl-flash]{animation:none;background-color:#EBF4FF}}
+// --user-bubble-bg 注册成 <color>：定位闪烁要在这个变量上做颜色插值，
+// 未注册的自定义属性只能离散跳变，闪烁会变成一级一级的台阶。
+// 未注册时 var(--user-bubble-bg, #f7f7f7) 里的兜底值仍然是灰色，不影响其它表现。
+const USER_BUBBLE_CSS = `
+@property --user-bubble-bg{syntax:'<color>';inherits:true;initial-value:#f7f7f7}
 `;
-const TIMELINE_FLASH_MS = 2000;
-const flashTimers = new WeakMap<HTMLElement, number>();
 
+// 时间轴跳转落位后，目标提问气泡闪烁。
+// 与资料库 / 产物面板的定位共用同一套观感（浅蓝 → 灰 → 浅蓝 → 灰），
+// 不再各写一份：色值与节奏都来自 components/locate-animation。
 function flashUserMessage(row: HTMLElement) {
-  const bubble = row.querySelector<HTMLElement>(".user-message");
-  if (!bubble) return;
-  const prev = flashTimers.get(bubble);
-  if (prev !== undefined) window.clearTimeout(prev);
-  bubble.removeAttribute("data-tl-flash");
-  void bubble.offsetWidth; // 强制 reflow，保证连点同一条也能重新播放动画
-  bubble.setAttribute("data-tl-flash", "true");
-  flashTimers.set(bubble, window.setTimeout(() => {
-    bubble.removeAttribute("data-tl-flash");
-    flashTimers.delete(bubble);
-  }, TIMELINE_FLASH_MS));
+  flashLocatedMessageRow(row);
 }
 
 function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
@@ -259,7 +251,9 @@ function WorkbenchCard({ workbench, onOpen, instant = false }: {
 const USER_TEXT_MAX_LINES = 7;
 const USER_TEXT_LINE_HEIGHT = 26;
 const USER_TEXT_MAX_HEIGHT = USER_TEXT_MAX_LINES * USER_TEXT_LINE_HEIGHT;
-const USER_FADE_GRADIENT = "linear-gradient(180deg, rgba(247,247,247,0) 0%, rgba(247,247,247,1) 50%)";
+// 折叠遮罩的渐变色必须跟着气泡当前底色走：定位闪烁时气泡变浅蓝，遮罩也要变浅蓝，
+// 否则下半截（含「展开」行）会停在灰色，看起来只亮了一半。
+const USER_FADE_GRADIENT = "linear-gradient(180deg, rgba(247,247,247,0) 0%, var(--user-bubble-bg, #f7f7f7) 50%)";
 
 function UserMessageText({ text }: { text: string }) {
   const { t } = useLocale();
@@ -454,7 +448,12 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
               </button>
             </SmallTip>
           )}
-          <div className="user-message relative min-w-0 bg-[#f7f7f7] px-[12px] py-[8px] rounded-tl-[8px] rounded-br-[8px] rounded-bl-[8px]">
+          {/* 底色取自 --user-bubble-bg：定位闪烁时同一变量既驱动气泡底色，也驱动底部渐变遮罩，
+              折叠态的下半截不会停在旧底色上。 */}
+          <div
+            className="user-message relative min-w-0 px-[12px] py-[8px] rounded-tl-[8px] rounded-br-[8px] rounded-bl-[8px]"
+            style={{ backgroundColor: "var(--user-bubble-bg, #f7f7f7)" }}
+          >
             {msg.text && <UserMessageText text={msg.text} />}
           </div>
         </div>
@@ -639,6 +638,8 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
     recommendationsShown: onRecommendationsShown,
   } = actions;
   const scrollRef = useRef<HTMLDivElement>(null);
+  // 消息容器（含底部 80px 留白）：定位到「真实内容底部」要用它的下边缘。
+  const contentRef = useRef<HTMLDivElement>(null);
   // 「当前这一轮」＝最近一条用户提问。发消息后这一轮钉在视口顶部，之前那轮的回答
   // 被整体推到上面（要回头看可以往上滚）——用户每次都像在开一个新对话。
   // 但本轮内容超过一屏后就不再钉了：交还给贴底跟随，提问自然滚出视口，正文一直在视野里。
@@ -673,9 +674,11 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   };
   const startTailFollow = () => {
     const el = scrollRef.current;
-    if (!el || tailFollowRef.current !== null) return;
+    // 定位期间不启动贴底跟随：这次滚动是定位发起的，不能被拽回会话底部。
+    if (!el || tailFollowRef.current !== null || isLocateScrollLocked()) return;
     // 关掉动效偏好时不做缓动，直接贴底
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      if (isLocateScrollLocked()) return;
       el.scrollTop = el.scrollHeight;
       return;
     }
@@ -683,7 +686,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
       tailFollowRef.current = null;
       const scroller = scrollRef.current;
       // 用户已上滚、或已经不在贴底姿态：立刻停帧，绝不把人拽回底部
-      if (!scroller || followModeRef.current !== "tail" || userPausedRef.current) return;
+      if (!scroller || isLocateScrollLocked() || followModeRef.current !== "tail" || userPausedRef.current) return;
       const target = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
       const distance = target - scroller.scrollTop;
       if (distance <= 0.5) { scroller.scrollTop = target; return; }
@@ -746,7 +749,8 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   const scrollToAnchor = () => {
     const el = scrollRef.current;
     const anchor = anchorElRef.current;
-    if (!el || !anchor || !anchor.isConnected) return;
+    // 定位锁定期内不钉顶：定位已经把视图滚到目标文件上，钉顶会把它顶走。
+    if (!el || !anchor || !anchor.isConnected || isLocateScrollLocked()) return;
     const offset = anchor.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
     el.scrollTop = Math.max(0, offset - ANCHOR_GAP);
     anchorScrollTopRef.current = el.scrollTop;
@@ -754,14 +758,17 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
 
   // 这一轮（提问 → 本轮末尾）是否已经超过一屏。超过就说明「钉住提问」已经没意义了：
   // 提问硬留在顶部只会让正文一路长出屏幕，用户得手动追。
-  // 判定只看真实内容，减掉补白（补白本身就是为了把本轮顶到视口顶部才补的）。
+  // 底部用消息容器的下边缘（含 pb-[80px] 留白）：补白元素的上沿会漏掉这段 padding，
+  // 导致超屏判定偏小 80px、定位落点也差 80px，随后贴底缓动再追上来，
+  // 用户就看到消息流自己往上滚一下。
   const roundExceedsViewport = () => {
     const el = scrollRef.current;
     const anchor = anchorElRef.current;
-    if (!el || !anchor || !anchor.isConnected) return false;
-    const anchorOffset = anchor.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
-    const contentHeight = el.scrollHeight - spacerHeightRef.current;
-    return contentHeight - anchorOffset + ANCHOR_GAP >= el.clientHeight;
+    const content = contentRef.current;
+    if (!el || !anchor || !anchor.isConnected || !content) return false;
+    const anchorTop = anchor.getBoundingClientRect().top;
+    const contentBottom = content.getBoundingClientRect().bottom;
+    return contentBottom - anchorTop + ANCHOR_GAP >= el.clientHeight;
   };
 
   // useLayoutEffect：切会话或新的一轮开始时，在绘制前就把这一轮定位到视口顶部，
@@ -771,10 +778,12 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
     const el = scrollRef.current;
     if (!el) return;
     // 切会话、或多了一条用户提问（= 新的一轮开始）：回到「钉住当前这一轮」。
+    // 定位发起的会话切换例外：定位已自行滚到目标文件，这里必须让出滚动条（free），
+    // 否则锁到期后补白重算又会把视图钉回最后一轮提问。
     if (conversationId !== prevConversationRef.current || lastUserIndex !== prevLastUserIndexRef.current) {
       prevConversationRef.current = conversationId;
       prevLastUserIndexRef.current = lastUserIndex;
-      followModeRef.current = "anchor";
+      followModeRef.current = isLocateScrollLocked() ? "free" : "anchor";
       // 发下一条消息（或换会话）＝重新开始跟：清掉「用户上滚暂停」的标记
       userPausedRef.current = false;
       stopTailFollow();
@@ -794,6 +803,18 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
     syncSpacer();
     // 已经交给贴底跟随了（本轮超过一屏），就不要再把提问拽回视口顶部
     if (timelineJumpRef.current || followModeRef.current !== "anchor" || anchorReleasedRef.current) return;
+    // 长会话的最终姿态是贴底。以前这里先钉住提问，等 ResizeObserver 发现本轮超过一屏
+    // 再切贴底，中间会看到消息流往上跳一截。现在在绘制前一步到位：取消息容器下边缘
+    // （含底部留白）对应的滚动位置，一次落到真正的底部，不让后续缓动再补那一段。
+    if (roundExceedsViewport()) {
+      anchorReleasedRef.current = true;
+      followModeRef.current = "tail";
+      const contentBottom = contentRef.current!.getBoundingClientRect().bottom
+        - el.getBoundingClientRect().top + el.scrollTop;
+      el.scrollTop = Math.max(0, contentBottom - el.clientHeight);
+      lastScrollTopRef.current = el.scrollTop;
+      return;
+    }
     scrollToAnchor();
     const id = requestAnimationFrame(() => {
       if (!timelineJumpRef.current && followModeRef.current === "anchor" && !anchorReleasedRef.current) scrollToAnchor();
@@ -804,13 +825,14 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   // 流式回答真正长高的是「消息行内部的打字机」，messages 引用不变，靠上面的 effect 跟不到。
   // 直接观察内容高度：钉在当前这一轮时重新贴一次锚点，贴底时继续跟到底，
   // 用户自己在翻历史时不打扰。
-  const contentRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = scrollRef.current;
     const inner = contentRef.current;
     if (!el || !inner) return;
     const observer = new ResizeObserver(() => {
       syncSpacer();
+      // 定位期间内容重排（字体/图标/补白变化）不抢滚动位置：这一次滚动是定位发起的。
+      if (isLocateScrollLocked()) return;
       if (timelineJumpRef.current) return; // 时间轴跳转中，别抢滚动条
       const mode = followModeRef.current;
       if (mode === "anchor") {
@@ -852,7 +874,8 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
     lastScrollTopRef.current = el.scrollTop;
     // 时间轴跳转期间不改写跟随模式：平滑滚动刚启动时仍停在锚点附近，
     // 若此时判成 anchor，下面的 useLayoutEffect 会把页面拉回当前轮，跳转就失效了。
-    if (timelineJumpRef.current) return;
+    // 定位期间同理：定位把视图滚到目标文件后，不能被重新判成 anchor / tail 再拉回去。
+    if (timelineJumpRef.current || isLocateScrollLocked()) return;
     // scrollTop 变小有两种来路：用户自己往上翻，或者内容变短（执行过程收起、占位块被替换）
     // 后浏览器把滚动位置夹紧。只有紧接着真实输入的那一下才算「用户上滚」。
     const userUp = delta < -1 && performance.now() - lastUserScrollIntentRef.current < USER_SCROLL_INTENT_MS;
@@ -921,6 +944,8 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   const smoothFollowNewMessage = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
+    // 定位期间不跟随新消息贴底：这次视图位置由定位决定。
+    if (isLocateScrollLocked()) return;
     if (followModeRef.current !== "tail" || userPausedRef.current) return;
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduceMotion) { el.scrollTop = el.scrollHeight; return; }
@@ -997,7 +1022,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
       followModeRef.current = "free";
       anchorScrollTopRef.current = scroller.scrollTop;
       cleanup();
-      flashUserMessage(targetRow); // 落位后目标提问气泡闪烁 1 秒 #EBF4FF
+      flashUserMessage(targetRow); // 落位后目标提问气泡两次浅蓝闪烁，与其它定位入口同一套动画
       onDone?.();
     }
 
@@ -1033,13 +1058,17 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
 
   // reveal messages one at a time: the next message renders only after the
   // current one has finished its typewriter / entrance
-  const [revealed, setRevealed] = useState(0);
-  const advance = useCallback((i: number) => setRevealed(r => Math.max(r, i + 1)), []);
-  // switching conversations shows history in full without replaying typewriters
+  const [revealedState, setRevealedState] = useState(0);
+  const advance = useCallback((i: number) => setRevealedState(r => Math.max(r, i + 1)), []);
   const msgCount = messages.length;
-  // useLayoutEffect：切会话时在浏览器绘制前就把揭示指针推到末尾。
-  // 用 useEffect 会先绘制一帧「只显示部分消息」的画面，切回内容多的会话就像重新加载。
-  useLayoutEffect(() => { setRevealed(msgCount); }, [conversationId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 切换会话载入的历史整批带 instant：渲染这一帧就全部显示。
+  // 以前靠 useLayoutEffect 里的 setState 推揭示指针，那一帧锚点还没挂载，
+  // 滚动定位要等下一次渲染才发生——点进长会话就会看到消息流往上跳一截。
+  const bulkHistory = msgCount > 0 && messages.every(msg => msg.instant);
+  const revealed = bulkHistory ? msgCount : revealedState;
+  useLayoutEffect(() => {
+    if (bulkHistory) setRevealedState(msgCount);
+  }, [bulkHistory, msgCount, conversationId]);
 
   // 历史消息靠消息自身的 instant 标记判断（handleSelectHistory 载入时打标），
   // 新发送的消息不带标记 → 仍有打字与执行过程动画。不再按会话切换推断，避免误判新消息。
@@ -1076,7 +1105,6 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   // 从历史载入的会话整批消息都带 instant（handleSelectHistory 用 toInstantMessages 打的标）。
   // 空会话发第一条消息也会让 id 从 null 变成新值，但那条消息没有 instant 标记，
   // 靠这一点区分「打开历史会话」和「在新会话里发第一条消息」。
-  const bulkHistory = messages.length > 0 && messages.every(msg => msg.instant);
   const conversationSwitched = enterState.conv !== conversationId && !(enterState.conv === null && !bulkHistory);
   const canEnter = !conversationSwitched;
   // 本次提交里真正渲染出来的消息 key（渲染阶段收集，布局阶段并进已出现集合）
@@ -1093,7 +1121,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   });
   return (
     <div className="flex-1 min-h-0 bg-white flex flex-col">
-      <style>{`@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}@keyframes followUpIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}@keyframes msgEnter{0%{opacity:0;transform:translateY(32px)}100%{opacity:1;transform:translateY(0)}}.msg-enter{animation:msgEnter 300ms cubic-bezier(0.22,1,0.36,1) backwards}@media (prefers-reduced-motion: reduce){.msg-enter{animation:none}}${RICH_TEXT_CSS}${RESULT_CARD_CSS}${TIMELINE_FLASH_CSS}`}</style>
+      <style>{`@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}@keyframes followUpIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}@keyframes msgEnter{0%{opacity:0;transform:translateY(32px)}100%{opacity:1;transform:translateY(0)}}.msg-enter{animation:msgEnter 300ms cubic-bezier(0.22,1,0.36,1) backwards}@media (prefers-reduced-motion: reduce){.msg-enter{animation:none}}${RICH_TEXT_CSS}${RESULT_CARD_CSS}${USER_BUBBLE_CSS}`}</style>
       {/* 时间轴定位层：relative 只包住对话滚动区（不含输入框），导航条 right-0 + top-1/2 贴右边缘垂直居中 */}
       <div className="relative min-h-0 flex-1">
         <div ref={scrollRef} data-chat-scroll onScroll={handleScroll} className="h-full min-h-0 overflow-y-auto [overflow-anchor:none]">

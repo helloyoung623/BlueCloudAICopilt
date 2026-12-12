@@ -488,8 +488,8 @@ function ScheduleEditor({ schedule, onChange }: {
 // 弹窗与详情栏共用这一套。
 // ============================================================================
 
-// 「运行于」：不勾选新会话时的落点。选「新建一个任务」时创建时先新建一条会话，
-// 名字沿用自动化任务标题（见 App 的 automationTargetFields），之后每次执行都写回它。
+// 「运行于」：不勾选新会话时的落点。选「新建一个任务」= 就在创建这条自动化任务的那条
+// 会话里执行（见 App 的 automationTargetFields），不再额外建一条空会话。
 function RunInField({ value, onValueChange, conversations }: {
   value: number | "source";
   onValueChange: (value: number | "source") => void;

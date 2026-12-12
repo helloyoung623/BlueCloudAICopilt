@@ -5,9 +5,12 @@ import { FILE_FORMATS, FilterResetRow, formatByExtension, matchFileFilters } fro
 import type { FileFormat, TimeFilter } from "./file-filter";
 import { OUTLOOK_EMAILS, OUTLOOK_NARROW_BREAKPOINT, OutlookEmailList, emailBlob, emailDate, emailFileName, emailSearchText } from "./outlook-emails";
 import type { OutlookEmail } from "./outlook-emails";
-import { CloudFileList, collectCloudFiles, ONE_DRIVE_ROOT, SHAREPOINT_ROOT, CLOUD_KIND_FILTERS } from "./cloud-file-list";
+import { CloudFileList, collectCloudFiles, ONE_DRIVE_ROOT, SHAREPOINT_ROOT, CLOUD_KIND_FILTERS, cloudIcon } from "./cloud-file-list";
 import type { CloudEntry, CloudFileKind } from "./cloud-file-list";
+import { formatFileSize } from "./attachment-tray";
+import type { PickedFile, ProjectFiles } from "../projects/types";
 import { useLocale } from "../i18n";
+import { useDemoMode } from "../demo-mode";
 
 // 点击「上传文件」下拉里的云来源（Figma 9484:51165）后弹出的「选择文件」（Figma 9553:41101）
 // 结构：标题 / 云来源页签 / 搜索 + 筛选 / 可多选列表 / 已选数量 + 取消 + 确定
@@ -44,12 +47,15 @@ const TIME_OPTIONS: { label: string; value: TimeFilter }[] = [
   { label: "近 30 天", value: { kind: "recent", days: 30 } },
 ];
 
-export function SelectFileDialog({ initialTab, onClose, onConfirm }: {
+export function SelectFileDialog({ initialTab, projectFiles, onClose, onConfirm }: {
   initialTab: CloudSourceTab;
+  /** 真实产物：真实模式下只展示项目里已有的产物，不为示例数据让路。 */
+  projectFiles?: ProjectFiles;
   onClose: () => void;
-  onConfirm: (files: { name: string; size: number }[], source: CloudSourceTab) => void;
+  onConfirm: (files: PickedFile[], source: CloudSourceTab) => void;
 }) {
   const { t, locale } = useLocale();
+  const { isDemoMode } = useDemoMode();
   const [tab, setTab] = useState<CloudSourceTab>(initialTab);
   const [query, setQuery] = useState("");
   const [queryFocused, setQueryFocused] = useState(false);
@@ -97,18 +103,35 @@ export function SelectFileDialog({ initialTab, onClose, onConfirm }: {
   }, [listEl]);
 
   const isCloudTree = tab === "OneDrive" || tab === "SharePoint";
-  const cloudRoot = tab === "OneDrive" ? ONE_DRIVE_ROOT : SHAREPOINT_ROOT;
+  // 真实模式没有 Outlook / OneDrive / SharePoint / 产物的示例数据，四组示例只在演示模式出现。
+  // 这里只控制展示与提交的数据集，不触碰任何 localStorage 中已有的真实数据。
+  const cloudRoot: CloudEntry[] = isDemoMode ? (tab === "OneDrive" ? ONE_DRIVE_ROOT : SHAREPOINT_ROOT) : [];
+  const outlookEmails = isDemoMode ? OUTLOOK_EMAILS : [];
+  // 产物页签：演示模式用示例；真实模式只用项目里已有的真实产物，绝不回退到 ARTIFACT_FILES。
+  type ArtifactEntry = CloudEntry & { modified?: number };
+  const realArtifactEntries: ArtifactEntry[] = (projectFiles?.artifacts ?? []).map(file => ({
+    id: `real-artifact-${file.id}`,
+    name: file.name,
+    kind: "file",
+    icon: cloudIcon(file.name),
+    meta: `${formatFileSize(file.blob ? file.blob.size : file.size)} · ${new Date(file.createdAt).toLocaleDateString("sv-SE").replace(/-/g, "/")}`,
+    size: file.blob ? file.blob.size : file.size,
+    modified: file.createdAt,
+  }));
+  // 真实产物要连同内容一起交出去：id → 原始文件（blob / url），确认时按 id 取。
+  const realArtifactById = new Map((projectFiles?.artifacts ?? []).map(file => [`real-artifact-${file.id}`, file]));
+  const artifactFiles: ArtifactEntry[] = isDemoMode ? ARTIFACT_FILES : realArtifactEntries;
 
   // 产物页签：扁平文件列表，沿用格式/时间筛选
-  const visibleArtifacts = isOutlook || isCloudTree ? [] : ARTIFACT_FILES.filter(entry =>
+  const visibleArtifacts = isOutlook || isCloudTree ? [] : artifactFiles.filter(entry =>
     matchFileFilters(
-      { name: entry.name, format: formatByExtension(entry.name), modified: new Date() },
+      { name: entry.name, format: formatByExtension(entry.name), modified: entry.modified ? new Date(entry.modified) : new Date() },
       { query, formats, timeFilter },
     ),
   );
 
   // 邮件：搜索命中发件人/标题/正文，时间筛选按邮件时间；格式筛选对邮件不适用
-  const visibleEmails = OUTLOOK_EMAILS.filter(email => {
+  const visibleEmails = outlookEmails.filter(email => {
     if (query.trim() && !emailSearchText(email).toLowerCase().includes(query.trim().toLowerCase())) return false;
     return matchFileFilters({ name: email.title, format: "其他", modified: emailDate(email.time) }, { formats: [], timeFilter });
   });
@@ -127,7 +150,7 @@ export function SelectFileDialog({ initialTab, onClose, onConfirm }: {
   indexCloud(cloudRoot);
 
   const selectedCount = isOutlook
-    ? OUTLOOK_EMAILS.filter(email => selected.has(email.id)).length
+    ? outlookEmails.filter(email => selected.has(email.id)).length
     : isCloudTree
       ? Array.from(selected).reduce((total, id) => {
           const entry = cloudEntryById.get(id);
@@ -136,15 +159,25 @@ export function SelectFileDialog({ initialTab, onClose, onConfirm }: {
       : visibleArtifacts.filter(entry => selected.has(entry.id)).length;
 
   const confirm = () => {
-    const files = isOutlook
-      ? OUTLOOK_EMAILS.filter(email => selected.has(email.id)).map(email => ({ name: emailFileName(email), size: emailBlob(email).size }))
+    // 提交的是「文件 + 内容」：邮件带真实 .eml Blob，真实产物带原 Blob 或有效 URL。
+    // 只有拿不到内容的条目才退化成 name + size（真实模式下由上层明确提示，不谎报成功）。
+    const files: PickedFile[] = isOutlook
+      ? outlookEmails.filter(email => selected.has(email.id)).map(email => {
+          const blob = emailBlob(email);
+          return { name: emailFileName(email), size: blob.size, blob };
+        })
       : isCloudTree
         ? Array.from(selected).flatMap(id => {
             const entry = cloudEntryById.get(id);
             if (!entry || entry.disabled) return [];
             return collectCloudFiles(entry).filter(file => !file.disabled).map(file => ({ name: file.name, size: file.size ?? 0 }));
           })
-        : visibleArtifacts.filter(entry => selected.has(entry.id)).map(entry => ({ name: entry.name, size: entry.size ?? 0 }));
+        : visibleArtifacts.filter(entry => selected.has(entry.id)).map(entry => {
+            const real = realArtifactById.get(entry.id);
+            if (real?.blob) return { name: real.name, size: real.blob.size, blob: real.blob };
+            if (real?.url) return { name: real.name, size: real.size, url: real.url };
+            return { name: entry.name, size: entry.size ?? 0 };
+          });
     if (!files.length) return;
     onConfirm(files, tab);
     onClose();
@@ -198,7 +231,14 @@ export function SelectFileDialog({ initialTab, onClose, onConfirm }: {
             </div>
 
             <div ref={setListEl} className="min-h-0 flex-1 overflow-y-auto">
-              {isOutlook ? (
+              {!isDemoMode && (isOutlook || isCloudTree || !visibleArtifacts.length) ? (
+                <div role="status" className="flex h-full flex-col items-center justify-center py-[24px]">
+                  <img src="/assets/c0d09.png" alt="" className="-mb-[34px] w-[200px] max-w-full object-contain" />
+                  <p className="pb-[16px] text-center text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">
+                    {t(isOutlook ? "暂无邮件" : tab === "SharePoint" ? "暂无站点" : "暂无文件")}
+                  </p>
+                </div>
+              ) : isOutlook ? (
                 <OutlookEmailList
                   emails={visibleEmails}
                   isSelected={email => selected.has(email.id)}

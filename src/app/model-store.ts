@@ -1,25 +1,30 @@
 import { useSyncExternalStore } from "react";
 
-// 用户菜单「模型」的开关状态（Figma 10369:24885）。
+// 非演示模式的访问凭证（原来「用户菜单「模型」开关」的密码换来的凭证）。
 //
-// 规则（2026-12-04 用户明确）：
-// ・智谱 / DeepSeek 两个开关默认都关闭，刷新页面回到全部关闭（只放内存，不做持久化）
-// ・打开任意一个都要先输入 6 位密码；关闭不需要密码
-// ・两个都打开时用 DeepSeek
+// 规则（2026-12-11 用户明确）：
+// ・「模型」入口已从头像菜单移除；密码验证挪到「退出演示模式」上
+// ・退出演示模式必须先用现有 6 位密码弹窗验证，验证成功才切换；取消 / 失败保持演示模式
+// ・验证成功后服务端签发短期 HMAC 凭证，前端把它连同过期时间持久化到 localStorage，
+//   这样「有效期内刷新页面」无需重新输密码；凭证过期即清除，回到演示模式
+// ・凭证缺少 / 损坏 / 过期的 expiresAt 一律视为无效并清除，绝不当作永久有效
+// ・验证过程中关闭弹窗（取消）时，即使请求随后成功也不能切换模式或保存凭证
 //
-// 密码不在前端保存，连「已验证」也不保存：每次打开开关都要重新请求服务端换凭证，
-// 关闭时把凭证一起丢掉，避免关掉之后还能偷偷用。
-export type ModelId = "zhipu" | "deepseek";
+// 密码和签名密钥只存在服务端，前端永远拿不到明文，也拿不到「已解锁」的开关状态：
+// 校验通过后签发的凭证不透明、有时效，/api/chat 必须带着它才允许调用模型。
+// 非演示模式默认走 DeepSeek 优先、失败降级智谱（由服务端 resolveChatModels 决定）。
 
-export type ModelSelection = {
-  zhipu: boolean;
-  deepseek: boolean;
-  // 服务端签发的短期凭证：/api/chat 必须带上它，否则一律被拒
+export type ModelAccess = {
   token: string | null;
   expiresAt: number | null;
 };
 
-const INITIAL: ModelSelection = { zhipu: false, deepseek: false, token: null, expiresAt: null };
+const STORAGE_KEY = "wb:model-access";
+
+/** expiresAt 必须是「未来的有限数字」：缺失 / NaN / 字符串 / 过期都算无效。 */
+function isValidExpiresAt(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > Date.now();
+}
 
 // 仅浏览器回归用：页面脚本运行前把 window.__wbModelAutostart 置真，跳过「输入密码」这一步。
 // 凭证只是本地占位，真实服务端仍会校验，不会开后门。
@@ -28,9 +33,83 @@ function autostart(): boolean {
     && (window as unknown as { __wbModelAutostart?: boolean }).__wbModelAutostart === true;
 }
 
-let state: ModelSelection = autostart()
-  ? { zhipu: true, deepseek: false, token: "browser-test-token", expiresAt: null }
-  : INITIAL;
+/** 从 localStorage 读取持久化凭证；过期 / 损坏 / 缺失都视为无凭证并顺手清理。 */
+function readPersisted(): ModelAccess {
+  if (typeof window === "undefined") return { token: null, expiresAt: null };
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { token: null, expiresAt: null };
+    const parsed = JSON.parse(raw) as { token?: unknown; expiresAt?: unknown };
+    const token = typeof parsed.token === "string" && parsed.token ? parsed.token : null;
+    const expiresAt = parsed.expiresAt;
+    if (!token || !isValidExpiresAt(expiresAt)) {
+      window.localStorage.removeItem(STORAGE_KEY);
+      return { token: null, expiresAt: null };
+    }
+    return { token, expiresAt };
+  } catch (error) {
+    console.error("Failed to read model access:", error);
+    try { window.localStorage.removeItem(STORAGE_KEY); } catch (storageError) { console.error("Failed to clear model access:", storageError); }
+    return { token: null, expiresAt: null };
+  }
+}
+
+function writePersisted(next: ModelAccess): void {
+  try {
+    if (next.token) {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ token: next.token, expiresAt: next.expiresAt }));
+    } else {
+      window.localStorage.removeItem(STORAGE_KEY);
+    }
+  } catch {
+    // 隐私模式 / 配额满：忽略，不打断主流程。
+  }
+}
+
+let state: ModelAccess = autostart()
+  ? { token: "browser-test-token", expiresAt: Date.now() + 3600_000 }
+  : readPersisted();
+
+// 演示模式凭证：服务端 /api/model/demo 签发、scope:"demo"（只允许智谱）、无需密码。
+// 与完整凭证分开存储，刷新后仍有缓存，过期自动重新签发。
+// 即使浏览器持有完整凭证（非演示解锁），演示模式也只认这份 demo 凭证，不会因此调 DeepSeek。
+const DEMO_STORAGE_KEY = "wb:demo-model-access";
+
+function readDemoPersisted(): ModelAccess {
+  if (typeof window === "undefined") return { token: null, expiresAt: null };
+  try {
+    const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);
+    if (!raw) return { token: null, expiresAt: null };
+    const parsed = JSON.parse(raw) as { token?: unknown; expiresAt?: unknown };
+    const token = typeof parsed.token === "string" && parsed.token ? parsed.token : null;
+    const expiresAt = parsed.expiresAt;
+    if (!token || !isValidExpiresAt(expiresAt)) {
+      window.localStorage.removeItem(DEMO_STORAGE_KEY);
+      return { token: null, expiresAt: null };
+    }
+    return { token, expiresAt };
+  } catch (error) {
+    console.error("Failed to read demo model access:", error);
+    try { window.localStorage.removeItem(DEMO_STORAGE_KEY); } catch (storageError) { console.error("Failed to clear demo model access:", storageError); }
+    return { token: null, expiresAt: null };
+  }
+}
+
+function writeDemoPersisted(next: ModelAccess): void {
+  try {
+    if (next.token) {
+      window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify({ token: next.token, expiresAt: next.expiresAt }));
+    } else {
+      window.localStorage.removeItem(DEMO_STORAGE_KEY);
+    }
+  } catch {
+    // 隐私模式 / 配额满：忽略，不打断主流程。
+  }
+}
+
+let demoState: ModelAccess = autostart()
+  ? { token: "browser-test-token", expiresAt: Date.now() + 3600_000 }
+  : readDemoPersisted();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(listener => listener());
 
@@ -40,77 +119,130 @@ function subscribe(listener: () => void) {
 }
 function getSnapshot() { return state; }
 
-export function useModelSelection() {
+export function useModelAccess() {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
-/** 当前真正生效的模型：两个都开用 DeepSeek；都没开返回 null（此时不允许发请求）。 */
-export function activeModel(value: ModelSelection = state): ModelId | null {
-  if (!value.token) return null;
-  if (value.deepseek) return "deepseek";
-  if (value.zhipu) return "zhipu";
-  return null;
+/** 凭证是否仍有效（token 存在且 expiresAt 是未来的有限数字）。 */
+export function hasValidModelAccess(): boolean {
+  if (!state.token) return false;
+  return isValidExpiresAt(state.expiresAt);
 }
 
-/** 发请求时取的凭证 + 模型。 */
-export function currentModelRequest(): { model: ModelId; token: string } | null {
-  const model = activeModel();
-  if (!model || !state.token) return null;
-  return { model, token: state.token };
+/** 发请求时取的凭证 + 默认模型（非演示模式默认 DeepSeek，服务端会降级到智谱）。 */
+export function currentModelRequest(): { model: "deepseek"; token: string } | null {
+  if (!hasValidModelAccess() || !state.token) return null;
+  return { model: "deepseek", token: state.token };
 }
 
 /** 只用于发送链路：SSR / 测试环境里没有 store 也能拿到 null。 */
 export function getModelToken(): string | null {
-  return state.token;
+  return hasValidModelAccess() ? state.token : null;
 }
 
-/** 关闭开关：不需要密码，顺手把凭证清掉（两个都关就等于这一轮解锁作废）。 */
-export function disableModel(id: ModelId) {
-  if (!state[id]) return;
-  const next = { ...state, [id]: false };
-  if (!next.zhipu && !next.deepseek) {
-    next.token = null;
-    next.expiresAt = null;
+export type DemoModelRequest = { model: "zhipu"; token: string };
+
+/** 演示凭证是否仍有效（token 存在且 expiresAt 是未来的有限数字）。 */
+export function hasDemoModelAccess(): boolean {
+  if (!demoState.token) return false;
+  return isValidExpiresAt(demoState.expiresAt);
+}
+
+/** 演示模式下要发的请求：只允许智谱，凭证来自 /api/model/demo。 */
+export function currentDemoModelRequest(): DemoModelRequest | null {
+  if (!hasDemoModelAccess() || !demoState.token) return null;
+  return { model: "zhipu", token: demoState.token };
+}
+
+/**
+ * 确保演示凭证可用：命中缓存直接返回，否则请求 /api/model/demo（无需密码）并持久化。
+ * 服务端凭证 scope:"demo"，/api/chat 校验后只允许智谱；即使浏览器持有完整凭证也不会被这里采用。
+ * 失败（网络 / 未配置 / 过期）一律返回 null，由调用方给明确提示，不落任何 fallback 凭证。
+ */
+export async function ensureDemoModelRequest(options?: { signal?: AbortSignal }): Promise<DemoModelRequest | null> {
+  if (hasDemoModelAccess() && demoState.token) {
+    return { model: "zhipu", token: demoState.token };
   }
-  state = next;
+  let response: Response;
+  try {
+    response = await fetch("/api/model/demo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: options?.signal,
+    });
+  } catch {
+    return null;
+  }
+  const data = await response.json().catch(() => ({} as { ok?: boolean; token?: string; expiresAt?: unknown; error?: string }));
+  if (options?.signal?.aborted) return null;
+  const token = data.token;
+  const expiresAt = data.expiresAt;
+  if (!response.ok || !token || !isValidExpiresAt(expiresAt)) return null;
+  demoState = { token, expiresAt };
+  writeDemoPersisted(demoState);
+  emit();
+  return { model: "zhipu", token };
+}
+
+/** 清掉凭证：回到演示模式 / 退出登录 / 过期时用。 */
+export function clearModelAccess() {
+  state = { token: null, expiresAt: null };
+  writePersisted(state);
   emit();
 }
 
-/** 重新打开模型后必须重新输密码，所以这里只做「重置到默认」用。 */
-export function resetModels() {
-  state = INITIAL;
+/** 清掉演示凭证（主要供测试与退出登录时彻底重置）。 */
+export function clearDemoModelAccess() {
+  demoState = { token: null, expiresAt: null };
+  writeDemoPersisted(demoState);
   emit();
 }
 
 export type UnlockResult = { ok: true } | { ok: false; error: string };
 
 /**
- * 校验 6 位密码并打开某个模型。
- * 校验成功才置为开启；失败保持关闭并把服务端文案带回去给弹窗展示。
+ * 校验 6 位密码并解锁非演示模式。
+ * 校验成功才返回 ok 并把服务端凭证持久化（刷新后有效期内免输密码）；
+ * 失败保持现状，把服务端文案带回去给弹窗展示。
+ * 传入 signal 后，验证中途取消（弹窗关闭）就不会再落凭证 / 返回成功。
  */
-export async function unlockModel(id: ModelId, password: string): Promise<UnlockResult> {
+export async function unlockRealMode(password: string, options?: { signal?: AbortSignal }): Promise<UnlockResult> {
+  const signal = options?.signal;
   let response: Response;
   try {
     response = await fetch("/api/model", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ password }),
+      signal,
     });
   } catch {
+    if (signal?.aborted) return { ok: false, error: "已取消" };
     return { ok: false, error: "网络异常，请重试" };
   }
 
-  const data = await response.json().catch(() => ({} as { ok?: boolean; token?: string; expiresAt?: number; error?: string }));
-  if (!response.ok || !data?.token) {
+  const data = await response.json().catch(() => ({} as { ok?: boolean; token?: string; expiresAt?: unknown; error?: string }));
+  // 中途取消：不落凭证、不返回成功
+  if (signal?.aborted) return { ok: false, error: "已取消" };
+  if (!response.ok || !data?.token || !isValidExpiresAt(data?.expiresAt)) {
     return { ok: false, error: data?.error ?? `服务返回 ${response.status}` };
   }
 
-  state = {
-    ...state,
-    [id]: true,
-    token: data.token,
-    expiresAt: typeof data.expiresAt === "number" ? data.expiresAt : null,
-  };
+  state = { token: data.token, expiresAt: data.expiresAt };
+  writePersisted(state);
   emit();
   return { ok: true };
+}
+
+// 多标签页同步：另一个标签页验证成功后写入凭证，本标签页的模块级 state 也要跟着刷新，
+// 否则本页处理「wb:demo-mode=off」的 storage 事件时，会拿着过期内存态误判成「没有凭证」，
+// 又把演示模式写回去，把刚验证成功的标签页也拽回演示模式。
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", event => {
+    if (event.storageArea !== window.localStorage) return;
+    if (event.key !== STORAGE_KEY && event.key !== DEMO_STORAGE_KEY && event.key !== null) return;
+    state = readPersisted();
+    demoState = readDemoPersisted();
+    emit();
+  });
 }

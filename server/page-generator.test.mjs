@@ -89,3 +89,41 @@ test('修复提示把错误逐条列给模型，并要求仍只输出 JSON', () 
   assert.match(note, /节点 n1 用了未登记的组件/)
   assert.match(note, /只输出 JSON/)
 })
+
+test('降级链：第一个模型空输出换第二个，两个都空则明确报错', async () => {
+  const original = globalThis.fetch
+  const queue = [
+    { choices: [{ message: { content: '' }, finish_reason: 'stop' }] },
+    { choices: [{ message: { content: JSON.stringify(GOOD_PAGE) }, finish_reason: 'stop' }] },
+  ]
+  globalThis.fetch = async () => Response.json(queue.shift())
+  try {
+    const ok = await generatePageSpec({
+      configs: [
+        { baseUrl: 'http://deepseek.test', apiKey: 'k', model: 'deepseek' },
+        { baseUrl: 'http://zhipu.test', apiKey: 'k', model: 'zhipu' },
+      ],
+      userText: '做一个客户管理工作台',
+    })
+    assert.equal(ok.ok, true, ok.errors.join('；'))
+    assert.equal(ok.spec.title, '客户管理工作台')
+  } finally {
+    globalThis.fetch = original
+  }
+
+  const original2 = globalThis.fetch
+  globalThis.fetch = async () => Response.json({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] })
+  try {
+    const fail = await generatePageSpec({
+      configs: [
+        { baseUrl: 'http://deepseek.test', apiKey: 'k', model: 'deepseek' },
+        { baseUrl: 'http://zhipu.test', apiKey: 'k', model: 'zhipu' },
+      ],
+      userText: '做一个工作台',
+    })
+    assert.equal(fail.ok, false)
+    assert.match(fail.errors.join(' '), /没有输出内容/)
+  } finally {
+    globalThis.fetch = original2
+  }
+})

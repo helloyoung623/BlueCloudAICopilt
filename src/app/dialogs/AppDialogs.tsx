@@ -2,18 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../components/ui/dialog";
 import { useLocale } from "../i18n";
 
-const SEARCH_TIME = "2026-09-12 18:32";
 const SEARCH_PAGE_SIZE = 10;
-const SEARCH_TASKS = [
-  "智能助手对话", "虚拟顾问交流", "自动问答记录", "过去对话摘要示例", "机器学习对话", "AI交互历史",
-  "季度经营复盘", "产品需求评审", "客户访谈纪要", "数据看板搭建",
-  "合同审阅记录", "周报自动生成", "竞品调研汇总", "培训材料整理", "会议待办跟进", "知识库问答",
-];
-const SEARCH_PROJECTS = [
-  "星辰探索计划", "蓝海创新项目", "绿洲环保行动", "项目名称", "未来城市构建", "银河数据分析",
-  "智慧园区升级", "供应链协同", "品牌焕新工程", "海外市场调研",
-  "智能客服建设", "数据中台迁移", "年度预算编制", "安全合规审计", "用户体验优化", "移动端改版",
-];
+
+// 搜索结果直接来自当前模式的真实数据（会话 / 项目），不再用硬编码示例。
+// 模式切换由 App 负责：传入的 tasks / projects 已经是当前模式的集合。
+export type SearchTask = { id: number; title: string; createdAt?: number; archived?: boolean };
+export type SearchProject = { id: number; name: string; archived?: boolean };
+
+function formatSearchTime(createdAt?: number): string {
+  if (!createdAt) return "";
+  const date = new Date(createdAt);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 
 function DeleteProjectDialog({ open, onOpenChange, onConfirm }: {
   open: boolean;
@@ -136,7 +138,15 @@ function DeleteChatTaskDialog({ open, onOpenChange, onConfirm }: {
  * 与删除任务弹窗同构，只有图标和文案不同。
  * ------------------------------------------------------------------ */
 
-function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+function SearchDialog({ open, onClose, tasks, projects, onOpenTask, onOpenProject }: {
+  open: boolean;
+  onClose: () => void;
+  tasks: SearchTask[];
+  projects: SearchProject[];
+  /** 点搜索结果进入对应任务详情 / 项目详情；由 App 决定落点。 */
+  onOpenTask: (id: number) => void;
+  onOpenProject: (id: number) => void;
+}) {
   const { t } = useLocale();
   const [tab, setTab] = useState<"任务" | "项目">("任务");
   const [query, setQuery] = useState("");
@@ -176,8 +186,11 @@ function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void })
   if (!open) return null;
 
   const keyword = query.trim();
-  const pool = tab === "任务" ? SEARCH_TASKS : SEARCH_PROJECTS;
-  const filtered = keyword ? pool.filter(item => item.includes(keyword)) : pool;
+  // 归档项不在侧栏/归档页的正常列表里，搜索同样不展示。
+  const pool: { key: string; id: number; title: string; time: string }[] = tab === "任务"
+    ? tasks.filter(item => !item.archived).map(item => ({ key: `task-${item.id}`, id: item.id, title: item.title, time: formatSearchTime(item.createdAt) }))
+    : projects.filter(item => !item.archived).map(item => ({ key: `project-${item.id}`, id: item.id, title: item.name, time: "" }));
+  const filtered = keyword ? pool.filter(item => item.title.includes(keyword)) : pool;
   const visible = filtered.slice(0, loadedCount);
   const hasMore = loadedCount < filtered.length;
   const isEmpty = filtered.length === 0;
@@ -211,7 +224,7 @@ function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void })
         className="flex h-[560px] w-[800px] max-w-[calc(100vw-32px)] flex-col gap-[8px] overflow-hidden rounded-[12px] bg-white pb-[16px] pt-[16px]"
       >
         {/* 标题 / 搜索框 / Tab —— 设计稿 Frame 1182，内容左右各内缩 16px → 768 宽 */}
-        <div className="flex shrink-0 flex-col gap-[12px] px-[16px] pb-[12px]">
+        <div className="flex shrink-0 flex-col gap-[12px] px-[16px]">
           <div className="flex h-[32px] items-center justify-between">
             <span className="text-[16px] leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">{t("搜索")}</span>
             <button
@@ -274,16 +287,31 @@ function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void })
         ) : (
           <div ref={listRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto px-[8px]">
             <div className="flex flex-col gap-[8px]">
-              {visible.map(title => (
+              {visible.map(item => (
                 <div
-                  key={title}
+                  key={item.key}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    onClose();
+                    if (tab === "任务") onOpenTask(item.id);
+                    else onOpenProject(item.id);
+                  }}
+                  onKeyDown={event => {
+                    if (event.key !== "Enter" && event.key !== " ") return;
+                    event.preventDefault();
+                    onClose();
+                    if (tab === "任务") onOpenTask(item.id);
+                    else onOpenProject(item.id);
+                  }}
                   className="group flex h-[40px] cursor-pointer items-center justify-between rounded-[8px] px-[8px] hover:bg-[#f2f2f2]"
                 >
-                  <span className="min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{title}</span>
-                  <span className="shrink-0 text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)] group-hover:hidden">{SEARCH_TIME}</span>
+                  <span className="min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{item.title}</span>
+                  {item.time && <span className="shrink-0 text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)] group-hover:hidden">{item.time}</span>}
                   <button
                     type="button"
-                    aria-label={`${t("更多操作")}: ${title}`}
+                    aria-label={`${t("更多操作")}: ${item.title}`}
+                    onClick={event => event.stopPropagation()}
                     className="hidden size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] group-hover:flex"
                   >
                     <img alt="" className="size-[16px]" src="/assets/search-dialog-more.svg" />

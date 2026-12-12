@@ -7,8 +7,6 @@ import { SmallTip } from "../components/task-artifacts";
 import { UserAvatar } from "../components/user-avatar";
 import { useUserProfile } from "../user-profile";
 import { useLocale } from "../i18n";
-import { ModelPasswordDialog } from "../dialogs/model-password-dialog";
-import { disableModel, unlockModel, useModelSelection, type ModelId } from "../model-store";
 import { SidebarResizeHandle } from "./SidebarResizeHandle";
 import { clampSidebarWidth, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_WIDE } from "./sidebar-width";
 import svgSidebar from "@/imports/历史对话操作项/svg-1dh84d0t2n";
@@ -484,10 +482,6 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   const [profileHovered, setProfileHovered] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [languagePanelOpen, setLanguagePanelOpen] = useState(false);
-  // 模型子面板：两个开关默认都关闭；打开任意一个先弹六格密码，关闭不需要密码
-  const [modelPanelOpen, setModelPanelOpen] = useState(false);
-  const [pendingModel, setPendingModel] = useState<ModelId | null>(null);
-  const modelSelection = useModelSelection();
   // 退出登录先弹确认，确定后才跳回登录页
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
@@ -522,9 +516,6 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   const languageRowRef = useRef<HTMLButtonElement>(null);
   const languagePanelRef = useRef<HTMLDivElement>(null);
   const languagePanelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const modelRowRef = useRef<HTMLButtonElement>(null);
-  const modelPanelRef = useRef<HTMLDivElement>(null);
-  const modelPanelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const memoryRowRef = useRef<HTMLButtonElement>(null);
   const memoryPanelRef = useRef<HTMLDivElement>(null);
   const memoryPanelTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -647,38 +638,16 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     if (languagePanelTimer.current) clearTimeout(languagePanelTimer.current);
     languagePanelTimer.current = setTimeout(() => setLanguagePanelOpen(false), 140);
   };
-  const openModelPanel = () => {
-    if (modelPanelTimer.current) clearTimeout(modelPanelTimer.current);
-    setModelPanelOpen(true);
-  };
-  const deferCloseModelPanel = () => {
-    if (modelPanelTimer.current) clearTimeout(modelPanelTimer.current);
-    modelPanelTimer.current = setTimeout(() => setModelPanelOpen(false), 140);
-  };
-  // 关闭：直接落，不要密码。打开：交给六格密码弹窗，校验通过才真正置为开启
-  const toggleModel = (id: ModelId) => {
-    if (modelSelection[id]) {
-      disableModel(id);
-      return;
-    }
-    // 弹窗期间收起用户菜单，避免菜单浮在遮罩上和弹窗抢注意力
-    if (modelPanelTimer.current) clearTimeout(modelPanelTimer.current);
-    setModelPanelOpen(false);
-    setProfileMenuOpen(false);
-    setPendingModel(id);
-  };
 
   useEffect(() => () => {
     if (memoryPanelTimer.current) clearTimeout(memoryPanelTimer.current);
     if (languagePanelTimer.current) clearTimeout(languagePanelTimer.current);
-    if (modelPanelTimer.current) clearTimeout(modelPanelTimer.current);
   }, []);
 
   useEffect(() => {
     if (!profileMenuOpen) {
       setMemoryPanelOpen(false);
       setLanguagePanelOpen(false);
-      setModelPanelOpen(false);
     }
   }, [profileMenuOpen]);
 
@@ -693,7 +662,6 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         !profileMenuRef.current?.contains(e.target as Node) &&
         !memoryPanelRef.current?.contains(e.target as Node) &&
         !languagePanelRef.current?.contains(e.target as Node) &&
-        !modelPanelRef.current?.contains(e.target as Node) &&
         !profileTriggerRef.current?.contains(e.target as Node)
       ) {
         setProfileMenuOpen(false);
@@ -1833,22 +1801,6 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               <img src="/assets/89936.svg" alt="" className="size-[16px] shrink-0" />
               <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("问题反馈")}</span>
             </button>
-            <button
-              ref={modelRowRef}
-              type="button"
-              role="menuitem"
-              aria-haspopup="menu"
-              aria-expanded={modelPanelOpen}
-              onMouseEnter={openModelPanel}
-              onMouseLeave={deferCloseModelPanel}
-              onFocus={openModelPanel}
-              onClick={openModelPanel}
-              className={`flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] ${modelPanelOpen ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}
-            >
-              <img src="/assets/react-think.svg" alt="" className="size-[16px] shrink-0" />
-              <span className="min-w-0 flex-1 whitespace-nowrap text-[rgba(0,0,0,0.88)]">{t("模型")}</span>
-              <img src="/assets/c29c9.svg" alt="" className="size-[16px] shrink-0" />
-            </button>
             <div className="mx-[8px] h-px bg-[#f2f2f2]" />
             <button
               type="button"
@@ -1928,54 +1880,6 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         </OperationMenu>
       )}
 
-      {/* 模型子面板（Figma 10369:24885）：152 宽，两行只剩文案 + 小开关（24×12）；
-          点开启先过密码，点关闭直接落 */}
-      {profileMenuOpen && modelPanelOpen && (
-        <OperationMenu
-          ref={modelPanelRef}
-          submenu
-          anchor={modelRowRef.current}
-          role="menu"
-          aria-label={t("模型")}
-          onMouseEnter={openModelPanel}
-          onMouseLeave={deferCloseModelPanel}
-          className="w-[152px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
-        >
-          {([
-            { id: "zhipu", label: t("智谱") },
-            { id: "deepseek", label: "DeepSeek" },
-          ] as const).map(item => {
-            const on = modelSelection[item.id];
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="switch"
-                aria-checked={on}
-                aria-label={item.label}
-                onClick={() => toggleModel(item.id)}
-                className="flex h-[44px] w-full cursor-pointer items-center justify-between gap-[8px] rounded-[8px] px-[8px] text-left hover:bg-[#f7f7f7]"
-              >
-                <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
-                  {item.label}
-                </span>
-                <span
-                  aria-hidden
-                  className={`relative inline-flex h-[12px] w-[24px] shrink-0 items-center rounded-full transition-colors duration-150 ${on ? "bg-[#1e63f5]" : "bg-[rgba(0,0,0,0.38)]"}`}
-                >
-                  <span className={`absolute top-[1px] size-[10px] rounded-full bg-white transition-all duration-150 ${on ? "left-[13px]" : "left-[1px]"}`} />
-                </span>
-              </button>
-            );
-          })}
-        </OperationMenu>
-      )}
-
-      <ModelPasswordDialog
-        open={pendingModel !== null}
-        onOpenChange={open => { if (!open) setPendingModel(null); }}
-        onUnlock={code => (pendingModel ? unlockModel(pendingModel, code) : Promise.resolve({ ok: false, error: t("未知错误") }))}
-      />
       <div className="shrink-0 flex w-full items-center px-[12px] py-[8px] bg-white">
         <button
           ref={profileTriggerRef}

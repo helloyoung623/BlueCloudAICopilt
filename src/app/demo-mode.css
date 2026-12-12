@@ -1,0 +1,62 @@
+.demo-mode-stage {
+  min-height: 100vh;
+  background: radial-gradient(ellipse at center, #e3e3e3, #b9b9b9);
+}
+
+.demo-mode-page {
+  min-height: 100vh;
+  background: white;
+}
+
+.demo-mode-bar {
+  position: fixed;
+  z-index: 50;
+  top: 0;
+  left: 50%;
+  display: flex;
+  align-items: flex-start;
+  pointer-events: none;
+  filter: drop-shadow(0 0 12px rgba(0, 0, 0, 0.16));
+  opacity: 0;
+  transform: translate(-50%, calc(-100% - 36px));
+  transition: transform 200ms ease, opacity 200ms ease;
+}
+
+.demo-mode-bar--visible,
+.demo-mode-bar:has(button:focus-visible) {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.demo-mode-bar button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 0 0 12px 12px;
+  background: white;
+  color: #1e63f5;
+  font-family: "Noto Sans SC", sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  letter-spacing: 0.014px;
+  white-space: nowrap;
+}
+
+.demo-mode-bar--visible button,
+.demo-mode-bar:has(button:focus-visible) button {
+  pointer-events: auto;
+}
+
+.demo-mode-bar button:focus-visible {
+  outline: 2px solid #1e63f5;
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-mode-bar {
+    transition: none;
+  }
+}

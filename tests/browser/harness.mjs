@@ -67,6 +67,8 @@ function createMockApi() {
     calls: [],
     sessions: [],
     errors: [],
+    // 密码验证接口的响应延迟（毫秒）：回归「验证中途取消」时用它把请求吊在途。
+    modelDelayMs: 0,
   };
   const pendingWaiters = [];
 
@@ -472,6 +474,11 @@ export async function startApp(options = {}) {
       hub.mock.handleChat(req, res);
       return;
     }
+    if (pathname === "/api/model/demo" && req.method === "POST") {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
+        .end(JSON.stringify({ ok: true, token: "browser-demo-token", expiresAt: Date.now() + 3600000, scope: "demo" }));
+      return;
+    }
     // 模型开关密码接口：回归里固定密码 123456，其余一律 401。
     if (pathname === "/api/model") {
       let raw = "";
@@ -480,13 +487,23 @@ export async function startApp(options = {}) {
       req.on("end", () => {
         let body = {};
         try { body = JSON.parse(raw || "{}"); } catch { body = {}; }
-        if (String(body.password ?? "") === "123456") {
-          res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
-            .end(JSON.stringify({ ok: true, token: "browser-test-token", expiresAt: Date.now() + 3600000 }));
-          return;
+        const respond = () => {
+          if (String(body.password ?? "") === "123456") {
+            res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
+              .end(JSON.stringify({ ok: true, token: "browser-test-token", expiresAt: Date.now() + 3600000 }));
+            return;
+          }
+          res.writeHead(401, { "Content-Type": "application/json; charset=utf-8" })
+            .end(JSON.stringify({ ok: false, error: "密码错误，请重新输入" }));
+        };
+        if (hub.mock?.modelDelayMs > 0) {
+          // 客户端可能在中途取消（abort），这时不再回包，避免往已断开的连接写数据。
+          const timer = setTimeout(() => { try { respond(); } catch { /* 连接已关，忽略 */ } }, hub.mock.modelDelayMs);
+          res.on("close", () => clearTimeout(timer));
+          res.on("error", () => {});
+        } else {
+          respond();
         }
-        res.writeHead(401, { "Content-Type": "application/json; charset=utf-8" })
-          .end(JSON.stringify({ ok: false, error: "密码错误，请重新输入" }));
       });
       return;
     }
@@ -589,7 +606,7 @@ function sendFile({ outDir, res, mock, filePath }) {
 }
 
 // 拦截只做一件事：确认请求没出网。回归全程必须离线，任何外部请求都记错并掐断。
-async function attachGuard(page, mock) {
+export async function attachGuard(page, mock) {
   await page.setRequestInterception(true);
   page.on("request", (request) => {
     if (request.isInterceptResolutionHandled()) return;
@@ -618,9 +635,18 @@ export async function withPage(browser, app, fn, options = {}) {
   const mock = app.mockForPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  // 模型开关默认全部关闭（用户菜单「模型」里打开要先输 6 位密码）。
-  // 回归用例重点不在这一步，页面脚本运行前预置成「智谱已解锁」，避免每条用例都先过弹窗。
-  await page.evaluateOnNewDocument(() => { window.__wbModelAutostart = true; });
+  // 模型开关默认全部关闭（打开要先输 6 位密码）。
+  // 回归用例重点不在这一步，页面脚本运行前预置成「已解锁」，避免每条用例都先过弹窗；
+  // 专门测密码 / 凭证的用例用 options.modelAutostart = false 关掉这个预置。
+  if (options.modelAutostart !== false) {
+    await page.evaluateOnNewDocument(() => { window.__wbModelAutostart = true; });
+  }
+  // skipSplash：冷启动 logo 动画与本用例无关时跳过，省掉每次约 3.7 秒的等待。
+  if (options.skipSplash) {
+    await page.evaluateOnNewDocument(() => {
+      try { sessionStorage.setItem("wb:logo-splash-done", "1"); } catch { /* 尚未有 origin 时忽略 */ }
+    });
+  }
   await attachGuard(page, mock);
 
   // fastPptTimers：仅给「测弹层布局、与定时器时长无关」的用例用。

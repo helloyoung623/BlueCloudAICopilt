@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { streamChat } from "./agent-client.ts";
+import { clearDemoModelAccess } from "./model-store.ts";
 
 const frames = [
   'event: run.start\ndata: {"runId":1}\n\n',
@@ -95,4 +96,29 @@ test("streamChat propagates an aborted request", async t => {
     streamChat({ messages: [], runId: 4, signal: controller.signal, onEvent: () => {} }),
     error => error.name === "AbortError",
   );
+});
+
+test("演示凭证被服务端拒绝时刷新凭证并只重试一次", async t => {
+  clearDemoModelAccess();
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, body: init.body ? JSON.parse(init.body) : null });
+    if (url === "/api/model/demo") return Response.json({ token: "new-demo", expiresAt: Date.now() + 60000 });
+    return calls.filter(call => call.url === "/api/chat").length === 1
+      ? Response.json({ error: "凭证失效" }, { status: 403 })
+      : fakeResponse([frames]);
+  };
+  t.after(() => { globalThis.fetch = originalFetch; clearDemoModelAccess(); });
+  await streamChat({
+    messages: [{ role: "user", content: "你好" }],
+    runId: 1,
+    signal: new AbortController().signal,
+    model: "zhipu",
+    modelToken: "old-demo",
+    demoMode: true,
+    onEvent: () => {},
+  });
+  assert.deepEqual(calls.map(call => call.url), ["/api/chat", "/api/model/demo", "/api/chat"]);
+  assert.equal(calls[2].body.modelToken, "new-demo");
 });
