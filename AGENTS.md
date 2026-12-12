@@ -64,9 +64,15 @@ React + Vite + Tailwind 前端，配一个 Node 服务端（`server/`），最�
    git fetch origin
    git worktree add -b <type>/<description> <仓库外的目录> origin/main
    ```
-   worktree 目录放在仓库外（例如你自己的会话目录），不要放进 `BlueCloud/` 或它的上级 `21v/`。任务合并后用 `git worktree remove <目录>` 清理。
+   worktree 目录放在仓库外（例如你自己的会话目录），不要放进 `BlueCloud/` 或它的上级 `21v/`。
 3. **一个分支只做一件事。** 不要顺手改无关文件，也不要格式化整份文件。
 4. **改动只通过 PR 合入 `main`**，详见下方开发流程。
+5. **任务结束后清理 worktree 和分支：**
+   - PR 确认已合并、工作区干净且没有其他 worktree 正在使用该分支后，移除自己的 worktree：`git worktree remove <目录>`。
+   - worktree 移除后删除本地分支：`git branch -d <分支名>`。
+   - 如果 GitHub 没有自动删除已合并 PR 的远程分支，再删除远程分支：`git push origin --delete <分支名>`。远程分支已不存在时无需处理。
+   - **绝不删除** `main`、`gh-pages`、仍有开放 PR 的分支，或未合并分支。关闭但未合并的 PR 分支只有在用户明确要求后才能删除。
+   - 清理前确认分支名和 PR 状态；若分支不属于当前任务或仍被其他 worktree 使用，先停止并确认，不要猜测。
 
 ## 测试效率
 
