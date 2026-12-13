@@ -21,7 +21,15 @@ import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName,
 import { REPORT_FORMATS, REPORT_FORMAT_LABELS, formatAnswerHint, resolveReportPlan } from './report-intent.mjs'
 import { buildReportPrompt, collectReportSources, fallbackReport, normalizeReportDetailed, parseReportJson, renderReportHtml, reportSearchQuery, sourcesAreDemo } from './report-build.mjs'
 import { renderReportFile, reportFileName } from './report-file.mjs'
-import { REPORT_TURN_BUDGET_MS, resolveTurnGuardMs } from './turn-budget.mjs'
+import {
+  REPORT_FORCED_SEARCH_MS,
+  REPORT_MIN_AGENT_MS,
+  REPORT_RESERVE_MS,
+  REPORT_TURN_BUDGET_MS,
+  agentCallTimeoutMs,
+  resolveTurnGuardMs,
+  shouldStopAgentForReport,
+} from './turn-budget.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATIC_DIR = path.join(ROOT, 'dist')
@@ -47,8 +55,9 @@ const REPORT_STEP_LABEL = '整理调研报告'
 // 整轮预算与兜底 guard 的策略放在 turn-budget.mjs（纯函数，有单测）；
 // 这里只取常量，避免把「预算怎么分」散落在流程代码里。
 // 报告轮次：草稿 + 检索 只能用掉「总预算 - 报告阶段预留」，见 REPORT_RESERVE_MS。
-const REPORT_MODEL_MAX_MS = 25_000
-const REPORT_MIN_MODEL_MS = 9_000
+// 两个值允许用环境变量等比缩小 —— 集成测试要用可控时间跑完整条链路，线上仍用默认值。
+const REPORT_MODEL_MAX_MS = readLimit(process.env.REPORT_MODEL_MAX_MS, 25_000)
+const REPORT_MIN_MODEL_MS = readLimit(process.env.REPORT_MIN_MODEL_MS, 9_000)
 // 单份文件上限：超过就不下发（base64 会撑爆 SSE），由正文如实说明这种格式没生成成功。
 const MAX_REPORT_FILE_BYTES = 1_500_000
 
@@ -826,12 +835,45 @@ export async function handleChat(req, res) {
    * 调一次模型，带降级：首选模型失败时按顺序换下一个模型。
    * 只在「本次模型调用抛错且连接未被关闭」时降级 —— 此时还没有任何工具被调用，
    * 重试不会重复执行工具或重复写入；用户主动停止（res 关闭 / abort）不降级。
+   *
+   * 报告轮次额外传 budget：每次换下一个候选模型之前重新算「此刻剩余预算 - 报告预留」，
+   * 不能把同一个截止时间重复用在每个模型上（两个模型各用满 25s 就把报告阶段吃光）。
+   * 预算不够再试一次时直接抛 AGENT_BUDGET_EXHAUSTED，由图带着已有资料进报告阶段。
+   * 非报告轮次不传 budget，行为与之前完全一致（仍然只有 isAborted / onFallback）。
    */
   async function callModel(options = {}) {
-    return withModelFallback(modelConfigs, candidate => callModelOnce(candidate, options), {
+    const { budget, ...callOptions } = options
+    const budgetBlocksNextAttempt = () => Boolean(budget)
+      && shouldStopAgentForReport({
+        remainingMs: budget.remainingMs(),
+        reserveMs: budget.reserveMs,
+        minAgentMs: budget.minAgentMs,
+      })
+    let attempt = 0
+    return withModelFallback(modelConfigs, candidate => {
+      const attemptOptions = { ...callOptions }
+      if (budget) {
+        // 第一次尝试由图上先判；这里只拦「失败后还要换下一个模型」的重复消费。
+        if (attempt > 0 && budgetBlocksNextAttempt()) {
+          const error = new Error('本轮预算不足，停止继续尝试模型')
+          error.code = 'AGENT_BUDGET_EXHAUSTED'
+          error.budgetRemainingMs = budget.remainingMs()
+          throw error
+        }
+        attemptOptions.timeoutMs = agentCallTimeoutMs({
+          remainingMs: budget.remainingMs(),
+          reserveMs: budget.reserveMs,
+          modelTimeoutMs: budget.modelTimeoutMs,
+        })
+      }
+      attempt += 1
+      return callModelOnce(candidate, attemptOptions)
+    }, {
       isAborted: () => closed || controller.signal.aborted,
       onFallback: (fromConfig, toConfig, error) => {
         if (closed || controller.signal.aborted) return
+        // 预算不够、不会真的换模型时不要谎报「已切换到下一个模型」。
+        if (budgetBlocksNextAttempt()) return
         sse(res, 'model.fallback', {
           from: modelIds[modelConfigs.indexOf(fromConfig)] ?? 'unknown',
           to: modelIds[modelConfigs.indexOf(toConfig)] ?? 'unknown',
@@ -1236,6 +1278,9 @@ export async function handleChat(req, res) {
     // 非报告轮次调用方不会读它，节点完全走原路径（黄金快照不受影响）。
     reportRound,
     reportRemainingMs: () => REPORT_TURN_BUDGET_MS - (Date.now() - turnStartedAt),
+    reportReserveMs: REPORT_RESERVE_MS,
+    reportMinAgentMs: REPORT_MIN_AGENT_MS,
+    reportForcedSearchMs: REPORT_FORCED_SEARCH_MS,
     modelCallTimeoutMs: MODEL_CALL_TIMEOUT_MS,
   }
   const input = {

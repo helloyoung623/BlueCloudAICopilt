@@ -4,7 +4,7 @@
 import { Annotation, StateGraph, START, END } from '@langchain/langgraph'
 import { TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
-import { agentCallTimeoutMs, isModelCallTimeout, shouldStopAgentForReport } from './turn-budget.mjs'
+import { isAgentBudgetExhausted, isModelCallTimeout, shouldForceSearchForReport, shouldStopAgentForReport } from './turn-budget.mjs'
 
 // 所有字段都用「后写覆盖」：节点返回新值即替换，不做合并。
 // 节点必须返回新数组 / 新对象（[...old, x]），不许原地修改 state 里的数组。
@@ -110,11 +110,25 @@ export function buildChatGraph(ctx, options = {}) {
     // 报告轮次：整轮预算里给「报告整理 + 渲染」留了固定的一段（REPORT_RESERVE_MS），
     // 检索与草稿阶段不能把它吃光 —— 否则报告阶段只剩几秒，必然降级成兜底报告。
     const reportRound = Array.isArray(state.input.reportFormats) && state.input.reportFormats.length > 0
-    const remaining = reportRound && typeof ctx.reportRemainingMs === 'function' ? ctx.reportRemainingMs() : null
+    // 预算策略交给 callModel：每换一个候选模型都重新按「剩余 - 预留」算截止时间，
+    // 不能在这里只算一次再让降级循环复用（那会把预留按模型个数重复消费）。
+    const reportBudget = reportRound && typeof ctx.reportRemainingMs === 'function'
+      ? {
+          remainingMs: ctx.reportRemainingMs,
+          reserveMs: ctx.reportReserveMs,
+          minAgentMs: ctx.reportMinAgentMs,
+          modelTimeoutMs: ctx.modelCallTimeoutMs,
+        }
+      : null
+    const remaining = reportBudget ? reportBudget.remainingMs() : null
     // 没有草稿也是合法输入：报告阶段只依赖检索到的资料，不依赖这段草稿。
     const emptyDraft = () => ({ answer: '', text: '', textChunks: [], newsFailed: false })
 
-    if (!newsFailed && reportRound && remaining !== null && shouldStopAgentForReport({ remainingMs: remaining })) {
+    if (!newsFailed && reportBudget && shouldStopAgentForReport({
+      remainingMs: remaining,
+      reserveMs: reportBudget.reserveMs,
+      minAgentMs: reportBudget.minAgentMs,
+    })) {
       // 剩下的时间不够再走一轮检索/草稿：带着已经拿到的资料直接进报告阶段。
       // 没有资料时报告阶段会如实说明「没有检索到可确认的资料」，不生成文件。
       return { conversation: nextConversation, capped, final: emptyDraft(), next: 'report' }
@@ -129,16 +143,31 @@ export function buildChatGraph(ctx, options = {}) {
           messages: nextConversation,
           tools: capped ? undefined : ctx.activeTools,
           phase: reportRound ? 'draft' : 'chat',
-          // 报告轮次的单次调用截止时间要按「剩余预算 - 报告预留」算，不能用满 25s。
-          ...(reportRound && remaining !== null
-            ? { timeoutMs: agentCallTimeoutMs({ remainingMs: remaining, modelTimeoutMs: ctx.modelCallTimeoutMs }) }
-            : {}),
+          // 报告轮次把预算策略交给 callModel：每次尝试前重算「剩余 - 预留」，
+          // 不会把同一个截止时间重复用在每个候选模型上。
+          ...(reportBudget ? { budget: reportBudget } : {}),
         })
       } catch (error) {
+        // 用户主动停止 / 连接已断开：不换模型，也不要把「停止」当成失败报给前端。
+        if (ctx.isClosed()) return { next: 'end', conversation: nextConversation, capped }
+        // 预算已经不够再换一个模型：不再发起新的草稿调用，带着已有资料进报告阶段。
+        if (reportRound && isAgentBudgetExhausted(error)) {
+          return { conversation: nextConversation, capped, final: emptyDraft(), next: 'report' }
+        }
         // 只有「被我们自己的截止时间掐断」才允许降级；4xx/5xx 与提前断流照常报错。
         if (reportRound && isModelCallTimeout(error)) {
           const searched = state.toolLog.some(entry => entry.name === 'web_search')
-          if (!searched && !flags.reportSearchForced && state.input.activeToolNames.includes('web_search')) {
+          // 强制补搜索也要看剩余预算：不够覆盖一次完整检索就别搜，否则会把报告预留吃掉。
+          const canForceSearch = !searched
+            && !flags.reportSearchForced
+            && state.input.activeToolNames.includes('web_search')
+            && typeof ctx.reportRemainingMs === 'function'
+            && shouldForceSearchForReport({
+              remainingMs: ctx.reportRemainingMs(),
+              reserveMs: ctx.reportReserveMs,
+              searchMs: ctx.reportForcedSearchMs,
+            })
+          if (canForceSearch) {
             // 连「要不要检索」都没等到：用问题里的主题走一次现有 web_search（不新增数据源），
             // 拿到什么就整理什么；拿不到就如实说没有资料，绝不凭记忆凑报告。
             return {

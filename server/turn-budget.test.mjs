@@ -8,9 +8,11 @@ import {
   REPORT_RESERVE_MS,
   REPORT_TURN_BUDGET_MS,
   agentCallTimeoutMs,
+  isAgentBudgetExhausted,
   isModelCallTimeout,
   isVercelRuntime,
   resolveTurnGuardMs,
+  shouldForceSearchForReport,
   shouldStopAgentForReport,
 } from './turn-budget.mjs'
 
@@ -39,8 +41,9 @@ test('报告轮次的单次调用截止时间要给报告阶段留出固定预�
   assert.equal(agentCallTimeoutMs({ remainingMs: 55_000, modelTimeoutMs: 25_000 }), 25_000)
   // 预算被吃掉一半：只能用到「剩余 - 预留」。
   assert.equal(agentCallTimeoutMs({ remainingMs: 30_000, reserveMs: 22_000, modelTimeoutMs: 25_000 }), 8_000)
-  // 剩余比预留还少：不再给模型时间，留一个最小值让调用尽快失败、走降级。
-  assert.equal(agentCallTimeoutMs({ remainingMs: 10_000, reserveMs: 22_000, modelTimeoutMs: 25_000 }), 1_500)
+  // 剩余比预留还少：不再给模型时间（返回 1ms 让这次调用立刻失败）。
+  // 调用方本该在发起这次尝试之前用 shouldStopAgentForReport 拦住。
+  assert.equal(agentCallTimeoutMs({ remainingMs: 10_000, reserveMs: 22_000, modelTimeoutMs: 25_000 }), 1)
 })
 
 test('剩余预算不够再走一轮检索/草稿时必须收口', () => {
@@ -58,6 +61,24 @@ test('只把「我们自己掐断的那次调用」当超时，4xx/5xx 与断流
   assert.equal(isModelCallTimeout(Object.assign(new Error('模型服务返回 500'), { code: 500 })), false)
   assert.equal(isModelCallTimeout(Object.assign(new Error('模型响应提前中断'), { code: 'STREAM_ENDED_EARLY' })), false)
   assert.equal(isModelCallTimeout(null), false)
+})
+
+test('预算不足停止换模型是内部状态，不是上游超时 / 失败', () => {
+  const stop = Object.assign(new Error('本轮预算不足，停止继续尝试模型'), { code: 'AGENT_BUDGET_EXHAUSTED' })
+  assert.equal(isAgentBudgetExhausted(stop), true)
+  assert.equal(isModelCallTimeout(stop), false)
+  assert.equal(isAgentBudgetExhausted(Object.assign(new Error('模型调用超时'), { code: 'MODEL_CALL_TIMEOUT' })), false)
+  assert.equal(isAgentBudgetExhausted(null), false)
+})
+
+test('强制补搜索之前必须先看剩余预算，不能吃报告预留', () => {
+  // 剩余 - 预留 = 14s：够一次完整检索（默认 12s），可以补搜。
+  assert.equal(shouldForceSearchForReport({ remainingMs: 36_000, reserveMs: 22_000, searchMs: 12_000 }), true)
+  // 只剩 8s：不够，宁可如实说没资料。
+  assert.equal(shouldForceSearchForReport({ remainingMs: 30_000, reserveMs: 22_000, searchMs: 12_000 }), false)
+  // 剩余已经低于预留（负数）也一定不搜。
+  assert.equal(shouldForceSearchForReport({ remainingMs: 10_000, reserveMs: 22_000, searchMs: 12_000 }), false)
+  assert.equal(shouldForceSearchForReport({ remainingMs: 100_000, reserveMs: 22_000 }), true)
 })
 
 test('默认常量按 60s 部署时限设计', () => {

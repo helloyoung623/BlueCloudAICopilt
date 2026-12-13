@@ -23,7 +23,11 @@ export const REPORT_TURN_BUDGET_MS = readLimit(process.env.REPORT_TURN_BUDGET_MS
 // 检索与草稿阶段都不能动这部分。
 export const REPORT_RESERVE_MS = readLimit(process.env.REPORT_RESERVE_MS, 22_000)
 // 再做一轮「检索 → 草稿」至少要这么多时间；不够就别再调模型，直接带着已有资料收口。
-export const REPORT_MIN_AGENT_MS = 5_000
+export const REPORT_MIN_AGENT_MS = readLimit(process.env.REPORT_MIN_AGENT_MS, 5_000)
+// 「工具决策那次调用就超时」时要不要强制补一次搜索：搜索有自己的一套超时
+// （tools.mjs 单个源 8s，Google 失败后还会回退 Bing），至少要给它这么久，
+// 不能把留给报告整理的那段也吃掉。默认按 12s（一次完整检索）。
+export const REPORT_FORCED_SEARCH_MS = readLimit(process.env.REPORT_FORCED_SEARCH_MS, 12_000)
 
 /** 是否跑在 Vercel（有 60s 函数时限）。本地 npm run serve 没有这一层，保留宽松 guard。 */
 export function isVercelRuntime(env = process.env) {
@@ -44,10 +48,12 @@ export function resolveTurnGuardMs({ workbenchRound = false, reportRound = false
 /**
  * 报告轮次里「检索 / 草稿」阶段单次模型调用的截止时间：
  * 不能用满 25s，必须给报告阶段留下 REPORT_RESERVE_MS。
+ * 剩余可支配时间已经不够时不要再给模型时间（返回 1ms 让这次调用立刻失败），
+ * 由调用方在发起下一次尝试之前用 shouldStopAgentForReport 拦住。
  */
 export function agentCallTimeoutMs({ remainingMs, reserveMs = REPORT_RESERVE_MS, modelTimeoutMs = 25_000 }) {
   const left = Math.max(0, remainingMs - reserveMs)
-  return Math.max(1_500, Math.min(modelTimeoutMs, left))
+  return Math.max(1, Math.min(modelTimeoutMs, left))
 }
 
 /** 预算已经不够再做一轮检索/草稿时返回 true：带已有资料直接进报告阶段。 */
@@ -55,7 +61,21 @@ export function shouldStopAgentForReport({ remainingMs, reserveMs = REPORT_RESER
   return remainingMs - reserveMs < minAgentMs
 }
 
+/**
+ * 「工具决策那次调用就超时」时，还值不值得强制补一次搜索？
+ * 强制搜索同样不能吃掉报告预留：剩余可支配时间必须够覆盖一次完整检索
+ * （Google 失败会回退 Bing，单个源 8s），否则宁可如实说没资料。
+ */
+export function shouldForceSearchForReport({ remainingMs, reserveMs = REPORT_RESERVE_MS, searchMs = REPORT_FORCED_SEARCH_MS }) {
+  return remainingMs - reserveMs >= searchMs
+}
+
 /** 这次失败是不是「单次模型调用被截止时间掐断」。只看计时器打上的标记与该计时器的文案。 */
 export function isModelCallTimeout(error) {
   return error?.code === 'MODEL_CALL_TIMEOUT' || /模型调用超时/.test(String(error?.message ?? ''))
+}
+
+/** 预算不足、主动停止继续换模型（不是上游失败）：报告轮次据此带着已有资料进报告阶段。 */
+export function isAgentBudgetExhausted(error) {
+  return error?.code === 'AGENT_BUDGET_EXHAUSTED'
 }

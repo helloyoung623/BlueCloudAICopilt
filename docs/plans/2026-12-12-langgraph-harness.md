@@ -1141,6 +1141,21 @@ export function reportFileName(title, format, { demo })                     // �
 
 **仍做不到 / 未验证**：当前沙箱到 `*.vercel.app` 的 CONNECT 被代理拦（502）、也没有 Vercel 凭证，**拿不到 Preview 的运行时日志**，所以「上游在 25s 内到底吐了多少字」没有实测数字，只能证明「同一条错误路径只可能由自家计时器产生」；Preview 上的端到端人工验收（调研 → 生成 → 下载 → 刷新再下载）需要在能访问 Preview 的环境里做。
 
+#### 5.1.16 第六轮：换模型重复消费报告预留（同一 PR #88）
+
+**根因**：5.1.15 只在进节点时算一次 `timeoutMs`，`withModelFallback` 却把这个值原样用在每个候选模型上。搜索 6s + 两个模型各 25s = 56s，报告阶段的 22s 预留被换模型重复花掉，`requestReportJson` 因 `remaining < REPORT_MIN_MODEL_MS` 直接 break，报告整理被跳过（最终退回兜底报告）。强制补搜索同样没有看剩余预算，可能把预留吃掉。
+
+**修复**：
+
+1. `callModel(options)` 新增可选 `budget`（`remainingMs / reserveMs / minAgentMs / modelTimeoutMs`）：**每次尝试之前**重新 `agentCallTimeoutMs(剩余 - 预留)`；`attempt > 0` 且 `shouldStopAgentForReport` 为真时不再发起调用，抛内部错误 `AGENT_BUDGET_EXHAUSTED`；这种「不会真的换模型」的情况下不广播 `model.fallback`（不谎报已切换）。非报告轮次不传 `budget`，降级行为一字未改。
+2. `agent-graph`：报告轮次把预算策略交给 `callModel`（不再自己算一次）；捕获 `AGENT_BUDGET_EXHAUSTED` → 带已有资料进报告阶段、草稿留空；用户主动停止（`ctx.isClosed()`）先判，不发 `run.error`；强制补搜索前用 `shouldForceSearchForReport`（剩余 - 预留 ≥ `REPORT_FORCED_SEARCH_MS`，默认 12s）判一次，不够就不搜、如实说没资料。
+3. `agentCallTimeoutMs` 去掉 1500ms 下限：预算不够时返回 1ms（由调用方提前拦住），不再出现「截止时间比剩余预算还长」。
+4. `REPORT_MIN_AGENT_MS`、`REPORT_FORCED_SEARCH_MS`、`REPORT_MIN_MODEL_MS`、`REPORT_MODEL_MAX_MS` 支持环境变量覆盖（只为集成测试等比缩小，线上仍用默认值）。
+
+**测试**：`server/report-budget.test.mjs`（8 条 `handleChat` 级集成，假上游 + 4s 预算 / 1.2s 预留 / 1.6s 单调用上限等比缩小）：双模型换模型有界、双模型预算不足不再换、强制搜索看预算、单模型、搜索失败、用户停止、上游 500 换模型成功、401 如实报错。修复前实测失败 3 条：`换模型这次调用只能用到剩余预算（956ms），实际 1602ms —— 又消费了报告预留`；预算不足仍向第二个模型发起了草稿调用；强制搜索照搜（`searchQueries` 1 次）。修复后 8/8 通过。`server/turn-budget.test.mjs` 8 条（新增 `shouldForceSearchForReport` 与 `AGENT_BUDGET_EXHAUSTED` 两条）；`pnpm test` 544 passed。
+
+**仍做不到**：这里的「不超预算」是**按剩余时间收口**，不是端到端保证整轮一定 ≤ 55s：搜索工具自身最坏要 16s（Google 8s 失败后再试 Bing 8s），若强制搜索实际走到这个回退，仍可能占用预留里的最多 ~4s，但报告阶段仍保有 ≥18s（高于 9s 的报告整理下限），不会因此被跳过。整轮仍有 58s guard 兜底。
+
 ### 5.2 第三期：真实生成 Word / Excel / PPT 并可下载
 
 - **做法**：在服务端用 `docx`、`exceljs`、`pptxgenjs` 生成文件，存到 Vercel Blob（Hobby 有免费额度，开工前核对当时的额度），返回下载链接；替换前端现在本地 mock 的产物下载。覆盖已有文件的操作登记为 `dangerous`，走 1C 的审批流程（这是审批机制第一次接入真实业务）。
