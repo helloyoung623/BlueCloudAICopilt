@@ -285,7 +285,13 @@ export function buildChatGraph(ctx, options = {}) {
       conversation = [...conversation, { role: 'assistant', content: '', tool_calls: [{ id: tc.id, type: 'function', function: tc.function }] }]
       const action = ctx.describeToolAction(tc.function.name, fakeArgs)
       ctx.emit('tool.call', { callId: tc.id, name: tc.function.name, label: action, icon: TOOL_META[tc.function.name]?.icon ?? 'tool', running: `正在${action}`, round: step, args: fakeArgs })
-      const result = await executeTool(tc.function.name, fakeArgs, { userText: state.input.lastUserContent, demo: state.input.demoMode })
+      const result = await executeTool(tc.function.name, fakeArgs, {
+        userText: state.input.lastUserContent,
+        demo: state.input.demoMode,
+        loadSkill: ctx.loadSkill,
+        // 纸面调用同样要过开关：正文里写 load_skill 不能绕过「默认关闭」。
+        skillToolEnabled: ctx.skillToolEnabled === true,
+      })
       if (tc.function.name === 'create_automation' && result.output?.created === false && result.output?.question) {
         clarifyQuestion = String(result.output.question)
       }
@@ -331,6 +337,10 @@ export function buildChatGraph(ctx, options = {}) {
         // 弹窗创建以表单为准，不拿用户原话卡时刻
         userText: state.input.automationSeed ? '' : state.input.lastUserContent,
         demo: state.input.demoMode,
+        // load_skill 的实现挂在这里：状态里不放函数，执行体由 RunContext 提供。
+        loadSkill: ctx.loadSkill,
+        // 开关真正生效的地方：默认关闭时即使模型硬发这个 tool_call，服务端也拒绝执行。
+        skillToolEnabled: ctx.skillToolEnabled === true,
       })
       // 条件不齐时任务并没有创建：动作文案改成「核对任务条件」，
       // 否则用户展开执行过程会看到「创建自动化任务」已完成，误以为已经建好。
