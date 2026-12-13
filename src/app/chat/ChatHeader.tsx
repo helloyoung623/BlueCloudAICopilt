@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { SheetTrigger } from "../components/ui/sheet";
 import { TaskArtifactsButton } from "../components/task-artifacts";
+import { downloadWithToast } from "./report-file";
 import type { LocatedTaskArtifact } from "../components/task-artifacts";
 import { RenameTaskDialog, TaskOperationsMenu } from "../sidebar/Sidebar";
 import { CreateProjectDialog, showArchiveToast } from "../projects/ProjectViews";
@@ -112,7 +113,7 @@ function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects,
       <TaskArtifactsButton
         artifacts={artifacts}
         onLocate={onLocateArtifact}
-        onDownload={artifact => toast.success(`${t("本地示例：开始下载")}${artifact.name}`)}
+        onDownload={artifact => void downloadWithToast(artifact, t)}
         projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))}
         onUploadToProject={onUploadArtifactToProject}
         onCreateProject={onCreateProjectForUpload}

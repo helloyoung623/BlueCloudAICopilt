@@ -29,6 +29,7 @@ delete process.env.AGENT_SKILL_TOOL
 const { handleChat } = await import('./index.mjs')
 const { issueModelToken } = await import('./model-access.mjs')
 const { SPEC_PROMPT_MARK } = await import('./page-generator.mjs')
+const { REPORT_PROMPT_MARK } = await import('./report-build.mjs')
 
 const SECRET = process.env.MODEL_SWITCH_SECRET
 const FULL_TOKEN = issueModelToken({ secret: SECRET, ttlMs: 60 * 60 * 1000 })
@@ -75,6 +76,21 @@ const SAMPLE_PAGE = {
       ],
     }],
   },
+}
+
+// 调研报告的结构化输出：要点只引用本轮真实检索到的那两条假新闻（编号 1、2），
+// 与 RSS 假数据的标题逐条对得上，证明「来源引用必须对应实际取得的资料」。
+const SAMPLE_REPORT = {
+  title: '国产大模型价格调研报告',
+  summary: '公开报道显示相关调查仍在进行，价格与计费方式都在调整。',
+  sections: [{
+    heading: '价格变化',
+    points: [
+      { text: '有报道提到官员正在调查相关传闻', sources: [1] },
+      { text: '另有报道给出今日要闻摘要', sources: [2] },
+    ],
+  }],
+  limitations: ['没有拿到官方定价页面，具体价格以厂商公告为准'],
 }
 
 // RSS 假数据：news-summary 必须给出「今天」的发布时间才能通过服务端过滤；
@@ -171,6 +187,23 @@ function normalizeEvents(rawEvents) {
       delete copy.usage
       return { event, data: walk(copy) }
     }
+    // 报告文件的二进制内容不进快照（base64 与字节数会随渲染细节变化）；
+    // 「真的产出了哪种格式、叫什么名字、是不是演示文件」进快照，文件内容本身由
+    // server/report-file.test.mjs 逐格式解析验证。
+    if (event === 'report.file' && data && typeof data === 'object') {
+      const { id, size, base64, ...rest } = data
+      return { event, data: { ...rest, bytes: base64 ? '<binary>' : '<empty>' } }
+    }
+    // 报告步骤的产出只记「产出了哪些格式、叫什么」：字节数由 docx/pdf 的元数据（时间戳、压缩）
+    // 决定，同样的内容也可能差几个字节，进快照会变成随机失败。文件大小与内容由
+    // server/report-file.test.mjs 按格式解析验证。
+    if (event === 'tool.result' && data && data.name === 'report' && data.output && typeof data.output === 'object') {
+      const output = {
+        ...data.output,
+        files: (Array.isArray(data.output.files) ? data.output.files : []).map(file => ({ ...file, size: '<binary>' })),
+      }
+      return { event, data: walk({ ...data, output }) }
+    }
     return { event, data: walk(data) }
   })
 }
@@ -255,6 +288,8 @@ const SCENARIOS = [
     spec: () => jsonAnswer(JSON.stringify(SAMPLE_PAGE)),
   },
   {
+    // 第二期起：这句就是「实际调研」，收口后进 report 节点 —— 会多出报告整理步骤与 report.file。
+    // 这是本次预期行为变化，快照差异在 PR 里逐场景说明。
     name: 'research-intent',
     body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下最近国产大模型的价格变化' }] },
     chat: i => i === 0
@@ -321,6 +356,41 @@ const SCENARIOS = [
     other: () => followupResponse(),
   },
   {
+    // 默认 Word：只发一个 report.file（docx），正文里带 [n] 与参考来源标题。
+    name: 'report-success',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国内大模型的价格战' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-1', name: 'web_search', args: { query: '国产大模型 价格战' } }]), 'tool_calls')
+      : stream({ content: '<p>两家厂商的公开报道显示价格在调整，具体以公告为准。</p>' }),
+  },
+  {
+    // 明确要两种格式：各生成一份，事件里出现两个 report.file。
+    name: 'report-multi-format',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国内大模型的价格战，用 PDF 和 Markdown 各给我一份' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-2', name: 'web_search', args: { query: '国产大模型 价格战' } }]), 'tool_calls')
+      : stream({ content: '<p>两家厂商的公开报道显示价格在调整，具体以公告为准。</p>' }),
+  },
+  {
+    // 搜索全失败：没有任何真实来源 → 不出文件，正文如实说明，不编造报告。
+    name: 'report-no-sources',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国内咖啡市场的最新格局' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-3', name: 'web_search', args: { query: '咖啡市场 格局' } }]), 'tool_calls')
+      : stream({ content: '<p>没有检索到可确认的资料。</p>' }),
+    external: url => (url.hostname === 'news.google.com' || url.hostname === 'www.bing.com')
+      ? new Response('unavailable', { status: 500 })
+      : externalFetch(url),
+  },
+  {
+    // 演示模式：报告照常生成，但文件名带「（演示）」，正文顶部标注模拟数据。
+    name: 'report-demo',
+    body: { model: 'zhipu', modelToken: DEMO_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国内大模型的价格战' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-4', name: 'web_search', args: { query: '大模型 价格' } }]), 'tool_calls')
+      : stream({ content: '<p>演示数据仅供演示。</p>' }),
+  },
+  {
     // 只有这个场景打开 load_skill：其余场景的 modelRequests[].tools 里没有它，
     // 直接证明「默认关闭时工具表和模型请求保持原样」。
     name: 'skill-tool-enabled',
@@ -379,6 +449,7 @@ async function runScenario(scenario) {
   const modelRequests = []
   let chatIndex = 0
   let specIndex = 0
+  let reportIndex = 0
   let otherIndex = 0
 
   globalThis.fetch = async (input, init) => {
@@ -394,9 +465,14 @@ async function runScenario(scenario) {
       if (String(body.messages?.[0]?.content ?? '').includes(SPEC_PROMPT_MARK)) {
         return (scenario.spec?.(specIndex++, url)) ?? jsonAnswer(JSON.stringify(SAMPLE_PAGE))
       }
+      // 报告整理是独立的非流式 JSON 调用；默认返回一份合法结构，场景可单独覆盖。
+      if (String(body.messages?.[0]?.content ?? '').includes(REPORT_PROMPT_MARK)) {
+        return (scenario.report?.(reportIndex++, url)) ?? jsonAnswer(JSON.stringify(SAMPLE_REPORT))
+      }
       return (scenario.other?.(otherIndex++, url)) ?? followupResponse()
     }
-    return externalFetch(url)
+    // 场景可覆盖外部请求（例如让新闻源 500，验证「搜索失败不出报告」）。
+    return scenario.external ? scenario.external(url) : externalFetch(url)
   }
 
   const req = Readable.from([Buffer.from(JSON.stringify(scenario.body))])

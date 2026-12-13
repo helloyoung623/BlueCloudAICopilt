@@ -100,7 +100,13 @@ The Artifacts panel is 256px wide with 12px padding and a 2px trigger gap. It
 lists files produced by AI messages (`Message.artifacts`) in 56px rows; hovering
 a row reveals Locate and Download. Locate closes the panel, scrolls to the
 message's file card, and briefly highlights it. With no files, show the 200px
-empty illustration and "暂无文件". Artifact data and downloads are local mocks.
+empty illustration and "暂无文件". Except for research reports (below), artifact data
+and downloads are local mocks.
+
+Research reports are the one real file type: the server renders docx / pdf / md,
+the bytes are stored in the browser's IndexedDB, and both the card and the panel
+download hand the real file to the browser. Keep the existing card and panel
+layout — no new UI — and never show a card for a file the browser failed to save.
 
 AI file cards are 50px tall in a three-column grid above 560px and one column
 otherwise. Small tooltips use the dark `#181818` bubble and the

@@ -206,7 +206,9 @@ export function buildChatGraph(ctx, options = {}) {
         conversation: nextConversation,
         capped,
         final: { answer, text, textChunks, newsFailed },
-        next: 'finalize',
+        // 调研报告轮次：正文先当草稿，交给 report 节点做结构化整理并生成可下载文件。
+        // 其他轮次行为不变（仍是 finalize）。
+        next: Array.isArray(state.input.reportFormats) && state.input.reportFormats.length ? 'report' : 'finalize',
       }
     }
 
@@ -441,6 +443,15 @@ export function buildChatGraph(ctx, options = {}) {
     return { next: 'end' }
   }
 
+  // report：需求是「实际调研 → 可下载报告」时，agent 收口后的草稿交给 index.mjs 的
+  // runReportTurn 做结构化整理、来源对账、渲染文件并自己发 answer.* / report.file / run.end。
+  // 这里不碰 conversation、不调工具，状态里仍然只有可序列化数据。
+  async function report(state) {
+    if (ctx.isClosed()) return { next: 'end' }
+    await ctx.runReportTurn(state)
+    return { next: 'end' }
+  }
+
   const pick = state => state.next
 
   return new StateGraph(ChatState)
@@ -448,10 +459,12 @@ export function buildChatGraph(ctx, options = {}) {
     .addNode('agent', agent)
     .addNode('tools', tools)
     .addNode('finalize', finalize)
+    .addNode('report', report)
     .addConditionalEdges(START, route, ['workbench', 'agent'])
     .addEdge('workbench', END)
-    .addConditionalEdges('agent', pick, { agent: 'agent', tools: 'tools', finalize: 'finalize', end: END })
+    .addConditionalEdges('agent', pick, { agent: 'agent', tools: 'tools', finalize: 'finalize', report: 'report', end: END })
     .addConditionalEdges('tools', pick, { agent: 'agent', end: END })
     .addEdge('finalize', END)
+    .addEdge('report', END)
     .compile(options.checkpointer ? { checkpointer: options.checkpointer } : {})
 }

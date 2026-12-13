@@ -3,7 +3,10 @@
   "regions": ["hkg1"],
   "functions": {
     "api/chat.mjs": {
-      "includeFiles": "server/skills/**"
+      "includeFiles": [
+        "server/skills/**",
+        "server/assets/**"
+      ]
     }
   },
   "rewrites": [

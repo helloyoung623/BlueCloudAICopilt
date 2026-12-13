@@ -1,0 +1,319 @@
+// 调研报告的可下载文件：聊天里的产物卡片、顶部「产物」面板都必须真的把文件交给浏览器，
+// 刷新后仍然能下载；本地存不下时不许留下点不开的卡片，要有明确提示。
+//
+// 这里的报告文件由服务端真实的渲染器（server/report-file.mjs）生成，前端拿到的就是真字节；
+// 断言按 SHA-256 逐字节比对，避免「文件名对了但内容是空的」这类假成功。
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { test } from "node:test";
+import { CHAT_TEXTAREA, clickAria, sendMessage, sleep, startInRealMode, waitForDemoFlipDone, waitForIdle, waitForText, withPage } from "./harness.mjs";
+import { setupBrowserFixture } from "./support/browser-fixture.mjs";
+import { renderReportFile } from "../../server/report-file.mjs";
+
+let app;
+let browser;
+setupBrowserFixture(fixture => {
+  ({ app, browser } = fixture);
+});
+
+const REPORT = {
+  title: "国产大模型价格调研报告",
+  summary: "多家厂商调整了价格，具体幅度以官方公告为准。",
+  sections: [{ heading: "价格变化", points: [{ text: "有报道提到官员正在调查相关传闻", sources: [1] }] }],
+  uncertain: ["未能核实：降幅具体数字（没有找到可对应的资料）"],
+  limitations: ["没有拿到官方定价页面"],
+  complete: true,
+};
+const SOURCES = [
+  { index: 1, title: "某国官员回应相关传闻", url: "https://example.com/story", snippet: "", demo: false },
+  { index: 2, title: "另一则今日要闻摘要", url: "https://example.com/brief", snippet: "", demo: false },
+];
+const GENERATED_AT = new Date("2026-12-12T10:00:00+08:00");
+const DOCX = await renderReportFile(REPORT, { format: "docx", sources: SOURCES, generatedAt: GENERATED_AT });
+const PDF = await renderReportFile(REPORT, { format: "pdf", sources: SOURCES, generatedAt: GENERATED_AT });
+const MD = await renderReportFile(REPORT, { format: "md", sources: SOURCES, generatedAt: GENERATED_AT });
+
+const sha256 = buffer => createHash("sha256").update(buffer).digest("hex");
+const DOCX_SHA = sha256(DOCX.bytes);
+const PDF_SHA = sha256(PDF.bytes);
+const MD_SHA = sha256(MD.bytes);
+const DOCX_NAME = "国产大模型价格调研报告.docx";
+const PDF_NAME = "国产大模型价格调研报告.pdf";
+const MD_NAME = "国产大模型价格调研报告.md";
+
+const frame = (event, data) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+
+/**
+ * 播一轮「先检索、再整理成报告」的 SSE：tool.call / tool.result / report.file… / 正文。
+ * files 是要下发的报告文件（format + 名称 + 渲染结果）。
+ */
+async function streamReportTurn(page, mock, files, { answer = "<p>已按检索到的资料整理成报告。</p>" } = {}) {
+  mock.hold({ summary: "正在检索相关资料", title: "资料检索" });
+  assert.ok(await sendMessage(page, "帮我调研一下 2026 年国内大模型价格战"), "应能发出调研请求");
+  const session = await mock.waitForSession();
+  assert.equal(session.body.messages.at(-1).content, "帮我调研一下 2026 年国内大模型价格战");
+
+  assert.equal(session.write(frame("plan.summary", {
+    text: "正在整理调研报告",
+    title: "调研报告",
+    round: 1,
+    intents: [{ type: "generate", text: "整理调研报告", status: "running" }],
+    slots: [0],
+  })), true);
+  assert.equal(session.write(frame("tool.call", {
+    callId: "report-1",
+    name: "report",
+    label: "整理调研报告",
+    icon: "react-generate",
+    running: "正在整理调研报告",
+    round: 1,
+    args: { formats: files.map(file => file.format) },
+  })), true);
+  assert.equal(session.write(frame("tool.result", {
+    callId: "report-1",
+    name: "report",
+    label: "整理调研报告",
+    ok: true,
+    round: 1,
+    output: {
+      formats: files.map(file => file.format),
+      files: files.map(file => ({ name: file.name, format: file.format, size: file.rendered.bytes.length })),
+      failed: [],
+    },
+  })), true);
+  files.forEach((file, index) => {
+    assert.equal(session.write(frame("report.file", {
+      id: `report-${index + 1}`,
+      name: file.name,
+      format: file.format,
+      mime: file.rendered.mime,
+      size: file.rendered.bytes.length,
+      base64: file.rendered.bytes.toString("base64"),
+    })), true, "应能下发报告文件");
+  });
+  assert.equal(session.beginAnswer(answer), true, "文件之后才开始正文");
+  assert.equal(session.finish(), true, "应能正常收尾");
+  await waitForIdle(page);
+}
+
+/**
+ * 拦截 <a download>.click()：不真的写磁盘，但把 browser 真正拿到的 blob 内容抓回来，
+ * 这样断言的是「浏览器已经拿到的文件」，而不是「界面显示了下载按钮」。
+ */
+async function installDownloadCapture(page) {
+  await page.evaluate(() => {
+    window.__reportDownloads = [];
+    const native = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function intercept() {
+      if (!this.download) return native.call(this);
+      const href = this.href;
+      window.__reportDownloads.push(fetch(href)
+        .then(response => response.blob())
+        .then(async blob => {
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          let binary = "";
+          for (const byte of bytes) binary += String.fromCharCode(byte);
+          return { name: this.download, type: blob.type, size: bytes.length, base64: btoa(binary) };
+        }));
+      return undefined;
+    };
+  });
+}
+
+// 把页面抓到的 blob 取回来（base64），摘要统一在 Node 侧算，避免两边哈希实现不一致。
+async function downloadsWithDigest(page) {
+  const items = await page.evaluate(async () => {
+    const list = await Promise.all(window.__reportDownloads ?? []);
+    window.__reportDownloads = [];
+    return list;
+  });
+  return items.map(item => ({ name: item.name, type: item.type, size: item.size, sha: sha256(Buffer.from(item.base64, "base64")) }));
+}
+
+const cardSelector = id => `[data-artifact-id="${id}"]`;
+
+// 模式条是鼠标移到页面顶部才出现的，而且刚出现时还在位移动画中：
+// 不等它落位，Puppeteer 会判定按钮「不可点击」。
+async function revealModeBar(page) {
+  await page.bringToFront();
+  await page.mouse.move(720, 5);
+  await page.waitForFunction(
+    () => document.querySelector(".demo-mode-bar")?.classList.contains("demo-mode-bar--visible"),
+    { timeout: 8000 },
+  );
+  await page.waitForFunction(
+    () => Math.abs((document.querySelector(".demo-mode-bar button")?.getBoundingClientRect().top ?? 99)) < 0.1,
+    { timeout: 8000 },
+  );
+}
+
+test("产物卡片：下载的是真实 Word 文件，字节与文件名都对得上", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    await streamReportTurn(page, mock, [{ name: DOCX_NAME, format: "docx", rendered: DOCX }]);
+
+    await page.waitForSelector(cardSelector("report-1"), { timeout: 10000 });
+    const cardText = await page.$eval(cardSelector("report-1"), node => node.innerText);
+    assert.ok(cardText.includes(DOCX_NAME), `卡片应显示文件名：${cardText}`);
+    assert.ok(cardText.includes("Word"), "卡片应标出格式");
+
+    await installDownloadCapture(page);
+    await page.hover(cardSelector("report-1"));
+    await page.click(`${cardSelector("report-1")} button[aria-label="下载"]`);
+    await page.waitForFunction(() => (window.__reportDownloads ?? []).length === 1, { timeout: 8000 });
+
+    const [download] = await downloadsWithDigest(page);
+    assert.equal(download.name, DOCX_NAME, "下载文件名应与卡片一致");
+    assert.equal(download.type, DOCX.mime, "Blob 类型应是 Word 的 MIME");
+    assert.equal(download.size, DOCX.bytes.length, "字节数应与服务端渲染结果一致");
+    assert.equal(download.sha, DOCX_SHA, "下载内容应与服务端渲染的 Word 逐字节一致");
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+test("顶部产物面板：同一份报告也能真的下载，多格式各下一份", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    await streamReportTurn(page, mock, [
+      { name: DOCX_NAME, format: "docx", rendered: DOCX },
+      { name: PDF_NAME, format: "pdf", rendered: PDF },
+      { name: MD_NAME, format: "md", rendered: MD },
+    ]);
+    await page.waitForSelector(cardSelector("report-1"), { timeout: 10000 });
+    await installDownloadCapture(page);
+
+    // 打开顶部「产物」面板：面板里的行是第二个同名节点（卡片在会话里，面板在 portal 里）
+    await clickAria(page, "产物");
+    const clickPanelDownload = async (id) => {
+      const handles = await page.$$(cardSelector(id));
+      assert.ok(handles.length >= 2, "面板里应有这一行");
+      const row = handles[handles.length - 1];
+      // 行内按钮平时是 hidden，hover 这一行才出现；菜单又是「悬停更多按钮」才展开的。
+      await row.hover();
+      const more = await row.$('button[aria-label="更多"]');
+      assert.ok(more, "行内应有「更多」按钮");
+      await more.hover();
+      await page.waitForFunction(
+        () => [...document.querySelectorAll("[data-operation-menu] [role=button], [data-operation-menu] button")]
+          .some(node => (node.textContent || "").trim() === "下载"),
+        { timeout: 8000 },
+      );
+      await page.evaluate(() => {
+        const target = [...document.querySelectorAll("[data-operation-menu] [role=button], [data-operation-menu] button")]
+          .find(node => (node.textContent || "").trim() === "下载");
+        target.click();
+      });
+    };
+
+    await clickPanelDownload("report-1");
+    await page.waitForFunction(() => (window.__reportDownloads ?? []).length === 1, { timeout: 8000 });
+    await clickPanelDownload("report-2");
+    await page.waitForFunction(() => (window.__reportDownloads ?? []).length === 2, { timeout: 8000 });
+    await clickPanelDownload("report-3");
+    await page.waitForFunction(() => (window.__reportDownloads ?? []).length === 3, { timeout: 8000 });
+
+    const downloads = await downloadsWithDigest(page);
+    assert.deepEqual(downloads.map(item => item.name).sort(), [DOCX_NAME, PDF_NAME, MD_NAME].sort());
+    const byName = new Map(downloads.map(item => [item.name, item]));
+    assert.equal(byName.get(DOCX_NAME).sha, DOCX_SHA);
+    assert.equal(byName.get(PDF_NAME).sha, PDF_SHA);
+    assert.equal(byName.get(MD_NAME).sha, MD_SHA);
+    assert.equal(byName.get(PDF_NAME).type, PDF.mime);
+    assert.match(byName.get(MD_NAME).type, /text\/markdown/);
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+test("刷新后仍可下载：文件内容留在本机，没有重新生成也能取到同一份", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    await streamReportTurn(page, mock, [{ name: DOCX_NAME, format: "docx", rendered: DOCX }]);
+    await page.waitForSelector(cardSelector("report-1"), { timeout: 10000 });
+    // 会话是异步写进本地的：等一拍再刷新，模拟真实用户「看到文件后刷新页面」
+    await sleep(1200);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    // 刷新后回到首页，从左侧「任务」里点回这条会话（历史恢复沿用既有行为）
+    await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
+    // 等左侧「任务」里的会话行渲染出来再点，刚刷新时列表是空的
+    await page.waitForFunction(
+      () => [...document.querySelectorAll("*")]
+        .some(node => node.children.length === 0 && (node.textContent || "").trim().startsWith("帮我调研一下")),
+      { timeout: 10000 },
+    );
+    await page.evaluate(() => {
+      const leaf = [...document.querySelectorAll("*")]
+        .find(node => node.children.length === 0 && (node.textContent || "").trim().startsWith("帮我调研一下"));
+      const target = leaf?.closest('[role="button"],button') ?? leaf;
+      target?.click();
+    });
+    await waitForText(page, "已按检索到的资料整理成报告", 15000);
+    await page.waitForSelector(cardSelector("report-1"), { timeout: 10000 });
+
+    await installDownloadCapture(page);
+    await page.hover(cardSelector("report-1"));
+    await page.click(`${cardSelector("report-1")} button[aria-label="下载"]`);
+    await page.waitForFunction(() => (window.__reportDownloads ?? []).length === 1, { timeout: 8000 });
+    const [download] = await downloadsWithDigest(page);
+    assert.equal(download.sha, DOCX_SHA, "刷新后下载的仍是同一份文件");
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+test("本地存不下文件时：不挂产物卡片，明确提示没能保存", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    // IndexedDB 不可用（隐私模式 / 站点数据被禁）：在页面脚本运行前就把这个 API 摘掉，
+    // 这样仓库连"能不能用"都只能得到否定答案，走的是产品自己的降级分支。
+    await page.evaluateOnNewDocument(() => {
+      Object.defineProperty(window, "indexedDB", { configurable: true, get: () => undefined });
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
+    await streamReportTurn(page, mock, [{ name: DOCX_NAME, format: "docx", rendered: DOCX }]);
+
+    await waitForText(page, "文件没能保存到本地浏览器", 12000);
+    await sleep(500);
+    const cards = await page.$$(cardSelector("report-1"));
+    assert.equal(cards.length, 0, "写盘失败时不应出现产物卡片");
+    const chat = await page.$eval("[data-chat-scroll]", node => node.innerText);
+    assert.ok(chat.includes("已按检索到的资料整理成报告"), "正文照常给出，只是没有文件");
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+test("切到演示模式：看不到真实模式生成的报告卡片，切回来还在", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    await streamReportTurn(page, mock, [{ name: DOCX_NAME, format: "docx", rendered: DOCX }]);
+    await page.waitForSelector(cardSelector("report-1"), { timeout: 10000 });
+
+    // 真实 → 演示：鼠标移到页面顶部唤出模式条再点按钮
+    await revealModeBar(page);
+    await page.click(".demo-mode-bar button");
+    await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") !== "off", { timeout: 10000 });
+    await waitForDemoFlipDone(page);
+    await sleep(600);
+    assert.equal((await page.$$(cardSelector("report-1"))).length, 0, "演示模式的会话里不该出现真实报告卡片");
+    const demoText = await page.evaluate(() => document.body.innerText);
+    assert.ok(!demoText.includes(DOCX_NAME), "演示模式不该出现真实报告的文件名");
+
+    // 演示 → 真实：切回去后这条会话与卡片都还在（进真实模式要过密码校验）
+    await revealModeBar(page);
+    await page.click(".demo-mode-bar button");
+    await sleep(700);
+    if (await page.$(".mpd-input")) {
+      await page.click(".mpd-input");
+      await page.keyboard.type("123456", { delay: 30 });
+    }
+    await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") === "off", { timeout: 10000 });
+    await waitForDemoFlipDone(page);
+    await page.evaluate(() => {
+      const leaf = [...document.querySelectorAll("*")]
+        .find(node => node.children.length === 0 && (node.textContent || "").trim().startsWith("帮我调研一下"));
+      (leaf?.closest('[role="button"],button') ?? leaf)?.click();
+    });
+    await page.waitForSelector(cardSelector("report-1"), { timeout: 10000 });
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});

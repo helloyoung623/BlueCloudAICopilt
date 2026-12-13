@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { randomUUID } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -17,6 +18,9 @@ import { fallbackSpec } from './spec.mjs'
 import { generatePageSpec } from './page-generator.mjs'
 import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
 import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
+import { detectReportRequest, REPORT_FORMATS } from './report-intent.mjs'
+import { buildReportPrompt, collectReportSources, fallbackReport, normalizeReport, parseReportJson, renderReportHtml, sourcesAreDemo } from './report-build.mjs'
+import { renderReportFile, reportFileName } from './report-file.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATIC_DIR = path.join(ROOT, 'dist')
@@ -34,6 +38,19 @@ const limiter = createRateLimiter({ max: RATE_PER_MIN })
 // 默认 25s；本地测试可用 CHAT_MODEL_CALL_TIMEOUT_MS 调短。
 const MODEL_CALL_TIMEOUT_MS = readLimit(process.env.CHAT_MODEL_CALL_TIMEOUT_MS, 25_000)
 
+// ── 调研报告（第二期）─────────────────────────────────────────────────────────
+// 报告轮次的技能：正文在报告轮次显式追加（when 留空），因为「资讯」和「调研」同属 research 意图，
+// 写进 when 会让「今天有什么新闻」也吃这段「整理成报告」的说明。
+const REPORT_SKILL_NAME = 'research-report'
+const REPORT_STEP_LABEL = '整理调研报告'
+// 整轮预算按当前部署的真实时限（api/chat.mjs 的 maxDuration = 60s）设计，不假设升级套餐。
+const REPORT_TURN_BUDGET_MS = 55_000
+const REPORT_MODEL_MAX_MS = 25_000
+const REPORT_MIN_MODEL_MS = 9_000
+// 单份文件上限：超过就不下发（base64 会撑爆 SSE），由正文如实说明这种格式没生成成功。
+const MAX_REPORT_FILE_BYTES = 1_500_000
+const REPORT_FORMAT_LABELS = { docx: 'Word', pdf: 'PDF', md: 'Markdown' }
+
 const config = loadModelConfig()
 const validation = validateModelConfig(config)
 const safety = checkEnvFileSafety()
@@ -50,6 +67,11 @@ const startupErrors = [...safety.errors, ...validation.errors]
 // 技能是系统提示词的一部分（调研 / 自动化两段按意图拼进 system）。加载失败不能只吞掉：
 // 少了正文等于悄悄换了一套提示词，所以按「配置不完整」统一报出去，和缺 API Key 同样处理。
 if (PROJECT_SKILLS_ERROR) startupErrors.push(`技能目录加载失败：${PROJECT_SKILLS_ERROR.message}`)
+// 调研报告技能是报告轮次提示词的一部分：文件被删掉/改名就等于悄悄换了一套提示词，
+// 和缺 API Key 同样按「配置不完整」报出来，不静默降级。
+if (!PROJECT_SKILLS_ERROR && !PROJECT_SKILLS.some(skill => skill.name === REPORT_SKILL_NAME)) {
+  startupErrors.push(`缺少调研报告技能：server/skills/${REPORT_SKILL_NAME}/SKILL.md`)
+}
 if (startupErrors.length) {
   console.error('模型配置不合法，请先运行 npm run env:check')
   console.error(startupErrors.join('\n'))
@@ -488,6 +510,8 @@ function fallbackReason(error) {
 }
 
 export async function handleChat(req, res) {
+  // 整轮预算起点：报告阶段要按「函数还能跑多久」决定是否还值得再调一次模型。
+  const turnStartedAt = Date.now()
   let body
   try {
     const chunks = []
@@ -517,6 +541,17 @@ export async function handleChat(req, res) {
     : detectIntent(lastUserText)
   // 自动化 seed 必须先清洗：只有合法 seed 才算复杂任务，原始请求字段存在不算。
   const automationSeed = sanitizeAutomationSeed(body.automationSeed)
+
+  // 调研报告：与意图正交的判定（普通新闻、解释「什么是调研」都不命中）。
+  // 三个通道不吃报告：工作台轮次（页面结构另走 JSON 通道）、自动化「立即执行」、新建任务弹窗。
+  const reportRequest = detectReportRequest(lastUserText)
+  const reportFormats = reportRequest.wants
+    && body.automationRun !== true
+    && !automationSeed
+    && intent.mode !== 'workbench'
+    && intent.mode !== 'ppt'
+    ? reportRequest.formats.filter(format => REPORT_FORMATS.includes(format))
+    : []
 
   // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
   // resolveChatModels 只决定「哪些模型已解锁」；本阶段再按任务类型给这批模型排序。
@@ -591,6 +626,11 @@ export async function handleChat(req, res) {
   // 命中意图的技能正文按 name 顺序接在系统提示词末尾，每个技能前补一个换行 ——
   // 迁移前这两段是 '\n' + 正文，拼出来必须一个字节都不差（黄金快照的 messages 哈希守着）。
   const intentSkillText = intentSkills.map(skill => `\n${skill.body}`).join('')
+  // 报告轮次显式追加 research-report 技能正文（when 留空，不走 skillsForIntent：资讯与调研同属
+  // research 意图，用 when 会让普通新闻查询也吃这段「整理成报告」的说明）。技能缺失时已由
+  // getStartupErrors 报出，这里拿到空串也不编造替代提示词。
+  const reportSkill = reportFormats.length ? loadSkillByName(REPORT_SKILL_NAME, PROJECT_SKILLS) : null
+  const reportSkillText = reportSkill?.ok ? `\n${reportSkill.output.instructions}` : ''
   const conversation = [{ role: 'system', content: body.automationRun === true
     // 自动化任务的「立即执行」：这条消息本身就是任务的执行内容，不是新建任务的指令。
     // 不拦的话，模型看到「汇总未读邮件」这类文案很容易又调一次 create_automation。
@@ -600,7 +640,7 @@ export async function handleChat(req, res) {
       ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。\n【本次来自「新建自动化任务」弹窗】用户已在表单里填齐条件（任务名：${automationSeed.title || '未填写，请你按执行内容概括一个 15 字以内的短标题（最多 30 字）'}；周期：${automationSeed.cycle ?? ''}；时刻：${automationSeed.time ?? ''}；执行内容：${automationSeed.goal ?? ''}）。这是确定的创建指令：不要再追问任何一项，直接调用 create_automation，参数沿用用户填写的内容；title 必须是这件事的概括（15 字以内最好，最多 30 字），不许照抄执行内容原文或「帮我创建…」这类外壳；同时给出 2~4 个描述任务语义的英文 iconKeywords（如 "mail inbox"）。工具返回 created:true 后用一两句话确认周期与时刻，不要说「已创建」以外的额外承诺。`
       // 调研 / 资讯类先联网再答、重复性安排直接建任务，两段都来自技能正文；
       // 没有技能命中本轮意图时 intentSkillText 为空，系统提示词与引入技能机制前完全一致。
-      : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${intentSkillText}` }, ...messages]
+      : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${intentSkillText}${reportSkillText}` }, ...messages]
   if (demoMode) conversation[0].content += '\n【演示模式】工具提供的是模拟数据和模拟操作，不代表真实资讯、行情或外部操作；涉及这些结果时明确说明是演示数据。'
   else conversation[0].content += '\n【真实模式·能力边界】当前没有接入真实邮件（Outlook / OneDrive / SharePoint）读取工具，也没有后台定时执行服务：create_automation 只把任务配置保存在本地，不会在设定时间真实运行。用户要求查找真实邮件、汇总未读邮件或建立自动执行任务时，必须明确说明这些真实能力尚未接入，并说明你能做的只是给出方法或保存本地配置；绝不能编造邮件列表、邮件正文、读取结果或声称任务已经真实执行过。'
   // 技能清单只在 load_skill 开启时才追加；关闭时系统提示词与引入技能机制前一个字都不差。
@@ -902,6 +942,179 @@ export async function handleChat(req, res) {
     return
   }
 
+  // ── 调研报告轮次：草稿 → 结构化报告 → 渲染文件 → 正文 ──────────────────────
+  // 与工作台轮次同一套写法：重活留在闭包里，图状态里只有可序列化数据。
+  const turnRemainingMs = () => REPORT_TURN_BUDGET_MS - (Date.now() - turnStartedAt)
+
+  /**
+   * 用一次独立的「只输出 JSON」调用整理报告。失败（超时 / 上游错误 / 空内容）返回空串，
+   * 由调用方退回 fallbackReport —— 绝不把半截内容当报告。
+   * 迭代 modelConfigs 只是沿用现有降级顺序，不新增模型；请求里只有当前模型的配置。
+   */
+  async function requestReportJson({ question, sources, draft, demo }) {
+    const messagesForReport = buildReportPrompt({ question, sources, draft, demo })
+    for (const modelConfig of modelConfigs) {
+      const remaining = turnRemainingMs()
+      if (remaining < REPORT_MIN_MODEL_MS) break
+      const callController = new AbortController()
+      const timeout = Math.max(3_000, Math.min(REPORT_MODEL_MAX_MS, remaining - 4_000))
+      const timer = setTimeout(() => callController.abort(new Error('报告整理超时')), timeout)
+      const signal = typeof AbortSignal.any === 'function'
+        ? AbortSignal.any([controller.signal, callController.signal])
+        : controller.signal
+      try {
+        const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${modelConfig.apiKey}`,
+          },
+          body: JSON.stringify({
+            model: modelConfig.model,
+            messages: messagesForReport,
+            stream: false,
+            temperature: 0.3,
+            max_tokens: 3000,
+          }),
+          signal,
+        })
+        if (!upstream.ok || !upstream.body) {
+          const detail = await upstream.text().catch(() => '')
+          throw Object.assign(new Error(describeUpstreamResponse(upstream.status, detail)), { code: upstream.status })
+        }
+        const data = await upstream.json()
+        const raw = data?.choices?.[0]?.message?.content
+        if (typeof raw === 'string' && raw.trim()) return raw
+      } catch (error) {
+        if (closed || controller.signal.aborted) return ''
+        // 只记录原因，不带 key / URL 原文进事件
+        console.error('报告整理失败：', error?.message ?? 'unknown')
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+    return ''
+  }
+
+  async function runReportTurn(state) {
+    const formats = (Array.isArray(state.input.reportFormats) ? state.input.reportFormats : [])
+      .filter(format => REPORT_FORMATS.includes(format))
+    const step = state.step
+    const question = state.input.lastUserContent
+    const draft = state.final?.answer ?? ''
+    // 来源只认本轮成功的 web_search：报告里出现的每个编号都必须对得上这里的真实结果。
+    const sources = collectReportSources(state.toolLog)
+    const demo = state.input.demoMode === true || sourcesAreDemo(sources)
+
+    sse(res, 'plan.summary', {
+      text: '正在整理调研报告',
+      title: '调研报告',
+      round: step,
+      intents: [{ type: 'generate', text: REPORT_STEP_LABEL, status: 'running' }],
+      slots: [0],
+    })
+    sse(res, 'tool.call', {
+      callId: `report-${step}`,
+      name: 'report',
+      label: REPORT_STEP_LABEL,
+      icon: 'react-generate',
+      running: `正在${REPORT_STEP_LABEL}`,
+      round: step,
+      args: { formats },
+    })
+
+    let report = null
+    if (sources.length) {
+      const raw = await requestReportJson({ question, sources, draft, demo })
+      if (closed) return
+      if (raw) report = normalizeReport(parseReportJson(raw), { question, sources })
+      // 结构化整理没成（超时 / 格式不对 / 来源编号全对不上）：退回「只列真实来源」的兜底报告，
+      // 正文会说明没完成归纳，绝不编造结论。
+      if (!report) report = fallbackReport({ question, sources, draft })
+    }
+    if (closed) return
+
+    const files = []
+    const failed = []
+    if (report && formats.length) {
+      const generatedAt = new Date()
+      for (const format of formats) {
+        try {
+          const rendered = await renderReportFile(report, { format, sources, demo, generatedAt })
+          if (!rendered.bytes.length || rendered.bytes.length > MAX_REPORT_FILE_BYTES) {
+            throw new Error(`文件大小 ${rendered.bytes.length} 超出限制`)
+          }
+          files.push({
+            id: randomUUID(),
+            name: reportFileName(report.title, format, { demo }),
+            format,
+            mime: rendered.mime,
+            size: rendered.bytes.length,
+            base64: rendered.bytes.toString('base64'),
+            ...(demo ? { demo: true } : {}),
+          })
+        } catch (error) {
+          failed.push(format)
+          console.error(`报告文件渲染失败（${format}）：`, error?.message ?? 'unknown')
+        }
+      }
+    }
+    if (closed) return
+
+    sse(res, 'tool.result', {
+      callId: `report-${step}`,
+      name: 'report',
+      label: files.length ? REPORT_STEP_LABEL : `${REPORT_STEP_LABEL}未完成`,
+      ok: files.length > 0,
+      round: step,
+      output: {
+        formats,
+        files: files.map(file => ({ name: file.name, format: file.format, size: file.size })),
+        failed,
+      },
+    })
+    if (closed) return
+
+    // 文件先发给前端落盘（base64 → IndexedDB），正文随后到：卡片出现在回答下方时内容已经在本地。
+    for (const file of files) {
+      sse(res, 'report.file', file)
+      if (closed) return
+    }
+
+    let answer
+    if (!sources.length) {
+      // 没有真实资料就不出报告：不编造来源，不拿模型记忆凑一份「看起来像报告」的文件。
+      answer = '<p>本轮没有检索到可确认的资料，所以没有生成调研报告。可以换一个更具体的关键词，或稍后重试；我不会凭记忆补一份没有来源的报告。</p>'
+    } else {
+      answer = renderReportHtml(report, { sources, demo, formats: files.map(file => file.format) })
+      if (failed.length) {
+        const names = failed.map(format => REPORT_FORMAT_LABELS[format] ?? format).join('、')
+        answer += files.length
+          ? `<p>${names} 格式这次没有生成成功，其他格式和上面的内容照常可用。</p>`
+          : `<p>${names} 格式这次都没有生成成功，报告内容以上面的正文为准。</p>`
+      }
+    }
+
+    sse(res, 'answer.start', {})
+    sse(res, 'message.delta', { text: answer })
+    if (closed) return
+    sse(res, 'answer.end', {})
+    if (closed) return
+    sse(res, 'run.end', {
+      text: answer,
+      plainText: htmlToPlain(answer),
+      usage: ctx.usage,
+      sources: sources.map(source => ({
+        title: source.title,
+        ...(source.url ? { url: source.url } : {}),
+        kind: 'web',
+        ...(source.demo ? { demo: true } : {}),
+      })),
+      // 报告轮次不生成推荐追问：把剩余时间留给报告本身，保证 run.end 能在函数时限内发出。
+      followUps: [],
+    })
+  }
+
   // 运行时上下文：res / AbortController / 模型配置（含 API Key）/ 函数一律走 ctx，不进图状态。
   const ctx = {
     res,
@@ -915,6 +1128,7 @@ export async function handleChat(req, res) {
     rewriteAnswer,
     checkNewsSummary,
     runWorkbenchRound,
+    runReportTurn,
     // 节点里要用到的纯函数，原样挂到 ctx 上（不进图状态）
     stripPlanJson,
     htmlToPlain,
@@ -935,6 +1149,7 @@ export async function handleChat(req, res) {
     workbenchRound,
     demoMode,
     automationSeed,
+    reportFormats,
     activeToolNames: activeTools.map(tool => tool.function.name),
   }
 

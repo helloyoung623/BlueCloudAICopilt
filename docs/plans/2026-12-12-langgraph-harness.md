@@ -1,6 +1,6 @@
 # 接入 LangGraph.js 作为 Agent Harness
 
-> 状态：进行中（1A、1B、1D 已完成；1C 按产品负责人决定暂缓，故第一期**尚未**整体完成）
+> 状态：进行中（1A、1B、1D 已完成；第二期调研报告已完成；1C 按产品负责人决定暂缓，故第一期**尚未**整体完成）
 
 ## 0. 先读这一节
 
@@ -789,7 +789,7 @@ export function renderSkillCatalog(skills) { /* 生成「可用技能」清单�
 
 ### 5.1 第二期：调研 / 资料整理 → 结构化报告（已确认需求，方案已细化）
 
-> 状态：**待实施**（2026-12-13 产品负责人确认需求，本小节即为施工图）。
+> 状态：**已完成**（2026-12-13 产品负责人确认需求并实施；实施结果与偏差见 5.1.10）。
 
 #### 5.1.1 原大纲（保留，供对照）
 
@@ -993,6 +993,30 @@ export function reportFileName(title, format, { demo })                     // �
 - 不把 `AGENT_SKILL_TOOL` 默认打开。
 - 不新增删除/覆盖类高危工具（1C 仍暂缓）。
 - 不改已有 SSE 事件的名字/字段/顺序，不改既有测试的断言（`research-intent` 等**快照**更新属于本次预期行为变化，逐场景说明）。
+
+#### 5.1.10 实施结果（含与施工图的偏差）
+
+已按 5.1.2–5.1.9 落地，实际交付如下。
+
+| 交付物 | 位置 |
+|---|---|
+| 报告判定与格式解析 | `server/report-intent.mjs`（`detectReportRequest` / `parseReportFormats`，`intent.mode` 不改） |
+| 来源收集、提示词、校验、兜底、聊天正文 | `server/report-build.mjs` |
+| 三格式渲染 | `server/report-file.mjs` + `server/assets/fonts/NotoSansSC-Regular.ttf`（静态实例，OFL 1.1） |
+| Graph 节点与轮次 | `server/agent-graph.mjs` 的 `report` 节点 → `server/index.mjs` 的 `runReportTurn`（预算 `REPORT_TURN_BUDGET_MS = 55s`） |
+| SSE 新事件 | `report.file`（id / name / format / mime / size / base64，正文之前下发） |
+| 前端落盘与下载 | `src/app/chat/report-file.ts`（复用语项目和产物同一份 IndexedDB）；`task-artifacts.tsx` 增加 `md` 格式与 `source: "report"` |
+| 测试 | `server/report-intent.test.mjs`、`server/report-build.test.mjs`、`server/report-file.test.mjs`、`tests/browser/report-download.test.mjs`；`server/agent-golden.test.mjs` 新增 4 个报告场景 |
+
+**与施工图不一致、需要验收时留意的三点**
+
+1. **报告轮次不走 `finalize`，因此没有 `verify.*` 这一步。** 施工图 5.1.3 只写了「agent 收口后进报告节点」，落地时它替代了整个 `finalize`（`verify.start/result` → `answer.*` → 推荐追问）。理由：`verify.mjs` 是拿模型正文跟工具记录对账，而报告正文是由**校验过的结构化报告**渲染出来的——每条要点都必须带本轮真实来源编号，比 verify 更严；同时省下一次模型调用，把 55 秒预算留给报告整理。代价是用户在报告轮次看到的执行步骤是「整理调研报告」而不是「检查回答和工具状态」。黄金快照里 `research-intent` / `route-strong-research` 删除 `verify.*` 就是这个原因，逐场景说明见 PR。
+2. **报告文件的大小不进黄金快照。** docx 的 zip 条目时间戳、pdf 的 CreationDate 都随渲染时刻变化，同一份内容也可能差几个字节，进快照会变成随机失败。快照只记「产出了哪种格式、叫什么名字、是不是演示文件」，字节正确性由 `server/report-file.test.mjs` 按格式解析验证、浏览器回归按 SHA-256 逐字节比对。
+3. **浏览器回归分片上限 17 → 18。** 新增 `report-download.test.mjs`（5 个用例约 45 秒）后总耗时约 1347 秒，17 个分片装不下（实测最重 83 秒 > 80 秒预算），按 `scripts/browser-shards.mjs` 的规则增加一个分片，预算守卫仍是 80 秒未动。
+
+**新增依赖**：`docx@9.16.2`（MIT）、`pdfkit@0.15.2`（MIT）；测试用 `pdfjs-dist@4.10.38`（Apache-2.0，devDependency）。字体 Noto Sans SC 静态实例随仓库携带（SIL OFL 1.1，许可原文见 `server/assets/fonts/OFL.txt`）。
+
+**未做（与 5.1.9 一致）**：不新增 `fetch_page`、不做服务端文件存储、不改函数时长与内存、不把 `AGENT_SKILL_TOOL` 默认打开、不新增删除/覆盖类高危工具。
 
 ### 5.2 第三期：真实生成 Word / Excel / PPT 并可下载
 
