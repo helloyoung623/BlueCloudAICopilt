@@ -4,7 +4,7 @@
 import { Annotation, StateGraph, START, END } from '@langchain/langgraph'
 import { TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
-import { isAgentBudgetExhausted, isModelCallTimeout, shouldForceSearchForReport, shouldStopAgentForReport } from './turn-budget.mjs'
+import { isAgentBudgetExhausted, isModelCallTimeout, reportSearchTimeoutMs, shouldForceSearchForReport, shouldStopAgentForReport } from './turn-budget.mjs'
 
 // 所有字段都用「后写覆盖」：节点返回新值即替换，不做合并。
 // 节点必须返回新数组 / 新对象（[...old, x]），不许原地修改 state 里的数组。
@@ -150,8 +150,14 @@ export function buildChatGraph(ctx, options = {}) {
       } catch (error) {
         // 用户主动停止 / 连接已断开：不换模型，也不要把「停止」当成失败报给前端。
         if (ctx.isClosed()) return { next: 'end', conversation: nextConversation, capped }
-        // 预算已经不够再换一个模型：不再发起新的草稿调用，带着已有资料进报告阶段。
+        // 预算已经不够再换一个模型：不再发起新的草稿调用。
+        // 但预算拦住的是「再换一个模型」这件事，不是上一次尝试的失败原因 ——
+        // 上一次是 401 / 500 / 断流这类真实错误时，必须把原错误抛出去（不出报告文件），
+        // 不能拿内部的 AGENT_BUDGET_EXHAUSTED 把它盖掉、再当成「带资料降级」生成一份成功报告。
         if (reportRound && isAgentBudgetExhausted(error)) {
+          const previous = error.cause
+          if (previous && !isModelCallTimeout(previous)) throw previous
+          // 上一次确实是被我们自己的截止时间掐断的草稿调用：带着已有资料进报告阶段。
           return { conversation: nextConversation, capped, final: emptyDraft(), next: 'report' }
         }
         // 只有「被我们自己的截止时间掐断」才允许降级；4xx/5xx 与提前断流照常报错。
@@ -372,6 +378,22 @@ export function buildChatGraph(ctx, options = {}) {
     const toolCache = { ...state.toolCache }
     let clarifyQuestion = state.clarifyQuestion
 
+    // 报告轮次：检索（含 Google → Bing 的来源回退）只能用掉「剩余预算 - 报告预留」。
+    // 只在发起前判一次「还剩 ≥12s」不够 —— 检索实际跑多久也要受同一个上限约束，
+    // 由 tools.mjs 逐次压到每个来源请求上；0 表示现在就不该再搜。
+    const reportRound = Array.isArray(state.input.reportFormats) && state.input.reportFormats.length > 0
+    const searchTimeoutMs = reportRound && typeof ctx.reportRemainingMs === 'function'
+      ? reportSearchTimeoutMs({ remainingMs: ctx.reportRemainingMs(), reserveMs: ctx.reportReserveMs })
+      : null
+    const toolContext = {
+      demo: state.input.demoMode,
+      loadSkill: ctx.loadSkill,
+      skillToolEnabled: ctx.skillToolEnabled === true,
+      // 用户停止 / 整轮 guard 到点时，正在跑的检索也要停，而不是继续空转。
+      signal: ctx.signal,
+      ...(searchTimeoutMs !== null ? { searchTimeoutMs } : {}),
+    }
+
     if (source === 'fake') {
       const tc = calls[0]
       const fakeArgs = JSON.parse(tc.function.arguments || '{}')
@@ -381,11 +403,8 @@ export function buildChatGraph(ctx, options = {}) {
       const action = ctx.describeToolAction(tc.function.name, fakeArgs)
       ctx.emit('tool.call', { callId: tc.id, name: tc.function.name, label: action, icon: TOOL_META[tc.function.name]?.icon ?? 'tool', running: `正在${action}`, round: step, args: fakeArgs })
       const result = await executeTool(tc.function.name, fakeArgs, {
+        ...toolContext,
         userText: state.input.lastUserContent,
-        demo: state.input.demoMode,
-        loadSkill: ctx.loadSkill,
-        // 纸面调用同样要过开关：正文里写 load_skill 不能绕过「默认关闭」。
-        skillToolEnabled: ctx.skillToolEnabled === true,
       })
       if (tc.function.name === 'create_automation' && result.output?.created === false && result.output?.question) {
         clarifyQuestion = String(result.output.question)
@@ -429,13 +448,9 @@ export function buildChatGraph(ctx, options = {}) {
       ctx.emit('tool.call', { callId: tc.id, name: tc.function.name, label: action, icon: meta.icon, running: `正在${action}`, round: step, args })
 
       const result = await executeTool(tc.function.name, args, {
+        ...toolContext,
         // 弹窗创建以表单为准，不拿用户原话卡时刻
         userText: state.input.automationSeed ? '' : state.input.lastUserContent,
-        demo: state.input.demoMode,
-        // load_skill 的实现挂在这里：状态里不放函数，执行体由 RunContext 提供。
-        loadSkill: ctx.loadSkill,
-        // 开关真正生效的地方：默认关闭时即使模型硬发这个 tool_call，服务端也拒绝执行。
-        skillToolEnabled: ctx.skillToolEnabled === true,
       })
       // 条件不齐时任务并没有创建：动作文案改成「核对任务条件」，
       // 否则用户展开执行过程会看到「创建自动化任务」已完成，误以为已经建好。

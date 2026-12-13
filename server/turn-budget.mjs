@@ -62,6 +62,17 @@ export function shouldStopAgentForReport({ remainingMs, reserveMs = REPORT_RESER
 }
 
 /**
+ * 报告轮次里一次检索最多能用掉多少时间：剩余预算减去报告预留。
+ *
+ * 只在「开始前」判一次「还剩 ≥12s」是不够的：检索本身（Google 8s，失败再回退 Bing 8s）
+ * 仍然可能一路跑到把预留吃光。这个上限会传给 tools.mjs，逐次压到每个来源请求上，
+ * 返回 0 表示现在就不该再发起检索（不占用预留）。
+ */
+export function reportSearchTimeoutMs({ remainingMs, reserveMs = REPORT_RESERVE_MS }) {
+  return Math.max(0, remainingMs - reserveMs)
+}
+
+/**
  * 「工具决策那次调用就超时」时，还值不值得强制补一次搜索？
  * 强制搜索同样不能吃掉报告预留：剩余可支配时间必须够覆盖一次完整检索
  * （Google 失败会回退 Bing，单个源 8s），否则宁可如实说没资料。

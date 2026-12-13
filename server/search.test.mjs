@@ -176,3 +176,89 @@ test('今日搜索没有可确认的结果时返回失败，不把旧消息当�
     globalThis.fetch = originalFetch
   }
 })
+
+// ── 检索的时间上限（报告轮次）───────────────────────────────────────────────
+// 报告轮次里检索只能用掉「剩余预算 - 报告预留」。上限必须真的压到请求上：
+// 不能只在开始前判一次「还剩 12s」，否则 Google 8s + Bing 8s 的回退仍会把预留吃光。
+
+/** 一个「一直不返回、但会响应 abort」的假上游，用来量这次请求被限制在多长时间内。 */
+function hangingFetch(hosts) {
+  return (url, init) => new Promise((resolve, reject) => {
+    hosts.push(url.hostname)
+    const timer = setTimeout(() => resolve(new Response('<rss><channel></channel></rss>')), 5000)
+    init?.signal?.addEventListener('abort', () => {
+      clearTimeout(timer)
+      reject(init.signal.reason ?? new Error('aborted'))
+    }, { once: true })
+  })
+}
+
+test('检索超出自身上限就被取消：不把报告预留吃光', async () => {
+  const originalFetch = globalThis.fetch
+  const hosts = []
+  globalThis.fetch = hangingFetch(hosts)
+  const startedAt = Date.now()
+  try {
+    const result = await executeTool('web_search', { query: '新能源 行业 现状' }, { searchTimeoutMs: 400 })
+    const elapsed = Date.now() - startedAt
+    assert.equal(result.ok, false)
+    assert.equal(result.output.code, 'SEARCH_TIMEOUT', '应标记成「检索没跑完」，不是「搜了没结果」')
+    assert.ok(elapsed < 1500, `检索应在 400ms 上限附近被取消，实际 ${elapsed}ms`)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('Google 失败后的 Bing 回退也受同一个上限约束', async () => {
+  const originalFetch = globalThis.fetch
+  const hosts = []
+  const hanging = hangingFetch(hosts)
+  globalThis.fetch = (url, init) => {
+    if (url.hostname === 'news.google.com') return Promise.resolve(new Response('unavailable', { status: 500 }))
+    return hanging(url, init)
+  }
+  const startedAt = Date.now()
+  try {
+    const result = await executeTool('web_search', { query: '新能源 行业 现状' }, { searchTimeoutMs: 400 })
+    const elapsed = Date.now() - startedAt
+    assert.equal(result.ok, false)
+    assert.ok(['SEARCH_TIMEOUT', 'SEARCH_BUDGET_EXHAUSTED'].includes(result.output.code), `实际 code=${result.output.code}`)
+    assert.deepEqual(hosts, ['www.bing.com'], 'Google 失败后应该回退 Bing，但不应该跑满 8s')
+    assert.ok(elapsed < 1500, `回退也不该超过上限，实际 ${elapsed}ms`)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('预算已经是 0：一个检索请求都不发', async () => {
+  const originalFetch = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async () => { calls += 1; throw new Error('不应该发起检索请求') }
+  try {
+    const result = await executeTool('web_search', { query: '新能源 行业 现状' }, { searchTimeoutMs: 0 })
+    assert.equal(result.ok, false)
+    assert.equal(result.output.code, 'SEARCH_BUDGET_EXHAUSTED')
+    assert.equal(calls, 0, '没时间了就不该再发请求')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('外部中止（用户停止）与「搜了没结果」区分开', async () => {
+  const originalFetch = globalThis.fetch
+  const hosts = []
+  globalThis.fetch = hangingFetch(hosts)
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(new Error('用户停止')), 100)
+  try {
+    const result = await executeTool('web_search', { query: '新能源 行业 现状' }, {
+      searchTimeoutMs: 10_000,
+      signal: controller.signal,
+    })
+    assert.equal(result.ok, false)
+    assert.equal(result.output.code, 'SEARCH_ABORTED')
+  } finally {
+    clearTimeout(timer)
+    globalThis.fetch = originalFetch
+  }
+})

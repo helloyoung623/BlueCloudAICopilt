@@ -1156,6 +1156,33 @@ export function reportFileName(title, format, { demo })                     // �
 
 **仍做不到**：这里的「不超预算」是**按剩余时间收口**，不是端到端保证整轮一定 ≤ 55s：搜索工具自身最坏要 16s（Google 8s 失败后再试 Bing 8s），若强制搜索实际走到这个回退，仍可能占用预留里的最多 ~4s，但报告阶段仍保有 ≥18s（高于 9s 的报告整理下限），不会因此被跳过。整轮仍有 58s guard 兜底。
 
+#### 5.1.17 第七轮：真实错误被预算错误覆盖 + 检索不受剩余预算约束（同一 PR #88）
+
+**问题一：预算拦住重试时把上一次的真实错误吞掉了。**
+5.1.16 里 `callModel` 在预算不足时抛的是内部错误 `AGENT_BUDGET_EXHAUSTED`，`withModelFallback` 抛出的又是**最后一个**错误，于是 401 / 500 / 断流都被这个内部错误盖住；`agent-graph` 再按「预算不足 → 带资料降级」处理，结果是**没有 `run.error`、还生成了一份成功报告**。复现：搜索成功后首个模型延迟返回 401，此时剩余预算不够再试第二个模型。
+
+修复：
+1. `callModel` 记住 `lastAttemptError`，预算拦住重试时把它挂到 `AGENT_BUDGET_EXHAUSTED.cause` 上（必须 `attempt > 0`，即上一次真的发起过调用）。
+2. `agent-graph`：捕获 `AGENT_BUDGET_EXHAUSTED` 时先看 `cause`——不是 `MODEL_CALL_TIMEOUT` 就**原样抛出**（401/500/断流照常报错、不出文件）；只有上一次确实被我们自己的截止时间掐断时才降级进报告。
+
+**问题二：强制搜索只判「开始时还剩 ≥12s」，检索实际跑多久没人管。**
+Google 8s + 失败后 Bing 8s 的回退完全可以把 22s 预留吃光，而正文还会把它说成「没有检索到资料」。
+
+修复：
+1. `turn-budget.mjs` 新增 `reportSearchTimeoutMs({ remainingMs, reserveMs })` = `max(0, 剩余 - 预留)`；`agent-graph` 的 tools 节点把它作为 `searchTimeoutMs` 传给 `executeTool`，并同时传 `ctx.signal`（用户停止 / 整轮 guard 时正在跑的检索也要停）。
+2. `tools.mjs`：`webSearch` 接受 `timeoutMs`（总时限）与 `signal`，逐次取 `min(单来源 8s, 剩余)`；Google 失败后的 Bing 回退受同一个 deadline 约束，到点直接不发起；`fetchJson` 不再用写死的 12s 覆盖调用方的 signal。失败会打标记：`SEARCH_TIMEOUT` / `SEARCH_BUDGET_EXHAUSTED` / `SEARCH_ABORTED`，与「搜了但没结果」区分开。
+3. 没有来源时的正文按 `reportSearchOutcome(toolLog)` 分三种说：`interrupted`（检索没跑完）、`skipped`（根本没执行检索）、`no-results`（跑完了没结果）。三者都不出文件。
+
+**测试**（`server/report-budget.test.mjs` 扩到 14 条 `handleChat` 集成，仍是 4s 预算 / 1.2s 预留 / 1.6s 单调用）：
+- 慢 401 / 慢 500 / 慢断流 + 预算不足 → 修复前：`reportCalls=1`、有 `report.file`、无 `run.error`（真实错误被吞）；修复后：`run.error` = `UPSTREAM_FAILED`、文案含 401/500/提前中断、无文件、无 `model.fallback`。
+- 真超时 + 预算不足 → 仍降级进报告、草稿为空（守住「只有自家超时才降级」）。
+- 慢搜索（第二次检索 3.6s）→ 修复前：检索跑满 3.6s、`reportCalls=0`、报告整理被挤掉；修复后：检索在 `剩余-预留` 处被取消、报告整理仍在预留内开始、文件照出。
+- 唯一一次检索被预算取消 → 正文是「检索没有在剩余时间内跑完」，不再是「没有检索到可确认的资料」。
+- `server/search.test.mjs` 4 条：检索自身上限取消、Bing 回退同样受限、预算为 0 不发请求、外部中止单独标记；`server/turn-budget.test.mjs` 增 1 条；`server/report-build.test.mjs` 增 1 条（`reportSearchOutcome` 四种结果）。
+- 快照：只有 `route-fallback-event` 的 3 处正文文案变化（该场景根本没执行检索，改成「没有真正执行检索」），事件序列与 `modelRequests` 未变。
+
+**报告质量：已知限制（本轮只记录，未修）**：`server/report-quality.test.mjs` 固定了「资料[1] 说新能源汽车、正文写新能源行业」这个案例——现有 `assessPointSupport` 只核对数值/年份/字面重合/方向，**不核对主语范围**，因此该说法会原样进入摘要、要点和下载文件，`uncertain` 为空。改进方案按代价排序写在 `docs/README.md`「报告质量：已知限制」：词族规则 → 提示词要求保留资料主语 → 结构化 `scope` 字段 → 小规模标注集度量。在此之前对外只能说「字面可追溯」，不能说「事实核查」。
+
 ### 5.2 第三期：真实生成 Word / Excel / PPT 并可下载
 
 - **做法**：在服务端用 `docx`、`exceljs`、`pptxgenjs` 生成文件，存到 Vercel Blob（Hobby 有免费额度，开工前核对当时的额度），返回下载链接；替换前端现在本地 mock 的产物下载。覆盖已有文件的操作登记为 `dangerous`，走 1C 的审批流程（这是审批机制第一次接入真实业务）。

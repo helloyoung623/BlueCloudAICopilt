@@ -48,6 +48,22 @@ const MODEL_TIMEOUT_MS = Number(process.env.CHAT_MODEL_CALL_TIMEOUT_MS)
 const SLEEP = ms => new Promise(resolve => setTimeout(resolve, ms))
 const sseLine = obj => `data: ${JSON.stringify(obj)}\n\n`
 
+/** 可被 abort 打断的等待：假上游要像真实 fetch 一样在 signal 触发时立刻 reject。 */
+function abortableSleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(signal.reason ?? new Error('aborted')); return }
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(signal.reason ?? new Error('aborted'))
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
 const RSS = `<rss><channel>
   <item><title>新能源行业上半年装机量同比增长</title><link>https://example.com/energy</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>新能源行业上半年装机量同比增长，行业整体保持扩张态势，装机结构继续向风电光伏倾斜。</description></item>
   <item><title>行业协会发布新能源年度运行数据</title><link>https://example.com/data</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>行业协会发布新能源年度运行数据，装机与发电量均较上年有所提升。</description></item>
@@ -108,6 +124,17 @@ function jsonAnswer(content) {
   return Response.json({ choices: [{ message: { content }, finish_reason: 'stop' }] })
 }
 
+/** 上游「提前断流」：吐了一点就关，既没有 [DONE] 也没有 finish_reason。 */
+function earlyEndStream() {
+  const encoder = new TextEncoder()
+  return new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode(sseLine({ choices: [{ delta: { content: '<p>新能源' } }] })))
+      controller.close()
+    },
+  }))
+}
+
 function parseSseBuffer(buffer) {
   return buffer.split('\n\n').map(frame => {
     let event = 'message'
@@ -129,7 +156,8 @@ const textOf = events => events
 /**
  * 跑一轮 handleChat。
  * ・decide：决定某模型的第 count 次流式调用怎么回（默认：第一个模型第一次先决定检索，其余慢速吐字）。
- * ・searchDelay：假搜索耗时，用来模拟「搜索先花掉一段预算」。
+ * ・searchDelay：假搜索耗时，用来模拟「搜索先花掉一段预算」；可传函数按关键词区分。
+ * ・slowMs：慢失败（slow401 / slow500 / slowend）延迟多久才回。
  * ・closeAfterMs：模拟用户主动停止（前端断开 → res 'close'）。
  */
 async function runTurn({
@@ -137,14 +165,16 @@ async function runTurn({
   token = FULL_TOKEN,
   searchOk = true,
   searchDelay = 200,
+  slowMs = 0,
   decide,
   closeAfterMs = 0,
 }) {
   const originalFetch = globalThis.fetch
   const startedAt = Date.now()
-  const streamCalls = [] // { model, at, endedAt? }
+  const streamCalls = [] // { provider, model, at, endedAt? }
   const reportCalls = [] // 报告整理：{ at, model, payload }
   const searchQueries = []
+  const searchCalls = [] // { query, at, endedAt, aborted }
   const seenPerModel = new Map()
   const defaultDecide = ({ provider, count }) => (provider === 'deepseek' && count === 1 ? 'tool' : 'trickle')
 
@@ -160,11 +190,22 @@ async function runTurn({
         seenPerModel.set(provider, count)
         const call = { provider, model: body.model, at: Date.now() - startedAt }
         streamCalls.push(call)
-        const action = (decide ?? defaultDecide)({ provider, model: body.model, count, body })
+        const raw = (decide ?? defaultDecide)({ provider, model: body.model, count, body })
+        const action = typeof raw === 'string' ? raw : raw.kind
         if (action === 'tool') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源 行业 现状' }))
+        if (action === 'tool2') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源汽车 二次 数据' }))
         if (action === 'text') return new Response(textFrame(DRAFT_TEXT))
         if (action === 'http500') return new Response('boom', { status: 500 })
         if (action === 'http401') return new Response('{"message":"invalid api key"}', { status: 401 })
+        // 慢失败：延迟到 faultMs 才回错误，用来制造「拿到错误时预算已不够再试下一个模型」。
+        if (action === 'slow401' || action === 'slow500' || action === 'slowend') {
+          const faultMs = (typeof raw === 'object' ? raw.delayMs : undefined) ?? slowMs
+          await abortableSleep(faultMs, init?.signal)
+          call.endedAt = Date.now() - startedAt
+          if (action === 'slow401') return new Response('{"message":"invalid api key"}', { status: 401 })
+          if (action === 'slow500') return new Response('boom', { status: 500 })
+          return earlyEndStream()
+        }
         return trickleStream(init?.signal, { totalMs: 4000, onAbort: () => { call.endedAt = Date.now() - startedAt } })
       }
       // 非流式：报告整理 / 标题与追问的 JSON。只记录报告整理这一条。
@@ -176,9 +217,20 @@ async function runTurn({
     }
 
     if (url.hostname === 'news.google.com') {
-      await SLEEP(searchDelay)
+      const query = url.searchParams.get('q') ?? ''
+      const delay = typeof searchDelay === 'function' ? searchDelay(query) : searchDelay
+      const call = { query, at: Date.now() - startedAt, endedAt: 0, aborted: false }
+      searchCalls.push(call)
+      try {
+        await abortableSleep(delay, init?.signal)
+      } catch (error) {
+        call.endedAt = Date.now() - startedAt
+        call.aborted = true
+        throw error
+      }
+      call.endedAt = Date.now() - startedAt
       if (!searchOk) return new Response('unavailable', { status: 500 })
-      searchQueries.push(url.searchParams.get('q') ?? '')
+      searchQueries.push(query)
       return new Response(RSS)
     }
     if (url.hostname === 'www.bing.com') return new Response('unavailable', { status: 500 })
@@ -206,6 +258,7 @@ async function runTurn({
     streamCalls,
     reportCalls,
     searchQueries,
+    searchCalls,
     elapsedMs: Date.now() - startedAt,
   }
 }
@@ -269,7 +322,7 @@ test('双模型：预算已不够再试一次时，不再调用第二个模型�
   assert.ok(reportCalls[0].at <= RESERVE_DEADLINE_MS + 250, `报告整理应在 ${RESERVE_DEADLINE_MS}ms 之前开始，实际 ${reportCalls[0].at}ms`)
 })
 
-test('超时后强制补搜索也要看剩余预算：不够就不搜，如实说明没资料、不出文件', async () => {
+test('超时后强制补搜索也要看剩余预算：不够就不搜，如实说明没执行检索、不出文件', async () => {
   const { events, searchQueries, reportCalls } = await runTurn({
     messages: REPORT_MESSAGES,
     // 工具决策那次调用就超时，而且已经没时间再补一次搜索。
@@ -280,7 +333,9 @@ test('超时后强制补搜索也要看剩余预算：不够就不搜，如实�
   assert.equal(reportCalls.length, 0, '没有任何资料就不该调模型整理报告')
   assert.equal(events.filter(event => event.event === 'report.file').length, 0, '没有资料不能出文件')
   assert.equal(events.filter(event => event.event === 'run.error').length, 0)
-  assert.match(textOf(events), /没有检索到可确认的资料/)
+  // 区分「根本没执行检索」与「执行了但没结果」：这里是前者，不能说成「没有检索到资料」。
+  assert.match(textOf(events), /没有真正执行检索/)
+  assert.doesNotMatch(textOf(events), /没有检索到可确认的资料/)
 })
 
 test('单模型：草稿超时后直接进报告，不发 model.fallback', async () => {
@@ -359,4 +414,133 @@ test('鉴权失败：如实报认证错误，不伪装成超时、也不出假�
   assert.doesNotMatch(errors[0].data.message, /模型调用超时/)
   assert.equal(reportCalls.length, 0)
   assert.equal(events.filter(event => event.event === 'report.file').length, 0, '鉴权失败绝不能出现报告文件')
+})
+
+// ── 本轮新增：预算拦住重试时，不能盖掉上一次的真实错误 ────────────────────────
+//
+// 背景（2026-12-13 第三轮排查）：搜索成功后，首个模型延迟返回 401，此时剩余预算已经不够
+// 再试第二个模型。修复前 callModel 抛的是内部的 AGENT_BUDGET_EXHAUSTED，agent-graph 把它
+// 当成「预算不足、可以带资料降级」，于是整轮没有 run.error，还生成了一份「成功」报告。
+
+test('首个模型延迟返回 401、预算不足再换模型：如实报认证失败，不出报告', async () => {
+  const { events, streamCalls, reportCalls, searchQueries, elapsedMs } = await runTurn({
+    messages: REPORT_MESSAGES,
+    searchDelay: 1200, // 搜索先花掉 1.2s
+    slowMs: 1300, // 401 在 1.3s 后才到（仍小于 1.6s 的单次调用上限）
+    decide: ({ count }) => (count === 1 ? 'tool' : 'slow401'),
+  })
+
+  assert.equal(searchQueries.length, 1, '前提：搜索是成功的')
+  assert.equal(streamCalls.length, 2, '一次工具决策 + 一次拿到 401 的草稿调用')
+  assert.equal(events.filter(event => event.event === 'model.fallback').length, 0, '预算不允许换模型，就不该声称已切换')
+  assert.equal(reportCalls.length, 0, '真实 401 不能被「预算不足」改写成「带资料出报告」')
+  assert.equal(events.filter(event => event.event === 'report.file').length, 0, '401 绝不能出现报告文件')
+
+  const errors = events.filter(event => event.event === 'run.error')
+  assert.equal(errors.length, 1, '必须如实报错，而不是静默生成报告')
+  assert.equal(errors[0].data.code, 'UPSTREAM_FAILED')
+  assert.match(errors[0].data.message, /401|认证失败/)
+  assert.doesNotMatch(errors[0].data.message, /预算不足/)
+  assert.ok(elapsedMs < BUDGET_MS, `应在整轮预算内收尾，实际 ${elapsedMs}ms`)
+})
+
+test('首个模型延迟返回 500、预算不足再换模型：如实报 500，不出报告', async () => {
+  const { events, reportCalls, searchQueries } = await runTurn({
+    messages: REPORT_MESSAGES,
+    searchDelay: 1200,
+    slowMs: 1300,
+    decide: ({ count }) => (count === 1 ? 'tool' : 'slow500'),
+  })
+
+  assert.equal(searchQueries.length, 1)
+  assert.equal(reportCalls.length, 0, '500 不能被「预算不足」改写成「带资料出报告」')
+  assert.equal(events.filter(event => event.event === 'report.file').length, 0)
+  assert.equal(events.filter(event => event.event === 'model.fallback').length, 0)
+
+  const errors = events.filter(event => event.event === 'run.error')
+  assert.equal(errors.length, 1)
+  assert.equal(errors[0].data.code, 'UPSTREAM_FAILED')
+  assert.match(errors[0].data.message, /500|模型服务返回错误/)
+  assert.doesNotMatch(errors[0].data.message, /模型调用超时|预算不足/)
+})
+
+test('上游提前断流、预算不足再换模型：如实报响应中断，不出报告', async () => {
+  const { events, reportCalls, searchQueries } = await runTurn({
+    messages: REPORT_MESSAGES,
+    searchDelay: 1200,
+    slowMs: 1300,
+    decide: ({ count }) => (count === 1 ? 'tool' : 'slowend'),
+  })
+
+  assert.equal(searchQueries.length, 1)
+  assert.equal(reportCalls.length, 0, '断流不能被「预算不足」改写成「带资料出报告」')
+  assert.equal(events.filter(event => event.event === 'report.file').length, 0)
+
+  const errors = events.filter(event => event.event === 'run.error')
+  assert.equal(errors.length, 1)
+  assert.equal(errors[0].data.code, 'UPSTREAM_FAILED')
+  assert.match(errors[0].data.message, /提前中断|中断/)
+  assert.doesNotMatch(errors[0].data.message, /模型调用超时|预算不足/)
+})
+
+test('上一次是我们自己的调用截止时间掐断的：预算拦住重试时仍带已有资料进报告', async () => {
+  const { events, reportCalls, searchQueries } = await runTurn({
+    messages: REPORT_MESSAGES,
+    searchDelay: 1200,
+    decide: ({ count }) => (count === 1 ? 'tool' : 'trickle'),
+  })
+
+  assert.equal(searchQueries.length, 1)
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0, '超时降级不是错误')
+  assert.equal(reportCalls.length, 1, '拿到资料就该进报告阶段')
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1, '拿到资料就该出文件')
+  assert.equal(reportCalls[0].payload.draft, '', '没拿到完整草稿，报告整理不应收到半截文字')
+})
+
+// ── 本轮新增：检索本身也要受剩余预算约束，并按「检索实际结果」分开说明 ──────────
+//
+// 背景：强制搜索只判「开始时还剩 ≥12s」，检索实际跑多久没人管；Google 失败后的 Bing
+// 回退同样可能把报告预留吃光。修复前第二次检索会完整跑完 3.6s，报告整理被挤掉。
+
+test('慢搜索：第二次检索超出剩余可支配预算时被取消，报告预留不被吃掉', async () => {
+  const { events, searchCalls, reportCalls, elapsedMs } = await runTurn({
+    messages: REPORT_MESSAGES,
+    // 第一次检索很快拿到结果；第二次检索很慢，只能被剩余预算取消。
+    searchDelay: query => (String(query).includes('二次') ? 3600 : 100),
+    decide: ({ count }) => (count === 1 ? 'tool' : count === 2 ? 'tool2' : 'text'),
+  })
+
+  assert.equal(searchCalls.length, 2, '两次检索都应该真的发起')
+  const second = searchCalls[1]
+  assert.ok(second.aborted, '第二次检索应被剩余预算取消，而不是一直跑到 3.6s')
+  const secondMs = second.endedAt - second.at
+  assert.ok(
+    secondMs <= RESERVE_DEADLINE_MS - second.at + 200,
+    `第二次检索只能用到剩余可支配预算（${RESERVE_DEADLINE_MS - second.at}ms），实际 ${secondMs}ms —— 又消费了报告预留`,
+  )
+
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0, '检索被预算取消不是接口错误')
+  assert.equal(reportCalls.length, 1, '第一次检索已经拿到资料，报告整理必须仍然发生')
+  assert.ok(
+    reportCalls[0].at <= RESERVE_DEADLINE_MS + 250,
+    `报告整理应在 ${RESERVE_DEADLINE_MS}ms 之前开始，实际 ${reportCalls[0].at}ms`,
+  )
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1, '已拿到的资料仍应出文件')
+  assert.ok(elapsedMs < BUDGET_MS, `整轮应在预算内收尾，实际 ${elapsedMs}ms`)
+})
+
+test('检索被剩余预算取消且没有任何来源：说明「检索没跑完」，不能说成「没有检索到资料」', async () => {
+  const { events, searchCalls, reportCalls } = await runTurn({
+    messages: REPORT_MESSAGES,
+    searchDelay: 3600, // 唯一一次检索就会撞上剩余预算
+    decide: ({ count }) => (count === 1 ? 'tool' : 'text'),
+  })
+
+  assert.equal(searchCalls.length, 1)
+  assert.ok(searchCalls[0].aborted, '这次检索应被剩余预算取消')
+  assert.equal(reportCalls.length, 0, '没有资料就不该调模型整理报告')
+  assert.equal(events.filter(event => event.event === 'report.file').length, 0, '没有资料不能出文件')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0, '检索被预算取消不是接口错误')
+  assert.match(textOf(events), /检索没有在剩余时间内跑完/)
+  assert.doesNotMatch(textOf(events), /没有检索到可确认的资料/, '不能把「检索没跑完」说成「搜了没结果」')
 })

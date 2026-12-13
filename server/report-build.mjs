@@ -75,6 +75,23 @@ export function sourcesAreDemo(sources) {
   return Array.isArray(sources) && sources.length > 0 && sources.every(source => source.demo)
 }
 
+/**
+ * 本轮「检索」到底发生了什么，只按工具记录判断，不猜：
+ * ・ok：至少一次检索成功（有来源）
+ * ・interrupted：检索发起了，但被时间上限 / 中止打断 —— 不是「搜了没结果」
+ * ・skipped：这一轮根本没有执行检索
+ * ・no-results：检索跑完了，但没拿到可用结果（来源站不可用 / 关键词没结果）
+ * 没有来源时正文必须按这四种分别说明，不能一律说「没有检索到资料」。
+ */
+export function reportSearchOutcome(toolLog) {
+  const searches = (Array.isArray(toolLog) ? toolLog : []).filter(entry => entry?.name === 'web_search')
+  if (!searches.length) return 'skipped'
+  if (searches.some(entry => entry.ok)) return 'ok'
+  const interrupted = searches.some(entry => ['SEARCH_TIMEOUT', 'SEARCH_BUDGET_EXHAUSTED', 'SEARCH_ABORTED']
+    .includes(String(entry?.output?.code ?? '')))
+  return interrupted ? 'interrupted' : 'no-results'
+}
+
 // ── 证据核对：数值与字面重合 ─────────────────────────────────────────────────
 
 const CN_DIGIT = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 }

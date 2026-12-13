@@ -11,6 +11,7 @@ import {
   isAgentBudgetExhausted,
   isModelCallTimeout,
   isVercelRuntime,
+  reportSearchTimeoutMs,
   resolveTurnGuardMs,
   shouldForceSearchForReport,
   shouldStopAgentForReport,
@@ -85,4 +86,12 @@ test('默认常量按 60s 部署时限设计', () => {
   assert.equal(REPORT_TURN_BUDGET_MS, 55_000)
   assert.equal(REPORT_RESERVE_MS, 22_000)
   assert.ok(REPORT_RESERVE_MS < REPORT_TURN_BUDGET_MS)
+})
+
+test('检索的时间上限 = 剩余预算 - 报告预留，不把预留交给检索', () => {
+  assert.equal(reportSearchTimeoutMs({ remainingMs: 55_000, reserveMs: 22_000 }), 33_000)
+  assert.equal(reportSearchTimeoutMs({ remainingMs: 30_000, reserveMs: 22_000 }), 8_000)
+  // 剩余已经低于预留：返回 0，调用方据此直接不发起检索。
+  assert.equal(reportSearchTimeoutMs({ remainingMs: 20_000, reserveMs: 22_000 }), 0)
+  assert.equal(reportSearchTimeoutMs({ remainingMs: 100, reserveMs: 22_000 }), 0)
 })

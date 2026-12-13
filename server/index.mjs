@@ -19,7 +19,7 @@ import { generatePageSpec } from './page-generator.mjs'
 import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
 import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
 import { REPORT_FORMATS, REPORT_FORMAT_LABELS, formatAnswerHint, resolveReportPlan } from './report-intent.mjs'
-import { buildReportPrompt, collectReportSources, fallbackReport, normalizeReportDetailed, parseReportJson, renderReportHtml, reportSearchQuery, sourcesAreDemo } from './report-build.mjs'
+import { buildReportPrompt, collectReportSources, fallbackReport, normalizeReportDetailed, parseReportJson, renderReportHtml, reportSearchOutcome, reportSearchQuery, sourcesAreDemo } from './report-build.mjs'
 import { renderReportFile, reportFileName } from './report-file.mjs'
 import {
   REPORT_FORCED_SEARCH_MS,
@@ -60,6 +60,15 @@ const REPORT_MODEL_MAX_MS = readLimit(process.env.REPORT_MODEL_MAX_MS, 25_000)
 const REPORT_MIN_MODEL_MS = readLimit(process.env.REPORT_MIN_MODEL_MS, 9_000)
 // 单份文件上限：超过就不下发（base64 会撑爆 SSE），由正文如实说明这种格式没生成成功。
 const MAX_REPORT_FILE_BYTES = 1_500_000
+// 没有来源时的正文：按「检索实际发生了什么」分开说，见 report-build.mjs 的 reportSearchOutcome。
+// ・interrupted：检索发起了，但剩余时间不够跑完（不是搜索没有结果）
+// ・skipped：这一轮根本没有执行检索
+// ・no-results：检索跑完了，但没有可确认的结果
+const NO_SOURCE_ANSWER = {
+  interrupted: '<p>这一轮检索没有在剩余时间内跑完（不是搜索没有结果），所以没有生成调研报告。可以稍后重试，或把问题问得更短更具体一点。</p>',
+  skipped: '<p>这一轮没有真正执行检索，所以没有生成调研报告。可以稍后重试，我会先检索资料再整理。</p>',
+  'no-results': '<p>本轮没有检索到可确认的资料，所以没有生成调研报告。可以换一个更具体的关键词，或稍后重试；我不会凭记忆补一份没有来源的报告。</p>',
+}
 
 /**
  * 排除了默认格式、又没指定替代格式时，把问题问清楚 —— 不替用户猜，也不悄悄回落到 Word。
@@ -850,6 +859,10 @@ export async function handleChat(req, res) {
         minAgentMs: budget.minAgentMs,
       })
     let attempt = 0
+    // 记住上一次尝试真正失败的原因。预算拦住「换下一个模型」时，要把这个原因原样带出去：
+    // 401 / 500 / 断流不能被内部的 AGENT_BUDGET_EXHAUSTED 盖掉（盖上就等于把真实错误伪装成
+    // 「预算不足、正常降级」）。只有上一次是被我们自己的截止时间掐断时，才允许走降级。
+    let lastAttemptError = null
     return withModelFallback(modelConfigs, candidate => {
       const attemptOptions = { ...callOptions }
       if (budget) {
@@ -857,6 +870,7 @@ export async function handleChat(req, res) {
         if (attempt > 0 && budgetBlocksNextAttempt()) {
           const error = new Error('本轮预算不足，停止继续尝试模型')
           error.code = 'AGENT_BUDGET_EXHAUSTED'
+          error.cause = lastAttemptError
           error.budgetRemainingMs = budget.remainingMs()
           throw error
         }
@@ -867,7 +881,10 @@ export async function handleChat(req, res) {
         })
       }
       attempt += 1
-      return callModelOnce(candidate, attemptOptions)
+      return callModelOnce(candidate, attemptOptions).catch(error => {
+        lastAttemptError = error
+        throw error
+      })
     }, {
       isAborted: () => closed || controller.signal.aborted,
       onFallback: (fromConfig, toConfig, error) => {
@@ -1216,7 +1233,10 @@ export async function handleChat(req, res) {
     let answer
     if (!sources.length) {
       // 没有真实资料就不出报告：不编造来源，不拿模型记忆凑一份「看起来像报告」的文件。
-      answer = '<p>本轮没有检索到可确认的资料，所以没有生成调研报告。可以换一个更具体的关键词，或稍后重试；我不会凭记忆补一份没有来源的报告。</p>'
+      // 同时把「为什么没有资料」说清楚：检索没跑完 / 根本没检索 / 检索了但没结果，
+      // 这三件事不能都用「没有检索到资料」盖过去。
+      const outcome = reportSearchOutcome(state.toolLog)
+      answer = NO_SOURCE_ANSWER[outcome] ?? NO_SOURCE_ANSWER['no-results']
     } else {
       answer = renderReportHtml(report, { sources, demo, formats: files.map(file => file.format) })
       if (failed.length) {

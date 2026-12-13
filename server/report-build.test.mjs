@@ -20,6 +20,7 @@ import {
   numericValues,
   parseReportJson,
   renderReportHtml,
+  reportSearchOutcome,
   reportSearchQuery,
   sourcesAreDemo,
 } from './report-build.mjs'
@@ -524,4 +525,21 @@ test('deriveReportTitle / reportSearchQuery：「生成 Word 报告」这类输�
   assert.equal(reportSearchQuery('帮我调研新能源行业现状，生成 Word 报告'), '调研新能源行业现状')
   assert.equal(reportSearchQuery('帮我调研新能源但不要Word、PDF和Markdown'), '调研新能源')
   assert.doesNotMatch(reportSearchQuery('帮我调研新能源行业现状，生成 Word 报告'), /Word|报告/i)
+})
+
+test('reportSearchOutcome：没有来源时区分「没检索」「检索被打断」「检索了没结果」', () => {
+  // 这一轮根本没调 web_search（例如模型直接收口）。
+  assert.equal(reportSearchOutcome([]), 'skipped')
+  assert.equal(reportSearchOutcome([{ name: 'calculate', ok: true, output: {} }]), 'skipped')
+  // 检索被时间上限 / 预算 / 中止打断：不是「搜了没结果」。
+  assert.equal(reportSearchOutcome([{ name: 'web_search', ok: false, output: { error: 'x', code: 'SEARCH_TIMEOUT' } }]), 'interrupted')
+  assert.equal(reportSearchOutcome([{ name: 'web_search', ok: false, output: { code: 'SEARCH_BUDGET_EXHAUSTED' } }]), 'interrupted')
+  assert.equal(reportSearchOutcome([{ name: 'web_search', ok: false, output: { code: 'SEARCH_ABORTED' } }]), 'interrupted')
+  // 检索真的跑完了，但没有结果（来源站不可用 / 关键词没结果）。
+  assert.equal(reportSearchOutcome([{ name: 'web_search', ok: false, output: { error: '新闻搜索失败：HTTP 500' } }]), 'no-results')
+  // 至少一次成功就算拿到了资料。
+  assert.equal(reportSearchOutcome([
+    { name: 'web_search', ok: false, output: { code: 'SEARCH_TIMEOUT' } },
+    { name: 'web_search', ok: true, output: { results: [{ title: 'x' }] } },
+  ]), 'ok')
 })
