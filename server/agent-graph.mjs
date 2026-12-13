@@ -4,6 +4,7 @@
 import { Annotation, StateGraph, START, END } from '@langchain/langgraph'
 import { TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
+import { agentCallTimeoutMs, isModelCallTimeout, shouldStopAgentForReport } from './turn-budget.mjs'
 
 // 所有字段都用「后写覆盖」：节点返回新值即替换，不做合并。
 // 节点必须返回新数组 / 新对象（[...old, x]），不许原地修改 state 里的数组。
@@ -38,7 +39,7 @@ export function initialChatState(input, conversation) {
     step: 0,
     capped: false,
     dupStreak: 0,
-    flags: { automationTried: false, jsonRetried: false, toolMentionRetried: false, fakeToolTried: false },
+    flags: { automationTried: false, jsonRetried: false, toolMentionRetried: false, fakeToolTried: false, reportSearchForced: false },
     toolLog: [],
     toolCache: {},
     collectedSources: [],
@@ -106,12 +107,65 @@ export function buildChatGraph(ctx, options = {}) {
     }
 
     const failureAnswer = '<p>暂时无法获取足够的今日新闻内容进行总结，请稍后重试。</p>'
-    const { text, textChunks, toolCalls } = newsFailed
-      ? { text: failureAnswer, textChunks: [failureAnswer], toolCalls: [] }
-      : await ctx.callModel({
-        messages: nextConversation,
-        tools: capped ? undefined : ctx.activeTools,
-      })
+    // 报告轮次：整轮预算里给「报告整理 + 渲染」留了固定的一段（REPORT_RESERVE_MS），
+    // 检索与草稿阶段不能把它吃光 —— 否则报告阶段只剩几秒，必然降级成兜底报告。
+    const reportRound = Array.isArray(state.input.reportFormats) && state.input.reportFormats.length > 0
+    const remaining = reportRound && typeof ctx.reportRemainingMs === 'function' ? ctx.reportRemainingMs() : null
+    // 没有草稿也是合法输入：报告阶段只依赖检索到的资料，不依赖这段草稿。
+    const emptyDraft = () => ({ answer: '', text: '', textChunks: [], newsFailed: false })
+
+    if (!newsFailed && reportRound && remaining !== null && shouldStopAgentForReport({ remainingMs: remaining })) {
+      // 剩下的时间不够再走一轮检索/草稿：带着已经拿到的资料直接进报告阶段。
+      // 没有资料时报告阶段会如实说明「没有检索到可确认的资料」，不生成文件。
+      return { conversation: nextConversation, capped, final: emptyDraft(), next: 'report' }
+    }
+
+    let modelResult
+    if (newsFailed) {
+      modelResult = { text: failureAnswer, textChunks: [failureAnswer], toolCalls: [] }
+    } else {
+      try {
+        modelResult = await ctx.callModel({
+          messages: nextConversation,
+          tools: capped ? undefined : ctx.activeTools,
+          phase: reportRound ? 'draft' : 'chat',
+          // 报告轮次的单次调用截止时间要按「剩余预算 - 报告预留」算，不能用满 25s。
+          ...(reportRound && remaining !== null
+            ? { timeoutMs: agentCallTimeoutMs({ remainingMs: remaining, modelTimeoutMs: ctx.modelCallTimeoutMs }) }
+            : {}),
+        })
+      } catch (error) {
+        // 只有「被我们自己的截止时间掐断」才允许降级；4xx/5xx 与提前断流照常报错。
+        if (reportRound && isModelCallTimeout(error)) {
+          const searched = state.toolLog.some(entry => entry.name === 'web_search')
+          if (!searched && !flags.reportSearchForced && state.input.activeToolNames.includes('web_search')) {
+            // 连「要不要检索」都没等到：用问题里的主题走一次现有 web_search（不新增数据源），
+            // 拿到什么就整理什么；拿不到就如实说没有资料，绝不凭记忆凑报告。
+            return {
+              conversation: nextConversation,
+              flags: { ...flags, reportSearchForced: true },
+              capped,
+              step: step + 1,
+              pending: {
+                calls: [{
+                  id: `forced_${Date.now()}`,
+                  function: {
+                    name: 'web_search',
+                    arguments: JSON.stringify({ query: state.input.reportQuery || state.input.lastUserContent }),
+                  },
+                }],
+                source: 'fake',
+              },
+              next: 'tools',
+            }
+          }
+          // 已经检索过：草稿没写完不影响出报告，交给报告阶段从资料整理。
+          return { conversation: nextConversation, capped, final: emptyDraft(), next: 'report' }
+        }
+        throw error
+      }
+    }
+    const { text, textChunks, toolCalls } = modelResult
     if (ctx.isClosed()) return { next: 'end', conversation: nextConversation, capped }
 
     if (toolCalls.length === 0) {

@@ -4097,7 +4097,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -4123,7 +4123,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -4587,7 +4587,13 @@
         "event": "run.error",
         "data": {
           "code": "UPSTREAM_FAILED",
-          "message": "模型服务返回 500"
+          "message": "模型服务返回 500",
+          "diagnostic": {
+            "phase": "chat",
+            "elapsedMs": 0,
+            "firstByteMs": null,
+            "receivedBytes": 0
+          }
         }
       }
     ],
@@ -5295,7 +5301,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -5321,7 +5327,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -5486,7 +5492,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -5512,7 +5518,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -5736,7 +5742,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -5762,7 +5768,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -6032,7 +6038,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -6058,7 +6064,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -6260,7 +6266,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -6286,7 +6292,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -6571,7 +6577,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -6617,7 +6623,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -6940,7 +6946,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -6986,7 +6992,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -7260,7 +7266,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -7306,7 +7312,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -7580,7 +7586,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -7626,7 +7632,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -7884,7 +7890,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -7910,7 +7916,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -8164,7 +8170,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -8190,7 +8196,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "8e1138f4cdaf",
+            "content": "f266819bc702",
             "toolCalls": null
           },
           {
@@ -8445,7 +8451,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "e78fbe5d2c4f",
+            "content": "2542e7653503",
             "toolCalls": null
           },
           {
@@ -8471,7 +8477,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "e78fbe5d2c4f",
+            "content": "2542e7653503",
             "toolCalls": null
           },
           {

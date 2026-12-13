@@ -20,6 +20,7 @@ import {
   numericValues,
   parseReportJson,
   renderReportHtml,
+  reportSearchQuery,
   sourcesAreDemo,
 } from './report-build.mjs'
 
@@ -512,4 +513,15 @@ test('deriveReportTitle：原话里的格式要求不进标题，主题和额外
   // 复现一：整句没有逗号，标题仍然要有主题（不能因为删格式片段把主题删掉）。
   const short = deriveReportTitle('帮我调研新能源但不要Word、PDF和Markdown')
   assert.equal(short, '调研新能源 调研报告')
+})
+
+test('deriveReportTitle / reportSearchQuery：「生成 Word 报告」这类输出要求不进标题与检索词', () => {
+  // 输出要求不是主题：标题里带着「生成 Word 报告」，文件名就会变成
+  // 「…生成 Word 报告 调研报告」，用户要 PDF 时尤其困惑。
+  assert.equal(deriveReportTitle('帮我调研新能源行业现状，生成 Word 报告'), '调研新能源行业现状 调研报告')
+  assert.equal(deriveReportTitle('帮我生成一份新能源行业调研报告'), '新能源行业调研报告')
+  // 兜底检索词只留主题，格式词与「生成…报告」都不进关键词。
+  assert.equal(reportSearchQuery('帮我调研新能源行业现状，生成 Word 报告'), '调研新能源行业现状')
+  assert.equal(reportSearchQuery('帮我调研新能源但不要Word、PDF和Markdown'), '调研新能源')
+  assert.doesNotMatch(reportSearchQuery('帮我调研新能源行业现状，生成 Word 报告'), /Word|报告/i)
 })

@@ -1116,6 +1116,31 @@ export function reportFileName(title, format, { demo })                     // �
 
 **仍做不到**：只说主题、没给任何格式线索又排除全部格式时仍要先问一次；把格式要求混在更复杂的从句里（「除了 Word 以外都行，但别给 Markdown」这类组合）仍按逐小句规则解析，命中不了的按未指定处理。
 
+#### 5.1.15 第五轮：Preview 调研超时（同一 PR #88）
+
+**现象（演示模式实测）**：「你好」正常；「帮我调研新能源但不要Word、PDF和Markdown」→「用 PDF」、「帮我调研新能源行业现状，生成 Word 报告」都在模型调用处超时。
+
+**先定位：是哪一次调用、什么原因**（不猜、不索取密钥）：
+
+| 结论 | 依据 |
+|---|---|
+| 失败发生在 **agent 阶段那次流式调用**（工具决策 / 草稿），不是报告整理 | 「模型调用超时」这句文案只由 `server/index.mjs` 的单次调用计时器产生（`callTimer` → `abort(new Error('模型调用超时'))`）；报告整理那次调用（`requestReportJson`）即使超时也只 `return ''` 走兜底报告，**不会发 run.error**。前端只把 `run.error.message` 原样放进 toast，没有别的来源。 |
+| 不是网络不通、也不是上游 4xx/5xx | 连不上会得到 `fetch failed：UND_ERR_CONNECT_TIMEOUT`，4xx/5xx 会得到 `模型服务返回 N`；整轮兜底会得到「模型服务响应超时，请稍后重试」。三种都不是实测那句。且「你好」能正常回答，说明上游可达。 |
+| 是代码侧：把「一次生成完整报告」塞进 25s，且演示模式没有降级链 | 报告轮次要么连做「工具决策 → 完整报告草稿 → 报告 JSON 整理」多次调用，每次都有独立的 25s 截止；演示凭证只放行智谱一个模型，`withModelFallback` 无人可换 → 草稿一超时整轮就以 run.error 结束，**已经检索到的资料全废**。整轮也没有预算概念：前两阶段可以把 55s 预算吃光，报告阶段只剩几秒。 |
+| 另一个代码 bug：兜底 guard 在线上永远不会触发 | `upstreamGuard` 写的是 90s，而部署的 `maxDuration` 是 60s —— 平台先杀函数，`run.error` 根本发不出去。 |
+
+**修复（不是延长超时、不是伪装成功）**：
+
+1. 新增 `server/turn-budget.mjs`（纯策略，有单测）：`REPORT_TURN_BUDGET_MS`（55s，可用环境变量覆盖）、`REPORT_RESERVE_MS`（22s，留给报告整理与渲染）、`REPORT_MIN_AGENT_MS`（5s）；`resolveTurnGuardMs` 在 Vercel 上把 guard 压到 58s（本地保持宽松值），`agentCallTimeoutMs` 把报告轮次的单次调用截止时间改成 `min(25s, 剩余 - 预留)`。
+2. **少写一次**：`research-report` 技能正文改成「正文只写 3~5 句要点（≤200 字），不要分节、不要写成完整报告」—— 完整报告本来就由后续 JSON 步骤与文件生成，草稿写全等于把同一份报告生成两遍，还把预算用光。
+3. **超时可降级**：报告轮次里，只要这次调用是「被我们自己的截止时间掐断」（错误码 `MODEL_CALL_TIMEOUT`），就带着已检索到的资料进报告阶段；`draft` 传空串，不拿半截文字冒充。4xx/5xx 与「上游提前断流」照常报错，不降级。
+4. **连检索都没开始就超时**：用问题主题（`reportSearchQuery`：剥请求外壳与格式词）通过**现有** `web_search` 补一次检索，再整理；一条都没搜到就如实说「没有检索到可确认的资料」，不出文件。
+5. **可诊断**：`run.error` 增加 `diagnostic: { phase, elapsedMs, firstByteMs, receivedBytes }`（不含模型名 / 地址 / 密钥），以后一眼能看出卡在哪个阶段、上游有没有开始吐字节。
+
+**测试**：`server/turn-budget.test.mjs`（6 条：guard ≤ 58s、本地宽松值不变、截止时间留预留、预算不足必须收口、只有自家计时器算超时、默认常量）；`server/report-timeout.test.mjs`（3 条，用一个「先吐一点再持续慢速吐字」且**响应 abort** 的假上游，把单调用超时调到 700ms）—— 修复前实测：`run.error = 模型调用超时`，745ms 收尾、无 `report.file`；修复后：草稿超时仍出 docx、报告整理的 `draft` 为空串；无资料时如实说明且不出文件；连工具决策都超时则补一次检索后再出报告。黄金快照重录：只有 26 处 system 提示词哈希（技能正文改动）与 1 处 `run.error.diagnostic`，事件序列本身未变。
+
+**仍做不到 / 未验证**：当前沙箱到 `*.vercel.app` 的 CONNECT 被代理拦（502）、也没有 Vercel 凭证，**拿不到 Preview 的运行时日志**，所以「上游在 25s 内到底吐了多少字」没有实测数字，只能证明「同一条错误路径只可能由自家计时器产生」；Preview 上的端到端人工验收（调研 → 生成 → 下载 → 刷新再下载）需要在能访问 Preview 的环境里做。
+
 ### 5.2 第三期：真实生成 Word / Excel / PPT 并可下载
 
 - **做法**：在服务端用 `docx`、`exceljs`、`pptxgenjs` 生成文件，存到 Vercel Blob（Hobby 有免费额度，开工前核对当时的额度），返回下载链接；替换前端现在本地 mock 的产物下载。覆盖已有文件的操作登记为 `dangerous`，走 1C 的审批流程（这是审批机制第一次接入真实业务）。

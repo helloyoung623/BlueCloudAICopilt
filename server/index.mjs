@@ -19,8 +19,9 @@ import { generatePageSpec } from './page-generator.mjs'
 import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
 import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
 import { REPORT_FORMATS, REPORT_FORMAT_LABELS, formatAnswerHint, resolveReportPlan } from './report-intent.mjs'
-import { buildReportPrompt, collectReportSources, fallbackReport, normalizeReportDetailed, parseReportJson, renderReportHtml, sourcesAreDemo } from './report-build.mjs'
+import { buildReportPrompt, collectReportSources, fallbackReport, normalizeReportDetailed, parseReportJson, renderReportHtml, reportSearchQuery, sourcesAreDemo } from './report-build.mjs'
 import { renderReportFile, reportFileName } from './report-file.mjs'
+import { REPORT_TURN_BUDGET_MS, resolveTurnGuardMs } from './turn-budget.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATIC_DIR = path.join(ROOT, 'dist')
@@ -43,8 +44,9 @@ const MODEL_CALL_TIMEOUT_MS = readLimit(process.env.CHAT_MODEL_CALL_TIMEOUT_MS, 
 // 写进 when 会让「今天有什么新闻」也吃这段「整理成报告」的说明。
 const REPORT_SKILL_NAME = 'research-report'
 const REPORT_STEP_LABEL = '整理调研报告'
-// 整轮预算按当前部署的真实时限（api/chat.mjs 的 maxDuration = 60s）设计，不假设升级套餐。
-const REPORT_TURN_BUDGET_MS = 55_000
+// 整轮预算与兜底 guard 的策略放在 turn-budget.mjs（纯函数，有单测）；
+// 这里只取常量，避免把「预算怎么分」散落在流程代码里。
+// 报告轮次：草稿 + 检索 只能用掉「总预算 - 报告阶段预留」，见 REPORT_RESERVE_MS。
 const REPORT_MODEL_MAX_MS = 25_000
 const REPORT_MIN_MODEL_MS = 9_000
 // 单份文件上限：超过就不下发（base64 会撑爆 SSE），由正文如实说明这种格式没生成成功。
@@ -635,13 +637,19 @@ export async function handleChat(req, res) {
   // 模型请求硬超时：Vercel 函数机房（境外）连 open.bigmodel.cn 可能长期无响应，
   // 不兜底的话前端会永远停在「正在思考」。到时主动 abort，由主流程 catch 发 run.error。
   // 工作台轮次要连做两次结构化生成（首次 + 一次修复），这个模型出 JSON 又慢，
-  // 整轮给到 110s：每次调用自己也有超时，这里只是防止整轮吊死。
+  // 本地整轮给到 180s（线上仍会被压到 58s 的平台安全线）：每次调用自己也有超时，
+  // 这里只是防止整轮吊死。
   const workbenchRound = explicitWorkbench || intent.mode === 'workbench'
+  // 报告轮次（本轮要出文件）：整轮预算 55s，其中 22s 留给报告整理与渲染，
+  // 前面的检索/草稿阶段不能吃光。guard 取 min(配置值, 平台安全线)，
+  // 否则线上 60s 的函数时限会先杀进程，run.error 根本发不出去。
+  const reportRound = reportFormats.length > 0
   let upstreamTimedOut = false
+  const guardMs = resolveTurnGuardMs({ workbenchRound, reportRound })
   const upstreamGuard = setTimeout(() => {
     upstreamTimedOut = true
     controller.abort(new Error('模型服务响应超时，请稍后重试'))
-  }, workbenchRound ? 180000 : 90000)
+  }, guardMs)
   let closed = false
   const close = () => { if (!closed) { closed = true; controller.abort() } }
   // 只听 res 的 close：req 的 'close' 在请求体读完（小请求几乎立刻）就触发，
@@ -695,10 +703,20 @@ export async function handleChat(req, res) {
     // 单模型超时用独立的 AbortController：到点只 abort 这一次调用，让 withModelFallback 换模型重试；
     // 整轮超时 / 用户停止走外层 controller.signal，二者不能混成一个信号。
     const callController = new AbortController()
-    const callTimer = setTimeout(() => callController.abort(new Error('模型调用超时')), options.timeoutMs ?? MODEL_CALL_TIMEOUT_MS)
+    const callStartedAt = Date.now()
+    // 到点只 abort 这一次调用。打上 MODEL_CALL_TIMEOUT 标记：报告轮次靠它区分
+    // 「我们自己掐断的一次调用」（可以带着已有资料降级）与「上游 4xx/5xx」（必须如实报错）。
+    const callTimer = setTimeout(
+      () => callController.abort(Object.assign(new Error('模型调用超时'), { code: 'MODEL_CALL_TIMEOUT' })),
+      options.timeoutMs ?? MODEL_CALL_TIMEOUT_MS,
+    )
     const signal = typeof AbortSignal.any === 'function'
       ? AbortSignal.any([controller.signal, callController.signal])
       : controller.signal
+    // 诊断用：首字节时间、收到的字节数。只用于 run.error 里说明「卡在哪个阶段」，
+    // 不含模型名 / 地址 / 密钥，也不进正常事件的正文。
+    let firstByteAt = 0
+    let receivedBytes = 0
     try {
       // 连不上（跨境丢包）时自动再试一次：握手阶段失败还没消费任何流，重试是安全的。
       const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
@@ -735,6 +753,8 @@ export async function handleChat(req, res) {
 
       for await (const chunk of upstream.body) {
         if (closed) break
+        if (!firstByteAt) firstByteAt = Date.now()
+        receivedBytes += chunk.length
         buffer += decoder.decode(chunk, { stream: true })
         const lines = buffer.split('\n')
         buffer = lines.pop() ?? ''
@@ -785,6 +805,18 @@ export async function handleChat(req, res) {
         throw error
       }
       return { text, textChunks, toolCalls: calls, finishReason }
+    } catch (error) {
+      // 补一条诊断：这次调用在哪个阶段、跑了多久、上游有没有开始吐字节。
+      // 报告轮次靠 phase 区分「草稿被掐断」（可降级）与「报告整理超时」（走兜底报告）。
+      if (error && typeof error === 'object' && !error.diagnostic) {
+        error.diagnostic = {
+          phase: options.phase ?? 'chat',
+          elapsedMs: Date.now() - callStartedAt,
+          firstByteMs: firstByteAt ? firstByteAt - callStartedAt : null,
+          receivedBytes,
+        }
+      }
+      throw error
     } finally {
       clearTimeout(callTimer)
     }
@@ -1200,6 +1232,11 @@ export async function handleChat(req, res) {
     // 本轮的工具开关：executeTool 用它做最后一道拒绝（工具表里摘掉只是不给模型看）。
     skillToolEnabled: skillToolOn,
     usage: null,
+    // 报告轮次的预算：图里据此决定「还能不能再来一轮检索/草稿」。
+    // 非报告轮次调用方不会读它，节点完全走原路径（黄金快照不受影响）。
+    reportRound,
+    reportRemainingMs: () => REPORT_TURN_BUDGET_MS - (Date.now() - turnStartedAt),
+    modelCallTimeoutMs: MODEL_CALL_TIMEOUT_MS,
   }
   const input = {
     messages,
@@ -1210,6 +1247,9 @@ export async function handleChat(req, res) {
     automationSeed,
     reportFormats,
     reportNeedsFormatChoice,
+    // 报告轮次在「第一次模型调用就超时」时用这句关键词兜底检索一次（只用现有 web_search），
+    // 不新增数据源；空串时不会触发。
+    reportQuery: reportRound ? reportSearchQuery(lastUserText) : '',
     activeToolNames: activeTools.map(tool => tool.function.name),
   }
 
@@ -1217,10 +1257,13 @@ export async function handleChat(req, res) {
     const graph = buildChatGraph(ctx)
     await graph.invoke(initialChatState(input, conversation), { recursionLimit: RECURSION_LIMIT })
   } catch (error) {
-    // 尽力把失败告诉前端：连接真断了写入会被 sse 内部吞掉，不会抛错
+    // 尽力把失败告诉前端：连接真断了写入会被 sse 内部吞掉，不会抛错。
+    // diagnostic 只带阶段与耗时（不含模型名 / 地址 / 密钥），用来区分
+    // 「上游没响应」「我们自己的截止时间掐断」「提前断流」这几种情况。
     sse(res, 'run.error', {
       code: upstreamTimedOut ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_FAILED',
       message: upstreamTimedOut ? '模型服务响应超时，请稍后重试' : describeUpstreamError(error, modelConfig?.baseUrl),
+      ...(error?.diagnostic ? { diagnostic: error.diagnostic } : {}),
     })
   } finally {
     clearTimeout(upstreamGuard)

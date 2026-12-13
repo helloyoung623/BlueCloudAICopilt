@@ -421,23 +421,56 @@ export function parseReportJson(raw) {
   return parsed
 }
 
-/** 从用户原话里拟一个标题（模型没给标题时用），不添加任何事实。 */
-export function deriveReportTitle(question) {
-  // 前缀常常叠着写（「请帮我做一份…」），所以要反复剥，剥到不再变化为止。
-  const REQUEST_PREFIX = /^(请|麻烦|帮我|帮忙|给我|替我|为我|我想|我要|需要|调研一下|研究一下|分析一下|梳理一下|盘点一下|整理一下|做一份|写一份|出一份|生成一份|整理成|整理一份|一个|一份)\s*/u
-  let raw = clean(question)
+// 请求外壳常常叠着写（「请帮我做一份…」），所以要反复剥，剥到不再变化为止。
+// 标题与兜底检索关键词共用这一套剥离规则。
+const REQUEST_PREFIX = /^(请|麻烦|帮我|帮忙|给我|替我|为我|我想|我要|需要|调研一下|研究一下|分析一下|梳理一下|盘点一下|整理一下|做一份|写一份|出一份|生成一份|整理成|整理一份|一个|一份)\s*/u
+
+function stripRequestPrefix(text) {
+  let raw = clean(text)
   for (let round = 0; round < 6; round += 1) {
     const next = raw.replace(REQUEST_PREFIX, '')
     if (next === raw) break
     raw = next
   }
-  // 原话里常带格式要求（「不要 Word、PDF 和 Markdown」「用 PDF 导出」），标题只留主题：
-  // 只删这一段格式说明，不动主题本身。
-  raw = stripFormatMentions(raw)
+  return raw
+}
+
+/**
+ * 「生成 Word 报告」「导出一份 PDF 文件」「用 PDF」是**输出要求**，既不是主题也不是
+ * 格式否定：标题和兜底检索关键词里都不该出现（否则文件名会变成
+ * 「调研新能源行业现状，生成 Word 报告 调研报告」）。
+ */
+function stripOutputRequest(text) {
+  return text
+    .replace(/[，,；;、\s]*(?:生成|输出|导出|整理成|写成|做成|转成)\s*(?:一份|一个)?\s*(?:word|docx|pdf|markdown|md)?\s*(?:格式|版)?\s*(?:的)?\s*(?:报告|文件)?\s*$/iu, '')
+    .replace(/[，,；;、\s]*(?:用|要|需要)\s*(?:word|docx|pdf|markdown|md)\s*(?:格式|版|文件)?\s*$/iu, '')
+    .trim()
+}
+
+/** 从用户原话里拟一个标题（模型没给标题时用），不添加任何事实。 */
+export function deriveReportTitle(question) {
+  // 先剥请求外壳，再删格式说明与输出要求（「不要 Word、PDF 和 Markdown」「生成 Word 报告」），
+  // 只留主题与额外要求，不动它们本身。
+  let raw = stripOutputRequest(stripFormatMentions(stripRequestPrefix(question)))
   raw = raw.replace(/[，,。；;：:\s]+$/u, '').trim()
   if (!raw) return '调研报告'
   const clipped = clip(raw, MAX_TITLE_CHARS - 5)
   return /报告$/.test(clipped) ? clipped : `${clipped} 调研报告`
+}
+
+/**
+ * 报告轮次的兜底检索关键词（只在模型那次调用被截止时间掐断、这一轮还没检索过时使用）：
+ * 剥掉请求外壳与格式要求，保留主题词，压成一句可直接给 web_search 的关键词。
+ * 不新增数据源，也不替代模型自己拆的关键词。
+ */
+export function reportSearchQuery(question) {
+  const raw = stripOutputRequest(stripFormatMentions(stripRequestPrefix(question)))
+    // 格式词本身不能进检索关键词（「Word / PDF」会污染结果）。
+    .replace(/\b(?:word|docx|pdf|markdown|md)\b/giu, ' ')
+    .replace(/[，,。；;：:！？!?]+/gu, ' ')
+    .replace(/\s{2,}/gu, ' ')
+    .trim()
+  return clip(raw, 40)
 }
 
 /** 摘要必须也是「有依据」的：数值能对上资料、与资料/要点有字面重合，且不自称已核实。 */
