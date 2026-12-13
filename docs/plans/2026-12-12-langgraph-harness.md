@@ -1016,6 +1016,8 @@ export function reportFileName(title, format, { demo })                     // �
 
 **新增依赖**：`docx@9.16.2`（MIT）、`pdfkit@0.15.2`（MIT）；测试用 `pdfjs-dist@4.10.38`（Apache-2.0，devDependency）。字体 Noto Sans SC 静态实例随仓库携带（SIL OFL 1.1，许可原文见 `server/assets/fonts/OFL.txt`）。
 
+**打包**：`vercel.json` 的 `functions["api/chat.mjs"].includeFiles` 写成单个字符串 `"server/**"`。**不能写成数组**——Vercel 的 schema 校验只接受字符串，写成 `["server/skills/**","server/assets/**"]` 会让整次部署在 build 之前就失败（`functions.api/chat.mjs.includeFiles should be string`），CI 与本地 `pnpm check` 都发现不了。`server/**` 把技能、字体和 44 个服务端模块一起带上，体积约 11MB（其中字体 10MB）。
+
 **未做（与 5.1.9 一致）**：不新增 `fetch_page`、不做服务端文件存储、不改函数时长与内存、不把 `AGENT_SKILL_TOOL` 默认打开、不新增删除/覆盖类高危工具。
 
 ### 5.2 第三期：真实生成 Word / Excel / PPT 并可下载
