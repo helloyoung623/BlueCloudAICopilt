@@ -601,8 +601,7 @@ export async function handleChat(req, res) {
       // 调研 / 资讯类先联网再答、重复性安排直接建任务，两段都来自技能正文；
       // 没有技能命中本轮意图时 intentSkillText 为空，系统提示词与引入技能机制前完全一致。
       : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${intentSkillText}` }, ...messages]
-  if (demoMode) conversation[0].content += '\n【演示模式】工具提供的是模拟数据和模拟操作，不代表真实资讯、行情或外部操作；涉及这些结果时明确说明是演示数据。'
-  else conversation[0].content += '\n【真实模式·能力边界】当前没有接入真实邮件（Outlook / OneDrive / SharePoint）读取工具，也没有后台定时执行服务：create_automation 只把任务配置保存在本地，不会在设定时间真实运行。用户要求查找真实邮件、汇总未读邮件或建立自动执行任务时，必须明确说明这些真实能力尚未接入，并说明你能做的只是给出方法或保存本地配置；绝不能编造邮件列表、邮件正文、读取结果或声称任务已经真实执行过。'
+  conversation[0].content += `\n${demoMode ? '【能力边界】' : '【真实模式·能力边界】'}当前没有接入真实邮件（Outlook / OneDrive / SharePoint）读取工具，也没有后台定时执行服务：create_automation 只把任务配置保存在本地，不会在设定时间真实运行。用户要求查找真实邮件、汇总未读邮件或建立自动执行任务时，必须明确说明这些真实能力尚未接入，并说明你能做的只是给出方法或保存本地配置；绝不能编造邮件列表、邮件正文、读取结果或声称任务已经真实执行过。`
   // 技能清单只在 load_skill 开启时才追加；关闭时系统提示词与引入技能机制前一个字都不差。
   const skillCatalog = skillToolOn ? renderSkillCatalog(PROJECT_SKILLS) : ''
   if (skillCatalog) conversation[0].content += `\n${skillCatalog}`

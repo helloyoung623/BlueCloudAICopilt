@@ -52,7 +52,7 @@ export function detectIntent(text) {
   if (pptNoun && pptNoun.index !== undefined) {
     const before = lower.slice(Math.max(0, pptNoun.index - 12), pptNoun.index)
     const after = lower.slice(pptNoun.index, pptNoun.index + 12)
-    if (!ASKING.test(before) && (PPT_VERB.test(before) || /(做|写|生成|制作|准备)/.test(after))) {
+    if (!ASKING.test(before) && !ASKING.test(after) && (PPT_VERB.test(before) || /(做|写|生成|制作|准备)/.test(after))) {
       return { mode: 'ppt', reason: 'ppt:noun+action' }
     }
   }

@@ -4,6 +4,32 @@ import { test } from 'node:test'
 process.env.BRAVE_SEARCH_API_KEY = ''
 const { executeTool } = await import('./tools.mjs')
 
+test('演示模式使用真实行情接口，接口故障时不回退模拟报价', async () => {
+  const originalFetch = globalThis.fetch
+  const fields = Array(37).fill('')
+  fields[1] = 'Example'
+  fields[2] = 'sh600000'
+  fields[3] = '12.34'
+  fields[4] = '12'
+  const hosts = []
+  globalThis.fetch = async url => {
+    hosts.push(url.hostname)
+    return new Response(`v_sh600000="${fields.join('~')}";`)
+  }
+  try {
+    const result = await executeTool('stock_quote', { symbols: 'sh600000' }, { demo: true })
+    assert.equal(result.ok, true)
+    assert.equal(result.output.quotes[0].price, 12.34)
+    assert.deepEqual(hosts, ['qt.gtimg.cn'])
+    globalThis.fetch = async () => new Response('unavailable', { status: 503 })
+    const failure = await executeTool('stock_quote', { symbols: 'sh600000' }, { demo: true })
+    assert.equal(failure.ok, false)
+    assert.match(failure.output.error, /503/)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('新闻搜索保留真实标题、链接和时间，并限制结果数', async () => {
   const originalFetch = globalThis.fetch
   const calls = []

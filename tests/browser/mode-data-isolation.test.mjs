@@ -204,6 +204,19 @@ test("真实数据不丢失：真实模式会话在模式切换与刷新后仍�
   }, opts);
 });
 
+test("演示模式追问演示数据时走真实对话，不进入 PPT 流程", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    await sendMessage(page, "今天北京天气如何啊");
+    await waitForCalls(mock, 1);
+    await waitForIdle(page);
+    await sendMessage(page, "为什么是演示数据啊？");
+    await waitForCalls(mock, 2);
+    await waitForText(page, "已收到：为什么是演示数据啊？");
+    await waitForIdle(page);
+    assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /好的，我来帮您生成PPT/);
+  }, opts);
+});
+
 test("非演示模式的两个快捷入口交给真实模型，不返回固定示例回复", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock }) => {
     await enterRealMode(page);

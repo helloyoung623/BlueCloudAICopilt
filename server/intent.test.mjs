@@ -34,7 +34,7 @@ test('PPT：动词 + 名词才触发，问排版不触发', () => {
   for (const text of ['帮我做一份 PPT', '生成一份演示文稿', '整理成幻灯片发我', '写个汇报材料']) {
     assert.equal(mode(text), 'ppt', text)
   }
-  for (const text of ['PPT 怎么排版好看', '如何做一份 PPT', '推荐几个 PPT 模板']) {
+  for (const text of ['PPT 怎么排版好看', 'PPT 怎么制作', '如何做一份 PPT', '推荐几个 PPT 模板', '为什么是演示数据啊？', '演示模式是什么']) {
     assert.notEqual(mode(text), 'ppt', text)
   }
 })
