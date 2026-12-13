@@ -38,8 +38,17 @@ test('过去三年 / 时间范围：多个年份都保留，不能被全局替�
 test('用户点名单个年份：纠正模型搜错的年份，同年份不动', () => {
   assert.equal(resolveSearchQueryTime('新能源行业现状 2024', '帮我调研 2023 年新能源行业现状', NOW_2026), '新能源行业现状 2023')
   assert.equal(resolveSearchQueryTime('新能源行业现状 2023', '帮我调研 2023 年新能源行业现状', NOW_2026), '新能源行业现状 2023')
+  // 用户给了年份、模型关键词没写：补上用户那一年，让真实检索落在用户要求的范围。
+  assert.equal(resolveSearchQueryTime('新能源行业现状 市场规模', '帮我调研 2023 年新能源行业现状', NOW_2026), '新能源行业现状 市场规模 2023')
   // 用户给的是范围时，模型关键词里的年份一律保留，不擅自选一个。
   assert.equal(resolveSearchQueryTime('新能源行业现状 2024', '帮我调研 2020 到 2023 年新能源行业现状', NOW_2026), '新能源行业现状 2024')
+})
+
+test('发展史及现状：历史检索关键词里的年份不能被改成当前年', () => {
+  assert.equal(resolveSearchQueryTime('新能源汽车发展史 2018', '帮我梳理新能源汽车发展史及现状', NOW_2026), '新能源汽车发展史 2018')
+  assert.equal(resolveSearchQueryTime('新能源行业发展历程 2015', '新能源行业现状和发展历程', NOW_2026), '新能源行业发展历程 2015')
+  // 同一轮里关键词是纯现状检索（不带历史措辞）时，仍按当前年纠正。
+  assert.equal(resolveSearchQueryTime('新能源行业现状 2023', '新能源行业现状及发展史', NOW_2026), '新能源行业现状 2026')
 })
 
 test('非现状类查询完全不碰', () => {
@@ -79,10 +88,28 @@ test('旧资料与无日期资料混合：分别说明已知和未知，不断�
   assert.doesNotMatch(notes.join(''), /全部资料.*早于|所有资料.*早于/)
 })
 
-test('有一条当年资料就不加局限说明，不误导', () => {
+test('当年资料不能消除其他来源的提示：旧资料和无日期资料仍分别说明', () => {
+  const notes = reportFreshnessNote({
+    question: '帮我调研新能源行业现状',
+    sources: sourcesWith(
+      'Sat, 12 Dec 2026 00:00:00 GMT', // 当年
+      'Mon, 01 Jan 2024 00:00:00 GMT', // 旧
+      '', // 无日期
+    ),
+    now: NOW_2026,
+  })
+  assert.equal(notes.length, 2, '有当年来源也要说清旧资料与无日期资料的局限')
+  assert.match(notes[0], /早于 2026 年.*只能反映当时的情况/)
+  assert.match(notes[1], /未标注发布时间/)
+  assert.doesNotMatch(notes.join(''), /全部资料.*早于|所有资料.*早于/)
+  // 发布时间只说明资料何时发布，不等于内容已核实。
+  assert.match(notes.join(''), /发布时间.*不等于.*核实|发布时间.*不代表.*核实/)
+})
+
+test('全部都是当年资料：不加时效局限说明，避免误导', () => {
   assert.deepEqual(reportFreshnessNote({
     question: '帮我调研新能源行业现状',
-    sources: sourcesWith('Mon, 01 Jan 2024 00:00:00 GMT', 'Sat, 12 Dec 2026 00:00:00 GMT'),
+    sources: sourcesWith('Sat, 12 Dec 2026 00:00:00 GMT', 'Sun, 13 Dec 2026 00:00:00 GMT'),
     now: NOW_2026,
   }), [])
 })

@@ -228,6 +228,10 @@ async function runTurn({
         if (action === 'tool-range') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源汽车 2023 2024 2025 销量' }))
         // 用户说 2023、模型搜了 2024 —— 年份不一致。
         if (action === 'tool-2024') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源行业现状 2024' }))
+        // 用户明确要求 2023，但模型的关键词里完全没有年份 —— 实际检索要带上用户的年份范围。
+        if (action === 'tool-noyear') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源行业现状 市场规模' }))
+        // 「发展史及现状」里的历史检索：模型关键词本身带历史年份，不能被改成当前年。
+        if (action === 'tool-devhistory') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源汽车发展史 2018' }))
         if (action === 'tool2') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源汽车 二次 数据' }))
         if (action === 'tool-pair') return new Response(twoToolCallsFrame(
           { id: `ts-a-${provider}-${count}`, name: 'web_search', args: { query: '新能源 行业 现状' } },
@@ -878,5 +882,66 @@ test('时效性⑩ 没进入报告的当年资料不能消除时效提示', asyn
   const file = fileTextOf(events)
   assert.match(chat, /只能反映当时的情况，不能代表当前现状/, '第二次结果与已入报告来源同 URL 被去重，没进报告，不能因此抹掉提示')
   assert.match(file, /只能反映当时的情况，不能代表当前现状/)
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1)
+})
+
+// ── 第十二轮：用户年份要进入检索词（哪怕模型没写）、发展史检索不能被改成当前年、 ──
+//            当年/旧/无日期三类来源混合时分别说明，发布时间不等于内容已核实。
+//
+// 断言的是真实 Google 收到的 q、聊天正文、解码后的下载文件与报告整理是否发生。
+
+// 当年 + 旧日期 + 无日期三类来源混在一次检索里；每条都能进入报告（不同 URL）。
+const mixedThreeDateRss = () => `<rss><channel>
+  <item><title>新能源行业当月价格快讯</title><link>https://example.com/current</link><pubDate>Sat, 12 Dec ${currentShanghaiYear()} 00:00:00 GMT</pubDate><description>新能源行业当月价格快讯，装机与发电量数据较此前有明显变化，行业整体保持扩张态势。</description></item>
+  <item><title>新能源行业上半年装机量同比增长</title><link>https://example.com/old</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>新能源行业上半年装机量同比增长，行业整体保持扩张态势，装机结构继续向风电光伏倾斜。</description></item>
+  <item><title>行业协会年度运行数据回顾</title><link>https://example.com/nodate</link><description>行业协会年度运行数据回顾，装机与发电量均较上年有所提升，结构继续向风电光伏倾斜。</description></item>
+</channel></rss>`
+
+test('时效性⑪ 用户明确 2023、模型搜索词没写年份：实际检索要带上用户的年份范围', async () => {
+  const { events, searchCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研 2023 年新能源行业现状，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-noyear' : 'text'),
+    rss: staleYearRss(),
+  })
+
+  assert.equal(searchCalls.length, 1)
+  assert.match(searchCalls[0].query, /2023/, '用户点名 2023、模型关键词没写年份时，实际检索必须体现用户指定的年份')
+  assert.doesNotMatch(searchCalls[0].query, new RegExp(String(currentShanghaiYear())), '不能把用户的历史年份换成当前年')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1)
+})
+
+test('时效性⑫ 发展史及现状：历史检索里的年份不能被改成当前年', async () => {
+  const { events, searchCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我梳理新能源汽车发展史及现状，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-devhistory' : 'text'),
+    rss: staleYearRss(),
+  })
+
+  assert.equal(searchCalls.length, 1)
+  assert.equal(searchCalls[0].query, '新能源汽车发展史 2018', '发展史检索是历史背景，年份必须原样保留，不能被改成当前年')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+})
+
+test('时效性⑬ 当年+旧+无日期混合：正文与文件分别说明旧资料与未知日期，当年资料不消除提示，发布时间不等于已核实', async () => {
+  const { events, reportCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研新能源行业现状，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-stale' : 'text'),
+    rss: mixedThreeDateRss(),
+  })
+
+  assert.equal(reportCalls.length, 1)
+  const chat = textOf(events)
+  const file = fileTextOf(events)
+  // 有当年资料，但旧资料与无日期资料的局限仍要分别说清 —— 当年资料不能消除其他来源的提示。
+  assert.match(chat, /早于 \d{4} 年.*只能反映当时的情况/, '聊天正文要单独说明旧资料的局限')
+  assert.match(chat, /未标注发布时间/, '聊天正文要单独说明无日期资料的局限')
+  assert.match(file, /早于 \d{4} 年/, '下载文件也要说明旧资料的局限')
+  assert.match(file, /未标注发布时间/, '下载文件也要说明无日期资料的局限')
+  // 发布时间只是来源标注的时间，不等于内容已经核实。
+  assert.match(chat, /发布时间.*不等于.*核实|发布时间.*不代表.*核实/, '不能把发布时间等同于内容已核实')
+  assert.match(file, /发布时间.*不等于.*核实|发布时间.*不代表.*核实/)
+  assert.doesNotMatch(chat, /全部资料.*早于|所有资料.*早于/, '三类来源混合时不能断言全部是旧资料')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
   assert.equal(events.filter(event => event.event === 'report.file').length, 1)
 })
