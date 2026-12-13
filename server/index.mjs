@@ -21,6 +21,7 @@ import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName,
 import { REPORT_FORMATS, REPORT_FORMAT_LABELS, formatAnswerHint, resolveReportPlan } from './report-intent.mjs'
 import { buildReportPrompt, collectReportSources, fallbackReport, normalizeReportDetailed, parseReportJson, renderReportHtml, reportSearchOutcome, reportSearchQuery, sourcesAreDemo } from './report-build.mjs'
 import { renderReportFile, reportFileName } from './report-file.mjs'
+import { reportFreshnessNote } from './report-freshness.mjs'
 import {
   REPORT_FORCED_SEARCH_MS,
   REPORT_MIN_AGENT_MS,
@@ -1180,6 +1181,14 @@ export async function handleChat(req, res) {
       // 正文会说明没完成归纳，绝不编造结论；被证据核对拦下的说法（例如「与资料原文相反」）
       // 连同原因一起列进「资料不足与不确定之处」，不要因为退回兜底就把原因丢掉。
       if (!report) report = fallbackReport({ question, sources, draft, notes: blocked })
+    }
+    // 时效性：只拿到旧资料 / 无日期资料时，明确说清时间局限。这一步在确定性的服务端收口做，
+    // 不依赖整理模型「自愿」写进 limitations —— 聊天正文和下载文件共用同一份 report。
+    if (report) {
+      const note = reportFreshnessNote({ question, toolLog: state.toolLog })
+      if (note && !(report.limitations ?? []).includes(note)) {
+        report.limitations = [...(report.limitations ?? []), note]
+      }
     }
     if (closed) return
 

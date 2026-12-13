@@ -179,6 +179,7 @@ const textOf = events => events
  * ・closeAfterMs：模拟用户主动停止（前端断开 → res 'close'）。
  * ・googleError：让 Google 那次 fetch 抛出的原生异常（如 DOMException TimeoutError），用来测来源回退。
  * ・bingOk：Bing 回退是否返回真实结果（默认 false，保持既有搜索回归）。
+ * ・rss：假 Google 返回的 RSS（时效性用例用它给旧资料 / 无日期资料）。
  */
 async function runTurn({
   messages,
@@ -190,6 +191,7 @@ async function runTurn({
   closeAfterMs = 0,
   googleError = null,
   bingOk = false,
+  rss = RSS,
 }) {
   const originalFetch = globalThis.fetch
   const startedAt = Date.now()
@@ -216,6 +218,8 @@ async function runTurn({
         const raw = (decide ?? defaultDecide)({ provider, model: body.model, count, body })
         const action = typeof raw === 'string' ? raw : raw.kind
         if (action === 'tool') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源 行业 现状' }))
+        // 时效性复现：用户只说「现状」，模型却凭记忆在关键词里塞了旧年份 2023。
+        if (action === 'tool-stale') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源行业现状 2023' }))
         if (action === 'tool2') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源汽车 二次 数据' }))
         if (action === 'tool-pair') return new Response(twoToolCallsFrame(
           { id: `ts-a-${provider}-${count}`, name: 'web_search', args: { query: '新能源 行业 现状' } },
@@ -259,7 +263,7 @@ async function runTurn({
       if (googleError) throw googleError
       if (!searchOk) return new Response('unavailable', { status: 500 })
       searchQueries.push(query)
-      return new Response(RSS)
+      return new Response(rss)
     }
     if (url.hostname === 'www.bing.com') {
       bingCalls.push({ at: Date.now() - startedAt })
@@ -704,4 +708,87 @@ test('报告搜索：Google 抛原生 TimeoutError 后回退 Bing，照常整理
   assert.match(textOf(events), /可下载 Word 文件/)
   const runEnd = events.find(event => event.event === 'run.end')
   assert.ok(runEnd.data.sources.some(source => source.url === 'https://example.com/bing-fallback'))
+})
+
+// ── 第十轮：报告时效性（现状/最新 不能搜出旧年份，旧资料不能冒充当前现状） ────
+//
+// 复现：用户只说「调研新能源行业现状」，模型在检索关键词里凭记忆塞了「2023」。
+// 年份不是代码写死的（全仓没有 2023 字面量命中检索词），而是模型从训练数据里带的。
+// 系统提示词里的【当前时间】只约束「今天/明天」这类相对词，没管住「现状/最新」的检索年份。
+// 这里从 handleChat 端到端断言：发给 Google 的真实 q、聊天正文、下载文件内容。
+
+const currentShanghaiYear = () => Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric' }).format(new Date()))
+const staleYearRss = () => '<rss><channel><item><title>新能源行业上半年装机量同比增长</title><link>https://example.com/old</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>新能源行业上半年装机量同比增长，行业整体保持扩张态势，装机结构继续向风电光伏倾斜。</description></item></channel></rss>'
+const noDateRss = () => '<rss><channel><item><title>新能源行业上半年装机量同比增长</title><link>https://example.com/nodate</link><description>新能源行业上半年装机量同比增长，行业整体保持扩张态势，装机结构继续向风电光伏倾斜。</description></item></channel></rss>'
+const fileTextOf = events => events
+  .filter(event => event.event === 'report.file')
+  .map(event => Buffer.from(event.data.base64, 'base64').toString('utf8'))
+  .join('\n')
+
+test('时效性① 用户没给年份只说现状：真实检索词用当前年份，不用模型凭记忆塞的 2023', async () => {
+  const { events, searchCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研新能源行业现状，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-stale' : 'text'),
+    rss: staleYearRss(),
+  })
+
+  assert.equal(searchCalls.length, 1)
+  assert.equal(searchCalls[0].query, `新能源行业现状 ${currentShanghaiYear()}`, '年份必须按当前日期算，不能把模型带的 2023 发出去')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1)
+})
+
+test('时效性② 用户明确要求历史年份：检索词保留该年份，不改成当前年份', async () => {
+  const { events, searchCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研 2023 年新能源行业现状，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-stale' : 'text'),
+    rss: staleYearRss(),
+  })
+
+  assert.equal(searchCalls.length, 1)
+  assert.match(searchCalls[0].query, /2023/, '用户点名的历史年份必须原样保留')
+  assert.doesNotMatch(searchCalls[0].query, new RegExp(String(currentShanghaiYear())), '不该把用户要的历史年份替换成今年')
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1)
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+})
+
+test('时效性③ 只拿到旧资料：聊天正文和下载文件都说明时间局限，不冒充当前现状', async () => {
+  const { events, reportCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研新能源行业现状，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-stale' : 'text'),
+    rss: staleYearRss(),
+  })
+
+  assert.equal(reportCalls.length, 1, '前提：报告整理真的跑了')
+  const chat = textOf(events)
+  const file = fileTextOf(events)
+  assert.match(chat, /只能反映当时的情况，不能代表当前现状/, '聊天正文要说清旧资料的时间局限')
+  assert.match(file, /只能反映当时的情况，不能代表当前现状/, '下载文件也要说清，不能只在网页上提示')
+  assert.match(chat, /没有补充未经检索证实的新资料/, '明说不伪造新资料')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+})
+
+test('时效性④ 资料没有发布日期：同样说明时间局限，不编造时效', async () => {
+  const { events } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研新能源行业现状，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-stale' : 'text'),
+    rss: noDateRss(),
+  })
+
+  assert.match(textOf(events), /发布时间.*未标注|未标注发布时间/, '没有发布日期的资料不能当成当前现状')
+  assert.match(fileTextOf(events), /发布时间.*未标注|未标注发布时间/)
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1)
+})
+
+test('时效性⑤ 检索失败：不出报告、不伪造资料，如实说明没有检索到', async () => {
+  const { events, reportCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研新能源行业现状，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-stale' : 'text'),
+    searchOk: false,
+  })
+
+  assert.equal(reportCalls.length, 0, '没资料时不能调模型整理报告')
+  assert.equal(events.filter(event => event.event === 'report.file').length, 0, '没资料不能出文件')
+  assert.match(textOf(events), /没有检索到可确认的资料/)
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
 })

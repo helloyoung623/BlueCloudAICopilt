@@ -6,6 +6,7 @@
 import { parseEnvFile } from './env.mjs'
 import { searchKubaiIcon } from './icons.mjs'
 import { WORKBENCH_TOOL, buildWorkbench } from './workbench.mjs'
+import { resolveSearchQueryTime } from './report-freshness.mjs'
 
 const ENV = { ...parseEnvFile(), ...process.env }
 const SEARCH_API_KEY = String(ENV.BRAVE_SEARCH_API_KEY ?? '').trim()
@@ -383,9 +384,11 @@ function tagSearchError(error, { deadline = null, signal = null } = {}) {
 }
 
 async function webSearch(query, count = 5, options = {}) {
-  const searchQuery = String(query ?? '').trim()
-  if (!searchQuery) throw new Error('搜索关键词为空')
   const userText = String(options.userText ?? '')
+  // 「现状/最新」的年份按当前日期算；用户点名的历史年份原样保留。不能让模型凭记忆塞的
+  // 旧年份（如 2023）进入真实检索词。放在 userText 之后、其它判断之前，下面各处共用同一份。
+  const searchQuery = resolveSearchQueryTime(String(query ?? '').trim(), userText)
+  if (!searchQuery) throw new Error('搜索关键词为空')
   const today = todayNewsRequest(userText)
     || (options.freshness === 'today' && !userText)
     || (options.freshness === 'today' && /今天|今日/.test(userText) && !/历史|往年|年前/.test(userText))
