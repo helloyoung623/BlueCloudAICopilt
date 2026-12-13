@@ -787,15 +787,212 @@ export function renderSkillCatalog(skills) { /* 生成「可用技能」清单�
 
 **这一节不是施工图。** 每期开工前，由验收 AI 或产品负责人先回答下面的「待确认问题」，再按第 4 节的粒度写详细方案追加到本文档，然后才能派给执行 AI。
 
-### 5.1 第二期：调研 / 资料整理 → 结构化报告
+### 5.1 第二期：调研 / 资料整理 → 结构化报告（已确认需求，方案已细化）
 
-- **做法**：新增 Skill `research-report`（`when: [research]`、`model_tier: strong`）。新增只读工具 `fetch_page`（抓取网页正文，限制大小和超时，过滤脚本）。报告结构固定为：结论摘要 → 分节正文 → 每条结论都带来源引用 → 不确定或信息不足的地方单独列出。复用现有的结果自检（`verify.mjs`）检查「结论都有来源」。
-- **会用到的第一期能力**：Skill、强模型路由、300 秒时长（免费版上限就是 300 秒，单轮调研必须在这个时间内结束，方案里要设计好总时长预算）。
-- **待确认问题**：
-  1. 报告是作为聊天里的一条消息展示，还是生成一份可以下载的文档（后者依赖第三期）？
-  2. 搜索服务：现在是 Brave（境外）加 RSS 兜底。是否要换成国内服务（例如博查、Bing 中国）？费用谁出？
-  3. 报告最长多少字、最多引用多少个来源？
-  4. 是否要先评估 `AGENT_SKILL_TOOL` 默认打开？
+> 状态：**待实施**（2026-12-13 产品负责人确认需求，本小节即为施工图）。
+
+#### 5.1.1 原大纲（保留，供对照）
+
+- 新增 Skill `research-report`、只读工具 `fetch_page`、固定报告结构、复用 `verify.mjs` 检查来源。
+- 原「待确认问题」的处理结果：
+  1. **报告形态**：聊天里照常出正文（结构化 HTML），同时生成**可下载文件**；文件不依赖第三期，本期用服务端本地渲染 + 浏览器本地保存（详见 5.1.4）。
+  2. **搜索服务**：不新增、不更换。继续用现有 `web_search`（Brave 有 key 时走 Brave，否则 Google 新闻 / Bing 新闻 RSS），不引入付费服务、不申请新账号。
+  3. **报告规模**：结论摘要 ≤ 200 字；分节 1~6 个；每节要点 1~8 条、单条 ≤ 400 字；引用来源上限 12 个（超出按出现顺序截断）。详略仍由问题决定：问题窄则 1~2 节，问题宽则最多 6 节。
+  4. **`AGENT_SKILL_TOOL`**：维持默认关闭。本期不依赖模型自己调 `load_skill`，报告正文由服务端显式取用（见 5.1.3）。
+
+#### 5.1.2 已确认需求（产品负责人，2026-12-13）
+
+1. 用户**要求实际调研**时：联网搜索真实资料 → 整理成报告 → 生成可下载文件。普通新闻查询、解释「什么是调研」不触发。
+2. 复用现有回答下方的产物卡片与顶部产物面板，**不新增界面**；现有「本地示例：开始下载」的提示只留给旧示例产物，本期要真的能下载。
+3. 支持 Word（.docx）、PDF（.pdf）、Markdown（.md）。按用户指定格式生成；未指定默认 Word；明确要求多种格式时每种各一份。
+4. 报告含：结论摘要、分节正文、来源、资料不足/不确定之处。有依据的结论标注可追溯来源；猜测不得写成事实。
+5. 文件存在当前浏览器，刷新后仍可下载；不承诺跨设备。浏览器存储失败必须明确提示，**不得出现无法下载的成功卡片**。
+6. 只用现有搜索能力；没有足够资料时如实说明，不编造来源或结论。
+7. 不购买服务、不升级 Vercel、不新建数据库、不改生产配置。
+8. 不新增删除/覆盖/修改已有文件的高危工具（1C 仍暂缓）；报告下载不得覆盖用户已有文件。
+9. 界面不显示模型名与降级信息；不新增未经确认的 UI。
+
+#### 5.1.3 服务端设计
+
+**① 何时算「要出报告」——新文件 `server/report-intent.mjs`**
+
+`detectIntent`（`intent.mjs`）的 `mode` 值**一个都不改**（`chat / ppt / automation / research / workbench`）：改 `mode` 会让已有意图测试断言和既有快照里的 `intent.mode` 全部变化，而「资讯」和「调研」本来就同属 `research`。这里加一个**正交判定**：
+
+```js
+export const REPORT_FORMATS = ['docx', 'pdf', 'md']            // 默认顺序
+export function detectReportRequest(text)                       // → { wants, formats, reason }
+export function parseReportFormats(text, wants)                 // → ['docx'] | ['pdf'] | ['docx','pdf','md']
+```
+
+`wants` 规则（**全部满足**才出报告）：
+
+1. 命中调研词：`调研 / 研究报告 / 调研报告 / 深度研究 / 行业(分析|研究) / 市场(分析|研究) / 竞品(分析|调研) / 趋势分析 / 分析报告 / 综述 / 梳理一下…(行业|市场|现状) / 盘点一下…(行业|市场|现状)`；
+2. 命中**请求动作**：`帮我 / 帮忙 / 麻烦 / 请 / 给我 / 替我 / 为我 / 我要 / 我想 / 需要 / 做一份 / 写一份 / 出一份 / 生成一份 / 整理成 / 整理一份 / 调研一下`；
+3. **不**命中解释型提问：`什么是 / 是什么 / 是什么意思 / 怎么(做|写|进行|样) / 如何(做|写|进行) / 为什么 / 有哪些(方法|类型|步骤|工具|技巧) / 介绍一下 / 科普`。
+
+因此「今天有什么新闻」「什么是调研」「如何做用户调研」「分析一下这段代码」都不出报告，行为与现在一致。
+
+`formats` 规则：显式格式词决定；`各一份 / 都要 / 每种格式 / 三种格式` → 全部三种；`不要/不用/别用 PDF` 这类否定会排除该格式；没有任何格式词 → `['docx']`。
+
+**② 报告正文里的引用编号从哪来**
+
+新增 `collectReportSources(toolLog)`（`server/report-build.mjs`）：只取本轮**成功**的 `web_search` 结果，按出现顺序去重（同 URL 只留一次），上限 12 条，返回 `[{ index, title, url, publisher? }]`。演示模式下搜索结果是模拟数据（无 url），照实收下并把整份报告标记为 `demo: true`。
+
+**③ 结构化报告：一次独立的 JSON 调用**
+
+新增 `server/report-build.mjs`：
+
+```js
+export const REPORT_PROMPT_MARK = '【调研报告整理】'   // 黄金快照据此识别这次调用
+export function buildReportPrompt({ question, sources, draft, demo })
+export function parseReportJson(raw)                    // 允许 ```json 包裹；失败返回 null
+export function normalizeReport(parsed, { question, sources })  // 校验 + 收敛 + 来源对账
+export function fallbackReport({ question, sources, draft })
+export function renderReportHtml(report, { sources, demo })
+```
+
+模型输出（只输出 JSON，不带工具）：
+
+```json
+{ "title": "…", "summary": "一句话结论",
+  "sections": [{ "heading": "…", "points": [{ "text": "…", "sources": [1, 3] }] }],
+  "limitations": ["…"] }
+```
+
+`normalizeReport` 的硬规则（**来源必须对得上真实资料**，不是只看链接格式）：
+
+- `sources` 里的编号必须是 `1..N` 的整数且落在本轮真实来源里，**越界或非整数一律丢弃**；
+- 一条要点丢掉全部编号后 → 不进正文，改放进「资料不足与不确定之处」，写成「未能核实：<原文>（没有找到可对应的资料）」；
+- 没有任何有效要点的分节整节丢弃；全部丢弃时走 `fallbackReport`；
+- `title` ≤ 60 字、`summary` ≤ 200 字、每条 ≤ 400 字、分节 ≤ 6、每节要点 ≤ 8、`limitations` ≤ 6 条，超出截断；
+- 报告对象**只允许**字符串和编号，不含 HTML；渲染时统一转义。
+
+`fallbackReport`：把本轮草稿正文压成要点 + 真实来源清单，`limitations` 写明「本次只完成资料罗列，没有完成分节归纳」。**绝不新增来源**。
+
+**④ 图里的新节点**
+
+`server/agent-graph.mjs` 增 `report` 节点，`agent` 在「不再调工具、准备收口」的那一处按 `state.input.reportFormats.length` 决定 `next: 'report'`（否则仍是 `'finalize'`）。`report` 节点调用 `ctx.runReportTurn(state)`（与 `runWorkbenchRound` 同一套写法，重活放 `index.mjs` 的闭包里，状态里仍只有可序列化数据），自己发完 `answer.*` / `run.end` 后 `next: 'end'`。
+
+报告轮次**不经过** `finalize`（避免既有 `verify.*` 顺序与「按工具记录重写正文」破坏已生成的结构化报告）；来源对账由 `normalizeReport` 在服务端完成，比 `verifyAnswer` 的「提到来源但没来源」更严格。
+
+**⑤ SSE 事件（只做加法）**
+
+新增一个事件，其余事件的名字、字段、顺序都不动：
+
+```
+event: report.file
+data: { id, name, format: 'docx'|'pdf'|'md', mime, size, base64, demo?: true }
+```
+
+发送顺序：`plan.summary` + `tool.call`（执行过程复用现有步骤渲染，label「整理调研报告」、icon `react-generate`）→ `tool.result` → `report.file` × N → `answer.start` → `message.delta` → `answer.end` → `run.end`。**不新增界面**：步骤、正文、产物卡片、来源徽标都是现有元素。
+
+**⑥ 文件怎么到浏览器**
+
+服务端只渲染字节，**不落盘、不建存储**：把 `base64` 放进 `report.file` 事件（单文件上限 1.5 MB，超出则该格式降级为「生成失败」如实提示）。前端解码成 Blob，写进现有 IndexedDB（`bluecloud-file-content`，键就是事件里的 `id`，`crypto.randomUUID()`），消息上只留 `{ id, name, extension, size }` —— 与项目文件同一套持久化，刷新后仍能读回 Blob。**没有服务端文件、没有下载链接、不覆盖任何已有文件**。
+
+**⑦ 超时与预算（按当前部署的真实时限，不假设升级）**
+
+`api/chat.mjs` 现在 `maxDuration = 60`，本期**不改**这个值和 `vercel.json`。整轮预算按 60 s 设计：
+
+- `TURN_BUDGET_MS = 55000`，从 `handleChat` 开始计时；
+- 进报告阶段时 `remaining = 55000 - elapsed`；`remaining < 8000` → 不调模型，直接 `fallbackReport`；
+- 报告 JSON 调用单模型超时 `min(25000, remaining - 5000)`，且受本轮 `controller.signal` 控制（用户停止 / 整轮超时立刻结束）；
+- 渲染三份文件是同步计算（< 1 s），放在发 `answer.*` 之前完成，保证 `run.end` 一定能发出；
+- 报告轮次**不生成推荐追问**（省掉一次模型调用，把时间留给报告本身）；`run.end` 的 `followUps` 为空数组。
+
+**⑧ 失败、无资料、被停止、演示**
+
+| 情况 | 行为 |
+|---|---|
+| 来源数 0 | 不发 `report.file`；正文明确「没有取得可确认的资料，因此没有生成报告」，并说明缺什么 |
+| 来源 1~2 条 | 照常出报告，「资料不足与不确定之处」写明来源有限 |
+| 模型 JSON 两次都不合法 / 超时 / 剩余时间不足 | `fallbackReport`：只罗列真实来源 + 草稿要点，正文说明「结构化整理未完成」 |
+| 用户中途停止 | 节点立即返回，不再发任何事件；没有 `run.end`，前端按「已停止生成」收尾，不出现产物卡片 |
+| 演示模式 | 报告照常生成，但正文、文件首页、文件名都带「演示」标识，`report.file.demo = true` |
+| 文件渲染失败 | 该格式不发文件，正文说明哪种格式没生成成功（不静默） |
+
+**⑨ Skill**
+
+新增 `server/skills/research-report/SKILL.md`（`when: []`、`model_tier: strong`、`tools: [web_search]`）。**不写 `when: [research]`**：资讯与调研同属 `research` 意图，写进 `when` 会让「今天有什么新闻」也吃这段「整理成报告」的正文，违反「新闻查询不生成报告」。报告轮次由 `index.mjs` 在判定 `wants` 时**显式追加**这段正文（与 `skillsForIntent` 并列的第二个取用入口），文件格式、字段校验、加载失败处理全部复用现有 `skills.mjs`。`server/skills/README.md` 增加该通道说明。
+
+#### 5.1.4 文件渲染（服务端）
+
+新文件 `server/report-file.mjs`：
+
+```js
+export const REPORT_MIME = { docx: '…wordprocessingml.document', pdf: 'application/pdf', md: 'text/markdown; charset=utf-8' }
+export async function renderReportFile(report, { format, sources, demo })   // → { bytes, mime, extension }
+export function reportFileName(title, format, { demo })                     // 去掉 /\:*?"<>| 与控制字符、限长 60
+```
+
+- **Markdown**：`# 标题` → 生成时间 → 结论摘要 → 各节 `## 标题` + `- 要点 [1]` → 资料不足 → `## 参考来源`（`[1] 标题 — URL`）。
+- **Word**：`docx`（MIT），A4、正文宋体/微软雅黑（`font: { ascii, eastAsia, hAnsi }`），标题用 `HeadingLevel`，来源用有序列表；**不嵌字体**（Word 用本机字体即可，中文本来就是 UTF-8 XML）。
+- **PDF**：`pdfkit`（MIT）+ 随仓库携带的 `server/assets/fonts/NotoSansSC-Regular.ttf`（SIL OFL 1.1，见 5.1.5），注册为默认字体，自动分页、页脚页码。
+- 三种格式内容同源（同一个 `report` 对象），只是排版不同；**不靠改扩展名冒充格式**。
+
+`vercel.json` 的 `api/chat.mjs` 增加 `"server/assets/**"` 到 `includeFiles`（与现有 `server/skills/**` 同一行配置，函数时长/内存一律不动）。
+
+#### 5.1.5 依赖与字体（许可证已核实）
+
+| 包 | 版本（精确） | 许可证 | 用途 |
+|---|---|---|---|
+| `docx` | `9.16.2` | MIT | 生成 .docx |
+| `pdfkit` | `0.15.2` | MIT | 生成 .pdf |
+| `pdfjs-dist` | `4.10.38` | Apache-2.0 | **仅测试用**（devDependency），在 node 里提取 PDF 文本做断言 |
+
+字体：`server/assets/fonts/NotoSansSC-Regular.ttf`（10 MB，SIL OFL 1.1，随仓库携带）+ `OFL.txt`；由上游可变字体 `NotoSansSC[wght].ttf` 在 `wght=400` 用 `fonttools` 生成静态实例（OFL 允许修改与再分发，保留许可证；`Noto` 不是保留字体名）。选静态实例而不是 OTF 的原因：`pdfkit` 对 CFF 子集化输出 68 KB、对静态 TTF 只输出 13 KB，渲染与文本提取都正常（已用 Chrome 截图 + pdfjs 提取实测）。
+
+尝试过但**未采用**：`pdf-lib` + `@pdf-lib/fontkit`（子集化后中文字形丢失/错位，实测截图确认；完整嵌入则单文件 13 MB，无法放进 SSE）。依赖变更已更新 `pnpm-lock.yaml`。
+
+#### 5.1.6 前端设计（不新增界面）
+
+| 文件 | 改动 |
+|---|---|
+| `src/app/agent-client.ts` | `AgentEvent` 联合类型加 `report.file` |
+| `src/app/chat/report-file.ts`（新） | `storeReportFile(event)`：base64 → Blob → `putFileContent`，失败返回 null；`downloadTaskArtifact(artifact)`：读 IndexedDB → 触发浏览器下载，返回 `downloaded / missing / sample` |
+| `src/app/App.tsx` | 收到 `report.file` 就落盘，成功才把产物挂到本轮回答上（`runId` 匹配；`run.end` 之前的先挂到待挂队列） |
+| `src/app/components/task-artifacts.tsx` | `TaskArtifact` 加可选 `source?: 'report'`；旧示例产物不带这个字段 |
+| `src/app/chat/ChatView.tsx`、`src/app/chat/ChatHeader.tsx` | 下载按钮改为调用 `downloadTaskArtifact`：`report` 产物真下载；旧示例仍提示「本地示例：开始下载」；内容丢失时明确报错「文件内容已丢失，请重新生成」 |
+
+**存储失败/丢失**：`putFileContent` 返回 false（隐私模式、配额不足、事务未提交）→ 不挂卡片 + `toast.error("报告文件保存失败，本次无法下载，请重试")`。用户清过浏览器数据导致 Blob 丢失 → 卡片仍在但点击时明确提示丢失，不假装成功。
+
+**模式隔离**：产物 `id` 是随机 UUID，Blob 按 `id` 存；会话列表本来就按 `bluecloud.demo.` 前缀分区，所以演示/真实切换后不会互相看到卡片，也不会读到对方的文件。
+
+#### 5.1.7 测试方案
+
+**单元/集成（node:test）**
+
+| 文件 | 覆盖 |
+|---|---|
+| `server/report-intent.test.mjs` | 触发（调研、指定 PDF/Markdown、各一份）、不触发（今日新闻、什么是调研、如何做调研、分析代码、闲聊）、格式解析与否定排除 |
+| `server/report-build.test.mjs` | `collectReportSources` 去重/上限/演示来源；`normalizeReport` 越界编号丢弃、无来源要点转「未能核实」、空分节丢弃、长度截断；`fallbackReport` 不新增来源；`renderReportHtml` 含节标题与 `[n]`；演示标识 |
+| `server/report-file.test.mjs` | 三种格式逐字节校验：docx 解压后 XML 含中文标题/要点/来源；pdf 用 pdfjs 提取文本含中文与来源；md 含 `[1]` 与 URL；演示横幅；文件名清洗 |
+| `server/agent-golden.test.mjs` | 新场景 `report-success`（docx 一份）、`report-multi-format`（pdf+md）、`report-no-sources`（搜索失败→无文件、如实说明）、`report-demo`（演示标识）；既有 `research-intent` / `route-strong-research` 因本次预期行为变化更新（逐场景说明见 PR） |
+
+**浏览器回归** `tests/browser/report-download.test.mjs`（`tests/browser/timings.json` 登记实测耗时）
+
+1. 调研回答下方出现真实产物卡片；点击下载，落盘文件用 node 解析（docx/pdf/md 各一条）。
+2. 顶部产物面板的同一份报告也能下载，且与卡片下载的文件字节一致。
+3. 刷新页面后卡片还在、仍能下载（IndexedDB 持久化）。
+4. IndexedDB 被禁用（`page.evaluateOnNewDocument` 打断 `indexedDB.open`）时：**没有卡片**，出现错误提示。
+5. 切到演示模式：看不到真实模式的报告卡片（模式隔离）。
+
+**回归**：`pnpm test`（含全部既有用例与快照）、`pnpm typecheck`、`pnpm build:check`、`pnpm test:browser`、GitHub CI。
+
+#### 5.1.8 文档
+
+- 本文档（5.1 即施工图；完成后状态改「已完成」）。
+- `docs/README.md`「当前已知限制」：报告文件只存在当前浏览器、不跨设备；默认 Word；演示模式的内容是模拟数据；来源不足时的行为。
+- `AGENTS.md` 目录地图：`server/report-*.mjs`、`server/assets/fonts/`。
+- `server/skills/README.md`：`research-report` 技能与「报告轮次显式追加」通道。
+
+#### 5.1.9 明确不做
+
+- 不新增 `fetch_page` 网页正文读取（本期只基于现有搜索结果的标题/摘要；正文读取涉及 SSRF/重定向/元数据地址等一整套约束，另开一期）。
+- 不做服务端文件存储、不做分享链接、不建数据库、不改函数时长与内存。
+- 不把 `AGENT_SKILL_TOOL` 默认打开。
+- 不新增删除/覆盖类高危工具（1C 仍暂缓）。
+- 不改已有 SSE 事件的名字/字段/顺序，不改既有测试的断言（`research-intent` 等**快照**更新属于本次预期行为变化，逐场景说明）。
 
 ### 5.2 第三期：真实生成 Word / Excel / PPT 并可下载
 
