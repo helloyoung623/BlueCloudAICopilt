@@ -5,7 +5,8 @@
  * 1. 结论只能引用**本轮真实检索到的**来源；来源编号越界、没有编号的要点一律不进正文。
  * 2. **编号有效 ≠ 事实成立。** 编号只证明「模型声称它来自第 n 条资料」，所以每条要点还要过
  *    `assessPointSupport`：数值（含年份、倍数、百分比写法）必须在被引资料的标题/摘要里出现过，
- *    同一小句的数字要由同一条资料同时支持，并且要点与资料有字面重合。
+ *    同一小句的数字要由同一条资料同时支持，方向不能和资料相反（资料写「下降 20%」，
+ *    正文写「上涨 20%」不算有依据），并且要点与资料有字面重合。
  *    过不了的说法挪进「资料不足与不确定之处」，不冒充有依据的结论。
  * 3. 这只是**必要不充分**的机械检查：字面能对上，语义仍可能被曲解、资料本身也可能有错。
  *    所以正文、文件里都不说「已核实」，只说「编号对应到某条检索结果」。
@@ -213,6 +214,63 @@ function uncoveredNumericClauses(text, sources) {
   return bad
 }
 
+// 方向词只用来识别**最明显的一类相反结论**：资料写「下降 20%」、正文写「上涨 20%」。
+// 数字、年份、字面重合都对得上，只有方向反了 —— 这类说法不能再当「有依据」。
+// 只做「同一数值 + 方向词共存」的字面比对，不推理语义；判不出来就不判（宁可不拦）。
+const DIR_UP = /(上涨|上升|增长|增加|提高|提升|走高|上扬|反弹|上调|涨价|调高|攀升|扩大|增至|升至|涨至)/
+const DIR_DOWN = /(下降|下滑|下跌|减少|降低|下调|回落|走低|收窄|降价|调低|缩减|降至|跌至|负增长)/
+const NEG_GROWTH = /负增长|负增加/g
+
+/** 一小句的方向：1 上升、-1 下降、0 判断不了（没有方向词，或两个方向都有）。 */
+function directionOf(clause) {
+  const text = String(clause ?? '')
+  const down = DIR_DOWN.test(text)
+  // 「负增长」本身是下降，先把这个词组吃掉，否则里面的「增长」会被算成上升。
+  const up = DIR_UP.test(text.replace(NEG_GROWTH, ''))
+  if (down && up) return 0
+  return down ? -1 : up ? 1 : 0
+}
+
+/**
+ * 找出「同一数值、方向相反」的说法：资料里所有提到这个数值的小句都是反方向，
+ * 正文却写成另一个方向。
+ *
+ * 例：资料标题与摘要都是「国产大模型价格下降20%」，正文写「国产大模型价格上涨20%」。
+ * 多方向并存时不判（资料里既有涨 20% 也有跌 20% 时，无法只凭字面确定说的是哪一个）。
+ *
+ * @returns {{ value: string, claim: string, source: string }[]}
+ */
+export function contradictedClaims(text, sources) {
+  const list = Array.isArray(sources) ? sources.filter(Boolean) : []
+  const bad = []
+  for (const clause of String(text ?? '').split(CLAUSE_SPLIT).map(item => item.trim()).filter(Boolean)) {
+    const dir = directionOf(clause)
+    if (!dir) continue
+    const values = numericValues(clause).filter(item => Number.isFinite(item.value) && !item.year)
+    if (!values.length) continue
+    for (const value of values) {
+      const mentions = []
+      for (const source of list) {
+        for (const sourceClause of `${source.title}。${source.snippet}`.split(CLAUSE_SPLIT)) {
+          const sourceDir = directionOf(sourceClause)
+          if (!sourceDir) continue
+          const sameValueMention = numericValues(sourceClause)
+            .some(item => Number.isFinite(item.value) && sameValue(item.value, value.value))
+          if (sameValueMention) mentions.push({ clause: sourceClause.trim(), dir: sourceDir })
+        }
+      }
+      if (!mentions.length) continue
+      // 只要有一条资料的小句方向相同，就不算相反（同一数值在两个方向都出现时也在此被放过）。
+      if (mentions.some(item => item.dir === dir)) continue
+      const opposite = mentions.find(item => item.dir === -dir)
+      if (!opposite) continue
+      bad.push({ value: value.raw, claim: clause, source: opposite.clause })
+      break
+    }
+  }
+  return bad
+}
+
 // 两个字的虚词组合不参与「字面重合」判断，否则任何中文句子都能对上任何资料。
 const BIGRAM_STOP = new Set([
   '我们', '你们', '他们', '以及', '并且', '但是', '因为', '所以', '如果', '因此', '同时', '此外',
@@ -253,15 +311,18 @@ const QUANT_CLAIM = /(增长|下降|上升|下滑|达到|突破|超过|降至|�
  * 只做机械检查，**不判断语义是否被曲解、也不判断资料本身真假**：
  * - 数值：要点里的数字必须在被引资料的标题/摘要里出现过；年份也一样，不能用提问的年份顶替；
  * - 同一小句的数字要能由同一条资料凑齐，避免把两条资料的数字拼成一句；
+ * - 方向相反：资料写「下降 20%」、要点写「上涨 20%」这类同数值反方向的说法不算有依据；
  * - 未知冲突：资料说该项未知，正文却给量化结论 → 不算有依据；
  * - 字面重合：要点与被引资料要有足够的二字词重合，避免「编号对得上、内容对不上」。
  *
- * @returns {{ ok: boolean, issues: { kind: string, missing?: string[] }[] }}
+ * @returns {{ ok: boolean, issues: { kind: string, missing?: string[], claims?: object[] }[] }}
  */
 export function assessPointSupport(text, citedSources) {
   const sources = Array.isArray(citedSources) ? citedSources.filter(Boolean) : []
   const corpus = sources.map(source => `${source.title} ${source.snippet}`).join('\n')
   const issues = []
+  const contradiction = contradictedClaims(text, sources)
+  if (contradiction.length) issues.push({ kind: 'contradiction', claims: contradiction })
   const missing = missingNumbers(text, corpus)
   if (missing.length) issues.push({ kind: 'numbers', missing })
   // 数字分别来自两条资料时，「没缺数字」也可能是一句拼出来的新事实：同一小句必须有一条资料能全部支持。
@@ -289,6 +350,12 @@ const citedLabel = indexes => indexes.map(index => `[${index}]`).join('')
 /** 把「没过证据核对」的要点写成明确的资料不足说明，而不是悄悄丢掉或当成结论。 */
 function unverifiedNote(text, indexes, issues) {
   const label = indexes.length ? citedLabel(indexes) : '（未标注来源）'
+  const contradiction = issues.find(issue => issue.kind === 'contradiction')
+  if (contradiction) {
+    // 直接把资料原文摆出来：读者能看到「资料写的是下降」，不用相信我们的判断。
+    const quotes = [...new Set(contradiction.claims.map(item => `「${item.source}」`))].join('、')
+    return `与资料原文相反（${label} 原文写的是${quotes}）：${text}`
+  }
   const numbers = issues.find(issue => issue.kind === 'numbers')
   if (numbers) {
     if (numbers.missing.length) {
@@ -319,6 +386,7 @@ export function buildReportPrompt({ question, sources, draft, demo = false, maxS
     '3) 资料里没有的数字、时间、结论一律不要写，也不要换算、推算或靠常识补全；数字要沿用资料里的写法，查不到就写进 limitations；',
     '3b) 年份必须来自资料：资料写 2025 年就写 2025 年，不要改成提问里的年份，也不要把别的年份的数字挂到用户问的年份上；',
     '3c) 资料只说「上涨 / 下降」而没有幅度时，不要自己补「三倍」「一半」「百分之九」「数倍」这类量级；',
+    '3d) 方向必须与资料一致：资料写「下降」就写下降，不要把涨写成跌（反之亦然）；同一数值在资料里是两个方向时，不要挑一个当结论；',
     '4) 结论摘要里的每个事实也必须能对上资料，不要写资料里没有的说法；',
     '5) 不要写「已核实 / 已确认 / 已经证实」这类说法——编号只表示对应哪条资料；',
     '6) 不要输出链接或来源名称列表（界面和文件会单独列出）；',
@@ -376,6 +444,8 @@ function summaryIsSupported(summary, sources, points) {
   const corpus = list.map(source => `${source.title} ${source.snippet}`).join('\n')
   if (missingNumbers(text, corpus).length) return false
   if (list.length && uncoveredNumericClauses(text, list).length) return false
+  // 摘要方向反了同样不可接受：资料写「下降」、摘要写「上涨」时，摘要也不能用。
+  if (contradictedClaims(text, list).length) return false
   const summaryBigrams = cjkBigrams(text)
   const supportBigrams = cjkBigrams(`${corpus}\n${(points ?? []).map(point => point.text).join('；')}`)
   if (!summaryBigrams.size) return clean(text).length >= 4
@@ -385,16 +455,17 @@ function summaryIsSupported(summary, sources, points) {
 }
 
 /**
- * 校验并收敛模型给的报告。
+ * 校验并收敛模型给的报告，同时把「为什么没通过」的说明带出来。
  * - 越界 / 非整数的来源编号一律丢弃；
  * - 丢掉全部编号的要点挪进 uncertain（写成「未能核实」），不进正文；
- * - 编号有效但过不了证据核对的要点同样挪进 uncertain，并写明缺什么；
+ * - 编号有效但过不了证据核对的要点同样挪进 uncertain，并写明缺什么 / 与原文哪句相反；
  * - 摘要过不了同样的核对时，改成「由已通过的要点拼成」的摘要，不用模型原句；
- * - 没有任何有效要点的分节丢弃；全部丢弃时返回 null，由调用方走 fallbackReport。
+ * - 没有任何有效要点的分节丢弃；全部丢弃时 report 为 null，uncertain 仍然保留，
+ *   调用方可以把它交给 fallbackReport —— 用户能看到说法被拦下的原因。
  */
-export function normalizeReport(parsed, { question, sources }) {
+export function normalizeReportDetailed(parsed, { question, sources }) {
   const total = Array.isArray(sources) ? sources.length : 0
-  if (!parsed || typeof parsed !== 'object' || total === 0) return null
+  if (!parsed || typeof parsed !== 'object' || total === 0) return { report: null, uncertain: [] }
 
   const title = clip(clean(parsed.title) || deriveReportTitle(question), MAX_TITLE_CHARS)
   const uncertain = []
@@ -435,7 +506,7 @@ export function normalizeReport(parsed, { question, sources }) {
     sections.push({ heading: heading || `第 ${sections.length + 1} 部分`, points })
   }
 
-  if (!sections.length) return null
+  if (!sections.length) return { report: null, uncertain: uncertain.slice(0, MAX_LIMITATIONS) }
 
   const limitations = (Array.isArray(parsed.limitations) ? parsed.limitations : [])
     .map(item => clip(clean(item), 120))
@@ -450,22 +521,32 @@ export function normalizeReport(parsed, { question, sources }) {
     : clip(`${derivedPoints.join('；')}（以上取自下列带来源编号的要点）`, MAX_SUMMARY_CHARS)
 
   return {
-    title,
-    summary,
-    sections,
+    report: {
+      title,
+      summary,
+      sections,
+      uncertain: uncertain.slice(0, MAX_LIMITATIONS),
+      limitations,
+      complete: true,
+    },
     uncertain: uncertain.slice(0, MAX_LIMITATIONS),
-    limitations,
-    complete: true,
   }
+}
+
+/** 只要收敛结果（旧接口）。全部要点都没过核对时返回 null。 */
+export function normalizeReport(parsed, options) {
+  return normalizeReportDetailed(parsed, options).report
 }
 
 /**
  * 兜底报告：结构化整理没成功时，只列出真实来源的标题，**不把草稿当结论**。
  * 草稿句子只能进「未核实」；摘要固定说明没做归纳，绝不摘抄草稿。
+ * notes 是结构化整理时被拦下的说法（例如「与资料原文相反」），原样列在最前面。
  */
-export function fallbackReport({ question, sources, draft }) {
+export function fallbackReport({ question, sources, draft, notes = [] }) {
   const list = Array.isArray(sources) ? sources : []
-  const sentences = clean(draft)
+  // 草稿是 HTML：列表里只要文字，别把 <p> 一起转义出来。
+  const sentences = clean(String(draft ?? '').replace(/<[^>]*>/g, ' '))
     .split(/(?<=[。！？!?])/)
     .map(item => clean(item))
     .filter(item => item.length >= 6)
@@ -475,11 +556,16 @@ export function fallbackReport({ question, sources, draft }) {
     sources: [source.index],
   }))
   const sections = points.length ? [{ heading: '检索到的资料（仅标题，未读取正文）', points }] : []
+  const blocked = (Array.isArray(notes) ? notes : []).map(item => clip(clean(item), 200)).filter(Boolean)
+  const unverified = [
+    ...blocked,
+    ...sentences.map(text => `未核实（助手草稿，未能对应到检索资料）：${clip(text, 120)}`),
+  ].slice(0, MAX_LIMITATIONS)
   return {
     title: deriveReportTitle(question),
     summary: '本轮没有完成可核对的归纳，因此不给出结论摘要；下面只列本轮检索到的资料标题，助手草稿里的说法都没有对应到这些资料。',
     sections,
-    uncertain: sentences.map(text => `未核实（助手草稿，未能对应到检索资料）：${clip(text, 120)}`),
+    uncertain: unverified,
     limitations: ['结构化整理没有完成：以下只列出本轮检索到的资料标题，未做分节归纳。', REPORT_BASIS_NOTE],
     complete: false,
   }

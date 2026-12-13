@@ -422,6 +422,69 @@ const SCENARIOS = [
     },
   },
   {
+    // 三种格式都被排除：本轮先问「要哪一种」，不检索、不生成、不默认 Word。
+    name: 'report-format-all-excluded',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研新能源，不要Word、PDF和Markdown' }] },
+    chat: () => stream({ content: '<p>不该被调用。</p>' }),
+    assert: ({ events, modelRequests }) => {
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.match(text, /都排除了/)
+      assert.match(text, /请告诉我要哪一种/)
+      assert.ok(!events.some(event => event.event === 'report.file'), '问格式时不能生成任何文件')
+      assert.equal(modelRequests.length, 0, '问格式不该调用模型')
+    },
+  },
+  {
+    // 接着上一轮回答「用 PDF」：点名的格式视为对排除条件的更正，只生成 PDF。
+    name: 'report-format-all-excluded-answer',
+    body: {
+      model: 'deepseek',
+      modelToken: FULL_TOKEN,
+      messages: [
+        { role: 'user', content: '帮我调研新能源，不要Word、PDF和Markdown' },
+        { role: 'assistant', content: '你把 Word、PDF、Markdown 都排除了，请告诉我要哪一种（Word / PDF / Markdown）。' },
+        { role: 'user', content: '用 PDF' },
+      ],
+    },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-7', name: 'web_search', args: { query: '新能源 行业 现状' } }]), 'tool_calls')
+      : stream({ content: '<p>资料里有相关报道，具体以原文为准。</p>' }),
+    assert: ({ events }) => {
+      const files = events.filter(event => event.event === 'report.file')
+      assert.equal(files.length, 1, '只生成用户点的那一种格式')
+      assert.equal(files[0].data.format, 'pdf')
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.match(text, /可下载 PDF 文件/)
+    },
+  },
+  {
+    // 资料写「下降20%」，模型摘要与要点写「上涨20%」：方向相反的说法不能当结论。
+    name: 'report-contradicted-claim',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国产大模型的价格变化' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-8', name: 'web_search', args: { query: '国产大模型 价格' } }]), 'tool_calls')
+      : stream({ content: '<p>价格有变化，具体以报道为准。</p>' }),
+    external: url => (url.hostname === 'news.google.com' && (url.searchParams.get('q') ?? '').includes('价格'))
+      ? new Response(`<rss><channel>
+    <item><title>国产大模型价格下降20%</title><link>https://example.com/down</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>多家厂商的 API 价格下降 20%，行业平均价格随之下移。</description></item>
+  </channel></rss>`)
+      : externalFetch(url),
+    report: () => jsonAnswer(JSON.stringify({
+      title: '国产大模型价格调研报告',
+      summary: '国产大模型价格上涨20%。',
+      sections: [{ heading: '价格变化', points: [{ text: '国产大模型价格上涨20%', sources: [1] }] }],
+    })),
+    assert: ({ events }) => {
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.doesNotMatch(text, /<li>国产大模型价格上涨20% \[1\]<\/li>/, '方向相反的说法不能当结论')
+      assert.match(text, /与资料原文相反/, '要写明资料原文是怎么说的')
+      assert.match(text, /国产大模型价格下降20% \[1\]/, '来源原文标题照旧列出，读者可自行核对')
+      const summaryHtml = /<h3>结论摘要<\/h3><p>([\s\S]*?)<\/p>/.exec(text)?.[1] ?? ''
+      assert.doesNotMatch(summaryHtml, /上涨/, '摘要同样不能沿用相反结论')
+      assert.ok(events.some(event => event.event === 'report.file'), '兜底报告仍可下载')
+    },
+  },
+  {
     // 资料只说「价格上涨」，模型补出「三倍」：正文必须把它降级到「资料不足」，不能当结论。
     name: 'report-unsupported-claim',
     body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国产大模型的价格变化' }] },

@@ -418,3 +418,87 @@ test('numericValues：「百分之九 / 一半 / 三倍 / 翻两番 / 数倍」�
   assert.equal(values.get('翻两番'), 4)
   assert.ok(Number.isNaN(values.get('数倍')))
 })
+
+// ── 第四轮反例：资料写「下降」，摘要与要点写「上涨」 ─────────────────────────
+// 数字、年份、字面重合全都对得上，只有方向相反 —— 旧检查直接放行，最终正文把它当结论输出。
+const DOWN_SOURCES = collectReportSources([searchLog([
+  { title: '国产大模型价格下降20%', url: 'https://example.com/down', snippet: '国产大模型价格下降20%。' },
+])])
+const OPPOSITE_REPORT = {
+  title: '国产大模型价格调研报告',
+  summary: '国产大模型价格上涨20%。',
+  sections: [{ heading: '价格变化', points: [{ text: '国产大模型价格上涨20%', sources: [1] }] }],
+}
+
+test('assessPointSupport：方向相反单独归为 contradiction，不和「数字缺失」混在一起', () => {
+  const verdict = assessPointSupport('国产大模型价格上涨20%', DOWN_SOURCES)
+  assert.equal(verdict.ok, false)
+  const issue = verdict.issues.find(item => item.kind === 'contradiction')
+  assert.ok(issue, `应识别出方向相反：${JSON.stringify(verdict.issues)}`)
+  assert.equal(issue.claims[0].source, '国产大模型价格下降20%')
+})
+
+test('normalizeReport：资料写「下降20%」时「上涨20%」不能当结论，聊天正文只能标未核实', () => {
+  const report = normalizeReport(OPPOSITE_REPORT, { question: '帮我调研国产大模型价格', sources: DOWN_SOURCES })
+  assert.equal(report, null, '唯一一条要点与资料方向相反，不能生成结论')
+
+  const body = renderReportHtml(
+    fallbackReport({ question: '帮我调研国产大模型价格', sources: DOWN_SOURCES, draft: '国产大模型价格上涨20%。' }),
+    { sources: DOWN_SOURCES },
+  )
+  assert.doesNotMatch(body, /<li>国产大模型价格上涨20% \[1\]<\/li>/)
+  const summary = /<h3>结论摘要<\/h3><p>([\s\S]*?)<\/p>/.exec(body)?.[1] ?? ''
+  assert.doesNotMatch(summary, /上涨/, '摘要不能沿用相反结论')
+  assert.match(body, /国产大模型价格下降20%/, '兜底报告要列出可追溯的来源原文标题')
+  assert.match(body, /未核实（助手草稿/, '草稿里的相反说法只能进未核实')
+})
+
+test('normalizeReport：相反的说法进「资料不足」，同段其他有依据的要点保留', () => {
+  const sources = collectReportSources([searchLog([
+    { title: '国产大模型价格下降20%', url: 'https://example.com/down', snippet: '国产大模型价格下降20%。' },
+    { title: '官方回应价格战：竞争仍将持续', url: 'https://example.com/reply', snippet: '相关负责人表示，竞争仍将持续。' },
+  ])])
+  const report = normalizeReport({
+    title: '价格调研报告',
+    summary: '国产大模型价格上涨20%。',
+    sections: [{
+      heading: '价格',
+      points: [
+        { text: '国产大模型价格上涨20%', sources: [1] },
+        { text: '官方回应价格战：竞争仍将持续', sources: [2] },
+      ],
+    }],
+  }, { question: '帮我调研国产大模型价格', sources })
+
+  assert.ok(report)
+  assert.deepEqual(report.sections[0].points.map(point => point.text), ['官方回应价格战：竞争仍将持续'])
+  assert.match(report.uncertain.join('\n'), /与资料原文相反（\[1\] 原文写的是「国产大模型价格下降20%」）：国产大模型价格上涨20%/)
+  assert.doesNotMatch(report.summary, /上涨20%/, '摘要同样受约束')
+
+  const body = renderReportHtml(report, { sources })
+  assert.doesNotMatch(body, /<li>国产大模型价格上涨20% \[1\]<\/li>/)
+  assert.match(body, /资料不足与不确定之处/)
+})
+
+test('normalizeReport：要点有依据但摘要方向相反时，摘要改用已通过要点拼句', () => {
+  const report = normalizeReport({
+    title: '价格调研报告',
+    summary: '国产大模型价格上涨20%。',
+    sections: [{ heading: '价格', points: [{ text: '国产大模型价格下降20%', sources: [1] }] }],
+  }, { question: '帮我调研国产大模型价格', sources: DOWN_SOURCES })
+  assert.ok(report)
+  assert.doesNotMatch(report.summary, /上涨/)
+  assert.match(report.summary, /下降20%/)
+})
+
+test('assessPointSupport：同一数值在资料里两个方向都出现过时，不按「相反」处理', () => {
+  const sources = collectReportSources([searchLog([
+    {
+      title: '高端型号价格上涨20%，入门型号价格下降20%',
+      url: 'https://example.com/mixed',
+      snippet: '高端型号价格上涨20%，入门型号价格下降20%。',
+    },
+  ])])
+  const verdict = assessPointSupport('高端型号价格上涨20%', sources)
+  assert.equal(verdict.ok, true, `同向说法应通过：${JSON.stringify(verdict.issues)}`)
+})

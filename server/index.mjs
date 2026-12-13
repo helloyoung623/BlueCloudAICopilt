@@ -18,8 +18,8 @@ import { fallbackSpec } from './spec.mjs'
 import { generatePageSpec } from './page-generator.mjs'
 import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
 import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
-import { detectReportRequest, REPORT_FORMATS, REPORT_FORMAT_LABELS, resolveFormatAnswer } from './report-intent.mjs'
-import { buildReportPrompt, collectReportSources, fallbackReport, normalizeReport, parseReportJson, renderReportHtml, sourcesAreDemo } from './report-build.mjs'
+import { detectReportRequest, REPORT_FORMATS, REPORT_FORMAT_LABELS, resolveFormatAnswer, stripFormatSpec } from './report-intent.mjs'
+import { buildReportPrompt, collectReportSources, fallbackReport, normalizeReportDetailed, parseReportJson, renderReportHtml, sourcesAreDemo } from './report-build.mjs'
 import { renderReportFile, reportFileName } from './report-file.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -561,9 +561,12 @@ export async function handleChat(req, res) {
     ? resolveFormatAnswer(messages, rawLastUserText)
     : null
   if (formatAnswer) {
+    // 回答是对排除条件的更正：先剥掉旧的格式小句，再明确本次要的格式，
+    // 否则「不要 Word、PDF 和 Markdown」会继续生效，解析又回到 needs-choice。
+    const question = stripFormatSpec(formatAnswer.question)
     messages[lastUserMessageIndex] = {
       ...messages[lastUserMessageIndex],
-      content: `${formatAnswer.question}，请输出 ${REPORT_FORMAT_LABELS[formatAnswer.format]} 格式`,
+      content: `${question}，请输出 ${REPORT_FORMAT_LABELS[formatAnswer.format]} 格式`,
     }
   }
   const lastUserText = messages[lastUserMessageIndex]?.content ?? ''
@@ -1074,10 +1077,16 @@ export async function handleChat(req, res) {
     if (sources.length) {
       const raw = await requestReportJson({ question, sources, draft, demo })
       if (closed) return
-      if (raw) report = normalizeReport(parseReportJson(raw), { question, sources })
+      let blocked = []
+      if (raw) {
+        const normalized = normalizeReportDetailed(parseReportJson(raw), { question, sources })
+        report = normalized.report
+        blocked = normalized.uncertain
+      }
       // 结构化整理没成（超时 / 格式不对 / 来源编号全对不上）：退回「只列真实来源」的兜底报告，
-      // 正文会说明没完成归纳，绝不编造结论。
-      if (!report) report = fallbackReport({ question, sources, draft })
+      // 正文会说明没完成归纳，绝不编造结论；被证据核对拦下的说法（例如「与资料原文相反」）
+      // 连同原因一起列进「资料不足与不确定之处」，不要因为退回兜底就把原因丢掉。
+      if (!report) report = fallbackReport({ question, sources, draft, notes: blocked })
     }
     if (closed) return
 

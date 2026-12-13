@@ -2,7 +2,7 @@
 // docx 读 word/document.xml，pdf 用 pdfjs 抽文本，markdown 直接读字符串——都不靠扩展名判断。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { REPORT_BASIS_NOTE, normalizeReport } from './report-build.mjs'
+import { REPORT_BASIS_NOTE, fallbackReport, normalizeReport } from './report-build.mjs'
 import { existsSync } from 'node:fs'
 import { inflateRawSync } from 'node:zlib'
 import path from 'node:path'
@@ -209,4 +209,42 @@ test('renderReportFile：编造的「上涨三倍」与挪到 2026 年的 20% �
   assert.ok(pdfNotes >= 0, 'pdf 缺少资料不足小节')
   assert.ok(pdfAll.indexOf('上涨三倍') > pdfNotes, 'pdf 里这句只能出现在资料不足清单')
   assert.ok(pdfAll.indexOf('2026年国产大模型价格下调20%') > pdfNotes, 'pdf 里挪年份的说法只能出现在资料不足清单')
+})
+
+// 第四轮反例：资料写「下降20%」，模型写「上涨20%」。
+// 聊天正文已经降级，这里确认三种下载文件同样不把它当结论（同一份 report 源）。
+test('renderReportFile：与资料方向相反的结论进不了任何格式的要点', async () => {
+  const sources = [{
+    index: 1, title: '国产大模型价格下降20%', url: 'https://example.com/down', snippet: '国产大模型价格下降20%。', demo: false,
+  }]
+  const parsed = {
+    title: '国产大模型价格调研报告',
+    summary: '国产大模型价格上涨20%。',
+    sections: [{ heading: '价格变化', points: [{ text: '国产大模型价格上涨20%', sources: [1] }] }],
+  }
+  const question = '帮我调研国产大模型价格'
+  const report = normalizeReport(parsed, { question, sources })
+    ?? fallbackReport({ question, sources, draft: '国产大模型价格上涨20%。' })
+  assert.equal(report.complete, false, '方向相反的要点不能被当成完整报告')
+
+  const md = await renderReportFile(report, { format: 'md', sources, generatedAt: GENERATED_AT })
+  const markdown = md.bytes.toString('utf8')
+  assert.doesNotMatch(markdown, /^- 国产大模型价格上涨20% \[1\]/m)
+  assert.ok(markdown.includes('- 未核实（助手草稿，未能对应到检索资料）：国产大模型价格上涨20%。'), markdown)
+  assert.ok(markdown.includes('- 国产大模型价格下降20% [1]'), '参考来源要给出可追溯的原文标题')
+  const summaryBlock = /^## 结论摘要\n\n([^\n]*)/m.exec(markdown)?.[1] ?? ''
+  assert.doesNotMatch(summaryBlock, /上涨/, '摘要不能沿用相反结论')
+
+  const docx = await renderReportFile(report, { format: 'docx', sources, generatedAt: GENERATED_AT })
+  const docxText = squeeze(readZipEntry(docx.bytes, 'word/document.xml').toString('utf8').replace(/<[^>]+>/g, ''))
+  const docxNotes = docxText.indexOf('资料不足与不确定之处')
+  assert.ok(docxNotes >= 0, 'docx 缺少资料不足小节')
+  assert.ok(docxText.indexOf('上涨20%') > docxNotes, 'docx 里这句只能出现在未核实清单')
+  assert.ok(docxText.indexOf('国产大模型价格下降20%') >= 0, 'docx 的来源条目要是原文标题')
+
+  const pdf = await renderReportFile(report, { format: 'pdf', sources, generatedAt: GENERATED_AT })
+  const pdfAll = squeeze(await pdfText(pdf.bytes))
+  const pdfNotes = pdfAll.indexOf('资料不足与不确定之处')
+  assert.ok(pdfNotes >= 0, 'pdf 缺少资料不足小节')
+  assert.ok(pdfAll.indexOf('上涨20%') > pdfNotes, 'pdf 里这句只能出现在未核实清单')
 })

@@ -46,6 +46,8 @@ const WANT = {
 // 「各一份 / 每种都要」是「所有格式」，但仍然要排除用户明确不要的。
 const WANT_ALL = /(各一份|各来一份|各给一份|都要|每种格式|所有格式|三种格式|每个格式|全部格式|都来一份|分别给|分别生成|其他格式|其余格式)/
 const NEGATION = /(不要|不用|别用|无需|不需要|不想要|别给|除了)/
+// 格式词：只用来判断「这一小句是在说格式」，不参与格式选择本身。
+const FORMAT_TOKEN = /(word|docx|pdf|markdown|\bmd\b|\.doc\b|\.pdf\b|\.md\b|格式|文件)/i
 
 /**
  * 逐小句解析格式：否定只作用于**本小句**，不会误伤后面的肯定要求。
@@ -142,9 +144,35 @@ export function detectReportRequest(text) {
 const BARE_FORMAT_ANSWER = /^(?:那|就|请|帮我|麻烦)?\s*(?:用|要|需要|输出|导出|给|来|改成|换成)?\s*(pdf|word|docx|markdown|md)\s*(?:格式|版|文件)?\s*(?:吧|就行|即可|可以|谢谢)?\s*[。.!！]?$/
 
 /**
+ * 去掉原话里的格式小句。
+ *
+ * 用户对追问的回答是对**排除条件**的更正：他说「用 PDF」，意思是「别管我刚才说的不要，
+ * 这次给 PDF」。接续时如果原话原样带上「不要 Word、PDF 和 Markdown」，旧排除仍然生效，
+ * 格式解析会再次落到 needs-choice（或者干脆没有可用格式），所以要先剥掉这些格式小句。
+ * 只剥同时含格式词与否定/「都要」的小句，调研主题里恰好出现的格式词不动。
+ *
+ * @param {string} text 用户原话
+ * @returns {string} 去掉格式小句后的说法（全被剥掉时原样返回）
+ */
+export function stripFormatSpec(text) {
+  const raw = String(text ?? '')
+  const kept = raw
+    .split(/[，,。；;！!？?\n]+/)
+    .map(clause => clause.trim())
+    .filter(clause => clause && !(FORMAT_TOKEN.test(clause) && (NEGATION.test(clause) || WANT_ALL.test(clause))))
+  return kept.join('，').trim() || raw.trim()
+}
+
+/**
  * 用户对「要 PDF 还是 Markdown」的回答。
  * 只在**上一条用户消息**确实是「排除了默认格式、还没定替代格式」的调研请求时才接管，
- * 免得把普通对话里的「用 PDF」误当成调研；回到被排除的格式也不接管。
+ * 免得把普通对话里的「用 PDF」误当成调研。
+ *
+ * 两种情况都接管：
+ * - 上一轮只排除了 Word（候选是 PDF / Markdown）：用户在这两个里选，照旧；
+ * - 上一轮把三种都排除了（候选为空，我们问的是「要哪一种」）：用户点名任何一种都算
+ *   对排除条件的更正，不能再回 null。
+ * 只排除 Word 时若回到被排除的 Word，视为没答到问题上，仍不接管。
  *
  * @param {{ role: string, content: string }[]} messages 含本轮在内的完整对话
  * @param {string} text 本轮用户原话
@@ -164,6 +192,8 @@ export function resolveFormatAnswer(messages, text) {
   const prior = messages[index].content
   const request = detectReportRequest(prior)
   if (!request.wants || request.formatChoice !== 'needs-choice') return null
-  if ((request.excludedFormats ?? []).includes(format)) return null
+  const candidates = request.formatCandidates ?? []
+  const allExcluded = candidates.length === 0
+  if (!allExcluded && (request.excludedFormats ?? []).includes(format)) return null
   return { question: prior, format, index }
 }
