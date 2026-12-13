@@ -772,25 +772,8 @@ function buildAutomation(input, context = {}) {
 export async function executeTool(name, args, context = {}) {
   try {
     const input = args && typeof args === 'object' ? args : {}
-    if (context.demo) {
-      if (name === 'get_weather') {
-        const location = String(input.location ?? '').trim()
-        if (!location) throw new Error('请告诉我要查询哪个地点')
-        return { ok: true, output: { location, condition: '晴（演示数据）', temperature: '24°C', todayHigh: '26°C', todayLow: '18°C', demo: true } }
-      }
-      if (name === 'web_search') {
-        const query = String(input.query ?? '').trim()
-        if (!query) throw new Error('请提供搜索关键词')
-        return { ok: true, output: { query, results: [{ title: '演示资讯', snippet: '这是一条模拟信息，不代表真实资讯。' }], demo: true } }
-      }
-      if (name === 'stock_quote') {
-        const symbols = String(input.symbols ?? '').trim()
-        if (!symbols) throw new Error('行情代码为空')
-        return { ok: true, output: { quotes: [{ name: symbols, price: 100, change: 0, changePct: 0 }], demo: true } }
-      }
-      if (!['get_current_time', 'calculate', 'create_automation', 'create_workbench', 'load_skill'].includes(name)) {
-        return { ok: false, output: { error: `演示模式不支持工具：${name}` } }
-      }
+    if (context.demo && !['get_current_time', 'calculate', 'get_weather', 'web_search', 'stock_quote', 'create_automation', 'create_workbench', 'load_skill'].includes(name)) {
+      return { ok: false, output: { error: `演示模式不支持工具：${name}` } }
     }
     if (name === 'get_current_time') {
       return { ok: true, output: formatTimeInZone(input.timezone) }
