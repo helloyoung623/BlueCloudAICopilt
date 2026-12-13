@@ -95,9 +95,9 @@ test('numericValues / missingNumbers：中文数字、单位与百分比都归�
 
   assert.deepEqual(missingNumbers('市场规模一万亿元', '该报告没有公布市场规模，数据未知。'), ['一万亿'])
   assert.deepEqual(missingNumbers('同比增长 50%', '同比增长约50%。'), [])
-  // 年份可以来自用户原话，否则「2026 年」这种时间范围会被误判成编造。
+  // 年份必须来自资料：用户提问里的年份不算依据，不能把 2025 年的数字写成 2026 年。
   assert.deepEqual(missingNumbers('2026 年的价格变化', '价格下调约 50%。'), ['2026'])
-  assert.deepEqual(missingNumbers('2026 年的价格变化', '价格下调约 50%。', '帮我调研 2026 年价格'), [])
+  assert.deepEqual(missingNumbers('2026 年的价格变化', '2025 年的价格变化。'), ['2026'])
 })
 
 test('assessPointSupport：编号对得上但内容对不上，不算有依据', () => {
@@ -336,4 +336,85 @@ test('renderReportHtml：带 [n]、依据范围说明、参考来源、转义 HT
   assert.match(demoHtml, /【演示模式】/)
   assert.match(demoHtml, /不要当作正式结论或对外引用/)
   assert.doesNotMatch(demoHtml, /可下载/)
+})
+
+// ── 验收反例：资料只说「上涨」，正文却补出幅度；资料写 2025 年，正文挪到 2026 年 ──
+// 这里断言的是最终聊天正文（renderReportHtml）和 normalizeReport 的收敛结果，
+// 不只断言数字提取函数 —— 用户实际看到的就是这段正文。
+const PRICE_SOURCES = collectReportSources([searchLog([
+  { title: '国产大模型价格上涨', url: 'https://example.com/up', snippet: '国产大模型价格上涨。' },
+  { title: '官方回应价格战：竞争仍将持续', url: 'https://example.com/reply', snippet: '相关负责人表示，竞争仍将持续。' },
+])])
+
+test('normalizeReport：资料没说幅度时，「三倍 / 百分之九 / 一半」都进不了结论与摘要', () => {
+  for (const claim of ['国产大模型价格上涨三倍', '国产大模型价格上涨百分之九', '国产大模型价格上涨一半']) {
+    const report = normalizeReport({
+      title: '价格调研报告',
+      summary: claim,
+      sections: [
+        { heading: '价格', points: [{ text: claim, sources: [1] }] },
+        { heading: '竞争', points: [{ text: '官方回应价格战：竞争仍将持续', sources: [2] }] },
+      ],
+    }, { question: '帮我调研 2026 年国产大模型价格', sources: PRICE_SOURCES })
+    assert.ok(report, `另一条有依据的要点应保留：${claim}`)
+    assert.deepEqual(report.sections.map(section => section.heading), ['竞争'])
+    assert.doesNotMatch(report.summary, /三倍|百分之九|一半/, `摘要不能沿用编造的幅度：${claim}`)
+    assert.match(report.summary, /官方回应价格战/)
+
+    const html = renderReportHtml(report, { sources: PRICE_SOURCES })
+    const noteIndex = html.indexOf('资料不足（[1]')
+    const claimIndex = html.indexOf(claim)
+    assert.ok(noteIndex >= 0, `应给出资料不足说明：${html}`)
+    assert.ok(claimIndex > noteIndex, `编造的幅度只能出现在资料不足清单里：${claim}`)
+    assert.doesNotMatch(html, new RegExp(`<li>${claim} \\[1\\]</li>`))
+  }
+})
+
+test('assessPointSupport：2025 年的 20% 不能挪到用户问的 2026 年（引两条资料也不行）', () => {
+  const sources = collectReportSources([searchLog([
+    { title: '2025年国产大模型价格下调20%', url: 'https://example.com/2025', snippet: '2025 年国产大模型 API 价格下调 20%。' },
+    { title: '2026年行业观察：竞争仍将持续', url: 'https://example.com/2026', snippet: '2026 年行业观察显示，竞争仍将持续。' },
+  ])])
+  const claim = '2026年国产大模型价格下调20%'
+
+  const single = assessPointSupport(claim, [sources[0]])
+  assert.equal(single.ok, false)
+  assert.ok(single.issues.some(issue => issue.kind === 'numbers' && issue.missing.includes('2026')))
+
+  // 数字分别来自两条资料（2026 来自第 2 条、20% 来自第 1 条）：同一小句没有一条资料能全部支持。
+  const stitched = assessPointSupport(claim, sources)
+  assert.equal(stitched.ok, false)
+  assert.ok(stitched.issues.some(issue => issue.kind === 'numbers'))
+
+  const report = normalizeReport({
+    title: '价格调研报告',
+    summary: claim,
+    sections: [
+      { heading: '价格', points: [{ text: claim, sources: [1, 2] }] },
+      { heading: '竞争', points: [{ text: '2026年行业观察：竞争仍将持续', sources: [2] }] },
+    ],
+  }, { question: '帮我调研 2026 年国产大模型价格', sources })
+  assert.ok(report)
+  assert.doesNotMatch(JSON.stringify(report.sections), /下调20%/)
+  assert.doesNotMatch(report.summary, /下调20%/)
+  assert.match(report.uncertain.join('\n'), /未能核实（\[1\]\[2\] 里的数字不是同一条资料给出的/)
+  assert.match(report.uncertain.join('\n'), /2026年国产大模型价格下调20%/)
+})
+
+test('assessPointSupport：资料压根没写年份时，提问里的 2026 年也不是依据', () => {
+  const sources = collectReportSources([searchLog([
+    { title: '国产大模型价格下调20%', snippet: '多家厂商将 API 价格下调 20%。' },
+  ])])
+  const verdict = assessPointSupport('2026年国产大模型价格下调20%', sources)
+  assert.equal(verdict.ok, false)
+  assert.ok(verdict.issues.some(issue => issue.kind === 'numbers' && issue.missing.includes('2026')))
+})
+
+test('numericValues：「百分之九 / 一半 / 三倍 / 翻两番 / 数倍」都能认出来', () => {
+  const values = new Map(numericValues('上涨百分之九，下降一半，增长三倍，翻两番，数倍增长').map(item => [item.raw, item.value]))
+  assert.equal(values.get('百分之九'), 0.09)
+  assert.equal(values.get('一半'), 0.5)
+  assert.equal(values.get('三倍'), 3)
+  assert.equal(values.get('翻两番'), 4)
+  assert.ok(Number.isNaN(values.get('数倍')))
 })

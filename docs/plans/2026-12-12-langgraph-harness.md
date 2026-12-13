@@ -1006,7 +1006,7 @@ export function reportFileName(title, format, { demo })                     // �
 | Graph 节点与轮次 | `server/agent-graph.mjs` 的 `report` 节点 → `server/index.mjs` 的 `runReportTurn`（预算 `REPORT_TURN_BUDGET_MS = 55s`） |
 | SSE 新事件 | `report.file`（id / name / format / mime / size / base64，正文之前下发） |
 | 前端落盘与下载 | `src/app/chat/report-file.ts`（复用语项目和产物同一份 IndexedDB）；`task-artifacts.tsx` 增加 `md` 格式与 `source: "report"` |
-| 测试 | `server/report-intent.test.mjs`、`server/report-build.test.mjs`、`server/report-file.test.mjs`、`tests/browser/report-download.test.mjs`；`server/agent-golden.test.mjs` 新增 4 个报告场景 |
+| 测试 | `server/report-intent.test.mjs`、`server/report-build.test.mjs`、`server/report-file.test.mjs`、`tests/browser/report-download.test.mjs`；`server/agent-golden.test.mjs` 新增报告场景（5.1.11 四个，5.1.12 再加三个） |
 
 **与施工图不一致、需要验收时留意的三点**
 
@@ -1028,7 +1028,7 @@ export function reportFileName(title, format, { demo })                     // �
 
 | 约束 | 实现 | 失败时 |
 |---|---|---|
-| 数值一致性 | `numericValues` 把「一万亿 / 50% / 九成 / 1.2 万辆」统一成数值，逐个要求出现在**被引资料**的标题与摘要里；四位年份允许来自用户原话 | 进「资料不足（[n] 的标题/摘要里没有出现「…」）」 |
+| 数值一致性 | `numericValues` 把「一万亿 / 50% / 九成 / 1.2 万辆」统一成数值，逐个要求出现在**被引资料**的标题与摘要里（四位年份同样必须来自资料，5.1.12 起） | 进「资料不足（[n] 的标题/摘要里没有出现「…」）」 |
 | 未知冲突 | 资料出现「未知 / 未公布 / 无法确认」且要点是量化断言 | 进「未能核实（[n] 的摘要说明该项未知…）」 |
 | 字面重合 | 要点与被引资料要有足够的二字词重合（去掉虚词组合） | 进「未能核实（[n] 的标题与摘要里没有对应表述）」 |
 | 摘要 | 过同一套核对；自称「已核实」直接判不合格；不合格时改用**已通过的要点**拼句并注明出处 | 不再出现「模型摘要比正文更大胆」 |
@@ -1043,6 +1043,30 @@ export function reportFileName(title, format, { demo })                     // �
 **五、搜索摘要。** Google 新闻 RSS 的 `description` 之前被丢掉（`snippet` 只有发布时间），报告只能靠标题，几乎必然走兜底。现在 description ≥30 字且不包含标题时才作为摘要保留；报告层再把「发布时间：…」前缀去掉，避免日期数字被当成资料提供的数据。
 
 **六、快照与测试。** 合并后重录一次快照，逐场景核对过：`demo-mode` 与 main 完全一致（只是 JSON 键顺序不同）；`route-fallback-event`、`skill-tool-enabled`、`skill-tool-text-enabled` 与本期上一版一致（本期既有变化）；本轮的差异只有 `research-intent`、`route-strong-research`（系统提示词多一段依据约束、正文多一句依据范围说明）和 `report-success` / `report-multi-format` / `report-demo`（同一原因）。单元/集成 505 项全绿。
+
+#### 5.1.12 第二轮验收修复（同一 PR #88，不新建 PR）
+
+**一、证据约束（量级写法 / 年份 / 同一小句）。** 复现的两个问题：资料只说「国产大模型价格上涨」，正文写「上涨三倍」也能过；资料写「2025 年下调 20%」，用户问 2026 年，正文写「2026 年下调 20%」也能过。
+
+| 漏洞 | 原因 | 现在 |
+|---|---|---|
+| 「三倍 / 一半 / 百分之九 / 数倍」绕过 | `numericValues` 原来只认阿拉伯数字、中文单位数字与「九成」，认不出的量级等于没写数字 | 增加百分比汉字、倍数、一半/半数、翻番、数倍的识别；「数倍」无法定量，只按原文比对 |
+| 提问年份被当成依据 | 四位年份命中提问原话就豁免 | 取消豁免：年份必须在被引资料里出现；资料没写年份，正文也不能替它补一个 |
+| 两条资料拼一句 | 数值按「被引资料合集」核对 | 每个含数字的小句必须由**同一条**被引资料同时支持；只有合集能凑齐时降级为「未能核实（数字不是同一条资料给出的）」 |
+| 摘要比正文松 | 摘要另走一套判断 | 摘要与要点走同一套数值 + 同一小句核对；不合格改用已通过要点拼句，仍不合格则整份走兜底 |
+
+测试不再只测数字提取函数：`server/report-build.test.mjs` 断言 `normalizeReport` + `renderReportHtml` 的最终正文（编造的幅度只能出现在「资料不足」里、摘要不含），`server/report-file.test.mjs` 从模型原始 JSON 渲染 docx / pdf / md 并解析字节断言三种文件同样不出现，`server/agent-golden.test.mjs` 新增 `report-unsupported-claim` 走完整 `handleChat`（假 RSS 检索 → 草稿 → 报告整理 → 文件 → 正文）。
+
+**二、只排除 Word 时不再默认 Word。** 「帮我调研新能源，不要Word」原来落到 `DEFAULT_REPORT_FORMAT` 直接给 docx。现在格式解析返回 `choice`：
+
+- 排除 Word、又没指定替代格式 → `needs-choice`：本轮只问「需要 PDF 还是 Markdown？」，**不检索、不生成文件、不调用模型**（图新增 `clarify` 节点，快照里 `modelRequests` 为空）；
+- 只剩一种可选（同时排除 Word 和 PDF）→ 用剩下那种，不算猜；三种都排除 → 同样先问；
+- 用户回「用 PDF / Markdown 就行」且上一轮正是这种请求 → `resolveFormatAnswer` 把它补成完整请求再走正常流程；回到被排除的格式、或上一轮不是这种请求时不接管；
+- 默认 Word 只在 Word 未被排除时继续生效（「不需要 PDF」仍然是 Word）。
+
+**三、测试与快照。** 新增 `report-format-choice` / `report-format-answer` / `report-unsupported-claim` 三个黄金场景；4 个既有报告场景只有 system 提示词哈希变化（提示词多了年份与量级约束），其余事件未变。单元/集成 512 项全绿。
+
+**仍未解决（如实）**：核对是机械的字面一致性，不是事实核查。语义曲解、资料本身有误、把「翻两番」改写成「增长三倍」这类等价说法、跨小句拼接（两句各取一半）仍可能漏检；「大幅 / 显著」这类没有具体数值的隐含量级无法判定。做不到「数字绝不出错」的承诺。
 
 ### 5.2 第三期：真实生成 Word / Excel / PPT 并可下载
 

@@ -18,7 +18,7 @@ import { fallbackSpec } from './spec.mjs'
 import { generatePageSpec } from './page-generator.mjs'
 import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
 import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
-import { detectReportRequest, REPORT_FORMATS } from './report-intent.mjs'
+import { detectReportRequest, REPORT_FORMATS, REPORT_FORMAT_LABELS, resolveFormatAnswer } from './report-intent.mjs'
 import { buildReportPrompt, collectReportSources, fallbackReport, normalizeReport, parseReportJson, renderReportHtml, sourcesAreDemo } from './report-build.mjs'
 import { renderReportFile, reportFileName } from './report-file.mjs'
 
@@ -49,7 +49,22 @@ const REPORT_MODEL_MAX_MS = 25_000
 const REPORT_MIN_MODEL_MS = 9_000
 // 单份文件上限：超过就不下发（base64 会撑爆 SSE），由正文如实说明这种格式没生成成功。
 const MAX_REPORT_FILE_BYTES = 1_500_000
-const REPORT_FORMAT_LABELS = { docx: 'Word', pdf: 'PDF', md: 'Markdown' }
+
+/**
+ * 排除了默认格式、又没指定替代格式时，把问题问清楚 —— 不替用户猜，也不悄悄回落到 Word。
+ * 候选只剩一种时不会走到这里（只剩一种不算猜）。
+ */
+export function buildFormatQuestion(excluded, candidates) {
+  const names = list => (Array.isArray(list) ? list : []).map(format => REPORT_FORMAT_LABELS[format] ?? format)
+  const excludedNames = names(excluded)
+  const candidateNames = names(candidates)
+  if (!candidateNames.length) {
+    return `<p>你把 ${excludedNames.join('、')} 都排除了，这样没有可生成的报告格式。请告诉我要哪一种（Word / PDF / Markdown），我再整理。</p>`
+  }
+  const choices = candidateNames.join(' 还是 ')
+  const examples = candidateNames.map(name => `「用 ${name}」`).join('或')
+  return `<p>你要求不要 ${excludedNames.join('、')}，但没说换成哪种格式。需要 ${choices}？回我${examples}就行，我再按你选的格式整理成报告。</p>`
+}
 
 const config = loadModelConfig()
 const validation = validateModelConfig(config)
@@ -534,7 +549,24 @@ export async function handleChat(req, res) {
   // 一句话意图：以前只有「构建工作台」开关能进流程，用户明确说了「做个工作台」却不触发。
   // 这里先按原话判一次（纯规则、零额外延迟），命中就把这一轮路由成对应模式；
   // 没命中仍然交给模型自己判断（create_workbench / create_automation 本来就常驻工具表）。
-  const lastUserText = [...messages].reverse().find(m => m.role === 'user')?.content ?? ''
+  const lastUserMessageIndex = (() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) if (messages[i].role === 'user') return i
+    return -1
+  })()
+  const rawLastUserText = messages[lastUserMessageIndex]?.content ?? ''
+  // 「只排除了默认格式、还没定替代格式」的调研请求，用户往往只回一句「用 PDF / Markdown」。
+  // 这一句本身没有调研词，所以把它补成上一轮的完整请求再走正常流程（检索 → 报告）。
+  // 只有紧邻的上一轮确实是那种调研请求时才接管，普通对话里的「用 PDF」不会被误判。
+  const formatAnswer = lastUserMessageIndex === messages.length - 1
+    ? resolveFormatAnswer(messages, rawLastUserText)
+    : null
+  if (formatAnswer) {
+    messages[lastUserMessageIndex] = {
+      ...messages[lastUserMessageIndex],
+      content: `${formatAnswer.question}，请输出 ${REPORT_FORMAT_LABELS[formatAnswer.format]} 格式`,
+    }
+  }
+  const lastUserText = messages[lastUserMessageIndex]?.content ?? ''
   const explicitWorkbench = body.workbench === true
   const intent = explicitWorkbench
     ? { mode: 'workbench', reason: 'explicit:workbench' }
@@ -545,13 +577,15 @@ export async function handleChat(req, res) {
   // 调研报告：与意图正交的判定（普通新闻、解释「什么是调研」都不命中）。
   // 三个通道不吃报告：工作台轮次（页面结构另走 JSON 通道）、自动化「立即执行」、新建任务弹窗。
   const reportRequest = detectReportRequest(lastUserText)
-  const reportFormats = reportRequest.wants
-    && body.automationRun !== true
+  const reportAllowed = body.automationRun !== true
     && !automationSeed
     && intent.mode !== 'workbench'
     && intent.mode !== 'ppt'
+  const reportFormats = reportRequest.wants && reportAllowed
     ? reportRequest.formats.filter(format => REPORT_FORMATS.includes(format))
     : []
+  // 排除了默认格式又没指定替代格式：不生成、也不默认 Word，先问用户要哪一种。
+  const reportNeedsFormatChoice = Boolean(reportAllowed && reportRequest.wants && reportRequest.formatChoice === 'needs-choice')
 
   // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
   // resolveChatModels 只决定「哪些模型已解锁」；本阶段再按任务类型给这批模型排序。
@@ -946,6 +980,20 @@ export async function handleChat(req, res) {
   const turnRemainingMs = () => REPORT_TURN_BUDGET_MS - (Date.now() - turnStartedAt)
 
   /**
+   * 只排除了默认格式、没说替代格式时，先把问题问清楚：不检索、不生成、不默认 Word。
+   * 用户回「用 PDF / 用 Markdown」后，由 resolveFormatAnswer 补成完整请求再走正常流程。
+   */
+  async function runFormatQuestion() {
+    const answer = buildFormatQuestion(reportRequest.excludedFormats ?? [], reportRequest.formatCandidates ?? [])
+    sse(res, 'answer.start', {})
+    sse(res, 'message.delta', { text: answer })
+    if (closed) return
+    sse(res, 'answer.end', {})
+    if (closed) return
+    sse(res, 'run.end', { text: answer, plainText: htmlToPlain(answer), usage: null, sources: [], followUps: [] })
+  }
+
+  /**
    * 用一次独立的「只输出 JSON」调用整理报告。失败（超时 / 上游错误 / 空内容）返回空串，
    * 由调用方退回 fallbackReport —— 绝不把半截内容当报告。
    * 迭代 modelConfigs 只是沿用现有降级顺序，不新增模型；请求里只有当前模型的配置。
@@ -1128,6 +1176,7 @@ export async function handleChat(req, res) {
     checkNewsSummary,
     runWorkbenchRound,
     runReportTurn,
+    runFormatQuestion,
     // 节点里要用到的纯函数，原样挂到 ctx 上（不进图状态）
     stripPlanJson,
     htmlToPlain,
@@ -1149,6 +1198,7 @@ export async function handleChat(req, res) {
     demoMode,
     automationSeed,
     reportFormats,
+    reportNeedsFormatChoice,
     activeToolNames: activeTools.map(tool => tool.function.name),
   }
 

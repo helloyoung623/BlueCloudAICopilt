@@ -385,6 +385,77 @@ const SCENARIOS = [
       : externalFetch(url),
   },
   {
+    // 只说了不要 Word、没说替代格式：先问清楚，不检索、不生成文件、不默认 Word。
+    name: 'report-format-choice',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研新能源，不要Word' }] },
+    chat: () => stream({ content: '<p>不该被调用。</p>' }),
+    assert: ({ events, modelRequests }) => {
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.match(text, /你要求不要 Word/)
+      assert.match(text, /需要 PDF 还是 Markdown/)
+      assert.ok(!events.some(event => event.event === 'report.file'), '问格式时不能生成任何文件')
+      assert.equal(modelRequests.length, 0, '问格式不该调用模型')
+    },
+  },
+  {
+    // 回答「用 PDF」：补成上一轮的完整请求，重新走调研并只生成 PDF。
+    name: 'report-format-answer',
+    body: {
+      model: 'deepseek',
+      modelToken: FULL_TOKEN,
+      messages: [
+        { role: 'user', content: '帮我调研一下国内大模型的价格战，不要Word' },
+        { role: 'assistant', content: '你要求不要 Word，但没说换成哪种格式。需要 PDF 还是 Markdown？' },
+        { role: 'user', content: '用 PDF' },
+      ],
+    },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-6', name: 'web_search', args: { query: '国产大模型 价格战' } }]), 'tool_calls')
+      : stream({ content: '<p>两家厂商的公开报道显示价格在调整，具体以公告为准。</p>' }),
+    assert: ({ events }) => {
+      const files = events.filter(event => event.event === 'report.file')
+      assert.equal(files.length, 1, '只生成用户选的那一种格式')
+      assert.equal(files[0].data.format, 'pdf')
+      assert.match(files[0].data.name, /\.pdf$/)
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.match(text, /可下载 PDF 文件/)
+    },
+  },
+  {
+    // 资料只说「价格上涨」，模型补出「三倍」：正文必须把它降级到「资料不足」，不能当结论。
+    name: 'report-unsupported-claim',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国产大模型的价格变化' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-5', name: 'web_search', args: { query: '国产大模型 价格' } }]), 'tool_calls')
+      : stream({ content: '<p>价格在上涨。</p>' }),
+    external: url => (url.hostname === 'news.google.com' && (url.searchParams.get('q') ?? '').includes('价格'))
+      ? new Response(`<rss><channel>
+    <item><title>国产大模型价格上涨</title><link>https://example.com/up</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>国产大模型价格上涨。</description></item>
+    <item><title>官方回应价格战：竞争仍将持续</title><link>https://example.com/reply</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>相关负责人表示，竞争仍将持续。</description></item>
+  </channel></rss>`)
+      : externalFetch(url),
+    report: () => jsonAnswer(JSON.stringify({
+      title: '国产大模型价格调研报告',
+      summary: '国产大模型价格上涨三倍。',
+      sections: [{
+        heading: '价格变化',
+        points: [
+          { text: '国产大模型价格上涨三倍', sources: [1] },
+          { text: '官方回应价格战：竞争仍将持续', sources: [2] },
+        ],
+      }],
+    })),
+    assert: ({ events, modelRequests }) => {
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.doesNotMatch(text, /上涨三倍 \[1\]/)
+      assert.match(text, /资料不足（\[1\] 的标题\/摘要里没有出现「三倍」）/)
+      const summaryHtml = /<h3>结论摘要<\/h3><p>([\s\S]*?)<\/p>/.exec(text)?.[1] ?? ''
+      assert.doesNotMatch(summaryHtml, /三倍/, '结论摘要不能沿用编造的幅度')
+      assert.ok(events.some(event => event.event === 'report.file'), '其他要点仍有依据，文件照常生成')
+      assert.ok(modelRequests.length >= 3, '检索 + 草稿 + 报告整理都应发生')
+    },
+  },
+  {
     // 演示模式：报告照常生成，但文件名带「（演示）」，正文顶部标注模拟数据。
     name: 'report-demo',
     body: { model: 'zhipu', modelToken: DEMO_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国内大模型的价格战' }] },
@@ -515,5 +586,6 @@ test('主聊天 Agent 循环黄金快照', async () => {
       expected[scenario.name],
       `场景 ${scenario.name} 的行为与黄金快照不一致`,
     )
+    scenario.assert?.(actual[scenario.name])
   }
 })

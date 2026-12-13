@@ -7,6 +7,8 @@ import {
   REPORT_FORMATS,
   detectReportRequest,
   parseReportFormats,
+  resolveFormatAnswer,
+  resolveReportFormats,
 } from './report-intent.mjs'
 
 const wants = text => detectReportRequest(text).wants
@@ -111,4 +113,58 @@ test('detectReportRequest：格式要求跟着命中的调研请求一起返回'
   // 解释型提问即使带格式词也不出报告。
   assert.equal(wants('什么是竞品分析？给我一份 PDF'), false)
   assert.deepEqual(formats('什么是竞品分析？给我一份 PDF'), [])
+})
+
+test('resolveReportFormats：只排除 Word、没说替代格式时不猜，交给上层去问', () => {
+  const request = detectReportRequest('帮我调研新能源，不要Word')
+  assert.equal(request.wants, true)
+  assert.deepEqual(request.formats, [], '不能默认回 Word')
+  assert.equal(request.formatChoice, 'needs-choice')
+  assert.deepEqual(request.formatCandidates, ['pdf', 'md'])
+  assert.deepEqual(request.excludedFormats, ['docx'])
+
+  const resolved = resolveReportFormats('帮我调研新能源，不要Word')
+  assert.equal(resolved.choice, 'needs-choice')
+  assert.deepEqual(resolved.candidates, ['pdf', 'md'])
+
+  // 默认 Word 仍然可用时照旧；否定别的格式不影响默认值。
+  assert.deepEqual(parseReportFormats('不需要 PDF'), ['docx'])
+  assert.deepEqual(parseReportFormats('不要 PDF'), ['docx'])
+  // 只剩一种时不算猜：没有第二种可选。
+  assert.equal(resolveReportFormats('不要 Word，也不要 PDF').choice, 'only-remaining')
+  assert.deepEqual(parseReportFormats('不要 Word，也不要 PDF'), ['md'])
+  // 三种都被排除 → 同样要问，不能生成。
+  assert.equal(resolveReportFormats('不要 Word，也不要 PDF，也不要 Markdown').choice, 'needs-choice')
+  assert.deepEqual(resolveReportFormats('不要 Word，也不要 PDF，也不要 Markdown').formats, [])
+  // 点名了替代格式就按点名的来。
+  assert.deepEqual(parseReportFormats('帮我调研新能源，不要Word，用 Markdown'), ['md'])
+  assert.deepEqual(parseReportFormats('不要 Word，其他格式都要'), ['pdf', 'md'])
+})
+
+test('resolveFormatAnswer：只回「用 PDF」时接上上一轮还差格式的调研请求', () => {
+  const prior = '帮我调研新能源，不要Word'
+  const base = [
+    { role: 'user', content: prior },
+    { role: 'assistant', content: '<p>需要 PDF 还是 Markdown？</p>' },
+  ]
+  assert.deepEqual(resolveFormatAnswer([...base, { role: 'user', content: '用 PDF' }], '用 PDF'), {
+    question: prior, format: 'pdf', index: 0,
+  })
+  assert.deepEqual(resolveFormatAnswer([...base, { role: 'user', content: 'Markdown 就行' }], 'Markdown 就行'), {
+    question: prior, format: 'md', index: 0,
+  })
+  // 回到被排除的格式不接管。
+  assert.equal(resolveFormatAnswer([...base, { role: 'user', content: '用 Word' }], '用 Word'), null)
+  // 上一轮不是「还差格式」的调研请求（默认 Word）不接管。
+  assert.equal(resolveFormatAnswer([
+    { role: 'user', content: '帮我调研新能源' },
+    { role: 'assistant', content: '<p>报告好了。</p>' },
+    { role: 'user', content: '用 PDF' },
+  ], '用 PDF'), null)
+  // 普通对话里的「用 PDF」不接管。
+  assert.equal(resolveFormatAnswer([
+    { role: 'user', content: '你好' },
+    { role: 'assistant', content: '<p>你好。</p>' },
+    { role: 'user', content: '用 PDF' },
+  ], '用 PDF'), null)
 })

@@ -17,6 +17,7 @@
 
 export const REPORT_FORMATS = Object.freeze(['docx', 'pdf', 'md'])
 export const DEFAULT_REPORT_FORMAT = 'docx'
+export const REPORT_FORMAT_LABELS = Object.freeze({ docx: 'Word', pdf: 'PDF', md: 'Markdown' })
 
 const NOUN_SRC = '(调研|研究报告|调研报告|深度研究|行业分析|行业研究|市场分析|市场研究|竞品分析|竞品调研|趋势分析|分析报告|综述)'
 const REPORT_NOUN = new RegExp(NOUN_SRC)
@@ -51,10 +52,15 @@ const NEGATION = /(不要|不用|别用|无需|不需要|不想要|别给|除了
  * 例：「不要PDF，Word和Markdown」→ PDF 排除，后一小句的 Word / Markdown 照常要。
  * 「不要PDF，其他格式都要」→ 其他格式都要 = 全部减去 PDF。
  * 不认识的说法不猜，按「没指定」处理（默认 Word）。
+ *
+ * 但默认 Word 只在**用户没有排除 Word** 时成立：只说了「不要 Word」又没说换成哪种，
+ * 三种里还剩两种可能，这时不能替用户挑一种，返回 needs-choice 让上层去问。
+ * 只剩一种时不算猜（没有第二种可选），直接用剩下那一种；三种全排除则同样要问。
+ *
  * @param {string} text 用户原话
- * @returns {string[]} 按 REPORT_FORMATS 顺序去重
+ * @returns {{ formats: string[], choice: 'explicit'|'all'|'default'|'only-remaining'|'needs-choice', excluded: string[], candidates: string[] }}
  */
-export function parseReportFormats(text) {
+export function resolveReportFormats(text) {
   const raw = String(text ?? '').toLowerCase()
   const excluded = new Set()
   const wanted = new Set()
@@ -77,28 +83,87 @@ export function parseReportFormats(text) {
     }
   }
 
+  const excludedList = REPORT_FORMATS.filter(format => excluded.has(format))
   // 点名了格式就以点名的为准：「PDF 和 Word 各一份」是这两种，不是三种；
   // 「各一份」只在**没点名任何格式**时才表示「所有格式」。
   if (wanted.size) {
     const picked = [...wanted].filter(format => !excluded.has(format))
-    if (picked.length) return REPORT_FORMATS.filter(format => picked.includes(format))
+    if (picked.length) {
+      return { formats: REPORT_FORMATS.filter(format => picked.includes(format)), choice: 'explicit', excluded: excludedList, candidates: [] }
+    }
   }
-  if (wantsAll) return REPORT_FORMATS.filter(format => !excluded.has(format))
-  return [DEFAULT_REPORT_FORMAT]
+  if (wantsAll) {
+    const all = REPORT_FORMATS.filter(format => !excluded.has(format))
+    if (all.length) return { formats: all, choice: 'all', excluded: excludedList, candidates: [] }
+  }
+  const remaining = REPORT_FORMATS.filter(format => !excluded.has(format))
+  // 默认 Word 仍然可用（用户只排除了别的格式）时，才轮到「未指定 → Word」。
+  if (!excluded.has(DEFAULT_REPORT_FORMAT)) {
+    return { formats: [DEFAULT_REPORT_FORMAT], choice: 'default', excluded: excludedList, candidates: [] }
+  }
+  if (remaining.length === 1) {
+    return { formats: remaining, choice: 'only-remaining', excluded: excludedList, candidates: [] }
+  }
+  // 排除了默认格式、又没指定替代：不猜，交给上层问用户。
+  return { formats: [], choice: 'needs-choice', excluded: excludedList, candidates: remaining }
+}
+
+/** 只取格式列表（保持旧接口）。needs-choice 时返回空数组 —— 必须问过用户才能定。 */
+export function parseReportFormats(text) {
+  return resolveReportFormats(text).formats
 }
 
 /**
  * 这一轮是不是「要一份真实调研报告」。
  * @param {string} text 用户这一轮的原话
- * @returns {{ wants: boolean, formats: string[], reason: string }}
+ * @returns {{ wants: boolean, formats: string[], formatChoice: string, formatCandidates: string[], reason: string }}
  */
 export function detectReportRequest(text) {
   const raw = String(text ?? '').trim()
-  if (!raw) return { wants: false, formats: [], reason: 'empty' }
+  if (!raw) return { wants: false, formats: [], formatChoice: 'none', formatCandidates: [], reason: 'empty' }
 
   const hasNoun = REPORT_NOUN.test(raw) || REPORT_SITUATION.test(raw)
-  if (!hasNoun) return { wants: false, formats: [], reason: 'no-research-word' }
-  if (REPORT_CONCEPT.some(pattern => pattern.test(raw))) return { wants: false, formats: [], reason: 'concept-or-method' }
-  if (!REPORT_ASK.test(raw) && !REPORT_ASK_LEAD.test(raw)) return { wants: false, formats: [], reason: 'no-request' }
-  return { wants: true, formats: parseReportFormats(raw), reason: 'report:request' }
+  if (!hasNoun) return { wants: false, formats: [], formatChoice: 'none', formatCandidates: [], reason: 'no-research-word' }
+  if (REPORT_CONCEPT.some(pattern => pattern.test(raw))) return { wants: false, formats: [], formatChoice: 'none', formatCandidates: [], reason: 'concept-or-method' }
+  if (!REPORT_ASK.test(raw) && !REPORT_ASK_LEAD.test(raw)) return { wants: false, formats: [], formatChoice: 'none', formatCandidates: [], reason: 'no-request' }
+  const format = resolveReportFormats(raw)
+  return {
+    wants: true,
+    formats: format.formats,
+    formatChoice: format.choice,
+    formatCandidates: format.candidates,
+    excludedFormats: format.excluded,
+    reason: 'report:request',
+  }
+}
+
+// 只回了一个格式名的追问（「用 PDF」「Markdown 就行」）：不单独构成调研请求，
+// 但接着上一轮「只排除了 Word、还没定格式」的问题回答时，应该按这一种格式继续。
+const BARE_FORMAT_ANSWER = /^(?:那|就|请|帮我|麻烦)?\s*(?:用|要|需要|输出|导出|给|来|改成|换成)?\s*(pdf|word|docx|markdown|md)\s*(?:格式|版|文件)?\s*(?:吧|就行|即可|可以|谢谢)?\s*[。.!！]?$/
+
+/**
+ * 用户对「要 PDF 还是 Markdown」的回答。
+ * 只在**上一条用户消息**确实是「排除了默认格式、还没定替代格式」的调研请求时才接管，
+ * 免得把普通对话里的「用 PDF」误当成调研；回到被排除的格式也不接管。
+ *
+ * @param {{ role: string, content: string }[]} messages 含本轮在内的完整对话
+ * @param {string} text 本轮用户原话
+ * @returns {{ question: string, format: string, index: number } | null}
+ */
+export function resolveFormatAnswer(messages, text) {
+  const answer = BARE_FORMAT_ANSWER.exec(String(text ?? '').trim().toLowerCase())
+  if (!answer || !Array.isArray(messages) || messages.length < 2) return null
+  const format = { pdf: 'pdf', word: 'docx', docx: 'docx', markdown: 'md', md: 'md' }[answer[1]]
+  if (!format) return null
+  // 只认紧邻的上一条用户消息（中间隔着助手那句提问）。
+  let index = -1
+  for (let i = messages.length - 2; i >= 0; i -= 1) {
+    if (messages[i]?.role === 'user' && String(messages[i]?.content ?? '').trim()) { index = i; break }
+  }
+  if (index < 0) return null
+  const prior = messages[index].content
+  const request = detectReportRequest(prior)
+  if (!request.wants || request.formatChoice !== 'needs-choice') return null
+  if ((request.excludedFormats ?? []).includes(format)) return null
+  return { question: prior, format, index }
 }

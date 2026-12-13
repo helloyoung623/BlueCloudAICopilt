@@ -2,7 +2,7 @@
 // docx 读 word/document.xml，pdf 用 pdfjs 抽文本，markdown 直接读字符串——都不靠扩展名判断。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { REPORT_BASIS_NOTE } from './report-build.mjs'
+import { REPORT_BASIS_NOTE, normalizeReport } from './report-build.mjs'
 import { existsSync } from 'node:fs'
 import { inflateRawSync } from 'node:zlib'
 import path from 'node:path'
@@ -162,4 +162,51 @@ test('resolveReportFontPath：找不到字体时明确报错，不静默降级',
   assert.throws(() => resolveReportFontPath(fake), /找不到报告字体/)
   // 本地跑源码时字体目录跟着 server/ 走，与 cwd 无关
   assert.equal(path.dirname(found), path.join(path.dirname(fileURLToPath(import.meta.url)), 'assets', 'fonts'))
+})
+
+// 下载文件里也不能出现「资料没写、正文自己补」的幅度或挪过年份的数字：
+// 这里从模型原始 JSON 走 normalizeReport，再渲染三种文件，直接读最终字节里的文本。
+test('renderReportFile：编造的「上涨三倍」与挪到 2026 年的 20% 都进不了下载文件', async () => {
+  const sources = [
+    { index: 1, title: '2025年国产大模型价格下调20%', url: 'https://example.com/up', snippet: '2025 年国产大模型 API 价格下调 20%。', demo: false },
+    { index: 2, title: '2026年行业观察：竞争仍将持续', url: 'https://example.com/reply', snippet: '2026 年行业观察显示，竞争仍将持续。', demo: false },
+  ]
+  const report = normalizeReport({
+    title: '价格调研报告',
+    summary: '国产大模型价格上涨三倍。',
+    sections: [
+      {
+        heading: '价格',
+        points: [
+          { text: '国产大模型价格上涨三倍', sources: [1] },
+          { text: '2026年国产大模型价格下调20%', sources: [1, 2] },
+        ],
+      },
+      { heading: '竞争', points: [{ text: '2026年行业观察：竞争仍将持续', sources: [2] }] },
+    ],
+  }, { question: '帮我调研 2026 年国产大模型价格', sources })
+  assert.ok(report, '另一条要点有依据，报告应生成')
+
+  const md = await renderReportFile(report, { format: 'md', sources, generatedAt: GENERATED_AT })
+  const markdown = md.bytes.toString('utf8')
+  assert.doesNotMatch(markdown, /^- 国产大模型价格上涨三倍 \[1\]/m)
+  assert.ok(markdown.includes('- 资料不足（[1] 的标题/摘要里没有出现「三倍」）：国产大模型价格上涨三倍'), markdown)
+  assert.doesNotMatch(markdown, /^- 2026年国产大模型价格下调20%/m)
+  assert.ok(markdown.includes('- 未能核实（[1][2] 里的数字不是同一条资料给出的，无法确认属于同一事实）：2026年国产大模型价格下调20%'), markdown)
+  assert.ok(markdown.includes('- 2026年行业观察：竞争仍将持续 [2]'))
+
+  const docx = await renderReportFile(report, { format: 'docx', sources, generatedAt: GENERATED_AT })
+  const docxText = readZipEntry(docx.bytes, 'word/document.xml').toString('utf8').replace(/<[^>]+>/g, '')
+  const docxNotes = docxText.indexOf('资料不足与不确定之处')
+  assert.ok(docxNotes >= 0, 'docx 缺少资料不足小节')
+  assert.ok(docxText.indexOf('上涨三倍') > docxNotes, 'docx 里这句只能出现在资料不足清单')
+  assert.ok(squeeze(docxText).includes('资料不足（[1]的标题/摘要里没有出现「三倍」）'), '资料不足说明要带来源编号')
+  assert.ok(squeeze(docxText).includes('资料不足（[1]的标题/摘要里没有出现「三倍」）'), '资料不足说明要带来源编号')
+
+  const pdf = await renderReportFile(report, { format: 'pdf', sources, generatedAt: GENERATED_AT })
+  const pdfAll = squeeze(await pdfText(pdf.bytes))
+  const pdfNotes = pdfAll.indexOf('资料不足与不确定之处')
+  assert.ok(pdfNotes >= 0, 'pdf 缺少资料不足小节')
+  assert.ok(pdfAll.indexOf('上涨三倍') > pdfNotes, 'pdf 里这句只能出现在资料不足清单')
+  assert.ok(pdfAll.indexOf('2026年国产大模型价格下调20%') > pdfNotes, 'pdf 里挪年份的说法只能出现在资料不足清单')
 })

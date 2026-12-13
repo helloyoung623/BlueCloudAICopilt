@@ -4,7 +4,8 @@
  * 四条硬规则：
  * 1. 结论只能引用**本轮真实检索到的**来源；来源编号越界、没有编号的要点一律不进正文。
  * 2. **编号有效 ≠ 事实成立。** 编号只证明「模型声称它来自第 n 条资料」，所以每条要点还要过
- *    `assessPointSupport`：数值必须在该条资料的标题/摘要里出现过，并且要点与资料有字面重合。
+ *    `assessPointSupport`：数值（含年份、倍数、百分比写法）必须在被引资料的标题/摘要里出现过，
+ *    同一小句的数字要由同一条资料同时支持，并且要点与资料有字面重合。
  *    过不了的说法挪进「资料不足与不确定之处」，不冒充有依据的结论。
  * 3. 这只是**必要不充分**的机械检查：字面能对上，语义仍可能被曲解、资料本身也可能有错。
  *    所以正文、文件里都不说「已核实」，只说「编号对应到某条检索结果」。
@@ -102,53 +103,114 @@ function cnToNumber(text) {
 }
 
 /**
- * 抽出文本里的数值（含「一万亿」「50%」「1.2万辆」这类带单位写法），统一成数值比较。
+ * 抽出文本里的数值（含「一万亿」「50%」「1.2万辆」「三四倍」「百分之九」「一半」这类写法），
+ * 统一成数值比较。解析不了的量级说法（「数倍」）记成 NaN，只按原文比对。
  * @returns {{raw:string, value:number, year:boolean}[]}
  */
 export function numericValues(text) {
   const out = []
   const source = String(text ?? '')
+  const spans = []
+  const overlaps = (start, end) => spans.some(([a, b]) => start < b && a < end)
+  const push = (raw, value, { year = false, start, end } = {}) => {
+    if (Number.isInteger(start)) spans.push([start, end])
+    out.push({ raw, value, year })
+  }
+
+  // 「百分之三十五」必须先整体吃掉：否则里面的「三十五」会被再算成 35，和 0.35 对不上。
+  for (const match of source.matchAll(/百分之([零〇一二两三四五六七八九十百]+)/g)) {
+    const value = cnToNumber(match[1])
+    if (value == null || !Number.isFinite(value)) continue
+    push(match[0], value / 100, { start: match.index, end: match.index + match[0].length })
+  }
+  // 「数倍 / 数十倍」说不清具体几倍：先整体吃掉，只有资料原文里也这么写才算对得上。
+  // 顺序必须在普通「N 倍」之前，否则「数十倍」会被拆成「十倍」。
+  for (const match of source.matchAll(/数十?倍/g)) {
+    push(match[0], NaN, { start: match.index, end: match.index + match[0].length })
+  }
+  // 「三倍 / 十倍 / 0.5 倍」：资料只说「上涨」时，正文自己补出倍数是编造。
+  for (const match of source.matchAll(/(\d+(?:\.\d+)?|[零〇一二两三四五六七八九十百]+)\s*倍/g)) {
+    if (overlaps(match.index, match.index + match[0].length)) continue
+    const value = /^\d/.test(match[1]) ? Number(match[1]) : cnToNumber(match[1])
+    if (value == null || !Number.isFinite(value)) continue
+    push(match[0].trim(), value, { start: match.index, end: match.index + match[0].length })
+  }
+  // 「翻两番」= ×4（每番翻一倍）；「翻倍 / 翻番」= ×2。
+  for (const match of source.matchAll(/翻([一二两三四五六七八九十\d]+)番|翻倍|翻番/g)) {
+    if (overlaps(match.index, match.index + match[0].length)) continue
+    const folds = match[1] ? cnToNumber(match[1].replace(/两/g, '二')) : 1
+    if (folds == null || !Number.isFinite(folds)) continue
+    push(match[0], 2 ** folds, { start: match.index, end: match.index + match[0].length })
+  }
+  for (const match of source.matchAll(/一半|半数/g)) {
+    push(match[0], 0.5, { start: match.index, end: match.index + match[0].length })
+  }
   for (const match of source.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(万亿|亿|万|千|百|％|%)?/g)) {
+    if (overlaps(match.index, match.index + match[0].length)) continue
     const digits = match[1].replace(/,/g, '')
     const value = Number(digits)
     if (!Number.isFinite(value)) continue
     const scale = match[2] ? UNIT_SCALE[match[2]] : 1
-    out.push({
-      raw: match[0].trim(),
-      value: value * scale,
-      // 单独的四位年份：既可能是提问里的时间范围，也可能是资料里的时间，允许来自用户原话。
+    push(match[0].trim(), value * scale, {
+      // 单独的四位年份：资料里没写这个年份，就不能把它当成资料给的时间。
       year: !match[2] && /^(19|20)\d{2}$/.test(digits),
+      start: match.index,
+      end: match.index + match[0].length,
     })
   }
   for (const match of source.matchAll(/[零〇一二两三四五六七八九十百千万亿]{2,}/g)) {
+    if (overlaps(match.index, match.index + match[0].length)) continue
     const raw = match[0]
     if (!/[百千万亿十]/.test(raw)) continue
     const value = cnToNumber(raw)
     if (value == null || !Number.isFinite(value)) continue
-    out.push({ raw, value, year: false })
+    push(raw, value, { start: match.index, end: match.index + match[0].length })
   }
   // 「九成 / 三成」这类比例写法也算数值，否则「下降九成」会被当成没有数字。
   for (const match of source.matchAll(/([一二三四五六七八九十]{1,3})成/g)) {
+    if (overlaps(match.index, match.index + match[0].length)) continue
     const value = cnToNumber(match[1])
     if (value == null || !Number.isFinite(value)) continue
-    out.push({ raw: match[0], value: value * 0.1, year: false })
+    push(match[0], value * 0.1, { start: match.index, end: match.index + match[0].length })
   }
   return out
 }
 
 const sameValue = (a, b) => Math.abs(a - b) <= Math.max(1e-6, Math.abs(a) * 1e-6)
 
-/** 要点里的数值是否都能在资料里找到（年份允许来自用户原话）。 */
-export function missingNumbers(text, corpus, question = '') {
-  const corpusValues = numericValues(corpus).map(item => item.value)
-  const questionValues = numericValues(question).map(item => item.value)
+/**
+ * 文本里的数值是否都能在资料里找到。
+ * 年份也必须来自资料：用户提问里的年份只是问题范围，不是事实依据，
+ * 不能把资料里 2025 年的数字改写到用户问的 2026 年上。
+ */
+export function missingNumbers(text, corpus) {
+  const corpusValues = numericValues(corpus).filter(item => Number.isFinite(item.value)).map(item => item.value)
+  const corpusText = String(corpus ?? '')
   const missing = []
   for (const item of numericValues(text)) {
-    if (item.year && questionValues.some(value => sameValue(value, item.value))) continue
+    if (!Number.isFinite(item.value)) {
+      if (!corpusText.includes(item.raw)) missing.push(item.raw)
+      continue
+    }
     if (corpusValues.some(value => sameValue(value, item.value))) continue
     if (!missing.includes(item.raw)) missing.push(item.raw)
   }
   return missing
+}
+
+// 一句话里的数字必须能在**同一条**资料里凑齐：分别来自两条资料时，
+// 「2025 年下调 20%」+ 另一条提到 2026 年，就能被拼成「2026 年下调 20%」。
+const CLAUSE_SPLIT = /[，,；;。！？!?：:]/
+
+/** 找出「有数值、但没有任何一条被引资料能同时支持这些数值」的小句。 */
+function uncoveredNumericClauses(text, sources) {
+  const bad = []
+  for (const clause of String(text ?? '').split(CLAUSE_SPLIT).map(item => item.trim()).filter(Boolean)) {
+    if (!numericValues(clause).length) continue
+    const covered = sources.some(source => missingNumbers(clause, `${source.title} ${source.snippet}`).length === 0)
+    if (!covered) bad.push(clause)
+  }
+  return bad
 }
 
 // 两个字的虚词组合不参与「字面重合」判断，否则任何中文句子都能对上任何资料。
@@ -189,18 +251,21 @@ const QUANT_CLAIM = /(增长|下降|上升|下滑|达到|突破|超过|降至|�
  * 一条要点能不能算「有检索依据」。
  *
  * 只做机械检查，**不判断语义是否被曲解、也不判断资料本身真假**：
- * - 数值：要点里的数字必须在被引资料的标题/摘要里出现过（年份可来自用户原话）；
+ * - 数值：要点里的数字必须在被引资料的标题/摘要里出现过；年份也一样，不能用提问的年份顶替；
+ * - 同一小句的数字要能由同一条资料凑齐，避免把两条资料的数字拼成一句；
  * - 未知冲突：资料说该项未知，正文却给量化结论 → 不算有依据；
  * - 字面重合：要点与被引资料要有足够的二字词重合，避免「编号对得上、内容对不上」。
  *
  * @returns {{ ok: boolean, issues: { kind: string, missing?: string[] }[] }}
  */
-export function assessPointSupport(text, citedSources, { question = '' } = {}) {
+export function assessPointSupport(text, citedSources) {
   const sources = Array.isArray(citedSources) ? citedSources.filter(Boolean) : []
   const corpus = sources.map(source => `${source.title} ${source.snippet}`).join('\n')
   const issues = []
-  const missing = missingNumbers(text, corpus, question)
+  const missing = missingNumbers(text, corpus)
   if (missing.length) issues.push({ kind: 'numbers', missing })
+  // 数字分别来自两条资料时，「没缺数字」也可能是一句拼出来的新事实：同一小句必须有一条资料能全部支持。
+  else if (sources.length && uncoveredNumericClauses(text, sources).length) issues.push({ kind: 'numbers', missing: [] })
   if (UNKNOWN_MARKER.test(corpus) && QUANT_CLAIM.test(String(text ?? ''))) issues.push({ kind: 'unknown' })
 
   const pointBigrams = cjkBigrams(text)
@@ -225,7 +290,12 @@ const citedLabel = indexes => indexes.map(index => `[${index}]`).join('')
 function unverifiedNote(text, indexes, issues) {
   const label = indexes.length ? citedLabel(indexes) : '（未标注来源）'
   const numbers = issues.find(issue => issue.kind === 'numbers')
-  if (numbers) return `资料不足（${label} 的标题/摘要里没有出现「${numbers.missing.join('、')}」）：${text}`
+  if (numbers) {
+    if (numbers.missing.length) {
+      return `资料不足（${label} 的标题/摘要里没有出现「${numbers.missing.join('、')}」）：${text}`
+    }
+    return `未能核实（${label} 里的数字不是同一条资料给出的，无法确认属于同一事实）：${text}`
+  }
   if (issues.some(issue => issue.kind === 'unknown')) {
     return `未能核实（${label} 的摘要说明该项未知或未公布，正文没有给出具体数值）：${text}`
   }
@@ -247,6 +317,8 @@ export function buildReportPrompt({ question, sources, draft, demo = false, maxS
     `要求：1) 分节 1~${maxSections} 个，每节 1~${MAX_POINTS_PER_SECTION} 条，详略按问题大小决定；`,
     '2) 每条要点必须至少带一个 sources 编号，编号只能取下面给定的资料序号；',
     '3) 资料里没有的数字、时间、结论一律不要写，也不要换算、推算或靠常识补全；数字要沿用资料里的写法，查不到就写进 limitations；',
+    '3b) 年份必须来自资料：资料写 2025 年就写 2025 年，不要改成提问里的年份，也不要把别的年份的数字挂到用户问的年份上；',
+    '3c) 资料只说「上涨 / 下降」而没有幅度时，不要自己补「三倍」「一半」「百分之九」「数倍」这类量级；',
     '4) 结论摘要里的每个事实也必须能对上资料，不要写资料里没有的说法；',
     '5) 不要写「已核实 / 已确认 / 已经证实」这类说法——编号只表示对应哪条资料；',
     '6) 不要输出链接或来源名称列表（界面和文件会单独列出）；',
@@ -296,12 +368,14 @@ export function deriveReportTitle(question) {
 }
 
 /** 摘要必须也是「有依据」的：数值能对上资料、与资料/要点有字面重合，且不自称已核实。 */
-function summaryIsSupported(summary, sources, points, question) {
+function summaryIsSupported(summary, sources, points) {
   const text = clean(summary)
   if (!text) return false
   if (/(已核实|已确认|已证实|经核实|真实可靠|事实核实)/.test(text)) return false
-  const corpus = (Array.isArray(sources) ? sources : []).map(source => `${source.title} ${source.snippet}`).join('\n')
-  if (missingNumbers(text, corpus, question).length) return false
+  const list = Array.isArray(sources) ? sources : []
+  const corpus = list.map(source => `${source.title} ${source.snippet}`).join('\n')
+  if (missingNumbers(text, corpus).length) return false
+  if (list.length && uncoveredNumericClauses(text, list).length) return false
   const summaryBigrams = cjkBigrams(text)
   const supportBigrams = cjkBigrams(`${corpus}\n${(points ?? []).map(point => point.text).join('；')}`)
   if (!summaryBigrams.size) return clean(text).length >= 4
@@ -349,7 +423,7 @@ export function normalizeReport(parsed, { question, sources }) {
         continue
       }
       const citedSources = unique.map(index => sources[index - 1]).filter(Boolean)
-      const verdict = assessPointSupport(text, citedSources, { question })
+      const verdict = assessPointSupport(text, citedSources)
       if (!verdict.ok) {
         if (uncertain.length < MAX_LIMITATIONS) uncertain.push(unverifiedNote(text, unique, verdict.issues))
         continue
@@ -371,7 +445,7 @@ export function normalizeReport(parsed, { question, sources }) {
   const modelSummary = clip(clean(parsed.summary), MAX_SUMMARY_CHARS)
   // 摘要不能比正文更「大胆」：模型原句过不了核对时，改用已通过的要点拼一句，并说明来源。
   const derivedPoints = [...new Set(passedPoints.map(point => point.text))].slice(0, 3)
-  const summary = summaryIsSupported(modelSummary, sources, passedPoints, question)
+  const summary = summaryIsSupported(modelSummary, sources, passedPoints)
     ? modelSummary
     : clip(`${derivedPoints.join('；')}（以上取自下列带来源编号的要点）`, MAX_SUMMARY_CHARS)
 

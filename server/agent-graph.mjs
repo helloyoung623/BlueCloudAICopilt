@@ -55,7 +55,17 @@ export function initialChatState(input, conversation) {
  */
 export function buildChatGraph(ctx, options = {}) {
   // route：原 handleChat 里 `if (workbenchRound) { … return }` 的分叉
-  const route = state => (state.input.workbenchRound ? 'workbench' : 'agent')
+  // clarify：排除了 Word 又没说替代格式 —— 先问清楚，不检索也不默认 Word。
+  const route = state => (state.input.workbenchRound
+    ? 'workbench'
+    : state.input.reportNeedsFormatChoice ? 'clarify' : 'agent')
+
+  // clarify：只发一句格式追问就结束本轮，不调用任何模型 / 工具。
+  async function clarify() {
+    if (ctx.isClosed()) return { next: 'end' }
+    await ctx.runFormatQuestion()
+    return { next: 'end' }
+  }
 
   // workbench：直接调用 ctx.runWorkbenchRound()（原 if (workbenchRound) {…} 整块搬进 index.mjs 的一个函数）
   async function workbench() {
@@ -454,12 +464,14 @@ export function buildChatGraph(ctx, options = {}) {
 
   return new StateGraph(ChatState)
     .addNode('workbench', workbench)
+    .addNode('clarify', clarify)
     .addNode('agent', agent)
     .addNode('tools', tools)
     .addNode('finalize', finalize)
     .addNode('report', report)
-    .addConditionalEdges(START, route, ['workbench', 'agent'])
+    .addConditionalEdges(START, route, ['workbench', 'clarify', 'agent'])
     .addEdge('workbench', END)
+    .addEdge('clarify', END)
     .addConditionalEdges('agent', pick, { agent: 'agent', tools: 'tools', finalize: 'finalize', report: 'report', end: END })
     .addConditionalEdges('tools', pick, { agent: 'agent', end: END })
     .addEdge('finalize', END)
