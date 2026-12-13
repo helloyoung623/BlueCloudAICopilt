@@ -458,6 +458,79 @@ const SCENARIOS = [
     },
   },
   {
+    // 复现一：整句里带格式否定（没有逗号），回「用 PDF」后不能再追问，并且主题不能丢。
+    name: 'report-format-answer-inline-negation',
+    body: {
+      model: 'deepseek',
+      modelToken: FULL_TOKEN,
+      messages: [
+        { role: 'user', content: '帮我调研新能源但不要Word、PDF和Markdown' },
+        { role: 'assistant', content: '你把 Word、PDF、Markdown 都排除了，请告诉我要哪一种（Word / PDF / Markdown）。' },
+        { role: 'user', content: '用 PDF' },
+      ],
+    },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-9', name: 'web_search', args: { query: '新能源 行业 现状' } }]), 'tool_calls')
+      : stream({ content: '<p>资料里有相关报道，具体以原文为准。</p>' }),
+    assert: ({ events, modelRequests, rawRequests }) => {
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.doesNotMatch(text, /需要 PDF 还是 Markdown|请告诉我要哪一种/, '已经答过格式，不能再追问')
+      const files = events.filter(event => event.event === 'report.file')
+      assert.equal(files.length, 1, '应直接生成报告')
+      assert.equal(files[0].data.format, 'pdf')
+      assert.match(text, /可下载 PDF 文件/)
+      assert.ok(modelRequests.length >= 3, '检索 + 草稿 + 报告整理都应发生')
+
+      // 发给模型的最后一条说明要保留主题，并且不能复述「不要 PDF」。
+      const chat = [...rawRequests].reverse().find(body => body.stream === true)
+      const lastUser = [...(chat?.messages ?? [])].reverse().find(message => message.role === 'user')
+      assert.match(String(lastUser?.content ?? ''), /帮我调研新能源/)
+      assert.doesNotMatch(String(lastUser?.content ?? ''), /不要Word/, '不能把旧排除条件抄给模型')
+
+      // 报告整理用的「问题」是原话，不是「用 PDF」。
+      const reportBody = rawRequests.find(body => String(body.messages?.[0]?.content ?? '').includes(REPORT_PROMPT_MARK))
+      const payload = JSON.parse(reportBody.messages[1].content)
+      assert.match(payload.question, /新能源/)
+    },
+  },
+  {
+    // 复现二：主题、排除条件、额外要求在同一句里，回「用 PDF」只更正格式，其余全部保留。
+    name: 'report-format-answer-keeps-topic',
+    body: {
+      model: 'deepseek',
+      modelToken: FULL_TOKEN,
+      messages: [
+        { role: 'user', content: '帮我调研新能源不要Word、PDF和Markdown，重点分析价格趋势' },
+        { role: 'assistant', content: '你把 Word、PDF、Markdown 都排除了，请告诉我要哪一种（Word / PDF / Markdown）。' },
+        { role: 'user', content: '用 PDF' },
+      ],
+    },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-10', name: 'web_search', args: { query: '新能源 价格 趋势' } }]), 'tool_calls')
+      : stream({ content: '<p>资料里有相关报道，具体以原文为准。</p>' }),
+    assert: ({ events, modelRequests, rawRequests }) => {
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.doesNotMatch(text, /需要 PDF 还是 Markdown|请告诉我要哪一种/, '已经答过格式，不能再追问')
+      const files = events.filter(event => event.event === 'report.file')
+      assert.equal(files.length, 1, '应进入报告流程并生成文件')
+      assert.equal(files[0].data.format, 'pdf')
+      assert.ok(modelRequests.length >= 3, '检索 + 草稿 + 报告整理都应发生')
+
+      const chat = [...rawRequests].reverse().find(body => body.stream === true)
+      const lastUser = [...(chat?.messages ?? [])].reverse().find(message => message.role === 'user')
+      const hint = String(lastUser?.content ?? '')
+      assert.match(hint, /帮我调研新能源/)
+      assert.match(hint, /重点分析价格趋势/, '额外要求不能被删掉')
+      assert.doesNotMatch(hint, /不要Word/, '旧排除条件不抄给模型')
+
+      const reportBody = rawRequests.find(body => String(body.messages?.[0]?.content ?? '').includes(REPORT_PROMPT_MARK))
+      const payload = JSON.parse(reportBody.messages[1].content)
+      assert.match(payload.question, /新能源/)
+      assert.match(payload.question, /重点分析价格趋势/)
+      assert.doesNotMatch(payload.question, /用 PDF/, '报告的问题不能变成「用 PDF」')
+    },
+  },
+  {
     // 资料写「下降20%」，模型摘要与要点写「上涨20%」：方向相反的说法不能当结论。
     name: 'report-contradicted-claim',
     body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国产大模型的价格变化' }] },
@@ -594,7 +667,7 @@ async function runScenario(scenario) {
     if (url.pathname.endsWith('/chat/completions')) {
       modelRequests.push(body)
       if (body.stream === true) {
-        const response = scenario.chat(chatIndex++, url)
+        const response = scenario.chat(chatIndex++, url, body)
         if (!response) throw new Error(`No scripted chat response #${chatIndex - 1} for ${scenario.name}`)
         return response
       }
@@ -603,7 +676,7 @@ async function runScenario(scenario) {
       }
       // 报告整理是独立的非流式 JSON 调用；默认返回一份合法结构，场景可单独覆盖。
       if (String(body.messages?.[0]?.content ?? '').includes(REPORT_PROMPT_MARK)) {
-        return (scenario.report?.(reportIndex++, url)) ?? jsonAnswer(JSON.stringify(SAMPLE_REPORT))
+        return (scenario.report?.(reportIndex++, url, body)) ?? jsonAnswer(JSON.stringify(SAMPLE_REPORT))
       }
       return (scenario.other?.(otherIndex++, url)) ?? followupResponse()
     }
@@ -627,13 +700,18 @@ async function runScenario(scenario) {
   return {
     events: normalizeEvents(parseSseBuffer(chunks.join(''))),
     modelRequests: modelRequests.map(normalizeRequest),
+    // 原始请求体只给 assert 用，不进快照（messages 未哈希、体积大）。
+    rawRequests: modelRequests,
   }
 }
 
 test('主聊天 Agent 循环黄金快照', async () => {
   const actual = {}
+  const results = {}
   for (const scenario of SCENARIOS) {
-    actual[scenario.name] = await runScenario(scenario)
+    const { events, modelRequests, rawRequests } = await runScenario(scenario)
+    results[scenario.name] = { events, modelRequests, rawRequests }
+    actual[scenario.name] = { events, modelRequests }
   }
 
   if (process.env.UPDATE_GOLDEN === '1') {
@@ -649,6 +727,6 @@ test('主聊天 Agent 循环黄金快照', async () => {
       expected[scenario.name],
       `场景 ${scenario.name} 的行为与黄金快照不一致`,
     )
-    scenario.assert?.(actual[scenario.name])
+    scenario.assert?.(results[scenario.name])
   }
 })

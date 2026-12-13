@@ -18,7 +18,7 @@ import { fallbackSpec } from './spec.mjs'
 import { generatePageSpec } from './page-generator.mjs'
 import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
 import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
-import { detectReportRequest, REPORT_FORMATS, REPORT_FORMAT_LABELS, resolveFormatAnswer, stripFormatSpec } from './report-intent.mjs'
+import { REPORT_FORMATS, REPORT_FORMAT_LABELS, formatAnswerHint, resolveReportPlan } from './report-intent.mjs'
 import { buildReportPrompt, collectReportSources, fallbackReport, normalizeReportDetailed, parseReportJson, renderReportHtml, sourcesAreDemo } from './report-build.mjs'
 import { renderReportFile, reportFileName } from './report-file.mjs'
 
@@ -554,22 +554,24 @@ export async function handleChat(req, res) {
     return -1
   })()
   const rawLastUserText = messages[lastUserMessageIndex]?.content ?? ''
-  // 「只排除了默认格式、还没定替代格式」的调研请求，用户往往只回一句「用 PDF / Markdown」。
-  // 这一句本身没有调研词，所以把它补成上一轮的完整请求再走正常流程（检索 → 报告）。
-  // 只有紧邻的上一轮确实是那种调研请求时才接管，普通对话里的「用 PDF」不会被误判。
-  const formatAnswer = lastUserMessageIndex === messages.length - 1
-    ? resolveFormatAnswer(messages, rawLastUserText)
-    : null
-  if (formatAnswer) {
-    // 回答是对排除条件的更正：先剥掉旧的格式小句，再明确本次要的格式，
-    // 否则「不要 Word、PDF 和 Markdown」会继续生效，解析又回到 needs-choice。
-    const question = stripFormatSpec(formatAnswer.question)
-    messages[lastUserMessageIndex] = {
-      ...messages[lastUserMessageIndex],
-      content: `${question}，请输出 ${REPORT_FORMAT_LABELS[formatAnswer.format]} 格式`,
-    }
+  // 「排除了默认格式、还没定替代格式」的调研请求，用户往往只回一句「用 PDF / Markdown」。
+  // 这句回答只更新**格式状态**，用户原话一个字都不改：主题（新能源）、限定语和额外要求
+  // （「重点分析价格趋势」）都留在原话里，后面的意图判定、检索主题、报告标题与提示词都用它。
+  // 以前把「用 PDF」拼回原话、再删掉原话里的格式小句，整句会被删掉（「但不要Word…」是同一句），
+  // 主题和要求一起丢，于是又去追问格式、或者干脆进不了报告流程。
+  const reportPlan = resolveReportPlan(
+    rawLastUserText,
+    lastUserMessageIndex === messages.length - 1 ? messages : [],
+  )
+  if (reportPlan.answer) {
+    // 模型看到的历史最后一句只是「用 PDF」，容易只回「好的」：补一句系统说明。
+    // 这是**追加**两条消息，不替换、不删改用户原话。
+    messages.push(
+      { role: 'assistant', content: `好，按 ${REPORT_FORMAT_LABELS[reportPlan.answer.format]} 继续。` },
+      { role: 'user', content: formatAnswerHint(reportPlan.question, reportPlan.answer.format) },
+    )
   }
-  const lastUserText = messages[lastUserMessageIndex]?.content ?? ''
+  const lastUserText = reportPlan.question
   const explicitWorkbench = body.workbench === true
   const intent = explicitWorkbench
     ? { mode: 'workbench', reason: 'explicit:workbench' }
@@ -579,16 +581,16 @@ export async function handleChat(req, res) {
 
   // 调研报告：与意图正交的判定（普通新闻、解释「什么是调研」都不命中）。
   // 三个通道不吃报告：工作台轮次（页面结构另走 JSON 通道）、自动化「立即执行」、新建任务弹窗。
-  const reportRequest = detectReportRequest(lastUserText)
   const reportAllowed = body.automationRun !== true
     && !automationSeed
     && intent.mode !== 'workbench'
     && intent.mode !== 'ppt'
-  const reportFormats = reportRequest.wants && reportAllowed
-    ? reportRequest.formats.filter(format => REPORT_FORMATS.includes(format))
+  const reportFormats = reportAllowed && reportPlan.wants
+    ? reportPlan.formats.filter(format => REPORT_FORMATS.includes(format))
     : []
   // 排除了默认格式又没指定替代格式：不生成、也不默认 Word，先问用户要哪一种。
-  const reportNeedsFormatChoice = Boolean(reportAllowed && reportRequest.wants && reportRequest.formatChoice === 'needs-choice')
+  // 用户已经回答过格式（reportPlan.answer）时不再追问，直接按他点的那种出。
+  const reportNeedsFormatChoice = Boolean(reportAllowed && reportPlan.needsFormatChoice)
 
   // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
   // resolveChatModels 只决定「哪些模型已解锁」；本阶段再按任务类型给这批模型排序。
@@ -984,10 +986,10 @@ export async function handleChat(req, res) {
 
   /**
    * 只排除了默认格式、没说替代格式时，先把问题问清楚：不检索、不生成、不默认 Word。
-   * 用户回「用 PDF / 用 Markdown」后，由 resolveFormatAnswer 补成完整请求再走正常流程。
+   * 用户回「用 PDF / 用 Markdown」后，由 resolveReportPlan 把格式记进状态（原话不动）再走正常流程。
    */
   async function runFormatQuestion() {
-    const answer = buildFormatQuestion(reportRequest.excludedFormats ?? [], reportRequest.formatCandidates ?? [])
+    const answer = buildFormatQuestion(reportPlan.excludedFormats, reportPlan.formatCandidates)
     sse(res, 'answer.start', {})
     sse(res, 'message.delta', { text: answer })
     if (closed) return

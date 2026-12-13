@@ -6586,7 +6586,17 @@
           },
           {
             "role": "user",
-            "content": "ff44b8652e93",
+            "content": "73316d353d94",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "197db2478eca",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "90a0a21041b2",
             "toolCalls": null
           }
         ]
@@ -6622,7 +6632,17 @@
           },
           {
             "role": "user",
-            "content": "ff44b8652e93",
+            "content": "73316d353d94",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "197db2478eca",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "90a0a21041b2",
             "toolCalls": null
           },
           {
@@ -6652,7 +6672,7 @@
           },
           {
             "role": "user",
-            "content": "b183575002f7",
+            "content": "03e54fdc1161",
             "toolCalls": null
           }
         ]
@@ -6935,7 +6955,17 @@
           },
           {
             "role": "user",
-            "content": "54859ce7d807",
+            "content": "73316d353d94",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "197db2478eca",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "80504e8679d3",
             "toolCalls": null
           }
         ]
@@ -6971,7 +7001,17 @@
           },
           {
             "role": "user",
-            "content": "54859ce7d807",
+            "content": "73316d353d94",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "197db2478eca",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "80504e8679d3",
             "toolCalls": null
           },
           {
@@ -7001,7 +7041,647 @@
           },
           {
             "role": "user",
-            "content": "15914ec1ef78",
+            "content": "c69b832e485f",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "report-format-answer-inline-negation": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "research",
+          "reason": "research:strong"
+        }
+      },
+      {
+        "event": "model.selected",
+        "data": {
+          "model": "deepseek",
+          "tier": "strong",
+          "reason": "intent:research"
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在检索相关资料",
+          "title": "资料检索",
+          "round": 0,
+          "intents": [
+            {
+              "type": "read",
+              "text": "搜索「新能源 行业 现状」",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "rp-9",
+          "name": "web_search",
+          "label": "搜索「新能源 行业 现状」",
+          "icon": "search",
+          "running": "正在搜索「新能源 行业 现状」",
+          "round": 0,
+          "args": {
+            "query": "新能源 行业 现状"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "rp-9",
+          "name": "web_search",
+          "label": "搜索「新能源 行业 现状」",
+          "ok": true,
+          "round": 0,
+          "output": {
+            "query": "新能源 行业 现状",
+            "results": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+              }
+            ],
+            "sources": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "kind": "web"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "kind": "web"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在整理调研报告",
+          "title": "调研报告",
+          "round": 1,
+          "intents": [
+            {
+              "type": "generate",
+              "text": "整理调研报告",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "report-1",
+          "name": "report",
+          "label": "整理调研报告",
+          "icon": "react-generate",
+          "running": "正在整理调研报告",
+          "round": 1,
+          "args": {
+            "formats": [
+              "pdf"
+            ]
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "report-1",
+          "name": "report",
+          "label": "整理调研报告",
+          "ok": true,
+          "round": 1,
+          "output": {
+            "formats": [
+              "pdf"
+            ],
+            "files": [
+              {
+                "name": "国产大模型价格调研报告.pdf",
+                "format": "pdf",
+                "size": "<binary>"
+              }
+            ],
+            "failed": []
+          }
+        }
+      },
+      {
+        "event": "report.file",
+        "data": {
+          "name": "国产大模型价格调研报告.pdf",
+          "format": "pdf",
+          "mime": "application/pdf",
+          "bytes": "<binary>"
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 PDF 文件。</p><p>本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。</p><h3>结论摘要</h3><p>官员表示正在调查有关传闻，核实之后公布调查结果。</p><h3>价格变化</h3><ul><li>官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]</li><li>另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]</li></ul><h3>资料不足与不确定之处</h3><ul><li>没有拿到官方定价页面，具体价格以厂商公告为准</li></ul><h3>参考来源</h3><ol><li>某国官员回应相关传闻</li><li>另一则今日要闻摘要</li></ol><p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 PDF 文件。</p><p>本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。</p><h3>结论摘要</h3><p>官员表示正在调查有关传闻，核实之后公布调查结果。</p><h3>价格变化</h3><ul><li>官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]</li><li>另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]</li></ul><h3>资料不足与不确定之处</h3><ul><li>没有拿到官方定价页面，具体价格以厂商公告为准</li></ul><h3>参考来源</h3><ol><li>某国官员回应相关传闻</li><li>另一则今日要闻摘要</li></ol><p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>",
+          "plainText": "已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 PDF 文件。\n本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。\n结论摘要\n官员表示正在调查有关传闻，核实之后公布调查结果。\n价格变化\n官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]\n另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]\n资料不足与不确定之处\n没有拿到官方定价页面，具体价格以厂商公告为准\n参考来源\n某国官员回应相关传闻\n另一则今日要闻摘要\n来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。",
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ],
+          "followUps": []
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "8e1138f4cdaf",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "55159fca1cc0",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "4ba569e9767d",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "73316d353d94",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "197db2478eca",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "80504e8679d3",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "8e1138f4cdaf",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "55159fca1cc0",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "4ba569e9767d",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "73316d353d94",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "197db2478eca",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "80504e8679d3",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "web_search"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "df6ca6127aa7",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 3000,
+        "messages": [
+          {
+            "role": "system",
+            "content": "278e1c0a1c65",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "93a532d6e2d8",
+            "toolCalls": null
+          }
+        ]
+      }
+    ]
+  },
+  "report-format-answer-keeps-topic": {
+    "events": [
+      {
+        "event": "run.start",
+        "data": {
+          "runId": null
+        }
+      },
+      {
+        "event": "intent.mode",
+        "data": {
+          "mode": "research",
+          "reason": "research:strong"
+        }
+      },
+      {
+        "event": "model.selected",
+        "data": {
+          "model": "deepseek",
+          "tier": "strong",
+          "reason": "intent:research"
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在检索相关资料",
+          "title": "资料检索",
+          "round": 0,
+          "intents": [
+            {
+              "type": "read",
+              "text": "搜索「新能源 价格 趋势」",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "rp-10",
+          "name": "web_search",
+          "label": "搜索「新能源 价格 趋势」",
+          "icon": "search",
+          "running": "正在搜索「新能源 价格 趋势」",
+          "round": 0,
+          "args": {
+            "query": "新能源 价格 趋势"
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "rp-10",
+          "name": "web_search",
+          "label": "搜索「新能源 价格 趋势」",
+          "ok": true,
+          "round": 0,
+          "output": {
+            "query": "新能源 价格 趋势",
+            "results": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+              }
+            ],
+            "sources": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "kind": "web"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "kind": "web"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "正在整理调研报告",
+          "title": "调研报告",
+          "round": 1,
+          "intents": [
+            {
+              "type": "generate",
+              "text": "整理调研报告",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "report-1",
+          "name": "report",
+          "label": "整理调研报告",
+          "icon": "react-generate",
+          "running": "正在整理调研报告",
+          "round": 1,
+          "args": {
+            "formats": [
+              "pdf"
+            ]
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "report-1",
+          "name": "report",
+          "label": "整理调研报告",
+          "ok": true,
+          "round": 1,
+          "output": {
+            "formats": [
+              "pdf"
+            ],
+            "files": [
+              {
+                "name": "国产大模型价格调研报告.pdf",
+                "format": "pdf",
+                "size": "<binary>"
+              }
+            ],
+            "failed": []
+          }
+        }
+      },
+      {
+        "event": "report.file",
+        "data": {
+          "name": "国产大模型价格调研报告.pdf",
+          "format": "pdf",
+          "mime": "application/pdf",
+          "bytes": "<binary>"
+        }
+      },
+      {
+        "event": "answer.start",
+        "data": {}
+      },
+      {
+        "event": "message.delta",
+        "data": {
+          "text": "<p>已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 PDF 文件。</p><p>本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。</p><h3>结论摘要</h3><p>官员表示正在调查有关传闻，核实之后公布调查结果。</p><h3>价格变化</h3><ul><li>官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]</li><li>另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]</li></ul><h3>资料不足与不确定之处</h3><ul><li>没有拿到官方定价页面，具体价格以厂商公告为准</li></ul><h3>参考来源</h3><ol><li>某国官员回应相关传闻</li><li>另一则今日要闻摘要</li></ol><p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>"
+        }
+      },
+      {
+        "event": "answer.end",
+        "data": {}
+      },
+      {
+        "event": "run.end",
+        "data": {
+          "text": "<p>已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 PDF 文件。</p><p>本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。</p><h3>结论摘要</h3><p>官员表示正在调查有关传闻，核实之后公布调查结果。</p><h3>价格变化</h3><ul><li>官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]</li><li>另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]</li></ul><h3>资料不足与不确定之处</h3><ul><li>没有拿到官方定价页面，具体价格以厂商公告为准</li></ul><h3>参考来源</h3><ol><li>某国官员回应相关传闻</li><li>另一则今日要闻摘要</li></ol><p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>",
+          "plainText": "已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 PDF 文件。\n本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。\n结论摘要\n官员表示正在调查有关传闻，核实之后公布调查结果。\n价格变化\n官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]\n另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]\n资料不足与不确定之处\n没有拿到官方定价页面，具体价格以厂商公告为准\n参考来源\n某国官员回应相关传闻\n另一则今日要闻摘要\n来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。",
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ],
+          "followUps": []
+        }
+      }
+    ],
+    "modelRequests": [
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "8e1138f4cdaf",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "acaeb27ed1f5",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "4ba569e9767d",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "73316d353d94",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "197db2478eca",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "e37fd4022fb3",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": [
+          "get_current_time",
+          "calculate",
+          "get_weather",
+          "stock_quote",
+          "web_search",
+          "create_automation",
+          "create_workbench"
+        ],
+        "tool_choice": "auto",
+        "max_tokens": null,
+        "messages": [
+          {
+            "role": "system",
+            "content": "8e1138f4cdaf",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "acaeb27ed1f5",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "4ba569e9767d",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "73316d353d94",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "197db2478eca",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "e37fd4022fb3",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "web_search"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "7e63de25ff7a",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 3000,
+        "messages": [
+          {
+            "role": "system",
+            "content": "278e1c0a1c65",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "60f6edfa0ef2",
             "toolCalls": null
           }
         ]

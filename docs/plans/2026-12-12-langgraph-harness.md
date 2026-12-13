@@ -1095,6 +1095,27 @@ export function reportFileName(title, format, { demo })                     // �
 
 **仍未解决（如实）**：方向检查只在「同一数值 + 方向词」同时出现时有效，换成「由涨转跌」「不及预期」「涨幅回落」这类措辞就判不出来；等价量级（「翻两番」和「增长三倍」）、跨小句拼接仍可能漏检。它提高的是「明显相反结论」的拦截率，不是事实核查，**不承诺数字或涨跌绝不出错**。
 
+#### 5.1.14 第四轮验收修复（同一 PR #88）
+
+**问题：格式更正靠「删句重拼」，把主题和要求一起删掉了。** 复现两条：
+
+| 原话 | 旧行为 | 现在 |
+|---|---|---|
+| 帮我调研新能源**但**不要Word、PDF和Markdown → 回「用 PDF」 | 没有逗号，整段是一个小句；`stripFormatSpec` 按小句删格式说明，等于什么都没删，原话带着「不要…」再解析 → 又回到 needs-choice，**第二次追问格式** | 格式由状态给出，原话不动 → 直接生成 PDF |
+| 帮我调研新能源不要Word、PDF和Markdown，**重点分析价格趋势** → 回「用 PDF」 | 删掉含格式的第一小句后只剩「重点分析价格趋势」，没有调研词与请求词 → `wants:false`，**进不了报告流程** | 原话逐字保留，主题与「重点分析价格趋势」都进检索与报告 |
+
+**改法：把格式当状态，不再重建请求。**
+
+- `resolveReportPlan(text, messages)`：一轮的报告状态由它统一给出 —— `question`（逐字原话）、`formats`、`needsFormatChoice`、`excludedFormats`、`formatCandidates`。格式追问的回答只覆盖 `formats`，`question` 始终是原话。
+- `index.mjs` 不再改写 `messages[lastUserMessageIndex].content`：意图判定、检索主题、报告标题与提示词都用 `reportPlan.question`；`reportNeedsFormatChoice` 在用户已答格式时强制为 false。
+- 给模型补的接续说明是**追加**两条消息（assistant 一句 + user 一句系统提示），不替换原话；说明里的展示副本用 `stripFormatMentions` 去掉旧格式片段（否则模型看到「不要 PDF」会以为又不该给 PDF），状态里的原话仍是逐字的。
+- `deriveReportTitle` 复用同一段清理，标题不会出现「不要 Word、PDF 和 Markdown」。
+- 删掉 `stripFormatSpec`（按小句删格式说明的实现），避免以后再走「删句重建」这条老路。
+
+**测试**：`report-intent.test.mjs` 增加复现一 / 复现二的状态断言（原话逐字、主题与额外要求保留、不再追问、旧行为不回归），`report-build.test.mjs` 加标题用例；`agent-golden.test.mjs` 新增 `report-format-answer-inline-negation`、`report-format-answer-keeps-topic` 两个两轮端到端场景（断言只出一个 PDF、正文不出现追问、模型收到的接续说明含主题与额外要求、报告整理的 `question` 不是「用 PDF」）。黄金测试的执行器开始把**原始请求体**传给 `assert`（只用于断言，不进快照）。在修复前的代码上运行：`stripFormatSpec('…但不要Word、PDF和Markdown')` 原样返回 → 解析仍是 needs-choice；`stripFormatSpec('…，重点分析价格趋势')` 只剩「重点分析价格趋势」→ `wants:false`，与复现一致。
+
+**仍做不到**：只说主题、没给任何格式线索又排除全部格式时仍要先问一次；把格式要求混在更复杂的从句里（「除了 Word 以外都行，但别给 Markdown」这类组合）仍按逐小句规则解析，命中不了的按未指定处理。
+
 ### 5.2 第三期：真实生成 Word / Excel / PPT 并可下载
 
 - **做法**：在服务端用 `docx`、`exceljs`、`pptxgenjs` 生成文件，存到 Vercel Blob（Hobby 有免费额度，开工前核对当时的额度），返回下载链接；替换前端现在本地 mock 的产物下载。覆盖已有文件的操作登记为 `dangerous`，走 1C 的审批流程（这是审批机制第一次接入真实业务）。

@@ -46,8 +46,6 @@ const WANT = {
 // 「各一份 / 每种都要」是「所有格式」，但仍然要排除用户明确不要的。
 const WANT_ALL = /(各一份|各来一份|各给一份|都要|每种格式|所有格式|三种格式|每个格式|全部格式|都来一份|分别给|分别生成|其他格式|其余格式)/
 const NEGATION = /(不要|不用|别用|无需|不需要|不想要|别给|除了)/
-// 格式词：只用来判断「这一小句是在说格式」，不参与格式选择本身。
-const FORMAT_TOKEN = /(word|docx|pdf|markdown|\bmd\b|\.doc\b|\.pdf\b|\.md\b|格式|文件)/i
 
 /**
  * 逐小句解析格式：否定只作用于**本小句**，不会误伤后面的肯定要求。
@@ -144,26 +142,6 @@ export function detectReportRequest(text) {
 const BARE_FORMAT_ANSWER = /^(?:那|就|请|帮我|麻烦)?\s*(?:用|要|需要|输出|导出|给|来|改成|换成)?\s*(pdf|word|docx|markdown|md)\s*(?:格式|版|文件)?\s*(?:吧|就行|即可|可以|谢谢)?\s*[。.!！]?$/
 
 /**
- * 去掉原话里的格式小句。
- *
- * 用户对追问的回答是对**排除条件**的更正：他说「用 PDF」，意思是「别管我刚才说的不要，
- * 这次给 PDF」。接续时如果原话原样带上「不要 Word、PDF 和 Markdown」，旧排除仍然生效，
- * 格式解析会再次落到 needs-choice（或者干脆没有可用格式），所以要先剥掉这些格式小句。
- * 只剥同时含格式词与否定/「都要」的小句，调研主题里恰好出现的格式词不动。
- *
- * @param {string} text 用户原话
- * @returns {string} 去掉格式小句后的说法（全被剥掉时原样返回）
- */
-export function stripFormatSpec(text) {
-  const raw = String(text ?? '')
-  const kept = raw
-    .split(/[，,。；;！!？?\n]+/)
-    .map(clause => clause.trim())
-    .filter(clause => clause && !(FORMAT_TOKEN.test(clause) && (NEGATION.test(clause) || WANT_ALL.test(clause))))
-  return kept.join('，').trim() || raw.trim()
-}
-
-/**
  * 用户对「要 PDF 还是 Markdown」的回答。
  * 只在**上一条用户消息**确实是「排除了默认格式、还没定替代格式」的调研请求时才接管，
  * 免得把普通对话里的「用 PDF」误当成调研。
@@ -196,4 +174,81 @@ export function resolveFormatAnswer(messages, text) {
   const allExcluded = candidates.length === 0
   if (!allExcluded && (request.excludedFormats ?? []).includes(format)) return null
   return { question: prior, format, index }
+}
+
+/**
+ * 本轮的报告状态：主题（原话）+ 格式结论，两者分开。
+ *
+ * 格式追问的回答是对**格式**的更正，不是重新描述需求：以前把「用 PDF」拼回原话、
+ * 又删掉原话里的格式小句，结果一是原话整句被删（「帮我调研新能源但不要Word、PDF和Markdown」
+ * 是一个整句，删完整句就没了主题，下一轮又去问格式），二是「重点分析价格趋势」这类
+ * 额外要求跟着被删掉。现在只更新格式状态，原话逐字保留：标题、报告提示词、
+ * 检索用的主题都还是用户原来那句。
+ *
+ * @param {string} text 本轮用户原话
+ * @param {{ role: string, content: string }[]} [messages] 含本轮在内的完整对话
+ * @returns {{
+ *   question: string, wants: boolean, formats: string[],
+ *   formatSource: string, needsFormatChoice: boolean,
+ *   excludedFormats: string[], formatCandidates: string[],
+ *   answer: { question: string, format: string, index: number } | null,
+ * }}
+ */
+export function resolveReportPlan(text, messages = []) {
+  const raw = String(text ?? '').trim()
+  const answer = resolveFormatAnswer(messages, raw)
+  const question = answer ? answer.question : raw
+  const request = detectReportRequest(question)
+  const formats = answer
+    ? (request.wants ? [answer.format] : [])
+    : request.formats
+  return {
+    question,
+    wants: request.wants,
+    formats,
+    formatSource: answer ? 'answer' : request.formatChoice,
+    // 只有「还没回答过格式」时才需要追问；用户已经点名一种就照他说的做。
+    needsFormatChoice: Boolean(request.wants && !answer && request.formatChoice === 'needs-choice'),
+    excludedFormats: request.excludedFormats ?? [],
+    formatCandidates: request.formatCandidates ?? [],
+    answer,
+  }
+}
+
+/**
+ * 去掉原话里**格式说明那一段**（「不要 Word、PDF 和 Markdown」「用 PDF 导出」），
+ * 只留主题与要求。用于给模型/标题做展示副本；**不改动报告状态里的原话**。
+ * 注意：删的是格式片段，不是整句 —— 「帮我调研新能源但不要Word、PDF和Markdown」这种
+ * 没有逗号的整句，删整句会把主题一起删掉。
+ *
+ * @param {string} text 用户原话
+ * @returns {string} 去掉格式片段后的说法（删空了就返回原话）
+ */
+export function stripFormatMentions(text) {
+  const raw = String(text ?? '')
+  const cleaned = raw
+    .replace(/[，,；;]?\s*(?:不要|不用|不需要|无需|别用|除了)[^，,。；;！!？?]*?(?:word|docx|pdf|markdown|md|格式)[^，,。；;！!？?]*/giu, '')
+    .replace(/[，,；;]?\s*(?:用|要|需要|输出|导出|改成|换成)\s*(?:word|docx|pdf|markdown|md)\s*(?:格式|版|文件)?/giu, '')
+    .replace(/[但而并且]\s*(?=[，,。；;！!？?\s]|$)/u, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[，,；;：:\s]+|[，,；;：:\s]+$/gu, '')
+    .trim()
+  return cleaned || raw.trim()
+}
+
+/**
+ * 格式更正轮的接续说明：用户那句「用 PDF」本身没有主题，模型容易只回一句「好的」。
+ * 这里附上原话的**主题副本**（只去掉旧格式要求，主题与额外要求都在），明确
+ * 「主题与要求仍按这条，这次只要 PDF」——是**追加**说明，不替换、不删改用户原话。
+ *
+ * @param {string} question 原始调研请求
+ * @param {string} format 本轮格式
+ * @returns {string}
+ */
+export function formatAnswerHint(question, format) {
+  const label = REPORT_FORMAT_LABELS[format] ?? format
+  // 展示副本去掉旧格式要求：把「不要…PDF…」原样抄给模型，它会以为 PDF 又被排除了。
+  // 报告状态里的 question 仍是原话，这里只影响给模型看的这句说明。
+  const topic = stripFormatMentions(question)
+  return `（系统提示：用户刚才说「用 ${label}」，这是对更早那条调研请求「${topic}」的格式更正：主题与要求仍以那条原话为准，这次只输出 ${label} 格式。请照常检索资料并整理成报告，不要只回一句「好的」。）`
 }

@@ -15,6 +15,8 @@
  * 校验失败时用 fallbackReport：只罗列真实来源标题，**不把草稿句子当结论摘要**。
  */
 
+import { stripFormatMentions } from './report-intent.mjs'
+
 export const REPORT_PROMPT_MARK = '【调研报告整理】'
 export const MAX_SOURCES = 12
 export const MAX_SECTIONS = 6
@@ -429,6 +431,9 @@ export function deriveReportTitle(question) {
     if (next === raw) break
     raw = next
   }
+  // 原话里常带格式要求（「不要 Word、PDF 和 Markdown」「用 PDF 导出」），标题只留主题：
+  // 只删这一段格式说明，不动主题本身。
+  raw = stripFormatMentions(raw)
   raw = raw.replace(/[，,。；;：:\s]+$/u, '').trim()
   if (!raw) return '调研报告'
   const clipped = clip(raw, MAX_TITLE_CHARS - 5)

@@ -7,9 +7,11 @@ import {
   REPORT_FORMATS,
   detectReportRequest,
   parseReportFormats,
+  formatAnswerHint,
   resolveFormatAnswer,
+  stripFormatMentions,
   resolveReportFormats,
-  stripFormatSpec,
+  resolveReportPlan,
 } from './report-intent.mjs'
 
 const wants = text => detectReportRequest(text).wants
@@ -184,27 +186,97 @@ test('三种格式都被排除时，用户点名一种视为更正，接续原�
   assert.deepEqual(request.excludedFormats, ['docx', 'pdf', 'md'])
 
   // 第二轮：用户明确选 PDF —— 这是对上一轮排除条件的更正，不能再回 null。
-  const answer = resolveFormatAnswer([...base, { role: 'user', content: '用 PDF' }], '用 PDF')
-  assert.deepEqual(answer, { question: prior, format: 'pdf', index: 0 })
-
-  // 接续时先剥掉旧的格式小句（否则「不要…」仍然生效，会再次问格式或干脆不出）。
-  assert.equal(stripFormatSpec(prior), '帮我调研新能源')
-  const resumed = `${stripFormatSpec(answer.question)}，请输出 PDF 格式`
-  const resumedRequest = detectReportRequest(resumed)
-  assert.equal(resumedRequest.wants, true)
-  assert.equal(resumedRequest.formatChoice, 'explicit')
-  assert.deepEqual(resumedRequest.formats, ['pdf'])
+  const plan = resolveReportPlan('用 PDF', [...base, { role: 'user', content: '用 PDF' }])
+  assert.equal(plan.wants, true)
+  assert.deepEqual(plan.formats, ['pdf'])
+  assert.equal(plan.needsFormatChoice, false, '已经答过格式就不再追问')
+  assert.equal(plan.formatSource, 'answer')
+  // 原话逐字保留：主题还在，不需要（也不允许）删句重拼。
+  assert.equal(plan.question, prior)
+  assert.deepEqual(plan.excludedFormats, ['docx', 'pdf', 'md'], '旧排除条件只留作记录，不再参与决定本轮格式')
 
   // 选 Word / Markdown 同样是更正。
   for (const [reply, format] of [['用 Word', 'docx'], ['Markdown 就行', 'md']]) {
-    const picked = resolveFormatAnswer([...base, { role: 'user', content: reply }], reply)
-    assert.equal(picked?.format, format, `${reply} 应被接住`)
-    const next = detectReportRequest(`${stripFormatSpec(picked.question)}，请输出 ${format === 'docx' ? 'Word' : format === 'md' ? 'Markdown' : 'PDF'} 格式`)
-    assert.deepEqual(next.formats, [format])
+    const picked = resolveReportPlan(reply, [...base, { role: 'user', content: reply }])
+    assert.deepEqual(picked.formats, [format], `${reply} 应被接住`)
+    assert.equal(picked.question, prior)
   }
 })
 
-test('只排除 Word 的旧行为不回归：仍是 needs-choice，选 PDF / Markdown 后接续为单一格式', () => {
+test('复现一：整句里带格式否定时，回「用 PDF」不再追问，且原话里的主题完整保留', () => {
+  // 这句话没有逗号，整句是一段：「但不要Word、PDF和Markdown」和主题在同一小句里。
+  // 旧实现按小句删除格式说明，整句被删光，于是又回到 needs-choice，第二次追问格式。
+  const prior = '帮我调研新能源但不要Word、PDF和Markdown'
+  assert.equal(detectReportRequest(prior).formatChoice, 'needs-choice')
+
+  const messages = [
+    { role: 'user', content: prior },
+    { role: 'assistant', content: '<p>你把 Word、PDF、Markdown 都排除了，请告诉我要哪一种。</p>' },
+    { role: 'user', content: '用 PDF' },
+  ]
+  const plan = resolveReportPlan('用 PDF', messages)
+  assert.equal(plan.question, prior, '原话必须一字不差地保留')
+  assert.equal(plan.wants, true)
+  assert.deepEqual(plan.formats, ['pdf'])
+  assert.equal(plan.needsFormatChoice, false)
+  assert.match(plan.question, /新能源/, '主题不能丢')
+
+  // 接续说明是追加的：展示副本只留主题，旧格式要求不抄给模型（否则模型以为 PDF 又被排除）。
+  assert.equal(stripFormatMentions(plan.question), '帮我调研新能源')
+  const hint = formatAnswerHint(plan.question, plan.formats[0])
+  assert.match(hint, /帮我调研新能源/)
+  assert.match(hint, /只输出 PDF 格式/)
+  assert.doesNotMatch(hint, /不要Word/, '提示里不复述旧排除条件，避免模型以为又不能给 PDF')
+  // 状态里的原话仍是逐字的，展示副本另算。
+  assert.equal(plan.question, prior)
+})
+
+test('复现二：整句里同时有主题、排除条件和额外要求时，回「用 PDF」只更正格式', () => {
+  const prior = '帮我调研新能源不要Word、PDF和Markdown，重点分析价格趋势'
+  assert.equal(detectReportRequest(prior).formatChoice, 'needs-choice')
+
+  const messages = [
+    { role: 'user', content: prior },
+    { role: 'assistant', content: '<p>你把三种格式都排除了，请告诉我要哪一种。</p>' },
+    { role: 'user', content: '用 PDF' },
+  ]
+  const plan = resolveReportPlan('用 PDF', messages)
+  assert.equal(plan.question, prior, '不允许删句重拼：主题与额外要求都要在')
+  assert.equal(plan.wants, true, '仍然是调研请求（旧实现会因为只剩「重点分析价格趋势」而判不出来）')
+  assert.deepEqual(plan.formats, ['pdf'])
+  assert.match(plan.question, /新能源/)
+  assert.match(plan.question, /重点分析价格趋势/)
+})
+
+test('resolveReportPlan：不是格式追问的一轮行为不变', () => {
+  // 普通聊天里的「用 PDF」不接管。
+  const chat = resolveReportPlan('用 PDF', [
+    { role: 'user', content: '你好' },
+    { role: 'assistant', content: '<p>你好。</p>' },
+    { role: 'user', content: '用 PDF' },
+  ])
+  assert.equal(chat.wants, false)
+  assert.deepEqual(chat.formats, [])
+  assert.equal(chat.question, '用 PDF')
+  assert.equal(chat.answer, null)
+
+  // 上一轮本来就是默认 Word（没有追问过格式）时也不接管。
+  const noAsk = resolveReportPlan('用 PDF', [
+    { role: 'user', content: '帮我调研新能源' },
+    { role: 'assistant', content: '<p>报告好了。</p>' },
+    { role: 'user', content: '用 PDF' },
+  ])
+  assert.equal(noAsk.answer, null)
+  assert.deepEqual(noAsk.formats, [])
+
+  // 普通调研请求不受影响。
+  const normal = resolveReportPlan('帮我调研新能源', [{ role: 'user', content: '帮我调研新能源' }])
+  assert.equal(normal.wants, true)
+  assert.deepEqual(normal.formats, ['docx'])
+  assert.equal(normal.question, '帮我调研新能源')
+})
+
+test('只排除 Word 的旧行为不回归：仍是 needs-choice，选 PDF / Markdown 后只出这一种', () => {
   const prior = '帮我调研新能源，不要Word'
   assert.equal(detectReportRequest(prior).formatChoice, 'needs-choice')
   const base = [
@@ -212,10 +284,10 @@ test('只排除 Word 的旧行为不回归：仍是 needs-choice，选 PDF / Mar
     { role: 'assistant', content: '<p>你要求不要 Word…需要 PDF 还是 Markdown？</p>' },
   ]
   for (const [reply, format] of [['用 PDF', 'pdf'], ['Markdown 就行', 'md']]) {
-    const answer = resolveFormatAnswer([...base, { role: 'user', content: reply }], reply)
-    assert.equal(answer?.format, format)
-    assert.equal(stripFormatSpec(answer.question), '帮我调研新能源')
-    assert.deepEqual(detectReportRequest(`${stripFormatSpec(answer.question)}，请输出 ${format === 'pdf' ? 'PDF' : 'Markdown'} 格式`).formats, [format])
+    const plan = resolveReportPlan(reply, [...base, { role: 'user', content: reply }])
+    assert.deepEqual(plan.formats, [format], `${reply} 应接续为 ${format}`)
+    assert.equal(plan.question, prior)
+    assert.equal(plan.needsFormatChoice, false)
   }
   // 这一轮只给了两个候选，回到被排除的 Word 仍视为含糊，不接管。
   assert.equal(resolveFormatAnswer([...base, { role: 'user', content: '用 Word' }], '用 Word'), null)

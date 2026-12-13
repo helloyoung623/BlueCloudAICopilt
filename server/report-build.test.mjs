@@ -502,3 +502,14 @@ test('assessPointSupport：同一数值在资料里两个方向都出现过时�
   const verdict = assessPointSupport('高端型号价格上涨20%', sources)
   assert.equal(verdict.ok, true, `同向说法应通过：${JSON.stringify(verdict.issues)}`)
 })
+
+test('deriveReportTitle：原话里的格式要求不进标题，主题和额外要求要留下', () => {
+  // 复现二的原话：整段里既有「不要三种格式」，也有「重点分析价格趋势」。
+  const title = deriveReportTitle('帮我调研新能源不要Word、PDF和Markdown，重点分析价格趋势')
+  assert.doesNotMatch(title, /Word|PDF|Markdown|不要/, title)
+  assert.match(title, /新能源/)
+  assert.match(title, /重点分析价格趋势/)
+  // 复现一：整句没有逗号，标题仍然要有主题（不能因为删格式片段把主题删掉）。
+  const short = deriveReportTitle('帮我调研新能源但不要Word、PDF和Markdown')
+  assert.equal(short, '调研新能源 调研报告')
+})
