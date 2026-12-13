@@ -190,8 +190,21 @@ test("自动化详情 header 图标按钮按设计稿 24×24 / 图标 16×16 / �
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
     assert.ok(await clickText(page, "自动化任务"), "应进入自动化任务页");
-    await waitForText(page, "每日早报", 8000);
-    assert.ok(await clickText(page, "每日早报"), "应打开任务详情");
+    // 演示种子会给每个任务配一条同名「创建会话」，按文字点击会落到侧栏会话；
+    // 这里要打开的是自动化详情，改为精确点击自动化任务卡片本体。
+    await page.waitForFunction(
+      (title) => [...document.querySelectorAll('div[role="button"][aria-pressed]')]
+        .some(card => (card.textContent || "").includes(title)),
+      { timeout: 8000 },
+      "每日早报",
+    );
+    assert.ok(await page.evaluate((title) => {
+      const card = [...document.querySelectorAll('div[role="button"][aria-pressed]')]
+        .find(item => (item.textContent || "").includes(title));
+      if (!(card instanceof HTMLElement)) return false;
+      card.click();
+      return true;
+    }, "每日早报"), "应通过任务卡片打开任务详情");
 
     // Figma 9937:57105：header 48 高、左右 16 内边距、按钮间距 8；
     // 暂停/更多/关闭三个图标按钮统一 24×24、内含 16×16 图标。

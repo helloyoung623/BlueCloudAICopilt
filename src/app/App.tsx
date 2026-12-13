@@ -114,7 +114,8 @@ import { createArtifactFromDoc, readArtifactDoc, saveDocToArtifact, migrateLegac
 import { seedDemoArtifact, wantsDemoPreview } from "./workbench/demo-seed";
 import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS, sidebarDemoNextId, wantsSidebarDemo } from "./sidebar/demo-seed";
 import { useDemoMode } from "./demo-mode";
-import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, DEMO_AUTOMATION_TASKS } from "./mode-data.ts";
+import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, DEMO_AUTOMATION_TASKS, DEMO_TASKS } from "./mode-data.ts";
+import { ensureDemoAutomationSources } from "./automation/demo-source.ts";
 import { makeExampleFiles } from "./components/library-example-files";
 import { buildDemoLibrarySources, isUntouchedIntermediateDemoMessages, isUntouchedLegacyDemoMessages, loadSourceLinks, saveSourceLinks, resolveLibraryFileLocation, libraryLocateFailureText, sourceLinkErrorText } from "./components/library-locate";
 import { flashLocatedFileCard, flashLocatedMessageRow } from "./components/locate-animation";
@@ -1051,7 +1052,9 @@ export default function App() {
     // 演示模式没有历史数据时注入种子并立即落盘；之后一律以用户操作结果为准，不重复注入。
     let seedOk = true;
     if (demo && conversations === null) {
-      conversations = SIDEBAR_DEMO_TASKS;
+      // DEMO_TASKS 在侧栏示例之外还带上了每个演示自动化任务的「创建会话」；
+      // DEMO_AUTOMATION_TASKS 的运行记录已指向这些会话里的对应消息。
+      conversations = DEMO_TASKS;
       projects = SIDEBAR_DEMO_PROJECTS;
       automationTasks = DEMO_AUTOMATION_TASKS;
       if (!saveJSON(scopedKeyFor(demo, APP_CONVERSATIONS_KEY), conversations)) {
@@ -1065,6 +1068,20 @@ export default function App() {
       if (!saveJSON(scopedKeyFor(demo, APP_AUTOMATION_KEY), automationTasks)) {
         seedOk = false;
         toast.error("演示自动化任务保存失败，请稍后重试", { id: "demo-seed-save" });
+      }
+    }
+    // 演示模式的旧种子数据（已落盘、但自动化任务还没有创建会话/落点）就地补齐：
+    // 只动 id 命中的预置任务，用户新建的任务和已被用户删掉的落点都不碰。
+    if (demo && seedOk && conversations !== null) {
+      const upgraded = ensureDemoAutomationSources(conversations, automationTasks ?? []);
+      if (upgraded.changed) {
+        conversations = upgraded.conversations;
+        automationTasks = upgraded.tasks;
+        if (!saveJSON(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)
+          || !saveJSON(scopedKeyFor(true, APP_AUTOMATION_KEY), automationTasks)) {
+          seedOk = false;
+          toast.error("演示自动化任务升级失败，请刷新后重试", { id: "demo-automation-seed" });
+        }
       }
     }
     // 资料库示例文件 → 模拟来源任务：种子/升级本函数内一次性落盘（任务 + 关联）。

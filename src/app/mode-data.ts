@@ -2,6 +2,7 @@ import type { HistoryItem } from "./chat/types";
 import type { ProjectItem } from "./projects/types";
 import type { AutomationTask, AutomationIcon, ScheduleState } from "./components/automation/types";
 import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS } from "./sidebar/demo-seed.ts";
+import { ensureDemoAutomationSources } from "./automation/demo-source.ts";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 演示模式数据隔离的中央层。
@@ -138,7 +139,6 @@ function removeRaw(key: string): void {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const DEMO_PROJECTS: ProjectItem[] = SIDEBAR_DEMO_PROJECTS;
-export const DEMO_TASKS: HistoryItem[] = SIDEBAR_DEMO_TASKS;
 
 export const DEMO_CONNECTOR_STATE = {
   connectedIds: ["onedrive", "outlook"],
@@ -188,7 +188,9 @@ function demoAutomation(
   };
 }
 
-export const DEMO_AUTOMATION_TASKS: AutomationTask[] = [
+// 原始任务种子：运行记录先不写落点，落点由 demo-source 根据同一份任务数据生成的
+// 创建会话回填，保证「创建记录 / 运行记录 / 图钉落点」三者永远一一对应。
+const RAW_DEMO_AUTOMATION_TASKS: AutomationTask[] = [
   demoAutomation(
     "demo-automation-1",
     "每日早报",
@@ -224,3 +226,10 @@ export const DEMO_AUTOMATION_TASKS: AutomationTask[] = [
     ],
   ),
 ];
+
+// 演示种子一次性算好：会话里带「创建记录 + 运行记录」，任务记录带对应落点。
+// 生成的创建会话并入 DEMO_TASKS，任务本身带上 sourceConversationId 与记录落点。
+const demoAutomationSeed = ensureDemoAutomationSources(SIDEBAR_DEMO_TASKS, RAW_DEMO_AUTOMATION_TASKS);
+
+export const DEMO_AUTOMATION_TASKS: AutomationTask[] = demoAutomationSeed.tasks;
+export const DEMO_TASKS: HistoryItem[] = demoAutomationSeed.conversations;
