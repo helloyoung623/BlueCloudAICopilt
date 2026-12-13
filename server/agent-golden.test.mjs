@@ -330,6 +330,32 @@ const SCENARIOS = [
       ? stream(toolDelta([{ id: 'sk-1', name: 'load_skill', args: { name: 'research' } }]), 'tool_calls')
       : stream({ content: '<p>技能说明已加载，先联网检索再回答。</p>' }),
   },
+  {
+    // 默认关闭，但模型仍然硬发一个 load_skill 的真实 tool_call（上游历史、越权调用都可能这样）。
+    // 服务端必须在执行侧拒绝：工具表里没有 ≠ 不可调用。事件里应看到 tool.result ok:false。
+    name: 'skill-tool-forged-when-disabled',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '你好' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'sk-forged', name: 'load_skill', args: { name: 'research' } }]), 'tool_calls')
+      : stream({ content: '<p>我直接回答，没有加载任何技能。</p>' }),
+  },
+  {
+    // 同一个越权调用改成「写在正文里」：关闭时连解析都不该认，正文照常是一次普通回答。
+    name: 'skill-tool-text-when-disabled',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '你好' }] },
+    chat: i => i === 0
+      ? stream({ content: 'load_skill {"name":"research"}' })
+      : stream({ content: '<p>我直接回答，没有加载任何技能。</p>' }),
+  },
+  {
+    // 开启时，正文里的同名调用会被当成真实调用替模型执行（与真实 tool_call 同一套事件流）。
+    name: 'skill-tool-text-enabled',
+    env: { AGENT_SKILL_TOOL: '1' },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '你好' }] },
+    chat: i => i === 0
+      ? stream({ content: 'load_skill {"name":"research"}' })
+      : stream({ content: '<p>技能说明已加载，按调研流程先搜再答。</p>' }),
+  },
 ]
 
 // 场景级环境变量：只在本场景生效，跑完立刻还原，绝不污染其他场景和外部环境。

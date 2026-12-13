@@ -763,6 +763,23 @@ export function renderSkillCatalog(skills) { /* 生成「可用技能」清单�
 8. 黄金快照只新增 `skill-tool-enabled` 一个场景（`AGENT_SKILL_TOOL=1` + 模型调用 `load_skill`），
    其余 20 个场景逐字节不变 —— 这就是「迁移后提示词逐字节一致」和「默认关闭时工具表不变」的证据。
    测试文件顶部显式 `delete process.env.AGENT_SKILL_TOOL`，场景级变量跑完立刻还原。
+9. **关闭是执行侧也关的。** 从工具表里摘掉只挡住「模型看到工具后正常调用」；模型仍可能凭历史消息、
+   把调用写在正文里（`agent-graph` 的纸面调用分支），或上游直接返回一个 `tool_calls` 硬发过来。
+   现在 `executeTool` 在 `context.skillToolEnabled !== true` 时直接返回
+   `ok: false`（「技能工具当前未启用，服务端拒绝执行 load_skill」），连查表都不做；
+   `agent-graph` 的两条执行路径（真实 `tool_calls` 与纸面调用）都显式传这个开关。
+   黄金快照新增 `skill-tool-forged-when-disabled`（真实 `tool_calls` 越权）、
+   `skill-tool-text-when-disabled`（正文里写调用）、`skill-tool-text-enabled`（开关打开后正文调用被执行）三场景守着。
+10. **`when` 只接受真的会读技能正文的通道。** `workbench` 轮次由 `page-generator` 单独生成页面结构，
+    那条链路根本不读技能正文，所以 `when: [workbench]` 是非法配置（`UNSUPPORTED_SKILL_INTENTS`），
+    加载时明确报错，不静默收下。`when` 留空视为「只通过 `load_skill` 按需取用」。
+    两个特殊通道**刻意不吃技能正文**且行为不变：自动化「立即执行」（`automationRun`）与
+    「新建自动化任务」弹窗（`automationSeed`）各用固定提示词，黄金快照的 `automation-run` /
+    `automation-seed` 场景守着它们。
+11. **`/api/chat` 的 500 提示改成按真实原因生成。** 原来无论缺的是什么、甚至不是密钥问题，
+    都写「（Vercel 项目环境变量缺 ZHIPU_API_KEY？）」，排查时容易一路查到密钥上去。
+    现在只有错误文本里真的出现 `ZHIPU_API_KEY` / `DEEPSEEK_API_KEY` / `MODEL_SWITCH_SECRET` 才点名，
+    否则明确写「下面就是真实原因，不是密钥问题」。错误正文（`errors.join('；')`）一字未改。
 
 ---
 

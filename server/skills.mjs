@@ -16,6 +16,11 @@ import { TOOL_SCHEMAS } from './tools.mjs'
 export const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 // when 的取值必须与 server/intent.mjs 的 mode 一致；model_tier 必须与 model-router 的分档一致。
 export const INTENT_MODES = Object.freeze(['chat', 'ppt', 'research', 'automation', 'workbench'])
+// when 只接受「这一轮真的会把技能正文拼进系统提示词」的意图。
+// workbench 轮次不进 Agent 循环（页面结构由 page-generator 单独生成，见 index.mjs 的 runWorkbenchRound），
+// 技能正文在里面一次都不会被读到；早先把它算成合法取值，等于静默接受了一个永远不生效的配置。
+// 以后 intent.mjs 新增 mode 时，先确认该通道真的读技能正文，再加进这里。
+export const UNSUPPORTED_SKILL_INTENTS = Object.freeze(['workbench'])
 export const MODEL_TIERS = Object.freeze(['fast', 'strong'])
 const FRONTMATTER_KEYS = Object.freeze(['name', 'description', 'when', 'model_tier', 'tools'])
 // 技能 tools 里只能写真实工具名（load_skill 自己不进技能的 tools 清单）。
@@ -76,7 +81,12 @@ export function parseSkill(text, dirName) {
   if (!description) throw new Error(`${label(name)} 缺少必填字段 description`)
 
   const when = readList(fields, 'when', name)
+  // when 留空是合法配置：这类技能不参与预加载，只能靠 load_skill 按需取用（清单里会列出）。
+  // 但只要写了 when，就必须是本轮真的会读技能正文的通道。
   for (const mode of when) {
+    if (UNSUPPORTED_SKILL_INTENTS.includes(mode)) {
+      throw new Error(`${label(name)} 的 when 含本阶段不支持的意图 ${mode}：该通道不读技能正文（工作台轮次由 page-generator 单独生成），可用的是 ${INTENT_MODES.filter(item => !UNSUPPORTED_SKILL_INTENTS.includes(item)).join(' / ')}`)
+    }
     if (!INTENT_MODES.includes(mode)) {
       throw new Error(`${label(name)} 的 when 含未知意图 ${mode}，只支持 ${INTENT_MODES.join(' / ')}`)
     }

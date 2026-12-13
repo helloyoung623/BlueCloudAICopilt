@@ -13,9 +13,16 @@ export const maxDuration = 60
 export default async function handler(req, res) {
   const errors = getStartupErrors()
   if (errors.length > 0) {
+    // 提示按真实原因生成：以前无论缺什么、缺不缺都写「缺 ZHIPU_API_KEY？」，
+    // 结果技能目录没打进函数包时也会被当成密钥问题去查，白跑一趟。
+    const missingKeys = ['ZHIPU_API_KEY', 'DEEPSEEK_API_KEY', 'MODEL_SWITCH_SECRET']
+      .filter(key => errors.some(item => item.includes(key)))
+    const hint = missingKeys.length
+      ? `（Vercel 项目环境变量缺 ${missingKeys.join(' / ')}？）`
+      : '（下面就是真实原因，不是密钥问题）'
     res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify({
-      error: `服务端配置不完整（Vercel 项目环境变量缺 ZHIPU_API_KEY？）：${errors.join('；')}`,
+      error: `服务端配置不完整${hint}：${errors.join('；')}`,
     }))
     return
   }

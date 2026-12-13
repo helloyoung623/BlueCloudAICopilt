@@ -38,12 +38,37 @@ tools: [web_search]
 |---|---|---|
 | `name` | 是 | 技能名，必须等于目录名 |
 | `description` | 是 | 一句话说明。`load_skill` 打开时列给模型看 |
-| `when` | 否 | 意图列表，取值只能是 `chat` / `ppt` / `research` / `automation` / `workbench`。命中时自动预加载，不需要模型调用工具 |
+| `when` | 否 | 意图列表，取值只能是 `chat` / `ppt` / `research` / `automation`。命中时自动预加载，不需要模型调用工具；留空表示不参与预加载、只能通过 `load_skill` 取用。写 `workbench` 会被直接拒绝（见下） |
 | `model_tier` | 否 | `fast` / `strong`。命中的技能里有任何一个声明 `strong`，本轮就按复杂任务排序（只在用户已解锁的模型里排序，不会解锁任何模型） |
 | `tools` | 否 | 这个技能需要的工具名，必须是 `server/tools.mjs` 的 `TOOL_SCHEMAS` 里真实存在的工具 |
 
 frontmatter 只支持 `key: value` 和 `key: [a, b]` 两种写法，未知字段、重复字段、写错格式都会报错。
 解析器是自己写的，**不要为了写技能去装 YAML 库**。
+
+### `when` 的生效范围（写之前先看）
+
+`when` 只接受**这一轮真的会把技能正文拼进系统提示词**的意图。目前实际生效的通道：
+
+| 通道 | 技能是否生效 | 说明 |
+|---|---|---|
+| 普通聊天（`chat`） | 生效 | 正文追加到 system 末尾 |
+| 调研 / 资讯（`research`） | 生效 | 同上，由 `intent.mjs` 的规则判定 |
+| 自动化意图（`automation`） | 生效 | 同上 |
+| 幻灯片意图（`ppt`） | 生效 | 目前和普通聊天走同一条 Agent 链路 |
+| **工作台轮次（`workbench`）** | **不生效** | 工作台页面结构由 `page-generator` 单独生成，那条链路根本不读技能正文 |
+
+所以 `when: [workbench]` 是**非法配置**，加载器会明确报错而不是静默收下：
+一个永远不生效的技能比没有技能更危险 —— 文档写着「工作台已按技能执行」，线上却没有。
+
+两个**特殊通道不吃技能正文**（刻意的，黄金快照守着，改之前先想想行为变化）：
+
+- **自动化「立即执行」**（`body.automationRun === true`）：system 用固定的「这是任务执行」提示词，
+  同时把 `create_automation` 从工具表里摘掉。
+- **「新建自动化任务」弹窗**（`body.automationSeed` 有值）：system 用固定的「表单已填齐」提示词，
+  参数以表单为准。
+
+也就是说 `when: [automation]` 只在**用户口述**自动化需求的那一轮生效，这两条通道不会按技能正文改写提示词。
+
 
 正文就是 frontmatter 结束标记 `---` 之后的内容：
 
@@ -73,6 +98,10 @@ frontmatter 只支持 `key: value` 和 `key: [a, b]` 两种写法，未知字段
   名字不存在（包括 `../../etc/passwd` 这类写法）一律返回 `ok: false`。
 - `load_skill` **默认关闭**，只有环境变量 `AGENT_SKILL_TOOL=1` 才挂到工具表里。
   原因：现在的 flash 模型偏弱，多一个工具容易乱调；等第二期用真实模型评估后再决定是否默认打开。
+- 关闭是**执行侧**也关的：工具表里摘掉只是不给模型看，模型仍可能凭历史消息、把调用写在正文里，
+  或上游直接返回一个 `tool_calls` 硬发这个工具。`executeTool` 在开关不为严格 `true` 时直接
+  返回 `ok: false`（「技能工具当前未启用，服务端拒绝执行 load_skill」），连查表都不做。
+  黄金快照里 `skill-tool-forged-when-disabled` / `skill-tool-text-when-disabled` 两个场景守这条。
 
 ## 现有技能
 

@@ -120,6 +120,25 @@ test('parseSkill：when 里的意图必须是 intent.mode 的取值', () => {
   )
 })
 
+test('parseSkill：when 写 workbench 明确拒绝，不静默接受一个不会生效的配置', () => {
+  assert.throws(
+    () => parseSkill(skillFile(['name: demo', 'description: 说明', 'when: [workbench]']), 'demo'),
+    /when 含本阶段不支持的意图 workbench：该通道不读技能正文/,
+  )
+  // 混在合法通道里也要拒：不能因为另一个通道有效就把这条配置放过。
+  assert.throws(
+    () => parseSkill(skillFile(['name: demo', 'description: 说明', 'when: [research, workbench]']), 'demo'),
+    /不支持.*workbench/,
+  )
+  // 真正会读技能正文的通道照旧通过。
+  for (const mode of ['chat', 'ppt', 'research', 'automation']) {
+    const parsed = parseSkill(skillFile(['name: demo', 'description: 说明', `when: [${mode}]`]), 'demo')
+    assert.deepEqual(parsed.when, [mode])
+  }
+  // when 留空是合法配置：不参与预加载，只能通过 load_skill 取用。
+  assert.deepEqual(parseSkill(skillFile(['name: demo', 'description: 说明']), 'demo').when, [])
+})
+
 test('parseSkill：frontmatter 格式错误一律报错，不静默忽略', () => {
   // 没有起始标记
   assert.throws(() => parseSkill('name: demo\ndescription: 说明\n', 'demo'), /没有以 --- 开头的 frontmatter/)
@@ -314,17 +333,34 @@ test('已有技能不改变原有路由事件：research / automation 仍是 int
   })
 })
 
-test('executeTool(load_skill)：合法名字返回正文，未知名失败，没有加载器时明确报错', async () => {
-  const ok = await executeTool('load_skill', { name: 'research' }, { loadSkill: loadSkillByName })
+test('executeTool(load_skill)：开启时查表取正文，未知名字和路径穿越都读不到文件', async () => {
+  const ok = await executeTool('load_skill', { name: 'research' }, { loadSkill: loadSkillByName, skillToolEnabled: true })
   assert.equal(ok.ok, true)
   assert.equal(ok.output.name, 'research')
   assert.equal(ok.output.instructions, REAL.research.body)
 
-  const miss = await executeTool('load_skill', { name: '../../etc/passwd' }, { loadSkill: loadSkillByName })
-  assert.equal(miss.ok, false)
-  assert.match(miss.output.error, /没有名为/)
+  for (const bad of ['../../etc/passwd', 'nope', '']) {
+    const miss = await executeTool('load_skill', { name: bad }, { loadSkill: loadSkillByName, skillToolEnabled: true })
+    assert.equal(miss.ok, false, `${bad} 不该被执行`)
+    assert.match(miss.output.error, /没有名为/)
+    assert.equal(miss.output.instructions, undefined)
+  }
 
-  const disabled = await executeTool('load_skill', { name: 'research' }, {})
-  assert.equal(disabled.ok, false)
-  assert.match(disabled.output.error, /技能加载器未启用/)
+  // 开关打开但执行体没接上：明确报「未就绪」，不能假装加载成功。
+  const notReady = await executeTool('load_skill', { name: 'research' }, { skillToolEnabled: true })
+  assert.equal(notReady.ok, false)
+  assert.match(notReady.output.error, /加载器未就绪/)
+})
+
+test('executeTool(load_skill)：默认关闭时服务端直接拒绝，连执行体都不碰', async () => {
+  let called = 0
+  const spy = () => { called += 1; return { ok: true, output: { name: 'research', instructions: '不该出现' } } }
+  // 没传开关、显式 false、以及传了「真值字符串」都必须拒：只认严格 true。
+  for (const context of [{ loadSkill: spy }, { loadSkill: spy, skillToolEnabled: false }, { loadSkill: spy, skillToolEnabled: '1' }]) {
+    const result = await executeTool('load_skill', { name: 'research' }, context)
+    assert.equal(result.ok, false)
+    assert.match(result.output.error, /未启用，服务端拒绝执行/)
+    assert.equal(result.output.instructions, undefined)
+  }
+  assert.equal(called, 0, '关闭时执行体一次都不该被调用')
 })

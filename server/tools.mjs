@@ -831,10 +831,16 @@ export async function executeTool(name, args, context = {}) {
       return { ok: true, output }
     }
     if (name === 'load_skill') {
+      // 默认关闭时在服务端拒绝执行：从工具表里摘掉只挡住「正常调用」，
+      // 模型仍可能凭历史消息、把调用写成正文、或上游直接返回一个 tool_calls 硬发过来。
+      // 只有执行侧拦住，才算这个工具真的关着。
+      if (context.skillToolEnabled !== true) {
+        return { ok: false, output: { error: '技能工具当前未启用，服务端拒绝执行 load_skill。' } }
+      }
       // 实现放在 server/skills.mjs（只按已加载的技能名查，不读文件、不接受路径），
       // 由 RunContext 传进来，避免 tools.mjs 与 skills.mjs 互相 import。
       const resolve = context.loadSkill
-      if (typeof resolve !== 'function') return { ok: false, output: { error: '技能加载器未启用，无法加载技能。' } }
+      if (typeof resolve !== 'function') return { ok: false, output: { error: '技能加载器未就绪，无法加载技能。' } }
       return resolve(input.name)
     }
     return { ok: false, output: { error: `未知工具：${name}` } }

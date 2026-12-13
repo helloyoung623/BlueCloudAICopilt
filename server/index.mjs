@@ -924,6 +924,8 @@ export async function handleChat(req, res) {
     generateFollowUps: (userText, answerHtml) => generateFollowUps({ userText, answerHtml, modelConfigs, signal: controller.signal }),
     // load_skill 的执行体在 skills.mjs：只按已加载的技能名查，不碰文件系统，也不接受路径。
     loadSkill: name => loadSkillByName(name, PROJECT_SKILLS),
+    // 本轮的工具开关：executeTool 用它做最后一道拒绝（工具表里摘掉只是不给模型看）。
+    skillToolEnabled: skillToolOn,
     usage: null,
   }
   const input = {
