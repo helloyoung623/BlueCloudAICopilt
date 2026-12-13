@@ -47,7 +47,7 @@ const frame = (event, data) => `event: ${event}\ndata: ${JSON.stringify(data)}\n
  * 播一轮「先检索、再整理成报告」的 SSE：tool.call / tool.result / report.file… / 正文。
  * files 是要下发的报告文件（format + 名称 + 渲染结果）。
  */
-async function streamReportTurn(page, mock, files, { answer = "<p>已按检索到的资料整理成报告。</p>" } = {}) {
+async function streamReportTurn(page, mock, files, { answer = "<p>已根据本轮检索到的标题与摘要整理成报告。</p>" } = {}) {
   mock.hold({ summary: "正在检索相关资料", title: "资料检索" });
   assert.ok(await sendMessage(page, "帮我调研一下 2026 年国内大模型价格战"), "应能发出调研请求");
   const session = await mock.waitForSession();
@@ -247,7 +247,7 @@ test("刷新后仍可下载：文件内容留在本机，没有重新生成也�
       const target = leaf?.closest('[role="button"],button') ?? leaf;
       target?.click();
     });
-    await waitForText(page, "已按检索到的资料整理成报告", 15000);
+    await waitForText(page, "已根据本轮检索到的标题与摘要整理成报告", 15000);
     await page.waitForSelector(cardSelector("report-1"), { timeout: 10000 });
 
     await installDownloadCapture(page);
@@ -277,7 +277,7 @@ test("本地存不下文件时：不挂产物卡片，明确提示没能保存",
     const cards = await page.$$(cardSelector("report-1"));
     assert.equal(cards.length, 0, "写盘失败时不应出现产物卡片");
     const chat = await page.$eval("[data-chat-scroll]", node => node.innerText);
-    assert.ok(chat.includes("已按检索到的资料整理成报告"), "正文照常给出，只是没有文件");
+    assert.ok(chat.includes("已根据本轮检索到的标题与摘要整理成报告"), "正文照常给出，只是没有文件");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });

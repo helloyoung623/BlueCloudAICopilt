@@ -392,9 +392,7 @@ export function buildChatGraph(ctx, options = {}) {
             .replace(/^<p>\s*(?:以下|下面)(?:是|为)?[^<。！？.!?]{0,60}(?:新闻|事件|报道|消息)[：:。]?\s*<\/p>\s*/i, '')
             .replace(/\s*\[[^\]]+\]\((https?:\/\/[^\s)]+)\)/g, (match, url) => urls.has(url) ? '' : match)
             .replace(/\s*<a\s+[^>]*href=["'](https?:\/\/[^"']+)["'][^>]*>[^<]*<\/a>/gi, (match, url) => urls.has(url) ? '' : match)
-          finalAnswer = (state.input.demoMode
-            ? '<p>以下内容为模拟资讯，仅供演示。</p>'
-            : '<p>以下根据部分今日发布的新闻摘要整理；报道发布时间不一定是事件发生时间。</p>') + body
+          finalAnswer = '<p>以下根据部分今日发布的新闻摘要整理；报道发布时间不一定是事件发生时间。</p>' + body
         } else {
           finalAnswer = '<p>已获取新闻摘要，但暂时无法可靠生成总结，请稍后重试。</p>'
         }

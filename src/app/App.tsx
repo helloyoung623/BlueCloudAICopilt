@@ -41,6 +41,7 @@ import { Toaster } from "./components/ui/sonner";
 import { type AgentEvent, type AgentSource } from "./agent-client";
 import { condenseAutomationTitle } from "./automation-title";
 import { resolveCardSample } from "./chat/shortcut-routing.ts";
+import { detectIntent } from "../../server/intent.mjs";
 import { ListPageHeader } from "./components/list-page-header";
 // 自动化的常量/工具/类型直连子模块；组件走 lazy，避免聚合出口把整模块拖进首屏。
 import { INITIAL_TASKS as INITIAL_AUTOMATION_TASKS, TASK_OPERATIONS } from "./components/automation/constants";
@@ -93,8 +94,6 @@ const ImportTaskPanel = lazy(() => import("./components/import-task-panel").then
 
 
 // ── helpers ───────────────────────────────────────────────────────────────────
-
-const isPPTIntent = (t: string) => /ppt|演示|幻灯|slide/i.test(t) || t.includes("PPT");
 
 // 工作台卡片：名称取本轮请求（去掉「帮我/请/一个」等口头前缀，过长截断），日期 YYYY.MM.DD
 const condenseWorkbenchName = (raw: string): string => {
@@ -1611,7 +1610,7 @@ export default function App() {
     // 弹窗创建自动化任务时强制开新会话：不能落到用户上一次看的那条任务里
     const forceNew = options?.forceNewConversation === true;
     const targetProjectId = forceNew ? null : (activeProjectId ?? selectedProjectId);
-    const shouldGeneratePpt = !isRegenerate && (pptGeneration || isPPTIntent(text));
+    const shouldGeneratePpt = !isRegenerate && (pptGeneration || detectIntent(text).mode === "ppt");
     const runId = generationRuns.nextRunId();
     // 演示入口（模拟失败/模拟提示）、富文本示例、卡片示例都不打真实模型；
     // 其余路径都必须先拿到可用模型 —— 这道拦截放在清空草稿之前，用户输入的内容要原样留在输入框里。

@@ -80,6 +80,7 @@ async function runChat({
   specZhipu,
   automationRun,
   automationSeed,
+  externalFetch,
   res,
 }) {
   const originalFetch = globalThis.fetch
@@ -92,6 +93,10 @@ async function runChat({
 
   globalThis.fetch = async (input, init) => {
     const url = new URL(input)
+    if (url.hostname !== 'deepseek.test' && url.hostname !== 'zhipu.test') {
+      if (externalFetch) return externalFetch(url, init)
+      throw new Error(`Unexpected external host: ${url.hostname}`)
+    }
     const kind = classify(init)
     if (kind === 'chat') {
       if (url.hostname === 'deepseek.test') {
@@ -297,30 +302,74 @@ test('演示凭证进 /api/chat：即使 body 请求 deepseek 也只调智谱', 
   assert.match(answer, /演示智谱回答/)
 })
 
-test('演示凭证的工具使用模拟数据，不访问真实天气服务', async () => {
+test('演示凭证使用真实天气工具，结果回灌给智谱', async () => {
   const call = { index: 0, id: 'demo-weather', type: 'function', function: { name: 'get_weather', arguments: JSON.stringify({ location: '北京' }) } }
+  const hosts = []
+  let systemPrompt = ''
+  let toolMessage = ''
   const result = await runChat({
     prompt: '北京天气怎么样',
     token: DEMO_TOKEN,
-    zhipuChat: n => n === 1 ? toolCallStream(call) : deltaStream({ content: '<p>北京演示天气为24°C。</p>' }),
+    externalFetch: url => {
+      hosts.push(url.hostname)
+      return Response.json(url.hostname === 'geocoding-api.open-meteo.com'
+        ? { results: [{ name: '北京', latitude: 39.9, longitude: 116.4 }] }
+        : { current: { temperature_2m: 13, weather_code: 0 }, daily: {} })
+    },
+    zhipuChat: (n, init) => {
+      const messages = JSON.parse(init.body).messages
+      systemPrompt = messages[0].content
+      if (n === 1) return toolCallStream(call)
+      toolMessage = messages.find(message => message.role === 'tool').content
+      return deltaStream({ content: '<p>北京当前气温为13°C。</p>' })
+    },
   })
   const tool = result.events.find(e => e.event === 'tool.result' && e.data.name === 'get_weather')
   assert.equal(tool?.data.ok, true)
-  assert.equal(tool.data.output.demo, true)
-  assert.equal(tool.data.output.temperature, '24°C')
+  assert.equal(tool.data.output.temperature, '13°C')
+  assert.match(toolMessage, /13°C/)
+  assert.doesNotMatch(systemPrompt, /工具提供的是模拟数据/)
+  assert.match(systemPrompt, /没有后台定时执行服务/)
+  assert.deepEqual(hosts, ['geocoding-api.open-meteo.com', 'api.open-meteo.com'])
   assert.deepEqual(result.chatCalls, ['zhipu', 'zhipu'])
 })
 
-test('演示新闻使用模拟搜索并明确标识，不冒充实时资讯', async () => {
+test('演示凭证下天气服务失败时不返回模拟天气', async () => {
+  const call = { index: 0, id: 'demo-weather-failed', type: 'function', function: { name: 'get_weather', arguments: JSON.stringify({ location: '北京' }) } }
+  const result = await runChat({
+    prompt: '北京天气怎么样',
+    token: DEMO_TOKEN,
+    externalFetch: () => new Response('unavailable', { status: 503 }),
+    zhipuChat: n => n === 1 ? toolCallStream(call) : deltaStream({ content: '<p>天气服务暂时不可用。</p>' }),
+  })
+  const tool = result.events.find(e => e.event === 'tool.result' && e.data.name === 'get_weather')
+  assert.equal(tool?.data.ok, false)
+  assert.match(tool.data.output.error, /503/)
+})
+
+test('演示模式的今日新闻来自真实搜索，摘要不标为模拟资讯', async () => {
   const call = { index: 0, id: 'demo-news', type: 'function', function: { name: 'web_search', arguments: JSON.stringify({ query: '今日新闻' }) } }
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
+  const published = new Date(`${day}T00:00:00+08:00`).toUTCString()
+  const hosts = []
   const result = await runChat({
     prompt: '今天有哪些新闻？',
     token: DEMO_TOKEN,
-    zhipuChat: n => n === 1 ? toolCallStream(call) : deltaStream({ content: '<ul><li>这是一条演示资讯，仅用于展示。</li></ul>' }),
+    externalFetch: url => {
+      hosts.push(url.hostname)
+      return new Response(`<rss><channel><item><title>最新报道</title><link>https://example.com/news</link><pubDate>${published}</pubDate><description>有关部门表示正在调查这件事情，并计划在调查完成与核实之后公布更多详细的相关信息。</description></item></channel></rss>`)
+    },
+    zhipuChat: n => n === 1
+      ? toolCallStream(call)
+      : deltaStream({ content: '<ul><li>有关部门表示正在调查，确认后将公布更多信息。</li></ul>' }),
   })
   const tool = result.events.find(e => e.event === 'tool.result' && e.data.name === 'web_search')
-  assert.equal(tool?.data.output.demo, true)
-  assert.match(result.events.find(e => e.event === 'run.end')?.data.text, /模拟资讯，仅供演示/)
+  assert.equal(tool?.data.ok, true)
+  assert.equal(tool.data.output.results[0].title, '最新报道')
+  assert.ok(hosts.length > 0)
+  const answer = result.events.find(e => e.event === 'run.end')?.data.text
+  assert.match(answer, /根据部分今日发布的新闻摘要/)
+  assert.doesNotMatch(answer, /模拟资讯|仅供演示/)
 })
 
 test('工作台：DeepSeek 空输出降级智谱，最终下发智谱结构', async () => {

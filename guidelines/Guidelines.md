@@ -28,8 +28,9 @@ Components under `DemoModeProvider` can read `isDemoMode` with `useDemoMode`
 from `src/app/demo-mode.tsx`. Demo and real data are stored separately.
 Exiting demo mode requires the existing model password; a valid access token
 persists across refreshes. Demo requests use a separate, restricted token and
-only Zhipu; real requests prefer DeepSeek and fall back to Zhipu. Demo tool data
-and external actions are simulated.
+only Zhipu; real requests prefer DeepSeek and fall back to Zhipu. Weather,
+search, and market tools use real sources in both modes. Demo seed data remains
+separate, and unsupported external actions must not be presented as real.
 The control appears over the centered 400px-wide, 60px-high top region and
 fully hides on pointer exit. Mode changes flip the page over a gray backdrop;
 respect the reduced-motion preference.

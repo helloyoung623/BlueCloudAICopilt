@@ -2,6 +2,7 @@
 // docx 读 word/document.xml，pdf 用 pdfjs 抽文本，markdown 直接读字符串——都不靠扩展名判断。
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { REPORT_BASIS_NOTE } from './report-build.mjs'
 import { existsSync } from 'node:fs'
 import { inflateRawSync } from 'node:zlib'
 import path from 'node:path'
@@ -86,7 +87,7 @@ test('renderReportFile：三种格式的字节都是真正的对应格式，不�
   assert.equal(docx.bytes.subarray(0, 4).toString('latin1'), 'PK\u0003\u0004')
   const xml = readZipEntry(docx.bytes, 'word/document.xml').toString('utf8')
   assert.match(xml, /<w:document/)
-  for (const expected of ['国产大模型价格调研报告', '结论摘要', '价格变化', '有报道提到官员正在调查相关传闻 [1]', '资料不足与不确定之处', '参考来源', '某国官员回应相关传闻', 'https://example.com/story']) {
+  for (const expected of ['国产大模型价格调研报告', '结论摘要', '价格变化', '有报道提到官员正在调查相关传闻 [1]', '资料不足与不确定之处', '参考来源', '某国官员回应相关传闻', 'https://example.com/story', `依据范围：${REPORT_BASIS_NOTE}`]) {
     assert.ok(squeeze(xml.replace(/<[^>]+>/g, '')).includes(squeeze(expected)), `docx 缺少：${expected}`)
   }
   // 参考来源的链接要作为可复制的正文出现，而不是只留在 XML 属性里
@@ -97,7 +98,7 @@ test('renderReportFile：三种格式的字节都是真正的对应格式，不�
   assert.equal(pdf.bytes.subarray(0, 5).toString('latin1'), '%PDF-')
   assert.ok(pdf.bytes.subarray(-32).toString('latin1').includes('%%EOF'), 'pdf 没有正常收尾')
   const text = squeeze(await pdfText(pdf.bytes))
-  for (const expected of ['国产大模型价格调研报告', '结论摘要', '价格变化', '[1]', '资料不足与不确定之处', '参考来源', '某国官员回应相关传闻', 'https://example.com/story']) {
+  for (const expected of ['国产大模型价格调研报告', '结论摘要', '价格变化', '[1]', '资料不足与不确定之处', '参考来源', '某国官员回应相关传闻', 'https://example.com/story', '依据范围：']) {
     assert.ok(text.includes(squeeze(expected)), `pdf 文本缺少：${expected}`)
   }
 
@@ -106,7 +107,7 @@ test('renderReportFile：三种格式的字节都是真正的对应格式，不�
   assert.equal(md.extension, 'md')
   const markdown = md.bytes.toString('utf8')
   assert.ok(markdown.startsWith('# 国产大模型价格调研报告\n'))
-  for (const expected of ['- 生成时间：2026-12-12', '## 结论摘要', '## 价格变化', '- 有报道提到官员正在调查相关传闻 [1]', '## 资料不足与不确定之处', '## 参考来源', '[1] 某国官员回应相关传闻 — https://example.com/story']) {
+  for (const expected of ['- 生成时间：2026-12-12', `- 依据范围：${REPORT_BASIS_NOTE}`, '## 结论摘要', '## 价格变化', '- 有报道提到官员正在调查相关传闻 [1]', '## 资料不足与不确定之处', '## 参考来源', '[1] 某国官员回应相关传闻 — https://example.com/story']) {
     assert.ok(markdown.includes(expected), `markdown 缺少：${expected}`)
   }
   // 三种格式内容同源但字节不同：不能拿一份内容是 markdown 的文件冒充 docx/pdf。
@@ -122,7 +123,9 @@ test('renderReportMarkdown：演示模式带横幅、无链接来源标注演示
     demo: true,
     generatedAt: GENERATED_AT,
   })
-  assert.match(markdown, /演示模式：以下内容基于模拟检索结果/)
+  assert.match(markdown, /演示模式：本报告在演示环境生成/)
+  // 演示文件同样写清依据范围，不能只贴一句免责声明。
+  assert.ok(markdown.includes(REPORT_BASIS_NOTE))
   assert.match(markdown, /\[1\] 演示资料一（演示数据，无链接）/)
   assert.ok(markdown.endsWith('\n'))
   assert.ok(!markdown.endsWith('\n\n'))
@@ -132,9 +135,12 @@ test('renderReportDocx / renderReportPdf：演示模式同样在文件里写清�
   const docx = await renderReportDocx(REPORT, { sources: SOURCES, demo: true, generatedAt: GENERATED_AT })
   const xml = readZipEntry(docx, 'word/document.xml').toString('utf8')
   assert.ok(xml.includes('演示模式'), 'docx 没有演示说明')
+  assert.ok(xml.includes('依据范围'), 'docx 没有依据范围说明')
 
   const pdf = await renderReportPdf(REPORT, { sources: SOURCES, demo: true, generatedAt: GENERATED_AT })
-  assert.ok(squeeze(await pdfText(pdf)).includes('演示模式'), 'pdf 没有演示说明')
+  const pdfTextAll = squeeze(await pdfText(pdf))
+  assert.ok(pdfTextAll.includes('演示模式'), 'pdf 没有演示说明')
+  assert.ok(pdfTextAll.includes('依据范围'), 'pdf 没有依据范围说明')
 })
 
 test('reportFileName：清洗非法字符、限长、演示后缀、空标题兜底', () => {

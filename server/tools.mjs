@@ -447,7 +447,13 @@ async function googleNewsSearch(searchQuery, limit, { today, headlines }) {
     const pubDate = decodeXmlText(/<pubDate>([\s\S]*?)<\/pubDate>/.exec(item)?.[1])
     const date = new Date(pubDate)
     const time = pubDate && !Number.isNaN(date.getTime()) ? date.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : ''
-    return { title, url: link, snippet: time ? `发布时间：${time}` : '', publishedAt: pubDate }
+    // Google 新闻的 description 有时是正文摘录，有时只有「标题 + 媒体名」。
+    // 只有确实带来新信息（≥30 字且不含标题）才当摘要用：调研报告要按标题/摘要核对依据，
+    // 没有摘要时只能靠标题，而被重复的标题补进去只会让「字面重合」虚高。
+    const description = decodeXmlText(/<description>([\s\S]*?)<\/description>/.exec(item)?.[1])
+    const excerpt = description.length >= 30 && !description.includes(title) ? description : ''
+    const snippet = [time ? `发布时间：${time}` : '', excerpt].filter(Boolean).join('；')
+    return { title, url: link, snippet, publishedAt: pubDate }
   })
   const filtered = currentNewsResults(results, today, limit)
   if (!filtered.length) throw new Error(today ? '没有符合今日发布时间的新闻结果' : '没有返回有效新闻结果')
@@ -772,25 +778,8 @@ function buildAutomation(input, context = {}) {
 export async function executeTool(name, args, context = {}) {
   try {
     const input = args && typeof args === 'object' ? args : {}
-    if (context.demo) {
-      if (name === 'get_weather') {
-        const location = String(input.location ?? '').trim()
-        if (!location) throw new Error('请告诉我要查询哪个地点')
-        return { ok: true, output: { location, condition: '晴（演示数据）', temperature: '24°C', todayHigh: '26°C', todayLow: '18°C', demo: true } }
-      }
-      if (name === 'web_search') {
-        const query = String(input.query ?? '').trim()
-        if (!query) throw new Error('请提供搜索关键词')
-        return { ok: true, output: { query, results: [{ title: '演示资讯', snippet: '这是一条模拟信息，不代表真实资讯。' }], demo: true } }
-      }
-      if (name === 'stock_quote') {
-        const symbols = String(input.symbols ?? '').trim()
-        if (!symbols) throw new Error('行情代码为空')
-        return { ok: true, output: { quotes: [{ name: symbols, price: 100, change: 0, changePct: 0 }], demo: true } }
-      }
-      if (!['get_current_time', 'calculate', 'create_automation', 'create_workbench', 'load_skill'].includes(name)) {
-        return { ok: false, output: { error: `演示模式不支持工具：${name}` } }
-      }
+    if (context.demo && !['get_current_time', 'calculate', 'get_weather', 'web_search', 'stock_quote', 'create_automation', 'create_workbench', 'load_skill'].includes(name)) {
+      return { ok: false, output: { error: `演示模式不支持工具：${name}` } }
     }
     if (name === 'get_current_time') {
       return { ok: true, output: formatTimeInZone(input.timezone) }
