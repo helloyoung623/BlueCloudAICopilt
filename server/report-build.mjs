@@ -63,6 +63,9 @@ export function collectReportSources(toolLog) {
         title: clip(title, 80),
         url,
         snippet: clip(snippet, 240),
+        // 时效说明只按真正进入报告的来源算，因此发布时间必须随来源一起带过来。
+        // 摘要里的「发布时间：…」前缀上面已剥掉，这里保留原始值给时效判断用。
+        publishedAt: clean(item?.publishedAt),
         demo: demo || item?.demo === true,
       })
       if (list.length >= MAX_SOURCES) return list

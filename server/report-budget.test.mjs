@@ -180,6 +180,7 @@ const textOf = events => events
  * ・googleError：让 Google 那次 fetch 抛出的原生异常（如 DOMException TimeoutError），用来测来源回退。
  * ・bingOk：Bing 回退是否返回真实结果（默认 false，保持既有搜索回归）。
  * ・rss：假 Google 返回的 RSS（时效性用例用它给旧资料 / 无日期资料）。
+ * ・rssFor：按检索词分别给 RSS（同一响应两次检索、只在报告里出现一条来源时用）。
  */
 async function runTurn({
   messages,
@@ -192,6 +193,7 @@ async function runTurn({
   googleError = null,
   bingOk = false,
   rss = RSS,
+  rssFor = null,
 }) {
   const originalFetch = globalThis.fetch
   const startedAt = Date.now()
@@ -220,6 +222,12 @@ async function runTurn({
         if (action === 'tool') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源 行业 现状' }))
         // 时效性复现：用户只说「现状」，模型却凭记忆在关键词里塞了旧年份 2023。
         if (action === 'tool-stale') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源行业现状 2023' }))
+        // 历史问题：模型关键词带 2020 / 2021 两个真实历史年份。
+        if (action === 'tool-history') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源汽车 2020 2021 销量' }))
+        // 过去三年：关键词里是连续三个历史年份。
+        if (action === 'tool-range') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源汽车 2023 2024 2025 销量' }))
+        // 用户说 2023、模型搜了 2024 —— 年份不一致。
+        if (action === 'tool-2024') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源行业现状 2024' }))
         if (action === 'tool2') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源汽车 二次 数据' }))
         if (action === 'tool-pair') return new Response(twoToolCallsFrame(
           { id: `ts-a-${provider}-${count}`, name: 'web_search', args: { query: '新能源 行业 现状' } },
@@ -263,7 +271,7 @@ async function runTurn({
       if (googleError) throw googleError
       if (!searchOk) return new Response('unavailable', { status: 500 })
       searchQueries.push(query)
-      return new Response(rss)
+      return new Response(rssFor ? rssFor(query) : rss)
     }
     if (url.hostname === 'www.bing.com') {
       bingCalls.push({ at: Date.now() - startedAt })
@@ -791,4 +799,84 @@ test('时效性⑤ 检索失败：不出报告、不伪造资料，如实说明�
   assert.equal(events.filter(event => event.event === 'report.file').length, 0, '没资料不能出文件')
   assert.match(textOf(events), /没有检索到可确认的资料/)
   assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+})
+
+// ── 第十一轮：收窄年份改写 + 时效说明只按真正进入报告的来源 ───────────────────
+//
+// 第十轮的修法太宽：只要用户没写四位年份，就把检索词里**所有**四位数字换成当前年。
+// 于是历史问题、过去三年的范围都被改；用户点名 2023 而模型搜 2024 时也没被纠正。
+// 时效说明同样太宽：扫的是全部工具记录，没进报告的来源（被去重 / 被时间范围排除）也会
+// 影响判断。本轮端到端断言真实发出的搜索词、聊天正文和下载文件。
+
+const mixedDateRss = () => '<rss><channel><item><title>新能源行业上半年装机量同比增长</title><link>https://example.com/old</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>新能源行业上半年装机量同比增长，行业整体保持扩张态势，装机结构继续向风电光伏倾斜。</description></item><item><title>行业协会年度运行数据回顾</title><link>https://example.com/nodate</link><description>行业协会年度运行数据回顾，装机与发电量均较上年有所提升，结构继续向风电光伏倾斜。</description></item></channel></rss>'
+const sameUrlCurrentRss = () => `<rss><channel><item><title>新能源价格趋势当月快讯</title><link>https://example.com/old</link><pubDate>Sat, 12 Dec ${currentShanghaiYear()} 00:00:00 GMT</pubDate><description>新能源价格趋势当月快讯，装机与发电量数据较此前有明显变化，行业整体保持扩张态势。</description></item></channel></rss>`
+
+test('时效性⑥ 普通历史问题：用户没说现状，检索词里的 2020 / 2021 不能被改成当前年', async () => {
+  const { events, searchCalls } = await runTurn({
+    messages: [{ role: 'user', content: '新能源汽车过去的发展历程是怎样的？' }],
+    decide: ({ count }) => (count === 1 ? 'tool-history' : 'text'),
+    rss: staleYearRss(),
+  })
+
+  assert.equal(searchCalls.length, 1)
+  assert.equal(searchCalls[0].query, '新能源汽车 2020 2021 销量', '历史问题的年份必须原样保留，不能全局替换')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+})
+
+test('时效性⑦ 过去三年：多个年份都要保留，不能全被改成当前年', async () => {
+  const { events, searchCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研过去三年新能源汽车销量变化，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-range' : 'text'),
+    rss: staleYearRss(),
+  })
+
+  assert.equal(searchCalls.length, 1)
+  assert.equal(searchCalls[0].query, '新能源汽车 2023 2024 2025 销量', '时间范围里的每个年份都要保留')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+})
+
+test('时效性⑧ 用户点名 2023、模型搜了 2024：按用户指定范围纠正检索词', async () => {
+  const { events, searchCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研 2023 年新能源行业现状，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-2024' : 'text'),
+    rss: staleYearRss(),
+  })
+
+  assert.equal(searchCalls.length, 1)
+  assert.equal(searchCalls[0].query, '新能源行业现状 2023', '用户指定的年份优先于模型自作主张的年份')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1)
+})
+
+test('时效性⑨ 旧资料与无日期资料混合：分别说明已知与未知，不断言全部是旧资料', async () => {
+  const { events, reportCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研新能源行业现状，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-stale' : 'text'),
+    rss: mixedDateRss(),
+  })
+
+  assert.equal(reportCalls.length, 1)
+  const chat = textOf(events)
+  const file = fileTextOf(events)
+  assert.match(chat, /早于 \d{4} 年.*只能反映当时的情况/, '已标注日期的旧资料单独说明')
+  assert.match(chat, /未标注发布时间/, '无日期资料单独说明，不能混为一谈')
+  assert.match(file, /早于 \d{4} 年/)
+  assert.match(file, /未标注发布时间/)
+  assert.doesNotMatch(chat, /全部资料.*早于|所有资料.*早于/, '不能把混合资料断言成全是旧资料')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+})
+
+test('时效性⑩ 没进入报告的当年资料不能消除时效提示', async () => {
+  const { events, searchCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研新能源行业现状，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-pair' : 'text'),
+    rssFor: query => (String(query).includes('价格') ? sameUrlCurrentRss() : staleYearRss()),
+  })
+
+  assert.equal(searchCalls.length, 2, '前提：两次检索都真的发出')
+  const chat = textOf(events)
+  const file = fileTextOf(events)
+  assert.match(chat, /只能反映当时的情况，不能代表当前现状/, '第二次结果与已入报告来源同 URL 被去重，没进报告，不能因此抹掉提示')
+  assert.match(file, /只能反映当时的情况，不能代表当前现状/)
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1)
 })

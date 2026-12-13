@@ -1182,13 +1182,13 @@ export async function handleChat(req, res) {
       // 连同原因一起列进「资料不足与不确定之处」，不要因为退回兜底就把原因丢掉。
       if (!report) report = fallbackReport({ question, sources, draft, notes: blocked })
     }
-    // 时效性：只拿到旧资料 / 无日期资料时，明确说清时间局限。这一步在确定性的服务端收口做，
+    // 时效性：只按**真正进入报告的来源**说清时间局限。这一步在确定性的服务端收口做，
     // 不依赖整理模型「自愿」写进 limitations —— 聊天正文和下载文件共用同一份 report。
+    // 没进报告的来源（被链接去重 / 上限截掉）不能拿来消除提示。
     if (report) {
-      const note = reportFreshnessNote({ question, toolLog: state.toolLog })
-      if (note && !(report.limitations ?? []).includes(note)) {
-        report.limitations = [...(report.limitations ?? []), note]
-      }
+      const notes = reportFreshnessNote({ question, sources })
+      const added = notes.filter(note => !(report.limitations ?? []).includes(note))
+      if (added.length) report.limitations = [...(report.limitations ?? []), ...added]
     }
     if (closed) return
 

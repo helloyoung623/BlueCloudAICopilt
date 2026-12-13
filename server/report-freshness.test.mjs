@@ -1,4 +1,4 @@
-// 时效性纯函数：注入固定日期，证明年份来自当前时间而不是硬编码，历史年份原样保留。
+// 时效性纯函数：注入固定日期，证明年份来自当前时间而不是硬编码，历史范围原样保留。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { currentYear, resolveSearchQueryTime, reportFreshnessNote } from './report-freshness.mjs'
@@ -23,9 +23,23 @@ test('关键词本身带现状/最新但没年份：补上当前年份', () => {
   assert.equal(resolveSearchQueryTime('咖啡市场 格局', '调研咖啡市场的最新格局', NOW_2026), '咖啡市场 格局')
 })
 
-test('用户点名历史年份：无论检索词里是什么年份都不改', () => {
+test('普通历史问题：用户没说现状，检索词里的年份一个都不动', () => {
+  assert.equal(resolveSearchQueryTime('新能源汽车 2020 2021 销量', '新能源汽车过去的发展历程是怎样的？', NOW_2026), '新能源汽车 2020 2021 销量')
+  assert.equal(resolveSearchQueryTime('新能源汽车 2019 销量', '2019 年新能源汽车销量如何？', NOW_2026), '新能源汽车 2019 销量')
+})
+
+test('过去三年 / 时间范围：多个年份都保留，不能被全局替换', () => {
+  assert.equal(resolveSearchQueryTime('新能源汽车 2023 2024 2025 销量', '帮我调研过去三年新能源汽车销量变化', NOW_2026), '新能源汽车 2023 2024 2025 销量')
+  assert.equal(resolveSearchQueryTime('新能源汽车 2021 2022 销量', '调研 2021-2022 年新能源汽车情况', NOW_2026), '新能源汽车 2021 2022 销量')
+  // 即便用户同时提了「现状」，检索词里多个年份仍按时间范围保留。
+  assert.equal(resolveSearchQueryTime('新能源汽车 2023 2024 销量', '调研新能源行业现状，看看过去两年销量', NOW_2026), '新能源汽车 2023 2024 销量')
+})
+
+test('用户点名单个年份：纠正模型搜错的年份，同年份不动', () => {
+  assert.equal(resolveSearchQueryTime('新能源行业现状 2024', '帮我调研 2023 年新能源行业现状', NOW_2026), '新能源行业现状 2023')
   assert.equal(resolveSearchQueryTime('新能源行业现状 2023', '帮我调研 2023 年新能源行业现状', NOW_2026), '新能源行业现状 2023')
-  assert.equal(resolveSearchQueryTime('新能源行业现状', '帮我调研 2023 年新能源行业现状', NOW_2026), '新能源行业现状')
+  // 用户给的是范围时，模型关键词里的年份一律保留，不擅自选一个。
+  assert.equal(resolveSearchQueryTime('新能源行业现状 2024', '帮我调研 2020 到 2023 年新能源行业现状', NOW_2026), '新能源行业现状 2024')
 })
 
 test('非现状类查询完全不碰', () => {
@@ -34,37 +48,48 @@ test('非现状类查询完全不碰', () => {
   assert.equal(resolveSearchQueryTime('', '帮我调研新能源行业现状', NOW_2026), '')
 })
 
-const logWith = (...publishedAt) => [{
-  name: 'web_search', ok: true, output: { results: publishedAt.map(value => ({ title: '资料', publishedAt: value })) },
-}]
+const sourcesWith = (...publishedAt) => publishedAt.map(value => ({ title: '资料', publishedAt: value }))
 
 test('只拿到旧资料：给出时间局限，年份来自注入日期', () => {
-  const note = reportFreshnessNote({ question: '帮我调研新能源行业现状', toolLog: logWith('Mon, 01 Jan 2024 00:00:00 GMT'), now: NOW_2026 })
-  assert.match(note, /早于 2026 年/)
-  assert.match(note, /不能代表当前现状/)
-  assert.match(note, /没有补充未经检索证实的新资料/)
-  const later = reportFreshnessNote({ question: '帮我调研新能源行业现状', toolLog: logWith('Mon, 01 Jan 2024 00:00:00 GMT'), now: NOW_2031 })
-  assert.match(later, /早于 2031 年/)
+  const notes = reportFreshnessNote({ question: '帮我调研新能源行业现状', sources: sourcesWith('Mon, 01 Jan 2024 00:00:00 GMT'), now: NOW_2026 })
+  assert.equal(notes.length, 1)
+  assert.match(notes[0], /早于 2026 年/)
+  assert.match(notes[0], /不能代表当前现状/)
+  assert.match(notes[0], /没有补充未经检索证实的新资料/)
+  const later = reportFreshnessNote({ question: '帮我调研新能源行业现状', sources: sourcesWith('Mon, 01 Jan 2024 00:00:00 GMT'), now: NOW_2031 })
+  assert.match(later[0], /早于 2031 年/)
 })
 
 test('无日期资料：说明未标注发布时间，不当成当前现状', () => {
-  const note = reportFreshnessNote({ question: '帮我调研新能源行业现状', toolLog: logWith(null), now: NOW_2026 })
-  assert.match(note, /未标注发布时间/)
-  assert.match(note, /2026 年的现状/)
+  const notes = reportFreshnessNote({ question: '帮我调研新能源行业现状', sources: sourcesWith(''), now: NOW_2026 })
+  assert.equal(notes.length, 1)
+  assert.match(notes[0], /未标注发布时间/)
+  assert.match(notes[0], /2026 年的现状/)
+})
+
+test('旧资料与无日期资料混合：分别说明已知和未知，不断言全部是旧资料', () => {
+  const notes = reportFreshnessNote({
+    question: '帮我调研新能源行业现状',
+    sources: sourcesWith('Mon, 01 Jan 2024 00:00:00 GMT', ''),
+    now: NOW_2026,
+  })
+  assert.equal(notes.length, 2, '已知旧日期与未知日期要分别说清')
+  assert.match(notes[0], /早于 2026 年/)
+  assert.match(notes[1], /未标注发布时间/)
+  assert.doesNotMatch(notes.join(''), /全部资料.*早于|所有资料.*早于/)
 })
 
 test('有一条当年资料就不加局限说明，不误导', () => {
-  assert.equal(reportFreshnessNote({
+  assert.deepEqual(reportFreshnessNote({
     question: '帮我调研新能源行业现状',
-    toolLog: logWith('Mon, 01 Jan 2024 00:00:00 GMT', 'Sat, 12 Dec 2026 00:00:00 GMT'),
+    sources: sourcesWith('Mon, 01 Jan 2024 00:00:00 GMT', 'Sat, 12 Dec 2026 00:00:00 GMT'),
     now: NOW_2026,
-  }), null)
+  }), [])
 })
 
-test('用户明确历史年份 / 非现状需求 / 检索失败：都不加当前现状的局限说明', () => {
-  const old = logWith('Mon, 01 Jan 2024 00:00:00 GMT')
-  assert.equal(reportFreshnessNote({ question: '帮我调研 2023 年新能源行业现状', toolLog: old, now: NOW_2026 }), null)
-  assert.equal(reportFreshnessNote({ question: '帮我查一下公司的发展历程', toolLog: old, now: NOW_2026 }), null)
-  assert.equal(reportFreshnessNote({ question: '帮我调研新能源行业现状', toolLog: [{ name: 'web_search', ok: false, output: {} }], now: NOW_2026 }), null)
-  assert.equal(reportFreshnessNote({ question: '帮我调研新能源行业现状', toolLog: [], now: NOW_2026 }), null)
+test('用户明确历史年份 / 非现状需求 / 没有来源：都不加当前现状的局限说明', () => {
+  const old = sourcesWith('Mon, 01 Jan 2024 00:00:00 GMT')
+  assert.deepEqual(reportFreshnessNote({ question: '帮我调研 2023 年新能源行业现状', sources: old, now: NOW_2026 }), [])
+  assert.deepEqual(reportFreshnessNote({ question: '帮我查一下公司的发展历程', sources: old, now: NOW_2026 }), [])
+  assert.deepEqual(reportFreshnessNote({ question: '帮我调研新能源行业现状', sources: [], now: NOW_2026 }), [])
 })
