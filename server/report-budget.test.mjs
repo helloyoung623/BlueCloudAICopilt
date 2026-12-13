@@ -85,6 +85,24 @@ const toolCallFrame = (id, name, args) => sseLine({
   }],
 }) + 'data: [DONE]\n\n'
 
+// 同一次模型响应里发起两个不同的 web_search：模型按 index 累加工具调用，
+// 服务端 tools 节点会顺序执行它们 —— 这正是「多次工具调用共享报告预算」的入口。
+const twoToolCallsFrame = (first, second) => sseLine({
+  choices: [{
+    delta: {
+      tool_calls: [
+        { index: 0, id: first.id, type: 'function', function: { name: first.name, arguments: JSON.stringify(first.args) } },
+        { index: 1, id: second.id, type: 'function', function: { name: second.name, arguments: JSON.stringify(second.args) } },
+      ],
+    },
+    finish_reason: 'tool_calls',
+  }],
+}) + 'data: [DONE]\n\n'
+
+const BING_RSS = `<rss><channel>
+  <item><title>Bing 回退找到的真实结果</title><link>https://example.com/bing-fallback</link><description>Bing 回退摘要里确实带来了新的资料内容，足够支持报告引用这条来源。</description></item>
+</channel></rss>`
+
 const textFrame = text => sseLine({
   choices: [{ delta: { content: text }, finish_reason: 'stop' }],
 }) + 'data: [DONE]\n\n'
@@ -159,6 +177,8 @@ const textOf = events => events
  * ・searchDelay：假搜索耗时，用来模拟「搜索先花掉一段预算」；可传函数按关键词区分。
  * ・slowMs：慢失败（slow401 / slow500 / slowend）延迟多久才回。
  * ・closeAfterMs：模拟用户主动停止（前端断开 → res 'close'）。
+ * ・googleError：让 Google 那次 fetch 抛出的原生异常（如 DOMException TimeoutError），用来测来源回退。
+ * ・bingOk：Bing 回退是否返回真实结果（默认 false，保持既有搜索回归）。
  */
 async function runTurn({
   messages,
@@ -168,6 +188,8 @@ async function runTurn({
   slowMs = 0,
   decide,
   closeAfterMs = 0,
+  googleError = null,
+  bingOk = false,
 }) {
   const originalFetch = globalThis.fetch
   const startedAt = Date.now()
@@ -175,6 +197,7 @@ async function runTurn({
   const reportCalls = [] // 报告整理：{ at, model, payload }
   const searchQueries = []
   const searchCalls = [] // { query, at, endedAt, aborted }
+  const bingCalls = [] // Bing 回退请求：{ at }
   const seenPerModel = new Map()
   const defaultDecide = ({ provider, count }) => (provider === 'deepseek' && count === 1 ? 'tool' : 'trickle')
 
@@ -194,6 +217,10 @@ async function runTurn({
         const action = typeof raw === 'string' ? raw : raw.kind
         if (action === 'tool') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源 行业 现状' }))
         if (action === 'tool2') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源汽车 二次 数据' }))
+        if (action === 'tool-pair') return new Response(twoToolCallsFrame(
+          { id: `ts-a-${provider}-${count}`, name: 'web_search', args: { query: '新能源 行业 现状' } },
+          { id: `ts-b-${provider}-${count}`, name: 'web_search', args: { query: '新能源汽车 价格 数据' } },
+        ))
         if (action === 'text') return new Response(textFrame(DRAFT_TEXT))
         if (action === 'http500') return new Response('boom', { status: 500 })
         if (action === 'http401') return new Response('{"message":"invalid api key"}', { status: 401 })
@@ -229,11 +256,16 @@ async function runTurn({
         throw error
       }
       call.endedAt = Date.now() - startedAt
+      if (googleError) throw googleError
       if (!searchOk) return new Response('unavailable', { status: 500 })
       searchQueries.push(query)
       return new Response(RSS)
     }
-    if (url.hostname === 'www.bing.com') return new Response('unavailable', { status: 500 })
+    if (url.hostname === 'www.bing.com') {
+      bingCalls.push({ at: Date.now() - startedAt })
+      if (!bingOk) return new Response('unavailable', { status: 500 })
+      return new Response(BING_RSS)
+    }
     if (url.hostname === 'icons.kubai.design') return new Response('<urlset></urlset>')
     throw new Error(`Unexpected external request: ${url.hostname}`)
   }
@@ -259,6 +291,7 @@ async function runTurn({
     reportCalls,
     searchQueries,
     searchCalls,
+    bingCalls,
     elapsedMs: Date.now() - startedAt,
   }
 }
@@ -543,4 +576,132 @@ test('检索被剩余预算取消且没有任何来源：说明「检索没跑�
   assert.equal(events.filter(event => event.event === 'run.error').length, 0, '检索被预算取消不是接口错误')
   assert.match(textOf(events), /检索没有在剩余时间内跑完/)
   assert.doesNotMatch(textOf(events), /没有检索到可确认的资料/, '不能把「检索没跑完」说成「搜了没结果」')
+})
+
+// ── 第九轮：同一次响应里的两次 web_search 必须各自重算预算 ────────────────────
+//
+// 背景：tools 节点在循环外算一次 searchTimeoutMs，两个工具调用共用它。
+// webSearch 每次都按「调用时刻 + 这个时长」重新设 deadline，于是第二次检索拿到一份
+// 完整的预算窗口，把留给报告整理的那段也吃掉。这里用 handleChat 直接断言最终事件、
+// 检索是否真的被掐断、报告整理有没有发生、文件有没有落下来。
+
+const TWO_SEARCH_MESSAGES = REPORT_MESSAGES
+
+test('同一响应两次 web_search：第一次成功、第二次慢，第二次按剩余预算掐断，报告预留不被吃掉', async () => {
+  const { events, searchCalls, reportCalls, elapsedMs } = await runTurn({
+    messages: TWO_SEARCH_MESSAGES,
+    // 第一次调用同时发起两个不同的 web_search；之后直接给草稿。
+    decide: ({ count }) => (count === 1 ? 'tool-pair' : 'text'),
+    searchDelay: query => (String(query).includes('价格') ? 2600 : 1200),
+  })
+
+  assert.equal(searchCalls.length, 2, '两次检索都应该真的发起')
+  const first = searchCalls[0]
+  const second = searchCalls[1]
+  assert.ok(!first.aborted, '第一次检索应当正常完成，拿到真实来源')
+  assert.ok(second.aborted, '第二次检索必须按「它开始时的剩余预算」被掐断')
+
+  // 关键：第二次可支配时间 = 4000 - second.at - 1200，不是第一次开始前的 2800。
+  const secondMs = second.endedAt - second.at
+  assert.ok(
+    secondMs <= RESERVE_DEADLINE_MS - second.at + 200,
+    `第二次检索只能用掉它开始时的剩余可支配时间（${RESERVE_DEADLINE_MS - second.at}ms），实际 ${secondMs}ms —— 复用了第一次开始前的额度`,
+  )
+
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+  assert.equal(reportCalls.length, 1, '第一次检索已经拿到资料，报告整理必须在预留内发生')
+  assert.ok(
+    reportCalls[0].at <= RESERVE_DEADLINE_MS + 250,
+    `报告整理应在 ${RESERVE_DEADLINE_MS}ms 之前开始，实际 ${reportCalls[0].at}ms`,
+  )
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1, '已拿到的资料应生成可下载文件')
+  assert.match(textOf(events), /可下载 Word 文件/)
+  assert.ok(elapsedMs < BUDGET_MS, `整轮应在预算内收尾，实际 ${elapsedMs}ms`)
+})
+
+test('同一响应两次 web_search：第一次慢失败、第二次可支配时间为零，不再发第二个请求', async () => {
+  const { events, searchCalls, reportCalls, elapsedMs } = await runTurn({
+    messages: TWO_SEARCH_MESSAGES,
+    decide: ({ count }) => (count === 1 ? 'tool-pair' : 'text'),
+    searchOk: false, // 第一次检索超时前就拿到 500，且没有来源
+    searchDelay: query => (String(query).includes('价格') ? 2600 : 2700),
+  })
+
+  assert.equal(searchCalls.length, 1, '第二次检索的可支配时间已为 0，不该再发请求')
+  const resultEvents = events.filter(event => event.event === 'tool.result' && event.data.name === 'web_search')
+  assert.equal(resultEvents.length, 2, '两次工具调用都要如实回灌结果')
+  assert.equal(resultEvents[1].data.output.code, 'SEARCH_BUDGET_EXHAUSTED', '第二次应标记成「预算不足，未执行」')
+
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+  assert.equal(reportCalls.length, 0, '没有资料就不该调模型整理报告')
+  assert.equal(events.filter(event => event.event === 'report.file').length, 0, '没有资料不能出文件')
+  assert.match(textOf(events), /检索没有在剩余时间内跑完/)
+  assert.ok(elapsedMs < BUDGET_MS)
+})
+
+test('同一响应两次 web_search：第一次成功后用户停止，第二次请求被中止且不出报告', async () => {
+  const { events, searchCalls, reportCalls, elapsedMs } = await runTurn({
+    messages: TWO_SEARCH_MESSAGES,
+    decide: ({ count }) => (count === 1 ? 'tool-pair' : 'text'),
+    searchDelay: query => (String(query).includes('价格') ? 2600 : 1200),
+    closeAfterMs: 1500,
+  })
+
+  assert.equal(searchCalls.length, 2)
+  assert.ok(searchCalls[1].aborted, '用户停止后，正在跑的第二次检索应立即中止')
+  const resultEvents = events.filter(event => event.event === 'tool.result' && event.data.name === 'web_search')
+  assert.equal(resultEvents[1].data.output.code, 'SEARCH_ABORTED', '停止要标记成用户中止，不是「搜了没结果」')
+
+  assert.equal(reportCalls.length, 0, '用户停止后不该再整理报告')
+  assert.equal(events.filter(event => event.event === 'report.file').length, 0)
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0, '用户主动停止不发 run.error')
+  assert.ok(elapsedMs < BUDGET_MS, `停止后应尽快收尾，实际 ${elapsedMs}ms`)
+})
+
+// ── 原生 DOMException TimeoutError：Google 超时后必须回退 Bing ────────────────
+//
+// 真的 fetch 超时会抛 DOMException(name='TimeoutError')，它的 code 是只读的数字 23。
+// 旧代码给 error.code 赋值会抛 TypeError，直接吞掉 newsSearch 的 Bing 回退分支。
+// 这两条分别走普通聊天与报告搜索，断言的是最终事件 / 文件，不是 tagSearchError 本身。
+
+const NATIVE_TIMEOUT = () => new DOMException('The operation was aborted due to timeout.', 'TimeoutError')
+const CHAT_SEARCH_MESSAGE = [{ role: 'user', content: '新能源行业最近有什么新闻？' }]
+
+test('普通聊天：Google 抛原生 TimeoutError 后回退 Bing，来源进入 run.end', async () => {
+  const { events, searchCalls, bingCalls } = await runTurn({
+    messages: CHAT_SEARCH_MESSAGE,
+    decide: ({ count }) => (count === 1 ? 'tool' : 'text'),
+    googleError: NATIVE_TIMEOUT(),
+    bingOk: true,
+  })
+
+  assert.equal(searchCalls.length, 1)
+  assert.equal(bingCalls.length, 1, 'Google 原生超时后必须真的回退 Bing，不能被只读属性赋值异常吞掉')
+  const toolResult = events.find(event => event.event === 'tool.result' && event.data.name === 'web_search')
+  assert.equal(toolResult.data.ok, true, 'Bing 拿到结果后这次检索应算成功')
+  assert.equal(toolResult.data.output.results[0].title, 'Bing 回退找到的真实结果')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+  const runEnd = events.find(event => event.event === 'run.end')
+  assert.ok(
+    runEnd.data.sources.some(source => source.url === 'https://example.com/bing-fallback'),
+    'Bing 回退拿到的来源必须进入最终事件',
+  )
+  assert.equal(events.filter(event => event.event === 'report.file').length, 0, '普通聊天不出报告文件')
+})
+
+test('报告搜索：Google 抛原生 TimeoutError 后回退 Bing，照常整理并生成文件', async () => {
+  const { events, bingCalls, reportCalls } = await runTurn({
+    messages: REPORT_MESSAGES,
+    decide: ({ count }) => (count === 1 ? 'tool' : 'text'),
+    googleError: NATIVE_TIMEOUT(),
+    bingOk: true,
+  })
+
+  assert.equal(bingCalls.length, 1, '报告检索里 Google 原生超时也要回退 Bing')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+  assert.equal(reportCalls.length, 1, 'Bing 拿到来源后报告整理必须发生')
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1, '应生成可下载文件')
+  assert.match(textOf(events), /可下载 Word 文件/)
+  const runEnd = events.find(event => event.event === 'run.end')
+  assert.ok(runEnd.data.sources.some(source => source.url === 'https://example.com/bing-fallback'))
 })

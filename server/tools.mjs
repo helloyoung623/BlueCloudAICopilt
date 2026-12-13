@@ -360,21 +360,25 @@ function searchSignal({ deadline = null, signal = null } = {}) {
  * 其余保持原样（来源站不可用 / 关键词没结果），由报告正文按「没有检索到资料」说明。
  */
 function tagSearchError(error, { deadline = null, signal = null } = {}) {
-  const tagged = error && typeof error === 'object' ? error : new Error(String(error))
+  const raw = error && typeof error === 'object' ? error : new Error(String(error))
   // 只认我们自己打的字符串标记。DOMException 也有数字 code（TimeoutError = 23），
   // 不能因为它「有 code」就跳过翻译。
-  if (typeof tagged.code === 'string' && tagged.code) return tagged
-  if (signal?.aborted) {
-    tagged.code = 'SEARCH_ABORTED'
-    return tagged
-  }
-  const timedOut = String(tagged.name ?? '') === 'TimeoutError'
-    || /aborted due to timeout/i.test(String(tagged.message ?? ''))
+  if (typeof raw.code === 'string' && raw.code) return raw
+  const aborted = Boolean(signal?.aborted)
+  const timedOut = String(raw.name ?? '') === 'TimeoutError'
+    || /aborted due to timeout/i.test(String(raw.message ?? ''))
     || (deadline !== null && Date.now() >= deadline - 150)
-  if (timedOut) {
-    tagged.code = 'SEARCH_TIMEOUT'
-    if (!/检索/.test(String(tagged.message ?? ''))) tagged.message = '检索在剩余时间内没有完成'
-  }
+  if (!aborted && !timedOut) return raw
+  // 真正的 fetch 超时 / abort 抛的是 DOMException：code 和 message 都是只读 getter，
+  // 直接赋值会抛 TypeError，把 newsSearch 的 Bing 回退分支整个吞掉（Google 一超时就不再试 Bing）。
+  // 不碰原异常，另造一个普通 Error 承载我们自己的分类，原始异常留作 cause 供诊断。
+  const code = aborted ? 'SEARCH_ABORTED' : 'SEARCH_TIMEOUT'
+  const message = /检索/.test(String(raw.message ?? ''))
+    ? String(raw.message)
+    : (aborted ? '检索已被用户停止' : '检索在剩余时间内没有完成')
+  const tagged = new Error(message)
+  tagged.code = code
+  tagged.cause = raw
   return tagged
 }
 

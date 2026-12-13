@@ -262,3 +262,51 @@ test('外部中止（用户停止）与「搜了没结果」区分开', async ()
     globalThis.fetch = originalFetch
   }
 })
+
+// ── 原生 DOMException TimeoutError：回退的边界 ────────────────────────────────
+// 真正的 fetch 超时抛 DOMException(name='TimeoutError')，code/message 都是只读 getter。
+// 上面两条 handleChat 用例已证明「还有预算时会回退 Bing」；这里钉住另半边：
+// 预算耗尽 / 用户停止时，即便 Google 抛的是原生 TimeoutError，也不该再发 Bing 请求。
+
+test('原生 TimeoutError：预算已耗尽时不再回退 Bing', async () => {
+  const originalFetch = globalThis.fetch
+  const hosts = []
+  globalThis.fetch = (url) => new Promise((resolve, reject) => {
+    hosts.push(new URL(url).hostname)
+    // 故意不响应 signal，等到过了 deadline 再抛原生 TimeoutError
+    setTimeout(() => reject(new DOMException('The operation was aborted due to timeout.', 'TimeoutError')), 300)
+  })
+  try {
+    const result = await executeTool('web_search', { query: '新能源 行业 现状' }, { searchTimeoutMs: 200 })
+    assert.equal(result.ok, false)
+    assert.equal(result.output.code, 'SEARCH_TIMEOUT')
+    assert.deepEqual(hosts, ['news.google.com'], '预算耗尽后不该再发 Bing 请求')
+    assert.doesNotMatch(result.output.error, /Cannot set property|only a getter/, '不能把只读属性赋值的 TypeError 暴露出去')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('原生 TimeoutError：用户停止时不再回退 Bing', async () => {
+  const originalFetch = globalThis.fetch
+  const hosts = []
+  globalThis.fetch = (url) => new Promise((resolve, reject) => {
+    hosts.push(new URL(url).hostname)
+    setTimeout(() => reject(new DOMException('The operation was aborted due to timeout.', 'TimeoutError')), 300)
+  })
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(new Error('用户停止')), 100)
+  try {
+    const result = await executeTool('web_search', { query: '新能源 行业 现状' }, {
+      searchTimeoutMs: 10_000,
+      signal: controller.signal,
+    })
+    assert.equal(result.ok, false)
+    assert.equal(result.output.code, 'SEARCH_ABORTED')
+    assert.deepEqual(hosts, ['news.google.com'], '用户停止后不该再发 Bing 请求')
+    assert.doesNotMatch(result.output.error, /Cannot set property|only a getter/)
+  } finally {
+    clearTimeout(timer)
+    globalThis.fetch = originalFetch
+  }
+})

@@ -378,20 +378,23 @@ export function buildChatGraph(ctx, options = {}) {
     const toolCache = { ...state.toolCache }
     let clarifyQuestion = state.clarifyQuestion
 
-    // 报告轮次：检索（含 Google → Bing 的来源回退）只能用掉「剩余预算 - 报告预留」。
-    // 只在发起前判一次「还剩 ≥12s」不够 —— 检索实际跑多久也要受同一个上限约束，
-    // 由 tools.mjs 逐次压到每个来源请求上；0 表示现在就不该再搜。
+    // 报告轮次：每次检索（含 Google → Bing 的来源回退）只能用掉「它开始时的剩余预算 - 报告预留」。
+    // 关键：同一次模型响应可能带多个 web_search，tools.mjs 的 webSearch 每次都按
+    // 「调用时刻 + timeoutMs」设自己的 deadline。若在这里只算一次就复用，第二次检索会
+    // 拿到第一份完整的预算窗口，把留给报告整理的那段吃掉。所以额度必须在**每次调用前**重算。
     const reportRound = Array.isArray(state.input.reportFormats) && state.input.reportFormats.length > 0
-    const searchTimeoutMs = reportRound && typeof ctx.reportRemainingMs === 'function'
-      ? reportSearchTimeoutMs({ remainingMs: ctx.reportRemainingMs(), reserveMs: ctx.reportReserveMs })
-      : null
-    const toolContext = {
-      demo: state.input.demoMode,
-      loadSkill: ctx.loadSkill,
-      skillToolEnabled: ctx.skillToolEnabled === true,
-      // 用户停止 / 整轮 guard 到点时，正在跑的检索也要停，而不是继续空转。
-      signal: ctx.signal,
-      ...(searchTimeoutMs !== null ? { searchTimeoutMs } : {}),
+    const searchContextForCall = () => {
+      const searchTimeoutMs = reportRound && typeof ctx.reportRemainingMs === 'function'
+        ? reportSearchTimeoutMs({ remainingMs: ctx.reportRemainingMs(), reserveMs: ctx.reportReserveMs })
+        : null
+      return {
+        demo: state.input.demoMode,
+        loadSkill: ctx.loadSkill,
+        skillToolEnabled: ctx.skillToolEnabled === true,
+        // 用户停止 / 整轮 guard 到点时，正在跑的检索也要停，而不是继续空转。
+        signal: ctx.signal,
+        ...(searchTimeoutMs !== null ? { searchTimeoutMs } : {}),
+      }
     }
 
     if (source === 'fake') {
@@ -403,7 +406,7 @@ export function buildChatGraph(ctx, options = {}) {
       const action = ctx.describeToolAction(tc.function.name, fakeArgs)
       ctx.emit('tool.call', { callId: tc.id, name: tc.function.name, label: action, icon: TOOL_META[tc.function.name]?.icon ?? 'tool', running: `正在${action}`, round: step, args: fakeArgs })
       const result = await executeTool(tc.function.name, fakeArgs, {
-        ...toolContext,
+        ...searchContextForCall(),
         userText: state.input.lastUserContent,
       })
       if (tc.function.name === 'create_automation' && result.output?.created === false && result.output?.question) {
@@ -448,7 +451,8 @@ export function buildChatGraph(ctx, options = {}) {
       ctx.emit('tool.call', { callId: tc.id, name: tc.function.name, label: action, icon: meta.icon, running: `正在${action}`, round: step, args })
 
       const result = await executeTool(tc.function.name, args, {
-        ...toolContext,
+        // 每个工具调用前重算检索额度：前一个 web_search 花掉的时间不能再留给后一个。
+        ...searchContextForCall(),
         // 弹窗创建以表单为准，不拿用户原话卡时刻
         userText: state.input.automationSeed ? '' : state.input.lastUserContent,
       })
