@@ -205,7 +205,7 @@ const RAW_DEMO_AUTOMATION_TASKS: AutomationTask[] = [
       // → 08:32 重试排队期间该时段未触发 → 08:33 重试成功补发。列表最新在上。
       // text 是这次执行「AI 产出的结果」的预览（真身是会话里那条结果消息，种子生成时会再对齐一次），
       // 不是任务指令 —— 指令在详情里已经有了。
-      { id: "demo-run-7", time: "08:33", status: "成功", text: "每日早报（补发）：08:31 那轮抓取竞品 C 时接口超时，本轮重试已补齐，其余内容不变。", duration: "2m48s" },
+      { id: "demo-run-7", time: "08:33", status: "成功", text: "每日早报（补发）：行业新闻 2 条（AI 办公进入「自动交付」阶段）；竞品 A 上线自动周报模板、竞品 B 发布新版客户端、竞品 C 开放结果推送接口。", duration: "2m48s" },
       { id: "demo-run-6", time: "08:32", status: "未执行", text: "本轮未触发：上一轮失败的重试仍在排队，按规则跳过，不计入扣费。" },
       { id: "demo-run-2", time: "08:31", status: "失败", text: "每日早报（本轮未完成）：抓取竞品官网更新时接口连续返回 504（网关超时），自动重试 1 次仍未成功，本轮没有生成简报。", duration: "1m05s" },
       { id: "demo-run-1", time: "08:30", status: "成功", text: "每日早报：行业新闻 2 条（AI 办公进入「自动交付」阶段），竞品 A 上线自动周报模板、竞品 B 新增智能体入口。", duration: "3m12s" },
@@ -219,7 +219,7 @@ const RAW_DEMO_AUTOMATION_TASKS: AutomationTask[] = [
     "chart-bar",
     demoSchedule({ cycle: "每周", weekdays: ["周五"], time: "17:00" }),
     [
-      { id: "demo-run-3", time: "23:09", status: "成功", text: "本周经营复盘（重跑补全）：在 17:00 版基础上补了「交付延期归因」，其余结论不变。", duration: "4m59s" },
+      { id: "demo-run-3", time: "23:09", status: "成功", text: "本周经营复盘：周活跃用户 1.24 万（环比 +6.8%），交付准时率 92%（环比 -2pct），主因周二、周三压测抢占测试环境。", duration: "4m59s" },
       { id: "demo-run-5", time: "17:00", status: "成功", text: "本周经营复盘：周活跃用户 1.24 万（环比 +6.8%），新增付费 86 单（+12%），交付准时率 92%。", duration: "5m01s" },
     ],
   ),
