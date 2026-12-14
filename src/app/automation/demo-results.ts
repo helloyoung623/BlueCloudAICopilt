@@ -7,6 +7,8 @@
 //
 // 纯数据 + 纯函数，不依赖 React / localStorage，浏览器与 Node 单测都能直接导入。
 
+import type { TaskArtifact } from "../components/task-artifacts.tsx";
+
 // 每日早报：08:30 首跑
 const MORNING_REPORT = `## 每日早报
 
@@ -68,15 +70,16 @@ const WEEKLY_REPORT = `## 本周经营复盘
 2. 复核低价套餐毛利，给出调价或限流建议 —— 周琪，周三前
 3. 自动化任务周使用率目标 35%`;
 
-// 每周经营复盘：23:09 重跑（补齐交付延期归因）
-// 重跑的结果也必须是「一份完整报告」，不能写「在 17:00 版基础上补了…其余不变」——
-// 标题不留版本/状态注解，正文不写与上一版的差异，读者只该看到结果本身。
+// 每周经营复盘：23:09 这次是晚间数据回流后重新取数，数字与 17:00 那次真实地不同。
+// 两份都是「一份完整报告」：标题不留版本/状态注解，正文不写与上一版的差异，
+// 读者只该看到结果本身。开头的小标题也刻意不同（关键数据 / 数据截至 23:00），
+// 这样运行记录单行预览不相同，图钉文本兜底时不会撞到同一条消息上。
 const WEEKLY_REPORT_RETRY = `## 本周经营复盘
 
-**关键数据**
-- 周活跃用户 1.24 万，环比 +6.8%
-- 新增付费 86 单，环比 +12%；客单价 ¥1,180，环比 -3%
-- 交付准时率 92%，环比 -2pct
+**数据截至 23:00**
+- 周活跃用户 1.27 万，环比 +9.1%
+- 新增付费 92 单，环比 +19%；客单价 ¥1,156，环比 -5%
+- 交付准时率 89%，环比 -5pct
 
 **交付延期归因**
 - 周二、周三两个项目并行压测，测试环境相互抢占，影响 3 个交付节点，是准时率下滑的主要原因。
@@ -108,6 +111,12 @@ const GENERIC_REPORT = `## 执行结果
 
 需要调整输出格式或补充数据源，告诉我即可。`;
 
+// 演示产物：每周经营复盘 23:09 那轮除正文外还产出一份文件卡片。
+// 用来演示运行记录图钉定位时，高亮同时包住正文与产物（操作项在容器外）。
+const WEEKLY_REVIEW_ARTIFACTS: TaskArtifact[] = [
+  { id: "demo-artifact-weekly-review", name: "本周经营复盘.xlsx", extension: "xlsx", size: "238 KB" },
+];
+
 /** 演示任务 id + 运行时刻 → 该次执行的模拟结果。同一任务多次执行给出不同版本更贴近真实。 */
 const RUN_RESULTS: Record<string, Record<string, string>> = {
   "demo-automation-1": {
@@ -130,6 +139,14 @@ const RUN_RESULTS: Record<string, Record<string, string>> = {
  */
 export function demoRunResult(taskId: string, time: string, prompt: string): string {
   return RUN_RESULTS[taskId]?.[time] ?? demoRunAnswer(prompt);
+}
+
+/**
+ * 演示任务某次运行挂出的产物卡片。按「任务 id + 时刻」精确命中；
+ * 没配产物的运行返回空数组（用户自建任务也不会凭空多出文件卡片）。
+ */
+export function demoRunArtifacts(taskId: string, time: string): TaskArtifact[] {
+  return taskId === "demo-automation-2" && time === "23:09" ? [...WEEKLY_REVIEW_ARTIFACTS] : [];
 }
 
 /** 演示模式下「立即执行」的回复：按任务文案判断属于哪类任务，给出对应结果。 */

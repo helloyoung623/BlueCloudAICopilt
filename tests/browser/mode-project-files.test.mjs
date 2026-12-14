@@ -1,4 +1,4 @@
-// 验收回归：真实模式的项目文件、两个文件选择面板、自动化运行记录，
+// 验收回归：真实模式的项目文件、两个文件选择面板、自动化执行记录，
 // 以及文件内容本身（>512KB 大文件、切换模式、刷新、真实产物导入、保存失败）。
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -509,8 +509,8 @@ test("真实模式创建自动化任务没有模拟成功/失败记录", { timeo
     await waitForText(page, "整理本周竞品动态", 8000);
     assert.ok(await openAutomationMore(page, "整理本周竞品动态"), "应能打开任务更多菜单");
     assert.ok(await clickMenuItem(page, "执行记录"), "应能打开执行记录");
-    await clickMenuItem(page, "运行记录");
-    await waitForText(page, "暂无运行记录", 8000);
+    await clickMenuItem(page, "执行记录");
+    await waitForText(page, "暂无执行记录", 8000);
     const detailText = await bodyText(page);
     assert.doesNotMatch(detailText, /耗时：4m59s/, "真实模式不能出现模拟耗时");
     assert.doesNotMatch(detailText, /套餐用量已用完/, "真实模式不能出现模拟失败记录");
@@ -575,13 +575,13 @@ test("演示模式：新建自动化任务无 mock 执行记录", { timeout: 120
     assert.equal(session.finish(), true);
     await waitForText(page, "整理本周竞品动态", 10000);
 
-    // 新建任务：运行记录为空。
+    // 新建任务：执行记录为空。
     assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
     await waitForText(page, "整理本周竞品动态", 8000);
     assert.ok(await openAutomationMore(page, "整理本周竞品动态"), "应能打开任务更多菜单");
     assert.ok(await clickMenuItem(page, "执行记录"), "应能打开执行记录");
-    await clickMenuItem(page, "运行记录");
-    await waitForText(page, "暂无运行记录", 8000);
+    await clickMenuItem(page, "执行记录");
+    await waitForText(page, "暂无执行记录", 8000);
     const detailText = await bodyText(page);
     assert.doesNotMatch(detailText, /耗时：4m59s/, "新建任务不能出现模拟耗时");
     assert.doesNotMatch(detailText, /套餐用量已用完/, "新建任务不能出现模拟失败记录");

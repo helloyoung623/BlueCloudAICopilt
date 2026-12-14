@@ -1,4 +1,4 @@
-// 自动化任务「运行记录」里的图钉「定位到消息位置」：
+// 自动化任务「执行记录」里的图钉「定位到消息位置」：
 // 跳回来源会话后，亮起的必须是消息气泡本身，与时间轴（导航）定位完全一致——
 // 浅蓝 #EBF4FF 两次柔和闪烁，而不是把整行铺成一条蓝带（也不是一次性淡出的蒙层）。
 import assert from "node:assert/strict";
@@ -27,7 +27,7 @@ async function openSeedAutomationDetail(page, title) {
   }, title);
 }
 
-// 与演示种子同形（src/app/mode-data.ts 的 demoAutomation），只多一条指向真实会话的运行记录。
+// 与演示种子同形（src/app/mode-data.ts 的 demoAutomation），只多一条指向真实会话的执行记录。
 const schedule = {
   cycle: "每天",
   weekdays: ["周一", "周二", "周三", "周四", "周五"],
@@ -40,19 +40,20 @@ const schedule = {
   customMonthDays: ["1号"],
 };
 
-test("自动化运行记录的定位与资料库定位用同一套闪烁", { timeout: 120000 }, async () => {
+test("自动化执行记录的定位与资料库定位用同一套闪烁", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
 
-    // 挑一条已有演示会话作为这次执行的落点，把运行记录指到它的某条用户消息上。
+    // 故意把执行记录落点指到用户提问：图钉仍应落到这条提问后面的 AI 结果消息。
     const seeded = await page.evaluate(({ conversationsKey, automationKey, taskSchedule }) => {
       const conversations = JSON.parse(localStorage.getItem(conversationsKey) ?? "[]");
       const target = conversations.find(item => (item.messages ?? []).some(message => message.role === "user"))
         ?? conversations.find(item => (item.messages ?? []).length);
       if (!target) return null;
       const messageIndex = target.messages.findIndex(message => message.role === "user");
+      const resultIndex = target.messages.findIndex((message, i) => i > messageIndex && message.role === "ai");
       localStorage.setItem(automationKey, JSON.stringify([{
         id: "automation-locate-1",
         title: "每日早报",
@@ -72,9 +73,10 @@ test("自动化运行记录的定位与资料库定位用同一套闪烁", { tim
           messageIndex: messageIndex < 0 ? 0 : messageIndex,
         }],
       }]));
-      return { conversationId: target.id, messageIndex: messageIndex < 0 ? 0 : messageIndex };
+      return { conversationId: target.id, messageIndex: messageIndex < 0 ? 0 : messageIndex, resultIndex };
     }, { conversationsKey: CONVERSATIONS_KEY, automationKey: AUTOMATION_KEY, taskSchedule: schedule });
-    assert.ok(seeded, "演示会话应已初始化，才能挂运行记录");
+    assert.ok(seeded, "演示会话应已初始化，才能挂执行记录");
+    assert.ok(seeded.resultIndex >= 0, "演示会话里应有提问后面的 AI 回复");
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
@@ -82,8 +84,8 @@ test("自动化运行记录的定位与资料库定位用同一套闪烁", { tim
     assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
     await waitForText(page, "每日早报", 8000);
     assert.equal(await openSeedAutomationDetail(page, "每日早报"), true, "应能打开任务详情");
-    await waitForText(page, "运行记录", 8000);
-    assert.ok(await clickText(page, "运行记录"), "应能切到运行记录");
+    await waitForText(page, "执行记录", 8000);
+    assert.ok(await clickText(page, "执行记录"), "应能切到执行记录");
     await waitForText(page, "4m59s", 8000);
 
     const clicked = await page.evaluate(() => {
@@ -92,62 +94,65 @@ test("自动化运行记录的定位与资料库定位用同一套闪烁", { tim
       button.click();
       return true;
     });
-    assert.equal(clicked, true, "运行记录里应有「定位到消息位置」");
+    assert.equal(clicked, true, "执行记录里应有「定位到消息位置」");
 
-    // 跳回会话后目标消息气泡开始闪烁（数据切换 + 260ms 延迟滚动）
+    // 跳回会话后高亮的是 AI 结果正文容器，不是发出去的提问（数据切换 + 延迟滚动）
     await page.waitForFunction((index) => {
-      const bubble = document.querySelector(`[data-message-index="${index}"] .user-message`);
-      return (bubble?.getAnimations?.().length ?? 0) > 0;
-    }, { timeout: 8000 }, seeded.messageIndex);
+      const body = document.querySelector(`[data-message-index="${index}"] .ai-locate-body`);
+      return (body?.getAnimations?.().length ?? 0) > 0;
+    }, { timeout: 8000 }, seeded.resultIndex);
 
     const blink = await page.evaluate((index) => {
       const row = document.querySelector(`[data-message-index="${index}"]`);
-      const bubble = row?.querySelector(".user-message");
-      if (!row || !bubble) return null;
-      const animation = bubble.getAnimations()[0];
+      const body = row?.querySelector(".ai-locate-body");
+      if (!row || !body) return null;
+      const animation = body.getAnimations()[0];
       const colors = (animation?.effect?.getKeyframes?.() ?? []).map(frame => String(frame.backgroundColor));
-      const bubbleRect = bubble.getBoundingClientRect();
+      const rect = body.getBoundingClientRect();
       return {
         colors,
         duration: animation?.effect?.getTiming?.().duration ?? null,
         lightBlue: colors.filter(color => /235, 244, 255|#EBF4FF/i.test(color)).length,
-        gray: colors.filter(color => /247, 247, 247|#f7f7f7/i.test(color)).length,
         white: colors.filter(color => /255, 255, 255|#ffffff/i.test(color)).length,
         rowAnimations: row.getAnimations().length,
-        borderRadius: getComputedStyle(bubble).borderTopLeftRadius,
-        inViewport: bubbleRect.top < window.innerHeight && bubbleRect.bottom > 0,
+        borderRadius: getComputedStyle(body).borderTopLeftRadius,
+        inViewport: rect.top < window.innerHeight && rect.bottom > 0,
       };
-    }, seeded.messageIndex);
-    assert.ok(blink, "目标消息气泡应挂载");
-    assert.ok(blink.lightBlue >= 2, `气泡应浅蓝闪烁两次 [${blink.colors.join(" → ")}]`);
-    assert.ok(blink.gray >= 2, `两次呼吸之间应回到气泡原底色 #f7f7f7 [${blink.colors.join(" → ")}]`);
-    assert.equal(blink.white, 0, `不应把整行铺成页面白底的蓝带 [${blink.colors.join(" → ")}]`);
+    }, seeded.resultIndex);
+    assert.ok(blink, "AI 结果正文容器应挂载");
+    assert.ok(blink.lightBlue >= 2, `结果正文应浅蓝闪烁两次 [${blink.colors.join(" → ")}]`);
+    assert.ok(blink.white >= 2, `两次呼吸之间应回到白底 [${blink.colors.join(" → ")}]`);
     assert.equal(blink.duration, 3200, "与时间轴（导航）定位同一时长（3.2s）");
-    assert.equal(blink.rowAnimations, 0, "闪烁作用在气泡上，不是整行");
-    assert.equal(blink.borderRadius, "8px", "高亮块带气泡圆角，与导航定位提示块一致");
+    assert.equal(blink.rowAnimations, 0, "闪烁作用在结果容器上，不是整行");
+    assert.equal(blink.borderRadius, "8px", "高亮块带 8px 圆角");
     assert.equal(blink.inViewport, true, "目标消息应滚入视口");
+
+    // 发出去的那条提问不应该被高亮
+    const userFlashing = await page.evaluate((index) => {
+      const bubble = document.querySelector(`[data-message-index="${index}"] .user-message`);
+      return (bubble?.getAnimations?.().length ?? 0) > 0;
+    }, seeded.messageIndex);
+    assert.equal(userFlashing, false, "图钉不能停在发出去的提问上");
 
     // 闪烁播放完自动收尾，不残留内联底色，也不会挡住后续交互。
     await sleep(3400);
     const settled = await page.evaluate((index) => {
-      const row = document.querySelector(`[data-message-index="${index}"]`);
-      const bubble = row?.querySelector(".user-message");
-      if (!row || !bubble) return null;
+      const body = document.querySelector(`[data-message-index="${index}"] .ai-locate-body`);
+      if (!body) return null;
       return {
-        animating: bubble.getAnimations().length > 0,
-        inline: bubble.style.backgroundColor,
-        background: getComputedStyle(bubble).backgroundColor,
+        animating: body.getAnimations().length > 0,
+        inline: body.style.backgroundColor,
+        background: getComputedStyle(body).backgroundColor,
       };
-    }, seeded.messageIndex);
+    }, seeded.resultIndex);
     assert.equal(settled?.animating, false, "闪烁播放完自动收尾");
-    assert.equal(settled?.inline, "var(--user-bubble-bg, #f7f7f7)", "不留内联底色");
-    assert.equal(settled?.background, "rgb(247, 247, 247)", "底色回到 #f7f7f7");
+    assert.equal(settled?.inline, "", "不留内联底色");
   });
 });
 
-// 演示种子：mock 的自动化任务要有对应的「创建任务」会话，点运行记录图钉跳过去后
-// 同一条会话里能看到创建记录和运行记录。
-test("演示自动化运行记录图钉定位到创建会话，能看到创建与运行记录", { timeout: 120000 }, async () => {
+// 演示种子：mock 的自动化任务要有对应的「创建任务」会话，点执行记录图钉跳过去后
+// 同一条会话里能看到创建记录和执行记录。
+test("演示自动化执行记录图钉定位到创建会话，能看到创建与执行记录", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, errors }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -172,16 +177,16 @@ test("演示自动化运行记录图钉定位到创建会话，能看到创建�
 
     assert.ok(seeded, "演示种子应为每日早报建好带落点的创建会话");
     assert.equal(seeded.hasCreationCard, true, "创建会话应带自动化卡片（创建记录）");
-    assert.ok(seeded.totalMessages >= 4, "创建会话应同时含创建记录与运行记录");
-    // 运行记录正文 = 这次执行 AI 产出的结果（单行预览），不是任务指令本身
-    assert.notEqual(seeded.runText, seeded.prompt, "运行记录显示的是执行结果，不是任务指令");
-    assert.ok(seeded.runText.includes("每日早报"), `运行记录正文应是简报结果：${seeded.runText.slice(0, 16)}`);
+    assert.ok(seeded.totalMessages >= 4, "创建会话应同时含创建记录与执行记录");
+    // 执行记录正文 = 这次执行 AI 产出的结果（单行预览），不是任务指令本身
+    assert.notEqual(seeded.runText, seeded.prompt, "执行记录显示的是执行结果，不是任务指令");
+    assert.ok(seeded.runText.includes("每日早报"), `执行记录正文应是简报结果：${seeded.runText.slice(0, 16)}`);
 
     assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
     await waitForText(page, "每日早报", 8000);
     assert.equal(await openSeedAutomationDetail(page, "每日早报"), true, "应能打开任务详情");
-    await waitForText(page, "运行记录", 8000);
-    assert.ok(await clickText(page, "运行记录"), "应能切到运行记录");
+    await waitForText(page, "执行记录", 8000);
+    assert.ok(await clickText(page, "执行记录"), "应能切到执行记录");
     await waitForText(page, seeded.runText.slice(0, 10), 8000);
 
     const clicked = await page.evaluate(() => {
@@ -190,12 +195,12 @@ test("演示自动化运行记录图钉定位到创建会话，能看到创建�
       button.click();
       return true;
     });
-    assert.equal(clicked, true, "运行记录里应有「定位到消息位置」图钉");
+    assert.equal(clicked, true, "执行记录里应有「定位到消息位置」图钉");
 
     // 落点是这次执行的结果消息（AI 回复），高亮闪的就是它
     await page.waitForFunction((index) => {
-      const row = document.querySelector(`[data-message-index="${index}"]`);
-      return Boolean(row) && (row?.getAnimations?.().length ?? 0) > 0;
+      const body = document.querySelector(`[data-message-index="${index}"] .ai-locate-body`);
+      return Boolean(body) && (body?.getAnimations?.().length ?? 0) > 0;
     }, { timeout: 8000 }, seeded.messageIndex);
 
     const view = await page.evaluate(({ runText }) => {
@@ -211,7 +216,7 @@ test("演示自动化运行记录图钉定位到创建会话，能看到创建�
       };
     }, { runText: seeded.runText });
     assert.equal(view.hasCreation, true, "定位后应能看到创建记录");
-    assert.equal(view.hasRun, true, "定位后应能看到运行记录");
+    assert.equal(view.hasRun, true, "定位后应能看到执行记录");
     assert.equal(view.hasCard, true, "定位后应能看到创建时的自动化卡片");
     assert.equal(view.hasRealResult, true, "运行结果应是真实简报正文");
     assert.equal(view.hasPlaceholder, false, "不应再出现占位式结果");
@@ -251,8 +256,8 @@ test("已有本地演示数据缺落点时，加载后自动补齐创建会话",
     assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
     await waitForText(page, "每日早报", 8000);
     assert.equal(await openSeedAutomationDetail(page, "每日早报"), true, "应能打开任务详情");
-    await waitForText(page, "运行记录", 8000);
-    assert.ok(await clickText(page, "运行记录"), "应能切到运行记录");
+    await waitForText(page, "执行记录", 8000);
+    assert.ok(await clickText(page, "执行记录"), "应能切到执行记录");
     assert.equal(await clickAria(page, "定位到消息位置"), true, "升级后图钉应能定位");
     await page.waitForFunction(() => document.body.innerText.includes("已为你创建自动化任务"), { timeout: 8000 });
 
@@ -267,7 +272,7 @@ test("旧数据的每周经营复盘：补齐运行消息后会话有 3 条用�
     await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
 
     // 模拟合并前落盘的旧数据：每周经营复盘已有创建会话（只有创建两轮消息，没有执行过程），
-    // 两条运行记录都没有落点——正是截图里「只有 1 条数据」的来源。
+    // 两条执行记录都没有落点——正是截图里「只有 1 条数据」的来源。
     await page.evaluate(({ conversationsKey, automationKey }) => {
       const conversations = JSON.parse(localStorage.getItem(conversationsKey) ?? "[]").map(item =>
         item.id === 9202
@@ -281,7 +286,7 @@ test("旧数据的每周经营复盘：补齐运行消息后会话有 3 条用�
       localStorage.setItem(automationKey, JSON.stringify(tasks));
     }, { conversationsKey: CONVERSATIONS_KEY, automationKey: AUTOMATION_KEY });
 
-    // 刷新触发升级：缺落点的运行记录就地补消息
+    // 刷新触发升级：缺落点的执行记录就地补消息
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
     await page.waitForFunction(({ conversationsKey, automationKey }) => {
@@ -299,27 +304,27 @@ test("旧数据的每周经营复盘：补齐运行消息后会话有 3 条用�
     const userCount = await page.evaluate(() =>
       [...document.querySelectorAll("[data-message-index]")].filter(row => row.querySelector(".user-message")).length);
     assert.equal(userCount, 3, "会话里应有 3 条用户发送的信息（1 创建 + 2 运行）");
-    // 两条运行都有真实复盘报告正文，而不是占位回复
+    // 两条运行都有真实复盘报告正文，而不是占位回复（两份共有的指标：交付准时率）
     const reports = await page.evaluate(() =>
-      [...document.querySelectorAll("[data-message-index]")].filter(row => row.innerText.includes("关键数据")).length);
+      [...document.querySelectorAll("[data-message-index]")].filter(row => row.innerText.includes("交付准时率")).length);
     assert.equal(reports, 2, "两次运行都应给出真实复盘报告");
 
-    // 运行记录图钉能定位到对应消息
+    // 执行记录图钉能定位到对应消息
     assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
     await waitForText(page, "每周经营复盘", 8000);
     assert.equal(await openSeedAutomationDetail(page, "每周经营复盘"), true, "应能打开任务详情");
-    await waitForText(page, "运行记录", 8000);
-    assert.ok(await clickText(page, "运行记录"), "应能切到运行记录");
+    await waitForText(page, "执行记录", 8000);
+    assert.ok(await clickText(page, "执行记录"), "应能切到执行记录");
     assert.equal(await clickAria(page, "定位到消息位置"), true, "图钉应能定位到运行消息");
 
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });
 
-// 运行记录图钉必须真的停在目标消息上：早前没有上定位锁，切会话后聊天视图的
+// 执行记录图钉必须真的停在目标消息上：早前没有上定位锁，切会话后聊天视图的
 // 「贴底跟随」会把滚动拉回最后一条，用户看到的是「跳过去了，但停在别处」。
 // 这里挑最早的一次执行（会话最上方），如果还被拉到底，目标行就不在视口里。
-test("运行记录图钉把目标消息滚进视口，并带出该轮执行过程", { timeout: 120000 }, async () => {
+test("执行记录图钉把目标消息滚进视口，并带出该轮执行过程", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, errors }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -348,8 +353,8 @@ test("运行记录图钉把目标消息滚进视口，并带出该轮执行过�
     assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
     await waitForText(page, "每日早报", 8000);
     assert.equal(await openSeedAutomationDetail(page, "每日早报"), true, "应能打开任务详情");
-    await waitForText(page, "运行记录", 8000);
-    assert.ok(await clickText(page, "运行记录"), "应能切到运行记录");
+    await waitForText(page, "执行记录", 8000);
+    assert.ok(await clickText(page, "执行记录"), "应能切到执行记录");
     await waitForText(page, "未执行", 8000);
 
     const clickPin = pinIndex => page.evaluate((index) => {
@@ -363,8 +368,8 @@ test("运行记录图钉把目标消息滚进视口，并带出该轮执行过�
     // ① 点最早那条（08:30）的图钉：落点是这轮的结果消息，要停在视口里，且不能是「被拉到底」。
     assert.equal(await clickPin(seeded.oldestPin), true, "最早那条记录应有图钉");
     await page.waitForFunction((index) => {
-      const row = document.querySelector(`[data-message-index="${index}"]`);
-      return Boolean(row) && (row?.getAnimations?.().length ?? 0) > 0;
+      const body = document.querySelector(`[data-message-index="${index}"] .ai-locate-body`);
+      return Boolean(body) && (body?.getAnimations?.().length ?? 0) > 0;
     }, { timeout: 8000 }, seeded.oldestIndex);
     await sleep(600);
 
@@ -398,13 +403,13 @@ test("运行记录图钉把目标消息滚进视口，并带出该轮执行过�
     assert.ok(await clickText(page, "自动化任务"), "应能回到自动化任务页");
     await waitForText(page, "每日早报", 8000);
     assert.equal(await openSeedAutomationDetail(page, "每日早报"), true, "应能重新打开任务详情");
-    await waitForText(page, "运行记录", 8000);
-    assert.ok(await clickText(page, "运行记录"), "应能切到运行记录");
+    await waitForText(page, "执行记录", 8000);
+    assert.ok(await clickText(page, "执行记录"), "应能切到执行记录");
     await waitForText(page, "失败", 8000);
     assert.equal(await clickPin(seeded.failedPin), true, "失败记录应有图钉");
     await page.waitForFunction((index) => {
-      const row = document.querySelector(`[data-message-index="${index}"]`);
-      return Boolean(row) && (row?.getAnimations?.().length ?? 0) > 0;
+      const body = document.querySelector(`[data-message-index="${index}"] .ai-locate-body`);
+      return Boolean(body) && (body?.getAnimations?.().length ?? 0) > 0;
     }, { timeout: 8000 }, seeded.failedIndex);
     await sleep(600);
 
@@ -425,8 +430,8 @@ test("运行记录图钉把目标消息滚进视口，并带出该轮执行过�
 });
 
 // 会话里点开自动化卡片（Figma 9908:45451）：详情栏在旁边打开，左侧导航不能被收起，
-// 刚点的那张卡片也不能被聊天视图的贴底跟随拽走；运行记录正文是这次执行的结果。
-test("会话里点开自动化卡片：左侧导航留着，卡片仍停在视口，运行记录显示执行结果", { timeout: 120000 }, async () => {
+// 刚点的那张卡片也不能被聊天视图的贴底跟随拽走；执行记录正文是这次执行的结果。
+test("会话里点开自动化卡片：左侧导航留着，卡片仍停在视口，执行记录显示执行结果", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, errors }) => {
     // 窄窗口：以前这里会因为「内容 320 + 详情 320」自动收起左侧导航
     await page.setViewport({ width: 820, height: 820, deviceScaleFactor: 1 });
@@ -471,9 +476,9 @@ test("会话里点开自动化卡片：左侧导航留着，卡片仍停在视�
     assert.ok(view.sidebarWidth > 0, "打开会话里的自动化详情不应收起左侧导航");
     assert.equal(view.cardInViewport, true, "点开卡片后卡片应仍在视口里（不被贴底跟随拉走）");
 
-    // 运行记录：正文是这次执行的结果（不是任务指令）；图钉按原设计只在 hover 记录行时出现
-    assert.ok(await clickText(page, "运行记录"), "应能切到运行记录");
-    await waitForText(page, "AI 执行结果", 8000);
+    // 执行记录：正文是这次执行的结果（不是任务指令）；图钉按原设计只在 hover 记录行时出现
+    assert.ok(await clickText(page, "执行记录"), "应能切到执行记录");
+    await waitForText(page, "每日早报（补发）", 8000);
     const panel = await page.evaluate(() => {
       const aside = document.querySelector('aside[aria-label="自动化任务详情"]');
       const pins = [...(aside?.querySelectorAll('button[aria-label="定位到消息位置"]') ?? [])];
@@ -485,7 +490,9 @@ test("会话里点开自动化卡片：左侧导航留着，卡片仍停在视�
     });
     assert.ok(panel.text.includes("每日早报（补发）"), "记录正文应是这次执行的结果");
     assert.ok(!panel.text.includes("每天早上汇总行业新闻与竞品动态"), "记录正文不再重复任务指令");
-    assert.ok(panel.pinCount > 0, "运行记录应有定位图钉");
+    assert.ok(!panel.text.includes("AI 执行结果"), "记录里没有的标签不要额外加");
+    assert.ok(!panel.text.includes("未执行说明"), "记录里没有的标签不要额外加");
+    assert.ok(panel.pinCount > 0, "执行记录应有定位图钉");
     assert.equal(panel.pinsHidden, true, "定位图钉不该常显，默认应是隐藏的");
 
     // 鼠标移到第一条记录上：那一行的图钉才出现
@@ -497,7 +504,7 @@ test("会话里点开自动化卡片：左侧导航留着，卡片仍停在视�
       const r = row.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     });
-    assert.ok(pinBox, "运行记录行应可 hover");
+    assert.ok(pinBox, "执行记录行应可 hover");
     await page.mouse.move(pinBox.x, pinBox.y);
     await sleep(400);
     const hoveredOpacity = await page.evaluate(() => {

@@ -246,13 +246,13 @@ test("演示模式新建自动化任务不带预置执行记录", { timeout: 150
     });
     assert.equal(createdRecords, 0, "新建的演示自动化任务不能带预置执行记录");
 
-    // 详情页「运行记录」也应是空态，且不出现种子里的模拟耗时 / 模拟失败文案。
+    // 详情页「执行记录」也应是空态，且不出现种子里的模拟耗时 / 模拟失败文案。
     assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
     await waitForText(page, "整理本周竞品动态", 8000);
     assert.ok(await openAutomationMore(page, "整理本周竞品动态"), "应能打开任务更多菜单");
     assert.ok(await clickMenuItem(page, "执行记录"), "应能打开执行记录");
-    await clickMenuItem(page, "运行记录");
-    await waitForText(page, "暂无运行记录", 8000);
+    await clickMenuItem(page, "执行记录");
+    await waitForText(page, "暂无执行记录", 8000);
     const detail = await bodyText(page);
     assert.doesNotMatch(detail, /耗时：4m59s/, "新建任务不能出现预置模拟耗时");
     assert.doesNotMatch(detail, /套餐用量已用完/, "新建任务不能出现预置模拟失败记录");

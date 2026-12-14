@@ -23,7 +23,7 @@ import type { ProjectMember } from "./components/project-settings-dialogs";
 import { UserAvatar } from "./components/user-avatar";
 import { useUserProfile } from "./user-profile";
 import { useLocale } from "./i18n";
-import { currentModelRequest, ensureDemoModelRequest } from "./model-store";
+import { currentModelRequest, ensureDemoModelResult } from "./model-store";
 import { AttachmentTray, MessageAttachments, MAX_ATTACHMENTS, formatFileSize, getAttachmentExtension, getAttachmentIcon, getAttachmentValidationError, makeVirtualFile, readFileMeta, readVirtualFile } from "./components/attachment-tray";
 import type { ChatAttachment } from "./components/attachment-tray";
 import { AttachmentPicker } from "./components/attachment-picker";
@@ -59,6 +59,7 @@ import { createDeferredTimers } from "./chat/deferred-timers";
 import { finalizeBodyOnlyMessages, finalizeInterruptedMessages, isGenerating } from "./chat/generation-state";
 import { useGenerationRuns } from "./chat/use-generation-runs";
 import { startAgentStream } from "./chat/agent-stream";
+import { pickRunResultIndex, type RunLocateRow } from "./chat/run-locate-target";
 import type { OutlinePage, PptPageCount, PptStage } from "./ppt/types";
 import { buildAutomationLaunch, type AutomationLaunch, type AutomationLaunchInput } from "./automation/launch";
 import { repairLegacyAutomationTargets } from "./automation/target-cleanup";
@@ -121,7 +122,7 @@ import { withDemoSendTimes } from "./chat/demo-message-times.ts";
 import { demoSentText, ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
 import { makeExampleFiles } from "./components/library-example-files";
 import { buildDemoLibrarySources, isUntouchedIntermediateDemoMessages, isUntouchedLegacyDemoMessages, loadSourceLinks, saveSourceLinks, resolveLibraryFileLocation, libraryLocateFailureText, sourceLinkErrorText } from "./components/library-locate";
-import { flashLocatedFileCard, flashLocatedMessageRow } from "./components/locate-animation";
+import { flashLocatedFileCard, flashLocatedRunMessage } from "./components/locate-animation";
 import { lockLocateScroll, releaseLocateScroll } from "./components/locate-scroll-lock";
 import { toStoredProjects, toStoredProjectsWithContent, fromStoredProjects, loadPendingFileContents, applyFileContents, commitFileContents } from "./projects/project-file-persistence.ts";
 import type { StoredProjectItem } from "./projects/project-file-persistence.ts";
@@ -1050,9 +1051,12 @@ export default function App() {
   const libraryLocateSeq = useRef(0);
   // 运行记录图钉的定位同样按请求计数：连点两条记录时只认最后一次。
   const runLocateSeq = useRef(0);
+  // 运行记录图钉跨会话定位时，右侧详情栏仍是这条运行所属的任务，
+  // 不能被「切会话自动收起详情栏」的通用逻辑关掉；这里记一次豁免。
+  const keepChatAutomationOnNavRef = useRef(false);
   // 演示模式「立即执行」刚插进去的运行记录：正文先占位，等这次回答落地后再换成结果预览。
   // 按会话 id 记待收尾的那一条（同一会话连点两次时后一次覆盖前一次）。
-  const pendingRunRecord = useRef(new Map<number, { taskId: string; messageIndex: number }>());
+  const pendingRunRecord = useRef(new Map<number, { taskId: string; messageIndex: number; recordId?: string }>());
   // 文件内容写入是异步的：按模式各记一个序号，丢掉同一模式里过期的写入。
   // 分模式而不是全局，是为了让「切走旧模式的最后一次落盘」不被新模式的新写入顶掉。
   const projectSaveSeq = useRef<{ real: number; demo: number }>({ real: 0, demo: 0 });
@@ -1661,16 +1665,29 @@ export default function App() {
     const demoMode = getDemoMode();
     // 快捷入口的示例卡片只在演示模式命中；真实模式这些消息必须走 /api/chat。
     const cardSample = resolveCardSample(text, demoMode);
+    // 「立即执行」和普通提问一样真实走模型（演示模式用智谱演示凭证），不发本地模拟流。
     const needsRealModel = !shouldGeneratePpt && !sendState && !isRichSample && !cardSample;
-    const modelRequest = needsRealModel
-      ? (demoMode ? await ensureDemoModelRequest() : currentModelRequest())
-      : null;
+    // 演示凭证拿不到时要分清原因：服务端没配签名密钥 / 本机服务没起 / 限流，
+    // 都直接说出来，不能只弹一句「暂时不可用」让人反复重试。
+    let modelRequest: { model: "zhipu" | "deepseek"; token: string } | null = null;
+    let demoFailure: string | null = null;
+    if (needsRealModel) {
+      if (demoMode) {
+        const outcome = await ensureDemoModelResult();
+        if ("request" in outcome) modelRequest = outcome.request;
+        else demoFailure = outcome.error;
+      } else {
+        modelRequest = currentModelRequest();
+      }
+    }
     if (demoMode !== getDemoMode()) {
       toast.error(t("模式已切换，请重新发送"));
       return;
     }
     if (needsRealModel && !modelRequest) {
-      toast.error(demoMode ? t("演示模式暂时不可用，请稍后重试") : t("模型访问已失效，请重新验证"));
+      toast.error(demoMode
+        ? (demoFailure || t("演示模式暂时不可用，请稍后重试"))
+        : t("模型访问已失效，请重新验证"));
       return;
     }
     // 真实模式下这两条快捷入口涉及尚未接入的能力：交给真实模型说明，不再弹 toast 打断。
@@ -1864,6 +1881,38 @@ export default function App() {
           if (lastUser !== -1) next[lastUser] = { ...next[lastUser], sendState: "failed" as const };
           return next;
         });
+      };
+
+      // 「立即执行」那条运行记录的两种收尾：拿到结果就换成结果预览、落点改到结果消息；
+      // 没跑成就标失败并写明原因。绝不能让它停在「成功 + 任务指令」——
+      // 那是一条从来没执行过的假记录，图钉点过去也没有结果可定位。
+      const settleRunRecord = () => {
+        const pending = pendingRunRecord.current.get(convId);
+        if (!pending) return;
+        pendingRunRecord.current.delete(convId);
+        const conversation = conversationStore.getState().conversations.find(item => item.id === convId);
+        const answerIndex = conversation ? conversation.messages.length - 1 : -1;
+        const answer = answerIndex >= 0 ? conversation!.messages[answerIndex] : undefined;
+        if (answer?.role !== "ai") return;
+        const text = runResultPreview(answer.text) || "（本轮没有产出正文）";
+        applyTasks(current => current.map(item => (item.id !== pending.taskId ? item : {
+          ...item,
+          records: (item.records ?? []).map(record => record.conversationId === convId && record.messageIndex === pending.messageIndex
+            ? { ...record, text, messageIndex: answerIndex }
+            : record),
+        })));
+      };
+
+      const failRunRecord = (reason: string) => {
+        const pending = pendingRunRecord.current.get(convId);
+        if (!pending) return;
+        pendingRunRecord.current.delete(convId);
+        applyTasks(current => current.map(item => (item.id !== pending.taskId ? item : {
+          ...item,
+          records: (item.records ?? []).map(record => record.conversationId === convId && record.messageIndex === pending.messageIndex
+            ? { ...record, status: "失败", text: `本轮执行失败：${reason}` }
+            : record),
+        })));
       };
 
       // 会话 + runId 守卫和结束事件判定由 agent-stream 服务负责；这里只把事件映射成消息。
@@ -2331,37 +2380,13 @@ export default function App() {
           // 「立即执行」插的那条运行记录：正文是这次 AI 产出的结果（单行预览），
           // 落点换成刚写进会话的这条结果消息 —— 图钉跳回来正好停在结果上。
           // store 是同步算完再推给 React 的，这里读到的就是上面刚写回去的那一份。
-          const settled = pendingRunRecord.current.get(convId);
-          if (settled) {
-            pendingRunRecord.current.delete(convId);
-            const conversation = conversationStore.getState().conversations.find(item => item.id === convId);
-            const answerIndex = conversation ? conversation.messages.length - 1 : -1;
-            const answer = answerIndex >= 0 ? conversation!.messages[answerIndex] : undefined;
-            if (answer?.role === "ai") {
-              const text = runResultPreview(answer.text) || "（本轮没有产出正文）";
-              applyTasks(current => current.map(item => (item.id !== settled.taskId ? item : {
-                ...item,
-                records: (item.records ?? []).map(record => record.conversationId === convId && record.messageIndex === settled.messageIndex
-                  ? { ...record, text, messageIndex: answerIndex }
-                  : record),
-              })));
-            }
-          }
+          settleRunRecord();
         } else if (event.type === "run.error") {
           const message = typeof event.data.message === "string" ? event.data.message : "模型调用失败";
           pendingAutomation.current.delete(`${convId}:${runId}`);
-          // 「立即执行」那条记录还没来得及拿到结果就失败了：正文写清失败原因，
-          // 别把这次指令一直留在记录里冒充结果
-          const failed = pendingRunRecord.current.get(convId);
-          if (failed) {
-            pendingRunRecord.current.delete(convId);
-            applyTasks(current => current.map(item => (item.id !== failed.taskId ? item : {
-              ...item,
-              records: (item.records ?? []).map(record => record.conversationId === convId && record.messageIndex === failed.messageIndex
-                ? { ...record, status: "失败", text: `本轮执行失败：${message}` }
-                : record),
-            })));
-          }
+          // 「立即执行」那条记录还没来得及拿到结果就失败了：状态改失败、正文写清原因，
+          // 别把这次指令一直留在记录里冒充结果。
+          failRunRecord(message);
           clearProcessAndFail();
           if (activeHistoryIdRef.current === convId) toast.error(message);
         }
@@ -2397,12 +2422,19 @@ export default function App() {
             // 正文写完、追问没来：正文保留并收尾，不按失败处理。
             const card = takePendingCard();
             applyToConversation(convId, prev => finalizeBodyOnlyMessages(prev, { runId, automation: card }));
+            // 正文是真的：记录也换成这段真实结果，别停在任务指令上。
+            settleRunRecord();
           },
           onFailed: () => {
             takePendingCard();
             clearProcessAndFail();
           },
-          onError: message => { if (activeHistoryIdRef.current === convId) toast.error(message); },
+          // 连接在事件到达前就失败了（凭证失效 / 服务端报错）：这时没有 run.error，
+          // 运行记录还挂着「成功」，必须在这里改成失败并写明原因。
+          onError: message => {
+            failRunRecord(message);
+            if (activeHistoryIdRef.current === convId) toast.error(message);
+          },
         },
       });
       return;
@@ -2596,6 +2628,10 @@ export default function App() {
   //            没指定时退回创建本任务的会话（sourceConversationId）；
   //   落点会话已被删除 → 当次也新开一个对话兜底。
   // 执行时会切到落点会话，直观看到任务真的跑了起来。
+  // 搭配说明：点击当拍就要把状态写完（切会话、插记录、安排好 80ms 后那次发送），
+  // 演示模式的凭证却必须真的请求一次服务端；把它挡在同步路径上，用户点了就像没反应，
+  // 而且「点击 → 延迟发送」这条时序会被一次网络往返挤开。所以凭证校验放进延迟发送里：
+  // 拿不到就把刚插的记录撤掉并说明原因，不留一条定位不到结果的假执行。
   const handleRunAutomationTask = (task: AutomationTask) => {
     const gotoConversation = (id: number) => {
       setMobileNavigationOpen(false);
@@ -2648,27 +2684,55 @@ export default function App() {
       clearDraft();
     }
     const demoRun = getDemoMode();
-    if (demoRun) pendingRunRecord.current.set(runConversationId, { taskId: task.id, messageIndex: runMessageIndex });
+    // 这次乐观写进记录列表的那一条：凭证拿不到时要按 id 精确撤回，
+    // 不能靠「同会话同落点」反查（80ms 内连点两次会撞在同一落点上）。
+    const runRecord = demoRun ? makeRunRecord(task.prompt, runConversationId, runMessageIndex) : undefined;
+    if (runRecord) {
+      pendingRunRecord.current.set(runConversationId, {
+        taskId: task.id,
+        messageIndex: runMessageIndex,
+        recordId: runRecord.id,
+      });
+    }
     applyTasks(current => current.map(item => item.id === task.id
       ? {
         ...item,
         // 真实模式没有真实执行回执：不写「成功」记录，只更新任务状态。
-        ...(demoRun ? { records: [makeRunRecord(item.prompt, runConversationId, runMessageIndex), ...(item.records ?? [])] } : {}),
+        ...(runRecord ? { records: [runRecord, ...(item.records ?? [])] } : {}),
         status: item.schedule.cycle === "仅一次" ? "已结束" : item.status,
       }
       : item));
-    if (demoRun) toast.success("任务已开始执行", { id: "automation-task-status" });
+    if (runRecord) toast.success("任务已开始执行", { id: "automation-task-status" });
+    // 这次没发出去：把乐观插入的记录撤回，别让它留在列表里冒充一次执行。
+    const dropRunRecord = () => {
+      if (!runRecord) return;
+      pendingRunRecord.current.delete(runConversationId);
+      applyTasks(current => current.map(item => (item.id !== task.id ? item : {
+        ...item,
+        records: (item.records ?? []).filter(record => record.id !== runRecord.id),
+      })));
+    };
     // 等状态切换落定后再走真实发送流程；不依赖固定延迟是否足够 React 提交：
     // 新建会话由同步 store 登记，提交慢也能识别；已删除则立即识别。
     // automationRun：跳过「创建自动化任务」意图识别（任务文案常含「创建」字样，不能又被拦去新建）；
     // 附件随任务一起发出去：任务「就」里挂的文件就是这次执行的输入。
     // 显式带上落点会话：窗口期内用户切到别的任务也不会改投当前会话；目标会话被删则
     // 按「删除正在生成的会话」既有行为放弃这次延迟发送，不新建、不复活；卸载时清掉定时器。
-    deferredTimers.current.schedule(() => {
+    deferredTimers.current.schedule(async () => {
       if (!conversationStore.getState().conversations.some(item => item.id === runConversationId)) {
         // 演示模式点击时提示过「任务已开始执行」：目标消失后必须更正，不能让用户以为跑过了。
         toast.error("目标会话已删除，任务未执行", { id: "automation-task-status" });
         return;
+      }
+      // 演示模式的凭证在这里核（见函数头注释）：拿不到就不发、并撤回那条记录，
+      // 让「说了在执行」和「真的发出去了」始终一致。
+      if (getDemoMode()) {
+        const outcome = await ensureDemoModelResult();
+        if (!("request" in outcome)) {
+          dropRunRecord();
+          toast.error(outcome.error || t("演示模式暂时不可用，请稍后重试"), { id: "automation-task-status" });
+          return;
+        }
       }
       sendRunRef.current(task.prompt, task.attachments ?? [], { automationRun: true, conversationId: runConversationId });
     }, 80);
@@ -2690,7 +2754,11 @@ export default function App() {
     setMobileNavigationOpen(false);
     setStage("idle");
     dispatchView({ type: "chat" });
-    setChatAutomationId(null);
+    // 这条运行正是右侧详情栏在看的任务：定位后保留面板，别收起。
+    // 目标落在别的会话时会触发 activeHistoryId 的通用收起 effect，用 ref 豁免这一次。
+    const keepPanel = task.id === chatAutomationId;
+    if (!keepPanel) setChatAutomationId(null);
+    if (keepPanel && target.id !== activeHistoryId) keepChatAutomationOnNavRef.current = true;
     clearDraftAttachments(true);
     setInput("");
     setSelectedProjectId(null);
@@ -2706,25 +2774,25 @@ export default function App() {
       && activeViewRef.current === "chat"
       && activeHistoryIdRef.current === target.id;
 
-    // 目标行：优先按记录里的消息位置（记录存的是这次执行的结果消息）；
-    // 索引可能因旧数据、或升级时新插入的执行过程而漂移，找不到就退回「含这次结果正文」的那一行，
-    // 再退回这条记录真正发送的指令所在行，最后退回创建时的自动化卡片。
+    // 目标行永远选这次执行的 AI 结果消息：老数据的落点可能指到发出去的提问或执行过程，
+    // 索引也可能因为升级插入过程消息而漂移，交给纯函数按「结果正文 / 任务指令」顺延到结果。
     const rowFor = () => {
       const scroller = document.querySelector<HTMLElement>("[data-chat-scroll]");
       if (!scroller) return undefined;
-      if (record.messageIndex !== undefined) {
-        const exact = scroller.querySelector<HTMLElement>(`[data-message-index="${record.messageIndex}"]`);
-        if (exact) return exact;
-      }
-      const rows = [...scroller.querySelectorAll<HTMLElement>("[data-message-index]")];
-      const result = (record.text || "").trim().slice(0, 12);
-      if (result) {
-        const hit = [...rows].reverse().find(el => (el.innerText || "").replace(/\s+/g, " ").includes(result));
-        if (hit) return hit;
-      }
-      const sent = demoSentText(task).slice(0, 12);
-      return [...rows].reverse().find(el => el.querySelector(".user-message") && (el.innerText || "").includes(sent))
-        ?? [...rows].reverse().find(el => el.querySelector(`[data-automation-card="${task.id}"]`));
+      const elements = [...scroller.querySelectorAll<HTMLElement>("[data-message-index]")];
+      const descriptors: RunLocateRow[] = elements.map(el => ({
+        index: Number(el.dataset.messageIndex),
+        isUser: Boolean(el.querySelector(".user-message")),
+        isResult: Boolean(el.querySelector(".ai-locate-body")),
+        text: (el.innerText || "").replace(/\s+/g, " "),
+      }));
+      const target = pickRunResultIndex(descriptors, {
+        messageIndex: record.messageIndex,
+        resultText: record.text,
+        sentText: demoSentText(task),
+      });
+      if (target === null) return undefined;
+      return scroller.querySelector<HTMLElement>(`[data-message-index="${target}"]`) ?? undefined;
     };
     // 记下我们写进去的 scrollTop：中间只要有人滚动过（用户自己翻历史、或别的逻辑仍在抢），
     // 后续校正立刻停手，绝不和用户抢滚动条。
@@ -2749,8 +2817,9 @@ export default function App() {
         return;
       }
       if (!place()) { releaseLocateScroll(); return; }
-      // 与时间轴（导航）定位完全一致：亮的是消息气泡本身，不是整行铺一条蓝带。
-      flashLocatedMessageRow(row);
+      // 运行记录图钉：AI 回答只亮「正文 + 产物」这一块（四周外扩 8px），操作项 / 延展问题不进高亮；
+      // 落到用户消息时仍亮气泡本身。其它定位入口（时间轴 / 资料库）保持原样。
+      flashLocatedRunMessage(row);
       // 字体 / 图标加载完还会二次布局，落位后在稳定期内持续校正。
       for (const delay of [80, 200, 400, 900, 1500]) {
         window.setTimeout(() => { place(); }, delay);
@@ -2972,7 +3041,11 @@ export default function App() {
     ? automationTasks.find(task => task.id === chatAutomationId) ?? null
     : null;
 
-  useEffect(() => { setChatAutomationId(null); }, [activeHistoryId]);
+  useEffect(() => {
+    // 运行记录图钉跨会话定位：右侧仍是这次运行的任务详情，豁免「切会话收起」。
+    if (keepChatAutomationOnNavRef.current) { keepChatAutomationOnNavRef.current = false; return; }
+    setChatAutomationId(null);
+  }, [activeHistoryId]);
 
   // 会话页详情栏的删除确认（与自动化任务页同款弹窗，Figma 9877:63376）：
   // 任务从列表移除，会话里的卡片留着转「已删除」（Figma 9908:45451），applyTasks 负责回写
@@ -3010,7 +3083,7 @@ export default function App() {
   };
   // 会话里点开自动化卡片 / 「编辑 / 执行记录」：详情栏一开，内容区变窄、正文整体重排，
   // 聊天视图的「贴底跟随」会立刻把视口拉到最后一轮，用户刚点的卡片就跑出屏幕了。
-  // 所以这里和运行记录定位用同一套：先上定位锁挡住抢滚动，再把这张卡片滚回视口居中并闪一下，
+  // 所以先上定位锁挡住抢滚动，再把这张卡片滚回视口居中（不闪烁，避免干扰阅读），
   // 布局稳定期内持续校正；用户自己滚动过就立刻停手。
   const openChatAutomationSeq = useRef(0);
   const handleOpenChatAutomation = (taskId: string) => {
@@ -3039,8 +3112,7 @@ export default function App() {
         return;
       }
       if (!place()) { releaseLocateScroll(); return; }
-      // 闪的是卡片自身（和资料库文件卡片同款灰底呼吸），不是在会话里铺一条蓝带
-      flashLocatedFileCard(card);
+      // 只把卡片滚回视口居中即可：点卡片是去右侧看详情，不需要闪烁提示。
       for (const delay of [80, 200, 400, 900, 1500]) {
         window.setTimeout(() => { place(); }, delay);
       }
