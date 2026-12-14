@@ -29,6 +29,42 @@ export type DemoAutomationSourceResult = {
   changed: boolean;
 };
 
+// 运行消息的正文：与 buildDemoAutomationSource 保持一致，新老数据升级后形态相同。
+const RUN_ANSWER_TEXT = "已按任务要求执行完毕，结果已更新到本会话。";
+
+/**
+ * 往一条已存在的来源会话里补齐「缺落点」的运行记录消息。
+ * 用于旧数据升级：合并前创建的会话只有创建消息，运行记录（种子记录 / 立即执行前的记录）
+ * 没有 messageIndex，点图钉定位不到。这里就地追加每条运行的用户提问 + AI 回复并回填落点。
+ *
+ * - 已有 conversationId 的记录尊重现状（用户点过「立即执行」会写真实落点），不重复追加。
+ * - 未执行（无 duration）没有图钉，不产生消息。
+ * - 幂等：已经补过的记录下一次调用不会再动。
+ */
+function appendRunMessages(
+  conversation: HistoryItem,
+  records: RunRecord[],
+): { conversation: HistoryItem; records: RunRecord[]; changed: boolean } {
+  const messages = [...conversation.messages];
+  let changed = false;
+  const nextRecords = records.map(record => {
+    if (record.conversationId !== undefined) return record;
+    if (!record.duration) return record;
+    const userIndex = messages.length;
+    messages.push(
+      { role: "user", text: record.text, instant: true },
+      { role: "ai", text: RUN_ANSWER_TEXT, instant: true },
+    );
+    changed = true;
+    return { ...record, conversationId: conversation.id, messageIndex: userIndex };
+  });
+  return {
+    conversation: changed ? { ...conversation, messages } : conversation,
+    records: nextRecords,
+    changed,
+  };
+}
+
 function pickFreeId(preferred: number, used: ReadonlySet<number>): number {
   let id = preferred;
   while (used.has(id)) id += 1;
@@ -76,7 +112,7 @@ export function buildDemoAutomationSource(
     const userIndex = messages.length;
     messages.push(
       { role: "user", text: record.text, instant: true },
-      { role: "ai", text: "已按任务要求执行完毕，结果已更新到本会话。", instant: true },
+      { role: "ai", text: RUN_ANSWER_TEXT, instant: true },
     );
     return { ...record, conversationId, messageIndex: userIndex };
   });
@@ -93,13 +129,14 @@ export function buildDemoAutomationSource(
 }
 
 /**
- * 幂等地给演示种子任务补齐创建会话与落点。
+ * 幂等地给演示种子任务补齐创建会话与运行记录落点。
  *
  * - 只处理 id 命中 SOURCE_IDS 的预置演示任务；用户自己新建的任务一律不碰。
- * - sourceConversationId 已有值就尊重现状：会话还在说明已升级；会话被用户删了也
- *   不复活（点图钉会按既有逻辑提示「该任务已删除」）。
- * - 新种子注入时 tasks 的 records 尚无落点，这里一次性生成会话并回填；
- *   已有本地旧数据时同样补上，不需要用户清 localStorage。
+ * - 没有 sourceConversationId：新建创建会话 + 回填全部落点（首次种子 / 极老数据）。
+ * - 已有 sourceConversationId：会话还在就就地补齐「缺落点」的运行记录
+ *   （合并前创建的会话只有创建消息，运行记录没图钉落点——这正是旧数据看不到
+ *   三条发送消息的原因）；会话被用户删了则不复活，点图钉按既有逻辑提示已删除。
+ * - 已有落点的记录（用户点过「立即执行」写下的真实落点）尊重现状，不覆盖、不重指。
  */
 export function ensureDemoAutomationSources(
   conversations: readonly HistoryItem[],
@@ -109,11 +146,25 @@ export function ensureDemoAutomationSources(
   let nextTasks = [...tasks];
   const usedIds = new Set(nextConversations.map(item => item.id));
   const addedConversations: HistoryItem[] = [];
+  let changed = false;
 
   for (const task of tasks) {
     if (SOURCE_IDS[task.id] === undefined) continue;
-    // 已有来源会话（含用户删掉的情况）：尊重现状，不重建、不复活。
-    if (task.sourceConversationId !== undefined) continue;
+
+    if (task.sourceConversationId !== undefined) {
+      // 来源会话被删（或不在）：不复活、不重建。
+      const index = nextConversations.findIndex(item => item.id === task.sourceConversationId);
+      if (index < 0) continue;
+      // 会话还在：就地补齐这条任务里缺落点的运行记录（幂等）。
+      const patched = appendRunMessages(nextConversations[index], task.records ?? []);
+      if (!patched.changed) continue;
+      nextConversations[index] = patched.conversation;
+      nextTasks = nextTasks.map(item => item.id === task.id
+        ? { ...item, records: patched.records }
+        : item);
+      changed = true;
+      continue;
+    }
 
     const conversationId = pickFreeId(SOURCE_IDS[task.id], usedIds);
     usedIds.add(conversationId);
@@ -123,13 +174,14 @@ export function ensureDemoAutomationSources(
     nextTasks = nextTasks.map(item => item.id === task.id
       ? { ...item, sourceConversationId: conversationId, records: built.records }
       : item);
+    changed = true;
   }
 
   return {
     conversations: nextConversations,
     tasks: nextTasks,
     addedConversations,
-    changed: addedConversations.length > 0,
+    changed: changed || addedConversations.length > 0,
   };
 }
 

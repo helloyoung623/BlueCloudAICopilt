@@ -211,7 +211,8 @@ const RAW_DEMO_AUTOMATION_TASKS: AutomationTask[] = [
     "chart-bar",
     demoSchedule({ cycle: "每周", weekdays: ["周五"], time: "17:00" }),
     [
-      { id: "demo-run-3", time: "17:00", status: "成功", text: "按任务要求执行：汇总本周经营数据并输出复盘报告。", duration: "5m01s" },
+      { id: "demo-run-3", time: "23:09", status: "成功", text: "按任务要求执行：每周五下午汇总本周经营数据并输出复盘报告。", duration: "4m59s" },
+      { id: "demo-run-5", time: "17:00", status: "成功", text: "按任务要求执行：汇总本周经营数据并输出复盘报告。", duration: "5m01s" },
     ],
   ),
   demoAutomation(

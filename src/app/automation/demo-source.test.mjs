@@ -63,3 +63,51 @@ test("旧种子（缺创建会话/落点）就地补齐，用户自建任务不�
       record.status === "未执行" || record.conversationId === task.sourceConversationId));
   }
 });
+
+test("每周经营复盘：2 条运行记录 → 创建会话里 3 条用户发送消息", () => {
+  const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-2");
+  assert.ok(task, "应有「每周经营复盘」预置任务");
+  const runs = (task.records ?? []).filter(record => record.status !== "未执行");
+  assert.equal(runs.length, 2, "「每周经营复盘」应有两条运行记录");
+  const conversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);
+  assert.ok(conversation);
+  const userMessages = conversation.messages.filter(message => message.role === "user");
+  assert.equal(userMessages.length, 3, "会话里应有 1 条创建 + 2 条运行 = 3 条用户发送消息");
+  // 每条运行记录的落点都指向一条用户提问消息
+  for (const record of runs) {
+    assert.equal(conversation.messages[record.messageIndex]?.role, "user");
+    assert.equal(conversation.messages[record.messageIndex]?.text, record.text);
+  }
+});
+
+test("旧数据升级：已有创建会话但运行记录缺落点时，就地补齐运行消息（幂等）", () => {
+  // 模拟合并前落盘的数据：任务已有 sourceConversationId，会话里只有创建两条消息，
+  // 运行记录没有 conversationId / messageIndex —— 这正是点图钉看不到运行消息的场景。
+  const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-2");
+  const fullConversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);
+  const legacyMessages = fullConversation.messages.slice(0, 2); // 只保留创建请求 + 创建回复
+  const legacyConversation = { ...fullConversation, messages: legacyMessages };
+  const legacyTask = {
+    ...task,
+    records: (task.records ?? []).map(({ conversationId, messageIndex, ...rest }) => rest),
+  };
+  const userTask = { ...legacyTask, id: "my-own-task", title: "我自己的任务" };
+
+  const source = ensureDemoAutomationSources([legacyConversation], [legacyTask, userTask]);
+  const upgraded = source.conversations.find(item => item.id === legacyConversation.id);
+  assert.ok(upgraded);
+  assert.equal(upgraded.messages.length, 6, "补齐后应有创建 2 条 + 两条运行各 2 条 = 6 条消息");
+  assert.equal(upgraded.messages.filter(message => message.role === "user").length, 3);
+
+  const upgradedTask = source.tasks.find(item => item.id === task.id);
+  for (const record of (upgradedTask.records ?? []).filter(record => record.status !== "未执行")) {
+    assert.equal(record.conversationId, legacyConversation.id);
+    assert.equal(upgraded.messages[record.messageIndex]?.text, record.text, "图钉落点指向运行提问消息");
+  }
+  assert.equal(source.tasks.find(item => item.id === "my-own-task").sourceConversationId, legacyTask.sourceConversationId, "用户自建任务不被改写");
+
+  // 再升级一次不应重复追加
+  const again = ensureDemoAutomationSources(source.conversations, source.tasks);
+  assert.equal(again.changed, false, "升级应幂等");
+  assert.equal(again.conversations.find(item => item.id === legacyConversation.id).messages.length, 6);
+});

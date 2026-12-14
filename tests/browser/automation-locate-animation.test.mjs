@@ -248,3 +248,53 @@ test("已有本地演示数据缺落点时，加载后自动补齐创建会话",
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });
+
+test("旧数据的每周经营复盘：补齐运行消息后会话有 3 条用户发送的信息", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page, errors }) => {
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+
+    // 模拟合并前落盘的旧数据：每周经营复盘已有创建会话（只有创建两轮消息），
+    // 两条运行记录都没有落点——正是截图里「只有 1 条数据」的来源。
+    await page.evaluate(({ conversationsKey, automationKey }) => {
+      const conversations = JSON.parse(localStorage.getItem(conversationsKey) ?? "[]").map(item =>
+        item.id === 9202 ? { ...item, messages: item.messages.slice(0, 2) } : item);
+      localStorage.setItem(conversationsKey, JSON.stringify(conversations));
+      const tasks = JSON.parse(localStorage.getItem(automationKey) ?? "[]").map(task =>
+        task.id === "demo-automation-2"
+          ? { ...task, records: (task.records ?? []).map(({ conversationId, messageIndex, ...rest }) => rest) }
+          : task);
+      localStorage.setItem(automationKey, JSON.stringify(tasks));
+    }, { conversationsKey: CONVERSATIONS_KEY, automationKey: AUTOMATION_KEY });
+
+    // 刷新触发升级：缺落点的运行记录就地补消息
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForFunction(({ conversationsKey, automationKey }) => {
+      const conversations = JSON.parse(localStorage.getItem(conversationsKey) ?? "[]");
+      const tasks = JSON.parse(localStorage.getItem(automationKey) ?? "[]");
+      const task = tasks.find(item => item.id === "demo-automation-2");
+      const conv = conversations.find(item => item.id === task?.sourceConversationId);
+      const runs = (task?.records ?? []).filter(record => record.status !== "未执行");
+      return Boolean(conv) && runs.length >= 2 && runs.every(record => Number.isInteger(record.messageIndex));
+    }, { timeout: 10000 }, { conversationsKey: CONVERSATIONS_KEY, automationKey: AUTOMATION_KEY });
+
+    // 打开这条创建会话：应能看到 1 创建 + 2 运行 = 3 条用户发送的消息
+    assert.ok(await clickText(page, "每周经营复盘"), "应能打开每周经营复盘会话");
+    await waitForText(page, "按任务要求执行", 8000);
+    const userCount = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-message-index]")].filter(row => row.querySelector(".user-message")).length);
+    assert.equal(userCount, 3, "会话里应有 3 条用户发送的信息（1 创建 + 2 运行）");
+
+    // 运行记录图钉能定位到对应消息
+    assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
+    await waitForText(page, "每周经营复盘", 8000);
+    assert.equal(await openSeedAutomationDetail(page, "每周经营复盘"), true, "应能打开任务详情");
+    await waitForText(page, "运行记录", 8000);
+    assert.ok(await clickText(page, "运行记录"), "应能切到运行记录");
+    assert.equal(await clickAria(page, "定位到消息位置"), true, "图钉应能定位到运行消息");
+
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
