@@ -39,6 +39,7 @@ import { Popover, PopoverAnchor } from "./components/ui/popover";
 import { toast } from "sonner";
 import { Toaster } from "./components/ui/sonner";
 import { type AgentEvent, type AgentSource } from "./agent-client";
+import { streamDemoChat } from "./demo-agent";
 import { condenseAutomationTitle } from "./automation-title";
 import { resolveCardSample } from "./chat/shortcut-routing.ts";
 import { detectIntent } from "../../server/intent.mjs";
@@ -59,6 +60,7 @@ import { createDeferredTimers } from "./chat/deferred-timers";
 import { finalizeBodyOnlyMessages, finalizeInterruptedMessages, isGenerating } from "./chat/generation-state";
 import { useGenerationRuns } from "./chat/use-generation-runs";
 import { startAgentStream } from "./chat/agent-stream";
+import { pickRunResultIndex, type RunLocateRow } from "./chat/run-locate-target";
 import type { OutlinePage, PptPageCount, PptStage } from "./ppt/types";
 import { buildAutomationLaunch, type AutomationLaunch, type AutomationLaunchInput } from "./automation/launch";
 import { repairLegacyAutomationTargets } from "./automation/target-cleanup";
@@ -1641,9 +1643,12 @@ export default function App() {
     // 演示模式真实调用智谱：/api/model/demo 换「只允许智谱」的演示凭证（即使浏览器持有完整凭证也不用）；
     // 非演示模式默认 DeepSeek（服务端降级智谱），需已解锁（退出演示模式时验证过）。
     const demoMode = getDemoMode();
+    // 演示模式下「立即执行」跑本地模拟流：不申请演示凭证，也不依赖服务端模型密钥。
+    // 普通提问仍走 /api/chat 的真实模型，只是被限制为演示凭证（智谱）。
+    const demoRunNow = demoMode && options?.automationRun === true;
     // 快捷入口的示例卡片只在演示模式命中；真实模式这些消息必须走 /api/chat。
     const cardSample = resolveCardSample(text, demoMode);
-    const needsRealModel = !shouldGeneratePpt && !sendState && !isRichSample && !cardSample;
+    const needsRealModel = !shouldGeneratePpt && !sendState && !isRichSample && !cardSample && !demoRunNow;
     const modelRequest = needsRealModel
       ? (demoMode ? await ensureDemoModelRequest() : currentModelRequest())
       : null;
@@ -2345,8 +2350,9 @@ export default function App() {
         // 本轮是工作台任务：服务端据此摘掉
         // create_automation 并换用工作台系统提示，不能再把「搭建工作台」答成定时任务。
         workbench: workbenchRun,
-        // 演示模式也已真实调用模型（只允许智谱），统一走 /api/chat，不再有本地模拟流。
-        stream: undefined,
+        // 演示模式普通提问走 /api/chat（只允许智谱）；「立即执行」走本地模拟流，
+        // 这样没配模型密钥时任务也能跑出结果，并照常把结果写回运行记录。
+        stream: demoRunNow ? streamDemoChat : undefined,
         callbacks: {
           onEvent: handleEvent,
           onBodyOnly: () => {
@@ -2666,25 +2672,25 @@ export default function App() {
       && activeViewRef.current === "chat"
       && activeHistoryIdRef.current === target.id;
 
-    // 目标行：优先按记录里的消息位置（记录存的是这次执行的结果消息）；
-    // 索引可能因旧数据、或升级时新插入的执行过程而漂移，找不到就退回「含这次结果正文」的那一行，
-    // 再退回这条记录真正发送的指令所在行，最后退回创建时的自动化卡片。
+    // 目标行永远选这次执行的 AI 结果消息：老数据的落点可能指到发出去的提问或执行过程，
+    // 索引也可能因为升级插入过程消息而漂移，交给纯函数按「结果正文 / 任务指令」顺延到结果。
     const rowFor = () => {
       const scroller = document.querySelector<HTMLElement>("[data-chat-scroll]");
       if (!scroller) return undefined;
-      if (record.messageIndex !== undefined) {
-        const exact = scroller.querySelector<HTMLElement>(`[data-message-index="${record.messageIndex}"]`);
-        if (exact) return exact;
-      }
-      const rows = [...scroller.querySelectorAll<HTMLElement>("[data-message-index]")];
-      const result = (record.text || "").trim().slice(0, 12);
-      if (result) {
-        const hit = [...rows].reverse().find(el => (el.innerText || "").replace(/\s+/g, " ").includes(result));
-        if (hit) return hit;
-      }
-      const sent = demoSentText(task).slice(0, 12);
-      return [...rows].reverse().find(el => el.querySelector(".user-message") && (el.innerText || "").includes(sent))
-        ?? [...rows].reverse().find(el => el.querySelector(`[data-automation-card="${task.id}"]`));
+      const elements = [...scroller.querySelectorAll<HTMLElement>("[data-message-index]")];
+      const descriptors: RunLocateRow[] = elements.map(el => ({
+        index: Number(el.dataset.messageIndex),
+        isUser: Boolean(el.querySelector(".user-message")),
+        isResult: Boolean(el.querySelector(".ai-locate-body")),
+        text: (el.innerText || "").replace(/\s+/g, " "),
+      }));
+      const target = pickRunResultIndex(descriptors, {
+        messageIndex: record.messageIndex,
+        resultText: record.text,
+        sentText: demoSentText(task),
+      });
+      if (target === null) return undefined;
+      return scroller.querySelector<HTMLElement>(`[data-message-index="${target}"]`) ?? undefined;
     };
     // 记下我们写进去的 scrollTop：中间只要有人滚动过（用户自己翻历史、或别的逻辑仍在抢），
     // 后续校正立刻停手，绝不和用户抢滚动条。

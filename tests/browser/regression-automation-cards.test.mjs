@@ -159,7 +159,7 @@ test("自动化删除状态同步：列表删除后会话卡片变为已删除",
   });
 });
 
-test("自动化立即执行：请求带 automationRun 且写回创建任务的那条会话", { timeout: 90000 }, async () => {
+test("演示模式立即执行：本地模拟产出结果，并写回创建任务的那条会话", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     await createAutomation(page, mock);
     await clickText(page, "自动化任务");
@@ -167,13 +167,13 @@ test("自动化立即执行：请求带 automationRun 且写回创建任务的�
     assert.ok(await openAutomationMore(page, TITLE), "应能打开任务更多菜单");
     await waitForText(page, "立即执行", 8000);
 
-    mock.hold();
+    const callsBefore = mock.calls.length;
     assert.ok(await clickMenuItem(page, "立即执行"), "应能触发立即执行");
-    const session = await mock.waitForSession();
-    assert.equal(mock.calls.length, 2, "立即执行应新增一次真实请求");
-    assert.equal(session.body.automationRun, true, "立即执行应带 automationRun");
-    const userTurns = session.body.messages.filter((message) => message.role === "user");
-    assert.ok(userTurns.some((turn) => turn.content.includes(`每天早上${TITLE}`)), "请求应带上任务内容");
+    // 演示模式不再申请模型凭证、也不发 /api/chat：本地模拟流照常产出结果。
+    await waitForText(page, "已按任务要求完成本轮执行", 8000);
+    assert.equal(mock.calls.length, callsBefore, "演示模式立即执行不应再发模型请求");
+    assert.ok(!(await page.evaluate(() => document.body.innerText.includes("演示模式暂时不可用"))),
+      "演示模式立即执行不再报模型不可用");
     // 「新建一个任务」= 就在创建这条自动化任务的会话里执行，不再另建一条空会话。
     assert.ok(await clickSidebarTask(page, TITLE), "执行时应落在创建任务的那条会话");
     assert.ok(!(await page.evaluate(text => [...document.querySelectorAll("*")]
@@ -184,7 +184,7 @@ test("自动化立即执行：请求带 automationRun 且写回创建任务的�
   });
 });
 
-test("自动化详情 header 图标按钮按设计稿 24×24 / 图标 16×16 / 间距 8px", { timeout: 120000 }, async () => {
+test("自动化详情 header 图标按钮按设计稿 32×32 / 图标 20×20 / 间距 8px", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -206,8 +206,8 @@ test("自动化详情 header 图标按钮按设计稿 24×24 / 图标 16×16 / �
       return true;
     }, "每日早报"), "应通过任务卡片打开任务详情");
 
-    // Figma 9937:57105：header 48 高、左右 16 内边距、按钮间距 8；
-    // 暂停/更多/关闭三个图标按钮统一 24×24、内含 16×16 图标。
+    // Figma 9937:57105：header 48 高、左 16 / 右 8 内边距、按钮间距 8；
+    // 暂停/更多/关闭三个图标按钮统一 32×32、内含 20×20 图标。
     const header = await page.$eval('aside[aria-label="自动化任务详情"] header', el => ({
       gap: getComputedStyle(el).columnGap,
       height: Math.round(el.getBoundingClientRect().height),
@@ -223,15 +223,15 @@ test("自动化详情 header 图标按钮按设计稿 24×24 / 图标 16×16 / �
     assert.equal(header.gap, "8px", "header 按钮间距应为 8px");
     assert.equal(header.height, 48, "header 高度应为 48px");
     assert.equal(header.paddingLeft, "16px", "header 左内边距应为 16px");
-    assert.equal(header.paddingRight, "16px", "header 右内边距应为 16px");
+    assert.equal(header.paddingRight, "8px", "header 右内边距应为 8px");
     assert.deepEqual(
       header.buttons.map(b => ({ label: b.label, w: b.w, h: b.h, iconW: b.iconW })),
       [
-        { label: "暂停任务", w: 24, h: 24, iconW: 16 },
-        { label: "更多操作", w: 24, h: 24, iconW: 16 },
-        { label: "关闭详情", w: 24, h: 24, iconW: 16 },
+        { label: "暂停任务", w: 32, h: 32, iconW: 20 },
+        { label: "更多操作", w: 32, h: 32, iconW: 20 },
+        { label: "关闭详情", w: 32, h: 32, iconW: 20 },
       ],
-      "三个图标按钮应统一 24×24、图标 16×16",
+      "三个图标按钮应统一 32×32、图标 20×20",
     );
   });
 });
