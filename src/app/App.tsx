@@ -114,8 +114,8 @@ import { createArtifactFromDoc, readArtifactDoc, saveDocToArtifact, migrateLegac
 import { seedDemoArtifact, wantsDemoPreview } from "./workbench/demo-seed";
 import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS, sidebarDemoNextId, wantsSidebarDemo } from "./sidebar/demo-seed";
 import { useDemoMode } from "./demo-mode";
-import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, DEMO_AUTOMATION_TASKS, DEMO_TASKS } from "./mode-data.ts";
-import { demoSentText, ensureDemoAutomationSources } from "./automation/demo-source.ts";
+import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, DEMO_AUTOMATION_TASKS, DEMO_SEED_VERSION, DEMO_TASKS } from "./mode-data.ts";
+import { demoSentText, ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
 import { makeExampleFiles } from "./components/library-example-files";
 import { buildDemoLibrarySources, isUntouchedIntermediateDemoMessages, isUntouchedLegacyDemoMessages, loadSourceLinks, saveSourceLinks, resolveLibraryFileLocation, libraryLocateFailureText, sourceLinkErrorText } from "./components/library-locate";
 import { flashLocatedFileCard, flashLocatedMessageRow } from "./components/locate-animation";
@@ -1032,6 +1032,8 @@ export default function App() {
   const projectsRef = useRef<ProjectItem[]>(projects);
   projectsRef.current = projects;
   const APP_AUTOMATION_KEY = "bluecloud.app.automation";
+  // 演示种子版本号也按模式隔离存放：真实模式不读也不写。
+  const APP_DEMO_SEED_VERSION_KEY = "bluecloud.app.demoSeedVersion";
 
   type ModeSnapshot = { conversations: HistoryItem[]; projects: ProjectItem[]; automationTasks: AutomationTask[] };
   const modeSnapshots = useRef<{ real: ModeSnapshot | null; demo: ModeSnapshot | null }>({ real: null, demo: null });
@@ -1074,19 +1076,29 @@ export default function App() {
         seedOk = false;
         toast.error("演示自动化任务保存失败，请稍后重试", { id: "demo-seed-save" });
       }
+      // 刚注入的就是当前版本，记下版本号，避免下面的迁移逻辑再重建一遍。
+      if (seedOk) saveJSON(scopedKeyFor(demo, APP_DEMO_SEED_VERSION_KEY), DEMO_SEED_VERSION);
     }
-    // 演示模式的旧种子数据（已落盘、但自动化任务还没有创建会话/落点）就地补齐：
-    // 只动 id 命中的预置任务，用户新建的任务和已被用户删掉的落点都不碰。
+    // 演示模式的旧种子数据就地升级，只动 id 命中的预置任务，用户新建的任务不碰：
+    // ・版本号一致：补齐缺失的创建会话 / 执行过程 / 图钉落点，并校正占位正文；
+    // ・版本号不一致：种子改过版（新增失败 / 未执行三态、结果正文），旧落盘数据里多出来的
+    //   成功记录不会被上面的补齐删掉，所以整条预置任务按当前种子重建一次。
     if (demo && seedOk && conversations !== null) {
-      const upgraded = ensureDemoAutomationSources(conversations, automationTasks ?? []);
-      if (upgraded.changed) {
-        conversations = upgraded.conversations;
-        automationTasks = upgraded.tasks;
+      const storedSeedVersion = loadJSON<number>(scopedKeyFor(true, APP_DEMO_SEED_VERSION_KEY));
+      const migrated = storedSeedVersion === DEMO_SEED_VERSION
+        ? ensureDemoAutomationSources(conversations, automationTasks ?? [])
+        : resetDemoAutomationSources(conversations, automationTasks ?? [], DEMO_AUTOMATION_TASKS);
+      if (migrated.changed) {
+        conversations = migrated.conversations;
+        automationTasks = migrated.tasks;
         if (!saveJSON(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)
           || !saveJSON(scopedKeyFor(true, APP_AUTOMATION_KEY), automationTasks)) {
           seedOk = false;
           toast.error("演示自动化任务升级失败，请刷新后重试", { id: "demo-automation-seed" });
         }
+      }
+      if (seedOk && storedSeedVersion !== DEMO_SEED_VERSION) {
+        saveJSON(scopedKeyFor(true, APP_DEMO_SEED_VERSION_KEY), DEMO_SEED_VERSION);
       }
     }
     // 资料库示例文件 → 模拟来源任务：种子/升级本函数内一次性落盘（任务 + 关联）。

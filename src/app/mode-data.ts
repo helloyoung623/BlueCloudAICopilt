@@ -242,3 +242,10 @@ const demoAutomationSeed = ensureDemoAutomationSources(SIDEBAR_DEMO_TASKS, RAW_D
 
 export const DEMO_AUTOMATION_TASKS: AutomationTask[] = demoAutomationSeed.tasks;
 export const DEMO_TASKS: HistoryItem[] = demoAutomationSeed.conversations;
+
+// 演示种子的数据版本。种子只在首次进入演示模式时注入，之后以落盘数据为准，
+// 所以演示数据改版（运行记录补齐成功/失败/未执行三态、正文换成真实结果、
+// 加图钉落点）后，早先打开过的浏览器会一直停在旧样子。版本号不一致时，
+// App 侧用 resetDemoAutomationSources 把「预置演示任务」整体重建一次；
+// 用户自建的任务、自建的会话一律不碰。修改演示种子后记得 +1。
+export const DEMO_SEED_VERSION = 2;

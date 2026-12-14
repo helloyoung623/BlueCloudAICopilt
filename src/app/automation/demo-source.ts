@@ -256,6 +256,61 @@ export function ensureDemoAutomationSources(
   };
 }
 
+/**
+ * 演示种子版本迁移：把「预置演示任务」的运行记录与会话按当前种子整体重建。
+ *
+ * 为什么需要单独一个函数：ensureDemoAutomationSources 是「就地补齐」——补缺的会话、
+ * 缺的过程、缺的落点，并把能认出来的占位正文换成真实结果；它**不会删除**落盘里多出来的
+ * 记录，也不会替换记录状态。而演示数据改版时（例如从「全成功」改成
+ * 成功 / 失败 / 未执行三态），旧浏览器里那几条成功记录会被一直保留，三态永远看不到。
+ * 所以版本号变化时走这里：记录集直接用种子，来源会话按种子重建。
+ *
+ * 边界：
+ * ・只处理 id 与种子重合的任务；用户自建任务原样返回（不进 seedById 就跳过）。
+ * ・任务被用户删掉了就不复活；仍在则复用它的 sourceConversationId 原地重建会话，
+ *   会话被删过（找不到 id）就按固定 id 新建，保证图钉有落点。
+ * ・任务自身除 records / sourceConversationId 之外的字段（改过的标题、周期、启停）
+ *   保留用户版本，只把记录换回种子。
+ */
+export function resetDemoAutomationSources(
+  conversations: readonly HistoryItem[],
+  tasks: readonly AutomationTask[],
+  seedTasks: readonly AutomationTask[],
+): DemoAutomationSourceResult {
+  const nextConversations = [...conversations];
+  const nextTasks = [...tasks];
+  const usedIds = new Set(nextConversations.map(item => item.id));
+  const addedConversations: HistoryItem[] = [];
+  const seedById = new Map(seedTasks.map(task => [task.id, task]));
+  let changed = false;
+
+  for (let index = 0; index < nextTasks.length; index++) {
+    const current = nextTasks[index];
+    const seed = seedById.get(current.id);
+    if (!seed) continue;
+
+    const merged: AutomationTask = { ...current, records: seed.records ?? [] };
+    const reuseIndex = current.sourceConversationId === undefined
+      ? -1
+      : nextConversations.findIndex(item => item.id === current.sourceConversationId);
+    const conversationId = current.sourceConversationId
+      ?? pickFreeId(SOURCE_IDS[current.id] ?? 9200, usedIds);
+    const built = buildDemoAutomationSource(merged, conversationId);
+
+    if (reuseIndex >= 0) {
+      nextConversations[reuseIndex] = built.conversation;
+    } else {
+      usedIds.add(conversationId);
+      nextConversations.push(built.conversation);
+      addedConversations.push(built.conversation);
+    }
+    nextTasks[index] = { ...current, sourceConversationId: conversationId, records: built.records };
+    changed = true;
+  }
+
+  return { conversations: nextConversations, tasks: nextTasks, addedConversations, changed };
+}
+
 /** 供浏览器测试断言种子任务 id → 会话 id 的映射。 */
 export function demoAutomationSourceId(taskId: string): number | undefined {
   return SOURCE_IDS[taskId];
