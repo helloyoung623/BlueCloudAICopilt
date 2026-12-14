@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clearModelAccess, clearDemoModelAccess, currentModelRequest, currentDemoModelRequest, hasValidModelAccess, hasDemoModelAccess, ensureDemoModelRequest, unlockRealMode } from "./model-store.ts";
+import { clearModelAccess, clearDemoModelAccess, currentModelRequest, currentDemoModelRequest, hasValidModelAccess, hasDemoModelAccess, ensureDemoModelRequest, ensureDemoModelResult, unlockRealMode } from "./model-store.ts";
 
 // Node 里没有 window / localStorage：持久化读取回退为空，凭证只在内存里流转。
 // 覆盖点：无凭证不发请求、失败不冒充成功、成功会写入内存凭证并默认 DeepSeek、
@@ -144,6 +144,48 @@ test("演示凭证：服务端失败 / 未配置 / 过期都返回 null，不落
     assert.equal(hasDemoModelAccess(), false);
   } finally {
     globalThis.fetch = originalFetch;
+    clearDemoModelAccess();
+  }
+});
+
+test("演示凭证失败时把服务端原因原样带回去，不再只剩一句「暂时不可用」", async () => {
+  clearDemoModelAccess();
+  const cases = [
+    { status: 500, error: "服务端未配置模型签名密钥，演示模式暂时不可用（生成方式：openssl rand -base64 32）" },
+    { status: 429, error: "尝试次数过多，请 30 秒后再试" },
+  ];
+  for (const { status, error } of cases) {
+    const restore = mockFetchOnce({ ok: false, error }, status);
+    try {
+      assert.deepEqual(await ensureDemoModelResult(), { error }, error);
+      assert.equal(hasDemoModelAccess(), false);
+    } finally {
+      restore();
+      clearDemoModelAccess();
+    }
+  }
+});
+
+test("演示凭证网络不通时给出可读原因，而不是空结果", async () => {
+  clearDemoModelAccess();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("network"); };
+  try {
+    assert.deepEqual(await ensureDemoModelResult(), { error: "网络异常，未连上服务端" });
+    assert.equal(hasDemoModelAccess(), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearDemoModelAccess();
+  }
+});
+
+test("演示凭证成功时返回请求本身，不带 error 字段", async () => {
+  clearDemoModelAccess();
+  const restore = mockFetchOnce({ token: "demo-ok", expiresAt: Date.now() + 60_000, scope: "demo" });
+  try {
+    assert.deepEqual(await ensureDemoModelResult(), { request: { model: "zhipu", token: "demo-ok" } });
+  } finally {
+    restore();
     clearDemoModelAccess();
   }
 });

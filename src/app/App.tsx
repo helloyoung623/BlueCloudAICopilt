@@ -23,7 +23,7 @@ import type { ProjectMember } from "./components/project-settings-dialogs";
 import { UserAvatar } from "./components/user-avatar";
 import { useUserProfile } from "./user-profile";
 import { useLocale } from "./i18n";
-import { currentModelRequest, ensureDemoModelRequest } from "./model-store";
+import { currentModelRequest, ensureDemoModelResult } from "./model-store";
 import { AttachmentTray, MessageAttachments, MAX_ATTACHMENTS, formatFileSize, getAttachmentExtension, getAttachmentIcon, getAttachmentValidationError, makeVirtualFile, readFileMeta, readVirtualFile } from "./components/attachment-tray";
 import type { ChatAttachment } from "./components/attachment-tray";
 import { AttachmentPicker } from "./components/attachment-picker";
@@ -1646,15 +1646,27 @@ export default function App() {
     const cardSample = resolveCardSample(text, demoMode);
     // 「立即执行」和普通提问一样真实走模型（演示模式用智谱演示凭证），不发本地模拟流。
     const needsRealModel = !shouldGeneratePpt && !sendState && !isRichSample && !cardSample;
-    const modelRequest = needsRealModel
-      ? (demoMode ? await ensureDemoModelRequest() : currentModelRequest())
-      : null;
+    // 演示凭证拿不到时要分清原因：服务端没配签名密钥 / 本机服务没起 / 限流，
+    // 都直接说出来，不能只弹一句「暂时不可用」让人反复重试。
+    let modelRequest: { model: "zhipu" | "deepseek"; token: string } | null = null;
+    let demoFailure: string | null = null;
+    if (needsRealModel) {
+      if (demoMode) {
+        const outcome = await ensureDemoModelResult();
+        if ("request" in outcome) modelRequest = outcome.request;
+        else demoFailure = outcome.error;
+      } else {
+        modelRequest = currentModelRequest();
+      }
+    }
     if (demoMode !== getDemoMode()) {
       toast.error(t("模式已切换，请重新发送"));
       return;
     }
     if (needsRealModel && !modelRequest) {
-      toast.error(demoMode ? t("演示模式暂时不可用，请稍后重试") : t("模型访问已失效，请重新验证"));
+      toast.error(demoMode
+        ? (demoFailure || t("演示模式暂时不可用，请稍后重试"))
+        : t("模型访问已失效，请重新验证"));
       return;
     }
     // 真实模式下这两条快捷入口涉及尚未接入的能力：交给真实模型说明，不再弹 toast 打断。
@@ -1848,6 +1860,38 @@ export default function App() {
           if (lastUser !== -1) next[lastUser] = { ...next[lastUser], sendState: "failed" as const };
           return next;
         });
+      };
+
+      // 「立即执行」那条运行记录的两种收尾：拿到结果就换成结果预览、落点改到结果消息；
+      // 没跑成就标失败并写明原因。绝不能让它停在「成功 + 任务指令」——
+      // 那是一条从来没执行过的假记录，图钉点过去也没有结果可定位。
+      const settleRunRecord = () => {
+        const pending = pendingRunRecord.current.get(convId);
+        if (!pending) return;
+        pendingRunRecord.current.delete(convId);
+        const conversation = conversationStore.getState().conversations.find(item => item.id === convId);
+        const answerIndex = conversation ? conversation.messages.length - 1 : -1;
+        const answer = answerIndex >= 0 ? conversation!.messages[answerIndex] : undefined;
+        if (answer?.role !== "ai") return;
+        const text = runResultPreview(answer.text) || "（本轮没有产出正文）";
+        applyTasks(current => current.map(item => (item.id !== pending.taskId ? item : {
+          ...item,
+          records: (item.records ?? []).map(record => record.conversationId === convId && record.messageIndex === pending.messageIndex
+            ? { ...record, text, messageIndex: answerIndex }
+            : record),
+        })));
+      };
+
+      const failRunRecord = (reason: string) => {
+        const pending = pendingRunRecord.current.get(convId);
+        if (!pending) return;
+        pendingRunRecord.current.delete(convId);
+        applyTasks(current => current.map(item => (item.id !== pending.taskId ? item : {
+          ...item,
+          records: (item.records ?? []).map(record => record.conversationId === convId && record.messageIndex === pending.messageIndex
+            ? { ...record, status: "失败", text: `本轮执行失败：${reason}` }
+            : record),
+        })));
       };
 
       // 会话 + runId 守卫和结束事件判定由 agent-stream 服务负责；这里只把事件映射成消息。
@@ -2289,37 +2333,13 @@ export default function App() {
           // 「立即执行」插的那条运行记录：正文是这次 AI 产出的结果（单行预览），
           // 落点换成刚写进会话的这条结果消息 —— 图钉跳回来正好停在结果上。
           // store 是同步算完再推给 React 的，这里读到的就是上面刚写回去的那一份。
-          const settled = pendingRunRecord.current.get(convId);
-          if (settled) {
-            pendingRunRecord.current.delete(convId);
-            const conversation = conversationStore.getState().conversations.find(item => item.id === convId);
-            const answerIndex = conversation ? conversation.messages.length - 1 : -1;
-            const answer = answerIndex >= 0 ? conversation!.messages[answerIndex] : undefined;
-            if (answer?.role === "ai") {
-              const text = runResultPreview(answer.text) || "（本轮没有产出正文）";
-              applyTasks(current => current.map(item => (item.id !== settled.taskId ? item : {
-                ...item,
-                records: (item.records ?? []).map(record => record.conversationId === convId && record.messageIndex === settled.messageIndex
-                  ? { ...record, text, messageIndex: answerIndex }
-                  : record),
-              })));
-            }
-          }
+          settleRunRecord();
         } else if (event.type === "run.error") {
           const message = typeof event.data.message === "string" ? event.data.message : "模型调用失败";
           pendingAutomation.current.delete(`${convId}:${runId}`);
-          // 「立即执行」那条记录还没来得及拿到结果就失败了：正文写清失败原因，
-          // 别把这次指令一直留在记录里冒充结果
-          const failed = pendingRunRecord.current.get(convId);
-          if (failed) {
-            pendingRunRecord.current.delete(convId);
-            applyTasks(current => current.map(item => (item.id !== failed.taskId ? item : {
-              ...item,
-              records: (item.records ?? []).map(record => record.conversationId === convId && record.messageIndex === failed.messageIndex
-                ? { ...record, status: "失败", text: `本轮执行失败：${message}` }
-                : record),
-            })));
-          }
+          // 「立即执行」那条记录还没来得及拿到结果就失败了：状态改失败、正文写清原因，
+          // 别把这次指令一直留在记录里冒充结果。
+          failRunRecord(message);
           clearProcessAndFail();
           if (activeHistoryIdRef.current === convId) toast.error(message);
         }
@@ -2355,12 +2375,19 @@ export default function App() {
             // 正文写完、追问没来：正文保留并收尾，不按失败处理。
             const card = takePendingCard();
             applyToConversation(convId, prev => finalizeBodyOnlyMessages(prev, { runId, automation: card }));
+            // 正文是真的：记录也换成这段真实结果，别停在任务指令上。
+            settleRunRecord();
           },
           onFailed: () => {
             takePendingCard();
             clearProcessAndFail();
           },
-          onError: message => { if (activeHistoryIdRef.current === convId) toast.error(message); },
+          // 连接在事件到达前就失败了（凭证失效 / 服务端报错）：这时没有 run.error，
+          // 运行记录还挂着「成功」，必须在这里改成失败并写明原因。
+          onError: message => {
+            failRunRecord(message);
+            if (activeHistoryIdRef.current === convId) toast.error(message);
+          },
         },
       });
       return;
@@ -2554,7 +2581,17 @@ export default function App() {
   //            没指定时退回创建本任务的会话（sourceConversationId）；
   //   落点会话已被删除 → 当次也新开一个对话兜底。
   // 执行时会切到落点会话，直观看到任务真的跑了起来。
-  const handleRunAutomationTask = (task: AutomationTask) => {
+  const handleRunAutomationTask = async (task: AutomationTask) => {
+    // 演示模式先确认真能拿到模型凭证，再动任何状态：
+    // 否则会先插一条「成功」记录、切会话、弹「任务已开始执行」，最后却因为凭证拿不到什么都没跑，
+    // 记录里就留下一条没执行过的假成功（图钉点过去也定位不到结果）。
+    if (getDemoMode()) {
+      const outcome = await ensureDemoModelResult();
+      if (!("request" in outcome)) {
+        toast.error(outcome.error || t("演示模式暂时不可用，请稍后重试"), { id: "automation-task-status" });
+        return;
+      }
+    }
     const gotoConversation = (id: number) => {
       setMobileNavigationOpen(false);
       setStage("idle");
