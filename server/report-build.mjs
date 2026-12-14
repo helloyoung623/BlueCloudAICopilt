@@ -224,6 +224,32 @@ export function missingNumbers(text, corpus) {
 // 一句话里的数字必须能在**同一条**资料里凑齐：分别来自两条资料时，
 // 「2025 年下调 20%」+ 另一条提到 2026 年，就能被拼成「2026 年下调 20%」。
 const CLAUSE_SPLIT = /[，,；;。！？!?：:]/
+const YEAR_TOKEN = /(?<!\d)(?:19|20)\d{2}(?!\d)/g
+
+function clauseYears(text) {
+  return [...new Set(String(text ?? '').match(YEAR_TOKEN) ?? [])]
+}
+
+/**
+ * 跨年对比句（「2023 年到 2025 年销量由 800 万辆增至 1100 万辆」）：
+ * **确实分属不同年份**时，数字来自不同年份的资料是正常的，不能一律按「拼数字」拦下。
+ *
+ * 成立条件（缺一不可，宁可拦下也不放行）：
+ * ・小句里有 ≥2 个不同年份，且每个年份都能在同一条被引资料里找到；
+ * ・每个数值都能落在一条**同时提到小句里某个年份**的被引资料里。
+ * 只有 1 个年份的小句仍走原来的「同一条资料凑齐」规则 —— 「2026 年下调 20%」这类
+ * 靠另一条资料补年份的写法照样拦得住。
+ */
+function crossYearComparison(clause, sources) {
+  const years = clauseYears(clause)
+  if (years.length < 2) return false
+  const texts = sources.map(source => `${source.title} ${source.snippet}`)
+  if (!years.every(year => texts.some(text => text.includes(year)))) return false
+  const numbers = numericValues(clause).filter(item => !item.year)
+  if (!numbers.length) return false
+  return numbers.every(item => texts.some(text =>
+    missingNumbers(item.raw, text).length === 0 && years.some(year => text.includes(year))))
+}
 
 /** 找出「有数值、但没有任何一条被引资料能同时支持这些数值」的小句。 */
 function uncoveredNumericClauses(text, sources) {
@@ -231,7 +257,7 @@ function uncoveredNumericClauses(text, sources) {
   for (const clause of String(text ?? '').split(CLAUSE_SPLIT).map(item => item.trim()).filter(Boolean)) {
     if (!numericValues(clause).length) continue
     const covered = sources.some(source => missingNumbers(clause, `${source.title} ${source.snippet}`).length === 0)
-    if (!covered) bad.push(clause)
+    if (!covered && !crossYearComparison(clause, sources)) bad.push(clause)
   }
   return bad
 }
@@ -254,11 +280,30 @@ function directionOf(clause) {
 }
 
 /**
+ * 资料小句是否覆盖了 claim 小句里的全部数值。
+ * 跨年对比句里通常没有单条资料能覆盖 —— 那说明方向差是「不同年份之间」的，不是原文被写反。
+ */
+function mentionCoversAllNumbers(claimClause, sourceClause) {
+  const values = numericValues(claimClause)
+    .filter(item => Number.isFinite(item.value) && !item.year)
+    .map(item => item.value)
+  if (!values.length) return false
+  const sourceValues = numericValues(sourceClause)
+    .filter(item => Number.isFinite(item.value))
+    .map(item => item.value)
+  return values.every(value => sourceValues.some(candidate => sameValue(candidate, value)))
+}
+
+/**
  * 找出「同一数值、方向相反」的说法：资料里所有提到这个数值的小句都是反方向，
  * 正文却写成另一个方向。
  *
  * 例：资料标题与摘要都是「国产大模型价格下降20%」，正文写「国产大模型价格上涨20%」。
  * 多方向并存时不判（资料里既有涨 20% 也有跌 20% 时，无法只凭字面确定说的是哪一个）。
+ *
+ * 一句里同时出现两个年份（「2023 年到 2025 年增速由 35% 回落到 16%」）时，
+ * 单个数值的方向不能代表整句：只有某条资料小句能覆盖句里全部数值，才判相反。
+ * 否则「2023 年增长 35%、2025 年增长 16%」会被误报成「与原文相反」。
  *
  * @returns {{ value: string, claim: string, source: string }[]}
  */
@@ -270,6 +315,7 @@ export function contradictedClaims(text, sources) {
     if (!dir) continue
     const values = numericValues(clause).filter(item => Number.isFinite(item.value) && !item.year)
     if (!values.length) continue
+    const crossYear = clauseYears(clause).length >= 2
     for (const value of values) {
       const mentions = []
       for (const source of list) {
@@ -282,6 +328,8 @@ export function contradictedClaims(text, sources) {
         }
       }
       if (!mentions.length) continue
+      // 跨年对比句：没有单条资料覆盖全部数值时，方向差来自不同年份，不判相反。
+      if (crossYear && !mentions.some(item => mentionCoversAllNumbers(clause, item.clause))) continue
       // 只要有一条资料的小句方向相同，就不算相反（同一数值在两个方向都出现时也在此被放过）。
       if (mentions.some(item => item.dir === dir)) continue
       const opposite = mentions.find(item => item.dir === -dir)

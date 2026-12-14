@@ -194,6 +194,7 @@ async function runTurn({
   bingOk = false,
   rss = RSS,
   rssFor = null,
+  report = SAMPLE_REPORT,
 }) {
   const originalFetch = globalThis.fetch
   const startedAt = Date.now()
@@ -242,6 +243,9 @@ async function runTurn({
           { id: `ts-a-${provider}-${count}`, name: 'web_search', args: { query: '2023 年新能源汽车补贴政策' } },
           { id: `ts-b-${provider}-${count}`, name: 'web_search', args: { query: '当前新能源汽车市场 格局' } },
         ))
+        // 「2023 年以来的销量趋势」：一次检索拿到跨年多个年份的资料（Preview 上「只检索一次」的真实形态：
+        // 模型只发一个 web_search，一个关键词）。
+        if (action === 'tool-trend') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源汽车 2023 以来 销量 趋势' }))
         if (action === 'tool2') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源汽车 二次 数据' }))
         if (action === 'tool-pair') return new Response(twoToolCallsFrame(
           { id: `ts-a-${provider}-${count}`, name: 'web_search', args: { query: '新能源 行业 现状' } },
@@ -264,7 +268,7 @@ async function runTurn({
       // 非流式：报告整理 / 标题与追问的 JSON。只记录报告整理这一条。
       if (String(body.messages?.[0]?.content ?? '').includes(REPORT_PROMPT_MARK)) {
         reportCalls.push({ at: Date.now() - startedAt, model: body.model, payload: JSON.parse(body.messages[1].content) })
-        return jsonAnswer(JSON.stringify(SAMPLE_REPORT))
+        return jsonAnswer(JSON.stringify(report))
       }
       return jsonAnswer(JSON.stringify({ questions: [] }))
     }
@@ -1022,5 +1026,149 @@ test('时效性⑰ 历史年份 + 当前情况混合：旧日期与无日期来�
   assert.match(file, /未标注发布时间/, '下载文件也要说明无日期资料的局限')
   assert.doesNotMatch(chat, /全部资料.*早于|所有资料.*早于/, '不能把混合资料断言成全是旧资料')
   assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1)
+})
+
+// ── 第十四轮：同一年重复说 / 「以来 + 当前现状」/ 跨年趋势 ──────────────────────
+//
+// 1. 「2023 年…2023 年这一年」是同一年说了两次，仍是「只问这一年」：
+//    旧实现按「出现两个四位年份 = 时间范围」处理，模型搜的 2024 就被原样放过去了。
+// 2. 「2023 年以来的趋势和当前现状」既是从 2023 开始的范围，又问到了现在：
+//    旧实现只看「以来」就判成范围，时效说明整条不给，旧资料 / 无日期资料都不提示。
+// 3. 「2023 年以来的销量趋势」要能给出有依据的跨年走势（逐年数据 + 跨年对比都能进正文与文件），
+//    资料只覆盖一年时必须明确说明缺哪些年份，不能编造，也不能整份退化成「只列标题」。
+//    跨年对比句的数字分别来自不同年份的资料，不能一律按「数字不是同一条资料给出的」拦下。
+
+// 注意：Google 新闻只有在 description ≥30 字且不含标题时才当摘要用（tools.mjs），
+// 所以这里的 description 必须是一段不重复标题的正文摘录，否则摘要会只剩发布时间。
+const trendYearsRss = () => `<rss><channel>
+  <item><title>2023 年新能源汽车销量数据</title><link>https://example.com/y2023</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>行业统计显示，2023 年新能源汽车销量 800 万辆，同比增长 35%，纯电车型仍是主要增量来源。</description></item>
+  <item><title>2024 年新能源汽车销量数据</title><link>https://example.com/y2024</link><pubDate>Wed, 01 Jan 2025 00:00:00 GMT</pubDate><description>行业统计显示，2024 年新能源汽车销量 950 万辆，同比增长 19%，插混车型的占比继续上升。</description></item>
+  <item><title>2025 年新能源汽车销量数据</title><link>https://example.com/y2025</link><pubDate>Thu, 01 Jan 2026 00:00:00 GMT</pubDate><description>行业统计显示，2025 年新能源汽车销量 1100 万辆，同比增长 16%，整体增速较上一年放缓。</description></item>
+</channel></rss>`
+
+// 只检索到 2023 一年：跨年趋势没有依据。
+const onlyFirstYearRss = () => `<rss><channel>
+  <item><title>2023 年新能源汽车销量数据</title><link>https://example.com/y2023</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>行业统计显示，2023 年新能源汽车销量 800 万辆，同比增长 35%，纯电车型仍是主要增量来源。</description></item>
+</channel></rss>`
+
+// 模型给的报告：逐年数据 + 跨年对比（数字分别来自不同年份的两条资料）。
+const TREND_REPORT = {
+  title: '2023 年以来新能源汽车销量趋势',
+  summary: '2023 年到 2025 年新能源汽车销量由 800 万辆增至 1100 万辆。',
+  sections: [
+    {
+      heading: '逐年销量',
+      points: [
+        { text: '2023 年新能源汽车销量 800 万辆，同比增长 35%', sources: [1] },
+        { text: '2024 年新能源汽车销量 950 万辆，同比增长 19%', sources: [2] },
+        { text: '2025 年新能源汽车销量 1100 万辆，同比增长 16%', sources: [3] },
+      ],
+    },
+    {
+      heading: '跨年对比',
+      points: [
+        { text: '2023 年到 2025 年销量由 800 万辆增至 1100 万辆', sources: [1, 3] },
+        { text: '2023 年到 2025 年新能源汽车增速由 35% 回落到 16%', sources: [1, 3] },
+      ],
+    },
+  ],
+  limitations: [],
+}
+
+// 只给跨年对比句：旧实现把这类句子全判成「数字不是同一条资料给出的」→ 没有任何要点 →
+// normalizeReport 归零 → fallbackReport 只列标题。这正是 Preview 上「最后只能列标题」的形态。
+const ONLY_TREND_REPORT = {
+  title: '2023 年以来新能源汽车销量趋势',
+  summary: '2023 年到 2025 年新能源汽车销量由 800 万辆增至 1100 万辆。',
+  sections: [{
+    heading: '跨年对比',
+    points: [{ text: '2023 年到 2025 年销量由 800 万辆增至 1100 万辆', sources: [1, 3] }],
+  }],
+  limitations: [],
+}
+
+test('时效性⑱ 用户重复说同一个 2023 年：模型搜 2024 时仍要纠正成 2023', async () => {
+  const { events, searchCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研 2023 年的新能源汽车销量，2023 年这一年的情况，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-2024' : 'text'),
+    rss: staleYearRss(),
+  })
+
+  assert.equal(searchCalls.length, 1)
+  assert.match(searchCalls[0].query, /2023/, '同一年说两次仍是「只问这一年」，模型搜错年份必须纠正')
+  assert.doesNotMatch(searchCalls[0].query, /2024/, '不能因为年份出现两次就当成时间范围，把 2024 放过去')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+})
+
+test('时效性⑲ 「2023 年以来的趋势和当前现状」：旧日期与无日期资料仍分别提示，正文和文件都有', async () => {
+  const { events, reportCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研 2023 年以来的新能源汽车销量趋势和当前现状，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-trend' : 'text'),
+    rss: mixedDateRss(),
+  })
+
+  assert.equal(reportCalls.length, 1, '前提：报告整理真的跑了')
+  const chat = textOf(events)
+  const file = fileTextOf(events)
+  assert.match(chat, /早于 \d{4} 年.*只能反映当时的情况/, '既问当前现状，就要说明旧资料的时间局限')
+  assert.match(chat, /未标注发布时间/, '无日期资料也要单独说明')
+  assert.match(file, /早于 \d{4} 年/, '下载文件同样要说明')
+  assert.match(file, /未标注发布时间/)
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1)
+})
+
+test('时效性⑳ 资料充分：跨年趋势要给出逐年依据与跨年对比，不能退化成只列标题', async () => {
+  const { events, reportCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研 2023 年以来的新能源汽车销量趋势，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-trend' : 'text'),
+    rss: trendYearsRss(),
+    report: TREND_REPORT,
+  })
+
+  assert.equal(reportCalls.length, 1)
+  const chat = textOf(events)
+  const file = fileTextOf(events)
+  assert.doesNotMatch(chat, /只列出本轮检索到的资料标题/, '资料充分时不能退化成兜底列表')
+  assert.doesNotMatch(chat, /未能核实（\[1\]\[3\] 里的数字不是同一条资料给出的/, '跨年对比的数字来自不同年份的资料，不能一律判成没依据')
+  assert.match(chat, /2023 年到 2025 年销量由 800 万辆增至 1100 万辆 \[1\]\[3\]/, '跨年对比要有依据地进正文')
+  assert.match(chat, /2023 年到 2025 年新能源汽车增速由 35% 回落到 16% \[1\]\[3\]/, '「增速回落」是跨年对比，不能判成与资料相反')
+  assert.match(chat, /2023 年新能源汽车销量 800 万辆/)
+  assert.match(chat, /2025 年新能源汽车销量 1100 万辆/)
+  assert.match(file, /2023 年到 2025 年销量由 800 万辆增至 1100 万辆 \[1\]\[3\]/)
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1)
+})
+
+test('时效性㉑ 只有一年资料：明确说明缺少哪些年份，跨年趋势不能编造', async () => {
+  const { events } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研 2023 年以来的新能源汽车销量趋势，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-trend' : 'text'),
+    rss: onlyFirstYearRss(),
+    report: TREND_REPORT,
+  })
+
+  const year = currentShanghaiYear()
+  const chat = textOf(events)
+  const file = fileTextOf(events)
+  assert.match(chat, /缺少 2024、2025、2026 年的资料/, `要说明缺哪些年份（当前 ${year} 年）`)
+  assert.match(chat, /不能给出 2023–2026 年的完整跨年趋势/, '明确说明趋势不成立')
+  assert.match(file, /缺少 2024、2025、2026 年的资料/, '下载文件也要说明')
+  assert.doesNotMatch(chat, /2023 年到 2025 年销量由 800 万辆增至 1100 万辆 \[1\]\[3\]/, '资料里没有 1100 万辆，不能进正文')
+  assert.doesNotMatch(chat, /2025 年新能源汽车销量 1100 万辆 \[3\]/, '没有 2025 年资料就不能出现 2025 年结论')
+  assert.match(chat, /2023 年新能源汽车销量 800 万辆/, '有依据的那一年仍要保留')
+})
+
+test('时效性㉒ 整理只给了跨年对比句：不能整份退化成「只列标题」', async () => {
+  const { events } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研 2023 年以来的新能源汽车销量趋势，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-trend' : 'text'),
+    rss: trendYearsRss(),
+    report: ONLY_TREND_REPORT,
+  })
+
+  const chat = textOf(events)
+  assert.doesNotMatch(chat, /只列出本轮检索到的资料标题/, '跨年对比有依据时不能整份退化成兜底列表')
+  assert.match(chat, /2023 年到 2025 年销量由 800 万辆增至 1100 万辆 \[1\]\[3\]/)
   assert.equal(events.filter(event => event.event === 'report.file').length, 1)
 })

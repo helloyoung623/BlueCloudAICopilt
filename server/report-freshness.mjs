@@ -7,9 +7,10 @@
  * 年份一律按 Asia/Shanghai 当前日期算，不硬编码在代码或提示词里。
  *
  * 收窄后的改写规则（先判断用户这句话到底是不是「只问某一年」）：
- * 1. **只问某一年**（一个年份，且没有范围 / 历史主题 / 另起一句问现在）：
+ * 1. **只问某一年**（一个**不同**的年份，且没有范围 / 历史主题 / 另起一句问现在）：
  *    检索词里有一个不同年份就纠正；检索词没写年份就补上用户那一年；
  *    检索词里是多个年份（时间范围）则原样保留。
+ *    「2023 年…2023 年这一年」把同一年说了两次，仍是只问那一年 —— 不能按「两个年份」放过。
  * 2. 「2023 年以来 / 过去三年 / 2020 到 2023」「发展史 / 沿革 / 回顾」
  *    「2023 年政策对当前市场的影响」这类混合问法：**一个四位年份不足以判断每条检索
  *    该用哪一年**，所以一条检索词都不改写 —— 宁可保留模型给的关键词，也不擅自破坏。
@@ -60,15 +61,18 @@ function asksCurrentInOwnClause(user) {
  * 用户这句话的年份范围。**不靠「出现了四位数字」就认定只问那一年。**
  * - `none`：没写年份
  * - `single`：只问那一年（可以补年份 / 纠正模型写错的年份）
- * - `range`：多个年份，或「从某年开始 / 长期以来」这类范围
+ * - `range`：多个**不同**年份，或「从某年开始 / 长期以来」这类范围
  * - `history`：历史主题（发展史 / 沿革 / 回顾…），年份属于历史背景
  * - `mixed`：写了一个年份，但另起一句问了当前情况
+ *
+ * 同一年说了两遍（「2023 年…2023 年这一年」）仍然只有一个不同年份：那是强调，
+ * 不是时间范围 —— 按范围处理就会把模型写错的 2024 原样放过。
  * @param {string} userText
  * @returns {{ kind: 'none'|'single'|'range'|'history'|'mixed', years: string[], currentToo: boolean }}
  */
 export function classifyYearScope(userText = '') {
   const user = String(userText ?? '')
-  const years = user.match(YEAR_G) ?? []
+  const years = [...new Set(user.match(YEAR_G) ?? [])]
   const currentToo = asksCurrentInOwnClause(user)
   if (!years.length) return { kind: 'none', years, currentToo }
   if (years.length > 1) return { kind: 'range', years, currentToo }
@@ -136,6 +140,8 @@ function publishedYear(value) {
  * 只在「这一轮确实在问现在」时给：
  * ・用户没写年份、问的是现状 / 最新 → 给（和以前一致）；
  * ・写了一个年份、另起一句还问了当前情况（「2023 年政策对当前市场的影响」）→ 给；
+ * ・从某年开始但另起一句也问了现状（「2023 年以来的趋势和当前现状」）→ 给：
+ *   「以来」只说明起点，问题里仍然要现在的情况，旧资料 / 无日期资料一样不能冒充现状；
  * ・只问某一年、问的是时间范围或历史本身 → 不给：那种问题拿到的旧资料是应该的，
  *   说「不能代表当前现状」反而是误导。
  *
@@ -149,8 +155,9 @@ export function reportFreshnessNote({ question, sources, now = new Date() } = {}
   const user = String(question ?? '')
   if (!CURRENT_WANT.test(user)) return []
   const scope = classifyYearScope(user)
-  // 只问某一年 / 时间范围 / 历史主题：旧资料是问题本身要的，不当成「冒充现状」。
-  if (scope.kind !== 'none' && scope.kind !== 'mixed') return []
+  // 没写年份的现状问题照旧提示；写了年份的，只认「另起一句也在问现在」。
+  const asksCurrent = scope.kind === 'none' ? true : scope.currentToo
+  if (!asksCurrent) return []
   const year = currentYear(now)
   const dates = (Array.isArray(sources) ? sources : []).map(source => publishedYear(source?.publishedAt))
   if (!dates.length) return []
@@ -162,4 +169,75 @@ export function reportFreshnessNote({ question, sources, now = new Date() } = {}
     notes.push(`本轮进入报告的部分资料未标注发布时间，无法确认是否属于 ${year} 年的现状；发布时间不等于内容已经核实；这里只按资料原样列出，不把旧资料冒充当前情况，也没有补充未经检索证实的新资料。`)
   }
   return notes
+}
+
+// ── 趋势的资料覆盖范围 ────────────────────────────────────────────────────────
+//
+// 「2023 年以来的销量趋势」能不能答，取决于本轮资料是否覆盖这条时间轴上的每一年。
+// 检索只跑一次、关键词只写一个（Preview 上就是这样），拿到的往往是某一年的报道；
+// 这时必须由服务端明确说出「缺哪些年份」，而不是让整理模型自己决定要不要提 ——
+// 模型很容易把一年的数字说成整段趋势。
+
+const TREND_WANT = /趋势|走势|变化|增速|逐年|增长情况|跨年对比/
+// 「2023 年以来 / 2023 年起 / 2023 年开始」：起点是用户点名的那一年。
+const TREND_SINCE = /(?<!\d)((?:19|20)\d{2})\s*年?\s*(?:以来|起|开始|之后|以后)/
+// 「近三年 / 最近五年 / 过去 3 年」：从当前年往回数。
+const TREND_RECENT = /(?:近|最近|过去)\s*([一二两三四五六七八九十]|\d+)\s*年/
+const CN_COUNT = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 }
+// 一次最多判定 6 年：跨度更大时「覆盖」本身说不清，不擅自下结论。
+const MAX_TREND_YEARS = 6
+
+/** 用户这句话要求覆盖哪些年份；判断不了（跨度太大 / 不是范围问法）返回空数组。 */
+function expectedTrendYears(user, now = new Date()) {
+  const current = currentYear(now)
+  const span = (from, to) => {
+    if (!Number.isFinite(from) || !Number.isFinite(to)) return []
+    if (from > to || to - from + 1 > MAX_TREND_YEARS) return []
+    return Array.from({ length: to - from + 1 }, (_, index) => String(from + index))
+  }
+  const since = TREND_SINCE.exec(user)
+  if (since) return span(Number(since[1]), current)
+  const recent = TREND_RECENT.exec(user)
+  if (recent) {
+    const count = /^\d+$/.test(recent[1]) ? Number(recent[1]) : CN_COUNT[recent[1]]
+    if (Number.isFinite(count) && count >= 2 && count <= MAX_TREND_YEARS) return span(current - count + 1, current)
+    return []
+  }
+  // 「2020 到 2023 的趋势」：用户已经给出两端，这些年份都必须有资料。
+  const years = [...new Set(user.match(YEAR_G) ?? [])].map(Number).sort((a, b) => a - b)
+  if (years.length >= 2 && years.length <= MAX_TREND_YEARS) return span(years[0], years[years.length - 1])
+  return []
+}
+
+/**
+ * 趋势问法的资料覆盖说明：用户问的时间轴上缺年份时，明确说不构成跨年趋势。
+ * 只在**确实在问趋势**（趋势 / 走势 / 增速…）且能判断出年份范围时给。
+ * 覆盖年份优先取资料标题/摘要里写到的年份；都没有时退回资料的发布年份（弱证据，但比装作没有强）。
+ * @param {{ question?: string, sources?: any[], now?: Date }} input
+ * @returns {string[]}
+ */
+export function reportTrendCoverageNote({ question, sources, now = new Date() } = {}) {
+  const user = String(question ?? '')
+  if (!TREND_WANT.test(user)) return []
+  const expected = expectedTrendYears(user, now)
+  if (expected.length < 2) return []
+  const covered = new Set()
+  for (const source of Array.isArray(sources) ? sources : []) {
+    const text = `${source?.title ?? ''} ${source?.snippet ?? ''}`
+    const years = text.match(YEAR_G) ?? []
+    if (years.length) {
+      for (const year of years) covered.add(year)
+      continue
+    }
+    const published = publishedYear(source?.publishedAt)
+    if (published) covered.add(String(published))
+  }
+  const missing = expected.filter(year => !covered.has(year))
+  if (!missing.length) return []
+  const label = `${expected[0]}–${expected[expected.length - 1]} 年`
+  const hit = expected.filter(year => covered.has(year))
+  if (!hit.length) {
+    return [`本轮资料没有标注可对应的年份，无法确认是否覆盖 ${label}，因此不能给出跨年趋势；下面只按资料原样列出，没有补造年份和数字。`]
+  }
+  return [`本轮资料只覆盖 ${hit.join('、')} 年，缺少 ${missing.join('、')} 年的资料，因此不能给出 ${label}的完整跨年趋势；下面只按资料原样列出已检索到年份的数据，没有补造缺少年份的数字。`]
 }

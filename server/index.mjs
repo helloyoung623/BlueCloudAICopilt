@@ -21,7 +21,7 @@ import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName,
 import { REPORT_FORMATS, REPORT_FORMAT_LABELS, formatAnswerHint, resolveReportPlan } from './report-intent.mjs'
 import { buildReportPrompt, collectReportSources, fallbackReport, normalizeReportDetailed, parseReportJson, renderReportHtml, reportSearchOutcome, reportSearchQuery, sourcesAreDemo } from './report-build.mjs'
 import { renderReportFile, reportFileName } from './report-file.mjs'
-import { reportFreshnessNote } from './report-freshness.mjs'
+import { reportFreshnessNote, reportTrendCoverageNote } from './report-freshness.mjs'
 import {
   REPORT_FORCED_SEARCH_MS,
   REPORT_MIN_AGENT_MS,
@@ -1185,8 +1185,12 @@ export async function handleChat(req, res) {
     // 时效性：只按**真正进入报告的来源**说清时间局限。这一步在确定性的服务端收口做，
     // 不依赖整理模型「自愿」写进 limitations —— 聊天正文和下载文件共用同一份 report。
     // 没进报告的来源（被链接去重 / 上限截掉）不能拿来消除提示。
+    // 趋势问法还要单独说资料覆盖到哪些年份：检索只跑一次时，缺席年份不能被当成「没有变化」。
     if (report) {
-      const notes = reportFreshnessNote({ question, sources })
+      const notes = [
+        ...reportFreshnessNote({ question, sources }),
+        ...reportTrendCoverageNote({ question, sources }),
+      ]
       const added = notes.filter(note => !(report.limitations ?? []).includes(note))
       if (added.length) report.limitations = [...(report.limitations ?? []), ...added]
     }

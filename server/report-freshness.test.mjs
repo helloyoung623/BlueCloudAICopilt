@@ -1,7 +1,7 @@
 // 时效性纯函数：注入固定日期，证明年份来自当前时间而不是硬编码，历史范围原样保留。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { currentYear, classifyYearScope, resolveSearchQueryTime, reportFreshnessNote } from './report-freshness.mjs'
+import { currentYear, classifyYearScope, resolveSearchQueryTime, reportFreshnessNote, reportTrendCoverageNote } from './report-freshness.mjs'
 
 const NOW_2026 = new Date('2026-12-13T02:00:00Z') // 北京时间 2026-12-13 10:00
 const NOW_2031 = new Date('2031-05-08T02:00:00Z')
@@ -160,4 +160,107 @@ test('历史年份 + 当前情况混合：旧日期与无日期来源仍分别�
   assert.equal(notes.length, 2, '旧资料与无日期资料要分别说明')
   assert.match(notes[0], /早于 2026 年/)
   assert.match(notes[1], /未标注发布时间/)
+})
+
+// ── 第十四轮：同一年重复 / 「以来 + 当前现状」/ 趋势的资料覆盖范围 ──────────────
+
+test('同一年说了两遍仍算「只问那一年」：不能当成时间范围', () => {
+  const repeated = classifyYearScope('帮我调研 2023 年的新能源汽车销量，2023 年这一年的情况')
+  assert.equal(repeated.kind, 'single', '重复同一年是强调，不是 2023–2023 的范围')
+  assert.deepEqual(repeated.years, ['2023'])
+  // 重复同一年 + 模型搜错年份：仍要纠正，不能因为「出现两个年份」放过。
+  assert.equal(
+    resolveSearchQueryTime('新能源行业现状 2024', '帮我调研 2023 年的新能源汽车销量，2023 年这一年的情况', NOW_2026),
+    '新能源行业现状 2023',
+  )
+  // 真正两个不同年份仍是范围，一个字都不改。
+  assert.equal(classifyYearScope('帮我调研 2023 年和 2024 年的新能源汽车销量').kind, 'range')
+  assert.equal(
+    resolveSearchQueryTime('新能源行业现状 2024', '帮我调研 2023 年和 2024 年的新能源汽车销量', NOW_2026),
+    '新能源行业现状 2024',
+  )
+})
+
+test('「以来」+ 另起一句问当前现状：既不是纯历史，也不是纯现状', () => {
+  const scope = classifyYearScope('帮我调研 2023 年以来的新能源汽车销量趋势和当前现状')
+  assert.equal(scope.kind, 'range')
+  assert.equal(scope.currentToo, true, '「以来」只说明起点，另一小句仍在问现在')
+  // 只问「以来」不问现状：不提示（旧资料是问题本身要的）。
+  assert.equal(classifyYearScope('帮我调研 2023 年以来的新能源汽车销量趋势').currentToo, false)
+})
+
+test('「以来」+ 当前现状：旧资料与无日期资料仍分别提示', () => {
+  const notes = reportFreshnessNote({
+    question: '帮我调研 2023 年以来的新能源汽车销量趋势和当前现状',
+    sources: sourcesWith('Mon, 01 Jan 2024 00:00:00 GMT', ''),
+    now: NOW_2026,
+  })
+  assert.equal(notes.length, 2, '旧日期与无日期要分别说明')
+  assert.match(notes[0], /早于 2026 年.*只能反映当时的情况/)
+  assert.match(notes[1], /未标注发布时间/)
+  // 只问「以来」不问现状时不给（那种问题拿到旧资料是应该的）。
+  assert.deepEqual(reportFreshnessNote({
+    question: '帮我调研 2023 年以来的新能源汽车销量趋势',
+    sources: sourcesWith('Mon, 01 Jan 2024 00:00:00 GMT'),
+    now: NOW_2026,
+  }), [])
+})
+
+const trendSources = (...texts) => texts.map((text, index) => ({
+  title: `资料 ${index + 1}`,
+  snippet: text,
+  publishedAt: '',
+}))
+
+test('趋势覆盖：年份齐了就不加说明', () => {
+  assert.deepEqual(reportTrendCoverageNote({
+    question: '帮我调研 2023 年以来的新能源汽车销量趋势',
+    sources: trendSources('2023 年销量 800 万辆', '2024 年销量 950 万辆', '2025 年销量 1100 万辆', '2026 年上半年销量继续增长'),
+    now: NOW_2026,
+  }), [])
+})
+
+test('趋势覆盖：缺年份时明确说缺哪些年，不假装跨年趋势成立', () => {
+  const notes = reportTrendCoverageNote({
+    question: '帮我调研 2023 年以来的新能源汽车销量趋势',
+    sources: trendSources('2023 年销量 800 万辆'),
+    now: NOW_2026,
+  })
+  assert.equal(notes.length, 1)
+  assert.match(notes[0], /只覆盖 2023 年/)
+  assert.match(notes[0], /缺少 2024、2025、2026 年的资料/)
+  assert.match(notes[0], /不能给出 2023–2026 年的完整跨年趋势/)
+  assert.match(notes[0], /没有补造缺少年份的数字/)
+})
+
+test('趋势覆盖：资料完全没标年份时不说「覆盖」，只说无法确认', () => {
+  const notes = reportTrendCoverageNote({
+    question: '帮我调研近三年的新能源汽车销量趋势',
+    sources: trendSources('销量继续增长，具体数据未公布'),
+    now: NOW_2026,
+  })
+  assert.equal(notes.length, 1)
+  assert.match(notes[0], /没有标注可对应的年份/)
+  assert.match(notes[0], /无法确认是否覆盖 2024–2026 年/)
+  assert.match(notes[0], /没有补造年份和数字/)
+})
+
+test('趋势覆盖：不是趋势问法 / 判断不了年份范围时不下结论', () => {
+  assert.deepEqual(reportTrendCoverageNote({
+    question: '帮我调研新能源行业现状',
+    sources: trendSources('2023 年销量 800 万辆'),
+    now: NOW_2026,
+  }), [])
+  // 跨度超过 6 年：说不清覆盖范围，宁可不说，也不假装验证过。
+  assert.deepEqual(reportTrendCoverageNote({
+    question: '帮我调研 2015 年以来的新能源汽车销量趋势',
+    sources: trendSources('2023 年销量 800 万辆'),
+    now: NOW_2026,
+  }), [])
+  // 用户给的是两个不同年份：这两年都必须有资料。
+  assert.match(reportTrendCoverageNote({
+    question: '帮我对比 2023 年和 2024 年的新能源汽车销量趋势',
+    sources: trendSources('2023 年销量 800 万辆'),
+    now: NOW_2026,
+  })[0] ?? '', /缺少 2024 年的资料/)
 })
