@@ -325,7 +325,7 @@ function WorkbenchPanel({
               </button>
             </SmallTip>
           )}
-          {/* 全屏 / 收起：和「更多」「关闭」同一组，全屏时图标换成朝内的双箭头 */}
+          {/* 全屏 / 收起：和「更多」同一组，全屏时图标换成朝内的双箭头，不显示「关闭」 */}
           {onToggleFullscreen && (
             <SmallTip label={t(fullscreen ? "退出全屏" : "全屏")}>
               <button
@@ -346,17 +346,19 @@ function WorkbenchPanel({
               </button>
             </SmallTip>
           )}
-          <SmallTip label={t("关闭")}>
-            <button
-              ref={closeRef}
-              type="button"
-              onClick={requestClose}
-              aria-label={t("关闭")}
-              className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6]"
-            >
-              <img src="/assets/automation-close.svg" alt="" className="size-[16px]" />
-            </button>
-          </SmallTip>
+          {!fullscreen && (
+            <SmallTip label={t("关闭")}>
+              <button
+                ref={closeRef}
+                type="button"
+                onClick={requestClose}
+                aria-label={t("关闭")}
+                className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6]"
+              >
+                <img src="/assets/automation-close.svg" alt="" className="size-[16px]" />
+              </button>
+            </SmallTip>
+          )}
         </div>
       </div>
       {doc && moreOpen && (
@@ -447,7 +449,7 @@ function WorkbenchPanel({
           </div>
         </DialogContent>
       </Dialog>
-      {confirmClose && (
+      {!fullscreen && confirmClose && (
         <OperationMenu
           anchor={closeRef.current}
           align="end"
