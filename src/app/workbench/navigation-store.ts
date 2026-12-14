@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { PageSpec } from "./spec";
-import { loadJSON, saveJSON, scopedKey, subscribeDemoMode } from "../mode-data.ts";
+import { getDemoMode, loadJSON, saveJSON, scopedKey, subscribeDemoMode } from "../mode-data.ts";
+import { DEMO_DEFAULT_NAV_WORKBENCH, DEMO_WORKBENCHES } from "./demo-workbench-data.ts";
 
 /**
  * 侧栏「更多」导航面板里的工作台入口，与工作台面板「更多 → 添加到导航」共享同一份状态。
@@ -218,10 +219,40 @@ function subscribeIcons(listener: () => void) {
 }
 function getIconsSnapshot() { return icons; }
 
+/**
+ * 首次进入（当前模式没有任何持久化导航数据）时的默认导航：
+ * ・演示模式：内置四项之外默认带一个 mock 工作台（工作台 A），展示 4 项、会议助手收进「更多」；
+ * ・真实模式：保持内置四项、默认展示前 3 项。
+ */
+function defaultNavState(): { items: NavWorkbench[]; layout: NavLayout; icons: Record<string, string> } {
+  if (getDemoMode()) {
+    const navId = `${NAV_WORKBENCH_PREFIX}${DEMO_DEFAULT_NAV_WORKBENCH.id}`;
+    return {
+      items: [{
+        id: DEMO_DEFAULT_NAV_WORKBENCH.id,
+        name: DEMO_DEFAULT_NAV_WORKBENCH.title,
+        icon: DEMO_DEFAULT_NAV_WORKBENCH.icon,
+      }],
+      layout: { order: ["projects", "automation", "library", navId, "meeting"], displayed: 4 },
+      icons: Object.fromEntries(DEMO_WORKBENCHES.map(item => [item.id, item.icon])),
+    };
+  }
+  return {
+    items: EMPTY,
+    layout: { order: [...NAV_BUILTIN_IDS], displayed: NAV_DEFAULT_DISPLAYED },
+    icons: {},
+  };
+}
+
 /** 某个工作台当前用的图标 id（app / book / …）；没设置过返回 undefined，调用方决定兜底。 */
 export function useNavWorkbenchIcon(id: string | null | undefined): string | undefined {
   const map = useSyncExternalStore(subscribeIcons, getIconsSnapshot, getIconsSnapshot);
   return id ? map[id] : undefined;
+}
+
+/** 全部工作台的图标表（资料库等工作台列表需要批量取图标）。 */
+export function useNavWorkbenchIcons(): Record<string, string> {
+  return useSyncExternalStore(subscribeIcons, getIconsSnapshot, getIconsSnapshot);
 }
 
 export function getNavWorkbenchIcon(id: string): string | undefined {
@@ -277,9 +308,10 @@ function hydrate() {
     layout = normalizeLayout(persisted.layout as NavLayout);
     icons = persisted.icons && typeof persisted.icons === "object" ? persisted.icons : {};
   } else {
-    items = EMPTY;
-    layout = { order: [...NAV_BUILTIN_IDS], displayed: NAV_DEFAULT_DISPLAYED };
-    icons = {};
+    const fallback = defaultNavState();
+    items = fallback.items;
+    layout = fallback.layout;
+    icons = fallback.icons;
   }
   navEditorOpen = false;
   emitEditor();

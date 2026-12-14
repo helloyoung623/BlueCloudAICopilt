@@ -1,0 +1,89 @@
+// 工作台产物 ↔ 生成任务关联的纯逻辑回归：
+// ・隐藏任务集合：只有「工作台已加入导航」对应的任务才从任务列表隐藏，取消导航后自动恢复；
+// ・来源列文本：任务在项目下显示「项目名/任务名」，独立任务只显示任务名，任务删除后退回快照；
+// ・按稳定标识在消息里找生成该工作台的那条消息（不依赖下标）；
+// ・资料库下载导出：doc → Markdown，spec → JSON，文件名去掉非法字符。
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  findWorkbenchMessageIndex,
+  hiddenConversationIds,
+  workbenchKeyOfCard,
+  workbenchSourceLabel,
+} from "./workbench-source.ts";
+import { workbenchDocToMarkdown, workbenchDownloadFilename, workbenchSpecToJson } from "./export.ts";
+import { DEMO_DOC, DEMO_DOC_B, DEMO_WORKBENCHES, DEMO_WORKBENCH_TASKS } from "./demo-workbench-data.ts";
+
+const sources = {
+  "artifact-a": { conversationId: 9301, taskTitle: "经营复盘工作台搭建" },
+  "artifact-b": { conversationId: 9302, taskTitle: "项目交付看板搭建" },
+  "spec:legacy": { conversationId: 9400 },
+};
+
+test("隐藏任务集合：只有已加入导航的工作台所对应的任务才隐藏", () => {
+  assert.deepEqual([...hiddenConversationIds(["artifact-a"], sources)], [9301]);
+  assert.equal(hiddenConversationIds([], sources).size, 0);
+  // 两个工作台都在导航里 → 两个任务都挂到导航上
+  assert.deepEqual([...hiddenConversationIds(["artifact-b", "spec:legacy"], sources)].sort(), [9302, 9400]);
+  // 取消导航（传空）→ 任务回到列表
+  assert.equal(hiddenConversationIds([], sources).has(9301), false);
+});
+
+test("来源列文本：独立任务显示任务名，项目下任务显示 项目名/任务名，任务删除退回快照", () => {
+  assert.equal(workbenchSourceLabel({ link: sources["artifact-a"], conversation: { title: "经营复盘工作台搭建" } }), "经营复盘工作台搭建");
+  assert.equal(
+    workbenchSourceLabel({ link: sources["artifact-a"], conversation: { title: "经营复盘工作台搭建" }, projectName: "季度经营复盘" }),
+    "季度经营复盘/经营复盘工作台搭建",
+  );
+  assert.equal(workbenchSourceLabel({ link: sources["artifact-a"] }), "经营复盘工作台搭建", "任务被删后退回关联里记录的任务名");
+  assert.equal(workbenchSourceLabel({}), "—", "没有任何来源信息时显示占位符");
+});
+
+test("工作台标识与消息定位：优先 artifactId，旧 spec-only 卡片用结构哈希，按标识扫描消息", () => {
+  assert.equal(workbenchKeyOfCard({ artifactId: "artifact-a" }), "artifact-a");
+  const spec = { title: "旧结构", purpose: "p", intent: "i", root: "root", nodes: [{ id: "root", component: "Page" }] };
+  const specKey = workbenchKeyOfCard({ spec });
+  assert.match(specKey, /^spec:/);
+  assert.equal(workbenchKeyOfCard(null), null);
+
+  const messages = [
+    { role: "user" },
+    { workbench: { artifactId: "artifact-b" } },
+    { workbench: { artifactId: "artifact-a" } },
+  ];
+  assert.equal(findWorkbenchMessageIndex(messages, "artifact-a"), 2);
+  assert.equal(findWorkbenchMessageIndex(messages, "artifact-missing"), -1);
+  assert.equal(findWorkbenchMessageIndex([{ workbench: { spec } }], specKey), 0);
+});
+
+test("演示种子：两个 mock 工作台，一个默认进导航，另一个留在普通任务里", () => {
+  assert.equal(DEMO_WORKBENCHES.length, 2);
+  const [a, b] = DEMO_WORKBENCHES;
+  assert.equal(a.id, "artifact-demo-preview");
+  assert.equal(b.id, "artifact-demo-preview-2");
+  assert.equal(DEMO_WORKBENCH_TASKS.length, 2);
+  // 每个任务的第一条内容是用户让 AI 生成该工作台的提问，AI 回复挂对应工作台卡片
+  for (const [index, spec] of DEMO_WORKBENCHES.entries()) {
+    const task = DEMO_WORKBENCH_TASKS[index];
+    assert.equal(task.id, spec.taskId);
+    assert.equal(task.messages[0].role, "user");
+    assert.match(task.messages[0].text, /工作台/);
+    assert.equal(task.messages[1].workbench?.artifactId, spec.id);
+  }
+});
+
+test("下载导出：doc 转 Markdown，spec 转 JSON，文件名清理非法字符", () => {
+  const markdown = workbenchDocToMarkdown(DEMO_DOC);
+  assert.match(markdown, /^# Q4 华东大区经营复盘/);
+  assert.match(markdown, /## 区域业绩/);
+  assert.match(markdown, /\| 区域 \| 营收 \| 完成率 \| 同比 \|/);
+  assert.match(markdown, /季度营收.*¥ 8,240 万/);
+  assert.match(workbenchDocToMarkdown(DEMO_DOC_B), /## 重点项目进度/);
+
+  const spec = { title: "审批处理", root: "root", nodes: [{ id: "root", component: "Page" }] };
+  assert.deepEqual(JSON.parse(workbenchSpecToJson(spec)), spec);
+
+  assert.equal(workbenchDownloadFilename("Q4 华东大区经营复盘", "md"), "Q4 华东大区经营复盘.md");
+  assert.equal(workbenchDownloadFilename("A/B:C*D?E", "json"), "A_B_C_D_E.json");
+  assert.equal(workbenchDownloadFilename("   ", "md"), "工作台.md");
+});
