@@ -518,6 +518,9 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
         </div>
       ) : (
         <div className="flex w-full flex-col gap-[12px]">
+          {/* 运行记录图钉定位的高亮范围：只包正文 + 产物，操作项 / 延展问题都在容器外。
+              -m-[8px] + p-[8px] 让定位闪烁的底色四周外扩 8px，但正文与产物位置不动；r8 与卡片圆角一致。 */}
+          <div className="ai-locate-body -m-[8px] flex flex-col gap-[12px] rounded-[8px] p-[8px]">
           {/* 所有 AI 回复正文统一走 Figma 2759:15863 HTML 标签样式：模型给 HTML 就用 HTML，
               给 markdown 就归一化成白名单标签（如 1. 2. 3. → <ol><li>）。
               打字期间按可见字符数截断 HTML 逐字揭示，标签结构始终完整，富文本样式不退化。 */}
@@ -545,6 +548,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
               {msg.artifacts.map(artifact => <ArtifactFileCard key={artifact.id} artifact={artifact} onDownload={onDownloadArtifact} />)}
             </div>
           )}
+          </div>
           {/* 回答下方的操作项（Figma MessageActions）：重新生成 / 复制 / 来源。
               所有 AI 回答都有复制/来源；「重新生成」只在最后一条消息是 AI 回答时出现，
               新一轮一开始（用户消息/执行过程已追加）立即从旧回答上消失 */}

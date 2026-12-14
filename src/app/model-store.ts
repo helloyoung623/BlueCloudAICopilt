@@ -154,14 +154,18 @@ export function currentDemoModelRequest(): DemoModelRequest | null {
   return { model: "zhipu", token: demoState.token };
 }
 
+/** 演示凭证的拿取结果：要么拿到请求，要么带着失败原因返回，方便界面说清为什么跑不了。 */
+export type DemoModelOutcome = { request: DemoModelRequest } | { error: string };
+
 /**
  * 确保演示凭证可用：命中缓存直接返回，否则请求 /api/model/demo（无需密码）并持久化。
  * 服务端凭证 scope:"demo"，/api/chat 校验后只允许智谱；即使浏览器持有完整凭证也不会被这里采用。
- * 失败（网络 / 未配置 / 过期）一律返回 null，由调用方给明确提示，不落任何 fallback 凭证。
+ * 失败（网络 / 服务端未配置签名密钥 / 限流 / 过期）一律不落 fallback 凭证，并把服务端给的原因带回去——
+ * 只弹一句「暂时不可用」的话，服务端少配一个变量都会变成一个查不出来的死循环。
  */
-export async function ensureDemoModelRequest(options?: { signal?: AbortSignal }): Promise<DemoModelRequest | null> {
+export async function ensureDemoModelResult(options?: { signal?: AbortSignal }): Promise<DemoModelOutcome> {
   if (hasDemoModelAccess() && demoState.token) {
-    return { model: "zhipu", token: demoState.token };
+    return { request: { model: "zhipu", token: demoState.token } };
   }
   let response: Response;
   try {
@@ -171,17 +175,26 @@ export async function ensureDemoModelRequest(options?: { signal?: AbortSignal })
       signal: options?.signal,
     });
   } catch {
-    return null;
+    return { error: "网络异常，未连上服务端" };
   }
   const data = await response.json().catch(() => ({} as { ok?: boolean; token?: string; expiresAt?: unknown; error?: string }));
-  if (options?.signal?.aborted) return null;
+  if (options?.signal?.aborted) return { error: "已取消" };
   const token = data.token;
   const expiresAt = data.expiresAt;
-  if (!response.ok || !token || !isValidExpiresAt(expiresAt)) return null;
+  if (!response.ok || !token || !isValidExpiresAt(expiresAt)) {
+    // 服务端已经写清原因（未配置签名密钥 / 限流秒数 / 签发失败），原样带出去。
+    return { error: typeof data.error === "string" && data.error ? data.error : `服务返回 ${response.status}` };
+  }
   demoState = { token, expiresAt };
   writeDemoPersisted(demoState);
   emit();
-  return { model: "zhipu", token };
+  return { request: { model: "zhipu", token } };
+}
+
+/** 只要请求、不关心原因的老入口；新代码用 ensureDemoModelResult 以便把失败原因告诉用户。 */
+export async function ensureDemoModelRequest(options?: { signal?: AbortSignal }): Promise<DemoModelRequest | null> {
+  const outcome = await ensureDemoModelResult(options);
+  return "request" in outcome ? outcome.request : null;
 }
 
 /** 清掉凭证：回到演示模式 / 退出登录 / 过期时用。 */

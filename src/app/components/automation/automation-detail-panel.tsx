@@ -142,19 +142,19 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
         </div>
       )}
       {/* header：标题 + 暂停/运行中 + 更多 + 关闭（Figma 9937:57105）
-          图标按钮统一 24×24、图标 16×16、按钮间距 8px，标题占满剩余宽度靠右排按钮。
-          < 640 铺满态换成「左箭头返回 + 标题 + 暂停 + 更多」（Figma 10038:61163），
-          返回箭头等价于关闭：回到任务列表 */}
-      <header className="flex h-[48px] shrink-0 items-center gap-[8px] border-b border-[#f2f2f2] px-[16px] py-[8px]">
+          48 高、左 16 / 右 8 内边距；图标按钮统一 32×32、图标 20×20、按钮间距 8px，
+          标题占满剩余宽度靠右排按钮。< 640 铺满态换成「左箭头返回 + 标题 + 暂停 + 更多」
+          （Figma 10038:61163），返回箭头等价于关闭：回到任务列表 */}
+      <header className="flex h-[48px] shrink-0 items-center gap-[8px] border-b border-[#f2f2f2] py-[8px] pl-[16px] pr-[8px]">
         {page && (
           <button
             type="button"
             aria-label={t("返回任务列表")}
             title={t("返回")}
             onClick={onClose}
-            className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
+            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
           >
-            <img src="/assets/automation-back-left.svg" alt="" className="size-[16px]" />
+            <img src="/assets/automation-back-left.svg" alt="" className="size-[20px]" />
           </button>
         )}
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
@@ -165,12 +165,12 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           aria-label={t(task.status === "已暂停" ? "启用任务" : "暂停任务")}
           title={t(task.status === "已暂停" ? "启用" : "暂停")}
           onClick={() => onOperate(task.status === "已暂停" ? "启用" : "暂停", task)}
-          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
+          className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
         >
           <img
             src={task.status === "已暂停" ? "/assets/automation-start.svg" : "/assets/automation-pause.svg"}
             alt=""
-            className="size-[16px]"
+            className="size-[20px]"
           />
         </button>
         <button
@@ -178,9 +178,9 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           aria-label={t("更多操作")}
           title={t("更多")}
           onClick={event => setMoreAnchor(current => current ? null : event.currentTarget)}
-          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
+          className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
         >
-          <img src="/assets/automation-more.svg" alt="" className="size-[16px]" />
+          <img src="/assets/automation-more.svg" alt="" className="size-[20px]" />
         </button>
         {!page && (
           <button
@@ -188,11 +188,11 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             aria-label={t("关闭详情")}
             title={t("关闭")}
             onClick={onClose}
-            className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
+            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
           >
-            {/* 关闭图标用 0.88 的深色版：与左侧「暂停 / 更多」两个 16px 0.88 图标同色，
+            {/* 关闭图标用 0.88 的深色版：与左侧「暂停 / 更多」两个 20px 0.88 图标同色，
                 公共的 f802d.svg 是 0.6，只适合弹窗标题栏 */}
-            <img src="/assets/automation-close.svg" alt="" className="size-[16px]" />
+            <img src="/assets/automation-close.svg" alt="" className="size-[20px]" />
           </button>
         )}
 
@@ -226,7 +226,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           详情 Tab 内部的各区块之间仍保持 24，由内层容器控制。
           铺满态按 640 稿（Figma 10038:61168）把 Tab 与下方内容的间距放大到 24 */}
       <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto px-[4px] pb-[24px] [scrollbar-width:thin] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[rgba(0,0,0,0.2)] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-[8px] ${page ? "gap-[24px]" : "gap-[12px]"}`}>
-        {/* 详情 / 运行记录（Figma 9904:43410 Tag-2 Size=M） */}
+        {/* 详情 / 执行记录（Figma 9904:43410 Tag-2 Size=M） */}
         <div className="flex shrink-0 items-center gap-[16px] px-[12px]">
           {DETAIL_TABS.map(item => (
             <button
@@ -241,12 +241,12 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           ))}
         </div>
 
-        {tab === "运行记录" ? (
+        {tab === "执行记录" ? (
           task.records?.length ? (
             <RunRecordList records={task.records} onLocate={onLocateRun} />
           ) : (
             <div className="flex flex-1 flex-col items-center pt-[64px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)]">
-              {t("暂无运行记录")}
+              {t("暂无执行记录")}
             </div>
           )
         ) : (

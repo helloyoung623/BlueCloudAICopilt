@@ -138,11 +138,11 @@ function AutomationEmpty() {
 }
 
 // ============================================================================
-// 运行记录列表（Figma 9908:45451 右侧侧边栏「运行记录」Tab）
+// 执行记录列表（Figma 9908:45451 右侧侧边栏「执行记录」Tab）
 // 每行：8px 时间轴列（圆点 + 连到下一颗圆点的 1px 竖线，竖线只在相邻两行之间画）+ 内容卡
 // 内容卡 4px 8px / r4，hover 变 #F2F2F2 / r8；耗时行右侧是定位图钉。
-// 正文是这次执行「AI 产出的结果」（不是任务指令），所以上面标一行「AI 执行结果」，
-// 让人一眼知道这段文字是什么。图钉仍按原设计只在 hover 记录行时出现，不做常显。
+// 只展示记录里真实存在的字段（时间 / 状态 / 正文 / 耗时），不额外加「AI 执行结果」
+// 「未执行说明」这类标签。图钉仍按原设计只在 hover 记录行时出现，不做常显。
 // ============================================================================
 function RunRecordList({ records, onLocate }: { records: RunRecord[]; onLocate?: (record: RunRecord) => void }) {
   const { t } = useLocale();
@@ -163,9 +163,6 @@ function RunRecordList({ records, onLocate }: { records: RunRecord[]; onLocate?:
               {record.time} · <span style={{ color: RUN_LABEL_COLOR[record.status] }}>{t(record.status)}</span>
             </span>
             {/* 正文最多显示 5 行，超出省略 */}
-            <span className="text-[12px] font-normal leading-[20px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
-              {record.status === "未执行" ? t("未执行说明") : t("AI 执行结果")}
-            </span>
             <span className="line-clamp-5 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
               {record.text}
             </span>
