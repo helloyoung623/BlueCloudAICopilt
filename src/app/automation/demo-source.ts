@@ -9,13 +9,15 @@
 //   ・创建任务那一轮：一句「帮我建个任务」+ 创建过程 + 带自动化卡片的回复；
 //   ・每次执行那一轮：真正发出去的任务指令 + 本次执行过程 + 本次结果
 //     （成功是简报/复盘正文，失败是失败说明）。
-// 运行记录的 messageIndex 精确指向该次运行「真实发出去的那条消息」，所以点图钉跳回来时
-// 创建记录、执行过程、运行结果都在同一条会话里，且记录正文与消息正文完全一致。
+// 运行记录的 messageIndex 精确指向该次运行「AI 产出的那条结果消息」，记录正文就是这份结果的
+// 单行预览（AI 执行结果），所以点图钉跳回来时正好落在那次执行的结果上，
+// 往上还能看到这一次真正的提问与执行过程。
 //
 // 纯函数模块，不依赖 React / localStorage，浏览器与 Node 单测都能直接导入。
 
 import type { HistoryItem, Message } from "../chat/types.ts";
 import type { AutomationTask, RunRecord } from "../components/automation/types.ts";
+import { runResultPreview } from "./run-preview.ts";
 import { demoRunResult } from "./demo-results.ts";
 import { demoCreateProcess, demoRunProcess } from "./demo-process.ts";
 
@@ -55,8 +57,8 @@ const hasRun = (record: RunRecord): boolean => record.status !== "未执行" && 
  * 2. 运行记录比对会话里已有的运行轮次：少几轮就在末尾追加「提问 + 过程 + 结果」；
  * 3. 已有轮次的结果正文如果是我们生成的旧版本（或旧占位回复），校正成本次应有的结果，
  *    失败轮因此会换成失败说明；
- * 4. 记录正文统一回「发送的消息」，messageIndex 重新指到对应提问消息 ——
- *    即使中间插入了过程消息，落点也不会漂。
+ * 4. 记录正文 = 这次执行「AI 产出的结果」（压成单行预览），messageIndex 指到那条结果消息 ——
+ *    图钉跳回来正好落在这一轮的执行结果上，中间插了过程消息也不会漂。
  *
  * 不参与管理的记录（「未执行」没有图钉；落在别的会话的「立即执行」）一律原样返回。
  */
@@ -95,6 +97,14 @@ function syncRunMessages(
     changed = true;
   }
 
+  // 某轮提问之后的第一条 AI 回复 = 这轮的执行结果（卡片那条不带结果，这里也用不到它）。
+  const answerIndexOf = (start: number) => {
+    for (let i = start + 1; i < messages.length; i++) {
+      if (messages[i].role === "ai") return i;
+    }
+    return -1;
+  };
+
   // 2) 运行轮次比记录少：按时间顺序在末尾补完整的一轮（提问 + 过程 + 结果）。
   const anchors = messages.reduce<number[]>((acc, message, index) => {
     if (message.role === "user" && message.text === sent) acc.push(index);
@@ -113,9 +123,9 @@ function syncRunMessages(
 
   // 3) 结果正文校正：只改我们自己的产物（## 开头）与旧占位回复。
   for (let i = 0; i < anchors.length && i < managed.length; i++) {
-    const answerIndex = anchors[i] + 2; // 提问 → 过程 → 结果
+    const answerIndex = answerIndexOf(anchors[i]);
     const node = messages[answerIndex];
-    if (node?.role !== "ai" || node.automation) continue;
+    if (answerIndex < 0 || node?.role !== "ai" || node.automation) continue;
     const expected = demoRunResult(task.id, managed[i].time, task.prompt);
     if (node.text === expected) continue;
     if (!GENERATED_ANSWER.test(node.text ?? "") && !PLACEHOLDER_ANSWER.test(node.text ?? "")) continue;
@@ -123,16 +133,18 @@ function syncRunMessages(
     changed = true;
   }
 
-  // 4) 记录对齐：正文回到发送的消息，落点指到对应提问消息。
+  // 4) 记录对齐：正文换成这次执行的结果预览，落点指到那条结果消息。
   const nextRecords = records.map(record => {
     const runIndex = managed.indexOf(record);
     if (runIndex < 0) return record;
-    const messageIndex = anchors[runIndex];
+    const messageIndex = answerIndexOf(anchors[runIndex]);
+    if (messageIndex < 0) return record;
+    const text = runResultPreview(messages[messageIndex]?.text);
     if (record.conversationId === conversation.id
       && record.messageIndex === messageIndex
-      && record.text === sent) return record;
+      && record.text === text) return record;
     changed = true;
-    return { ...record, conversationId: conversation.id, messageIndex, text: sent };
+    return { ...record, conversationId: conversation.id, messageIndex, text };
   });
 
   return {

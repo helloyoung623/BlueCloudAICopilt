@@ -173,8 +173,9 @@ test("演示自动化运行记录图钉定位到创建会话，能看到创建�
     assert.ok(seeded, "演示种子应为每日早报建好带落点的创建会话");
     assert.equal(seeded.hasCreationCard, true, "创建会话应带自动化卡片（创建记录）");
     assert.ok(seeded.totalMessages >= 4, "创建会话应同时含创建记录与运行记录");
-    // 运行记录正文 = 这次执行真正发出去的消息（任务指令本身），不是结果摘要
-    assert.equal(seeded.runText, seeded.prompt, "运行记录应显示发送的消息，而不是结果摘要");
+    // 运行记录正文 = 这次执行 AI 产出的结果（单行预览），不是任务指令本身
+    assert.notEqual(seeded.runText, seeded.prompt, "运行记录显示的是执行结果，不是任务指令");
+    assert.ok(seeded.runText.includes("每日早报"), `运行记录正文应是简报结果：${seeded.runText.slice(0, 16)}`);
 
     assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
     await waitForText(page, "每日早报", 8000);
@@ -191,16 +192,18 @@ test("演示自动化运行记录图钉定位到创建会话，能看到创建�
     });
     assert.equal(clicked, true, "运行记录里应有「定位到消息位置」图钉");
 
+    // 落点是这次执行的结果消息（AI 回复），高亮闪的就是它
     await page.waitForFunction((index) => {
-      const bubble = document.querySelector(`[data-message-index="${index}"] .user-message`);
-      return (bubble?.getAnimations?.().length ?? 0) > 0;
+      const row = document.querySelector(`[data-message-index="${index}"]`);
+      return Boolean(row) && (row?.getAnimations?.().length ?? 0) > 0;
     }, { timeout: 8000 }, seeded.messageIndex);
 
     const view = await page.evaluate(({ runText }) => {
       const body = document.body.innerText;
       return {
         hasCreation: body.includes("已为你创建自动化任务"),
-        hasRun: body.includes(runText),
+        // 记录正文是压成单行的预览，会话里是带 markdown 的原文：比首句关键字即可
+        hasRun: body.includes(runText.slice(0, 6)),
         hasCard: Boolean(document.querySelector('[data-automation-card="demo-automation-1"]')),
         // 运行结果是真实内容（简报正文），不是「已按任务要求执行完毕」这种占位
         hasRealResult: body.includes("行业新闻") && body.includes("竞品动态"),
@@ -334,6 +337,7 @@ test("运行记录图钉把目标消息滚进视口，并带出该轮执行过�
         pinnedCount: pinned.length,
         oldestPin: pinned.length - 1,
         oldestIndex: oldest.messageIndex,
+        oldestPrompt: task.prompt,
         failedPin: pinned.indexOf(failed),
         failedIndex: failed?.messageIndex,
       };
@@ -356,11 +360,11 @@ test("运行记录图钉把目标消息滚进视口，并带出该轮执行过�
       return true;
     }, pinIndex);
 
-    // ① 点最早那条（08:30）的图钉：目标消息要停在视口里，且不能是「被拉到底」。
+    // ① 点最早那条（08:30）的图钉：落点是这轮的结果消息，要停在视口里，且不能是「被拉到底」。
     assert.equal(await clickPin(seeded.oldestPin), true, "最早那条记录应有图钉");
     await page.waitForFunction((index) => {
-      const bubble = document.querySelector(`[data-message-index="${index}"] .user-message`);
-      return (bubble?.getAnimations?.().length ?? 0) > 0;
+      const row = document.querySelector(`[data-message-index="${index}"]`);
+      return Boolean(row) && (row?.getAnimations?.().length ?? 0) > 0;
     }, { timeout: 8000 }, seeded.oldestIndex);
     await sleep(600);
 
@@ -370,22 +374,24 @@ test("运行记录图钉把目标消息滚进视口，并带出该轮执行过�
       if (!scroller || !row) return null;
       const sr = scroller.getBoundingClientRect();
       const rr = row.getBoundingClientRect();
-      const process = row.nextElementSibling;
-      const answer = process?.nextElementSibling;
+      const process = row.previousElementSibling;
+      const question = process?.previousElementSibling;
       return {
         inViewport: rr.top >= sr.top - 4 && rr.bottom <= sr.bottom + 4,
         scrollTop: Math.round(scroller.scrollTop),
         maxScroll: Math.round(scroller.scrollHeight - scroller.clientHeight),
+        resultText: (row.textContent || "").replace(/\s+/g, " ").trim(),
         processText: (process?.textContent || "").replace(/\s+/g, " ").trim(),
-        answerText: (answer?.textContent || "").replace(/\s+/g, " ").trim(),
+        questionText: (question?.textContent || "").replace(/\s+/g, " ").trim(),
       };
     }, seeded.oldestIndex);
 
     assert.ok(located, "目标消息行应挂载");
-    assert.equal(located.inViewport, true, "定位后目标消息应在视口内居中");
+    assert.equal(located.inViewport, true, "定位后目标结果应在视口内");
     assert.ok(located.scrollTop < located.maxScroll - 40, "不应被贴底跟随拉到底部");
-    assert.ok(located.processText.includes("任务已完成"), "目标消息后面应带出该轮执行过程");
-    assert.ok(located.answerText.includes("行业新闻"), "执行过程后面是这次的结果");
+    assert.ok(located.resultText.includes("行业新闻"), "落点就是这次执行的结果（简报正文）");
+    assert.ok(located.processText.includes("任务已完成"), "结果前面应带出该轮执行过程");
+    assert.ok(located.questionText.includes(seeded.oldestPrompt.slice(0, 10)), "过程前面是这次真正发出的指令");
 
     // ② 点失败那条（08:31）的图钉：过程里写明失败步骤，结果是失败说明。
     // 定位会切回会话，先回到自动化任务页重新打开详情。
@@ -397,23 +403,88 @@ test("运行记录图钉把目标消息滚进视口，并带出该轮执行过�
     await waitForText(page, "失败", 8000);
     assert.equal(await clickPin(seeded.failedPin), true, "失败记录应有图钉");
     await page.waitForFunction((index) => {
-      const bubble = document.querySelector(`[data-message-index="${index}"] .user-message`);
-      return (bubble?.getAnimations?.().length ?? 0) > 0;
+      const row = document.querySelector(`[data-message-index="${index}"]`);
+      return Boolean(row) && (row?.getAnimations?.().length ?? 0) > 0;
     }, { timeout: 8000 }, seeded.failedIndex);
     await sleep(600);
 
     const failure = await page.evaluate((index) => {
       const row = document.querySelector(`[data-message-index="${index}"]`);
       if (!row) return null;
-      const process = row.nextElementSibling;
-      const answer = process?.nextElementSibling;
+      const process = row.previousElementSibling;
       return {
+        resultText: (row.textContent || "").replace(/\s+/g, " ").trim(),
         processText: (process?.textContent || "").replace(/\s+/g, " ").trim(),
-        answerText: (answer?.textContent || "").replace(/\s+/g, " ").trim(),
       };
     }, seeded.failedIndex);
     assert.ok(failure?.processText.includes("任务已完成"), "失败轮同样有执行过程");
-    assert.ok(failure?.answerText.includes("失败原因"), "失败轮的结果是失败说明");
+    assert.ok(failure?.resultText.includes("失败原因"), "失败轮的结果是失败说明");
+
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+// 会话里点开自动化卡片（Figma 9908:45451）：详情栏在旁边打开，左侧导航不能被收起，
+// 刚点的那张卡片也不能被聊天视图的贴底跟随拽走；运行记录正文是这次执行的结果。
+test("会话里点开自动化卡片：左侧导航留着，卡片仍停在视口，运行记录显示执行结果", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page, errors }) => {
+    // 窄窗口：以前这里会因为「内容 320 + 详情 320」自动收起左侧导航
+    await page.setViewport({ width: 820, height: 820, deviceScaleFactor: 1 });
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+
+    // 打开演示种子里的「每日早报」创建会话（侧栏任务行，不是自动化任务页里的卡片）
+    // 侧栏任务行有拖拽手势，必须用真实指针点，el.click() 不会触发选中。
+    const rowHandle = await page.evaluateHandle(() => {
+      const hit = [...document.querySelectorAll(".sidebar-shell button, .sidebar-shell [role=button], .sidebar-shell div")]
+        .find(node => (node.textContent || "").replace(/\s+/g, " ").trim() === "每日早报");
+      return hit?.closest("button,[role=button]") ?? hit ?? null;
+    });
+    const rowEl = rowHandle.asElement();
+    assert.ok(rowEl, "侧栏应有「每日早报」会话");
+    await rowEl.click();
+    await page.waitForSelector('[data-automation-card="demo-automation-1"]', { timeout: 10000 });
+
+    const clicked = await page.evaluate(() => {
+      const card = document.querySelector('[data-automation-card="demo-automation-1"]');
+      if (!(card instanceof HTMLElement)) return false;
+      card.scrollIntoView({ behavior: "instant", block: "center" });
+      card.click();
+      return true;
+    });
+    assert.equal(clicked, true, "应能点开会话里的自动化卡片");
+    await page.waitForSelector('aside[aria-label="自动化任务详情"]', { timeout: 8000 });
+    await sleep(1600);
+
+    const view = await page.evaluate(() => {
+      const shell = document.querySelector(".sidebar-shell");
+      const scroller = document.querySelector("[data-chat-scroll]");
+      const card = document.querySelector('[data-automation-card="demo-automation-1"]');
+      const sr = scroller?.getBoundingClientRect();
+      const cr = card?.getBoundingClientRect();
+      return {
+        sidebarWidth: shell ? Math.round(shell.getBoundingClientRect().width) : -1,
+        cardInViewport: Boolean(sr && cr) && cr.top >= sr.top - 4 && cr.bottom <= sr.bottom + 4,
+      };
+    });
+    assert.ok(view.sidebarWidth > 0, "打开会话里的自动化详情不应收起左侧导航");
+    assert.equal(view.cardInViewport, true, "点开卡片后卡片应仍在视口里（不被贴底跟随拉走）");
+
+    // 运行记录：正文是这次执行的结果（不是任务指令），图钉不用 hover 也在
+    assert.ok(await clickText(page, "运行记录"), "应能切到运行记录");
+    await waitForText(page, "AI 执行结果", 8000);
+    const panel = await page.evaluate(() => {
+      const aside = document.querySelector('aside[aria-label="自动化任务详情"]');
+      const pins = [...(aside?.querySelectorAll('button[aria-label="定位到消息位置"]') ?? [])];
+      return {
+        text: (aside?.innerText ?? "").replace(/\s+/g, " "),
+        pinVisible: pins.length > 0 && pins.every(pin => pin.getBoundingClientRect().width > 0 && getComputedStyle(pin).opacity === "1"),
+      };
+    });
+    assert.ok(panel.text.includes("每日早报（补发）"), "记录正文应是这次执行的结果");
+    assert.ok(!panel.text.includes("每天早上汇总行业新闻与竞品动态"), "记录正文不再重复任务指令");
+    assert.equal(panel.pinVisible, true, "定位图钉应常显，不能只在 hover 时出现");
 
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });

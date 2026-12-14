@@ -45,7 +45,7 @@ import { detectIntent } from "../../server/intent.mjs";
 import { ListPageHeader } from "./components/list-page-header";
 // 自动化的常量/工具/类型直连子模块；组件走 lazy，避免聚合出口把整模块拖进首屏。
 import { INITIAL_TASKS as INITIAL_AUTOMATION_TASKS, TASK_OPERATIONS } from "./components/automation/constants";
-import { summarizeSchedule, describeSchedule, cardSubtitle, resolveAutomationIcon, automationIconSrc, makeRunRecord, buildDefaultSchedule } from "./components/automation/utils";
+import { summarizeSchedule, describeSchedule, cardSubtitle, resolveAutomationIcon, automationIconSrc, makeRunRecord, buildDefaultSchedule, runResultPreview } from "./components/automation/utils";
 import { useDismissOnOutside } from "./components/automation/hooks";
 import type { AutomationIcon, AutomationTask, AutomationCardStatus, ScheduleState, RunRecord } from "./components/automation/types";
 import type { AgentRound, HistoryItem, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc } from "./chat/types";
@@ -1042,6 +1042,9 @@ export default function App() {
   const libraryLocateSeq = useRef(0);
   // 运行记录图钉的定位同样按请求计数：连点两条记录时只认最后一次。
   const runLocateSeq = useRef(0);
+  // 演示模式「立即执行」刚插进去的运行记录：正文先占位，等这次回答落地后再换成结果预览。
+  // 按会话 id 记待收尾的那一条（同一会话连点两次时后一次覆盖前一次）。
+  const pendingRunRecord = useRef(new Map<number, { taskId: string; messageIndex: number }>());
   // 文件内容写入是异步的：按模式各记一个序号，丢掉同一模式里过期的写入。
   // 分模式而不是全局，是为了让「切走旧模式的最后一次落盘」不被新模式的新写入顶掉。
   const projectSaveSeq = useRef<{ real: number; demo: number }>({ real: 0, demo: 0 });
@@ -1397,8 +1400,10 @@ export default function App() {
 
   // 详情栏是「内容 320 + 详情 320」的双栏：再加 240 导航共需 880。
   // 窗口窄于 880 时先自动收起左侧导航（腾出 240，两栏都保住 320），而不是把两栏压窄
-  // —— 自动化任务页的列表详情、会话页的会话详情都按这条走；
+  // —— 自动化任务页的列表详情按这条走；
   // 窗口变宽或关掉详情栏时，把自己收起的那一次还原（用户手动收起的保持不动）。
+  // 会话页里点开的自动化详情栏不参与这条：用户是从会话里的任务卡片点进来的，
+  // 这时候左侧导航突然消失会让人以为切走了页面（导航留着，让内容区自己让位）。
   const sidebarOpenRef = useRef(sidebarOpen);
   sidebarOpenRef.current = sidebarOpen;
   const autoCollapsedNav = useRef(false);
@@ -1406,7 +1411,7 @@ export default function App() {
     if (isMobile) return;
     const narrow = window.matchMedia("(max-width: 879px)");
     const sync = () => {
-      if ((automationOpen || chatAutomationId !== null) && narrow.matches) {
+      if (automationOpen && narrow.matches) {
         if (sidebarOpenRef.current) {
           autoCollapsedNav.current = true;
           setSidebarOpen(false);
@@ -1421,7 +1426,7 @@ export default function App() {
     sync();
     narrow.addEventListener("change", sync);
     return () => narrow.removeEventListener("change", sync);
-  }, [isMobile, automationOpen, chatAutomationId]);
+  }, [isMobile, automationOpen]);
 
   const resetPptFlow = useCallback(() => setStage("idle"), []);
 
@@ -2260,9 +2265,40 @@ export default function App() {
             }
             return next;
           });
+          // 「立即执行」插的那条运行记录：正文是这次 AI 产出的结果（单行预览），
+          // 落点换成刚写进会话的这条结果消息 —— 图钉跳回来正好停在结果上。
+          // store 是同步算完再推给 React 的，这里读到的就是上面刚写回去的那一份。
+          const settled = pendingRunRecord.current.get(convId);
+          if (settled) {
+            pendingRunRecord.current.delete(convId);
+            const conversation = conversationStore.getState().conversations.find(item => item.id === convId);
+            const answerIndex = conversation ? conversation.messages.length - 1 : -1;
+            const answer = answerIndex >= 0 ? conversation!.messages[answerIndex] : undefined;
+            if (answer?.role === "ai") {
+              const text = runResultPreview(answer.text) || "（本轮没有产出正文）";
+              applyTasks(current => current.map(item => (item.id !== settled.taskId ? item : {
+                ...item,
+                records: (item.records ?? []).map(record => record.conversationId === convId && record.messageIndex === settled.messageIndex
+                  ? { ...record, text, messageIndex: answerIndex }
+                  : record),
+              })));
+            }
+          }
         } else if (event.type === "run.error") {
           const message = typeof event.data.message === "string" ? event.data.message : "模型调用失败";
           pendingAutomation.current.delete(`${convId}:${runId}`);
+          // 「立即执行」那条记录还没来得及拿到结果就失败了：正文写清失败原因，
+          // 别把这次指令一直留在记录里冒充结果
+          const failed = pendingRunRecord.current.get(convId);
+          if (failed) {
+            pendingRunRecord.current.delete(convId);
+            applyTasks(current => current.map(item => (item.id !== failed.taskId ? item : {
+              ...item,
+              records: (item.records ?? []).map(record => record.conversationId === convId && record.messageIndex === failed.messageIndex
+                ? { ...record, status: "失败", text: `本轮执行失败：${message}` }
+                : record),
+            })));
+          }
           clearProcessAndFail();
           if (activeHistoryIdRef.current === convId) toast.error(message);
         }
@@ -2549,6 +2585,7 @@ export default function App() {
       clearDraft();
     }
     const demoRun = getDemoMode();
+    if (demoRun) pendingRunRecord.current.set(runConversationId, { taskId: task.id, messageIndex: runMessageIndex });
     applyTasks(current => current.map(item => item.id === task.id
       ? {
         ...item,
@@ -2606,8 +2643,9 @@ export default function App() {
       && activeViewRef.current === "chat"
       && activeHistoryIdRef.current === target.id;
 
-    // 目标行：优先按记录里的消息位置；索引可能因旧数据、或升级时新插入的执行过程而漂移，
-    // 找不到就退回「含这次发送内容」的提问行，再退回创建时的自动化卡片。
+    // 目标行：优先按记录里的消息位置（记录存的是这次执行的结果消息）；
+    // 索引可能因旧数据、或升级时新插入的执行过程而漂移，找不到就退回「含这次结果正文」的那一行，
+    // 再退回这条记录真正发送的指令所在行，最后退回创建时的自动化卡片。
     const rowFor = () => {
       const scroller = document.querySelector<HTMLElement>("[data-chat-scroll]");
       if (!scroller) return undefined;
@@ -2616,7 +2654,12 @@ export default function App() {
         if (exact) return exact;
       }
       const rows = [...scroller.querySelectorAll<HTMLElement>("[data-message-index]")];
-      const sent = (record.text || demoSentText(task)).slice(0, 12);
+      const result = (record.text || "").trim().slice(0, 12);
+      if (result) {
+        const hit = [...rows].reverse().find(el => (el.innerText || "").replace(/\s+/g, " ").includes(result));
+        if (hit) return hit;
+      }
+      const sent = demoSentText(task).slice(0, 12);
       return [...rows].reverse().find(el => el.querySelector(".user-message") && (el.innerText || "").includes(sent))
         ?? [...rows].reverse().find(el => el.querySelector(`[data-automation-card="${task.id}"]`));
     };
@@ -2902,6 +2945,45 @@ export default function App() {
       handleRunAutomationTask(task);
     }
   };
+  // 会话里点开自动化卡片 / 「编辑 / 执行记录」：详情栏一开，内容区变窄、正文整体重排，
+  // 聊天视图的「贴底跟随」会立刻把视口拉到最后一轮，用户刚点的卡片就跑出屏幕了。
+  // 所以这里和运行记录定位用同一套：先上定位锁挡住抢滚动，再把这张卡片滚回视口居中并闪一下，
+  // 布局稳定期内持续校正；用户自己滚动过就立刻停手。
+  const openChatAutomationSeq = useRef(0);
+  const handleOpenChatAutomation = (taskId: string) => {
+    lockLocateScroll();
+    setChatAutomationId(taskId);
+    const token = ++openChatAutomationSeq.current;
+    const cardFor = () => document.querySelector<HTMLElement>(`[data-automation-card="${taskId}"]`);
+    let settledTop: number | null = null;
+    const place = () => {
+      if (token !== openChatAutomationSeq.current) return false;
+      const scroller = document.querySelector<HTMLElement>("[data-chat-scroll]");
+      const card = cardFor();
+      const row = card?.closest<HTMLElement>("[data-message-index]") ?? card;
+      if (!scroller || !row) return false;
+      if (settledTop !== null && Math.abs(scroller.scrollTop - settledTop) > 4) return false;
+      row.scrollIntoView({ behavior: "instant", block: "center" });
+      settledTop = scroller.scrollTop;
+      return true;
+    };
+    const deadline = performance.now() + 2000;
+    const runLocate = () => {
+      const card = cardFor();
+      if (!card) {
+        if (performance.now() < deadline) window.requestAnimationFrame(runLocate);
+        else releaseLocateScroll(); // 卡片没渲染（会话被切走等）：别让定位锁残留
+        return;
+      }
+      if (!place()) { releaseLocateScroll(); return; }
+      // 闪的是卡片自身（和资料库文件卡片同款灰底呼吸），不是在会话里铺一条蓝带
+      flashLocatedFileCard(card);
+      for (const delay of [80, 200, 400, 900, 1500]) {
+        window.setTimeout(() => { place(); }, delay);
+      }
+    };
+    window.requestAnimationFrame(runLocate);
+  };
   // 会话卡片 hover 操作项：与列表卡片同一套菜单。卡片只带 taskId，
   // 这里补成真实任务再走同一个 handler；编辑 / 执行记录 都在右侧详情栏里看。
   const handleChatCardOperate = (label: string, taskId: string) => {
@@ -2911,7 +2993,7 @@ export default function App() {
       return;
     }
     if (label === "编辑" || label === "执行记录") {
-      setChatAutomationId(taskId);
+      handleOpenChatAutomation(taskId);
       return;
     }
     handleChatAutomationOperate(label, task);
@@ -3197,7 +3279,7 @@ export default function App() {
               workbenchMode={workbenchMode}
               onWorkbenchModeChange={(selected) => { setWorkbenchMode(selected); if (selected) setPptGeneration(false); }}
               onStop={handleStop}
-              onOpenAutomation={setChatAutomationId}
+              onOpenAutomation={handleOpenChatAutomation}
               onAutomationOperate={handleChatCardOperate}
               onOpenWorkbench={card => {
                 if (!card) {

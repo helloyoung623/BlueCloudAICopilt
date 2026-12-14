@@ -202,9 +202,13 @@ function runStamp(time: string): string {
 // 新建任务不铺示例记录：示例记录只属于预置的演示种子。
 export { buildRunRecords } from "../../automation/run-records.ts";
 
+// 运行记录正文 = 这次执行「AI 产出的结果」的单行预览（纯函数放在 automation/run-preview.ts，
+// 那边的模块不带扩展名导入，Node 单测能直接跑）。指令在任务详情里已有，记录再重复一遍没有信息量。
+export { runResultPreview } from "../../automation/run-preview.ts";
+
 // 「立即执行」补一条成功记录，插到最前面（最新在上）
-// conversationId / messageIndex：这次执行落在哪个对话的第几条消息（发送出去的那条），供图钉定位
-// text 记的是这次真正发出去的消息（任务指令本身），不是「按任务要求执行：…」这类结果摘要。
+// conversationId / messageIndex：这次执行落在哪个对话的第几条消息（AI 那条结果消息），供图钉定位。
+// text 先占位成本次指令，等 run.end 拿到真实回答后再换成结果预览（替换逻辑在 App 的 run.end 里）。
 export function makeRunRecord(prompt: string, conversationId?: number, messageIndex?: number): RunRecord {
   const now = new Date();
   const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;

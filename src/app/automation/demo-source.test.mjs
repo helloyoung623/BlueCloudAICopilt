@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ensureDemoAutomationSources } from "./demo-source.ts";
 import { DEMO_AUTOMATION_TASKS, DEMO_TASKS } from "../mode-data.ts";
+import { runResultPreview } from "./run-preview.ts";
 
 // 演示自动化任务的「创建会话」种子：点运行记录图钉要能跳回会话，
 // 并且在那条会话里同时看到创建记录和运行记录。
+// 运行记录的正文是这次执行「AI 产出的结果」（单行预览），落点指向那条结果消息。
 
 test("种子任务带落点，且落点指向真实存在的会话消息", () => {
   const byId = new Map(DEMO_TASKS.map(item => [item.id, item]));
@@ -23,11 +25,11 @@ test("种子任务带落点，且落点指向真实存在的会话消息", () =>
     for (const record of task.records ?? []) {
       if (record.status === "未执行") continue;
       assert.equal(record.conversationId, task.sourceConversationId, "运行记录落在创建会话");
-      assert.ok(
-        typeof record.messageIndex === "number"
-          && conversation.messages[record.messageIndex]?.text === record.text,
-        `${record.id} 的 messageIndex 应指向该次运行的提问消息`,
-      );
+      const answer = conversation.messages[record.messageIndex];
+      assert.equal(answer?.role, "ai", `${record.id} 的 messageIndex 应指向这次执行的结果消息`);
+      assert.equal(answer.automation, undefined, "落点不能是创建任务那张卡片");
+      assert.equal(record.text, runResultPreview(answer.text), `${record.id} 的正文是结果预览`);
+      assert.ok(record.text.length > 0, `${record.id} 的结果预览不能为空`);
     }
   }
 });
@@ -73,15 +75,17 @@ test("每周经营复盘：2 条运行记录 → 创建会话里 3 条用户发�
   assert.ok(conversation);
   const userMessages = conversation.messages.filter(message => message.role === "user");
   assert.equal(userMessages.length, 3, "会话里应有 1 条创建 + 2 条运行 = 3 条用户发送消息");
-  // 每条运行记录的落点都指向一条用户提问消息，且正文就是这次真正发出去的消息
+  // 每条运行记录的落点都指向一条结果消息，落点前面两行才是这次的提问
   for (const record of runs) {
-    assert.equal(conversation.messages[record.messageIndex]?.role, "user");
-    assert.equal(conversation.messages[record.messageIndex]?.text, record.text);
-    assert.equal(record.text, task.prompt, "运行记录显示的是发送的消息，不是结果摘要");
+    assert.equal(conversation.messages[record.messageIndex]?.role, "ai");
+    assert.equal(conversation.messages[record.messageIndex]?.text
+      ? runResultPreview(conversation.messages[record.messageIndex].text) : "", record.text);
+    assert.equal(conversation.messages[record.messageIndex - 2]?.text, task.prompt, "结果前面是这次真正发出去的指令");
+    assert.ok(record.text.includes("本周经营复盘"), `记录正文是复盘结果：${record.text.slice(0, 16)}`);
   }
   // 会话里两次运行按时间先后排（17:00 在前、23:09 在后），列表仍是最新在上
   const runIndexes = runs.map(record => record.messageIndex).sort((a, b) => a - b);
-  assert.equal(conversation.messages[runIndexes[0]]?.text, task.prompt);
+  assert.equal(conversation.messages[runIndexes[0] - 2]?.text, task.prompt);
   assert.ok(runIndexes[0] < runIndexes[1], "运行消息按时间先后追加");
   const [earlier, later] = [...runs].sort((a, b) => a.time.localeCompare(b.time));
   assert.equal(later.time, "23:09", "列表中最新的一条是 23:09");
@@ -114,11 +118,13 @@ test("每日早报一份记录里覆盖成功 / 失败 / 未执行三种状态",
   // 失败轮也要有落点：点图钉能看到这轮发出的消息和失败说明
   assert.equal(failed.conversationId, task.sourceConversationId);
   const conversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);
-  assert.equal(conversation.messages[failed.messageIndex]?.text, task.prompt);
-  const answer = conversation.messages[failed.messageIndex + 2];
+  const answer = conversation.messages[failed.messageIndex];
   assert.equal(answer?.role, "ai");
   assert.ok(answer.text.includes("失败原因"), "失败轮的结果是失败说明，不是简报");
   assert.ok(!answer.text.includes("每日早报\n\n**行业新闻**"), "失败轮不应给出完整简报");
+  assert.equal(failed.text, runResultPreview(answer.text), "记录正文是失败说明的预览");
+  assert.ok(failed.text.includes("504"), `失败记录的正文写明失败原因：${failed.text.slice(0, 20)}`);
+  assert.equal(conversation.messages[failed.messageIndex - 2]?.text, task.prompt, "失败轮前面是这次发出的指令");
 
   // 「未执行」没有图钉，也就没有落点
   const skipped = (task.records ?? []).find(record => record.status === "未执行");
@@ -136,18 +142,19 @@ test("每一轮都有执行过程：创建一轮 + 每次运行一轮", () => {
     assert.ok(processes.every(message => (message.preset?.actions ?? []).length >= 2), "过程要带动作行");
     assert.ok(processes.every(message => Boolean(message.preset?.summary)), "过程要有一句行动说明");
 
-    // 提问 → 过程 → 回复：每条运行记录的落点后面紧跟执行过程
+    // 提问 → 过程 → 回复：记录落点在结果上，前面两行是过程与提问
     for (const record of runs) {
-      const next = conversation.messages[record.messageIndex + 1];
-      assert.equal(next?.role, "process", `${record.id} 的提问后面应是执行过程`);
-      assert.equal(conversation.messages[record.messageIndex + 2]?.role, "ai", "过程后面才是结果");
+      const prev = conversation.messages[record.messageIndex - 1];
+      assert.equal(prev?.role, "process", `${record.id} 的结果前面应是执行过程`);
+      assert.equal(conversation.messages[record.messageIndex - 2]?.role, "user", "过程前面才是提问");
+      assert.equal(conversation.messages[record.messageIndex]?.role, "ai", "过程后面才是结果");
     }
   }
   // 失败轮的过程里要写明失败步骤
   const morning = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-1");
   const conversation = DEMO_TASKS.find(item => item.id === morning.sourceConversationId);
   const failed = (morning.records ?? []).find(record => record.status === "失败");
-  const failedProcess = conversation.messages[failed.messageIndex + 1];
+  const failedProcess = conversation.messages[failed.messageIndex - 1];
   assert.ok(
     failedProcess.preset.actions.some(action => action.icon === "fail"),
     "失败轮的执行过程里应有失败步骤",
@@ -179,7 +186,9 @@ test("旧数据升级：已有创建会话但运行记录缺落点时，就地�
   const upgradedTask = source.tasks.find(item => item.id === task.id);
   for (const record of (upgradedTask.records ?? []).filter(record => record.status !== "未执行")) {
     assert.equal(record.conversationId, legacyConversation.id);
-    assert.equal(upgraded.messages[record.messageIndex]?.text, record.text, "图钉落点指向运行提问消息");
+    const answer = upgraded.messages[record.messageIndex];
+    assert.equal(answer?.role, "ai", "图钉落点指向这次执行的结果消息");
+    assert.equal(record.text, runResultPreview(answer.text), "记录正文是结果预览");
   }
   assert.equal(source.tasks.find(item => item.id === "my-own-task").sourceConversationId, legacyTask.sourceConversationId, "用户自建任务不被改写");
 
@@ -189,7 +198,7 @@ test("旧数据升级：已有创建会话但运行记录缺落点时，就地�
   assert.equal(again.conversations.find(item => item.id === legacyConversation.id).messages.length, 9);
 });
 
-test("旧数据的文案校正：记录正文回到发送的消息，占位回复换成真实结果", () => {
+test("旧数据的文案校正：占位回复换成真实结果，记录正文跟着换成结果预览", () => {
   // 合并前落盘的数据：记录有落点，但正文是「按任务要求执行：…」的结果摘要，
   // 对应的 AI 回复是「已按任务要求执行完毕…」占位。
   const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-1");
@@ -212,13 +221,14 @@ test("旧数据的文案校正：记录正文回到发送的消息，占位回�
   const upgradedTask = source.tasks.find(item => item.id === task.id);
 
   for (const record of (upgradedTask.records ?? []).filter(item => item.status !== "未执行")) {
-    assert.equal(record.text, task.prompt, "记录正文改成真正发出去的消息");
-    assert.equal(upgraded.messages[record.messageIndex]?.text, task.prompt, "对应消息正文同步更新");
-    // 提问 → 执行过程 → 结果
-    const answer = upgraded.messages[record.messageIndex + 2];
+    // 提问 → 执行过程 → 结果：落点在结果上，正文是结果的预览
+    const answer = upgraded.messages[record.messageIndex];
+    assert.equal(upgraded.messages[record.messageIndex - 2]?.text, task.prompt, "提问正文不变");
     assert.equal(answer.role, "ai");
-    assert.ok(answer.text.includes("行业新闻"), "占位回复换成真实简报或失败说明");
+    assert.ok(answer.text.includes("行业新闻") || answer.text.includes("失败原因"), "占位回复换成真实简报或失败说明");
     assert.ok(!/^已按任务要求执行完毕/.test(answer.text));
+    assert.equal(record.text, runResultPreview(answer.text), "记录正文改成这次执行的结果预览");
+    assert.ok(!record.text.includes("按任务要求执行："), "旧的结果摘要被换掉");
   }
   assert.equal(upgraded.messages.length, legacyMessages.length, "只校正文案，不重复追加消息");
   assert.equal(ensureDemoAutomationSources(source.conversations, source.tasks).changed, false, "校正后幂等");
