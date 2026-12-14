@@ -192,7 +192,7 @@ test('renderReportFile：编造的「上涨三倍」与挪到 2026 年的 20% �
   assert.doesNotMatch(markdown, /^- 国产大模型价格上涨三倍 \[1\]/m)
   assert.ok(markdown.includes('- 资料不足（[1] 的标题/摘要里没有出现「三倍」）：国产大模型价格上涨三倍'), markdown)
   assert.doesNotMatch(markdown, /^- 2026年国产大模型价格下调20%/m)
-  assert.ok(markdown.includes('- 未能核实（[1][2] 里的数字不是同一条资料给出的，无法确认属于同一事实）：2026年国产大模型价格下调20%'), markdown)
+  assert.ok(markdown.includes('- 未能核实（[1][2] 的标题/摘要无法确认数字、年份是否对应同一事实）：2026年国产大模型价格下调20%'), markdown)
   assert.ok(markdown.includes('- 2026年行业观察：竞争仍将持续 [2]'))
 
   const docx = await renderReportFile(report, { format: 'docx', sources, generatedAt: GENERATED_AT })

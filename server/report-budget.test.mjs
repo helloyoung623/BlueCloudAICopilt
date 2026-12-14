@@ -1035,9 +1035,8 @@ test('时效性⑰ 历史年份 + 当前情况混合：旧日期与无日期来�
 //    旧实现按「出现两个四位年份 = 时间范围」处理，模型搜的 2024 就被原样放过去了。
 // 2. 「2023 年以来的趋势和当前现状」既是从 2023 开始的范围，又问到了现在：
 //    旧实现只看「以来」就判成范围，时效说明整条不给，旧资料 / 无日期资料都不提示。
-// 3. 「2023 年以来的销量趋势」要能给出有依据的跨年走势（逐年数据 + 跨年对比都能进正文与文件），
-//    资料只覆盖一年时必须明确说明缺哪些年份，不能编造，也不能整份退化成「只列标题」。
-//    跨年对比句的数字分别来自不同年份的资料，不能一律按「数字不是同一条资料给出的」拦下。
+// 3. 「2023 年以来的销量趋势」逐年引用资料；跨年比较不能只凭分散的年份和数字拼接。
+//    资料的年份字样与发布时间不能证明逐年同口径数据完整。
 
 // 注意：Google 新闻只有在 description ≥30 字且不含标题时才当摘要用（tools.mjs），
 // 所以这里的 description 必须是一段不重复标题的正文摘录，否则摘要会只剩发布时间。
@@ -1076,8 +1075,7 @@ const TREND_REPORT = {
   limitations: [],
 }
 
-// 只给跨年对比句：旧实现把这类句子全判成「数字不是同一条资料给出的」→ 没有任何要点 →
-// normalizeReport 归零 → fallbackReport 只列标题。这正是 Preview 上「最后只能列标题」的形态。
+// 只给跨年拼接句：无法验证年份和数值的对应关系时，必须如实降级。
 const ONLY_TREND_REPORT = {
   title: '2023 年以来新能源汽车销量趋势',
   summary: '2023 年到 2025 年新能源汽车销量由 800 万辆增至 1100 万辆。',
@@ -1118,7 +1116,7 @@ test('时效性⑲ 「2023 年以来的趋势和当前现状」：旧日期与�
   assert.equal(events.filter(event => event.event === 'report.file').length, 1)
 })
 
-test('时效性⑳ 资料充分：跨年趋势要给出逐年依据与跨年对比，不能退化成只列标题', async () => {
+test('时效性⑳ 跨年来源分别引用逐年数据，不把推导对比当成资料原句', async () => {
   const { events, reportCalls } = await runTurn({
     messages: [{ role: 'user', content: '帮我调研 2023 年以来的新能源汽车销量趋势，生成 Markdown 报告' }],
     decide: ({ count }) => (count === 1 ? 'tool-trend' : 'text'),
@@ -1130,17 +1128,17 @@ test('时效性⑳ 资料充分：跨年趋势要给出逐年依据与跨年对�
   const chat = textOf(events)
   const file = fileTextOf(events)
   assert.doesNotMatch(chat, /只列出本轮检索到的资料标题/, '资料充分时不能退化成兜底列表')
-  assert.doesNotMatch(chat, /未能核实（\[1\]\[3\] 里的数字不是同一条资料给出的/, '跨年对比的数字来自不同年份的资料，不能一律判成没依据')
-  assert.match(chat, /2023 年到 2025 年销量由 800 万辆增至 1100 万辆 \[1\]\[3\]/, '跨年对比要有依据地进正文')
-  assert.match(chat, /2023 年到 2025 年新能源汽车增速由 35% 回落到 16% \[1\]\[3\]/, '「增速回落」是跨年对比，不能判成与资料相反')
+  assert.doesNotMatch(chat, /2023 年到 2025 年销量由 800 万辆增至 1100 万辆 \[1\]\[3\]/)
+  assert.doesNotMatch(chat, /2023 年到 2025 年新能源汽车增速由 35% 回落到 16% \[1\]\[3\]/)
   assert.match(chat, /2023 年新能源汽车销量 800 万辆/)
   assert.match(chat, /2025 年新能源汽车销量 1100 万辆/)
-  assert.match(file, /2023 年到 2025 年销量由 800 万辆增至 1100 万辆 \[1\]\[3\]/)
+  assert.match(file, /2023 年新能源汽车销量 800 万辆/)
+  assert.doesNotMatch(file, /2023 年到 2025 年销量由 800 万辆增至 1100 万辆 \[1\]\[3\]/)
   assert.equal(events.filter(event => event.event === 'run.error').length, 0)
   assert.equal(events.filter(event => event.event === 'report.file').length, 1)
 })
 
-test('时效性㉑ 只有一年资料：明确说明缺少哪些年份，跨年趋势不能编造', async () => {
+test('时效性㉑ 只有一年资料：说明年份字样和数据覆盖无法确认', async () => {
   const { events } = await runTurn({
     messages: [{ role: 'user', content: '帮我调研 2023 年以来的新能源汽车销量趋势，生成 Markdown 报告' }],
     decide: ({ count }) => (count === 1 ? 'tool-trend' : 'text'),
@@ -1151,15 +1149,21 @@ test('时效性㉑ 只有一年资料：明确说明缺少哪些年份，跨年�
   const year = currentShanghaiYear()
   const chat = textOf(events)
   const file = fileTextOf(events)
-  assert.match(chat, /缺少 2024、2025、2026 年的资料/, `要说明缺哪些年份（当前 ${year} 年）`)
-  assert.match(chat, /不能给出 2023–2026 年的完整跨年趋势/, '明确说明趋势不成立')
-  assert.match(file, /缺少 2024、2025、2026 年的资料/, '下载文件也要说明')
+  if (year >= 2024 && year <= 2028) {
+    const missingYears = Array.from({ length: year - 2023 }, (_, index) => 2024 + index).join('、')
+    assert.ok(chat.includes(`未出现 ${missingYears} 年的年份字样`))
+    assert.ok(chat.includes(`无法确认 2023–${year} 年的逐年同口径数据是否完整`))
+    assert.ok(file.includes(`未出现 ${missingYears} 年的年份字样`))
+  } else {
+    assert.match(chat, /无法确认所要求的完整时间范围是否有同口径数据/)
+    assert.match(file, /无法确认所要求的完整时间范围是否有同口径数据/)
+  }
   assert.doesNotMatch(chat, /2023 年到 2025 年销量由 800 万辆增至 1100 万辆 \[1\]\[3\]/, '资料里没有 1100 万辆，不能进正文')
   assert.doesNotMatch(chat, /2025 年新能源汽车销量 1100 万辆 \[3\]/, '没有 2025 年资料就不能出现 2025 年结论')
   assert.match(chat, /2023 年新能源汽车销量 800 万辆/, '有依据的那一年仍要保留')
 })
 
-test('时效性㉒ 整理只给了跨年对比句：不能整份退化成「只列标题」', async () => {
+test('时效性㉒ 整理只给跨年拼接句：如实降级为资料标题', async () => {
   const { events } = await runTurn({
     messages: [{ role: 'user', content: '帮我调研 2023 年以来的新能源汽车销量趋势，生成 Markdown 报告' }],
     decide: ({ count }) => (count === 1 ? 'tool-trend' : 'text'),
@@ -1168,7 +1172,52 @@ test('时效性㉒ 整理只给了跨年对比句：不能整份退化成「只�
   })
 
   const chat = textOf(events)
-  assert.doesNotMatch(chat, /只列出本轮检索到的资料标题/, '跨年对比有依据时不能整份退化成兜底列表')
-  assert.match(chat, /2023 年到 2025 年销量由 800 万辆增至 1100 万辆 \[1\]\[3\]/)
+  assert.match(chat, /只列本轮检索到的资料标题/)
+  assert.doesNotMatch(chat, /2023 年到 2025 年销量由 800 万辆增至 1100 万辆 \[1\]\[3\]/)
   assert.equal(events.filter(event => event.event === 'report.file').length, 1)
+})
+
+test('跨年对比把年份和销量对调时不能进入正文结论或下载文件结论', async () => {
+  const wrong = '2023 年到 2025 年新能源汽车销量由 1100 万辆下降至 800 万辆'
+  const { events } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研 2023 年以来的新能源汽车销量趋势，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-trend' : 'text'),
+    rss: trendYearsRss(),
+    report: {
+      title: '销量趋势',
+      summary: wrong,
+      sections: [{ heading: '销量', points: [
+        { text: '2023 年新能源汽车销量 800 万辆，同比增长 35%', sources: [1] },
+        { text: wrong, sources: [1, 3] },
+      ] }],
+      limitations: [],
+    },
+  })
+  const chat = textOf(events)
+  const file = fileTextOf(events)
+  assert.match(chat, /2023 年新能源汽车销量 800 万辆/)
+  const chatSummary = chat.match(/<h3>结论摘要<\/h3><p>(.*?)<\/p>/s)?.[1]
+  const fileSummary = file.match(/## 结论摘要\n\n([\s\S]*?)\n\n/)?.[1]
+  assert.ok(chatSummary && fileSummary, '聊天与文件都应有结论摘要')
+  assert.ok(!chatSummary.includes(wrong), '错误跨年句不能进入聊天摘要')
+  assert.ok(!fileSummary.includes(wrong), '错误跨年句不能进入文件摘要')
+  assert.doesNotMatch(chat, /销量由 1100 万辆下降至 800 万辆 \[1\]\[3\]/)
+  assert.doesNotMatch(file, /销量由 1100 万辆下降至 800 万辆 \[1\]\[3\]/)
+  assert.match(file, /未能核实/)
+})
+
+test('仅有标题时不能断言来源全文未提及销量', async () => {
+  const { events } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研新能源汽车销量，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-trend' : 'text'),
+    rss: `<rss><channel><item><title>新能源汽车销量分析报告</title><link>https://example.com/report</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate></item></channel></rss>`,
+    report: {
+      title: '销量分析',
+      summary: '新能源汽车销量分析报告未提供具体销量数据。',
+      sections: [{ heading: '资料分析', points: [{ text: '新能源汽车销量分析报告未提供具体销量数据', sources: [1] }] }],
+      limitations: [],
+    },
+  })
+  assert.doesNotMatch(textOf(events), /销量分析报告未提供具体销量数据 \[1\]/)
+  assert.doesNotMatch(fileTextOf(events), /销量分析报告未提供具体销量数据 \[1\]/)
 })

@@ -212,25 +212,39 @@ const trendSources = (...texts) => texts.map((text, index) => ({
   publishedAt: '',
 }))
 
-test('趋势覆盖：年份齐了就不加说明', () => {
-  assert.deepEqual(reportTrendCoverageNote({
+test('年份或发布时间出现不等于有对应指标的年度数据', () => {
+  const note = reportTrendCoverageNote({
+    question: '调研2023年以来的新能源汽车销量趋势',
+    sources: [
+      { title: '新能源汽车发展论坛举行', snippet: '产业交流活动', publishedAt: '2024-06-01' },
+      { title: '2023至2026年新能源汽车发展论坛', snippet: '展会交流', publishedAt: '' },
+    ],
+    now: NOW_2026,
+  }).join('')
+  assert.match(note, /不能.*确认|无法确认/)
+  assert.doesNotMatch(note, /资料只覆盖|已覆盖|完整覆盖/)
+})
+
+test('趋势覆盖：年份字样齐全也不代表同口径数据完整', () => {
+  const notes = reportTrendCoverageNote({
     question: '帮我调研 2023 年以来的新能源汽车销量趋势',
     sources: trendSources('2023 年销量 800 万辆', '2024 年销量 950 万辆', '2025 年销量 1100 万辆', '2026 年上半年销量继续增长'),
     now: NOW_2026,
-  }), [])
+  })
+  assert.match(notes.join(''), /无法确认.*逐年同口径数据是否完整/)
+  assert.doesNotMatch(notes.join(''), /未出现/)
 })
 
-test('趋势覆盖：缺年份时明确说缺哪些年，不假装跨年趋势成立', () => {
+test('趋势覆盖：区分没出现的年份字样和缺失的年度资料', () => {
   const notes = reportTrendCoverageNote({
     question: '帮我调研 2023 年以来的新能源汽车销量趋势',
     sources: trendSources('2023 年销量 800 万辆'),
     now: NOW_2026,
   })
   assert.equal(notes.length, 1)
-  assert.match(notes[0], /只覆盖 2023 年/)
-  assert.match(notes[0], /缺少 2024、2025、2026 年的资料/)
-  assert.match(notes[0], /不能给出 2023–2026 年的完整跨年趋势/)
-  assert.match(notes[0], /没有补造缺少年份的数字/)
+  assert.match(notes[0], /标题与摘要未出现 2024、2025、2026 年的年份字样/)
+  assert.match(notes[0], /无法确认 2023–2026 年的逐年同口径数据是否完整/)
+  assert.doesNotMatch(notes[0], /缺少.*资料|只覆盖/)
 })
 
 test('趋势覆盖：资料完全没标年份时不说「覆盖」，只说无法确认', () => {
@@ -240,9 +254,8 @@ test('趋势覆盖：资料完全没标年份时不说「覆盖」，只说无�
     now: NOW_2026,
   })
   assert.equal(notes.length, 1)
-  assert.match(notes[0], /没有标注可对应的年份/)
-  assert.match(notes[0], /无法确认是否覆盖 2024–2026 年/)
-  assert.match(notes[0], /没有补造年份和数字/)
+  assert.match(notes[0], /标题与摘要未出现 2024、2025、2026 年的年份字样/)
+  assert.match(notes[0], /无法确认 2024–2026 年的逐年同口径数据是否完整/)
 })
 
 test('趋势覆盖：不是趋势问法 / 判断不了年份范围时不下结论', () => {
@@ -251,16 +264,16 @@ test('趋势覆盖：不是趋势问法 / 判断不了年份范围时不下结�
     sources: trendSources('2023 年销量 800 万辆'),
     now: NOW_2026,
   }), [])
-  // 跨度超过 6 年：说不清覆盖范围，宁可不说，也不假装验证过。
-  assert.deepEqual(reportTrendCoverageNote({
+  // 跨度超过 6 年也要明确说明无法确认。
+  assert.match(reportTrendCoverageNote({
     question: '帮我调研 2015 年以来的新能源汽车销量趋势',
     sources: trendSources('2023 年销量 800 万辆'),
     now: NOW_2026,
-  }), [])
+  })[0] ?? '', /无法确认.*完整时间范围/)
   // 用户给的是两个不同年份：这两年都必须有资料。
   assert.match(reportTrendCoverageNote({
     question: '帮我对比 2023 年和 2024 年的新能源汽车销量趋势',
     sources: trendSources('2023 年销量 800 万辆'),
     now: NOW_2026,
-  })[0] ?? '', /缺少 2024 年的资料/)
+  })[0] ?? '', /未出现 2024 年的年份字样/)
 })

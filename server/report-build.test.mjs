@@ -88,6 +88,49 @@ test('collectReportSources：最多 MAX_SOURCES 条；演示来源没有链接�
   assert.equal(sourcesAreDemo([]), false)
 })
 
+test('只有发布时间的搜索结果不把时间残片当作摘要', () => {
+  const sources = collectReportSources([searchLog([
+    { title: '只有标题', url: 'https://example.com/1', snippet: '发布时间：2026/12/14 08:00:00' },
+    { title: '有摘要', url: 'https://example.com/2', snippet: '发布时间：2026/12/14 08:00:00；这里是资料摘要' },
+  ])])
+  assert.equal(sources[0].snippet, '')
+  assert.equal(sources[1].snippet, '这里是资料摘要')
+})
+
+test('跨年数字不能拼错年份、方向或指标；单条资料明确支持时仍可引用', () => {
+  const sales = [
+    { title: '2023年新能源汽车销量800万辆', snippet: '2023年新能源汽车销量800万辆' },
+    { title: '2025年新能源汽车销量1100万辆', snippet: '2025年新能源汽车销量1100万辆' },
+  ]
+  const growth = [
+    { title: '2023年新能源汽车销量增速35%', snippet: '2023年新能源汽车销量增长35%' },
+    { title: '2025年新能源汽车销量增速16%', snippet: '2025年新能源汽车销量增长16%' },
+  ]
+  const production = [sales[0], { title: '2025年新能源汽车产量1100万辆', snippet: '2025年新能源汽车产量1100万辆' }]
+  for (const [claim, sources] of [
+    ['2023年到2025年新能源汽车销量由1100万辆下降至800万辆', sales],
+    ['2023年到2025年新能源汽车销量增速由35%上升至16%', growth],
+    ['2023年到2025年新能源汽车销量由800万辆增长至1100万辆', production],
+    ['2023年到2025年新能源汽车销量由1100万辆下降至800万辆', [{ title: '2023年销量800万辆，2025年销量1100万辆', snippet: '新能源汽车销量' }]],
+  ]) assert.equal(assessPointSupport(claim, sources).ok, false, claim)
+
+  const claim = '2023年到2025年新能源汽车销量由800万辆增长至1100万辆'
+  assert.equal(assessPointSupport(claim, [{ title: claim, snippet: '' }]).ok, true)
+  assert.equal(assessPointSupport('2023年新能源汽车销量800万辆', [sales[0]]).ok, true)
+  const bothYears = [{ title: '新能源汽车销量', snippet: '2023年新能源汽车销量800万辆，2025年新能源汽车销量1100万辆' }]
+  assert.equal(assessPointSupport('2023年新能源汽车销量1100万辆', bothYears).ok, false)
+  assert.equal(assessPointSupport('2023年新能源汽车销量800万辆', bothYears).ok, true)
+  assert.equal(assessPointSupport('2023年新能源汽车销量800万辆', [{ title: '2023年新能源汽车产量800万辆', snippet: '' }]).ok, false)
+  assert.equal(assessPointSupport('2023年新能源汽车销量800万辆', [{ title: '2023年新能源汽车销量800吨', snippet: '' }]).ok, false)
+})
+
+test('未阅读正文时不能从摘要缺失推断整篇报告没有内容', () => {
+  const source = { title: '2026年新能源汽车销量分析报告', snippet: '' }
+  assert.equal(assessPointSupport('2026年新能源汽车销量分析报告未提供具体销量数据', [source]).ok, false)
+  assert.equal(assessPointSupport('2026年新能源汽车销量分析报告没有相关数据', [source]).ok, false)
+  assert.equal(assessPointSupport('2026年新能源汽车销量分析报告', [source]).ok, true)
+})
+
 test('numericValues / missingNumbers：中文数字、单位与百分比都归一后比较', () => {
   const values = numericValues('市场规模一万亿元，同比增长 50%，新增 1.2 万辆，下降九成，2026 年')
   const byRaw = new Map(values.map(item => [item.raw, item]))
@@ -399,7 +442,7 @@ test('assessPointSupport：2025 年的 20% 不能挪到用户问的 2026 年（�
   assert.ok(report)
   assert.doesNotMatch(JSON.stringify(report.sections), /下调20%/)
   assert.doesNotMatch(report.summary, /下调20%/)
-  assert.match(report.uncertain.join('\n'), /未能核实（\[1\]\[2\] 里的数字不是同一条资料给出的/)
+  assert.match(report.uncertain.join('\n'), /未能核实（\[1\]\[2\] 的标题\/摘要无法确认数字、年份是否对应同一事实/)
   assert.match(report.uncertain.join('\n'), /2026年国产大模型价格下调20%/)
 })
 

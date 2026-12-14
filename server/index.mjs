@@ -1185,7 +1185,7 @@ export async function handleChat(req, res) {
     // 时效性：只按**真正进入报告的来源**说清时间局限。这一步在确定性的服务端收口做，
     // 不依赖整理模型「自愿」写进 limitations —— 聊天正文和下载文件共用同一份 report。
     // 没进报告的来源（被链接去重 / 上限截掉）不能拿来消除提示。
-    // 趋势问法还要单独说资料覆盖到哪些年份：检索只跑一次时，缺席年份不能被当成「没有变化」。
+    // 趋势问法说明年份字样的局限，不能把发布时间或年份字样当成逐年数据。
     if (report) {
       const notes = [
         ...reportFreshnessNote({ question, sources }),

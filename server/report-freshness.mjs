@@ -173,14 +173,11 @@ export function reportFreshnessNote({ question, sources, now = new Date() } = {}
 
 // ── 趋势的资料覆盖范围 ────────────────────────────────────────────────────────
 //
-// 「2023 年以来的销量趋势」能不能答，取决于本轮资料是否覆盖这条时间轴上的每一年。
-// 检索只跑一次、关键词只写一个（Preview 上就是这样），拿到的往往是某一年的报道；
-// 这时必须由服务端明确说出「缺哪些年份」，而不是让整理模型自己决定要不要提 ——
-// 模型很容易把一年的数字说成整段趋势。
+// 单凭资料提及年份或发布时间，不能判断是否提供该年、该指标的同口径数据。
 
 const TREND_WANT = /趋势|走势|变化|增速|逐年|增长情况|跨年对比/
-// 「2023 年以来 / 2023 年起 / 2023 年开始」：起点是用户点名的那一年。
-const TREND_SINCE = /(?<!\d)((?:19|20)\d{2})\s*年?\s*(?:以来|起|开始|之后|以后)/
+// 「2023 年以来 / 2023 年起 / 2023 年至今」：起点是用户点名的那一年。
+const TREND_SINCE = /(?<!\d)((?:19|20)\d{2})\s*年?\s*(?:以来|起|开始|之后|以后|至今|迄今)/
 // 「近三年 / 最近五年 / 过去 3 年」：从当前年往回数。
 const TREND_RECENT = /(?:近|最近|过去)\s*([一二两三四五六七八九十]|\d+)\s*年/
 const CN_COUNT = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 }
@@ -210,34 +207,28 @@ function expectedTrendYears(user, now = new Date()) {
 }
 
 /**
- * 趋势问法的资料覆盖说明：用户问的时间轴上缺年份时，明确说不构成跨年趋势。
- * 只在**确实在问趋势**（趋势 / 走势 / 增速…）且能判断出年份范围时给。
- * 覆盖年份优先取资料标题/摘要里写到的年份；都没有时退回资料的发布年份（弱证据，但比装作没有强）。
+ * 趋势问法的资料范围说明。年份字样和发布时间都不能证明存在该年的同口径指标数据。
  * @param {{ question?: string, sources?: any[], now?: Date }} input
  * @returns {string[]}
  */
 export function reportTrendCoverageNote({ question, sources, now = new Date() } = {}) {
   const user = String(question ?? '')
   if (!TREND_WANT.test(user)) return []
+  const list = Array.isArray(sources) ? sources : []
+  if (!list.length) return []
   const expected = expectedTrendYears(user, now)
-  if (expected.length < 2) return []
-  const covered = new Set()
-  for (const source of Array.isArray(sources) ? sources : []) {
+  if (expected.length < 2) {
+    const years = new Set(user.match(YEAR_G) ?? [])
+    if (!TREND_SINCE.test(user) && !TREND_RECENT.test(user) && years.size < 2) return []
+    return ['本轮无法确认所要求的完整时间范围是否有同口径数据；资料仅依据标题与摘要，不能把发布时间或年份字样当成逐年数据。']
+  }
+  const mentioned = new Set()
+  for (const source of list) {
     const text = `${source?.title ?? ''} ${source?.snippet ?? ''}`
-    const years = text.match(YEAR_G) ?? []
-    if (years.length) {
-      for (const year of years) covered.add(year)
-      continue
-    }
-    const published = publishedYear(source?.publishedAt)
-    if (published) covered.add(String(published))
+    for (const year of text.match(YEAR_G) ?? []) mentioned.add(year)
   }
-  const missing = expected.filter(year => !covered.has(year))
-  if (!missing.length) return []
+  const missing = expected.filter(year => !mentioned.has(year))
   const label = `${expected[0]}–${expected[expected.length - 1]} 年`
-  const hit = expected.filter(year => covered.has(year))
-  if (!hit.length) {
-    return [`本轮资料没有标注可对应的年份，无法确认是否覆盖 ${label}，因此不能给出跨年趋势；下面只按资料原样列出，没有补造年份和数字。`]
-  }
-  return [`本轮资料只覆盖 ${hit.join('、')} 年，缺少 ${missing.join('、')} 年的资料，因此不能给出 ${label}的完整跨年趋势；下面只按资料原样列出已检索到年份的数据，没有补造缺少年份的数字。`]
+  const missingNote = missing.length ? `标题与摘要未出现 ${missing.join('、')} 年的年份字样；` : ''
+  return [`${missingNote}仅凭年份字样或发布时间无法确认 ${label}的逐年同口径数据是否完整；本轮只依据资料的标题与摘要。`]
 }

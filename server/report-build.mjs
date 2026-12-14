@@ -56,8 +56,7 @@ export function collectReportSources(toolLog) {
       // 摘要里「发布时间：2024/1/1 08:00:00」这类前缀不是资料内容，留着会让证据核对
       // 把日期数字当成「资料给过的数据」，所以只保留发布时间之后的部分。
       const snippet = clean(item?.snippet)
-        .replace(/^发布时间：[^；;]*[；;]\s*/u, '')
-        .replace(/^发布时间：\S+\s*/u, '')
+        .replace(/^发布时间：[^；;]*(?:[；;]\s*|$)/u, '')
       list.push({
         index: list.length + 1,
         title: clip(title, 80),
@@ -230,34 +229,22 @@ function clauseYears(text) {
   return [...new Set(String(text ?? '').match(YEAR_TOKEN) ?? [])]
 }
 
-/**
- * 跨年对比句（「2023 年到 2025 年销量由 800 万辆增至 1100 万辆」）：
- * **确实分属不同年份**时，数字来自不同年份的资料是正常的，不能一律按「拼数字」拦下。
- *
- * 成立条件（缺一不可，宁可拦下也不放行）：
- * ・小句里有 ≥2 个不同年份，且每个年份都能在同一条被引资料里找到；
- * ・每个数值都能落在一条**同时提到小句里某个年份**的被引资料里。
- * 只有 1 个年份的小句仍走原来的「同一条资料凑齐」规则 —— 「2026 年下调 20%」这类
- * 靠另一条资料补年份的写法照样拦得住。
- */
-function crossYearComparison(clause, sources) {
-  const years = clauseYears(clause)
-  if (years.length < 2) return false
-  const texts = sources.map(source => `${source.title} ${source.snippet}`)
-  if (!years.every(year => texts.some(text => text.includes(year)))) return false
-  const numbers = numericValues(clause).filter(item => !item.year)
-  if (!numbers.length) return false
-  return numbers.every(item => texts.some(text =>
-    missingNumbers(item.raw, text).length === 0 && years.some(year => text.includes(year))))
-}
-
 /** 找出「有数值、但没有任何一条被引资料能同时支持这些数值」的小句。 */
 function uncoveredNumericClauses(text, sources) {
   const bad = []
   for (const clause of String(text ?? '').split(CLAUSE_SPLIT).map(item => item.trim()).filter(Boolean)) {
-    if (!numericValues(clause).length) continue
+    const values = numericValues(clause)
+    if (!values.length) continue
+    const years = clauseYears(clause)
+    // 数字与年份同时出现并不证明它们对应同一指标；只接受资料中的原句。
+    if (years.length >= 2 || (years.length === 1 && values.some(item => !item.year))) {
+      const quoted = clause.replace(/\s+/g, '')
+      if (!sources.some(source => [source.title, source.snippet]
+        .some(value => String(value ?? '').replace(/\s+/g, '').includes(quoted)))) bad.push(clause)
+      continue
+    }
     const covered = sources.some(source => missingNumbers(clause, `${source.title} ${source.snippet}`).length === 0)
-    if (!covered && !crossYearComparison(clause, sources)) bad.push(clause)
+    if (!covered) bad.push(clause)
   }
   return bad
 }
@@ -280,30 +267,11 @@ function directionOf(clause) {
 }
 
 /**
- * 资料小句是否覆盖了 claim 小句里的全部数值。
- * 跨年对比句里通常没有单条资料能覆盖 —— 那说明方向差是「不同年份之间」的，不是原文被写反。
- */
-function mentionCoversAllNumbers(claimClause, sourceClause) {
-  const values = numericValues(claimClause)
-    .filter(item => Number.isFinite(item.value) && !item.year)
-    .map(item => item.value)
-  if (!values.length) return false
-  const sourceValues = numericValues(sourceClause)
-    .filter(item => Number.isFinite(item.value))
-    .map(item => item.value)
-  return values.every(value => sourceValues.some(candidate => sameValue(candidate, value)))
-}
-
-/**
  * 找出「同一数值、方向相反」的说法：资料里所有提到这个数值的小句都是反方向，
  * 正文却写成另一个方向。
  *
  * 例：资料标题与摘要都是「国产大模型价格下降20%」，正文写「国产大模型价格上涨20%」。
  * 多方向并存时不判（资料里既有涨 20% 也有跌 20% 时，无法只凭字面确定说的是哪一个）。
- *
- * 一句里同时出现两个年份（「2023 年到 2025 年增速由 35% 回落到 16%」）时，
- * 单个数值的方向不能代表整句：只有某条资料小句能覆盖句里全部数值，才判相反。
- * 否则「2023 年增长 35%、2025 年增长 16%」会被误报成「与原文相反」。
  *
  * @returns {{ value: string, claim: string, source: string }[]}
  */
@@ -315,7 +283,6 @@ export function contradictedClaims(text, sources) {
     if (!dir) continue
     const values = numericValues(clause).filter(item => Number.isFinite(item.value) && !item.year)
     if (!values.length) continue
-    const crossYear = clauseYears(clause).length >= 2
     for (const value of values) {
       const mentions = []
       for (const source of list) {
@@ -328,8 +295,6 @@ export function contradictedClaims(text, sources) {
         }
       }
       if (!mentions.length) continue
-      // 跨年对比句：没有单条资料覆盖全部数值时，方向差来自不同年份，不判相反。
-      if (crossYear && !mentions.some(item => mentionCoversAllNumbers(clause, item.clause))) continue
       // 只要有一条资料的小句方向相同，就不算相反（同一数值在两个方向都出现时也在此被放过）。
       if (mentions.some(item => item.dir === dir)) continue
       const opposite = mentions.find(item => item.dir === -dir)
@@ -374,6 +339,15 @@ function asciiWords(text) {
 // 资料明确说「未知 / 未公布」时，正文再出现量化断言就不算有依据。
 const UNKNOWN_MARKER = /(未知|不详|未公开|未披露|未公布|没有公布|尚未公布|无法确认|尚不清楚|未有定论|尚未确定|未能确认)/
 const QUANT_CLAIM = /(增长|下降|上升|下滑|达到|突破|超过|降至|升至|翻倍|规模|占比|销量|营收|利润|价格)/
+const ABSENCE_CLAIM = /(?:未|没有|不曾|尚未)(?:明确|详细|特别|具体|直接|充分|清楚|相关|任何)*(?:提及|提供|说明|关注|包含|涉及|披露|公布|给出|列出|显示|数据|信息|内容)|不含/
+
+function unsupportedAbsence(text, sources) {
+  const claim = clean(text)
+  if (!ABSENCE_CLAIM.test(claim)) return false
+  const compact = claim.replace(/\s+/g, '').replace(/[。！？!?]+$/u, '')
+  return !sources.some(source => [source.title, source.snippet]
+    .some(value => clean(value).replace(/\s+/g, '').includes(compact)))
+}
 
 /**
  * 一条要点能不能算「有检索依据」。
@@ -391,12 +365,16 @@ export function assessPointSupport(text, citedSources) {
   const sources = Array.isArray(citedSources) ? citedSources.filter(Boolean) : []
   const corpus = sources.map(source => `${source.title} ${source.snippet}`).join('\n')
   const issues = []
+  if (unsupportedAbsence(text, sources)) issues.push({ kind: 'absence' })
   const contradiction = contradictedClaims(text, sources)
   if (contradiction.length) issues.push({ kind: 'contradiction', claims: contradiction })
   const missing = missingNumbers(text, corpus)
   if (missing.length) issues.push({ kind: 'numbers', missing })
   // 数字分别来自两条资料时，「没缺数字」也可能是一句拼出来的新事实：同一小句必须有一条资料能全部支持。
-  else if (sources.length && uncoveredNumericClauses(text, sources).length) issues.push({ kind: 'numbers', missing: [] })
+  else if (sources.length) {
+    const uncovered = uncoveredNumericClauses(text, sources)
+    if (uncovered.length) issues.push({ kind: 'numbers', missing: [], crossYear: uncovered.some(clause => clauseYears(clause).length >= 2) })
+  }
   if (UNKNOWN_MARKER.test(corpus) && QUANT_CLAIM.test(String(text ?? ''))) issues.push({ kind: 'unknown' })
 
   const pointBigrams = cjkBigrams(text)
@@ -420,6 +398,9 @@ const citedLabel = indexes => indexes.map(index => `[${index}]`).join('')
 /** 把「没过证据核对」的要点写成明确的资料不足说明，而不是悄悄丢掉或当成结论。 */
 function unverifiedNote(text, indexes, issues) {
   const label = indexes.length ? citedLabel(indexes) : '（未标注来源）'
+  if (issues.some(issue => issue.kind === 'absence')) {
+    return `未能核实（${label} 只提供标题与摘要，不能据此判断全文是否包含相关内容）：${text}`
+  }
   const contradiction = issues.find(issue => issue.kind === 'contradiction')
   if (contradiction) {
     // 直接把资料原文摆出来：读者能看到「资料写的是下降」，不用相信我们的判断。
@@ -431,7 +412,10 @@ function unverifiedNote(text, indexes, issues) {
     if (numbers.missing.length) {
       return `资料不足（${label} 的标题/摘要里没有出现「${numbers.missing.join('、')}」）：${text}`
     }
-    return `未能核实（${label} 里的数字不是同一条资料给出的，无法确认属于同一事实）：${text}`
+    if (numbers.crossYear) {
+      return `未能核实（${label} 的标题/摘要没有可直接引用的跨年对比，无法确认年份、数值与指标的对应关系）：${text}`
+    }
+    return `未能核实（${label} 的标题/摘要无法确认数字、年份是否对应同一事实）：${text}`
   }
   if (issues.some(issue => issue.kind === 'unknown')) {
     return `未能核实（${label} 的摘要说明该项未知或未公布，正文没有给出具体数值）：${text}`
@@ -457,6 +441,8 @@ export function buildReportPrompt({ question, sources, draft, demo = false, maxS
     '3b) 年份必须来自资料：资料写 2025 年就写 2025 年，不要改成提问里的年份，也不要把别的年份的数字挂到用户问的年份上；',
     '3c) 资料只说「上涨 / 下降」而没有幅度时，不要自己补「三倍」「一半」「百分之九」「数倍」这类量级；',
     '3d) 方向必须与资料一致：资料写「下降」就写下降，不要把涨写成跌（反之亦然）；同一数值在资料里是两个方向时，不要挑一个当结论；',
+    '3e) 年份和数字一起出现时，逐条引用资料标题或摘要中已有的原句；不要把不同资料的数据拼成跨年结论。',
+    '3f) 没有读取全文，不要因标题或摘要没有信息就断言整篇资料没有提及；不确定之处只说明本轮标题与摘要的局限。',
     '4) 结论摘要里的每个事实也必须能对上资料，不要写资料里没有的说法；',
     '5) 不要写「已核实 / 已确认 / 已经证实」这类说法——编号只表示对应哪条资料；',
     '6) 不要输出链接或来源名称列表（界面和文件会单独列出）；',
@@ -547,6 +533,7 @@ function summaryIsSupported(summary, sources, points) {
   if (!text) return false
   if (/(已核实|已确认|已证实|经核实|真实可靠|事实核实)/.test(text)) return false
   const list = Array.isArray(sources) ? sources : []
+  if (unsupportedAbsence(text, list)) return false
   const corpus = list.map(source => `${source.title} ${source.snippet}`).join('\n')
   if (missingNumbers(text, corpus).length) return false
   if (list.length && uncoveredNumericClauses(text, list).length) return false
