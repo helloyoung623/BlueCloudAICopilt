@@ -115,6 +115,7 @@ import { seedDemoArtifact, wantsDemoPreview } from "./workbench/demo-seed";
 import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS, sidebarDemoNextId, wantsSidebarDemo } from "./sidebar/demo-seed";
 import { useDemoMode } from "./demo-mode";
 import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, DEMO_AUTOMATION_TASKS, DEMO_SEED_VERSION, DEMO_TASKS } from "./mode-data.ts";
+import { withDemoSendTimes } from "./chat/demo-message-times.ts";
 import { demoSentText, ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
 import { makeExampleFiles } from "./components/library-example-files";
 import { buildDemoLibrarySources, isUntouchedIntermediateDemoMessages, isUntouchedLegacyDemoMessages, loadSourceLinks, saveSourceLinks, resolveLibraryFileLocation, libraryLocateFailureText, sourceLinkErrorText } from "./components/library-locate";
@@ -1106,6 +1107,9 @@ export default function App() {
     if (demo && seedOk) {
       conversations = ensureDemoLibrarySources(conversations ?? []);
     }
+    // 早于「发送时间」落盘的演示数据不会重新种种子：这里只补缺失的 at（不动正文、
+    // 不覆盖用户改过的内容），让已有演示会话的操作栏也能看到时间；真实模式不补。
+    if (demo) conversations = withDemoSendTimes(conversations ?? []);
     return { conversations: conversations ?? [], projects: projects ?? [], automationTasks: automationTasks ?? [] };
   }, []);
 
@@ -1699,7 +1703,7 @@ export default function App() {
     // 仍在执行中的 process（thinking）跳过，避免把它切成"恢复进度"态。
     const freezePrevious = freezePreviousMessages;
     if (demoState) {
-      const appendUser: (list: Message[]) => Message[] = prev => [...freezePrevious(prev), { role: "user", text, attachments: sentAttachments, sendState: demoState }];
+      const appendUser: (list: Message[]) => Message[] = prev => [...freezePrevious(prev), { role: "user", text, at: Date.now(), attachments: sentAttachments, sendState: demoState }];
       if (isNewConversation) setMessages(appendUser); else applyToConversation(convId, appendUser);
       return;
     }
@@ -1707,7 +1711,7 @@ export default function App() {
     if (isRichSample) {
       const appendRich: (list: Message[]) => Message[] = prev => [
         ...freezePrevious(prev),
-        { role: "user", text, attachments: sentAttachments },
+        { role: "user", text, at: Date.now(), attachments: sentAttachments },
         { role: "ai", text: RICH_TEXT_SAMPLE_LEAD, html: RICH_TEXT_SAMPLE_HTML, plainText: RICH_TEXT_SAMPLE_PLAIN, animateRich: true, followUps: RICH_TEXT_FOLLOW_UPS },
       ];
       if (isNewConversation) setMessages(appendRich); else applyToConversation(convId, appendRich);
@@ -1778,7 +1782,7 @@ export default function App() {
           ));
           return [...base, initialProcess];
         }
-        return [...freezePrevious(prev), { role: "user", text, attachments: sentAttachments }, initialProcess];
+        return [...freezePrevious(prev), { role: "user", text, at: Date.now(), attachments: sentAttachments }, initialProcess];
       };
       if (isNewConversation) setMessages(appendRun); else applyToConversation(convId, appendRun);
     }

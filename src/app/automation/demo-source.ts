@@ -16,6 +16,7 @@
 // 纯函数模块，不依赖 React / localStorage，浏览器与 Node 单测都能直接导入。
 
 import type { HistoryItem, Message } from "../chat/types.ts";
+import { demoMessageAt } from "../chat/demo-message-times.ts";
 import type { AutomationTask, RunRecord } from "../components/automation/types.ts";
 import { runResultPreview } from "./run-preview.ts";
 import { demoRunResult } from "./demo-results.ts";
@@ -114,7 +115,7 @@ function syncRunMessages(
     const record = managed[i];
     anchors.push(messages.length);
     messages.push(
-      { role: "user", text: sent, instant: true },
+      { role: "user", text: sent, at: demoMessageAt(messages.length), instant: true },
       demoRunProcess(task.id, record.status === "失败"),
       { role: "ai", text: demoRunResult(task.id, record.time, task.prompt), instant: true },
     );
@@ -175,6 +176,7 @@ export function buildDemoAutomationSource(
       {
         role: "user",
         text: `帮我建个自动化任务：${task.prompt}（${task.cycle}执行）`,
+        at: demoMessageAt(0),
         instant: true,
       },
       {
