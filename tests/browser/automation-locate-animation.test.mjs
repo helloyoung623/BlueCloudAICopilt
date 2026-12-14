@@ -263,11 +263,13 @@ test("旧数据的每周经营复盘：补齐运行消息后会话有 3 条用�
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
 
-    // 模拟合并前落盘的旧数据：每周经营复盘已有创建会话（只有创建两轮消息），
+    // 模拟合并前落盘的旧数据：每周经营复盘已有创建会话（只有创建两轮消息，没有执行过程），
     // 两条运行记录都没有落点——正是截图里「只有 1 条数据」的来源。
     await page.evaluate(({ conversationsKey, automationKey }) => {
       const conversations = JSON.parse(localStorage.getItem(conversationsKey) ?? "[]").map(item =>
-        item.id === 9202 ? { ...item, messages: item.messages.slice(0, 2) } : item);
+        item.id === 9202
+          ? { ...item, messages: item.messages.filter(message => message.role !== "process").slice(0, 2) }
+          : item);
       localStorage.setItem(conversationsKey, JSON.stringify(conversations));
       const tasks = JSON.parse(localStorage.getItem(automationKey) ?? "[]").map(task =>
         task.id === "demo-automation-2"
@@ -306,6 +308,112 @@ test("旧数据的每周经营复盘：补齐运行消息后会话有 3 条用�
     await waitForText(page, "运行记录", 8000);
     assert.ok(await clickText(page, "运行记录"), "应能切到运行记录");
     assert.equal(await clickAria(page, "定位到消息位置"), true, "图钉应能定位到运行消息");
+
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+// 运行记录图钉必须真的停在目标消息上：早前没有上定位锁，切会话后聊天视图的
+// 「贴底跟随」会把滚动拉回最后一条，用户看到的是「跳过去了，但停在别处」。
+// 这里挑最早的一次执行（会话最上方），如果还被拉到底，目标行就不在视口里。
+test("运行记录图钉把目标消息滚进视口，并带出该轮执行过程", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page, errors }) => {
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+
+    const seeded = await page.evaluate(({ conversationsKey, automationKey }) => {
+      const tasks = JSON.parse(localStorage.getItem(automationKey) ?? "[]");
+      const task = tasks.find(item => item.id === "demo-automation-1");
+      if (!task) return null;
+      // 有耗时的记录才有图钉；面板按记录顺序渲染。
+      const pinned = (task.records ?? []).filter(record => Boolean(record.duration));
+      const oldest = pinned[pinned.length - 1];
+      const failed = pinned.find(record => record.status === "失败");
+      return {
+        pinnedCount: pinned.length,
+        oldestPin: pinned.length - 1,
+        oldestIndex: oldest.messageIndex,
+        failedPin: pinned.indexOf(failed),
+        failedIndex: failed?.messageIndex,
+      };
+    }, { conversationsKey: CONVERSATIONS_KEY, automationKey: AUTOMATION_KEY });
+    assert.ok(seeded, "演示种子应已就绪");
+    assert.equal(seeded.pinnedCount, 3, "成功 / 失败各一条图钉，加上补发成功共三条");
+
+    assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
+    await waitForText(page, "每日早报", 8000);
+    assert.equal(await openSeedAutomationDetail(page, "每日早报"), true, "应能打开任务详情");
+    await waitForText(page, "运行记录", 8000);
+    assert.ok(await clickText(page, "运行记录"), "应能切到运行记录");
+    await waitForText(page, "未执行", 8000);
+
+    const clickPin = pinIndex => page.evaluate((index) => {
+      const pins = [...document.querySelectorAll('button[aria-label="定位到消息位置"]')];
+      const button = pins[index];
+      if (!(button instanceof HTMLElement)) return false;
+      button.click();
+      return true;
+    }, pinIndex);
+
+    // ① 点最早那条（08:30）的图钉：目标消息要停在视口里，且不能是「被拉到底」。
+    assert.equal(await clickPin(seeded.oldestPin), true, "最早那条记录应有图钉");
+    await page.waitForFunction((index) => {
+      const bubble = document.querySelector(`[data-message-index="${index}"] .user-message`);
+      return (bubble?.getAnimations?.().length ?? 0) > 0;
+    }, { timeout: 8000 }, seeded.oldestIndex);
+    await sleep(600);
+
+    const located = await page.evaluate((index) => {
+      const scroller = document.querySelector("[data-chat-scroll]");
+      const row = document.querySelector(`[data-message-index="${index}"]`);
+      if (!scroller || !row) return null;
+      const sr = scroller.getBoundingClientRect();
+      const rr = row.getBoundingClientRect();
+      const process = row.nextElementSibling;
+      const answer = process?.nextElementSibling;
+      return {
+        inViewport: rr.top >= sr.top - 4 && rr.bottom <= sr.bottom + 4,
+        scrollTop: Math.round(scroller.scrollTop),
+        maxScroll: Math.round(scroller.scrollHeight - scroller.clientHeight),
+        processText: (process?.textContent || "").replace(/\s+/g, " ").trim(),
+        answerText: (answer?.textContent || "").replace(/\s+/g, " ").trim(),
+      };
+    }, seeded.oldestIndex);
+
+    assert.ok(located, "目标消息行应挂载");
+    assert.equal(located.inViewport, true, "定位后目标消息应在视口内居中");
+    assert.ok(located.scrollTop < located.maxScroll - 40, "不应被贴底跟随拉到底部");
+    assert.ok(located.processText.includes("任务已完成"), "目标消息后面应带出该轮执行过程");
+    assert.ok(located.answerText.includes("行业新闻"), "执行过程后面是这次的结果");
+
+    // ② 点失败那条（08:31）的图钉：过程里写明失败步骤，结果是失败说明。
+    // 定位会切回会话，先回到自动化任务页重新打开详情。
+    assert.ok(await clickText(page, "自动化任务"), "应能回到自动化任务页");
+    await waitForText(page, "每日早报", 8000);
+    assert.equal(await openSeedAutomationDetail(page, "每日早报"), true, "应能重新打开任务详情");
+    await waitForText(page, "运行记录", 8000);
+    assert.ok(await clickText(page, "运行记录"), "应能切到运行记录");
+    await waitForText(page, "失败", 8000);
+    assert.equal(await clickPin(seeded.failedPin), true, "失败记录应有图钉");
+    await page.waitForFunction((index) => {
+      const bubble = document.querySelector(`[data-message-index="${index}"] .user-message`);
+      return (bubble?.getAnimations?.().length ?? 0) > 0;
+    }, { timeout: 8000 }, seeded.failedIndex);
+    await sleep(600);
+
+    const failure = await page.evaluate((index) => {
+      const row = document.querySelector(`[data-message-index="${index}"]`);
+      if (!row) return null;
+      const process = row.nextElementSibling;
+      const answer = process?.nextElementSibling;
+      return {
+        processText: (process?.textContent || "").replace(/\s+/g, " ").trim(),
+        answerText: (answer?.textContent || "").replace(/\s+/g, " ").trim(),
+      };
+    }, seeded.failedIndex);
+    assert.ok(failure?.processText.includes("任务已完成"), "失败轮同样有执行过程");
+    assert.ok(failure?.answerText.includes("失败原因"), "失败轮的结果是失败说明");
 
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });

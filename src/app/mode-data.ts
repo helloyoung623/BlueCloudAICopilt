@@ -201,8 +201,12 @@ const RAW_DEMO_AUTOMATION_TASKS: AutomationTask[] = [
     "newspaper",
     demoSchedule({ cycle: "每天", weekdays: ["周一", "周二", "周三", "周四", "周五"], time: "08:30" }),
     [
+      // 一份记录覆盖成功 / 未执行 / 失败三种状态：08:30 首跑成功 → 08:31 抓竞品超时失败
+      // → 08:32 重试排队期间该时段未触发 → 08:33 重试成功补发。列表最新在上。
+      { id: "demo-run-7", time: "08:33", status: "成功", text: "每天早上汇总行业新闻与竞品动态，发一份简报到会话。", duration: "2m48s" },
+      { id: "demo-run-6", time: "08:32", status: "未执行", text: "本轮未触发：上一轮失败的重试仍在排队，按规则跳过，不计入扣费。" },
+      { id: "demo-run-2", time: "08:31", status: "失败", text: "每天早上汇总行业新闻与竞品动态，发一份简报到会话。", duration: "1m05s" },
       { id: "demo-run-1", time: "08:30", status: "成功", text: "每天早上汇总行业新闻与竞品动态，发一份简报到会话。", duration: "3m12s" },
-      { id: "demo-run-2", time: "08:31", status: "成功", text: "每天早上汇总行业新闻与竞品动态，发一份简报到会话。", duration: "2m48s" },
     ],
   ),
   demoAutomation(

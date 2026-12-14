@@ -115,7 +115,7 @@ import { seedDemoArtifact, wantsDemoPreview } from "./workbench/demo-seed";
 import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS, sidebarDemoNextId, wantsSidebarDemo } from "./sidebar/demo-seed";
 import { useDemoMode } from "./demo-mode";
 import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, DEMO_AUTOMATION_TASKS, DEMO_TASKS } from "./mode-data.ts";
-import { ensureDemoAutomationSources } from "./automation/demo-source.ts";
+import { demoSentText, ensureDemoAutomationSources } from "./automation/demo-source.ts";
 import { makeExampleFiles } from "./components/library-example-files";
 import { buildDemoLibrarySources, isUntouchedIntermediateDemoMessages, isUntouchedLegacyDemoMessages, loadSourceLinks, saveSourceLinks, resolveLibraryFileLocation, libraryLocateFailureText, sourceLinkErrorText } from "./components/library-locate";
 import { flashLocatedFileCard, flashLocatedMessageRow } from "./components/locate-animation";
@@ -1040,6 +1040,8 @@ export default function App() {
   const modeSwitchSeq = useRef(0);
   // 每次定位请求自增；旧请求即使还在等消息渲染，也不再滚动。
   const libraryLocateSeq = useRef(0);
+  // 运行记录图钉的定位同样按请求计数：连点两条记录时只认最后一次。
+  const runLocateSeq = useRef(0);
   // 文件内容写入是异步的：按模式各记一个序号，丢掉同一模式里过期的写入。
   // 分模式而不是全局，是为了让「切走旧模式的最后一次落盘」不被新模式的新写入顶掉。
   const projectSaveSeq = useRef<{ real: number; demo: number }>({ real: 0, demo: 0 });
@@ -2581,6 +2583,10 @@ export default function App() {
       toast.error("该任务已删除", { id: "automation-locate" });
       return;
     }
+    // 定位期间先上锁：聊天视图切会话时会「钉住当前一轮」，本轮回答超过一屏还会贴底跟随，
+    // 它不知道这次滚动来自定位，会把视图拉回最后一轮提问（表现为「跳过去了，但没停在目标消息上」）。
+    // 资料库 / 产物面板的定位走的也是这套锁。
+    lockLocateScroll();
     setMobileNavigationOpen(false);
     setStage("idle");
     dispatchView({ type: "chat" });
@@ -2590,23 +2596,61 @@ export default function App() {
     setSelectedProjectId(null);
     setActiveProjectId(target.projectId ?? null);
     setActiveHistoryId(target.id);
+
+    const token = ++runLocateSeq.current;
+    const modeAtLocate = modeSwitchSeq.current;
     applyToConversation(target.id, toInstantMessages);
-    // 等会话渲染完再滚过去：优先按记录里的消息位置，找不到再退回「含该任务卡片 / 任务文案的最后一条」
-    window.setTimeout(() => {
-      const rows = [...document.querySelectorAll<HTMLElement>("[data-message-index]")];
-      const byIndex = record.messageIndex !== undefined
-        ? rows.find(el => Number(el.dataset.messageIndex) === record.messageIndex) ?? rows[record.messageIndex]
-        : undefined;
-      const fallback = [...rows].reverse().find(el => (
-        el.querySelector(`[data-automation-card="${task.id}"]`) || el.innerText.includes(task.prompt.slice(0, 10))
-      ));
-      const node = byIndex ?? fallback;
-      if (!node) return;
-      node.scrollIntoView({ behavior: "smooth", block: "center" });
-      // 与时间轴（导航）定位完全一致：亮的是消息气泡本身，不是整行铺一条蓝带；
-      // 行内没有气泡（例如落在 AI 产物行）时才退回整行闪烁。
-      flashLocatedMessageRow(node);
-    }, 260);
+
+    const stillCurrent = () => token === runLocateSeq.current
+      && modeSwitchSeq.current === modeAtLocate
+      && activeViewRef.current === "chat"
+      && activeHistoryIdRef.current === target.id;
+
+    // 目标行：优先按记录里的消息位置；索引可能因旧数据、或升级时新插入的执行过程而漂移，
+    // 找不到就退回「含这次发送内容」的提问行，再退回创建时的自动化卡片。
+    const rowFor = () => {
+      const scroller = document.querySelector<HTMLElement>("[data-chat-scroll]");
+      if (!scroller) return undefined;
+      if (record.messageIndex !== undefined) {
+        const exact = scroller.querySelector<HTMLElement>(`[data-message-index="${record.messageIndex}"]`);
+        if (exact) return exact;
+      }
+      const rows = [...scroller.querySelectorAll<HTMLElement>("[data-message-index]")];
+      const sent = (record.text || demoSentText(task)).slice(0, 12);
+      return [...rows].reverse().find(el => el.querySelector(".user-message") && (el.innerText || "").includes(sent))
+        ?? [...rows].reverse().find(el => el.querySelector(`[data-automation-card="${task.id}"]`));
+    };
+    // 记下我们写进去的 scrollTop：中间只要有人滚动过（用户自己翻历史、或别的逻辑仍在抢），
+    // 后续校正立刻停手，绝不和用户抢滚动条。
+    let settledTop: number | null = null;
+    const place = () => {
+      if (!stillCurrent()) return false;
+      const scroller = document.querySelector<HTMLElement>("[data-chat-scroll]");
+      if (settledTop !== null && scroller && Math.abs(scroller.scrollTop - settledTop) > 4) return false;
+      const row = rowFor();
+      if (!row) return false;
+      row.scrollIntoView({ behavior: "instant", block: "center" });
+      if (scroller) settledTop = scroller.scrollTop;
+      return true;
+    };
+    const deadline = performance.now() + 3000;
+    const scrollWhenReady = () => {
+      if (!stillCurrent()) { releaseLocateScroll(); return; }
+      const row = rowFor();
+      if (!row) {
+        if (performance.now() < deadline) window.requestAnimationFrame(scrollWhenReady);
+        else releaseLocateScroll(); // 目标行始终没渲染出来：别让定位锁残留到下一个场景
+        return;
+      }
+      if (!place()) { releaseLocateScroll(); return; }
+      // 与时间轴（导航）定位完全一致：亮的是消息气泡本身，不是整行铺一条蓝带。
+      flashLocatedMessageRow(row);
+      // 字体 / 图标加载完还会二次布局，落位后在稳定期内持续校正。
+      for (const delay of [80, 200, 400, 900, 1500]) {
+        window.setTimeout(() => { place(); }, delay);
+      }
+    };
+    window.requestAnimationFrame(scrollWhenReady);
   };
 
   // 资料库文件「定位到消息位置」：按当前模式读关联，打开来源任务并滚到文件所在消息。

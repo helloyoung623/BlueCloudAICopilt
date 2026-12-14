@@ -21,10 +21,23 @@ const MORNING_REPORT = `## 每日早报
 **提示**
 今日未发现负面舆情。竞品 B 的定价页昨日有小幅调整，暂未发布公告。`;
 
-// 每日早报：08:31 补发（首版漏一条，重跑补齐）
+// 每日早报：08:31 本轮失败（抓竞品更新时接口超时）
+const MORNING_REPORT_FAILED = `## 每日早报（本轮未完成）
+
+**失败原因**
+抓取竞品官网更新时接口连续返回 504（网关超时），自动重试 1 次仍未成功，本轮没有生成简报。
+
+**已完成的部分**
+- 行业新闻已检索完成，共 2 条，暂存未发送。
+- 竞品 A、竞品 B 的更新已抓到。
+
+**下一步**
+重试已排队，成功后在这里补发完整简报；也可以直接点「立即执行」手动重跑。`;
+
+// 每日早报：08:33 重试成功（补发，补齐失败那轮没拿到的竞品 C）
 const MORNING_REPORT_RETRY = `## 每日早报（补发）
 
-上一版漏掉了竞品 C 的动态，这里补齐，其余内容不变。
+08:31 那轮抓取竞品 C 时接口超时，本轮重试已补齐，其余内容不变。
 
 **行业新闻**
 1. AI 办公进入「自动交付」阶段：两家头部厂商把报表生成做成默认能力，可直接从业务系统取数。
@@ -100,7 +113,8 @@ const GENERIC_REPORT = `## 执行结果
 const RUN_RESULTS: Record<string, Record<string, string>> = {
   "demo-automation-1": {
     "08:30": MORNING_REPORT,
-    "08:31": MORNING_REPORT_RETRY,
+    "08:31": MORNING_REPORT_FAILED,
+    "08:33": MORNING_REPORT_RETRY,
   },
   "demo-automation-2": {
     "17:00": WEEKLY_REPORT,
