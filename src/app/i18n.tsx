@@ -324,6 +324,8 @@ const englishTranslations: Record<string, string> = {
   "任务已开启": "Automation enabled",
   "保存成功": "Saved",
   "暂无运行记录": "No run history",
+  "AI 执行结果": "AI result",
+  "未执行说明": "Why it was skipped",
   "自动化任务名称": "Automation name",
   "名称": "Name",
   "运行记录": "Run history",
