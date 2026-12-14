@@ -99,12 +99,81 @@ test('今日宽泛新闻提供可供总结的摘要，排除过期、无日期�
       'https://feeds.bbci.co.uk/zhongwen/simp/rss.xml',
       'https://feeds.bbci.co.uk/news/world/rss.xml',
       'https://www.theguardian.com/world/rss',
+      'https://www.chinanews.com.cn/rss/scroll-news.xml',
     ])
     assert.deepEqual(result.output.results.map(item => item.title), ['今日报道'])
     assert.match(result.output.results[0].snippet, /事件正在调查/)
     assert.match(result.output.notice, /发布时间不等于事件发生时间/)
     assert.deepEqual(result.output.sources.map(item => item.url), ['https://example.com/today'])
   } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('海外摘要源超时但国内源可用时仍返回今日实质摘要，不混入旧消息或纯标题', async () => {
+  const originalFetch = globalThis.fetch
+  const keepAlive = setTimeout(() => {}, 1500)
+  const calls = []
+  const today = new Date().toUTCString()
+  const yesterday = new Date(Date.now() - 86400000).toUTCString()
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input)
+    calls.push(url.hostname)
+    if (url.hostname !== 'www.chinanews.com.cn') {
+      return new Promise((resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true })
+      })
+    }
+    return new Response(`<rss><channel>
+      <item><title>昨日报道</title><link>https://example.com/old</link><pubDate>${yesterday}</pubDate><description>这条报道提供了足够长度的摘要内容，但是文章发布日期不是今天，不能进入今日报告。</description></item>
+      <item><title>只有标题</title><link>https://example.com/title</link><pubDate>${today}</pubDate></item>
+      <item><title>今日报道</title><link>https://example.com/today</link><pubDate>${today}</pubDate><description>有关部门公布了本次事件的调查进展，并明确说明后续安排仍需等待进一步公告，尚未形成最终结论。</description></item>
+    </channel></rss>`)
+  }
+  try {
+    const started = Date.now()
+    const result = await executeTool('web_search', { query: '今天重要新闻' }, {
+      userText: '帮我调研今天发生的重要新闻，整理成一份 Word 报告，附上检索来源。',
+      searchTimeoutMs: 1200,
+    })
+    assert.equal(result.ok, true, JSON.stringify(result.output))
+    assert.deepEqual(result.output.results.map(item => item.url), ['https://example.com/today'])
+    assert.ok(calls.includes('www.chinanews.com.cn'), '海外源不可用时仍应尝试国内公开 RSS 摘要源')
+    assert.ok(Date.now() - started < 1500, '不能额外消费报告整理预留')
+    assert.ok(result.output.warnings.length > 0, '来源故障与回退必须如实说明')
+  } finally {
+    clearTimeout(keepAlive)
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('今日摘要检索被用户停止时中止全部来源请求', async () => {
+  const originalFetch = globalThis.fetch
+  const controller = new AbortController()
+  const calls = []
+  const aborted = []
+  globalThis.fetch = async (input, init) => {
+    const host = new URL(input).hostname
+    calls.push(host)
+    return new Promise((resolve, reject) => {
+      init.signal.addEventListener('abort', () => {
+        aborted.push(host)
+        reject(init.signal.reason)
+      }, { once: true })
+    })
+  }
+  const timer = setTimeout(() => controller.abort(), 30)
+  try {
+    const result = await executeTool('web_search', { query: '今天重要新闻' }, {
+      userText: '今天发生了哪些大事？',
+      searchTimeoutMs: 1200,
+      signal: controller.signal,
+    })
+    assert.equal(result.ok, false)
+    assert.equal(result.output.code, 'SEARCH_ABORTED')
+    assert.deepEqual(aborted, calls)
+  } finally {
+    clearTimeout(timer)
     globalThis.fetch = originalFetch
   }
 })
@@ -117,10 +186,16 @@ test('不同问法和错别字仍识别为新闻概览，不丢失明确的主�
     '今日有什么大事情？',
     '今天发生啥事了',
     '请帮我总结今天的重要新闻',
+    '帮我调研今天发生的重要新闻，整理成一份 Word 报告，附上检索来源。',
   ]) {
     assert.equal(isBroadTodayNewsRequest(prompt), true, prompt)
   }
-  for (const prompt of ['今天发生了哪些财经大事？', '历史上的今天发生了哪些大事？', '今天的新闻和北京天气怎么样？']) {
+  for (const prompt of [
+    '今天发生了哪些财经大事？',
+    '历史上的今天发生了哪些大事？',
+    '今天的新闻和北京天气怎么样？',
+    '帮我调研今天新能源汽车的重要新闻，整理成一份 Word 报告，附上检索来源。',
+  ]) {
     assert.equal(isBroadTodayNewsRequest(prompt), false, prompt)
   }
 })

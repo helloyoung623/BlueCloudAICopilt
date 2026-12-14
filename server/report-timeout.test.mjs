@@ -188,6 +188,30 @@ const textOf = events => events
   .map(event => event.data.text)
   .join('')
 
+test('演示凭证使用实时检索：正文和三种报告文件不被误标为演示数据', async () => {
+  const { events, reports } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研新能源行业现状，生成 Word、PDF 和 Markdown 报告' }],
+  })
+
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+  assert.equal(reports.length, 1)
+  assert.equal(JSON.parse(reports[0].messages[1].content).demo, false)
+  assert.doesNotMatch(textOf(events), /【演示模式】|本报告在演示环境生成/)
+  assert.match(textOf(events), /没有读取网页正文/)
+  assert.match(textOf(events), /不代表已核实其真实性/)
+
+  const files = events.filter(event => event.event === 'report.file').map(event => event.data)
+  assert.deepEqual(files.map(file => file.format).sort(), ['docx', 'md', 'pdf'])
+  for (const file of files) {
+    assert.doesNotMatch(file.name, /（演示）/)
+    assert.notEqual(file.demo, true)
+    assert.ok(Buffer.from(file.base64, 'base64').length > 0)
+  }
+  const markdown = Buffer.from(files.find(file => file.format === 'md').base64, 'base64').toString('utf8')
+  assert.doesNotMatch(markdown, /本报告在演示环境生成|演示模式：/)
+  assert.match(markdown, /没有读取网页正文/)
+})
+
 test('草稿那次调用超时：不把整轮判死，用已检索到的资料照常出报告', async () => {
   const { events, reports, elapsedMs } = await runTurn({
     messages: [{ role: 'user', content: '帮我调研新能源行业现状，生成 Word 报告' }],

@@ -1148,7 +1148,7 @@ export async function handleChat(req, res) {
     const draft = state.final?.answer ?? ''
     // 来源只认本轮成功的 web_search：报告里出现的每个编号都必须对得上这里的真实结果。
     const sources = collectReportSources(state.toolLog)
-    const demo = state.input.demoMode === true || sourcesAreDemo(sources)
+    const demo = sourcesAreDemo(sources)
 
     sse(res, 'plan.summary', {
       text: '正在整理调研报告',

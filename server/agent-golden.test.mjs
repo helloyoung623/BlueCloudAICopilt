@@ -111,7 +111,7 @@ const RSS_FIXED = rss('Mon, 01 Jan 2024 00:00:00 GMT')
 function externalFetch(url) {
   if (url.hostname === 'icons.kubai.design') return new Response('<urlset></urlset>')
   if (url.hostname === 'news.google.com') return new Response(RSS_FIXED)
-  if (url.hostname === 'feeds.bbci.co.uk' || url.hostname === 'www.theguardian.com') return new Response(RSS_TODAY)
+  if (['feeds.bbci.co.uk', 'www.theguardian.com', 'www.chinanews.com.cn'].includes(url.hostname)) return new Response(RSS_TODAY)
   throw new Error(`Unexpected external request: ${url.hostname}${url.pathname}`)
 }
 
@@ -592,7 +592,7 @@ const SCENARIOS = [
     },
   },
   {
-    // 演示模式：报告照常生成，但文件名带「（演示）」，正文顶部标注模拟数据。
+    // 演示凭证不代表模拟来源：实时检索的报告不加演示横幅和文件名后缀。
     name: 'report-demo',
     body: { model: 'zhipu', modelToken: DEMO_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国内大模型的价格战' }] },
     chat: i => i === 0
