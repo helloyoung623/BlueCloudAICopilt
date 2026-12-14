@@ -5,6 +5,9 @@ import { Readable } from 'node:stream'
 
 process.env.ZHIPU_API_KEY = 'test-key-for-local-agent-tests'
 process.env.ZHIPU_BASE_URL = 'http://localhost:9876'
+// 自动化执行轮会分到强模型档（deepseek），也指向本地假上游，用例不必出网。
+process.env.DEEPSEEK_API_KEY = 'test-key-for-local-agent-tests-deepseek'
+process.env.DEEPSEEK_BASE_URL = 'http://localhost:9876'
 // 模型开关上线后 /api/chat 必须带解锁凭证；这批用例只关心执行过程，统一用测试密码签一个
 // （密码不能是 123456 这类弱值，服务端会按配置错误拒绝，与用例关注点无关）
 process.env.MODEL_SWITCH_PASSWORD = '483927'
@@ -37,7 +40,7 @@ const SAMPLE_PAGE = {
   },
 }
 
-async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, workbench = false, spec, specFailThen = null, news = false, reviewFails = false, reviewEmptyOnce = false, capture = null }) {
+async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, workbench = false, automationRun = false, spec, specFailThen = null, news = false, reviewFails = false, reviewEmptyOnce = false, capture = null }) {
   const originalFetch = globalThis.fetch
   let modelCalls = 0
   let specCalls = 0
@@ -91,7 +94,7 @@ async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, wor
     }
     throw new Error(`Unexpected request: ${url.hostname}`)
   }
-  const req = Readable.from([Buffer.from(JSON.stringify({ messages: [{ role: 'user', content: prompt }], workbench, model: 'zhipu', modelToken: MODEL_TOKEN }))])
+  const req = Readable.from([Buffer.from(JSON.stringify({ messages: [{ role: 'user', content: prompt }], workbench, automationRun, model: 'zhipu', modelToken: MODEL_TOKEN }))])
   const res = new EventEmitter()
   const chunks = []
   res.writeHead = () => {}
@@ -200,6 +203,26 @@ test('自动化条件不齐时，不把核对条件写成已配置任务', async
   assert.equal(plan.text, '正在核对自动化任务条件')
   assert.equal(result.label, '核对任务条件')
   assert.equal(result.output.created, false)
+  assert.ok(events.some(event => event.event === 'run.end'))
+})
+
+test('自动化执行轮只写本次结果，提示词禁止「重跑 / 补全」这类过程说明', async () => {
+  const bodies = []
+  const events = await runChat({
+    prompt: '汇总本周经营数据并输出复盘报告。',
+    automationRun: true,
+    firstDelta: { content: '<p>本周经营复盘</p>' },
+    answer: '',
+    capture: bodies,
+  })
+  const system = String(bodies[0]?.messages?.[0]?.content ?? '')
+  assert.match(system, /【本次是任务执行】/)
+  // 落点会话里还留着上次的执行结果，模型会自己写「（重跑补全）」「在 17:00 版基础上补了…」
+  assert.match(system, /【只写本次结果】/)
+  assert.match(system, /不要给标题加/)
+  assert.match(system, /重跑/)
+  // 执行轮不能再建任务：工具表里摘掉 create_automation
+  assert.ok(!bodies[0].tools.some(tool => tool.function.name === 'create_automation'))
   assert.ok(events.some(event => event.event === 'run.end'))
 })
 
