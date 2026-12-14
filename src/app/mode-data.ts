@@ -252,4 +252,4 @@ export const DEMO_TASKS: HistoryItem[] = [...demoAutomationSeed.conversations, .
 // 记录按自己的落点对齐轮次）后，早先打开过的浏览器会一直停在旧样子。
 // 版本号不一致时，App 侧用 resetDemoAutomationSources 把「预置演示任务」整体重建一次；
 // 用户自建的任务、自建的会话一律不碰。修改演示种子后记得 +1。
-export const DEMO_SEED_VERSION = 6;
+export const DEMO_SEED_VERSION = 8;

@@ -182,10 +182,10 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
     const topTwo = rows.slice(0, 2);
     assert.deepEqual(topTwo.map(row => row.workbenchId).sort(), ["artifact-demo-preview", "artifact-demo-preview-2"]);
     const byId = Object.fromEntries(rows.filter(row => row.workbenchId).map(row => [row.workbenchId, row]));
-    assert.equal(byId["artifact-demo-preview"].name, "Q4 华东大区经营复盘");
+    assert.equal(byId["artifact-demo-preview"].name, "华东大区经营复盘");
     assert.equal(byId["artifact-demo-preview"].sourceText, "经营复盘工作台搭建");
     assert.match(byId["artifact-demo-preview"].icon, /workbench-icon-app\.svg/, "工作台 A 用应用图标");
-    assert.equal(byId["artifact-demo-preview"].action, "文件操作 Q4 华东大区经营复盘");
+    assert.equal(byId["artifact-demo-preview"].action, "文件操作 华东大区经营复盘");
     assert.equal(byId["artifact-demo-preview-2"].name, "项目交付看板");
     assert.equal(byId["artifact-demo-preview-2"].sourceText, "项目交付看板搭建");
     assert.match(byId["artifact-demo-preview-2"].icon, /workbench-icon-book\.svg/, "工作台 B 用文档图标");
@@ -194,7 +194,7 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
     // ② 侧栏：默认导航含工作台 A；A 的生成任务不在任务列表；B 的任务在任务列表且第一条就是生成工作台
     const navItem = await page.evaluate(() =>
       document.querySelector('[data-sidebar-nav-item="wb:artifact-demo-preview"]')?.innerText.trim() ?? null);
-    assert.ok(navItem && navItem.includes("Q4 华东大区经营复盘"), "默认导航应有工作台 A");
+    assert.ok(navItem && navItem.includes("华东大区经营复盘"), "默认导航应有工作台 A");
     assert.equal(await taskInSidebar(page, "经营复盘工作台搭建"), false, "A 加入导航后生成它的任务应从任务列表移除");
     assert.equal(await taskInSidebar(page, "项目交付看板搭建"), true, "工作台 B 的生成任务应留在任务列表");
     const navigation = await readStorage(page, DEMO_NAV_KEY);
@@ -208,6 +208,15 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
       const card = document.querySelector("[data-workbench-card]");
       return Boolean(card && (card.textContent || "").includes("项目交付看板"));
     }, { timeout: 8000 });
+    // mock 任务在提问与回答之间要有 AI 执行过程（不是凭空直接出结果）
+    const chatWithProcess = await page.$eval("[data-chat-scroll]", node => node.innerText);
+    assert.match(chatWithProcess, /任务已完成/, "mock 工作台任务应带执行过程");
+    await clickText(page, "任务已完成");
+    await clickText(page, "工作台搭建过程");
+    await page.waitForFunction(() => {
+      const scroller = document.querySelector("[data-chat-scroll]");
+      return Boolean(scroller && scroller.innerText.includes("读取在建项目进度与风险数据"));
+    }, { timeout: 4000 });
 
     // ③ 点导航工作台 A：默认全屏
     const clickedNav = await page.evaluate(() => {
@@ -223,16 +232,16 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
       return Boolean(panel && (panel.textContent || "").includes("核心指标"));
     }, { timeout: 8000 });
     const panelText = await page.$eval("[data-workbench-panel-fullscreen]", node => node.textContent || "");
-    assert.match(panelText, /Q4 华东大区经营复盘/);
+    assert.match(panelText, /华东大区经营复盘/);
 
     // ④ 收起全屏：回到分栏，左侧显示的就是生成它的任务
     await page.click('[data-workbench-fullscreen="on"]');
     await page.waitForFunction(() => !document.querySelector("[data-workbench-panel-fullscreen]"), { timeout: 5000 });
     await sleep(400);
     const splitChat = await page.$eval("[data-chat-scroll]", node => node.innerText).catch(() => "");
-    assert.match(splitChat, /帮我搭建一个「Q4 华东大区经营复盘」工作台/, "收起全屏后左侧应是生成 A 的任务");
+    assert.match(splitChat, /帮我搭建一个「华东大区经营复盘」工作台/, "收起全屏后左侧应是生成 A 的任务");
     const activeCard = await page.evaluate(() => document.querySelector("[data-workbench-card]")?.textContent ?? "");
-    assert.match(activeCard, /Q4 华东大区经营复盘/);
+    assert.match(activeCard, /华东大区经营复盘/);
     assert.equal(await taskInSidebar(page, "经营复盘工作台搭建"), false, "查看期间 A 的任务仍挂在导航上");
 
     assert.deepEqual(errors, []);
@@ -267,7 +276,7 @@ test("工作台与导航联动：取消导航任务回到列表，重新加回�
     }, { timeout: 5000 }, DEMO_NAV_KEY);
     assert.equal(await taskInSidebar(page, "经营复盘工作台搭建"), false, "A 加回导航后任务应再次移除");
     navigation = await readStorage(page, DEMO_NAV_KEY);
-    assert.equal(navigation.items.find(item => item.id === "artifact-demo-preview")?.name, "Q4 华东大区经营复盘");
+    assert.equal(navigation.items.find(item => item.id === "artifact-demo-preview")?.name, "华东大区经营复盘");
 
     // ③ 工作台 B：加入导航 → 任务 B 从列表移除；取消导航 → 任务 B 回到列表
     await clickSidebarTask(page, "项目交付看板搭建");

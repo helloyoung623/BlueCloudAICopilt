@@ -1150,12 +1150,19 @@ export default function App() {
           toast.error("演示自动化任务升级失败，请刷新后重试", { id: "demo-automation-seed" });
         }
       }
-      // 旧版演示数据没有两个 mock 工作台的生成任务：按种子版本一次性补齐（用户删过的不复活）。
+      // 旧版演示数据没有两个 mock 工作台的生成任务：按种子版本一次性补齐（用户删过的不复活）；
+      // 已存在的种子任务同步换成最新内容（例如补上模拟执行过程），保留项目归属。
       if (seedOk && outdatedSeed) {
-        const existingIds = new Set(conversations.map(item => item.id));
+        const current = conversations ?? [];
+        const seedById = new Map(DEMO_WORKBENCH_TASKS.map(item => [item.id, item]));
+        const existingIds = new Set(current.map(item => item.id));
         const additions = DEMO_WORKBENCH_TASKS.filter(item => !existingIds.has(item.id));
-        if (additions.length) {
-          conversations = [...conversations, ...additions];
+        const refreshed = current.map(item => {
+          const seed = seedById.get(item.id);
+          return seed ? { ...item, title: seed.title, messages: seed.messages, createdAt: item.createdAt ?? seed.createdAt } : item;
+        });
+        if (additions.length || refreshed.some((item, index) => item !== current[index])) {
+          conversations = [...refreshed, ...additions];
           if (!saveJSON(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
             seedOk = false;
             toast.error("演示工作台任务升级失败，请刷新后重试", { id: "demo-workbench-seed" });

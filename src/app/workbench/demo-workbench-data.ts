@@ -4,12 +4,12 @@
  * ・工作台 A（artifact-demo-preview）：默认已经添加到侧栏导航，生成它的任务挂在导航项上，
  *   不出现在侧栏任务列表；
  * ・工作台 B（artifact-demo-preview-2）：普通任务，任务列表里能看到，
- *   它的第一条内容就是生成这个工作台的一轮对话（用户提问 → AI 回复带工作台卡片）。
+ *   它的第一条内容就是生成这个工作台的一轮对话（用户提问 → AI 执行过程 → AI 回复带工作台卡片）。
  *
  * 这里只放纯数据（不依赖 React / localStorage），供 mode-data、navigation-store、
  * demo-seed、App 与单测共用，避免循环依赖。
  */
-import type { HistoryItem, Message, WorkbenchDoc } from "../chat/types";
+import type { HistoryItem, Message, ProcessPreset, WorkbenchDoc } from "../chat/types";
 import { demoMessageAt } from "../chat/demo-message-times.ts";
 
 /** 工作台 A 的 Artifact id（沿用旧种子 id，老演示数据不需要迁移）。 */
@@ -21,12 +21,12 @@ export const DEMO_WORKBENCH_B_ID = "artifact-demo-preview-2";
 export const DEMO_WORKBENCH_TASK_A_ID = 9301;
 export const DEMO_WORKBENCH_TASK_B_ID = 9302;
 
-/** 演示工作台种子版本：改了两个 mock 工作台内容 / 任务后 +1。 */
-export const DEMO_WORKBENCH_SEED_VERSION = 1;
+/** 演示工作台种子版本：改了两个 mock 工作台内容 / 任务后 +1（2：工作台 A 改名为 8 字、补上执行过程）。 */
+export const DEMO_WORKBENCH_SEED_VERSION = 2;
 
-/** 工作台 A：Q4 华东大区经营复盘。 */
+/** 工作台 A：华东大区经营复盘（8 字，在工作台 10 字上限内）。 */
 export const DEMO_DOC: WorkbenchDoc = {
-  name: "Q4 华东大区经营复盘",
+  name: "华东大区经营复盘",
   purpose: "汇总本季度业绩、关键动作与风险，供周会使用。",
   modules: [
     {
@@ -181,6 +181,8 @@ export type DemoWorkbenchSpec = {
   taskTitle: string;
   /** 生成这一轮里的用户提问。 */
   prompt: string;
+  /** 这一轮的执行过程（演示模式下模拟 agent 的行动说明 + 步骤，和真实 agent 同构）。 */
+  process: ProcessPreset;
 };
 
 export const DEMO_WORKBENCHES: DemoWorkbenchSpec[] = [
@@ -191,7 +193,19 @@ export const DEMO_WORKBENCHES: DemoWorkbenchSpec[] = [
     doc: DEMO_DOC,
     taskId: DEMO_WORKBENCH_TASK_A_ID,
     taskTitle: "经营复盘工作台搭建",
-    prompt: "帮我搭建一个「Q4 华东大区经营复盘」工作台",
+    prompt: "帮我搭建一个「华东大区经营复盘」工作台",
+    process: {
+      running: "正在搭建「华东大区经营复盘」工作台",
+      summary: "已解析经营复盘诉求并生成工作台页面",
+      title: "工作台搭建过程",
+      actions: [
+        { label: "解析经营复盘诉求与工作台模块", icon: "analyze" },
+        { label: "读取华东大区 Q4 营收与目标数据", icon: "read" },
+        { label: "汇总区域业绩、关键动作与风险项", icon: "extract" },
+        { label: "生成「华东大区经营复盘」工作台页面", icon: "generate" },
+        { label: "校验指标口径与模块排版", icon: "check" },
+      ],
+    },
   },
   {
     id: DEMO_WORKBENCH_B_ID,
@@ -201,6 +215,18 @@ export const DEMO_WORKBENCHES: DemoWorkbenchSpec[] = [
     taskId: DEMO_WORKBENCH_TASK_B_ID,
     taskTitle: "项目交付看板搭建",
     prompt: "帮我搭建一个「项目交付看板」工作台",
+    process: {
+      running: "正在搭建「项目交付看板」工作台",
+      summary: "已梳理项目进度并生成工作台页面",
+      title: "工作台搭建过程",
+      actions: [
+        { label: "解析看板目标与关注的项目指标", icon: "analyze" },
+        { label: "读取在建项目进度与风险数据", icon: "read" },
+        { label: "整理重点项目进度与本周待办", icon: "extract" },
+        { label: "生成「项目交付看板」工作台页面", icon: "generate" },
+        { label: "校验进度数据与看板排版", icon: "check" },
+      ],
+    },
   },
 ];
 
@@ -217,6 +243,13 @@ function buildWorkbenchTask(spec: DemoWorkbenchSpec): HistoryItem {
       text: spec.prompt,
       at: demoMessageAt(0),
       instant: true,
+    },
+    {
+      role: "process",
+      text: "",
+      thinking: false,
+      instant: true,
+      preset: spec.process,
     },
     {
       role: "ai",

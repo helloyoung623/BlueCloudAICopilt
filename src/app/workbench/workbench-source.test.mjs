@@ -69,13 +69,21 @@ test("演示种子：两个 mock 工作台，一个默认进导航，另一个�
     assert.equal(task.id, spec.taskId);
     assert.equal(task.messages[0].role, "user");
     assert.match(task.messages[0].text, /工作台/);
-    assert.equal(task.messages[1].workbench?.artifactId, spec.id);
+    const ai = task.messages.find(message => message.role === "ai");
+    assert.ok(ai, "应有 AI 回复");
+    assert.equal(ai.workbench?.artifactId, spec.id);
+    // 用户提问与 AI 回复之间要有模拟执行过程（与真实 agent 的 process 结构一致）
+    const process = task.messages.find(message => message.role === "process");
+    assert.ok(process?.preset, "应有执行过程 preset");
+    assert.ok(process.preset.actions.length >= 3, "执行过程应包含多条动作");
+    assert.match(process.preset.running, /正在搭建/);
+    assert.equal(task.messages[task.messages.length - 1].workbench?.artifactId, spec.id, "AI 回复带工作台卡片应是最后一条");
   }
 });
 
 test("下载导出：doc 转 Markdown，spec 转 JSON，文件名清理非法字符", () => {
   const markdown = workbenchDocToMarkdown(DEMO_DOC);
-  assert.match(markdown, /^# Q4 华东大区经营复盘/);
+  assert.match(markdown, /^# 华东大区经营复盘/);
   assert.match(markdown, /## 区域业绩/);
   assert.match(markdown, /\| 区域 \| 营收 \| 完成率 \| 同比 \|/);
   assert.match(markdown, /季度营收.*¥ 8,240 万/);

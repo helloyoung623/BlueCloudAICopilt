@@ -50,6 +50,11 @@ export async function seedDemoWorkbenches(store: ArtifactStore): Promise<string 
         // 种子版本已经是最新说明用户自己删过它：不复活。
         if (!needsSeed) continue;
         await createArtifactFromDoc(store, item.doc, { id: item.id });
+      } else if (needsSeed) {
+        // 种子改版（改了 mock 工作台内容 / 名称）：把旧的 mock 产物换成最新种子，
+        // 避免老演示数据一直停在旧名字上。
+        await store.remove(item.id);
+        await createArtifactFromDoc(store, item.doc, { id: item.id });
       }
       if (needsSeed) {
         const link = getWorkbenchSource(item.id);
