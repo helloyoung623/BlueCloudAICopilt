@@ -24,9 +24,9 @@ test('vercel.json: includeFiles 覆盖技能与 PDF 字体', () => {
   assert.ok(glob === 'server/**' || (glob.includes('server/skills') && glob.includes('server/assets')), `includeFiles=${glob} 没有同时覆盖 server/skills 与 server/assets`)
 })
 
-test('vercel.json: 函数时长与区域没被顺手改掉', () => {
+test('vercel.json: 独立 Node 函数显式获得报告所需的 60 秒时限', () => {
   const fn = config.functions['api/chat.mjs']
-  // 报告轮次的 55 秒预算依赖 api/chat.mjs 的 maxDuration=60（Vercel Hobby 上限）
-  assert.ok(fn.maxDuration === undefined || fn.maxDuration === 60, `maxDuration=${fn.maxDuration} 超出了 60 秒预算`)
+  // 独立 Node 函数不读取 Next.js 的顶层 maxDuration 导出，不能依赖平台默认时限。
+  assert.equal(fn.maxDuration, 60, '报告需要在 vercel.json 中显式配置 60 秒，不能省略')
   assert.deepEqual(config.regions, ['hkg1'])
 })
