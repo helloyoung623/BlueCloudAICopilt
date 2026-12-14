@@ -119,7 +119,7 @@ import { withDemoSendTimes } from "./chat/demo-message-times.ts";
 import { demoSentText, ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
 import { makeExampleFiles } from "./components/library-example-files";
 import { buildDemoLibrarySources, isUntouchedIntermediateDemoMessages, isUntouchedLegacyDemoMessages, loadSourceLinks, saveSourceLinks, resolveLibraryFileLocation, libraryLocateFailureText, sourceLinkErrorText } from "./components/library-locate";
-import { flashLocatedFileCard, flashLocatedMessageRow } from "./components/locate-animation";
+import { flashLocatedFileCard, flashLocatedRunMessage } from "./components/locate-animation";
 import { lockLocateScroll, releaseLocateScroll } from "./components/locate-scroll-lock";
 import { toStoredProjects, toStoredProjectsWithContent, fromStoredProjects, loadPendingFileContents, applyFileContents, commitFileContents } from "./projects/project-file-persistence.ts";
 import type { StoredProjectItem } from "./projects/project-file-persistence.ts";
@@ -2702,8 +2702,9 @@ export default function App() {
         return;
       }
       if (!place()) { releaseLocateScroll(); return; }
-      // 与时间轴（导航）定位完全一致：亮的是消息气泡本身，不是整行铺一条蓝带。
-      flashLocatedMessageRow(row);
+      // 运行记录图钉：AI 回答只亮「正文 + 产物」这一块（四周外扩 8px），操作项 / 延展问题不进高亮；
+      // 落到用户消息时仍亮气泡本身。其它定位入口（时间轴 / 资料库）保持原样。
+      flashLocatedRunMessage(row);
       // 字体 / 图标加载完还会二次布局，落位后在稳定期内持续校正。
       for (const delay of [80, 200, 400, 900, 1500]) {
         window.setTimeout(() => { place(); }, delay);

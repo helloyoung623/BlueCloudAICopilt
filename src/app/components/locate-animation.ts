@@ -12,7 +12,7 @@ export const LOCATE_FLASH_BG = "#EBF4FF";
 /** 文件卡片 / 聊天气泡未高亮时的底灰。 */
 export const LOCATE_CARD_REST_BG = "#f7f7f7";
 /** 行内没有气泡时（例如落在 AI 产物行）退回整行闪烁，未高亮时就是页面白底。 */
-const LOCATE_SURFACE_REST_BG = "#ffffff";
+export const LOCATE_SURFACE_REST_BG = "#ffffff";
 /** 一次完整闪烁（两次呼吸）的时长。 */
 export const LOCATE_FLASH_MS = 3200;
 
@@ -110,6 +110,27 @@ export function flashLocatedMessageRow(row: Element | null | undefined): boolean
   if (!row) return false;
   const bubble = row.querySelector<HTMLElement>(".user-message");
   return blink(bubble ?? (row as HTMLElement), bubble ? LOCATE_CARD_REST_BG : LOCATE_SURFACE_REST_BG);
+}
+
+/** 运行记录图钉定位的闪烁目标：AI 消息取「正文 + 产物」容器，用户消息取气泡，都没有则整行。 */
+export function resolveRunLocateTarget(row: Element): { element: HTMLElement; restColor: string } {
+  const body = row.querySelector<HTMLElement>(".ai-locate-body");
+  if (body) return { element: body, restColor: LOCATE_SURFACE_REST_BG };
+  const bubble = row.querySelector<HTMLElement>(".user-message");
+  if (bubble) return { element: bubble, restColor: LOCATE_CARD_REST_BG };
+  return { element: row as HTMLElement, restColor: LOCATE_SURFACE_REST_BG };
+}
+
+/**
+ * 自动化运行记录图钉定位专用：AI 消息只高亮「正文 + 产物」容器（.ai-locate-body），
+ * 容器已用 -m-8 / p-8 把底色四周外扩 8px，操作项与延展问题都在容器外、不进高亮。
+ * 只有时间轴 / 资料库等其它定位入口仍走 flashLocatedMessageRow（整行或气泡）。
+ * 用户消息没有正文容器，仍高亮气泡；都没有时退回整行。
+ */
+export function flashLocatedRunMessage(row: Element | null | undefined): boolean {
+  if (!row) return false;
+  const { element, restColor } = resolveRunLocateTarget(row);
+  return blink(element, restColor);
 }
 
 /** 主动熄灭当前高亮（切换会话、离开视图时用），避免高亮残留在别处。 */
