@@ -280,6 +280,76 @@ test("旧落盘数据的三态记录：就地补齐删不掉，按版本重建�
   assert.deepEqual(untouched, userTask, "用户自建任务原样返回");
 });
 
+test("用户在创建会话里点过「立即执行」后，每条记录仍各回各的结果", () => {
+  // 截图里的场景：创建会话里既有两个种子轮次（17:00 / 23:09），
+  // 又有用户当场点「立即执行」追加的两轮（15:45 成功 / 15:46 失败）。
+  // 追加的轮次排在会话末尾、时间却最早 —— 旧实现按「记录序号」套轮次，
+  // 于是每条记录的落点都挪到了别人的结果上（表现为所有图钉跳到同一条消息）。
+  const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-2");
+  const conversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);
+  const seedAnswer = conversation.messages.find(message => message.role === "ai" && !message.automation).text;
+  const round = (text) => ([
+    { role: "user", text: task.prompt, instant: true },
+    { role: "process", preset: { summary: "执行中", actions: [{ icon: "ok", text: "读取数据" }] }, instant: true },
+    { role: "ai", text, instant: true },
+  ]);
+  const firstRunAt = conversation.messages.length;
+  const messages = [...conversation.messages, ...round(seedAnswer), ...round(seedAnswer)];
+  // 真实执行落点先记成这条提问，run.end 时才换成结果消息
+  const liveRecords = [
+    { id: "run-1546", time: "15:46", status: "失败", text: "本轮执行失败：上游超时", duration: "4m59s", conversationId: conversation.id, messageIndex: firstRunAt + 3 },
+    { id: "run-1545", time: "15:45", status: "成功", text: runResultPreview(seedAnswer), duration: "4m59s", conversationId: conversation.id, messageIndex: firstRunAt },
+  ];
+  const withLive = { ...task, records: [...liveRecords, ...task.records] };
+
+  const synced = ensureDemoAutomationSources([{ ...conversation, messages }], [withLive]);
+  const nextTask = synced.tasks[0];
+  const nextConversation = synced.conversations[0];
+
+  // 落点不再按序号挪动：每条记录都指着自己的那一轮结果
+  const byId = new Map(nextTask.records.map(record => [record.id, record]));
+  assert.equal(byId.get("run-1545").messageIndex, firstRunAt + 2, "15:45 的记录落回自己那轮的结果");
+  assert.equal(byId.get("run-1546").messageIndex, firstRunAt + 5, "15:46 的记录落回自己那轮的结果");
+  for (const id of ["demo-run-3", "demo-run-5"]) {
+    const record = byId.get(id);
+    assert.ok(record.messageIndex < firstRunAt, `${id} 不应被追加轮次挤到别人的结果上`);
+  }
+  const pinned = nextTask.records.filter(record => record.status !== "未执行");
+  assert.equal(
+    new Set(pinned.map(record => record.messageIndex)).size,
+    pinned.length,
+    "每条记录的落点必须互不相同（不能都定位到同一条消息）",
+  );
+  for (const record of nextTask.records) {
+    if (record.status === "未执行") continue;
+    assert.equal(nextConversation.messages[record.messageIndex]?.role, "ai", `${record.id} 落点应是结果消息`);
+    assert.equal(nextConversation.messages[record.messageIndex - 2]?.text, task.prompt, `${record.id} 结果前面是这次发出去的指令`);
+  }
+  // 幂等：再升级一次不应挪动任何落点
+  const again = ensureDemoAutomationSources(synced.conversations, synced.tasks);
+  assert.equal(again.changed, false, "对齐后应幂等");
+});
+
+test("演示种子版本号变更前落盘的错位落点：重建后回到正确结果", () => {
+  const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-2");
+  const conversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);
+  // 旧版本写坏的落点：两条记录都指到同一条结果，正文也跟着是别人的
+  const broken = {
+    ...task,
+    records: (task.records ?? []).map(record => record.status === "未执行" ? record : ({
+      ...record,
+      messageIndex: conversation.messages.length - 1,
+      text: "本周经营复盘 关键数据 · 周活跃用户 1.24 万",
+    })),
+  };
+  const reset = resetDemoAutomationSources([conversation], [broken], DEMO_AUTOMATION_TASKS);
+  const records = reset.tasks[0].records.filter(record => record.status !== "未执行");
+  assert.equal(new Set(records.map(record => record.messageIndex)).size, records.length, "重建后落点各不相同");
+  for (const record of records) {
+    assert.equal(record.text, runResultPreview(reset.conversations[0].messages[record.messageIndex].text));
+  }
+});
+
 test("每周经营复盘 23:09 结果挂文件卡片，17:00 那轮没有产物", () => {
   const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-2");
   const conversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);

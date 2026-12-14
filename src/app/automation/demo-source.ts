@@ -54,10 +54,10 @@ const hasRun = (record: RunRecord): boolean => record.status !== "未执行" && 
 /**
  * 把一条任务的运行记录和会话消息对齐。
  *
- * 1. 每轮「提问 → 回复」之间缺执行过程（process）的，按创建 / 第几次运行补上；
- * 2. 运行记录比对会话里已有的运行轮次：少几轮就在末尾追加「提问 + 过程 + 结果」；
- * 3. 已有轮次的结果正文如果是我们生成的旧版本（或旧占位回复），校正成本次应有的结果，
- *    失败轮因此会换成失败说明；
+ * 1. 记录先按自己的落点认领会话里的运行轮次（记录正文 / 结果消息一一对应），
+ *    没有落点的再按结果正文认领，最后才在末尾补「提问 + 过程 + 结果」；
+ * 2. 每轮「提问 → 回复」之间缺执行过程（process）的，按创建 / 运行补上（失败轮的步骤写失败）；
+ * 3. 已有轮次的结果正文如果是我们生成的旧版本（或旧占位回复），校正成本次应有的结果；
  * 4. 记录正文 = 这次执行「AI 产出的结果」（压成单行预览），messageIndex 指到那条结果消息 ——
  *    图钉跳回来正好落在这一轮的执行结果上，中间插了过程消息也不会漂。
  *
@@ -78,43 +78,92 @@ function syncRunMessages(
     .map(item => item.record);
 
   const source = conversation.messages;
-  const messages: Message[] = [];
-  let changed = false;
-  let runOrdinal = 0;
 
-  // 1) 逐轮补执行过程：提问后面先挂 process，再是回复（已经是这个结构的就跳过，幂等）。
+  // 某一轮提问后面紧跟的那条 AI 回复 = 这轮的结果；中间又冒出别的提问，就算这轮没有结果。
+  const answerAfter = (start: number): number => {
+    for (let i = start + 1; i < source.length; i++) {
+      if (source[i].role === "user") return -1;
+      if (source[i].role === "ai") return i;
+    }
+    return -1;
+  };
+
+  // 会话里现成的运行轮次：真正发出去的任务指令 → 这一轮的结果消息。
+  const rounds: { anchor: number; answer: number }[] = [];
+  for (let i = 0; i < source.length; i++) {
+    if (source[i].role !== "user" || source[i].text !== sent) continue;
+    const answer = answerAfter(i);
+    if (answer >= 0) rounds.push({ anchor: i, answer });
+  }
+
+  // 1) 记录 ↔ 轮次配对：只认记录自己的落点，绝不按「记录序号」去套轮次。
+  //
+  //    旧实现把记录按时间排序后依次取 anchors[runIndex]，等于强假设「记录顺序 === 会话轮次顺序」。
+  //    用户在创建会话里点过「立即执行」后，新轮次追加在会话末尾、时间却最晚，序号就整体错位：
+  //    每条图钉都指到别人的结果上（所以会出现「所有定位都跳到同一条消息」）。
+  const pairedTo = new Map<RunRecord, number>(); // 记录 → 源消息里的结果下标
+  const claimed = new Set<number>();
+  const pending: RunRecord[] = [];
+
+  for (const record of managed) {
+    const at = Number.isInteger(record.messageIndex) ? Number(record.messageIndex) : undefined;
+    if (at === undefined) {
+      pending.push(record);
+      continue;
+    }
+    // 记录指到结果就认这条结果；指到提问（老数据）就认这一轮的结果。
+    const round = rounds.find(item => item.answer === at) ?? rounds.find(item => item.anchor === at);
+    if (round && !claimed.has(round.answer)) {
+      pairedTo.set(record, round.answer);
+      claimed.add(round.answer);
+      continue;
+    }
+    pending.push(record);
+  }
+
+  // 还没有落点的记录（老数据 / 索引漂移到别的消息）：按结果正文认领剩下没被占用的轮次，
+  // 同文多轮按时间先后取前一个，仍对不上的留到最后补一轮。
+  for (const record of [...pending]) {
+    const round = rounds.find(item => !claimed.has(item.answer)
+      && runResultPreview(source[item.answer].text) === record.text);
+    if (!round) continue;
+    pairedTo.set(record, round.answer);
+    claimed.add(round.answer);
+    pending.splice(pending.indexOf(record), 1);
+  }
+
+  // 这一轮是失败记录吗（过程步骤要写失败）。
+  const failedAt = (answer: number): boolean => {
+    for (const [record, index] of pairedTo) {
+      if (index === answer) return record.status === "失败";
+    }
+    return false;
+  };
+
+  // 2) 逐条铺开消息：提问后面先挂 process，再是回复（已经是这个结构的就跳过，幂等）。
+  const messages: Message[] = [];
+  const outIndexOf = new Map<number, number>();
+  let changed = false;
+
   for (let i = 0; i < source.length; i++) {
     const message = source[i];
+    outIndexOf.set(i, messages.length);
     messages.push(message);
     if (message.role !== "user") continue;
     const next = source[i + 1];
     const created = next?.role === "ai" && next.automation?.taskId === task.id;
     const isRun = message.text === sent;
     if (!created && !isRun) continue; // 用户自己的追问轮：不塞演示步骤
-    const run = isRun && !created ? managed[runOrdinal++] : undefined;
     if (next?.role === "process") continue;
     if (next?.role !== "ai") continue;
-    messages.push(created ? demoCreateProcess() : demoRunProcess(task.id, run?.status === "失败"));
+    messages.push(created ? demoCreateProcess() : demoRunProcess(task.id, isRun && failedAt(i + 1)));
     changed = true;
   }
 
-  // 某轮提问之后的第一条 AI 回复 = 这轮的执行结果（卡片那条不带结果，这里也用不到它）。
-  const answerIndexOf = (start: number) => {
-    for (let i = start + 1; i < messages.length; i++) {
-      if (messages[i].role === "ai") return i;
-    }
-    return -1;
-  };
-
-  // 2) 运行轮次比记录少：按时间顺序在末尾补完整的一轮（提问 + 过程 + 结果）。
-  const anchors = messages.reduce<number[]>((acc, message, index) => {
-    if (message.role === "user" && message.text === sent) acc.push(index);
-    return acc;
-  }, []);
-  for (let i = anchors.length; i < managed.length; i++) {
-    const record = managed[i];
+  // 3) 仍然没有轮次的记录（新种子 / 老数据缺这一轮消息）：按时间顺序在末尾补完整一轮。
+  const appendedAt = new Map<RunRecord, number>();
+  for (const record of pending) {
     const artifacts = demoRunArtifacts(task.id, record.time);
-    anchors.push(messages.length);
     messages.push(
       { role: "user", text: sent, at: demoMessageAt(messages.length), instant: true },
       demoRunProcess(task.id, record.status === "失败"),
@@ -125,22 +174,24 @@ function syncRunMessages(
         ...(artifacts.length ? { artifacts } : {}),
       },
     );
+    appendedAt.set(record, messages.length - 1);
     changed = true;
   }
 
-  // 3) 结果正文校正：只改我们自己的产物（## 开头）与旧占位回复。
-  for (let i = 0; i < anchors.length && i < managed.length; i++) {
-    const answerIndex = answerIndexOf(anchors[i]);
-    const node = messages[answerIndex];
-    if (answerIndex < 0 || node?.role !== "ai" || node.automation) continue;
-    const expected = demoRunResult(task.id, managed[i].time, task.prompt);
-    const expectedArtifacts = demoRunArtifacts(task.id, managed[i].time);
+  // 4) 结果正文校正：只改我们自己的产物（## 开头）与旧占位回复。
+  for (const [record, answer] of pairedTo) {
+    const at = outIndexOf.get(answer);
+    if (at === undefined) continue;
+    const node = messages[at];
+    if (node?.role !== "ai" || node.automation) continue;
+    const expected = demoRunResult(task.id, record.time, task.prompt);
+    const expectedArtifacts = demoRunArtifacts(task.id, record.time);
     const missingArtifacts = expectedArtifacts.filter(
       artifact => !node.artifacts?.some(item => item.id === artifact.id),
     );
     if (node.text === expected && missingArtifacts.length === 0) continue;
     if (!GENERATED_ANSWER.test(node.text ?? "") && !PLACEHOLDER_ANSWER.test(node.text ?? "")) continue;
-    messages[answerIndex] = {
+    messages[at] = {
       ...node,
       text: expected,
       ...(missingArtifacts.length ? { artifacts: [...(node.artifacts ?? []), ...missingArtifacts] } : {}),
@@ -148,13 +199,12 @@ function syncRunMessages(
     changed = true;
   }
 
-  // 4) 记录对齐：正文换成这次执行的结果预览，落点指到那条结果消息。
+  // 5) 记录对齐：正文换成这次执行的结果预览，落点指到那条结果消息。
   const nextRecords = records.map(record => {
-    const runIndex = managed.indexOf(record);
-    if (runIndex < 0) return record;
-    const messageIndex = answerIndexOf(anchors[runIndex]);
-    if (messageIndex < 0) return record;
-    const text = runResultPreview(messages[messageIndex]?.text);
+    const answer = pairedTo.get(record);
+    const messageIndex = answer !== undefined ? outIndexOf.get(answer) : appendedAt.get(record);
+    if (messageIndex === undefined) return record;
+    const text = runResultPreview(messages[messageIndex]?.text) || record.text;
     if (record.conversationId === conversation.id
       && record.messageIndex === messageIndex
       && record.text === text) return record;

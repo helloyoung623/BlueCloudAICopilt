@@ -35,3 +35,49 @@ test("只有提问没有结果时不定位到提问", () => {
   const onlyUser = [{ index: 0, isUser: true, isResult: false, text: "每周五下午汇总本周经营数据" }];
   assert.equal(pickRunResultIndex(onlyUser, { messageIndex: 0, resultText: "每周五下午汇总本周经营数据" }), null);
 });
+
+// 同一任务多次执行会有正文几乎一样的轮次（截图里的 17:00 与 15:45）。
+// 这时只能靠记录自己的落点分辨：正文一直，多个候选时取离落点最近的那条，
+// 绝不能统一退到「最后一条结果」——那正是所有图钉跳到同一条消息的原因。
+const repeated = [
+  { index: 0, isUser: true, isResult: false, text: "每周五下午汇总本周经营数据并输出复盘报告。" },
+  { index: 1, isUser: false, isResult: false, text: "正在执行自动化任务" },
+  { index: 2, isUser: false, isResult: true, text: "本周经营复盘 关键数据 · 周活跃用户 1.24 万" },
+  { index: 3, isUser: true, isResult: false, text: "每周五下午汇总本周经营数据并输出复盘报告。" },
+  { index: 4, isUser: false, isResult: false, text: "正在执行自动化任务" },
+  { index: 5, isUser: false, isResult: true, text: "本周经营复盘 数据截至 23:00 · 周活跃用户 1.27 万" },
+  { index: 6, isUser: true, isResult: false, text: "每周五下午汇总本周经营数据并输出复盘报告。" },
+  { index: 7, isUser: false, isResult: false, text: "正在执行自动化任务" },
+  { index: 8, isUser: false, isResult: true, text: "本周经营复盘 关键数据 · 周活跃用户 1.24 万" },
+];
+
+test("同文多轮：落点各回各的那条结果，不会都跳到同一条消息", () => {
+  const snippet = "本周经营复盘 关键数据 · 周活跃用户 1.24 万";
+  assert.equal(pickRunResultIndex(repeated, { messageIndex: 2, resultText: snippet }), 2);
+  assert.equal(pickRunResultIndex(repeated, { messageIndex: 8, resultText: snippet }), 8);
+  assert.equal(
+    pickRunResultIndex(repeated, { messageIndex: 5, resultText: "本周经营复盘 数据截至 23:00 · 周活跃用户 1.27 万" }),
+    5,
+  );
+});
+
+test("落点漂移到别的轮次时，正文对得上的那条才是答案", () => {
+  // 老数据把 15:45 那轮的落点写成了第二轮的位置（索引 3，实际是它的提问行）。
+  const picked = pickRunResultIndex(repeated, {
+    messageIndex: 3,
+    resultText: "本周经营复盘 关键数据 · 周活跃用户 1.24 万",
+  });
+  assert.equal(picked, 2, "应落到离落点最近、正文对得上的结果上，不是最后一条同文结果");
+});
+
+test("记录正文与渲染后的列表符号 / 冒号不同也能对上", () => {
+  // 记录预览是「· 」列表符号，会话原文渲染后没有符号；冒号也可能被压掉。
+  assert.equal(
+    pickRunResultIndex(repeated, { messageIndex: 8, resultText: "本周经营复盘：关键数据 · 周活跃用户 1.24 万" }),
+    8,
+  );
+});
+
+test("正文一条都对不上时信任落点，绝不改投最后一条结果", () => {
+  assert.equal(pickRunResultIndex(repeated, { messageIndex: 2, resultText: "本轮执行失败：上游超时" }), 2);
+});
