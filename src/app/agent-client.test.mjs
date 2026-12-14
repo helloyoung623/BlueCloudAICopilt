@@ -62,7 +62,7 @@ test("streamChat omits optional fields when they are not provided", async t => {
   let body;
   globalThis.fetch = async (_url, init) => {
     body = JSON.parse(init.body);
-    return fakeResponse([]);
+    return fakeResponse([frames]);
   };
   t.after(() => { globalThis.fetch = originalFetch; });
 
@@ -96,6 +96,53 @@ test("streamChat propagates an aborted request", async t => {
     streamChat({ messages: [], runId: 4, signal: controller.signal, onEvent: () => {} }),
     error => error.name === "AbortError",
   );
+});
+
+test("streamChat reports a truncated response instead of silently completing", async t => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => fakeResponse(['event: run.start\ndata: {"runId":5}\n\n']);
+  t.after(() => { globalThis.fetch = originalFetch; });
+  await assert.rejects(
+    streamChat({ messages: [], runId: 5, signal: new AbortController().signal, onEvent: () => {} }),
+    /连接中断.*未完成/,
+  );
+});
+
+test("streamChat explains a network failure during response reading", async t => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    body: new ReadableStream({ start(controller) { controller.error(new TypeError("network error")); } }),
+  });
+  t.after(() => { globalThis.fetch = originalFetch; });
+  await assert.rejects(
+    streamChat({ messages: [], runId: 6, signal: new AbortController().signal, onEvent: () => {} }),
+    /连接中断.*未完成/,
+  );
+});
+
+test("streamChat preserves a completed body when follow-ups never arrive", async t => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => fakeResponse([
+    'event: message.delta\ndata: {"text":"已完成的正文"}\n\n',
+    'event: answer.end\ndata: {}\n\n',
+  ]);
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const events = [];
+  await streamChat({ messages: [], runId: 7, signal: new AbortController().signal, onEvent: event => events.push(event) });
+  assert.deepEqual(events.map(event => event.type), ["message.delta", "answer.end"]);
+});
+
+test("streamChat explains an initial connection failure without automatic retry", async t => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new TypeError("Failed to fetch"); };
+  t.after(() => { globalThis.fetch = originalFetch; });
+  await assert.rejects(
+    streamChat({ messages: [], runId: 8, signal: new AbortController().signal, onEvent: () => {} }),
+    /无法连接服务.*未完成/,
+  );
+  assert.equal(calls, 1);
 });
 
 test("演示凭证被服务端拒绝时刷新凭证并只重试一次", async t => {

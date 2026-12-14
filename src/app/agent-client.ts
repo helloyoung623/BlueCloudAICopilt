@@ -53,20 +53,30 @@ export type StreamChatOptions = {
 };
 
 export async function streamChat({ messages, runId, signal, model, modelToken, demoMode, automationRun, automationSeed, workbench, onEvent }: StreamChatOptions): Promise<void> {
-  const send = (token?: string) => fetch("/api/chat", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      messages,
-      runId,
-      ...(model ? { model } : {}),
-      ...(token ? { modelToken: token } : {}),
-      ...(automationRun ? { automationRun: true } : {}),
-      ...(automationSeed ? { automationSeed } : {}),
-      ...(workbench ? { workbench: true } : {}),
-    }),
-    signal,
-  });
+  const send = async (token?: string) => {
+    try {
+      return await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages,
+          runId,
+          ...(model ? { model } : {}),
+          ...(token ? { modelToken: token } : {}),
+          ...(automationRun ? { automationRun: true } : {}),
+          ...(automationSeed ? { automationSeed } : {}),
+          ...(workbench ? { workbench: true } : {}),
+        }),
+        signal,
+      });
+    } catch (error) {
+      if (signal.aborted) throw error;
+      if (error instanceof TypeError || (error instanceof DOMException && error.name === "NetworkError")) {
+        throw Object.assign(new Error("无法连接服务，本次请求未完成，请检查网络或稍后重试。"), { cause: error });
+      }
+      throw error;
+    }
+  };
   let response = await send(modelToken);
   if (demoMode && response.status === 403 && !signal.aborted) {
     if (currentDemoModelRequest()?.token === modelToken) clearDemoModelAccess();
@@ -83,15 +93,32 @@ export async function streamChat({ messages, runId, signal, model, modelToken, d
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let sawAnswerEnd = false;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const parsed = parseSseBuffer(buffer);
-    buffer = parsed.rest;
-    for (const event of parsed.events) {
-      onEvent(event as AgentEvent);
+  try {
+    while (true) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await reader.read();
+      } catch (error) {
+        if (signal.aborted) throw error;
+        throw Object.assign(new Error("响应连接中断，本次任务未完成；服务可能超时或网络已断开，请稍后重试。"), { cause: error });
+      }
+      if (chunk.done) {
+        // 正文已完成但推荐追问未到时，保留既有的 body-only 收尾。
+        if (sawAnswerEnd) return;
+        throw new Error("响应连接中断，本次任务未完成；未收到服务端的完成确认，请稍后重试。");
+      }
+      buffer += decoder.decode(chunk.value, { stream: true });
+      const parsed = parseSseBuffer(buffer);
+      buffer = parsed.rest;
+      for (const event of parsed.events) {
+        if (event.type === "answer.end") sawAnswerEnd = true;
+        onEvent(event as AgentEvent);
+        if (event.type === "run.end" || event.type === "run.error") return;
+      }
     }
+  } finally {
+    reader.releaseLock();
   }
 }

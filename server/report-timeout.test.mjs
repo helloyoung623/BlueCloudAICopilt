@@ -12,9 +12,9 @@ import { Readable } from 'node:stream'
 
 // 环境变量必须在 import index.mjs 之前设置：超时与预算都是模块加载时读取的。
 process.env.ZHIPU_API_KEY = 'zhipu-timeout-test-key-0000000000000000'
-process.env.ZHIPU_BASE_URL = 'http://zhipu.test'
+process.env.ZHIPU_BASE_URL = 'https://zhipu.test'
 process.env.DEEPSEEK_API_KEY = 'deepseek-timeout-test-key-000000000000'
-process.env.DEEPSEEK_BASE_URL = 'http://deepseek.test'
+process.env.DEEPSEEK_BASE_URL = 'https://deepseek.test'
 process.env.MODEL_SWITCH_PASSWORD = '483927'
 process.env.MODEL_SWITCH_SECRET = 'test-secret-for-report-timeout-tests-0123456789'
 process.env.BRAVE_SEARCH_API_KEY = ''
@@ -24,8 +24,10 @@ process.env.CHAT_MODEL_CALL_TIMEOUT_MS = '700'
 // 整轮预算放大：证明这次失败来自单调用截止时间，而不是整轮预算。
 process.env.REPORT_TURN_BUDGET_MS = '20000'
 process.env.REPORT_RESERVE_MS = '5000'
+process.env.REPORT_MODEL_MAX_MS = '3000'
 
 const { handleChat } = await import('./index.mjs')
+const { default: apiHandler } = await import('../api/chat.mjs')
 const { issueModelToken } = await import('./model-access.mjs')
 const { REPORT_PROMPT_MARK } = await import('./report-build.mjs')
 
@@ -110,7 +112,7 @@ function parseSseBuffer(buffer) {
   }).filter(Boolean)
 }
 
-async function runTurn({ messages, searchOk = true, firstCallSlow = false }) {
+async function runTurn({ messages, searchOk = true, firstCallSlow = false, viaApi = false, reportDelay = '' }) {
   const originalFetch = globalThis.fetch
   const chats = []
   const reports = []
@@ -131,6 +133,19 @@ async function runTurn({ messages, searchOk = true, firstCallSlow = false }) {
       }
       if (String(body.messages?.[0]?.content ?? '').includes(REPORT_PROMPT_MARK)) {
         reports.push(body)
+        if (reportDelay === 'headers') {
+          return new Promise((resolve, reject) => {
+            init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true })
+          })
+        }
+        if (reportDelay === 'body') {
+          return new Response(new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('{"choices":'))
+              init.signal.addEventListener('abort', () => controller.error(init.signal.reason), { once: true })
+            },
+          }))
+        }
         return jsonAnswer(JSON.stringify(SAMPLE_REPORT))
       }
       return jsonAnswer(JSON.stringify({ questions: [] }))
@@ -145,18 +160,27 @@ async function runTurn({ messages, searchOk = true, firstCallSlow = false }) {
   }
 
   const req = Readable.from([Buffer.from(JSON.stringify({ model: 'zhipu', modelToken: DEMO_TOKEN, messages }))])
+  req.method = 'POST'
+  req.headers = {}
+  req.socket = { remoteAddress: '127.0.0.1' }
   const res = new EventEmitter()
   const chunks = []
   res.writeHead = () => {}
   res.write = chunk => chunks.push(chunk)
-  res.end = () => {}
+  let ended = false
+  let finish
+  const finished = new Promise(resolve => { finish = resolve })
+  res.end = () => { ended = true; finish() }
+  let returnedAfterEnd = false
   const startedAt = Date.now()
   try {
-    await handleChat(req, res)
+    await (viaApi ? apiHandler : handleChat)(req, res)
+    returnedAfterEnd = ended
+    await finished
   } finally {
     globalThis.fetch = originalFetch
   }
-  return { events: parseSseBuffer(chunks.join('')), chats, reports, searchQueries, elapsedMs: Date.now() - startedAt }
+  return { events: parseSseBuffer(chunks.join('')), chats, reports, searchQueries, returnedAfterEnd, elapsedMs: Date.now() - startedAt }
 }
 
 const textOf = events => events
@@ -213,3 +237,23 @@ test('连「要不要检索」那次调用就超时：用问题主题补一次�
   assert.equal(reports.length, 1)
   assert.equal(JSON.parse(reports[0].messages[1].content).draft, '', '没有草稿，不能拿半截文字冒充')
 })
+
+for (const reportDelay of ['', 'headers', 'body']) {
+  test(`Vercel 入口等待响应结束：报告${reportDelay || '正常返回'}后仍下发文件和 run.end`, async () => {
+    const result = await runTurn({
+      messages: [{ role: 'user', content: '帮我调研新能源行业现状，生成 Word 报告' }],
+      viaApi: true,
+      reportDelay,
+    })
+    assert.equal(result.returnedAfterEnd, true, 'Serverless 入口不能在流式响应完成前返回')
+    assert.equal(result.events.filter(event => event.event === 'run.end').length, 1)
+    assert.equal(result.events.filter(event => event.event === 'run.error').length, 0)
+    const files = result.events.filter(event => event.event === 'report.file')
+    assert.equal(files.length, 1)
+    assert.equal(Buffer.from(files[0].data.base64, 'base64').subarray(0, 2).toString(), 'PK')
+    if (reportDelay) {
+      assert.match(textOf(result.events), /没有完成可核对的归纳/)
+      assert.ok(result.elapsedMs < 6000, `报告超时必须收尾：${result.elapsedMs}ms`)
+    }
+  })
+}
