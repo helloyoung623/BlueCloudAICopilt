@@ -1051,7 +1051,7 @@ export default function App() {
   const keepChatAutomationOnNavRef = useRef(false);
   // 演示模式「立即执行」刚插进去的运行记录：正文先占位，等这次回答落地后再换成结果预览。
   // 按会话 id 记待收尾的那一条（同一会话连点两次时后一次覆盖前一次）。
-  const pendingRunRecord = useRef(new Map<number, { taskId: string; messageIndex: number }>());
+  const pendingRunRecord = useRef(new Map<number, { taskId: string; messageIndex: number; recordId?: string }>());
   // 文件内容写入是异步的：按模式各记一个序号，丢掉同一模式里过期的写入。
   // 分模式而不是全局，是为了让「切走旧模式的最后一次落盘」不被新模式的新写入顶掉。
   const projectSaveSeq = useRef<{ real: number; demo: number }>({ real: 0, demo: 0 });
@@ -2581,17 +2581,11 @@ export default function App() {
   //            没指定时退回创建本任务的会话（sourceConversationId）；
   //   落点会话已被删除 → 当次也新开一个对话兜底。
   // 执行时会切到落点会话，直观看到任务真的跑了起来。
-  const handleRunAutomationTask = async (task: AutomationTask) => {
-    // 演示模式先确认真能拿到模型凭证，再动任何状态：
-    // 否则会先插一条「成功」记录、切会话、弹「任务已开始执行」，最后却因为凭证拿不到什么都没跑，
-    // 记录里就留下一条没执行过的假成功（图钉点过去也定位不到结果）。
-    if (getDemoMode()) {
-      const outcome = await ensureDemoModelResult();
-      if (!("request" in outcome)) {
-        toast.error(outcome.error || t("演示模式暂时不可用，请稍后重试"), { id: "automation-task-status" });
-        return;
-      }
-    }
+  // 搭配说明：点击当拍就要把状态写完（切会话、插记录、安排好 80ms 后那次发送），
+  // 演示模式的凭证却必须真的请求一次服务端；把它挡在同步路径上，用户点了就像没反应，
+  // 而且「点击 → 延迟发送」这条时序会被一次网络往返挤开。所以凭证校验放进延迟发送里：
+  // 拿不到就把刚插的记录撤掉并说明原因，不留一条定位不到结果的假执行。
+  const handleRunAutomationTask = (task: AutomationTask) => {
     const gotoConversation = (id: number) => {
       setMobileNavigationOpen(false);
       setStage("idle");
@@ -2643,27 +2637,55 @@ export default function App() {
       clearDraft();
     }
     const demoRun = getDemoMode();
-    if (demoRun) pendingRunRecord.current.set(runConversationId, { taskId: task.id, messageIndex: runMessageIndex });
+    // 这次乐观写进记录列表的那一条：凭证拿不到时要按 id 精确撤回，
+    // 不能靠「同会话同落点」反查（80ms 内连点两次会撞在同一落点上）。
+    const runRecord = demoRun ? makeRunRecord(task.prompt, runConversationId, runMessageIndex) : undefined;
+    if (runRecord) {
+      pendingRunRecord.current.set(runConversationId, {
+        taskId: task.id,
+        messageIndex: runMessageIndex,
+        recordId: runRecord.id,
+      });
+    }
     applyTasks(current => current.map(item => item.id === task.id
       ? {
         ...item,
         // 真实模式没有真实执行回执：不写「成功」记录，只更新任务状态。
-        ...(demoRun ? { records: [makeRunRecord(item.prompt, runConversationId, runMessageIndex), ...(item.records ?? [])] } : {}),
+        ...(runRecord ? { records: [runRecord, ...(item.records ?? [])] } : {}),
         status: item.schedule.cycle === "仅一次" ? "已结束" : item.status,
       }
       : item));
-    if (demoRun) toast.success("任务已开始执行", { id: "automation-task-status" });
+    if (runRecord) toast.success("任务已开始执行", { id: "automation-task-status" });
+    // 这次没发出去：把乐观插入的记录撤回，别让它留在列表里冒充一次执行。
+    const dropRunRecord = () => {
+      if (!runRecord) return;
+      pendingRunRecord.current.delete(runConversationId);
+      applyTasks(current => current.map(item => (item.id !== task.id ? item : {
+        ...item,
+        records: (item.records ?? []).filter(record => record.id !== runRecord.id),
+      })));
+    };
     // 等状态切换落定后再走真实发送流程；不依赖固定延迟是否足够 React 提交：
     // 新建会话由同步 store 登记，提交慢也能识别；已删除则立即识别。
     // automationRun：跳过「创建自动化任务」意图识别（任务文案常含「创建」字样，不能又被拦去新建）；
     // 附件随任务一起发出去：任务「就」里挂的文件就是这次执行的输入。
     // 显式带上落点会话：窗口期内用户切到别的任务也不会改投当前会话；目标会话被删则
     // 按「删除正在生成的会话」既有行为放弃这次延迟发送，不新建、不复活；卸载时清掉定时器。
-    deferredTimers.current.schedule(() => {
+    deferredTimers.current.schedule(async () => {
       if (!conversationStore.getState().conversations.some(item => item.id === runConversationId)) {
         // 演示模式点击时提示过「任务已开始执行」：目标消失后必须更正，不能让用户以为跑过了。
         toast.error("目标会话已删除，任务未执行", { id: "automation-task-status" });
         return;
+      }
+      // 演示模式的凭证在这里核（见函数头注释）：拿不到就不发、并撤回那条记录，
+      // 让「说了在执行」和「真的发出去了」始终一致。
+      if (getDemoMode()) {
+        const outcome = await ensureDemoModelResult();
+        if (!("request" in outcome)) {
+          dropRunRecord();
+          toast.error(outcome.error || t("演示模式暂时不可用，请稍后重试"), { id: "automation-task-status" });
+          return;
+        }
       }
       sendRunRef.current(task.prompt, task.attachments ?? [], { automationRun: true, conversationId: runConversationId });
     }, 80);
