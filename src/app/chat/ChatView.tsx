@@ -23,6 +23,7 @@ import { ExecutionProcess, MergedProcess, PROCESS_PRESETS } from "./execution-pr
 import { ChatInput } from "./ChatInput";
 import { useChatDomain } from "./chat-domain";
 import { getAnswerDoneKey } from "./conversation-state";
+import { formatMessageTime } from "./message-time";
 import { ANCHOR_GAP, FOLLOW_THRESHOLD, USER_SCROLL_INTENT_MS, findLastUserIndex, resolveFollowMode } from "./follow-mode";
 import type { FollowMode } from "./follow-mode";
 import { ChatTimelineNavigator } from "./chat-timeline-navigator";
@@ -351,6 +352,8 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
   const [localInstant, setLocalInstant] = useState(Boolean(instant));
   useEffect(() => { setLocalInstant(Boolean(instant)); }, [instant]);
   const [copied, setCopied] = useState(false);
+  // 发送时间只属于用户消息（Figma 9369:50206）：老历史没有 at 就不显示，绝不拿「现在」冒充。
+  const timeLabel = msg.role === "user" ? formatMessageTime(msg.at) : "";
   // 复制：Figma 2459:8219 .copy Icon 有 Default（copy-line）与 success（勾）两态，
   // 点击后先切勾并保持 1.5s 再复位；写入剪贴板失败则立刻收回，不假装成功。
   const handleCopy = () => {
@@ -459,6 +462,12 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
         </div>
         {/* 用户消息操作项（Figma 917:11666）：编辑 / 复制 / 删除，hover 消息（含状态图标）时显示，右对齐；图标 hover 复用 SmallTip */}
         <div className="flex items-center justify-end gap-[8px] pt-[12px] opacity-0 transition-opacity group-hover/user:opacity-100">
+          {/* 发送时间（Figma 9369:50206）：在三个图标左侧，随操作项一起 hover 出现；没有时间戳的老消息不占位 */}
+          {timeLabel && (
+            <span className="mr-[4px] whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.4)] tabular-nums">
+              {timeLabel}
+            </span>
+          )}
           <SmallTip label={t("编辑")} side="top">
             <button
               type="button"
