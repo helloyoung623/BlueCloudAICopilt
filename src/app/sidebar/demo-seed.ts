@@ -1,5 +1,6 @@
 import type { HistoryItem, Message } from "../chat/types";
 import type { ProjectItem } from "../projects/types";
+import { demoMessageAt } from "../chat/demo-message-times.ts";
 
 /**
  * 本地预览用的侧栏示例数据（?demo=sidebar）。
@@ -23,7 +24,7 @@ export function sidebarDemoNextId(): number {
 
 function messages(text: string): Message[] {
   return [
-    { role: "user", text },
+    { role: "user", text, at: demoMessageAt(0) },
     { role: "ai", text: `已收到：${text}`, instant: true },
   ];
 }
