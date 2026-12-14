@@ -50,6 +50,7 @@ test("请求失败：按失败处理并保留失败提示，不与主动停止�
     );
     const chat = await chatText(page);
     assert.ok(!chat.includes("已停止生成"), "请求失败不是主动停止，不应显示已停止生成");
+    await waitForText(page, "响应连接中断", 8000);
     assert.ok(await hasVisibleButton(page, "发送消息"), "失败后应恢复发送按钮");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
@@ -68,7 +69,7 @@ test("非完整 SSE 结束：正文没写完就断开，按失败处理不当成
     // 服务端没发 answer.end 就把连接关了
     assert.equal(session.endStream(), true, "应能直接结束连接");
     await waitForIdle(page);
-    await waitForText(page, "模型调用失败", 8000);
+    await waitForText(page, "响应连接中断", 8000);
     await page.waitForFunction(
       () => !!document.querySelector('button[aria-label="发送失败，点击重试"]'),
       { timeout: 8000 },
