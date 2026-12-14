@@ -1045,6 +1045,9 @@ export default function App() {
   const libraryLocateSeq = useRef(0);
   // 运行记录图钉的定位同样按请求计数：连点两条记录时只认最后一次。
   const runLocateSeq = useRef(0);
+  // 运行记录图钉跨会话定位时，右侧详情栏仍是这条运行所属的任务，
+  // 不能被「切会话自动收起详情栏」的通用逻辑关掉；这里记一次豁免。
+  const keepChatAutomationOnNavRef = useRef(false);
   // 演示模式「立即执行」刚插进去的运行记录：正文先占位，等这次回答落地后再换成结果预览。
   // 按会话 id 记待收尾的那一条（同一会话连点两次时后一次覆盖前一次）。
   const pendingRunRecord = useRef(new Map<number, { taskId: string; messageIndex: number }>());
@@ -2643,7 +2646,11 @@ export default function App() {
     setMobileNavigationOpen(false);
     setStage("idle");
     dispatchView({ type: "chat" });
-    setChatAutomationId(null);
+    // 这条运行正是右侧详情栏在看的任务：定位后保留面板，别收起。
+    // 目标落在别的会话时会触发 activeHistoryId 的通用收起 effect，用 ref 豁免这一次。
+    const keepPanel = task.id === chatAutomationId;
+    if (!keepPanel) setChatAutomationId(null);
+    if (keepPanel && target.id !== activeHistoryId) keepChatAutomationOnNavRef.current = true;
     clearDraftAttachments(true);
     setInput("");
     setSelectedProjectId(null);
@@ -2926,7 +2933,11 @@ export default function App() {
     ? automationTasks.find(task => task.id === chatAutomationId) ?? null
     : null;
 
-  useEffect(() => { setChatAutomationId(null); }, [activeHistoryId]);
+  useEffect(() => {
+    // 运行记录图钉跨会话定位：右侧仍是这次运行的任务详情，豁免「切会话收起」。
+    if (keepChatAutomationOnNavRef.current) { keepChatAutomationOnNavRef.current = false; return; }
+    setChatAutomationId(null);
+  }, [activeHistoryId]);
 
   // 会话页详情栏的删除确认（与自动化任务页同款弹窗，Figma 9877:63376）：
   // 任务从列表移除，会话里的卡片留着转「已删除」（Figma 9908:45451），applyTasks 负责回写
@@ -2964,7 +2975,7 @@ export default function App() {
   };
   // 会话里点开自动化卡片 / 「编辑 / 执行记录」：详情栏一开，内容区变窄、正文整体重排，
   // 聊天视图的「贴底跟随」会立刻把视口拉到最后一轮，用户刚点的卡片就跑出屏幕了。
-  // 所以这里和运行记录定位用同一套：先上定位锁挡住抢滚动，再把这张卡片滚回视口居中并闪一下，
+  // 所以先上定位锁挡住抢滚动，再把这张卡片滚回视口居中（不闪烁，避免干扰阅读），
   // 布局稳定期内持续校正；用户自己滚动过就立刻停手。
   const openChatAutomationSeq = useRef(0);
   const handleOpenChatAutomation = (taskId: string) => {
@@ -2993,8 +3004,7 @@ export default function App() {
         return;
       }
       if (!place()) { releaseLocateScroll(); return; }
-      // 闪的是卡片自身（和资料库文件卡片同款灰底呼吸），不是在会话里铺一条蓝带
-      flashLocatedFileCard(card);
+      // 只把卡片滚回视口居中即可：点卡片是去右侧看详情，不需要闪烁提示。
       for (const delay of [80, 200, 400, 900, 1500]) {
         window.setTimeout(() => { place(); }, delay);
       }
