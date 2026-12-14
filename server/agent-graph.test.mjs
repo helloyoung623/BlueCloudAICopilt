@@ -58,6 +58,25 @@ test('节点连续 30 次返回 next=agent 时不触发递归上限', async () =
   assert.equal(result.next, 'end')
 })
 
+test('今日概览报告检索成功后直接整理，不先生成一份会被再次改写的草稿', async () => {
+  const reports = []
+  const { ctx, ctxCalled } = fakeCtx({ runReportTurn: async state => { reports.push(state) } })
+  const input = initialChatState({
+    lastUserContent: '帮我调研今天发生的重要新闻，整理成一份 Word 报告，附上检索来源。',
+    reportFormats: ['docx'],
+    activeToolNames: ['web_search'],
+  }, [])
+  input.toolLog = [{
+    name: 'web_search',
+    ok: true,
+    output: { results: [{ title: '今日新闻', url: 'https://example.com/today', snippet: '本轮真实检索返回的新闻摘要' }] },
+  }]
+  await buildChatGraph(ctx).invoke(input, { recursionLimit: RECURSION_LIMIT })
+  assert.equal(ctxCalled.callModel, 0)
+  assert.equal(reports.length, 1)
+  assert.deepEqual(reports[0].toolLog, input.toolLog)
+})
+
 test('initialChatState 可被 JSON 原样还原（状态里只有可序列化数据）', () => {
   const state = initialChatState(
     { messages: [{ role: 'user', content: '你好' }], lastUserContent: '你好', intentMode: 'chat' },

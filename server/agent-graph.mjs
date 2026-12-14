@@ -91,7 +91,8 @@ export function buildChatGraph(ctx, options = {}) {
     const conversation = state.conversation
     const step = state.step
     const flags = state.flags
-    const newsFailed = isBroadTodayNewsRequest(state.input.lastUserContent)
+    const todayNews = isBroadTodayNewsRequest(state.input.lastUserContent)
+    const newsFailed = todayNews
       && state.toolLog.some(entry => entry.name === 'web_search')
       && state.toolLog.every(entry => entry.name === 'web_search')
       && !state.toolLog.some(entry => entry.name === 'web_search' && entry.ok)
@@ -123,6 +124,11 @@ export function buildChatGraph(ctx, options = {}) {
     const remaining = reportBudget ? reportBudget.remainingMs() : null
     // 没有草稿也是合法输入：报告阶段只依赖检索到的资料，不依赖这段草稿。
     const emptyDraft = () => ({ answer: '', text: '', textChunks: [], newsFailed: false })
+
+    if (reportRound && todayNews && state.toolLog.some(entry => entry.name === 'web_search' && entry.ok)) {
+      // 今日概览已有摘要后直接整理报告，避免先写完整草稿再改写一遍 JSON。
+      return { conversation: nextConversation, capped, final: emptyDraft(), next: 'report' }
+    }
 
     if (!newsFailed && reportBudget && shouldStopAgentForReport({
       remainingMs: remaining,

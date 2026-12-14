@@ -311,7 +311,9 @@ function todayNewsRequest(text) {
 
 function broadNewsRequest(text) {
   const remaining = String(text ?? '')
-    .replace(/今天|今日|最近|最新|新闻|资讯|要闻|头条|大事情|大事|事件|发生|值得关注|重要|重大|有哪些|有那些|哪一些|有什么|有啥|哪些|那些|什么事|什么|啥事|总结|汇总|概括|整理|列出|主要|简要|重点|了|的|请|帮我|查一下|看看|介绍|告诉我|一下|情况|吗|呢|和|与|以及|[\s，。？！、,.?!]/g, '')
+    .replace(/(?:整理成|生成|输出|导出|做成|写成)\s*(?:一份|一个)?\s*(?:Word|docx|PDF|Markdown|md)?\s*(?:报告|文档|文件)/gi, '')
+    .replace(/附上(?:检索)?来源/g, '')
+    .replace(/今天|今日|最近|最新|新闻|资讯|要闻|头条|大事情|大事|事件|发生|值得关注|重要|重大|有哪些|有那些|哪一些|有什么|有啥|哪些|那些|什么事|什么|啥事|调研|总结|汇总|概括|整理|列出|主要|简要|重点|了|的|请|帮我|查一下|看看|介绍|告诉我|一下|情况|吗|呢|并|和|与|以及|[\s，。？！、,.?!]/g, '')
   return !remaining
 }
 
@@ -429,6 +431,7 @@ async function newsSummaries(limit, searchOptions = {}) {
     { name: 'BBC 中文', url: 'https://feeds.bbci.co.uk/zhongwen/simp/rss.xml' },
     { name: 'BBC 国际', url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
     { name: '卫报国际', url: 'https://www.theguardian.com/world/rss' },
+    { name: '中国新闻网', url: 'https://www.chinanews.com.cn/rss/scroll-news.xml' },
   ]
   const settled = await Promise.allSettled(feeds.map(async feed => {
     const response = await fetch(feed.url, { signal: searchSignal(searchOptions) })
