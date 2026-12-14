@@ -1,7 +1,7 @@
 // 时效性纯函数：注入固定日期，证明年份来自当前时间而不是硬编码，历史范围原样保留。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { currentYear, resolveSearchQueryTime, reportFreshnessNote } from './report-freshness.mjs'
+import { currentYear, classifyYearScope, resolveSearchQueryTime, reportFreshnessNote } from './report-freshness.mjs'
 
 const NOW_2026 = new Date('2026-12-13T02:00:00Z') // 北京时间 2026-12-13 10:00
 const NOW_2031 = new Date('2031-05-08T02:00:00Z')
@@ -119,4 +119,45 @@ test('用户明确历史年份 / 非现状需求 / 没有来源：都不加当�
   assert.deepEqual(reportFreshnessNote({ question: '帮我调研 2023 年新能源行业现状', sources: old, now: NOW_2026 }), [])
   assert.deepEqual(reportFreshnessNote({ question: '帮我查一下公司的发展历程', sources: old, now: NOW_2026 }), [])
   assert.deepEqual(reportFreshnessNote({ question: '帮我调研新能源行业现状', sources: [], now: NOW_2026 }), [])
+})
+
+// ── 第十三轮：一个四位年份不代表「只问那一年」────────────────────────────────
+// 「以来 / 发展史 / 对当前市场的影响」都会让同一句话里的年份只属于其中一条检索；
+// 按整句话统一替换会把 2024 → 2023、2018 → 2023，或者给「当前市场」补上 2023。
+
+test('年份范围判定：出现一个四位年份不等于「只问那一年」', () => {
+  assert.equal(classifyYearScope('帮我调研新能源行业现状').kind, 'none')
+  assert.equal(classifyYearScope('帮我调研 2023 年新能源行业现状').kind, 'single')
+  assert.equal(classifyYearScope('帮我调研 2023 年以来的新能源汽车销量趋势').kind, 'range')
+  assert.equal(classifyYearScope('帮我调研 2020 到 2023 年新能源行业现状').kind, 'range')
+  assert.equal(classifyYearScope('帮我调研 2023 年新能源行业现状及发展史').kind, 'history')
+  assert.equal(classifyYearScope('帮我调研 2023 年政策对当前市场的影响').kind, 'mixed')
+  // 「一起 / 引起」这类日常用词不能被当成「2023 年起」的范围标记。
+  assert.equal(classifyYearScope('帮我调研 2023 年新能源行业现状，一起看看数据').kind, 'single')
+  assert.equal(classifyYearScope('帮我调研 2023 年新能源行业现状，会引起哪些变化').kind, 'single')
+})
+
+test('范围 / 历史主题 / 历史与当前混合：一条检索词都不改写', () => {
+  assert.equal(resolveSearchQueryTime('新能源汽车 2024 销量', '帮我调研 2023 年以来的新能源汽车销量趋势', NOW_2026), '新能源汽车 2024 销量')
+  assert.equal(resolveSearchQueryTime('新能源汽车 2023 销量', '帮我调研 2023 年以来的新能源汽车销量趋势', NOW_2026), '新能源汽车 2023 销量')
+  assert.equal(resolveSearchQueryTime('当前市场 格局', '帮我调研 2023 年政策对当前市场的影响', NOW_2026), '当前市场 格局')
+  assert.equal(resolveSearchQueryTime('2023 年补贴政策', '帮我调研 2023 年政策对当前市场的影响', NOW_2026), '2023 年补贴政策')
+  assert.equal(resolveSearchQueryTime('新能源汽车发展史 2018', '帮我调研 2023 年新能源行业现状及发展史', NOW_2026), '新能源汽车发展史 2018')
+})
+
+test('只问某一年仍照旧补年份 / 纠正年份：上一轮的修复不退化', () => {
+  assert.equal(resolveSearchQueryTime('新能源行业现状 市场规模', '帮我调研 2023 年新能源行业现状', NOW_2026), '新能源行业现状 市场规模 2023')
+  assert.equal(resolveSearchQueryTime('新能源行业现状 2024', '帮我调研 2023 年新能源行业现状', NOW_2026), '新能源行业现状 2023')
+  assert.equal(resolveSearchQueryTime('新能源行业现状 2023', '帮我调研 2023 年新能源行业现状', NOW_2026), '新能源行业现状 2023')
+})
+
+test('历史年份 + 当前情况混合：旧日期与无日期来源仍分别提示', () => {
+  const notes = reportFreshnessNote({
+    question: '帮我调研 2023 年政策对当前市场的影响',
+    sources: sourcesWith('Mon, 01 Jan 2024 00:00:00 GMT', ''),
+    now: NOW_2026,
+  })
+  assert.equal(notes.length, 2, '旧资料与无日期资料要分别说明')
+  assert.match(notes[0], /早于 2026 年/)
+  assert.match(notes[1], /未标注发布时间/)
 })

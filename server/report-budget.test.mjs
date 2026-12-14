@@ -232,6 +232,16 @@ async function runTurn({
         if (action === 'tool-noyear') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源行业现状 市场规模' }))
         // 「发展史及现状」里的历史检索：模型关键词本身带历史年份，不能被改成当前年。
         if (action === 'tool-devhistory') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源汽车发展史 2018' }))
+        // 「2023 年以来」：同轮分别搜 2023 与 2024，后续年份不能被压回 2023。
+        if (action === 'tool-since-years') return new Response(twoToolCallsFrame(
+          { id: `ts-a-${provider}-${count}`, name: 'web_search', args: { query: '新能源汽车 2023 销量' } },
+          { id: `ts-b-${provider}-${count}`, name: 'web_search', args: { query: '新能源汽车 2024 销量' } },
+        ))
+        // 「2023 年政策对当前市场的影响」：一条历史政策检索、一条当前市场检索。
+        if (action === 'tool-mixed-policy') return new Response(twoToolCallsFrame(
+          { id: `ts-a-${provider}-${count}`, name: 'web_search', args: { query: '2023 年新能源汽车补贴政策' } },
+          { id: `ts-b-${provider}-${count}`, name: 'web_search', args: { query: '当前新能源汽车市场 格局' } },
+        ))
         if (action === 'tool2') return new Response(toolCallFrame(`ts-${provider}-${count}`, 'web_search', { query: '新能源汽车 二次 数据' }))
         if (action === 'tool-pair') return new Response(twoToolCallsFrame(
           { id: `ts-a-${provider}-${count}`, name: 'web_search', args: { query: '新能源 行业 现状' } },
@@ -942,6 +952,75 @@ test('时效性⑬ 当年+旧+无日期混合：正文与文件分别说明旧�
   assert.match(chat, /发布时间.*不等于.*核实|发布时间.*不代表.*核实/, '不能把发布时间等同于内容已核实')
   assert.match(file, /发布时间.*不等于.*核实|发布时间.*不代表.*核实/)
   assert.doesNotMatch(chat, /全部资料.*早于|所有资料.*早于/, '三类来源混合时不能断言全部是旧资料')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1)
+})
+
+// ── 第十三轮：一个四位年份不代表「只问那一年」────────────────────────────────
+//
+// 上一轮的修法按「用户这句话里只有一个年份」就改写检索词，于是：
+// ・「2023 年以来」是从 2023 开始的范围，模型分别搜 2023 / 2024 时，2024 被压回 2023；
+// ・「2023 年政策对当前市场的影响」里「当前市场」那条检索被补上 2023；
+// ・「2023 年现状及发展史」里「发展史 2018」被改成「发展史 2023」；
+// ・同一句既有历史年份又有当前情况时，时效说明被 YEAR.test 整条关掉，旧日期 / 无日期来源都不提示。
+// 这里断言真实发给 Google 的 q、聊天正文与解码后的下载文件。
+
+test('时效性⑭ 「2023 年以来」：同轮分别搜 2023 / 2024，后续年份不能被压回 2023', async () => {
+  const { events, searchCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研 2023 年以来的新能源汽车销量趋势，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-since-years' : 'text'),
+    rss: staleYearRss(),
+  })
+
+  assert.equal(searchCalls.length, 2, '前提：两次检索都真的发出')
+  assert.equal(searchCalls[0].query, '新能源汽车 2023 销量')
+  assert.equal(searchCalls[1].query, '新能源汽车 2024 销量', '「以来」是从 2023 开始的范围，2024 不能被替换成 2023')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+  assert.equal(events.filter(event => event.event === 'report.file').length, 1)
+})
+
+test('时效性⑮ 「2023 年政策对当前市场的影响」：当前市场检索不被补上 2023，历史政策保留 2023', async () => {
+  const { events, searchCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研 2023 年政策对当前市场的影响，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-mixed-policy' : 'text'),
+    rss: staleYearRss(),
+  })
+
+  assert.equal(searchCalls.length, 2, '前提：两次检索都真的发出')
+  assert.equal(searchCalls[0].query, '2023 年新能源汽车补贴政策', '历史政策检索要保留对应的 2023')
+  assert.equal(searchCalls[1].query, '当前新能源汽车市场 格局', '「当前市场」不能被补上 2023，也不能被替换年份')
+  assert.doesNotMatch(searchCalls[1].query, /2023/, '当前情况检索里不能出现历史年份')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+})
+
+test('时效性⑯ 「2023 年现状及发展史」：发展史检索里的 2018 不能被强制改成 2023', async () => {
+  const { events, searchCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研 2023 年新能源行业现状及发展史，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-devhistory' : 'text'),
+    rss: staleYearRss(),
+  })
+
+  assert.equal(searchCalls.length, 1)
+  assert.equal(searchCalls[0].query, '新能源汽车发展史 2018', '发展史检索是历史背景，年份按检索词原样保留')
+  assert.doesNotMatch(searchCalls[0].query, /2023/, '不能把发展史的 2018 改成提问里的 2023')
+  assert.equal(events.filter(event => event.event === 'run.error').length, 0)
+})
+
+test('时效性⑰ 历史年份 + 当前情况混合：旧日期与无日期来源仍分别提示，正文和文件都有', async () => {
+  const { events, reportCalls } = await runTurn({
+    messages: [{ role: 'user', content: '帮我调研 2023 年政策对当前市场的影响，生成 Markdown 报告' }],
+    decide: ({ count }) => (count === 1 ? 'tool-mixed-policy' : 'text'),
+    rss: mixedDateRss(),
+  })
+
+  assert.equal(reportCalls.length, 1, '前提：报告整理真的跑了')
+  const chat = textOf(events)
+  const file = fileTextOf(events)
+  assert.match(chat, /早于 \d{4} 年.*只能反映当时的情况/, '聊天正文要单独说明旧资料的时间局限')
+  assert.match(chat, /未标注发布时间/, '聊天正文要单独说明无日期资料的局限')
+  assert.match(file, /早于 \d{4} 年/, '下载文件也要说明旧资料的局限')
+  assert.match(file, /未标注发布时间/, '下载文件也要说明无日期资料的局限')
+  assert.doesNotMatch(chat, /全部资料.*早于|所有资料.*早于/, '不能把混合资料断言成全是旧资料')
   assert.equal(events.filter(event => event.event === 'run.error').length, 0)
   assert.equal(events.filter(event => event.event === 'report.file').length, 1)
 })
