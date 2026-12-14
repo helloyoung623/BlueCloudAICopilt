@@ -13,6 +13,7 @@ import { useLocale } from "../i18n";
 import { useDemoMode } from "../demo-mode";
 import { makeExampleFiles } from "./library-example-files";
 import type { LibraryFile } from "./library-example-files";
+import { clampWorkbenchName, WORKBENCH_NAME_MAX_LENGTH } from "../workbench/navigation-store";
 import "./library-view.css";
 
 const actions = [
@@ -74,6 +75,8 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
   const [projectAnchor, setProjectAnchor] = useState<HTMLButtonElement | null>(null);
   const [dialog, setDialog] = useState<{ type: "rename" | "delete"; file: LibraryFile } | null>(null);
   const [draftName, setDraftName] = useState("");
+  // 工作台名称沿用工作台的 10 字上限，普通文件仍为 30 字
+  const renameLimit = dialog?.file.workbenchId ? WORKBENCH_NAME_MAX_LENGTH : 30;
   const viewRef = useRef<HTMLDivElement>(null);
   const rowMenuRef = useRef<HTMLDivElement>(null);
   const projectMenuRef = useRef<HTMLDivElement>(null);
@@ -156,7 +159,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
   const chooseAction = (action: string, file: LibraryFile) => {
     setMenu(null);
     if (action === "重命名") {
-      setDraftName(file.name);
+      setDraftName(file.workbenchId ? clampWorkbenchName(file.name) : file.name);
       setDialog({ type: "rename", file });
     } else if (action === "删除") {
       setDialog({ type: "delete", file });
@@ -288,8 +291,8 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
             <div className="px-[12px] pb-0 pt-[16px]">
               <div className="px-[12px] pb-[24px]">
                 <div className="flex h-[32px] items-center gap-[8px] rounded-[4px] border border-[#e6e6e6] px-[8px] focus-within:border-[#1e63f5]">
-                  <input autoFocus value={draftName} maxLength={30} onChange={event => setDraftName(event.target.value)} placeholder={t("请输入")} aria-label={t("文件名称")} className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]" />
-                  <span className="shrink-0 text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">{draftName.length}/30</span>
+                  <input autoFocus value={draftName} maxLength={renameLimit} onChange={event => setDraftName(dialog?.file.workbenchId ? clampWorkbenchName(event.target.value) : event.target.value)} placeholder={t("请输入")} aria-label={t("文件名称")} className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]" />
+                  <span className="shrink-0 text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">{Array.from(draftName).length}/{renameLimit}</span>
                 </div>
               </div>
             </div>

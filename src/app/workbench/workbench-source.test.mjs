@@ -13,6 +13,7 @@ import {
 } from "./workbench-source.ts";
 import { workbenchDocToMarkdown, workbenchDownloadFilename, workbenchSpecToJson } from "./export.ts";
 import { DEMO_DOC, DEMO_DOC_B, DEMO_WORKBENCHES, DEMO_WORKBENCH_TASKS } from "./demo-workbench-data.ts";
+import { clampWorkbenchName, WORKBENCH_NAME_MAX_LENGTH } from "./navigation-store.ts";
 
 const sources = {
   "artifact-a": { conversationId: 9301, taskTitle: "经营复盘工作台搭建" },
@@ -86,4 +87,11 @@ test("下载导出：doc 转 Markdown，spec 转 JSON，文件名清理非法字
   assert.equal(workbenchDownloadFilename("Q4 华东大区经营复盘", "md"), "Q4 华东大区经营复盘.md");
   assert.equal(workbenchDownloadFilename("A/B:C*D?E", "json"), "A_B_C_D_E.json");
   assert.equal(workbenchDownloadFilename("   ", "md"), "工作台.md");
+});
+
+test("工作台名称上限 10 字：超出截断，含 emoji 不切坏", () => {
+  assert.equal(WORKBENCH_NAME_MAX_LENGTH, 10);
+  assert.equal(clampWorkbenchName("Q4 华东大区经营复盘"), "Q4 华东大区经营复");
+  assert.equal(clampWorkbenchName("项目交付看板"), "项目交付看板");
+  assert.equal(Array.from(clampWorkbenchName("😀😀😀😀😀😀😀😀😀😀😀")).length, 10);
 });

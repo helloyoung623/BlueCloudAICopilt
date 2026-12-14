@@ -131,7 +131,7 @@ import { lockLocateScroll, releaseLocateScroll } from "./components/locate-scrol
 import { toStoredProjects, toStoredProjectsWithContent, fromStoredProjects, loadPendingFileContents, applyFileContents, commitFileContents } from "./projects/project-file-persistence.ts";
 import type { StoredProjectItem } from "./projects/project-file-persistence.ts";
 import { readPageSpec } from "./workbench/spec";
-import { getNavWorkbench, removeNavWorkbench, renameNavWorkbenchSpec, specWorkbenchKey, updateNavWorkbench, useNavWorkbenchIcons } from "./workbench/navigation-store";
+import { clampWorkbenchName, getNavWorkbench, removeNavWorkbench, renameNavWorkbenchSpec, specWorkbenchKey, updateNavWorkbench, useNavWorkbenchIcons } from "./workbench/navigation-store";
 import type { PageSpec } from "./workbench/spec";
 import type { WorkbenchCardRef } from "./workbench/artifact-bridge";
 
@@ -655,7 +655,9 @@ export default function App() {
     };
   }, [openArtifactById]);
 
-  const renameArtifact = useCallback((title: string) => {
+  const renameArtifact = useCallback((rawTitle: string) => {
+    const title = clampWorkbenchName(rawTitle.trim());
+    if (!title) return;
     // spec 路径（模型直给页面结构）没有 Artifact：只改内存里的标题，面板头部 / 消息卡片立刻跟上
     setWorkbenchDoc(prev => prev ? { ...prev, name: title } : prev);
     setWorkbenchSpec(prev => prev ? { ...prev, title: title } : prev);
@@ -2908,7 +2910,7 @@ export default function App() {
   // ── 资料库里的工作台行：重命名 / 删除 / 下载 / 定位（与普通文件行菜单保持一致，全部生效）──
   const renameWorkbenchFromLibrary = (file: LibraryFile, name: string) => {
     const id = file.workbenchId;
-    const title = name.trim();
+    const title = clampWorkbenchName(name.trim());
     if (!id || !title) return;
     artifactStore.updateMeta(id, { title }).then(artifact => {
       updateNavWorkbench(id, { name: artifact.title });

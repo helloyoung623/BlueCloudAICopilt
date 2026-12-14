@@ -259,6 +259,15 @@ export function getNavWorkbenchIcon(id: string): string | undefined {
   return icons[id];
 }
 
+/** 工作台名称上限（「编辑信息」输入框的 10 字限制）。 */
+export const WORKBENCH_NAME_MAX_LENGTH = 10;
+
+/** 把工作台名字压到上限内（按字符而非 UTF-16 码元计数，避免切坏 emoji）。 */
+export function clampWorkbenchName(value: string) {
+  const chars = Array.from(value);
+  return chars.length > WORKBENCH_NAME_MAX_LENGTH ? chars.slice(0, WORKBENCH_NAME_MAX_LENGTH).join("") : value;
+}
+
 /** 「编辑信息」提交图标：卡片与侧栏导航项一起变。 */
 export function setNavWorkbenchIcon(id: string, icon: string) {
   if (icons[id] !== icon) {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { useLocale } from "../i18n";
+import { clampWorkbenchName, WORKBENCH_NAME_MAX_LENGTH } from "../workbench/navigation-store";
 
 /**
  * 工作台「编辑信息」弹窗 — Figma 10427:65959 / 10427:66750。
@@ -48,7 +49,7 @@ export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm 
 
   useEffect(() => {
     if (!open) return;
-    setDraftName(name);
+    setDraftName(clampWorkbenchName(name));
     setDraftIcon(icon ?? WORKBENCH_ICONS[0].id);
     setIconPanelOpen(false);
     // 只在打开时重置草稿：输入过程中父组件的 name 不会变
@@ -74,9 +75,8 @@ export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm 
     };
   }, [iconPanelOpen]);
 
-  const tooLong = draftName.length > 10;
-  // 已有名字可能超过 10 字（模型起的标题）：不改名就照原样放过，一旦要改就必须压到 10 字内
-  const valid = draftName.trim().length > 0 && (!tooLong || draftName === name);
+  // 名字一律压到 10 字内（模型起的长标题打开弹窗时也先截断），计数器不会超过上限
+  const valid = draftName.trim().length > 0;
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!valid) return;
@@ -150,14 +150,14 @@ export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm 
                   <input
                     autoFocus
                     value={draftName}
-                    onChange={event => setDraftName(event.target.value)}
-                    maxLength={10}
+                    onChange={event => setDraftName(clampWorkbenchName(event.target.value))}
+                    maxLength={WORKBENCH_NAME_MAX_LENGTH}
                     placeholder={t("请输入工作台名称")}
                     aria-label={t("工作台名称")}
                     className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
                   />
-                  <span className={`shrink-0 text-[14px] font-normal leading-[22px] ${tooLong ? "text-[#d93025]" : "text-[rgba(0,0,0,0.38)]"}`}>
-                    {draftName.length}/10
+                  <span className="shrink-0 text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)]">
+                    {Array.from(draftName).length}/{WORKBENCH_NAME_MAX_LENGTH}
                   </span>
                 </div>
               </div>

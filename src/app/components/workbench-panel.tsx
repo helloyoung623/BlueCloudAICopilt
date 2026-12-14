@@ -8,7 +8,7 @@ import { WorkbenchInfoDialog } from "./workbench-info-dialog";
 import { WorkspaceRenderer } from "../workbench/workspace-renderer";
 import { WorkbenchDocEditor } from "../workbench/doc-editor";
 import { cloneDoc, normalizeDoc, sameDoc } from "../workbench/doc-edit";
-import { addNavWorkbench, hasNavWorkbench, removeNavWorkbench, setNavEditorOpen, updateNavWorkbench, useNavWorkbenches, specWorkbenchKey, renameNavWorkbenchSpec } from "../workbench/navigation-store";
+import { addNavWorkbench, clampWorkbenchName, hasNavWorkbench, removeNavWorkbench, setNavEditorOpen, updateNavWorkbench, useNavWorkbenches, useNavWorkbenchIcon, specWorkbenchKey, renameNavWorkbenchSpec, WORKBENCH_NAME_MAX_LENGTH } from "../workbench/navigation-store";
 import { showActionToast } from "./action-toast";
 import type { ArtifactOperation } from "../workbench/artifact";
 import type { PageSpec } from "../workbench/spec";
@@ -110,7 +110,9 @@ function WorkbenchPanel({
   // 用结构算出的稳定 key 顶上，改名 / 加入导航对两条路径行为一致。
   const workbenchKey = artifactId ?? (spec ? specWorkbenchKey(spec) : null);
   const inNavigation = Boolean(workbenchKey && navWorkbenches.some(item => item.id === workbenchKey));
-  const [icon, setIcon] = useState<string>("app");
+  // 图标以导航 store 的图标表为准（未加入导航的工作台也有记录），别用本地 state，
+  // 否则「编辑信息」弹窗里的图标会和卡片 / 导航项对不上。
+  const icon = useNavWorkbenchIcon(workbenchKey) ?? "app";
 
   const editing = draft !== null && Boolean(doc);
   // 与「已保存内容」逐字段比较，决定保存按钮是否可用、状态条显示什么
@@ -124,10 +126,6 @@ function WorkbenchPanel({
     setConfirmClose(false);
     setMoreOpen(false);
     setConfirmDelete(false);
-    const saved = workbenchKey ? navWorkbenches.find(item => item.id === workbenchKey) : undefined;
-    setIcon(saved?.icon ?? "app");
-    // 切换工作台时取一次已保存的图标；之后 iconPanelOpen / navWorkbenches 变化不应重置
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workbenchKey]);
 
   useEffect(() => {
@@ -176,7 +174,8 @@ function WorkbenchPanel({
 
   const commitTitle = () => {
     setEditingTitle(false);
-    const next = titleDraft.trim();
+    const next = clampWorkbenchName(titleDraft.trim());
+    if (next !== titleDraft) setTitleDraft(next);
     if (artifactId && next && next !== doc?.name) onRename?.(next);
     else setTitleDraft(doc?.name ?? "");
   };
@@ -190,11 +189,11 @@ function WorkbenchPanel({
 
   /** 编辑信息确定：改标题（Artifact 走 App 的 renameArtifact，spec 路径改内存结构），同步导航面板名字与图标。 */
   const commitInfo = (nextName: string, nextIcon: string) => {
-    setIcon(nextIcon);
-    if (nextName !== doc?.name) onRename?.(nextName);
+    const name = clampWorkbenchName(nextName);
+    if (name !== doc?.name) onRename?.(name);
     if (workbenchKey) {
-      updateNavWorkbench(workbenchKey, { name: nextName, icon: nextIcon });
-      renameNavWorkbenchSpec(workbenchKey, nextName);
+      updateNavWorkbench(workbenchKey, { name, icon: nextIcon });
+      renameNavWorkbenchSpec(workbenchKey, name);
     }
   };
 
@@ -282,7 +281,8 @@ function WorkbenchPanel({
             aria-label={t("工作台名称")}
             data-workbench-edit-title
             value={draft.name}
-            onChange={event => setDraft({ ...draft, name: event.target.value })}
+            maxLength={WORKBENCH_NAME_MAX_LENGTH}
+            onChange={event => setDraft({ ...draft, name: clampWorkbenchName(event.target.value) })}
             className="min-w-0 flex-1 rounded-[4px] border border-[#e6e6e6] px-[4px] text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)] outline-none"
           />
         ) : editingTitle ? (
@@ -291,7 +291,8 @@ function WorkbenchPanel({
             aria-label={t("工作台名称")}
             data-workbench-title-input
             value={titleDraft}
-            onChange={event => setTitleDraft(event.target.value)}
+            maxLength={WORKBENCH_NAME_MAX_LENGTH}
+            onChange={event => setTitleDraft(clampWorkbenchName(event.target.value))}
             onBlur={commitTitle}
             onKeyDown={event => {
               if (event.key === "Enter") commitTitle();
