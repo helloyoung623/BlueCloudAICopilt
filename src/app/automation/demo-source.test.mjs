@@ -275,3 +275,45 @@ test("旧落盘数据的三态记录：就地补齐删不掉，按版本重建�
   const untouched = reset.tasks.find(task => task.id === "my-own-task");
   assert.deepEqual(untouched, userTask, "用户自建任务原样返回");
 });
+
+test("每周经营复盘 23:09 结果挂文件卡片，17:00 那轮没有产物", () => {
+  const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-2");
+  const conversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);
+  const later = task.records.find(item => item.time === "23:09");
+  const earlier = task.records.find(item => item.time === "17:00");
+  const laterAnswer = conversation.messages[later.messageIndex];
+  const earlierAnswer = conversation.messages[earlier.messageIndex];
+
+  assert.equal(laterAnswer.artifacts?.length, 1, "23:09 那轮挂出一张文件卡片");
+  assert.deepEqual(
+    {
+      id: laterAnswer.artifacts[0].id,
+      name: laterAnswer.artifacts[0].name,
+      extension: laterAnswer.artifacts[0].extension,
+    },
+    { id: "demo-artifact-weekly-review", name: "本周经营复盘.xlsx", extension: "xlsx" },
+  );
+  assert.equal(earlierAnswer.artifacts, undefined, "17:00 那轮没有产物");
+
+  // 运行记录预览仍是纯正文，不把产物名字混进去
+  assert.ok(!conversation.messages[later.messageIndex].text.includes("本周经营复盘.xlsx"));
+});
+
+test("版本迁移重建后产物不丢，已有产物时升级幂等", () => {
+  const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-2");
+  const conversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);
+  // 模拟旧浏览器：结果消息没有 artifacts 字段
+  const legacy = {
+    ...conversation,
+    messages: conversation.messages.map(message =>
+      message.artifacts ? { ...message, artifacts: undefined } : message),
+  };
+  const reset = resetDemoAutomationSources([legacy], [task], DEMO_AUTOMATION_TASKS);
+  const resetTask = reset.tasks[0];
+  const resetConversation = reset.conversations.find(item => item.id === resetTask.sourceConversationId);
+  const record = resetTask.records.find(item => item.time === "23:09");
+  assert.equal(resetConversation.messages[record.messageIndex].artifacts?.length, 1, "重建后产物仍在");
+
+  const again = ensureDemoAutomationSources(reset.conversations, reset.tasks);
+  assert.equal(again.changed, false, "已有产物时不重复补");
+});

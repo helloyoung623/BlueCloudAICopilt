@@ -7,6 +7,8 @@
 //
 // 纯数据 + 纯函数，不依赖 React / localStorage，浏览器与 Node 单测都能直接导入。
 
+import type { TaskArtifact } from "../components/task-artifacts.tsx";
+
 // 每日早报：08:30 首跑
 const MORNING_REPORT = `## 每日早报
 
@@ -108,6 +110,12 @@ const GENERIC_REPORT = `## 执行结果
 
 需要调整输出格式或补充数据源，告诉我即可。`;
 
+// 演示产物：每周经营复盘 23:09 那轮除正文外还产出一份文件卡片。
+// 用来演示运行记录图钉定位时，高亮同时包住正文与产物（操作项在容器外）。
+const WEEKLY_REVIEW_ARTIFACTS: TaskArtifact[] = [
+  { id: "demo-artifact-weekly-review", name: "本周经营复盘.xlsx", extension: "xlsx", size: "238 KB" },
+];
+
 /** 演示任务 id + 运行时刻 → 该次执行的模拟结果。同一任务多次执行给出不同版本更贴近真实。 */
 const RUN_RESULTS: Record<string, Record<string, string>> = {
   "demo-automation-1": {
@@ -130,6 +138,14 @@ const RUN_RESULTS: Record<string, Record<string, string>> = {
  */
 export function demoRunResult(taskId: string, time: string, prompt: string): string {
   return RUN_RESULTS[taskId]?.[time] ?? demoRunAnswer(prompt);
+}
+
+/**
+ * 演示任务某次运行挂出的产物卡片。按「任务 id + 时刻」精确命中；
+ * 没配产物的运行返回空数组（用户自建任务也不会凭空多出文件卡片）。
+ */
+export function demoRunArtifacts(taskId: string, time: string): TaskArtifact[] {
+  return taskId === "demo-automation-2" && time === "23:09" ? [...WEEKLY_REVIEW_ARTIFACTS] : [];
 }
 
 /** 演示模式下「立即执行」的回复：按任务文案判断属于哪类任务，给出对应结果。 */

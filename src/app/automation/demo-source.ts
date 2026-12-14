@@ -19,7 +19,7 @@ import type { HistoryItem, Message } from "../chat/types.ts";
 import { demoMessageAt } from "../chat/demo-message-times.ts";
 import type { AutomationTask, RunRecord } from "../components/automation/types.ts";
 import { runResultPreview } from "./run-preview.ts";
-import { demoRunResult } from "./demo-results.ts";
+import { demoRunArtifacts, demoRunResult } from "./demo-results.ts";
 import { demoCreateProcess, demoRunProcess } from "./demo-process.ts";
 
 // 演示种子任务对应的固定会话 id。高段位避开侧栏示例（9101+）与资料库来源任务。
@@ -113,11 +113,17 @@ function syncRunMessages(
   }, []);
   for (let i = anchors.length; i < managed.length; i++) {
     const record = managed[i];
+    const artifacts = demoRunArtifacts(task.id, record.time);
     anchors.push(messages.length);
     messages.push(
       { role: "user", text: sent, at: demoMessageAt(messages.length), instant: true },
       demoRunProcess(task.id, record.status === "失败"),
-      { role: "ai", text: demoRunResult(task.id, record.time, task.prompt), instant: true },
+      {
+        role: "ai",
+        text: demoRunResult(task.id, record.time, task.prompt),
+        instant: true,
+        ...(artifacts.length ? { artifacts } : {}),
+      },
     );
     changed = true;
   }
@@ -128,9 +134,17 @@ function syncRunMessages(
     const node = messages[answerIndex];
     if (answerIndex < 0 || node?.role !== "ai" || node.automation) continue;
     const expected = demoRunResult(task.id, managed[i].time, task.prompt);
-    if (node.text === expected) continue;
+    const expectedArtifacts = demoRunArtifacts(task.id, managed[i].time);
+    const missingArtifacts = expectedArtifacts.filter(
+      artifact => !node.artifacts?.some(item => item.id === artifact.id),
+    );
+    if (node.text === expected && missingArtifacts.length === 0) continue;
     if (!GENERATED_ANSWER.test(node.text ?? "") && !PLACEHOLDER_ANSWER.test(node.text ?? "")) continue;
-    messages[answerIndex] = { ...node, text: expected };
+    messages[answerIndex] = {
+      ...node,
+      text: expected,
+      ...(missingArtifacts.length ? { artifacts: [...(node.artifacts ?? []), ...missingArtifacts] } : {}),
+    };
     changed = true;
   }
 
