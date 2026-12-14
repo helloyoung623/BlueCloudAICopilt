@@ -204,15 +204,16 @@ export { buildRunRecords } from "../../automation/run-records.ts";
 
 // 「立即执行」补一条成功记录，插到最前面（最新在上）
 // conversationId / messageIndex：这次执行落在哪个对话的第几条消息（发送出去的那条），供图钉定位
+// text 记的是这次真正发出去的消息（任务指令本身），不是「按任务要求执行：…」这类结果摘要。
 export function makeRunRecord(prompt: string, conversationId?: number, messageIndex?: number): RunRecord {
   const now = new Date();
   const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const goal = prompt.trim().replace(/\s+/g, " ");
+  const sent = prompt.trim().replace(/\s+/g, " ");
   return {
     id: `run-${now.getTime()}`,
     time,
     status: "成功",
-    text: goal ? `按任务要求执行：${goal.slice(0, 56)}${goal.length > 56 ? "…" : ""}` : "按任务要求执行，输出已生成。",
+    text: sent || "按计划执行本任务",
     duration: "4m59s",
     conversationId,
     messageIndex,

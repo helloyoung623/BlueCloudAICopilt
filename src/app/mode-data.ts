@@ -190,6 +190,8 @@ function demoAutomation(
 
 // 原始任务种子：运行记录先不写落点，落点由 demo-source 根据同一份任务数据生成的
 // 创建会话回填，保证「创建记录 / 运行记录 / 图钉落点」三者永远一一对应。
+// 记录正文按「这次执行真正发出去的消息」写（就是任务指令本身），
+// 不写「按任务要求执行：…」这类结果摘要——会话里的气泡也是这句。
 const RAW_DEMO_AUTOMATION_TASKS: AutomationTask[] = [
   demoAutomation(
     "demo-automation-1",
@@ -199,8 +201,8 @@ const RAW_DEMO_AUTOMATION_TASKS: AutomationTask[] = [
     "newspaper",
     demoSchedule({ cycle: "每天", weekdays: ["周一", "周二", "周三", "周四", "周五"], time: "08:30" }),
     [
-      { id: "demo-run-1", time: "08:30", status: "成功", text: "按任务要求执行：汇总行业新闻与竞品动态。", duration: "3m12s" },
-      { id: "demo-run-2", time: "08:31", status: "成功", text: "按任务要求执行：汇总行业新闻与竞品动态。", duration: "2m48s" },
+      { id: "demo-run-1", time: "08:30", status: "成功", text: "每天早上汇总行业新闻与竞品动态，发一份简报到会话。", duration: "3m12s" },
+      { id: "demo-run-2", time: "08:31", status: "成功", text: "每天早上汇总行业新闻与竞品动态，发一份简报到会话。", duration: "2m48s" },
     ],
   ),
   demoAutomation(
@@ -211,8 +213,8 @@ const RAW_DEMO_AUTOMATION_TASKS: AutomationTask[] = [
     "chart-bar",
     demoSchedule({ cycle: "每周", weekdays: ["周五"], time: "17:00" }),
     [
-      { id: "demo-run-3", time: "23:09", status: "成功", text: "按任务要求执行：每周五下午汇总本周经营数据并输出复盘报告。", duration: "4m59s" },
-      { id: "demo-run-5", time: "17:00", status: "成功", text: "按任务要求执行：汇总本周经营数据并输出复盘报告。", duration: "5m01s" },
+      { id: "demo-run-3", time: "23:09", status: "成功", text: "每周五下午汇总本周经营数据并输出复盘报告。", duration: "4m59s" },
+      { id: "demo-run-5", time: "17:00", status: "成功", text: "每周五下午汇总本周经营数据并输出复盘报告。", duration: "5m01s" },
     ],
   ),
   demoAutomation(

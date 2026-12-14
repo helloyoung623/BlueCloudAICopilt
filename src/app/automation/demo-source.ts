@@ -6,13 +6,18 @@
 //
 // 这里把「创建会话」和「运行记录落点」放在同一处生成：一条会话里先有创建任务的
 // 两轮消息（用户请求 + 带自动化卡片的回复），再有每次运行的提问与回复；每条运行
-// 记录的 messageIndex 精确指向该次运行的提问消息。这样点图钉跳回来时，创建记录和
-// 运行记录在同一条会话里都能看到。
+// 记录的 messageIndex 精确指向该次运行「真实发出去的那条消息」。这样点图钉跳回来时，
+// 创建记录和运行记录在同一条会话里都能看到，且记录正文与消息正文完全一致。
+//
+// 口径：运行记录正文 = 这次执行真正发送的消息（任务指令本身），
+// 不是「按任务要求执行：…」这类结果摘要；AI 回复 = 该次执行的模拟结果
+// （简报 / 复盘报告 / 竞品清单，见 demo-results.ts）。
 //
 // 纯函数模块，不依赖 React / localStorage，浏览器与 Node 单测都能直接导入。
 
 import type { HistoryItem, Message } from "../chat/types.ts";
 import type { AutomationTask, RunRecord } from "../components/automation/types.ts";
+import { demoRunResult } from "./demo-results.ts";
 
 // 演示种子任务对应的固定会话 id。高段位避开侧栏示例（9101+）与资料库来源任务。
 const SOURCE_IDS: Record<string, number> = {
@@ -29,38 +34,78 @@ export type DemoAutomationSourceResult = {
   changed: boolean;
 };
 
-// 运行消息的正文：与 buildDemoAutomationSource 保持一致，新老数据升级后形态相同。
-const RUN_ANSWER_TEXT = "已按任务要求执行完毕，结果已更新到本会话。";
+// 旧数据里的占位回复：升级时就地换成真实结果，不留「已按任务要求执行完毕」这种空话。
+const PLACEHOLDER_ANSWER = /^(已按任务要求执行完毕|已按任务要求完成本轮执行)/;
+
+/** 这次执行真正发出去的消息：任务指令本身（压掉多余空白，不改内容）。 */
+function sentText(task: AutomationTask): string {
+  return task.prompt.trim().replace(/\s+/g, " ");
+}
+
+const hasRun = (record: RunRecord): boolean => record.status !== "未执行" && Boolean(record.duration);
 
 /**
- * 往一条已存在的来源会话里补齐「缺落点」的运行记录消息。
- * 用于旧数据升级：合并前创建的会话只有创建消息，运行记录（种子记录 / 立即执行前的记录）
- * 没有 messageIndex，点图钉定位不到。这里就地追加每条运行的用户提问 + AI 回复并回填落点。
- *
- * - 已有 conversationId 的记录尊重现状（用户点过「立即执行」会写真实落点），不重复追加。
- * - 未执行（无 duration）没有图钉，不产生消息。
- * - 幂等：已经补过的记录下一次调用不会再动。
+ * 把一条任务的运行记录和会话消息对齐：
+ * 1. 已有落点（在这个会话里）→ 只校正正文：记录正文回到「发送的消息」，
+ *    紧随其后的占位回复换成真实结果，落点不动；
+ * 2. 缺落点且有耗时 → 按时间先后追加「发送的消息 + 真实结果」，回填落点；
+ * 3. 落点在别的会话（例如「立即执行」新开的会话）→ 尊重现状，一律不碰。
  */
-function appendRunMessages(
+function syncRunMessages(
   conversation: HistoryItem,
-  records: RunRecord[],
+  task: AutomationTask,
 ): { conversation: HistoryItem; records: RunRecord[]; changed: boolean } {
+  const sent = sentText(task);
   const messages = [...conversation.messages];
   let changed = false;
-  const nextRecords = records.map(record => {
-    if (record.conversationId !== undefined) return record;
-    if (!record.duration) return record;
-    const userIndex = messages.length;
+  const pending: RunRecord[] = [];
+
+  const synced = (task.records ?? []).map(record => {
+    if (record.conversationId !== undefined) {
+      // 落点不完整、或落在别的会话（「立即执行」新开的会话）：尊重现状，不碰。
+      if (record.messageIndex === undefined || record.conversationId !== conversation.id) return record;
+
+      const index = record.messageIndex;
+      const node = messages[index];
+      if (node?.role === "user" && node.text !== sent) {
+        messages[index] = { ...node, text: sent };
+        changed = true;
+      }
+      // 运行消息成对出现：发送的消息后面紧跟的就是这次执行的结果。
+      const answer = messages[index + 1];
+      if (answer?.role === "ai" && PLACEHOLDER_ANSWER.test(answer.text ?? "")) {
+        messages[index + 1] = { ...answer, text: demoRunResult(task.id, record.time, task.prompt) };
+        changed = true;
+      }
+      if (record.text === sent) return record;
+      changed = true;
+      return { ...record, text: sent };
+    }
+    if (hasRun(record)) pending.push(record);
+    return record;
+  });
+
+  // 会话里的消息按时间先后排，列表仍按「最新在上」展示。
+  const ordered = [...pending].sort((a, b) => a.time.localeCompare(b.time));
+  const indexById = new Map<string, number>();
+  for (const record of ordered) {
+    indexById.set(record.id, messages.length);
     messages.push(
-      { role: "user", text: record.text, instant: true },
-      { role: "ai", text: RUN_ANSWER_TEXT, instant: true },
+      { role: "user", text: sent, instant: true },
+      { role: "ai", text: demoRunResult(task.id, record.time, task.prompt), instant: true },
     );
     changed = true;
-    return { ...record, conversationId: conversation.id, messageIndex: userIndex };
+  }
+
+  const records = synced.map(record => {
+    const index = indexById.get(record.id);
+    if (index === undefined) return record;
+    return { ...record, text: sent, conversationId: conversation.id, messageIndex: index };
   });
+
   return {
     conversation: changed ? { ...conversation, messages } : conversation,
-    records: nextRecords,
+    records,
     changed,
   };
 }
@@ -73,59 +118,42 @@ function pickFreeId(preferred: number, used: ReadonlySet<number>): number {
 
 /**
  * 给一条演示自动化任务造一条「创建会话」，并把运行记录补上落点。
- * 已有 conversationId 的记录保持原样（例如用户点过「立即执行」产生的真实落点），
- * 不覆盖、不重指；没有耗时的「未执行」记录本来就没有图钉，也不造消息。
+ * 已有真实落点的记录保持落点不变，只校正正文与真实结果。
  */
 export function buildDemoAutomationSource(
   task: AutomationTask,
   conversationId: number,
 ): { conversation: HistoryItem; records: RunRecord[] } {
-  const messages: Message[] = [
-    {
-      role: "user",
-      text: `帮我建个自动化任务：${task.prompt}（${task.cycle}执行）`,
-      instant: true,
-    },
-    {
-      role: "ai",
-      text: `已为你创建自动化任务「${task.title}」，将按设定周期自动执行。`,
-      automation: {
-        taskId: task.id,
-        title: task.title,
-        cycle: task.cycle,
-        description: task.description,
-        icon: task.icon,
-        iconUrl: task.iconUrl,
-        status: task.status,
-        schedule: task.schedule,
-        prompt: task.prompt,
+  const created: HistoryItem = {
+    id: conversationId,
+    title: task.title,
+    messages: [
+      {
+        role: "user",
+        text: `帮我建个自动化任务：${task.prompt}（${task.cycle}执行）`,
+        instant: true,
       },
-      instant: true,
-    },
-  ];
-
-  const records = (task.records ?? []).map(record => {
-    // 真实执行留下的落点要尊重，不能被种子覆盖。
-    if (record.conversationId !== undefined) return record;
-    // 「未执行」没有图钉，也不产生运行消息。
-    if (!record.duration) return record;
-    const userIndex = messages.length;
-    messages.push(
-      { role: "user", text: record.text, instant: true },
-      { role: "ai", text: RUN_ANSWER_TEXT, instant: true },
-    );
-    return { ...record, conversationId, messageIndex: userIndex };
-  });
-
-  return {
-    conversation: {
-      id: conversationId,
-      title: task.title,
-      messages,
-      createdAt: 1765000000000 + conversationId,
-    },
-    records,
+      {
+        role: "ai",
+        text: `已为你创建自动化任务「${task.title}」，将按设定周期自动执行。`,
+        automation: {
+          taskId: task.id,
+          title: task.title,
+          cycle: task.cycle,
+          description: task.description,
+          icon: task.icon,
+          iconUrl: task.iconUrl,
+          status: task.status,
+          schedule: task.schedule,
+          prompt: task.prompt,
+        },
+        instant: true,
+      },
+    ] satisfies Message[],
+    createdAt: 1765000000000 + conversationId,
   };
+  const synced = syncRunMessages(created, task);
+  return { conversation: synced.conversation, records: synced.records };
 }
 
 /**
@@ -133,10 +161,10 @@ export function buildDemoAutomationSource(
  *
  * - 只处理 id 命中 SOURCE_IDS 的预置演示任务；用户自己新建的任务一律不碰。
  * - 没有 sourceConversationId：新建创建会话 + 回填全部落点（首次种子 / 极老数据）。
- * - 已有 sourceConversationId：会话还在就就地补齐「缺落点」的运行记录
- *   （合并前创建的会话只有创建消息，运行记录没图钉落点——这正是旧数据看不到
- *   三条发送消息的原因）；会话被用户删了则不复活，点图钉按既有逻辑提示已删除。
- * - 已有落点的记录（用户点过「立即执行」写下的真实落点）尊重现状，不覆盖、不重指。
+ * - 已有 sourceConversationId：会话还在就就地补齐「缺落点」的运行记录，并把旧文案
+ *   校正成真实发送内容与真实结果（合并前落盘的数据就是这么升级的）；
+ *   会话被用户删了则不复活，点图钉按既有逻辑提示已删除。
+ * - 已有落点且不在本会话的记录（用户点过「立即执行」开的新会话）尊重现状。
  */
 export function ensureDemoAutomationSources(
   conversations: readonly HistoryItem[],
@@ -155,12 +183,11 @@ export function ensureDemoAutomationSources(
       // 来源会话被删（或不在）：不复活、不重建。
       const index = nextConversations.findIndex(item => item.id === task.sourceConversationId);
       if (index < 0) continue;
-      // 会话还在：就地补齐这条任务里缺落点的运行记录（幂等）。
-      const patched = appendRunMessages(nextConversations[index], task.records ?? []);
-      if (!patched.changed) continue;
-      nextConversations[index] = patched.conversation;
+      const synced = syncRunMessages(nextConversations[index], task);
+      if (!synced.changed) continue;
+      nextConversations[index] = synced.conversation;
       nextTasks = nextTasks.map(item => item.id === task.id
-        ? { ...item, records: patched.records }
+        ? { ...item, records: synced.records }
         : item);
       changed = true;
       continue;
@@ -188,4 +215,9 @@ export function ensureDemoAutomationSources(
 /** 供浏览器测试断言种子任务 id → 会话 id 的映射。 */
 export function demoAutomationSourceId(taskId: string): number | undefined {
   return SOURCE_IDS[taskId];
+}
+
+/** 供测试断言：某次执行真正发送的消息正文。 */
+export function demoSentText(task: AutomationTask): string {
+  return sentText(task);
 }

@@ -164,6 +164,7 @@ test("演示自动化运行记录图钉定位到创建会话，能看到创建�
       return {
         messageIndex: record.messageIndex,
         runText: record.text,
+        prompt: task.prompt,
         hasCreationCard: conversation.messages.some(message => message.automation?.taskId === task.id),
         totalMessages: conversation.messages.length,
       };
@@ -172,6 +173,8 @@ test("演示自动化运行记录图钉定位到创建会话，能看到创建�
     assert.ok(seeded, "演示种子应为每日早报建好带落点的创建会话");
     assert.equal(seeded.hasCreationCard, true, "创建会话应带自动化卡片（创建记录）");
     assert.ok(seeded.totalMessages >= 4, "创建会话应同时含创建记录与运行记录");
+    // 运行记录正文 = 这次执行真正发出去的消息（任务指令本身），不是结果摘要
+    assert.equal(seeded.runText, seeded.prompt, "运行记录应显示发送的消息，而不是结果摘要");
 
     assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
     await waitForText(page, "每日早报", 8000);
@@ -199,11 +202,16 @@ test("演示自动化运行记录图钉定位到创建会话，能看到创建�
         hasCreation: body.includes("已为你创建自动化任务"),
         hasRun: body.includes(runText),
         hasCard: Boolean(document.querySelector('[data-automation-card="demo-automation-1"]')),
+        // 运行结果是真实内容（简报正文），不是「已按任务要求执行完毕」这种占位
+        hasRealResult: body.includes("行业新闻") && body.includes("竞品动态"),
+        hasPlaceholder: body.includes("已按任务要求执行完毕"),
       };
     }, { runText: seeded.runText });
     assert.equal(view.hasCreation, true, "定位后应能看到创建记录");
     assert.equal(view.hasRun, true, "定位后应能看到运行记录");
     assert.equal(view.hasCard, true, "定位后应能看到创建时的自动化卡片");
+    assert.equal(view.hasRealResult, true, "运行结果应是真实简报正文");
+    assert.equal(view.hasPlaceholder, false, "不应再出现占位式结果");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });
@@ -282,10 +290,14 @@ test("旧数据的每周经营复盘：补齐运行消息后会话有 3 条用�
 
     // 打开这条创建会话：应能看到 1 创建 + 2 运行 = 3 条用户发送的消息
     assert.ok(await clickText(page, "每周经营复盘"), "应能打开每周经营复盘会话");
-    await waitForText(page, "按任务要求执行", 8000);
+    await waitForText(page, "汇总本周经营数据并输出复盘报告", 8000);
     const userCount = await page.evaluate(() =>
       [...document.querySelectorAll("[data-message-index]")].filter(row => row.querySelector(".user-message")).length);
     assert.equal(userCount, 3, "会话里应有 3 条用户发送的信息（1 创建 + 2 运行）");
+    // 两条运行都有真实复盘报告正文，而不是占位回复
+    const reports = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-message-index]")].filter(row => row.innerText.includes("关键数据")).length);
+    assert.equal(reports, 2, "两次运行都应给出真实复盘报告");
 
     // 运行记录图钉能定位到对应消息
     assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");

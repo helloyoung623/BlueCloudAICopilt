@@ -73,11 +73,40 @@ test("每周经营复盘：2 条运行记录 → 创建会话里 3 条用户发�
   assert.ok(conversation);
   const userMessages = conversation.messages.filter(message => message.role === "user");
   assert.equal(userMessages.length, 3, "会话里应有 1 条创建 + 2 条运行 = 3 条用户发送消息");
-  // 每条运行记录的落点都指向一条用户提问消息
+  // 每条运行记录的落点都指向一条用户提问消息，且正文就是这次真正发出去的消息
   for (const record of runs) {
     assert.equal(conversation.messages[record.messageIndex]?.role, "user");
     assert.equal(conversation.messages[record.messageIndex]?.text, record.text);
+    assert.equal(record.text, task.prompt, "运行记录显示的是发送的消息，不是结果摘要");
   }
+  // 会话里两次运行按时间先后排（17:00 在前、23:09 在后），列表仍是最新在上
+  const runIndexes = runs.map(record => record.messageIndex).sort((a, b) => a - b);
+  assert.equal(conversation.messages[runIndexes[0]]?.text, task.prompt);
+  assert.ok(runIndexes[0] < runIndexes[1], "运行消息按时间先后追加");
+  const [earlier, later] = [...runs].sort((a, b) => a.time.localeCompare(b.time));
+  assert.equal(later.time, "23:09", "列表中最新的一条是 23:09");
+  assert.ok(later.messageIndex > earlier.messageIndex, "更晚执行的运行消息排在后面");
+});
+
+test("两次运行都给真实结果，不是占位回复", () => {
+  const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-2");
+  const conversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);
+  const answers = conversation.messages
+    .filter(message => message.role === "ai" && !message.automation)
+    .map(message => message.text);
+  assert.equal(answers.length, 2, "两次运行各有一条 AI 回复");
+  for (const text of answers) {
+    assert.ok(text.includes("关键数据"), `复盘应给出关键数据：${text.slice(0, 20)}`);
+    assert.ok(!/^已按任务要求执行完毕/.test(text), "不应是占位式结果");
+  }
+  assert.notEqual(answers[0], answers[1], "两次运行的结果不应一模一样");
+  // 每日早报同理
+  const morning = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-1");
+  const morningAnswers = DEMO_TASKS.find(item => item.id === morning.sourceConversationId)
+    .messages.filter(message => message.role === "ai" && !message.automation)
+    .map(message => message.text);
+  assert.equal(morningAnswers.length, 2);
+  assert.ok(morningAnswers.every(text => text.includes("行业新闻") && text.includes("竞品动态")));
 });
 
 test("旧数据升级：已有创建会话但运行记录缺落点时，就地补齐运行消息（幂等）", () => {
@@ -110,4 +139,37 @@ test("旧数据升级：已有创建会话但运行记录缺落点时，就地�
   const again = ensureDemoAutomationSources(source.conversations, source.tasks);
   assert.equal(again.changed, false, "升级应幂等");
   assert.equal(again.conversations.find(item => item.id === legacyConversation.id).messages.length, 6);
+});
+
+test("旧数据的文案校正：记录正文回到发送的消息，占位回复换成真实结果", () => {
+  // 合并前落盘的数据：记录有落点，但正文是「按任务要求执行：…」的结果摘要，
+  // 对应的 AI 回复是「已按任务要求执行完毕…」占位。
+  const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-1");
+  const conversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);
+  const legacyMessages = conversation.messages.map(message => (
+    message.role === "ai" && !message.automation
+      ? { ...message, text: "已按任务要求执行完毕，结果已更新到本会话。" }
+      : message
+  ));
+  const legacyTask = {
+    ...task,
+    records: (task.records ?? []).map(record => ({
+      ...record,
+      text: "按任务要求执行：汇总行业新闻与竞品动态。",
+    })),
+  };
+
+  const source = ensureDemoAutomationSources([{ ...conversation, messages: legacyMessages }], [legacyTask]);
+  const upgraded = source.conversations.find(item => item.id === conversation.id);
+  const upgradedTask = source.tasks.find(item => item.id === task.id);
+
+  for (const record of upgradedTask.records ?? []) {
+    assert.equal(record.text, task.prompt, "记录正文改成真正发出去的消息");
+    assert.equal(upgraded.messages[record.messageIndex]?.text, task.prompt, "对应消息正文同步更新");
+    const answer = upgraded.messages[record.messageIndex + 1];
+    assert.ok(answer.text.includes("行业新闻"), "占位回复换成真实简报");
+    assert.ok(!/^已按任务要求执行完毕/.test(answer.text));
+  }
+  assert.equal(upgraded.messages.length, legacyMessages.length, "只校正文案，不重复追加消息");
+  assert.equal(ensureDemoAutomationSources(source.conversations, source.tasks).changed, false, "校正后幂等");
 });
