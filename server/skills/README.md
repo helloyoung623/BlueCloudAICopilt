@@ -60,6 +60,13 @@ frontmatter 只支持 `key: value` 和 `key: [a, b]` 两种写法，未知字段
 所以 `when: [workbench]` 是**非法配置**，加载器会明确报错而不是静默收下：
 一个永远不生效的技能比没有技能更危险 —— 文档写着「工作台已按技能执行」，线上却没有。
 
+还有一条**显式追加**通道（不看 `when`）：
+
+- **调研报告轮次**：`server/report-intent.mjs` 判定这一轮要出报告时，`server/index.mjs` 会按名字
+  （`research-report`）单独取这份技能正文追加到 system 末尾。之所以不用 `when: [research]`：
+  资讯类问题（「今天有什么新闻」）也属于 `research` 意图，但它们不该按「写报告」的方式回答。
+  技能缺失会让启动检查报错（缺 `server/skills/research-report/SKILL.md`），不会静默少一段提示词。
+
 两个**特殊通道不吃技能正文**（刻意的，黄金快照守着，改之前先想想行为变化）：
 
 - **自动化「立即执行」**（`body.automationRun === true`）：system 用固定的「这是任务执行」提示词，
@@ -109,6 +116,7 @@ frontmatter 只支持 `key: value` 和 `key: [a, b]` 两种写法，未知字段
 |---|---|---|
 | `research` | 意图 `research` 自动预加载 | 先联网搜索再回答，产出结论与要点，不凭记忆编造 |
 | `automation` | 意图 `automation` 自动预加载 | 用户在做重复性安排，直接创建自动化任务，不先聊一轮 |
+| `research-report` | 报告判定命中时显式追加（`when: []`，不参与预加载） | 先分几个关键词检索真实资料，再按「结论 + 分节要点 + 来源编号」整理；结论必须能对上本轮检索到的资料，查不到就说明查不到 |
 
 这两段的正文是从 `server/index.mjs` 里原来的 `RESEARCH_PROMPT` / `AUTOMATION_PROMPT` 逐字节搬过来的，
 `server/agent-golden.snapshots.json` 里 `research-intent` / `automation-missed` / `automation-run` /

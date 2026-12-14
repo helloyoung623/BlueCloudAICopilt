@@ -6,6 +6,7 @@
 import { parseEnvFile } from './env.mjs'
 import { searchKubaiIcon } from './icons.mjs'
 import { WORKBENCH_TOOL, buildWorkbench } from './workbench.mjs'
+import { resolveSearchQueryTime } from './report-freshness.mjs'
 
 const ENV = { ...parseEnvFile(), ...process.env }
 const SEARCH_API_KEY = String(ENV.BRAVE_SEARCH_API_KEY ?? '').trim()
@@ -224,7 +225,8 @@ const WEATHER_CODES = {
 }
 
 async function fetchJson(url, options) {
-  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(12000) })
+  // 调用方给了 signal（检索的时间上限 / 外部中止）就用它；没给才退回原来的 12s。
+  const response = await fetch(url, { ...options, signal: options?.signal ?? AbortSignal.timeout(12000) })
   if (!response.ok) throw new Error(`联网服务返回 ${response.status}`)
   return response.json()
 }
@@ -331,21 +333,85 @@ function currentNewsResults(results, today, limit) {
     .slice(0, limit)
 }
 
+// 检索的时间上限：单个来源 8s（与原来一致）。报告轮次由调用方传入总上限
+// （剩余预算 - 报告预留），逐次取 min(单个来源, 剩余)，Google 失败后的 Bing 回退
+// 同样受这个总上限约束 —— 否则「开始时还剩 12s」成立，但搜索本身仍可能把预留吃光。
+const SEARCH_SOURCE_TIMEOUT_MS = 8_000
+
+function searchBudgetError() {
+  const error = new Error('本轮剩余时间不够完成检索，已取消这次搜索')
+  error.code = 'SEARCH_BUDGET_EXHAUSTED'
+  return error
+}
+
+/** 一次检索请求的超时信号：到总上限、或外部中止（用户停止 / 整轮 guard）都立刻停。 */
+function searchSignal({ deadline = null, signal = null } = {}) {
+  const left = deadline ? deadline - Date.now() : SEARCH_SOURCE_TIMEOUT_MS
+  // 已经没时间了：不要再发请求，直接让调用方知道「这次检索没有执行」。
+  if (left <= 150) throw searchBudgetError()
+  const timeout = AbortSignal.timeout(Math.max(150, Math.floor(Math.min(SEARCH_SOURCE_TIMEOUT_MS, left))))
+  if (signal && typeof AbortSignal.any === 'function') return AbortSignal.any([timeout, signal])
+  return signal ?? timeout
+}
+
+/**
+ * 给检索失败打上「是哪一类失败」的标记：
+ * ・SEARCH_ABORTED：外部中止（用户停止 / 整轮超时），不是搜索结果为空
+ * ・SEARCH_TIMEOUT：被时间上限掐断，不是搜到了空结果
+ * 其余保持原样（来源站不可用 / 关键词没结果），由报告正文按「没有检索到资料」说明。
+ */
+function tagSearchError(error, { deadline = null, signal = null } = {}) {
+  const raw = error && typeof error === 'object' ? error : new Error(String(error))
+  // 只认我们自己打的字符串标记。DOMException 也有数字 code（TimeoutError = 23），
+  // 不能因为它「有 code」就跳过翻译。
+  if (typeof raw.code === 'string' && raw.code) return raw
+  const aborted = Boolean(signal?.aborted)
+  const timedOut = String(raw.name ?? '') === 'TimeoutError'
+    || /aborted due to timeout/i.test(String(raw.message ?? ''))
+    || (deadline !== null && Date.now() >= deadline - 150)
+  if (!aborted && !timedOut) return raw
+  // 真正的 fetch 超时 / abort 抛的是 DOMException：code 和 message 都是只读 getter，
+  // 直接赋值会抛 TypeError，把 newsSearch 的 Bing 回退分支整个吞掉（Google 一超时就不再试 Bing）。
+  // 不碰原异常，另造一个普通 Error 承载我们自己的分类，原始异常留作 cause 供诊断。
+  const code = aborted ? 'SEARCH_ABORTED' : 'SEARCH_TIMEOUT'
+  const message = /检索/.test(String(raw.message ?? ''))
+    ? String(raw.message)
+    : (aborted ? '检索已被用户停止' : '检索在剩余时间内没有完成')
+  const tagged = new Error(message)
+  tagged.code = code
+  tagged.cause = raw
+  return tagged
+}
+
 async function webSearch(query, count = 5, options = {}) {
-  const searchQuery = String(query ?? '').trim()
-  if (!searchQuery) throw new Error('搜索关键词为空')
   const userText = String(options.userText ?? '')
+  // 「现状/最新」的年份按当前日期算；用户点名的历史年份原样保留。不能让模型凭记忆塞的
+  // 旧年份（如 2023）进入真实检索词。放在 userText 之后、其它判断之前，下面各处共用同一份。
+  const searchQuery = resolveSearchQueryTime(String(query ?? '').trim(), userText)
+  if (!searchQuery) throw new Error('搜索关键词为空')
   const today = todayNewsRequest(userText)
     || (options.freshness === 'today' && !userText)
     || (options.freshness === 'today' && /今天|今日/.test(userText) && !/历史|往年|年前/.test(userText))
   const headlines = today && broadNewsRequest(userText || searchQuery)
   const limit = Math.min(8, Math.max(1, Number(count) || 5))
-  const summarySearch = headlines ? await newsSummaries(limit) : null
-  const results = summarySearch
-    ? summarySearch.results
-    : SEARCH_API_KEY
-      ? await braveSearch(searchQuery, limit, today)
-      : await newsSearch(searchQuery, limit, { today, headlines })
+  // timeoutMs 是「这次检索总共能用多久」，不传则沿用原来的单来源 8s（普通聊天行为不变）。
+  const rawTimeout = options.timeoutMs
+  const deadline = rawTimeout === undefined || rawTimeout === null || !Number.isFinite(Number(rawTimeout))
+    ? null
+    : Date.now() + Math.max(0, Number(rawTimeout))
+  const searchOptions = { deadline, signal: options.signal ?? null }
+  let summarySearch = null
+  let results
+  try {
+    summarySearch = headlines ? await newsSummaries(limit, searchOptions) : null
+    results = summarySearch
+      ? summarySearch.results
+      : SEARCH_API_KEY
+        ? await braveSearch(searchQuery, limit, today, searchOptions)
+        : await newsSearch(searchQuery, limit, { today, headlines, ...searchOptions })
+  } catch (error) {
+    throw tagSearchError(error, searchOptions)
+  }
   if (!results.length) throw new Error(today ? '没有找到发布时间可确认的今日新闻，请调整关键词或稍后重试' : '搜索没有返回结果，请尝试调整关键词')
   return {
     query: searchQuery,
@@ -358,14 +424,14 @@ async function webSearch(query, count = 5, options = {}) {
   }
 }
 
-async function newsSummaries(limit) {
+async function newsSummaries(limit, searchOptions = {}) {
   const feeds = [
     { name: 'BBC 中文', url: 'https://feeds.bbci.co.uk/zhongwen/simp/rss.xml' },
     { name: 'BBC 国际', url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
     { name: '卫报国际', url: 'https://www.theguardian.com/world/rss' },
   ]
   const settled = await Promise.allSettled(feeds.map(async feed => {
-    const response = await fetch(feed.url, { signal: AbortSignal.timeout(8000) })
+    const response = await fetch(feed.url, { signal: searchSignal(searchOptions) })
     if (!response.ok) throw new Error(`${feed.name}：HTTP ${response.status}`)
     const xml = await response.text()
     const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, item]) => {
@@ -393,12 +459,17 @@ async function newsSummaries(limit) {
     }
   }
   if (!results.length) {
+    // 全部失败且其中一次是被时间上限/中止打断的：如实把那一类错误抛出去，
+    // 免得被「没拿到摘要」盖成「搜索没有结果」。
+    const interrupted = settled.find(result => result.status === 'rejected'
+      && ['SEARCH_TIMEOUT', 'SEARCH_BUDGET_EXHAUSTED', 'SEARCH_ABORTED'].includes(String(result.reason?.code ?? '')))
+    if (interrupted) throw interrupted.reason
     throw new Error(`没有获取到今天可用于总结的新闻摘要${warnings.length ? `：${warnings.join('；')}` : ''}`)
   }
   return { results, warnings }
 }
 
-async function braveSearch(searchQuery, limit, today) {
+async function braveSearch(searchQuery, limit, today, searchOptions = {}) {
   const url = new URL('https://api.search.brave.com/res/v1/web/search')
   url.searchParams.set('q', searchQuery)
   url.searchParams.set('count', String(limit))
@@ -408,6 +479,7 @@ async function braveSearch(searchQuery, limit, today) {
       Accept: 'application/json',
       'X-Subscription-Token': SEARCH_API_KEY,
     },
+    signal: searchSignal(searchOptions),
   })
   const results = (data?.web?.results ?? []).map(item => ({
     title: item.title,
@@ -421,22 +493,32 @@ async function braveSearch(searchQuery, limit, today) {
 async function newsSearch(searchQuery, limit, options) {
   try {
     return await googleNewsSearch(searchQuery, limit, options)
-  } catch (googleError) {
+  } catch (rawGoogleError) {
+    // 先在源头把失败类型标清楚：DOMException 的 TimeoutError / 外部中止都要翻译成
+    // SEARCH_TIMEOUT / SEARCH_ABORTED，否则回退逻辑会把「没跑完」当成「搜了没结果」。
+    const googleError = tagSearchError(rawGoogleError, options)
+    // 预算/中止已经用完就不必再试 Bing：回退同样受同一个时间上限约束。
+    if (googleError.code === 'SEARCH_BUDGET_EXHAUSTED' || googleError.code === 'SEARCH_ABORTED') throw googleError
+    if (googleError.code === 'SEARCH_TIMEOUT' && options.deadline && Date.now() >= options.deadline - 150) throw googleError
     try {
-      return await bingSearch(searchQuery, limit, options.today)
-    } catch (bingError) {
+      return await bingSearch(searchQuery, limit, options.today, options)
+    } catch (rawBingError) {
+      const bingError = tagSearchError(rawBingError, options)
+      // 一侧被预算/中止打断时优先报这一类，不要拼成「新闻搜索失败」当成普通无结果。
+      if (bingError.code) throw bingError
+      if (googleError.code) throw googleError
       throw new Error(`新闻搜索失败：Google 新闻：${googleError.message}；Bing 新闻：${bingError.message}`)
     }
   }
 }
 
-async function googleNewsSearch(searchQuery, limit, { today, headlines }) {
+async function googleNewsSearch(searchQuery, limit, { today, headlines, ...searchOptions }) {
   const url = new URL(headlines ? 'https://news.google.com/rss' : 'https://news.google.com/rss/search')
   if (!headlines) url.searchParams.set('q', today ? `${searchQuery} when:1d` : searchQuery)
   url.searchParams.set('hl', 'zh-CN')
   url.searchParams.set('gl', 'CN')
   url.searchParams.set('ceid', 'CN:zh-Hans')
-  const response = await fetch(url, { signal: AbortSignal.timeout(8000) })
+  const response = await fetch(url, { signal: searchSignal(searchOptions) })
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   const xml = await response.text()
   const results = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, item]) => {
@@ -447,7 +529,13 @@ async function googleNewsSearch(searchQuery, limit, { today, headlines }) {
     const pubDate = decodeXmlText(/<pubDate>([\s\S]*?)<\/pubDate>/.exec(item)?.[1])
     const date = new Date(pubDate)
     const time = pubDate && !Number.isNaN(date.getTime()) ? date.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : ''
-    return { title, url: link, snippet: time ? `发布时间：${time}` : '', publishedAt: pubDate }
+    // Google 新闻的 description 有时是正文摘录，有时只有「标题 + 媒体名」。
+    // 只有确实带来新信息（≥30 字且不含标题）才当摘要用：调研报告要按标题/摘要核对依据，
+    // 没有摘要时只能靠标题，而被重复的标题补进去只会让「字面重合」虚高。
+    const description = decodeXmlText(/<description>([\s\S]*?)<\/description>/.exec(item)?.[1])
+    const excerpt = description.length >= 30 && !description.includes(title) ? description : ''
+    const snippet = [time ? `发布时间：${time}` : '', excerpt].filter(Boolean).join('；')
+    return { title, url: link, snippet, publishedAt: pubDate }
   })
   const filtered = currentNewsResults(results, today, limit)
   if (!filtered.length) throw new Error(today ? '没有符合今日发布时间的新闻结果' : '没有返回有效新闻结果')
@@ -456,11 +544,11 @@ async function googleNewsSearch(searchQuery, limit, { today, headlines }) {
 
 // Bing 新闻 RSS：免 key、结构化（XML）、国内直连。网页搜索 RSS 对脚本限流，
 // Google 新闻不可用时尝试；部分网络环境会返回 HTML 而不是 RSS。
-async function bingSearch(searchQuery, limit, today) {
+async function bingSearch(searchQuery, limit, today, searchOptions = {}) {
   const url = new URL('https://www.bing.com/news/search')
   url.searchParams.set('q', searchQuery)
   url.searchParams.set('format', 'rss')
-  const response = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' } })
+  const response = await fetch(url, { signal: searchSignal(searchOptions), headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' } })
   if (!response.ok) throw new Error(`Bing 搜索失败：HTTP ${response.status}`)
   const xml = await response.text()
   const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)]
@@ -786,7 +874,17 @@ export async function executeTool(name, args, context = {}) {
       return { ok: true, output: await getWeather(input.location, input.days) }
     }
     if (name === 'web_search') {
-      return { ok: true, output: await webSearch(input.query, input.count, { freshness: input.freshness, userText: context.userText }) }
+      // context.searchTimeoutMs：报告轮次下「这次检索总共能用多久」（剩余预算 - 报告预留）；
+      // context.signal：用户停止 / 整轮 guard 到点时正在跑的检索也要停。
+      return {
+        ok: true,
+        output: await webSearch(input.query, input.count, {
+          freshness: input.freshness,
+          userText: context.userText,
+          timeoutMs: context.searchTimeoutMs,
+          signal: context.signal,
+        }),
+      }
     }
     if (name === 'stock_quote') {
       return { ok: true, output: await fetchStockQuote(input.symbols) }
@@ -828,6 +926,10 @@ export async function executeTool(name, args, context = {}) {
     }
     return { ok: false, output: { error: `未知工具：${name}` } }
   } catch (error) {
-    return { ok: false, output: { error: error?.message ?? '工具执行失败' } }
+    // code 保留「这次失败是哪一类」：检索被预算/中止打断与「搜了但没结果」要分开说明。
+    return {
+      ok: false,
+      output: { error: error?.message ?? '工具执行失败', ...(typeof error?.code === 'string' ? { code: error.code } : {}) },
+    }
   }
 }

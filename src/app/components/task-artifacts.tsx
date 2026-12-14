@@ -6,8 +6,10 @@ import { OperationMenu } from "./operation-menu";
 import { cn } from "./ui/utils";
 import { useLocale } from "../i18n";
 
-export type TaskArtifactExtension = "pdf" | "docx" | "xlsx" | "pptx" | "html" | "eml";
-export type TaskArtifact = { id: string; name: string; extension: TaskArtifactExtension; size: string };
+export type TaskArtifactExtension = "pdf" | "docx" | "xlsx" | "pptx" | "html" | "eml" | "md";
+// source="report" 表示这是本轮真实生成的调研报告，文件内容在本机 IndexedDB 里，
+// 点下载要真的取出来存盘；没有 source 的是旧卡片（示例产物），保持原来的示例提示。
+export type TaskArtifact = { id: string; name: string; extension: TaskArtifactExtension; size: string; source?: "report" };
 export type LocatedTaskArtifact = TaskArtifact & { messageIndex: number };
 
 const ARTIFACT_ICONS: Record<TaskArtifactExtension, string> = {
@@ -17,6 +19,7 @@ const ARTIFACT_ICONS: Record<TaskArtifactExtension, string> = {
   eml: "/assets/77217.svg",
   pptx: "/assets/fe2e1.svg",
   html: "/assets/03e9e.svg",
+  md: "/assets/select-file-other.svg",
 };
 
 const ARTIFACT_LABELS: Record<TaskArtifactExtension, string> = {
@@ -26,6 +29,7 @@ const ARTIFACT_LABELS: Record<TaskArtifactExtension, string> = {
   eml: "EML",
   pptx: "PPT",
   html: "HTML",
+  md: "Markdown",
 };
 
 export function SmallTip({ label, side = "bottom", children, className }: { label: ReactNode; side?: "top" | "bottom"; children: ReactNode; className?: string }) {
