@@ -159,7 +159,7 @@ test("自动化删除状态同步：列表删除后会话卡片变为已删除",
   });
 });
 
-test("演示模式立即执行：本地模拟产出结果，并写回创建任务的那条会话", { timeout: 90000 }, async () => {
+test("立即执行：请求带 automationRun 且写回创建任务的那条会话", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     await createAutomation(page, mock);
     await clickText(page, "自动化任务");
@@ -167,13 +167,14 @@ test("演示模式立即执行：本地模拟产出结果，并写回创建任�
     assert.ok(await openAutomationMore(page, TITLE), "应能打开任务更多菜单");
     await waitForText(page, "立即执行", 8000);
 
-    const callsBefore = mock.calls.length;
+    mock.hold();
     assert.ok(await clickMenuItem(page, "立即执行"), "应能触发立即执行");
-    // 演示模式不再申请模型凭证、也不发 /api/chat：本地模拟流照常产出结果。
-    await waitForText(page, "已按任务要求完成本轮执行", 8000);
-    assert.equal(mock.calls.length, callsBefore, "演示模式立即执行不应再发模型请求");
-    assert.ok(!(await page.evaluate(() => document.body.innerText.includes("演示模式暂时不可用"))),
-      "演示模式立即执行不再报模型不可用");
+    const session = await mock.waitForSession();
+    // 「立即执行」必须真实走模型：带 automationRun 标志，不是本地 mock 流。
+    assert.equal(mock.calls.length, 2, "立即执行应新增一次真实模型请求");
+    assert.equal(session.body.automationRun, true, "立即执行应带 automationRun");
+    const userTurns = session.body.messages.filter((message) => message.role === "user");
+    assert.ok(userTurns.some((turn) => turn.content.includes(`每天早上${TITLE}`)), "请求应带上任务内容");
     // 「新建一个任务」= 就在创建这条自动化任务的会话里执行，不再另建一条空会话。
     assert.ok(await clickSidebarTask(page, TITLE), "执行时应落在创建任务的那条会话");
     assert.ok(!(await page.evaluate(text => [...document.querySelectorAll("*")]

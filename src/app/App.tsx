@@ -39,7 +39,6 @@ import { Popover, PopoverAnchor } from "./components/ui/popover";
 import { toast } from "sonner";
 import { Toaster } from "./components/ui/sonner";
 import { type AgentEvent, type AgentSource } from "./agent-client";
-import { streamDemoChat } from "./demo-agent";
 import { condenseAutomationTitle } from "./automation-title";
 import { resolveCardSample } from "./chat/shortcut-routing.ts";
 import { detectIntent } from "../../server/intent.mjs";
@@ -1643,12 +1642,10 @@ export default function App() {
     // 演示模式真实调用智谱：/api/model/demo 换「只允许智谱」的演示凭证（即使浏览器持有完整凭证也不用）；
     // 非演示模式默认 DeepSeek（服务端降级智谱），需已解锁（退出演示模式时验证过）。
     const demoMode = getDemoMode();
-    // 演示模式下「立即执行」跑本地模拟流：不申请演示凭证，也不依赖服务端模型密钥。
-    // 普通提问仍走 /api/chat 的真实模型，只是被限制为演示凭证（智谱）。
-    const demoRunNow = demoMode && options?.automationRun === true;
     // 快捷入口的示例卡片只在演示模式命中；真实模式这些消息必须走 /api/chat。
     const cardSample = resolveCardSample(text, demoMode);
-    const needsRealModel = !shouldGeneratePpt && !sendState && !isRichSample && !cardSample && !demoRunNow;
+    // 「立即执行」和普通提问一样真实走模型（演示模式用智谱演示凭证），不发本地模拟流。
+    const needsRealModel = !shouldGeneratePpt && !sendState && !isRichSample && !cardSample;
     const modelRequest = needsRealModel
       ? (demoMode ? await ensureDemoModelRequest() : currentModelRequest())
       : null;
@@ -2350,9 +2347,8 @@ export default function App() {
         // 本轮是工作台任务：服务端据此摘掉
         // create_automation 并换用工作台系统提示，不能再把「搭建工作台」答成定时任务。
         workbench: workbenchRun,
-        // 演示模式普通提问走 /api/chat（只允许智谱）；「立即执行」走本地模拟流，
-        // 这样没配模型密钥时任务也能跑出结果，并照常把结果写回运行记录。
-        stream: demoRunNow ? streamDemoChat : undefined,
+        // 演示模式也已真实调用模型（只允许智谱），统一走 /api/chat，不再有本地模拟流。
+        stream: undefined,
         callbacks: {
           onEvent: handleEvent,
           onBodyOnly: () => {

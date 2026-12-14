@@ -304,9 +304,9 @@ test("旧数据的每周经营复盘：补齐运行消息后会话有 3 条用�
     const userCount = await page.evaluate(() =>
       [...document.querySelectorAll("[data-message-index]")].filter(row => row.querySelector(".user-message")).length);
     assert.equal(userCount, 3, "会话里应有 3 条用户发送的信息（1 创建 + 2 运行）");
-    // 两条运行都有真实复盘报告正文，而不是占位回复
+    // 两条运行都有真实复盘报告正文，而不是占位回复（两份共有的指标：交付准时率）
     const reports = await page.evaluate(() =>
-      [...document.querySelectorAll("[data-message-index]")].filter(row => row.innerText.includes("关键数据")).length);
+      [...document.querySelectorAll("[data-message-index]")].filter(row => row.innerText.includes("交付准时率")).length);
     assert.equal(reports, 2, "两次运行都应给出真实复盘报告");
 
     // 执行记录图钉能定位到对应消息

@@ -219,8 +219,9 @@ const RAW_DEMO_AUTOMATION_TASKS: AutomationTask[] = [
     "chart-bar",
     demoSchedule({ cycle: "每周", weekdays: ["周五"], time: "17:00" }),
     [
-      { id: "demo-run-3", time: "23:09", status: "成功", text: "本周经营复盘：周活跃用户 1.24 万（环比 +6.8%），交付准时率 92%（环比 -2pct），主因周二、周三压测抢占测试环境。", duration: "4m59s" },
-      { id: "demo-run-5", time: "17:00", status: "成功", text: "本周经营复盘：周活跃用户 1.24 万（环比 +6.8%），新增付费 86 单（+12%），交付准时率 92%。", duration: "5m01s" },
+      // 两次执行取数时间不同，数据也不同：17:00 是盘中快照，23:09 是晚间回流后的复算。
+      { id: "demo-run-3", time: "23:09", status: "成功", text: "本周经营复盘：数据截至 23:00，周活跃用户 1.27 万（环比 +9.1%），交付准时率 89%（环比 -5pct），主因周二、周三压测抢占测试环境。", duration: "4m59s" },
+      { id: "demo-run-5", time: "17:00", status: "成功", text: "本周经营复盘：关键数据，周活跃用户 1.24 万（环比 +6.8%），新增付费 86 单（+12%），交付准时率 92%。", duration: "5m01s" },
     ],
   ),
   demoAutomation(
@@ -245,7 +246,8 @@ export const DEMO_TASKS: HistoryItem[] = demoAutomationSeed.conversations;
 
 // 演示种子的数据版本。种子只在首次进入演示模式时注入，之后以落盘数据为准，
 // 所以演示数据改版（运行记录补齐成功/失败/未执行三态、正文换成真实结果、
-// 加图钉落点、给复盘结果挂文件卡片产物）后，早先打开过的浏览器会一直停在旧样子。
+// 加图钉落点、给复盘结果挂文件卡片产物、复盘两次执行数据区分）后，
+// 早先打开过的浏览器会一直停在旧样子。
 // 版本号不一致时，App 侧用 resetDemoAutomationSources 把「预置演示任务」整体重建一次；
 // 用户自建的任务、自建的会话一律不碰。修改演示种子后记得 +1。
-export const DEMO_SEED_VERSION = 3;
+export const DEMO_SEED_VERSION = 4;

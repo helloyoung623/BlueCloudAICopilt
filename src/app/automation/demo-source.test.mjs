@@ -100,10 +100,14 @@ test("两次运行都给真实结果，不是占位回复", () => {
     .map(message => message.text);
   assert.equal(answers.length, 2, "两次运行各有一条 AI 回复");
   for (const text of answers) {
-    assert.ok(text.includes("关键数据"), `复盘应给出关键数据：${text.slice(0, 20)}`);
+    assert.ok(text.includes("本周经营复盘"), `复盘应有标题：${text.slice(0, 20)}`);
+    assert.ok(/关键数据|数据截至/.test(text), `复盘应给出当次数据区：${text.slice(0, 20)}`);
     assert.ok(!/^已按任务要求执行完毕/.test(text), "不应是占位式结果");
   }
   assert.notEqual(answers[0], answers[1], "两次运行的结果不应一模一样");
+  // 两次取数时间不同，数据也必须不同：17:00 是盘中快照，23:09 是晚间回流后的复算。
+  const [earlier, later] = [...answers].sort((a, b) => (a.match(/1\.24|1\.27/)?.[0] ?? "").localeCompare(b.match(/1\.24|1\.27/)?.[0] ?? ""));
+  assert.ok(earlier.includes("1.24 万") && later.includes("1.27 万"), "两次运行的周活跃用户数应不同");
 });
 
 test("每日早报一份记录里覆盖成功 / 失败 / 未执行三种状态", () => {
