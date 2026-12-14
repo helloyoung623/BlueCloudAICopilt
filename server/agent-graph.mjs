@@ -4,6 +4,7 @@
 import { Annotation, StateGraph, START, END } from '@langchain/langgraph'
 import { TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
+import { isAgentBudgetExhausted, isModelCallTimeout, reportSearchTimeoutMs, shouldForceSearchForReport, shouldStopAgentForReport } from './turn-budget.mjs'
 
 // 所有字段都用「后写覆盖」：节点返回新值即替换，不做合并。
 // 节点必须返回新数组 / 新对象（[...old, x]），不许原地修改 state 里的数组。
@@ -38,7 +39,7 @@ export function initialChatState(input, conversation) {
     step: 0,
     capped: false,
     dupStreak: 0,
-    flags: { automationTried: false, jsonRetried: false, toolMentionRetried: false, fakeToolTried: false },
+    flags: { automationTried: false, jsonRetried: false, toolMentionRetried: false, fakeToolTried: false, reportSearchForced: false },
     toolLog: [],
     toolCache: {},
     collectedSources: [],
@@ -55,7 +56,17 @@ export function initialChatState(input, conversation) {
  */
 export function buildChatGraph(ctx, options = {}) {
   // route：原 handleChat 里 `if (workbenchRound) { … return }` 的分叉
-  const route = state => (state.input.workbenchRound ? 'workbench' : 'agent')
+  // clarify：排除了 Word 又没说替代格式 —— 先问清楚，不检索也不默认 Word。
+  const route = state => (state.input.workbenchRound
+    ? 'workbench'
+    : state.input.reportNeedsFormatChoice ? 'clarify' : 'agent')
+
+  // clarify：只发一句格式追问就结束本轮，不调用任何模型 / 工具。
+  async function clarify() {
+    if (ctx.isClosed()) return { next: 'end' }
+    await ctx.runFormatQuestion()
+    return { next: 'end' }
+  }
 
   // workbench：直接调用 ctx.runWorkbenchRound()（原 if (workbenchRound) {…} 整块搬进 index.mjs 的一个函数）
   async function workbench() {
@@ -96,12 +107,100 @@ export function buildChatGraph(ctx, options = {}) {
     }
 
     const failureAnswer = '<p>暂时无法获取足够的今日新闻内容进行总结，请稍后重试。</p>'
-    const { text, textChunks, toolCalls } = newsFailed
-      ? { text: failureAnswer, textChunks: [failureAnswer], toolCalls: [] }
-      : await ctx.callModel({
-        messages: nextConversation,
-        tools: capped ? undefined : ctx.activeTools,
-      })
+    // 报告轮次：整轮预算里给「报告整理 + 渲染」留了固定的一段（REPORT_RESERVE_MS），
+    // 检索与草稿阶段不能把它吃光 —— 否则报告阶段只剩几秒，必然降级成兜底报告。
+    const reportRound = Array.isArray(state.input.reportFormats) && state.input.reportFormats.length > 0
+    // 预算策略交给 callModel：每换一个候选模型都重新按「剩余 - 预留」算截止时间，
+    // 不能在这里只算一次再让降级循环复用（那会把预留按模型个数重复消费）。
+    const reportBudget = reportRound && typeof ctx.reportRemainingMs === 'function'
+      ? {
+          remainingMs: ctx.reportRemainingMs,
+          reserveMs: ctx.reportReserveMs,
+          minAgentMs: ctx.reportMinAgentMs,
+          modelTimeoutMs: ctx.modelCallTimeoutMs,
+        }
+      : null
+    const remaining = reportBudget ? reportBudget.remainingMs() : null
+    // 没有草稿也是合法输入：报告阶段只依赖检索到的资料，不依赖这段草稿。
+    const emptyDraft = () => ({ answer: '', text: '', textChunks: [], newsFailed: false })
+
+    if (!newsFailed && reportBudget && shouldStopAgentForReport({
+      remainingMs: remaining,
+      reserveMs: reportBudget.reserveMs,
+      minAgentMs: reportBudget.minAgentMs,
+    })) {
+      // 剩下的时间不够再走一轮检索/草稿：带着已经拿到的资料直接进报告阶段。
+      // 没有资料时报告阶段会如实说明「没有检索到可确认的资料」，不生成文件。
+      return { conversation: nextConversation, capped, final: emptyDraft(), next: 'report' }
+    }
+
+    let modelResult
+    if (newsFailed) {
+      modelResult = { text: failureAnswer, textChunks: [failureAnswer], toolCalls: [] }
+    } else {
+      try {
+        modelResult = await ctx.callModel({
+          messages: nextConversation,
+          tools: capped ? undefined : ctx.activeTools,
+          phase: reportRound ? 'draft' : 'chat',
+          // 报告轮次把预算策略交给 callModel：每次尝试前重算「剩余 - 预留」，
+          // 不会把同一个截止时间重复用在每个候选模型上。
+          ...(reportBudget ? { budget: reportBudget } : {}),
+        })
+      } catch (error) {
+        // 用户主动停止 / 连接已断开：不换模型，也不要把「停止」当成失败报给前端。
+        if (ctx.isClosed()) return { next: 'end', conversation: nextConversation, capped }
+        // 预算已经不够再换一个模型：不再发起新的草稿调用。
+        // 但预算拦住的是「再换一个模型」这件事，不是上一次尝试的失败原因 ——
+        // 上一次是 401 / 500 / 断流这类真实错误时，必须把原错误抛出去（不出报告文件），
+        // 不能拿内部的 AGENT_BUDGET_EXHAUSTED 把它盖掉、再当成「带资料降级」生成一份成功报告。
+        if (reportRound && isAgentBudgetExhausted(error)) {
+          const previous = error.cause
+          if (previous && !isModelCallTimeout(previous)) throw previous
+          // 上一次确实是被我们自己的截止时间掐断的草稿调用：带着已有资料进报告阶段。
+          return { conversation: nextConversation, capped, final: emptyDraft(), next: 'report' }
+        }
+        // 只有「被我们自己的截止时间掐断」才允许降级；4xx/5xx 与提前断流照常报错。
+        if (reportRound && isModelCallTimeout(error)) {
+          const searched = state.toolLog.some(entry => entry.name === 'web_search')
+          // 强制补搜索也要看剩余预算：不够覆盖一次完整检索就别搜，否则会把报告预留吃掉。
+          const canForceSearch = !searched
+            && !flags.reportSearchForced
+            && state.input.activeToolNames.includes('web_search')
+            && typeof ctx.reportRemainingMs === 'function'
+            && shouldForceSearchForReport({
+              remainingMs: ctx.reportRemainingMs(),
+              reserveMs: ctx.reportReserveMs,
+              searchMs: ctx.reportForcedSearchMs,
+            })
+          if (canForceSearch) {
+            // 连「要不要检索」都没等到：用问题里的主题走一次现有 web_search（不新增数据源），
+            // 拿到什么就整理什么；拿不到就如实说没有资料，绝不凭记忆凑报告。
+            return {
+              conversation: nextConversation,
+              flags: { ...flags, reportSearchForced: true },
+              capped,
+              step: step + 1,
+              pending: {
+                calls: [{
+                  id: `forced_${Date.now()}`,
+                  function: {
+                    name: 'web_search',
+                    arguments: JSON.stringify({ query: state.input.reportQuery || state.input.lastUserContent }),
+                  },
+                }],
+                source: 'fake',
+              },
+              next: 'tools',
+            }
+          }
+          // 已经检索过：草稿没写完不影响出报告，交给报告阶段从资料整理。
+          return { conversation: nextConversation, capped, final: emptyDraft(), next: 'report' }
+        }
+        throw error
+      }
+    }
+    const { text, textChunks, toolCalls } = modelResult
     if (ctx.isClosed()) return { next: 'end', conversation: nextConversation, capped }
 
     if (toolCalls.length === 0) {
@@ -206,7 +305,9 @@ export function buildChatGraph(ctx, options = {}) {
         conversation: nextConversation,
         capped,
         final: { answer, text, textChunks, newsFailed },
-        next: 'finalize',
+        // 调研报告轮次：正文先当草稿，交给 report 节点做结构化整理并生成可下载文件。
+        // 其他轮次行为不变（仍是 finalize）。
+        next: Array.isArray(state.input.reportFormats) && state.input.reportFormats.length ? 'report' : 'finalize',
       }
     }
 
@@ -277,6 +378,25 @@ export function buildChatGraph(ctx, options = {}) {
     const toolCache = { ...state.toolCache }
     let clarifyQuestion = state.clarifyQuestion
 
+    // 报告轮次：每次检索（含 Google → Bing 的来源回退）只能用掉「它开始时的剩余预算 - 报告预留」。
+    // 关键：同一次模型响应可能带多个 web_search，tools.mjs 的 webSearch 每次都按
+    // 「调用时刻 + timeoutMs」设自己的 deadline。若在这里只算一次就复用，第二次检索会
+    // 拿到第一份完整的预算窗口，把留给报告整理的那段吃掉。所以额度必须在**每次调用前**重算。
+    const reportRound = Array.isArray(state.input.reportFormats) && state.input.reportFormats.length > 0
+    const searchContextForCall = () => {
+      const searchTimeoutMs = reportRound && typeof ctx.reportRemainingMs === 'function'
+        ? reportSearchTimeoutMs({ remainingMs: ctx.reportRemainingMs(), reserveMs: ctx.reportReserveMs })
+        : null
+      return {
+        demo: state.input.demoMode,
+        loadSkill: ctx.loadSkill,
+        skillToolEnabled: ctx.skillToolEnabled === true,
+        // 用户停止 / 整轮 guard 到点时，正在跑的检索也要停，而不是继续空转。
+        signal: ctx.signal,
+        ...(searchTimeoutMs !== null ? { searchTimeoutMs } : {}),
+      }
+    }
+
     if (source === 'fake') {
       const tc = calls[0]
       const fakeArgs = JSON.parse(tc.function.arguments || '{}')
@@ -286,11 +406,8 @@ export function buildChatGraph(ctx, options = {}) {
       const action = ctx.describeToolAction(tc.function.name, fakeArgs)
       ctx.emit('tool.call', { callId: tc.id, name: tc.function.name, label: action, icon: TOOL_META[tc.function.name]?.icon ?? 'tool', running: `正在${action}`, round: step, args: fakeArgs })
       const result = await executeTool(tc.function.name, fakeArgs, {
+        ...searchContextForCall(),
         userText: state.input.lastUserContent,
-        demo: state.input.demoMode,
-        loadSkill: ctx.loadSkill,
-        // 纸面调用同样要过开关：正文里写 load_skill 不能绕过「默认关闭」。
-        skillToolEnabled: ctx.skillToolEnabled === true,
       })
       if (tc.function.name === 'create_automation' && result.output?.created === false && result.output?.question) {
         clarifyQuestion = String(result.output.question)
@@ -334,13 +451,10 @@ export function buildChatGraph(ctx, options = {}) {
       ctx.emit('tool.call', { callId: tc.id, name: tc.function.name, label: action, icon: meta.icon, running: `正在${action}`, round: step, args })
 
       const result = await executeTool(tc.function.name, args, {
+        // 每个工具调用前重算检索额度：前一个 web_search 花掉的时间不能再留给后一个。
+        ...searchContextForCall(),
         // 弹窗创建以表单为准，不拿用户原话卡时刻
         userText: state.input.automationSeed ? '' : state.input.lastUserContent,
-        demo: state.input.demoMode,
-        // load_skill 的实现挂在这里：状态里不放函数，执行体由 RunContext 提供。
-        loadSkill: ctx.loadSkill,
-        // 开关真正生效的地方：默认关闭时即使模型硬发这个 tool_call，服务端也拒绝执行。
-        skillToolEnabled: ctx.skillToolEnabled === true,
       })
       // 条件不齐时任务并没有创建：动作文案改成「核对任务条件」，
       // 否则用户展开执行过程会看到「创建自动化任务」已完成，误以为已经建好。
@@ -439,17 +553,30 @@ export function buildChatGraph(ctx, options = {}) {
     return { next: 'end' }
   }
 
+  // report：需求是「实际调研 → 可下载报告」时，agent 收口后的草稿交给 index.mjs 的
+  // runReportTurn 做结构化整理、来源对账、渲染文件并自己发 answer.* / report.file / run.end。
+  // 这里不碰 conversation、不调工具，状态里仍然只有可序列化数据。
+  async function report(state) {
+    if (ctx.isClosed()) return { next: 'end' }
+    await ctx.runReportTurn(state)
+    return { next: 'end' }
+  }
+
   const pick = state => state.next
 
   return new StateGraph(ChatState)
     .addNode('workbench', workbench)
+    .addNode('clarify', clarify)
     .addNode('agent', agent)
     .addNode('tools', tools)
     .addNode('finalize', finalize)
-    .addConditionalEdges(START, route, ['workbench', 'agent'])
+    .addNode('report', report)
+    .addConditionalEdges(START, route, ['workbench', 'clarify', 'agent'])
     .addEdge('workbench', END)
-    .addConditionalEdges('agent', pick, { agent: 'agent', tools: 'tools', finalize: 'finalize', end: END })
+    .addEdge('clarify', END)
+    .addConditionalEdges('agent', pick, { agent: 'agent', tools: 'tools', finalize: 'finalize', report: 'report', end: END })
     .addConditionalEdges('tools', pick, { agent: 'agent', end: END })
     .addEdge('finalize', END)
+    .addEdge('report', END)
     .compile(options.checkpointer ? { checkpointer: options.checkpointer } : {})
 }

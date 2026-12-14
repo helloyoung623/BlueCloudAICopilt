@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import { ArtifactFileCard, SmallTip } from "../components/task-artifacts";
+import { downloadWithToast } from "./report-file";
 import type { TaskArtifact } from "../components/task-artifacts";
 import { flashLocatedMessageRow } from "../components/locate-animation";
 import { isLocateScrollLocked } from "../components/locate-scroll-lock";
@@ -1162,7 +1163,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
                     <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
-                      <ChatMessageRow msg={msg} index={i} isLastAi={i === lastAiIndex} instant={Boolean(msg.instant)} advance={advance} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => toast.success(`${t("本地示例：开始下载")}${artifact.name}`)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onRegenerateMessage={onRegenerateMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
+                      <ChatMessageRow msg={msg} index={i} isLastAi={i === lastAiIndex} instant={Boolean(msg.instant)} advance={advance} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onRegenerateMessage={onRegenerateMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
                     </MessageEnter>
                   </div>
                 );

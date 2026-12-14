@@ -29,6 +29,7 @@ delete process.env.AGENT_SKILL_TOOL
 const { handleChat } = await import('./index.mjs')
 const { issueModelToken } = await import('./model-access.mjs')
 const { SPEC_PROMPT_MARK } = await import('./page-generator.mjs')
+const { REPORT_PROMPT_MARK } = await import('./report-build.mjs')
 
 const SECRET = process.env.MODEL_SWITCH_SECRET
 const FULL_TOKEN = issueModelToken({ secret: SECRET, ttlMs: 60 * 60 * 1000 })
@@ -75,6 +76,23 @@ const SAMPLE_PAGE = {
       ],
     }],
   },
+}
+
+// 调研报告的结构化输出：要点只引用本轮真实检索到的那两条假新闻（编号 1、2），
+// 与 RSS 假数据的标题逐条对得上，证明「来源引用必须对应实际取得的资料」。
+// 报告要点必须能对上 RSS 里的标题/摘要（证据核对会逐条比数值与字面重合），
+// 所以这里刻意沿用假数据里的措辞，不要写成「看起来更像报告」但资料里没有的话。
+const SAMPLE_REPORT = {
+  title: '国产大模型价格调研报告',
+  summary: '官员表示正在调查有关传闻，核实之后公布调查结果。',
+  sections: [{
+    heading: '价格变化',
+    points: [
+      { text: '官员表示正在调查有关传闻，并将在核实之后公布调查结果', sources: [1] },
+      { text: '另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容', sources: [2] },
+    ],
+  }],
+  limitations: ['没有拿到官方定价页面，具体价格以厂商公告为准'],
 }
 
 // RSS 假数据：news-summary 必须给出「今天」的发布时间才能通过服务端过滤；
@@ -171,6 +189,23 @@ function normalizeEvents(rawEvents) {
       delete copy.usage
       return { event, data: walk(copy) }
     }
+    // 报告文件的二进制内容不进快照（base64 与字节数会随渲染细节变化）；
+    // 「真的产出了哪种格式、叫什么名字、是不是演示文件」进快照，文件内容本身由
+    // server/report-file.test.mjs 逐格式解析验证。
+    if (event === 'report.file' && data && typeof data === 'object') {
+      const { id, size, base64, ...rest } = data
+      return { event, data: { ...rest, bytes: base64 ? '<binary>' : '<empty>' } }
+    }
+    // 报告步骤的产出只记「产出了哪些格式、叫什么」：字节数由 docx/pdf 的元数据（时间戳、压缩）
+    // 决定，同样的内容也可能差几个字节，进快照会变成随机失败。文件大小与内容由
+    // server/report-file.test.mjs 按格式解析验证。
+    if (event === 'tool.result' && data && data.name === 'report' && data.output && typeof data.output === 'object') {
+      const output = {
+        ...data.output,
+        files: (Array.isArray(data.output.files) ? data.output.files : []).map(file => ({ ...file, size: '<binary>' })),
+      }
+      return { event, data: walk({ ...data, output }) }
+    }
     return { event, data: walk(data) }
   })
 }
@@ -255,6 +290,8 @@ const SCENARIOS = [
     spec: () => jsonAnswer(JSON.stringify(SAMPLE_PAGE)),
   },
   {
+    // 第二期起：这句就是「实际调研」，收口后进 report 节点 —— 会多出报告整理步骤与 report.file。
+    // 这是本次预期行为变化，快照差异在 PR 里逐场景说明。
     name: 'research-intent',
     body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下最近国产大模型的价格变化' }] },
     chat: i => i === 0
@@ -321,6 +358,248 @@ const SCENARIOS = [
     other: () => followupResponse(),
   },
   {
+    // 默认 Word：只发一个 report.file（docx），正文里带 [n] 与参考来源标题。
+    name: 'report-success',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国内大模型的价格战' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-1', name: 'web_search', args: { query: '国产大模型 价格战' } }]), 'tool_calls')
+      : stream({ content: '<p>两家厂商的公开报道显示价格在调整，具体以公告为准。</p>' }),
+  },
+  {
+    // 明确要两种格式：各生成一份，事件里出现两个 report.file。
+    name: 'report-multi-format',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国内大模型的价格战，用 PDF 和 Markdown 各给我一份' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-2', name: 'web_search', args: { query: '国产大模型 价格战' } }]), 'tool_calls')
+      : stream({ content: '<p>两家厂商的公开报道显示价格在调整，具体以公告为准。</p>' }),
+  },
+  {
+    // 搜索全失败：没有任何真实来源 → 不出文件，正文如实说明，不编造报告。
+    name: 'report-no-sources',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国内咖啡市场的最新格局' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-3', name: 'web_search', args: { query: '咖啡市场 格局' } }]), 'tool_calls')
+      : stream({ content: '<p>没有检索到可确认的资料。</p>' }),
+    external: url => (url.hostname === 'news.google.com' || url.hostname === 'www.bing.com')
+      ? new Response('unavailable', { status: 500 })
+      : externalFetch(url),
+  },
+  {
+    // 只说了不要 Word、没说替代格式：先问清楚，不检索、不生成文件、不默认 Word。
+    name: 'report-format-choice',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研新能源，不要Word' }] },
+    chat: () => stream({ content: '<p>不该被调用。</p>' }),
+    assert: ({ events, modelRequests }) => {
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.match(text, /你要求不要 Word/)
+      assert.match(text, /需要 PDF 还是 Markdown/)
+      assert.ok(!events.some(event => event.event === 'report.file'), '问格式时不能生成任何文件')
+      assert.equal(modelRequests.length, 0, '问格式不该调用模型')
+    },
+  },
+  {
+    // 回答「用 PDF」：补成上一轮的完整请求，重新走调研并只生成 PDF。
+    name: 'report-format-answer',
+    body: {
+      model: 'deepseek',
+      modelToken: FULL_TOKEN,
+      messages: [
+        { role: 'user', content: '帮我调研一下国内大模型的价格战，不要Word' },
+        { role: 'assistant', content: '你要求不要 Word，但没说换成哪种格式。需要 PDF 还是 Markdown？' },
+        { role: 'user', content: '用 PDF' },
+      ],
+    },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-6', name: 'web_search', args: { query: '国产大模型 价格战' } }]), 'tool_calls')
+      : stream({ content: '<p>两家厂商的公开报道显示价格在调整，具体以公告为准。</p>' }),
+    assert: ({ events }) => {
+      const files = events.filter(event => event.event === 'report.file')
+      assert.equal(files.length, 1, '只生成用户选的那一种格式')
+      assert.equal(files[0].data.format, 'pdf')
+      assert.match(files[0].data.name, /\.pdf$/)
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.match(text, /可下载 PDF 文件/)
+    },
+  },
+  {
+    // 三种格式都被排除：本轮先问「要哪一种」，不检索、不生成、不默认 Word。
+    name: 'report-format-all-excluded',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研新能源，不要Word、PDF和Markdown' }] },
+    chat: () => stream({ content: '<p>不该被调用。</p>' }),
+    assert: ({ events, modelRequests }) => {
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.match(text, /都排除了/)
+      assert.match(text, /请告诉我要哪一种/)
+      assert.ok(!events.some(event => event.event === 'report.file'), '问格式时不能生成任何文件')
+      assert.equal(modelRequests.length, 0, '问格式不该调用模型')
+    },
+  },
+  {
+    // 接着上一轮回答「用 PDF」：点名的格式视为对排除条件的更正，只生成 PDF。
+    name: 'report-format-all-excluded-answer',
+    body: {
+      model: 'deepseek',
+      modelToken: FULL_TOKEN,
+      messages: [
+        { role: 'user', content: '帮我调研新能源，不要Word、PDF和Markdown' },
+        { role: 'assistant', content: '你把 Word、PDF、Markdown 都排除了，请告诉我要哪一种（Word / PDF / Markdown）。' },
+        { role: 'user', content: '用 PDF' },
+      ],
+    },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-7', name: 'web_search', args: { query: '新能源 行业 现状' } }]), 'tool_calls')
+      : stream({ content: '<p>资料里有相关报道，具体以原文为准。</p>' }),
+    assert: ({ events }) => {
+      const files = events.filter(event => event.event === 'report.file')
+      assert.equal(files.length, 1, '只生成用户点的那一种格式')
+      assert.equal(files[0].data.format, 'pdf')
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.match(text, /可下载 PDF 文件/)
+    },
+  },
+  {
+    // 复现一：整句里带格式否定（没有逗号），回「用 PDF」后不能再追问，并且主题不能丢。
+    name: 'report-format-answer-inline-negation',
+    body: {
+      model: 'deepseek',
+      modelToken: FULL_TOKEN,
+      messages: [
+        { role: 'user', content: '帮我调研新能源但不要Word、PDF和Markdown' },
+        { role: 'assistant', content: '你把 Word、PDF、Markdown 都排除了，请告诉我要哪一种（Word / PDF / Markdown）。' },
+        { role: 'user', content: '用 PDF' },
+      ],
+    },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-9', name: 'web_search', args: { query: '新能源 行业 现状' } }]), 'tool_calls')
+      : stream({ content: '<p>资料里有相关报道，具体以原文为准。</p>' }),
+    assert: ({ events, modelRequests, rawRequests }) => {
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.doesNotMatch(text, /需要 PDF 还是 Markdown|请告诉我要哪一种/, '已经答过格式，不能再追问')
+      const files = events.filter(event => event.event === 'report.file')
+      assert.equal(files.length, 1, '应直接生成报告')
+      assert.equal(files[0].data.format, 'pdf')
+      assert.match(text, /可下载 PDF 文件/)
+      assert.ok(modelRequests.length >= 3, '检索 + 草稿 + 报告整理都应发生')
+
+      // 发给模型的最后一条说明要保留主题，并且不能复述「不要 PDF」。
+      const chat = [...rawRequests].reverse().find(body => body.stream === true)
+      const lastUser = [...(chat?.messages ?? [])].reverse().find(message => message.role === 'user')
+      assert.match(String(lastUser?.content ?? ''), /帮我调研新能源/)
+      assert.doesNotMatch(String(lastUser?.content ?? ''), /不要Word/, '不能把旧排除条件抄给模型')
+
+      // 报告整理用的「问题」是原话，不是「用 PDF」。
+      const reportBody = rawRequests.find(body => String(body.messages?.[0]?.content ?? '').includes(REPORT_PROMPT_MARK))
+      const payload = JSON.parse(reportBody.messages[1].content)
+      assert.match(payload.question, /新能源/)
+    },
+  },
+  {
+    // 复现二：主题、排除条件、额外要求在同一句里，回「用 PDF」只更正格式，其余全部保留。
+    name: 'report-format-answer-keeps-topic',
+    body: {
+      model: 'deepseek',
+      modelToken: FULL_TOKEN,
+      messages: [
+        { role: 'user', content: '帮我调研新能源不要Word、PDF和Markdown，重点分析价格趋势' },
+        { role: 'assistant', content: '你把 Word、PDF、Markdown 都排除了，请告诉我要哪一种（Word / PDF / Markdown）。' },
+        { role: 'user', content: '用 PDF' },
+      ],
+    },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-10', name: 'web_search', args: { query: '新能源 价格 趋势' } }]), 'tool_calls')
+      : stream({ content: '<p>资料里有相关报道，具体以原文为准。</p>' }),
+    assert: ({ events, modelRequests, rawRequests }) => {
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.doesNotMatch(text, /需要 PDF 还是 Markdown|请告诉我要哪一种/, '已经答过格式，不能再追问')
+      const files = events.filter(event => event.event === 'report.file')
+      assert.equal(files.length, 1, '应进入报告流程并生成文件')
+      assert.equal(files[0].data.format, 'pdf')
+      assert.ok(modelRequests.length >= 3, '检索 + 草稿 + 报告整理都应发生')
+
+      const chat = [...rawRequests].reverse().find(body => body.stream === true)
+      const lastUser = [...(chat?.messages ?? [])].reverse().find(message => message.role === 'user')
+      const hint = String(lastUser?.content ?? '')
+      assert.match(hint, /帮我调研新能源/)
+      assert.match(hint, /重点分析价格趋势/, '额外要求不能被删掉')
+      assert.doesNotMatch(hint, /不要Word/, '旧排除条件不抄给模型')
+
+      const reportBody = rawRequests.find(body => String(body.messages?.[0]?.content ?? '').includes(REPORT_PROMPT_MARK))
+      const payload = JSON.parse(reportBody.messages[1].content)
+      assert.match(payload.question, /新能源/)
+      assert.match(payload.question, /重点分析价格趋势/)
+      assert.doesNotMatch(payload.question, /用 PDF/, '报告的问题不能变成「用 PDF」')
+    },
+  },
+  {
+    // 资料写「下降20%」，模型摘要与要点写「上涨20%」：方向相反的说法不能当结论。
+    name: 'report-contradicted-claim',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国产大模型的价格变化' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-8', name: 'web_search', args: { query: '国产大模型 价格' } }]), 'tool_calls')
+      : stream({ content: '<p>价格有变化，具体以报道为准。</p>' }),
+    external: url => (url.hostname === 'news.google.com' && (url.searchParams.get('q') ?? '').includes('价格'))
+      ? new Response(`<rss><channel>
+    <item><title>国产大模型价格下降20%</title><link>https://example.com/down</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>多家厂商的 API 价格下降 20%，行业平均价格随之下移。</description></item>
+  </channel></rss>`)
+      : externalFetch(url),
+    report: () => jsonAnswer(JSON.stringify({
+      title: '国产大模型价格调研报告',
+      summary: '国产大模型价格上涨20%。',
+      sections: [{ heading: '价格变化', points: [{ text: '国产大模型价格上涨20%', sources: [1] }] }],
+    })),
+    assert: ({ events }) => {
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.doesNotMatch(text, /<li>国产大模型价格上涨20% \[1\]<\/li>/, '方向相反的说法不能当结论')
+      assert.match(text, /与资料原文相反/, '要写明资料原文是怎么说的')
+      assert.match(text, /国产大模型价格下降20% \[1\]/, '来源原文标题照旧列出，读者可自行核对')
+      const summaryHtml = /<h3>结论摘要<\/h3><p>([\s\S]*?)<\/p>/.exec(text)?.[1] ?? ''
+      assert.doesNotMatch(summaryHtml, /上涨/, '摘要同样不能沿用相反结论')
+      assert.ok(events.some(event => event.event === 'report.file'), '兜底报告仍可下载')
+    },
+  },
+  {
+    // 资料只说「价格上涨」，模型补出「三倍」：正文必须把它降级到「资料不足」，不能当结论。
+    name: 'report-unsupported-claim',
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国产大模型的价格变化' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-5', name: 'web_search', args: { query: '国产大模型 价格' } }]), 'tool_calls')
+      : stream({ content: '<p>价格在上涨。</p>' }),
+    external: url => (url.hostname === 'news.google.com' && (url.searchParams.get('q') ?? '').includes('价格'))
+      ? new Response(`<rss><channel>
+    <item><title>国产大模型价格上涨</title><link>https://example.com/up</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>国产大模型价格上涨。</description></item>
+    <item><title>官方回应价格战：竞争仍将持续</title><link>https://example.com/reply</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>相关负责人表示，竞争仍将持续。</description></item>
+  </channel></rss>`)
+      : externalFetch(url),
+    report: () => jsonAnswer(JSON.stringify({
+      title: '国产大模型价格调研报告',
+      summary: '国产大模型价格上涨三倍。',
+      sections: [{
+        heading: '价格变化',
+        points: [
+          { text: '国产大模型价格上涨三倍', sources: [1] },
+          { text: '官方回应价格战：竞争仍将持续', sources: [2] },
+        ],
+      }],
+    })),
+    assert: ({ events, modelRequests }) => {
+      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
+      assert.doesNotMatch(text, /上涨三倍 \[1\]/)
+      assert.match(text, /资料不足（\[1\] 的标题\/摘要里没有出现「三倍」）/)
+      const summaryHtml = /<h3>结论摘要<\/h3><p>([\s\S]*?)<\/p>/.exec(text)?.[1] ?? ''
+      assert.doesNotMatch(summaryHtml, /三倍/, '结论摘要不能沿用编造的幅度')
+      assert.ok(events.some(event => event.event === 'report.file'), '其他要点仍有依据，文件照常生成')
+      assert.ok(modelRequests.length >= 3, '检索 + 草稿 + 报告整理都应发生')
+    },
+  },
+  {
+    // 演示模式：报告照常生成，但文件名带「（演示）」，正文顶部标注模拟数据。
+    name: 'report-demo',
+    body: { model: 'zhipu', modelToken: DEMO_TOKEN, messages: [{ role: 'user', content: '帮我调研一下国内大模型的价格战' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'rp-4', name: 'web_search', args: { query: '大模型 价格' } }]), 'tool_calls')
+      : stream({ content: '<p>演示数据仅供演示。</p>' }),
+  },
+  {
     // 只有这个场景打开 load_skill：其余场景的 modelRequests[].tools 里没有它，
     // 直接证明「默认关闭时工具表和模型请求保持原样」。
     name: 'skill-tool-enabled',
@@ -379,6 +658,7 @@ async function runScenario(scenario) {
   const modelRequests = []
   let chatIndex = 0
   let specIndex = 0
+  let reportIndex = 0
   let otherIndex = 0
 
   globalThis.fetch = async (input, init) => {
@@ -387,16 +667,21 @@ async function runScenario(scenario) {
     if (url.pathname.endsWith('/chat/completions')) {
       modelRequests.push(body)
       if (body.stream === true) {
-        const response = scenario.chat(chatIndex++, url)
+        const response = scenario.chat(chatIndex++, url, body)
         if (!response) throw new Error(`No scripted chat response #${chatIndex - 1} for ${scenario.name}`)
         return response
       }
       if (String(body.messages?.[0]?.content ?? '').includes(SPEC_PROMPT_MARK)) {
         return (scenario.spec?.(specIndex++, url)) ?? jsonAnswer(JSON.stringify(SAMPLE_PAGE))
       }
+      // 报告整理是独立的非流式 JSON 调用；默认返回一份合法结构，场景可单独覆盖。
+      if (String(body.messages?.[0]?.content ?? '').includes(REPORT_PROMPT_MARK)) {
+        return (scenario.report?.(reportIndex++, url, body)) ?? jsonAnswer(JSON.stringify(SAMPLE_REPORT))
+      }
       return (scenario.other?.(otherIndex++, url)) ?? followupResponse()
     }
-    return externalFetch(url)
+    // 场景可覆盖外部请求（例如让新闻源 500，验证「搜索失败不出报告」）。
+    return scenario.external ? scenario.external(url) : externalFetch(url)
   }
 
   const req = Readable.from([Buffer.from(JSON.stringify(scenario.body))])
@@ -415,13 +700,18 @@ async function runScenario(scenario) {
   return {
     events: normalizeEvents(parseSseBuffer(chunks.join(''))),
     modelRequests: modelRequests.map(normalizeRequest),
+    // 原始请求体只给 assert 用，不进快照（messages 未哈希、体积大）。
+    rawRequests: modelRequests,
   }
 }
 
 test('主聊天 Agent 循环黄金快照', async () => {
   const actual = {}
+  const results = {}
   for (const scenario of SCENARIOS) {
-    actual[scenario.name] = await runScenario(scenario)
+    const { events, modelRequests, rawRequests } = await runScenario(scenario)
+    results[scenario.name] = { events, modelRequests, rawRequests }
+    actual[scenario.name] = { events, modelRequests }
   }
 
   if (process.env.UPDATE_GOLDEN === '1') {
@@ -437,5 +727,6 @@ test('主聊天 Agent 循环黄金快照', async () => {
       expected[scenario.name],
       `场景 ${scenario.name} 的行为与黄金快照不一致`,
     )
+    scenario.assert?.(results[scenario.name])
   }
 })

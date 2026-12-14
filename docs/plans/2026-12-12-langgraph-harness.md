@@ -1,6 +1,6 @@
 # 接入 LangGraph.js 作为 Agent Harness
 
-> 状态：进行中（1A、1B、1D 已完成；1C 按产品负责人决定暂缓，故第一期**尚未**整体完成）
+> 状态：进行中（1A、1B、1D 已完成；第二期调研报告已完成；1C 按产品负责人决定暂缓，故第一期**尚未**整体完成）
 
 ## 0. 先读这一节
 
@@ -787,15 +787,401 @@ export function renderSkillCatalog(skills) { /* 生成「可用技能」清单�
 
 **这一节不是施工图。** 每期开工前，由验收 AI 或产品负责人先回答下面的「待确认问题」，再按第 4 节的粒度写详细方案追加到本文档，然后才能派给执行 AI。
 
-### 5.1 第二期：调研 / 资料整理 → 结构化报告
+### 5.1 第二期：调研 / 资料整理 → 结构化报告（已确认需求，方案已细化）
 
-- **做法**：新增 Skill `research-report`（`when: [research]`、`model_tier: strong`）。新增只读工具 `fetch_page`（抓取网页正文，限制大小和超时，过滤脚本）。报告结构固定为：结论摘要 → 分节正文 → 每条结论都带来源引用 → 不确定或信息不足的地方单独列出。复用现有的结果自检（`verify.mjs`）检查「结论都有来源」。
-- **会用到的第一期能力**：Skill、强模型路由、300 秒时长（免费版上限就是 300 秒，单轮调研必须在这个时间内结束，方案里要设计好总时长预算）。
-- **待确认问题**：
-  1. 报告是作为聊天里的一条消息展示，还是生成一份可以下载的文档（后者依赖第三期）？
-  2. 搜索服务：现在是 Brave（境外）加 RSS 兜底。是否要换成国内服务（例如博查、Bing 中国）？费用谁出？
-  3. 报告最长多少字、最多引用多少个来源？
-  4. 是否要先评估 `AGENT_SKILL_TOOL` 默认打开？
+> 状态：**已完成**（2026-12-13 产品负责人确认需求并实施；实施结果与偏差见 5.1.10）。
+
+#### 5.1.1 原大纲（保留，供对照）
+
+- 新增 Skill `research-report`、只读工具 `fetch_page`、固定报告结构、复用 `verify.mjs` 检查来源。
+- 原「待确认问题」的处理结果：
+  1. **报告形态**：聊天里照常出正文（结构化 HTML），同时生成**可下载文件**；文件不依赖第三期，本期用服务端本地渲染 + 浏览器本地保存（详见 5.1.4）。
+  2. **搜索服务**：不新增、不更换。继续用现有 `web_search`（Brave 有 key 时走 Brave，否则 Google 新闻 / Bing 新闻 RSS），不引入付费服务、不申请新账号。
+  3. **报告规模**：结论摘要 ≤ 200 字；分节 1~6 个；每节要点 1~8 条、单条 ≤ 400 字；引用来源上限 12 个（超出按出现顺序截断）。详略仍由问题决定：问题窄则 1~2 节，问题宽则最多 6 节。
+  4. **`AGENT_SKILL_TOOL`**：维持默认关闭。本期不依赖模型自己调 `load_skill`，报告正文由服务端显式取用（见 5.1.3）。
+
+#### 5.1.2 已确认需求（产品负责人，2026-12-13）
+
+1. 用户**要求实际调研**时：联网搜索真实资料 → 整理成报告 → 生成可下载文件。普通新闻查询、解释「什么是调研」不触发。
+2. 复用现有回答下方的产物卡片与顶部产物面板，**不新增界面**；现有「本地示例：开始下载」的提示只留给旧示例产物，本期要真的能下载。
+3. 支持 Word（.docx）、PDF（.pdf）、Markdown（.md）。按用户指定格式生成；未指定默认 Word；明确要求多种格式时每种各一份。
+4. 报告含：结论摘要、分节正文、来源、资料不足/不确定之处。有依据的结论标注可追溯来源；猜测不得写成事实。
+5. 文件存在当前浏览器，刷新后仍可下载；不承诺跨设备。浏览器存储失败必须明确提示，**不得出现无法下载的成功卡片**。
+6. 只用现有搜索能力；没有足够资料时如实说明，不编造来源或结论。
+7. 不购买服务、不升级 Vercel、不新建数据库、不改生产配置。
+8. 不新增删除/覆盖/修改已有文件的高危工具（1C 仍暂缓）；报告下载不得覆盖用户已有文件。
+9. 界面不显示模型名与降级信息；不新增未经确认的 UI。
+
+#### 5.1.3 服务端设计
+
+**① 何时算「要出报告」——新文件 `server/report-intent.mjs`**
+
+`detectIntent`（`intent.mjs`）的 `mode` 值**一个都不改**（`chat / ppt / automation / research / workbench`）：改 `mode` 会让已有意图测试断言和既有快照里的 `intent.mode` 全部变化，而「资讯」和「调研」本来就同属 `research`。这里加一个**正交判定**：
+
+```js
+export const REPORT_FORMATS = ['docx', 'pdf', 'md']            // 默认顺序
+export function detectReportRequest(text)                       // → { wants, formats, reason }
+export function parseReportFormats(text, wants)                 // → ['docx'] | ['pdf'] | ['docx','pdf','md']
+```
+
+`wants` 规则（**全部满足**才出报告）：
+
+1. 命中调研词：`调研 / 研究报告 / 调研报告 / 深度研究 / 行业(分析|研究) / 市场(分析|研究) / 竞品(分析|调研) / 趋势分析 / 分析报告 / 综述 / 梳理一下…(行业|市场|现状) / 盘点一下…(行业|市场|现状)`；
+2. 命中**请求动作**：`帮我 / 帮忙 / 麻烦 / 请 / 给我 / 替我 / 为我 / 我要 / 我想 / 需要 / 做一份 / 写一份 / 出一份 / 生成一份 / 整理成 / 整理一份 / 调研一下`；
+3. **不**命中解释型提问：`什么是 / 是什么 / 是什么意思 / 怎么(做|写|进行|样) / 如何(做|写|进行) / 为什么 / 有哪些(方法|类型|步骤|工具|技巧) / 介绍一下 / 科普`。
+
+因此「今天有什么新闻」「什么是调研」「如何做用户调研」「分析一下这段代码」都不出报告，行为与现在一致。
+
+`formats` 规则：显式格式词决定；`各一份 / 都要 / 每种格式 / 三种格式` → 全部三种；`不要/不用/别用 PDF` 这类否定会排除该格式；没有任何格式词 → `['docx']`。
+
+**② 报告正文里的引用编号从哪来**
+
+新增 `collectReportSources(toolLog)`（`server/report-build.mjs`）：只取本轮**成功**的 `web_search` 结果，按出现顺序去重（同 URL 只留一次），上限 12 条，返回 `[{ index, title, url, publisher? }]`。演示模式下搜索结果是模拟数据（无 url），照实收下并把整份报告标记为 `demo: true`。
+
+**③ 结构化报告：一次独立的 JSON 调用**
+
+新增 `server/report-build.mjs`：
+
+```js
+export const REPORT_PROMPT_MARK = '【调研报告整理】'   // 黄金快照据此识别这次调用
+export function buildReportPrompt({ question, sources, draft, demo })
+export function parseReportJson(raw)                    // 允许 ```json 包裹；失败返回 null
+export function normalizeReport(parsed, { question, sources })  // 校验 + 收敛 + 来源对账
+export function fallbackReport({ question, sources, draft })
+export function renderReportHtml(report, { sources, demo })
+```
+
+模型输出（只输出 JSON，不带工具）：
+
+```json
+{ "title": "…", "summary": "一句话结论",
+  "sections": [{ "heading": "…", "points": [{ "text": "…", "sources": [1, 3] }] }],
+  "limitations": ["…"] }
+```
+
+`normalizeReport` 的硬规则（**来源必须对得上真实资料**，不是只看链接格式）：
+
+- `sources` 里的编号必须是 `1..N` 的整数且落在本轮真实来源里，**越界或非整数一律丢弃**；
+- 一条要点丢掉全部编号后 → 不进正文，改放进「资料不足与不确定之处」，写成「未能核实：<原文>（没有找到可对应的资料）」；
+- 没有任何有效要点的分节整节丢弃；全部丢弃时走 `fallbackReport`；
+- `title` ≤ 60 字、`summary` ≤ 200 字、每条 ≤ 400 字、分节 ≤ 6、每节要点 ≤ 8、`limitations` ≤ 6 条，超出截断；
+- 报告对象**只允许**字符串和编号，不含 HTML；渲染时统一转义。
+
+`fallbackReport`：把本轮草稿正文压成要点 + 真实来源清单，`limitations` 写明「本次只完成资料罗列，没有完成分节归纳」。**绝不新增来源**。
+
+**④ 图里的新节点**
+
+`server/agent-graph.mjs` 增 `report` 节点，`agent` 在「不再调工具、准备收口」的那一处按 `state.input.reportFormats.length` 决定 `next: 'report'`（否则仍是 `'finalize'`）。`report` 节点调用 `ctx.runReportTurn(state)`（与 `runWorkbenchRound` 同一套写法，重活放 `index.mjs` 的闭包里，状态里仍只有可序列化数据），自己发完 `answer.*` / `run.end` 后 `next: 'end'`。
+
+报告轮次**不经过** `finalize`（避免既有 `verify.*` 顺序与「按工具记录重写正文」破坏已生成的结构化报告）；来源对账由 `normalizeReport` 在服务端完成，比 `verifyAnswer` 的「提到来源但没来源」更严格。
+
+**⑤ SSE 事件（只做加法）**
+
+新增一个事件，其余事件的名字、字段、顺序都不动：
+
+```
+event: report.file
+data: { id, name, format: 'docx'|'pdf'|'md', mime, size, base64, demo?: true }
+```
+
+发送顺序：`plan.summary` + `tool.call`（执行过程复用现有步骤渲染，label「整理调研报告」、icon `react-generate`）→ `tool.result` → `report.file` × N → `answer.start` → `message.delta` → `answer.end` → `run.end`。**不新增界面**：步骤、正文、产物卡片、来源徽标都是现有元素。
+
+**⑥ 文件怎么到浏览器**
+
+服务端只渲染字节，**不落盘、不建存储**：把 `base64` 放进 `report.file` 事件（单文件上限 1.5 MB，超出则该格式降级为「生成失败」如实提示）。前端解码成 Blob，写进现有 IndexedDB（`bluecloud-file-content`，键就是事件里的 `id`，`crypto.randomUUID()`），消息上只留 `{ id, name, extension, size }` —— 与项目文件同一套持久化，刷新后仍能读回 Blob。**没有服务端文件、没有下载链接、不覆盖任何已有文件**。
+
+**⑦ 超时与预算（按当前部署的真实时限，不假设升级）**
+
+`api/chat.mjs` 现在 `maxDuration = 60`，本期**不改**这个值和 `vercel.json`。整轮预算按 60 s 设计：
+
+- `TURN_BUDGET_MS = 55000`，从 `handleChat` 开始计时；
+- 进报告阶段时 `remaining = 55000 - elapsed`；`remaining < 8000` → 不调模型，直接 `fallbackReport`；
+- 报告 JSON 调用单模型超时 `min(25000, remaining - 5000)`，且受本轮 `controller.signal` 控制（用户停止 / 整轮超时立刻结束）；
+- 渲染三份文件是同步计算（< 1 s），放在发 `answer.*` 之前完成，保证 `run.end` 一定能发出；
+- 报告轮次**不生成推荐追问**（省掉一次模型调用，把时间留给报告本身）；`run.end` 的 `followUps` 为空数组。
+
+**⑧ 失败、无资料、被停止、演示**
+
+| 情况 | 行为 |
+|---|---|
+| 来源数 0 | 不发 `report.file`；正文明确「没有取得可确认的资料，因此没有生成报告」，并说明缺什么 |
+| 来源 1~2 条 | 照常出报告，「资料不足与不确定之处」写明来源有限 |
+| 模型 JSON 两次都不合法 / 超时 / 剩余时间不足 | `fallbackReport`：只罗列真实来源 + 草稿要点，正文说明「结构化整理未完成」 |
+| 用户中途停止 | 节点立即返回，不再发任何事件；没有 `run.end`，前端按「已停止生成」收尾，不出现产物卡片 |
+| 演示模式 | 报告照常生成，但正文、文件首页、文件名都带「演示」标识，`report.file.demo = true` |
+| 文件渲染失败 | 该格式不发文件，正文说明哪种格式没生成成功（不静默） |
+
+**⑨ Skill**
+
+新增 `server/skills/research-report/SKILL.md`（`when: []`、`model_tier: strong`、`tools: [web_search]`）。**不写 `when: [research]`**：资讯与调研同属 `research` 意图，写进 `when` 会让「今天有什么新闻」也吃这段「整理成报告」的正文，违反「新闻查询不生成报告」。报告轮次由 `index.mjs` 在判定 `wants` 时**显式追加**这段正文（与 `skillsForIntent` 并列的第二个取用入口），文件格式、字段校验、加载失败处理全部复用现有 `skills.mjs`。`server/skills/README.md` 增加该通道说明。
+
+#### 5.1.4 文件渲染（服务端）
+
+新文件 `server/report-file.mjs`：
+
+```js
+export const REPORT_MIME = { docx: '…wordprocessingml.document', pdf: 'application/pdf', md: 'text/markdown; charset=utf-8' }
+export async function renderReportFile(report, { format, sources, demo })   // → { bytes, mime, extension }
+export function reportFileName(title, format, { demo })                     // 去掉 /\:*?"<>| 与控制字符、限长 60
+```
+
+- **Markdown**：`# 标题` → 生成时间 → 结论摘要 → 各节 `## 标题` + `- 要点 [1]` → 资料不足 → `## 参考来源`（`[1] 标题 — URL`）。
+- **Word**：`docx`（MIT），A4、正文宋体/微软雅黑（`font: { ascii, eastAsia, hAnsi }`），标题用 `HeadingLevel`，来源用有序列表；**不嵌字体**（Word 用本机字体即可，中文本来就是 UTF-8 XML）。
+- **PDF**：`pdfkit`（MIT）+ 随仓库携带的 `server/assets/fonts/NotoSansSC-Regular.ttf`（SIL OFL 1.1，见 5.1.5），注册为默认字体，自动分页、页脚页码。
+- 三种格式内容同源（同一个 `report` 对象），只是排版不同；**不靠改扩展名冒充格式**。
+
+`vercel.json` 的 `api/chat.mjs` 增加 `"server/assets/**"` 到 `includeFiles`（与现有 `server/skills/**` 同一行配置，函数时长/内存一律不动）。
+
+#### 5.1.5 依赖与字体（许可证已核实）
+
+| 包 | 版本（精确） | 许可证 | 用途 |
+|---|---|---|---|
+| `docx` | `9.16.2` | MIT | 生成 .docx |
+| `pdfkit` | `0.15.2` | MIT | 生成 .pdf |
+| `pdfjs-dist` | `4.10.38` | Apache-2.0 | **仅测试用**（devDependency），在 node 里提取 PDF 文本做断言 |
+
+字体：`server/assets/fonts/NotoSansSC-Regular.ttf`（10 MB，SIL OFL 1.1，随仓库携带）+ `OFL.txt`；由上游可变字体 `NotoSansSC[wght].ttf` 在 `wght=400` 用 `fonttools` 生成静态实例（OFL 允许修改与再分发，保留许可证；`Noto` 不是保留字体名）。选静态实例而不是 OTF 的原因：`pdfkit` 对 CFF 子集化输出 68 KB、对静态 TTF 只输出 13 KB，渲染与文本提取都正常（已用 Chrome 截图 + pdfjs 提取实测）。
+
+尝试过但**未采用**：`pdf-lib` + `@pdf-lib/fontkit`（子集化后中文字形丢失/错位，实测截图确认；完整嵌入则单文件 13 MB，无法放进 SSE）。依赖变更已更新 `pnpm-lock.yaml`。
+
+#### 5.1.6 前端设计（不新增界面）
+
+| 文件 | 改动 |
+|---|---|
+| `src/app/agent-client.ts` | `AgentEvent` 联合类型加 `report.file` |
+| `src/app/chat/report-file.ts`（新） | `storeReportFile(event)`：base64 → Blob → `putFileContent`，失败返回 null；`downloadTaskArtifact(artifact)`：读 IndexedDB → 触发浏览器下载，返回 `downloaded / missing / sample` |
+| `src/app/App.tsx` | 收到 `report.file` 就落盘，成功才把产物挂到本轮回答上（`runId` 匹配；`run.end` 之前的先挂到待挂队列） |
+| `src/app/components/task-artifacts.tsx` | `TaskArtifact` 加可选 `source?: 'report'`；旧示例产物不带这个字段 |
+| `src/app/chat/ChatView.tsx`、`src/app/chat/ChatHeader.tsx` | 下载按钮改为调用 `downloadTaskArtifact`：`report` 产物真下载；旧示例仍提示「本地示例：开始下载」；内容丢失时明确报错「文件内容已丢失，请重新生成」 |
+
+**存储失败/丢失**：`putFileContent` 返回 false（隐私模式、配额不足、事务未提交）→ 不挂卡片 + `toast.error("报告文件保存失败，本次无法下载，请重试")`。用户清过浏览器数据导致 Blob 丢失 → 卡片仍在但点击时明确提示丢失，不假装成功。
+
+**模式隔离**：产物 `id` 是随机 UUID，Blob 按 `id` 存；会话列表本来就按 `bluecloud.demo.` 前缀分区，所以演示/真实切换后不会互相看到卡片，也不会读到对方的文件。
+
+#### 5.1.7 测试方案
+
+**单元/集成（node:test）**
+
+| 文件 | 覆盖 |
+|---|---|
+| `server/report-intent.test.mjs` | 触发（调研、指定 PDF/Markdown、各一份）、不触发（今日新闻、什么是调研、如何做调研、分析代码、闲聊）、格式解析与否定排除 |
+| `server/report-build.test.mjs` | `collectReportSources` 去重/上限/演示来源；`normalizeReport` 越界编号丢弃、无来源要点转「未能核实」、空分节丢弃、长度截断；`fallbackReport` 不新增来源；`renderReportHtml` 含节标题与 `[n]`；演示标识 |
+| `server/report-file.test.mjs` | 三种格式逐字节校验：docx 解压后 XML 含中文标题/要点/来源；pdf 用 pdfjs 提取文本含中文与来源；md 含 `[1]` 与 URL；演示横幅；文件名清洗 |
+| `server/agent-golden.test.mjs` | 新场景 `report-success`（docx 一份）、`report-multi-format`（pdf+md）、`report-no-sources`（搜索失败→无文件、如实说明）、`report-demo`（演示标识）；既有 `research-intent` / `route-strong-research` 因本次预期行为变化更新（逐场景说明见 PR） |
+
+**浏览器回归** `tests/browser/report-download.test.mjs`（`tests/browser/timings.json` 登记实测耗时）
+
+1. 调研回答下方出现真实产物卡片；点击下载，落盘文件用 node 解析（docx/pdf/md 各一条）。
+2. 顶部产物面板的同一份报告也能下载，且与卡片下载的文件字节一致。
+3. 刷新页面后卡片还在、仍能下载（IndexedDB 持久化）。
+4. IndexedDB 被禁用（`page.evaluateOnNewDocument` 打断 `indexedDB.open`）时：**没有卡片**，出现错误提示。
+5. 切到演示模式：看不到真实模式的报告卡片（模式隔离）。
+
+**回归**：`pnpm test`（含全部既有用例与快照）、`pnpm typecheck`、`pnpm build:check`、`pnpm test:browser`、GitHub CI。
+
+#### 5.1.8 文档
+
+- 本文档（5.1 即施工图；完成后状态改「已完成」）。
+- `docs/README.md`「当前已知限制」：报告文件只存在当前浏览器、不跨设备；默认 Word；演示模式的内容是模拟数据；来源不足时的行为。
+- `AGENTS.md` 目录地图：`server/report-*.mjs`、`server/assets/fonts/`。
+- `server/skills/README.md`：`research-report` 技能与「报告轮次显式追加」通道。
+
+#### 5.1.9 明确不做
+
+- 不新增 `fetch_page` 网页正文读取（本期只基于现有搜索结果的标题/摘要；正文读取涉及 SSRF/重定向/元数据地址等一整套约束，另开一期）。
+- 不做服务端文件存储、不做分享链接、不建数据库、不改函数时长与内存。
+- 不把 `AGENT_SKILL_TOOL` 默认打开。
+- 不新增删除/覆盖类高危工具（1C 仍暂缓）。
+- 不改已有 SSE 事件的名字/字段/顺序，不改既有测试的断言（`research-intent` 等**快照**更新属于本次预期行为变化，逐场景说明）。
+
+#### 5.1.10 实施结果（含与施工图的偏差）
+
+已按 5.1.2–5.1.9 落地，实际交付如下。
+
+| 交付物 | 位置 |
+|---|---|
+| 报告判定与格式解析 | `server/report-intent.mjs`（`detectReportRequest` / `parseReportFormats`，`intent.mode` 不改） |
+| 来源收集、提示词、校验、兜底、聊天正文 | `server/report-build.mjs` |
+| 三格式渲染 | `server/report-file.mjs` + `server/assets/fonts/NotoSansSC-Regular.ttf`（静态实例，OFL 1.1） |
+| Graph 节点与轮次 | `server/agent-graph.mjs` 的 `report` 节点 → `server/index.mjs` 的 `runReportTurn`（预算 `REPORT_TURN_BUDGET_MS = 55s`） |
+| SSE 新事件 | `report.file`（id / name / format / mime / size / base64，正文之前下发） |
+| 前端落盘与下载 | `src/app/chat/report-file.ts`（复用语项目和产物同一份 IndexedDB）；`task-artifacts.tsx` 增加 `md` 格式与 `source: "report"` |
+| 测试 | `server/report-intent.test.mjs`、`server/report-build.test.mjs`、`server/report-file.test.mjs`、`tests/browser/report-download.test.mjs`；`server/agent-golden.test.mjs` 新增报告场景（5.1.11 四个，5.1.12 再加三个） |
+
+**与施工图不一致、需要验收时留意的三点**
+
+1. **报告轮次不走 `finalize`，因此没有 `verify.*` 这一步。** 施工图 5.1.3 只写了「agent 收口后进报告节点」，落地时它替代了整个 `finalize`（`verify.start/result` → `answer.*` → 推荐追问）。理由：`verify.mjs` 是拿模型正文跟工具记录对账，而报告正文是由**校验过的结构化报告**渲染出来的——每条要点都必须带本轮真实来源编号，比 verify 更严；同时省下一次模型调用，把 55 秒预算留给报告整理。代价是用户在报告轮次看到的执行步骤是「整理调研报告」而不是「检查回答和工具状态」。黄金快照里 `research-intent` / `route-strong-research` 删除 `verify.*` 就是这个原因，逐场景说明见 PR。
+2. **报告文件的大小不进黄金快照。** docx 的 zip 条目时间戳、pdf 的 CreationDate 都随渲染时刻变化，同一份内容也可能差几个字节，进快照会变成随机失败。快照只记「产出了哪种格式、叫什么名字、是不是演示文件」，字节正确性由 `server/report-file.test.mjs` 按格式解析验证、浏览器回归按 SHA-256 逐字节比对。
+3. **浏览器回归分片上限 17 → 18。** 新增 `report-download.test.mjs`（5 个用例约 45 秒）后总耗时约 1347 秒，17 个分片装不下（实测最重 83 秒 > 80 秒预算），按 `scripts/browser-shards.mjs` 的规则增加一个分片，预算守卫仍是 80 秒未动。
+
+**新增依赖**：`docx@9.16.2`（MIT）、`pdfkit@0.15.2`（MIT）；测试用 `pdfjs-dist@4.10.38`（Apache-2.0，devDependency）。字体 Noto Sans SC 静态实例随仓库携带（SIL OFL 1.1，许可原文见 `server/assets/fonts/OFL.txt`）。
+
+**打包**：`vercel.json` 的 `functions["api/chat.mjs"].includeFiles` 写成单个字符串 `"server/**"`。**不能写成数组**——Vercel 的 schema 校验只接受字符串，写成 `["server/skills/**","server/assets/**"]` 会让整次部署在 build 之前就失败（`functions.api/chat.mjs.includeFiles should be string`），CI 与本地 `pnpm check` 都发现不了。`server/**` 把技能、字体和 44 个服务端模块一起带上，体积约 11MB（其中字体 10MB）。
+
+**未做（与 5.1.9 一致）**：不新增 `fetch_page`、不做服务端文件存储、不改函数时长与内存、不把 `AGENT_SKILL_TOOL` 默认打开、不新增删除/覆盖类高危工具。
+
+#### 5.1.11 验收修复（合入 #89 之后，同一 PR #88）
+
+**一、与最新 main 合并。** main 的 #89（演示模式改用真实数据源、PPT 意图改用 `detectIntent`）与本期只在一处冲突：`server/index.mjs` 的系统提示词收口。解决方式是保留 #89 的「真实/演示统一能力边界」整段，同时保留本期的 `${reportSkillText}`（报告轮次显式追加技能正文）。其余同区文件（`agent-graph.mjs`、`App.tsx`、`tools.mjs`、快照）由 git 自动合并，`pnpm test` 与 `pnpm check` 全绿，没有覆盖 #89 的行为。
+
+**二、报告内容改成「有依据才输出」。** 原来的 `normalizeReport` 只校验编号范围，编号有效并不证明来源支持结论；摘要则完全没校验。现在：
+
+| 约束 | 实现 | 失败时 |
+|---|---|---|
+| 数值一致性 | `numericValues` 把「一万亿 / 50% / 九成 / 1.2 万辆」统一成数值，逐个要求出现在**被引资料**的标题与摘要里（四位年份同样必须来自资料，5.1.12 起） | 进「资料不足（[n] 的标题/摘要里没有出现「…」）」 |
+| 未知冲突 | 资料出现「未知 / 未公布 / 无法确认」且要点是量化断言 | 进「未能核实（[n] 的摘要说明该项未知…）」 |
+| 字面重合 | 要点与被引资料要有足够的二字词重合（去掉虚词组合） | 进「未能核实（[n] 的标题与摘要里没有对应表述）」 |
+| 摘要 | 过同一套核对；自称「已核实」直接判不合格；不合格时改用**已通过的要点**拼句并注明出处 | 不再出现「模型摘要比正文更大胆」 |
+| 兜底报告 | 摘要固定说明「没完成可核对归纳」，草稿句子只能进「未核实」 | 草稿里的编造（如「市场规模一万亿元」）不会成为结论摘要 |
+
+**必须诚实说明的边界**：这套检查只做**字面可追溯**（必要不充分），不能判断语义是否被曲解，也不能判断资料本身真假；所以正文、三种文件、系提示词都不允许写「已核实 / 已确认」，只写「编号对应哪条检索结果」。报告的依据范围明确为**标题与摘要**，没有读取网页正文。
+
+**三、调研意图。** 「为什么」不再算解释型提问（「调研一下为什么新能源车涨价」「帮我调研…为什么价格上涨」都命中）；新增「以调研/研究/分析开头 + 内容」的祈使句判定；问概念/问方法改成覆盖全部调研名词的正则（`什么是 X` / `X 怎么写` / `如何做 X` / `X 有哪些方法` / `解释一下为什么 X`），误触发面比原来更小。
+
+**四、格式解析。** 改成逐小句解析：否定只作用于所在小句；点名格式优先于「各一份」；「其他格式/三种格式都要」= 全部减去明确排除的格式。验收要求的五组输入都有回归测试。
+
+**五、搜索摘要。** Google 新闻 RSS 的 `description` 之前被丢掉（`snippet` 只有发布时间），报告只能靠标题，几乎必然走兜底。现在 description ≥30 字且不包含标题时才作为摘要保留；报告层再把「发布时间：…」前缀去掉，避免日期数字被当成资料提供的数据。
+
+**六、快照与测试。** 合并后重录一次快照，逐场景核对过：`demo-mode` 与 main 完全一致（只是 JSON 键顺序不同）；`route-fallback-event`、`skill-tool-enabled`、`skill-tool-text-enabled` 与本期上一版一致（本期既有变化）；本轮的差异只有 `research-intent`、`route-strong-research`（系统提示词多一段依据约束、正文多一句依据范围说明）和 `report-success` / `report-multi-format` / `report-demo`（同一原因）。单元/集成 505 项全绿。
+
+#### 5.1.12 第二轮验收修复（同一 PR #88，不新建 PR）
+
+**一、证据约束（量级写法 / 年份 / 同一小句）。** 复现的两个问题：资料只说「国产大模型价格上涨」，正文写「上涨三倍」也能过；资料写「2025 年下调 20%」，用户问 2026 年，正文写「2026 年下调 20%」也能过。
+
+| 漏洞 | 原因 | 现在 |
+|---|---|---|
+| 「三倍 / 一半 / 百分之九 / 数倍」绕过 | `numericValues` 原来只认阿拉伯数字、中文单位数字与「九成」，认不出的量级等于没写数字 | 增加百分比汉字、倍数、一半/半数、翻番、数倍的识别；「数倍」无法定量，只按原文比对 |
+| 提问年份被当成依据 | 四位年份命中提问原话就豁免 | 取消豁免：年份必须在被引资料里出现；资料没写年份，正文也不能替它补一个 |
+| 两条资料拼一句 | 数值按「被引资料合集」核对 | 每个含数字的小句必须由**同一条**被引资料同时支持；只有合集能凑齐时降级为「未能核实（数字不是同一条资料给出的）」 |
+| 摘要比正文松 | 摘要另走一套判断 | 摘要与要点走同一套数值 + 同一小句核对；不合格改用已通过要点拼句，仍不合格则整份走兜底 |
+
+测试不再只测数字提取函数：`server/report-build.test.mjs` 断言 `normalizeReport` + `renderReportHtml` 的最终正文（编造的幅度只能出现在「资料不足」里、摘要不含），`server/report-file.test.mjs` 从模型原始 JSON 渲染 docx / pdf / md 并解析字节断言三种文件同样不出现，`server/agent-golden.test.mjs` 新增 `report-unsupported-claim` 走完整 `handleChat`（假 RSS 检索 → 草稿 → 报告整理 → 文件 → 正文）。
+
+**二、只排除 Word 时不再默认 Word。** 「帮我调研新能源，不要Word」原来落到 `DEFAULT_REPORT_FORMAT` 直接给 docx。现在格式解析返回 `choice`：
+
+- 排除 Word、又没指定替代格式 → `needs-choice`：本轮只问「需要 PDF 还是 Markdown？」，**不检索、不生成文件、不调用模型**（图新增 `clarify` 节点，快照里 `modelRequests` 为空）；
+- 只剩一种可选（同时排除 Word 和 PDF）→ 用剩下那种，不算猜；三种都排除 → 同样先问；
+- 用户回「用 PDF / Markdown 就行」且上一轮正是这种请求 → `resolveFormatAnswer` 把它补成完整请求再走正常流程；回到被排除的格式、或上一轮不是这种请求时不接管；
+- 默认 Word 只在 Word 未被排除时继续生效（「不需要 PDF」仍然是 Word）。
+
+**三、测试与快照。** 新增 `report-format-choice` / `report-format-answer` / `report-unsupported-claim` 三个黄金场景；4 个既有报告场景只有 system 提示词哈希变化（提示词多了年份与量级约束），其余事件未变。单元/集成 512 项全绿。
+
+**仍未解决（如实）**：核对是机械的字面一致性，不是事实核查。语义曲解、资料本身有误、把「翻两番」改写成「增长三倍」这类等价说法、跨小句拼接（两句各取一半）仍可能漏检；「大幅 / 显著」这类没有具体数值的隐含量级无法判定。做不到「数字绝不出错」的承诺。
+
+#### 5.1.13 第三轮验收修复（同一 PR #88）
+
+**一、方向相反的说法不再算「有依据」。** 复现：唯一来源的标题与摘要都是「国产大模型价格下降20%」，模型摘要与要点写「国产大模型价格上涨20%」并引用 [1]。数字、年份、字面重合全都对得上，旧检查直接放行，最终正文把它当结论输出。
+
+| 层 | 现在 |
+|---|---|
+| 判定 | 新增 `contradictedClaims`：同一小句里既有数值又有方向词（上涨 / 增长 / 提高 … vs 下降 / 下调 / 减少 …）时，找出资料里**提到同一数值**的小句；如果这些资料小句全是反方向、没有一条同方向，就判为「与资料原文相反」 |
+| 不误伤 | 资料同一数值两个方向都出现过（「高端涨 20%，入门跌 20%」）、或一小句里两个方向都有（「上涨但涨幅收窄」）时不判 |
+| 输出 | 被拦下的要点进「资料不足」并写明资料原话：`与资料原文相反（[1] 原文写的是「国产大模型价格下降20%」）：国产大模型价格上涨20%` |
+| 整份兜底 | 唯一要点被拦下时 `normalizeReportDetailed` 返回 `report: null` + 拦截原因；`fallbackReport` 把原因原样列出，来源标题（原文）照旧作为可核对条目 |
+| 摘要 | `summaryIsSupported` 走同一套方向检查；不合格改用已通过要点拼句，没有可用要点就整份兜底 |
+| 提示词 | 补 3d：资料写「下降」不要写「上涨」，同一数值两个方向时不要挑一个当结论 |
+
+测试断言的是最终产物：`report-build.test.mjs` 断言 `normalizeReport` / `renderReportHtml` 的聊天正文（相反结论只能出现在「资料不足」，摘要不含），`report-file.test.mjs` 从同一份模型 JSON 渲染 docx / pdf / md 并解析字节断言同样不出现，`agent-golden.test.mjs` 新增 `report-contradicted-claim` 走完整 `handleChat`。
+
+**二、三种格式都被排除后，用户点名一种算更正。** 「帮我调研新能源，不要Word、PDF和Markdown」→ 系统问「要哪一种」→ 用户回「用 PDF」，原来 `resolveFormatAnswer` 因为 PDF 也在排除列表里直接返回 null，追问悬空。现在：
+
+- 候选为空（三种都被排除）时，用户点名的任何一种都视为对排除条件的更正，接续原调研；
+- 接续前先用 `stripFormatSpec` 剥掉旧的格式小句，否则「不要 Word、PDF 和 Markdown」仍然生效，解析会再次落到 needs-choice；
+- 只排除 Word 的旧行为不变：候选仍是 PDF / Markdown，选这两种照旧接续；回到被排除的 Word 仍视为没答到问题上，不接管。
+
+新增 `report-format-all-excluded`（第一轮问格式、0 次模型调用、不出文件）与 `report-format-all-excluded-answer`（第二轮只出 PDF）；原有的 `report-format-choice` / `report-format-answer` 与五组格式解析用例全部保留。
+
+**三、兜底报告里的草稿去掉 HTML 标签**（列表里不再出现转义的 `<p>`）。
+
+**仍未解决（如实）**：方向检查只在「同一数值 + 方向词」同时出现时有效，换成「由涨转跌」「不及预期」「涨幅回落」这类措辞就判不出来；等价量级（「翻两番」和「增长三倍」）、跨小句拼接仍可能漏检。它提高的是「明显相反结论」的拦截率，不是事实核查，**不承诺数字或涨跌绝不出错**。
+
+#### 5.1.14 第四轮验收修复（同一 PR #88）
+
+**问题：格式更正靠「删句重拼」，把主题和要求一起删掉了。** 复现两条：
+
+| 原话 | 旧行为 | 现在 |
+|---|---|---|
+| 帮我调研新能源**但**不要Word、PDF和Markdown → 回「用 PDF」 | 没有逗号，整段是一个小句；`stripFormatSpec` 按小句删格式说明，等于什么都没删，原话带着「不要…」再解析 → 又回到 needs-choice，**第二次追问格式** | 格式由状态给出，原话不动 → 直接生成 PDF |
+| 帮我调研新能源不要Word、PDF和Markdown，**重点分析价格趋势** → 回「用 PDF」 | 删掉含格式的第一小句后只剩「重点分析价格趋势」，没有调研词与请求词 → `wants:false`，**进不了报告流程** | 原话逐字保留，主题与「重点分析价格趋势」都进检索与报告 |
+
+**改法：把格式当状态，不再重建请求。**
+
+- `resolveReportPlan(text, messages)`：一轮的报告状态由它统一给出 —— `question`（逐字原话）、`formats`、`needsFormatChoice`、`excludedFormats`、`formatCandidates`。格式追问的回答只覆盖 `formats`，`question` 始终是原话。
+- `index.mjs` 不再改写 `messages[lastUserMessageIndex].content`：意图判定、检索主题、报告标题与提示词都用 `reportPlan.question`；`reportNeedsFormatChoice` 在用户已答格式时强制为 false。
+- 给模型补的接续说明是**追加**两条消息（assistant 一句 + user 一句系统提示），不替换原话；说明里的展示副本用 `stripFormatMentions` 去掉旧格式片段（否则模型看到「不要 PDF」会以为又不该给 PDF），状态里的原话仍是逐字的。
+- `deriveReportTitle` 复用同一段清理，标题不会出现「不要 Word、PDF 和 Markdown」。
+- 删掉 `stripFormatSpec`（按小句删格式说明的实现），避免以后再走「删句重建」这条老路。
+
+**测试**：`report-intent.test.mjs` 增加复现一 / 复现二的状态断言（原话逐字、主题与额外要求保留、不再追问、旧行为不回归），`report-build.test.mjs` 加标题用例；`agent-golden.test.mjs` 新增 `report-format-answer-inline-negation`、`report-format-answer-keeps-topic` 两个两轮端到端场景（断言只出一个 PDF、正文不出现追问、模型收到的接续说明含主题与额外要求、报告整理的 `question` 不是「用 PDF」）。黄金测试的执行器开始把**原始请求体**传给 `assert`（只用于断言，不进快照）。在修复前的代码上运行：`stripFormatSpec('…但不要Word、PDF和Markdown')` 原样返回 → 解析仍是 needs-choice；`stripFormatSpec('…，重点分析价格趋势')` 只剩「重点分析价格趋势」→ `wants:false`，与复现一致。
+
+**仍做不到**：只说主题、没给任何格式线索又排除全部格式时仍要先问一次；把格式要求混在更复杂的从句里（「除了 Word 以外都行，但别给 Markdown」这类组合）仍按逐小句规则解析，命中不了的按未指定处理。
+
+#### 5.1.15 第五轮：Preview 调研超时（同一 PR #88）
+
+**现象（演示模式实测）**：「你好」正常；「帮我调研新能源但不要Word、PDF和Markdown」→「用 PDF」、「帮我调研新能源行业现状，生成 Word 报告」都在模型调用处超时。
+
+**先定位：是哪一次调用、什么原因**（不猜、不索取密钥）：
+
+| 结论 | 依据 |
+|---|---|
+| 失败发生在 **agent 阶段那次流式调用**（工具决策 / 草稿），不是报告整理 | 「模型调用超时」这句文案只由 `server/index.mjs` 的单次调用计时器产生（`callTimer` → `abort(new Error('模型调用超时'))`）；报告整理那次调用（`requestReportJson`）即使超时也只 `return ''` 走兜底报告，**不会发 run.error**。前端只把 `run.error.message` 原样放进 toast，没有别的来源。 |
+| 不是网络不通、也不是上游 4xx/5xx | 连不上会得到 `fetch failed：UND_ERR_CONNECT_TIMEOUT`，4xx/5xx 会得到 `模型服务返回 N`；整轮兜底会得到「模型服务响应超时，请稍后重试」。三种都不是实测那句。且「你好」能正常回答，说明上游可达。 |
+| 是代码侧：把「一次生成完整报告」塞进 25s，且演示模式没有降级链 | 报告轮次要么连做「工具决策 → 完整报告草稿 → 报告 JSON 整理」多次调用，每次都有独立的 25s 截止；演示凭证只放行智谱一个模型，`withModelFallback` 无人可换 → 草稿一超时整轮就以 run.error 结束，**已经检索到的资料全废**。整轮也没有预算概念：前两阶段可以把 55s 预算吃光，报告阶段只剩几秒。 |
+| 另一个代码 bug：兜底 guard 在线上永远不会触发 | `upstreamGuard` 写的是 90s，而部署的 `maxDuration` 是 60s —— 平台先杀函数，`run.error` 根本发不出去。 |
+
+**修复（不是延长超时、不是伪装成功）**：
+
+1. 新增 `server/turn-budget.mjs`（纯策略，有单测）：`REPORT_TURN_BUDGET_MS`（55s，可用环境变量覆盖）、`REPORT_RESERVE_MS`（22s，留给报告整理与渲染）、`REPORT_MIN_AGENT_MS`（5s）；`resolveTurnGuardMs` 在 Vercel 上把 guard 压到 58s（本地保持宽松值），`agentCallTimeoutMs` 把报告轮次的单次调用截止时间改成 `min(25s, 剩余 - 预留)`。
+2. **少写一次**：`research-report` 技能正文改成「正文只写 3~5 句要点（≤200 字），不要分节、不要写成完整报告」—— 完整报告本来就由后续 JSON 步骤与文件生成，草稿写全等于把同一份报告生成两遍，还把预算用光。
+3. **超时可降级**：报告轮次里，只要这次调用是「被我们自己的截止时间掐断」（错误码 `MODEL_CALL_TIMEOUT`），就带着已检索到的资料进报告阶段；`draft` 传空串，不拿半截文字冒充。4xx/5xx 与「上游提前断流」照常报错，不降级。
+4. **连检索都没开始就超时**：用问题主题（`reportSearchQuery`：剥请求外壳与格式词）通过**现有** `web_search` 补一次检索，再整理；一条都没搜到就如实说「没有检索到可确认的资料」，不出文件。
+5. **可诊断**：`run.error` 增加 `diagnostic: { phase, elapsedMs, firstByteMs, receivedBytes }`（不含模型名 / 地址 / 密钥），以后一眼能看出卡在哪个阶段、上游有没有开始吐字节。
+
+**测试**：`server/turn-budget.test.mjs`（6 条：guard ≤ 58s、本地宽松值不变、截止时间留预留、预算不足必须收口、只有自家计时器算超时、默认常量）；`server/report-timeout.test.mjs`（3 条，用一个「先吐一点再持续慢速吐字」且**响应 abort** 的假上游，把单调用超时调到 700ms）—— 修复前实测：`run.error = 模型调用超时`，745ms 收尾、无 `report.file`；修复后：草稿超时仍出 docx、报告整理的 `draft` 为空串；无资料时如实说明且不出文件；连工具决策都超时则补一次检索后再出报告。黄金快照重录：只有 26 处 system 提示词哈希（技能正文改动）与 1 处 `run.error.diagnostic`，事件序列本身未变。
+
+**仍做不到 / 未验证**：当前沙箱到 `*.vercel.app` 的 CONNECT 被代理拦（502）、也没有 Vercel 凭证，**拿不到 Preview 的运行时日志**，所以「上游在 25s 内到底吐了多少字」没有实测数字，只能证明「同一条错误路径只可能由自家计时器产生」；Preview 上的端到端人工验收（调研 → 生成 → 下载 → 刷新再下载）需要在能访问 Preview 的环境里做。
+
+#### 5.1.16 第六轮：换模型重复消费报告预留（同一 PR #88）
+
+**根因**：5.1.15 只在进节点时算一次 `timeoutMs`，`withModelFallback` 却把这个值原样用在每个候选模型上。搜索 6s + 两个模型各 25s = 56s，报告阶段的 22s 预留被换模型重复花掉，`requestReportJson` 因 `remaining < REPORT_MIN_MODEL_MS` 直接 break，报告整理被跳过（最终退回兜底报告）。强制补搜索同样没有看剩余预算，可能把预留吃掉。
+
+**修复**：
+
+1. `callModel(options)` 新增可选 `budget`（`remainingMs / reserveMs / minAgentMs / modelTimeoutMs`）：**每次尝试之前**重新 `agentCallTimeoutMs(剩余 - 预留)`；`attempt > 0` 且 `shouldStopAgentForReport` 为真时不再发起调用，抛内部错误 `AGENT_BUDGET_EXHAUSTED`；这种「不会真的换模型」的情况下不广播 `model.fallback`（不谎报已切换）。非报告轮次不传 `budget`，降级行为一字未改。
+2. `agent-graph`：报告轮次把预算策略交给 `callModel`（不再自己算一次）；捕获 `AGENT_BUDGET_EXHAUSTED` → 带已有资料进报告阶段、草稿留空；用户主动停止（`ctx.isClosed()`）先判，不发 `run.error`；强制补搜索前用 `shouldForceSearchForReport`（剩余 - 预留 ≥ `REPORT_FORCED_SEARCH_MS`，默认 12s）判一次，不够就不搜、如实说没资料。
+3. `agentCallTimeoutMs` 去掉 1500ms 下限：预算不够时返回 1ms（由调用方提前拦住），不再出现「截止时间比剩余预算还长」。
+4. `REPORT_MIN_AGENT_MS`、`REPORT_FORCED_SEARCH_MS`、`REPORT_MIN_MODEL_MS`、`REPORT_MODEL_MAX_MS` 支持环境变量覆盖（只为集成测试等比缩小，线上仍用默认值）。
+
+**测试**：`server/report-budget.test.mjs`（8 条 `handleChat` 级集成，假上游 + 4s 预算 / 1.2s 预留 / 1.6s 单调用上限等比缩小）：双模型换模型有界、双模型预算不足不再换、强制搜索看预算、单模型、搜索失败、用户停止、上游 500 换模型成功、401 如实报错。修复前实测失败 3 条：`换模型这次调用只能用到剩余预算（956ms），实际 1602ms —— 又消费了报告预留`；预算不足仍向第二个模型发起了草稿调用；强制搜索照搜（`searchQueries` 1 次）。修复后 8/8 通过。`server/turn-budget.test.mjs` 8 条（新增 `shouldForceSearchForReport` 与 `AGENT_BUDGET_EXHAUSTED` 两条）；`pnpm test` 544 passed。
+
+**仍做不到**：这里的「不超预算」是**按剩余时间收口**，不是端到端保证整轮一定 ≤ 55s：搜索工具自身最坏要 16s（Google 8s 失败后再试 Bing 8s），若强制搜索实际走到这个回退，仍可能占用预留里的最多 ~4s，但报告阶段仍保有 ≥18s（高于 9s 的报告整理下限），不会因此被跳过。整轮仍有 58s guard 兜底。
+
+#### 5.1.17 第七轮：真实错误被预算错误覆盖 + 检索不受剩余预算约束（同一 PR #88）
+
+**问题一：预算拦住重试时把上一次的真实错误吞掉了。**
+5.1.16 里 `callModel` 在预算不足时抛的是内部错误 `AGENT_BUDGET_EXHAUSTED`，`withModelFallback` 抛出的又是**最后一个**错误，于是 401 / 500 / 断流都被这个内部错误盖住；`agent-graph` 再按「预算不足 → 带资料降级」处理，结果是**没有 `run.error`、还生成了一份成功报告**。复现：搜索成功后首个模型延迟返回 401，此时剩余预算不够再试第二个模型。
+
+修复：
+1. `callModel` 记住 `lastAttemptError`，预算拦住重试时把它挂到 `AGENT_BUDGET_EXHAUSTED.cause` 上（必须 `attempt > 0`，即上一次真的发起过调用）。
+2. `agent-graph`：捕获 `AGENT_BUDGET_EXHAUSTED` 时先看 `cause`——不是 `MODEL_CALL_TIMEOUT` 就**原样抛出**（401/500/断流照常报错、不出文件）；只有上一次确实被我们自己的截止时间掐断时才降级进报告。
+
+**问题二：强制搜索只判「开始时还剩 ≥12s」，检索实际跑多久没人管。**
+Google 8s + 失败后 Bing 8s 的回退完全可以把 22s 预留吃光，而正文还会把它说成「没有检索到资料」。
+
+修复：
+1. `turn-budget.mjs` 新增 `reportSearchTimeoutMs({ remainingMs, reserveMs })` = `max(0, 剩余 - 预留)`；`agent-graph` 的 tools 节点把它作为 `searchTimeoutMs` 传给 `executeTool`，并同时传 `ctx.signal`（用户停止 / 整轮 guard 时正在跑的检索也要停）。
+2. `tools.mjs`：`webSearch` 接受 `timeoutMs`（总时限）与 `signal`，逐次取 `min(单来源 8s, 剩余)`；Google 失败后的 Bing 回退受同一个 deadline 约束，到点直接不发起；`fetchJson` 不再用写死的 12s 覆盖调用方的 signal。失败会打标记：`SEARCH_TIMEOUT` / `SEARCH_BUDGET_EXHAUSTED` / `SEARCH_ABORTED`，与「搜了但没结果」区分开。
+3. 没有来源时的正文按 `reportSearchOutcome(toolLog)` 分三种说：`interrupted`（检索没跑完）、`skipped`（根本没执行检索）、`no-results`（跑完了没结果）。三者都不出文件。
+
+**测试**（`server/report-budget.test.mjs` 扩到 14 条 `handleChat` 集成，仍是 4s 预算 / 1.2s 预留 / 1.6s 单调用）：
+- 慢 401 / 慢 500 / 慢断流 + 预算不足 → 修复前：`reportCalls=1`、有 `report.file`、无 `run.error`（真实错误被吞）；修复后：`run.error` = `UPSTREAM_FAILED`、文案含 401/500/提前中断、无文件、无 `model.fallback`。
+- 真超时 + 预算不足 → 仍降级进报告、草稿为空（守住「只有自家超时才降级」）。
+- 慢搜索（第二次检索 3.6s）→ 修复前：检索跑满 3.6s、`reportCalls=0`、报告整理被挤掉；修复后：检索在 `剩余-预留` 处被取消、报告整理仍在预留内开始、文件照出。
+- 唯一一次检索被预算取消 → 正文是「检索没有在剩余时间内跑完」，不再是「没有检索到可确认的资料」。
+- `server/search.test.mjs` 4 条：检索自身上限取消、Bing 回退同样受限、预算为 0 不发请求、外部中止单独标记；`server/turn-budget.test.mjs` 增 1 条；`server/report-build.test.mjs` 增 1 条（`reportSearchOutcome` 四种结果）。
+- 快照：只有 `route-fallback-event` 的 3 处正文文案变化（该场景根本没执行检索，改成「没有真正执行检索」），事件序列与 `modelRequests` 未变。
+
+**报告质量：已知限制（本轮只记录，未修）**：`server/report-quality.test.mjs` 固定了「资料[1] 说新能源汽车、正文写新能源行业」这个案例——现有 `assessPointSupport` 只核对数值/年份/字面重合/方向，**不核对主语范围**，因此该说法会原样进入摘要、要点和下载文件，`uncertain` 为空。改进方案按代价排序写在 `docs/README.md`「报告质量：已知限制」：词族规则 → 提示词要求保留资料主语 → 结构化 `scope` 字段 → 小规模标注集度量。在此之前对外只能说「字面可追溯」，不能说「事实核查」。
 
 ### 5.2 第三期：真实生成 Word / Excel / PPT 并可下载
 

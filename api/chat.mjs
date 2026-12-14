@@ -7,9 +7,6 @@ import { checkBodySize, createRateLimiter, getClientIp, readLimit, DEFAULT_MAX_B
 const MAX_BODY_BYTES = readLimit(process.env.CHAT_MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES)
 const limiter = createRateLimiter({ max: readLimit(process.env.CHAT_RATE_LIMIT_PER_MIN, DEFAULT_RATE_PER_MIN) })
 
-// Vercel Hobby 上限 60s；流式回答 + 工具调用按最坏情况取满
-export const maxDuration = 60
-
 export default async function handler(req, res) {
   const errors = getStartupErrors()
   if (errors.length > 0) {
@@ -47,7 +44,8 @@ export default async function handler(req, res) {
     return
   }
 
-  handleChat(req, res).catch(error => {
+  // Serverless 入口必须持有整条 SSE 的生命周期，包括超时后的文件渲染与收尾。
+  return handleChat(req, res).catch(error => {
     if (!res.headersSent) {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' })
       res.end(JSON.stringify({ error: error?.message ?? 'internal error' }))

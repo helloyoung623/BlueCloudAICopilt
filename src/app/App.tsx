@@ -68,6 +68,8 @@ import { ExecutionProcess, MergedProcess, PROCESS_PRESETS, intentIcon, runningAc
 import { ChatInput } from "./chat/ChatInput";
 import { requestInputFocus } from "./chat/input-focus";
 import { ChatView } from "./chat/ChatView";
+import { storeReportFile } from "./chat/report-file";
+import type { ReportFileEvent } from "./chat/report-file";
 import type { PickedFile, ProjectFile, ProjectItem } from "./projects/types";
 import { CreateProjectDialog, ProjectActionsMenu, TaskProjectMoveMenu, TransferConfirmDialog } from "./projects/ProjectViews";
 import { ProjectArchivePage, ProjectHeaderActionsHost, ProjectHomePage, ProjectListPage } from "./projects/ProjectPages";
@@ -724,6 +726,9 @@ export default function App() {
   // 「新建自动化任务」弹窗发起的一轮：带上弹窗里填好的结构化条件。
   // seed 传给服务端（模型不用再追问、参数以用户填写为准），meta 留在前端保证任务与卡片跟弹窗一致。
   const launchAutomation = useRef(new Map<string, LaunchAutomationPayload>());
+  // 本轮下发且已经确认写进本地仓库的调研报告文件（key = 会话:runId）。
+  // 只有事务真的提交成功才记进来：写盘失败一律不挂卡片，绝不出现点不开的产物。
+  const readyReportFiles = useRef(new Map<string, TaskArtifact[]>());
   // 任务状态一变，会话里的自动化卡片要跟着变（Figma 9908:45451）：
   // 任务被删 → 卡片留在原地转「已删除」（标题加删除线、不再可点）；暂停/结束同理回写。
   // 列表页、会话详情栏、创建流程三处都改任务，统一从 applyTasks 走，卡片状态就不会漏同步。
@@ -1476,6 +1481,22 @@ export default function App() {
   const applyToConversation = useCallback((conversationId: number, updater: (list: Message[]) => Message[]) => {
     dispatchConversation({ type: "updateMessages", id: conversationId, updater });
   }, []);
+
+  // 报告卡片补挂：文件写盘晚于 run.end 时，靠 runId 找回这条回答再挂上去。
+  // 找不到（还没落地 / 已被删除 / 这轮被中断）就什么都不做 —— 卡片宁可少挂，也不能挂错消息。
+  const attachReportArtifacts = (conversationId: number, forRunId: number, artifacts: TaskArtifact[]) => {
+    if (!artifacts.length) return;
+    applyToConversation(conversationId, prev => {
+      const idx = prev.findIndex(msg => msg.role === "ai" && msg.runId === forRunId);
+      if (idx === -1) return prev;
+      const existing = prev[idx].artifacts ?? [];
+      const added = artifacts.filter(artifact => !existing.some(item => item.id === artifact.id));
+      if (!added.length) return prev;
+      const next = [...prev];
+      next[idx] = { ...next[idx], artifacts: [...existing, ...added] };
+      return next;
+    });
+  };
 
   const handleSelectHistory = (id: number) => {
     const item = history.find(i => i.id === id);
@@ -2252,6 +2273,26 @@ export default function App() {
             }
             return next;
           });
+        } else if (event.type === "report.file") {
+          // 报告文件：字节以 base64 下发，落本机 IndexedDB（复用项目的文件仓库），刷新后仍可下载。
+          // 写入是异步的：成功才把卡片挂到这条回答下方；失败就明确提示「没能保存」，不挂卡片。
+          const stored = storeReportFile(event.data as ReportFileEvent);
+          if (!stored) {
+            toast.error(t("报告文件接收失败，请重新生成"));
+          } else {
+            const key = `${convId}:${runId}`;
+            void stored.saved.then(saved => {
+              if (!saved) {
+                if (activeHistoryIdRef.current === convId) toast.error(t("报告已生成，但文件没能保存到本地浏览器，请重新生成"));
+                return;
+              }
+              const list = readyReportFiles.current.get(key) ?? [];
+              list.push(stored.artifact);
+              readyReportFiles.current.set(key, list);
+              // 消息可能已经落地（本轮已收尾）：立刻补挂；还没落地就等 run.end 一起挂。
+              attachReportArtifacts(convId, runId, [stored.artifact]);
+            });
+          }
         } else if (event.type === "answer.end") {
           // 正文已发完，推荐追问还在服务端生成：先标记 bodyDone，
           // 打字机收尾后操作项立即出现，不再跟推荐问题一起出来。
@@ -2264,6 +2305,10 @@ export default function App() {
           });
         } else if (event.type === "run.end") {
           const finalText = typeof event.data.text === "string" && event.data.text ? event.data.text : fullText;
+          // 本轮调研报告：只挂已经确认写进本地仓库的文件（还没结算的等它成功后自己补挂）。
+          const reportKey = `${convId}:${runId}`;
+          const reportArtifacts = readyReportFiles.current.get(reportKey) ?? [];
+          readyReportFiles.current.delete(reportKey);
           const plainText = typeof event.data.plainText === "string" && event.data.plainText ? event.data.plainText : undefined;
           // 来源只有服务端真实下发且非空时才落到消息；无来源的回答不带此字段，徽标不显示。
           const sources = Array.isArray(event.data.sources) && event.data.sources.length ? event.data.sources : undefined;
@@ -2316,6 +2361,8 @@ export default function App() {
           }
           // 工作台任务：构建完成后把卡片挂到回答下方（名称取本轮请求，日期取当天）
           const workbenchCard = getWorkbenchCard();
+          // 调研报告卡片：本机仓库里已有内容的文件才挂（格式、字节都在 storeReportFile 里校验过）。
+          const reportCard: Partial<Message> = reportArtifacts.length ? { artifacts: reportArtifacts } : {};
           applyToConversation(convId, prev => {
             const next = hadRealTools
               ? prev.map(m => (m.role === "process" && m.thinking ? { ...m, thinking: false } : m))
@@ -2324,9 +2371,9 @@ export default function App() {
             const content = finalText || "（模型未返回内容）";
             const follow = automation ? AUTOMATION_FOLLOW_UPS : (followUps.length ? followUps : undefined);
             if (idx !== -1) {
-              next[idx] = { ...next[idx], text: content, plainText: plainText, streaming: false, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}) };
+              next[idx] = { ...next[idx], text: content, plainText: plainText, streaming: false, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) };
             } else {
-              next.push({ role: "ai", text: content, plainText: plainText, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}) });
+              next.push({ role: "ai", text: content, plainText: plainText, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) });
             }
             return next;
           });

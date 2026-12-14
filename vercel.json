@@ -3,7 +3,8 @@
   "regions": ["hkg1"],
   "functions": {
     "api/chat.mjs": {
-      "includeFiles": "server/skills/**"
+      "maxDuration": 60,
+      "includeFiles": "server/**"
     }
   },
   "rewrites": [

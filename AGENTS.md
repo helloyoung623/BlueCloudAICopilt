@@ -20,6 +20,8 @@ React + Vite + Tailwind 前端，配一个 Node 服务端（`server/`），最�
 | `src/imports/` | Figma Make 导出的设计原稿和素材（**只读**，不要改，也不要往里加新文件） |
 | `server/` | 本地 Node 服务（`pnpm serve`）：agent、搜索、工作台、防护等；主聊天 Agent 图在 `agent-graph.mjs` |
 | `server/skills/` | Agent 技能：`<技能名>/SKILL.md`，新增规则见 `server/skills/README.md` |
+| `server/report-*.mjs` | 调研报告：`report-intent`（这一轮要不要出报告 + 格式）/ `report-build`（来源收集、提示词、校验、兜底、聊天正文）/ `report-file`（docx / pdf / md 渲染）。行为说明见 `docs/README.md` 的「调研报告」一节 |
+| `server/assets/fonts/` | PDF 用的中文字体（Noto Sans SC 静态实例 + `OFL.txt`，SIL OFL 1.1）。**不要替换成系统字体**：`vercel.json` 的 `includeFiles` 把它打进函数包，换成需要联网下载的方案会在线上失效 |
 | `api/` | Vercel Serverless 函数 |
 | `public/` | 静态资源：`assets/` 图标图片，`fonts/` 字体，`vendor/` 第三方脚本 |
 | `scripts/` | 构建、检查、测试分片等工程脚本 |
