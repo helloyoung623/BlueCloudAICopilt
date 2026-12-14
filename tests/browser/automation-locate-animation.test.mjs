@@ -471,7 +471,7 @@ test("会话里点开自动化卡片：左侧导航留着，卡片仍停在视�
     assert.ok(view.sidebarWidth > 0, "打开会话里的自动化详情不应收起左侧导航");
     assert.equal(view.cardInViewport, true, "点开卡片后卡片应仍在视口里（不被贴底跟随拉走）");
 
-    // 运行记录：正文是这次执行的结果（不是任务指令），图钉不用 hover 也在
+    // 运行记录：正文是这次执行的结果（不是任务指令）；图钉按原设计只在 hover 记录行时出现
     assert.ok(await clickText(page, "运行记录"), "应能切到运行记录");
     await waitForText(page, "AI 执行结果", 8000);
     const panel = await page.evaluate(() => {
@@ -479,12 +479,33 @@ test("会话里点开自动化卡片：左侧导航留着，卡片仍停在视�
       const pins = [...(aside?.querySelectorAll('button[aria-label="定位到消息位置"]') ?? [])];
       return {
         text: (aside?.innerText ?? "").replace(/\s+/g, " "),
-        pinVisible: pins.length > 0 && pins.every(pin => pin.getBoundingClientRect().width > 0 && getComputedStyle(pin).opacity === "1"),
+        pinCount: pins.length,
+        pinsHidden: pins.every(pin => getComputedStyle(pin).opacity === "0"),
       };
     });
     assert.ok(panel.text.includes("每日早报（补发）"), "记录正文应是这次执行的结果");
     assert.ok(!panel.text.includes("每天早上汇总行业新闻与竞品动态"), "记录正文不再重复任务指令");
-    assert.equal(panel.pinVisible, true, "定位图钉应常显，不能只在 hover 时出现");
+    assert.ok(panel.pinCount > 0, "运行记录应有定位图钉");
+    assert.equal(panel.pinsHidden, true, "定位图钉不该常显，默认应是隐藏的");
+
+    // 鼠标移到第一条记录上：那一行的图钉才出现
+    const pinBox = await page.evaluate(() => {
+      const aside = document.querySelector('aside[aria-label="自动化任务详情"]');
+      const pin = aside?.querySelector('button[aria-label="定位到消息位置"]');
+      const row = pin?.closest(".group");
+      if (!(row instanceof HTMLElement)) return null;
+      const r = row.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    assert.ok(pinBox, "运行记录行应可 hover");
+    await page.mouse.move(pinBox.x, pinBox.y);
+    await sleep(400);
+    const hoveredOpacity = await page.evaluate(() => {
+      const aside = document.querySelector('aside[aria-label="自动化任务详情"]');
+      const pin = aside?.querySelector('button[aria-label="定位到消息位置"]');
+      return pin ? getComputedStyle(pin).opacity : null;
+    });
+    assert.equal(hoveredOpacity, "1", "hover 记录行时图钉应出现");
 
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });

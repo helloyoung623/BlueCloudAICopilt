@@ -142,7 +142,7 @@ function AutomationEmpty() {
 // 每行：8px 时间轴列（圆点 + 连到下一颗圆点的 1px 竖线，竖线只在相邻两行之间画）+ 内容卡
 // 内容卡 4px 8px / r4，hover 变 #F2F2F2 / r8；耗时行右侧是定位图钉。
 // 正文是这次执行「AI 产出的结果」（不是任务指令），所以上面标一行「AI 执行结果」，
-// 让人一眼知道这段文字是什么；图钉常显，不做「hover 才出现」——看不见的入口等于没有入口。
+// 让人一眼知道这段文字是什么。图钉仍按原设计只在 hover 记录行时出现，不做常显。
 // ============================================================================
 function RunRecordList({ records, onLocate }: { records: RunRecord[]; onLocate?: (record: RunRecord) => void }) {
   const { t } = useLocale();
@@ -174,14 +174,14 @@ function RunRecordList({ records, onLocate }: { records: RunRecord[]; onLocate?:
                 <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
                   {t("耗时")}：{record.duration}
                 </span>
-                {/* 图钉：常显 + hover 浅灰底；tips「定位到消息位置」 */}
+                {/* 图钉：hover 记录行才出现（键盘聚焦也出现）+ hover 浅灰底；tips「定位到消息位置」 */}
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
                       type="button"
                       aria-label={t("定位到消息位置")}
                       onClick={event => { event.stopPropagation(); onLocate?.(record); }}
-                      className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] transition-colors hover:bg-[rgba(0,0,0,0.08)]"
+                      className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] opacity-0 transition-all group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-[rgba(0,0,0,0.08)]"
                     >
                       <img src="/assets/automation-record-pin.svg" alt="" className="size-[16px]" />
                     </button>
