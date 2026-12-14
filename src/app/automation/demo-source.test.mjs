@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ensureDemoAutomationSources } from "./demo-source.ts";
+import { ensureDemoAutomationSources, resetDemoAutomationSources } from "./demo-source.ts";
 import { DEMO_AUTOMATION_TASKS, DEMO_TASKS } from "../mode-data.ts";
 import { runResultPreview } from "./run-preview.ts";
 
@@ -232,4 +232,46 @@ test("旧数据的文案校正：占位回复换成真实结果，记录正文�
   }
   assert.equal(upgraded.messages.length, legacyMessages.length, "只校正文案，不重复追加消息");
   assert.equal(ensureDemoAutomationSources(source.conversations, source.tasks).changed, false, "校正后幂等");
+});
+
+test("旧落盘数据的三态记录：就地补齐删不掉，按版本重建才能看到失败 / 未执行", () => {
+  // 模拟合并前落盘的每日早报：只有两条「成功」记录，正文还是「按任务要求执行：…」摘要。
+  const seedTask = DEMO_AUTOMATION_TASKS.find(task => task.id === "demo-automation-1");
+  const conversation = DEMO_TASKS.find(item => item.id === seedTask.sourceConversationId);
+  const legacyTask = {
+    ...seedTask,
+    records: [
+      { id: "demo-run-1", time: "08:30", status: "成功", text: "按任务要求执行：汇总行业新闻与竞品动态。", duration: "3m12s" },
+      { id: "demo-run-2", time: "08:31", status: "成功", text: "按任务要求执行：汇总行业新闻与竞品动态。", duration: "2m48s" },
+    ],
+  };
+  const userTask = { ...legacyTask, id: "my-own-task", title: "我自己的任务", sourceConversationId: undefined };
+
+  // 就地补齐只补不删：这就是旧浏览器一直全「成功」的原因。
+  const patched = ensureDemoAutomationSources([conversation], [legacyTask, userTask]);
+  const patchedTask = patched.tasks.find(task => task.id === "demo-automation-1");
+  assert.equal(patchedTask.records.length, 2, "就地补齐不会删掉旧记录");
+  assert.ok(patchedTask.records.every(record => record.status === "成功"), "三态进不来");
+
+  // 版本迁移：记录集回到种子，成功 / 失败 / 未执行都在，正文是结果预览。
+  const reset = resetDemoAutomationSources([conversation], [legacyTask, userTask], DEMO_AUTOMATION_TASKS);
+  const resetTask = reset.tasks.find(task => task.id === "demo-automation-1");
+  const resetConversation = reset.conversations.find(item => item.id === resetTask.sourceConversationId);
+  const statuses = resetTask.records.map(record => record.status);
+  assert.ok(statuses.includes("成功") && statuses.includes("失败") && statuses.includes("未执行"), "三态齐了");
+  assert.equal(resetTask.records.length, seedTask.records.length, "记录集与当前种子一致");
+
+  for (const record of resetTask.records) {
+    if (record.status === "未执行") {
+      assert.equal(record.duration, undefined, "未执行没有耗时和图钉");
+      continue;
+    }
+    const answer = resetConversation.messages[record.messageIndex];
+    assert.equal(answer?.role, "ai", `${record.id} 的落点应是结果消息`);
+    assert.equal(record.text, runResultPreview(answer.text), `${record.id} 的正文是结果预览`);
+    assert.ok(!record.text.includes("按任务要求执行："), "旧的结果摘要不再出现");
+  }
+
+  const untouched = reset.tasks.find(task => task.id === "my-own-task");
+  assert.deepEqual(untouched, userTask, "用户自建任务原样返回");
 });
