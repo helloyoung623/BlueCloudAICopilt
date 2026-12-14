@@ -1,0 +1,277 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ensureDemoAutomationSources, resetDemoAutomationSources } from "./demo-source.ts";
+import { DEMO_AUTOMATION_TASKS, DEMO_TASKS } from "../mode-data.ts";
+import { runResultPreview } from "./run-preview.ts";
+
+// 演示自动化任务的「创建会话」种子：点运行记录图钉要能跳回会话，
+// 并且在那条会话里同时看到创建记录和运行记录。
+// 运行记录的正文是这次执行「AI 产出的结果」（单行预览），落点指向那条结果消息。
+
+test("种子任务带落点，且落点指向真实存在的会话消息", () => {
+  const byId = new Map(DEMO_TASKS.map(item => [item.id, item]));
+  const demoTasks = DEMO_AUTOMATION_TASKS.filter(task => task.id.startsWith("demo-automation-"));
+  assert.equal(demoTasks.length, 3, "三个预置演示任务都应参与种子升级");
+
+  for (const task of demoTasks) {
+    assert.ok(task.sourceConversationId !== undefined, `${task.id} 应有创建会话 id`);
+    const conversation = byId.get(task.sourceConversationId);
+    assert.ok(conversation, `${task.id} 的创建会话应在演示会话种子里`);
+    // 创建记录：带自动化卡片的 AI 消息
+    assert.ok(
+      conversation.messages.some(message => message.automation?.taskId === task.id),
+      `${task.id} 的会话里应有创建记录`,
+    );
+    for (const record of task.records ?? []) {
+      if (record.status === "未执行") continue;
+      assert.equal(record.conversationId, task.sourceConversationId, "运行记录落在创建会话");
+      const answer = conversation.messages[record.messageIndex];
+      assert.equal(answer?.role, "ai", `${record.id} 的 messageIndex 应指向这次执行的结果消息`);
+      assert.equal(answer.automation, undefined, "落点不能是创建任务那张卡片");
+      assert.equal(record.text, runResultPreview(answer.text), `${record.id} 的正文是结果预览`);
+      assert.ok(record.text.length > 0, `${record.id} 的结果预览不能为空`);
+    }
+  }
+});
+
+test("重复升级幂等：已有创建会话的任务不重复添加", () => {
+  const again = ensureDemoAutomationSources(DEMO_TASKS, DEMO_AUTOMATION_TASKS);
+  assert.equal(again.changed, false, "种子已经升级过，不应再改动");
+  assert.equal(again.conversations.length, DEMO_TASKS.length);
+});
+
+test("旧种子（缺创建会话/落点）就地补齐，用户自建任务不碰", () => {
+  const legacyTasks = DEMO_AUTOMATION_TASKS
+    .filter(task => task.id.startsWith("demo-automation-"))
+    .map(task => ({
+      ...task,
+      sourceConversationId: undefined,
+      records: (task.records ?? []).map(({ conversationId, messageIndex, ...rest }) => rest),
+    }));
+  const userTask = { ...legacyTasks[0], id: "my-own-task", title: "我自己的任务" };
+  const source = ensureDemoAutomationSources([], [...legacyTasks, userTask]);
+
+  assert.equal(source.changed, true);
+  assert.equal(source.addedConversations.length, 3);
+  for (const task of source.tasks) {
+    if (task.id === "my-own-task") {
+      assert.equal(task.sourceConversationId, undefined, "用户自建任务不被改写");
+      continue;
+    }
+    assert.ok(task.sourceConversationId !== undefined);
+    assert.ok(source.conversations.some(item => item.id === task.sourceConversationId));
+    // 「未执行」没有图钉，本来就没有落点；其余运行记录都要落在创建会话上。
+    assert.ok((task.records ?? []).every(record =>
+      record.status === "未执行" || record.conversationId === task.sourceConversationId));
+  }
+});
+
+test("每周经营复盘：2 条运行记录 → 创建会话里 3 条用户发送消息", () => {
+  const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-2");
+  assert.ok(task, "应有「每周经营复盘」预置任务");
+  const runs = (task.records ?? []).filter(record => record.status !== "未执行");
+  assert.equal(runs.length, 2, "「每周经营复盘」应有两条运行记录");
+  const conversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);
+  assert.ok(conversation);
+  const userMessages = conversation.messages.filter(message => message.role === "user");
+  assert.equal(userMessages.length, 3, "会话里应有 1 条创建 + 2 条运行 = 3 条用户发送消息");
+  // 每条运行记录的落点都指向一条结果消息，落点前面两行才是这次的提问
+  for (const record of runs) {
+    assert.equal(conversation.messages[record.messageIndex]?.role, "ai");
+    assert.equal(conversation.messages[record.messageIndex]?.text
+      ? runResultPreview(conversation.messages[record.messageIndex].text) : "", record.text);
+    assert.equal(conversation.messages[record.messageIndex - 2]?.text, task.prompt, "结果前面是这次真正发出去的指令");
+    assert.ok(record.text.includes("本周经营复盘"), `记录正文是复盘结果：${record.text.slice(0, 16)}`);
+  }
+  // 会话里两次运行按时间先后排（17:00 在前、23:09 在后），列表仍是最新在上
+  const runIndexes = runs.map(record => record.messageIndex).sort((a, b) => a - b);
+  assert.equal(conversation.messages[runIndexes[0] - 2]?.text, task.prompt);
+  assert.ok(runIndexes[0] < runIndexes[1], "运行消息按时间先后追加");
+  const [earlier, later] = [...runs].sort((a, b) => a.time.localeCompare(b.time));
+  assert.equal(later.time, "23:09", "列表中最新的一条是 23:09");
+  assert.ok(later.messageIndex > earlier.messageIndex, "更晚执行的运行消息排在后面");
+});
+
+test("两次运行都给真实结果，不是占位回复", () => {
+  const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-2");
+  const conversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);
+  const answers = conversation.messages
+    .filter(message => message.role === "ai" && !message.automation)
+    .map(message => message.text);
+  assert.equal(answers.length, 2, "两次运行各有一条 AI 回复");
+  for (const text of answers) {
+    assert.ok(text.includes("关键数据"), `复盘应给出关键数据：${text.slice(0, 20)}`);
+    assert.ok(!/^已按任务要求执行完毕/.test(text), "不应是占位式结果");
+  }
+  assert.notEqual(answers[0], answers[1], "两次运行的结果不应一模一样");
+});
+
+test("每日早报一份记录里覆盖成功 / 失败 / 未执行三种状态", () => {
+  const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-1");
+  const statuses = (task.records ?? []).map(record => record.status);
+  assert.ok(statuses.includes("成功"), "要有成功的运行记录");
+  assert.ok(statuses.includes("失败"), "要有失败的运行记录");
+  assert.ok(statuses.includes("未执行"), "要有未执行的运行记录");
+
+  const failed = (task.records ?? []).find(record => record.status === "失败");
+  assert.ok(failed?.duration, "失败记录同样有耗时");
+  // 失败轮也要有落点：点图钉能看到这轮发出的消息和失败说明
+  assert.equal(failed.conversationId, task.sourceConversationId);
+  const conversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);
+  const answer = conversation.messages[failed.messageIndex];
+  assert.equal(answer?.role, "ai");
+  assert.ok(answer.text.includes("失败原因"), "失败轮的结果是失败说明，不是简报");
+  assert.ok(!answer.text.includes("每日早报\n\n**行业新闻**"), "失败轮不应给出完整简报");
+  assert.equal(failed.text, runResultPreview(answer.text), "记录正文是失败说明的预览");
+  assert.ok(failed.text.includes("504"), `失败记录的正文写明失败原因：${failed.text.slice(0, 20)}`);
+  assert.equal(conversation.messages[failed.messageIndex - 2]?.text, task.prompt, "失败轮前面是这次发出的指令");
+
+  // 「未执行」没有图钉，也就没有落点
+  const skipped = (task.records ?? []).find(record => record.status === "未执行");
+  assert.equal(skipped?.messageIndex, undefined);
+  assert.equal(skipped?.duration, undefined);
+});
+
+test("每一轮都有执行过程：创建一轮 + 每次运行一轮", () => {
+  for (const taskId of ["demo-automation-1", "demo-automation-2", "demo-automation-3"]) {
+    const task = DEMO_AUTOMATION_TASKS.find(item => item.id === taskId);
+    const conversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);
+    const processes = conversation.messages.filter(message => message.role === "process");
+    const runs = (task.records ?? []).filter(record => record.status !== "未执行");
+    assert.equal(processes.length, runs.length + 1, `${taskId} 应有一轮创建过程 + 每次运行一份过程`);
+    assert.ok(processes.every(message => (message.preset?.actions ?? []).length >= 2), "过程要带动作行");
+    assert.ok(processes.every(message => Boolean(message.preset?.summary)), "过程要有一句行动说明");
+
+    // 提问 → 过程 → 回复：记录落点在结果上，前面两行是过程与提问
+    for (const record of runs) {
+      const prev = conversation.messages[record.messageIndex - 1];
+      assert.equal(prev?.role, "process", `${record.id} 的结果前面应是执行过程`);
+      assert.equal(conversation.messages[record.messageIndex - 2]?.role, "user", "过程前面才是提问");
+      assert.equal(conversation.messages[record.messageIndex]?.role, "ai", "过程后面才是结果");
+    }
+  }
+  // 失败轮的过程里要写明失败步骤
+  const morning = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-1");
+  const conversation = DEMO_TASKS.find(item => item.id === morning.sourceConversationId);
+  const failed = (morning.records ?? []).find(record => record.status === "失败");
+  const failedProcess = conversation.messages[failed.messageIndex - 1];
+  assert.ok(
+    failedProcess.preset.actions.some(action => action.icon === "fail"),
+    "失败轮的执行过程里应有失败步骤",
+  );
+});
+
+test("旧数据升级：已有创建会话但运行记录缺落点时，就地补齐运行消息（幂等）", () => {
+  // 模拟合并前落盘的数据：任务已有 sourceConversationId，会话里只有创建两条消息，
+  // 运行记录没有 conversationId / messageIndex —— 这正是点图钉看不到运行消息的场景。
+  const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-2");
+  const fullConversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);
+  // 只保留创建那一轮（提问 + 带卡片的回复，不含执行过程）
+  const legacyMessages = fullConversation.messages.filter(message => message.role !== "process").slice(0, 2);
+  const legacyConversation = { ...fullConversation, messages: legacyMessages };
+  const legacyTask = {
+    ...task,
+    records: (task.records ?? []).map(({ conversationId, messageIndex, ...rest }) => rest),
+  };
+  const userTask = { ...legacyTask, id: "my-own-task", title: "我自己的任务" };
+
+  const source = ensureDemoAutomationSources([legacyConversation], [legacyTask, userTask]);
+  const upgraded = source.conversations.find(item => item.id === legacyConversation.id);
+  assert.ok(upgraded);
+  // 创建一轮 3 条（提问 + 过程 + 卡片回复）+ 两次运行各 3 条（提问 + 过程 + 结果）
+  assert.equal(upgraded.messages.length, 9, "补齐后应有 3 条创建轮 + 两次运行各 3 条 = 9 条消息");
+  assert.equal(upgraded.messages.filter(message => message.role === "user").length, 3);
+  assert.equal(upgraded.messages.filter(message => message.role === "process").length, 3, "创建与每次运行都要有执行过程");
+
+  const upgradedTask = source.tasks.find(item => item.id === task.id);
+  for (const record of (upgradedTask.records ?? []).filter(record => record.status !== "未执行")) {
+    assert.equal(record.conversationId, legacyConversation.id);
+    const answer = upgraded.messages[record.messageIndex];
+    assert.equal(answer?.role, "ai", "图钉落点指向这次执行的结果消息");
+    assert.equal(record.text, runResultPreview(answer.text), "记录正文是结果预览");
+  }
+  assert.equal(source.tasks.find(item => item.id === "my-own-task").sourceConversationId, legacyTask.sourceConversationId, "用户自建任务不被改写");
+
+  // 再升级一次不应重复追加
+  const again = ensureDemoAutomationSources(source.conversations, source.tasks);
+  assert.equal(again.changed, false, "升级应幂等");
+  assert.equal(again.conversations.find(item => item.id === legacyConversation.id).messages.length, 9);
+});
+
+test("旧数据的文案校正：占位回复换成真实结果，记录正文跟着换成结果预览", () => {
+  // 合并前落盘的数据：记录有落点，但正文是「按任务要求执行：…」的结果摘要，
+  // 对应的 AI 回复是「已按任务要求执行完毕…」占位。
+  const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-1");
+  const conversation = DEMO_TASKS.find(item => item.id === task.sourceConversationId);
+  const legacyMessages = conversation.messages.map(message => (
+    message.role === "ai" && !message.automation
+      ? { ...message, text: "已按任务要求执行完毕，结果已更新到本会话。" }
+      : message
+  ));
+  const legacyTask = {
+    ...task,
+    records: (task.records ?? []).map(record => ({
+      ...record,
+      text: "按任务要求执行：汇总行业新闻与竞品动态。",
+    })),
+  };
+
+  const source = ensureDemoAutomationSources([{ ...conversation, messages: legacyMessages }], [legacyTask]);
+  const upgraded = source.conversations.find(item => item.id === conversation.id);
+  const upgradedTask = source.tasks.find(item => item.id === task.id);
+
+  for (const record of (upgradedTask.records ?? []).filter(item => item.status !== "未执行")) {
+    // 提问 → 执行过程 → 结果：落点在结果上，正文是结果的预览
+    const answer = upgraded.messages[record.messageIndex];
+    assert.equal(upgraded.messages[record.messageIndex - 2]?.text, task.prompt, "提问正文不变");
+    assert.equal(answer.role, "ai");
+    assert.ok(answer.text.includes("行业新闻") || answer.text.includes("失败原因"), "占位回复换成真实简报或失败说明");
+    assert.ok(!/^已按任务要求执行完毕/.test(answer.text));
+    assert.equal(record.text, runResultPreview(answer.text), "记录正文改成这次执行的结果预览");
+    assert.ok(!record.text.includes("按任务要求执行："), "旧的结果摘要被换掉");
+  }
+  assert.equal(upgraded.messages.length, legacyMessages.length, "只校正文案，不重复追加消息");
+  assert.equal(ensureDemoAutomationSources(source.conversations, source.tasks).changed, false, "校正后幂等");
+});
+
+test("旧落盘数据的三态记录：就地补齐删不掉，按版本重建才能看到失败 / 未执行", () => {
+  // 模拟合并前落盘的每日早报：只有两条「成功」记录，正文还是「按任务要求执行：…」摘要。
+  const seedTask = DEMO_AUTOMATION_TASKS.find(task => task.id === "demo-automation-1");
+  const conversation = DEMO_TASKS.find(item => item.id === seedTask.sourceConversationId);
+  const legacyTask = {
+    ...seedTask,
+    records: [
+      { id: "demo-run-1", time: "08:30", status: "成功", text: "按任务要求执行：汇总行业新闻与竞品动态。", duration: "3m12s" },
+      { id: "demo-run-2", time: "08:31", status: "成功", text: "按任务要求执行：汇总行业新闻与竞品动态。", duration: "2m48s" },
+    ],
+  };
+  const userTask = { ...legacyTask, id: "my-own-task", title: "我自己的任务", sourceConversationId: undefined };
+
+  // 就地补齐只补不删：这就是旧浏览器一直全「成功」的原因。
+  const patched = ensureDemoAutomationSources([conversation], [legacyTask, userTask]);
+  const patchedTask = patched.tasks.find(task => task.id === "demo-automation-1");
+  assert.equal(patchedTask.records.length, 2, "就地补齐不会删掉旧记录");
+  assert.ok(patchedTask.records.every(record => record.status === "成功"), "三态进不来");
+
+  // 版本迁移：记录集回到种子，成功 / 失败 / 未执行都在，正文是结果预览。
+  const reset = resetDemoAutomationSources([conversation], [legacyTask, userTask], DEMO_AUTOMATION_TASKS);
+  const resetTask = reset.tasks.find(task => task.id === "demo-automation-1");
+  const resetConversation = reset.conversations.find(item => item.id === resetTask.sourceConversationId);
+  const statuses = resetTask.records.map(record => record.status);
+  assert.ok(statuses.includes("成功") && statuses.includes("失败") && statuses.includes("未执行"), "三态齐了");
+  assert.equal(resetTask.records.length, seedTask.records.length, "记录集与当前种子一致");
+
+  for (const record of resetTask.records) {
+    if (record.status === "未执行") {
+      assert.equal(record.duration, undefined, "未执行没有耗时和图钉");
+      continue;
+    }
+    const answer = resetConversation.messages[record.messageIndex];
+    assert.equal(answer?.role, "ai", `${record.id} 的落点应是结果消息`);
+    assert.equal(record.text, runResultPreview(answer.text), `${record.id} 的正文是结果预览`);
+    assert.ok(!record.text.includes("按任务要求执行："), "旧的结果摘要不再出现");
+  }
+
+  const untouched = reset.tasks.find(task => task.id === "my-own-task");
+  assert.deepEqual(untouched, userTask, "用户自建任务原样返回");
+});

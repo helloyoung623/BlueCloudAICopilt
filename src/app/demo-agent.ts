@@ -1,5 +1,6 @@
 import type { AgentEvent, StreamChatOptions } from "./agent-client.ts";
 import { DEMO_DOC } from "./workbench/demo-seed";
+import { demoRunAnswer } from "./automation/demo-results.ts";
 
 // 演示模式的模拟 agent 流：用本地事件序列替换 /api/chat 的 SSE 请求。
 // 与真实链路走同一套 startAgentStream / handleEvent 事件映射，因此聊天、工作台、
@@ -19,7 +20,7 @@ function cannedAnswer(text: string, kind: "chat" | "workbench" | "automation" | 
   const subject = text.length > 30 ? `${text.slice(0, 30)}…` : text;
   if (kind === "workbench") return `已为你搭建「${DEMO_DOC.name}」工作台，汇总了核心指标、区域业绩、关键动作与风险清单，可直接在右侧预览并编辑。`;
   if (kind === "automation") return `已创建自动化任务，之后会按你设定的周期自动执行。你可以在「自动化任务」里查看或暂停它。`;
-  if (kind === "run") return `已按任务要求执行完毕，结果已更新到对应会话。`;
+  if (kind === "run") return demoRunAnswer(text);
   return `已收到：${subject}。这是演示模式下的模拟回答，用于体验完整对话流程，不会调用真实模型或外部服务。`;
 }
 

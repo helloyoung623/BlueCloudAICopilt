@@ -202,17 +202,22 @@ function runStamp(time: string): string {
 // 新建任务不铺示例记录：示例记录只属于预置的演示种子。
 export { buildRunRecords } from "../../automation/run-records.ts";
 
+// 运行记录正文 = 这次执行「AI 产出的结果」的单行预览（纯函数放在 automation/run-preview.ts，
+// 那边的模块不带扩展名导入，Node 单测能直接跑）。指令在任务详情里已有，记录再重复一遍没有信息量。
+export { runResultPreview } from "../../automation/run-preview.ts";
+
 // 「立即执行」补一条成功记录，插到最前面（最新在上）
-// conversationId / messageIndex：这次执行落在哪个对话的第几条消息（发送出去的那条），供图钉定位
+// conversationId / messageIndex：这次执行落在哪个对话的第几条消息（AI 那条结果消息），供图钉定位。
+// text 先占位成本次指令，等 run.end 拿到真实回答后再换成结果预览（替换逻辑在 App 的 run.end 里）。
 export function makeRunRecord(prompt: string, conversationId?: number, messageIndex?: number): RunRecord {
   const now = new Date();
   const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const goal = prompt.trim().replace(/\s+/g, " ");
+  const sent = prompt.trim().replace(/\s+/g, " ");
   return {
     id: `run-${now.getTime()}`,
     time,
     status: "成功",
-    text: goal ? `按任务要求执行：${goal.slice(0, 56)}${goal.length > 56 ? "…" : ""}` : "按任务要求执行，输出已生成。",
+    text: sent || "按计划执行本任务",
     duration: "4m59s",
     conversationId,
     messageIndex,
