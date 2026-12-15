@@ -7,10 +7,11 @@ import type { AttachmentSource } from "../attachment-picker";
 import { AttachmentTray } from "../attachment-tray";
 import type { ChatAttachment } from "../attachment-tray";
 import { useDraftAttachments } from "../use-draft-attachments";
-import type { AutomationRunTarget, ScheduleState } from "./types";
+import type { AutomationEndConfig, AutomationRunTarget, ScheduleState } from "./types";
 import type { ProjectItem } from "../../projects/types";
-import { buildDefaultSchedule, isOnceScheduleExpired } from "./utils";
+import { buildDefaultEndConfig, buildDefaultSchedule, isOnceScheduleExpired } from "./utils";
 import { AdvancedSettings, ScheduleEditor } from "./automation-controls";
+import { TIMEZONES } from "./constants";
 import { useLocale } from "../../i18n";
 
 // ============================================================================
@@ -21,7 +22,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
   onOpenChange: (open: boolean) => void;
   // 点「创建」发起一个新会话，由 AI 创建这条任务（Figma 9625:49728）
   // newSessionEachRun：高级设置里「每次执行都新建任务」的勾选结果，随任务保存
-  onCreate: (schedule: ScheduleState, prompt: string, attachments: ChatAttachment[], newSessionEachRun: boolean, runTarget: AutomationRunTarget) => void;
+  onCreate: (schedule: ScheduleState, prompt: string, attachments: ChatAttachment[], newSessionEachRun: boolean, runTarget: AutomationRunTarget, endConfig: AutomationEndConfig, timezone: string) => void;
   // 已有任务（会话）与新任务输入框同一份项目列表，供高级设置里的落点字段选择
   conversations: { id: number; title: string }[];
   projects: ProjectItem[];
@@ -44,6 +45,9 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
   // 勾选新会话后改用「项目」。切换执行方式不清空各自的字段，来回调不用重填。
   const [runTarget, setRunTarget] = useState<AutomationRunTarget>({ conversationId: "source", taskName: "", projectId: null });
   const patchRunTarget = (patch: Partial<AutomationRunTarget>) => setRunTarget(current => ({ ...current, ...patch }));
+  // 结束时间 / 时区由弹窗持有：创建时要一起带过去，刚建好的任务再打开详情才能回显「重复 N 次」与 0/N
+  const [endConfig, setEndConfig] = useState<AutomationEndConfig>(() => buildDefaultEndConfig(buildDefaultSchedule().time));
+  const [timezone, setTimezone] = useState<string>(TIMEZONES[0]);
 
   useEffect(() => {
     if (open) {
@@ -55,6 +59,8 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
       setAdvOpen(false);
       setNewSessionEachRun(false);
       setRunTarget({ conversationId: "source", taskName: "", projectId: null });
+      setEndConfig(buildDefaultEndConfig(buildDefaultSchedule().time));
+      setTimezone(TIMEZONES[0]);
       setAttachmentSource(null);
       clearAttachments();
     }
@@ -71,7 +77,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
       setSubmitAttempted(true);
       return;
     }
-    onCreate(schedule, prompt.trim(), attachments, newSessionEachRun, runTarget);
+    onCreate(schedule, prompt.trim(), attachments, newSessionEachRun, runTarget, endConfig, timezone);
     // 附件已带进新会话，预览地址还要继续用，不能回收
     clearAttachments(false);
     onOpenChange(false);
@@ -186,6 +192,10 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
             onNewSessionChange={setNewSessionEachRun}
             executionTime={schedule.time}
             cycle={schedule.cycle}
+            endConfig={endConfig}
+            onEndConfigChange={patch => setEndConfig(current => ({ ...current, ...patch }))}
+            timezone={timezone}
+            onTimezoneChange={setTimezone}
             runTarget={runTarget}
             onRunTargetChange={patchRunTarget}
             conversations={conversations}

@@ -1,5 +1,5 @@
 import type { ChatAttachment } from "../components/attachment-tray";
-import type { AutomationRunTarget, ScheduleState } from "../components/automation/types";
+import type { AutomationEndConfig, AutomationRunTarget, ScheduleState } from "../components/automation/types";
 import { condenseAutomationTitle } from "../automation-title.ts";
 
 // 「新建自动化任务」弹窗点创建时生成的请求参数。纯函数：不碰 UI 状态，也不发请求。
@@ -13,6 +13,9 @@ export type AutomationLaunchInput = {
   goal?: string;
   // 高级设置的落点：不勾选时写进指定会话 / 创建时先新建的会话；勾选时决定新会话所属项目
   runTarget?: AutomationRunTarget;
+  // 高级设置的结束时间 / 时区：创建时要落到任务上，详情才能回显「重复 N 次后结束」与 0/N
+  endConfig?: AutomationEndConfig;
+  timezone?: string;
 };
 
 export type AutomationLaunch = {
@@ -28,6 +31,8 @@ export type AutomationLaunch = {
     newSessionEachRun: boolean;
     attachments?: ChatAttachment[];
     runTarget?: AutomationLaunchInput["runTarget"];
+    endConfig?: AutomationEndConfig;
+    timezone?: string;
   };
 };
 
@@ -35,7 +40,7 @@ export function buildAutomationLaunch(
   input: AutomationLaunchInput,
   describeSchedule: (schedule: ScheduleState) => string,
 ): AutomationLaunch {
-  const { schedule, prompt, attachments, newSessionEachRun, runTarget } = input;
+  const { schedule, prompt, attachments, newSessionEachRun, runTarget, endConfig, timezone } = input;
   const goal = input.goal?.trim() || prompt;
   const title = input.title?.trim()
     ? condenseAutomationTitle(input.title, goal)
@@ -65,6 +70,8 @@ export function buildAutomationLaunch(
       schedule,
       newSessionEachRun,
       ...(runTarget ? { runTarget } : {}),
+      ...(endConfig ? { endConfig } : {}),
+      ...(timezone ? { timezone } : {}),
       ...(attachments?.length ? { attachments } : {}),
     },
   };

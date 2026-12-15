@@ -2256,6 +2256,10 @@ export default function App() {
                 // 用户主动「立即执行」时才由 makeRunRecord 追加真实（演示为模拟）记录。
                 records: [],
                 newSessionEachRun: launch?.meta.newSessionEachRun ?? false,
+                // 高级设置里选的结束时间 / 时区随任务落库；重复模式从 0 次开始计
+                ...(launch?.meta.endConfig ? { endConfig: launch.meta.endConfig } : {}),
+                ...(launch?.meta.timezone ? { timezone: launch.meta.timezone } : {}),
+                ...(launch?.meta.endConfig?.mode === "重复" ? { repeatRunBase: 0 } : {}),
                 sourceConversationId: convId,
                 ...targetFields,
                 ...(launch?.meta.attachments?.length ? { attachments: launch.meta.attachments } : {}),
@@ -2425,6 +2429,10 @@ export default function App() {
               // 兜底新建的任务同样没有历史执行记录（示例记录只属于预置演示种子）。
               records: [],
               newSessionEachRun: launch.meta.newSessionEachRun,
+              // 兜底创建同样要带上高级设置：重复模式从 0 次开始计，详情回显 N/设置次数
+              ...(launch.meta.endConfig ? { endConfig: launch.meta.endConfig } : {}),
+              ...(launch.meta.timezone ? { timezone: launch.meta.timezone } : {}),
+              ...(launch.meta.endConfig?.mode === "重复" ? { repeatRunBase: 0 } : {}),
               sourceConversationId: convId,
               ...targetFields,
               ...(launch.meta.attachments?.length ? { attachments: launch.meta.attachments } : {}),

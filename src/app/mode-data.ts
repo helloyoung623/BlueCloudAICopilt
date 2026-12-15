@@ -283,6 +283,24 @@ const RAW_DEMO_AUTOMATION_TASKS: AutomationTask[] = [
       endConfig: { mode: "指定时间", date: { year: 2026, month: 12, day: 8 }, time: "09:00", repeatTimes: 10 },
     },
   ),
+  // 「重复 N 次后结束」的示例：已按设置跑过 2 次，详情高级设置里回显 2/10；
+  // 次数下限为 3（运行次数 + 1），减号不能再往下调，手动输入更小的值会回到 3。
+  demoAutomation(
+    "demo-automation-7",
+    "客服知识库巡检",
+    "每天巡检客服知识库链接与更新状态，输出异常清单。",
+    "已启用",
+    "database",
+    demoSchedule({ cycle: "每天", time: "09:00" }),
+    [
+      { id: "demo-run-12", time: "09:02", status: "成功", text: "客服知识库巡检：检查 128 条链接，2 条跳转异常、1 条内容超过 90 天未更新，清单已发到会话。", duration: "1m12s" },
+      { id: "demo-run-13", time: "09:01", status: "失败", text: "客服知识库巡检：知识库接口超时，本轮未生成清单。", duration: "38s" },
+    ],
+    {
+      endConfig: { mode: "重复", date: { year: 2027, month: 1, day: 15 }, time: "09:00", repeatTimes: 10 },
+      repeatRunBase: 0,
+    },
+  ),
 ];
 
 // 演示种子一次性算好：会话里带「创建记录 + 运行记录」，任务记录带对应落点。
@@ -298,7 +316,8 @@ export const DEMO_TASKS: HistoryItem[] = [...demoAutomationSeed.conversations, .
 // 加图钉落点、给复盘结果挂文件卡片产物、复盘两次执行数据区分、
 // 记录按自己的落点对齐轮次、新增「每次执行都新建任务」的示例任务、
 // 「运行于」绑到具体任务、执行结果不写「补发 / 补入」这类口吻、
-// 新增「已结束」的示例任务）后，早先打开过的浏览器会一直停在旧样子。
+// 新增「已结束」的示例任务、新增「重复 N 次后结束且已运行 2 次」的示例任务）后，
+// 早先打开过的浏览器会一直停在旧样子。
 // 版本号不一致时，App 侧用 resetDemoAutomationSources 把「预置演示任务」整体重建一次；
 // 用户自建的任务、自建的会话一律不碰。修改演示种子后记得 +1。
-export const DEMO_SEED_VERSION = 9;
+export const DEMO_SEED_VERSION = 10;
