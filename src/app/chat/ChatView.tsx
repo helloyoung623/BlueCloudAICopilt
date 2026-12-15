@@ -30,6 +30,7 @@ import type { FollowMode } from "./follow-mode";
 import { ChatTimelineNavigator } from "./chat-timeline-navigator";
 import { TIMELINE_JUMP_GAP, TIMELINE_SCROLL_DURATION, collectUserRounds, easeOutCubic } from "./timeline-navigator-core";
 import type { Message } from "./types";
+import { SourceBadges } from "./source-badges";
 import type { WorkbenchCardRef } from "../workbench/artifact-bridge";
 import type { PptPageCount } from "../ppt/types";
 import { useLocale } from "../i18n";
@@ -579,14 +580,9 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
               >
                 <img src={copied ? "/assets/msg-copy-success.svg" : "/assets/msg-copy.svg"} alt="" className={copied ? "size-[16px]" : "size-[24px]"} />
               </button>
-              {/* 来源：3 个 20px 圆形来源徽标（重叠 -4）+「N个来源」。
+              {/* 来源：每条来源 20px 徽标（16px logo / favicon / 文件 icon），最多 3 个重叠 -8px +「N个来源」。
                   只有消息带真实来源（检索工具 / 搜索卡片）时才显示；纯模型回答不显示。 */}
-              {Boolean(msg.sources?.length) && (
-                <div className="flex items-center gap-[4px] px-[4px]">
-                  <img src="/assets/msg-sources.svg" alt="" className="h-[20px] w-[52px] shrink-0" />
-                  <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">{msg.sources!.length}{t("个来源")}</span>
-                </div>
-              )}
+              {Boolean(msg.sources?.length) && <SourceBadges sources={msg.sources!} />}
             </div>
           )}
           {/* 延展问题（Figma 9925:54837 / 9787:71282）：白底、#F2F2F2 描边、r8、p 8/12；hover 变 #F2F2F2 灰底并去描边；短问句贴内容宽，长问句自动撑满换行。仅消息流末尾（最新）AI 回答显示推荐问题，发新消息后旧回答的推荐问题消失 */}
