@@ -203,6 +203,10 @@ const RUN_RESULTS: Record<string, Record<string, string>> = {
   "demo-automation-6": {
     "09:00": SALES_LEADS_REPORT,
   },
+  "demo-automation-7": {
+    "09:01": "## 客服知识库巡检（本轮未完成）\n\n知识库接口超时，本轮未生成清单。",
+    "09:02": "## 客服知识库巡检：检查 128 条链接，2 条跳转异常、1 条内容超过 90 天未更新，清单已发到会话。",
+  },
 };
 
 /**

@@ -1,4 +1,4 @@
-import type { AutomationTab, AutomationIcon, ScheduleState, RunRecord, CalendarDate } from "./types";
+import type { AutomationTab, AutomationIcon, ScheduleState, RunRecord, CalendarDate, AutomationEndConfig } from "./types";
 import { AUTOMATION_ICONS, WEEKDAYS } from "./constants";
 
 const pad2 = (value: number) => String(value).padStart(2, "0");
@@ -23,12 +23,19 @@ export function buildDefaultSchedule(now = new Date()): ScheduleState {
 
 // 「仅一次」默认时间（当前时间 + 60 秒向上取整到分钟，纯模块 default-once.ts，Node 单测直接验证）
 export { buildDefaultOnceSchedule } from "../../automation/default-once.ts";
+// 「重复 N 次后结束」的运行进度与次数下限（纯模块 repeat-progress.ts）
+export { countExecutedRuns, repeatMinTimes, repeatRunCount } from "../../automation/repeat-progress.ts";
 
 // 结束时间「指定时间」的预填日期 = 今天 + 1 个月（必须落在未来，否则任务一建即过期）。
 // 用 Date(year, month+1, day) 让月末自动归一（如 1/31 → 3/3），再取回合法日期。
 function buildDefaultEndDate(now = new Date()): CalendarDate {
   const next = new Date(now.getFullYear(), now.getMonth() + 1, now.getDate());
   return { year: next.getFullYear(), month: next.getMonth() + 1, day: next.getDate() };
+}
+
+// 新建弹窗 / 老数据兜底用的结束时间配置：默认「永不」，指定时间预填一个月后。
+export function buildDefaultEndConfig(time: string, now = new Date()): AutomationEndConfig {
+  return { mode: "永不", date: buildDefaultEndDate(now), time, repeatTimes: 10 };
 }
 
 const joinChoices = (values: string[]) => values.join("、");
