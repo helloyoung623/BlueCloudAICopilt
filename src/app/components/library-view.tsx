@@ -37,8 +37,8 @@ function formatSource(source: string) {
 }
 
 function FileIcon({ icon }: { icon: string }) {
-  return <span className="relative block size-[16px] shrink-0 overflow-hidden">
-    <img alt="" src={`/assets/${icon}.svg`} className={icon === "18532" ? "absolute left-0 top-0 max-w-none origin-top-left scale-[0.666667]" : "block max-w-none"} />
+  return <span className="relative block size-[24px] shrink-0 overflow-hidden">
+    <img alt="" src={`/assets/${icon}.svg`} className="block size-[24px] max-w-none" />
   </span>;
 }
 
