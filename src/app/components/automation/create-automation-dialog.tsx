@@ -9,7 +9,7 @@ import type { ChatAttachment } from "../attachment-tray";
 import { useDraftAttachments } from "../use-draft-attachments";
 import type { AutomationRunTarget, ScheduleState } from "./types";
 import type { ProjectItem } from "../../projects/types";
-import { buildDefaultSchedule } from "./utils";
+import { buildDefaultSchedule, isOnceScheduleExpired } from "./utils";
 import { AdvancedSettings, ScheduleEditor } from "./automation-controls";
 import { useLocale } from "../../i18n";
 
@@ -29,6 +29,10 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
 }) {
   const { t } = useLocale();
   const [schedule, setSchedule] = useState<ScheduleState>(() => buildDefaultSchedule());
+  // 仅一次的时间必须晚于当前时间：改排期后实时校验；点创建时再校验一次
+  // （时间会流逝，打开弹窗时合法的时间到点创建时可能已经过去）。
+  const [scheduleEdited, setScheduleEdited] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const [prompt, setPrompt] = useState("");
   // 「就」里的 + 与输入框同一套面板：菜单 → 文件选择/云盘面板 → 附件卡片
   const { attachments, addFiles, removeAttachment, clearAttachments } = useDraftAttachments();
@@ -45,6 +49,8 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
     if (open) {
       // 每次打开都重新取系统当前时间作为预填值（时刻 / 周几 / 几号）
       setSchedule(buildDefaultSchedule());
+      setScheduleEdited(false);
+      setSubmitAttempted(false);
       setPrompt("");
       setAdvOpen(false);
       setNewSessionEachRun(false);
@@ -54,7 +60,22 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
     }
   }, [open, clearAttachments]);
 
-  const patchSchedule = (patch: Partial<ScheduleState>) => setSchedule(current => ({ ...current, ...patch }));
+  const patchSchedule = (patch: Partial<ScheduleState>) => {
+    setScheduleEdited(true);
+    setSchedule(current => ({ ...current, ...patch }));
+  };
+  const onceExpired = isOnceScheduleExpired(schedule);
+  const expiredHintVisible = onceExpired && (scheduleEdited || submitAttempted);
+  const handleCreate = () => {
+    if (onceExpired) {
+      setSubmitAttempted(true);
+      return;
+    }
+    onCreate(schedule, prompt.trim(), attachments, newSessionEachRun, runTarget);
+    // 附件已带进新会话，预览地址还要继续用，不能回收
+    clearAttachments(false);
+    onOpenChange(false);
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -91,6 +112,12 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
               <img src="/assets/automation-time-range.svg" alt="" className="size-[16px] shrink-0" />
               <ScheduleEditor schedule={schedule} onChange={patchSchedule} />
             </div>
+            {/* 仅一次时间已过：改排期实时校验 / 点创建时兜底校验，设计稿 10715-60736 */}
+            {expiredHintVisible && (
+              <span className="text-[12px] font-normal leading-[20px] tracking-[0.001em] text-[#FC5926]">
+                {t("时间已过，请选择一个未来的时间")}
+              </span>
+            )}
           </div>
 
           {/* 就 行 */}
@@ -180,12 +207,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
           <button
             type="button"
             disabled={!prompt.trim()}
-            onClick={() => {
-              onCreate(schedule, prompt.trim(), attachments, newSessionEachRun, runTarget);
-              // 附件已带进新会话，预览地址还要继续用，不能回收
-              clearAttachments(false);
-              onOpenChange(false);
-            }}
+            onClick={handleCreate}
             className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99c3ff] disabled:text-[rgba(255,255,255,0.55)] disabled:hover:bg-[#99c3ff]"
           >
             {t("创建")}
