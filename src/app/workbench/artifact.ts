@@ -12,6 +12,8 @@
  *   5. 这个文件不 import React / CopilotKit，Node 单测可直接跑，也不会把框架拖进主包。
  */
 
+import type { PageSpec } from "./spec";
+
 /** Artifact 的渲染模式：现在只有 dashboard，app 为 P3 预留。 */
 export type ArtifactMode = "dashboard" | "app";
 
@@ -62,6 +64,11 @@ export type Artifact = {
   updatedAt: string;
   currentVersion: number;
   versions: ArtifactVersion[];
+  /**
+   * 模型直给页面结构（PageSpec）的工作台：结构随 Artifact 一起保存，
+   * 刷新 / 从资料库或首页重新打开时仍能按页面结构渲染。普通工作台没有这个字段。
+   */
+  spec?: PageSpec;
 };
 
 export const ARTIFACT_SCHEMA_VERSION = 1;
@@ -80,6 +87,8 @@ export type CreateArtifactInput = {
   catalogId?: string;
   /** 可指定 id（服务端同步用）；不指定就本地生成。 */
   id?: string;
+  /** 页面结构（PageSpec）工作台：与 ops 一起落盘。 */
+  spec?: PageSpec;
 };
 
 /** 追加操作时的可选项。 */
@@ -193,6 +202,7 @@ export class LocalArtifactStore implements ArtifactStore {
         ops: clone(input.ops),
         ...(input.snapshot ? { snapshot: clone(input.snapshot) } : {}),
       }],
+      ...(input.spec ? { spec: clone(input.spec) } : {}),
     };
     const data = readAll(this.storage);
     // 同 id 再建一次是调用方错误，直接报出来，别悄悄覆盖已有版本。

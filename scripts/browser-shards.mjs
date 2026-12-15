@@ -35,11 +35,13 @@ export const DEFAULT_TARGET_SECONDS = 75;
 // 总耗时约 1286 秒，16 个分片的理论下界就到 80.4 秒装不下；17 个分片时最重 78 秒。
 // 从 17 提到 18：新增 report-download.test.mjs（调研报告真实下载，5 个用例约 45 秒）后
 // 共 38 个文件、总耗时约 1347 秒；17 个分片装不下（实测装箱最重 83 秒），18 个分片时最重 78 秒。
+// 从 18 提到 19：新增 workbench-library.test.mjs（工作台落资料库与任务联动，约 18 秒）后
+// 18 个分片装箱最重 82 秒，19 个分片时最重 78 秒。
 //
 // 预算守卫是固定的 80 秒（见 browser-shards.test.mjs），不因单个慢文件而抬高。
 // 拆分慢文件、增加分片数都是合规解法；改守卫掩盖超限是不允许的。
 // 新登记 timings.json 时按共享构建下的实测墙钟填写，口径 = CI 任务耗时 − 55 秒固定开销。
-export const MAX_SHARDS = 18;
+export const MAX_SHARDS = 19;
 // 未知文件的默认权重：构建/启动之外的余量（15 秒）+ 每个用例 8 秒。
 export const DEFAULT_WEIGHT_BASE = 15;
 export const DEFAULT_WEIGHT_PER_TEST = 8;

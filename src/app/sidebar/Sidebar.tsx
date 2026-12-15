@@ -1,4 +1,4 @@
-import { forwardRef, memo, useEffect, useRef, useState, type FormEvent } from "react";
+import { forwardRef, memo, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../components/ui/dialog";
 import { DotmCircular2 } from "../components/dotm-circular-2";
@@ -12,7 +12,8 @@ import { clampSidebarWidth, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_WIDE } from "./
 import svgSidebar from "@/imports/历史对话操作项/svg-1dh84d0t2n";
 import { CreateProjectDialog, ProjectActionsMenu, TaskProjectMoveMenu, showArchiveToast } from "../projects/ProjectViews";
 import { useConversationDomain } from "../chat/conversation-context";
-import { removeNavWorkbench, setNavEditorOpen, useNavEditorOpen } from "../workbench/navigation-store";
+import { removeNavWorkbench, setNavEditorOpen, useNavEditorOpen, useNavWorkbenches } from "../workbench/navigation-store";
+import { hiddenConversationIds, useWorkbenchSources } from "../workbench/workbench-source";
 import { useNavEntries } from "./nav-items";
 import { NavEditorDialog } from "./nav-editor-dialog";
 import { buildPinnedEntries, pinnedEntryKey, showPinnedTaskIcon } from "./pinned-group";
@@ -467,7 +468,19 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   const { locale, setLocale, t } = useLocale();
   // 会话域：任务投影（不含 messages）、活动会话、执行中/未读标记，以及置顶/重命名/移动/归档这些操作。
   // 从 Context 取而不是由 App 逐层传，流式正文变化时这里不会跟着重渲染。
-  const { tasks, activeId, runningTaskIds, unreadTaskIds, actions: taskActions } = useConversationDomain();
+  const { tasks: domainTasks, activeId, runningTaskIds, unreadTaskIds, actions: taskActions } = useConversationDomain();
+  // 工作台加入导航后，生成它的任务挂在导航项上、不再出现在侧栏任务列表；
+  // 工作台取消导航后（nav store 变化触发重渲染）任务自动回到列表。
+  const navWorkbenches = useNavWorkbenches();
+  const workbenchSources = useWorkbenchSources();
+  const hiddenTaskIds = useMemo(
+    () => hiddenConversationIds(navWorkbenches.map(item => item.id), workbenchSources),
+    [navWorkbenches, workbenchSources],
+  );
+  const tasks = useMemo(
+    () => (hiddenTaskIds.size ? domainTasks.filter(item => !hiddenTaskIds.has(item.id)) : domainTasks),
+    [domainTasks, hiddenTaskIds],
+  );
   // 底部用户信息：现在来自本地随机档案，接入真实登录后自动换成账号里的名字
   const profile = useUserProfile();
   const [hoverId, setHoverId] = useState<number | null>(null);
