@@ -62,6 +62,40 @@ const RUN_PROCESS: Record<string, Preset> = {
       { label: "整理成竞品监控清单", icon: "summarize" },
     ],
   },
+  "demo-automation-4": {
+    summary: "已汇总昨日客服反馈，反馈日报已写入本次新建的任务",
+    running: "正在执行每日客服反馈汇总",
+    title: "执行步骤",
+    actions: [
+      { label: "新建本次执行的任务", icon: "execute" },
+      { label: "读取昨日客服工单记录", icon: "read" },
+      { label: "按反馈类型归类并统计条数", icon: "analyze" },
+      { label: "提炼高频问题与跟进建议", icon: "summarize" },
+      { label: "按模板生成反馈日报", icon: "generate" },
+    ],
+  },
+  "demo-automation-5": {
+    summary: "已汇总各区域销售数据，11 月经营简报已写入本会话",
+    running: "正在执行月度经营简报",
+    title: "执行步骤",
+    actions: [
+      { label: "读取任务配置与已授权的数据源", icon: "read" },
+      { label: "拉取各区域销售与渠道库存数据", icon: "read" },
+      { label: "计算目标完成率与环比，定位未达标区域", icon: "analyze" },
+      { label: "按模板生成月度经营简报", icon: "generate" },
+    ],
+  },
+  "demo-automation-6": {
+    summary: "已汇总上周各渠道销售线索，销售线索周报已写入本会话",
+    running: "正在执行销售线索周报",
+    title: "执行步骤",
+    actions: [
+      { label: "读取任务配置与已授权的数据源", icon: "read" },
+      { label: "拉取各渠道上周线索与转化明细", icon: "read" },
+      { label: "按渠道统计线索数与有效率", icon: "analyze" },
+      { label: "与上上周对比，生成线索周报", icon: "generate" },
+    ],
+  },
 };
 
 // 本次执行失败：动作列表停在失败那一步，并写清重试情况。

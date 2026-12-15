@@ -27,6 +27,16 @@ const SOURCE_IDS: Record<string, number> = {
   "demo-automation-1": 9201,
   "demo-automation-2": 9202,
   "demo-automation-3": 9203,
+  "demo-automation-4": 9204,
+  "demo-automation-5": 9205,
+  "demo-automation-6": 9206,
+};
+
+// 勾选「每次执行都新建任务」的预置任务：每次执行都开一条新会话，所以运行记录不能落在
+// 创建会话上，要各自建一条只含那一轮的新会话。会话 id 固定在这里随数据一起落盘，
+// 版本迁移时按同一个 id 原地重建，不会越迁越多。
+const RUN_SESSION_IDS: Record<string, number[]> = {
+  "demo-automation-4": [9211, 9212],
 };
 
 export type DemoAutomationSourceResult = {
@@ -267,6 +277,77 @@ export function buildDemoAutomationSource(
 }
 
 /**
+ * 「每次执行都新建任务」的预置任务：一次执行 = 一条新会话。
+ * 会话里只有那一轮（提问 → 执行过程 → 结果），标题取任务名（与真实执行新会话的口径一致），
+ * 挂了项目就一起带上。
+ */
+function demoRunSession(task: AutomationTask, id: number, record: RunRecord): HistoryItem {
+  const artifacts = demoRunArtifacts(task.id, record.time);
+  return {
+    id,
+    title: task.title.slice(0, 20),
+    messages: [
+      { role: "user", text: sentText(task), at: demoMessageAt(0), instant: true },
+      demoRunProcess(task.id, record.status === "失败"),
+      {
+        role: "ai",
+        text: demoRunResult(task.id, record.time, task.prompt),
+        instant: true,
+        ...(artifacts.length ? { artifacts } : {}),
+      },
+    ],
+    createdAt: 1765000000000 + id,
+    ...(task.projectId != null ? { projectId: task.projectId } : {}),
+  };
+}
+
+/**
+ * 给「每次执行都新建任务」的预置任务备好每次执行的会话，并把记录落点改到各自会话上。
+ *
+ * 不勾这个复选框的任务直接返回原记录（它们的执行都写回创建会话，由 syncRunMessages 处理）。
+ * 会话 id 优先用记录上已有的落点，其次用 RUN_SESSION_IDS 里的固定值，缺就补、内容与种子
+ * 不一致就原地校正 —— 和创建会话一样是幂等的，重复调用不会有新改动。
+ */
+function syncDemoRunSessions(
+  task: AutomationTask,
+  conversations: HistoryItem[],
+  usedIds: Set<number>,
+): { records: RunRecord[]; changed: boolean } {
+  const records = task.records ?? [];
+  if (!task.newSessionEachRun) return { records, changed: false };
+  let changed = false;
+  let runIndex = 0;
+  const next = records.map(record => {
+    if (!hasRun(record)) return record;
+    const preferred = record.conversationId
+      ?? RUN_SESSION_IDS[task.id]?.[runIndex]
+      ?? (SOURCE_IDS[task.id] ?? 9200) + 10 + runIndex;
+    runIndex += 1;
+    const at = conversations.findIndex(item => item.id === preferred);
+    const id = at >= 0 ? preferred : pickFreeId(preferred, usedIds);
+    const expected = demoRunSession(task, id, record);
+    const answerIndex = expected.messages.length - 1;
+    if (at < 0) {
+      usedIds.add(id);
+      conversations.push(expected);
+      changed = true;
+    } else {
+      const current = conversations[at];
+      if (current.messages.length !== expected.messages.length
+        || current.messages[answerIndex]?.text !== expected.messages[answerIndex].text) {
+        conversations[at] = { ...current, title: expected.title, messages: expected.messages };
+        changed = true;
+      }
+    }
+    const text = runResultPreview(expected.messages[answerIndex].text) || record.text;
+    if (record.conversationId === id && record.messageIndex === answerIndex && record.text === text) return record;
+    changed = true;
+    return { ...record, conversationId: id, messageIndex: answerIndex, text };
+  });
+  return { records: next, changed };
+}
+
+/**
  * 幂等地给演示种子任务补齐创建会话与运行记录落点。
  *
  * - 只处理 id 命中 SOURCE_IDS 的预置演示任务；用户自己新建的任务一律不碰。
@@ -289,15 +370,30 @@ export function ensureDemoAutomationSources(
   for (const task of tasks) {
     if (SOURCE_IDS[task.id] === undefined) continue;
 
-    if (task.sourceConversationId !== undefined) {
+    // 勾了「每次执行都新建任务」的预置任务：执行落在各自的新会话，先备好这些会话与落点
+    const runSessions = syncDemoRunSessions(task, nextConversations, usedIds);
+    if (runSessions.changed) {
+      nextTasks = nextTasks.map(item => item.id === task.id ? { ...item, records: runSessions.records } : item);
+      changed = true;
+    }
+    const working: AutomationTask = { ...task, records: runSessions.records };
+
+    // 「运行于」= 这条任务实际执行的那条会话：不勾「每次执行都新建任务」时就是创建会话本身。
+    // 写进任务，详情栏才显示具体任务名，而不是永远停在「新建一个任务」。
+    const bindTarget = (sourceId: number): Partial<AutomationTask> => (
+      working.newSessionEachRun || working.targetConversationId !== undefined ? {} : { targetConversationId: sourceId }
+    );
+
+    if (working.sourceConversationId !== undefined) {
       // 来源会话被删（或不在）：不复活、不重建。
-      const index = nextConversations.findIndex(item => item.id === task.sourceConversationId);
+      const index = nextConversations.findIndex(item => item.id === working.sourceConversationId);
       if (index < 0) continue;
-      const synced = syncRunMessages(nextConversations[index], task);
-      if (!synced.changed) continue;
-      nextConversations[index] = synced.conversation;
+      const synced = syncRunMessages(nextConversations[index], working);
+      const targetPatch = bindTarget(working.sourceConversationId);
+      if (!synced.changed && Object.keys(targetPatch).length === 0) continue;
+      if (synced.changed) nextConversations[index] = synced.conversation;
       nextTasks = nextTasks.map(item => item.id === task.id
-        ? { ...item, records: synced.records }
+        ? { ...item, ...(synced.changed ? { records: synced.records } : {}), ...targetPatch }
         : item);
       changed = true;
       continue;
@@ -305,11 +401,17 @@ export function ensureDemoAutomationSources(
 
     const conversationId = pickFreeId(SOURCE_IDS[task.id], usedIds);
     usedIds.add(conversationId);
-    const built = buildDemoAutomationSource(task, conversationId);
+    const built = buildDemoAutomationSource(working, conversationId);
     nextConversations.push(built.conversation);
     addedConversations.push(built.conversation);
+    // 创建会话落好之后，再补「每次执行都新建任务」各自的执行会话
+    const seededRuns = syncDemoRunSessions(
+      { ...working, sourceConversationId: conversationId, records: built.records },
+      nextConversations,
+      usedIds,
+    );
     nextTasks = nextTasks.map(item => item.id === task.id
-      ? { ...item, sourceConversationId: conversationId, records: built.records }
+      ? { ...item, sourceConversationId: conversationId, records: seededRuns.records, ...bindTarget(conversationId) }
       : item);
     changed = true;
   }
@@ -355,6 +457,7 @@ export function resetDemoAutomationSources(
     const seed = seedById.get(current.id);
     if (!seed) continue;
 
+    // 记录集换成当前种子（「每次执行都新建任务」的种子记录自带各自执行会话的落点）
     const merged: AutomationTask = { ...current, records: seed.records ?? [] };
     const reuseIndex = current.sourceConversationId === undefined
       ? -1
@@ -370,7 +473,41 @@ export function resetDemoAutomationSources(
       nextConversations.push(built.conversation);
       addedConversations.push(built.conversation);
     }
-    nextTasks[index] = { ...current, sourceConversationId: conversationId, records: built.records };
+    // 勾了「每次执行都新建任务」的任务：执行会话按同 id 原地重建（版本迁移时不重复堆积）
+    const runSessions = syncDemoRunSessions(
+      { ...merged, sourceConversationId: conversationId, records: built.records },
+      nextConversations,
+      usedIds,
+    );
+    // 「运行于」绑到这条任务实际执行的会话（勾了新会话的任务不写）
+    const boundTarget = merged.newSessionEachRun || current.targetConversationId !== undefined
+      ? {}
+      : { targetConversationId: conversationId };
+    nextTasks[index] = { ...current, sourceConversationId: conversationId, records: runSessions.records, ...boundTarget };
+    changed = true;
+  }
+
+  // 种子新增的预置任务：版本迁移时补进来，否则早先打开过的浏览器永远看不到新示例。
+  // 代价是用户删掉的预置任务会在下一次版本迁移时回来一条 —— 演示数据，可以接受。
+  for (const seed of seedTasks) {
+    if (SOURCE_IDS[seed.id] === undefined) continue;
+    if (nextTasks.some(task => task.id === seed.id)) continue;
+    const conversationId = pickFreeId(SOURCE_IDS[seed.id], usedIds);
+    usedIds.add(conversationId);
+    const built = buildDemoAutomationSource(seed, conversationId);
+    nextConversations.push(built.conversation);
+    addedConversations.push(built.conversation);
+    const runSessions = syncDemoRunSessions(
+      { ...seed, sourceConversationId: conversationId, records: built.records },
+      nextConversations,
+      usedIds,
+    );
+    nextTasks.push({
+      ...seed,
+      sourceConversationId: conversationId,
+      records: runSessions.records,
+      ...(seed.newSessionEachRun ? {} : { targetConversationId: conversationId }),
+    });
     changed = true;
   }
 

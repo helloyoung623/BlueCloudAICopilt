@@ -2699,6 +2699,13 @@ export default function App() {
         ...item,
         // 真实模式没有真实执行回执：不写「成功」记录，只更新任务状态。
         ...(runRecord ? { records: [runRecord, ...(item.records ?? [])] } : {}),
+        // 触发过就锁定执行方式：复选框只读，落点也已经在这次执行里定下来了。
+        // 不勾「每次执行都新建任务」的任务，把实际执行的会话写成「运行于」，
+        // 详情栏就显示这条具体任务，而不是一直停在「新建一个任务」。
+        triggered: true,
+        ...(runInId !== undefined && item.targetConversationId === undefined && !item.newSessionEachRun
+          ? { targetConversationId: runInId }
+          : {}),
         status: item.schedule.cycle === "仅一次" ? "已结束" : item.status,
       }
       : item));

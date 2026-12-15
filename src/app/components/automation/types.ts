@@ -25,6 +25,19 @@ export type ScheduleState = {
 
 export type AutomationIcon = keyof typeof AUTOMATION_ICONS;
 
+type EndMode = (typeof END_MODES)[number];
+
+export type CalendarDate = { year: number; month: number; day: number };
+
+// 高级设置「结束时间」：永不 / 指定时间（某天某刻）/ 重复 N 次后。
+// 存到任务上才能在详情栏重新打开时回显，也才能判断用户是否改过结束条件（影响任务状态）。
+export type AutomationEndConfig = {
+  mode: EndMode;
+  date: CalendarDate;
+  time: string;
+  repeatTimes: number;
+};
+
 // ---------------------------------------------------------------------------
 // 运行记录（Figma 9908:45451 右侧侧边栏「运行记录」Tab）
 // 一条记录 = 左侧时间轴节点 + 右侧内容卡：头部「18:01 · 成功」、正文、耗时行（可带图钉）
@@ -66,6 +79,9 @@ export type AutomationTask = {
   // 执行方式「每次执行都新建任务」勾选状态：
   //   勾选 → 每次执行都新开一个对话；不勾 → 执行写回创建本任务的会话（该会话已删除则当次也开新会话）
   newSessionEachRun?: boolean;
+  // 是否已经触发过（跑过至少一次）。触发之后执行方式就定格了：
+  // 「每次执行都新建任务」复选框只读，落点已经被这次执行定下来，不许中途改写。
+  triggered?: boolean;
   // 创建本任务的会话 id（新建流程里由 AI 承接创建的那个对话）；默认落点
   sourceConversationId?: number;
   // 高级设置「运行于」选「已有任务」时的落点会话（不勾选「每次执行都新建任务」时生效）。
@@ -76,16 +92,14 @@ export type AutomationTask = {
   targetTaskName?: string;
   // 勾选「每次执行都新建任务」时，每次新建的会话挂在哪个项目下（null = 不选择项目）
   projectId?: number | null;
+  // 高级设置：时区 + 结束时间（永不 / 指定时间 / 重复 N 次后）。老数据没有就按默认值（UTC+8、永不）
+  timezone?: string;
+  endConfig?: AutomationEndConfig;
 };
-
-type EndMode = (typeof END_MODES)[number];
-
-export type CalendarDate = { year: number; month: number; day: number };
 
 type DetailTab = (typeof DETAIL_TABS)[number];
 
-// 详情栏可编辑的字段（草稿）：点「保存」才整体写回任务
-type DetailDraft = Pick<AutomationTask, "title" | "prompt" | "schedule" | "attachments" | "newSessionEachRun" | "targetConversationId" | "targetTaskName" | "projectId">;
+type DetailDraft = Pick<AutomationTask, "title" | "prompt" | "schedule" | "attachments" | "newSessionEachRun" | "targetConversationId" | "targetTaskName" | "projectId" | "timezone" | "endConfig">;
 
 // 「运行于」/「项目」字段在弹窗与详情栏之间共用的草稿形态。
 // conversationId 为 "source" 表示选了「新建一个任务」：就在创建这条任务的会话里执行。

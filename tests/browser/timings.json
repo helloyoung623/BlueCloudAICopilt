@@ -1,8 +1,10 @@
 {
   "artifact-edit.test.mjs": 0,
   "artifact-workbench.test.mjs": 15,
+  "automation-execution-lock.test.mjs": 10,
   "automation-locate-animation.test.mjs": 11,
   "automation-run-target.test.mjs": 22,
+  "automation-save-validation.test.mjs": 9,
   "chat-auto-scroll-clamp.test.mjs": 28,
   "chat-auto-scroll.test.mjs": 58,
   "chat-timeline-navigator.test.mjs": 65,

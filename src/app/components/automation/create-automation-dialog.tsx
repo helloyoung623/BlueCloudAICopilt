@@ -158,6 +158,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
             newSession={newSessionEachRun}
             onNewSessionChange={setNewSessionEachRun}
             executionTime={schedule.time}
+            cycle={schedule.cycle}
             runTarget={runTarget}
             onRunTargetChange={patchRunTarget}
             conversations={conversations}

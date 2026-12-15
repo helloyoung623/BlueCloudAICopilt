@@ -208,7 +208,8 @@ test("演示自动化执行记录图钉定位到创建会话，能看到创建�
       return {
         hasCreation: body.includes("已为你创建自动化任务"),
         // 记录正文是压成单行的预览，会话里是带 markdown 的原文：比首句关键字即可
-        hasRun: body.includes(runText.slice(0, 6)),
+        // 记录正文首行是「每日早报」，取前 4 个字比标题，避免依赖副标题措辞
+        hasRun: body.includes(runText.slice(0, 4)),
         hasCard: Boolean(document.querySelector('[data-automation-card="demo-automation-1"]')),
         // 运行结果是真实内容（简报正文），不是「已按任务要求执行完毕」这种占位
         hasRealResult: body.includes("行业新闻") && body.includes("竞品动态"),
@@ -348,7 +349,7 @@ test("执行记录图钉把目标消息滚进视口，并带出该轮执行过�
       };
     }, { conversationsKey: CONVERSATIONS_KEY, automationKey: AUTOMATION_KEY });
     assert.ok(seeded, "演示种子应已就绪");
-    assert.equal(seeded.pinnedCount, 3, "成功 / 失败各一条图钉，加上补发成功共三条");
+    assert.equal(seeded.pinnedCount, 3, "成功 / 失败各一条图钉，加上重试成功共三条");
 
     assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
     await waitForText(page, "每日早报", 8000);
@@ -478,7 +479,7 @@ test("会话里点开自动化卡片：左侧导航留着，卡片仍停在视�
 
     // 执行记录：正文是这次执行的结果（不是任务指令）；图钉按原设计只在 hover 记录行时出现
     assert.ok(await clickText(page, "执行记录"), "应能切到执行记录");
-    await waitForText(page, "每日早报（补发）", 8000);
+    await waitForText(page, "每日早报 行业新闻", 8000);
     const panel = await page.evaluate(() => {
       const aside = document.querySelector('aside[aria-label="自动化任务详情"]');
       const pins = [...(aside?.querySelectorAll('button[aria-label="定位到消息位置"]') ?? [])];
@@ -488,7 +489,7 @@ test("会话里点开自动化卡片：左侧导航留着，卡片仍停在视�
         pinsHidden: pins.every(pin => getComputedStyle(pin).opacity === "0"),
       };
     });
-    assert.ok(panel.text.includes("每日早报（补发）"), "记录正文应是这次执行的结果");
+    assert.ok(panel.text.includes("每日早报 行业新闻"), "记录正文应是这次执行的结果");
     assert.ok(!panel.text.includes("每天早上汇总行业新闻与竞品动态"), "记录正文不再重复任务指令");
     assert.ok(!panel.text.includes("AI 执行结果"), "记录里没有的标签不要额外加");
     assert.ok(!panel.text.includes("未执行说明"), "记录里没有的标签不要额外加");
