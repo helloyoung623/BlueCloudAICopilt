@@ -371,3 +371,121 @@ test("指定时间过期：改名字不校验；改结束日期立即出红字�
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });
+
+// 新建弹窗的过期校验：进弹窗只回显默认（未来）时间不报错；改到已过时间立即出红字并拦创建；
+// 改成未来日期后红字消失、可正常创建。使用真实鼠标点击日期 chip，与用户操作一致。
+test("新建任务：仅一次时间过期实时校验并拦创建；改成未来后可创建", { timeout: 90000 }, async () => {
+  const dialogHintCount = page => page.evaluate(() =>
+    [...document.querySelectorAll('[role="dialog"] span')]
+      .filter(item => item.children.length === 0 && (item.textContent || "").trim() === "时间已过，请选择一个未来的时间").length);
+
+  await withPage(browser, app, async ({ page, errors }) => {
+    assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
+    await waitForText(page, "每日早报", 8000);
+    assert.ok(await page.evaluate(() => {
+      const button = [...document.querySelectorAll("button")].find(node => node.getAttribute("aria-label") === "新建");
+      if (!button) return false;
+      button.click();
+      return true;
+    }), "应能打开新建自动化任务弹窗");
+    await waitForText(page, "新建自动化任务", 8000);
+
+    // 切到「仅一次」：默认当前 +60 秒（未来），不提示
+    assert.ok(await page.evaluate(() => {
+      const chip = [...document.querySelectorAll('[role="dialog"] button')]
+        .find(node => (node.textContent || "").trim() === "每天");
+      if (!chip) return false;
+      chip.click();
+      return true;
+    }), "应能找到周期 chip");
+    await sleep(300);
+    assert.ok(await page.evaluate(() => {
+      const item = [...document.querySelectorAll("[data-operation-menu] button")]
+        .find(node => (node.textContent || "").trim() === "仅一次");
+      if (!item) return false;
+      item.click();
+      return true;
+    }), "应能切换到「仅一次」");
+    await sleep(300);
+    assert.equal(await dialogHintCount(page), 0, "默认时间在未来，不出现过期红字");
+
+    // 改时刻到 00:00：今天 00:00 任何时刻都已过去 → 立即出红字
+    assert.ok(await page.evaluate(() => {
+      const button = [...document.querySelectorAll('[role="dialog"] button')]
+        .find(node => /^\d{2}:\d{2}$/.test((node.textContent || "").trim()) && !node.className.includes("border"));
+      if (!button) return false;
+      button.click();
+      return true;
+    }), "应能打开排期时间选择");
+    await sleep(300);
+    assert.ok(await page.evaluate(() => {
+      const item = [...document.querySelectorAll("[data-operation-menu] button")]
+        .find(node => (node.textContent || "").trim() === "00");
+      if (!item) return false;
+      item.click();
+      return true;
+    }), "应能选中 00 时");
+    await sleep(200);
+    await page.evaluate(() => {
+      document.querySelector('[role="dialog"]')?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    });
+    await sleep(300);
+    assert.equal(await dialogHintCount(page), 1, "改到已过时间后立即出红字（无需点创建）");
+
+    // 填指令后点创建：校验拦下，弹窗不关
+    assert.ok(await page.evaluate(() => {
+      const textarea = document.querySelector('[role="dialog"] textarea');
+      if (!textarea) return false;
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
+      setter.call(textarea, "时间校验回归");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    }), "应能填写指令");
+    await sleep(200);
+    assert.ok(await page.evaluate(() => {
+      const button = [...document.querySelectorAll('[role="dialog"] button')]
+        .find(node => (node.textContent || "").trim() === "创建");
+      if (!button) return false;
+      button.click();
+      return true;
+    }), "应能点击创建");
+    await sleep(500);
+    assert.ok(await page.evaluate(() => !!document.querySelector('[role="dialog"]')), "过期时点创建被拦下，弹窗不关闭");
+    assert.equal(await dialogHintCount(page), 1, "被拦下后红字仍在");
+
+    // 把日期改到未来：红字消失，创建成功
+    const future = new Date();
+    future.setDate(future.getDate() + 3);
+    const futureLabel = `${future.getFullYear()}年${future.getMonth() + 1}月${future.getDate()}日`;
+    const point = await page.evaluate(() => {
+      const chip = [...document.querySelectorAll('[role="dialog"] button')]
+        .find(node => /^\d{1,2}月\d{1,2}号$/.test((node.textContent || "").trim()));
+      if (!chip) return null;
+      const rect = chip.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    });
+    assert.ok(point, "应能找到排期日期 chip");
+    await page.mouse.click(point.x, point.y);
+    await sleep(400);
+    assert.ok(await page.evaluate(label => {
+      const button = document.querySelector(`button[aria-label="${label}"]`);
+      if (!button || button.disabled) return false;
+      button.click();
+      return true;
+    }, futureLabel), `应能选中未来日期 ${futureLabel}`);
+    await sleep(300);
+    assert.equal(await dialogHintCount(page), 0, "改成未来时间后红字消失");
+
+    assert.ok(await page.evaluate(() => {
+      const button = [...document.querySelectorAll('[role="dialog"] button')]
+        .find(node => (node.textContent || "").trim() === "创建");
+      if (!button) return false;
+      button.click();
+      return true;
+    }), "应能再次点击创建");
+    await sleep(700);
+    assert.equal(await page.evaluate(() => !!document.querySelector('[role="dialog"]')), false, "时间有效时创建成功，弹窗关闭");
+
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
