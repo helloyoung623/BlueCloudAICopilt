@@ -13,6 +13,8 @@ export type LibraryFile = {
   size: string;
   format: FileFormat;
   icon: string;
+  /** 工作台产物行：值为 Artifact id；普通文件没有这个字段。 */
+  workbenchId?: string;
 };
 
 const iconByExtension: Record<string, string> = {

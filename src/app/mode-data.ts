@@ -3,6 +3,7 @@ import type { ProjectItem } from "./projects/types";
 import type { AutomationTask, AutomationIcon, ScheduleState } from "./components/automation/types";
 import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS } from "./sidebar/demo-seed.ts";
 import { ensureDemoAutomationSources } from "./automation/demo-source.ts";
+import { DEMO_WORKBENCH_TASKS } from "./workbench/demo-workbench-data.ts";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 演示模式数据隔离的中央层。
@@ -289,7 +290,8 @@ const RAW_DEMO_AUTOMATION_TASKS: AutomationTask[] = [
 const demoAutomationSeed = ensureDemoAutomationSources(SIDEBAR_DEMO_TASKS, RAW_DEMO_AUTOMATION_TASKS);
 
 export const DEMO_AUTOMATION_TASKS: AutomationTask[] = demoAutomationSeed.tasks;
-export const DEMO_TASKS: HistoryItem[] = demoAutomationSeed.conversations;
+// 演示任务：侧栏示例 + 自动化创建会话 + 两个 mock 工作台的生成任务（A 挂在导航上、B 留在任务列表）。
+export const DEMO_TASKS: HistoryItem[] = [...demoAutomationSeed.conversations, ...DEMO_WORKBENCH_TASKS];
 
 // 演示种子的数据版本。种子只在首次进入演示模式时注入，之后以落盘数据为准，
 // 所以演示数据改版（运行记录补齐成功/失败/未执行三态、正文换成真实结果、

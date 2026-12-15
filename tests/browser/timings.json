@@ -37,6 +37,7 @@
   "sidebar-row-drag.test.mjs": 28,
   "spec-render.test.mjs": 40,
   "workbench-card-sync.test.mjs": 11,
+  "workbench-library.test.mjs": 18,
   "workbench-loading-ripple.test.mjs": 1,
   "workbench-render.test.mjs": 78
 }

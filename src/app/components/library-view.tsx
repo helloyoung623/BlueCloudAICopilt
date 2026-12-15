@@ -13,6 +13,7 @@ import { useLocale } from "../i18n";
 import { useDemoMode } from "../demo-mode";
 import { makeExampleFiles } from "./library-example-files";
 import type { LibraryFile } from "./library-example-files";
+import { clampWorkbenchName, WORKBENCH_NAME_MAX_LENGTH } from "../workbench/navigation-store";
 import "./library-view.css";
 
 const actions = [
@@ -41,11 +42,16 @@ function FileIcon({ icon }: { icon: string }) {
   </span>;
 }
 
-export function LibraryView({ active, onAddToTask, onLocateMessage, projects, onUploadToProject, onCreateProject }: {
+export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFiles, onRenameWorkbench, onDeleteWorkbench, onDownloadWorkbench, projects, onUploadToProject, onCreateProject }: {
   active: boolean;
   onAddToTask?: (file: LibraryFile) => void;
   /** 「定位到消息位置」：交给上层打开来源任务并滚动到文件所在消息 */
   onLocateMessage?: (file: LibraryFile) => void;
+  /** 工作台产物行（由 App 从 Artifact + 生成任务派生，显示在列表最上面） */
+  workbenchFiles?: LibraryFile[];
+  onRenameWorkbench?: (file: LibraryFile, name: string) => void;
+  onDeleteWorkbench?: (file: LibraryFile) => void;
+  onDownloadWorkbench?: (file: LibraryFile) => void;
   /** 「上传到项目」二级菜单的目标项目（真实项目列表） */
   projects: { id: number; name: string }[];
   onUploadToProject: (file: LibraryFile, projectId: number) => void;
@@ -69,6 +75,8 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, projects, on
   const [projectAnchor, setProjectAnchor] = useState<HTMLButtonElement | null>(null);
   const [dialog, setDialog] = useState<{ type: "rename" | "delete"; file: LibraryFile } | null>(null);
   const [draftName, setDraftName] = useState("");
+  // 工作台名称沿用工作台的 10 字上限，普通文件仍为 30 字
+  const renameLimit = dialog?.file.workbenchId ? WORKBENCH_NAME_MAX_LENGTH : 30;
   const viewRef = useRef<HTMLDivElement>(null);
   const rowMenuRef = useRef<HTMLDivElement>(null);
   const projectMenuRef = useRef<HTMLDivElement>(null);
@@ -122,10 +130,11 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, projects, on
     };
   }, [menu]);
 
-  const visible = files.filter(file => matchFileFilters(file, { query, formats: selectedFormats, timeFilter }));
+  const allFiles = [...(workbenchFiles ?? []), ...files];
+  const visible = allFiles.filter(file => matchFileFilters(file, { query, formats: selectedFormats, timeFilter }));
   // 无结果时给什么文案、给哪个恢复操作，由这一处判定；组件只负责执行恢复动作。
   const emptyState = resolveLibraryEmptyState({
-    totalCount: files.length,
+    totalCount: allFiles.length,
     query,
     filtersActive: hasActiveFileFilters(selectedFormats, timeFilter),
   });
@@ -150,7 +159,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, projects, on
   const chooseAction = (action: string, file: LibraryFile) => {
     setMenu(null);
     if (action === "重命名") {
-      setDraftName(file.name);
+      setDraftName(file.workbenchId ? clampWorkbenchName(file.name) : file.name);
       setDialog({ type: "rename", file });
     } else if (action === "删除") {
       setDialog({ type: "delete", file });
@@ -160,6 +169,8 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, projects, on
       // 未传回调的调用方：给明确提示，不静默什么都不做。
       if (onLocateMessage) onLocateMessage(file);
       else toast.info(t("无法定位来源消息"));
+    } else if (action === "下载" && file.workbenchId) {
+      onDownloadWorkbench?.(file);
     } else {
       toast.info(`${t(action)} ${t("为交互示例，未连接真实文件或任务")}`);
     }
@@ -190,7 +201,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, projects, on
           <table className="library-table">
             <colgroup><col /><col className="library-col-source" /><col className="library-col-time" /><col className="library-col-size" /></colgroup>
             <thead><tr><th>{t("文件名")}</th><th className="library-col-source">{t("来源")}</th><th className="library-col-time">{t("更新时间")}</th><th className="library-col-size">{t("大小")}</th></tr></thead>
-            <tbody>{visible.map(file => <tr key={file.id} data-menu-open={menu?.file.id === file.id || undefined}>
+            <tbody>{visible.map(file => <tr key={file.id} data-library-workbench={file.workbenchId || undefined} data-menu-open={menu?.file.id === file.id || undefined}>
               <td><div className="library-filename"><FileIcon icon={file.icon} /><SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span tabIndex={0} className="min-w-0 max-w-full truncate">{file.name}</span></SmallTip></div>
                 <button type="button" aria-label={`${t("文件操作")} ${file.name}`} aria-haspopup="menu" aria-expanded={menu?.file.id === file.id} onClick={event => { setProjectAnchor(null); setMenu(current => current?.file.id === file.id ? null : { file, anchor: event.currentTarget }); }} className="library-row-action"><img src="/assets/64110.svg" alt="" /></button>
               </td>
@@ -262,7 +273,11 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, projects, on
               <DialogClose asChild><button type="button" className="rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]">{t("取消")}</button></DialogClose>
               <button type="button" onClick={() => {
                 if (!dialog) return;
-                setFiles(current => current.filter(file => file.id !== dialog.file.id));
+                if (dialog.file.workbenchId) {
+                  onDeleteWorkbench?.(dialog.file);
+                } else {
+                  setFiles(current => current.filter(file => file.id !== dialog.file.id));
+                }
                 setDialog(null);
               }} className="rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#1755e0]">{t("确定")}</button>
             </div>
@@ -276,8 +291,8 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, projects, on
             <div className="px-[12px] pb-0 pt-[16px]">
               <div className="px-[12px] pb-[24px]">
                 <div className="flex h-[32px] items-center gap-[8px] rounded-[4px] border border-[#e6e6e6] px-[8px] focus-within:border-[#1e63f5]">
-                  <input autoFocus value={draftName} maxLength={30} onChange={event => setDraftName(event.target.value)} placeholder={t("请输入")} aria-label={t("文件名称")} className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]" />
-                  <span className="shrink-0 text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">{draftName.length}/30</span>
+                  <input autoFocus value={draftName} maxLength={renameLimit} onChange={event => setDraftName(dialog?.file.workbenchId ? clampWorkbenchName(event.target.value) : event.target.value)} placeholder={t("请输入")} aria-label={t("文件名称")} className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]" />
+                  <span className="shrink-0 text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">{Array.from(draftName).length}/{renameLimit}</span>
                 </div>
               </div>
             </div>
@@ -286,7 +301,11 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, projects, on
               <button type="button" onClick={() => {
                 if (!dialog) return;
                 if (!draftName.trim()) { toast.error(t("文件名称不能为空")); return; }
-                setFiles(current => current.map(file => file.id === dialog.file.id ? { ...file, name: draftName.trim() } : file));
+                if (dialog.file.workbenchId) {
+                  onRenameWorkbench?.(dialog.file, draftName.trim());
+                } else {
+                  setFiles(current => current.map(file => file.id === dialog.file.id ? { ...file, name: draftName.trim() } : file));
+                }
                 setDialog(null);
               }} className="rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#1755e0]">{t("确定")}</button>
             </div>

@@ -113,21 +113,25 @@ import { readWorkbenchDoc } from "./workbench/doc";
 import { docFromOps } from "./workbench/operations";
 import { LocalArtifactStore, opsOf } from "./workbench/artifact";
 import type { Artifact, ArtifactOperation } from "./workbench/artifact";
-import { createArtifactFromDoc, readArtifactDoc, saveDocToArtifact, migrateLegacyCard } from "./workbench/artifact-bridge";
-import { seedDemoArtifact, wantsDemoPreview } from "./workbench/demo-seed";
+import { createArtifactFromDoc, createArtifactFromSpec, readArtifactDoc, saveDocToArtifact, migrateLegacyCard } from "./workbench/artifact-bridge";
+import { seedDemoWorkbenches, wantsDemoPreview } from "./workbench/demo-seed";
+import { DEMO_WORKBENCH_TASKS } from "./workbench/demo-workbench-data.ts";
+import { findWorkbenchMessageIndex, getWorkbenchSource, removeWorkbenchSource, setWorkbenchSource, useWorkbenchSources, workbenchKeyOfCard, workbenchSourceLabel } from "./workbench/workbench-source";
+import { triggerTextDownload, workbenchDocToMarkdown, workbenchDownloadFilename, workbenchSpecToJson } from "./workbench/export";
 import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS, sidebarDemoNextId, wantsSidebarDemo } from "./sidebar/demo-seed";
 import { useDemoMode } from "./demo-mode";
 import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, DEMO_AUTOMATION_TASKS, DEMO_SEED_VERSION, DEMO_TASKS } from "./mode-data.ts";
 import { withDemoSendTimes } from "./chat/demo-message-times.ts";
 import { demoSentText, ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
 import { makeExampleFiles } from "./components/library-example-files";
+import type { LibraryFile } from "./components/library-example-files";
 import { buildDemoLibrarySources, isUntouchedIntermediateDemoMessages, isUntouchedLegacyDemoMessages, loadSourceLinks, saveSourceLinks, resolveLibraryFileLocation, libraryLocateFailureText, sourceLinkErrorText } from "./components/library-locate";
 import { flashLocatedFileCard, flashLocatedRunMessage } from "./components/locate-animation";
 import { lockLocateScroll, releaseLocateScroll } from "./components/locate-scroll-lock";
 import { toStoredProjects, toStoredProjectsWithContent, fromStoredProjects, loadPendingFileContents, applyFileContents, commitFileContents } from "./projects/project-file-persistence.ts";
 import type { StoredProjectItem } from "./projects/project-file-persistence.ts";
 import { readPageSpec } from "./workbench/spec";
-import { getNavWorkbench, specWorkbenchKey } from "./workbench/navigation-store";
+import { clampWorkbenchName, getNavWorkbench, removeNavWorkbench, renameNavWorkbenchSpec, specWorkbenchKey, updateNavWorkbench, useNavWorkbenchIcons } from "./workbench/navigation-store";
 import type { PageSpec } from "./workbench/spec";
 import type { WorkbenchCardRef } from "./workbench/artifact-bridge";
 
@@ -570,17 +574,25 @@ export default function App() {
   }, []);
   // spec 路径：只有内存状态。doc 只留标题/用途（面板头部与消息卡片要用），不带模块，
   // 所以它既不会走旧渲染路径，也不会被写进 Artifact。
-  const applyWorkbenchSpec = useCallback((spec: PageSpec) => {
+  // 新路径下 spec 工作台也会落一份 Artifact（只存 spec）；artifactId 传入时面板按 Artifact 管理
+  // 改名 / 导航 / 删除，渲染仍以 spec 为准。
+  const applyWorkbenchSpec = useCallback((spec: PageSpec, artifactId: string | null = null, version: number | null = null) => {
     setWorkbenchSpec(spec);
     setWorkbenchDoc({ name: spec.title, ...(spec.purpose ? { purpose: spec.purpose } : {}), modules: [] });
-    setWorkbenchArtifactId(null);
+    setWorkbenchArtifactId(artifactId);
     setWorkbenchOps(null);
-    setWorkbenchVersion(null);
+    setWorkbenchVersion(version);
   }, []);
+  // 从导航项点工作台时，会先把左侧切到生成它的任务；这一刻不要把刚打开的工作台清掉。
+  const keepWorkbenchOnNavRef = useRef(false);
   // 换会话 / 回到首页时，右侧分栏里那份结构已经对不上当前对话：结构清掉，面板一起收起。
   // 只清结构不收面板的话，切到一个没有工作台的任务会白撑一块空面板（用户看到的「自动展开」）。
   // 本轮「正在生成工作台」是流事件里自己开面板，不依赖切换时保住开启状态。
   useEffect(() => {
+    if (keepWorkbenchOnNavRef.current) {
+      keepWorkbenchOnNavRef.current = false;
+      return;
+    }
     applyWorkbenchDoc(null);
     closeWorkbenchPanel({ instant: true });
   }, [activeHistoryId, applyWorkbenchDoc, closeWorkbenchPanel]);
@@ -588,17 +600,36 @@ export default function App() {
   const openArtifactById = useCallback((id: string, options?: { fullscreen?: boolean }) => {
     readArtifactDoc(artifactStore, id).then(result => {
       if (!result) return;
-      const doc = result.doc ?? { name: result.artifact.title, modules: [] };
-      applyWorkbenchDoc(doc, result.artifact.id, opsOf(result.artifact), result.artifact.currentVersion);
+      if (result.spec) {
+        // 页面结构工作台：结构随 Artifact 保存，标题以 Artifact 元数据为准（改名后刷新不回旧名）
+        applyWorkbenchSpec({ ...result.spec, title: result.artifact.title }, result.artifact.id, result.artifact.currentVersion);
+      } else {
+        const doc = result.doc ?? { name: result.artifact.title, modules: [] };
+        applyWorkbenchDoc(doc, result.artifact.id, opsOf(result.artifact), result.artifact.currentVersion);
+      }
       setWorkbenchPanelOpen(true);
       // 导航进来的工作台直接全屏：结构就绪的同一次提交里把落点定成「满屏」，不播铺开动画
       if (options?.fullscreen) enterWorkbenchFullscreen({ instant: true });
     }).catch(() => {});
-  }, [applyWorkbenchDoc, enterWorkbenchFullscreen]);
+  }, [applyWorkbenchDoc, applyWorkbenchSpec, enterWorkbenchFullscreen]);
+
+  // handleSelectHistory 定义在后面（依赖较多），这里用 ref 延迟取最新实现。
+  const handleSelectHistoryRef = useRef<(id: number) => void>(() => {});
 
   // 侧栏「更多」里的导航项：spec 路径没有 Artifact，导航项自带结构快照，重新打开就再喂一次渲染器。
   // 从导航进入的工作台默认全屏展示（Figma 10482:86325），想看分栏再点标题栏「收起」。
+  // 收起全屏后左侧要显示生成它的任务：先切到来源任务（任务被加入导航后仍留在会话里，只是不在列表显示）。
   const openNavWorkbench = useCallback((id: string) => {
+    const source = getWorkbenchSource(id);
+    if (source) {
+      const target = conversationStore.getState().conversations.find(item => item.id === source.conversationId);
+      if (target) {
+        if (activeHistoryIdRef.current !== target.id) {
+          keepWorkbenchOnNavRef.current = true;
+          handleSelectHistoryRef.current(target.id);
+        }
+      }
+    }
     const entry = getNavWorkbench(id);
     if (entry?.spec) {
       // 用导航项上的名字（可能被「编辑信息」改过），结构标题跟着走
@@ -609,14 +640,14 @@ export default function App() {
       return;
     }
     openArtifactById(id, { fullscreen: true });
-  }, [applyWorkbenchSpec, openArtifactById, enterWorkbenchFullscreen]);
+  }, [applyWorkbenchSpec, applyWorkbenchDoc, conversationStore, enterWorkbenchFullscreen, openArtifactById]);
 
   // 本地预览入口：带 ?demo=workbench 打开时补一份示例工作台并展开右侧分栏。
   // 不带参数完全不触发，聊天生成与首页最近工作台两条正常路径不受影响。
   useEffect(() => {
     if (!wantsDemoPreview()) return;
     let alive = true;
-    seedDemoArtifact(artifactStore).then(id => {
+    seedDemoWorkbenches(artifactStore).then(id => {
       if (alive && id) openArtifactById(id);
     }).catch(() => {});
     return () => {
@@ -624,10 +655,12 @@ export default function App() {
     };
   }, [openArtifactById]);
 
-  const renameArtifact = useCallback((title: string) => {
+  const renameArtifact = useCallback((rawTitle: string) => {
+    const title = clampWorkbenchName(rawTitle.trim());
+    if (!title) return;
     // spec 路径（模型直给页面结构）没有 Artifact：只改内存里的标题，面板头部 / 消息卡片立刻跟上
     setWorkbenchDoc(prev => prev ? { ...prev, name: title } : prev);
-    setWorkbenchSpec(prev => prev ? { ...prev, title } : prev);
+    setWorkbenchSpec(prev => prev ? { ...prev, title: title } : prev);
     if (!workbenchArtifactId) {
       // 消息卡片的名字也要跟上。specWorkbenchKey 不含 title（见 navigation-store），改名前后 key 一致
       const key = workbenchSpec ? specWorkbenchKey(workbenchSpec) : null;
@@ -635,22 +668,31 @@ export default function App() {
         setMessages(prev => prev.map(msg =>
           msg.workbench?.spec && specWorkbenchKey(msg.workbench.spec) === key
             ? { ...msg, workbench: { ...msg.workbench, name: title } } : msg));
+        updateNavWorkbench(key, { name: title });
+        renameNavWorkbenchSpec(key, title);
       }
       return;
     }
     artifactStore.updateMeta(workbenchArtifactId, { title }).then(artifact => {
       setWorkbenchDoc(prev => prev ? { ...prev, name: artifact.title } : prev);
-      // 编辑信息改完名后，回答下方卡片与侧栏「更多」面板同步新名字
+      setWorkbenchSpec(prev => prev ? { ...prev, title: artifact.title } : prev);
+      // 编辑信息改完名后，回答下方卡片、侧栏导航与资料库同步新名字
       setMessages(prev => prev.map(msg => msg.workbench?.artifactId === workbenchArtifactId
         ? { ...msg, workbench: { ...msg.workbench, name: artifact.title } } : msg));
+      updateNavWorkbench(workbenchArtifactId, { name: artifact.title });
+      renameNavWorkbenchSpec(workbenchArtifactId, artifact.title);
       refreshRecentArtifacts();
     }).catch(() => {});
   }, [workbenchArtifactId, workbenchSpec, refreshRecentArtifacts]);
 
   // 删除工作台：有 Artifact 就从 store 移除，spec 路径只有内存；两种都收起面板并清状态。
-  // 导航面板的入口由面板层按 id 移除。
+  // 导航面板的入口由面板层按 id 移除；这里同时清掉「工作台 ↔ 生成任务」关联。
   const deleteArtifact = useCallback(() => {
-    if (workbenchArtifactId) artifactStore.remove(workbenchArtifactId).catch(() => {});
+    if (workbenchArtifactId) {
+      artifactStore.remove(workbenchArtifactId).catch(() => {});
+      removeNavWorkbench(workbenchArtifactId);
+      removeWorkbenchSource(workbenchArtifactId);
+    }
     closeWorkbenchPanel({ instant: true });
     applyWorkbenchDoc(null);
     refreshRecentArtifacts();
@@ -1095,9 +1137,10 @@ export default function App() {
     //   成功记录不会被上面的补齐删掉，所以整条预置任务按当前种子重建一次。
     if (demo && seedOk && conversations !== null) {
       const storedSeedVersion = loadJSON<number>(scopedKeyFor(true, APP_DEMO_SEED_VERSION_KEY));
-      const migrated = storedSeedVersion === DEMO_SEED_VERSION
-        ? ensureDemoAutomationSources(conversations, automationTasks ?? [])
-        : resetDemoAutomationSources(conversations, automationTasks ?? [], DEMO_AUTOMATION_TASKS);
+      const outdatedSeed = storedSeedVersion !== DEMO_SEED_VERSION;
+      const migrated = outdatedSeed
+        ? resetDemoAutomationSources(conversations, automationTasks ?? [], DEMO_AUTOMATION_TASKS)
+        : ensureDemoAutomationSources(conversations, automationTasks ?? []);
       if (migrated.changed) {
         conversations = migrated.conversations;
         automationTasks = migrated.tasks;
@@ -1107,7 +1150,26 @@ export default function App() {
           toast.error("演示自动化任务升级失败，请刷新后重试", { id: "demo-automation-seed" });
         }
       }
-      if (seedOk && storedSeedVersion !== DEMO_SEED_VERSION) {
+      // 旧版演示数据没有两个 mock 工作台的生成任务：按种子版本一次性补齐（用户删过的不复活）；
+      // 已存在的种子任务同步换成最新内容（例如补上模拟执行过程），保留项目归属。
+      if (seedOk && outdatedSeed) {
+        const current = conversations ?? [];
+        const seedById = new Map(DEMO_WORKBENCH_TASKS.map(item => [item.id, item]));
+        const existingIds = new Set(current.map(item => item.id));
+        const additions = DEMO_WORKBENCH_TASKS.filter(item => !existingIds.has(item.id));
+        const refreshed = current.map(item => {
+          const seed = seedById.get(item.id);
+          return seed ? { ...item, title: seed.title, messages: seed.messages, createdAt: item.createdAt ?? seed.createdAt } : item;
+        });
+        if (additions.length || refreshed.some((item, index) => item !== current[index])) {
+          conversations = [...refreshed, ...additions];
+          if (!saveJSON(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
+            seedOk = false;
+            toast.error("演示工作台任务升级失败，请刷新后重试", { id: "demo-workbench-seed" });
+          }
+        }
+      }
+      if (seedOk && outdatedSeed) {
         saveJSON(scopedKeyFor(true, APP_DEMO_SEED_VERSION_KEY), DEMO_SEED_VERSION);
       }
     }
@@ -1257,10 +1319,10 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [automationTasks, isDemoMode]);
 
-  // 演示模式补一份示例工作台；真实模式回到自己那套（各自命名空间）。
+  // 演示模式补两份 mock 工作台；真实模式回到自己那套（各自命名空间）。
   useEffect(() => {
     if (isDemoMode) {
-      seedDemoArtifact(artifactStore).then(() => refreshRecentArtifacts()).catch(() => refreshRecentArtifacts());
+      seedDemoWorkbenches(artifactStore).then(() => refreshRecentArtifacts()).catch(() => refreshRecentArtifacts());
     } else {
       refreshRecentArtifacts();
     }
@@ -1517,6 +1579,7 @@ export default function App() {
     // 否则同一批里刚落地的后台流式内容会被旧快照盖掉。
     applyToConversation(id, toInstantMessages);
   };
+  handleSelectHistoryRef.current = handleSelectHistory;
 
   // 执行过程把已展开的步骤数回写到消息上：切走再回来能续上，工具 loading 态不会丢
   const handleProcessProgress = (index: number, progress: { shown: number; batchStart: number }) => {
@@ -1966,6 +2029,22 @@ export default function App() {
             applyToConversation(convId, prev => prev.map(m =>
               m.role === "ai" && m.streaming && m.runId === runId ? { ...m, workbench } : m,
             ));
+            // 工作台是产物：spec 路径同样落一份 Artifact（结构随 Artifact 保存）进资料库，
+            // 并记下「生成它的任务」；消息卡片回填 artifactId，后续改名 / 导航 / 定位都以它为准。
+            createArtifactFromSpec(artifactStore, spec).then(artifact => {
+              workbenchArtifactIdForRun = artifact.id;
+              const taskTitle = conversationStore.getState().conversations.find(item => item.id === convId)?.title;
+              setWorkbenchSource(artifact.id, { conversationId: convId, ...(taskTitle ? { taskTitle } : {}) });
+              if (activeHistoryIdRef.current === convId) {
+                applyWorkbenchSpec({ ...spec, title: artifact.title }, artifact.id, artifact.currentVersion);
+              }
+              applyToConversation(convId, prev => prev.map(m =>
+                m.role === "ai" && m.runId === runId && m.workbench
+                  ? { ...m, workbench: { name: m.workbench.name, date: m.workbench.date, artifactId: artifact.id } }
+                  : m,
+              ));
+              refreshRecentArtifacts();
+            }).catch(() => {});
           }
           if (doc && workbenchRun && !spec) {
             workbenchDocForRun = doc;
@@ -1974,6 +2053,8 @@ export default function App() {
             // 存储失败时保留 doc-only 消息，旧渲染路径照常工作。
             createArtifactFromDoc(artifactStore, doc).then(artifact => {
               workbenchArtifactIdForRun = artifact.id;
+              const taskTitle = conversationStore.getState().conversations.find(item => item.id === convId)?.title;
+              setWorkbenchSource(artifact.id, { conversationId: convId, ...(taskTitle ? { taskTitle } : {}) });
               if (activeHistoryIdRef.current === convId) applyWorkbenchDoc(doc, artifact.id, opsOf(artifact), artifact.currentVersion);
               // 卡片可能已先写入 doc-only 版本，这里回填 id 引用；两种到达顺序都要对。
               applyToConversation(convId, prev => prev.map(m =>
@@ -2557,7 +2638,12 @@ export default function App() {
     // 的重渲染结束、新挂载的 ChatInput 订阅上焦点请求后再发（三处输入框统一生效）。
     setTimeout(requestInputFocus, 0);
   };
-  const handleAddLibraryFileToTask = (file: { id: string; name: string; size: string; extension?: string }) => {
+  const handleAddLibraryFileToTask = (file: { id: string; name: string; size: string; extension?: string; workbenchId?: string }) => {
+    // 工作台产物没有真实文件：按同名 JSON 附件添加进新任务（与普通文件走同一条链路）。
+    if (file.workbenchId) {
+      handleAddLibraryFileToTask({ id: file.id, name: `${file.name}.json`, size: "100KB", extension: "json" });
+      return;
+    }
     handleNewChat();
     const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
     const size = parseFileSize(file.size);
@@ -2835,9 +2921,137 @@ export default function App() {
     window.requestAnimationFrame(scrollWhenReady);
   };
 
+  // ── 资料库里的工作台行：重命名 / 删除 / 下载 / 定位（与普通文件行菜单保持一致，全部生效）──
+  const renameWorkbenchFromLibrary = (file: LibraryFile, name: string) => {
+    const id = file.workbenchId;
+    const title = clampWorkbenchName(name.trim());
+    if (!id || !title) return;
+    artifactStore.updateMeta(id, { title }).then(artifact => {
+      updateNavWorkbench(id, { name: artifact.title });
+      renameNavWorkbenchSpec(id, artifact.title);
+      if (workbenchArtifactId === id) {
+        setWorkbenchDoc(prev => prev ? { ...prev, name: artifact.title } : prev);
+        setWorkbenchSpec(prev => prev ? { ...prev, title: artifact.title } : prev);
+      }
+      // 回答下方的工作台卡片名字同步（可能不在当前会话里，遍历全部会话）
+      setHistory(items => items.map(item => ({
+        ...item,
+        messages: item.messages.map(msg => msg.workbench?.artifactId === id
+          ? { ...msg, workbench: { ...msg.workbench, name: artifact.title } }
+          : msg),
+      })));
+      refreshRecentArtifacts();
+    }).catch(() => toast.error("重命名失败，请稍后重试"));
+  };
+  const deleteWorkbenchFromLibrary = (file: LibraryFile) => {
+    const id = file.workbenchId;
+    if (!id) return;
+    artifactStore.remove(id).catch(() => {});
+    removeNavWorkbench(id);
+    removeWorkbenchSource(id);
+    if (workbenchArtifactId === id) {
+      closeWorkbenchPanel({ instant: true });
+      applyWorkbenchDoc(null);
+    }
+    refreshRecentArtifacts();
+    toast(t("工作台已删除"));
+  };
+  const downloadWorkbenchFromLibrary = async (file: LibraryFile) => {
+    const id = file.workbenchId;
+    if (!id) return;
+    try {
+      const result = await readArtifactDoc(artifactStore, id);
+      if (!result) {
+        toast.error("工作台不存在，无法下载");
+        return;
+      }
+      const { artifact, doc, spec } = result;
+      if (spec) {
+        triggerTextDownload(workbenchDownloadFilename(artifact.title, "json"), workbenchSpecToJson(spec), "application/json");
+      } else {
+        triggerTextDownload(
+          workbenchDownloadFilename(artifact.title, "md"),
+          workbenchDocToMarkdown(doc ?? { name: artifact.title, modules: [] }),
+          "text/markdown;charset=utf-8",
+        );
+      }
+      toast.success(`已开始下载 ${artifact.title}`);
+    } catch {
+      toast.error("下载失败，请稍后重试");
+    }
+  };
+
   // 资料库文件「定位到消息位置」：按当前模式读关联，打开来源任务并滚到文件所在消息。
   // 关联读写失败、来源任务/消息被删都明确 toast，绝不跳到相邻消息或别的任务。
-  const handleLocateLibraryFile = (file: { id: string; name: string }) => {
+  const handleLocateLibraryFile = (file: LibraryFile) => {
+    // 工作台产物：关联表在 workbench-source，按「工作台标识」打开生成它的任务并定位到工作台卡片。
+    if (file.workbenchId) {
+      const key = file.workbenchId;
+      const link = getWorkbenchSource(key);
+      if (!link) {
+        toast.error(libraryLocateFailureText("no-source"), { id: "library-locate" });
+        return;
+      }
+      const target = history.find(item => item.id === link.conversationId);
+      if (!target) {
+        toast.error(libraryLocateFailureText("conversation-deleted"), { id: "library-locate" });
+        return;
+      }
+      const messageIndex = findWorkbenchMessageIndex(target.messages, key);
+      if (messageIndex < 0) {
+        toast.error(libraryLocateFailureText("message-deleted"), { id: "library-locate" });
+        return;
+      }
+      lockLocateScroll();
+      setMobileNavigationOpen(false);
+      setStage("idle");
+      dispatchView({ type: "chat" });
+      setChatAutomationId(null);
+      clearDraftAttachments(true);
+      setInput("");
+      setSelectedProjectId(null);
+      setActiveProjectId(target.projectId ?? null);
+      setActiveHistoryId(target.id);
+      const token = ++libraryLocateSeq.current;
+      const demoAtLocate = getDemoMode();
+      const modeAtLocate = modeSwitchSeq.current;
+      applyToConversation(target.id, toInstantMessages);
+      const stillCurrent = () => token === libraryLocateSeq.current
+        && getDemoMode() === demoAtLocate
+        && modeSwitchSeq.current === modeAtLocate
+        && activeViewRef.current === "chat"
+        && activeHistoryIdRef.current === target.id;
+      const deadline = performance.now() + 3000;
+      const scrollWhenReady = () => {
+        if (!stillCurrent()) { releaseLocateScroll(); return; }
+        const scroller = document.querySelector<HTMLElement>("[data-chat-scroll]");
+        const row = scroller?.querySelector<HTMLElement>(`[data-message-index="${messageIndex}"]`);
+        if (!row) {
+          if (performance.now() < deadline) window.requestAnimationFrame(scrollWhenReady);
+          else releaseLocateScroll();
+          return;
+        }
+        if (!stillCurrent()) { releaseLocateScroll(); return; }
+        const card = row.querySelector<HTMLElement>("[data-workbench-card]") ?? row;
+        let settledTop: number | null = null;
+        const scrollToCard = () => {
+          if (!stillCurrent()) return false;
+          if (settledTop !== null && scroller && Math.abs(scroller.scrollTop - settledTop) > 4) return false;
+          const latest = document.querySelector<HTMLElement>(`[data-message-index="${messageIndex}"] [data-workbench-card]`);
+          if (!latest) return false;
+          latest.scrollIntoView({ behavior: "instant", block: "center" });
+          if (scroller) settledTop = scroller.scrollTop;
+          return true;
+        };
+        scrollToCard();
+        flashLocatedFileCard(card);
+        for (const delay of [80, 200, 400, 900, 1500]) {
+          window.setTimeout(() => { scrollToCard(); }, delay);
+        }
+      };
+      window.requestAnimationFrame(scrollWhenReady);
+      return;
+    }
     const read = loadSourceLinks(getDemoMode(), window.localStorage);
     if (!read.ok) {
       toast.error(sourceLinkErrorText(read.error), { id: "library-locate" });
@@ -3185,6 +3399,28 @@ export default function App() {
   const agentRunning = activeHistoryId !== null && isGenerating(generationByConversation.get(activeHistoryId));
 
   // ── 会话域 / 聊天域给组件消费的值 ──────────────────────────────────────────
+  // 资料库里的「工作台」产物条目：名称跟 Artifact（工作台改名同步），来源是生成它的任务
+  // （任务在项目下显示「项目名/任务名」），更新时间取 Artifact.updatedAt。
+  const workbenchSources = useWorkbenchSources();
+  const navWorkbenchIcons = useNavWorkbenchIcons();
+  const workbenchLibraryFiles = useMemo<LibraryFile[]>(() => recentArtifacts.map(artifact => {
+    const link = workbenchSources[artifact.id];
+    const conversation = link ? history.find(item => item.id === link.conversationId) : undefined;
+    const project = conversation?.projectId !== undefined
+      ? projects.find(item => item.id === conversation.projectId)
+      : undefined;
+    const iconId = navWorkbenchIcons[artifact.id] ?? "app";
+    return {
+      id: `workbench:${artifact.id}`,
+      workbenchId: artifact.id,
+      name: artifact.title,
+      source: workbenchSourceLabel({ link, conversation, projectName: project?.name }),
+      modified: new Date(artifact.updatedAt),
+      size: "—",
+      format: "其他",
+      icon: `workbench-icon-${iconId}`,
+    };
+  }), [recentArtifacts, workbenchSources, history, projects, navWorkbenchIcons]);
   // 侧栏只拿任务投影（不含 messages）：流式正文每来一个 token，投影内容不变、引用也不变，
   // Context 就不会把整个侧栏带着重渲染。
   const sidebarTasks = useStableValue(useMemo(() => toSidebarTasks(history), [history]), sameSidebarTasks);
@@ -3371,7 +3607,7 @@ export default function App() {
         {libraryEverOpened && (
         <div className={libraryOpen ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           <Suspense fallback={null}>
-          <LibraryView active={libraryOpen} onAddToTask={handleAddLibraryFileToTask} onLocateMessage={handleLocateLibraryFile} projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))} onUploadToProject={(file, projectId) => startFileImport([{ name: file.name, size: parseFileSize(file.size) }], "产物", projectId)} onCreateProject={() => setLibraryCreateProjectOpen(true)} />
+          <LibraryView active={libraryOpen} onAddToTask={handleAddLibraryFileToTask} onLocateMessage={handleLocateLibraryFile} workbenchFiles={workbenchLibraryFiles} onRenameWorkbench={renameWorkbenchFromLibrary} onDeleteWorkbench={deleteWorkbenchFromLibrary} onDownloadWorkbench={downloadWorkbenchFromLibrary} projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))} onUploadToProject={(file, projectId) => startFileImport([{ name: file.workbenchId ? `${file.name}.json` : file.name, size: parseFileSize(file.workbenchId ? "1KB" : file.size) }], "产物", projectId)} onCreateProject={() => setLibraryCreateProjectOpen(true)} />
           </Suspense>
         </div>
         )}
@@ -3446,6 +3682,7 @@ export default function App() {
                   const conversationId = activeHistoryIdRef.current;
                   migrateLegacyCard(artifactStore, card).then(artifact => {
                     if (!artifact || !conversationId) return;
+                    setWorkbenchSource(artifact.id, { conversationId });
                     applyToConversation(conversationId, prev => prev.map(m =>
                       m.role === "ai" && m.workbench && m.workbench.name === card.name && !m.workbench.artifactId
                         ? { ...m, workbench: { ...m.workbench, artifactId: artifact.id } }

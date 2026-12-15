@@ -35,6 +35,21 @@ export function createArtifactFromDoc(
   });
 }
 
+export function createArtifactFromSpec(
+  store: ArtifactStore,
+  spec: PageSpec,
+  options: { id?: string; ownerId?: string } = {},
+): Promise<Artifact> {
+  return store.create({
+    title: spec.title,
+    ...(spec.purpose ? { purpose: spec.purpose } : {}),
+    ops: [],
+    spec,
+    ...(options.id ? { id: options.id } : {}),
+    ...(options.ownerId ? { ownerId: options.ownerId } : {}),
+  });
+}
+
 /** 保存当前结构：ops 整份重建后追加一个版本，历史版本不动。 */
 export function saveDocToArtifact(
   store: ArtifactStore,
@@ -45,12 +60,19 @@ export function saveDocToArtifact(
   return store.appendOps(id, workbenchOperations(doc) as ArtifactOperation[], options);
 }
 
-/** 从 Artifact 读回工作台结构（title 在元数据里，ops 里没有）。 */
-export async function readArtifactDoc(store: ArtifactStore, id: string): Promise<{ artifact: Artifact; doc: WorkbenchDoc | null } | null> {
+/**
+ * 从 Artifact 读回工作台结构（title 在元数据里，ops 里没有）。
+ * 页面结构（PageSpec）工作台没有 doc ops，spec 随 Artifact 一起返回。
+ */
+export async function readArtifactDoc(
+  store: ArtifactStore,
+  id: string,
+): Promise<{ artifact: Artifact; doc: WorkbenchDoc | null; spec: PageSpec | null } | null> {
   const artifact = await store.get(id);
   if (!artifact) return null;
-  const doc = docFromOps(opsOf(artifact), artifact.title);
-  return { artifact, doc };
+  const spec = artifact.spec ?? null;
+  const doc = spec ? null : docFromOps(opsOf(artifact), artifact.title);
+  return { artifact, doc, spec };
 }
 
 /**

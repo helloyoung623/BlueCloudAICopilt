@@ -112,6 +112,7 @@ test("构建工作台：动效先出，结构到后渲染模块卡片，关闭�
         label: document.querySelector("[data-workbench-fullscreen]")?.getAttribute("aria-label") ?? "",
         // 图标按图形语义取：朝外＝全屏（素材名 taskpanel-collapse），朝内＝收起（素材名 taskpanel-expand）
         icon: (document.querySelector("[data-workbench-fullscreen] img")?.getAttribute("src") ?? "").split("/").pop() ?? "",
+        hasClose: Boolean(document.querySelector('aside button[aria-label="关闭"]')),
       };
     });
     // 分栏自己的展开动画（360ms）播完再量宽度，否则量到的是中间值
@@ -120,6 +121,7 @@ test("构建工作台：动效先出，结构到后渲染模块卡片，关闭�
     assert.equal(split.phase, "off", "默认是分栏");
     assert.equal(split.label, "全屏", "默认给出「全屏」入口");
     assert.equal(split.icon, "taskpanel-collapse.svg", "分栏态是朝外的双箭头（素材名叫 collapse，图形是向外扩）");
+    assert.equal(split.hasClose, true, "分栏态应显示关闭按钮");
 
     await page.click("[data-workbench-fullscreen]");
     await page.waitForFunction(() => {
@@ -136,6 +138,7 @@ test("构建工作台：动效先出，结构到后渲染模块卡片，关闭�
     assert.equal(full.headerHeight, 48, "标题栏高度按设计稿保持 48");
     assert.equal(full.label, "退出全屏", "全屏后同一个按钮变成「收起」");
     assert.equal(full.icon, "taskpanel-expand.svg", "全屏态是朝内的双箭头（素材名叫 expand，图形是向内收）");
+    assert.equal(full.hasClose, false, "全屏态不显示关闭按钮");
     assert.equal(await page.$$eval("[data-workbench-module]", nodes => nodes.length), 3, "全屏只改落点，模块不动");
 
     // Esc 也能退出全屏
@@ -145,6 +148,7 @@ test("构建工作台：动效先出，结构到后渲染模块卡片，关闭�
     assert.equal(restored.wrap, split.wrap, "退出全屏回到原分栏宽度");
     assert.equal(restored.label, "全屏", "按钮文案跟着回到「全屏」");
     assert.equal(restored.icon, "taskpanel-collapse.svg", "退出全屏后图标也回到朝外的「全屏」");
+    assert.equal(restored.hasClose, true, "退出全屏后关闭按钮恢复显示");
 
     // ②″ 从导航进入工作台默认全屏：先加入导航，关掉面板，再从侧栏「更多」点回来
     await page.click("[data-workbench-more]");
@@ -187,6 +191,7 @@ test("构建工作台：动效先出，结构到后渲染模块卡片，关闭�
     assert.equal(navState.wrap, navState.layout, "导航进来的工作台直接铺满主区域");
     assert.equal(navState.label, "退出全屏", "导航进来的工作台处于全屏态");
     assert.equal(navState.icon, "taskpanel-expand.svg", "导航全屏进来的图标同样是朝内");
+    assert.equal(navState.hasClose, false, "导航全屏进入时不显示关闭按钮");
     assert.equal(await page.$$eval("[data-workbench-module]", nodes => nodes.length), 3, "导航重开的结构与之前一致");
 
     // 收起回分栏，后面的断言（关闭 → 点卡片重开）按分栏继续
