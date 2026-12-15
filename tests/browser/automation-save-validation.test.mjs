@@ -193,7 +193,8 @@ test("仅一次过期：改排期即校验出红字 + 保存拦下；改成未�
     }, todayLabel);
     assert.equal(todayDisabled, false, "今天仍可选");
 
-    // 改「当」日期到今天（今天 10:00 已过）→ 改了字段的值就立即校验出红字
+    // 改「当」日期到今天，并把时刻改到 00:00（今天 00:00 在任何时区、任何时刻都已是过去）
+    // 不能假设「今天 10:00 已过」：CI 跑在 UTC 凌晨时 10:00 还在未来，红字不会出现
     const pickedToday = await page.evaluate(label => {
       const button = document.querySelector(`button[aria-label="${label}"]`);
       if (!button || button.disabled) return false;
@@ -201,6 +202,31 @@ test("仅一次过期：改排期即校验出红字 + 保存拦下；改成未�
       return true;
     }, todayLabel);
     assert.equal(pickedToday, true, "应能选中今天");
+    await sleep(300);
+
+    const openedTime = await page.evaluate(() => {
+      const button = [...document.querySelectorAll("aside button")]
+        .find(node => /^\d{2}:\d{2}$/.test((node.textContent || "").trim()) && !node.className.includes("border"));
+      if (!button) return false;
+      button.click();
+      return true;
+    });
+    assert.equal(openedTime, true, "应能打开排期时间选择");
+    await sleep(300);
+    const pickedHour = await page.evaluate(() => {
+      // 时列在前、分列在后；选 00 时（分已是 00）→ 00:00
+      const item = [...document.querySelectorAll("[data-operation-menu] button")]
+        .find(node => (node.textContent || "").trim() === "00");
+      if (!item) return false;
+      item.click();
+      return true;
+    });
+    assert.equal(pickedHour, true, "应能在时间面板选中 00 时");
+    await sleep(200);
+    // 点空白处收起时间面板（派发 pointerdown，触发 useDismissOnOutside）
+    await page.evaluate(() => {
+      document.querySelector("aside")?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    });
     await sleep(300);
     assert.equal(await expiredHintCount(page), 1, "改动排期后立即展示过期红字（无需点保存）");
 
