@@ -1271,7 +1271,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                 ? { name: file.name, size: file.blob.size, blob: file.blob }
                 : { name: file.name, size: file.size, ...(file.url ? { url: file.url } : {}) }], "产物", project.id)} />
             ) : orderedTasks.length > 0 ? (
-              <div className="flex flex-col gap-[8px]">
+              <div className="mx-auto flex w-full max-w-[800px] flex-col gap-[8px]">
                 {orderedTasks.map(task => (
                   <div key={task.id} data-project-task={task.id} className={`group flex min-h-[40px] shrink-0 items-center gap-[12px] rounded-[8px] px-[8px] py-[8px] hover:bg-[#f2f2f2] focus-within:bg-[#f2f2f2] ${taskMenu?.id === task.id ? "bg-[#f2f2f2]" : ""}`}>
                     <button type="button" onClick={() => onSelectTask(task.id)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-[12px] bg-transparent p-0 text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">

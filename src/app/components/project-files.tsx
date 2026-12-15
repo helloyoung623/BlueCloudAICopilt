@@ -18,10 +18,10 @@ export type { ProjectFile, ProjectFiles, SourceStatus } from "../projects/types"
 const statuses: SourceStatus[] = ["enabled", "enabled", "disabled", "enabled", "enabled"];
 // 上传人样例：两字 / 三字姓名混用，拼音首字母（C L W S Z H）互不重复
 const DEMO_OWNERS = ["陈志远", "林晚晴", "吴敏", "苏子墨", "郑浩", "韩静怡"];
-// 产物「来源」列展示任务（或「项目/任务」）名称，与资料库来源列口径一致
+// 产物「来源」列只展示任务名称（Figma 9393:81788），不带「项目名称/」前缀
 const DEMO_ARTIFACT_SOURCES = [
-  "季度经营复盘", "星辰探索计划/方案评审", "数据看板搭建", "蓝海创新项目/市场调研",
-  "用户体验优化", "数据中台迁移/架构设计", "供应链协同/对账", "品牌焕新工程/视觉稿",
+  "季度经营复盘", "方案评审", "数据看板搭建", "市场调研",
+  "用户体验优化", "架构设计", "对账", "视觉稿",
 ];
 
 const kb = (value: number) => Math.round(value * 1024);
@@ -308,7 +308,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
                 const content: Record<string, ReactNode> = {
                   name: (
                     <div className="flex min-w-0 items-center gap-[8px]">
-                      <span className={`size-[16px] shrink-0 ${file.status === "disabled" ? "opacity-30" : ""}`}><span className={`inline-flex origin-top-left ${fileIcon(file.name) === "18532" ? "size-[24px] scale-[0.666667]" : ""}`}><img src={`/assets/${fileIcon(file.name)}.svg`} alt="" className="max-w-none" /></span></span>
+                      <span className={`size-[24px] shrink-0 ${file.status === "disabled" ? "opacity-30" : ""}`}><img src={`/assets/${fileIcon(file.name)}.svg`} alt="" className="size-[24px] max-w-none" /></span>
                       <SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span className={`block min-w-0 truncate ${file.status === "disabled" ? "text-[rgba(0,0,0,0.26)]" : ""}`}>{file.name}</span></SmallTip>
                     </div>
                   ),
