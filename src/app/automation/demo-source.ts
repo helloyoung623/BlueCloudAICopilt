@@ -30,6 +30,7 @@ const SOURCE_IDS: Record<string, number> = {
   "demo-automation-4": 9204,
   "demo-automation-5": 9205,
   "demo-automation-6": 9206,
+  "demo-automation-7": 9207,
 };
 
 // 勾选「每次执行都新建任务」的预置任务：每次执行都开一条新会话，所以运行记录不能落在

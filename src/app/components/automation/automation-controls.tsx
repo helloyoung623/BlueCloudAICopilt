@@ -361,7 +361,7 @@ function NumberStepper({ value, onChange, min = 1, max = 999, width = 80, suffix
         <button
           type="button"
           aria-label={t("减少")}
-          disabled={disabled}
+          disabled={disabled || value <= min}
           onClick={() => onChange(clamp(value - 1))}
           className={`flex h-[16px] items-center justify-center ${disabled ? "cursor-not-allowed" : "cursor-pointer hover:bg-[#e6e6e6]"}`}
         >
@@ -691,6 +691,8 @@ function AdvancedSettings({
   timezone: timezoneProp,
   onTimezoneChange,
   endTimeExpired = false,
+  // 「重复 N 次后结束」的运行进度：不传表示当前不是重复模式，不渲染 runs/N
+  repeatRuns,
   runTarget,
   onRunTargetChange,
   conversations,
@@ -719,6 +721,7 @@ function AdvancedSettings({
   // 「结束时间 = 指定时间」已过且用户点过保存：在结束时间下方出红字（详情栏传入；
   // 新建弹窗不校验过期，不传）
   endTimeExpired?: boolean;
+  repeatRuns?: number;
   runTarget: AutomationRunTarget;
   onRunTargetChange: (patch: Partial<AutomationRunTarget>) => void;
   conversations: { id: number; title: string }[];
@@ -769,7 +772,17 @@ function AdvancedSettings({
     </button>
   );
   const endTimeField = <TimeChip value={endTime} onChange={setEndTime} variant="field" disabled={disabled} />;
-  const repeatField = <NumberStepper value={repeatTimes} onChange={setRepeatTimes} width={120} suffix={t("次后")} min={1} max={99} disabled={disabled} />;
+  // 「重复」模式的次数下限 = 已运行次数 + 1；进度文本按设计稿 10701:100392（x=217 / y=60）
+  const repeatMin = (repeatRuns ?? 0) + 1;
+  const repeatField = <NumberStepper value={repeatTimes} onChange={setRepeatTimes} width={120} suffix={t("次后")} min={repeatMin} max={99} disabled={disabled} />;
+  const repeatProgress = repeatRuns === undefined ? null : (
+    <span
+      aria-label={t("运行进度")}
+      className="shrink-0 whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]"
+    >
+      {repeatRuns}/{repeatTimes}
+    </span>
+  );
   const calendarMenu = endDateAnchor && <CalendarMenu
     anchor={endDateAnchor}
     onClose={() => setEndDateAnchor(null)}
@@ -810,7 +823,9 @@ function AdvancedSettings({
               {locale === "en" && endMode === mode && mode === "指定时间" && (
                 <div className="flex flex-wrap items-center gap-[8px]">{endDateField}{endTimeField}{calendarMenu}</div>
               )}
-              {locale === "en" && endMode === mode && mode === "重复" && repeatField}
+              {locale === "en" && endMode === mode && mode === "重复" && (
+                <div className="flex flex-wrap items-center gap-[8px]">{repeatField}{repeatProgress}</div>
+              )}
             </div>
           ))}
 
@@ -823,7 +838,10 @@ function AdvancedSettings({
             </Fragment>
           )}
           {locale !== "en" && endMode === "重复" && (
-            <div className="absolute left-[89px] top-[55px]">{repeatField}</div>
+            <Fragment>
+              <div className="absolute left-[89px] top-[55px]">{repeatField}</div>
+              {repeatProgress && <div className="absolute left-[217px] top-[60px]">{repeatProgress}</div>}
+            </Fragment>
           )}
         </div>
         {/* 指定时间已过：与「当」同款红字（#FC5926 12/20px），点保存校验时才出现 */}

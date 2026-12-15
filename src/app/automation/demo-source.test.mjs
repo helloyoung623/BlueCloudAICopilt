@@ -11,7 +11,7 @@ import { runResultPreview } from "./run-preview.ts";
 test("种子任务带落点，且落点指向真实存在的会话消息", () => {
   const byId = new Map(DEMO_TASKS.map(item => [item.id, item]));
   const demoTasks = DEMO_AUTOMATION_TASKS.filter(task => task.id.startsWith("demo-automation-"));
-  assert.equal(demoTasks.length, 6, "六个预置演示任务都应参与种子升级");
+  assert.equal(demoTasks.length, 7, "七个预置演示任务都应参与种子升级");
 
   for (const task of demoTasks) {
     assert.ok(task.sourceConversationId !== undefined, `${task.id} 应有创建会话 id`);
@@ -100,8 +100,8 @@ test("旧种子（缺创建会话/落点）就地补齐，用户自建任务不�
   const source = ensureDemoAutomationSources([], [...legacyTasks, userTask]);
 
   assert.equal(source.changed, true);
-  // 6 条创建会话（「每次执行都新建任务」那条任务的执行会话另算，不进 addedConversations）
-  assert.equal(source.addedConversations.length, 6);
+  // 7 条创建会话（「每次执行都新建任务」那条任务的执行会话另算，不进 addedConversations）
+  assert.equal(source.addedConversations.length, 7);
   for (const task of source.tasks) {
     if (task.id === "my-own-task") {
       assert.equal(task.sourceConversationId, undefined, "用户自建任务不被改写");

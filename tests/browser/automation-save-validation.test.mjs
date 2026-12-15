@@ -489,3 +489,142 @@ test("新建任务：仅一次时间过期实时校验并拦创建；改成未�
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });
+
+// 「重复 N 次后结束」的运行进度与次数下限：
+//   1. 已跑 2 次的预置任务详情显示 2/10，最小次数 = 3（手动输入更小自动回到 3、减号不能继续减）；
+//   2. 从「永不」切到「重复」时旧执行不计数，保存后再打开显示 0/10；
+//   3. 新建弹窗里选「重复」显示 0/N，创建后任务详情仍显示 0/N。
+test("重复次数进度：2/10 与下限 3；从永不切到重复后 0/10", { timeout: 90000 }, async () => {
+  const scopeText = (page, scope) => page.evaluate(selector => (document.querySelector(selector)?.textContent || ""), scope);
+  const clickRadio = (page, scope, label) => page.evaluate(({ selector, needle }) => {
+    const radio = [...document.querySelectorAll(`${selector} [role="radio"]`)]
+      .find(node => (node.textContent || "").trim() === needle);
+    if (!radio) return false;
+    radio.click();
+    return true;
+  }, { selector: scope, needle: label });
+  const repeatInputValue = page => page.evaluate(() => {
+    const input = document.querySelector('aside input[inputmode="numeric"]');
+    return input ? input.value : null;
+  });
+  const setRepeatInput = (page, value) => page.evaluate(next => {
+    const input = document.querySelector('aside input[inputmode="numeric"]');
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+    setter.call(input, next);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }, value);
+
+  await withPage(browser, app, async ({ page, errors }) => {
+    assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
+    await waitForText(page, "每日早报", 8000);
+
+    // 预置任务：重复 10 次后结束，已成功执行 2 次（失败那条也算一次）
+    assert.ok(await openTaskDetail(page, "客服知识库巡检"), "应能打开客服知识库巡检详情");
+    await waitForText(page, "高级设置", 8000);
+    assert.ok(await clickText(page, "高级设置"), "应能展开高级设置");
+    await sleep(400);
+    assert.ok((await scopeText(page, "aside")).includes("2/10"), "详情应显示运行进度 2/10");
+    assert.equal(await repeatInputValue(page), "10", "次数输入回显 10");
+
+    // 下限 = 运行次数 + 1 = 3：手动填 2 / 1 都回到 3，到 3 后减号不能再往下
+    assert.ok(await setRepeatInput(page, "2"), "应能编辑次数");
+    await sleep(200);
+    assert.equal(await repeatInputValue(page), "3", "填 2 自动回到下限 3");
+    assert.ok(await setRepeatInput(page, "1"), "应能再次编辑次数");
+    await sleep(200);
+    assert.equal(await repeatInputValue(page), "3", "填 1 自动回到下限 3");
+    const decreaseDisabled = await page.evaluate(() => {
+      const button = [...document.querySelectorAll('aside button[aria-label="减少"]')][0];
+      return button ? button.disabled : null;
+    });
+    assert.equal(decreaseDisabled, true, "已经到下限，减号应禁用");
+    assert.ok(await page.evaluate(() => {
+      const button = [...document.querySelectorAll('aside button')].find(node => node.getAttribute("aria-label") === "关闭详情");
+      if (!button) return false;
+      button.click();
+      return true;
+    }), "应能关闭详情且不保存改动");
+
+    // 从「永不」切到「重复」：之前跑过的次数不计，显示 0/10；保存再打开仍是 0/10
+    assert.ok(await openTaskDetail(page, "每日早报"), "应能打开每日早报详情");
+    await waitForText(page, "高级设置", 8000);
+    assert.ok(await clickText(page, "高级设置"), "应能展开高级设置");
+    await sleep(400);
+    assert.ok(await clickRadio(page, "aside", "重复"), "应能切换结束方式为「重复」");
+    await sleep(300);
+    assert.ok((await scopeText(page, "aside")).includes("0/10"), "切到重复后旧执行不计数，显示 0/10");
+    assert.ok(await clickAsideButton(page, "保存"), "应能保存");
+    await sleep(700);
+    assert.ok(await openTaskDetail(page, "每日早报"), "应能再次打开详情");
+    await waitForText(page, "高级设置", 8000);
+    assert.ok(await clickText(page, "高级设置"), "应能展开高级设置");
+    await sleep(400);
+    assert.ok((await scopeText(page, "aside")).includes("0/10"), "保存后再打开仍显示 0/10");
+    assert.ok(await page.evaluate(() => {
+      const button = [...document.querySelectorAll('aside button')].find(node => node.getAttribute("aria-label") === "关闭详情");
+      if (!button) return false;
+      button.click();
+      return true;
+    }), "应能关闭详情");
+
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+test("新建弹窗选「重复」不显示进度，创建后的任务详情显示 0/10", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, errors }) => {
+    assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
+    await waitForText(page, "每日早报", 8000);
+    assert.ok(await page.evaluate(() => {
+      const button = [...document.querySelectorAll("button")].find(node => node.getAttribute("aria-label") === "新建");
+      if (!button) return false;
+      button.click();
+      return true;
+    }), "应能打开新建弹窗");
+    await waitForText(page, "新建自动化任务", 8000);
+    assert.ok(await clickText(page, "高级设置"), "应能展开高级设置");
+    await sleep(300);
+    const clicked = await page.evaluate(() => {
+      const radio = [...document.querySelectorAll('[role="dialog"] [role="radio"]')]
+        .find(node => (node.textContent || "").trim() === "重复");
+      if (!radio) return false;
+      radio.click();
+      return true;
+    });
+    assert.equal(clicked, true, "应能在新建弹窗选「重复」");
+    await sleep(300);
+    const dialogText = await page.evaluate(() => document.querySelector('[role="dialog"]')?.textContent || "");
+    assert.equal(dialogText.includes("0/10"), false, "新建弹窗里选重复不显示 0/10 进度");
+
+    assert.ok(await page.evaluate(() => {
+      const textarea = document.querySelector('[role="dialog"] textarea');
+      if (!textarea) return false;
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
+      setter.call(textarea, "检查帮助中心失效链接");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    }), "应能填写指令");
+    await sleep(200);
+    assert.ok(await page.evaluate(() => {
+      const button = [...document.querySelectorAll('[role="dialog"] button')]
+        .find(node => (node.textContent || "").trim() === "创建");
+      if (!button) return false;
+      button.click();
+      return true;
+    }), "应能点创建");
+    await sleep(1200);
+
+    assert.ok(await clickText(page, "自动化任务"), "应能回到自动化任务页");
+    await waitForText(page, "客服知识库巡检", 8000);
+    assert.ok(await openTaskDetail(page, "帮助中心"), "新建任务应出现在列表并可打开详情");
+    await waitForText(page, "高级设置", 8000);
+    assert.ok(await clickText(page, "高级设置"), "应能展开高级设置");
+    await sleep(400);
+    const detailText = await page.evaluate(() => document.querySelector("aside")?.textContent || "");
+    assert.ok(detailText.includes("0/10"), "创建时选重复的任务，详情显示 0/10");
+
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});

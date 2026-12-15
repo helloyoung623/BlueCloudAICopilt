@@ -95,11 +95,14 @@ export type AutomationTask = {
   // 高级设置：时区 + 结束时间（永不 / 指定时间 / 重复 N 次后）。老数据没有就按默认值（UTC+8、永不）
   timezone?: string;
   endConfig?: AutomationEndConfig;
+  // 「重复 N 次后结束」的计数基线：切到重复模式时已有的执行次数。
+  // 显示的运行次数 = 成功/失败记录数 - 基线，因此从「永不 / 指定时间」改成重复后从 0 重新计。
+  repeatRunBase?: number;
 };
 
 type DetailTab = (typeof DETAIL_TABS)[number];
 
-type DetailDraft = Pick<AutomationTask, "title" | "prompt" | "schedule" | "attachments" | "newSessionEachRun" | "targetConversationId" | "targetTaskName" | "projectId" | "timezone" | "endConfig">;
+type DetailDraft = Pick<AutomationTask, "title" | "prompt" | "schedule" | "attachments" | "newSessionEachRun" | "targetConversationId" | "targetTaskName" | "projectId" | "timezone" | "endConfig" | "repeatRunBase">;
 
 // 「运行于」/「项目」字段在弹窗与详情栏之间共用的草稿形态。
 // conversationId 为 "source" 表示选了「新建一个任务」：就在创建这条任务的会话里执行。

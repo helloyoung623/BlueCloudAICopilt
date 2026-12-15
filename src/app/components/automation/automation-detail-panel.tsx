@@ -11,7 +11,7 @@ import { useDetailPanelWidth } from "../use-detail-panel-width";
 import type { AutomationTask, DetailDraft, DetailTab, RunRecord, ScheduleState } from "./types";
 import type { ProjectItem } from "../../projects/types";
 import { DETAIL_TABS, TASK_OPERATIONS, TIMEZONES } from "./constants";
-import { automationTriggered, buildDefaultEndDate, cardSubtitle, describeSchedule, isEndTimeExpired, isOnceScheduleExpired } from "./utils";
+import { automationTriggered, buildDefaultEndDate, cardSubtitle, countExecutedRuns, describeSchedule, isEndTimeExpired, isOnceScheduleExpired, repeatRunCount } from "./utils";
 import { useDismissOnOutside } from "./hooks";
 import { AdvancedSettings, ScheduleEditor } from "./automation-controls";
 import { RunRecordList } from "./automation-task-card";
@@ -56,6 +56,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
     targetTaskName: item.targetTaskName ?? "",
     projectId: item.projectId ?? null,
     timezone: item.timezone ?? TIMEZONES[0],
+    repeatRunBase: item.repeatRunBase,
     endConfig: item.endConfig ?? {
       mode: "永不",
       date: buildDefaultEndDate(),
@@ -74,6 +75,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
     projectId: item.projectId ?? null,
     timezone: item.timezone,
     endConfig: item.endConfig,
+    repeatRunBase: item.repeatRunBase,
   });
   // 影响任务状态的配置：排期（当）、结束时间（高级设置）、时区。
   // 已结束的任务只改这几项中的任意一项，保存后要按新配置重新激活成「已启用」；
@@ -111,6 +113,8 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
     time: draft.schedule.time,
     repeatTimes: 10,
   };
+  // 「重复 N 次后结束」的运行进度：用草稿的结束方式 + 基线实时算，切换模式时基线跟着草稿走
+  const repeatRuns = repeatRunCount(draft.endConfig, draft.repeatRunBase, task.records);
   // 「仅一次」时高级设置里的结束时间是隐藏的旧值，不参与校验
   const onceExpired = isOnceScheduleExpired(draft.schedule);
   const endExpired = draft.schedule.cycle !== "仅一次" && isEndTimeExpired(endConfig);
@@ -131,6 +135,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
       projectId: draft.projectId,
       timezone: draft.timezone,
       endConfig,
+      repeatRunBase: draft.repeatRunBase,
       ...(reactivate ? { status: "已启用" as const } : {}),
     });
     setSavedSignature(signature);
@@ -308,7 +313,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                 </span>
               </div>
               <div className="px-[12px]">
-                <div className="flex h-[32px] items-center gap-[8px] rounded-[4px] border border-[#e6e6e6] px-[8px] focus-within:border-[#1e63f5]">
+                <div className="flex h-[32px] items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] px-[8px] focus-within:border-[#1e63f5]">
                   <input
                     value={draft.title}
                     maxLength={30}
@@ -416,11 +421,21 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                   endConfig={endConfig}
                   onEndConfigChange={patch => {
                     setEndTimeEdited(true);
-                    patchDraft({ endConfig: { ...endConfig, ...patch } });
+                    const nextEnd = { ...endConfig, ...patch };
+                    // 切进「重复」时把当时已有的执行次数记为基线：从永不 / 指定时间改过来后从 0/10 重新计；
+                    // 切出重复则丢掉基线，下次再切进去重新归零。
+                    if (nextEnd.mode === "重复" && endConfig.mode !== "重复") {
+                      patchDraft({ endConfig: nextEnd, repeatRunBase: countExecutedRuns(task.records) });
+                    } else if (nextEnd.mode !== "重复" && endConfig.mode === "重复") {
+                      patchDraft({ endConfig: nextEnd, repeatRunBase: undefined });
+                    } else {
+                      patchDraft({ endConfig: nextEnd });
+                    }
                   }}
                   timezone={draft.timezone}
                   onTimezoneChange={value => patchDraft({ timezone: value })}
                   endTimeExpired={endTimeExpired}
+                  repeatRuns={draft.endConfig?.mode === "重复" ? repeatRuns : undefined}
                   runTarget={{
                     conversationId: draft.targetConversationId ?? "source",
                     taskName: draft.targetTaskName ?? "",
