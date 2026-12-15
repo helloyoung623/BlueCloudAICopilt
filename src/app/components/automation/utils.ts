@@ -21,6 +21,9 @@ export function buildDefaultSchedule(now = new Date()): ScheduleState {
   };
 }
 
+// 「仅一次」默认时间（当前时间 + 60 秒向上取整到分钟，纯模块 default-once.ts，Node 单测直接验证）
+export { buildDefaultOnceSchedule } from "../../automation/default-once.ts";
+
 // 结束时间「指定时间」的预填日期 = 今天 + 1 个月（必须落在未来，否则任务一建即过期）。
 // 用 Date(year, month+1, day) 让月末自动归一（如 1/31 → 3/3），再取回合法日期。
 function buildDefaultEndDate(now = new Date()): CalendarDate {
@@ -129,6 +132,8 @@ export function cardSubtitleFromSummary(cycle: string, description: string, t: T
 export function cardSubtitle(schedule: ScheduleState, prompt: string, status?: AutomationTab, _title?: string, t: Translate = text => text): string {
   // 「就」里那段话可能是多行的，压成一行交给 CSS 截断，避免卡片被撑高
   const detail = prompt.trim().replace(/\s+/g, " ");
+  // 已结束：与聊天里的自动化卡片同口径，副标题只留「已结束」，不再展示时间与任务内容
+  if (status === "已结束") return t("已结束");
   if (status === "已暂停") return detail ? `${t("已暂停")} · ${detail}` : t("已暂停");
   const when = cardTimeLabel(schedule, t);
   return detail ? `${when} · ${detail}` : when;
@@ -205,6 +210,13 @@ export { buildRunRecords } from "../../automation/run-records.ts";
 // 运行记录正文 = 这次执行「AI 产出的结果」的单行预览（纯函数放在 automation/run-preview.ts，
 // 那边的模块不带扩展名导入，Node 单测能直接跑）。指令在任务详情里已有，记录再重复一遍没有信息量。
 export { runResultPreview } from "../../automation/run-preview.ts";
+
+// 任务是否已经触发过（跑过至少一次）→ 决定详情栏「每次执行都新建任务」复选框是否只读。
+// 判定口径放在纯模块里（automation/execution-mode.ts），Node 单测直接验证。
+export { automationTriggered } from "../../automation/execution-mode.ts";
+
+// 排期 / 结束时间是否已经过期（判定在纯模块 schedule-validity.ts 里，Node 单测直接验证）。
+export { isOnceScheduleExpired, isEndTimeExpired } from "../../automation/schedule-validity.ts";
 
 // 「立即执行」补一条成功记录，插到最前面（最新在上）
 // conversationId / messageIndex：这次执行落在哪个对话的第几条消息（AI 那条结果消息），供图钉定位。

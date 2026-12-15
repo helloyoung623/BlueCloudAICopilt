@@ -11,7 +11,7 @@ import { runResultPreview } from "./run-preview.ts";
 test("种子任务带落点，且落点指向真实存在的会话消息", () => {
   const byId = new Map(DEMO_TASKS.map(item => [item.id, item]));
   const demoTasks = DEMO_AUTOMATION_TASKS.filter(task => task.id.startsWith("demo-automation-"));
-  assert.equal(demoTasks.length, 3, "三个预置演示任务都应参与种子升级");
+  assert.equal(demoTasks.length, 6, "六个预置演示任务都应参与种子升级");
 
   for (const task of demoTasks) {
     assert.ok(task.sourceConversationId !== undefined, `${task.id} 应有创建会话 id`);
@@ -24,13 +24,61 @@ test("种子任务带落点，且落点指向真实存在的会话消息", () =>
     );
     for (const record of task.records ?? []) {
       if (record.status === "未执行") continue;
-      assert.equal(record.conversationId, task.sourceConversationId, "运行记录落在创建会话");
-      const answer = conversation.messages[record.messageIndex];
+      // 勾了「每次执行都新建任务」的任务：落点是自己那条执行会话，不是创建会话
+      const runConversation = task.newSessionEachRun ? byId.get(record.conversationId) : conversation;
+      assert.ok(runConversation, `${record.id} 的落点会话应在演示会话种子里`);
+      if (!task.newSessionEachRun) assert.equal(record.conversationId, task.sourceConversationId, "运行记录落在创建会话");
+      const answer = runConversation.messages[record.messageIndex];
       assert.equal(answer?.role, "ai", `${record.id} 的 messageIndex 应指向这次执行的结果消息`);
       assert.equal(answer.automation, undefined, "落点不能是创建任务那张卡片");
       assert.equal(record.text, runResultPreview(answer.text), `${record.id} 的正文是结果预览`);
       assert.ok(record.text.length > 0, `${record.id} 的结果预览不能为空`);
     }
+  }
+});
+
+test("「已结束」的种子任务：仅一次、跑过一轮成功、落点在创建会话", () => {
+  const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-5");
+  assert.ok(task, "应有已结束的示例任务");
+  assert.equal(task.status, "已结束");
+  assert.equal(task.schedule.cycle, "仅一次", "跑完即结束的任务应为仅一次");
+  const runs = (task.records ?? []).filter(record => record.status !== "未执行");
+  assert.equal(runs.length, 1, "仅一次的任务只有这一轮执行");
+  assert.equal(runs[0].status, "成功");
+  assert.equal(task.targetConversationId, task.sourceConversationId, "「运行于」指向创建任务");
+});
+
+test("「每次执行都新建任务」的种子任务：一次执行一条新会话，落点各在各的会话", () => {
+  const byId = new Map(DEMO_TASKS.map(item => [item.id, item]));
+  const task = DEMO_AUTOMATION_TASKS.find(item => item.id === "demo-automation-4");
+  assert.equal(task.newSessionEachRun, true);
+  assert.ok(task.projectId !== undefined, "每次新建的任务要挂项目");
+  const runs = (task.records ?? []).filter(record => record.status !== "未执行");
+  assert.equal(runs.length, 2, "种子应有两次真实执行");
+
+  const conversationIds = runs.map(record => record.conversationId);
+  assert.equal(new Set(conversationIds).size, runs.length, "两次执行不能落在同一条会话");
+  assert.ok(!conversationIds.includes(task.sourceConversationId), "执行不能写回创建会话");
+  for (const record of runs) {
+    const conversation = byId.get(record.conversationId);
+    assert.equal(conversation.projectId, task.projectId, "执行会话挂在任务指定的项目下");
+    assert.equal(conversation.title, task.title.slice(0, 20), "执行会话标题取任务名");
+    assert.equal(conversation.messages.filter(message => message.role === "user").length, 1, "执行会话里只有那一轮提问");
+    assert.equal(conversation.messages.at(-1).role, "ai", "落点是这一轮的结果消息");
+  }
+  // 创建会话里只留创建那一轮，不掺执行轮次
+  const created = byId.get(task.sourceConversationId);
+  const sent = task.prompt.trim().replace(/\s+/g, " ");
+  assert.equal(created.messages.filter(message => message.role === "user" && message.text === sent).length, 0);
+});
+
+test("「运行于」绑到具体任务：不勾新会话的种子任务落点是自己的创建会话", () => {
+  for (const task of DEMO_AUTOMATION_TASKS) {
+    if (task.newSessionEachRun) {
+      assert.equal(task.targetConversationId, undefined, "每次执行都新建任务的不写落点会话");
+      continue;
+    }
+    assert.equal(task.targetConversationId, task.sourceConversationId, `${task.id} 的「运行于」应指向它的创建任务`);
   }
 });
 
@@ -52,7 +100,8 @@ test("旧种子（缺创建会话/落点）就地补齐，用户自建任务不�
   const source = ensureDemoAutomationSources([], [...legacyTasks, userTask]);
 
   assert.equal(source.changed, true);
-  assert.equal(source.addedConversations.length, 3);
+  // 6 条创建会话（「每次执行都新建任务」那条任务的执行会话另算，不进 addedConversations）
+  assert.equal(source.addedConversations.length, 6);
   for (const task of source.tasks) {
     if (task.id === "my-own-task") {
       assert.equal(task.sourceConversationId, undefined, "用户自建任务不被改写");
@@ -60,9 +109,12 @@ test("旧种子（缺创建会话/落点）就地补齐，用户自建任务不�
     }
     assert.ok(task.sourceConversationId !== undefined);
     assert.ok(source.conversations.some(item => item.id === task.sourceConversationId));
-    // 「未执行」没有图钉，本来就没有落点；其余运行记录都要落在创建会话上。
-    assert.ok((task.records ?? []).every(record =>
-      record.status === "未执行" || record.conversationId === task.sourceConversationId));
+    // 「未执行」没有图钉，本来就没有落点；勾了新会话的任务落点在各自的执行会话上，
+    // 其余运行记录都落在创建会话。
+    assert.ok((task.records ?? []).every(record => record.status === "未执行"
+      || (task.newSessionEachRun
+        ? record.conversationId !== undefined && record.conversationId !== task.sourceConversationId
+        : record.conversationId === task.sourceConversationId)));
   }
 });
 

@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { OperationMenu } from "../operation-menu";
-import type { AutomationRunTarget, CalendarDate, CustomUnit, Cycle, EndMode, ScheduleState } from "./types";
+import type { AutomationEndConfig, AutomationRunTarget, CalendarDate, CustomUnit, Cycle, EndMode, ScheduleState } from "./types";
 import type { ProjectItem } from "../../projects/types";
 import { CreateProjectDialog } from "../../projects/ProjectViews";
 import { CYCLE_DIVIDERS, CUSTOM_UNITS, CYCLES, DAYS, END_MODES, HOUR_OPTIONS, MINUTE_OPTIONS, TIMEZONES, WEEKDAYS, WHEEL_CENTER_TOP, WHEEL_ROW_H } from "./constants";
-import { buildDefaultEndDate, joinChoices } from "./utils";
+import { buildDefaultEndDate, buildDefaultOnceSchedule, joinChoices } from "./utils";
 import { useDismissOnOutside, useUnlockScrollInDialog } from "./hooks";
 import { useLocale } from "../../i18n";
 
@@ -41,11 +41,17 @@ function TagTabs<T extends string>({ items, active, onChange, pbClass = "pb-[16p
   );
 }
 
+// 只读（已结束任务）/ 禁用态的统一样式（设计稿：禁用文字 rgba(0,0,0,0.26)、
+// 控件底 #F7F7F7、描边 #E6E6E6，图标跟着退到 30% 不透明度）
+const DISABLED_TEXT = "text-[rgba(0,0,0,0.26)]";
+
 // 通用下拉 chip：点击弹出 OperationMenu，选中项带蓝色对勾
-function SelectChip({ options, value, onChange, width = 120, forceBelow = false, maxHeight, dividerAfter, arrow = true }: {
+function SelectChip({ options, value, onChange, disabled = false, width = 120, forceBelow = false, maxHeight, dividerAfter, arrow = true }: {
   options: readonly string[];
   value: string;
   onChange: (value: string) => void;
+  // 只读（已结束任务）：整块禁用，不可展开菜单
+  disabled?: boolean;
   width?: number;
   forceBelow?: boolean;
   maxHeight?: number;
@@ -62,11 +68,13 @@ function SelectChip({ options, value, onChange, width = 120, forceBelow = false,
     <Fragment>
       <button
         type="button"
-        onClick={event => setAnchor(current => current ? null : event.currentTarget)}
-        className="flex h-[32px] shrink-0 cursor-pointer items-center justify-center gap-[8px] rounded-[4px] bg-[#f7f7f7] px-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6]"
+        disabled={disabled}
+        aria-disabled={disabled || undefined}
+        onClick={event => { const trigger = event.currentTarget; setAnchor(current => current ? null : trigger); }}
+        className={`flex h-[32px] shrink-0 items-center justify-center gap-[8px] rounded-[4px] bg-[#f7f7f7] px-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "cursor-pointer text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6]"}`}
       >
         <span className="whitespace-nowrap">{t(value)}</span>
-        {arrow && <img src="/assets/automation-down-small.svg" alt="" className="size-[16px] shrink-0" />}
+        {arrow && <img src="/assets/automation-down-small.svg" alt="" className={`size-[16px] shrink-0 ${disabled ? "opacity-30" : ""}`} />}
       </button>
       {anchor && <OperationMenu
         anchor={anchor}
@@ -109,11 +117,12 @@ function SelectChip({ options, value, onChange, width = 120, forceBelow = false,
 // 字重不改），唯一差别是最大宽度 268px：多选很多日期时不能撑出容器，超出省略，
 // 完整内容走 title / aria-label。逻辑：点选项只切换勾选、面板不收起，可一次选多个；
 // chip 文本按「、」拼接。
-function MultiSelectChip({ options, values, onChange, ariaLabel, width = 120, forceBelow = false, maxHeight }: {
+function MultiSelectChip({ options, values, onChange, ariaLabel, disabled = false, width = 120, forceBelow = false, maxHeight }: {
   options: readonly string[];
   values: string[];
   onChange: (values: string[]) => void;
   ariaLabel: string;
+  disabled?: boolean;
   width?: number;
   forceBelow?: boolean;
   maxHeight?: number;
@@ -139,13 +148,15 @@ function MultiSelectChip({ options, values, onChange, ariaLabel, width = 120, fo
     <Fragment>
       <button
         type="button"
+        disabled={disabled}
+        aria-disabled={disabled || undefined}
         aria-label={`${t(ariaLabel)}: ${selected.length ? selectedLabel.join(locale === "en" ? ", " : "、") : t("未选择")}`}
         title={selected.length ? selectedLabel.join(locale === "en" ? ", " : "、") : undefined}
-        onClick={event => setAnchor(current => current ? null : event.currentTarget)}
-        className="flex h-[32px] max-w-[268px] shrink-0 cursor-pointer items-center justify-center gap-[8px] rounded-[4px] bg-[#f7f7f7] px-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6]"
+        onClick={event => { const trigger = event.currentTarget; setAnchor(current => current ? null : trigger); }}
+        className={`flex h-[32px] max-w-[268px] shrink-0 items-center justify-center gap-[8px] rounded-[4px] bg-[#f7f7f7] px-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "cursor-pointer text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6]"}`}
       >
         <span className="min-w-0 truncate whitespace-nowrap">{label}</span>
-        <img src="/assets/automation-down-small.svg" alt="" className="size-[16px] shrink-0" />
+        <img src="/assets/automation-down-small.svg" alt="" className={`size-[16px] shrink-0 ${disabled ? "opacity-30" : ""}`} />
       </button>
       {anchor && <OperationMenu
         anchor={anchor}
@@ -267,7 +278,7 @@ function TimeWheelColumn({ options, value, onChange, align }: {
 // 时间 chip：点开双列滚轮（时 / 分），滚动或点选实时回写 HH:mm
 // variant="field"：高级设置「指定时间」用的带描边方框（Figma 9904:38056 / 10031:61074），
 // 白底 + #E6E6E6 描边 + r4，尺寸随内容（h32 / px8），与左侧日期框同一行同一高度。
-function TimeChip({ value, onChange, variant = "chip" }: { value: string; onChange: (value: string) => void; variant?: "chip" | "field" }) {
+function TimeChip({ value, onChange, variant = "chip", disabled = false }: { value: string; onChange: (value: string) => void; variant?: "chip" | "field"; disabled?: boolean }) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   useDismissOnOutside(anchor, setAnchor);
   const [hour, minute] = value.split(":");
@@ -275,8 +286,12 @@ function TimeChip({ value, onChange, variant = "chip" }: { value: string; onChan
     <Fragment>
       <button
         type="button"
-        onClick={event => setAnchor(current => current ? null : event.currentTarget)}
-        className={`flex h-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] px-[8px]  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${variant === "field" ? "border border-[#e6e6e6] bg-white hover:border-[#1e63f5]" : "bg-[#f7f7f7] hover:bg-[#e6e6e6]"}`}
+        disabled={disabled}
+        aria-disabled={disabled || undefined}
+        onClick={event => { const trigger = event.currentTarget; setAnchor(current => current ? null : trigger); }}
+        className={`flex h-[32px] shrink-0 items-center justify-center rounded-[4px] px-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled
+          ? `cursor-not-allowed ${DISABLED_TEXT} ${variant === "field" ? "border border-[#e6e6e6] bg-[#f7f7f7]" : "bg-[#f7f7f7]"}`
+          : `cursor-pointer text-[rgba(0,0,0,0.88)] ${variant === "field" ? "border border-[#e6e6e6] bg-white hover:border-[#1e63f5]" : "bg-[#f7f7f7] hover:bg-[#e6e6e6]"}`}`}
       >
         <span className="whitespace-nowrap">{value}</span>
       </button>
@@ -301,7 +316,7 @@ function TimeChip({ value, onChange, variant = "chip" }: { value: string; onChan
 // 数字步进器（Figma 9891:71449 「常规」组件 9528:43362）：
 // 宽 80、高 32、#F7F7F7 底 r4；左侧输入区与右侧 24px 步进按钮之间 1px #E6E6E6
 // 竖直分割线（像素采样 x482-484），上下按钮间的横分割线已 baked 在图标里。
-function NumberStepper({ value, onChange, min = 1, max = 999, width = 80, suffix }: {
+function NumberStepper({ value, onChange, min = 1, max = 999, width = 80, suffix, disabled = false }: {
   value: number;
   onChange: (value: number) => void;
   min?: number;
@@ -309,6 +324,7 @@ function NumberStepper({ value, onChange, min = 1, max = 999, width = 80, suffix
   width?: number;
   // Figma 9904:38428：「重复 N 次后」——输入区右侧的后缀文案（Black 0.6）
   suffix?: string;
+  disabled?: boolean;
 }) {
   const { t } = useLocale();
   const clamp = (next: number) => Math.min(max, Math.max(min, next));
@@ -319,14 +335,15 @@ function NumberStepper({ value, onChange, min = 1, max = 999, width = 80, suffix
           type="text"
           inputMode="numeric"
           value={value}
+          disabled={disabled}
           onChange={event => {
             const parsed = parseInt(event.target.value, 10);
             onChange(Number.isNaN(parsed) ? min : clamp(parsed));
           }}
-          className="min-w-0 flex-1 bg-transparent text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none"
+          className={`min-w-0 flex-1 bg-transparent text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] outline-none ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "text-[rgba(0,0,0,0.88)]"}`}
         />
         {suffix && (
-          <span className="shrink-0 whitespace-nowrap text-[14px] font-normal leading-[20px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+          <span className={`shrink-0 whitespace-nowrap text-[14px] font-normal leading-[20px] tracking-[0.014px] ${disabled ? DISABLED_TEXT : "text-[rgba(0,0,0,0.6)]"}`}>
             {suffix}
           </span>
         )}
@@ -335,18 +352,20 @@ function NumberStepper({ value, onChange, min = 1, max = 999, width = 80, suffix
         <button
           type="button"
           aria-label={t("增加")}
+          disabled={disabled}
           onClick={() => onChange(clamp(value + 1))}
-          className="flex h-[16px] cursor-pointer items-center justify-center hover:bg-[#e6e6e6]"
+          className={`flex h-[16px] items-center justify-center ${disabled ? "cursor-not-allowed" : "cursor-pointer hover:bg-[#e6e6e6]"}`}
         >
-          <img src="/assets/automation-step-up.svg" alt="" className="h-[16px] w-[24px]" />
+          <img src="/assets/automation-step-up.svg" alt="" className={`h-[16px] w-[24px] ${disabled ? "opacity-30" : ""}`} />
         </button>
         <button
           type="button"
           aria-label={t("减少")}
+          disabled={disabled}
           onClick={() => onChange(clamp(value - 1))}
-          className="flex h-[16px] cursor-pointer items-center justify-center hover:bg-[#e6e6e6]"
+          className={`flex h-[16px] items-center justify-center ${disabled ? "cursor-not-allowed" : "cursor-pointer hover:bg-[#e6e6e6]"}`}
         >
-          <img src="/assets/automation-step-down.svg" alt="" className="h-[16px] w-[24px]" />
+          <img src="/assets/automation-step-down.svg" alt="" className={`h-[16px] w-[24px] ${disabled ? "opacity-30" : ""}`} />
         </button>
       </div>
     </div>
@@ -355,7 +374,7 @@ function NumberStepper({ value, onChange, min = 1, max = 999, width = 80, suffix
 
 // 时区下拉（Figma 9904:38026 / 9783:70644）：与「运行于 / 项目」同一套「常规」输入框，
 // horizontal=fill 撑满整行、#E6E6E6 描边、r8、右侧 down-small
-function TimezoneSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function TimezoneSelect({ value, onChange, disabled = false }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
   const { t } = useLocale();
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   useDismissOnOutside(anchor, setAnchor);
@@ -363,11 +382,13 @@ function TimezoneSelect({ value, onChange }: { value: string; onChange: (value: 
     <Fragment>
       <button
         type="button"
-        onClick={event => setAnchor(current => current ? null : event.currentTarget)}
-        className="flex h-[32px] w-full cursor-pointer items-center justify-between gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[8px] text-left hover:border-[#1e63f5]"
+        disabled={disabled}
+        aria-disabled={disabled || undefined}
+        onClick={event => { const trigger = event.currentTarget; setAnchor(current => current ? null : trigger); }}
+        className={`flex h-[32px] w-full items-center justify-between gap-[8px] rounded-[8px] border border-[#e6e6e6] px-[8px] text-left ${disabled ? `cursor-not-allowed bg-[#f7f7f7] text-[rgba(0,0,0,0.26)]` : "cursor-pointer bg-white hover:border-[#1e63f5]"}`}
       >
-        <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(value)}</span>
-        <img src="/assets/automation-down-small.svg" alt="" className="size-[16px] shrink-0" />
+        <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? DISABLED_TEXT : "text-[rgba(0,0,0,0.88)]"}`}>{t(value)}</span>
+        <img src="/assets/automation-down-small.svg" alt="" className={`size-[16px] shrink-0 ${disabled ? "opacity-30" : ""}`} />
       </button>
       {anchor && <OperationMenu
         anchor={anchor}
@@ -404,14 +425,16 @@ function TimezoneSelect({ value, onChange }: { value: string; onChange: (value: 
 //   月    → 自定义 每 1 月 于 [日期（多选）] 的 18:00（9891:72961）
 // 「每周 / 每月」后面的周几、日期以及「自定义」里的周/月均为多选；四个入口共用本节。
 // ============================================================================
-function ScheduleEditor({ schedule, onChange }: {
+function ScheduleEditor({ schedule, onChange, disabled = false }: {
   schedule: ScheduleState;
   onChange: (patch: Partial<ScheduleState>) => void;
+  // 只读（已结束任务）：所有 chip / 步进器禁用，文字退到禁用灰，不可改排期
+  disabled?: boolean;
 }) {
   const { t } = useLocale();
-  const muted = "shrink-0 whitespace-nowrap  text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]";
+  const muted = `shrink-0 whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? DISABLED_TEXT : "text-[rgba(0,0,0,0.38)]"}`;
   const cycle = schedule.cycle;
-  const timeChip = <TimeChip value={schedule.time} onChange={time => onChange({ time })} />;
+  const timeChip = <TimeChip value={schedule.time} onChange={time => onChange({ time })} disabled={disabled} />;
   // 「的 + 时间」不可拆成两组：320 宽的详情栏折行时不会把「的」单独留在上一行
   const tail = (withDe: boolean) => (
     <span className="flex shrink-0 items-center gap-[8px]">
@@ -425,7 +448,16 @@ function ScheduleEditor({ schedule, onChange }: {
       <SelectChip
         options={CYCLES}
         value={cycle}
-        onChange={value => onChange({ cycle: value as Cycle })}
+        onChange={value => {
+          // 切到「仅一次」时用默认规则：当前时间 + 60 秒向上取整到分钟
+          // （新建弹窗切换、已结束任务从其他周期切回「仅一次」都走这里）
+          if (value === "仅一次" && cycle !== "仅一次") {
+            onChange({ cycle: value as Cycle, ...buildDefaultOnceSchedule() });
+          } else {
+            onChange({ cycle: value as Cycle });
+          }
+        }}
+        disabled={disabled}
         width={120}
         dividerAfter={CYCLE_DIVIDERS}
         arrow
@@ -436,13 +468,13 @@ function ScheduleEditor({ schedule, onChange }: {
       {cycle === "每天" && timeChip}
 
       {cycle === "每周" && <>
-        <MultiSelectChip options={WEEKDAYS} values={schedule.weekdays} onChange={weekdays => onChange({ weekdays })} ariaLabel="选择周几" />
+        <MultiSelectChip options={WEEKDAYS} values={schedule.weekdays} onChange={weekdays => onChange({ weekdays })} ariaLabel="选择周几" disabled={disabled} />
         {tail(true)}
       </>}
 
       {cycle === "每月" && <>
         {/* 31 天单列长列表：固定在下方、最高 320px 可滚动，可勾选多天 */}
-        <MultiSelectChip options={DAYS} values={schedule.monthDays} onChange={monthDays => onChange({ monthDays })} ariaLabel="选择日期" forceBelow maxHeight={320} />
+        <MultiSelectChip options={DAYS} values={schedule.monthDays} onChange={monthDays => onChange({ monthDays })} ariaLabel="选择日期" forceBelow maxHeight={320} disabled={disabled} />
         {tail(true)}
       </>}
 
@@ -452,27 +484,29 @@ function ScheduleEditor({ schedule, onChange }: {
           day={schedule.yearDay}
           onMonthChange={yearMonth => onChange({ yearMonth })}
           onDayChange={yearDay => onChange({ yearDay })}
+          disabled={disabled}
         />
         {tail(true)}
       </>}
 
       {cycle === "自定义" && <>
         <span className={muted}>{t("每")}</span>
-        <NumberStepper value={schedule.customInterval} onChange={customInterval => onChange({ customInterval })} />
+        <NumberStepper value={schedule.customInterval} onChange={customInterval => onChange({ customInterval })} disabled={disabled} />
         <SelectChip
           options={CUSTOM_UNITS}
           value={schedule.customUnit}
           onChange={value => onChange({ customUnit: value as CustomUnit })}
           width={88}
           arrow
+          disabled={disabled}
         />
         {/* 分 / 小时：Figma 10000:58940 到单位 chip 就结束，不落到具体时刻；
             天 / 周 / 月才继续「于 [星期/日期] 的 18:00」 */}
         {schedule.customUnit !== "分" && schedule.customUnit !== "小时" && <>
           <span className={muted}>{t("于")}</span>
           {/* 周：追加星期 chip；月：追加日期 chip（31 天列表固定下方、最高 320 可滚动） */}
-          {schedule.customUnit === "周" && <MultiSelectChip options={WEEKDAYS} values={schedule.weekdays} onChange={weekdays => onChange({ weekdays })} ariaLabel="选择周几" />}
-          {schedule.customUnit === "月" && <MultiSelectChip options={DAYS} values={schedule.customMonthDays} onChange={customMonthDays => onChange({ customMonthDays })} ariaLabel="选择日期" forceBelow maxHeight={320} />}
+          {schedule.customUnit === "周" && <MultiSelectChip options={WEEKDAYS} values={schedule.weekdays} onChange={weekdays => onChange({ weekdays })} ariaLabel="选择周几" disabled={disabled} />}
+          {schedule.customUnit === "月" && <MultiSelectChip options={DAYS} values={schedule.customMonthDays} onChange={customMonthDays => onChange({ customMonthDays })} ariaLabel="选择日期" forceBelow maxHeight={320} disabled={disabled} />}
           {tail(schedule.customUnit === "周" || schedule.customUnit === "月")}
         </>}
       </>}
@@ -490,10 +524,15 @@ function ScheduleEditor({ schedule, onChange }: {
 
 // 「运行于」：不勾选新会话时的落点。选「新建一个任务」= 就在创建这条自动化任务的那条
 // 会话里执行（见 App 的 automationTargetFields），不再额外建一条空会话。
-function RunInField({ value, onValueChange, conversations }: {
+function RunInField({ value, onValueChange, conversations, hideCreateOption, disabled = false }: {
   value: number | "source";
   onValueChange: (value: number | "source") => void;
   conversations: { id: number; title: string }[];
+  // 任务已经触发过：落点已经定在那条具体任务上，菜单里不再给「新建一个任务」
+  // （连同它下面的分隔线一起去掉，否则顶部只剩一条孤立的横线）。
+  hideCreateOption?: boolean;
+  // 只读（已结束任务）：整块禁用
+  disabled?: boolean;
 }) {
   const { t } = useLocale();
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
@@ -510,25 +549,29 @@ function RunInField({ value, onValueChange, conversations }: {
         type="button"
         aria-haspopup="menu"
         aria-expanded={Boolean(anchor)}
-        onClick={event => setAnchor(current => current ? null : event.currentTarget)}
-        className="flex h-[32px] w-full cursor-pointer items-center justify-between gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[8px] text-left hover:border-[#1e63f5]"
+        disabled={disabled}
+        aria-disabled={disabled || undefined}
+        onClick={event => { const trigger = event.currentTarget; setAnchor(current => current ? null : trigger); }}
+        className={`flex h-[32px] w-full items-center justify-between gap-[8px] rounded-[8px] border border-[#e6e6e6] px-[8px] text-left ${disabled ? "cursor-not-allowed bg-[#f7f7f7]" : "cursor-pointer bg-white hover:border-[#1e63f5]"}`}
       >
-        <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{selectedName}</span>
-        <img src="/assets/automation-down-small.svg" alt="" className="size-[16px] shrink-0" />
+        <span className={`min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? DISABLED_TEXT : "text-[rgba(0,0,0,0.88)]"}`}>{selectedName}</span>
+        <img src="/assets/automation-down-small.svg" alt="" className={`size-[16px] shrink-0 ${disabled ? "opacity-30" : ""}`} />
       </button>
       {anchor && <OperationMenu anchor={anchor} gap={8} role="menu" aria-label={t("运行于")} className="flex flex-col overflow-y-auto rounded-[12px] border border-[#f2f2f2] bg-white p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]" style={{ width: anchoredMenuWidth(anchor) }}>
-        <button
-          type="button"
-          role="menuitemradio"
-          aria-checked={value === "source"}
-          onClick={() => pick("source")}
-          className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
-        >
-          <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${value === "source" ? "font-medium" : "font-normal"}`}>{t("新建一个任务")}</span>
-          {value === "source" && <img src="/assets/ecd73.svg" alt="" className="shrink-0" />}
-        </button>
-        {/* 没有已有任务时不画分隔线：只有「新建一个任务」一项，线是多余的 */}
-        {conversations.length > 0 && <div className="my-[4px] h-px shrink-0 bg-[#f2f2f2]" />}
+        {!hideCreateOption && <>
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={value === "source"}
+            onClick={() => pick("source")}
+            className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
+          >
+            <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${value === "source" ? "font-medium" : "font-normal"}`}>{t("新建一个任务")}</span>
+            {value === "source" && <img src="/assets/ecd73.svg" alt="" className="shrink-0" />}
+          </button>
+          {/* 没有已有任务时不画分隔线：只有「新建一个任务」一项，线是多余的 */}
+          {conversations.length > 0 && <div className="my-[4px] h-px shrink-0 bg-[#f2f2f2]" />}
+        </>}
         {conversations.map(item => (
           <button
             key={item.id}
@@ -548,11 +591,12 @@ function RunInField({ value, onValueChange, conversations }: {
 }
 
 // 「项目」：与首页新任务输入框同一套项目菜单（项目列表 / 新建项目 / 不选择项目）。
-function ProjectField({ value, onChange, projects, onCreateProject }: {
+function ProjectField({ value, onChange, projects, onCreateProject, disabled = false }: {
   value: number | null;
   onChange: (value: number | null) => void;
   projects: ProjectItem[];
   onCreateProject: (project: Omit<ProjectItem, "id">) => number;
+  disabled?: boolean;
 }) {
   const { t } = useLocale();
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
@@ -568,13 +612,15 @@ function ProjectField({ value, onChange, projects, onCreateProject }: {
         aria-haspopup="menu"
         aria-expanded={Boolean(anchor)}
         aria-label={t("选择项目")}
-        onClick={event => setAnchor(current => current ? null : event.currentTarget)}
-        className="flex h-[32px] w-full cursor-pointer items-center justify-between gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[8px] text-left hover:border-[#1e63f5]"
+        disabled={disabled}
+        aria-disabled={disabled || undefined}
+        onClick={event => { const trigger = event.currentTarget; setAnchor(current => current ? null : trigger); }}
+        className={`flex h-[32px] w-full items-center justify-between gap-[8px] rounded-[8px] border border-[#e6e6e6] px-[8px] text-left ${disabled ? "cursor-not-allowed bg-[#f7f7f7]" : "cursor-pointer bg-white hover:border-[#1e63f5]"}`}
       >
-        <span className={`min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${selected ? "text-[rgba(0,0,0,0.88)]" : "text-[rgba(0,0,0,0.26)]"}`}>
+        <span className={`min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? DISABLED_TEXT : selected ? "text-[rgba(0,0,0,0.88)]" : "text-[rgba(0,0,0,0.26)]"}`}>
           {selected?.name ?? t("请选择")}
         </span>
-        <img src="/assets/automation-down-small.svg" alt="" className="size-[16px] shrink-0" />
+        <img src="/assets/automation-down-small.svg" alt="" className={`size-[16px] shrink-0 ${disabled ? "opacity-30" : ""}`} />
       </button>
       {anchor && <OperationMenu anchor={anchor} gap={8} role="menu" aria-label={t("选择项目")} className="flex max-h-[480px] w-[232px] flex-col overflow-y-auto rounded-[12px] border border-[#f2f2f2] bg-white p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
         {/* 与首页新任务输入框同一套空态：没有任何项目时给「暂无项目」占位，不留一条空白行 */}
@@ -636,7 +682,15 @@ function ProjectField({ value, onChange, projects, onCreateProject }: {
 function AdvancedSettings({
   newSession,
   onNewSessionChange,
+  newSessionLocked = false,
+  disabled = false,
   executionTime,
+  cycle,
+  endConfig: endConfigProp,
+  onEndConfigChange,
+  timezone: timezoneProp,
+  onTimezoneChange,
+  endTimeExpired = false,
   runTarget,
   onRunTargetChange,
   conversations,
@@ -646,8 +700,25 @@ function AdvancedSettings({
   // 「每次执行都新建任务」由外部（弹窗 / 详情栏）持有：弹窗创建时要带上，详情栏编辑时要回写任务
   newSession: boolean;
   onNewSessionChange: (value: boolean) => void;
+  // 任务已经触发过：执行方式定格，复选框只读（灰掉、点不动）。
+  // 只锁这个复选框，落点字段（运行于 / 项目）仍可编辑。
+  newSessionLocked?: boolean;
+  // 整块只读（已结束任务）：高级设置里的所有控件都进禁用态（文字 0.26、控件底 #F7F7F7），
+  // 包括执行方式复选框 —— 与「触发过只锁复选框」叠加生效。
+  disabled?: boolean;
   // 「当」的执行时刻：指定时间的截止时刻默认跟它一致（都是当前时间派生）
   executionTime: string;
+  // 排期周期：「仅一次」本来就不会再跑，高级设置里不出现「结束时间」和「执行方式」
+  cycle: Cycle;
+  // 结束时间 / 时区：详情栏传受控值（能回显、进草稿、保存时判断是否改过）；
+  // 新建弹窗不传，组件内部自己存。
+  endConfig?: AutomationEndConfig;
+  onEndConfigChange?: (patch: Partial<AutomationEndConfig>) => void;
+  timezone?: string;
+  onTimezoneChange?: (value: string) => void;
+  // 「结束时间 = 指定时间」已过且用户点过保存：在结束时间下方出红字（详情栏传入；
+  // 新建弹窗不校验过期，不传）
+  endTimeExpired?: boolean;
   runTarget: AutomationRunTarget;
   onRunTargetChange: (patch: Partial<AutomationRunTarget>) => void;
   conversations: { id: number; title: string }[];
@@ -655,14 +726,30 @@ function AdvancedSettings({
   onCreateProject: (project: Omit<ProjectItem, "id">) => number;
 }) {
   const { t, locale } = useLocale();
-  const [endMode, setEndMode] = useState<EndMode>("永不");
-  const [endDate, setEndDate] = useState<CalendarDate>(() => buildDefaultEndDate());
+  const checkboxLocked = newSessionLocked || disabled;
+  // 「仅一次」只有单次运行，没有结束时间与执行方式可言 —— 这两块整块不渲染
+  const hideEndAndMode = cycle === "仅一次";
+  const [localEndConfig, setLocalEndConfig] = useState<AutomationEndConfig>(() => ({
+    mode: "永不",
+    date: buildDefaultEndDate(),
+    time: executionTime,
+    repeatTimes: 10,
+  }));
+  const [localTimezone, setLocalTimezone] = useState<string>(TIMEZONES[0]);
+  const endConfig = endConfigProp ?? localEndConfig;
+  const timezone = timezoneProp ?? localTimezone;
+  const { mode: endMode, date: endDate, time: endTime, repeatTimes } = endConfig;
+  const patchEnd = (patch: Partial<AutomationEndConfig>) => {
+    if (endConfigProp && onEndConfigChange) onEndConfigChange(patch);
+    else setLocalEndConfig(current => ({ ...current, ...patch }));
+  };
+  const setEndMode = (mode: EndMode) => patchEnd({ mode });
+  const setEndDate = (date: CalendarDate) => patchEnd({ date });
+  const setEndTime = (time: string) => patchEnd({ time });
+  const setRepeatTimes = (repeatTimes: number) => patchEnd({ repeatTimes });
+  const setTimezone = onTimezoneChange ?? setLocalTimezone;
   const [endDateAnchor, setEndDateAnchor] = useState<HTMLButtonElement | null>(null);
   useDismissOnOutside(endDateAnchor, setEndDateAnchor);
-  // 指定时间的时刻（Figma 9904:38056 右侧框）：与「当」用同一个时间滚轮，默认跟执行时刻一致
-  const [endTime, setEndTime] = useState(executionTime);
-  const [repeatTimes, setRepeatTimes] = useState<number>(10);
-  const [timezone, setTimezone] = useState<string>(TIMEZONES[0]);
 
   // 结束时间的两个控件抽成变量：中文沿用原绝对定位（x=89），英文文案（On a date /
   // After a number of runs）比中文长得多，绝对定位会压住文字，改为内联跟在单选项后面。
@@ -670,17 +757,19 @@ function AdvancedSettings({
     <button
       type="button"
       aria-label={t("选择结束日期")}
-      onClick={event => setEndDateAnchor(current => current ? null : event.currentTarget)}
-      className="flex h-[32px] w-[136px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[4px] border border-[#e6e6e6] bg-white px-[8px] text-left hover:border-[#1e63f5]"
+      disabled={disabled}
+      aria-disabled={disabled || undefined}
+      onClick={event => { const trigger = event.currentTarget; setEndDateAnchor(current => current ? null : trigger); }}
+      className={`flex h-[32px] w-[136px] shrink-0 items-center gap-[8px] rounded-[4px] border border-[#e6e6e6] px-[8px] text-left ${disabled ? "cursor-not-allowed bg-[#f7f7f7]" : "cursor-pointer bg-white hover:border-[#1e63f5]"}`}
     >
-      <img src="/assets/automation-date-range.svg" alt="" className="size-[16px] shrink-0" />
-      <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+      <img src="/assets/automation-date-range.svg" alt="" className={`size-[16px] shrink-0 ${disabled ? "opacity-30" : ""}`} />
+      <span className={`min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? DISABLED_TEXT : "text-[rgba(0,0,0,0.88)]"}`}>
         {`${endDate.year}/${String(endDate.month).padStart(2, "0")}/${String(endDate.day).padStart(2, "0")}`}
       </span>
     </button>
   );
-  const endTimeField = <TimeChip value={endTime} onChange={setEndTime} variant="field" />;
-  const repeatField = <NumberStepper value={repeatTimes} onChange={setRepeatTimes} width={120} suffix={t("次后")} min={1} max={99} />;
+  const endTimeField = <TimeChip value={endTime} onChange={setEndTime} variant="field" disabled={disabled} />;
+  const repeatField = <NumberStepper value={repeatTimes} onChange={setRepeatTimes} width={120} suffix={t("次后")} min={1} max={99} disabled={disabled} />;
   const calendarMenu = endDateAnchor && <CalendarMenu
     anchor={endDateAnchor}
     onClose={() => setEndDateAnchor(null)}
@@ -691,7 +780,9 @@ function AdvancedSettings({
     <div className="flex w-full flex-col gap-[24px]">
       {/* 结束时间：竖排单选（Figma 9904:38083 Radio-Group：Style=Vertical，行高 22、gap 8）。
           日期框 / 步进器在设计稿里都是「绝对定位」的子节点（x=89，y=25 / y=55，尺寸 136/120 × 32），
-          不参与排版，所以切换选项时三行位置完全不动（无抖动），两者左边线严格同一条 x 轴。 */}
+          不参与排版，所以切换选项时三行位置完全不动（无抖动），两者左边线严格同一条 x 轴。
+          「仅一次」没有后续执行，整块不渲染 */}
+      {!hideEndAndMode && (
       <div className="flex w-full flex-col gap-[8px] px-[12px]">
         <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{t("结束时间")}</span>
         <div className={`flex flex-col gap-[8px] ${locale === "en" ? "w-full" : "relative w-fit self-start"}`}>
@@ -701,11 +792,15 @@ function AdvancedSettings({
                 type="button"
                 role="radio"
                 aria-checked={endMode === mode}
+                aria-disabled={disabled || undefined}
+                disabled={disabled}
                 onClick={() => setEndMode(mode)}
-                className="flex h-[22px] shrink-0 cursor-pointer items-center gap-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]"
+                className={`flex h-[22px] shrink-0 items-center gap-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "cursor-pointer text-[rgba(0,0,0,0.88)]"}`}
               >
                 <img
-                  src={endMode === mode ? "/assets/automation-radio-on.svg" : "/assets/automation-radio-off.svg"}
+                  src={endMode === mode
+                    ? (disabled ? "/assets/automation-radio-disabled-on.svg" : "/assets/automation-radio-on.svg")
+                    : (disabled ? "/assets/automation-radio-disabled-off.svg" : "/assets/automation-radio-off.svg")}
                   alt=""
                   className="size-[16px] shrink-0"
                 />
@@ -731,29 +826,51 @@ function AdvancedSettings({
             <div className="absolute left-[89px] top-[55px]">{repeatField}</div>
           )}
         </div>
+        {/* 指定时间已过：与「当」同款红字（#FC5926 12/20px），点保存校验时才出现 */}
+        {endTimeExpired && (
+          <span className="text-[12px] font-normal leading-[20px] tracking-[0.001em] text-[#FC5926]">
+            {t("时间已过，请选择一个未来的时间")}
+          </span>
+        )}
       </div>
+      )}
 
-      {/* 执行方式：复选框「每次执行都新建任务」 */}
+      {/* 执行方式：复选框「每次执行都新建任务」。
+          任务触发过（newSessionLocked）就整行进禁用态、点不动：执行方式已经定格，不许中途改写。
+          样式按设计稿（Figma 10701:103574）：禁用时文字 rgba(0,0,0,0.26)，方框用禁用态的
+          描边框 + #E6E6E6 内填充（automation-checkbox-disabled-off.svg）；勾选态的禁用色
+          沿用设计系统里「已选 + 禁用」的浅主色 #C2DDFF（同设计稿里禁用的已选单选）。
+          「仅一次」不渲染 */}
+      {!hideEndAndMode && (
       <div className="flex w-full flex-col gap-[8px] px-[12px]">
         <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{t("执行方式")}</span>
         <button
           type="button"
           role="checkbox"
           aria-checked={newSession}
-          onClick={() => onNewSessionChange(!newSession)}
-          className="flex w-fit cursor-pointer items-center gap-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]"
+          aria-disabled={checkboxLocked || undefined}
+          disabled={checkboxLocked}
+          onClick={() => { if (!checkboxLocked) onNewSessionChange(!newSession); }}
+          className={`flex w-fit items-center gap-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] ${checkboxLocked
+            ? "cursor-not-allowed text-[rgba(0,0,0,0.26)]"
+            : "cursor-pointer text-[rgba(0,0,0,0.88)]"}`}
         >
           {newSession ? (
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="size-[16px] shrink-0" aria-hidden>
-              <rect x="2" y="2" width="12" height="12" rx="3" fill="#1E63F5" />
+              <rect x="2" y="2" width="12" height="12" rx="3" fill={checkboxLocked ? "#C2DDFF" : "#1E63F5"} />
               <path d="M5 8.2L7.1 10.3L11 6.4" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           ) : (
-            <img src="/assets/automation-checkbox-off.svg" alt="" className="size-[16px] shrink-0" />
+            <img
+              src={checkboxLocked ? "/assets/automation-checkbox-disabled-off.svg" : "/assets/automation-checkbox-off.svg"}
+              alt=""
+              className="size-[16px] shrink-0"
+            />
           )}
           <span className="whitespace-nowrap">{t("每次执行都新建任务")}</span>
         </button>
       </div>
+      )}
 
       {/* 落点：勾新会话 → 项目；不勾 → 运行于（任务名 / 已有任务） */}
       {newSession ? (
@@ -762,19 +879,22 @@ function AdvancedSettings({
           onChange={projectId => onRunTargetChange({ projectId })}
           projects={projects}
           onCreateProject={onCreateProject}
+          disabled={disabled}
         />
       ) : (
         <RunInField
           value={runTarget.conversationId}
           onValueChange={conversationId => onRunTargetChange({ conversationId })}
           conversations={conversations}
+          hideCreateOption={checkboxLocked}
+          disabled={disabled}
         />
       )}
 
       {/* 时区：256×32 下拉（#E6E6E6 描边） */}
       <div className="flex w-full flex-col gap-[8px] px-[12px]">
         <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{t("时区")}</span>
-        <TimezoneSelect value={timezone} onChange={setTimezone} />
+        <TimezoneSelect value={timezone} onChange={setTimezone} disabled={disabled} />
       </div>
     </div>
   );
@@ -814,6 +934,8 @@ function CalendarMenu({ anchor, onClose, selected, onSelect }: {
     setView({ year: next.getFullYear(), month: next.getMonth() + 1 });
   };
   const inSelectedMonth = view.year === selected.year && view.month === selected.month;
+  // 过期日期不可选：早于今天（0 点）的日期置灰、禁用；今天仍可选（可配未来时刻）
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   return (
     <OperationMenu anchor={anchor} gap={8} forceBelow className="rounded-[8px] bg-white p-[16px] shadow-[0_0_12px_rgba(0,0,0,0.08)]" style={{ width: 288 }} onPointerDown={event => event.stopPropagation()}>
       <div className="flex flex-col gap-[16px]">
@@ -843,15 +965,26 @@ function CalendarMenu({ anchor, onClose, selected, onSelect }: {
                 if (item === null) return <span key={`pad-${index}`} className="h-[28px] flex-1" />;
                 const isSelected = inSelectedMonth && item === selected.day;
                 const isToday = view.year === today.getFullYear() && view.month === today.getMonth() + 1 && item === today.getDate();
+                const isPast = new Date(view.year, view.month - 1, item).getTime() < todayStart;
                 return (
                   <button
                     key={item}
                     type="button"
+                    disabled={isPast}
+                    aria-disabled={isPast || undefined}
                     aria-label={locale === "en" ? new Intl.DateTimeFormat("en", { dateStyle: "long" }).format(new Date(view.year, view.month - 1, item)) : `${view.year}年${view.month}月${item}日`}
-                    onClick={() => { onSelect({ year: view.year, month: view.month, day: item }); onClose(); }}
-                    className="flex flex-1 cursor-pointer justify-center"
+                    onClick={() => {
+                      if (isPast) return;
+                      onSelect({ year: view.year, month: view.month, day: item });
+                      onClose();
+                    }}
+                    className={`flex flex-1 justify-center ${isPast ? "cursor-not-allowed" : "cursor-pointer"}`}
                   >
-                    <span className={`flex h-[28px] w-[28px] items-center justify-center rounded-[32px]  text-[14px] leading-[22px] tracking-[0.014px] ${isSelected ? "bg-[#1e63f5] text-[rgba(255,255,255,0.9)]" : `${isToday ? "text-[#1e63f5]" : "text-[rgba(0,0,0,0.88)]"} hover:bg-[#f2f2f2]`}`}>
+                    <span className={`flex h-[28px] w-[28px] items-center justify-center rounded-[32px]  text-[14px] leading-[22px] tracking-[0.014px] ${isPast
+                      ? "text-[rgba(0,0,0,0.26)]"
+                      : isSelected
+                        ? "bg-[#1e63f5] text-[rgba(255,255,255,0.9)]"
+                        : `${isToday ? "text-[#1e63f5]" : "text-[rgba(0,0,0,0.88)]"} hover:bg-[#f2f2f2]`}`}>
                       {item}
                     </span>
                   </button>
@@ -867,11 +1000,12 @@ function CalendarMenu({ anchor, onClose, selected, onSelect }: {
 
 // 月日 chip：Figma 9783:70498「每年」弹窗里的「11月5号」，点击弹出上面共用的「选择日」面板。
 // 排期只有月日、没有年份，年份取今年作为面板定位与翻页起点，选中后只回写月与日。
-function YearDateChip({ month, day, onMonthChange, onDayChange }: {
+function YearDateChip({ month, day, onMonthChange, onDayChange, disabled = false }: {
   month: number;
   day: string;
   onMonthChange: (month: number) => void;
   onDayChange: (day: string) => void;
+  disabled?: boolean;
 }) {
   const { locale } = useLocale();
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
@@ -880,12 +1014,14 @@ function YearDateChip({ month, day, onMonthChange, onDayChange }: {
     <Fragment>
       <button
         type="button"
-        onClick={event => setAnchor(current => current ? null : event.currentTarget)}
-        className="flex h-[32px] shrink-0 cursor-pointer items-center justify-center gap-[8px] rounded-[4px] bg-[#f7f7f7] px-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6]"
+        disabled={disabled}
+        aria-disabled={disabled || undefined}
+        onClick={event => { const trigger = event.currentTarget; setAnchor(current => current ? null : trigger); }}
+        className={`flex h-[32px] shrink-0 items-center justify-center gap-[8px] rounded-[4px] bg-[#f7f7f7] px-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "cursor-pointer text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6]"}`}
       >
         <span className="whitespace-nowrap">{locale === "en" ? `${month}/${day.replace("号", "")}` : `${month}月${day}`}</span>
         {/* Figma 9785:71155：月日 chip 同样带 down-small 箭头（16×16） */}
-        <img src="/assets/automation-down-small.svg" alt="" className="size-[16px] shrink-0" />
+        <img src="/assets/automation-down-small.svg" alt="" className={`size-[16px] shrink-0 ${disabled ? "opacity-30" : ""}`} />
       </button>
       {anchor && <CalendarMenu
         anchor={anchor}

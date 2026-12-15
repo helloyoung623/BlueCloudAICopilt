@@ -169,6 +169,7 @@ function demoAutomation(
   icon: AutomationIcon,
   schedule: ScheduleState,
   records: AutomationTask["records"],
+  extra: Partial<AutomationTask> = {},
 ): AutomationTask {
   const { cycle, weekdays, monthDays, time } = schedule;
   const description = status === "已启用"
@@ -186,6 +187,7 @@ function demoAutomation(
     prompt: goal,
     icon,
     records,
+    ...extra,
   };
 }
 
@@ -203,10 +205,10 @@ const RAW_DEMO_AUTOMATION_TASKS: AutomationTask[] = [
     demoSchedule({ cycle: "每天", weekdays: ["周一", "周二", "周三", "周四", "周五"], time: "08:30" }),
     [
       // 一份记录覆盖成功 / 未执行 / 失败三种状态：08:30 首跑成功 → 08:31 抓竞品超时失败
-      // → 08:32 重试排队期间该时段未触发 → 08:33 重试成功补发。列表最新在上。
+      // → 08:32 重试排队期间该时段未触发 → 08:33 重试成功。列表最新在上。
       // text 是这次执行「AI 产出的结果」的预览（真身是会话里那条结果消息，种子生成时会再对齐一次），
       // 不是任务指令 —— 指令在详情里已经有了。
-      { id: "demo-run-7", time: "08:33", status: "成功", text: "每日早报（补发）：行业新闻 2 条（AI 办公进入「自动交付」阶段）；竞品 A 上线自动周报模板、竞品 B 发布新版客户端、竞品 C 开放结果推送接口。", duration: "2m48s" },
+      { id: "demo-run-7", time: "08:33", status: "成功", text: "每日早报：行业新闻 2 条（企业知识库检索前置，长文档问答压到 3 秒内）；竞品 B 发布新版客户端、竞品 C 开放结果推送接口。", duration: "2m48s" },
       { id: "demo-run-6", time: "08:32", status: "未执行", text: "本轮未触发：上一轮失败的重试仍在排队，按规则跳过，不计入扣费。" },
       { id: "demo-run-2", time: "08:31", status: "失败", text: "每日早报（本轮未完成）：抓取竞品官网更新时接口连续返回 504（网关超时），自动重试 1 次仍未成功，本轮没有生成简报。", duration: "1m05s" },
       { id: "demo-run-1", time: "08:30", status: "成功", text: "每日早报：行业新闻 2 条（AI 办公进入「自动交付」阶段），竞品 A 上线自动周报模板、竞品 B 新增智能体入口。", duration: "3m12s" },
@@ -236,6 +238,51 @@ const RAW_DEMO_AUTOMATION_TASKS: AutomationTask[] = [
       { id: "demo-run-4", time: "10:00", status: "未执行", text: "任务已暂停，尚未执行。" },
     ],
   ),
+  // 勾了「每次执行都新建任务」的示例：每次执行都开一条新任务（会话），挂在「客户调研」项目下。
+  // 记录同时作为「任务触发过 → 执行方式只读」的样本：详情栏里那个复选框是勾上且点不动的。
+  demoAutomation(
+    "demo-automation-4",
+    "每日客服反馈汇总",
+    "每天早上汇总昨日客服反馈的要点，整理成一份反馈日报。",
+    "已启用",
+    "mail",
+    demoSchedule({ cycle: "每天", weekdays: ["周一", "周二", "周三", "周四", "周五"], time: "09:30" }),
+    [
+      { id: "demo-run-8", time: "09:31", status: "成功", text: "客服反馈日报：昨日共 30 条反馈，其中功能咨询 12 条、体验问题 11 条、计费疑问 7 条；批量导出失败已定位为文件体积超限。", duration: "1m58s" },
+      { id: "demo-run-9", time: "09:30", status: "成功", text: "客服反馈日报：昨日共 26 条反馈，其中功能咨询 11 条、体验问题 9 条、计费疑问 6 条；体验问题集中在批量导出偶发失败。", duration: "2m36s" },
+    ],
+    // 执行方式：每次执行都新建任务；新任务挂在「客户调研」项目下
+    { newSessionEachRun: true, projectId: SIDEBAR_DEMO_PROJECTS[2].id },
+  ),
+  // 「已结束」的示例：仅一次的任务跑完那一轮就结束（App 层「仅一次」执行后会把状态置为已结束），
+  // 之后不再触发。列表与详情里只看「已结束」，不再给暂停 / 更多这类操作。
+  demoAutomation(
+    "demo-automation-5",
+    "月度经营简报",
+    "汇总 11 月各区域销售数据，生成一份月度经营简报。",
+    "已结束",
+    "file-text",
+    demoSchedule({ cycle: "仅一次", yearMonth: 12, yearDay: "10号", time: "10:00" }),
+    [
+      { id: "demo-run-10", time: "10:00", status: "成功", text: "11 月经营简报：全渠道销售额 ¥1,286 万（环比 +4.2%），华东 ¥468 万、华南 ¥392 万达成目标，华北完成率 82%。", duration: "3m05s" },
+    ],
+  ),
+  // 另一种「已结束」：排期是每周循环，但高级设置里把「结束时间」设成了指定时间，
+  // 到点后任务自动结束。把结束时间改掉（或改排期）保存后，会重新切回「已启用」。
+  demoAutomation(
+    "demo-automation-6",
+    "销售线索周报",
+    "每周一汇总上周各渠道销售线索与转化情况，整理成周报发到会话。",
+    "已结束",
+    "chart-bar",
+    demoSchedule({ cycle: "每周", weekdays: ["周一"], time: "09:00" }),
+    [
+      { id: "demo-run-11", time: "09:00", status: "成功", text: "销售线索周报：上周新增线索 128 条（自然搜索 52、内容合作 41、活动报名 35），有效线索占比 63%，较前一周提升 4pct。", duration: "2m41s" },
+    ],
+    {
+      endConfig: { mode: "指定时间", date: { year: 2026, month: 12, day: 8 }, time: "09:00", repeatTimes: 10 },
+    },
+  ),
 ];
 
 // 演示种子一次性算好：会话里带「创建记录 + 运行记录」，任务记录带对应落点。
@@ -249,7 +296,9 @@ export const DEMO_TASKS: HistoryItem[] = [...demoAutomationSeed.conversations, .
 // 演示种子的数据版本。种子只在首次进入演示模式时注入，之后以落盘数据为准，
 // 所以演示数据改版（运行记录补齐成功/失败/未执行三态、正文换成真实结果、
 // 加图钉落点、给复盘结果挂文件卡片产物、复盘两次执行数据区分、
-// 记录按自己的落点对齐轮次）后，早先打开过的浏览器会一直停在旧样子。
+// 记录按自己的落点对齐轮次、新增「每次执行都新建任务」的示例任务、
+// 「运行于」绑到具体任务、执行结果不写「补发 / 补入」这类口吻、
+// 新增「已结束」的示例任务）后，早先打开过的浏览器会一直停在旧样子。
 // 版本号不一致时，App 侧用 resetDemoAutomationSources 把「预置演示任务」整体重建一次；
 // 用户自建的任务、自建的会话一律不碰。修改演示种子后记得 +1。
-export const DEMO_SEED_VERSION = 8;
+export const DEMO_SEED_VERSION = 9;

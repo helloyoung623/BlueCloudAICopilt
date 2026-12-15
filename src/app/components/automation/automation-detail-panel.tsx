@@ -10,8 +10,8 @@ import { useDraftAttachments } from "../use-draft-attachments";
 import { useDetailPanelWidth } from "../use-detail-panel-width";
 import type { AutomationTask, DetailDraft, DetailTab, RunRecord, ScheduleState } from "./types";
 import type { ProjectItem } from "../../projects/types";
-import { DETAIL_TABS, TASK_OPERATIONS } from "./constants";
-import { cardSubtitle, describeSchedule } from "./utils";
+import { DETAIL_TABS, TASK_OPERATIONS, TIMEZONES } from "./constants";
+import { automationTriggered, buildDefaultEndDate, cardSubtitle, describeSchedule, isEndTimeExpired, isOnceScheduleExpired } from "./utils";
 import { useDismissOnOutside } from "./hooks";
 import { AdvancedSettings, ScheduleEditor } from "./automation-controls";
 import { RunRecordList } from "./automation-task-card";
@@ -33,6 +33,8 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
   onCreateProject: (project: Omit<ProjectItem, "id">) => number;
 }) {
   const { t } = useLocale();
+  // 已结束的任务同样可以编辑：不再按状态整栏只读。
+  // 唯一仍然是只读的是「执行方式」复选框 —— 跑过的任务由 automationTriggered 锁定。
   // 统一宽度规则：会话页 / 自动化任务页同一个默认宽度、同一套拖拽范围与铺满断点
   const panelRef = useRef<HTMLElement | null>(null);
   const { overlay, page, pageStyle, dragging, hovering, style: panelStyle, handleProps } = useDetailPanelWidth(panelRef, { contentAware });
@@ -53,6 +55,13 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
     targetConversationId: item.targetConversationId,
     targetTaskName: item.targetTaskName ?? "",
     projectId: item.projectId ?? null,
+    timezone: item.timezone ?? TIMEZONES[0],
+    endConfig: item.endConfig ?? {
+      mode: "永不",
+      date: buildDefaultEndDate(),
+      time: item.schedule.time,
+      repeatTimes: 10,
+    },
   });
   const saveSignature = (item: DetailDraft) => JSON.stringify({
     title: item.title,
@@ -63,20 +72,53 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
     targetConversationId: item.targetConversationId ?? null,
     targetTaskName: item.targetTaskName ?? "",
     projectId: item.projectId ?? null,
+    timezone: item.timezone,
+    endConfig: item.endConfig,
+  });
+  // 影响任务状态的配置：排期（当）、结束时间（高级设置）、时区。
+  // 已结束的任务只改这几项中的任意一项，保存后要按新配置重新激活成「已启用」；
+  // 只改名称 / 指令 / 附件 / 落点不切状态。
+  const statusSignature = (item: Pick<DetailDraft, "schedule" | "endConfig" | "timezone">) => JSON.stringify({
+    schedule: item.schedule,
+    endConfig: item.endConfig,
+    timezone: item.timezone,
   });
   const [draft, setDraft] = useState<DetailDraft>(() => draftFrom(task));
   const [savedSignature, setSavedSignature] = useState(() => saveSignature(draftFrom(task)));
+  const [savedStatusSignature, setSavedStatusSignature] = useState(() => statusSignature(draftFrom(task)));
   // 切换任务时草稿与基线一起换成新任务的内容，免得上一个任务的改动把按钮点亮
   useEffect(() => {
     const next = draftFrom(task);
     setDraft(next);
     setSavedSignature(saveSignature(next));
+    setSavedStatusSignature(statusSignature(next));
+    setScheduleEdited(false);
+    setEndTimeEdited(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [task.id]);
   const patchDraft = (patch: Partial<DetailDraft>) => setDraft(current => ({ ...current, ...patch }));
   const signature = saveSignature(draft);
   const dirty = signature !== savedSignature;
+  // 过期校验：进详情不主动报错（用户可能只是打开看看）；只有改动过对应字段才校验——
+  // 改「当」排期既校验仅一次时间，也校验「结束时间」（改成非仅一次后结束时间展示出来，旧值可能已过期）；
+  // 改「结束时间」校验指定时间；改名称 / 指令 / 其他字段不触发。
+  // 校验实时生效：改出过期值立刻出红字，改到未来红字消失；保存时仍拦下非法值不写回。
+  const [scheduleEdited, setScheduleEdited] = useState(false);
+  const [endTimeEdited, setEndTimeEdited] = useState(false);
+  const endConfig = draft.endConfig ?? {
+    mode: "永不" as const,
+    date: buildDefaultEndDate(),
+    time: draft.schedule.time,
+    repeatTimes: 10,
+  };
+  // 「仅一次」时高级设置里的结束时间是隐藏的旧值，不参与校验
+  const onceExpired = isOnceScheduleExpired(draft.schedule);
+  const endExpired = draft.schedule.cycle !== "仅一次" && isEndTimeExpired(endConfig);
+  const scheduleExpired = scheduleEdited && onceExpired;
+  const endTimeExpired = (endTimeEdited || scheduleEdited) && endExpired;
   const handleSave = () => {
+    if (scheduleExpired || endTimeExpired) return;
+    const reactivate = task.status === "已结束" && statusSignature(draft) !== savedStatusSignature;
     // 一次性把整份草稿写回任务（App 层合并到任务列表，列表卡片标题等同步更新）
     onChange({
       title: draft.title,
@@ -87,8 +129,12 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
       targetConversationId: draft.targetConversationId,
       targetTaskName: draft.targetTaskName,
       projectId: draft.projectId,
+      timezone: draft.timezone,
+      endConfig,
+      ...(reactivate ? { status: "已启用" as const } : {}),
     });
     setSavedSignature(signature);
+    setSavedStatusSignature(statusSignature(draft));
     toast.success(t("保存成功"), { id: "automation-task-save" });
     // 保存后收起详情栏（任务页收起右侧详情、会话页收起固定侧栏），
     // toast 是全局的，收起面板不影响提示
@@ -160,24 +206,27 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
           {t("自动化任务")}
         </span>
-        <button
-          type="button"
-          aria-label={t(task.status === "已暂停" ? "启用任务" : "暂停任务")}
-          title={t(task.status === "已暂停" ? "启用" : "暂停")}
-          onClick={() => onOperate(task.status === "已暂停" ? "启用" : "暂停", task)}
-          className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
-        >
-          <img
-            src={task.status === "已暂停" ? "/assets/automation-start.svg" : "/assets/automation-pause.svg"}
-            alt=""
-            className="size-[20px]"
-          />
-        </button>
+        {/* 已结束的任务保留「更多」入口（编辑 / 立即执行 / 执行记录 / 删除），只是不给暂停 / 启用 */}
+        {task.status !== "已结束" && (
+          <button
+            type="button"
+            aria-label={t(task.status === "已暂停" ? "启用任务" : "暂停任务")}
+            title={t(task.status === "已暂停" ? "启用" : "暂停")}
+            onClick={() => onOperate(task.status === "已暂停" ? "启用" : "暂停", task)}
+            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
+          >
+            <img
+              src={task.status === "已暂停" ? "/assets/automation-start.svg" : "/assets/automation-pause.svg"}
+              alt=""
+              className="size-[20px]"
+            />
+          </button>
+        )}
         <button
           type="button"
           aria-label={t("更多操作")}
           title={t("更多")}
-          onClick={event => setMoreAnchor(current => current ? null : event.currentTarget)}
+          onClick={event => { const trigger = event.currentTarget; setMoreAnchor(current => current ? null : trigger); }}
           className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
         >
           <img src="/assets/automation-more.svg" alt="" className="size-[20px]" />
@@ -282,9 +331,18 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                 <img src="/assets/automation-time-range.svg" alt="" className="size-[16px] shrink-0" />
                 <ScheduleEditor
                   schedule={draft.schedule}
-                  onChange={patch => patchDraft({ schedule: { ...draft.schedule, ...patch } })}
+                  onChange={patch => {
+                    setScheduleEdited(true);
+                    patchDraft({ schedule: { ...draft.schedule, ...patch } });
+                  }}
                 />
               </div>
+              {/* 仅一次时间已过：改动排期后实时校验展示，设计稿 10715-60736 —— #FC5926 12/20px */}
+              {scheduleExpired && (
+                <span className="text-[12px] font-normal leading-[20px] tracking-[0.001em] text-[#FC5926]">
+                  {t("时间已过，请选择一个未来的时间")}
+                </span>
+              )}
             </div>
 
             {/* 就：Chat Input（Figma 9897:37323） */}
@@ -346,12 +404,23 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                   className="size-[16px] shrink-0"
                 />
               </button>
-              {/* 执行方式回写任务：勾选状态存在 task.newSessionEachRun 上 */}
+              {/* 执行方式回写任务：勾选状态存在 task.newSessionEachRun 上。
+                  任务触发过（有真实执行记录）之后执行方式定格，复选框只读。 */}
               {advOpen && (
                 <AdvancedSettings
                   newSession={draft.newSessionEachRun ?? false}
                   onNewSessionChange={value => patchDraft({ newSessionEachRun: value })}
+                  newSessionLocked={automationTriggered(task)}
                   executionTime={draft.schedule.time}
+                  cycle={draft.schedule.cycle}
+                  endConfig={endConfig}
+                  onEndConfigChange={patch => {
+                    setEndTimeEdited(true);
+                    patchDraft({ endConfig: { ...endConfig, ...patch } });
+                  }}
+                  timezone={draft.timezone}
+                  onTimezoneChange={value => patchDraft({ timezone: value })}
+                  endTimeExpired={endTimeExpired}
                   runTarget={{
                     conversationId: draft.targetConversationId ?? "source",
                     taskName: draft.targetTaskName ?? "",

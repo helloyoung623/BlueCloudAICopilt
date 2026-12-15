@@ -23,6 +23,8 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
   const { t } = useLocale();
   const [moreAnchor, setMoreAnchor] = useState<HTMLButtonElement | null>(null);
   useDismissOnOutside(moreAnchor, setMoreAnchor);
+  // 已结束的任务不再可操作：卡片不留暂停 / 更多入口（与聊天里的自动化卡片同口径）
+  const ended = task.status === "已结束";
 
   return (
     <div
@@ -59,10 +61,11 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
         </span>
       </div>
 
-      {/* 右侧操作项：默认隐藏，hover 行或菜单展开时显现 */}
+      {/* 右侧操作项：默认隐藏，hover 行或菜单展开时显现。
+          已结束的任务保留「更多」入口（编辑 / 立即执行 / 执行记录 / 删除），只是不再给暂停 / 启用 */}
       <div className="flex shrink-0 items-center gap-[8px] opacity-0 transition-opacity group-hover:opacity-100 group-data-[menu-open=true]:opacity-100">
         {/* Figma 9872:63221：已暂停时按钮变为 iconbase/start（启动），点击恢复启用 */}
-        <button
+        {!ended && <button
           type="button"
           aria-label={`${t(task.status === "已暂停" ? "启用" : "暂停")} ${task.title}`}
           title={t(task.status === "已暂停" ? "启用" : "暂停")}
@@ -77,14 +80,15 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
             alt=""
             className="size-[20px]"
           />
-        </button>
+        </button>}
         <button
           type="button"
           aria-label={`${t("更多操作")} ${task.title}`}
           title={t("更多")}
           onClick={event => {
             event.stopPropagation();
-            setMoreAnchor(current => current ? null : event.currentTarget);
+            const trigger = event.currentTarget;
+            setMoreAnchor(current => current ? null : trigger);
           }}
           className="flex size-[32px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6]"
         >

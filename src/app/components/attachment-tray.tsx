@@ -256,9 +256,12 @@ export function getVisibleLayout(width: number, attachments: ChatAttachment[]) {
 export function AttachmentTray({
   attachments,
   onRemove,
+  showRemove = true,
 }: {
   attachments: ChatAttachment[];
   onRemove: (id: string) => void;
+  // 只读场景（已结束的自动化任务详情）不显示移除按钮
+  showRemove?: boolean;
 }) {
   const trayRef = useRef<HTMLDivElement>(null);
   const overflowRef = useRef<HTMLButtonElement>(null);
@@ -320,6 +323,7 @@ export function AttachmentTray({
           key={attachment.id}
           attachment={attachment}
           onRemove={onRemove}
+          showRemove={showRemove}
           imageSize={imageSize}
           fileWidth={fileWidth}
         />
@@ -348,6 +352,7 @@ export function AttachmentTray({
                       key={attachment.id}
                       attachment={attachment}
                       onRemove={onRemove}
+                      showRemove={showRemove}
                       imageSize={56}
                       fileWidth="100%"
                       compact
