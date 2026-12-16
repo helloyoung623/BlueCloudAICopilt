@@ -117,6 +117,7 @@ export function ProjectMembersDialog({ members, onClose, onSave }: {
               <label className="flex h-[32px] items-center gap-[8px] rounded-[4px] bg-[#f7f7f7] pl-[8px] pr-[16px]">
                 <img src={searchFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"} alt="" className="size-[16px] shrink-0" />
                 <input
+                  autoFocus
                   aria-label={t("搜索成员")}
                   value={search}
                   onChange={event => setSearch(event.target.value)}

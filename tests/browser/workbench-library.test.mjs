@@ -43,6 +43,30 @@ async function resetDemo(page) {
   await sleep(500);
 }
 
+// 导航里某个工作台条目的选中态（含「更多」折叠区）；data-active 由选中态直接写入。
+const navRowActiveState = (page, workbenchId) => page.evaluate((id) => {
+  const row = [...document.querySelectorAll('[data-sidebar-nav-item], [data-nav-workbench]')]
+    .find(node => node.getAttribute("data-sidebar-nav-item") === `wb:${id}` || node.getAttribute("data-nav-workbench") === id);
+  if (!row) return null;
+  return row.hasAttribute("data-active");
+}, workbenchId);
+
+// 等导航项进入 / 退出选中态再断言，避开 React 提交与 CSS 过渡的时序。
+async function expectNavWorkbenchActive(page, workbenchId, expected) {
+  await page.waitForFunction(
+    (id, want) => {
+      const row = [...document.querySelectorAll('[data-sidebar-nav-item], [data-nav-workbench]')]
+        .find(node => node.getAttribute("data-sidebar-nav-item") === `wb:${id}` || node.getAttribute("data-nav-workbench") === id);
+      return !!row && row.hasAttribute("data-active") === want;
+    },
+    { timeout: 8000 },
+    workbenchId,
+    expected,
+  );
+  const actual = await navRowActiveState(page, workbenchId);
+  assert.equal(actual, expected, `工作台 ${workbenchId} 导航项选中态应为 ${expected}`);
+}
+
 async function openLibrary(page) {
   const clicked = await page.evaluate(() => {
     const target = document.querySelector('[data-sidebar-nav-item="library"]');
@@ -191,10 +215,26 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
     assert.match(byId["artifact-demo-preview-2"].icon, /workbench-icon-book\.svg/, "工作台 B 用文档图标");
     assert.equal(rows[2].workbenchId, null, "示例文件排在工作台之后");
 
+    // hover 行铺设计稿灰底 #F2F2F2 + 8px 圆角（Figma 9234:27120）
+    const libRow = await page.$('.library-table tbody tr[data-library-workbench="artifact-demo-preview"]');
+    await libRow.hover();
+    await page.waitForFunction(() => {
+      const cell = document.querySelector('.library-table tbody tr[data-library-workbench="artifact-demo-preview"] td');
+      return cell && getComputedStyle(cell).backgroundColor === "rgb(242, 242, 242)";
+    }, { timeout: 5000 });
+    const libCorners = await libRow.evaluate(node => {
+      const cells = [...node.querySelectorAll("td")];
+      return { first: getComputedStyle(cells[0]).borderTopLeftRadius, last: getComputedStyle(cells[cells.length - 1]).borderTopRightRadius };
+    });
+    assert.equal(libCorners.first, "8px", "资料库 hover 背景首列应有 8px 圆角");
+    assert.equal(libCorners.last, "8px", "资料库 hover 背景末列应有 8px 圆角");
+
     // ② 侧栏：默认导航含工作台 A；A 的生成任务不在任务列表；B 的任务在任务列表且第一条就是生成工作台
     const navItem = await page.evaluate(() =>
       document.querySelector('[data-sidebar-nav-item="wb:artifact-demo-preview"]')?.innerText.trim() ?? null);
     assert.ok(navItem && navItem.includes("华东大区经营复盘"), "默认导航应有工作台 A");
+    // 还没打开工作台时，导航项不应处于选中态
+    await expectNavWorkbenchActive(page, "artifact-demo-preview", false);
     assert.equal(await taskInSidebar(page, "经营复盘工作台搭建"), false, "A 加入导航后生成它的任务应从任务列表移除");
     assert.equal(await taskInSidebar(page, "项目交付看板搭建"), true, "工作台 B 的生成任务应留在任务列表");
     const navigation = await readStorage(page, DEMO_NAV_KEY);
@@ -233,6 +273,8 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
     }, { timeout: 8000 });
     const panelText = await page.$eval("[data-workbench-panel-fullscreen]", node => node.textContent || "");
     assert.match(panelText, /华东大区经营复盘/);
+    // 打开工作台后，它在侧栏的导航项应高亮（选中态）
+    await expectNavWorkbenchActive(page, "artifact-demo-preview", true);
 
     // ④ 收起全屏：回到分栏，左侧显示的就是生成它的任务
     await page.click('[data-workbench-fullscreen="on"]');
@@ -243,6 +285,12 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
     const activeCard = await page.evaluate(() => document.querySelector("[data-workbench-card]")?.textContent ?? "");
     assert.match(activeCard, /华东大区经营复盘/);
     assert.equal(await taskInSidebar(page, "经营复盘工作台搭建"), false, "查看期间 A 的任务仍挂在导航上");
+    // 收起全屏只是回到分栏，工作台仍开着 → 导航项继续保持高亮
+    await expectNavWorkbenchActive(page, "artifact-demo-preview", true);
+
+    // ⑤ 离开工作台（去资料库）→ 面板关闭，导航项取消高亮
+    await openLibrary(page);
+    await expectNavWorkbenchActive(page, "artifact-demo-preview", false);
 
     assert.deepEqual(errors, []);
   }, opts);

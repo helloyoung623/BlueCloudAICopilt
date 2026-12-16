@@ -163,6 +163,17 @@ async function readInstructionDialog(page) {
   }, INSTRUCTION_TEXTAREA);
 }
 
+// 成员弹窗里搜索框是否是当前焦点元素（打开即自动聚焦）。
+async function readMembersSearchFocus(page) {
+  return page.evaluate(() => {
+    const input = document.querySelector('[role="dialog"] input[aria-label="搜索成员"]');
+    return {
+      exists: !!input,
+      focused: !!input && document.activeElement === input,
+    };
+  });
+}
+
 // 配置面板上真正显示的指令文本。
 async function readInstructionPanel(page) {
   return page.evaluate(() => {
@@ -477,6 +488,9 @@ test("项目成员：确认后保留选择与角色，取消后恢复原选择",
     await createProject(page, "成员设置回归");
 
     await openMembersDialog(page);
+    const focus = await readMembersSearchFocus(page);
+    assert.equal(focus.exists, true, "成员弹窗里应有搜索成员输入框");
+    assert.equal(focus.focused, true, "打开成员弹窗应自动聚焦搜索框");
     const empty = await readMembersDialog(page);
     assert.equal(empty.count, "已选：0个", "初始应没有选中任何成员");
     assert.deepEqual(empty.selected, [], "初始不应有被选中的成员");
