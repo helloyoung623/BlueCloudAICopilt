@@ -244,7 +244,7 @@ test("切进长会话不出现二次滚动", async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     const SOURCE_TITLE = "来源会话首轮";
     const LONG_TITLE = "长会话首轮";
-    // 来源会话：首轮长、末轮短 -> 末轮不满一屏 -> 大补白（复现前提）
+    // 来源会话：首轮长、末轮短 -> 末轮不满一屏（旧逻辑会补一大截空白，新逻辑应贴底不补白）
     const sendTurn = async (title, long) => {
       mock.hold();
       assert.ok(await sendMessage(page, title));
@@ -273,11 +273,11 @@ test("切进长会话不出现二次滚动", async () => {
       return true;
     }, title);
 
-    // 切到来源会话停稳，确认它确实带大补白
+    // 切到来源会话停稳：打开任务应贴底，消息下方不留补白
     assert.ok(await clickByTitle(SOURCE_TITLE), "应能切到来源会话");
     await sleep(400);
     const sourceSpacer = await page.$eval("[data-spacer]", el => Math.round(el.getBoundingClientRect().height));
-    assert.ok(sourceSpacer > 100, `来源会话应有大补白，实际 ${sourceSpacer}px`);
+    assert.equal(sourceSpacer, 0, `打开会话不应有补白，实际 ${sourceSpacer}px`);
 
     // 从点击前开始逐帧采样，直到落稳
     await page.evaluate(() => {

@@ -731,6 +731,9 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   // 本轮回答超过一屏后，把「钉住提问」交还给「贴底跟随」：提问自然滚出视口。
   // 一旦交出，本轮不再重新钉顶（否则执行过程收起、内容变短时会把人拽回提问位置）。
   const anchorReleasedRef = useRef(false);
+  // 仅「打开/切换会话」的贴底不补白；会话内发消息导致的贴底仍保留原有补白，
+  // 否则时间轴 Scroll Spy 会把底部视图判到更早的轮次（回归见浏览器测试）。
+  const openedConversationTailRef = useRef(false);
   const prevConversationRef = useRef(conversationId);
   const prevLastUserIndexRef = useRef(-1);
   const lastUserIndex = useMemo(() => findLastUserIndex(messages), [messages]);
@@ -754,9 +757,10 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
     const spacer = spacerRef.current;
     const anchor = anchorElRef.current;
     if (!el || !spacer) return;
-    // 贴底模式（打开任务后、或本轮已超屏）不需要补白：补白是为了把当前轮钉到视口顶部，
+    // 打开/切换会话后贴底不需要补白：补白是为了把当前轮钉到视口顶部，
     // 贴底时它会变成消息下方的一段空白，让最新一条离输入框老远。
-    if (followModeRef.current === "tail" || anchorReleasedRef.current) {
+    // 会话内发消息导致的贴底不在其中——那一路仍按原来的补白逻辑走。
+    if (openedConversationTailRef.current) {
       setSpacerHeight(prev => (prev === 0 ? prev : 0));
       return;
     }
@@ -815,6 +819,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
       prevConversationRef.current = conversationId;
       prevLastUserIndexRef.current = lastUserIndex;
       followModeRef.current = isLocateScrollLocked() ? "free" : conversationSwitched ? "tail" : "anchor";
+      openedConversationTailRef.current = conversationSwitched && followModeRef.current === "tail";
       // 重新开始跟：清掉「用户上滚暂停」的标记
       userPausedRef.current = false;
       stopTailFollow();
