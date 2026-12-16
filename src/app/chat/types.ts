@@ -44,7 +44,7 @@ export type WorkbenchDoc = { name: string; purpose?: string; modules: WorkbenchM
 export type Message = {
   role: "user" | "ai" | "process" | "result";
   text: string;
-  // 发送时间（毫秒时间戳，Figma 9369:50206 操作栏里的「2026.12.18 09:19」）。
+  // 发送时间（毫秒时间戳，操作栏按统一格式显示为「2026-12-18 09:19」）。
   // 只有用户消息带这个字段；老历史里没有，操作栏就不显示时间，绝不补当前时间。
   at?: number;
   html?: string;

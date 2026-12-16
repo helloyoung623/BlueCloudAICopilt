@@ -1,4 +1,5 @@
 import { useLocale } from "../i18n";
+import { formatListTime, parseListTime } from "../chat/message-time";
 
 // Figma 9650:46400 / 1132:19398「Outlook 选择面板」邮件列表。
 // 输入框附件面板与「选择文件」弹窗的 Outlook 页签共用这套数据与行样式，
@@ -28,14 +29,12 @@ export type OutlookEmail = {
   time: string;
 };
 
-const pad2 = (value: number) => String(value).padStart(2, "0");
-
-// 演示邮件用「相对今天」的时间：显示格式与设计稿完全一致（2026年2月5日  22:23），
+// 演示邮件用「相对今天」的时间：显示走列表分级格式（当日 HH:mm / 跨日 MM-DD HH:mm / 跨年 YYYY-MM-DD HH:mm），
 // 但「近 7 天 / 近 30 天」筛选在演示环境里能真的筛出内容，不会因为写死日期变成空列表。
 function stamp(daysAgo: number, hour: number, minute: number) {
   const today = new Date();
   const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - daysAgo, hour, minute);
-  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日  ${pad2(hour)}:${pad2(minute)}`;
+  return formatListTime(date.getTime());
 }
 
 // 头像配色（与设计稿一致：浅底 + 同色系字）
@@ -109,11 +108,10 @@ export const emailBlob = (email: OutlookEmail, mailbox: Mailbox = "inbox") => ne
   { type: "message/rfc822" },
 );
 
-// 「2026年2月5日  22:23」→ Date，供时间筛选使用
+// 列表分级时间（HH:mm / MM-DD HH:mm / YYYY-MM-DD HH:mm）→ Date，供时间筛选使用。
 export function emailDate(time: string) {
-  const matched = /(\d{4})年(\d{1,2})月(\d{1,2})日\s*(\d{1,2}):(\d{2})/.exec(time);
-  if (!matched) return new Date();
-  return new Date(Number(matched[1]), Number(matched[2]) - 1, Number(matched[3]), Number(matched[4]), Number(matched[5]));
+  const parsed = parseListTime(time);
+  return parsed === undefined ? new Date() : new Date(parsed);
 }
 
 // 搜索命中发件人 / 收件人 / 标题 / 正文

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../components/ui/dialog";
 import { useLocale } from "../i18n";
+import { formatListTime } from "../chat/message-time";
 
 const SEARCH_PAGE_SIZE = 10;
 
@@ -11,10 +12,7 @@ export type SearchProject = { id: number; name: string; archived?: boolean };
 
 function formatSearchTime(createdAt?: number): string {
   if (!createdAt) return "";
-  const date = new Date(createdAt);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return formatListTime(createdAt);
 }
 
 function DeleteProjectDialog({ open, onOpenChange, onConfirm }: {

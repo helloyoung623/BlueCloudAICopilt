@@ -10,6 +10,7 @@ export { createCloudSourceFiles } from "../projects/project-files";
 import { getFileContent } from "../projects/file-content-store";
 import type { FileFormat, FileStatus, TimeFilter, UploaderFilter } from "./file-filter";
 import { SmallTip } from "./task-artifacts";
+import { formatListTime } from "../chat/message-time";
 
 // 类型的唯一定义处在 projects/types.ts；这里原样转出，保证现有 import 路径不变。
 import type { ProjectFile, ProjectFiles, SourceStatus } from "../projects/types";
@@ -373,7 +374,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
                     ),
                     status: <div className="flex items-center gap-[8px]"><img src={`/assets/${STATUS_ICONS[file.status]}.svg`} alt="" />{STATUS_LABELS[file.status]}</div>,
                     owner: <SmallTip label={file.owner} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span className="inline-block max-w-full truncate align-bottom">{file.owner}</span></SmallTip>,
-                    time: new Date(file.createdAt).toLocaleDateString("sv-SE").replace(/-/g, "/"),
+                    time: formatListTime(file.createdAt),
                     size: formatFileSize(file.blob ? file.blob.size : file.size),
                   };
                   const cells = columns.map(column => ({ key: column.key, node: content[column.key] }));

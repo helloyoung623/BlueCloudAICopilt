@@ -322,7 +322,7 @@ export function buildChatGraph(ctx, options = {}) {
       const fallback = '<p>这个问题要跑的步骤超过了单轮上限，我先按已经拿到的结果说：能查到的部分见上，没查到的先不动手，避免给你错的结论。</p>'
       ctx.emit('answer.start', {})
       ctx.emit('message.delta', { text: fallback })
-      ctx.emit('answer.end', {})
+      ctx.emit('answer.end', { sources: state.collectedSources })
       ctx.emit('run.end', { text: fallback, plainText: ctx.htmlToPlain(fallback), usage: ctx.usage, sources: state.collectedSources, followUps: [] })
       return { next: 'end' }
     }
@@ -550,7 +550,9 @@ export function buildChatGraph(ctx, options = {}) {
     if (ctx.isClosed()) return { next: 'end' }
     // 正文已经发完：先单独发 answer.end，让前端立刻收尾打字机、出操作项，
     // 不能等推荐追问生成（那次调用要好几秒），否则操作项会跟推荐问题一起冒出来。
-    ctx.emit('answer.end', {})
+    // 来源在工具阶段就已收齐，一并随 answer.end 下发，前端挂上后与操作项同时显示，
+    // 不再等到 run.end（要等推荐追问）才出现。run.end 仍带 sources，兼容旧消费方。
+    ctx.emit('answer.end', { sources: state.collectedSources })
     if (ctx.isClosed()) return { next: 'end' }
     // 推荐追问基于本轮问题和最终回答单独生成；生成失败就返回空数组，前端不展示通用模板。
     const followUps = await ctx.generateFollowUps(state.input.lastUserContent, finalAnswer)

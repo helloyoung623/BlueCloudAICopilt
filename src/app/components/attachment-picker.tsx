@@ -11,6 +11,7 @@ import { PopoverContent } from "./ui/popover";
 import type { ProjectFiles } from "../projects/types";
 import { useLocale } from "../i18n";
 import { useDemoMode } from "../demo-mode";
+import { formatListTime, parseListTime } from "../chat/message-time";
 
 export type AttachmentSource = "Outlook" | "OneDrive" | "SharePoint" | "项目资料" | "产物";
 // 一层列表的搜索 + 筛选状态；按作用域保存，离开时销毁。
@@ -90,18 +91,15 @@ const CLOUD_CHECKED = "/assets/checkbox-checked.svg";
 function cloudEntryFormat(entry: CloudEntry): FileFormat {
   return entry.kind === "file" ? formatByExtension(entry.name) : "文件夹";
 }
-// 更新时间筛选的基准时间：优先真实 createdAt，其次从 meta 文本里的「2026.11.12 09:30」解析
+// 更新时间筛选的基准时间：优先真实 modified 时间戳，其次从 meta 文本的分级时间反解析
 function cloudEntryModified(entry: CloudEntry): Date {
   if (entry.modified) return new Date(entry.modified);
-  const match = entry.meta.match(/(\d{4})\.(\d{1,2})\.(\d{1,2})/);
-  return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : new Date(0);
+  const parsed = parseListTime(entry.meta);
+  return parsed === undefined ? new Date(0) : new Date(parsed);
 }
 
 
-const stampOf = (time: number) => {
-  const date = new Date(time);
-  return `${date.getFullYear()}.${date.getMonth() + 1}.${date.getDate()} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-};
+const stampOf = (time: number) => formatListTime(time);
 
 // 产物无文件夹（Figma 9622:48317）：无项目上下文时用示例文件，元信息带「任务名称 · 」
 const DEMO_ARTIFACT_ENTRIES: CloudEntry[] = [

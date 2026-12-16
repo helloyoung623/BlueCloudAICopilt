@@ -106,8 +106,7 @@ const condenseWorkbenchName = (raw: string): string => {
   const name = cleaned || raw.trim();
   return name.length > 20 ? `${name.slice(0, 20)}…` : name;
 };
-const formatWorkbenchDate = (date: Date): string =>
-  `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")}`;
+const formatWorkbenchDate = (date: Date): string => formatDateTime(date);
 
 import { readWorkbenchDoc } from "./workbench/doc";
 import { docFromOps } from "./workbench/operations";
@@ -122,6 +121,7 @@ import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS, sidebarDemoNextId, wantsSide
 import { useDemoMode } from "./demo-mode";
 import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, DEMO_AUTOMATION_TASKS, DEMO_SEED_VERSION, DEMO_TASKS } from "./mode-data.ts";
 import { withDemoSendTimes } from "./chat/demo-message-times.ts";
+import { formatDateTime } from "./chat/message-time";
 import { demoSentText, ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
 import { makeExampleFiles } from "./components/library-example-files";
 import type { LibraryFile } from "./components/library-example-files";
@@ -2382,10 +2382,13 @@ export default function App() {
           // 正文已发完，推荐追问还在服务端生成：先标记 bodyDone，
           // 打字机收尾后操作项立即出现，不再跟推荐问题一起出来。
           // 正文结束＝整轮生成结束：恢复发送按钮，不因为推荐追问还在生成就一直是「暂停生成」。
+          // 来源随 answer.end 一起提前到达（工具阶段就收齐了）：这里就挂到消息上，
+          // 让来源徽标和操作项同时出现，不再等到 run.end（要等推荐追问）才冒出来。
+          const sources = Array.isArray(event.data.sources) && event.data.sources.length ? event.data.sources : undefined;
           applyToConversation(convId, prev => {
             const next = [...prev];
             const idx = findLastIndex(next, m => m.role === "ai" && m.streaming);
-            if (idx !== -1) next[idx] = { ...next[idx], bodyDone: true };
+            if (idx !== -1) next[idx] = { ...next[idx], bodyDone: true, ...(sources ? { sources } : {}) };
             return next;
           });
         } else if (event.type === "run.end") {
@@ -2459,10 +2462,12 @@ export default function App() {
             const idx = findLastIndex(next, m => m.role === "ai" && m.streaming);
             const content = finalText || "（模型未返回内容）";
             const follow = automation ? AUTOMATION_FOLLOW_UPS : (followUps.length ? followUps : undefined);
+            // AI 回复的完成时间：操作栏「来源」右侧显示（Figma 160:191757）。老历史没有就不补。
+            const answeredAt = Date.now();
             if (idx !== -1) {
-              next[idx] = { ...next[idx], text: content, plainText: plainText, streaming: false, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) };
+              next[idx] = { ...next[idx], text: content, plainText: plainText, streaming: false, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, at: answeredAt, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) };
             } else {
-              next.push({ role: "ai", text: content, plainText: plainText, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) });
+              next.push({ role: "ai", text: content, plainText: plainText, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, at: answeredAt, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) });
             }
             return next;
           });
