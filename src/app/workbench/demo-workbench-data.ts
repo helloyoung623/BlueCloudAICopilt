@@ -234,7 +234,7 @@ export const DEMO_WORKBENCHES: DemoWorkbenchSpec[] = [
 export const DEMO_DEFAULT_NAV_WORKBENCH = DEMO_WORKBENCHES[0];
 
 /** 演示种子工作台的日期文案（消息卡片副标题用）。 */
-const DEMO_WORKBENCH_DATE = "2026.12.18";
+const DEMO_WORKBENCH_DATE = "2026-12-18 09:19";
 
 function buildWorkbenchTask(spec: DemoWorkbenchSpec): HistoryItem {
   const messages: Message[] = [

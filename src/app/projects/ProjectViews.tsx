@@ -14,6 +14,7 @@ import type { ProjectMember } from "../components/project-settings-dialogs";
 import { AvatarInitialText } from "../components/avatar-initial-text";
 import { ChatInput } from "../chat/ChatInput";
 import type { HistoryItem } from "../chat/types";
+import { formatListTime } from "../chat/message-time";
 import type { PickedFile, ProjectFile, ProjectItem } from "./types";
 import { useLocale } from "../i18n";
 import { useDemoMode } from "../demo-mode";
@@ -695,12 +696,7 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
 
 // Figma 9446:47192（项目 tab 有数据）/ 9423:124200（任务 tab）/ 9638:46195（空态）：
 // 归档数据页 —— 标题 20px/28 Medium + Tag-2 胶囊 tab + 项目卡片网格 309x72 r12 / 任务分组列表 + 320px 空态插图
-const formatArchiveTime = (timestamp?: number) => {
-  if (!timestamp) return "";
-  const date = new Date(timestamp);
-  const pad = (value: number) => `${value}`.padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
+const formatArchiveTime = (timestamp?: number) => formatListTime(timestamp);
 
 // Figma 9244:31284「Action toast」：白底胶囊 + 绿色对勾 +「已归档」+ 蓝色「撤销」。
 // 样式体在 components/action-toast.tsx，和「已添加到导航菜单」共用同一份。
@@ -1296,7 +1292,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                     </button>
                     <div className="relative flex h-[24px] min-w-[24px] shrink-0 items-center justify-end">
                       <time className={`text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.26)] group-hover:invisible group-focus-within:invisible max-sm:hidden ${taskMenu?.id === task.id ? "invisible" : ""}`}>
-                        {task.createdAt ? new Date(task.createdAt).toLocaleString("sv-SE", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}
+                        {formatListTime(task.createdAt)}
                       </time>
                       <button type="button" aria-label={`${t("任务操作")} ${task.title}`} aria-haspopup="menu" aria-expanded={taskMenu?.id === task.id} onClick={event => setTaskMenu(taskMenu?.id === task.id ? null : { id: task.id, anchor: event.currentTarget })} className={`absolute right-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6] group-hover:visible group-focus-within:visible [@media(hover:none)]:visible ${taskMenu?.id === task.id ? "visible" : "invisible"}`}>
                         <img src="/assets/bfc6f.svg" alt="" />

@@ -34,7 +34,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -193,7 +195,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -424,7 +428,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -627,7 +633,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -951,7 +959,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -1127,7 +1137,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -1261,7 +1273,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -1395,7 +1409,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -2096,7 +2112,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -3508,7 +3526,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -4057,7 +4077,20 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ]
+        }
       },
       {
         "event": "run.end",
@@ -4290,7 +4323,20 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ]
+        }
       },
       {
         "event": "run.end",
@@ -4463,7 +4509,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -4687,7 +4735,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -4785,7 +4835,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -4988,7 +5040,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -5261,7 +5315,20 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ]
+        }
       },
       {
         "event": "run.end",
@@ -5463,7 +5530,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -5702,7 +5771,20 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ]
+        }
       },
       {
         "event": "run.end",
@@ -5998,7 +6080,20 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ]
+        }
       },
       {
         "event": "run.end",
@@ -6237,7 +6332,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -6537,7 +6634,20 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ]
+        }
       },
       {
         "event": "run.end",
@@ -6906,7 +7016,20 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ]
+        }
       },
       {
         "event": "run.end",
@@ -7226,7 +7349,20 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ]
+        }
       },
       {
         "event": "run.end",
@@ -7546,7 +7682,20 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ]
+        }
       },
       {
         "event": "run.end",
@@ -7855,7 +8004,15 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": [
+            {
+              "title": "国产大模型价格下降20%",
+              "url": "https://example.com/down",
+              "kind": "web"
+            }
+          ]
+        }
       },
       {
         "event": "run.end",
@@ -8130,7 +8287,20 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": [
+            {
+              "title": "国产大模型价格上涨",
+              "url": "https://example.com/up",
+              "kind": "web"
+            },
+            {
+              "title": "官方回应价格战：竞争仍将持续",
+              "url": "https://example.com/reply",
+              "kind": "web"
+            }
+          ]
+        }
       },
       {
         "event": "run.end",
@@ -8410,7 +8580,20 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ]
+        }
       },
       {
         "event": "run.end",
@@ -8614,7 +8797,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -8812,7 +8997,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -8948,7 +9135,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",
@@ -9107,7 +9296,9 @@
       },
       {
         "event": "answer.end",
-        "data": {}
+        "data": {
+          "sources": []
+        }
       },
       {
         "event": "run.end",

@@ -66,6 +66,12 @@ const USER_BUBBLE_CSS = `
 @property --user-bubble-bg{syntax:'<color>';inherits:true;initial-value:#f7f7f7}
 `;
 
+// conversation-messages 的底部留白（对应 JSX 里的 pb-[80px]）。
+// 它和钉顶补白 spacer 都是空白，不是「内容」；算「内容被遮住多少」时要先扣掉。
+const MESSAGE_BOTTOM_GUTTER = 80;
+// 真实内容被视口下沿遮住超过这个距离，才显示「回到底部」按钮。
+const BACK_TO_BOTTOM_THRESHOLD = 80;
+
 // 时间轴跳转落位后，目标提问气泡闪烁。
 // 与资料库 / 产物面板的定位共用同一套观感（浅蓝 → 灰 → 浅蓝 → 灰），
 // 不再各写一份：色值与节奏都来自 components/locate-animation。
@@ -354,8 +360,9 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
   const [localInstant, setLocalInstant] = useState(Boolean(instant));
   useEffect(() => { setLocalInstant(Boolean(instant)); }, [instant]);
   const [copied, setCopied] = useState(false);
-  // 发送时间只属于用户消息（Figma 9369:50206）：老历史没有 at 就不显示，绝不拿「现在」冒充。
-  const timeLabel = msg.role === "user" ? formatMessageTime(msg.at) : "";
+  // 操作栏时间：用户消息（Figma 9369:50206）与 AI 回复（Figma 160:191757 来源右侧）都显示。
+  // 老历史没有 at 就不显示，绝不拿「现在」冒充。
+  const timeLabel = msg.role === "user" || msg.role === "ai" ? formatMessageTime(msg.at) : "";
   // 复制：Figma 2459:8219 .copy Icon 有 Default（copy-line）与 success（勾）两态，
   // 点击后先切勾并保持 1.5s 再复位；写入剪贴板失败则立刻收回，不假装成功。
   const handleCopy = () => {
@@ -464,7 +471,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
         </div>
         {/* 用户消息操作项（Figma 917:11666）：编辑 / 复制 / 删除，hover 消息（含状态图标）时显示，右对齐；图标 hover 复用 SmallTip */}
         <div className="flex items-center justify-end gap-[8px] pt-[12px] opacity-0 transition-opacity group-hover/user:opacity-100">
-          {/* 发送时间（Figma 9369:50206）：在三个图标左侧，随操作项一起 hover 出现；没有时间戳的老消息不占位 */}
+          {/* 发送时间：在三个图标左侧，随操作项一起 hover 出现；统一格式 YYYY-MM-DD HH:mm，空值显示 -- 占位 */}
           {timeLabel && (
             <span className="mr-[4px] whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.4)] tabular-nums">
               {timeLabel}
@@ -583,6 +590,12 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
               {/* 来源：每条来源 20px 徽标（16px logo / favicon / 文件 icon），最多 3 个重叠 -8px +「N个来源」。
                   只有消息带真实来源（检索工具 / 搜索卡片）时才显示；纯模型回答不显示。 */}
               {Boolean(msg.sources?.length) && <SourceBadges sources={msg.sources!} />}
+              {/* 回答时间：来源右侧，统一格式 YYYY-MM-DD HH:mm，空值显示 -- 占位；与来源同排、随操作项一起出现。 */}
+              {timeLabel && (
+                <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.001em] text-[rgba(0,0,0,0.38)] tabular-nums">
+                  {timeLabel}
+                </span>
+              )}
             </div>
           )}
           {/* 延展问题（Figma 9925:54837 / 9787:71282）：白底、#F2F2F2 描边、r8、p 8/12；hover 变 #F2F2F2 灰底并去描边；短问句贴内容宽，长问句自动撑满换行。仅消息流末尾（最新）AI 回答显示推荐问题，发新消息后旧回答的推荐问题消失 */}
@@ -718,6 +731,9 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   // 本轮回答超过一屏后，把「钉住提问」交还给「贴底跟随」：提问自然滚出视口。
   // 一旦交出，本轮不再重新钉顶（否则执行过程收起、内容变短时会把人拽回提问位置）。
   const anchorReleasedRef = useRef(false);
+  // 仅「打开/切换会话」的贴底不补白；会话内发消息导致的贴底仍保留原有补白，
+  // 否则时间轴 Scroll Spy 会把底部视图判到更早的轮次（回归见浏览器测试）。
+  const openedConversationTailRef = useRef(false);
   const prevConversationRef = useRef(conversationId);
   const prevLastUserIndexRef = useRef(-1);
   const lastUserIndex = useMemo(() => findLastUserIndex(messages), [messages]);
@@ -741,6 +757,13 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
     const spacer = spacerRef.current;
     const anchor = anchorElRef.current;
     if (!el || !spacer) return;
+    // 打开/切换会话后贴底不需要补白：补白是为了把当前轮钉到视口顶部，
+    // 贴底时它会变成消息下方的一段空白，让最新一条离输入框老远。
+    // 会话内发消息导致的贴底不在其中——那一路仍按原来的补白逻辑走。
+    if (openedConversationTailRef.current) {
+      setSpacerHeight(prev => (prev === 0 ? prev : 0));
+      return;
+    }
     if (!anchor || !anchor.isConnected || lastUserIndexRef.current <= 0) {
       setSpacerHeight(prev => (prev === 0 ? prev : 0));
       return;
@@ -787,14 +810,17 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    // 切会话、或多了一条用户提问（= 新的一轮开始）：回到「钉住当前这一轮」。
-    // 定位发起的会话切换例外：定位已自行滚到目标文件，这里必须让出滚动条（free），
-    // 否则锁到期后补白重算又会把视图钉回最后一轮提问。
-    if (conversationId !== prevConversationRef.current || lastUserIndex !== prevLastUserIndexRef.current) {
+    const conversationSwitched = conversationId !== prevConversationRef.current;
+    const newRoundStarted = lastUserIndex !== prevLastUserIndexRef.current;
+    // 打开/切换任务 → 直接贴底，最新一条距输入框 80px、上方自然露出上一轮；
+    // 会话内发了新消息（新的一轮）→ 仍钉住这一轮的提问在视口顶部。
+    // 定位发起的会话切换例外：定位已自行滚到目标文件，让出滚动条（free）。
+    if (conversationSwitched || newRoundStarted) {
       prevConversationRef.current = conversationId;
       prevLastUserIndexRef.current = lastUserIndex;
-      followModeRef.current = isLocateScrollLocked() ? "free" : "anchor";
-      // 发下一条消息（或换会话）＝重新开始跟：清掉「用户上滚暂停」的标记
+      followModeRef.current = isLocateScrollLocked() ? "free" : conversationSwitched ? "tail" : "anchor";
+      openedConversationTailRef.current = conversationSwitched && followModeRef.current === "tail";
+      // 重新开始跟：清掉「用户上滚暂停」的标记
       userPausedRef.current = false;
       stopTailFollow();
       anchorIndexRef.current = -1;
@@ -803,6 +829,17 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
       anchorReleasedRef.current = false;
     }
     if (lastUserIndex < 0) return;
+    // 打开任务：绘制前一步落到真实内容底部（不含钉顶补白），不等 ResizeObserver 缓动，
+    // 免得先画出钉顶那一帧、再慢慢滚下去。spacer 的 state 更新滞后一帧，
+    // 这里用同步的 spacerHeightRef 把它从 scrollHeight 里扣掉。
+    if (conversationSwitched && followModeRef.current === "tail" && !isLocateScrollLocked()) {
+      const spacerH = spacerRef.current?.getBoundingClientRect().height ?? 0;
+      el.scrollTop = Math.max(0, el.scrollHeight - spacerH - el.clientHeight);
+      lastScrollTopRef.current = el.scrollTop;
+      anchorReleasedRef.current = true;
+      setSpacerHeight(prev => (prev === 0 ? prev : 0));
+      return;
+    }
     if (lastUserIndex !== anchorIndexRef.current || !anchorElRef.current?.isConnected) {
       // 锚点可能还在逐条揭示中，没渲染出来就等下一帧再找。
       const anchor = el.querySelector<HTMLElement>(`[data-round-start="${lastUserIndex}"]`);
@@ -870,14 +907,17 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
     return () => observer.disconnect();
   }, []);
 
-  // 回到底部按钮：离底部超过跟随阈值（80px）时显示
+  // 回到底部按钮：真实内容被遮住超过 80px 时才显示。
+  // scrollHeight 末端还压着「底部留白 pb-[80px]」和「钉顶补白 spacer」，它们不是内容；
+  // 直接从 distanceToBottom 判 >80，滚过留白时内容其实还完整可见，按钮就过早冒出来了。
   const [showBackToBottom, setShowBackToBottom] = useState(false);
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     const anchor = anchorElRef.current;
     if (!el) return;
     const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setShowBackToBottom(distanceToBottom > FOLLOW_THRESHOLD);
+    const hiddenContent = distanceToBottom - MESSAGE_BOTTOM_GUTTER - spacerHeightRef.current;
+    setShowBackToBottom(hiddenContent > BACK_TO_BOTTOM_THRESHOLD);
     // 这一下是往上翻还是往下走：拿上一次 scroll 的位置比较（程序自己的滚动也是 scroll 事件，
     // 但它朝下、且会落在底部附近，不会被误判成「用户上滚」）。
     const delta = el.scrollTop - lastScrollTopRef.current;

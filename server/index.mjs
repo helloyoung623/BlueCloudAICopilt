@@ -1260,21 +1260,24 @@ export async function handleChat(req, res) {
       }
     }
 
+    // 报告来源规范化后随 answer.end 一起下发，前端挂上后与操作项同时显示；
+    // run.end 仍带同一份，兼容旧消费方。
+    const reportSources = sources.map(source => ({
+      title: source.title,
+      ...(source.url ? { url: source.url } : {}),
+      kind: 'web',
+      ...(source.demo ? { demo: true } : {}),
+    }))
     sse(res, 'answer.start', {})
     sse(res, 'message.delta', { text: answer })
     if (closed) return
-    sse(res, 'answer.end', {})
+    sse(res, 'answer.end', { sources: reportSources })
     if (closed) return
     sse(res, 'run.end', {
       text: answer,
       plainText: htmlToPlain(answer),
       usage: ctx.usage,
-      sources: sources.map(source => ({
-        title: source.title,
-        ...(source.url ? { url: source.url } : {}),
-        kind: 'web',
-        ...(source.demo ? { demo: true } : {}),
-      })),
+      sources: reportSources,
       // 报告轮次不生成推荐追问：把剩余时间留给报告本身，保证 run.end 能在函数时限内发出。
       followUps: [],
     })

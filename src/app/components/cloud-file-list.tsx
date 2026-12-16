@@ -32,7 +32,7 @@ export const CLOUD_FOLDER_ICON = "/assets/cloud-folder.png";
 export const CLOUD_SITE_ICON = "/assets/cloud-site.svg";
 const CLOUD_UNCHECKED = "/assets/checkbox-unchecked.svg";
 const CLOUD_CHECKED = "/assets/checkbox-checked.svg";
-export const DEMO_STAMP = "2017.8.21 17:49";
+export const DEMO_STAMP = "2017-08-21 17:49";
 export const DEMO_SIZE_STAMP = `36 MB · ${DEMO_STAMP}`;
 const SIZE_36MB = 36 * 1024 * 1024;
 
@@ -98,7 +98,8 @@ const FILE_SEEDS: FileSeed[] = [
   ["归档_只读副本.XLSX", true],
 ];
 const DEMO_SIZES = ["36 MB", "1.2 MB", "8.4 MB", "512 KB", "24.6 MB", "3.8 MB", "128 KB", "76 MB", "15.3 MB"];
-const DEMO_TIMES = ["2017.8.21 17:49", "2026.11.12 09:30", "2026.10.28 14:05", "2025.12.31 23:59", "2026.9.6 11:22", "2026.8.15 16:48"];
+// 列表分级格式：跨年 = YYYY-MM-DD HH:mm，跨日 = MM-DD HH:mm（无「当日」项，均为过去日期）
+const DEMO_TIMES = ["2017-08-21 17:49", "11-12 09:30", "10-28 14:05", "2025-12-31 23:59", "09-06 11:22", "08-15 16:48"];
 const DEMO_TASKS = ["品牌升级项目", "Q4销售分析", "官网改版", "数据中台建设", "年度招聘计划", "客户满意度调研", "产品迭代V3", "财务审计"];
 const demoMeta = (i: number) => `${DEMO_SIZES[i % DEMO_SIZES.length]} · ${DEMO_TIMES[i % DEMO_TIMES.length]}`;
 // 不可选条目稳定排到最后（排序规则在各列表渲染处统一执行，这里保持数据源顺序）

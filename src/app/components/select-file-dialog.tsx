@@ -11,6 +11,7 @@ import { formatFileSize } from "./attachment-tray";
 import type { PickedFile, ProjectFiles } from "../projects/types";
 import { useLocale } from "../i18n";
 import { useDemoMode } from "../demo-mode";
+import { formatListTime } from "../chat/message-time";
 
 // 点击「上传文件」下拉里的云来源（Figma 9484:51165）后弹出的「选择文件」（Figma 9553:41101）
 // 结构：标题 / 云来源页签 / 搜索 + 筛选 / 可多选列表 / 已选数量 + 取消 + 确定
@@ -23,8 +24,8 @@ const at = (daysAgo: number, hour: number, minute: number) => {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, hour, minute);
 };
-// 设计稿时间格式：2017.8.21 17:49
-const stamp = (date: Date) => `${date.getFullYear()}.${date.getMonth() + 1}.${date.getDate()} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+// 列表记录类时间走分级格式：当日 HH:mm / 跨日 MM-DD HH:mm / 跨年 YYYY-MM-DD HH:mm
+const stamp = (date: Date) => formatListTime(date.getTime());
 const sizeText = (size: number) => size >= 1024 * 1024 ? `${Math.round(size / (1024 * 1024))} MB` : `${Math.max(1, Math.round(size / 1024))} KB`;
 
 const EXCEL_ICON = "/assets/select-file-excel.svg";
@@ -114,7 +115,7 @@ export function SelectFileDialog({ initialTab, projectFiles, onClose, onConfirm 
     name: file.name,
     kind: "file",
     icon: cloudIcon(file.name),
-    meta: `${formatFileSize(file.blob ? file.blob.size : file.size)} · ${new Date(file.createdAt).toLocaleDateString("sv-SE").replace(/-/g, "/")}`,
+    meta: `${formatFileSize(file.blob ? file.blob.size : file.size)} · ${formatListTime(file.createdAt)}`,
     size: file.blob ? file.blob.size : file.size,
     modified: file.createdAt,
   }));
