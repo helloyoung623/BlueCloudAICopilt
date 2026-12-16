@@ -300,6 +300,7 @@ const englishTranslations: Record<string, string> = {
   "已选择文件": "files selected",
   "选择工作内容": "Choose work content",
   "当前位置": "Current location",
+  "全部文件": "All files",
   "OneDrive": "OneDrive",
   "SharePoint": "SharePoint",
   "取消选择": "Deselect",

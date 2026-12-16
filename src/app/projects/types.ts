@@ -11,6 +11,10 @@ export type ProjectFile = {
   status: SourceStatus;
   /** 持久化后只剩元信息（文件内容确实拿不到了）时为真，不能冒充可下载文件。 */
   contentMissing?: boolean;
+  /** 演示用文件夹：名称带「文件夹名称」类标记，图标显示为黄色文件夹、名称后可展开三角，不参与下载。 */
+  isFolder?: boolean;
+  /** 文件夹展开后显示的子文件（仅演示数据）。 */
+  children?: ProjectFile[];
   /** 内容存在浏览器文件库（IndexedDB）里，正在异步取回；期间既不冒充有内容，也不当作丢失。 */
   contentPending?: boolean;
   /**

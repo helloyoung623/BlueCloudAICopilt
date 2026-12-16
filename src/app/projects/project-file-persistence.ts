@@ -23,6 +23,9 @@ type StoredFileBase = {
   createdAt: number;
   status: SourceStatus;
   size: number;
+  /** 演示文件夹：标记与子文件也必须落盘，否则刷新后文件夹行会退化成普通文件、丢图标和子文件。 */
+  isFolder?: boolean;
+  children?: StoredFile[];
 };
 type StoredFile =
   | (StoredFileBase & { kind: "url"; url: string })
@@ -38,6 +41,13 @@ const INLINE_LIMIT = 512 * 1024;
 export const INLINE_CONTENT_LIMIT = INLINE_LIMIT;
 
 const sizeOf = (file: ProjectFile): number => file.blob ? file.blob.size : file.size;
+const folderMetaOf = (file: ProjectFile): Pick<StoredFileBase, "isFolder" | "children"> => {
+  if (!file.isFolder && !file.children) return {};
+  return {
+    ...(file.isFolder ? { isFolder: true } : {}),
+    ...(file.children ? { children: file.children.map(child => toStoredFileSync(child)) } : {}),
+  };
+};
 const baseOf = (file: ProjectFile): StoredFileBase => ({
   id: file.id,
   name: file.name,
@@ -45,6 +55,7 @@ const baseOf = (file: ProjectFile): StoredFileBase => ({
   createdAt: file.createdAt,
   status: file.status,
   size: sizeOf(file),
+  ...folderMetaOf(file),
 });
 const mimeOf = (file: ProjectFile): string =>
   (file.blob && file.blob.type) || "application/octet-stream";
@@ -248,6 +259,9 @@ function fromStoredFile(file: StoredFile): ProjectFile {
     owner: file.owner,
     createdAt: file.createdAt,
     status: file.status,
+    // 文件夹标记与子文件只在演示 mock 里出现；丢了它刷新后就会显示成通用文件图标。
+    ...(file.isFolder ? { isFolder: true } : {}),
+    ...(file.children ? { children: file.children.map(fromStoredFile) } : {}),
   };
   if (file.kind === "url") return { ...base, url: file.url, size: file.size };
   if (file.kind === "data") {

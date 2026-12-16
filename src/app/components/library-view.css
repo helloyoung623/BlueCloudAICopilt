@@ -49,9 +49,17 @@
 .library-table thead th { position: sticky; top: 0; z-index: 2; background: #fff; }
 .library-table td { height: 48px; padding: 0 8px; border-top: 1px solid #f2f2f2; }
 .library-table tbody tr { position: relative; }
-.library-table tbody tr:hover,
-.library-table tbody tr:focus-within,
-.library-table tbody tr[data-menu-open] { box-shadow: 0 0 12px rgba(0, 0, 0, 0.08); }
+/* hover / 聚焦 / 菜单打开：整行铺 #F2F2F2 + 8px 圆角（Figma 9234:27120 hover bg，替代旧的投影）。
+   border-collapse 下圆角落在首末 td 上；白底操作按钮的渐隐同步改成 #F2F2F2，避免在灰底上露出白边。 */
+.library-table tbody tr:hover td,
+.library-table tbody tr:focus-within td,
+.library-table tbody tr[data-menu-open] td { background: #f2f2f2; }
+.library-table tbody tr:hover td:first-child,
+.library-table tbody tr:focus-within td:first-child,
+.library-table tbody tr[data-menu-open] td:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+.library-table tbody tr:hover td:last-child,
+.library-table tbody tr:focus-within td:last-child,
+.library-table tbody tr[data-menu-open] td:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
 .library-filename { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .library-row-action {
   position: absolute;
@@ -64,14 +72,14 @@
   height: 24px;
   transform: translateY(-50%);
   border-radius: 4px;
-  background: white;
-  box-shadow: -8px 0 8px white;
+  background: #f2f2f2;
+  box-shadow: -8px 0 8px #f2f2f2;
   opacity: 0;
 }
 .library-table tr:hover .library-row-action,
 .library-table tr:focus-within .library-row-action,
 .library-table tr[data-menu-open] .library-row-action { opacity: 1; }
-.library-row-action:hover { background: #f2f2f2; }
+.library-row-action:hover { background: #e6e6e6; }
 
 .library-empty { position: absolute; top: calc(50% - 154px); left: 50%; display: flex; flex-direction: column; align-items: center; width: min(320px, 100%); transform: translate(-50%, -50%); pointer-events: none; }
 .library-empty > img { width: 320px; max-width: 100%; height: auto; margin-bottom: -54px; object-fit: contain; }

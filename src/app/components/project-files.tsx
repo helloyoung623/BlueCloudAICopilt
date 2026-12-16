@@ -92,11 +92,41 @@ const EXTRA_ARTIFACT_SEEDS: Array<[string, number, number]> = [
 export const EMPTY_PROJECT_FILES: ProjectFiles = { sources: [], artifacts: [] };
 
 export function resolveProjectFiles(files: ProjectFiles | undefined, demo: boolean): ProjectFiles {
-  return files ?? (demo ? DEMO_PROJECT_FILES : EMPTY_PROJECT_FILES);
+  if (!files) return demo ? DEMO_PROJECT_FILES : EMPTY_PROJECT_FILES;
+  if (!demo) return files;
+  // 旧版本落盘会丢掉文件夹的 isFolder / children：被存成普通文件的演示文件夹占位行
+  // 在这里就地还原，否则旧 localStorage 里那一行会显示成通用文件图标、也没法下钻。
+  let upgraded = false;
+  const sources = files.sources.map(item => {
+    if (!item.isFolder && item.name === DEMO_SOURCE_FOLDER.name) {
+      upgraded = true;
+      return { ...item, isFolder: true, children: item.children ?? (DEMO_SOURCE_FOLDER.children ?? []).map(child => ({ ...child })) };
+    }
+    return item;
+  });
+  return upgraded ? { ...files, sources } : files;
 }
+
+// 来源里的「文件夹」演示条目：黄色文件夹图标 + 名称后的展开三角（hover 才出现），点开显示子文件。
+// 放在来源列表最前面，贴合设计稿 Figma 9234:27120 的排布。
+const DEMO_SOURCE_FOLDER: ProjectFile = {
+  id: "source-folder-demo",
+  name: "文件夹名称",
+  owner: "Aiden Chen",
+  createdAt: dayAgo(0),
+  status: "enabled",
+  url: DEMO_FILE_URL,
+  size: mb(2.9),
+  isFolder: true,
+  children: [
+    { id: "source-folder-child-0", name: "星河项目方案.docx", url: DEMO_FILE_URL, size: mb(1.3), owner: "Maya Lin", createdAt: dayAgo(0), status: "enabled" },
+    { id: "source-folder-child-1", name: "季度经营数据.xlsx", url: DEMO_FILE_URL, size: mb(2.9), owner: "Ethan Wu", createdAt: dayAgo(1), status: "enabled" },
+  ],
+};
 
 export const DEMO_PROJECT_FILES: ProjectFiles = {
   sources: [
+    DEMO_SOURCE_FOLDER,
     ...EXAMPLE_FILES.map((file, index) => ({
       ...file,
       id: `source-${index}`,
@@ -141,6 +171,12 @@ export function getSourceActions(status: SourceStatus) {
   return [status === "enabled" ? "停用" : "启用", "下载", "删除"];
 }
 
+// 文件夹用设计稿一致的黄色文件夹图（cloud-folder.png），其余按扩展名取 SVG。
+function fileIconPath(file: ProjectFile): string {
+  if (file.isFolder) return "/assets/cloud-folder.png";
+  return `/assets/${fileIcon(file.name)}.svg`;
+}
+
 function fileIcon(name: string) {
   const extension = getAttachmentExtension(name);
   if (extension === "pdf") return "18532";
@@ -166,7 +202,7 @@ export function pickSourceFiles(fileList: FileList): { additions: ProjectFile[];
   return { additions, errors };
 }
 
-export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, statuses, uploader, onChange, onUploadToProject }: {
+export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, statuses, uploader, openedFolderId, onOpenFolder, onChange, onUploadToProject }: {
   kind: "sources" | "artifacts";
   files: ProjectFiles;
   query: string;
@@ -176,6 +212,10 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
   statuses?: FileStatus[];
   // 上传人筛选（仅来源有意义，产物不传）
   uploader?: UploaderFilter;
+  /** 当前下钻进入的文件夹 id；非空时只显示该文件夹内的文件（Figma 10827:59773 文件夹页）。 */
+  openedFolderId?: string | null;
+  /** 点击文件夹行 → 下钻进入；面包屑「全部文件」由上层清空该 id 返回根级。 */
+  onOpenFolder?: (folder: ProjectFile) => void;
   onChange: (files: ProjectFiles) => void;
   /** 产物「上传到项目资料」：交给上层走文件导入面板流程 */
   onUploadToProject?: (file: ProjectFile) => void;
@@ -184,7 +224,16 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
   const menuRef = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
   const source = kind === "sources";
-  const records = files[kind];
+  // 文件夹页（Figma 10827:59773）：下钻进入文件夹后只显示其中的子文件；
+  // 未进入时显示根级列表（含文件夹行）。写回操作同步落到当前所在层级。
+  const openedFolder = openedFolderId ? files[kind].find(item => item.id === openedFolderId && item.isFolder) : undefined;
+  const allRecords = files[kind];
+  const records = openedFolder ? (openedFolder.children ?? []) : allRecords;
+  // 把当前层级的记录写回：根级直接替换；文件夹内则更新该文件夹的 children。
+  const updateRecords = (next: ProjectFile[]) => {
+    if (!openedFolder) onChange({ ...files, [kind]: next });
+    else onChange({ ...files, [kind]: allRecords.map(item => item.id === openedFolder.id ? { ...item, children: next } : item) });
+  };
   // 与资料库同一套筛选判定：名称 / 状态 / 格式 / 上传人 / 更新时间
   const visible = records.filter(file => matchFileFilters(
     { name: file.name, format: formatByExtension(file.name), modified: new Date(file.createdAt), owner: file.owner, status: file.status },
@@ -232,12 +281,12 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
 
   const operate = (action: string, file: ProjectFile) => {
     if (action === "下载") void download(file);
-    else if (action === "删除") onChange({ ...files, [kind]: records.filter(item => item.id !== file.id) });
+    else if (action === "删除") updateRecords(records.filter(item => item.id !== file.id));
     else if (action === "上传到项目资料") {
       // 与输入框选产物一致：进入文件导入面板，完成后由导入流程写入「来源」
       onUploadToProject?.(file);
     } else {
-      onChange({ ...files, sources: records.map(item => item.id === file.id ? { ...item, status: action === "停用" ? "disabled" : "enabled" } : item) });
+      updateRecords(records.map(item => item.id === file.id ? { ...item, status: action === "停用" ? "disabled" : "enabled" } : item));
     }
     setMenu(null);
   };
@@ -304,40 +353,56 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
               </tr>
             </thead>
             <tbody>
-              {visible.map(file => {
-                const content: Record<string, ReactNode> = {
-                  name: (
-                    <div className="flex min-w-0 items-center gap-[8px]">
-                      <span className={`size-[24px] shrink-0 ${file.status === "disabled" ? "opacity-30" : ""}`}><img src={`/assets/${fileIcon(file.name)}.svg`} alt="" className="size-[24px] max-w-none" /></span>
-                      <SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span className={`block min-w-0 truncate ${file.status === "disabled" ? "text-[rgba(0,0,0,0.26)]" : ""}`}>{file.name}</span></SmallTip>
-                    </div>
-                  ),
-                  status: <div className="flex items-center gap-[8px]"><img src={`/assets/${STATUS_ICONS[file.status]}.svg`} alt="" />{STATUS_LABELS[file.status]}</div>,
-                  owner: <SmallTip label={file.owner} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span className="inline-block max-w-full truncate align-bottom">{file.owner}</span></SmallTip>,
-                  time: new Date(file.createdAt).toLocaleDateString("sv-SE").replace(/-/g, "/"),
-                  size: formatFileSize(file.blob ? file.blob.size : file.size),
-                };
-                const cells = columns.map(column => ({ key: column.key, node: content[column.key] }));
-                // 操作按钮挂在最后一个可见单元格内绝对定位，悬浮覆盖在最后一列之上、不占列宽
-                const lastKey = cells[cells.length - 1].key;
-                return (
-                  <tr key={file.id} data-project-file={file.id} data-file-status={file.status} className={`group border-t border-[#f2f2f2] hover:z-[1] hover:bg-white hover:shadow-[0_0_8px_rgba(0,0,0,0.08)] focus-within:z-[1] focus-within:shadow-[0_0_8px_rgba(0,0,0,0.08)] ${menu?.id === file.id ? "z-[1] shadow-[0_0_8px_rgba(0,0,0,0.08)]" : ""}`}>
-                    {cells.map(cell => (
-                      <td key={cell.key} className={`h-[48px] px-[8px] ${cell.key === lastKey ? "relative pr-[32px]" : ""}`}>
-                        {cell.node}
-                        {/* 与资料库表格的更多按钮（.library-row-action）保持同一套视觉：
-                            白底 + 左侧白色渐隐投影（不再生成灰色方块），hover 才变 #F2F2F2；
-                            默认隐藏，行 hover / 键盘聚焦 / 菜单打开时显现，触屏设备常显。 */}
-                        {cell.key === lastKey && (
-                          <button type="button" aria-label={`文件操作 ${file.name}`} aria-haspopup="menu" aria-expanded={menu?.id === file.id} onClick={event => setMenu(menu?.id === file.id ? null : { id: file.id, anchor: event.currentTarget })} className={`absolute top-1/2 right-[8px] flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[4px] bg-white shadow-[-8px_0_8px_#fff] hover:bg-[#f2f2f2] group-hover:visible group-focus-within:visible [@media(hover:none)]:visible ${menu?.id === file.id ? "visible" : "invisible"}`}>
-                            <img src="/assets/64110.svg" alt="" />
+              {(() => {
+                return visible.map(file => {
+                  const content: Record<string, ReactNode> = {
+                    name: (
+                      <div className="flex min-w-0 items-center gap-[8px]">
+                        <span className={`size-[24px] shrink-0 ${file.status === "disabled" ? "opacity-30" : ""}`}><img src={fileIconPath(file)} alt="" className="size-[24px] max-w-none" /></span>
+                        {file.isFolder ? (
+                          // 显式对齐表格正文排版：button 默认 16px/500 会盖掉外层 table 的 14px/400（Figma 10827:59773 Text Regular/T2）。
+                          // 点击整行下钻进入文件夹页；细 chevron hover 才出现（Figma 9234:27120）。
+                          <button type="button" aria-label={`进入文件夹 ${file.name}`} onClick={() => onOpenFolder?.(file)} className="flex min-w-0 cursor-pointer items-center gap-[4px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px]">
+                            <span className="block min-w-0 truncate">{file.name}</span>
+                            <img src="/assets/chevron-right-line.svg" alt="" aria-hidden className="size-[16px] shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" />
                           </button>
+                        ) : (
+                          <SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span className={`block min-w-0 truncate ${file.status === "disabled" ? "text-[rgba(0,0,0,0.26)]" : ""}`}>{file.name}</span></SmallTip>
                         )}
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
+                      </div>
+                    ),
+                    status: <div className="flex items-center gap-[8px]"><img src={`/assets/${STATUS_ICONS[file.status]}.svg`} alt="" />{STATUS_LABELS[file.status]}</div>,
+                    owner: <SmallTip label={file.owner} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span className="inline-block max-w-full truncate align-bottom">{file.owner}</span></SmallTip>,
+                    time: new Date(file.createdAt).toLocaleDateString("sv-SE").replace(/-/g, "/"),
+                    size: formatFileSize(file.blob ? file.blob.size : file.size),
+                  };
+                  const cells = columns.map(column => ({ key: column.key, node: content[column.key] }));
+                  // 操作按钮挂在最后一个可见单元格内绝对定位，悬浮覆盖在最后一列之上、不占列宽
+                  const lastKey = cells[cells.length - 1].key;
+                  // hover / 聚焦 / 菜单打开：整行铺 #F2F2F2 + 首尾 8px 圆角（Figma hover bg，替代旧的白底+投影）。
+                  // border-collapse 下 tr 的圆角不生效，圆角落在首末 td 上。
+                  const activeBg = menu?.id === file.id ? "bg-[#f2f2f2]" : "";
+                  return (
+                    // hover / 聚焦 / 菜单打开时灰底铺满，隐藏灰底上下的分割线：
+                    // 自身 border-t 用状态变体透明，下一行的 border-t（即灰底下方那条线）用相邻兄弟变体一起透明。
+                    <tr key={file.id} data-project-file={file.id} data-file-status={file.status} data-folder-row={file.isFolder ? "true" : undefined} className={`group border-t border-[#f2f2f2] hover:z-[1] focus-within:z-[1] hover:border-transparent focus-within:border-transparent [&:hover+tr]:border-transparent [&:focus-within+tr]:border-transparent ${menu?.id === file.id ? "z-[1] border-transparent [&+tr]:border-transparent" : ""}`}>
+                      {cells.map((cell, cellIndex) => (
+                        <td key={cell.key} className={`h-[48px] px-[8px] transition-colors group-hover:bg-[#f2f2f2] group-focus-within:bg-[#f2f2f2] ${activeBg} ${cellIndex === 0 ? "rounded-l-[8px]" : ""} ${cellIndex === cells.length - 1 ? "relative rounded-r-[8px] pr-[32px]" : ""}`}>
+                          {cell.node}
+                          {/* 与资料库表格的更多按钮（.library-row-action）保持同一套视觉：
+                              #F2F2F2 底 + 左侧同色渐隐投影（盖住行文字、融进灰底），hover 时加深；
+                              默认隐藏，行 hover / 键盘聚焦 / 菜单打开时显现，触屏设备常显。 */}
+                          {cell.key === lastKey && (
+                            <button type="button" aria-label={`文件操作 ${file.name}`} aria-haspopup="menu" aria-expanded={menu?.id === file.id} onClick={event => setMenu(menu?.id === file.id ? null : { id: file.id, anchor: event.currentTarget })} className={`absolute top-1/2 right-[8px] flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[4px] bg-[#f2f2f2] shadow-[-8px_0_8px_#f2f2f2] hover:bg-[#e6e6e6] group-hover:visible group-focus-within:visible [@media(hover:none)]:visible ${menu?.id === file.id ? "visible" : "invisible"}`}>
+                              <img src="/assets/64110.svg" alt="" />
+                            </button>
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                });
+              })()}
             </tbody>
           </table>
         </div>

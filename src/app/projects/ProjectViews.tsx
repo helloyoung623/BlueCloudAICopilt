@@ -1037,6 +1037,11 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
   const [instructionOpen, setInstructionOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [tab, setTab] = useState<"任务" | "来源" | "产物" | "配置">("任务");
+  // 来源里的文件夹下钻：当前进入的文件夹 id；非空时工具栏 tab 群替换为面包屑（Figma 10827:59773）。
+  const [openedFolderId, setOpenedFolderId] = useState<string | null>(null);
+  const openedFolder = tab === "来源" && openedFolderId
+    ? projectFiles.sources.find(item => item.id === openedFolderId && item.isFolder)
+    : undefined;
   const [filesQuery, setFilesQuery] = useState("");
   const [filesSearchFocused, setFilesSearchFocused] = useState(false);
   // 来源 / 产物 页签的搜索框响应式：搜索框左边缘距左侧 tab 群的间距 < 32px 时收起为图标按钮
@@ -1157,11 +1162,22 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
           {/* Figma 9234:27120 / 9393:81788：Tag-2 胶囊 Tab（65x36 选中 r8 文字 0.88 / 默认 r4 文字 0.6，
               hover 参照 Tag 变体 r8 #F2F2F2），右侧同行放 Search Input 256x32 + 筛选 32x32 +（来源）上传 141x32 */}
           <div ref={filesToolbarRef} className="mt-[16px] flex h-[36px] shrink-0 items-center justify-between gap-[16px]">
-            <div ref={filesTabsRef} role="tablist" aria-label={t("项目内容")} className="flex shrink-0 items-center gap-[16px]">
-              {(compact ? (["任务", "来源", "产物", "配置"] as const) : (["任务", "来源", "产物"] as const)).map(item => (
-                <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); setTaskMenu(null); setUploadMenuAnchor(null); }} className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[16px] font-normal text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${tab === item ? "rounded-[8px] bg-[#f7f7f7] text-[rgba(0,0,0,0.88)]" : "rounded-[8px] bg-transparent text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"}`}>{t(item)}</button>
-              ))}
-            </div>
+            {openedFolder ? (
+              // 与顶部「项目 / 品牌升级专项」面包屑（ChatHeader）同一套样式（Figma 10827:61265）：
+              // 父级 14px/400/0.38（button 需显式声明，否则 UA 默认 16px/500），分隔符 12px/0.26，当前级 14px/400/0.88。
+              // 点「全部文件」返回根级。
+              <nav ref={filesTabsRef} data-folder-breadcrumb aria-label={t("当前位置")} className="flex min-w-0 shrink items-center gap-[8px] overflow-hidden">
+                <button type="button" onClick={() => { setOpenedFolderId(null); setFilesQuery(""); }} className="shrink-0 cursor-pointer bg-transparent p-0 text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)] hover:text-[rgba(0,0,0,0.88)]">{t("全部文件")}</button>
+                <span aria-hidden className="shrink-0 text-[12px] text-[rgba(0,0,0,0.26)]">/</span>
+                <span data-folder-breadcrumb-current className="min-w-0 truncate text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{openedFolder.name}</span>
+              </nav>
+            ) : (
+              <div ref={filesTabsRef} role="tablist" aria-label={t("项目内容")} className="flex shrink-0 items-center gap-[16px]">
+                {(compact ? (["任务", "来源", "产物", "配置"] as const) : (["任务", "来源", "产物"] as const)).map(item => (
+                  <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); setOpenedFolderId(null); setFilesQuery(""); setTaskMenu(null); setUploadMenuAnchor(null); }} className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[16px] font-normal text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${tab === item ? "rounded-[8px] bg-[#f7f7f7] text-[rgba(0,0,0,0.88)]" : "rounded-[8px] bg-transparent text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"}`}>{t(item)}</button>
+                ))}
+              </div>
+            )}
             {(tab === "来源" || tab === "产物") && (
               <div className={`flex min-w-0 items-center gap-[16px] ${filesSearchCollapsed && filesSearchOpen ? "flex-1" : "shrink-0"}`}>
                 {filesSearchCollapsed && !filesSearchOpen ? (
@@ -1210,7 +1226,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                   onUploaderChange={tab === "来源" ? setSourceUploader : undefined}
                   uploaderOptions={sourceOwners}
                 />
-                {tab === "来源" && (
+                {tab === "来源" && !openedFolder && (
                   <button ref={filesUploadRef} type="button" aria-haspopup="menu" aria-expanded={Boolean(uploadMenuAnchor)} onClick={event => setUploadMenuAnchor(current => current ? null : event.currentTarget)} className="flex h-[32px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[4px] border border-[#1e63f5] px-[16px] text-[14px] font-normal leading-[22px] text-[#1e63f5] hover:bg-[#ebf4ff]">
                     <img src="/assets/project-add-blue.svg" alt="" className="size-[16px] shrink-0" />
                     {t("上传文件")}
@@ -1267,7 +1283,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                 </div>
               </div>
             ) : tab !== "任务" ? (
-              <ProjectFilesPanel key={tab} kind={tab === "来源" ? "sources" : "artifacts"} files={projectFiles} query={filesQuery} formats={tab === "来源" ? sourceFormats : artifactFormats} timeFilter={tab === "来源" ? sourceTimeFilter : artifactTimeFilter} statuses={tab === "来源" ? sourceStatuses : undefined} uploader={tab === "来源" ? sourceUploader : undefined} onChange={files => onUpdateProject({ files })} onUploadToProject={file => onStartImport([file.blob
+              <ProjectFilesPanel key={tab} kind={tab === "来源" ? "sources" : "artifacts"} files={projectFiles} query={filesQuery} formats={tab === "来源" ? sourceFormats : artifactFormats} timeFilter={tab === "来源" ? sourceTimeFilter : artifactTimeFilter} statuses={tab === "来源" ? sourceStatuses : undefined} uploader={tab === "来源" ? sourceUploader : undefined} openedFolderId={openedFolderId} onOpenFolder={folder => { setOpenedFolderId(folder.id); setFilesQuery(""); setUploadMenuAnchor(null); }} onChange={files => onUpdateProject({ files })} onUploadToProject={file => onStartImport([file.blob
                 ? { name: file.name, size: file.blob.size, blob: file.blob }
                 : { name: file.name, size: file.size, ...(file.url ? { url: file.url } : {}) }], "产物", project.id)} />
             ) : orderedTasks.length > 0 ? (

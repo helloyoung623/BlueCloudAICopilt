@@ -431,7 +431,7 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
  * 列表滚动到底部自动加载，每批 10 条，「没有更多了」仅在发生一次加载后出现
  * ------------------------------------------------------------------ */
 
-function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenConnectors, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, connectorOpen, activeProjectId, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, onOpenWorkbench, mobile = false, width, onWidthChange, onDraggingChange }: {
+function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenConnectors, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, connectorOpen, activeProjectId, activeWorkbenchId, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, onOpenWorkbench, mobile = false, width, onWidthChange, onDraggingChange }: {
   onSearch: () => void;
   mobile?: boolean;
   // 侧边栏宽度：桌面端可拖右边缘调整，由 App 持有（窄屏自动收起的阈值要跟着实际宽度走）
@@ -462,6 +462,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   // 连接器页不属于这些导航项：打开时所有导航都不选中
   connectorOpen: boolean;
   activeProjectId: number | null;
+  /** 当前右侧打开的工作台 id（artifact id 或 spec key）；导航项命中它时高亮。 */
+  activeWorkbenchId?: string | null;
   onSelect: (id: number) => void;
   onSelectProject: (id: number) => void;
 }) {
@@ -548,11 +550,13 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   };
   const { displayed: navDisplayed, collapsed: navCollapsed } = useNavEntries();
   /**
-   * 收起区里的一项当前是不是正在看的那一页。
+   * 一个导航项当前是不是正在看的那一页。
+   * 工作台项用 workbenchId 和右侧打开的工作台比对；内置项按各自的页面开关。
    * 「更多」按钮也要跟着高亮，否则从「更多」里点进去之后，侧栏看不出自己在哪一页。
    */
-  const navEntryActive = (entry: { id: string }) =>
-    entry.id === "projects" ? projectListOpen
+  const navEntryActive = (entry: { id: string; workbenchId?: string }) =>
+    entry.workbenchId ? entry.workbenchId === activeWorkbenchId
+      : entry.id === "projects" ? projectListOpen
       : entry.id === "automation" ? automationOpen
       : entry.id === "library" ? libraryOpen
       : false;
@@ -909,10 +913,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             「新任务」在上面的固定 head 里，不参与排序；「更多」永远最后一项，收纳折叠的导航项 */}
         <div className="flex w-full shrink-0 flex-col pb-[12px]" data-sidebar-nav>
           {navDisplayed.map(entry => {
-            const active = entry.id === "projects" ? projectListOpen
-              : entry.id === "automation" ? automationOpen
-              : entry.id === "library" ? libraryOpen
-              : false;
+            const active = navEntryActive(entry);
             const handleClick = entry.workbenchId
               ? () => onOpenWorkbench?.(entry.workbenchId as string)
               : entry.id === "projects" ? onOpenProjects
@@ -927,6 +928,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 <div
                   key={entry.id}
                   data-sidebar-nav-item={entry.id}
+                  data-active={active ? "" : undefined}
+                  aria-current={active ? "page" : undefined}
                   className={`group relative flex h-[40px] w-full items-center gap-[8px] overflow-clip rounded-[8px] py-[8px] pl-[12px] pr-[4px] transition-colors ${
                     active ? "bg-[#f7f7f7]" : "hover:bg-[#f2f2f2]"
                   }`}
@@ -1033,18 +1036,22 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               {navCollapsed.map(entry => entry.workbenchId ? (
                 <div
                   key={entry.id}
-                  className="group relative flex w-full items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] hover:bg-[#f2f2f2]"
+                  className={`group relative flex w-full items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] ${
+                    navEntryActive(entry) ? "bg-[#f7f7f7]" : "hover:bg-[#f2f2f2]"
+                  }`}
                   data-nav-workbench={entry.workbenchId}
+                  data-active={navEntryActive(entry) ? "" : undefined}
                 >
                   <button
                     type="button"
                     role="menuitem"
+                    aria-current={navEntryActive(entry) ? "page" : undefined}
                     onClick={() => { setMoreNavOpen(false); onOpenWorkbench?.(entry.workbenchId as string); }}
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-[8px] text-left"
                   >
                     <img src={entry.icon} alt="" className="size-[16px] shrink-0" />
                     {/* 默认文字撑满容器（取消按钮绝对定位、不占位）；hover 出行尾按钮时右侧留 30px 让位 */}
-                    <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] group-hover:pr-[30px]">{entry.label}</span>
+                    <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] group-hover:pr-[30px] ${navEntryActive(entry) ? "font-medium" : "font-normal"}`}>{entry.label}</span>
                   </button>
                   <button
                     type="button"

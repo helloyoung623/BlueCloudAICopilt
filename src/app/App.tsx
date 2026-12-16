@@ -3479,6 +3479,12 @@ export default function App() {
       recommendationsShown: handleRecommendationsShown,
     },
   };
+  // 侧栏工作台导航项的选中态：以右侧当前打开的工作台为准。
+  // Artifact 工作台用 artifactId，spec 工作台（走导航里的结构快照）用稳定的 spec key，
+  // 与导航项的 workbenchId 同一口径；面板关掉 / 切会话后跟着清空，选中态自然消失。
+  const activeWorkbenchId = workbenchPanelOpen
+    ? workbenchArtifactId ?? (workbenchSpec ? specWorkbenchKey(workbenchSpec) : null)
+    : null;
   // 侧栏的回调引用保持稳定，配合 Sidebar 的 memo：流式正文重渲染不会把整个侧栏带着重渲染。
   const sidebarHandlers = useLatestHandlers({
     onClose: () => { if (isMobile) setMobileNavigationOpen(false); else setSidebarOpen(false); },
@@ -3523,6 +3529,7 @@ export default function App() {
         libraryOpen={libraryOpen}
         connectorOpen={connectorOpen}
         activeProjectId={activeProjectId}
+        activeWorkbenchId={activeWorkbenchId}
       />
       </ConversationDomainProvider>
       {/* main content: header always at App level so sidebar can never affect it */}
