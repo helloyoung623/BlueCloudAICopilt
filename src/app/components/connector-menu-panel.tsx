@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "../toast";
+import { SmallTip } from "./task-artifacts";
 import {
   connectConnector as storeConnect,
   isConnected, isEnabled, isError, orderedConnected, orderedAvailable,
@@ -14,8 +15,6 @@ import { useLocale } from "../i18n";
 export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
   const { t, locale } = useLocale();
   const [loadingId, setLoadingId] = useState<string | null>(null);
-  // 当前悬停的异常连接器：用于展开「连接异常，请重新验证 / 验证」提示
-  const [tipId, setTipId] = useState<string | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => { timers.current.forEach(clearTimeout); }, []);
 
@@ -46,41 +45,37 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
           <div key={item.id} role="menuitem" className={`relative flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] hover:bg-[#f7f7f7] ${error ? "z-20" : ""}`}>
             <img src={item.icon} alt="" style={{ width: item.iconSize, height: item.iconSize }} className="shrink-0" />
             <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(item.name)}</span>
-            {error ? (
-              <>
+                        {error ? (
+              <SmallTip
+                side="bottom"
+                align="end"
+                hoverable
+                ariaLabel={t("连接异常，请重新验证")}
+                className="flex items-center gap-[8px]"
+                label={
+                  <>
+                    <span>{t("连接异常，请重新验证")}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        revalidateConnector(item.id);
+                        toast.success(t("重新验证成功"));
+                      }}
+                      className="cursor-pointer rounded-[4px] px-[4px] py-[2px] text-[12px] font-normal leading-[20px] text-[#1e63f5]"
+                    >
+                      {t("验证")}
+                    </button>
+                  </>
+                }
+              >
                 <button
                   type="button"
-                  aria-label={`${t("连接异常")} ${t(item.name)}`}
-                  onMouseEnter={() => setTipId(item.id)}
-                  onMouseLeave={() => setTipId(current => current === item.id ? null : current)}
-                  onFocus={() => setTipId(item.id)}
-                  onBlur={() => setTipId(current => current === item.id ? null : current)}
+                  aria-label={t("连接异常") + " " + t(item.name)}
                   className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] border border-white bg-[#fef9ec] p-0"
                 >
                   <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />
                 </button>
-                {/* 小_tips 组件（Figma 10886:62425，Location=Bottom Right）：
-                    27×4 箭头指向上方的警示图标 + 深色条文案与「验证」按钮 */}
-                {tipId === item.id && (
-                  <div className="absolute right-[8px] top-[38px] z-30 flex w-max flex-col items-end shadow-[0_0_12px_rgba(24,24,24,0.08)]">
-                    <span className="h-0 w-0 border-l-[13.5px] border-r-[13.5px] border-b-[4px] border-l-transparent border-r-transparent border-b-[#181818]" />
-                    <div className="flex items-center gap-[8px] rounded-[4px] bg-[#181818] px-[8px] py-[4px]">
-                      <span className="text-[12px] font-normal leading-[20px] text-[rgba(255,255,255,0.98)]">{t("连接异常，请重新验证")}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          revalidateConnector(item.id);
-                          setTipId(null);
-                          toast.success(t("重新验证成功"));
-                        }}
-                        className="cursor-pointer rounded-[4px] px-[4px] py-[2px] text-[12px] font-normal leading-[20px] text-[#1e63f5]"
-                      >
-                        {t("验证")}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </>
+              </SmallTip>
             ) : connected ? (
               <button
                 type="button"
