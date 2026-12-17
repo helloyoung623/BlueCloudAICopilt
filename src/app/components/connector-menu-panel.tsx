@@ -55,7 +55,7 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
         const error = isError(state, item.id);
         const loading = loadingId === item.id;
         return (
-          <div key={item.id} role="menuitem" className={`group relative flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] hover:bg-[#f2f2f2] ${error ? "z-20" : ""}`}>
+          <div key={item.id} role="menuitem" className={`relative flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] hover:bg-[#f2f2f2] ${error ? "z-20" : ""}`}>
             <img src={item.icon} alt="" style={{ width: item.iconSize, height: item.iconSize }} className="shrink-0" />
             <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(item.name)}</span>
                         {error ? (
@@ -79,11 +79,11 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                   </>
                 }
               >
-                {/* Figma 10117:83732 默认无底色；10407:61931 行 hover 时 Icon Button Hover 才铺 #FEF9EC，无描边 */}
+                {/* 默认透明无描边；只有 hover（或键盘聚焦）警示按钮本身才铺 #FEF9EC 底色，hover 整行仅行变灰 */}
                 <button
                   type="button"
                   aria-label={t("连接异常") + " " + t(item.name)}
-                  className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent p-0 group-hover:bg-[#fef9ec]"
+                  className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent p-0 hover:bg-[#fef9ec] focus-visible:bg-[#fef9ec] focus-visible:outline-none"
                 >
                   {verifyingId === item.id
                     ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
