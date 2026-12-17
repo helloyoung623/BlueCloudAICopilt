@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "../toast";
 import { OperationMenu } from "./operation-menu";
 import type { AttachmentSource } from "./attachment-picker";
 import { ConnectorMenuPanel } from "./connector-menu-panel";

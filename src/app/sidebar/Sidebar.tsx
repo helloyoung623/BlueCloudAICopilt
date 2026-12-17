@@ -1,5 +1,5 @@
 import { forwardRef, memo, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { toast } from "sonner";
+import { toast } from "../toast";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../components/ui/dialog";
 import { DotmCircular2 } from "../components/dotm-circular-2";
 import { OperationMenu } from "../components/operation-menu";

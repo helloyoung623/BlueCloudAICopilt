@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
-import { toast } from "sonner";
+import { toast } from "../toast";
 import { OperationMenu } from "./operation-menu";
 import { SmallTip } from "./task-artifacts";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";

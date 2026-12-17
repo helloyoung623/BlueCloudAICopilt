@@ -9,6 +9,8 @@ const Toaster = ({ className, icons, toastOptions, ...props }: ToasterProps) => 
     <Sonner
       theme="light"
       position="top-center"
+      // 兜底：即使有人绕过 app/toast 直接调 sonner，页面上也最多只显示一条提示。
+      visibleToasts={1}
       className={["toaster", className].filter(Boolean).join(" ")}
       icons={{
         success: <img src="/assets/3486a.svg" alt="" />,

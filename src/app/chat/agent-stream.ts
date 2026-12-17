@@ -52,6 +52,8 @@ export function startAgentStream({
   controller.registerController(conversationId, runId, abortController);
   let sawAnswerEnd = false;
   let sawRunEnd = false;
+  // 服务端已通过 run.error 报过失败：调用方已提示并收尾，连接结束时不再补兜底的「模型调用失败」。
+  let sawRunError = false;
   const isCurrent = () => controller.isCurrent(conversationId, runId) && !abortController.signal.aborted;
 
   const handleEvent = (event: AgentEvent) => {
@@ -63,6 +65,7 @@ export function startAgentStream({
       controller.phaseEnd(conversationId, runId);
     }
     if (event.type === "run.end") sawRunEnd = true;
+    if (event.type === "run.error") sawRunError = true;
     callbacks.onEvent(event);
     // 整轮收齐或明确报错时立刻清理本轮；正文结束（answer.end）不在这里清理，
     // 因为推荐追问还在路上，连接可能仍然开着。
@@ -94,6 +97,8 @@ export function startAgentStream({
       sawRunEnd,
     });
     if (kind === "cancelled" || kind === "completed") return;
+    // 失败已经通过 run.error 事件提示过：不再走兜底失败，避免同时弹出两条报错 toast。
+    if (sawRunError) return;
     // 已被同一会话的新一轮取代：迟到的收尾不许改当前轮次。
     if (!isCurrent()) return;
     if (kind === "body-only") {
@@ -110,6 +115,8 @@ export function startAgentStream({
     // 用户主动停止时请求被中断：这不是故障，停止流程已经收尾，这里不弹失败提示。
     if (!isCurrent()) return;
     if (abortController.signal.aborted) return;
+    // run.error 已提示并收尾过，随后连接异常也不重复报错。
+    if (sawRunError) return;
     controller.clearState(conversationId, runId);
     callbacks.onFailed();
     callbacks.onError(error?.message ?? "模型调用失败");

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "../../toast";
 import { AddContentMenu } from "../add-content-menu";
 import { AttachmentPicker } from "../attachment-picker";
 import type { AttachmentSource } from "../attachment-picker";

@@ -121,3 +121,12 @@ filters to create the active icon.
 The pause button is 30px with a centered 12px blue (`#1e63f5`) square and 2px
 corner radius. Default and hover backgrounds are `#ebf4ff`; the pressed
 background is `#99c3ff`.
+
+## Toast
+
+Status notifications go through the single-toast wrapper in `src/app/toast.ts`
+(`import { toast } from "<relative>/toast"`), never `sonner` directly. Every
+call shares one id so a new status replaces the currently visible toast instead
+of stacking two; `Toaster` also sets `visibleToasts={1}` as a fallback. A
+handler that finds several problems at once merges them into one message
+(joined with `；`) instead of calling `toast.error` in a loop.

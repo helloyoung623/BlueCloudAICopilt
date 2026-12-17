@@ -36,7 +36,7 @@ import type { ImportTask } from "./components/import-task-panel";
 import { FileFilterButton, EMPTY_UPLOADER_FILTER, SELF_OWNER } from "./components/file-filter";
 import type { FileFormat, FileStatus, TimeFilter, UploaderFilter } from "./components/file-filter";
 import { Popover, PopoverAnchor } from "./components/ui/popover";
-import { toast } from "sonner";
+import { toast } from "./toast";
 import { Toaster } from "./components/ui/sonner";
 import { type AgentEvent, type AgentSource } from "./agent-client";
 import { condenseAutomationTitle } from "./automation-title";
@@ -877,7 +877,7 @@ export default function App() {
   // 串行化「提交内容 → 追加来源 → 落盘」整段：并发导入若各自读同一份 projectsRef 快照，
   // 再用 setProjects(具体值) 写回，后完成的会覆盖先完成的，导致丢文件。用 Promise 链保证
   // 每次追加都基于上一次刚写入的最新状态，且写入期间不会插入另一批的落盘。
-  type DirectUploadResult = { added: ProjectFile[]; failed: string[]; stale: boolean };
+  type DirectUploadResult = { added: ProjectFile[]; failed: string[]; stale: boolean; saveFailed?: boolean };
   const importCommitChain = useRef<Promise<unknown>>(Promise.resolve());
 
   // 单个文件延时后写入来源。
@@ -941,7 +941,7 @@ export default function App() {
   const commitDirectUpload = async (
     projectId: number,
     files: ProjectFile[],
-  ): Promise<{ added: ProjectFile[]; failed: string[]; stale: boolean }> => {
+  ): Promise<DirectUploadResult> => {
     const demo = getDemoMode();
     const switchSeq = modeSwitchSeq.current;
     const run = async (): Promise<DirectUploadResult> => {
@@ -954,7 +954,9 @@ export default function App() {
       if (!next) return { added: [], failed: [...failures, ...saved.map(file => file.name)], stale: false };
       // 先真正落盘，成功才把文件加入界面：写失败就不加入来源、明确告知失败。
       if (!persistProjects(demo, next)) {
-        return { added: [], failed: [...failures, ...saved.map(file => file.name)], stale: false };
+        // persistProjects 已提示「项目数据保存失败」：标出来，让调用方不要再用
+        // 「内容未能保存」把这条更具体的失败原因顶掉（全局同时只保留一条 toast）。
+        return { added: [], failed: [...failures, ...saved.map(file => file.name)], stale: false, saveFailed: true };
       }
       projectsRef.current = next;
       setProjects(next);
@@ -1400,10 +1402,14 @@ export default function App() {
       }
     });
 
-    if (unsupportedCount) toast.error(`${unsupportedCount} 个文件的格式不支持`);
-    if (oversizedCount) toast.error(`${oversizedCount} 个文件超过大小限制`);
-    if (emptyCount) toast.error(`${emptyCount} 个空文件无法上传`);
-    if (overLimitCount) toast.error(`最多上传 ${MAX_ATTACHMENTS} 个文件`);
+    // 本批上传的问题合并成一条提示：同时只允许出现一条 toast，不能一条接一条弹。
+    const uploadErrors = [
+      unsupportedCount ? `${unsupportedCount} 个文件的格式不支持` : "",
+      oversizedCount ? `${oversizedCount} 个文件超过大小限制` : "",
+      emptyCount ? `${emptyCount} 个空文件无法上传` : "",
+      overLimitCount ? `最多上传 ${MAX_ATTACHMENTS} 个文件` : "",
+    ].filter(Boolean);
+    if (uploadErrors.length) toast.error(uploadErrors.join("；"));
 
     const added = accepted.map((file, index): ChatAttachment => {
       const extension = getAttachmentExtension(file.name);
@@ -2487,7 +2493,9 @@ export default function App() {
           settleRunRecord();
         } else if (event.type === "run.error") {
           const message = typeof event.data.message === "string" ? event.data.message : "模型调用失败";
-          pendingAutomation.current.delete(`${convId}:${runId}`);
+          const automationKey = `${convId}:${runId}`;
+          pendingAutomation.current.delete(automationKey);
+          launchAutomation.current.delete(automationKey);
           // 「立即执行」那条记录还没来得及拿到结果就失败了：状态改失败、正文写清原因，
           // 别把这次指令一直留在记录里冒充结果。
           failRunRecord(message);

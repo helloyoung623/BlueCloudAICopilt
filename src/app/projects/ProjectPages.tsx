@@ -1,5 +1,5 @@
 import type { ComponentProps, Dispatch, SetStateAction } from "react";
-import { toast } from "sonner";
+import { toast } from "../toast";
 import type { HistoryItem } from "../chat/types";
 import {
   ArchiveView,

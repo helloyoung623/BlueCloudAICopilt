@@ -302,3 +302,53 @@ test("切进长会话不出现二次滚动", async () => {
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });
+
+// 从「新任务」页再点回历史任务：ChatView 是重新挂载的，不能因为首帧没检测到
+// conversationId 变化就退回「钉住提问」，必须和直接切换任务一样贴底且不补白。
+test("从新任务页点进历史任务也贴底且不留补白", async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    const TITLE = "重新挂载贴底";
+    mock.hold();
+    await sendMessage(page, TITLE);
+    await waitForCalls(mock, mock.calls.length + 1);
+    const session = mock.sessions.at(-1);
+    if (!session.answerStarted) session.beginAnswer();
+    session.delta(`${"很长的回答内容用于撑开滚动区域 ".repeat(160)}\n`);
+    session.finish();
+    await sleep(300);
+
+    // 新任务：离开会话视图（ChatView 卸载）
+    assert.ok(await clickText(page, "新任务"), "应能进入新任务页");
+    await sleep(300);
+
+    const clickByTitle = () => page.evaluate((t) => {
+      const leaf = [...document.querySelectorAll("*")].find(
+        n => n.children.length === 0 && (n.textContent || "").trim() === t,
+      );
+      if (!leaf) return false;
+      (leaf.closest('[role="button"]') || leaf).click();
+      return true;
+    }, TITLE);
+    assert.ok(await clickByTitle(), "应能点回历史任务");
+    await sleep(600);
+
+    const state = await page.evaluate(() => {
+      const el = document.querySelector("[data-chat-scroll]");
+      const rows = [...document.querySelectorAll("[data-message-index]")];
+      const last = rows.at(-1)?.getBoundingClientRect();
+      const scroller = el?.getBoundingClientRect();
+      return {
+        spacer: Math.round(document.querySelector("[data-spacer]")?.getBoundingClientRect().height ?? 0),
+        distanceToBottom: Math.round(el.scrollHeight - el.scrollTop - el.clientHeight),
+        lastBottomGap: last && scroller ? Math.round(scroller.bottom - last.bottom) : null,
+      };
+    });
+    assert.equal(state.distanceToBottom, 0, `从新任务页点进任务应贴底，实际距底 ${state.distanceToBottom}px`);
+    assert.equal(state.spacer, 0, `打开任务不应有补白，实际 ${state.spacer}px`);
+    assert.ok(
+      state.lastBottomGap !== null && state.lastBottomGap > 0,
+      `最后一条消息应在视口内，距底 ${state.lastBottomGap}px`,
+    );
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { motion } from "motion/react";
-import { toast } from "sonner";
+import { toast } from "../toast";
 import { ArtifactFileCard, SmallTip } from "../components/task-artifacts";
 import { Button } from "../components/ui/button";
 import { downloadWithToast } from "./report-file";
@@ -765,7 +765,16 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   // 仅「打开/切换会话」的贴底不补白；会话内发消息导致的贴底仍保留原有补白，
   // 否则时间轴 Scroll Spy 会把底部视图判到更早的轮次（回归见浏览器测试）。
   const openedConversationTailRef = useRef(false);
-  const prevConversationRef = useRef(conversationId);
+  // 从「新任务」页点进任务时 ChatView 是重新挂载的，conversationId 一开始就是目标会话；
+  // 用「是否已挂载的历史消息（全部 instant）」识别「这次挂载=打开已有任务」，
+  // 把 prevConversationRef 置空，让首帧走与「直接切换任务」相同的 conversationSwitched 分支（贴底）。
+  // 新会话发出第一条消息时挂载的消息带 typing/执行过程、没有 instant，不会误判。
+  const initialOpenedHistoryRef = useRef(
+    conversationId !== null && messages.length > 0 && messages.every(msg => msg.instant),
+  );
+  const prevConversationRef = useRef<number | null>(
+    initialOpenedHistoryRef.current ? null : conversationId,
+  );
   const prevLastUserIndexRef = useRef(-1);
   const lastUserIndex = useMemo(() => findLastUserIndex(messages), [messages]);
   // 常驻 ref：ResizeObserver 的回调捕获首次渲染的 syncSpacer，读 ref 才能拿到最新轮次

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
-import { toast } from "sonner";
+import { toast } from "../toast";
 import { OperationMenu } from "./operation-menu";
 import { cn } from "./ui/utils";
 import { useLocale } from "../i18n";
@@ -32,7 +32,8 @@ const ARTIFACT_LABELS: Record<TaskArtifactExtension, string> = {
   md: "Markdown",
 };
 
-export function SmallTip({ label, side = "bottom", children, className, open: openProp, onOpenChange, ariaLabel, align = "center" }: { label: ReactNode; side?: "top" | "bottom"; children: ReactNode; className?: string; open?: boolean; onOpenChange?: (open: boolean) => void; ariaLabel?: string; align?: "start" | "center" | "end" }) {
+export function SmallTip({ label, side = "bottom", children, className, open: openProp, onOpenChange, ariaLabel, align = "center", hoverable = false }: { label: ReactNode; side?: "top" | "bottom"; children: ReactNode; className?: string; open?: boolean; onOpenChange?: (open: boolean) => void; ariaLabel?: string; align?: "start" | "center" | "end"; // hoverable：提示条内容可悬停、可点击（如「连接异常，请重新验证 / 验证」）
+  hoverable?: boolean }) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const open = openProp ?? uncontrolledOpen;
   const closeTimerRef = useRef<number | null>(null);
@@ -59,7 +60,7 @@ export function SmallTip({ label, side = "bottom", children, className, open: op
       <TooltipPrimitive.Root
         open={open}
         onOpenChange={(next) => { if (next) { cancelClose(); setOpen(true); } else scheduleClose(); }}
-        disableHoverableContent
+        disableHoverableContent={!hoverable}
       >
         <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
         <TooltipPrimitive.Portal>
