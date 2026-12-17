@@ -27,6 +27,27 @@ export function freezePreviousMessages(messages: readonly Message[]): Message[] 
   ));
 }
 
+// 失败消息只在它是最后一条用户提问时才允许重试：用户自己继续发了新对话后，
+// 旧消息 hover 提示里不再出现「重试」。
+export function canRetryUserMessage(messages: readonly Message[], index: number): boolean {
+  const target = messages[index];
+  if (!target || target.role !== "user" || target.sendState !== "failed") return false;
+  for (let i = index + 1; i < messages.length; i += 1) {
+    if (messages[i].role === "user") return false;
+  }
+  return true;
+}
+
+// 重试沿用原用户消息重新跑任务：不追加一条重复提问，只清掉失败标记、
+// 截掉其后残留的消息，并在原消息后面挂上新的执行过程。
+export function retryUserMessages(messages: readonly Message[], index: number, process: Message): Message[] {
+  const target = messages[index];
+  if (!target || target.role !== "user") return [...messages];
+  const kept = freezePreviousMessages(messages.slice(0, index + 1));
+  kept[index] = { ...kept[index], sendState: undefined };
+  return [...kept, process];
+}
+
 // 从历史会话切回来时直接完整显示，不重播打字机。
 export function toInstantMessages(messages: readonly Message[]): Message[] {
   return messages.map(m => ({ ...m, instant: true, needsTypewriter: false }));

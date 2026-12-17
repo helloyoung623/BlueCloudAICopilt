@@ -137,9 +137,31 @@ function clickMenuItem(page, label) {
   }, label);
 }
 
-function clickRetryButton(page) {
+// 重试按钮在错误图标的 hover 提示里，图标本身不再触发重试。
+// 先等消息入场动画（300ms）结束再 hover，否则按钮还在滑动，指针会离开触发区导致提示收起。
+async function openRetryTip(page) {
+  await sleep(400);
+  const icon = await page.$('button[aria-label="发送失败"]');
+  if (!icon) return null;
+  // 先移开再 hover，覆盖“刚点过图标、提示已关闭”的场景，避免指针没移动导致不重新触发。
+  await page.mouse.move(0, 0);
+  await sleep(180);
+  await icon.hover();
+  return page.waitForSelector('button[aria-label="重试"]', { timeout: 3000 }).catch(() => null);
+}
+
+async function clickRetryButton(page) {
+  const button = await openRetryTip(page);
+  if (!button) return false;
+  await button.click();
+  return true;
+}
+
+// 提示已打开时直接触发按钮的 click：用来隔离「点重试后延迟发送」的 setTimeout，
+// 不让鼠标移动 / 失焦产生的其他 0ms 定时器混进 armTimerCapture 的计数。
+function clickRetryButtonDirect(page) {
   return page.evaluate(() => {
-    const button = document.querySelector('button[aria-label="发送失败，点击重试"]');
+    const button = document.querySelector('button[aria-label="重试"]');
     if (!button) return false;
     button.click();
     return true;
@@ -169,7 +191,7 @@ async function makeFailedMessage(page, mock, text) {
   await waitForPause(page);
   assert.equal(session.cancel(), true, "应能掐断请求制造失败消息");
   await waitForIdle(page);
-  await page.waitForSelector('button[aria-label="发送失败，点击重试"]', { timeout: 8000 });
+  await page.waitForSelector('button[aria-label="发送失败"]', { timeout: 8000 });
   return session;
 }
 
@@ -196,4 +218,4 @@ const ids = (snapshot) => snapshot.conversations.map((item) => item.id);
 
 const texts = (snapshot) => snapshot.conversations.flatMap((item) => item.messages);
 
-export { TITLE, OTHER_TITLE, STREAM_PROMPT, CHUNK_1, CHUNK_2, RUNNING_TEXT, RUNNING_SUMMARY, LATE_CHUNK, AUTOMATION_BODY, LATE_OLD_TEXT, probeSnapshot, probeSettle, ids, texts, createAutomation, openAutomationCardPage, armTimerCapture, disarmTimerCapture, fireCapturedTimers, clickMenuItemWithImmediateTimer, openAutomationMore, clickMenuItem, clickRetryButton, startAutomationCreation, makeFailedMessage, createOpenProbe };
+export { TITLE, OTHER_TITLE, STREAM_PROMPT, CHUNK_1, CHUNK_2, RUNNING_TEXT, RUNNING_SUMMARY, LATE_CHUNK, AUTOMATION_BODY, LATE_OLD_TEXT, probeSnapshot, probeSettle, ids, texts, createAutomation, openAutomationCardPage, armTimerCapture, disarmTimerCapture, fireCapturedTimers, clickMenuItemWithImmediateTimer, openAutomationMore, clickMenuItem, openRetryTip, clickRetryButton, clickRetryButtonDirect, startAutomationCreation, makeFailedMessage, createOpenProbe };

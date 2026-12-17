@@ -540,7 +540,6 @@ const englishTranslations: Record<string, string> = {
   "回到底部": "Back to bottom",
   "已删除": "Deleted",
   "发送失败": "Failed to send",
-  "发送失败，点击重试": "Failed to send. Click to retry",
   "信息提示": "Information",
   "个来源": " sources",
   "重试": "Retry",
