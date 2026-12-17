@@ -92,7 +92,7 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                 type="button"
                 disabled={loading}
                 onClick={() => connect(item.id, item.name)}
-                className={`flex h-[24px] translate-x-[4px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent px-[4px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] disabled:cursor-default disabled:hover:bg-transparent ${locale === "en" ? "w-[64px]" : "w-[40px]"}`}
+                className={`flex h-[24px] translate-x-[4px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent px-[4px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2] disabled:cursor-default disabled:hover:bg-transparent ${locale === "en" ? "w-[64px]" : "w-[40px]"}`}
               >
                 {loading
                   ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />

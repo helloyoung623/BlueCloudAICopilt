@@ -44,7 +44,7 @@ function ConnectorCard({
         }
       }}
       className={
-`flex min-h-[72px] min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border px-[12px] py-[12px] transition-colors hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] focus-visible:outline-none 
+`flex min-h-[72px] min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border px-[12px] py-[12px] transition-colors hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2] focus-visible:outline-none 
 ${error ? "border-[#fde7b5]" : "border-[#e6e6e6]"}
 `}
     >
@@ -65,7 +65,7 @@ ${error ? "border-[#fde7b5]" : "border-[#e6e6e6]"}
           aria-label={`${t(connector.name)}${t("更多")}`}
           title={t("更多")}
           onClick={event => { event.stopPropagation(); onMoreClick(event.currentTarget); }}
-          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
+          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#f2f2f2] hover:shadow-[inset_0_0_0_1px_#ffffff] focus-visible:bg-[#f2f2f2] focus-visible:shadow-[inset_0_0_0_1px_#ffffff]"
         >
           <img src="/assets/connector-more.svg" alt="" className="size-[16px]" />
         </button>
@@ -76,7 +76,7 @@ ${error ? "border-[#fde7b5]" : "border-[#e6e6e6]"}
           title={t("添加")}
           disabled={loading}
           onClick={event => { event.stopPropagation(); onConnect(); }}
-          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] disabled:cursor-default disabled:hover:bg-transparent"
+          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#f2f2f2] hover:shadow-[inset_0_0_0_1px_#ffffff] focus-visible:bg-[#f2f2f2] focus-visible:shadow-[inset_0_0_0_1px_#ffffff] disabled:cursor-default disabled:hover:bg-transparent disabled:hover:shadow-none"
         >
           {loading
             ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
@@ -123,7 +123,7 @@ function ConnectorDialog({
           type="button"
           aria-label={t("关闭")}
           onClick={onClose}
-          className="absolute right-[12px] top-[12px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
+          className="absolute right-[12px] top-[12px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#f2f2f2] hover:shadow-[inset_0_0_0_1px_#ffffff] focus-visible:bg-[#f2f2f2] focus-visible:shadow-[inset_0_0_0_1px_#ffffff]"
         >
           <img src="/assets/connector-modal-close.svg" alt="" className="size-[16px]" />
         </button>
@@ -156,7 +156,7 @@ function ConnectorDialog({
             <button
               type="button"
               onClick={onRevalidate}
-              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
+              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
             >
               <img src="/assets/connector-refresh.svg" alt="" className="size-[16px]" />
               {t("重新验证")}
@@ -164,7 +164,7 @@ function ConnectorDialog({
             <button
               type="button"
               onClick={onDisconnect}
-              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
+              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
             >
               <img src="/assets/connector-delete2.svg" alt="" className="size-[16px]" />
               {t("解除连接")}
@@ -296,7 +296,7 @@ export function ConnectorsView() {
               type="button"
               role="menuitem"
               onClick={() => disconnect(moreConnector)}
-              className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
+              className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
             >
               <img src="/assets/connector-delete2.svg" alt="" className="size-[16px] shrink-0" />
               <span className="min-w-0 flex-1 truncate">{t("解除连接")}</span>
@@ -305,7 +305,7 @@ export function ConnectorsView() {
               type="button"
               role="menuitem"
               onClick={() => revalidate(moreConnector.id)}
-              className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
+              className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
             >
               <img src="/assets/connector-refresh.svg" alt="" className="size-[16px] shrink-0" />
               <span className="min-w-0 flex-1 truncate">{t("重新验证")}</span>
