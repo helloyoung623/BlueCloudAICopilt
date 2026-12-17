@@ -51,6 +51,11 @@ test("装箱：最重分片不超过「目标 + 最重单文件」的下界附�
   assert.ok(heaviest <= naive * 1.15, `最重分片 ${heaviest} 与最重单文件 ${naive} 差太多，说明没装箱`);
 });
 
+test("装箱：最长优先超出目标时，尝试按目标容量填入相同数量的分片", () => {
+  const shards = packShards(items([8, 7, 6, 5, 4]), { target: 15, maxShards: 2 });
+  assert.deepEqual(shards.map((shard) => shard.weight), [15, 15]);
+});
+
 test("装箱：同一份输入永远得到同一份结果（与输入顺序无关）", () => {
   const weights = [78, 74, 72, 67, 64, 62, 57, 55, 48, 40, 38, 34, 28, 22, 18, 18, 15, 11, 1, 0];
   const first = packShards(items(weights), { target: 75, maxShards: 14 });

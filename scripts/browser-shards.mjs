@@ -132,7 +132,7 @@ export function buildItems(dir, timings) {
 
 /**
  * 最长优先 + 放进当前最轻的分片（LPT 贪心）。
- * 分片数从 ceil(总耗时 / 目标) 起步；若最重的分片仍超过目标、且还没到上限，就加一个分片重装。
+ * 分片超出目标时，先尝试按目标容量依次填箱；仍放不下才增加分片。
  */
 export function packShards(items, options = {}) {
   const target = options.target ?? DEFAULT_TARGET_SECONDS;
@@ -145,14 +145,28 @@ export function packShards(items, options = {}) {
   // 先按权重降序，同权重按文件名升序：同一份输入永远得到同一份结果。
   const byHeaviest = [...items].sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name));
   for (;;) {
-    const bins = Array.from({ length: count }, (_, index) => ({ index, weight: 0, files: [] }));
+    let bins = Array.from({ length: count }, () => ({ weight: 0, files: [] }));
     for (const item of byHeaviest) {
       let lightest = bins[0];
       for (const bin of bins) if (bin.weight < lightest.weight) lightest = bin;
       lightest.files.push(item);
       lightest.weight += item.weight;
     }
-    const heaviest = Math.max(...bins.map((bin) => bin.weight));
+    let heaviest = Math.max(...bins.map((bin) => bin.weight));
+    if (heaviest > target) {
+      const fitted = Array.from({ length: count }, () => ({ weight: 0, files: [] }));
+      const fits = byHeaviest.every((item) => {
+        const bin = fitted.find((candidate) => candidate.weight + item.weight <= target);
+        if (!bin) return false;
+        bin.files.push(item);
+        bin.weight += item.weight;
+        return true;
+      });
+      if (fits) {
+        bins = fitted;
+        heaviest = Math.max(...bins.map((bin) => bin.weight));
+      }
+    }
     if (heaviest <= target || count >= maxShards || count >= items.length) {
       // 空分片会让 CI 那个任务无文件可跑（直接失败），所以永远不输出空分片；
       // 序号按「非空分片」重新连续编号。
