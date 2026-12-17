@@ -3,64 +3,79 @@ import { getDemoMode, loadJSON, saveJSON, scopedKey, subscribeDemoMode, DEMO_CON
 
 // 连接器状态在「输入框 + 子面板」与「连接器管理页」之间共享：
 // 默认全部未连接；任一处连接/解除连接后，另一处同步反映。
-// 状态按演示/真实模式分区持久化：演示模式首次进入给示例连接（M365、飞书已开启，钉钉已连接未开启），
-// 之后连接/断开/启停都保留在各自命名空间，刷新后不串。
+// 状态按演示/真实模式分区持久化：演示模式首次进入给示例连接（飞书已连接且异常、M365 已开启、钉钉已连接未开启），
+// 之后连接/断开/启停/验证都保留在各自命名空间，刷新后不串。
 export type ConnectorInfo = {
   id: string;
   name: string;
   description: string;
   detail: string;
   icon: string;
-  // 图标按设计稿母组件的原始尺寸显示（Figma 10945:70418）：
+  // 下拉里的图标按设计稿母组件的原始尺寸显示（Figma 10945:70418）：
   // M365 16、飞书 20、钉钉 21、企业微信 20、腾讯会议 20。
   iconSize: number;
+
 };
 
-// 连接器清单按设计稿（Figma 10929:65211 下拉菜单）来：M365 / 飞书 / 钉钉 / 企业微信 / 腾讯会议，
-// 每项用设计稿的 logo 母组件（Figma 10945:70418）导出到 public/assets/connector-logo-*.svg。
+// 连接器清单按设计稿来：下拉菜单 Figma 10407:61931、管理页 Figma 10118:87777，
+// 顺序为 飞书 / M365 / 钉钉 / 企业微信 / 腾讯会议，文案与设计稿一致。
 export const CONNECTORS: ConnectorInfo[] = [
   {
-    id: "m365", name: "M365", description: "连接 Microsoft 365 邮件与文件",
-    detail: "轻松访问、搜索并整理 Microsoft 365 中的邮件与文件，提高工作效率。",
-    icon: "/assets/connector-logo-m365.svg", iconSize: 16,
-  },
-  {
-    id: "feishu", name: "飞书", description: "连接飞书消息与云文档",
-    detail: "轻松访问、搜索并整理飞书中的消息与云文档，提高工作效率。",
+    id: "feishu", name: "飞书",
+    description: "连接飞书，通过领域化 CLI 授权调用日历、云文档、多维表格、聊天等能力",
+    detail: "连接飞书，通过领域化 CLI 授权调用日历、云文档、多维表格、聊天等能力。",
     icon: "/assets/connector-logo-feishu.svg", iconSize: 20,
   },
   {
-    id: "dingtalk", name: "钉钉", description: "连接钉钉消息与待办",
-    detail: "轻松访问、搜索并整理钉钉中的消息与待办，提高工作效率。",
+    id: "m365", name: "M365",
+    description: "连接 Microsoft 365 服务，包括邮件、日历和 Teams",
+    detail: "连接 Microsoft 365 服务，包括邮件、日历和 Teams。",
+    icon: "/assets/connector-logo-m365.svg", iconSize: 16,
+  },
+  {
+    id: "dingtalk", name: "钉钉",
+    description: "连接钉钉，管理日历、联系人、群聊、任务和审批等",
+    detail: "连接钉钉，管理日历、联系人、群聊、任务和审批等。",
     icon: "/assets/connector-logo-dingtalk.svg", iconSize: 21,
   },
   {
-    id: "wecom", name: "企业微信", description: "连接企业微信消息与文档",
-    detail: "轻松访问、搜索并整理企业微信中的消息与文档，提高工作效率。",
+    id: "wecom", name: "企业微信",
+    description: "连接企业微信，按实际授权使用文档、日程、会议、待办、邮件、微盘和通讯录等办公能力",
+    detail: "连接企业微信，按实际授权使用文档、日程、会议、待办、邮件、微盘和通讯录等办公能力。",
     icon: "/assets/connector-logo-wecom.svg", iconSize: 20,
   },
   {
-    id: "tencent-meeting", name: "腾讯会议", description: "连接腾讯会议录制与纪要",
-    detail: "轻松访问腾讯会议的录制与会议纪要，提高工作效率。",
+    id: "tencent-meeting", name: "腾讯会议",
+    description: "通过腾讯会议 CLI（tmeet）完成会议管理、录制搜索与播放地址查询、纪要/待办/逐字稿读取、分享与权限申请、元宝笔记、参会报告、会中控制、事件订阅、应用配置及问题反馈",
+    detail: "通过腾讯会议 CLI（tmeet）完成会议管理、录制搜索与播放地址查询、纪要/待办/逐字稿读取、分享与权限申请、元宝笔记、参会报告、会中控制、事件订阅、应用配置及问题反馈。通讯录只用于已有会议/录制动作的身份解析，不用于通用查人。当用户提到开会/建会/改会/取消会议、找会议或录制、要纪要或逐字稿、邀请参会人、踢人/呼叫入会、查参会记录、订阅会议事件时使用。",
     icon: "/assets/connector-logo-tencent-meeting.svg", iconSize: 20,
   },
 ];
 
-type State = { connectedIds: string[]; enabledIds: string[] };
+type State = { connectedIds: string[]; enabledIds: string[]; errorIds: string[] };
 
 const STORAGE_KEY = "bluecloud.connectors";
 
 function readState(): State {
   const persisted = loadJSON<State>(scopedKey(STORAGE_KEY));
-  if (persisted) return persisted;
+  if (persisted) {
+    // 老存档没有异常态字段：演示模式补一个示例异常（飞书），用户点「验证」后即清除。
+    const errorIds = persisted.errorIds ?? (getDemoMode() ? ["feishu"] : []);
+    return {
+      connectedIds: persisted.connectedIds ?? [],
+      enabledIds: persisted.enabledIds ?? [],
+      errorIds,
+    };
+  }
   // 演示模式首次进入给示例连接；真实模式保持全部未连接。
   if (getDemoMode()) {
     return {
       connectedIds: [...DEMO_CONNECTOR_STATE.connectedIds],
       enabledIds: [...DEMO_CONNECTOR_STATE.enabledIds],
+      errorIds: [...DEMO_CONNECTOR_STATE.errorIds],
     };
   }
-  return { connectedIds: [], enabledIds: [] };
+  return { connectedIds: [], enabledIds: [], errorIds: [] };
 }
 
 function persist() {
@@ -97,6 +112,7 @@ export function connectConnector(id: string) {
   state = {
     connectedIds: [...state.connectedIds, id],
     enabledIds: [...state.enabledIds, id],
+    errorIds: state.errorIds.filter(x => x !== id),
   };
   persist();
   emit();
@@ -107,6 +123,7 @@ export function disconnectConnector(id: string) {
   state = {
     connectedIds: state.connectedIds.filter(x => x !== id),
     enabledIds: state.enabledIds.filter(x => x !== id),
+    errorIds: state.errorIds.filter(x => x !== id),
   };
   persist();
   emit();
@@ -129,6 +146,19 @@ export function isConnected(snap: State, id: string) {
 
 export function isEnabled(snap: State, id: string) {
   return snap.enabledIds.includes(id);
+}
+
+// 连接异常：已连接但授权失效，需要「重新验证」。
+export function isError(snap: State, id: string) {
+  return snap.errorIds.includes(id);
+}
+
+// 重新验证通过后清掉异常态。
+export function revalidateConnector(id: string) {
+  if (!state.errorIds.includes(id)) return;
+  state = { ...state, errorIds: state.errorIds.filter(x => x !== id) };
+  persist();
+  emit();
 }
 
 export function orderedConnected(snap: State) {

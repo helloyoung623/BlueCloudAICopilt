@@ -2,17 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "../toast";
 import {
   connectConnector as storeConnect,
-  isConnected, isEnabled, orderedConnected, orderedAvailable, toggleConnectorEnabled,
-  useConnectorState,
+  isConnected, isEnabled, isError, orderedConnected, orderedAvailable,
+  revalidateConnector, toggleConnectorEnabled, useConnectorState,
 } from "./connectors-store";
 import { useLocale } from "../i18n";
 
-// 连接器下拉面板内容（Figma 10117:78156 / 10306:61558）：
-// 已连接排在前面带开关、未连接显示「连接」，底部分隔线 + 管理连接器。
+// 连接器下拉面板内容（Figma 10407:61931 / 10306:61558）：
+// 已连接排在前面带开关、未连接显示「连接」、连接异常显示警示图标（悬停出「重新验证」提示），
+// 底部分隔线 + 管理连接器。
 // 「添加内容」子面板与首页灰条「连接器」入口共用这一份，避免两处各写一遍走偏。
 export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
   const { t, locale } = useLocale();
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  // 当前悬停的异常连接器：用于展开「连接异常，请重新验证 / 验证」提示
+  const [tipId, setTipId] = useState<string | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => { timers.current.forEach(clearTimeout); }, []);
 
@@ -37,12 +40,46 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
       {rows.map(item => {
         const connected = isConnected(state, item.id);
         const enabled = isEnabled(state, item.id);
+        const error = isError(state, item.id);
         const loading = loadingId === item.id;
         return (
-          <div key={item.id} role="menuitem" className="flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] hover:bg-[#f7f7f7]">
+          <div key={item.id} role="menuitem" className={`relative flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] hover:bg-[#f7f7f7] ${error ? "z-20" : ""}`}>
             <img src={item.icon} alt="" style={{ width: item.iconSize, height: item.iconSize }} className="shrink-0" />
             <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(item.name)}</span>
-            {connected ? (
+            {error ? (
+              <>
+                <button
+                  type="button"
+                  aria-label={`${t("连接异常")} ${t(item.name)}`}
+                  onMouseEnter={() => setTipId(item.id)}
+                  onMouseLeave={() => setTipId(current => current === item.id ? null : current)}
+                  onFocus={() => setTipId(item.id)}
+                  onBlur={() => setTipId(current => current === item.id ? null : current)}
+                  className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] border border-white bg-[#fef9ec] p-0"
+                >
+                  <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />
+                </button>
+                {tipId === item.id && (
+                  <div className="absolute right-[8px] top-[40px] z-30 flex w-max flex-col items-end">
+                    <span className="h-0 w-0 border-l-[6px] border-r-[6px] border-b-[4px] border-l-transparent border-r-transparent border-b-[#181818]" />
+                    <div className="flex items-center gap-[8px] rounded-[4px] bg-[#181818] px-[8px] py-[4px]">
+                      <span className="text-[12px] font-normal leading-[20px] text-[rgba(255,255,255,0.98)]">{t("连接异常，请重新验证")}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          revalidateConnector(item.id);
+                          setTipId(null);
+                          toast.success(t("重新验证成功"));
+                        }}
+                        className="cursor-pointer rounded-[4px] px-[4px] py-[2px] text-[12px] font-normal leading-[20px] text-[#1e63f5]"
+                      >
+                        {t("验证")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : connected ? (
               <button
                 type="button"
                 role="switch"

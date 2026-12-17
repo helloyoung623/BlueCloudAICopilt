@@ -142,8 +142,10 @@ function removeRaw(key: string): void {
 export const DEMO_PROJECTS: ProjectItem[] = SIDEBAR_DEMO_PROJECTS;
 
 export const DEMO_CONNECTOR_STATE = {
-  connectedIds: ["m365", "feishu", "dingtalk"],
-  enabledIds: ["m365", "feishu"],
+  connectedIds: ["feishu", "m365", "dingtalk"],
+  enabledIds: ["feishu", "m365"],
+  // 演示模式 mock 一个连接异常（飞书）：下拉显示警示图标 + 提示，管理页显示「连接异常」标签。
+  errorIds: ["feishu"],
 } as const;
 
 function demoSchedule(partial: Partial<ScheduleState>): ScheduleState {

@@ -3,6 +3,7 @@ import { toast } from "../toast";
 import { OperationMenu } from "./operation-menu";
 import {
   connectConnector as storeConnect, disconnectConnector as storeDisconnect,
+  isError, revalidateConnector as storeRevalidate,
   CONNECTORS, orderedAvailable, orderedConnected, useConnectorState,
 } from "./connectors-store";
 import type { ConnectorInfo } from "./connectors-store";
@@ -15,14 +16,19 @@ import { useLocale } from "../i18n";
 function ConnectorCard({
   connector,
   connected,
+  error,
   loading,
+  wide,
   onOpen,
   onConnect,
   onMoreClick,
 }: {
   connector: ConnectorInfo;
   connected: boolean;
+  error: boolean;
   loading: boolean;
+  // 最后一张卡（腾讯会议）按设计稿占满整行
+  wide?: boolean;
   onOpen: () => void;
   onConnect: () => void;
   onMoreClick: (anchor: HTMLElement) => void;
@@ -40,15 +46,23 @@ function ConnectorCard({
           onOpen();
         }
       }}
-      className="flex h-[72px] min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border border-[#e6e6e6] px-[12px] transition-colors hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] focus-visible:outline-none"
+      className={
+`flex min-h-[72px] min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border px-[12px] py-[12px] transition-colors hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] focus-visible:outline-none 
+${wide ? "min-[640px]:col-span-2" : ""} 
+${error ? "border-[#fde7b5]" : "border-[#e6e6e6]"}
+`}
     >
-      <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[8px] bg-[#f7f7f7]">
-        <img src={connector.icon} alt="" className="size-[24px]" />
-      </div>
+      <img src={connector.icon} alt="" style={{ width: 32, height: 32 }} className="shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(connector.name)}</p>
-        <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{t(connector.description)}</p>
+        <p className="line-clamp-2 text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{t(connector.description)}</p>
       </div>
+      {error && (
+        <span className="flex shrink-0 items-center gap-[8px] rounded-[18px] bg-[#fef9ec] pl-[2px] pr-[8px]">
+          <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />
+          <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[#f3c63d]">{t("连接异常")}</span>
+        </span>
+      )}
       {connected ? (
         <button
           type="button"
@@ -218,6 +232,7 @@ export function ConnectorsView() {
   };
 
   const revalidate = () => {
+    if (moreConnector) storeRevalidate(moreConnector.id);
     toast.success(t("重新验证成功"));
     setMoreId(null);
     setMoreAnchor(null);
@@ -236,11 +251,13 @@ export function ConnectorsView() {
     return () => document.removeEventListener("mousedown", close);
   }, [moreId, moreAnchor]);
 
-  const renderCard = (connector: ConnectorInfo, isConnected: boolean) => (
+  const renderCard = (connector: ConnectorInfo, isConnected: boolean, wide?: boolean) => (
     <ConnectorCard
       key={connector.id}
       connector={connector}
       connected={isConnected}
+      error={isError(state, connector.id)}
+      wide={wide}
       loading={loadingId === connector.id}
       onOpen={() => setDialogId(connector.id)}
       onConnect={() => connect(connector)}
@@ -255,8 +272,8 @@ export function ConnectorsView() {
         <h1 className="flex h-[44px] items-end pb-[16px] text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[rgba(0,0,0,0.88)]">{t("连接器")}</h1>
         {/* 不做分组：已连接的排前面，未连接的排后面，共用一张 2 列网格 */}
         <div className="grid grid-cols-1 gap-[16px] min-[640px]:grid-cols-2">
-          {[...connected, ...available].map(connector =>
-            renderCard(connector, state.connectedIds.includes(connector.id))
+          {[...connected, ...available].map((connector, index, all) =>
+            renderCard(connector, state.connectedIds.includes(connector.id), index === all.length - 1)
           )}
         </div>
       </div>
