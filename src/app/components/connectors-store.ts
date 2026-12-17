@@ -19,22 +19,23 @@ export type ConnectorInfo = {
   cardIcon: string;
 };
 
-// 连接器清单按设计稿来：下拉菜单 Figma 10407:61931、管理页 Figma 10118:87777，
-// 顺序为 飞书 / M365 / 钉钉 / 企业微信 / 腾讯会议，文案与设计稿一致。
+// 连接器清单默认排序：M365 / 飞书 / 钉钉 / 企业微信 / 腾讯会议。
+// 下拉面板（已连接在前、未连接在后，组内按此顺序）与管理页卡片网格都按这个顺序渲染。
+// 文案与设计稿一致。
 export const CONNECTORS: ConnectorInfo[] = [
-  {
-    id: "feishu", name: "飞书",
-    description: "连接飞书，通过领域化 CLI 授权调用日历、云文档、多维表格、聊天等能力",
-    detail: "连接飞书，通过领域化 CLI 授权调用日历、云文档、多维表格、聊天等能力。",
-    icon: "/assets/connector-logo-feishu.svg", iconSize: 20,
-    cardIcon: "/assets/connector-card-logo-feishu.svg",
-  },
   {
     id: "m365", name: "M365",
     description: "连接 Microsoft 365 服务，包括邮件、日历和 Teams",
     detail: "连接 Microsoft 365 服务，包括邮件、日历和 Teams。",
     icon: "/assets/connector-logo-m365.svg", iconSize: 16,
     cardIcon: "/assets/connector-card-logo-m365.svg",
+  },
+  {
+    id: "feishu", name: "飞书",
+    description: "连接飞书，通过领域化 CLI 授权调用日历、云文档、多维表格、聊天等能力",
+    detail: "连接飞书，通过领域化 CLI 授权调用日历、云文档、多维表格、聊天等能力。",
+    icon: "/assets/connector-logo-feishu.svg", iconSize: 20,
+    cardIcon: "/assets/connector-card-logo-feishu.svg",
   },
   {
     id: "dingtalk", name: "钉钉",
