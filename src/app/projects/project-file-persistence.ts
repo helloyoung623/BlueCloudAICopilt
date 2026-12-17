@@ -13,7 +13,7 @@
 //
 // 不写 localStorage、不感知模式：键与模式分区仍由 mode-data.ts 负责。
 
-import type { ProjectFile, ProjectFiles, ProjectItem, SourceStatus } from "./types.ts";
+import type { CloudFolderSource, ProjectFile, ProjectFiles, ProjectItem, SourceStatus } from "./types.ts";
 import { getFileContent, putFileContent } from "./file-content-store.ts";
 
 type StoredFileBase = {
@@ -26,6 +26,9 @@ type StoredFileBase = {
   /** 演示文件夹：标记与子文件也必须落盘，否则刷新后文件夹行会退化成普通文件、丢图标和子文件。 */
   isFolder?: boolean;
   children?: StoredFile[];
+  /** 文件夹云盘来源与跳转链接：丢了刷新后跳转提示会退回默认 OneDrive / 旧链接。 */
+  cloudSource?: CloudFolderSource;
+  webUrl?: string;
 };
 type StoredFile =
   | (StoredFileBase & { kind: "url"; url: string })
@@ -41,10 +44,12 @@ const INLINE_LIMIT = 512 * 1024;
 export const INLINE_CONTENT_LIMIT = INLINE_LIMIT;
 
 const sizeOf = (file: ProjectFile): number => file.blob ? file.blob.size : file.size;
-const folderMetaOf = (file: ProjectFile): Pick<StoredFileBase, "isFolder" | "children"> => {
-  if (!file.isFolder && !file.children) return {};
+const folderMetaOf = (file: ProjectFile): Pick<StoredFileBase, "isFolder" | "children" | "cloudSource" | "webUrl"> => {
+  if (!file.isFolder && !file.children && !file.cloudSource && !file.webUrl) return {};
   return {
     ...(file.isFolder ? { isFolder: true } : {}),
+    ...(file.cloudSource ? { cloudSource: file.cloudSource } : {}),
+    ...(file.webUrl ? { webUrl: file.webUrl } : {}),
     ...(file.children ? { children: file.children.map(child => toStoredFileSync(child)) } : {}),
   };
 };
@@ -261,6 +266,8 @@ function fromStoredFile(file: StoredFile): ProjectFile {
     status: file.status,
     // 文件夹标记与子文件只在演示 mock 里出现；丢了它刷新后就会显示成通用文件图标。
     ...(file.isFolder ? { isFolder: true } : {}),
+    ...(file.cloudSource ? { cloudSource: file.cloudSource } : {}),
+    ...(file.webUrl ? { webUrl: file.webUrl } : {}),
     ...(file.children ? { children: file.children.map(fromStoredFile) } : {}),
   };
   if (file.kind === "url") return { ...base, url: file.url, size: file.size };

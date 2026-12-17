@@ -47,7 +47,7 @@ test("URL 文件完整往返，不再被整体移除", () => {
   assert.deepEqual(fromStoredProjects(stored), projects);
 });
 
-test("演示文件夹的 isFolder 与 children 落盘往返不丢失", () => {
+test("演示文件夹的 isFolder、cloudSource、webUrl 与 children 落盘往返不丢失", () => {
   const projects = [{
     ...base,
     files: {
@@ -58,6 +58,8 @@ test("演示文件夹的 isFolder 与 children 落盘往返不丢失", () => {
         url: "/uploads/folder",
         size: 2048,
         isFolder: true,
+        cloudSource: "SharePoint",
+        webUrl: "https://contoso.sharepoint.com/sites/demo/folder",
         children: [
           { ...fileBase, id: "child-1", name: "子文件.docx", url: "/uploads/c1", size: 100 },
           { ...fileBase, id: "child-2", name: "子表.xlsx", url: "/uploads/c2", size: 300 },
@@ -69,6 +71,8 @@ test("演示文件夹的 isFolder 与 children 落盘往返不丢失", () => {
   const stored = toStoredProjects(projects);
   const storedFolder = stored[0].files.sources[0];
   assert.equal(storedFolder.isFolder, true, "落盘应保留文件夹标记");
+  assert.equal(storedFolder.cloudSource, "SharePoint", "落盘应保留云盘来源（跳转提示变量）");
+  assert.equal(storedFolder.webUrl, "https://contoso.sharepoint.com/sites/demo/folder", "落盘应保留跳转链接");
   assert.equal(storedFolder.children?.length, 2, "落盘应保留子文件列表");
   assert.deepEqual(fromStoredProjects(stored), projects, "读回后文件夹与子文件应完整还原");
 });
