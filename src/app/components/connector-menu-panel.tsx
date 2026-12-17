@@ -40,7 +40,7 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
         const loading = loadingId === item.id;
         return (
           <div key={item.id} role="menuitem" className="flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] hover:bg-[#f7f7f7]">
-            <img src={item.icon} alt="" className="size-[16px] shrink-0" />
+            <img src={item.icon} alt="" style={{ width: item.iconSize, height: item.iconSize }} className="shrink-0" />
             <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(item.name)}</span>
             {connected ? (
               <button

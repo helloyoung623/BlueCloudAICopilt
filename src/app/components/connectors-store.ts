@@ -11,35 +11,38 @@ export type ConnectorInfo = {
   description: string;
   detail: string;
   icon: string;
+  // 图标按设计稿母组件的原始尺寸显示（Figma 10945:70418）：
+  // M365 16、飞书 20、钉钉 21、企业微信 20、腾讯会议 20。
+  iconSize: number;
 };
 
 // 连接器清单按设计稿（Figma 10929:65211 下拉菜单）来：M365 / 飞书 / 钉钉 / 企业微信 / 腾讯会议，
-// 每项用各自的品牌 logo（从设计稿导出到 public/assets/connector-logo-*.png）。
+// 每项用设计稿的 logo 母组件（Figma 10945:70418）导出到 public/assets/connector-logo-*.svg。
 export const CONNECTORS: ConnectorInfo[] = [
   {
     id: "m365", name: "M365", description: "连接 Microsoft 365 邮件与文件",
     detail: "轻松访问、搜索并整理 Microsoft 365 中的邮件与文件，提高工作效率。",
-    icon: "/assets/connector-logo-m365.png",
+    icon: "/assets/connector-logo-m365.svg", iconSize: 16,
   },
   {
     id: "feishu", name: "飞书", description: "连接飞书消息与云文档",
     detail: "轻松访问、搜索并整理飞书中的消息与云文档，提高工作效率。",
-    icon: "/assets/connector-logo-feishu.png",
+    icon: "/assets/connector-logo-feishu.svg", iconSize: 20,
   },
   {
     id: "dingtalk", name: "钉钉", description: "连接钉钉消息与待办",
     detail: "轻松访问、搜索并整理钉钉中的消息与待办，提高工作效率。",
-    icon: "/assets/connector-logo-dingtalk.png",
+    icon: "/assets/connector-logo-dingtalk.svg", iconSize: 21,
   },
   {
     id: "wecom", name: "企业微信", description: "连接企业微信消息与文档",
     detail: "轻松访问、搜索并整理企业微信中的消息与文档，提高工作效率。",
-    icon: "/assets/connector-logo-wecom.png",
+    icon: "/assets/connector-logo-wecom.svg", iconSize: 20,
   },
   {
     id: "tencent-meeting", name: "腾讯会议", description: "连接腾讯会议录制与纪要",
     detail: "轻松访问腾讯会议的录制与会议纪要，提高工作效率。",
-    icon: "/assets/connector-logo-tencent-meeting.png",
+    icon: "/assets/connector-logo-tencent-meeting.svg", iconSize: 20,
   },
 ];
 
