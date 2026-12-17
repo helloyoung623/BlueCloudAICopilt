@@ -59,9 +59,11 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                 >
                   <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />
                 </button>
+                {/* 小_tips 组件（Figma 10886:62425，Location=Bottom Right）：
+                    27×4 箭头指向上方的警示图标 + 深色条文案与「验证」按钮 */}
                 {tipId === item.id && (
-                  <div className="absolute right-[8px] top-[40px] z-30 flex w-max flex-col items-end">
-                    <span className="h-0 w-0 border-l-[6px] border-r-[6px] border-b-[4px] border-l-transparent border-r-transparent border-b-[#181818]" />
+                  <div className="absolute right-[8px] top-[38px] z-30 flex w-max flex-col items-end shadow-[0_0_12px_rgba(24,24,24,0.08)]">
+                    <span className="h-0 w-0 border-l-[13.5px] border-r-[13.5px] border-b-[4px] border-l-transparent border-r-transparent border-b-[#181818]" />
                     <div className="flex items-center gap-[8px] rounded-[4px] bg-[#181818] px-[8px] py-[4px]">
                       <span className="text-[12px] font-normal leading-[20px] text-[rgba(255,255,255,0.98)]">{t("连接异常，请重新验证")}</span>
                       <button
