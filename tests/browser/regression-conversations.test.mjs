@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chatText, clickAria, clickSidebarTask, clickText, sendMessage, sleep, waitForIdle, waitForPause, waitForText, waitForActions, waitForCalls, withPage, waitForHome } from "./harness.mjs";
-import { OTHER_TITLE, STREAM_PROMPT, CHUNK_1, CHUNK_2, RUNNING_SUMMARY, LATE_CHUNK, LATE_OLD_TEXT, armTimerCapture, disarmTimerCapture, fireCapturedTimers, clickRetryButton, makeFailedMessage } from "./support/regression-helpers.mjs";
+import { OTHER_TITLE, STREAM_PROMPT, CHUNK_1, CHUNK_2, RUNNING_SUMMARY, LATE_CHUNK, LATE_OLD_TEXT, armTimerCapture, disarmTimerCapture, fireCapturedTimers, openRetryTip, clickRetryButton, clickRetryButtonDirect, makeFailedMessage } from "./support/regression-helpers.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app;
@@ -97,20 +97,87 @@ test("删除项目：项目内正在生成的会话请求被中断，迟到正�
   });
 });
 
-test("消息重试：失败后重试仍在同一会话发送且清除失败标记", { timeout: 90000 }, async () => {
+test("消息重试：点击提示里的重试后仍在同一会话跑原任务，且不追加重复提问", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     await makeFailedMessage(page, mock, STREAM_PROMPT);
     mock.hold();
-    assert.ok(await clickRetryButton(page), "应能点击失败重试");
+    // 点错误图标本身不会重试
+    await page.click('button[aria-label="发送失败"]');
+    await sleep(400);
+    assert.equal(mock.calls.length, 1, "点击错误图标本身不应发出重试请求");
+    const retryButton = await openRetryTip(page);
+    assert.ok(retryButton, "应能打开提示并显示重试按钮");
+    assert.equal(
+      await retryButton.evaluate(button => button.getAttribute("data-slot")),
+      "button",
+      "重试应复用通用 Button 组件",
+    );
+    assert.equal(
+      await page.$eval('[data-radix-popper-content-wrapper] > div', element => element.getAttribute("data-side")),
+      "bottom",
+      "失败提示应显示在错误图标下方",
+    );
+    const defaultStyle = await retryButton.evaluate(button => {
+      const style = getComputedStyle(button);
+      return { height: style.height, padding: style.padding, fontWeight: style.fontWeight, color: style.color };
+    });
+    assert.deepEqual(defaultStyle, { height: "24px", padding: "2px 4px", fontWeight: "400", color: "rgb(30, 99, 245)" }, "重试按钮默认态应符合 Figma");
+    await retryButton.hover();
+    await sleep(150);
+    assert.equal(
+      await retryButton.evaluate(button => getComputedStyle(button).backgroundColor),
+      "rgb(235, 244, 255)",
+      "重试按钮 hover 态应为浅蓝底",
+    );
+    await page.mouse.move(700, 100);
+    await sleep(300);
+    assert.equal(await page.$('button[aria-label="重试"]'), null, "鼠标离开图标和提示后提示应关闭");
+    const retryButtonAgain = await openRetryTip(page);
+    assert.ok(retryButtonAgain, "离开后应能重新 hover 打开提示");
+    await retryButtonAgain.click();
     const retrySession = await mock.waitForSession();
     assert.equal(mock.calls.length, 2, "重试应新增一次请求");
     assert.equal(retrySession.body.messages.at(-1)?.content, STREAM_PROMPT, "重试应带上原提问");
     await waitForPause(page);
     assert.equal(
-      await page.$$eval('button[aria-label="发送失败，点击重试"]', nodes => nodes.length),
+      await page.$$eval('button[aria-label="发送失败"]', nodes => nodes.length),
       0,
       "重试后旧的失败标记应清除",
     );
+    assert.deepEqual(
+      await page.$$eval(".user-message", nodes => nodes.map(node => (node.textContent || "").trim())),
+      [STREAM_PROMPT],
+      "重试沿用原用户消息，不追加一条重复提问",
+    );
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+test("消息重试：用户自己再发新对话后，旧失败消息的提示里不再出现重试", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await makeFailedMessage(page, mock, STREAM_PROMPT);
+    mock.normal();
+    assert.ok(await sendMessage(page, OTHER_TITLE));
+    await waitForText(page, `已收到：${OTHER_TITLE}`, 10000);
+    assert.equal(mock.calls.length, 2, "新对话已发出");
+
+    // 旧消息在本轮锚点上方：像用户一样向上滚回旧消息，再 hover 错误图标
+    await page.mouse.move(700, 400);
+    await page.mouse.wheel({ deltaY: -600 });
+    await sleep(500);
+    const oldIcon = await page.$('button[aria-label="发送失败"]');
+    assert.ok(oldIcon, "旧失败消息的错误图标仍在");
+    await oldIcon.hover();
+    await sleep(500);
+    assert.equal(await page.$('button[aria-label="重试"]'), null, "旧消息提示里不再出现重试按钮");
+    const tipText = await page.evaluate(() => [...document.querySelectorAll("div")]
+      .filter(el => getComputedStyle(el).backgroundColor === "rgb(24, 24, 24)")
+      .map(el => (el.textContent || "").trim())
+      .find(text => text.includes("发送失败")) ?? "");
+    assert.ok(tipText.includes("发送失败") && !tipText.includes("重试"), `提示仍在，只显示发送失败（实际：${tipText}）`);
+    await oldIcon.click();
+    await sleep(400);
+    assert.equal(mock.calls.length, 2, "旧失败消息不能再触发重试请求");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });
@@ -123,11 +190,13 @@ test("消息重试：0ms 内切换会话，写入与请求都留在原会话", {
     assert.ok(await sendMessage(page, OTHER_TITLE));
     await waitForText(page, `已收到：${OTHER_TITLE}`, 10000);
     assert.ok(await clickSidebarTask(page, STREAM_PROMPT), "应能回到失败的会话");
-    await page.waitForSelector('button[aria-label="发送失败，点击重试"]', { timeout: 8000 });
+    await page.waitForSelector('button[aria-label="发送失败"]', { timeout: 8000 });
 
     mock.hold();
+    const retryButton = await openRetryTip(page);
+    assert.ok(retryButton, "应能打开提示并点击失败重试");
     await armTimerCapture(page, 0);
-    assert.ok(await clickRetryButton(page), "应能点击失败重试");
+    assert.equal(await clickRetryButtonDirect(page), true, "应能点击重试按钮");
     await disarmTimerCapture(page);
     assert.ok(await clickSidebarTask(page, OTHER_TITLE), "定时器触发前切到另一个会话");
     await fireCapturedTimers(page);
@@ -138,7 +207,7 @@ test("消息重试：0ms 内切换会话，写入与请求都留在原会话", {
     assert.ok(!retrySession.body.messages.some((message) => message.content === OTHER_TITLE), "请求不应混入当前会话内容");
     assert.ok(await clickSidebarTask(page, STREAM_PROMPT), "应能回到原会话核对失败标记");
     assert.equal(
-      await page.$$eval('button[aria-label="发送失败，点击重试"]', nodes => nodes.length),
+      await page.$$eval('button[aria-label="发送失败"]', nodes => nodes.length),
       0,
       "失败标记应在原会话清除，而不是被写到当前会话",
     );
@@ -149,8 +218,10 @@ test("消息重试：0ms 内切换会话，写入与请求都留在原会话", {
 test("消息重试：0ms 内删除原会话则不补发也不复活", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     await makeFailedMessage(page, mock, STREAM_PROMPT);
+    const retryButton = await openRetryTip(page);
+    assert.ok(retryButton, "应能打开提示并点击失败重试");
     await armTimerCapture(page, 0);
-    assert.ok(await clickRetryButton(page), "应能点击失败重试");
+    assert.equal(await clickRetryButtonDirect(page), true, "应能点击重试按钮");
     await disarmTimerCapture(page);
 
     const row = await page.evaluateHandle((needle) => {

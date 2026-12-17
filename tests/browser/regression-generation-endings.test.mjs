@@ -45,7 +45,7 @@ test("请求失败：按失败处理并保留失败提示，不与主动停止�
     assert.equal(session.cancel(), true, "应能掐断这次请求");
     await waitForIdle(page);
     await page.waitForFunction(
-      () => !!document.querySelector('button[aria-label="发送失败，点击重试"]'),
+      () => !!document.querySelector('button[aria-label="发送失败"]'),
       { timeout: 8000 },
     );
     const chat = await chatText(page);
@@ -71,7 +71,7 @@ test("非完整 SSE 结束：正文没写完就断开，按失败处理不当成
     await waitForIdle(page);
     await waitForText(page, "响应连接中断", 8000);
     await page.waitForFunction(
-      () => !!document.querySelector('button[aria-label="发送失败，点击重试"]'),
+      () => !!document.querySelector('button[aria-label="发送失败"]'),
       { timeout: 8000 },
     );
     const chat = await chatText(page);
@@ -95,7 +95,7 @@ test("非完整 SSE 结束：正文写完但追问没来，正文保留、不按
     await waitForActions(page);
     const chat = await chatText(page);
     assert.ok(chat.includes(AUTOMATION_BODY), "已经写完的正文要保留");
-    assert.ok(!(await hasVisibleButton(page, "发送失败，点击重试")), "正文完成了就不该按失败处理");
+    assert.ok(!(await hasVisibleButton(page, "发送失败")), "正文完成了就不该按失败处理");
     assert.ok(await hasVisibleActions(page), "回答下方的操作项应恢复，不能一直等卡片");
     assert.equal(
       await page.$$eval("[data-automation-card]", (cards) => cards.length),
@@ -208,7 +208,7 @@ test("正文结束后收到后续 run.end：追问落地，正文不被重判为
     await waitForText(page, "继续帮我汇总", 10000);
     const chat = await chatText(page);
     assert.ok(chat.includes(CHUNK_1), "已收到的正文仍在");
-    assert.ok(!(await hasVisibleButton(page, "发送失败，点击重试")), "后续内容到达不应把正文判失败");
+    assert.ok(!(await hasVisibleButton(page, "发送失败")), "后续内容到达不应把正文判失败");
     assert.ok(await hasVisibleButton(page, "发送消息"), "整轮结束后仍可继续发送");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
