@@ -3,7 +3,7 @@ import { toast } from "../toast";
 import { OperationMenu } from "./operation-menu";
 import {
   connectConnector as storeConnect, disconnectConnector as storeDisconnect,
-  isError, revalidateConnector as storeRevalidate,
+  isError,
   CONNECTORS, useConnectorState,
 } from "./connectors-store";
 import type { ConnectorInfo } from "./connectors-store";
@@ -93,6 +93,7 @@ function ConnectorDialog({
   connected,
   error,
   loading,
+  verifying,
   onClose,
   onConnect,
   onDisconnect,
@@ -102,6 +103,7 @@ function ConnectorDialog({
   connected: boolean;
   error: boolean;
   loading: boolean;
+  verifying: boolean;
   onClose: () => void;
   onConnect: () => void;
   onDisconnect: () => void;
@@ -155,11 +157,14 @@ function ConnectorDialog({
           <div className="flex items-center justify-center gap-[12px]">
             <button
               type="button"
+              disabled={verifying}
               onClick={onRevalidate}
-              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
+              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2] disabled:cursor-default disabled:hover:bg-white"
             >
-              <img src="/assets/connector-refresh.svg" alt="" className="size-[16px]" />
-              {t("重新验证")}
+              {verifying
+                ? <span className="block size-[16px] shrink-0 animate-spin rounded-full border-[1.5px] border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
+                : <img src="/assets/connector-refresh.svg" alt="" className="size-[16px]" />}
+              {verifying ? t("验证中") : t("重新验证")}
             </button>
             <button
               type="button"
@@ -194,6 +199,7 @@ export function ConnectorsView() {
   const { t } = useLocale();
   const state = useConnectorState();
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [dialogId, setDialogId] = useState<string | null>(null);
   const [moreId, setMoreId] = useState<string | null>(null);
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
@@ -234,13 +240,18 @@ export function ConnectorsView() {
     toast.success(`${t("已解除连接 ")}${t(item.name)}`);
   };
 
-  // 重新验证：清掉该连接器的异常态（弹窗与「…」菜单共用）
+  // 重新验证：mock 重新验证失败，保留连接异常态（演示用的异常样式不能被点没）
   const revalidate = (id: string) => {
-    storeRevalidate(id);
-    toast.success(t("重新验证成功"));
+    if (verifyingId) return;
     setMoreId(null);
     setMoreAnchor(null);
-    setDialogId(null);
+    setVerifyingId(id);
+    const timer = setTimeout(() => {
+      setVerifyingId(null);
+      toast.error(t("重新验证失败，连接异常仍存在"));
+      timers.current = timers.current.filter(t => t !== timer);
+    }, 900);
+    timers.current.push(timer);
   };
 
   useEffect(() => {
@@ -284,8 +295,8 @@ export function ConnectorsView() {
       {moreConnector && moreAnchor && (
         <OperationMenu
           anchor={moreAnchor}
-          align="end"
-          gap={8}
+          align="auto"
+          gap={4}
           data-connector-more-menu=""
           role="menu"
           aria-label={t("连接器操作")}
@@ -319,6 +330,7 @@ export function ConnectorsView() {
           connected={dialogConnected}
           error={isError(state, dialogConnector.id)}
           loading={loadingId === dialogConnector.id}
+          verifying={verifyingId === dialogConnector.id}
           onClose={() => setDialogId(null)}
           onConnect={() => connect(dialogConnector)}
           onDisconnect={() => disconnect(dialogConnector)}

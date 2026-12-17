@@ -169,6 +169,8 @@ const englishTranslations: Record<string, string> = {
   "已连接": "Connected",
   "已解除连接": "Disconnected",
   "重新验证成功": "Revalidation successful",
+  "重新验证失败，连接异常仍存在": "Revalidation failed. The connection is still abnormal.",
+  "验证中": "Verifying",
   "详情": "Details",
   "添加": "Add",
   "连接器操作": "Connector actions",

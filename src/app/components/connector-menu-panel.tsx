@@ -4,7 +4,7 @@ import { SmallTip } from "./task-artifacts";
 import {
   connectConnector as storeConnect,
   isConnected, isEnabled, isError, orderedConnected, orderedAvailable,
-  revalidateConnector, toggleConnectorEnabled, useConnectorState,
+  toggleConnectorEnabled, useConnectorState,
 } from "./connectors-store";
 import { useLocale } from "../i18n";
 
@@ -15,6 +15,7 @@ import { useLocale } from "../i18n";
 export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
   const { t, locale } = useLocale();
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => { timers.current.forEach(clearTimeout); }, []);
 
@@ -31,6 +32,18 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
       setLoadingId(null);
       timers.current = timers.current.filter(t => t !== timer);
     }, 1500);
+    timers.current.push(timer);
+  };
+
+  // 重新验证：mock 验证失败，连接异常样式保留（演示可反复查看异常态）
+  const verify = (id: string) => {
+    if (verifyingId) return;
+    setVerifyingId(id);
+    const timer = setTimeout(() => {
+      setVerifyingId(null);
+      toast.error(t("重新验证失败，连接异常仍存在"));
+      timers.current = timers.current.filter(t => t !== timer);
+    }, 900);
     timers.current.push(timer);
   };
 
@@ -57,13 +70,11 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                     <span>{t("连接异常，请重新验证")}</span>
                     <button
                       type="button"
-                      onClick={() => {
-                        revalidateConnector(item.id);
-                        toast.success(t("重新验证成功"));
-                      }}
-                      className="cursor-pointer rounded-[4px] px-[4px] py-[2px] text-[12px] font-normal leading-[20px] text-[#1e63f5] transition-colors hover:bg-[#ebf4ff]"
+                      disabled={verifyingId === item.id}
+                      onClick={() => verify(item.id)}
+                      className="cursor-pointer rounded-[4px] px-[4px] py-[2px] text-[12px] font-normal leading-[20px] text-[#1e63f5] transition-colors hover:bg-[#ebf4ff] disabled:cursor-default disabled:opacity-60"
                     >
-                      {t("验证")}
+                      {verifyingId === item.id ? t("验证中") : t("验证")}
                     </button>
                   </>
                 }
@@ -73,7 +84,9 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                   aria-label={t("连接异常") + " " + t(item.name)}
                   className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] border border-white bg-[#fef9ec] p-0"
                 >
-                  <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />
+                  {verifyingId === item.id
+                    ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
+                    : <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />}
                 </button>
               </SmallTip>
             ) : connected ? (

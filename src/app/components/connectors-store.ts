@@ -160,13 +160,6 @@ export function isError(snap: State, id: string) {
   return snap.errorIds.includes(id);
 }
 
-// 重新验证通过后清掉异常态。
-export function revalidateConnector(id: string) {
-  if (!state.errorIds.includes(id)) return;
-  state = { ...state, errorIds: state.errorIds.filter(x => x !== id) };
-  persist();
-  emit();
-}
 
 export function orderedConnected(snap: State) {
   return CONNECTORS.filter(c => snap.connectedIds.includes(c.id));
