@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "../toast";
 import {
   connectConnector as storeConnect,
   isConnected, isEnabled, orderedConnected, orderedAvailable, toggleConnectorEnabled,

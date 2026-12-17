@@ -1,4 +1,4 @@
-import { toast } from "sonner";
+import { toast } from "../toast";
 
 /**
  * 白底胶囊通知 + 一个蓝色文字操作（Figma 9244:31284「Action toast」）。

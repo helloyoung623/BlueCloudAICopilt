@@ -5,7 +5,7 @@
 // ・写盘成功（事务真的提交）才把卡片挂到回答下方；失败就不挂卡片，由调用方明确提示；
 // ・点下载时内容不在本地（用户清了站点数据 / 换了浏览器），提示重新生成，不给出空文件；
 // ・旧卡片（示例产物）没有 source="report"，保持原来的示例提示，不假装能下载。
-import { toast } from "sonner";
+import { toast } from "../toast";
 import { formatFileSize } from "../components/attachment-tray";
 import type { TaskArtifact } from "../components/task-artifacts";
 import { getFileContent, putFileContent } from "../projects/file-content-store";

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { toast } from "sonner";
+import { toast } from "./toast";
 import { useLocale } from "./i18n";
 import { setGlobalDemoMode } from "./mode-data.ts";
 import { ModelPasswordDialog } from "./dialogs/model-password-dialog";

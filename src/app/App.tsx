@@ -36,7 +36,7 @@ import type { ImportTask } from "./components/import-task-panel";
 import { FileFilterButton, EMPTY_UPLOADER_FILTER, SELF_OWNER } from "./components/file-filter";
 import type { FileFormat, FileStatus, TimeFilter, UploaderFilter } from "./components/file-filter";
 import { Popover, PopoverAnchor } from "./components/ui/popover";
-import { toast } from "sonner";
+import { toast } from "./toast";
 import { Toaster } from "./components/ui/sonner";
 import { type AgentEvent, type AgentSource } from "./agent-client";
 import { condenseAutomationTitle } from "./automation-title";
@@ -1400,10 +1400,14 @@ export default function App() {
       }
     });
 
-    if (unsupportedCount) toast.error(`${unsupportedCount} 个文件的格式不支持`);
-    if (oversizedCount) toast.error(`${oversizedCount} 个文件超过大小限制`);
-    if (emptyCount) toast.error(`${emptyCount} 个空文件无法上传`);
-    if (overLimitCount) toast.error(`最多上传 ${MAX_ATTACHMENTS} 个文件`);
+    // 本批上传的问题合并成一条提示：同时只允许出现一条 toast，不能一条接一条弹。
+    const uploadErrors = [
+      unsupportedCount ? `${unsupportedCount} 个文件的格式不支持` : "",
+      oversizedCount ? `${oversizedCount} 个文件超过大小限制` : "",
+      emptyCount ? `${emptyCount} 个空文件无法上传` : "",
+      overLimitCount ? `最多上传 ${MAX_ATTACHMENTS} 个文件` : "",
+    ].filter(Boolean);
+    if (uploadErrors.length) toast.error(uploadErrors.join("；"));
 
     const added = accepted.map((file, index): ChatAttachment => {
       const extension = getAttachmentExtension(file.name);
@@ -2487,7 +2491,9 @@ export default function App() {
           settleRunRecord();
         } else if (event.type === "run.error") {
           const message = typeof event.data.message === "string" ? event.data.message : "模型调用失败";
-          pendingAutomation.current.delete(`${convId}:${runId}`);
+          const automationKey = `${convId}:${runId}`;
+          pendingAutomation.current.delete(automationKey);
+          launchAutomation.current.delete(automationKey);
           // 「立即执行」那条记录还没来得及拿到结果就失败了：状态改失败、正文写清原因，
           // 别把这次指令一直留在记录里冒充结果。
           failRunRecord(message);

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "../toast";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../components/ui/dialog";
 import { OperationMenu } from "../components/operation-menu";
 import { ListPageHeader } from "../components/list-page-header";
@@ -1219,13 +1219,13 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
           <input ref={uploadInputRef} aria-label={t("上传项目来源文件")} type="file" multiple hidden onChange={async event => {
             const { additions, errors } = pickSourceFiles(event.target.files ?? new FileList());
             event.target.value = "";
-            errors.forEach(error => toast.error(error));
+            if (errors.length) toast.error(errors.join("；"));
             if (!additions.length) return;
             // 内容提交、追加来源、落盘由 App 层原子完成：写入失败会如实返回，
             // 不会「列表里有、内容读不到」，切模式 / 并发期间也不会写错数据。
             const { added, failed, stale } = await onCommitDirectUpload(project.id, additions);
             if (stale) return;
-            failed.forEach(name => toast.error(`${name} 内容未能保存，未加入来源`));
+            if (failed.length) toast.error(failed.map(name => `${name} 内容未能保存，未加入来源`).join("；"));
           }} />
           {/* Figma 9484:51165：240 宽下拉，右上角对按钮右下角，逐项 44 高 */}
           {uploadMenuAnchor && (
