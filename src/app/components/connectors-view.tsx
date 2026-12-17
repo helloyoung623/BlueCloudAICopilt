@@ -3,7 +3,8 @@ import { toast } from "../toast";
 import { OperationMenu } from "./operation-menu";
 import {
   connectConnector as storeConnect, disconnectConnector as storeDisconnect,
-  CONNECTORS, orderedAvailable, orderedConnected, useConnectorState,
+  isError, orderedConnectors,
+  CONNECTORS, useConnectorState,
 } from "./connectors-store";
 import type { ConnectorInfo } from "./connectors-store";
 import { useLocale } from "../i18n";
@@ -15,6 +16,7 @@ import { useLocale } from "../i18n";
 function ConnectorCard({
   connector,
   connected,
+  error,
   loading,
   onOpen,
   onConnect,
@@ -22,6 +24,7 @@ function ConnectorCard({
 }: {
   connector: ConnectorInfo;
   connected: boolean;
+  error: boolean;
   loading: boolean;
   onOpen: () => void;
   onConnect: () => void;
@@ -40,15 +43,22 @@ function ConnectorCard({
           onOpen();
         }
       }}
-      className="flex h-[72px] min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border border-[#e6e6e6] px-[12px] transition-colors hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] focus-visible:outline-none"
+      className={
+`flex min-h-[72px] min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border px-[12px] py-[12px] transition-colors hover:bg-[#f2f2f2] hover:border-transparent focus-visible:bg-[#f2f2f2] focus-visible:border-transparent focus-visible:outline-none 
+${error ? "border-[#fde7b5]" : "border-[#e6e6e6]"}
+`}
     >
-      <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[8px] bg-[#f7f7f7]">
-        <img src={connector.icon} alt="" className="size-[24px]" />
-      </div>
+      <img src={connector.cardIcon} alt="" className="shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(connector.name)}</p>
         <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{t(connector.description)}</p>
       </div>
+      {error && (
+        <span className="flex shrink-0 items-center gap-[8px] rounded-[18px] bg-[#fef9ec] pl-[2px] pr-[8px]">
+          <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />
+          <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[#f3c63d]">{t("连接异常")}</span>
+        </span>
+      )}
       {connected ? (
         <button
           type="button"
@@ -70,7 +80,7 @@ function ConnectorCard({
         >
           {loading
             ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
-            : <img src="/assets/49891.svg" alt="" className="size-[16px]" />}
+            : <img src="/assets/connector-add.svg" alt="" className="size-[16px]" />}
         </button>
       )}
     </div>
@@ -81,7 +91,9 @@ function ConnectorCard({
 function ConnectorDialog({
   connector,
   connected,
+  error,
   loading,
+  verifying,
   onClose,
   onConnect,
   onDisconnect,
@@ -89,7 +101,9 @@ function ConnectorDialog({
 }: {
   connector: ConnectorInfo;
   connected: boolean;
+  error: boolean;
   loading: boolean;
+  verifying: boolean;
   onClose: () => void;
   onConnect: () => void;
   onDisconnect: () => void;
@@ -111,10 +125,17 @@ function ConnectorDialog({
           type="button"
           aria-label={t("关闭")}
           onClick={onClose}
-          className="absolute right-[12px] top-[12px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
+          className="absolute right-[12px] top-[12px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#f2f2f2] hover:shadow-[inset_0_0_0_1px_#ffffff] focus-visible:bg-[#f2f2f2] focus-visible:shadow-[inset_0_0_0_1px_#ffffff]"
         >
           <img src="/assets/connector-modal-close.svg" alt="" className="size-[16px]" />
         </button>
+
+        {error && (
+          <span className="flex shrink-0 items-center gap-[8px] rounded-[18px] bg-[#fef9ec] pl-[2px] pr-[8px]">
+            <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />
+            <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[#f3c63d]">{t("连接异常，请重新验证")}</span>
+          </span>
+        )}
 
         <div className="flex items-center gap-[16px]">
           {/* 左框：产品 logo；右框：要连接的连接器对象（Figma 10122:98024） */}
@@ -123,7 +144,7 @@ function ConnectorDialog({
           </div>
           <img src="/assets/connector-link.svg" alt="" className="size-[16px] shrink-0" />
           <div className="flex size-[80px] shrink-0 items-center justify-center rounded-[12px] border border-[#e6e6e6] bg-white">
-            <img src={connector.icon} alt="" className="size-[48px]" />
+            <img src={connector.icon} alt="" className="size-[56px]" />
           </div>
         </div>
 
@@ -136,16 +157,19 @@ function ConnectorDialog({
           <div className="flex items-center justify-center gap-[12px]">
             <button
               type="button"
+              disabled={verifying}
               onClick={onRevalidate}
-              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
+              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2] disabled:cursor-default disabled:hover:bg-white"
             >
-              <img src="/assets/connector-refresh.svg" alt="" className="size-[16px]" />
-              {t("重新验证")}
+              {verifying
+                ? <span className="block size-[16px] shrink-0 animate-spin rounded-full border-[1.5px] border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
+                : <img src="/assets/connector-refresh.svg" alt="" className="size-[16px]" />}
+              {verifying ? t("验证中") : t("重新验证")}
             </button>
             <button
               type="button"
               onClick={onDisconnect}
-              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
+              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
             >
               <img src="/assets/connector-delete2.svg" alt="" className="size-[16px]" />
               {t("解除连接")}
@@ -174,9 +198,8 @@ function ConnectorDialog({
 export function ConnectorsView() {
   const { t } = useLocale();
   const state = useConnectorState();
-  const connected = orderedConnected(state);
-  const available = orderedAvailable(state);
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [dialogId, setDialogId] = useState<string | null>(null);
   const [moreId, setMoreId] = useState<string | null>(null);
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
@@ -217,10 +240,18 @@ export function ConnectorsView() {
     toast.success(`${t("已解除连接 ")}${t(item.name)}`);
   };
 
-  const revalidate = () => {
-    toast.success(t("重新验证成功"));
+  // 重新验证：mock 重新验证失败，保留连接异常态（演示用的异常样式不能被点没）
+  const revalidate = (id: string) => {
+    if (verifyingId) return;
     setMoreId(null);
     setMoreAnchor(null);
+    setVerifyingId(id);
+    const timer = setTimeout(() => {
+      setVerifyingId(null);
+      toast.error(t("重新验证失败，连接异常仍存在"));
+      timers.current = timers.current.filter(t => t !== timer);
+    }, 900);
+    timers.current.push(timer);
   };
 
   useEffect(() => {
@@ -241,6 +272,7 @@ export function ConnectorsView() {
       key={connector.id}
       connector={connector}
       connected={isConnected}
+      error={isError(state, connector.id)}
       loading={loadingId === connector.id}
       onOpen={() => setDialogId(connector.id)}
       onConnect={() => connect(connector)}
@@ -253,9 +285,9 @@ export function ConnectorsView() {
     <main className="relative min-h-0 flex-1 overflow-y-auto bg-white px-[16px] pt-[48px] min-[800px]:px-[24px]">
       <div className="mx-auto flex min-h-full w-full max-w-[960px] flex-col pb-[40px]">
         <h1 className="flex h-[44px] items-end pb-[16px] text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[rgba(0,0,0,0.88)]">{t("连接器")}</h1>
-        {/* 不做分组：已连接的排前面，未连接的排后面，共用一张 2 列网格 */}
+        {/* 2 列网格；异常最前 → 已连接 → 未连接，组内按默认顺序 */}
         <div className="grid grid-cols-1 gap-[16px] min-[640px]:grid-cols-2">
-          {[...connected, ...available].map(connector =>
+          {orderedConnectors(state).map(connector =>
             renderCard(connector, state.connectedIds.includes(connector.id))
           )}
         </div>
@@ -263,8 +295,8 @@ export function ConnectorsView() {
       {moreConnector && moreAnchor && (
         <OperationMenu
           anchor={moreAnchor}
-          align="end"
-          gap={8}
+          align="auto"
+          gap={4}
           data-connector-more-menu=""
           role="menu"
           aria-label={t("连接器操作")}
@@ -275,18 +307,18 @@ export function ConnectorsView() {
               type="button"
               role="menuitem"
               onClick={() => disconnect(moreConnector)}
-              className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
+              className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
             >
-              <img src="/assets/connector-delete.svg" alt="" className="size-[16px] shrink-0" />
+              <img src="/assets/connector-menu-delete.svg" alt="" className="size-[16px] shrink-0" />
               <span className="min-w-0 flex-1 truncate">{t("解除连接")}</span>
             </button>
             <button
               type="button"
               role="menuitem"
-              onClick={revalidate}
-              className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
+              onClick={() => revalidate(moreConnector.id)}
+              className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
             >
-              <img src="/assets/automation-menu-refresh.svg" alt="" className="size-[16px] shrink-0" />
+              <img src="/assets/connector-menu-refresh.svg" alt="" className="size-[16px] shrink-0" />
               <span className="min-w-0 flex-1 truncate">{t("重新验证")}</span>
             </button>
           </div>
@@ -296,11 +328,13 @@ export function ConnectorsView() {
         <ConnectorDialog
           connector={dialogConnector}
           connected={dialogConnected}
+          error={isError(state, dialogConnector.id)}
           loading={loadingId === dialogConnector.id}
+          verifying={verifyingId === dialogConnector.id}
           onClose={() => setDialogId(null)}
           onConnect={() => connect(dialogConnector)}
           onDisconnect={() => disconnect(dialogConnector)}
-          onRevalidate={revalidate}
+          onRevalidate={() => revalidate(dialogConnector.id)}
         />
       )}
     </main>
