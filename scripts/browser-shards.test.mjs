@@ -194,7 +194,7 @@ test("端到端：真实仓库的分片结果满足任务数上限且覆盖全�
     shards.flatMap((shard) => shard.files.split(" ")).sort(),
     built.map((item) => item.name).sort(),
   );
-  // 14 片方案经校准的最重分片为 184.3 秒。CI 任务还要付约 55 秒固定开销。
+  // 14 片方案经校准的最重分片为 184.9 秒。CI 任务还要付约 55 秒固定开销。
   const heaviest = Math.max(...shards.map((shard) => shard.weight));
   assert.ok(heaviest <= 185, `最重分片 ${heaviest} 秒超过校准后的 185 秒测试预算`);
 
