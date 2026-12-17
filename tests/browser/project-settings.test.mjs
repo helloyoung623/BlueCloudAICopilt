@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import puppeteer from "puppeteer-core";
+import { createBrowserTimingRecorder } from "./support/browser-fixture.mjs";
 import { BROWSER_ARGS, clickText, resolveChrome, startApp, waitForText, withPage } from "./harness.mjs";
 
 const INSTRUCTION_TEXTAREA = 'textarea[aria-label="项目指令"]';
@@ -19,20 +20,21 @@ const INSTRUCTION_PLACEHOLDER = "设定项目背景与规范，让 AI 与你高�
 
 let app;
 let browser;
+const timing = createBrowserTimingRecorder();
 
-before(async () => {
+before(timing.before(async () => {
   app = await startApp();
   browser = await puppeteer.launch({
     executablePath: resolveChrome(),
     headless: "new",
     args: BROWSER_ARGS,
   });
-});
+}));
 
-after(async () => {
+after(timing.after(async () => {
   await browser?.close();
   await app?.close();
-});
+}));
 
 // ---------------------------------------------------------------------------
 // 页面操作helper：全部复用 harness 的 clickText / waitForText，状态等待一律用

@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import puppeteer from "puppeteer-core";
+import { createBrowserTimingRecorder } from "./support/browser-fixture.mjs";
 import { BROWSER_ARGS, resolveChrome, startApp, withPage } from "./harness.mjs";
 
 const WIN_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
@@ -12,20 +13,21 @@ const MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.
 
 let app;
 let browser;
+const timing = createBrowserTimingRecorder();
 
-before(async () => {
+before(timing.before(async () => {
   app = await startApp();
   browser = await puppeteer.launch({
     executablePath: resolveChrome(),
     headless: "new",
     args: BROWSER_ARGS,
   });
-});
+}));
 
-after(async () => {
+after(timing.after(async () => {
   await browser?.close();
   await app?.close();
-});
+}));
 
 // setUserAgent 只改 UA 字符串，Chromium 的 navigator.userAgentData.platform
 // 仍会是宿主机系统（本机 macOS），而产品逻辑优先读 platform。

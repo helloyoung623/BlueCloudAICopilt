@@ -5,20 +5,22 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import puppeteer from "puppeteer-core";
+import { createBrowserTimingRecorder } from "./support/browser-fixture.mjs";
 import { BROWSER_ARGS, clickSidebarTask, clickText, resolveChrome, sendMessage, sleep, startApp, waitForCalls, withPage } from "./harness.mjs";
 
 let app;
 let browser;
+const timing = createBrowserTimingRecorder();
 
-before(async () => {
+before(timing.before(async () => {
   app = await startApp();
   browser = await puppeteer.launch({ executablePath: resolveChrome(), headless: "new", args: BROWSER_ARGS });
-});
+}));
 
-after(async () => {
+after(timing.after(async () => {
   await browser?.close();
   await app?.close();
-});
+}));
 
 // 页面加载后装探针：MutationObserver 记录每个新插入的 .msg-enter 元素，
 // 抓的是「插入瞬间」的 computed style —— 也就是动画第一帧（下移 32px + 透明）。

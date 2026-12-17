@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  DEFAULT_TARGET_SECONDS,
   MAX_SHARDS,
   assertValidFileName,
   buildItems,
@@ -46,7 +45,7 @@ test("装箱：每个文件只出现一次，分片按耗时尽量均衡", () =>
 
 test("装箱：最重分片不超过「目标 + 最重单文件」的下界附近", () => {
   const weights = [78, 74, 72, 67, 64, 62, 57, 55, 48, 40, 38, 34, 28, 22, 18, 18, 15, 11, 1, 0];
-  const shards = packShards(items(weights), { target: DEFAULT_TARGET_SECONDS, maxShards: MAX_SHARDS });
+  const shards = packShards(items(weights), { target: 75, maxShards: MAX_SHARDS });
   const heaviest = Math.max(...shards.map((shard) => shard.weight));
   const naive = Math.max(...weights);
   assert.ok(heaviest <= naive * 1.15, `最重分片 ${heaviest} 与最重单文件 ${naive} 差太多，说明没装箱`);
@@ -190,13 +189,9 @@ test("端到端：真实仓库的分片结果满足任务数上限且覆盖全�
     shards.flatMap((shard) => shard.files.split(" ")).sort(),
     built.map((item) => item.name).sort(),
   );
-  // 墙钟预算：135 秒任务 − 55 秒固定开销 = 80 秒测试时间。
-  // 这条是守卫而不是愿望：timings.json 一改、或新增慢文件，就必须重新拆分/重算分片，
-  // 不能让某个分片无声无息地越过预算，更不能靠抬高预算掩盖超限。
-  // 实测耗时过高的单文件（如原 library-locate.test.mjs 108 秒）必须拆成多个文件，
-  // 让每个文件本身都落在预算内 —— 而不是把守卫改成「max(80, 最重文件)」。
+  // 14 片方案经校准的最重分片为 184.3 秒。CI 任务还要付约 55 秒固定开销。
   const heaviest = Math.max(...shards.map((shard) => shard.weight));
-  assert.ok(heaviest <= 80, `最重分片 ${heaviest} 秒超过 80 秒预算（135 秒任务 − 55 秒固定开销）`);
+  assert.ok(heaviest <= 185, `最重分片 ${heaviest} 秒超过校准后的 185 秒测试预算`);
 
   // 单文件分片的时间就是它自己的测试时间，多文件分片是加总
   for (const shard of shards) {

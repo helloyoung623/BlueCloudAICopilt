@@ -3,20 +3,22 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import puppeteer from "puppeteer-core";
+import { createBrowserTimingRecorder } from "./support/browser-fixture.mjs";
 import { BROWSER_ARGS, CHAT_TEXTAREA, clickText, resolveChrome, sendMessage, sleep, startApp, waitForCalls, waitForText, withPage } from "./harness.mjs";
 
 let app;
 let browser;
+const timing = createBrowserTimingRecorder();
 
-before(async () => {
+before(timing.before(async () => {
   app = await startApp();
   browser = await puppeteer.launch({ executablePath: resolveChrome(), headless: "new", args: BROWSER_ARGS });
-});
+}));
 
-after(async () => {
+after(timing.after(async () => {
   await browser?.close();
   await app?.close();
-});
+}));
 
 // 连续发 n 轮，每轮回答注入足够长的正文让主对话区出现纵向滚动条。
 // mock 切到 hold 模式：请求进来后挂在执行过程阶段，由这里显式 beginAnswer → delta → finish。

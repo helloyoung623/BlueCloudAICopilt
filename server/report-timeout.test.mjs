@@ -3,12 +3,15 @@
 // 背景：Preview 演示模式下「帮我调研新能源…」会以「模型调用超时」收尾。该文案只会由
 // server/index.mjs 的单次模型调用计时器（MODEL_CALL_TIMEOUT_MS）产生 —— 报告整理那次
 // 调用即使超时也只降级，不会发 run.error。所以复现必须让「草稿那次调用」在上游还没吐完
-// 时被 abort：这里用一个「先回一点、然后持续慢速吐字」的假上游，配合把单调用超时调小，
+// 时被 abort：这里用一个「先回一点、然后持续慢速吐字」的假上游和测试专用加速时钟，
 // 就能不依赖真实模型速度、确定性复现同一路径。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
+import { installAcceleratedClock } from './test-clock.mjs'
+
+installAcceleratedClock()
 
 // 环境变量必须在 import index.mjs 之前设置：超时与预算都是模块加载时读取的。
 process.env.ZHIPU_API_KEY = 'zhipu-timeout-test-key-0000000000000000'

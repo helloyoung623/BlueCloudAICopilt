@@ -4,19 +4,22 @@
 // 而 index.mjs 的 withModelFallback 会把同一个 timeoutMs 用在每个候选模型上。
 // 于是「搜索 6s + 两个模型各 25s」= 56s，报告阶段的预算被换模型重复消费，报告整理被跳过。
 //
-// 这里不依赖真实模型速度：用假上游 + 按比例缩小的时间参数，确定性复现同一条路径。
+// 这里不依赖真实模型速度：用假上游 + 测试专用加速时钟，按比例缩短等待并保留虚拟时间关系。
 // 「切换模型不能重复消费已预留给报告阶段的预算」是端到端断言 —— 只看最终事件、报告整理
 // 是否真的发生、文件是否生成、第二个模型这次调用实际被限制在多长时间内。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
+import { installAcceleratedClock } from './test-clock.mjs'
+
+installAcceleratedClock(0.2)
 
 // 时间参数必须在 import index.mjs 之前设置：预算是模块加载时读取的。
 process.env.ZHIPU_API_KEY = 'zhipu-budget-test-key-0000000000000000'
-process.env.ZHIPU_BASE_URL = 'http://zhipu.test'
+process.env.ZHIPU_BASE_URL = 'https://zhipu.test'
 process.env.DEEPSEEK_API_KEY = 'deepseek-budget-test-key-000000000000'
-process.env.DEEPSEEK_BASE_URL = 'http://deepseek.test'
+process.env.DEEPSEEK_BASE_URL = 'https://deepseek.test'
 process.env.MODEL_SWITCH_PASSWORD = '483927'
 process.env.MODEL_SWITCH_SECRET = 'test-secret-for-report-budget-tests-0123456789'
 process.env.BRAVE_SEARCH_API_KEY = ''
@@ -111,7 +114,7 @@ const textFrame = text => sseLine({
  * 上游「还在生成」：先回一点，再持续慢速吐字。必须像真实 fetch 那样响应 abort，
  * 否则测不出「这次调用被截止时间掐断」。onAbort 用来记录这次调用实际持续了多久。
  */
-function trickleStream(signal, { totalMs = 4000, onAbort } = {}) {
+function trickleStream(signal, { totalMs = 10_000, onAbort } = {}) {
   const encoder = new TextEncoder()
   return new Response(new ReadableStream({
     async start(controller) {
@@ -263,7 +266,7 @@ async function runTurn({
           if (action === 'slow500') return new Response('boom', { status: 500 })
           return earlyEndStream()
         }
-        return trickleStream(init?.signal, { totalMs: 4000, onAbort: () => { call.endedAt = Date.now() - startedAt } })
+        return trickleStream(init?.signal, { totalMs: 10_000, onAbort: () => { call.endedAt = Date.now() - startedAt } })
       }
       // 非流式：报告整理 / 标题与追问的 JSON。只记录报告整理这一条。
       if (String(body.messages?.[0]?.content ?? '').includes(REPORT_PROMPT_MARK)) {
@@ -674,7 +677,8 @@ test('同一响应两次 web_search：第一次成功后用户停止，第二次
     messages: TWO_SEARCH_MESSAGES,
     decide: ({ count }) => (count === 1 ? 'tool-pair' : 'text'),
     searchDelay: query => (String(query).includes('价格') ? 2600 : 1200),
-    closeAfterMs: 1500,
+    // 留足首个搜索和 handleChat 调度的余量；仍会在 2600ms 的第二次搜索中途停止。
+    closeAfterMs: 2500,
   })
 
   assert.equal(searchCalls.length, 2)
