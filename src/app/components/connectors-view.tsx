@@ -44,7 +44,7 @@ function ConnectorCard({
         }
       }}
       className={
-`flex min-h-[72px] min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border px-[12px] py-[12px] transition-colors hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2] focus-visible:outline-none 
+`flex min-h-[72px] min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border px-[12px] py-[12px] transition-colors hover:bg-[#f2f2f2] hover:border-transparent focus-visible:bg-[#f2f2f2] focus-visible:border-transparent focus-visible:outline-none 
 ${error ? "border-[#fde7b5]" : "border-[#e6e6e6]"}
 `}
     >
@@ -65,7 +65,7 @@ ${error ? "border-[#fde7b5]" : "border-[#e6e6e6]"}
           aria-label={`${t(connector.name)}${t("更多")}`}
           title={t("更多")}
           onClick={event => { event.stopPropagation(); onMoreClick(event.currentTarget); }}
-          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#f2f2f2] hover:shadow-[inset_0_0_0_1px_#ffffff] focus-visible:bg-[#f2f2f2] focus-visible:shadow-[inset_0_0_0_1px_#ffffff]"
+          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
         >
           <img src="/assets/connector-more.svg" alt="" className="size-[16px]" />
         </button>
@@ -76,11 +76,11 @@ ${error ? "border-[#fde7b5]" : "border-[#e6e6e6]"}
           title={t("添加")}
           disabled={loading}
           onClick={event => { event.stopPropagation(); onConnect(); }}
-          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#f2f2f2] hover:shadow-[inset_0_0_0_1px_#ffffff] focus-visible:bg-[#f2f2f2] focus-visible:shadow-[inset_0_0_0_1px_#ffffff] disabled:cursor-default disabled:hover:bg-transparent disabled:hover:shadow-none"
+          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] disabled:cursor-default disabled:hover:bg-transparent"
         >
           {loading
             ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
-            : <img src="/assets/49891.svg" alt="" className="size-[16px]" />}
+            : <img src="/assets/connector-add.svg" alt="" className="size-[16px]" />}
         </button>
       )}
     </div>
@@ -298,7 +298,7 @@ export function ConnectorsView() {
               onClick={() => disconnect(moreConnector)}
               className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
             >
-              <img src="/assets/connector-delete2.svg" alt="" className="size-[16px] shrink-0" />
+              <img src="/assets/connector-menu-delete.svg" alt="" className="size-[16px] shrink-0" />
               <span className="min-w-0 flex-1 truncate">{t("解除连接")}</span>
             </button>
             <button
@@ -307,7 +307,7 @@ export function ConnectorsView() {
               onClick={() => revalidate(moreConnector.id)}
               className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
             >
-              <img src="/assets/connector-refresh.svg" alt="" className="size-[16px] shrink-0" />
+              <img src="/assets/connector-menu-refresh.svg" alt="" className="size-[16px] shrink-0" />
               <span className="min-w-0 flex-1 truncate">{t("重新验证")}</span>
             </button>
           </div>
