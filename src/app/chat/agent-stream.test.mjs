@@ -67,6 +67,47 @@ test("正文没写完就断流：清轮次、按失败处理并提示", async ()
   assert.equal(s.controller.stateOf(1), undefined);
 });
 
+test("run.error 已提示失败后连接结束，不再补发兜底失败提示", async () => {
+  const s = setup();
+  s.emit({ type: "run.error", data: { message: "模型调用超时" } });
+  await tick();
+  assert.equal(s.events.length, 1);
+  assert.equal(s.events[0].type, "run.error");
+  assert.equal(s.calls.onFailed, 0, "失败收尾由 run.error 负责，不重复回调");
+  assert.deepEqual(s.calls.errors, [], "不额外弹「模型调用失败」");
+});
+
+test("run.error 之后连接抛错，也不再补发失败提示", async () => {
+  const controller = new GenerationRunController();
+  controller.begin(1, 7);
+  const errors = [];
+  let failed = 0;
+  let emit;
+  let rejectLater;
+  const stream = options => new Promise((_, reject) => {
+    emit = options.onEvent;
+    rejectLater = reject;
+  });
+  startAgentStream({
+    controller,
+    conversationId: 1,
+    runId: 7,
+    messages: [{ role: "user", content: "hi" }],
+    stream,
+    callbacks: {
+      onEvent: () => {},
+      onBodyOnly: () => {},
+      onFailed: () => { failed += 1; },
+      onError: message => { errors.push(message); },
+    },
+  });
+  emit({ type: "run.error", data: { message: "模型调用超时" } });
+  rejectLater(new Error("模型调用失败"));
+  await tick();
+  assert.equal(failed, 0);
+  assert.deepEqual(errors, []);
+});
+
 test("同会话新一轮开始后，旧请求的迟到事件和服务收尾都不生效", async () => {
   const s = setup();
   s.controller.begin(1, 8);

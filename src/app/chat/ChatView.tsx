@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { motion } from "motion/react";
-import { toast } from "sonner";
+import { toast } from "../toast";
 import { ArtifactFileCard, SmallTip } from "../components/task-artifacts";
 import { Button } from "../components/ui/button";
 import { downloadWithToast } from "./report-file";

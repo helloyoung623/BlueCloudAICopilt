@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "../../toast";
 import { ListPageHeader } from "../list-page-header";
 import type { ChatAttachment } from "../attachment-tray";
 import type { AutomationEndConfig, AutomationRunTarget, AutomationTab, AutomationTask, RunRecord, ScheduleState } from "./types";

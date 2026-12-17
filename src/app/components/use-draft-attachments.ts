@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "../toast";
 import {
   MAX_ATTACHMENTS,
   getAttachmentExtension,
@@ -61,10 +61,14 @@ export function useDraftAttachments(options: { initial?: ChatAttachment[]; onCha
       }
     });
 
-    if (unsupportedCount) toast.error(`${unsupportedCount} 个文件的格式不支持`);
-    if (oversizedCount) toast.error(`${oversizedCount} 个文件超过大小限制`);
-    if (emptyCount) toast.error(`${emptyCount} 个空文件无法上传`);
-    if (overLimitCount) toast.error(`最多上传 ${MAX_ATTACHMENTS} 个文件`);
+    // 本批上传的问题合并成一条提示：同时只允许出现一条 toast，不能一条接一条弹。
+    const uploadErrors = [
+      unsupportedCount ? `${unsupportedCount} 个文件的格式不支持` : "",
+      oversizedCount ? `${oversizedCount} 个文件超过大小限制` : "",
+      emptyCount ? `${emptyCount} 个空文件无法上传` : "",
+      overLimitCount ? `最多上传 ${MAX_ATTACHMENTS} 个文件` : "",
+    ].filter(Boolean);
+    if (uploadErrors.length) toast.error(uploadErrors.join("；"));
 
     const added = accepted.map((file, index): ChatAttachment => {
       const extension = getAttachmentExtension(file.name);

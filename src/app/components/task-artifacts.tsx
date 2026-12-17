@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
-import { toast } from "sonner";
+import { toast } from "../toast";
 import { OperationMenu } from "./operation-menu";
 import { cn } from "./ui/utils";
 import { useLocale } from "../i18n";

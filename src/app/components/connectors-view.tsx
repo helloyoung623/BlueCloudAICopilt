@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "../toast";
 import { OperationMenu } from "./operation-menu";
 import {
   connectConnector as storeConnect, disconnectConnector as storeDisconnect,
