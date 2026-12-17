@@ -1,8 +1,17 @@
-import type { PickedFile, ProjectFile, ProjectFiles, SourceStatus } from "./types.ts";
+import type { CloudFolderSource, PickedFile, ProjectFile, ProjectFiles, SourceStatus } from "./types.ts";
 import type { ImportTask } from "../components/import-task-panel.tsx";
 import type { CloudSourceTab } from "../components/select-file-dialog.tsx";
 
 export const DEMO_FILE_URL = "/assets/attachment-example.jpeg";
+
+// 来源文件夹跳转目标：provider 决定 tips 文案（OneDrive / SharePoint 是变量，随文件夹来源变化）；
+// 链接优先 webUrl，老数据没有 webUrl 时回退到 url；没有链接的文件夹不出现跳转按钮。
+export function folderJumpTarget(file: Pick<ProjectFile, "isFolder" | "url" | "webUrl" | "cloudSource">): { provider: CloudFolderSource; href: string } | null {
+  if (!file.isFolder) return null;
+  const href = file.webUrl || file.url;
+  if (!href) return null;
+  return { provider: file.cloudSource === "SharePoint" ? "SharePoint" : "OneDrive", href };
+}
 
 const SIZE_UNITS = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 } as const;
 

@@ -330,7 +330,7 @@ test("上传等待期间切模式：不写进另一个模式，原模式示例�
   }, opts);
 });
 
-test("来源里的文件夹下钻成文件夹页（面包屑），行 hover 用设计稿灰底", { timeout: 150000 }, async () => {
+test("来源文件夹不再下钻：hover 行出现跳转按钮，hover 按钮出「去 OneDrive 查看」tips", { timeout: 150000 }, async () => {
   await withPage(browser, app, async ({ page, errors }) => {
     await setMode(page, true);
     await openProjectsPage(page);
@@ -341,104 +341,115 @@ test("来源里的文件夹下钻成文件夹页（面包屑），行 hover 用�
     const folderRow = '[data-project-file="source-folder-demo"]';
     await page.waitForSelector(folderRow, { timeout: 8000 });
 
-    // 文件夹行：黄色文件夹图标 + 展开按钮 + hover 才出现的三角。
+    // 文件夹行：黄色文件夹图标 + 名称；不再出现小三角，也没有进入文件夹的按钮。
     const folder = await page.$(folderRow);
     assert.ok(folder, "来源列表应显示演示文件夹行");
     assert.equal(await folder.evaluate(node => node.getAttribute("data-folder-row")), "true", "该行应标记为文件夹");
     const iconSrc = await folder.$eval("td img", node => node.getAttribute("src"));
     assert.match(iconSrc, /cloud-folder\.png/, "文件夹应用黄色文件夹图标");
-
-    // 名称排版对齐设计稿 Text Regular/T2（Figma 10827:59773）：14px / 400 / 22px 行高。
-    // button 默认样式曾把它顶成 16px/500，这里回归防止再被覆盖。
-    const nameStyle = await folder.$eval("td button span", node => {
+    const nameStyle = await folder.$eval("td span.truncate", node => {
       const cs = getComputedStyle(node);
       return { fontSize: cs.fontSize, fontWeight: cs.fontWeight, lineHeight: cs.lineHeight };
     });
     assert.equal(nameStyle.fontSize, "14px", "文件夹名称字号应为 14px（与表格正文一致）");
     assert.equal(nameStyle.fontWeight, "400", "文件夹名称字重应为 400 Regular");
     assert.equal(nameStyle.lineHeight, "22px", "文件夹名称行高应为 22px");
+    assert.equal(await folder.$('button[aria-label^="进入文件夹"]'), null, "文件夹行不应再有进入文件夹按钮");
+    assert.equal(
+      await folder.$$eval("img", nodes => nodes.some(node => /chevron-right-line\.svg/.test(node.getAttribute("src") ?? ""))),
+      false,
+      "文件夹行不再出现名称后的小三角",
+    );
 
-    // 下钻按钮用设计稿的细 chevron，不是粗 drill-right 箭头。
-    const enter = await folder.$('button[aria-label^="进入文件夹"]');
-    assert.ok(enter, "文件夹行应有进入文件夹的按钮");
-    const chevronSrc = await enter.$eval("img", node => node.getAttribute("src"));
-    assert.match(chevronSrc, /chevron-right-line\.svg/, "进入三角应用设计稿细 chevron 图标");
-
-    // 根级：显示 tab，不显示面包屑；子文件默认不显示。
-    assert.equal(await page.$eval('[role="tablist"]', node => !!node), true, "根级应显示 tab 群");
-    assert.equal(await page.$$eval("[data-folder-breadcrumb]", nodes => nodes.length), 0, "根级不应显示文件夹面包屑");
-    assert.equal(await page.$$eval('[data-folder-child="true"]', nodes => nodes.length), 0, "根级不应有子文件行");
     const uploadButtonCount = () => page.$$eval('[aria-haspopup="menu"]', nodes => nodes.filter(node => node.textContent?.includes("上传文件")).length);
+
+    // 跳转按钮：未 hover 行时隐藏（占位常驻，hover 不挤动文件名）。
+    const jumpSelector = '[data-folder-jump="source-folder-demo"]';
+    const hidden = await folder.$eval(jumpSelector, node => {
+      const cs = getComputedStyle(node);
+      return { opacity: cs.opacity, width: Math.round(node.getBoundingClientRect().width), height: Math.round(node.getBoundingClientRect().height) };
+    });
+    assert.equal(hidden.opacity, "0", "未 hover 行时跳转按钮应隐藏");
+    assert.equal(hidden.width, 24, "跳转按钮占位 24x24");
+    assert.equal(hidden.height, 24, "跳转按钮占位 24x24");
+
+    // 点文件夹名称不再下钻：页签、列表、上传按钮都保持根级，也不会冒出子文件。
+    await (await folder.$("td span.truncate")).click();
+    await sleep(250);
+    assert.equal(await page.$$eval("[data-folder-breadcrumb]", nodes => nodes.length), 0, "不应出现文件夹面包屑");
+    assert.equal(await page.$$eval('[role="tablist"]', nodes => nodes.length), 1, "页签应保留");
+    assert.equal(await page.$$eval('[data-project-file="source-folder-demo"]', nodes => nodes.length), 1, "文件夹行应保留");
+    assert.equal(await page.evaluate(() => document.body.innerText.includes("星河项目方案.docx")), false, "不应把文件夹内的子文件铺成列表");
     assert.equal(await uploadButtonCount(), 1, "根级来源应显示「上传文件」按钮");
 
-    // 下钻进入文件夹页：tab 消失，出现面包屑「全部文件 / 文件夹名称」，列表变成子文件。
-    await enter.click();
-    await page.waitForSelector("[data-folder-breadcrumb]", { timeout: 5000 });
-    const crumb = await page.$eval("[data-folder-breadcrumb]", node => node.textContent?.replace(/\s+/g, ""));
-    assert.equal(crumb, "全部文件/文件夹名称", "面包屑应为「全部文件 / 文件夹名称」");
-    assert.equal(await page.$eval("[data-folder-breadcrumb-current]", node => node.textContent?.trim()), "文件夹名称", "面包屑当前段应为文件夹名");
-    // 面包屑样式与顶部「项目 / 品牌升级专项」一致：父级 14px/400/0.38、分隔符 12px、当前级 14px/400/0.88。
-    const crumbStyle = await page.evaluate(() => {
-      const nav = document.querySelector("[data-folder-breadcrumb]");
-      const st = el => { const c = getComputedStyle(el); return { size: c.fontSize, weight: c.fontWeight, color: c.color }; };
+    // hover 行：跳转按钮显现（Figma Hover 态：24x24、16px 图标、4px 圆角、hover 底 #E6E6E6）。
+    await folder.hover();
+    await page.waitForFunction(() => {
+      const node = document.querySelector('[data-folder-jump="source-folder-demo"]');
+      return Boolean(node) && getComputedStyle(node).opacity === "1";
+    }, { timeout: 5000 });
+    const jump = await folder.$(jumpSelector);
+    assert.ok(jump, "文件夹行 hover 后应出现跳转按钮");
+    assert.equal(await jump.evaluate(node => node.tagName), "A", "跳转按钮应是新标签页打开的链接");
+    assert.equal(await jump.evaluate(node => node.getAttribute("target")), "_blank", "跳转应在新标签页打开");
+    assert.equal(await jump.evaluate(node => node.getAttribute("rel")), "noopener noreferrer", "外链应带 noopener noreferrer");
+    assert.equal(await jump.evaluate(node => node.getAttribute("href")), "https://onedrive.live.com/", "演示文件夹跳转到 OneDrive");
+    assert.match(await jump.$eval("img", node => node.getAttribute("src")), /folder-open-link\.svg/, "跳转按钮用设计稿「访问2」外链图标");
+    const jumpStyle = await jump.evaluate(node => {
+      const cs = getComputedStyle(node);
+      const icon = node.querySelector("img");
       return {
-        parent: st(nav.querySelector("button")),
-        slash: st(nav.querySelector("span[aria-hidden]")),
-        current: st(nav.querySelector("[data-folder-breadcrumb-current]")),
+        radius: cs.borderTopLeftRadius,
+        area: `${Math.round(node.getBoundingClientRect().width)}x${Math.round(node.getBoundingClientRect().height)}`,
+        icon: `${Math.round(icon.getBoundingClientRect().width)}x${Math.round(icon.getBoundingClientRect().height)}`,
       };
     });
-    assert.deepEqual(crumbStyle.parent, { size: "14px", weight: "400", color: "rgba(0, 0, 0, 0.38)" }, "面包屑父级应为 14px/400/0.38");
-    assert.deepEqual(crumbStyle.slash, { size: "12px", weight: "400", color: "rgba(0, 0, 0, 0.26)" }, "面包屑分隔符应为 12px/0.26");
-    assert.deepEqual(crumbStyle.current, { size: "14px", weight: "400", color: "rgba(0, 0, 0, 0.88)" }, "面包屑当前级应为 14px/400/0.88");
-    assert.equal(await page.$$eval('[role="tablist"]', nodes => nodes.length), 0, "文件夹页不应显示 tab 群");
-    assert.equal(await page.$$eval('[data-folder-row="true"]', nodes => nodes.length), 0, "文件夹页不应再显示文件夹行");
-    const childNames = await page.$$eval('[data-project-file] td:first-child', nodes => nodes.map(node => node.textContent?.trim()));
-    assert.ok(childNames.includes("星河项目方案.docx"), "文件夹页应显示子文件「星河项目方案.docx」");
-    assert.ok(childNames.includes("季度经营数据.xlsx"), "文件夹页应显示子文件「季度经营数据.xlsx」");
-    assert.equal(await uploadButtonCount(), 0, "文件夹页不应显示「上传文件」按钮");
+    assert.equal(jumpStyle.area, "24x24", "跳转按钮尺寸 24x24");
+    assert.equal(jumpStyle.icon, "16x16", "跳转图标 16x16");
+    assert.equal(jumpStyle.radius, "4px", "跳转按钮 4px 圆角");
 
-    // 点「全部文件」返回根级：面包屑消失，tab 与文件夹行恢复。
-    await page.evaluate(() => {
-      const btn = [...document.querySelectorAll("[data-folder-breadcrumb] button")].find(b => b.textContent?.includes("全部文件"));
-      btn?.click();
+    // hover 跳转按钮：底色 #E6E6E6，并在按钮下方出现小 tips「去 OneDrive 查看」
+    // （Figma 小_tips：深底 #181818、4px 圆角、12px、白字 rgba(255,255,255,0.98)）。
+    await jump.hover();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-folder-jump="source-folder-demo"]')).backgroundColor === "rgb(230, 230, 230)", { timeout: 5000 });
+    // Radix Tooltip 的 Content 内含一份供屏幕阅读器/悬停保持用的隐藏副本，textContent 会重复一遍，用 includes 判定。
+    await page.waitForFunction(() => [...document.querySelectorAll("div")].some(node => node.textContent?.includes("去 OneDrive 查看") && getComputedStyle(node).backgroundColor === "rgb(24, 24, 24)"), { timeout: 5000 });
+    const tip = await page.evaluate(() => {
+      const node = [...document.querySelectorAll("div")].find(item => item.textContent?.includes("去 OneDrive 查看") && getComputedStyle(item).backgroundColor === "rgb(24, 24, 24)");
+      const cs = getComputedStyle(node);
+      const rect = node.getBoundingClientRect();
+      const jumpRect = document.querySelector('[data-folder-jump="source-folder-demo"]').getBoundingClientRect();
+      return { radius: cs.borderTopLeftRadius, fontSize: cs.fontSize, color: cs.color, below: rect.top >= jumpRect.bottom };
     });
-    await page.waitForFunction(() => !document.querySelector("[data-folder-breadcrumb]"), { timeout: 5000 });
-    assert.equal(await page.$$eval('[role="tablist"]', nodes => nodes.length), 1, "返回后应恢复 tab 群");
-    assert.equal(await page.$$eval('[data-folder-row="true"]', nodes => nodes.length), 1, "返回后应恢复文件夹行");
-    assert.equal(await uploadButtonCount(), 1, "返回根级后应恢复「上传文件」按钮");
+    assert.equal(tip.radius, "4px", "tips 4px 圆角");
+    assert.equal(tip.fontSize, "12px", "tips 12px");
+    assert.equal(tip.color, "rgba(255, 255, 255, 0.98)", "tips 文字 rgba(255,255,255,0.98)");
+    assert.equal(tip.below, true, "tips 显示在按钮下方");
 
-    // hover：行背景应为设计稿 #F2F2F2（rgb(242,242,242)），圆角 8px 落在首末 td。
-    // 下钻返回后 DOM 已重建，重新取文件夹行句柄。
-    const folderBack = await page.$(folderRow);
-    assert.ok(folderBack, "返回后应能重新拿到文件夹行");
-    await folderBack.hover();
-    await page.waitForFunction(() => {
-      const cell = document.querySelector('[data-project-file="source-folder-demo"] td');
-      return cell && getComputedStyle(cell).backgroundColor === "rgb(242, 242, 242)";
-    }, { timeout: 5000 });
-    const corners = await folderBack.evaluate(node => {
+    // hover 行：行背景应为设计稿 #F2F2F2（rgb(242,242,242)），圆角 8px 落在首末 td；
+    // 灰底上下的分割线隐藏（自身顶线 + 下一行顶线都透明）。
+    const hoverStyle = await folder.evaluate(node => {
       const cells = [...node.querySelectorAll("td")];
-      return { first: getComputedStyle(cells[0]).borderTopLeftRadius, last: getComputedStyle(cells[cells.length - 1]).borderTopRightRadius };
-    });
-    assert.equal(corners.first, "8px", "hover 背景首列应有 8px 圆角");
-    assert.equal(corners.last, "8px", "hover 背景末列应有 8px 圆角");
-
-    // hover 时灰底上下的分割线要隐藏：自身顶线与下一行顶线（灰底下方那条）都应变透明。
-    const divider = await folderBack.evaluate(node => {
       const next = node.nextElementSibling;
       return {
-        self: getComputedStyle(node).borderTopColor,
-        next: next ? getComputedStyle(next).borderTopColor : null,
+        cellBg: getComputedStyle(cells[0]).backgroundColor,
+        firstRadius: getComputedStyle(cells[0]).borderTopLeftRadius,
+        lastRadius: getComputedStyle(cells[cells.length - 1]).borderTopRightRadius,
+        selfDivider: getComputedStyle(node).borderTopColor,
+        nextDivider: next ? getComputedStyle(next).borderTopColor : null,
       };
     });
-    assert.equal(divider.self, "rgba(0, 0, 0, 0)", "hover 行自身顶部分割线应隐藏");
-    assert.equal(divider.next, "rgba(0, 0, 0, 0)", "hover 行下方的分割线应隐藏");
+    assert.equal(hoverStyle.cellBg, "rgb(242, 242, 242)", "hover 行背景应为 #F2F2F2");
+    assert.equal(hoverStyle.firstRadius, "8px", "hover 背景首列应有 8px 圆角");
+    assert.equal(hoverStyle.lastRadius, "8px", "hover 背景末列应有 8px 圆角");
+    assert.equal(hoverStyle.selfDivider, "rgba(0, 0, 0, 0)", "hover 行自身顶部分割线应隐藏");
+    assert.equal(hoverStyle.nextDivider, "rgba(0, 0, 0, 0)", "hover 行下方的分割线应隐藏");
 
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   }, opts);
 });
 
-test("旧版 localStorage 里退化成普通文件的文件夹行会还原成文件夹", { timeout: 150000 }, async () => {
+test("旧版 localStorage 里退化成普通文件的文件夹行会还原成文件夹并带跳转按钮", { timeout: 150000 }, async () => {
   await withPage(browser, app, async ({ page, errors }) => {
     await setMode(page, true);
     await openProjectsPage(page);
@@ -466,12 +477,15 @@ test("旧版 localStorage 里退化成普通文件的文件夹行会还原成文
     await openProject(page, DEMO_PROJECT);
     await openSources(page);
     await page.waitForSelector('[data-project-file="source-folder-demo"]', { timeout: 8000 });
-    const src = await page.$eval('[data-project-file="source-folder-demo"] td img', node => node.getAttribute("src"));
-    assert.match(src, /cloud-folder\.png/, "旧数据里的文件夹行应还原为黄色文件夹图标");
-    await page.click('[data-project-file="source-folder-demo"] button[aria-label^="进入文件夹"]');
-    await page.waitForSelector("[data-folder-breadcrumb]", { timeout: 5000 });
-    const names = await page.$$eval("[data-project-file] td:first-child", nodes => nodes.map(node => node.textContent?.trim()));
-    assert.ok(names.includes("星河项目方案.docx"), "还原后的文件夹应能下钻看到子文件");
+    const row = await page.$('[data-project-file="source-folder-demo"]');
+    assert.equal(await row.evaluate(node => node.getAttribute("data-folder-row")), "true", "旧数据里的文件夹行应还原为文件夹");
+    assert.match(await page.$eval('[data-project-file="source-folder-demo"] td img', node => node.getAttribute("src")), /cloud-folder\.png/, "旧数据里的文件夹行应还原为黄色文件夹图标");
+    const href = await page.$eval('[data-folder-jump="source-folder-demo"]', node => node.getAttribute("href"));
+    assert.match(href, /^https:\/\/onedrive\.live\.com\//, "还原后的文件夹应带 OneDrive 跳转链接");
+    await page.click('[data-project-file="source-folder-demo"] td span.truncate');
+    await sleep(250);
+    assert.equal(await page.$$eval("[data-folder-breadcrumb]", nodes => nodes.length), 0, "点击文件夹不应再下钻出面包屑");
+    assert.equal(await page.$$eval('[data-project-file="source-folder-demo"]', nodes => nodes.length), 1, "文件夹行应保留");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   }, opts);
 });

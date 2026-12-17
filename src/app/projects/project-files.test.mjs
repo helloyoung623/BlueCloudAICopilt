@@ -4,6 +4,7 @@ import {
   addSourcesToProject,
   buildImportTasks,
   createCloudSourceFiles,
+  folderJumpTarget,
   parseFileSize,
 } from "./project-files.ts";
 
@@ -64,4 +65,24 @@ test("non-cloud imports have no badge", () => {
   const [task] = buildImportTasks([{ name: "x", size: 1 }], "产物", 3, { now: () => 1, random: () => 0.1 });
   assert.equal(task.badge, undefined);
   assert.equal(task.status, "uploading");
+});
+
+test("folder jump target carries the OneDrive / SharePoint variable and falls back to url", () => {
+  assert.deepEqual(
+    folderJumpTarget({ isFolder: true, url: "/uploads/folder" }),
+    { provider: "OneDrive", href: "/uploads/folder" },
+    "缺省云盘为 OneDrive，老数据用 url 兜底",
+  );
+  assert.deepEqual(
+    folderJumpTarget({ isFolder: true, url: "/uploads/folder", webUrl: "https://onedrive.live.com/?id=abc", cloudSource: "OneDrive" }),
+    { provider: "OneDrive", href: "https://onedrive.live.com/?id=abc" },
+    "有 webUrl 时优先 webUrl",
+  );
+  assert.deepEqual(
+    folderJumpTarget({ isFolder: true, url: "", webUrl: "https://contoso.sharepoint.com/sites/a/folder", cloudSource: "SharePoint" }),
+    { provider: "SharePoint", href: "https://contoso.sharepoint.com/sites/a/folder" },
+    "SharePoint 文件夹应把变量换成 SharePoint",
+  );
+  assert.equal(folderJumpTarget({ url: "/uploads/a.pdf" }), null, "普通文件没有跳转按钮");
+  assert.equal(folderJumpTarget({ isFolder: true, url: "" }), null, "没有链接的文件夹不出现跳转按钮");
 });

@@ -5,16 +5,17 @@ import { OperationMenu } from "./operation-menu";
 import { EXAMPLE_FILES } from "./attachment-picker";
 import { formatFileSize, getAttachmentExtension, getAttachmentValidationError } from "./attachment-tray";
 import { formatByExtension, matchFileFilters } from "./file-filter";
-import { createCloudSourceFiles, DEMO_FILE_URL } from "../projects/project-files";
-export { createCloudSourceFiles } from "../projects/project-files";
+import { createCloudSourceFiles, DEMO_FILE_URL, folderJumpTarget } from "../projects/project-files";
+export { createCloudSourceFiles, folderJumpTarget } from "../projects/project-files";
 import { getFileContent } from "../projects/file-content-store";
 import type { FileFormat, FileStatus, TimeFilter, UploaderFilter } from "./file-filter";
 import { SmallTip } from "./task-artifacts";
 import { formatListTime } from "../chat/message-time";
+import { useLocale } from "../i18n";
 
 // 类型的唯一定义处在 projects/types.ts；这里原样转出，保证现有 import 路径不变。
 import type { ProjectFile, ProjectFiles, SourceStatus } from "../projects/types";
-export type { ProjectFile, ProjectFiles, SourceStatus } from "../projects/types";
+export type { CloudFolderSource, ProjectFile, ProjectFiles, SourceStatus } from "../projects/types";
 
 const statuses: SourceStatus[] = ["enabled", "enabled", "disabled", "enabled", "enabled"];
 // 上传人样例：两字 / 三字姓名混用，拼音首字母（C L W S Z H）互不重复
@@ -95,20 +96,26 @@ export const EMPTY_PROJECT_FILES: ProjectFiles = { sources: [], artifacts: [] };
 export function resolveProjectFiles(files: ProjectFiles | undefined, demo: boolean): ProjectFiles {
   if (!files) return demo ? DEMO_PROJECT_FILES : EMPTY_PROJECT_FILES;
   if (!demo) return files;
-  // 旧版本落盘会丢掉文件夹的 isFolder / children：被存成普通文件的演示文件夹占位行
-  // 在这里就地还原，否则旧 localStorage 里那一行会显示成通用文件图标、也没法下钻。
+  // 旧版本落盘会丢掉文件夹的 isFolder / children / cloudSource / webUrl：被存成普通文件的演示文件夹占位行
+  // 在这里就地还原，否则旧 localStorage 里那一行会显示成通用文件图标、也没有跳转按钮。
   let upgraded = false;
   const sources = files.sources.map(item => {
     if (!item.isFolder && item.name === DEMO_SOURCE_FOLDER.name) {
       upgraded = true;
-      return { ...item, isFolder: true, children: item.children ?? (DEMO_SOURCE_FOLDER.children ?? []).map(child => ({ ...child })) };
+      return {
+        ...item,
+        isFolder: true,
+        children: item.children ?? (DEMO_SOURCE_FOLDER.children ?? []).map(child => ({ ...child })),
+        cloudSource: item.cloudSource ?? DEMO_SOURCE_FOLDER.cloudSource,
+        webUrl: item.webUrl ?? DEMO_SOURCE_FOLDER.webUrl,
+      };
     }
     return item;
   });
   return upgraded ? { ...files, sources } : files;
 }
 
-// 来源里的「文件夹」演示条目：黄色文件夹图标 + 名称后的展开三角（hover 才出现），点开显示子文件。
+// 来源里的「文件夹」演示条目：黄色文件夹图标 + hover 时出现的跳转按钮（去 OneDrive / SharePoint 查看）。
 // 放在来源列表最前面，贴合设计稿 Figma 9234:27120 的排布。
 const DEMO_SOURCE_FOLDER: ProjectFile = {
   id: "source-folder-demo",
@@ -117,6 +124,8 @@ const DEMO_SOURCE_FOLDER: ProjectFile = {
   createdAt: dayAgo(0),
   status: "enabled",
   url: DEMO_FILE_URL,
+  webUrl: "https://onedrive.live.com/",
+  cloudSource: "OneDrive",
   size: mb(2.9),
   isFolder: true,
   children: [
@@ -203,7 +212,7 @@ export function pickSourceFiles(fileList: FileList): { additions: ProjectFile[];
   return { additions, errors };
 }
 
-export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, statuses, uploader, openedFolderId, onOpenFolder, onChange, onUploadToProject }: {
+export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, statuses, uploader, onChange, onUploadToProject }: {
   kind: "sources" | "artifacts";
   files: ProjectFiles;
   query: string;
@@ -213,28 +222,17 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
   statuses?: FileStatus[];
   // 上传人筛选（仅来源有意义，产物不传）
   uploader?: UploaderFilter;
-  /** 当前下钻进入的文件夹 id；非空时只显示该文件夹内的文件（Figma 10827:59773 文件夹页）。 */
-  openedFolderId?: string | null;
-  /** 点击文件夹行 → 下钻进入；面包屑「全部文件」由上层清空该 id 返回根级。 */
-  onOpenFolder?: (folder: ProjectFile) => void;
   onChange: (files: ProjectFiles) => void;
   /** 产物「上传到项目资料」：交给上层走文件导入面板流程 */
   onUploadToProject?: (file: ProjectFile) => void;
 }) {
+  const { t } = useLocale();
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLButtonElement } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
   const source = kind === "sources";
-  // 文件夹页（Figma 10827:59773）：下钻进入文件夹后只显示其中的子文件；
-  // 未进入时显示根级列表（含文件夹行）。写回操作同步落到当前所在层级。
-  const openedFolder = openedFolderId ? files[kind].find(item => item.id === openedFolderId && item.isFolder) : undefined;
-  const allRecords = files[kind];
-  const records = openedFolder ? (openedFolder.children ?? []) : allRecords;
-  // 把当前层级的记录写回：根级直接替换；文件夹内则更新该文件夹的 children。
-  const updateRecords = (next: ProjectFile[]) => {
-    if (!openedFolder) onChange({ ...files, [kind]: next });
-    else onChange({ ...files, [kind]: allRecords.map(item => item.id === openedFolder.id ? { ...item, children: next } : item) });
-  };
+  const records = files[kind];
+  const updateRecords = (next: ProjectFile[]) => onChange({ ...files, [kind]: next });
   // 与资料库同一套筛选判定：名称 / 状态 / 格式 / 上传人 / 更新时间
   const visible = records.filter(file => matchFileFilters(
     { name: file.name, format: formatByExtension(file.name), modified: new Date(file.createdAt), owner: file.owner, status: file.status },
@@ -356,19 +354,29 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
             <tbody>
               {(() => {
                 return visible.map(file => {
+                  const jump = folderJumpTarget(file);
+                  const jumpTip = !jump ? "" : jump.provider === "SharePoint" ? t("去 SharePoint 查看") : t("去 OneDrive 查看");
                   const content: Record<string, ReactNode> = {
                     name: (
                       <div className="flex min-w-0 items-center gap-[8px]">
                         <span className={`size-[24px] shrink-0 ${file.status === "disabled" ? "opacity-30" : ""}`}><img src={fileIconPath(file)} alt="" className="size-[24px] max-w-none" /></span>
-                        {file.isFolder ? (
-                          // 显式对齐表格正文排版：button 默认 16px/500 会盖掉外层 table 的 14px/400（Figma 10827:59773 Text Regular/T2）。
-                          // 点击整行下钻进入文件夹页；细 chevron hover 才出现（Figma 9234:27120）。
-                          <button type="button" aria-label={`进入文件夹 ${file.name}`} onClick={() => onOpenFolder?.(file)} className="flex min-w-0 cursor-pointer items-center gap-[4px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px]">
-                            <span className="block min-w-0 truncate">{file.name}</span>
-                            <img src="/assets/chevron-right-line.svg" alt="" aria-hidden className="size-[16px] shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100" />
-                          </button>
-                        ) : (
-                          <SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span className={`block min-w-0 truncate ${file.status === "disabled" ? "text-[rgba(0,0,0,0.26)]" : ""}`}>{file.name}</span></SmallTip>
+                        <SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span className={`block min-w-0 truncate ${file.status === "disabled" ? "text-[rgba(0,0,0,0.26)]" : ""}`}>{file.name}</span></SmallTip>
+                        {jump && (
+                          // 文件夹不再下钻，hover 行时出现跳转按钮（Figma 10813:111292 Hover 态：24x24、4px 圆角、#E6E6E6 底）；
+                          // 按钮 hover 出小 tips「去 OneDrive 查看」/「去 SharePoint 查看」（Figma 10887:64542）。
+                          // 用透明度显隐而不是 display，按钮占位常驻，hover 时文件名不会被挤动。
+                          <SmallTip label={jumpTip}>
+                            <a
+                              href={jump.href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={jumpTip}
+                              data-folder-jump={file.id}
+                              className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] opacity-0 transition-opacity hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] focus-visible:opacity-100 focus-visible:outline-none group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+                            >
+                              <img src="/assets/folder-open-link.svg" alt="" className="size-[16px]" />
+                            </a>
+                          </SmallTip>
                         )}
                       </div>
                     ),
