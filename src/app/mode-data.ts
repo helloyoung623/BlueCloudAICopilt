@@ -142,8 +142,8 @@ function removeRaw(key: string): void {
 export const DEMO_PROJECTS: ProjectItem[] = SIDEBAR_DEMO_PROJECTS;
 
 export const DEMO_CONNECTOR_STATE = {
-  connectedIds: ["onedrive", "outlook"],
-  enabledIds: ["onedrive", "outlook"],
+  connectedIds: ["m365", "feishu", "dingtalk"],
+  enabledIds: ["m365", "feishu"],
 } as const;
 
 function demoSchedule(partial: Partial<ScheduleState>): ScheduleState {

@@ -24,7 +24,7 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
     if (loadingId) return;
     setLoadingId(id);
     const timer = setTimeout(() => {
-      toast.success(`${t("已连接 ")}${name}`);
+      toast.success(`${t("已连接 ")}${t(name)}`);
       storeConnect(id);
       setLoadingId(null);
       timers.current = timers.current.filter(t => t !== timer);
@@ -40,14 +40,14 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
         const loading = loadingId === item.id;
         return (
           <div key={item.id} role="menuitem" className="flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] hover:bg-[#f7f7f7]">
-            <img src="/assets/connector-list-icon.svg" alt="" className="size-[16px] shrink-0" />
-            <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{item.name}</span>
+            <img src={item.icon} alt="" className="size-[16px] shrink-0" />
+            <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(item.name)}</span>
             {connected ? (
               <button
                 type="button"
                 role="switch"
                 aria-checked={enabled}
-                aria-label={`${t(enabled ? "关闭" : "启用")} ${item.name}`}
+                aria-label={`${t(enabled ? "关闭" : "启用")} ${t(item.name)}`}
                 onClick={() => toggleConnectorEnabled(item.id)}
                 className="flex shrink-0 cursor-pointer items-center border-0 bg-transparent p-0"
               >
