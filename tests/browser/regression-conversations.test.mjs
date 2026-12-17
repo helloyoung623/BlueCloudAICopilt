@@ -123,16 +123,15 @@ test("消息重试：点击提示里的重试后仍在同一会话跑原任务�
     });
     assert.deepEqual(defaultStyle, { height: "24px", padding: "2px 4px", fontWeight: "400", color: "rgb(30, 99, 245)" }, "重试按钮默认态应符合 Figma");
     await retryButton.hover();
-    await sleep(150);
-    // hover 底色有 transition-colors，CI 上取色可能落在过渡末尾（如 rgba(235,244,255,0.992)）。
-    // 只校验 RGB 分量到位、alpha 接近 1，避免过渡时序造成 flaky。
-    const hoverBg = await retryButton.evaluate(button => getComputedStyle(button).backgroundColor);
-    const parts = hoverBg.match(/[\d.]+/g)?.map(Number) ?? [];
-    const [r, g, b] = parts;
-    const alpha = parts.length >= 4 ? parts[3] : 1;
-    assert.ok(
-      r === 235 && g === 244 && b === 255 && alpha >= 0.95,
-      `重试按钮 hover 态应为浅蓝底 #ebf4ff，实际 ${hoverBg}`,
+    // hover 底色有 transition-colors，CI 取色会落在过渡中间态（rgba 带 alpha，如 0.92/0.992），
+    // 固定 sleep + alpha 阈值仍会 flaky。沿用项目里 waitForFunction 轮询的写法：等过渡完成、
+    // 底色精确到 #ebf4ff 才继续；颜色真错了会超时失败。
+    await page.waitForFunction(
+      () => {
+        const button = document.querySelector('button[aria-label="重试"]');
+        return button && getComputedStyle(button).backgroundColor === "rgb(235, 244, 255)";
+      },
+      { timeout: 5000 },
     );
     await page.mouse.move(700, 100);
     await sleep(300);
