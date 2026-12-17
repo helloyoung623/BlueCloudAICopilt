@@ -1022,7 +1022,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
   // 文件导入会话挂在全局（App 根），浮窗不随项目页卸载而消失
   onStartImport: (files: PickedFile[], source: CloudSourceTab, projectId: number) => void;
   // 直接上传：内容提交 + 追加来源 + 落盘由 App 层原子完成，写入失败如实返回
-  onCommitDirectUpload: (projectId: number, files: ProjectFile[]) => Promise<{ added: ProjectFile[]; failed: string[]; stale: boolean }>;
+  onCommitDirectUpload: (projectId: number, files: ProjectFile[]) => Promise<{ added: ProjectFile[]; failed: string[]; stale: boolean; saveFailed?: boolean }>;
   // 面板内非上传改动（改名 / 停用 / 删除）立即落盘（不等防抖），刷新不会丢
   onPersistProjectFiles?: (projectId: number, files: ProjectFiles) => void;
 }) {
@@ -1223,9 +1223,11 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
             if (!additions.length) return;
             // 内容提交、追加来源、落盘由 App 层原子完成：写入失败会如实返回，
             // 不会「列表里有、内容读不到」，切模式 / 并发期间也不会写错数据。
-            const { added, failed, stale } = await onCommitDirectUpload(project.id, additions);
+            const { added, failed, stale, saveFailed } = await onCommitDirectUpload(project.id, additions);
             if (stale) return;
-            if (failed.length) toast.error(failed.map(name => `${name} 内容未能保存，未加入来源`).join("；"));
+            // 项目数据本身写入失败时，App 已经提示了「项目数据保存失败」的原因，
+            // 这里不再补一条把它替换掉。
+            if (failed.length && !saveFailed) toast.error(failed.map(name => `${name} 内容未能保存，未加入来源`).join("；"));
           }} />
           {/* Figma 9484:51165：240 宽下拉，右上角对按钮右下角，逐项 44 高 */}
           {uploadMenuAnchor && (

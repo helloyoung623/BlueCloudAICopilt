@@ -877,7 +877,7 @@ export default function App() {
   // 串行化「提交内容 → 追加来源 → 落盘」整段：并发导入若各自读同一份 projectsRef 快照，
   // 再用 setProjects(具体值) 写回，后完成的会覆盖先完成的，导致丢文件。用 Promise 链保证
   // 每次追加都基于上一次刚写入的最新状态，且写入期间不会插入另一批的落盘。
-  type DirectUploadResult = { added: ProjectFile[]; failed: string[]; stale: boolean };
+  type DirectUploadResult = { added: ProjectFile[]; failed: string[]; stale: boolean; saveFailed?: boolean };
   const importCommitChain = useRef<Promise<unknown>>(Promise.resolve());
 
   // 单个文件延时后写入来源。
@@ -941,7 +941,7 @@ export default function App() {
   const commitDirectUpload = async (
     projectId: number,
     files: ProjectFile[],
-  ): Promise<{ added: ProjectFile[]; failed: string[]; stale: boolean }> => {
+  ): Promise<DirectUploadResult> => {
     const demo = getDemoMode();
     const switchSeq = modeSwitchSeq.current;
     const run = async (): Promise<DirectUploadResult> => {
@@ -954,7 +954,9 @@ export default function App() {
       if (!next) return { added: [], failed: [...failures, ...saved.map(file => file.name)], stale: false };
       // 先真正落盘，成功才把文件加入界面：写失败就不加入来源、明确告知失败。
       if (!persistProjects(demo, next)) {
-        return { added: [], failed: [...failures, ...saved.map(file => file.name)], stale: false };
+        // persistProjects 已提示「项目数据保存失败」：标出来，让调用方不要再用
+        // 「内容未能保存」把这条更具体的失败原因顶掉（全局同时只保留一条 toast）。
+        return { added: [], failed: [...failures, ...saved.map(file => file.name)], stale: false, saveFailed: true };
       }
       projectsRef.current = next;
       setProjects(next);
