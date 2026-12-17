@@ -52,7 +52,7 @@ ${wide ? "min-[640px]:col-span-2" : ""}
 ${error ? "border-[#fde7b5]" : "border-[#e6e6e6]"}
 `}
     >
-      <img src={connector.icon} alt="" style={{ width: 32, height: 32 }} className="shrink-0" />
+      <img src={connector.cardIcon} alt="" className="shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(connector.name)}</p>
         <p className="line-clamp-2 text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{t(connector.description)}</p>

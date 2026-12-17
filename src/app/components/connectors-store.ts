@@ -14,7 +14,9 @@ export type ConnectorInfo = {
   // 下拉里的图标按设计稿母组件的原始尺寸显示（Figma 10945:70418）：
   // M365 16、飞书 20、钉钉 21、企业微信 20、腾讯会议 20。
   iconSize: number;
-
+  // 连接器管理页卡片里的图标：同一个母组件，按设计稿卡片上的实例导出
+  // （Figma 10945:70419 等：32px 槽位 + 40/42px 图），按原始尺寸显示，不再二次缩放。
+  cardIcon: string;
 };
 
 // 连接器清单按设计稿来：下拉菜单 Figma 10407:61931、管理页 Figma 10118:87777，
@@ -25,30 +27,35 @@ export const CONNECTORS: ConnectorInfo[] = [
     description: "连接飞书，通过领域化 CLI 授权调用日历、云文档、多维表格、聊天等能力",
     detail: "连接飞书，通过领域化 CLI 授权调用日历、云文档、多维表格、聊天等能力。",
     icon: "/assets/connector-logo-feishu.svg", iconSize: 20,
+    cardIcon: "/assets/connector-card-logo-feishu.svg",
   },
   {
     id: "m365", name: "M365",
     description: "连接 Microsoft 365 服务，包括邮件、日历和 Teams",
     detail: "连接 Microsoft 365 服务，包括邮件、日历和 Teams。",
     icon: "/assets/connector-logo-m365.svg", iconSize: 16,
+    cardIcon: "/assets/connector-card-logo-m365.svg",
   },
   {
     id: "dingtalk", name: "钉钉",
     description: "连接钉钉，管理日历、联系人、群聊、任务和审批等",
     detail: "连接钉钉，管理日历、联系人、群聊、任务和审批等。",
     icon: "/assets/connector-logo-dingtalk.svg", iconSize: 21,
+    cardIcon: "/assets/connector-card-logo-dingtalk.svg",
   },
   {
     id: "wecom", name: "企业微信",
     description: "连接企业微信，按实际授权使用文档、日程、会议、待办、邮件、微盘和通讯录等办公能力",
     detail: "连接企业微信，按实际授权使用文档、日程、会议、待办、邮件、微盘和通讯录等办公能力。",
     icon: "/assets/connector-logo-wecom.svg", iconSize: 20,
+    cardIcon: "/assets/connector-card-logo-wecom.svg",
   },
   {
     id: "tencent-meeting", name: "腾讯会议",
     description: "通过腾讯会议 CLI（tmeet）完成会议管理、录制搜索与播放地址查询、纪要/待办/逐字稿读取、分享与权限申请、元宝笔记、参会报告、会中控制、事件订阅、应用配置及问题反馈",
     detail: "通过腾讯会议 CLI（tmeet）完成会议管理、录制搜索与播放地址查询、纪要/待办/逐字稿读取、分享与权限申请、元宝笔记、参会报告、会中控制、事件订阅、应用配置及问题反馈。通讯录只用于已有会议/录制动作的身份解析，不用于通用查人。当用户提到开会/建会/改会/取消会议、找会议或录制、要纪要或逐字稿、邀请参会人、踢人/呼叫入会、查参会记录、订阅会议事件时使用。",
     icon: "/assets/connector-logo-tencent-meeting.svg", iconSize: 20,
+    cardIcon: "/assets/connector-card-logo-tencent-meeting.svg",
   },
 ];
 

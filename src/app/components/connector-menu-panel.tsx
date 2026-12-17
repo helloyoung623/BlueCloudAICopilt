@@ -61,7 +61,7 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                         revalidateConnector(item.id);
                         toast.success(t("重新验证成功"));
                       }}
-                      className="cursor-pointer rounded-[4px] px-[4px] py-[2px] text-[12px] font-normal leading-[20px] text-[#1e63f5]"
+                      className="cursor-pointer rounded-[4px] px-[4px] py-[2px] text-[12px] font-normal leading-[20px] text-[#1e63f5] transition-colors hover:bg-[#ebf4ff]"
                     >
                       {t("验证")}
                     </button>
