@@ -49,7 +49,7 @@ import { summarizeSchedule, describeSchedule, cardSubtitle, resolveAutomationIco
 import { useDismissOnOutside } from "./components/automation/hooks";
 import type { AutomationIcon, AutomationTask, AutomationCardStatus, ScheduleState, RunRecord } from "./components/automation/types";
 import type { AgentRound, HistoryItem, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc } from "./chat/types";
-import { deriveRunningTaskIds, findLastIndex, freezePreviousMessages, getAnswerDoneKey, sameIdSet, sameSidebarTasks, toInstantMessages, toSidebarTasks } from "./chat/conversation-state";
+import { canRetryUserMessage, deriveRunningTaskIds, findLastIndex, freezePreviousMessages, getAnswerDoneKey, retryUserMessages, sameIdSet, sameSidebarTasks, toInstantMessages, toSidebarTasks } from "./chat/conversation-state";
 import { ConversationDomainProvider, useLatestHandlers, useStableValue } from "./chat/conversation-context";
 import type { ConversationActions } from "./chat/conversation-context";
 import { ChatDomainProvider } from "./chat/chat-domain";
@@ -1632,28 +1632,23 @@ export default function App() {
     }
   };
   const handleRetryMessage = (index: number) => {
+    // 只有最后一条用户提问、且处于失败态才允许重试：用户自己再发了对话后，旧消息不再提供重试。
+    if (!canRetryUserMessage(messages, index)) return;
     const target = messages[index];
-    if (!target || target.role !== "user") return;
     // 目标会话在点击这一刻就定下来：写入与请求都用它，不再混用旧闭包和当前会话 ref。
     const targetId = conversationStore.getState().activeId;
-    // 重试即重新走一次发送流程（去掉「模拟失败」前缀后作为真实提问）
+    // 重试沿用原提问重新跑任务（去掉「模拟失败」前缀后作为真实提问），不追加一条新消息。
     const retryText = target.text.replace(/模拟失败|模拟提示/g, "").trim() || "找出近一周的邮件";
-    const clearFailed = (list: Message[]) => (
-      list[index]?.role === "user" && list[index]?.text === target.text
-        ? list.map((message, i) => (i === index ? { ...message, sendState: undefined } : message))
-        : list
-    );
     deferredTimers.current.schedule(() => {
       const snapshot = conversationStore.getState();
       if (targetId === null) {
         // 草稿重试：期间切到别的会话就放弃，不把草稿消息投到新会话；仍在草稿才照常重试。
-        // 原来点击时就清掉失败标记，放弃后看起来像重试成功；现在标记留着并明确告知取消。
+        // 点击时不提前清失败标记，放弃后不会看起来像重试成功；标记留着并明确告知取消。
         if (snapshot.activeId !== null) {
           toast.info("已切换会话，重试已取消", { id: "retry-cancelled" });
           return;
         }
-        dispatchConversation({ type: "updateMessages", id: null, updater: clearFailed });
-        sendRunRef.current(retryText, target.attachments);
+        sendRunRef.current(retryText, target.attachments, { retryFrom: index });
         return;
       }
       // 会话在这 0ms 内被删：reducer 本来也会丢弃迟到写入，这里连请求一起放弃，不复活会话。
@@ -1661,8 +1656,7 @@ export default function App() {
         toast.info("会话已删除，重试已取消", { id: "retry-cancelled" });
         return;
       }
-      applyToConversation(targetId, clearFailed);
-      sendRunRef.current(retryText, target.attachments, { conversationId: targetId });
+      sendRunRef.current(retryText, target.attachments, { retryFrom: index, conversationId: targetId });
     }, 0);
   };
 
@@ -1708,16 +1702,19 @@ export default function App() {
     handleSend(query, [], { regenerateFrom: index });
   };
 
-  const handleSend = async (suggestion?: string, sentAttachments: ChatAttachment[] = [], options?: { automationRun?: boolean; regenerateFrom?: number; launch?: LaunchAutomationPayload; conversationTitle?: string; forceNewConversation?: boolean; runningLabel?: string; conversationId?: number }) => {
+  const handleSend = async (suggestion?: string, sentAttachments: ChatAttachment[] = [], options?: { automationRun?: boolean; regenerateFrom?: number; retryFrom?: number; launch?: LaunchAutomationPayload; conversationTitle?: string; forceNewConversation?: boolean; runningLabel?: string; conversationId?: number }) => {
     const text = (suggestion ?? input).trim();
     if (!text) return;
     if (sentAttachments.some(attachment => attachment.status !== "ready")) return;
     const isRegenerate = typeof options?.regenerateFrom === "number";
-    const workbenchRequest = !isRegenerate && workbenchMode ? text : null;
+    // 重试：沿用原用户消息重新跑任务，不追加新消息；与「重新生成」一样不碰输入框
+    const retryFrom = typeof options?.retryFrom === "number" ? options.retryFrom : undefined;
+    const isRetry = retryFrom !== undefined;
+    const workbenchRequest = !isRegenerate && !isRetry && workbenchMode ? text : null;
     // 弹窗创建自动化任务时强制开新会话：不能落到用户上一次看的那条任务里
     const forceNew = options?.forceNewConversation === true;
     const targetProjectId = forceNew ? null : (activeProjectId ?? selectedProjectId);
-    const shouldGeneratePpt = !isRegenerate && (pptGeneration || detectIntent(text).mode === "ppt");
+    const shouldGeneratePpt = !isRegenerate && !isRetry && (pptGeneration || detectIntent(text).mode === "ppt");
     const runId = generationRuns.nextRunId();
     // 演示入口（模拟失败/模拟提示）、富文本示例、卡片示例都不打真实模型；
     // 其余路径都必须先拿到可用模型 —— 这道拦截放在清空草稿之前，用户输入的内容要原样留在输入框里。
@@ -1754,8 +1751,8 @@ export default function App() {
       return;
     }
     // 真实模式下这两条快捷入口涉及尚未接入的能力：交给真实模型说明，不再弹 toast 打断。
-    // 重新生成不应清空用户正在编辑的草稿
-    if (!isRegenerate) {
+    // 重新生成 / 重试不应清空用户正在编辑的草稿
+    if (!isRegenerate && !isRetry) {
       setInput("");
       clearDraftAttachments(false);
       setPptGeneration(false);
@@ -1789,6 +1786,8 @@ export default function App() {
     const ownerMessages = isNewConversation
       ? []
       : (live.conversations.find(item => item.id === convId)?.messages ?? (live.activeId === convId ? live.draft : []));
+    // 重试沿用原用户消息：草稿重试要从草稿里取回原消息，不能建完新会话只剩一条空历史。
+    const retryBase = isRetry ? (isNewConversation ? snapshot.draft : ownerMessages) : ownerMessages;
     // 该会话的最新运行轮次：切到别的任务不会作废它，只有本会话再发新一轮才会
     generationRuns.claimRun(convId, runId);
     // 弹窗创建自动化任务：这一轮的结构化条件按「会话+轮次」登记，
@@ -1872,6 +1871,11 @@ export default function App() {
         : { role: "process", text: "", thinking: true, variant: "requirement", runId, preset: buildQueryProcess(processText, cardDemo === "onedrive" ? "onedrive" : "outlook") };
     {
       const appendRun: (list: Message[]) => Message[] = prev => {
+        // 重试：保留原用户消息本身，清掉失败标记后重新挂上执行过程，不追加一条重复提问
+        if (isRetry) {
+          const source = isNewConversation ? retryBase : prev;
+          return retryUserMessages(source, retryFrom!, initialProcess);
+        }
         // 重新生成：截掉旧回答（及其后的消息），从对应提问重新挂执行过程
         if (isRegenerate) {
           // 同时截掉这轮回答前面的执行过程：否则旧的「任务已完成」会留在页面上，
@@ -1903,7 +1907,13 @@ export default function App() {
       // 正文已结束（answer.end 到了）但这一轮还没收尾（run.end 没到）时，这条回答的状态
       // 还是 streaming，可它其实已经说完了 —— 不能因为状态没收尾就把这段 assistant 正文漏掉，
       // 否则下一轮请求里模型看不到自己上一轮的回答。
-      const prior = (isRegenerate ? ownerMessages.slice(0, options!.regenerateFrom!) : ownerMessages)
+      // 重试的上下文截止到原提问之前（原提问作为本轮提问重新附在 messages 末尾）。
+      const priorSource = isRegenerate
+        ? ownerMessages.slice(0, options!.regenerateFrom!)
+        : isRetry
+          ? retryBase.slice(0, retryFrom!)
+          : ownerMessages;
+      const prior = priorSource
         .filter(m => (m.role === "user" || m.role === "ai") && !(m.streaming && !m.bodyDone) && !m.sendState)
         // 空白的 assistant 轮次不发给服务端：模型会当成自己说过一句空话。
         .filter(m => m.role === "user" || Boolean((m.plainText || m.text).trim()))
@@ -2690,7 +2700,7 @@ export default function App() {
     setSelectedProjectId(null);
   };
   // 延迟发送复用真实发送流程：用 ref 拿最新一份 handleSend，目标会话再由 options.conversationId 显式指定。
-  const sendRunRef = useRef<(text?: string, attachments?: ChatAttachment[], options?: { automationRun?: boolean; conversationId?: number }) => void>(() => {});
+  const sendRunRef = useRef<(text?: string, attachments?: ChatAttachment[], options?: { automationRun?: boolean; conversationId?: number; retryFrom?: number }) => void>(() => {});
   sendRunRef.current = handleSend;
   // 新建自动化任务弹窗点「创建」：不是直接往列表塞一条，而是发起一个新会话（任务），
   // 由 AI 承接并完成创建。排期条件转成自然语言写进 AI 的过程与回复里。

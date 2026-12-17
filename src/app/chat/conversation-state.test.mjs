@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   adoptConversationSnapshot,
+  canRetryUserMessage,
   conversationReducer,
   deriveRunningTaskIds,
   deriveUnreadState,
@@ -10,6 +11,7 @@ import {
   getAnswerDoneKey,
   initialConversationState,
   markConversationRead,
+  retryUserMessages,
   sameIdSet,
   sameSidebarTasks,
   toInstantMessages,
@@ -424,4 +426,33 @@ test("批量删除（删项目）：多个会话的会话域状态一起回收",
   assert.equal(next.thinking.size, 0);
   assert.deepEqual([...next.shownRecommendations], ["10|run-1"], "不属于被删会话的键要留着");
   assert.equal(next.activeId, null);
+});
+
+test("canRetryUserMessage：只有最后一条失败的用户提问才可重试", () => {
+  const failed = msg("user", { text: "失败了", sendState: "failed" });
+  assert.equal(canRetryUserMessage([failed], 0), true, "最后一条失败提问可重试");
+  assert.equal(canRetryUserMessage([failed, msg("process", { thinking: false })], 0), true, "后面的执行过程不算用户新对话");
+  assert.equal(canRetryUserMessage([msg("ai", { text: "上一轮" }), failed], 1), true);
+  assert.equal(canRetryUserMessage([failed, msg("user", { text: "新对话" })], 0), false, "用户再发了对话后旧消息不再重试");
+  assert.equal(canRetryUserMessage([failed, msg("user", { text: "提示", sendState: "info" })], 0), false);
+  assert.equal(canRetryUserMessage([msg("user", { text: "提示", sendState: "info" })], 0), false, "info 态不可重试");
+  assert.equal(canRetryUserMessage([msg("ai", { text: "回答" })], 0), false, "非用户消息不可重试");
+  assert.equal(canRetryUserMessage([failed], 3), false, "下标越界不可重试");
+});
+
+test("retryUserMessages：沿用原用户消息重新挂执行过程，不追加重复提问", () => {
+  const failed = msg("user", { text: "原提问", at: 100, sendState: "failed", attachments: [{ id: "a" }] });
+  const process = msg("process", { thinking: true, runId: 9 });
+  const next = retryUserMessages([msg("ai", { text: "上一轮回答" }), failed, msg("ai", { text: "失败残留" })], 1, process);
+
+  assert.equal(next.length, 3, "保留原消息并挂上新的执行过程，原消息之后的残留截掉");
+  assert.equal(next[0].instant, true, "更早的消息切成历史态，不重播打字机");
+  assert.equal(next[1].role, "user");
+  assert.equal(next[1].text, "原提问");
+  assert.equal(next[1].at, 100);
+  assert.deepEqual(next[1].attachments, [{ id: "a" }], "原消息附件保留");
+  assert.equal(next[1].sendState, undefined, "失败标记清除");
+  assert.equal(next.filter(m => m.role === "user").length, 1, "不追加重复的用户消息");
+  assert.equal(next[2], process, "执行过程接在原用户消息之后");
+  assert.equal(failed.sendState, "failed", "不修改原消息对象");
 });

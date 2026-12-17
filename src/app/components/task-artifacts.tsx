@@ -32,21 +32,52 @@ const ARTIFACT_LABELS: Record<TaskArtifactExtension, string> = {
   md: "Markdown",
 };
 
-export function SmallTip({ label, side = "bottom", children, className }: { label: ReactNode; side?: "top" | "bottom"; children: ReactNode; className?: string }) {
+export function SmallTip({ label, side = "bottom", children, className, open: openProp, onOpenChange, ariaLabel, align = "center" }: { label: ReactNode; side?: "top" | "bottom"; children: ReactNode; className?: string; open?: boolean; onOpenChange?: (open: boolean) => void; ariaLabel?: string; align?: "start" | "center" | "end" }) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = openProp ?? uncontrolledOpen;
+  const closeTimerRef = useRef<number | null>(null);
+  const cancelClose = () => {
+    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = null;
+  };
+  const setOpen = (next: boolean) => {
+    if (openProp === undefined) setUncontrolledOpen(next);
+    onOpenChange?.(next);
+  };
+  // 图标与提示之间留一小段移动时间；离开两者后必须关闭，不能悬停残留。
+  const scheduleClose = () => {
+    cancelClose();
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      setOpen(false);
+    }, 120);
+  };
+  useEffect(() => () => cancelClose(), []);
+
   return (
     <TooltipPrimitive.Provider delayDuration={200}>
-      <TooltipPrimitive.Root>
+      <TooltipPrimitive.Root
+        open={open}
+        onOpenChange={(next) => { if (next) { cancelClose(); setOpen(true); } else scheduleClose(); }}
+        disableHoverableContent
+      >
         <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
         <TooltipPrimitive.Portal>
           <TooltipPrimitive.Content
             side={side}
+            align={align}
             sideOffset={4}
             collisionPadding={8}
-            className={cn("z-[500] rounded-[4px] bg-[#181818] px-[8px] py-[4px]  text-[12px] font-normal leading-[20px] tracking-[0.012px] whitespace-nowrap text-[rgba(255,255,255,0.98)] drop-shadow-[0_0_6px_rgba(0,0,0,0.08)]", className)}
+            aria-label={ariaLabel}
+            onPointerEnter={cancelClose}
+            onPointerLeave={scheduleClose}
+            className={cn("relative z-[500] rounded-[4px] bg-[#181818] px-[8px] py-[4px] text-[12px] font-normal leading-[20px] tracking-[0.012px] whitespace-nowrap text-[rgba(255,255,255,0.98)] drop-shadow-[0_0_12px_rgba(0,0,0,0.08)]", className)}
           >
             {label}
+            {/* 箭头用组件自带的 453fe.svg，与编辑/复制/删除等提示一致。
+                align=end 时 Radix 会把箭头算到对准 trigger，但会顺手设 visibility:hidden，这里覆盖回可见。 */}
             <TooltipPrimitive.Arrow asChild width={27} height={4}>
-              <span className="relative block h-[4px] w-[27px]">
+              <span className="relative block h-[4px] w-[27px] overflow-hidden" style={{ visibility: "visible" }}>
                 <span className="absolute inset-[-182.84%_0_0_0]">
                   <img alt="" className="block size-full max-w-none" src="/assets/453fe.svg" />
                 </span>

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { motion } from "motion/react";
 import { toast } from "sonner";
 import { ArtifactFileCard, SmallTip } from "../components/task-artifacts";
+import { Button } from "../components/ui/button";
 import { downloadWithToast } from "./report-file";
 import type { TaskArtifact } from "../components/task-artifacts";
 import { flashLocatedMessageRow } from "../components/locate-animation";
@@ -23,7 +24,7 @@ import type { AutomationIcon, AutomationCardStatus, ScheduleState } from "../com
 import { ExecutionProcess, MergedProcess, PROCESS_PRESETS } from "./execution-process";
 import { ChatInput } from "./ChatInput";
 import { useChatDomain } from "./chat-domain";
-import { getAnswerDoneKey } from "./conversation-state";
+import { canRetryUserMessage, getAnswerDoneKey } from "./conversation-state";
 import { formatMessageTime } from "./message-time";
 import { ANCHOR_GAP, FOLLOW_THRESHOLD, USER_SCROLL_INTENT_MS, findLastUserIndex, resolveFollowMode } from "./follow-mode";
 import type { FollowMode } from "./follow-mode";
@@ -334,7 +335,60 @@ function MessageEnter({ play, onEntered, children }: { play: boolean; onEntered?
   return <div className="msg-enter">{children}</div>;
 }
 
-function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onRegenerateMessage, onProcessProgress, recommendationKey, onRecommendationsShown }: {
+// 发送状态图标 + 提示（Figma 9369:50206）：红色感叹号=发送失败，info=信息提示。
+// 失败且可以重试时，提示里才出现「重试」按钮；点击图标本身不触发重试。
+// 提示用受控 open：鼠标从图标移到提示上时保持展开，点「重试」后立刻收起。
+function SendStateTip({ state, retryable = false, onRetry }: { state: "failed" | "info"; retryable?: boolean; onRetry?: () => void }) {
+  const { t } = useLocale();
+  const [open, setOpen] = useState(false);
+  // 按在「重试」上时错误图标会失焦，Radix 会顺手关闭提示；这次关闭要忽略，等 click 自己收，
+  // 否则按钮在 pointerdown 后就被卸掉，click 事件根本发不出来。
+  const pressRetryRef = useRef(false);
+  const handleOpenChange = (next: boolean) => {
+    if (!next && pressRetryRef.current) return;
+    setOpen(next);
+  };
+  const canRetry = state === "failed" && retryable;
+  return (
+    <SmallTip
+      side="bottom"
+      align="end"
+      open={open}
+      onOpenChange={handleOpenChange}
+      ariaLabel={t(state === "failed" ? "发送失败" : "信息提示")}
+      label={state === "failed" ? (
+        <span className="flex items-center gap-[8px]">
+          <span>{t("发送失败")}</span>
+          {canRetry && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={t("重试")}
+              onPointerDown={() => { pressRetryRef.current = true; }}
+              onPointerUp={() => { pressRetryRef.current = false; }}
+              onPointerLeave={() => { pressRetryRef.current = false; }}
+              onClick={() => { pressRetryRef.current = false; setOpen(false); onRetry?.(); }}
+              className="h-[24px] rounded-[4px] bg-transparent px-[4px] py-[2px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#1e63f5] transition-colors hover:bg-[#ebf4ff] hover:text-[#1e63f5] active:bg-[#99c3ff] focus-visible:ring-0 focus-visible:ring-offset-0"
+            >
+              {t("重试")}
+            </Button>
+          )}
+        </span>
+      ) : t("信息提示")}
+    >
+      <button
+        type="button"
+        aria-label={t(state === "failed" ? "发送失败" : "信息提示")}
+        className="flex size-[16px] shrink-0 cursor-default items-center justify-center"
+      >
+        <img src={state === "failed" ? "/assets/msg-error-fill.svg" : "/assets/msg-info-fill.svg"} alt="" className="size-[16px]" />
+      </button>
+    </SmallTip>
+  );
+}
+
+function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onRegenerateMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void;
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
   onDownloadArtifact: (artifact: TaskArtifact) => void;
@@ -350,6 +404,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
   onProcessProgress?: (index: number, progress: { shown: number; batchStart: number }) => void;
   recommendationKey?: string | null;
   onRecommendationsShown?: (key: string) => void;
+  retryable?: boolean;
 }) {
   const { t } = useLocale();
   // messages without a running typewriter advance the reveal pointer on mount;
@@ -428,38 +483,14 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
   const autoAdvance = msg.role === "user" || msg.role === "result" || (msg.role === "ai" && (Boolean(msg.thinking) || Boolean(msg.streaming)));
   useEffect(() => { if (autoAdvance) advance(index); }, [autoAdvance, advance, index]);
   if (msg.role === "user") {
-    const hasSendState = msg.sendState === "failed" || msg.sendState === "info";
     return (
       <div className="group/user flex w-full flex-col items-end">
         {/* 附件区（Figma 9369:50206「引用slot → .上传区」）：独立于气泡、位于气泡上方；响应式规则与输入框 AttachmentTray 完全一致 */}
         {msg.attachments && msg.attachments.length > 0 && <MessageAttachments attachments={msg.attachments} />}
         <div className="flex w-full items-center justify-end gap-[12px]">
           {/* 发送状态图标（Figma 9369:50206）：红色感叹号=发送失败，info=信息提示；位于气泡左侧。
-              hover 图标才出 SmallTip，失败态点击图标即重试；不再常驻黑色胶囊。 */}
-          {hasSendState && (
-            <SmallTip
-              side="top"
-              label={msg.sendState === "failed" ? (
-                <span className="flex items-center gap-[8px]">
-                  <span>{t("发送失败")}</span>
-                  <span className="text-[#9cc5ff]">{t("重试")}</span>
-                </span>
-              ) : t("信息提示")}
-            >
-              <button
-                type="button"
-                aria-label={t(msg.sendState === "failed" ? "发送失败，点击重试" : "信息提示")}
-                onClick={msg.sendState === "failed" ? () => onRetryMessage?.(index) : undefined}
-                className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center"
-              >
-                <img
-                  src={msg.sendState === "failed" ? "/assets/msg-error-fill.svg" : "/assets/msg-info-fill.svg"}
-                  alt=""
-                  className="size-[16px]"
-                />
-              </button>
-            </SmallTip>
-          )}
+              hover 图标才出 SmallTip；重试按钮在提示里，用户之后再发新对话时旧消息不再提供重试。 */}
+          {msg.sendState && <SendStateTip state={msg.sendState} retryable={retryable} onRetry={() => onRetryMessage?.(index)} />}
           {/* 底色取自 --user-bubble-bg：定位闪烁时同一变量既驱动气泡底色，也驱动底部渐变遮罩，
               折叠态的下半截不会停在旧底色上。 */}
           <div
@@ -1199,7 +1230,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
                     <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
-                      <ChatMessageRow msg={msg} index={i} isLastAi={i === lastAiIndex} instant={Boolean(msg.instant)} advance={advance} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onRegenerateMessage={onRegenerateMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
+                      <ChatMessageRow msg={msg} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} advance={advance} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onRegenerateMessage={onRegenerateMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
                     </MessageEnter>
                   </div>
                 );
