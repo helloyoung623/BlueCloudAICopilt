@@ -402,20 +402,98 @@ function markdownLinksInHtml(html: string): string {
   return changed ? doc.body.innerHTML : html;
 }
 
+const HTML_TAG_RE = /<\/?(?:p|h[1-6]|ol|ul|li|strong|b|del|s|code|pre|blockquote|hr|table|thead|tbody|tfoot|tr|th|td|a|br|div|span)\b/i;
+const ANSWER_FENCE_LANGS = new Set(["", "html", "htm", "markdown", "md"]);
+const INLINE_HTML_TAGS = new Set(["A", "STRONG", "B", "DEL", "S", "CODE", "BR"]);
+
+/**
+ * 剥掉模型误包在回答外面的 Markdown 代码围栏（```html / ``` 等）。
+ *
+ * 模型偶尔先写一句引导语再换行开 ```html 包住 <table>…… 旧逻辑只认「整串就是围栏」，
+ * 这种「引导语 + 围栏」剥不掉：```html / ``` 被当正文显示，引导语变成裸文本节点，
+ * 还会让表格容器成为 :first-child 丢掉上边距，文字与表格贴在一起。
+ * 仅剥 html / htm / markdown / md / 空语言的围栏；js、json 等代码块保持原样。
+ */
+function stripAnswerFences(src: string): string {
+  if (!src.includes("```")) return src;
+  const lines = src.replace(/\r/g, "").split("\n");
+  const out: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    // 行内写法「格式：```html」也按开围栏处理（只认 html/htm，避免误伤正文里提到围栏的行）
+    const inline = line.match(/^(.*?)```(html|htm)\s*$/i);
+    const solo = line.match(/^\s*```([A-Za-z0-9#+-]*)\s*$/);
+    const lang = (inline?.[2] ?? solo?.[1])?.toLowerCase();
+    if (lang === undefined || !ANSWER_FENCE_LANGS.has(lang)) { out.push(line); i += 1; continue; }
+    const body: string[] = [];
+    i += 1;
+    while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) { body.push(lines[i]); i += 1; }
+    const closeLine = i < lines.length ? lines[i] : null;
+    if (closeLine !== null) i += 1;
+    // 空语言围栏只有内容确实像 HTML 回答才剥，普通 ``` 代码块留给 markdownToHtml 渲染成代码块
+    if (lang === "" && !HTML_TAG_RE.test(body.join("\n"))) {
+      out.push(line, ...body);
+      if (closeLine !== null) out.push(closeLine);
+      continue;
+    }
+    if (inline?.[1].trim()) out.push(inline[1].trimEnd());
+    out.push(...body);
+  }
+  return out.join("\n").trim();
+}
+
+/**
+ * 把 HTML 顶层的裸文本 / 行内片段收进 <p>。
+ * 模型常把引导语写在标签外（「……：」换行直接跟 <table>），裸文本节点在 .acrt 里：
+ *  - 不套 .acrt p 的段落样式与段距；
+ *  - 文本节点不算元素，紧跟的表格容器成了 :first-child，被 .acrt>:first-child 清掉 margin-top，
+ *    于是文字和表格紧贴。收进 <p> 后段落与表格各自按 16px 间距排布。
+ */
+function wrapLooseTextInParagraphs(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const body = doc.body;
+  const nodes = Array.from(body.childNodes);
+  const hasLooseText = (list: Node[]) => list.some(n => n.nodeType === 3 && (n.textContent ?? "").trim().length > 0);
+  if (!hasLooseText(nodes)) return html;
+  const frag = doc.createDocumentFragment();
+  let run: Node[] = [];
+  const flush = () => {
+    if (!run.length) return;
+    if (hasLooseText(run)) {
+      const p = doc.createElement("p");
+      run.forEach(n => { if (n.nodeType !== 3 || (n.textContent ?? "").trim()) p.appendChild(n); });
+      frag.appendChild(p);
+    } else {
+      run.filter(n => n.nodeType !== 3 || (n.textContent ?? "").trim()).forEach(n => frag.appendChild(n));
+    }
+    run = [];
+  };
+  nodes.forEach(n => {
+    if (n.nodeType === 1 && !INLINE_HTML_TAGS.has((n as Element).tagName)) {
+      flush();
+      frag.appendChild(n);
+    } else {
+      run.push(n);
+    }
+  });
+  flush();
+  body.replaceChildren(frag);
+  return body.innerHTML;
+}
+
 /**
  * AI 正文归一化为白名单 HTML：
- *  - 模型按提示词输出了 HTML → 原样交给 RichText（它内部有 DOMParser 白名单过滤，script/style 会被丢掉）
+ *  - 模型按提示词输出了 HTML → 交给 RichText（它内部有 DOMParser 白名单过滤，script/style 会被丢掉）
  *  - 模型输出 markdown（小模型常见）→ 转成 <ol>/<ul>/<h3>/<pre> 等标签，保证 Figma 标签样式生效
  *  - 纯文本 → 走 plainTextToHtml
- * 结果里若含 ``` 包裹，先剥掉外层围栏。
+ * 回答外层误加的 ```html / ``` 围栏先剥掉；HTML 分支里顶层裸文本收进 <p>。
  */
 export function normalizeAiHtml(raw: string): string {
-  let s = (raw ?? "").trim();
+  const s = stripAnswerFences((raw ?? "").trim());
   if (!s) return "";
-  const fence = s.match(/^```(?:html|markdown|md)?\s*\n([\s\S]*?)\n?```$/i);
-  if (fence) s = fence[1].trim();
   // 出现白名单块级/行内标签就当作 HTML（不合法的属性会被 RichText 忽略）
-  if (/<\/?(?:p|h[1-6]|ol|ul|li|strong|b|del|s|code|pre|blockquote|hr|table|thead|tbody|tfoot|tr|th|td|a|br|div|span)\b/i.test(s)) return markdownLinksInHtml(dashedParagraphsToLists(s));
+  if (HTML_TAG_RE.test(s)) return markdownLinksInHtml(dashedParagraphsToLists(wrapLooseTextInParagraphs(s)));
   // 明显的 markdown 结构才转换，纯文本仍走原逻辑（避免把含「1.」的普通句子误转成列表）
   if (/^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```|\|.*\|)/m.test(s)) return markdownToHtml(s);
   return markdownLinksInHtml(plainTextToHtml(s));
