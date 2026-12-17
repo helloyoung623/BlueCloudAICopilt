@@ -61,7 +61,7 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
             <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(item.name)}</span>
                         {error ? (
               <SmallTip
-                side="bottom"
+                side="top"
                 align="end"
                 hoverable
                 ariaLabel={t("连接异常，请重新验证")}
@@ -80,11 +80,11 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                   </>
                 }
               >
-                {/* 默认透明无描边；只有 hover（或键盘聚焦）警示按钮本身才铺 #FEF9EC 底色，hover 整行仅行变灰 */}
+                {/* 按设计稿 10117:83732 就是一颗 16px 警示图标（不是带底色的按钮）：默认透明、无 hover 底色 */}
                 <button
                   type="button"
                   aria-label={t("连接异常") + " " + t(item.name)}
-                  className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent p-0 hover:bg-[#fef9ec] focus-visible:bg-[#fef9ec] focus-visible:outline-none"
+                  className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0 focus-visible:outline-none"
                 >
                   {verifyingId === item.id
                     ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
@@ -107,7 +107,7 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                 type="button"
                 disabled={loading}
                 onClick={() => connect(item.id, item.name)}
-                className={`flex h-[24px] translate-x-[4px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent px-[4px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2] disabled:cursor-default disabled:hover:bg-transparent ${locale === "en" ? "w-[64px]" : "w-[40px]"}`}
+                className={`flex h-[24px] translate-x-[4px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent px-[4px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] disabled:cursor-default disabled:hover:bg-transparent ${locale === "en" ? "w-[64px]" : "w-[40px]"}`}
               >
                 {loading
                   ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
