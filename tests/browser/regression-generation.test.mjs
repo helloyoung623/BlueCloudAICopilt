@@ -243,3 +243,65 @@ test("暂停生成（正文阶段）：已收到的正文保留、后续不再�
   });
 });
 
+
+test("回答被 ```html 围栏包裹时只渲染内容，不显示围栏且引导语与表格留出间距", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    mock.hold();
+    assert.ok(await sendMessage(page, "把重庆四季气候整理成表格"));
+    const session = await mock.waitForSession();
+    const intro = "当然可以。以下是按重庆四季气候特点整理成表格的格式：";
+    const table =
+      "<table><thead><tr><th>季节</th><th>气温</th><th>降水</th><th>特点</th></tr></thead>" +
+      "<tbody><tr><td>夏季</td><td>35℃以上</td><td>集中</td><td>炎热潮湿，暴雨和雷阵雨频繁</td></tr>" +
+      "<tr><td>冬季</td><td>0℃-15℃</td><td>少</td><td>温和少雨，春末秋初多雾</td></tr></tbody></table>";
+    assert.equal(session.beginAnswer(`${intro}\n\`\`\`html\n${table}\n\`\`\``), true);
+    assert.equal(session.finish(), true);
+    await page.waitForFunction(
+      () => document.querySelector(".acrt .acrt-table-block") &&
+        document.querySelectorAll(".acrt-table tbody tr").length === 2 &&
+        [...document.querySelectorAll(".acrt p")].some(p => p.textContent?.includes("重庆四季气候特点整理成表格")),
+      { timeout: 15000 },
+    );
+    await waitForIdle(page);
+
+    const info = await page.evaluate(() => {
+      const acrt = document.querySelector(".acrt");
+      const p = [...acrt.querySelectorAll(":scope > p")].find(el => el.textContent?.includes("重庆四季气候特点整理成表格"));
+      const block = acrt.querySelector(".acrt-table-block");
+      return {
+        text: acrt.textContent,
+        hasIntroP: Boolean(p),
+        blockMarginTop: block ? getComputedStyle(block).marginTop : null,
+        gap: p && block ? Math.round(block.getBoundingClientRect().top - p.getBoundingClientRect().bottom) : null,
+        bodyRows: acrt.querySelectorAll(".acrt-table tbody tr").length,
+      };
+    });
+    assert.ok(!info.text.includes("```"), "围栏标记不能当正文显示");
+    assert.equal(info.hasIntroP, true, "引导语应作为段落渲染，而不是裸文本节点");
+    assert.equal(info.blockMarginTop, "16px", "表格容器应保留 16px 上边距");
+    assert.equal(info.gap, 16, "引导语与表格之间应留出段距");
+    assert.equal(info.bodyRows, 2, "表格数据行应完整渲染");
+
+    // 引导语与 ```html 写在同一行的变体也要剥掉围栏
+    mock.hold();
+    assert.ok(await sendMessage(page, "再整理一遍"));
+    const inlineSession = await mock.waitForSession();
+    assert.equal(inlineSession.beginAnswer(`${intro}\`\`\`html\n${table}\n\`\`\``), true);
+    assert.equal(inlineSession.finish(), true);
+    await page.waitForFunction(
+      () => {
+        const list = document.querySelectorAll(".acrt");
+        return list.length >= 2 && (list[list.length - 1].textContent ?? "").includes("炎热潮湿");
+      },
+      { timeout: 15000 },
+    );
+    await waitForIdle(page);
+    const inlineText = await page.evaluate(() => {
+      const list = document.querySelectorAll(".acrt");
+      return list[list.length - 1].textContent;
+    });
+    assert.ok(!inlineText.includes("```"), "同行围栏的标记也不能显示");
+    assert.ok(inlineText.includes("炎热潮湿"), "表格内容应正常渲染");
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});

@@ -17,7 +17,9 @@ export function markdownToHtml(src: string): string {
   const lines = src.replace(/\r/g, "").split("\n");
   const out: string[] = [];
   let i = 0;
-  const isSep = (line: string) => /^\s*\|?[\s:-]*-{3,}[\s:-]*\|?\s*$/.test(line);
+  // 分隔行可以有多列（| --- | --- | --- |）：原字符类漏了 |，多列表格分隔行匹配不上，
+  // 整张表会退化成一段带 | 的纯文本。
+  const isSep = (line: string) => /^\s*\|?[\s|:-]*-{3,}[\s|:-]*\|?\s*$/.test(line);
   while (i < lines.length) {
     const line = lines[i];
     if (!line.trim()) { i += 1; continue; }

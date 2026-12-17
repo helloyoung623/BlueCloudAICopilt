@@ -45,3 +45,18 @@ test("普通句子里的 1. 不会误转成列表", () => {
   assert.match(html, /<p>/);
   assert.ok(!html.includes("<ol>"), "句子中间的 1. 不是列表标记");
 });
+
+test("多列 Markdown 表格渲染成 table，分隔行每一列都能识别", () => {
+  const html = markdownToHtml(
+    "当然可以。以下是按重庆四季气候特点整理成表格的格式：\n\n" +
+      "| 季节 | 气温 | 降水 | 特点 |\n" +
+      "| --- | --- | --- | --- |\n" +
+      "| 夏季 | 35℃以上 | 集中 | 炎热潮湿，暴雨和雷阵雨频繁 |\n" +
+      "| 冬季 | 0℃-15℃ | 少 | 温和少雨，春末秋初多雾 |\n",
+  );
+  assert.match(html, /<p>当然可以。以下是按重庆四季气候特点整理成表格的格式：<\/p>/);
+  assert.match(html, /<table><thead><tr><th>季节<\/th><th>气温<\/th><th>降水<\/th><th>特点<\/th><\/tr><\/thead>/);
+  assert.match(html, /<tbody><tr><td>夏季<\/td><td>35℃以上<\/td><td>集中<\/td><td>炎热潮湿，暴雨和雷阵雨频繁<\/td><\/tr>/);
+  assert.ok(!html.includes("| ---"), "分隔行不应残留成正文");
+  assert.ok(!/<p>[^<]*\| 季节 \|/.test(html), "表头行不应退化成纯文本");
+});
