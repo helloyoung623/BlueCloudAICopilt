@@ -3,7 +3,7 @@ import { toast } from "../toast";
 import { SmallTip } from "./task-artifacts";
 import {
   connectConnector as storeConnect,
-  isConnected, isEnabled, isError, orderedConnected, orderedAvailable,
+  isConnected, isEnabled, isError, orderedConnectors,
   toggleConnectorEnabled, useConnectorState,
 } from "./connectors-store";
 import { useLocale } from "../i18n";
@@ -20,7 +20,8 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
   useEffect(() => () => { timers.current.forEach(clearTimeout); }, []);
 
   const state = useConnectorState();
-  const rows = [...orderedConnected(state), ...orderedAvailable(state)];
+  // 异常最前 → 已连接 → 未连接，组内按默认顺序
+  const rows = orderedConnectors(state);
 
   // 连接是模拟交互：loading 1.5s → toast → 该行变开关（默认打开）并排到前面
   const connect = (id: string, name: string) => {

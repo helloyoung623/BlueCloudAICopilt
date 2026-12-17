@@ -3,7 +3,7 @@ import { toast } from "../toast";
 import { OperationMenu } from "./operation-menu";
 import {
   connectConnector as storeConnect, disconnectConnector as storeDisconnect,
-  isError,
+  isError, orderedConnectors,
   CONNECTORS, useConnectorState,
 } from "./connectors-store";
 import type { ConnectorInfo } from "./connectors-store";
@@ -285,9 +285,9 @@ export function ConnectorsView() {
     <main className="relative min-h-0 flex-1 overflow-y-auto bg-white px-[16px] pt-[48px] min-[800px]:px-[24px]">
       <div className="mx-auto flex min-h-full w-full max-w-[960px] flex-col pb-[40px]">
         <h1 className="flex h-[44px] items-end pb-[16px] text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[rgba(0,0,0,0.88)]">{t("连接器")}</h1>
-        {/* Figma 10118:87777：2 列网格 × 3 行，卡片位置固定（腾讯会议落在第 3 行第 1 列） */}
+        {/* 2 列网格；异常最前 → 已连接 → 未连接，组内按默认顺序 */}
         <div className="grid grid-cols-1 gap-[16px] min-[640px]:grid-cols-2">
-          {CONNECTORS.map(connector =>
+          {orderedConnectors(state).map(connector =>
             renderCard(connector, state.connectedIds.includes(connector.id))
           )}
         </div>

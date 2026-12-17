@@ -172,10 +172,9 @@ export function isError(snap: State, id: string) {
 }
 
 
-export function orderedConnected(snap: State) {
-  return CONNECTORS.filter(c => snap.connectedIds.includes(c.id));
-}
-
-export function orderedAvailable(snap: State) {
-  return CONNECTORS.filter(c => !snap.connectedIds.includes(c.id));
+// 默认排序：连接异常最前，其次已连接，最后未连接；组内按 CONNECTORS 默认顺序（M365/飞书/钉钉/企业微信/腾讯会议）。
+export function orderedConnectors(snap: State) {
+  const base = CONNECTORS.map(c => c.id);
+  const rank = (id: string) => isError(snap, id) ? 0 : isConnected(snap, id) ? 1 : 2;
+  return [...CONNECTORS].sort((a, b) => rank(a.id) - rank(b.id) || base.indexOf(a.id) - base.indexOf(b.id));
 }
