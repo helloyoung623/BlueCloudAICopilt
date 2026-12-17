@@ -1,5 +1,10 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <circle cx="8" cy="8" r="7" fill="#F3C63D"/>
-  <path d="M8 4.6V8.9" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"/>
-  <circle cx="8" cy="11.3" r="0.9" fill="#FFFFFF"/>
+<g clip-path="url(#clip0_0_5)">
+<path d="M7.99998 14.6666C4.31798 14.6666 1.33331 11.682 1.33331 7.99998C1.33331 4.31798 4.31798 1.33331 7.99998 1.33331C11.682 1.33331 14.6666 4.31798 14.6666 7.99998C14.6666 11.682 11.682 14.6666 7.99998 14.6666ZM7.33331 9.99998V11.3333H8.66665V9.99998H7.33331ZM7.33331 4.66665V8.66665H8.66665V4.66665H7.33331Z" fill="#F3C63D"/>
+</g>
+<defs>
+<clipPath id="clip0_0_5">
+<rect width="16" height="16" fill="white"/>
+</clipPath>
+</defs>
 </svg>
