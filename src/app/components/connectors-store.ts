@@ -65,11 +65,21 @@ const STORAGE_KEY = "bluecloud.connectors";
 
 function readState(): State {
   const persisted = loadJSON<State>(scopedKey(STORAGE_KEY));
+  const demo = getDemoMode();
   if (persisted) {
-    // 老存档没有异常态字段：演示模式补一个示例异常（飞书），用户点「验证」后即清除。
-    const errorIds = persisted.errorIds ?? (getDemoMode() ? ["feishu"] : []);
+    const connectedIds = persisted.connectedIds ?? [];
+    // 老存档没有异常态字段：演示模式补一个示例异常（飞书）。
+    // 演示模式的示例异常是展示用的 mock，不能被之前点过「验证」后的空数组盖掉：
+    // 只要示例连接器仍处于已连接状态，每次读取都补回异常态，刷新后仍能看到异常样式。
+    const demoErrors = demo
+      ? DEMO_CONNECTOR_STATE.errorIds.filter(id => connectedIds.includes(id))
+      : [];
+    const errorIds = Array.from(new Set([
+      ...(persisted.errorIds ?? (demo ? DEMO_CONNECTOR_STATE.errorIds : [])),
+      ...demoErrors,
+    ]));
     return {
-      connectedIds: persisted.connectedIds ?? [],
+      connectedIds,
       enabledIds: persisted.enabledIds ?? [],
       errorIds,
     };
