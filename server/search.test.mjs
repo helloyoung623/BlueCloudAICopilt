@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { installAcceleratedClock } from './test-clock.mjs'
+
+// 超时 / 取消场景走测试专用加速时钟，虚拟 Date.now 与定时器保持同一倍率。
+installAcceleratedClock()
 
 process.env.BRAVE_SEARCH_API_KEY = ''
 const { executeTool } = await import('./tools.mjs')
