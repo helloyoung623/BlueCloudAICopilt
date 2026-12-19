@@ -53,6 +53,8 @@ import { canRetryUserMessage, derivePendingApprovalTaskIds, deriveRunningTaskIds
 import {
   claimLocalConversationDeletionDecision,
   createLocalConversationDeletionApproval,
+  isLocalFileDeletionRequest,
+  LOCAL_FILE_DELETION_REFUSAL_MESSAGE,
   localDeletionFailureMessage,
   localDeletionResolutionMessage,
   parseLocalConversationDeletionIntent,
@@ -1917,12 +1919,37 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
       && sentAttachments.length === 0
       ? parseLocalConversationDeletionIntent(text)
       : null;
-    if (localDeletionIntent) {
+    // 聊天里明确要求删除文件/附件/PDF：产品当前没有可用的文件删除能力，
+    // 必须由前端直接回复「未删除」，不能交给模型自由回复操作结果。
+    const localFileDeletionRequest = !isRetry
+      && !options?.automationRun
+      && !options?.launch
+      && !options?.forceNewConversation
+      && options?.conversationId === undefined
+      && sentAttachments.length === 0
+      ? isLocalFileDeletionRequest(text)
+      : false;
+
+    // 本地消息（删除审批 / 文件删除拒绝）共用：未阻止上一轮生成时按暂停同一收尾，
+    // 避免迟到事件写入本轮本地消息。
+    const interruptLocalPreviousRun = (convId: number) => {
+      const previousRun = generationRuns.stateOf(convId);
+      if (!isGenerating(previousRun)) return;
+      generationRuns.abort(convId);
+      generationRuns.clearState(convId, previousRun?.runId);
+      applyToConversation(convId, prev => finalizeInterruptedMessages(prev, {
+        runId: previousRun?.runId,
+        interrupted: true,
+      }));
+      setStage("idle");
+    };
+
+    // 在当前浏览器会话里复用当前会话（没有则新建），并清理本轮输入/模式。
+    const prepareLocalConversation = (): number => {
       const live = conversationStore.getState();
       const localProjectId = activeProjectId ?? selectedProjectId;
-      const existingConvId = live.activeId;
       let convId: number;
-      if (existingConvId === null) {
+      if (live.activeId === null) {
         convId = nextHistoryId.current++;
         setHistory(h => [{
           id: convId,
@@ -1933,24 +1960,54 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
         }, ...h]);
         setActiveHistoryId(convId);
       } else {
-        convId = existingConvId;
+        convId = live.activeId;
       }
+      interruptLocalPreviousRun(convId);
+      return convId;
+    };
+
+    if (localFileDeletionRequest) {
+      const refusalMessage: Message = {
+        role: "ai",
+        text: LOCAL_FILE_DELETION_REFUSAL_MESSAGE,
+        instant: true,
+      };
+      if (isRegenerate) {
+        // 重新生成同一条文件删除请求时同样只给拒绝说明：截掉旧回答后替换成本地提示。
+        const convId = conversationStore.getState().activeId;
+        if (convId !== null) {
+          interruptLocalPreviousRun(convId);
+          const regenerateFrom = options!.regenerateFrom!;
+          applyToConversation(convId, prev => {
+            let cut = regenerateFrom;
+            while (cut > 0 && prev[cut - 1]?.role === "process") cut -= 1;
+            const base = prev.slice(0, cut).map(m => (
+              m.instant || (m.role === "process" && m.thinking) ? m : { ...m, instant: true }
+            ));
+            return [...base, refusalMessage];
+          });
+        }
+        return;
+      }
+      const convId = prepareLocalConversation();
       setInput("");
       clearDraftAttachments(false);
       setPptGeneration(false);
       setWorkbenchMode(false);
       setSelectedProjectId(null);
-      // 若上一轮仍在生成，按暂停同一收尾，避免迟到事件写入本轮本地审批消息。
-      const previousRun = generationRuns.stateOf(convId);
-      if (isGenerating(previousRun)) {
-        generationRuns.abort(convId);
-        generationRuns.clearState(convId, previousRun?.runId);
-        applyToConversation(convId, prev => finalizeInterruptedMessages(prev, {
-          runId: previousRun?.runId,
-          interrupted: true,
-        }));
-        setStage("idle");
-      }
+      const userMessage: Message = { role: "user", text, at: Date.now() };
+      applyToConversation(convId, prev => [...freezePreviousMessages(prev), userMessage, refusalMessage]);
+      return;
+    }
+
+    if (localDeletionIntent) {
+      const live = conversationStore.getState();
+      const convId = prepareLocalConversation();
+      setInput("");
+      clearDraftAttachments(false);
+      setPptGeneration(false);
+      setWorkbenchMode(false);
+      setSelectedProjectId(null);
       const userMessage: Message = { role: "user", text, at: Date.now() };
       const resolution = resolveLocalConversationDeletionTarget(live.conversations, localDeletionIntent.targetName);
       if (resolution.kind === "resolved") {

@@ -44,6 +44,68 @@ function normalizeTargetQuery(value: string): string {
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// 文件删除请求：当前产品没有可用的文件删除能力。
+// 明确请求删除文件/附件/PDF 时必须由前端直接说明「未删除」，不能交给模型自由回复结果。
+// ---------------------------------------------------------------------------
+
+export const LOCAL_FILE_DELETION_REFUSAL_MESSAGE = "目前无法通过聊天删除文件，文件未删除。";
+
+const FILE_NAME_EXTENSION_PATTERN = /\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|md|zip|rar|7z|png|jpe?g|gif|webp|svg|json|mp[34]|mov|wav|html?)(?![a-z0-9])/iu;
+
+// 问法/咨询（怎么删、还能恢复吗、有什么影响）仍走原聊天流程，不在这里拦截。
+const FILE_CONSULTATION_PATTERN = /[?？]|(?:怎么|如何|怎样|为什么|为啥|是否|吗|呢|还能|恢复|步骤|教程|影响|注意|需要|多久|可不可以|可以吗|能不能|能否|什么|哪些|报错|失败)/u;
+
+const FILE_DELETE_VERB = "(?:删除|删掉|删了|移除|去掉|清掉)";
+const FILE_NOUN = "(?:文件|附件|pdf)";
+
+const FILE_DELETE_DIRECT_PATTERN = new RegExp(
+  `^(?:(?:请|麻烦|帮我|帮忙)\\s*)*${FILE_DELETE_VERB}\\s*(?:一下|掉)?\\s*(?:这(?:个|些)?|那(?:个|些)?|该|我的|全部|所有|多(?:个|些)?|一些)?\\s*(.*)$`,
+  "isu",
+);
+
+const FILE_DELETE_BA_PATTERN = new RegExp(
+  `^(?:(?:请|麻烦|帮我|帮忙)\\s*)*(?:把|将)\\s*(.+?)\\s*${FILE_DELETE_VERB}\\s*(?:一下|了|掉|吧)*\\s*[。.!！]*$`,
+  "isu",
+);
+
+const FILE_TARGET_PREFIX_PATTERN = /^[\s：:，,「『“"'（(]/u;
+
+function looksLikeFilePath(value: string): boolean {
+  return FILE_NAME_EXTENSION_PATTERN.test(value);
+}
+
+// 直接请求：宾语是文件/附件/PDF，或是带扩展名的文件名/带引号的名称。
+// 例：删除文件『项目方案.pdf』、删掉附件“简历.docx”、删除项目方案.pdf。
+export function isLocalFileDeletionRequest(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (FILE_CONSULTATION_PATTERN.test(trimmed)) return false;
+
+  const direct = trimmed.match(FILE_DELETE_DIRECT_PATTERN);
+  if (direct) {
+    const rest = (direct[1] ?? "").trim();
+    const nounMatched = new RegExp(`^${FILE_NOUN}`, "iu").test(rest);
+    if (nounMatched) {
+      const afterNoun = rest.replace(new RegExp(`^${FILE_NOUN}`, "iu"), "");
+      // 允许「删除文件」或后面跟目标（空白/冒号/引号开头，或直接是带扩展名的文件名）；
+      // 「删除文件权限」「删除文件中的消息」等不是删除文件本身，交回普通聊天。
+      if (afterNoun === "" || FILE_TARGET_PREFIX_PATTERN.test(afterNoun) || looksLikeFilePath(afterNoun)) {
+        return true;
+      }
+    }
+    // 省略「文件」二字、直接点名带扩展名的文件：删除项目方案.pdf。
+    if (!nounMatched && looksLikeFilePath(rest)) return true;
+  }
+
+  const ba = trimmed.match(FILE_DELETE_BA_PATTERN);
+  if (ba) {
+    const target = (ba[1] ?? "").trim();
+    if (new RegExp(FILE_NOUN, "iu").test(target) || looksLikeFilePath(target)) return true;
+  }
+  return false;
+}
+
 // 只识别明确的「删除/删掉/移除 + 会话/对话/任务」请求；普通聊天仍走原模型链路。
 export function parseLocalConversationDeletionIntent(text: string): ConversationDeletionIntent | null {
   const matched = text.trim().match(INTENT_PATTERN);
