@@ -52,12 +52,15 @@ export type ApprovalMessage = {
   targetName?: string; conversationKey?: string; submitting?: boolean;
   // 浏览器本地删除审批：只允许删除当前浏览器中的单个目标；刷新不核验服务端、不调用恢复接口。
   local?: "conversation" | "project-file";
+  demo?: true;
   targetProjectId?: number;
   targetProjectName?: string;
   targetFileId?: string;
   targetConversationId?: number;
   targetCreatedAt?: number;
 };
+export type LocalDeletionStage = "identify" | "check" | "waiting" | "needs-target" | "deleted" | "kept" | "simulated" | "failed";
+
 export type Message = {
   role: "user" | "ai" | "process" | "result";
   text: string;
@@ -73,6 +76,7 @@ export type Message = {
   attachments?: ChatAttachment[];
   thinking?: boolean;
   waitingApproval?: boolean;
+  localDeletionProcess?: { id: string; stage: LocalDeletionStage };
   processStatus?: "failed" | "executed" | "unknown";
   // 这一轮被中断（用户点「暂停生成」）：执行过程显示「已停止生成」，不显示「任务已完成」
   stopped?: boolean;

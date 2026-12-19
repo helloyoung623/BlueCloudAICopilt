@@ -119,7 +119,7 @@ function finalizeRound(
     }
     // 当前这一轮的执行过程：哪怕工具已经跑完、正文还在流，也算「已停止生成」，
     // 不能让用户看到「任务已完成」。
-    if (message.role === "process" && interrupted && options?.interrupted && runId !== undefined && message.runId === runId) {
+    if (message.role === "process" && !message.localDeletionProcess && interrupted && options?.interrupted && runId !== undefined && message.runId === runId) {
       changed = true;
       result.push({ ...message, stopped: true });
       continue;

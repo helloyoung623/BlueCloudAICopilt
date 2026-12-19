@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   CHAT_TEXTAREA,
+  clickSidebarTask,
   clickText,
   sendMessage,
   waitForCalls,
@@ -334,40 +335,55 @@ test("搜索弹窗：真实模式对应真实任务/项目且无 mock，演示�
   }, opts);
 });
 
-test("构建版演示模式可进入删除审批示例，决定不调用 API，真实模式不显示示例", { timeout: 90000 }, async () => {
-  await withPage(browser, app, async ({ page, errors }) => {
-    const apiRequests = [];
-    page.on("request", request => {
-      if (new URL(request.url()).pathname.startsWith("/api/")) apiRequests.push(request.method());
-    });
-    await revealBar(page);
-    await Promise.all([
-      page.waitForNavigation({ waitUntil: "domcontentloaded" }),
-      page.click('.demo-mode-bar a[href*="approval-preview=1"]'),
-    ]);
-    await waitForText(page, "允许删除「旧版销售报表.xlsx」内容吗？");
-    await waitForText(page, "这是演示示例，批准或拒绝都不会删除文件。");
-    assert.ok(await clickText(page, "拒绝"));
-    await waitForText(page, "已拒绝删除。");
-    assert.ok(await clickText(page, "重置预览"));
-    await waitForText(page, "允许删除「旧版销售报表.xlsx」内容吗？");
-    assert.ok(await clickText(page, "允许本次"));
-    await waitForText(page, "已允许本次删除。");
-    assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null);
-    await revealBar(page);
-    await Promise.all([
-      page.waitForNavigation({ waitUntil: "domcontentloaded" }),
-      page.click(".demo-mode-bar a"),
-    ]);
-    await waitForHome(page);
-    assert.equal(new URL(page.url()).searchParams.has("approval-preview"), false);
-    assert.deepEqual(apiRequests, []);
+test("删除审批演示使用普通任务入口，审批不调用 API，真实模式不显示该任务", { timeout: 90000 }, async () => {
+  const taskTitle = "删除审批演示";
+  for (const [decision, result] of [["拒绝", "已拒绝删除。"], ["允许本次", "已允许本次删除。"]]) {
+    await withPage(browser, app, async ({ page, errors }) => {
+      const apiRequests = [];
+      page.on("request", request => {
+        if (new URL(request.url()).pathname.startsWith("/api/")) apiRequests.push(request.method());
+      });
+      await revealBar(page);
+      assert.deepEqual(await page.$$eval(".demo-mode-bar button, .demo-mode-bar a",
+        controls => controls.map(control => control.textContent.trim())), ["退出演示模式"]);
+      assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null);
+      assert.ok(await clickSidebarTask(page, taskTitle));
+      await waitForText(page, "允许删除「旧版销售报表.xlsx」内容吗？");
+      await waitForText(page, "正在等待删除审批");
+      await waitForText(page, "这是演示示例，批准或拒绝都不会删除文件。");
+      const fullReply = result + "仅演示审批结果，文件未删除。";
+      await page.evaluate(reply => {
+        window.demoReplyFrames = [];
+        const observer = new MutationObserver(() => {
+          const node = document.querySelector(".conversation-messages .acrt");
+          const text = node?.textContent?.trim() ?? "";
+          if (!text || !reply.startsWith(text)) return;
+          window.demoReplyFrames.push({ text, actions: Boolean(node.closest(".group\\/ai")?.querySelector(".ac-actions")) });
+          if (text === reply) observer.disconnect();
+        });
+        observer.observe(document.querySelector(".conversation-messages"), { subtree: true, childList: true, characterData: true });
+      }, fullReply);
+      assert.ok(await clickText(page, decision));
+      await waitForText(page, fullReply);
+      const frames = await page.evaluate(() => window.demoReplyFrames);
+      assert.ok(frames.some(frame => frame.text.length < fullReply.length && !frame.actions));
+      assert.equal(frames.at(-1)?.text, fullReply);
+      await waitForText(page, "任务已完成");
+      assert.equal(await page.$('button[aria-label="重新生成"]'), null);
+      assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null);
+      assert.deepEqual(apiRequests, []);
 
-    await enterRealMode(page);
-    await page.goto(new URL("/?approval-preview=1", app.url).href, { waitUntil: "domcontentloaded" });
-    await waitForHome(page);
-    assert.equal(await page.$(".demo-mode-bar a"), null);
-    assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null);
-    assert.deepEqual(errors, []);
-  }, { ...opts, isolated: true });
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await waitForHome(page);
+      assert.ok(await clickSidebarTask(page, taskTitle));
+      await waitForText(page, result);
+      assert.deepEqual(apiRequests, []);
+
+      await enterRealMode(page);
+      await waitForHome(page);
+      assert.equal(await clickSidebarTask(page, taskTitle), false);
+      assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null);
+      assert.deepEqual(errors, []);
+    }, { ...opts, isolated: true });
+  }
 });

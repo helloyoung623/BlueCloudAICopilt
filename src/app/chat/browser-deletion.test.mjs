@@ -9,6 +9,9 @@ import {
   localDeletionFailureMessage,
   localDeletionResolutionMessage,
   parseLocalConversationDeletionIntent,
+  parseLocalDeletionReference,
+  resolveLocalDeletionReference,
+  restoreLocalDeletionProcesses,
   resolveLocalConversationDeletionTarget,
   validateLocalConversationDeletionTarget,
 } from "./browser-deletion.ts";
@@ -133,4 +136,45 @@ test("isLocalFileDeletionRequest 不拦截咨询、会话删除与无关聊天",
   assert.equal(isLocalFileDeletionRequest("不要删除文件"), false);
   assert.equal(isLocalFileDeletionRequest("帮我看看这个文件"), false);
   assert.equal(isLocalFileDeletionRequest(""), false);
+});
+
+test("删除指代区分当前会话、上文目标、咨询和否定", () => {
+  assert.equal(parseLocalDeletionReference("把刚才那个删了"), "recent");
+  assert.equal(parseLocalDeletionReference("请帮我把刚才提到的文件删掉吧。"), "recent-file");
+  assert.equal(parseLocalDeletionReference("删除当前会话"), "current-conversation");
+  assert.equal(parseLocalDeletionReference("删除刚才那条会话"), "recent-conversation");
+  assert.equal(parseLocalDeletionReference("不要删刚才那个"), null);
+  assert.equal(parseLocalDeletionReference("把刚才那个删了会怎么样？"), null);
+  assert.equal(parseLocalDeletionReference("删除文件「项目方案.pdf」"), null);
+  assert.deepEqual(parseLocalConversationDeletionIntent("把会话「项目周报」删掉"), { targetName: "项目周报" });
+});
+
+test("指代只解析上一条用户消息中的唯一真实目标；不采信模型、附件或多个候选", () => {
+  const source = { id: "file-1", name: "项目方案.pdf", createdAt: 100 };
+  const projects = [{ id: 9, name: "工作项目", files: { sources: [source], artifacts: [] } }];
+  const state = (text, attachments) => [{
+    ...conversations[0], messages: [
+      { role: "user", text, attachments },
+      { role: "ai", text: "提到了「其他文件.pdf」" },
+    ],
+  }, ...conversations.slice(1)];
+  const target = resolveLocalDeletionReference("recent", state("看看「项目方案.pdf」"), projects, 1);
+  assert.equal(target?.local, "project-file");
+  assert.equal(target?.targetFileId, "file-1");
+  assert.equal(resolveLocalDeletionReference("recent-file", state("看看「项目方案.pdf」和其他文件.pdf"), projects, 1), null);
+  assert.equal(resolveLocalDeletionReference("recent", state("没提到文件名"), projects, 1), null);
+  assert.equal(resolveLocalDeletionReference("recent", state("看看「项目方案.pdf」", [{ name: "项目方案.pdf" }]), projects, 1), null);
+  assert.equal(resolveLocalDeletionReference("recent", state("看看「项目方案.pdf」"), [], 1), null);
+  assert.equal(resolveLocalDeletionReference("current-conversation", state("无关文字"), projects, 1)?.targetConversationId, 1);
+});
+
+test("刷新恢复旧待审批过程，未完成的目标核对停止且不生成审批", () => {
+  const approval = createLocalConversationDeletionApproval({ id: 1, title: "项目周报" }, "existing");
+  const process = { role: "process", text: "", thinking: true, localDeletionProcess: { id: "interrupted", stage: "check" } };
+  const restored = restoreLocalDeletionProcesses([process, { role: "ai", text: "请确认", approval }]);
+  assert.equal(restored[0].stopped, true);
+  assert.equal(restored[0].thinking, false);
+  assert.deepEqual(restored[1].localDeletionProcess, { id: "existing", stage: "waiting" });
+  assert.equal(restored[2].approval.status, "pending");
+  assert.equal(restoreLocalDeletionProcesses(restored).length, restored.length);
 });

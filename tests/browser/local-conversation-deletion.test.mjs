@@ -295,3 +295,29 @@ test("批准时目标已变化或已不存在：拒绝执行并提示重新确�
     assert.deepEqual(errors, []);
   }, { isolated: true, skipSplash: true, ready: page => seedLocalData(page, seed) });
 });
+
+test("删除当前会话的本地保存失败时保留会话和审批结果", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    assert.ok(await clickSidebarTask(page, control.title));
+    assert.ok(await sendMessage(page, "删除当前会话"));
+    await waitForText(page, `允许删除会话「${control.title}」吗？`, 10000);
+    await page.evaluate(({ key, id }) => {
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key && !JSON.parse(value).some(item => item.id === id)) {
+          throw new DOMException("测试本地保存失败", "QuotaExceededError");
+        }
+        return setItem.call(this, name, value);
+      };
+    }, { key: DEMO_CONVERSATIONS_KEY, id: control.id });
+    assert.ok(await clickText(page, "允许本次"));
+    await waitForText(page, "浏览器保存失败，会话未删除。", 10000);
+    assert.ok(await sidebarHasExactTitle(page, control.title));
+    await reloadReady(page);
+    assert.ok(await clickSidebarTask(page, control.title));
+    await waitForText(page, "浏览器保存失败，会话未删除。", 10000);
+    assert.equal(await page.$(APPROVAL_CARD), null);
+    assert.equal(mock.calls.length + mock.resumeCalls.length + mock.statusCalls.length, 0);
+    assert.deepEqual(errors, []);
+  }, { isolated: true, skipSplash: true, ready: page => seedLocalData(page, useApprovalSeed()) });
+});
