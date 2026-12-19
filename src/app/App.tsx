@@ -2203,24 +2203,7 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
           }));
           if (typeof data.conversationKey === "string") setHistory(items => items.map(item => item.id === convId ? { ...item, conversationKey: data.conversationKey as string } : item));
         }
-        if (event.type === "answer.start") {
-          applyToConversation(convId, prev => {
-            const index = findLastIndex(prev, message => message.role === "ai" && message.runId === runId);
-            if (index >= 0) return prev.map((message, i) => i === index ? { ...message, text: "", streaming: true, bodyDone: false } : message);
-            return [...prev, { role: "ai", text: "", streaming: true, runId }];
-          });
-        }
-        if (event.type === "message.delta" && typeof event.data.text === "string") {
-          applyToConversation(convId, prev => {
-            const index = findLastIndex(prev, message => message.role === "ai" && message.runId === runId);
-            if (index < 0) return [...prev, { role: "ai", text: String(event.data.text), streaming: true, runId }];
-            return prev.map((message, i) => i === index ? { ...message, text: message.text + String(event.data.text) } : message);
-          });
-        }
-        if (event.type === "run.end") {
-          applyToConversation(convId, prev => prev.map(message => message.runId === runId && message.role === "ai" ? { ...message, streaming: false, bodyDone: true, followUps: Array.isArray(event.data.followUps) ? event.data.followUps.filter((item): item is string => typeof item === "string") : [], followUpsReady: true, instant: true, at: Date.now() } : message).map(message => message.role === "process" && message.runId === runId ? { ...message, thinking: false, waitingApproval: false, processStatus: undefined } : message));
-        }
-        // 服务端按用户原话判出的意图：判成工作台时，即便用户没点开关也要进流程.
+        // 服务端按用户原话判出的意图：判成工作台时，即便用户没点开关也要进流程。
         // 这条事件在 run.start 之后紧接着到达，早于任何工具调用与正文。
         if (event.type === "intent.mode" && event.data?.mode === "workbench") {
           workbenchRun = true;
