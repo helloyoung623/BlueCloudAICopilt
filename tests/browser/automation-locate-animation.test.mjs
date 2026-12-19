@@ -49,11 +49,14 @@ test("自动化执行记录的定位与资料库定位用同一套闪烁", { tim
     // 故意把执行记录落点指到用户提问：图钉仍应落到这条提问后面的 AI 结果消息。
     const seeded = await page.evaluate(({ conversationsKey, automationKey, taskSchedule }) => {
       const conversations = JSON.parse(localStorage.getItem(conversationsKey) ?? "[]");
-      const target = conversations.find(item => (item.messages ?? []).some(message => message.role === "user"))
-        ?? conversations.find(item => (item.messages ?? []).length);
+      const target = conversations.map(item => {
+        const messages = item.messages ?? [];
+        const messageIndex = messages.findIndex(message => message.role === "user");
+        const resultIndex = messages.findIndex((message, index) =>
+          index > messageIndex && message.role === "ai" && Boolean(message.text?.trim()));
+        return { conversationId: item.id, messageIndex, resultIndex };
+      }).find(item => item.messageIndex >= 0 && item.resultIndex >= 0);
       if (!target) return null;
-      const messageIndex = target.messages.findIndex(message => message.role === "user");
-      const resultIndex = target.messages.findIndex((message, i) => i > messageIndex && message.role === "ai");
       localStorage.setItem(automationKey, JSON.stringify([{
         id: "automation-locate-1",
         title: "每日早报",
@@ -69,11 +72,11 @@ test("自动化执行记录的定位与资料库定位用同一套闪烁", { tim
           status: "成功",
           text: "按任务要求执行：汇总行业新闻与竞品动态。",
           duration: "4m59s",
-          conversationId: target.id,
-          messageIndex: messageIndex < 0 ? 0 : messageIndex,
+          conversationId: target.conversationId,
+          messageIndex: target.messageIndex,
         }],
       }]));
-      return { conversationId: target.id, messageIndex: messageIndex < 0 ? 0 : messageIndex, resultIndex };
+      return target;
     }, { conversationsKey: CONVERSATIONS_KEY, automationKey: AUTOMATION_KEY, taskSchedule: schedule });
     assert.ok(seeded, "演示会话应已初始化，才能挂执行记录");
     assert.ok(seeded.resultIndex >= 0, "演示会话里应有提问后面的 AI 回复");
