@@ -79,6 +79,16 @@ function createMockApi() {
     mode: "normal",
     holdOptions: {},
     calls: [],
+    resumeCalls: [],
+    nextResumeResponse: null,
+    // 刷新恢复用的只读核验 mock：默认返回 pending，可由用例替换，且绝不触发恢复/工具。
+    statusCalls: [],
+    nextApprovalStatus: null,
+    approvalStatus: null,
+    // 按 approvalId 指定稳定的核验响应（连续刷新/同页多个待核验审批时不会互相抢占）。
+    statusByApproval: new Map(),
+    holdStatus: false,
+    heldStatusResponse: null,
     sessions: [],
     errors: [],
     // 密码验证接口的响应延迟（毫秒）：回归「验证中途取消」时用它把请求吊在途。
@@ -160,6 +170,93 @@ function createMockApi() {
         session.startNormal();
       }
     });
+  };
+
+  mock.respondToNextResume = ({ events = [], status = 200, error } = {}) => {
+    mock.nextResumeResponse = { events, status, error };
+  };
+  mock.handleResume = (req, res) => {
+    if (req.method !== "POST") {
+      mock.recordError(`/api/chat-resume 收到非 POST 请求：${req.method}`);
+      res.writeHead(405, { "Content-Type": "application/json" }).end("{}");
+      return;
+    }
+    let raw = "";
+    req.setEncoding("utf8");
+    req.on("data", chunk => { raw += chunk; });
+    req.on("end", () => {
+      let body = {};
+      try { body = JSON.parse(raw || "{}"); } catch { /* 保留空 body 交由断言检查 */ }
+      mock.resumeCalls.push({ body, at: Date.now() });
+      const response = mock.nextResumeResponse ?? { events: [] };
+      mock.nextResumeResponse = null;
+      if (response.status && response.status !== 200) {
+        res.writeHead(response.status, { "Content-Type": "application/json; charset=utf-8" })
+          .end(JSON.stringify(response.error ?? { code: "MOCK_ERROR", outcome: "unknown", retryable: false }));
+        return;
+      }
+      res.writeHead(200, SSE_HEADERS);
+      for (const event of response.events ?? []) res.write(sseFrame(event.type, event.data ?? {}));
+      res.end();
+    });
+  };
+
+  // 只读核验响应控制：只影响 GET /api/approval-status，绝不写 /api/chat-resume。
+  mock.respondToNextApprovalStatus = (result) => { mock.nextApprovalStatus = result };
+  mock.setApprovalStatus = (result) => { mock.approvalStatus = result };
+  // 为某一条审批固定核验响应（传 null 清除），多次刷新/多个审批同时核验时各拿各的结果。
+  mock.setApprovalStatusFor = (approvalId, result) => {
+    if (result == null) mock.statusByApproval.delete(approvalId);
+    else mock.statusByApproval.set(approvalId, result);
+  };
+  // 用 500 + 无有效状态的 JSON 模拟"暂时无法确认"；不让浏览器自动重试 GET
+  // （直接 destroy 连接会被 Chrome 透明重发，掩盖客户端的 verify_failed 分支）。
+  mock.failNextApprovalStatus = () => { mock.nextApprovalStatus = { statusCode: 500, error: "暂时无法确认审批状态" } };
+  mock.holdApprovalStatus = () => { mock.holdStatus = true };
+  mock.releaseApprovalStatus = (result) => {
+    mock.holdStatus = false;
+    const held = mock.heldStatusResponse;
+    mock.heldStatusResponse = null;
+    if (!held) return false;
+    try {
+      held.res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
+        .end(JSON.stringify(result ?? held.result));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  mock.handleApprovalStatus = (req, res) => {
+    if (req.method !== "GET") {
+      mock.recordError(`/api/approval-status 收到非 GET 请求：${req.method}`);
+      res.writeHead(405, { "Content-Type": "application/json" }).end("{}");
+      return;
+    }
+    let url;
+    try { url = new URL(req.url ?? "/", "http://127.0.0.1") } catch {
+      res.writeHead(400, { "Content-Type": "application/json" }).end("{}");
+      return;
+    }
+    const call = {
+      threadId: url.searchParams.get("threadId"),
+      approvalId: url.searchParams.get("approvalId"),
+      at: Date.now(),
+    };
+    mock.statusCalls.push(call);
+    const configured = mock.nextApprovalStatus ?? mock.statusByApproval.get(call.approvalId) ?? mock.approvalStatus ?? {
+      status: "pending",
+      threadId: call.threadId,
+      approvalId: call.approvalId,
+    };
+    mock.nextApprovalStatus = null;
+    // 响应回显本次核验的审批 id（与真实 handler 一致）；显式给出的错误 id 保留原值用于校验用例。
+    const result = { ...configured };
+    if (result.status !== undefined && result.approvalId === undefined) result.approvalId = call.approvalId;
+    if (result.status !== undefined && result.threadId === undefined) result.threadId = call.threadId;
+    if (result.dropConnection) { res.destroy(); return }
+    if (mock.holdStatus) { mock.heldStatusResponse = { res, result }; return }
+    res.writeHead(result.statusCode ?? 200, { "Content-Type": "application/json; charset=utf-8" })
+      .end(JSON.stringify(result));
   };
 
   return mock;
@@ -338,7 +435,7 @@ function createSession({ res, call, mock }) {
   // 挂住：只进入「执行过程」阶段（此时产品才提供暂停入口），正文留给测试推进。
   // tool 会先记一条工具调用：执行过程因此能一路留到正文阶段，
   // 「这一轮被停掉时显示已停止生成」才有东西可断言。
-  session.startHold = ({ summary, title, tool } = {}) => {
+  session.startHold = ({ summary, title, tool, approval } = {}) => {
     res.writeHead(200, SSE_HEADERS);
     res.write(sseFrame("run.start", { runId: call.index }));
     if (summary) {
@@ -361,6 +458,15 @@ function createSession({ res, call, mock }) {
           round: 0,
         }),
       );
+    }
+    if (approval) {
+      const threadId = approval.threadId ?? "thread-test-1";
+      const approvalId = approval.approvalId ?? "approval-test-1";
+      const targetName = approval.targetName ?? "test-note.txt";
+      res.write(sseFrame("approval.required", { threadId, approvalId, tool: "debug_delete_note", label: `删除「${targetName}」`, summary: `删除「${targetName}」前需要您确认`, risk: "dangerous", targetName }));
+      res.write(sseFrame("run.paused", { threadId, approvalId }));
+      session.finished = true;
+      res.end();
     }
   };
 
@@ -486,6 +592,22 @@ export async function startApp(options = {}) {
         return;
       }
       hub.mock.handleChat(req, res);
+      return;
+    }
+    if (pathname === "/api/chat-resume") {
+      if (!hub.mock) {
+        res.writeHead(503, { "Content-Type": "application/json" }).end('{"error":"mock 未就绪"}');
+        return;
+      }
+      hub.mock.handleResume(req, res);
+      return;
+    }
+    if (pathname === "/api/approval-status") {
+      if (!hub.mock) {
+        res.writeHead(503, { "Content-Type": "application/json" }).end('{"error":"mock 未就绪"}');
+        return;
+      }
+      hub.mock.handleApprovalStatus(req, res);
       return;
     }
     if (pathname === "/api/model/demo" && req.method === "POST") {
@@ -644,7 +766,10 @@ export async function attachGuard(page, mock) {
 }
 
 export async function withPage(browser, app, fn, options = {}) {
-  const page = await browser.newPage();
+  // isolated：给用例单独一个浏览器上下文（独立 localStorage），用于需要干净基线的连续刷新测试；
+  // 同一上下文内多次 reload 仍共享存储，验证的是真实刷新链路而不是改写本地状态。
+  const context = options.isolated ? await browser.createBrowserContext() : null;
+  const page = context ? await context.newPage() : await browser.newPage();
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
   const mock = app.mockForPage();
   const errors = [];
@@ -692,6 +817,7 @@ export async function withPage(browser, app, fn, options = {}) {
   }
 
   await page.close().catch(() => {});
+  await context?.close().catch(() => {});
 
   const diagnostics = [];
   if (errors.length) {

@@ -58,7 +58,7 @@
 | 模型切换方式 | **系统按任务类型自动选**：简单任务用快模型，复杂任务用强模型；只在用户已解锁的模型里选；失败仍按顺序降级 |
 | 前端事件协议 | **保留现有自研 SSE 事件**，后端把 LangGraph 的运行过程映射成这些事件；新增事件只做加法 |
 | 高危操作（需要人工审批） | **删除任何数据**、**覆盖或修改已有文件**。创建自动化任务、发邮件等**不算**高危 |
-| 部署 | **零预算**：继续用 **Vercel Hobby（免费版）**，开启 Fluid compute 后函数最长 300 秒（2026-12 官方文档：Hobby 默认和上限都是 300 秒）；数据库用 **Neon 免费版**（每个项目 1 GB 存储、每月 100 CU 小时，空闲自动休眠），通过 Vercel Marketplace 创建，自动注入 `DATABASE_URL`。**不许引入任何需要付费的服务。** |
+| 部署 | **零预算**：维持当前 Vercel Hobby 及仓库显式配置的 60 秒函数时长，不提高时长或升级套餐。生产审批需负责人配置可用的免费 Postgres，并在恢复上下文重建和跨实例防重验收后才可启用；不假设 Neon 免费额度或可用性。**不许引入付费服务。** |
 | Skill 来源 | 开发者在仓库里写 `SKILL.md`，走 PR 上线；界面上传以后再说 |
 | 演示模式 | **必须继续可用** |
 | 模型名 / 降级情况 | **界面上不显示**（2026-12-12 产品确认）。后端照常下发 `model.selected` / `model.fallback` 事件供排查问题用，前端只加类型定义、不渲染 |
@@ -483,7 +483,7 @@ export function orderModels(models, tier, { fast = 'zhipu', strong = 'deepseek' 
 
 ---
 
-### 4.3 阶段 1C：高危操作审批暂停 / 恢复（暂缓）
+### 4.3 阶段 1C：删除操作审批暂停 / 恢复（进行中，生产阻塞）
 
 > **2026-12-12 产品负责人决定：本阶段暂缓，1D 先做。** 暂缓期间不实现审批卡片、不接数据库、
 > 不加登录，也不新增任何删除 / 覆盖 / 修改已有文件的真实高危工具；`server/tool-policy.mjs`
@@ -503,7 +503,7 @@ export function orderModels(models, tier, { fast = 'zhipu', strong = 'deepseek' 
 
 1. 工具有风险等级。等级为 `dangerous` 的调用，执行前图暂停，前端弹出确认卡片；用户点「确认执行」或「取消」后，从断点继续跑完这一轮。
 2. 暂停后刷新页面，卡片还在，点了照样能继续（24 小时内）。
-3. 现在的真实工具里**没有**高危工具（删除和覆盖文件在第三、五期才会出现）。所以本阶段用一个**测试专用**工具来验证整条链路。生产环境绝不能出现这个工具。
+3. 现在没有真实删除工具。本阶段只用一个**测试专用、无副作用**工具验证暂停流程，生产环境绝不能注册；审批策略只把删除标为 dangerous，修改/覆盖等仍按普通 write 处理。
 
 #### 1C-后端设计
 
@@ -511,7 +511,7 @@ export function orderModels(models, tier, { fast = 'zhipu', strong = 'deepseek' 
 
 ```js
 // 工具风险等级：read 只读；write 有副作用但不需要确认；dangerous 执行前必须由用户确认。
-// 产品规则（2026-12-12）：删除任何数据、覆盖或修改已有文件 = dangerous；其他写操作 = write。
+// 当前产品规则：只有删除任何数据 = dangerous；修改/覆盖和其他写操作 = write。
 export const TOOL_RISK = {
   get_current_time: 'read',
   calculate: 'read',
@@ -520,7 +520,7 @@ export const TOOL_RISK = {
   stock_quote: 'read',
   create_automation: 'write',
 }
-export function riskOf(name) { return TOOL_RISK[name] ?? 'write' }   // 未登记的工具按 write 处理
+export function riskOf(name) { return TOOL_RISK[name] ?? 'unclassified' }   // 未登记工具 fail-closed
 
 // 测试专用高危工具：只有 AGENT_TEST_TOOLS=1 且不在 Vercel 生产环境（VERCEL_ENV !== 'production'）时才注册。
 export const TEST_DANGEROUS_TOOL_NAME = 'debug_delete_note'
@@ -590,7 +590,7 @@ export async function getCheckpointer() { /* … */ }
 4. 写 SSE 响应头，发 `sse(res, 'run.resume', { threadId, approvalId, decision })`，然后 `graph.stream(new Command({ resume: { approvalId, decision } }), sameConfig)`，后续逻辑和 `handleChat` 共用（把驱动循环抽成一个函数 `driveGraph(graph, input, config, ctx)`，两边都调用）。
 5. 可能再次遇到下一个高危调用，再次暂停，流程相同。
 
-**`vercel.json`**：加上顶层字段 `"fluid": true`（显式开启 Fluid compute；Hobby 免费版只有开启 Fluid compute 才能跑到 300 秒），以及 `"functions": { "api/chat.mjs": { "maxDuration": 300 }, "api/chat-resume.mjs": { "maxDuration": 300 } }`。同时把两个文件里的 `export const maxDuration` 改成 300，注释改为「Vercel Hobby + Fluid compute 上限 300s」。**不要**写超过 300 的值，否则免费版部署会失败。
+**`vercel.json`**：加上顶层字段 `"fluid": true`（显式开启 Fluid compute；Hobby 免费版只有开启 Fluid compute 才能跑到 300 秒），以及 `"functions": { "api/chat.mjs": { "maxDuration": 60 }, "api/chat-resume.mjs": { "maxDuration": 60 } }`。同时把两个文件里的 `export const maxDuration` 改成 300，注释改为「保持当前 Vercel Hobby 60s 上限」。**不要**写超过 300 的值，否则免费版部署会失败。
 
 #### 1C-前端设计
 
@@ -628,7 +628,7 @@ export async function getCheckpointer() { /* … */ }
 - `docs/README.md`「当前已知限制」表加一行：「操作审批：已有暂停/确认机制，但目前没有真实的高危工具；审批链接只靠不可猜的 threadId 保护，未绑定登录用户（产品没有真实登录）」。
 - `.env.example` 加上 `DATABASE_URL=`、`AGENT_TEST_TOOLS=`、`MODEL_ROUTE_FAST=`、`MODEL_ROUTE_STRONG=`，并写一行注释说明用途（不写真实值）。
 
-#### 1C-验收清单
+#### 1C-验收清单（当前实现未全部通过；生产恢复不可用，勿据此宣称完成）
 
 - [ ] `approval` 节点在 `interrupt()` 之前没有任何副作用（读代码确认：没有 `ctx.emit`、没有 `executeTool`、没有写外部数据）。
 - [ ] 状态里仍然没有任何 API Key：本地设置一个 `DATABASE_URL` 连到测试库，跑一次暂停，然后执行 `SELECT * FROM checkpoints` 等表，搜索 key 的前 6 位，必须搜不到。

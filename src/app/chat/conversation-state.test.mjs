@@ -4,6 +4,7 @@ import {
   adoptConversationSnapshot,
   canRetryUserMessage,
   conversationReducer,
+  derivePendingApprovalTaskIds,
   deriveRunningTaskIds,
   deriveUnreadState,
   findLastIndex,
@@ -283,6 +284,22 @@ test("deriveRunningTaskIds 带上后台在执行中的会话，活动会话按�
   assert.deepEqual([...deriveRunningTaskIds(conversations, 2, true)], [1, 2], "当前会话正文完但推荐问题未落地时也算执行中");
   assert.deepEqual([...deriveRunningTaskIds(conversations, 2, false)], [1], "当前会话已完成时不补");
   assert.deepEqual([...deriveRunningTaskIds(conversations, null, true)], [1], "没有活动会话时不补任何 id");
+});
+
+test("待确认任务仅包含仍有待审批消息的会话", () => {
+  const approval = status => msg("result", { approval: { status } });
+  const conversations = [
+    conversation(1, { messages: [approval("approved"), approval("pending")] }),
+    conversation(2, { messages: [approval("rejected"), approval("failed"), approval("expired")] }),
+    conversation(3, { messages: [approval("pending"), approval("pending")] }),
+    conversation(4),
+  ];
+  assert.deepEqual([...derivePendingApprovalTaskIds(conversations)], [1, 3]);
+  conversations[0].messages[1] = approval("approved");
+  conversations[2].messages[0] = approval("rejected");
+  assert.deepEqual([...derivePendingApprovalTaskIds(conversations)], [3]);
+  conversations[2].messages[1] = approval("approved");
+  assert.deepEqual([...derivePendingApprovalTaskIds(conversations)], []);
 });
 
 test("sameIdSet 按内容比较，避免每帧新建 Set 让 memo 失效", () => {

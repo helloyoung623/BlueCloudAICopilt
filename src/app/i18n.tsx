@@ -91,6 +91,7 @@ const englishTranslations: Record<string, string> = {
   "关于你": "About you",
   "AI 执行中": "AI is working",
   "未查看": "Unread",
+  "待确认": "Pending",
   "折叠": "Collapse",
   "置顶此对话": "Pin this chat",
   "取消置顶": "Unpin this chat",

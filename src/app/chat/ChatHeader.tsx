@@ -73,7 +73,7 @@ function ChatHeader({ title, projectBreadcrumb, projectOverview, actions, sideba
   );
 }
 
-function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects, onLocateArtifact, onRequestDeleteTask, onUploadArtifactToProject, onCreateProjectForUpload }: {
+function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects, onLocateArtifact, onRequestDeleteTask, onUploadArtifactToProject, onCreateProjectForUpload, previewOnly = false }: {
   task: HistoryItem;
   projects: ProjectItem[];
   artifacts: LocatedTaskArtifact[];
@@ -86,6 +86,7 @@ function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects,
   onUploadArtifactToProject?: (artifact: LocatedTaskArtifact, projectId: number) => void;
   // 「上传到项目 → 新建项目」：交给 App 层唤起创建项目弹窗
   onCreateProjectForUpload?: () => void;
+  previewOnly?: boolean;
 }) {
   const { t } = useLocale();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -106,17 +107,24 @@ function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects,
     return () => document.removeEventListener("mousedown", handlePointerDown);
   }, [menuOpen]);
 
-  const updateTask = (updates: Partial<HistoryItem>) => setHistory(items => items.map(item => item.id === task.id ? { ...item, ...updates } : item));
+  const updateTask = (updates: Partial<HistoryItem>) => {
+    if (previewOnly) return;
+    setHistory(items => items.map(item => item.id === task.id ? { ...item, ...updates } : item));
+  };
 
   return (
     <div className="relative z-10 flex shrink-0 items-center gap-[8px]">
       <TaskArtifactsButton
         artifacts={artifacts}
-        onLocate={onLocateArtifact}
-        onDownload={artifact => void downloadWithToast(artifact, t)}
+        onLocate={artifact => {
+          if (!previewOnly) onLocateArtifact(artifact);
+        }}
+        onDownload={artifact => {
+          if (!previewOnly) void downloadWithToast(artifact, t);
+        }}
         projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))}
-        onUploadToProject={onUploadArtifactToProject}
-        onCreateProject={onCreateProjectForUpload}
+        onUploadToProject={previewOnly ? undefined : onUploadArtifactToProject}
+        onCreateProject={previewOnly ? undefined : onCreateProjectForUpload}
       />
       <button
         ref={triggerRef}
@@ -144,10 +152,13 @@ function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects,
           onMove={projectId => updateTask({ projectId })}
           onCreateProject={() => setCreateProjectOpen(true)}
           onArchive={() => {
+            if (previewOnly) return;
             updateTask({ archived: true });
             showArchiveToast(() => updateTask({ archived: false }), t);
           }}
-          onDelete={() => onRequestDeleteTask(task.id)}
+          onDelete={() => {
+            if (!previewOnly) onRequestDeleteTask(task.id);
+          }}
           onClose={() => setMenuOpen(false)}
         />
       )}
@@ -155,6 +166,7 @@ function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects,
         open={createProjectOpen}
         onOpenChange={setCreateProjectOpen}
         onCreate={project => {
+          if (previewOnly) return;
           const id = Date.now();
           setProjects(current => [...current, { ...project, id }]);
           updateTask({ projectId: id });

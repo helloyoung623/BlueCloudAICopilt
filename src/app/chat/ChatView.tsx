@@ -30,13 +30,15 @@ import { ANCHOR_GAP, FOLLOW_THRESHOLD, USER_SCROLL_INTENT_MS, findLastUserIndex,
 import type { FollowMode } from "./follow-mode";
 import { ChatTimelineNavigator } from "./chat-timeline-navigator";
 import { TIMELINE_JUMP_GAP, TIMELINE_SCROLL_DURATION, collectUserRounds, easeOutCubic } from "./timeline-navigator-core";
-import type { Message } from "./types";
+import type { ApprovalMessage, Message } from "./types";
 import { SourceBadges } from "./source-badges";
 import type { WorkbenchCardRef } from "../workbench/artifact-bridge";
 import type { PptPageCount } from "../ppt/types";
 import { useLocale } from "../i18n";
 import { specWorkbenchKey, useNavWorkbenchIcon } from "../workbench/navigation-store";
 import { workbenchIconSrc } from "../components/workbench-info-dialog";
+import { DeletionApprovalCard } from "./approval-card";
+import type { ApprovalScope, DeletionApprovalDecision } from "./approval-card";
 
 const AUTOMATION_CARD_CSS = `
 @keyframes ac-bg{from{opacity:0}to{opacity:1}}
@@ -544,7 +546,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
     );
   }
   if (msg.role === "process") return (
-    <div className="w-full max-w-[768px]"><ExecutionProcess running={Boolean(msg.thinking)} stopped={Boolean(msg.stopped)} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onGoalDone={() => advance(index)} /></div>
+    <div className="w-full max-w-[768px]"><ExecutionProcess running={Boolean(msg.thinking)} stopped={Boolean(msg.stopped)} waitingApproval={Boolean(msg.waitingApproval)} processStatus={msg.processStatus} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onGoalDone={() => advance(index)} /></div>
   );
   if (msg.role === "result") return (
     <div className="w-full max-w-[768px]"><PptResultMessage onOpen={() => onOpenPpt?.()} onRegenerate={onRegeneratePpt} /></div>
@@ -659,7 +661,35 @@ function enterKeyOf(conversationId: number | null, msg: Message, index: number):
   return msg.runId === undefined ? base : `${base}#${msg.runId}`;
 }
 
-function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onOpenConnectors }: {
+// 审批终态 / 核验状态的内联历史说明：只说明事实与安全边界，不提供原审批按钮、不自动重试。
+// 特别地：记录丢失（unavailable）与结果未知（unknown）绝不能提示用户"重新发起删除 / 直接重试"，
+// 因为原删除可能已经执行或正在执行。
+function approvalNoticeText(approval: ApprovalMessage): string | undefined {
+  switch (approval.status) {
+    case "verifying":
+      return "正在核验审批状态…";
+    case "consumed":
+      if (approval.outcome === "executed") return "该审批已处理：删除操作已执行。";
+      if (approval.outcome === "not_executed") return "该审批已处理：删除操作未执行。";
+      return "该审批已处理，但执行结果无法确认；请勿重复执行原删除，请先确认实际数据。";
+    case "in_progress":
+      return "该操作正在处理中，结果尚未确认，暂不能重复确认，也不要重复发起删除。";
+    case "submitted":
+      return "您的决定已提交，正在等待同批其他操作确认后统一执行，删除尚未执行；无需重复确认，也不要重复发起删除。";
+    case "expired":
+      return "该审批已过期，未执行删除；如仍需删除，请重新确认目标后发起。";
+    case "unavailable":
+      return "原审批记录已丢失（服务可能已重启），无法确认删除是否已执行或正在进行，请不要直接重复删除；请先确认实际结果。";
+    case "unknown":
+      return "删除结果未知，无法确认是否已执行；已禁止重试，请不要直接重复删除，请先确认实际数据。";
+    case "verify_failed":
+      return "暂时无法确认审批状态，请重新查询";
+    default:
+      return undefined;
+  }
+}
+
+function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onOpenConnectors, deletionApproval, approvalPreviewDecision, onResetApprovalPreview, onResolveDeletionApproval, onRetryApprovalVerification }: {
   input: string;
   onInputChange: (v: string) => void;
   onSend: (text?: string, attachments?: ChatAttachment[]) => void;
@@ -679,6 +709,15 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   onAutomationOperate?: (label: string, taskId: string) => void;
   onOpenWorkbench?: (card?: WorkbenchCardRef) => void;
   onOpenConnectors?: () => void;
+  deletionApproval?: {
+    targetName: string;
+    onApprove: (scope: ApprovalScope) => void;
+    onReject: () => void;
+  };
+  approvalPreviewDecision?: DeletionApprovalDecision;
+  onResetApprovalPreview?: () => void;
+  onResolveDeletionApproval?: (approval: ApprovalMessage, decision: "approve" | "reject", scope: "once" | "conversation") => void;
+  onRetryApprovalVerification?: (conversationId: number, approvalId: string) => void;
 }) {
   const { t } = useLocale();
   // 会话与生成属于聊天域：从 Context 取，不再由 App 一层层传下来。
@@ -1209,8 +1248,13 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
     enteredKeys.forEach(key => keys.add(key));
     enterStateRef.current = { conv: conversationId, keys };
   });
+  const pendingDeletionApproval = [...messages].reverse().find(message => message.approval?.status === "pending")?.approval;
+  // 终态 / 核验说明只作为历史消息旁边的内联提示渲染（随消息流滚动），
+  // 绝不占据底部输入区、不遮挡后续新消息；有它时输入框照常可用。
+  // 允许继续聊天不等于允许重试原删除：只有 pending 才渲染审批按钮，其余状态一律不提供。
+  const showComposer = showInput && !pendingDeletionApproval;
   return (
-    <div className="flex-1 min-h-0 bg-white flex flex-col">
+    <div className="relative flex-1 min-h-0 bg-white flex flex-col">
       <style>{`@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}@keyframes followUpIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}@keyframes msgEnter{0%{opacity:0;transform:translateY(32px)}100%{opacity:1;transform:translateY(0)}}.msg-enter{animation:msgEnter 300ms cubic-bezier(0.22,1,0.36,1) backwards}@media (prefers-reduced-motion: reduce){.msg-enter{animation:none}}${RICH_TEXT_CSS}${RESULT_CARD_CSS}${USER_BUBBLE_CSS}`}</style>
       {/* 时间轴定位层：relative 只包住对话滚动区（不含输入框），导航条 right-0 + top-1/2 贴右边缘垂直居中 */}
       <div className="relative min-h-0 flex-1">
@@ -1222,7 +1266,10 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
                 免得最新一行字压在它下面。 */}
             <div ref={contentRef} className="conversation-messages flex flex-col pt-[16px] pb-[80px]">
               {messages.map((msg, i) => {
-                if (i > revealed) return null;
+                const approvalNotice = msg.approval ? approvalNoticeText(msg.approval) : undefined;
+                // 带审批状态提示的消息即使还在逐条揭示也要渲染提示本身（审批消息是空的 AI 行），
+                // 否则刷新核验期间用户看不到"正在核验"。其它未揭示消息照旧跳过。
+                if (i > revealed && !approvalNotice) return null;
                 // key 带上会话 id + 消息角色：切换会话、以及同一 index 上 process→ai 替换时都强制重挂。
                 // 否则无工具轮里 process 被移除、ai 补到同一 index，React 会复用 process 的 ChatMessageRow
                 // 实例（revealed 仍是 MAX_SAFE_INTEGER），正文就会整段蹦出来而不是逐字打字。
@@ -1236,11 +1283,33 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
                 if (msg.role === "process" && taskComplete) {
                   return i === firstProcessIndex ? <div key={rowKey} className={`w-full ${spacingBefore(i)}`}><MergedProcess presets={processPresets} /></div> : null;
                 }
+                const approval = msg.approval;
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
                     <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
                       <ChatMessageRow msg={msg} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} advance={advance} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onRegenerateMessage={onRegenerateMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
                     </MessageEnter>
+                    {approval && approvalNotice ? (
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        data-testid="approval-verification-status"
+                        data-approval-id={approval.approvalId}
+                        data-approval-status={approval.status}
+                        className="mt-[8px] flex w-full max-w-[768px] flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-[16px] border border-[#e6e6e6] bg-white p-[16px] text-[14px] leading-[22px] text-[rgba(24,24,24,0.6)]"
+                      >
+                        <span>{approvalNotice}</span>
+                        {["verify_failed", "in_progress", "unknown", "unavailable"].includes(approval.status) && onRetryApprovalVerification && (
+                          <button
+                            type="button"
+                            onClick={() => onRetryApprovalVerification(conversationId ?? -1, approval.approvalId)}
+                            className="rounded-[4px] bg-[#1e63f5] px-[12px] py-[5px] text-[14px] text-white hover:bg-[#4788ff]"
+                          >
+                            重新查询
+                          </button>
+                        )}
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}
@@ -1253,7 +1322,62 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
         {/* 对话时间轴导航条：固定悬浮在对话流右侧，垂直居中；显示条件与滚动联动都在组件内部处理 */}
         <ChatTimelineNavigator scrollRef={scrollRef} rounds={timelineRounds} onJump={jumpToTimelineRound} />
       </div>
-      <div aria-hidden={!showInput} className={`conversation-gutter shrink-0 transition-opacity duration-200 ${showInput ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
+      {pendingDeletionApproval && !approvalPreviewDecision ? (
+        <div className="conversation-gutter absolute bottom-[22px] left-1/2 z-20 w-full -translate-x-1/2">
+          <div className="conversation-content mx-auto w-full">
+            {pendingDeletionApproval.targetName?.trim() ? (
+              <DeletionApprovalCard
+                targetName={pendingDeletionApproval.targetName}
+                disabled={Boolean(pendingDeletionApproval.submitting)}
+                onApprove={scope => onResolveDeletionApproval?.(pendingDeletionApproval, "approve", scope)}
+                onReject={() => onResolveDeletionApproval?.(pendingDeletionApproval, "reject", "once")}
+              />
+            ) : (
+              <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+                无法安全识别待删除目标，操作已阻止。请重新描述目标后再试。
+              </div>
+            )}
+          </div>
+        </div>
+      ) : deletionApproval ? (
+        <div className="conversation-gutter absolute bottom-[22px] left-1/2 z-20 w-full -translate-x-1/2">
+          <div className="conversation-content mx-auto w-full">
+            <DeletionApprovalCard
+              targetName={deletionApproval.targetName}
+              onApprove={deletionApproval.onApprove}
+              onReject={deletionApproval.onReject}
+            />
+          </div>
+        </div>
+      ) : approvalPreviewDecision ? (
+        <div className="conversation-gutter absolute bottom-[22px] left-1/2 z-20 w-full -translate-x-1/2">
+          <div
+            aria-live="polite"
+            className="conversation-content mx-auto flex w-full flex-col items-start gap-[8px] rounded-[16px] border border-[#fc5926] bg-white p-[16px] shadow-[0_0_12px_rgba(24,24,24,0.08)]"
+            role="status"
+          >
+            <p className="m-0 text-[14px] leading-[22px] text-[rgba(24,24,24,0.88)]">
+              {approvalPreviewDecision.kind === "rejected"
+                ? "已拒绝删除。"
+                : approvalPreviewDecision.scope === "conversation"
+                  ? "已允许本次删除，并允许此对话后续所有删除操作。"
+                  : "已允许本次删除。"}
+            </p>
+            <span className="text-[14px] leading-[22px] text-[rgba(24,24,24,0.6)]">
+              仅本地 UI 演示，不会执行真实删除。
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              onClick={onResetApprovalPreview}
+              className="rounded-[4px] bg-[#1e63f5] px-[12px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#4788ff]"
+            >
+              重置预览
+            </Button>
+          </div>
+        </div>
+      ) : (
+      <div aria-hidden={!showComposer} className={`conversation-gutter shrink-0 transition-opacity duration-200 ${showComposer ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
         <div className="conversation-content relative mx-auto w-full">
             {/* 回到底部按钮（Figma 122:1719）：输入框上方 32px 居中；出现动画 缩放 0.8→1、透明度 0→1 */}
             <button
@@ -1288,6 +1412,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
             />
         </div>
       </div>
+      )}
       <div className="shrink-0 flex items-center justify-center p-[4px]">
         <span className="text-[10px] text-[rgba(0,0,0,0.26)]">{t("内容由AI生成，仅供参考")}</span>
       </div>

@@ -24,8 +24,9 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // 分片名会被塞进 matrix、再拼进任务名；文件名会被拼进命令行。只放行最保守的字符集。
 export const FILE_NAME_PATTERN = /^[A-Za-z0-9._-]+\.test\.mjs$/;
 
-// 校准后每片目标为 185 秒测试时间，CI 任务另有约 55 秒固定开销。
-export const DEFAULT_TARGET_SECONDS = 185;
+// 校准后每片目标为 195 秒测试时间，CI 任务另有约 55 秒固定开销。
+// 新增审批浏览器回归后 14 片方案的最重片约 190 秒，目标相应上调以保留装箱余量。
+export const DEFAULT_TARGET_SECONDS = 195;
 // 限制 CI 矩阵的任务数，减少重复固定开销和排队。
 export const MAX_SHARDS = 14;
 // 未知文件的默认权重：构建/启动之外的余量（15 秒）+ 每个用例 8 秒。

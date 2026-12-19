@@ -1,6 +1,7 @@
 import { forwardRef, memo, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "../toast";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../components/ui/dialog";
+import { Badge } from "../components/ui/badge";
 import { DotmCircular2 } from "../components/dotm-circular-2";
 import { OperationMenu } from "../components/operation-menu";
 import { SmallTip } from "../components/task-artifacts";
@@ -470,7 +471,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   const { locale, setLocale, t } = useLocale();
   // 会话域：任务投影（不含 messages）、活动会话、执行中/未读标记，以及置顶/重命名/移动/归档这些操作。
   // 从 Context 取而不是由 App 逐层传，流式正文变化时这里不会跟着重渲染。
-  const { tasks: domainTasks, activeId, runningTaskIds, unreadTaskIds, actions: taskActions } = useConversationDomain();
+  const { tasks: domainTasks, activeId, runningTaskIds, unreadTaskIds, pendingApprovalTaskIds, actions: taskActions } = useConversationDomain();
   // 工作台加入导航后，生成它的任务挂在导航项上、不再出现在侧栏任务列表；
   // 工作台取消导航后（nav store 变化触发重渲染）任务自动回到列表。
   const navWorkbenches = useNavWorkbenches();
@@ -742,7 +743,10 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     return null;
   };
   const renderTaskStatus = (taskId: number) =>
-    renderStatusIcon(runningTaskIds.has(taskId), unreadTaskIds.has(taskId));
+    renderStatusIcon(
+      runningTaskIds.has(taskId) && !pendingApprovalTaskIds.has(taskId),
+      unreadTaskIds.has(taskId),
+    );
   const renderTaskTrailing = (taskId: number, pinned: boolean, isHover: boolean, hasMenu: boolean) => {
     const status = renderTaskStatus(taskId);
     const pinIcon = !status && pinned ? (
@@ -774,6 +778,18 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       </button>
     );
     const showMore = isHover || hasMenu;
+    if (pendingApprovalTaskIds.has(taskId)) {
+      return (
+        <span className="flex shrink-0 items-center gap-[8px]">
+          {showMore ? moreButton : <span className="flex items-center px-[2px]">
+            <Badge className="rounded-full border-0 bg-[#1e63f5] px-[8px] py-[1px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#fffffffa]">
+              {t("待确认")}
+            </Badge>
+          </span>}
+          {status ?? pinIcon}
+        </span>
+      );
+    }
     // 有状态图标 / 置顶标记：保留常驻 24px 槽位（信息本身要占地方），hover 时「...」覆盖其上
     if (status || pinIcon) {
       return (

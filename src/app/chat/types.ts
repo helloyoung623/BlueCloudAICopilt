@@ -41,9 +41,20 @@ export type WorkbenchModule = {
 };
 export type WorkbenchDoc = { name: string; purpose?: string; modules: WorkbenchModule[] };
 
+export type ApprovalMessage = {
+  threadId: string; approvalId: string; label: string; summary: string;
+  // verifying：刷新后正在向服务端只读核验；其余终态由核验 / 恢复事件写入。
+  // submitted：本条决定已提交，但同批危险工具尚未全部获批、整批还没执行（工具未执行）；
+  // 不是待审批（不给按钮），也不是结果未知（不能提示"可能已删除"）。
+  status: "verifying" | "pending" | "submitted" | "approved" | "rejected" | "failed" | "expired" | "not_executed" | "unknown" | "consumed" | "in_progress" | "unavailable" | "verify_failed";
+  // 服务端核验返回的真实执行结果（consumed / expired 时持久化，刷新后据此区分安全提示）。
+  outcome?: "not_executed" | "executed" | "unknown";
+  targetName?: string; conversationKey?: string; submitting?: boolean;
+};
 export type Message = {
   role: "user" | "ai" | "process" | "result";
   text: string;
+  approval?: ApprovalMessage;
   // 发送时间（毫秒时间戳，操作栏按统一格式显示为「2026-12-18 09:19」）。
   // 只有用户消息带这个字段；老历史里没有，操作栏就不显示时间，绝不补当前时间。
   at?: number;
@@ -54,6 +65,8 @@ export type Message = {
   outlookMails?: OutlookMail[];
   attachments?: ChatAttachment[];
   thinking?: boolean;
+  waitingApproval?: boolean;
+  processStatus?: "failed" | "executed" | "unknown";
   // 这一轮被中断（用户点「暂停生成」）：执行过程显示「已停止生成」，不显示「任务已完成」
   stopped?: boolean;
   variant?: ProcessVariant;
@@ -84,6 +97,7 @@ export type Message = {
 // 一条历史会话。消息只在内存里，没有服务端持久化。
 export type HistoryItem = {
   id: number;
+  conversationKey?: string;
   title: string;
   pinned?: boolean;
   messages: Message[];

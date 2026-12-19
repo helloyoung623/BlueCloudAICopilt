@@ -9,6 +9,7 @@ export type ConversationDomain = {
   activeId: number | null;
   runningTaskIds: ReadonlySet<number>;
   unreadTaskIds: ReadonlySet<number>;
+  pendingApprovalTaskIds: ReadonlySet<number>;
   actions: ConversationActions;
 };
 

@@ -12,6 +12,7 @@ export type AgentStreamCallbacks = {
   // 正文没写完的异常结束：由调用方清掉流中的消息并标记发送失败。
   onFailed: () => void;
   onError: (message: string) => void;
+  onPaused?: () => void;
 };
 
 type StreamRunner = (options: StreamChatOptions) => Promise<void>;
@@ -28,6 +29,7 @@ export type StartAgentStreamOptions = {
   automationSeed?: StreamChatOptions["automationSeed"];
   // 「构建工作台」入口发起的一轮：透传给服务端，用于摘掉 create_automation 并换用工作台系统提示。
   workbench?: boolean;
+  conversationKey?: string;
   callbacks: AgentStreamCallbacks;
   // 测试注入；生产默认走真实 /api/chat 的 SSE 客户端。
   stream?: StreamRunner;
@@ -44,6 +46,7 @@ export function startAgentStream({
   automationRun,
   automationSeed,
   workbench,
+  conversationKey,
   callbacks,
   stream = streamChat,
 }: StartAgentStreamOptions): void {
@@ -52,6 +55,7 @@ export function startAgentStream({
   controller.registerController(conversationId, runId, abortController);
   let sawAnswerEnd = false;
   let sawRunEnd = false;
+  let sawRunPaused = false;
   // 服务端已通过 run.error 报过失败：调用方已提示并收尾，连接结束时不再补兜底的「模型调用失败」。
   let sawRunError = false;
   const isCurrent = () => controller.isCurrent(conversationId, runId) && !abortController.signal.aborted;
@@ -65,6 +69,7 @@ export function startAgentStream({
       controller.phaseEnd(conversationId, runId);
     }
     if (event.type === "run.end") sawRunEnd = true;
+    if (event.type === "run.paused") { sawRunPaused = true; controller.phaseEnd(conversationId, runId); callbacks.onPaused?.(); }
     if (event.type === "run.error") sawRunError = true;
     callbacks.onEvent(event);
     // 整轮收齐或明确报错时立刻清理本轮；正文结束（answer.end）不在这里清理，
@@ -85,6 +90,7 @@ export function startAgentStream({
     automationRun,
     automationSeed,
     workbench,
+    conversationKey,
     onEvent: handleEvent,
   }).then(() => {
     // 连接已经结束，无论事件齐不齐都先摘掉「本轮」的连接登记；带 runId 保证
@@ -95,8 +101,10 @@ export function startAgentStream({
       aborted: abortController.signal.aborted,
       sawAnswerEnd,
       sawRunEnd,
+      sawRunPaused,
     });
     if (kind === "cancelled" || kind === "completed") return;
+    if (kind === "paused") return;
     // 失败已经通过 run.error 事件提示过：不再走兜底失败，避免同时弹出两条报错 toast。
     if (sawRunError) return;
     // 已被同一会话的新一轮取代：迟到的收尾不许改当前轮次。

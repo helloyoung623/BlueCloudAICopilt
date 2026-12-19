@@ -11,6 +11,10 @@ export type AgentIntent = { type: string; text: string; status?: "done" | "runni
 
 export type AgentEvent =
   | { type: "run.start"; data: { runId?: number | null } }
+  | { type: "approval.required"; data: { threadId: string; approvalId: string; tool: string; label: string; summary: string; risk: "dangerous"; targetName?: string; conversationKey?: string } }
+  | { type: "run.paused"; data: { threadId: string; approvalId: string } }
+  | { type: "run.resume"; data: { threadId: string; approvalId: string; decision: "approve" | "reject"; conversationKey?: string } }
+  | { type: "tool.result"; data: { callId: string; name: string; label: string; ok: boolean; round?: number; output: unknown; approvalId?: string; approvalDecision?: "approve" | "reject"; approvalStatus?: "approved" | "rejected" | "failed" } }
   // 服务端按用户原话判出的意图（工作台 / PPT / 自动化 / 调研），run.start 之后立刻下发
   | { type: "intent.mode"; data: { mode: "workbench" | "ppt" | "automation" | "research" | "chat"; reason?: string } }
   // 本轮首选模型与降级情况：仅用于类型定义和排查，前端不展示模型名。
@@ -20,7 +24,7 @@ export type AgentEvent =
   | { type: "plan.summary"; data: { text: string; title?: string; round?: number; intents?: AgentIntent[]; slots?: number[]; actions?: { label: string; icon: string; running?: string }[] } }
   | { type: "step.end"; data: { index: number; label?: string } }
   | { type: "tool.call"; data: { callId: string; name: string; label: string; icon: string; running: string; round?: number; args: Record<string, unknown> } }
-  | { type: "tool.result"; data: { callId: string; name: string; label: string; ok: boolean; round?: number; output: unknown } }
+
   // 结果自检：正文发出前服务端先跟本轮工具记录对账，不通过就重写一次
   | { type: "verify.start"; data: { attempt: number; label: string } }
   | { type: "verify.retry"; data: { attempt: number; label: string; note?: string } }
@@ -31,7 +35,7 @@ export type AgentEvent =
   | { type: "report.file"; data: { id: string; name: string; format: "docx" | "pdf" | "md"; mime: string; size: number; base64: string; demo?: boolean } }
   | { type: "answer.end"; data: Record<string, never> }
   | { type: "run.end"; data: { text?: string; plainText?: string; usage?: unknown; sources?: AgentSource[]; followUps?: string[] } }
-  | { type: "run.error"; data: { code?: string | number; message?: string } }
+  | { type: "run.error"; data: { code?: string | number; message?: string; outcome?: "not_executed" | "executed" | "unknown"; retryable?: boolean } }
   | { type: string; data: Record<string, unknown> };
 
 export type StreamChatOptions = {
@@ -49,76 +53,129 @@ export type StreamChatOptions = {
   // 本轮是「构建工作台」入口发起的：服务端据此摘掉 create_automation，并改用工作台专用的系统提示，
   // 避免把「帮我搭建一个项目管理工作台」答成「创建定时汇总任务」。
   workbench?: boolean;
+  conversationKey?: string;
   onEvent: (event: AgentEvent) => void;
 };
 
-export async function streamChat({ messages, runId, signal, model, modelToken, demoMode, automationRun, automationSeed, workbench, onEvent }: StreamChatOptions): Promise<void> {
+async function consumeSseResponse(response: Response, signal: AbortSignal, onEvent: (event: AgentEvent) => void): Promise<void> {
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({})) as { error?: string; code?: string; outcome?: "not_executed" | "executed" | "unknown"; retryable?: boolean }
+    throw Object.assign(new Error(detail.error ?? `服务返回 ${response.status}`), { status: response.status, code: detail.code, outcome: detail.outcome, retryable: detail.retryable })
+  }
+  if (!response.body) throw new Error("浏览器不支持流式响应")
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ""
+  let sawAnswerEnd = false
+  try {
+    while (true) {
+      let chunk: ReadableStreamReadResult<Uint8Array>
+      try { chunk = await reader.read() } catch (error) {
+        if (signal.aborted) throw error
+        throw Object.assign(new Error("响应连接中断，本次任务未完成；服务可能超时或网络已断开，请稍后重试。"), { cause: error })
+      }
+      if (chunk.done) {
+        if (sawAnswerEnd) return
+        throw new Error("响应连接中断，本次任务未完成；未收到服务端的完成确认，请稍后重试。")
+      }
+      buffer += decoder.decode(chunk.value, { stream: true })
+      const parsed = parseSseBuffer(buffer)
+      buffer = parsed.rest
+      for (const event of parsed.events) {
+        if (event.type === "answer.end") sawAnswerEnd = true
+        onEvent(event as AgentEvent)
+        if (event.type === "run.end" || event.type === "run.error" || event.type === "run.paused") return
+      }
+    }
+  } finally { reader.releaseLock() }
+}
+export async function streamChat(options: StreamChatOptions): Promise<void> {
+  const { messages, runId, signal, model, modelToken, demoMode, automationRun, automationSeed, workbench, conversationKey, onEvent } = options
   const send = async (token?: string) => {
     try {
       return await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages,
-          runId,
-          ...(model ? { model } : {}),
-          ...(token ? { modelToken: token } : {}),
-          ...(automationRun ? { automationRun: true } : {}),
-          ...(automationSeed ? { automationSeed } : {}),
-          ...(workbench ? { workbench: true } : {}),
-        }),
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages, runId, ...(model ? { model } : {}), ...(token ? { modelToken: token } : {}), ...(automationRun ? { automationRun: true } : {}), ...(automationSeed ? { automationSeed } : {}), ...(workbench ? { workbench: true } : {}), ...(conversationKey ? { conversationKey } : {}) }),
         signal,
-      });
+      })
     } catch (error) {
-      if (signal.aborted) throw error;
-      if (error instanceof TypeError || (error instanceof DOMException && error.name === "NetworkError")) {
-        throw Object.assign(new Error("无法连接服务，本次请求未完成，请检查网络或稍后重试。"), { cause: error });
-      }
-      throw error;
+      if (signal.aborted) throw error
+      if (error instanceof TypeError || (error instanceof DOMException && error.name === "NetworkError")) throw Object.assign(new Error("无法连接服务，本次请求未完成，请检查网络或稍后重试。"), { cause: error })
+      throw error
     }
-  };
-  let response = await send(modelToken);
+  }
+  let response = await send(modelToken)
   if (demoMode && response.status === 403 && !signal.aborted) {
-    if (currentDemoModelRequest()?.token === modelToken) clearDemoModelAccess();
-    const refreshed = await ensureDemoModelRequest({ signal });
-    if (refreshed && !signal.aborted) response = await send(refreshed.token);
+    if (currentDemoModelRequest()?.token === modelToken) clearDemoModelAccess()
+    const refreshed = await ensureDemoModelRequest({ signal })
+    if (refreshed && !signal.aborted) response = await send(refreshed.token)
   }
+  await consumeSseResponse(response, signal, onEvent)
+}
+export type ApprovalStatusResult = {
+  // submitted：本条决定已提交，但同批危险工具尚未全部获批、整批还没执行（工具未执行）。
+  status: "pending" | "submitted" | "consumed" | "expired" | "in_progress" | "unavailable" | "invalid";
+  approvalId?: string; threadId?: string; targetName?: string; label?: string; summary?: string; conversationKey?: string;
+  outcome?: "not_executed" | "executed" | "unknown"; code?: string; error?: string;
+};
 
+const APPROVAL_STATUSES = new Set<ApprovalStatusResult["status"]>([
+  "pending", "submitted", "consumed", "expired", "in_progress", "unavailable", "invalid",
+]);
+const APPROVAL_OUTCOMES = new Set<NonNullable<ApprovalStatusResult["outcome"]>>([
+  "not_executed", "executed", "unknown",
+]);
+
+// 只读核验：刷新后确认服务端是否仍有这条待审批。绝不批准 / 恢复 / 执行工具。
+// 网络失败 / 非 2xx / 结构不对 / 审批 id 对不上都必须抛错，让调用方显示"暂时无法确认"，
+// 绝不能仅凭响应 JSON 里写着 pending 就恢复可点击按钮（哪怕 HTTP 是 500）。
+export async function checkApprovalStatus({ threadId, approvalId, signal }: { threadId: string; approvalId: string; signal?: AbortSignal }): Promise<ApprovalStatusResult> {
+  const url = `/api/approval-status?threadId=${encodeURIComponent(threadId)}&approvalId=${encodeURIComponent(approvalId)}`
+  const response = await fetch(url, { signal })
   if (!response.ok) {
-    const detail = await response.json().catch(() => ({})) as { error?: string };
-    throw new Error(detail.error ?? `服务返回 ${response.status}`);
+    throw Object.assign(new Error(`审批状态核验失败（HTTP ${response.status}）`), { status: response.status })
   }
-  if (!response.body) throw new Error("浏览器不支持流式响应");
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let sawAnswerEnd = false;
-
+  let payload: unknown
   try {
-    while (true) {
-      let chunk: ReadableStreamReadResult<Uint8Array>;
-      try {
-        chunk = await reader.read();
-      } catch (error) {
-        if (signal.aborted) throw error;
-        throw Object.assign(new Error("响应连接中断，本次任务未完成；服务可能超时或网络已断开，请稍后重试。"), { cause: error });
-      }
-      if (chunk.done) {
-        // 正文已完成但推荐追问未到时，保留既有的 body-only 收尾。
-        if (sawAnswerEnd) return;
-        throw new Error("响应连接中断，本次任务未完成；未收到服务端的完成确认，请稍后重试。");
-      }
-      buffer += decoder.decode(chunk.value, { stream: true });
-      const parsed = parseSseBuffer(buffer);
-      buffer = parsed.rest;
-      for (const event of parsed.events) {
-        if (event.type === "answer.end") sawAnswerEnd = true;
-        onEvent(event as AgentEvent);
-        if (event.type === "run.end" || event.type === "run.error") return;
-      }
-    }
-  } finally {
-    reader.releaseLock();
+    payload = await response.json()
+  } catch (error) {
+    throw Object.assign(new Error("审批状态核验响应格式错误"), { cause: error })
   }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("审批状态核验响应格式错误")
+  }
+  const data = payload as Record<string, unknown>
+  if (typeof data.status !== "string" || !APPROVAL_STATUSES.has(data.status as ApprovalStatusResult["status"])) {
+    throw new Error("审批状态核验响应包含未知状态")
+  }
+  const result = data as ApprovalStatusResult
+  // 除非法响应外，服务端必须回显原审批身份；pending 更必须严格等于本次请求，
+  // 防止并发/串会话响应或错误响应伪造出另一条可点击审批。
+  if (result.status !== "invalid") {
+    if (result.approvalId !== approvalId || result.threadId !== threadId) {
+      throw new Error("审批状态响应与本次核验的审批不匹配")
+    }
+  }
+  if (result.status === "consumed") {
+    if (typeof result.outcome !== "string" || !APPROVAL_OUTCOMES.has(result.outcome as NonNullable<ApprovalStatusResult["outcome"]>)) {
+      throw new Error("审批已处理状态的执行结果缺失或非法")
+    }
+  }
+  if (result.outcome !== undefined && (typeof result.outcome !== "string" || !APPROVAL_OUTCOMES.has(result.outcome as NonNullable<ApprovalStatusResult["outcome"]>))) {
+    throw new Error("审批状态的执行结果字段非法")
+  }
+  return result
+}
+
+export type ResumeChatOptions = {
+  threadId: string; approvalId: string; decision: "approve" | "reject"; scope: "once" | "conversation";
+  model?: "zhipu" | "deepseek"; modelToken?: string; signal: AbortSignal; onEvent: (event: AgentEvent) => void;
+}
+export async function resumeChat({ threadId, approvalId, decision, scope, model, modelToken, signal, onEvent }: ResumeChatOptions): Promise<void> {
+  const response = await fetch("/api/chat-resume", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ threadId, approvalId, decision, scope, ...(model ? { model } : {}), ...(modelToken ? { modelToken } : {}) }),
+    signal,
+  })
+  await consumeSseResponse(response, signal, onEvent)
 }
