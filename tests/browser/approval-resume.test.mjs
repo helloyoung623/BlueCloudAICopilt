@@ -3,15 +3,17 @@ import { test } from "node:test";
 import { chatText, clickSidebarTask, clickText, sendMessage, sleep, waitForText, withPage } from "./harness.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
+// 本文件只验证服务端审批/恢复状态机：夹具目标使用内容名称而非「文件/附件/PDF」或带扩展名的文件名，
+// 避免被产品对明确文件删除请求的本地拒绝（见 file-deletion-refusal.test.mjs）提前拦截。
 let app;
 let browser;
 setupBrowserFixture(fixture => { ({ app, browser } = fixture); });
 
 test("审批暂停后显示等待；批准经 /api/chat-resume 恢复，结果未知不允许重复提交", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-1", approvalId: "approval-browser-1", targetName: "预算草稿.txt" } });
-    assert.ok(await sendMessage(page, "删除预算草稿.txt"));
-    await waitForText(page, "允许删除「预算草稿.txt」内容吗？", 15000);
+    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-1", approvalId: "approval-browser-1", targetName: "预算草稿" } });
+    assert.ok(await sendMessage(page, "删除预算草稿"));
+    await waitForText(page, "允许删除「预算草稿」内容吗？", 15000);
     await waitForText(page, "等待审批", 10000);
     assert.ok(!(await chatText(page)).includes("任务已完成"), "审批暂停不能显示任务已完成");
     // 进入等待审批态后 ExecutionProcess 若仍提前 return，会触发 React error #300；
@@ -39,19 +41,19 @@ test("审批暂停后显示等待；批准经 /api/chat-resume 恢复，结果�
 // 允许本次：真实 tool.result 落地后才收尾，请求字段准确，不显示任务已完成的误报。
 test("允许本次：tool.result 带审批结果落地后卡片消失、正文更新且无 Hooks 异常", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-ok", approvalId: "approval-browser-ok", targetName: "合同扫描件.pdf" } });
-    assert.ok(await sendMessage(page, "删除合同扫描件.pdf"));
-    await waitForText(page, "允许删除「合同扫描件.pdf」内容吗？", 15000);
+    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-ok", approvalId: "approval-browser-ok", targetName: "合同扫描件" } });
+    assert.ok(await sendMessage(page, "删除合同扫描件"));
+    await waitForText(page, "允许删除「合同扫描件」内容吗？", 15000);
     mock.respondToNextResume({ events: [
       { type: "run.resume", data: { threadId: "thread-browser-ok", approvalId: "approval-browser-ok", decision: "approve" } },
-      { type: "tool.result", data: { callId: "c1", name: "debug_delete_note", label: "删除「合同扫描件.pdf」", ok: true, output: { noteId: "合同扫描件.pdf", deleted: true }, approvalId: "approval-browser-ok", approvalDecision: "approve", approvalStatus: "approved" } },
+      { type: "tool.result", data: { callId: "c1", name: "debug_delete_note", label: "删除「合同扫描件」", ok: true, output: { noteId: "合同扫描件", deleted: true }, approvalId: "approval-browser-ok", approvalDecision: "approve", approvalStatus: "approved" } },
       { type: "answer.start", data: {} },
-      { type: "message.delta", data: { text: "已删除合同扫描件.pdf。" } },
+      { type: "message.delta", data: { text: "已删除合同扫描件。" } },
       { type: "answer.end", data: {} },
-      { type: "run.end", data: { text: "已删除合同扫描件.pdf。", followUps: [] } },
+      { type: "run.end", data: { text: "已删除合同扫描件。", followUps: [] } },
     ] });
     assert.ok(await clickText(page, "允许本次"), "审批卡应提供「允许本次」按钮");
-    await waitForText(page, "已删除合同扫描件.pdf。", 10000);
+    await waitForText(page, "已删除合同扫描件。", 10000);
     assert.equal(mock.resumeCalls.length, 1);
     assert.deepEqual(
       { threadId: mock.resumeCalls[0].body.threadId, approvalId: mock.resumeCalls[0].body.approvalId, decision: mock.resumeCalls[0].body.decision, scope: mock.resumeCalls[0].body.scope },
@@ -66,12 +68,12 @@ test("允许本次：tool.result 带审批结果落地后卡片消失、正文�
 // 拒绝：decision=reject 原样上报，审批卡消失，不显示成功或任务完成。
 test("拒绝：请求 decision=reject、不执行工具、审批卡消失且不显示完成", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-reject", approvalId: "approval-browser-reject", targetName: "临时稿.docx" } });
-    assert.ok(await sendMessage(page, "删除临时稿.docx"));
-    await waitForText(page, "允许删除「临时稿.docx」内容吗？", 15000);
+    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-reject", approvalId: "approval-browser-reject", targetName: "临时稿" } });
+    assert.ok(await sendMessage(page, "删除临时稿"));
+    await waitForText(page, "允许删除「临时稿」内容吗？", 15000);
     mock.respondToNextResume({ events: [
       { type: "run.resume", data: { threadId: "thread-browser-reject", approvalId: "approval-browser-reject", decision: "reject" } },
-      { type: "tool.result", data: { callId: "c1", name: "debug_delete_note", label: "删除「临时稿.docx」", ok: false, output: { rejected: true }, approvalId: "approval-browser-reject", approvalDecision: "reject", approvalStatus: "rejected" } },
+      { type: "tool.result", data: { callId: "c1", name: "debug_delete_note", label: "删除「临时稿」", ok: false, output: { rejected: true }, approvalId: "approval-browser-reject", approvalDecision: "reject", approvalStatus: "rejected" } },
       { type: "answer.start", data: {} },
       { type: "message.delta", data: { text: "好的，已取消这次删除。" } },
       { type: "answer.end", data: {} },
@@ -90,9 +92,9 @@ test("拒绝：请求 decision=reject、不执行工具、审批卡消失且不�
 // 批准但工具失败：outcome 依据事实，显示失败并禁止重试，不谎称成功。
 test("工具失败：删除未执行不可重试，不显示成功", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-fail", approvalId: "approval-browser-fail", targetName: "草稿.txt" } });
-    assert.ok(await sendMessage(page, "删除草稿.txt"));
-    await waitForText(page, "允许删除「草稿.txt」内容吗？", 15000);
+    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-fail", approvalId: "approval-browser-fail", targetName: "草稿" } });
+    assert.ok(await sendMessage(page, "删除草稿"));
+    await waitForText(page, "允许删除「草稿」内容吗？", 15000);
     mock.respondToNextResume({ events: [
       { type: "run.resume", data: { threadId: "thread-browser-fail", approvalId: "approval-browser-fail", decision: "approve" } },
       { type: "run.error", data: { code: "APPROVAL_RESUME_FAILED", message: "删除未执行", outcome: "not_executed", retryable: false } },
@@ -109,9 +111,9 @@ test("工具失败：删除未执行不可重试，不显示成功", { timeout: 
 // 双击同一审批卡：客户端 submitting 守卫必须让它只发一次恢复请求。
 test("双击允许本次：只发送一次恢复请求，不重复执行", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-dbl", approvalId: "approval-browser-dbl", targetName: "重复稿.txt" } });
-    assert.ok(await sendMessage(page, "删除重复稿.txt"));
-    await waitForText(page, "允许删除「重复稿.txt」内容吗？", 15000);
+    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-dbl", approvalId: "approval-browser-dbl", targetName: "重复稿" } });
+    assert.ok(await sendMessage(page, "删除重复稿"));
+    await waitForText(page, "允许删除「重复稿」内容吗？", 15000);
     mock.respondToNextResume({ events: [
       { type: "run.resume", data: { threadId: "thread-browser-dbl", approvalId: "approval-browser-dbl", decision: "approve" } },
       { type: "run.error", data: { code: "APPROVAL_RESUME_FAILED", message: "结果无法确认", outcome: "unknown", retryable: false } },
@@ -131,9 +133,9 @@ test("双击允许本次：只发送一次恢复请求，不重复执行", { tim
 // 断流：只收到 run.resume 就 EOF，没有明确终态 → 按未知处理、禁止重试，不谎称成功。
 test("断流未知：只有 run.resume 后连接结束，显示结果未知并禁止重试", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-eof", approvalId: "approval-browser-eof", targetName: "断流稿.txt" } });
-    assert.ok(await sendMessage(page, "删除断流稿.txt"));
-    await waitForText(page, "允许删除「断流稿.txt」内容吗？", 15000);
+    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-eof", approvalId: "approval-browser-eof", targetName: "断流稿" } });
+    assert.ok(await sendMessage(page, "删除断流稿"));
+    await waitForText(page, "允许删除「断流稿」内容吗？", 15000);
     mock.respondToNextResume({ events: [
       { type: "run.resume", data: { threadId: "thread-browser-eof", approvalId: "approval-browser-eof", decision: "approve" } },
       // 没有 tool.result / run.end / run.error：连接直接结束。
@@ -150,9 +152,9 @@ test("断流未知：只有 run.resume 后连接结束，显示结果未知并�
 // 可重试前置失败：服务端明确 not_executed + retryable 时释放占位，按钮恢复且再次点击真的发出第二次请求。
 test("可重试失败：恢复按钮后再次点击确实发送第二次恢复请求", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-retry", approvalId: "approval-browser-retry", targetName: "可重试稿.txt" } });
-    assert.ok(await sendMessage(page, "删除可重试稿.txt"));
-    await waitForText(page, "允许删除「可重试稿.txt」内容吗？", 15000);
+    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-retry", approvalId: "approval-browser-retry", targetName: "可重试稿" } });
+    assert.ok(await sendMessage(page, "删除可重试稿"));
+    await waitForText(page, "允许删除「可重试稿」内容吗？", 15000);
     mock.respondToNextResume({ events: [
       { type: "run.resume", data: { threadId: "thread-browser-retry", approvalId: "approval-browser-retry", decision: "approve" } },
       { type: "run.error", data: { code: "APPROVAL_PRECONDITION_FAILED", message: "前置条件未满足，删除未执行", outcome: "not_executed", retryable: true } },
@@ -167,14 +169,14 @@ test("可重试失败：恢复按钮后再次点击确实发送第二次恢复�
     // 第二次：真正执行成功。
     mock.respondToNextResume({ events: [
       { type: "run.resume", data: { threadId: "thread-browser-retry", approvalId: "approval-browser-retry", decision: "approve" } },
-      { type: "tool.result", data: { callId: "c2", name: "debug_delete_note", label: "删除「可重试稿.txt」", ok: true, output: { deleted: true }, approvalId: "approval-browser-retry", approvalDecision: "approve", approvalStatus: "approved" } },
+      { type: "tool.result", data: { callId: "c2", name: "debug_delete_note", label: "删除「可重试稿」", ok: true, output: { deleted: true }, approvalId: "approval-browser-retry", approvalDecision: "approve", approvalStatus: "approved" } },
       { type: "answer.start", data: {} },
-      { type: "message.delta", data: { text: "已删除可重试稿.txt。" } },
+      { type: "message.delta", data: { text: "已删除可重试稿。" } },
       { type: "answer.end", data: {} },
-      { type: "run.end", data: { text: "已删除可重试稿.txt。", followUps: [] } },
+      { type: "run.end", data: { text: "已删除可重试稿。", followUps: [] } },
     ] });
     assert.ok(await clickText(page, "允许本次"), "可重试失败后按钮应可再次点击");
-    await waitForText(page, "已删除可重试稿.txt。", 10000);
+    await waitForText(page, "已删除可重试稿。", 10000);
     assert.equal(mock.resumeCalls.length, 2, "修复前置条件后再次点击必须真的发出第二次恢复请求");
     assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null, "成功后不应再有可提交审批卡");
     assert.deepEqual(errors, []);
@@ -184,17 +186,17 @@ test("可重试失败：恢复按钮后再次点击确实发送第二次恢复�
 // 同批两个不同目标：第一项 tool.result 落地、第二项失败时，旧审批卡不能重新出现。
 test("连续两目标：第二项失败后不复用或重现第一项审批", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-seq", approvalId: "approval-seq-1", targetName: "第一稿.txt" } });
-    assert.ok(await sendMessage(page, "删除第一稿.txt 和第二稿.txt"));
-    await waitForText(page, "允许删除「第一稿.txt」内容吗？", 15000);
+    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-seq", approvalId: "approval-seq-1", targetName: "第一稿" } });
+    assert.ok(await sendMessage(page, "删除第一稿 和第二稿"));
+    await waitForText(page, "允许删除「第一稿」内容吗？", 15000);
     mock.respondToNextResume({ events: [
       { type: "run.resume", data: { threadId: "thread-browser-seq", approvalId: "approval-seq-1", decision: "approve" } },
-      { type: "tool.result", data: { callId: "c1", name: "debug_delete_note", label: "删除「第一稿.txt」", ok: true, output: { deleted: true }, approvalId: "approval-seq-1", approvalDecision: "approve", approvalStatus: "approved" } },
-      { type: "approval.required", data: { threadId: "thread-browser-seq", approvalId: "approval-seq-2", tool: "debug_delete_note", label: "删除「第二稿.txt」", summary: "删除「第二稿.txt」前需要您确认", targetName: "第二稿.txt", risk: "dangerous" } },
+      { type: "tool.result", data: { callId: "c1", name: "debug_delete_note", label: "删除「第一稿」", ok: true, output: { deleted: true }, approvalId: "approval-seq-1", approvalDecision: "approve", approvalStatus: "approved" } },
+      { type: "approval.required", data: { threadId: "thread-browser-seq", approvalId: "approval-seq-2", tool: "debug_delete_note", label: "删除「第二稿」", summary: "删除「第二稿」前需要您确认", targetName: "第二稿", risk: "dangerous" } },
       { type: "run.paused", data: { threadId: "thread-browser-seq", approvalId: "approval-seq-2" } },
     ] });
     assert.ok(await clickText(page, "允许本次"));
-    await waitForText(page, "允许删除「第二稿.txt」内容吗？", 10000);
+    await waitForText(page, "允许删除「第二稿」内容吗？", 10000);
     assert.equal(mock.resumeCalls.length, 1);
     assert.equal(mock.resumeCalls[0].body.approvalId, "approval-seq-1");
 
@@ -208,7 +210,7 @@ test("连续两目标：第二项失败后不复用或重现第一项审批", { 
     assert.equal(mock.resumeCalls.length, 2);
     assert.equal(mock.resumeCalls[1].body.approvalId, "approval-seq-2", "第二次请求必须用新的 approvalId");
     assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null, "第二项失败后不应重现任何可提交审批卡");
-    assert.ok(!(await chatText(page)).includes("允许删除「第一稿.txt」内容吗？"), "旧审批文案不能重新出现");
+    assert.ok(!(await chatText(page)).includes("允许删除「第一稿」内容吗？"), "旧审批文案不能重新出现");
     assert.deepEqual(errors, []);
   });
 });
@@ -216,12 +218,12 @@ test("连续两目标：第二项失败后不复用或重现第一项审批", { 
 // 允许此对话：实际请求带 scope=conversation，且结果落地后卡片消失。
 test("允许此对话：请求 scope=conversation 且后续收尾正确", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-scope", approvalId: "approval-scope-1", targetName: "整会话稿.txt" } });
-    assert.ok(await sendMessage(page, "删除整会话稿.txt"));
-    await waitForText(page, "允许删除「整会话稿.txt」内容吗？", 15000);
+    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-scope", approvalId: "approval-scope-1", targetName: "整会话稿" } });
+    assert.ok(await sendMessage(page, "删除整会话稿"));
+    await waitForText(page, "允许删除「整会话稿」内容吗？", 15000);
     mock.respondToNextResume({ events: [
       { type: "run.resume", data: { threadId: "thread-browser-scope", approvalId: "approval-scope-1", decision: "approve" } },
-      { type: "tool.result", data: { callId: "c1", name: "debug_delete_note", label: "删除「整会话稿.txt」", ok: true, output: { deleted: true }, approvalId: "approval-scope-1", approvalDecision: "approve", approvalStatus: "approved" } },
+      { type: "tool.result", data: { callId: "c1", name: "debug_delete_note", label: "删除「整会话稿」", ok: true, output: { deleted: true }, approvalId: "approval-scope-1", approvalDecision: "approve", approvalStatus: "approved" } },
       { type: "run.end", data: { text: "", followUps: [] } },
     ] });
     // 点开分段按钮菜单，选「允许此对话」。Radix 菜单需要真实指针事件，且菜单项是 role=menuitem。
@@ -251,9 +253,9 @@ test("允许此对话：请求 scope=conversation 且后续收尾正确", { time
 // 错误分类保守：unknown 即使带 retryable=true 也不解锁；缺 outcome 的 HTTP 错误同样按 unknown 锁死。
 test("保守分类：unknown 与缺 outcome 的错误都不恢复可提交按钮", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-conservative", approvalId: "approval-browser-conservative", targetName: "保守稿.txt" } });
-    assert.ok(await sendMessage(page, "删除保守稿.txt"));
-    await waitForText(page, "允许删除「保守稿.txt」内容吗？", 15000);
+    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-conservative", approvalId: "approval-browser-conservative", targetName: "保守稿" } });
+    assert.ok(await sendMessage(page, "删除保守稿"));
+    await waitForText(page, "允许删除「保守稿」内容吗？", 15000);
     // SSE 路径：outcome=unknown 却带 retryable=true，也不能当成可重试。
     mock.respondToNextResume({ events: [
       { type: "run.resume", data: { threadId: "thread-browser-conservative", approvalId: "approval-browser-conservative", decision: "approve" } },
@@ -272,9 +274,9 @@ test("保守分类：unknown 与缺 outcome 的错误都不恢复可提交按钮
 
 test("保守分类：HTTP 错误缺 outcome 时按 unknown 处理，不恢复按钮", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-http", approvalId: "approval-browser-http", targetName: "网络稿.txt" } });
-    assert.ok(await sendMessage(page, "删除网络稿.txt"));
-    await waitForText(page, "允许删除「网络稿.txt」内容吗？", 15000);
+    mock.hold({ summary: "正在处理删除请求", approval: { threadId: "thread-browser-http", approvalId: "approval-browser-http", targetName: "网络稿" } });
+    assert.ok(await sendMessage(page, "删除网络稿"));
+    await waitForText(page, "允许删除「网络稿」内容吗？", 15000);
     mock.respondToNextResume({
       status: 502,
       error: { code: "BAD_GATEWAY", error: "网关错误，结果无法确认" }, // 刻意不给 outcome/retryable
@@ -325,10 +327,10 @@ const pendingBadgeCount = (page) => page.evaluate(() =>
 
 test("刷新恢复：加载期间不显示审批卡，核验 pending 后恢复原 threadId/approvalId，且刷新不执行工具", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    const original = { threadId: "thread-browser-refresh", approvalId: "approval-browser-refresh", targetName: "刷新稿.txt" };
+    const original = { threadId: "thread-browser-refresh", approvalId: "approval-browser-refresh", targetName: "刷新稿" };
     mock.hold({ summary: "正在处理删除请求", approval: original });
-    assert.ok(await sendMessage(page, "删除刷新稿.txt"));
-    await waitForText(page, "允许删除「刷新稿.txt」内容吗？", 15000);
+    assert.ok(await sendMessage(page, "删除刷新稿"));
+    await waitForText(page, "允许删除「刷新稿」内容吗？", 15000);
     assert.ok(await page.$(APPROVAL_CARD), "刷新前应有可提交审批卡");
     await sleep(400); // 等 pending 审批落进 localStorage
 
@@ -347,7 +349,7 @@ test("刷新恢复：加载期间不显示审批卡，核验 pending 后恢复�
     assert.equal(mock.calls.length, 1, "刷新不应重新发起聊天请求");
 
     // 进入原任务：核验仍在途，只显示核验状态，不给按钮。
-    assert.ok(await clickSidebarTask(page, "删除刷新稿.txt"), "刷新后应能进入原任务");
+    assert.ok(await clickSidebarTask(page, "删除刷新稿"), "刷新后应能进入原任务");
     await waitForText(page, "正在核验审批状态", 10000);
     assert.equal(await page.$(APPROVAL_CARD), null, "核验期间不得显示可提交审批卡");
     assert.equal(await hasApprovalButtons(page), false, "核验期间不得有批准/拒绝按钮");
@@ -355,7 +357,7 @@ test("刷新恢复：加载期间不显示审批卡，核验 pending 后恢复�
 
     // 核验在途时切走再切回：仍不显示卡，也不重复发起核验。
     assert.ok(await clickText(page, "新任务"), "应能切到新任务");
-    assert.ok(await clickSidebarTask(page, "删除刷新稿.txt"), "应能切回原任务");
+    assert.ok(await clickSidebarTask(page, "删除刷新稿"), "应能切回原任务");
     await waitForText(page, "正在核验审批状态", 10000);
     assert.equal(await page.$(APPROVAL_CARD), null, "切回后核验期间仍不得显示审批卡");
     assert.equal(mock.statusCalls.length, 1, "切任务/切回不应重复核验同一审批");
@@ -366,14 +368,14 @@ test("刷新恢复：加载期间不显示审批卡，核验 pending 后恢复�
     assert.equal(await hasApprovalButtons(page), true, "核验为 pending 后应恢复可批准/拒绝的原审批卡");
     mock.respondToNextResume({ events: [
       { type: "run.resume", data: { threadId: original.threadId, approvalId: original.approvalId, decision: "approve" } },
-      { type: "tool.result", data: { callId: "c-refresh", name: "debug_delete_note", label: "删除「刷新稿.txt」", ok: true, output: { deleted: true }, approvalId: original.approvalId, approvalDecision: "approve", approvalStatus: "approved" } },
+      { type: "tool.result", data: { callId: "c-refresh", name: "debug_delete_note", label: "删除「刷新稿」", ok: true, output: { deleted: true }, approvalId: original.approvalId, approvalDecision: "approve", approvalStatus: "approved" } },
       { type: "answer.start", data: {} },
-      { type: "message.delta", data: { text: "已删除刷新稿.txt。" } },
+      { type: "message.delta", data: { text: "已删除刷新稿。" } },
       { type: "answer.end", data: {} },
-      { type: "run.end", data: { text: "已删除刷新稿.txt。", followUps: [] } },
+      { type: "run.end", data: { text: "已删除刷新稿。", followUps: [] } },
     ] });
     assert.ok(await clickText(page, "允许本次"), "核验恢复后的审批卡应可继续批准");
-    await waitForText(page, "已删除刷新稿.txt。", 10000);
+    await waitForText(page, "已删除刷新稿。", 10000);
     assert.equal(mock.resumeCalls.length, 1);
     assert.deepEqual(
       { threadId: mock.resumeCalls[0].body.threadId, approvalId: mock.resumeCalls[0].body.approvalId },
@@ -398,7 +400,7 @@ test("刷新核验终态：已处理/过期/执行中/记录丢失/网络失败�
       const approval = {
         threadId: `thread-browser-verify-${item.key}`,
         approvalId: `approval-browser-verify-${item.key}`,
-        targetName: `核验-${item.key}.txt`,
+        targetName: `核验-${item.key}`,
       };
       mock.hold({ summary: "正在处理删除请求", approval });
       assert.ok(await sendMessage(page, `删除${approval.targetName}`));
@@ -425,7 +427,7 @@ test("刷新核验终态：已处理/过期/执行中/记录丢失/网络失败�
 
     // 网络失败：明确"暂时无法确认"，提供重新查询，不能误判成过期；重新查询成功后恢复原卡。
     assert.ok(await clickText(page, "新任务"));
-    const netApproval = { threadId: "thread-browser-verify-net", approvalId: "approval-browser-verify-net", targetName: "核验-网络失败.txt" };
+    const netApproval = { threadId: "thread-browser-verify-net", approvalId: "approval-browser-verify-net", targetName: "核验-网络失败" };
     mock.hold({ summary: "正在处理删除请求", approval: netApproval });
     assert.ok(await sendMessage(page, `删除${netApproval.targetName}`));
     chatCalls += 1;
@@ -456,7 +458,7 @@ test("刷新核验终态：已处理/过期/执行中/记录丢失/网络失败�
 // 同时验证终态/不确定状态不挡输入框、可继续聊天，但绝不重新提供原审批按钮或自动恢复执行。
 test("连续刷新：in_progress→consumed/executed 更新，期间可聊天但不得重试原删除", { timeout: 150000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    const approval = { threadId: "thread-browser-cont", approvalId: "approval-browser-cont", targetName: "连续刷新稿.txt" };
+    const approval = { threadId: "thread-browser-cont", approvalId: "approval-browser-cont", targetName: "连续刷新稿" };
     const title = `删除${approval.targetName}`;
     const callsOf = () => mock.statusCalls.filter(call => call.approvalId === approval.approvalId);
     mock.hold({ summary: "正在处理删除请求", approval });
@@ -515,7 +517,7 @@ test("连续刷新：in_progress→consumed/executed 更新，期间可聊天但
 // verify_failed 只是暂时无法确认，不能因写进 localStorage 就永久可信：再次刷新应重新核验并恢复原审批。
 test("核验失败后连续刷新：verify_failed 再次刷新重新核验并恢复原审批卡", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    const approval = { threadId: "thread-browser-retryverify", approvalId: "approval-browser-retryverify", targetName: "重试核验稿.txt" };
+    const approval = { threadId: "thread-browser-retryverify", approvalId: "approval-browser-retryverify", targetName: "重试核验稿" };
     const title = `删除${approval.targetName}`;
     const callsOf = () => mock.statusCalls.filter(call => call.approvalId === approval.approvalId);
     mock.hold({ summary: "正在处理删除请求", approval });
@@ -564,7 +566,7 @@ test("核验失败后连续刷新：verify_failed 再次刷新重新核验并恢
 // 终态提示不挡输入框：unavailable/unavailable 提示留在原消息位置，可以继续聊天，旧审批不重现、不遮挡新消息。
 test("终态不挡输入框：unavailable 安全提示并继续聊天，历史提示留在原消息位置", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    const approval = { threadId: "thread-browser-unavailable", approvalId: "approval-browser-unavailable", targetName: "记录丢失稿.txt" };
+    const approval = { threadId: "thread-browser-unavailable", approvalId: "approval-browser-unavailable", targetName: "记录丢失稿" };
     const title = `删除${approval.targetName}`;
     mock.hold({ summary: "正在处理删除请求", approval });
     assert.ok(await sendMessage(page, title));
@@ -618,8 +620,8 @@ test("终态不挡输入框：unavailable 安全提示并继续聊天，历史�
 // 删除尚未执行"的提示，不复活旧卡、不显示"正在删除/任务已完成"，也不自动重发任何删除。
 test("同批等待第二项：第一项显示已提交等待同批、旧卡不复活、不自动重发删除", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    const alpha = { threadId: "thread-browser-submit", approvalId: "approval-submit-alpha", targetName: "同批甲.txt" };
-    const beta = { threadId: "thread-browser-submit", approvalId: "approval-submit-beta", targetName: "同批乙.txt" };
+    const alpha = { threadId: "thread-browser-submit", approvalId: "approval-submit-alpha", targetName: "同批甲" };
+    const beta = { threadId: "thread-browser-submit", approvalId: "approval-submit-beta", targetName: "同批乙" };
     mock.hold({ summary: "正在处理删除请求", approval: alpha });
     assert.ok(await sendMessage(page, `删除${alpha.targetName}和${beta.targetName}`));
     await waitForText(page, `允许删除「${alpha.targetName}」内容吗？`, 15000);
@@ -675,7 +677,7 @@ test("同批等待第二项：第一项显示已提交等待同批、旧卡不�
 // unknown 终态：安全文案、不给按钮、不提示直接重复删除，仍可继续聊天。
 test("unknown 终态：提示不得重复删除、不可重试，输入框保持可用", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
-    const approval = { threadId: "thread-browser-unknown", approvalId: "approval-browser-unknown", targetName: "未知结果稿.txt" };
+    const approval = { threadId: "thread-browser-unknown", approvalId: "approval-browser-unknown", targetName: "未知结果稿" };
     mock.hold({ summary: "正在处理删除请求", approval });
     assert.ok(await sendMessage(page, `删除${approval.targetName}`));
     await waitForText(page, `允许删除「${approval.targetName}」内容吗？`, 15000);

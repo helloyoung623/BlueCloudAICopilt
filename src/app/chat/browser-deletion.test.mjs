@@ -4,6 +4,8 @@ import {
   claimLocalConversationDeletionDecision,
   createLocalConversationDeletionApproval,
   createLocalConversationDeletionApprovalId,
+  isLocalFileDeletionRequest,
+  LOCAL_FILE_DELETION_REFUSAL_MESSAGE,
   localDeletionFailureMessage,
   localDeletionResolutionMessage,
   parseLocalConversationDeletionIntent,
@@ -97,4 +99,35 @@ test("validateLocalConversationDeletionTarget 在缺失或变化时拒绝删除"
   assert.match(localDeletionFailureMessage("target_missing"), /不存在.*重新确认/);
   assert.match(localDeletionFailureMessage("target_changed"), /变化.*重新确认/);
   assert.equal(validateLocalConversationDeletionTarget(conversations, { ...approval, local: undefined }).ok, false);
+});
+
+test("isLocalFileDeletionRequest 识别明确删除文件/附件/PDF 的请求", () => {
+  assert.equal(LOCAL_FILE_DELETION_REFUSAL_MESSAGE, "目前无法通过聊天删除文件，文件未删除。");
+  // 截图原句与常见明确请求
+  assert.equal(isLocalFileDeletionRequest("删除文件『项目方案.pdf』"), true);
+  assert.equal(isLocalFileDeletionRequest("删掉附件“简历.docx”"), true);
+  assert.equal(isLocalFileDeletionRequest("请帮我移除 PDF 合同.pdf"), true);
+  assert.equal(isLocalFileDeletionRequest("删除项目方案.pdf"), true);
+  assert.equal(isLocalFileDeletionRequest("把文件「项目方案.pdf」删掉"), true);
+  assert.equal(isLocalFileDeletionRequest("把附件删了"), true);
+  assert.equal(isLocalFileDeletionRequest("删除多个文件"), true);
+  assert.equal(isLocalFileDeletionRequest("删除文件"), true);
+});
+
+test("isLocalFileDeletionRequest 不拦截咨询、会话删除与无关聊天", () => {
+  // 普通咨询仍走原聊天流程
+  assert.equal(isLocalFileDeletionRequest("怎么删除文件？"), false);
+  assert.equal(isLocalFileDeletionRequest("删除后还能恢复吗？"), false);
+  assert.equal(isLocalFileDeletionRequest("删除文件前要备份吗？"), false);
+  assert.equal(isLocalFileDeletionRequest("删除文件有什么影响"), false);
+  assert.equal(isLocalFileDeletionRequest("如何批量删除附件"), false);
+  // 会话删除继续走 PR #119 的审批卡
+  assert.equal(isLocalFileDeletionRequest("删除会话「项目周报」"), false);
+  assert.equal(isLocalFileDeletionRequest("删除会话「侧栏完整标题」"), false);
+  // 不是删除文件本身的说法
+  assert.equal(isLocalFileDeletionRequest("删除文件中的消息"), false);
+  assert.equal(isLocalFileDeletionRequest("删除文件权限"), false);
+  assert.equal(isLocalFileDeletionRequest("不要删除文件"), false);
+  assert.equal(isLocalFileDeletionRequest("帮我看看这个文件"), false);
+  assert.equal(isLocalFileDeletionRequest(""), false);
 });
