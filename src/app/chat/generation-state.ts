@@ -146,7 +146,7 @@ function finalizeRound(
   // 补一条只挂卡片的回答，把真的建出来的任务留在会话里。正文留空，不编造内容。
   if (card && runId !== undefined && !keptBody) {
     changed = true;
-    result.push({ role: "ai", text: "", automation: card, automationPending: false, runId, instant: true });
+    result.push({ role: "ai", text: "", automation: card, automationPending: false, runId, instant: true, at: Date.now() });
   }
   // 没有任何残留就原样返回，调用方不必因为一次空操作多渲染一轮。
   return changed ? result : (messages as Message[]);
@@ -162,6 +162,7 @@ function finalizeBodyMessage(
     ...message,
     streaming: false,
     bodyDone: true,
+    at: message.at ?? Date.now(),
     ...(message.automationPending ? { automationPending: false } : {}),
   };
   // 卡片只挂回它自己那一轮的回答；别的轮次不碰，也不凭空造一张。

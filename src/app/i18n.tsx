@@ -218,6 +218,8 @@ const englishTranslations: Record<string, string> = {
   "未执行删除": "Deletion not performed",
   "已停止，未执行删除": "Stopped. Nothing was deleted.",
   "删除审批演示": "Deletion approval demo",
+  "删除审批演示任务不可用": "The deletion approval demo task is unavailable",
+  "删除审批演示仅在演示模式可用": "The deletion approval demo is only available in demo mode",
   "已允许删除（演示）": "Deletion approved (demo)",
   "无法读取演示模式设置": "Unable to read demo mode setting",
   "无法保存演示模式设置": "Unable to save demo mode setting",

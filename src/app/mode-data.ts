@@ -311,12 +311,14 @@ const demoAutomationSeed = ensureDemoAutomationSources(SIDEBAR_DEMO_TASKS, RAW_D
 
 export const DEMO_AUTOMATION_TASKS: AutomationTask[] = demoAutomationSeed.tasks;
 // 演示任务：侧栏示例 + 自动化创建会话 + 两个 mock 工作台的生成任务（A 挂在导航上、B 留在任务列表）。
+export const DEMO_APPROVAL_TASK_TITLE = "删除审批演示";
+
 export function createDemoApprovalTask(id: number): HistoryItem {
   const targetName = "旧版销售报表.xlsx";
   const approvalId = `demo-deletion-${id}`;
   return {
     id,
-    title: "删除审批演示",
+    title: DEMO_APPROVAL_TASK_TITLE,
     messages: [
       { role: "user", text: `帮我删除${targetName}`, instant: true },
       {

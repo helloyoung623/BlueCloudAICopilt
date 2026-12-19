@@ -97,6 +97,8 @@ test("非完整 SSE 结束：正文写完但追问没来，正文保留、不按
     assert.ok(chat.includes(AUTOMATION_BODY), "已经写完的正文要保留");
     assert.ok(!(await hasVisibleButton(page, "发送失败")), "正文完成了就不该按失败处理");
     assert.ok(await hasVisibleActions(page), "回答下方的操作项应恢复，不能一直等卡片");
+    const replyTime = await page.$eval(".conversation-messages .ac-actions .tabular-nums", node => node.textContent);
+    assert.match(replyTime, /^\d{2}:\d{2}$/, "正文已结束即显示回答时间");
     assert.equal(
       await page.$$eval("[data-automation-card]", (cards) => cards.length),
       0,

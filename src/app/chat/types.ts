@@ -65,8 +65,7 @@ export type Message = {
   role: "user" | "ai" | "process" | "result";
   text: string;
   approval?: ApprovalMessage;
-  // 发送时间（毫秒时间戳，操作栏按统一格式显示为「2026-12-18 09:19」）。
-  // 只有用户消息带这个字段；老历史里没有，操作栏就不显示时间，绝不补当前时间。
+  // 用户发送或助手结束回复的毫秒时间戳；缺少时间的历史消息保留占位。
   at?: number;
   html?: string;
   plainText?: string;

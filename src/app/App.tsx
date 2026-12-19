@@ -141,7 +141,7 @@ import { findWorkbenchMessageIndex, getWorkbenchSource, removeWorkbenchSource, s
 import { triggerTextDownload, workbenchDocToMarkdown, workbenchDownloadFilename, workbenchSpecToJson } from "./workbench/export";
 import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS, sidebarDemoNextId, wantsSidebarDemo } from "./sidebar/demo-seed";
 import { useDemoMode } from "./demo-mode";
-import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, createDemoApprovalTask, DEMO_AUTOMATION_TASKS, DEMO_SEED_VERSION, DEMO_TASKS } from "./mode-data.ts";
+import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, createDemoApprovalTask, DEMO_APPROVAL_TASK_TITLE, DEMO_AUTOMATION_TASKS, DEMO_SEED_VERSION, DEMO_TASKS } from "./mode-data.ts";
 import { withDemoSendTimes } from "./chat/demo-message-times.ts";
 import { formatDateTime } from "./chat/message-time";
 import { demoSentText, ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
@@ -1882,6 +1882,14 @@ export default function App() {
     // 明确的删除请求和指代在当前浏览器解析，模型不参与目标选择或执行。
     const manual = !options?.automationRun && !options?.launch
       && !options?.forceNewConversation && options?.conversationId === undefined;
+    // 输入演示任务名相当于从侧栏进入该任务，不发送给模型。
+    if (manual && !isRegenerate && !isRetry && !sentAttachments.length && text === DEMO_APPROVAL_TASK_TITLE) {
+      const demo = getDemoMode();
+      const task = demo ? history.find(item => !item.archived && item.messages.some(message => message.approval?.demo)) : undefined;
+      if (task) handleSelectHistory(task.id);
+      else toast.info(t(demo ? "删除审批演示任务不可用" : "删除审批演示仅在演示模式可用"));
+      return;
+    }
     const deletionReference = manual ? parseLocalDeletionReference(text) : null;
     const conversationDeletion = manual ? parseLocalConversationDeletionIntent(text) : null;
     const fileDeletion = manual && isLocalFileDeletionRequest(text);
@@ -1931,6 +1939,7 @@ export default function App() {
           interruptLocalPreviousRun(convId);
           const regenerateFrom = options!.regenerateFrom!;
           const replyRunId = generationRuns.nextRunId();
+          const answeredAt = Date.now();
           applyToConversation(convId, prev => {
             if (prev[regenerateFrom]?.approval?.local) return prev;
             return prev.map((message, index) => index === regenerateFrom ? {
@@ -1938,7 +1947,7 @@ export default function App() {
               text: fileDeletion && findLocalProjectFileTargets(projectsRef.current, localFileDeletionTargetName(text)).length === 0
                 ? LOCAL_FILE_DELETION_REFUSAL_MESSAGE
                 : "请重新发送删除请求，在审批卡中确认。",
-              instant: true, needsTypewriter: true, runId: replyRunId,
+              instant: true, needsTypewriter: true, runId: replyRunId, at: answeredAt,
             } : message);
           });
         }
@@ -1999,7 +2008,7 @@ export default function App() {
           const response: Message = {
             role: "ai",
             text: approval ? "" : notice,
-            ...(approval ? { approval } : { needsTypewriter: true }),
+            ...(approval ? { approval } : { needsTypewriter: true, at: Date.now() }),
             instant: true,
           };
           // 等待审批时，Agent 已暂停，不再显示生成中的加载或停止按钮。
@@ -2118,7 +2127,7 @@ export default function App() {
       const appendRich: (list: Message[]) => Message[] = prev => [
         ...freezePrevious(prev),
         { role: "user", text, at: Date.now(), attachments: sentAttachments },
-        { role: "ai", needsTypewriter: true, text: RICH_TEXT_SAMPLE_LEAD, html: RICH_TEXT_SAMPLE_HTML, plainText: RICH_TEXT_SAMPLE_PLAIN, animateRich: true, followUps: RICH_TEXT_FOLLOW_UPS },
+        { role: "ai", needsTypewriter: true, at: Date.now(), text: RICH_TEXT_SAMPLE_LEAD, html: RICH_TEXT_SAMPLE_HTML, plainText: RICH_TEXT_SAMPLE_PLAIN, animateRich: true, followUps: RICH_TEXT_FOLLOW_UPS },
       ];
       if (isNewConversation) setMessages(appendRich); else applyToConversation(convId, appendRich);
       return;
@@ -2730,10 +2739,11 @@ export default function App() {
           // 来源随 answer.end 一起提前到达（工具阶段就收齐了）：这里就挂到消息上，
           // 让来源徽标和操作项同时出现，不再等到 run.end（要等推荐追问）才冒出来。
           const sources = Array.isArray(event.data.sources) && event.data.sources.length ? event.data.sources : undefined;
+          const answeredAt = Date.now();
           applyToConversation(convId, prev => {
             const next = [...prev];
             const idx = findLastIndex(next, m => m.role === "ai" && m.streaming);
-            if (idx !== -1) next[idx] = { ...next[idx], bodyDone: true, ...(sources ? { sources } : {}) };
+            if (idx !== -1) next[idx] = { ...next[idx], bodyDone: true, at: next[idx].at ?? answeredAt, ...(sources ? { sources } : {}) };
             return next;
           });
         } else if (event.type === "run.end") {
@@ -2810,7 +2820,7 @@ export default function App() {
             // AI 回复的完成时间：操作栏「来源」右侧显示（Figma 160:191757）。老历史没有就不补。
             const answeredAt = Date.now();
             if (idx !== -1) {
-              next[idx] = { ...next[idx], text: content, plainText: plainText, streaming: false, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, at: answeredAt, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) };
+              next[idx] = { ...next[idx], text: content, plainText: plainText, streaming: false, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, at: next[idx].at ?? answeredAt, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) };
             } else {
               next.push({ role: "ai", text: content, plainText: plainText, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, at: answeredAt, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) });
             }
@@ -2889,7 +2899,7 @@ export default function App() {
           const next = [...prev];
           const idx = findLastIndex(next, m => m.role === "process" && m.thinking);
           if (idx !== -1) next[idx] = { ...next[idx], thinking: false };
-          next.push({ role: "ai", needsTypewriter: true, text: "好的，我来帮您生成PPT。需要先确认演示场景、受众、页数和风格，以便提供针对性的内容结构。", followUps: PPT_FOLLOW_UPS });
+          next.push({ role: "ai", needsTypewriter: true, at: Date.now(), text: "好的，我来帮您生成PPT。需要先确认演示场景、受众、页数和风格，以便提供针对性的内容结构。", followUps: PPT_FOLLOW_UPS });
           return next;
         });
         generationRuns.schedule(convId, runId, () => { if (activeHistoryIdRef.current === convId) setStage("requirement"); }, 400);
@@ -2900,8 +2910,8 @@ export default function App() {
           if (idx !== -1) next[idx] = { ...next[idx], thinking: false };
           // 搜索卡片本身就是「来源」：用真实返回的条目数作为来源徽标数量，不再写死 9。
           next.push(cardDemo === "outlook"
-            ? { role: "ai", needsTypewriter: true, text: "查到了以下邮件，共 3 封。", outlookMails: OUTLOOK_SAMPLE, sources: OUTLOOK_SAMPLE.map(m => ({ title: m.title, kind: "outlook" })), followUps: OUTLOOK_FOLLOW_UPS }
-            : { role: "ai", needsTypewriter: true, text: "在 OneDrive 里找到 3 个相关文件。", oneDriveFiles: ONE_DRIVE_SAMPLE, sources: ONE_DRIVE_SAMPLE.map(f => ({ title: f.name, kind: "onedrive" })), followUps: ONEDRIVE_FOLLOW_UPS });
+            ? { role: "ai", needsTypewriter: true, at: Date.now(), text: "查到了以下邮件，共 3 封。", outlookMails: OUTLOOK_SAMPLE, sources: OUTLOOK_SAMPLE.map(m => ({ title: m.title, kind: "outlook" })), followUps: OUTLOOK_FOLLOW_UPS }
+            : { role: "ai", needsTypewriter: true, at: Date.now(), text: "在 OneDrive 里找到 3 个相关文件。", oneDriveFiles: ONE_DRIVE_SAMPLE, sources: ONE_DRIVE_SAMPLE.map(f => ({ title: f.name, kind: "onedrive" })), followUps: ONEDRIVE_FOLLOW_UPS });
           return next;
         });
       }
@@ -2922,7 +2932,7 @@ export default function App() {
         const next = [...prev];
         const idx = findLastIndex(next, m => m.role === "process" && m.thinking);
         if (idx !== -1) next[idx] = { ...next[idx], thinking: false };
-        next.push({ role: "ai", needsTypewriter: true, text: "需求已确认，大纲生成完成，请确认以下结构。", followUps: PPT_FOLLOW_UPS });
+        next.push({ role: "ai", needsTypewriter: true, at: Date.now(), text: "需求已确认，大纲生成完成，请确认以下结构。", followUps: PPT_FOLLOW_UPS });
         return next;
       });
       generationRuns.clearState(convId, runId);
@@ -3856,13 +3866,14 @@ export default function App() {
     // 同步锁与服务端恢复的 resumeStartedApprovals 同理：同一 tick 双击也只允许一次决定。
     if (!claimLocalConversationDeletionDecision(localDeletionLocks.current, approval.approvalId)) return;
     const updateApprovalMessage = (text: string, patch: Partial<import("./chat/types").ApprovalMessage>) => {
+      const answeredAt = Date.now();
       const stage: LocalDeletionStage = patch.outcome === "executed" ? "deleted" : patch.status === "rejected" ? "kept" : "failed";
       applyToConversation(convId, prev => prev.map(message => {
         if (message.localDeletionProcess?.id === approval.approvalId) {
           return { ...message, thinking: false, waitingApproval: false, localDeletionProcess: { id: approval.approvalId, stage } };
         }
         return message.approval?.approvalId === approval.approvalId
-          ? { ...message, text, needsTypewriter: true, approval: { ...message.approval, ...patch, submitting: false } }
+          ? { ...message, text, needsTypewriter: true, at: answeredAt, approval: { ...message.approval, ...patch, submitting: false } }
           : message;
       }));
       persistLocalApproval();
@@ -3935,6 +3946,7 @@ export default function App() {
       const convId = activeHistoryIdRef.current;
       if (!getDemoMode() || convId === null) return;
       const approved = decision === "approve";
+      const answeredAt = Date.now();
       const text = !approved ? "已拒绝删除。仅演示审批结果，文件未删除。"
         : scope === "conversation" ? "已允许此对话中的删除。仅演示审批结果，文件未删除。"
         : "已允许本次删除。仅演示审批结果，文件未删除。";
@@ -3946,7 +3958,7 @@ export default function App() {
             return { ...message, waitingApproval: false, localDeletionProcess: { id: approval.approvalId, stage: approved ? "simulated" : "kept" } };
           }
           if (message.approval?.demo && message.approval.approvalId === approval.approvalId) {
-            return { ...message, text, needsTypewriter: true, approval: { ...message.approval, status: approved ? "approved" : "rejected", outcome: "not_executed" } };
+            return { ...message, text, needsTypewriter: true, at: answeredAt, approval: { ...message.approval, status: approved ? "approved" : "rejected", outcome: "not_executed" } };
           }
           return message;
         });

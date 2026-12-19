@@ -347,7 +347,8 @@ test("删除审批演示使用普通任务入口，审批不调用 API，真实�
       assert.deepEqual(await page.$$eval(".demo-mode-bar button, .demo-mode-bar a",
         controls => controls.map(control => control.textContent.trim())), ["退出演示模式"]);
       assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null);
-      assert.ok(await clickSidebarTask(page, taskTitle));
+      if (decision === "拒绝") assert.ok(await sendMessage(page, taskTitle));
+      else assert.ok(await clickSidebarTask(page, taskTitle));
       await waitForText(page, "允许删除「旧版销售报表.xlsx」内容吗？");
       await waitForText(page, "正在等待删除审批");
       await waitForText(page, "这是演示示例，批准或拒绝都不会删除文件。");
@@ -363,12 +364,22 @@ test("删除审批演示使用普通任务入口，审批不调用 API，真实�
         });
         observer.observe(document.querySelector(".conversation-messages"), { subtree: true, childList: true, characterData: true });
       }, fullReply);
+      const beforeDecision = await page.evaluate(() => Date.now());
       assert.ok(await clickText(page, decision));
       await waitForText(page, fullReply);
       const frames = await page.evaluate(() => window.demoReplyFrames);
       assert.ok(frames.some(frame => frame.text.length < fullReply.length && !frame.actions));
       assert.equal(frames.at(-1)?.text, fullReply);
       await waitForText(page, "任务已完成");
+      const replyTime = () => page.$eval(".conversation-messages .ac-actions .tabular-nums", node => node.textContent);
+      await page.waitForSelector(".conversation-messages .ac-actions .tabular-nums");
+      const visibleTime = await replyTime();
+      assert.match(visibleTime, /^\d{2}:\d{2}$/);
+      const answeredAt = await page.evaluate(() => {
+        const conversations = JSON.parse(localStorage.getItem("bluecloud.demo.bluecloud.app.conversations"));
+        return conversations.flatMap(item => item.messages).find(message => message.approval?.demo)?.at;
+      });
+      assert.ok(answeredAt >= beforeDecision);
       assert.equal(await page.$('button[aria-label="重新生成"]'), null);
       assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null);
       assert.deepEqual(apiRequests, []);
@@ -377,6 +388,8 @@ test("删除审批演示使用普通任务入口，审批不调用 API，真实�
       await waitForHome(page);
       assert.ok(await clickSidebarTask(page, taskTitle));
       await waitForText(page, result);
+      await page.waitForSelector(".conversation-messages .ac-actions .tabular-nums");
+      assert.equal(await replyTime(), visibleTime);
       assert.deepEqual(apiRequests, []);
 
       await enterRealMode(page);
