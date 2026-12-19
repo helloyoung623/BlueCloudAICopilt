@@ -333,3 +333,41 @@ test("搜索弹窗：真实模式对应真实任务/项目且无 mock，演示�
     await waitForText(page, "品牌升级专项", 10000);
   }, opts);
 });
+
+test("构建版演示模式可进入删除审批示例，决定不调用 API，真实模式不显示示例", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, errors }) => {
+    const apiRequests = [];
+    page.on("request", request => {
+      if (new URL(request.url()).pathname.startsWith("/api/")) apiRequests.push(request.method());
+    });
+    await revealBar(page);
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: "domcontentloaded" }),
+      page.click('.demo-mode-bar a[href*="approval-preview=1"]'),
+    ]);
+    await waitForText(page, "允许删除「旧版销售报表.xlsx」内容吗？");
+    await waitForText(page, "这是演示示例，批准或拒绝都不会删除文件。");
+    assert.ok(await clickText(page, "拒绝"));
+    await waitForText(page, "已拒绝删除。");
+    assert.ok(await clickText(page, "重置预览"));
+    await waitForText(page, "允许删除「旧版销售报表.xlsx」内容吗？");
+    assert.ok(await clickText(page, "允许本次"));
+    await waitForText(page, "已允许本次删除。");
+    assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null);
+    await revealBar(page);
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: "domcontentloaded" }),
+      page.click(".demo-mode-bar a"),
+    ]);
+    await waitForHome(page);
+    assert.equal(new URL(page.url()).searchParams.has("approval-preview"), false);
+    assert.deepEqual(apiRequests, []);
+
+    await enterRealMode(page);
+    await page.goto(new URL("/?approval-preview=1", app.url).href, { waitUntil: "domcontentloaded" });
+    await waitForHome(page);
+    assert.equal(await page.$(".demo-mode-bar a"), null);
+    assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null);
+    assert.deepEqual(errors, []);
+  }, { ...opts, isolated: true });
+});

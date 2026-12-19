@@ -109,7 +109,7 @@ export function DemoModePage({ children }: { children: ReactNode }) {
   );
 }
 
-export function DemoModeBar() {
+export function DemoModeBar({ approvalDemoLink }: { approvalDemoLink?: { href: string; exit: boolean } }) {
   const { isDemoMode, setDemoMode } = useDemoMode();
   const { t } = useLocale();
   const [visible, setVisible] = useState(false);
@@ -158,10 +158,17 @@ export function DemoModeBar() {
   return (
     <div className={`demo-mode-bar${visible ? " demo-mode-bar--visible" : ""}`}>
       <img src="/assets/demo-mode-left.svg" alt="" width="16" height="16" />
-      <button type="button" onClick={toggleDemoMode}>
-        <img src="/assets/demo-mode-workbench.svg" alt="" width="20" height="20" />
-        {t(isDemoMode ? "退出演示模式" : "进入演示模式")}
-      </button>
+      <div className="demo-mode-controls">
+        <button type="button" onClick={toggleDemoMode}>
+          <img src="/assets/demo-mode-workbench.svg" alt="" width="20" height="20" />
+          {t(isDemoMode ? "退出演示模式" : "进入演示模式")}
+        </button>
+        {isDemoMode && approvalDemoLink && (
+          <a href={approvalDemoLink.href}>
+            {t(approvalDemoLink.exit ? "退出审批演示" : "删除审批演示")}
+          </a>
+        )}
+      </div>
       <img src="/assets/demo-mode-right.svg" alt="" width="16" height="16" />
       <ModelPasswordDialog
         open={unlockOpen}
