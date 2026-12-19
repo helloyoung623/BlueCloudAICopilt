@@ -1353,6 +1353,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
           <div className="conversation-content mx-auto w-full">
             <DeletionApprovalCard
               targetName={deletionApproval.targetName}
+              description="这是演示示例，批准或拒绝都不会删除文件。"
               onApprove={deletionApproval.onApprove}
               onReject={deletionApproval.onReject}
             />
@@ -1373,7 +1374,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
                   : "已允许本次删除。"}
             </p>
             <span className="text-[14px] leading-[22px] text-[rgba(24,24,24,0.6)]">
-              仅本地 UI 演示，不会执行真实删除。
+              仅演示审批结果，文件未删除。
             </span>
             <Button
               type="button"

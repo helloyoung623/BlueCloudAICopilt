@@ -208,6 +208,8 @@ const englishTranslations: Record<string, string> = {
   "生成中": "Generating",
   "退出演示模式": "Exit demo mode",
   "进入演示模式": "Enter demo mode",
+  "删除审批演示": "Deletion approval demo",
+  "退出审批演示": "Exit approval demo",
   "无法读取演示模式设置": "Unable to read demo mode setting",
   "无法保存演示模式设置": "Unable to save demo mode setting",
   "数据来源": "Source",
