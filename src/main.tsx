@@ -22,8 +22,11 @@ const isLoginRoute = () => {
 
 const root = ReactDOM.createRoot(document.getElementById('root')!)
 
+const isApprovalPreviewRoute = () =>
+  import.meta.env.DEV &&
+  new URLSearchParams(window.location.search).get("approval-preview") === "1"
 // 冷启动 logo 动画：本次会话首次进入时播放一次，结束后进入正常页面。
-let splashDone = hasSplashPlayed()
+let splashDone = hasSplashPlayed() || isApprovalPreviewRoute()
 const onSplashDone = () => {
   markSplashPlayed()
   splashDone = true
@@ -34,14 +37,23 @@ const render = () => {
   root.render(
     <React.StrictMode>
       <LocaleProvider>
-        {splashDone ? (
+        {isApprovalPreviewRoute() ? (
+          <DemoModeProvider>
+            <DemoModePage>
+              <DemoModeBar />
+              <App approvalPreview />
+            </DemoModePage>
+          </DemoModeProvider>
+        ) : splashDone ? (
           <DemoModeProvider>
             <DemoModePage>
               <DemoModeBar />
               {isLoginRoute() ? <><LoginPage /><Toaster position="top-center" /></> : <App />}
             </DemoModePage>
           </DemoModeProvider>
-        ) : <LogoSplash onDone={onSplashDone} />}
+        ) : (
+          <LogoSplash onDone={onSplashDone} />
+        )}
       </LocaleProvider>
     </React.StrictMode>,
   )

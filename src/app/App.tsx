@@ -49,16 +49,18 @@ import { summarizeSchedule, describeSchedule, cardSubtitle, resolveAutomationIco
 import { useDismissOnOutside } from "./components/automation/hooks";
 import type { AutomationIcon, AutomationTask, AutomationCardStatus, ScheduleState, RunRecord } from "./components/automation/types";
 import type { AgentRound, HistoryItem, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc } from "./chat/types";
-import { canRetryUserMessage, deriveRunningTaskIds, findLastIndex, freezePreviousMessages, getAnswerDoneKey, retryUserMessages, sameIdSet, sameSidebarTasks, toInstantMessages, toSidebarTasks } from "./chat/conversation-state";
+import { canRetryUserMessage, derivePendingApprovalTaskIds, deriveRunningTaskIds, findLastIndex, freezePreviousMessages, getAnswerDoneKey, retryUserMessages, sameIdSet, sameSidebarTasks, toInstantMessages, toSidebarTasks } from "./chat/conversation-state";
 import { ConversationDomainProvider, useLatestHandlers, useStableValue } from "./chat/conversation-context";
 import type { ConversationActions } from "./chat/conversation-context";
 import { ChatDomainProvider } from "./chat/chat-domain";
+import type { ChatDomain } from "./chat/chat-domain";
 import { useConversationStore } from "./chat/use-conversation-store";
 import { clearConversationCaches } from "./chat/run-caches";
 import { createDeferredTimers } from "./chat/deferred-timers";
 import { finalizeBodyOnlyMessages, finalizeInterruptedMessages, isGenerating } from "./chat/generation-state";
 import { useGenerationRuns } from "./chat/use-generation-runs";
 import { startAgentStream } from "./chat/agent-stream";
+import { checkApprovalStatus, resumeChat } from "./agent-client";
 import { pickRunResultIndex, type RunLocateRow } from "./chat/run-locate-target";
 import type { OutlinePage, PptPageCount, PptStage } from "./ppt/types";
 import { buildAutomationLaunch, type AutomationLaunch, type AutomationLaunchInput } from "./automation/launch";
@@ -68,6 +70,7 @@ import { ExecutionProcess, MergedProcess, PROCESS_PRESETS, intentIcon, runningAc
 import { ChatInput } from "./chat/ChatInput";
 import { requestInputFocus } from "./chat/input-focus";
 import { ChatView } from "./chat/ChatView";
+import type { ApprovalScope, DeletionApprovalDecision } from "./chat/approval-card";
 import { storeReportFile } from "./chat/report-file";
 import type { ReportFileEvent } from "./chat/report-file";
 import type { PickedFile, ProjectFile, ProjectItem } from "./projects/types";
@@ -309,6 +312,30 @@ function sanitizeConversationsForPersist(conversations: HistoryItem[]): HistoryI
   }));
 }
 
+// 刷新加载：需要服务端核验的非确定审批不能仅凭 localStorage 永久可信。
+// pending / submitted / verifying / 网络或结构失败 / 执行中 / 结果未知 / 记录丢失，
+// 以及已处理但 outcome 未知（或旧数据缺 outcome）都必须在加载时重新只读核验；
+// 核验前统一降级成 verifying（不渲染审批卡、侧栏也不再算"待确认"）。
+// submitted（决定已提交、同批工具尚未执行）是非确定中间态，刷新后必须重新查询，
+// 因为它可能已经随同批完成而变成 consumed+真实结果，绝不能凭旧值恢复按钮或说成结果未知。
+// 已明确终态（已执行 / 未执行 / 已过期）保持原样，不重复请求。
+function approvalNeedsServerVerification(approval: import("./chat/types").ApprovalMessage): boolean {
+  if (["pending", "submitted", "verifying", "verify_failed", "in_progress", "unknown", "unavailable"].includes(approval.status)) return true;
+  if (approval.status === "consumed") return approval.outcome !== "executed" && approval.outcome !== "not_executed";
+  return false;
+}
+
+function markStoredApprovalsVerifying(conversations: HistoryItem[]): HistoryItem[] {
+  return conversations.map(item => ({
+    ...item,
+    messages: item.messages.map(message => (
+      message.approval && approvalNeedsServerVerification(message.approval)
+        ? { ...message, approval: { ...message.approval, status: "verifying" as const, submitting: false } }
+        : message
+    )),
+  }));
+}
+
 // 资料库示例文件 → 模拟来源任务的种子 / 老数据升级。
 // 一致性口径：任务列表与来源关联两处写入任一失败，就回滚到写入前的任务文本并明确提示，
 // 绝不留下「关联指向不存在任务」或「任务存在但没有关联」的中间状态。
@@ -402,7 +429,52 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
 const APP_CONVERSATIONS_KEY = "bluecloud.app.conversations";
 const APP_PROJECTS_KEY = "bluecloud.app.projects";
 
-export default function App() {
+function approvalPreviewChatDomain(decision?: DeletionApprovalDecision): ChatDomain {
+  const approvalStatus = !decision
+    ? "等待删除审批"
+    : decision.kind === "rejected"
+      ? "已拒绝删除"
+      : decision.scope === "conversation"
+        ? "已允许此对话中的删除"
+        : "已允许本次删除";
+  return {
+    conversationId: null,
+    messages: [
+      { role: "user", text: "帮我删除旧版销售报表.xlsx", instant: true },
+      {
+        role: "process",
+        text: "",
+        instant: true,
+        thinking: !decision,
+        controlledProcess: !decision,
+        rounds: !decision ? [{
+          summary: "正在处理删除请求",
+          title: "删除审批",
+          actions: [{ label: "正在等待删除审批", icon: "react-check" }],
+          progress: { shown: 1, batchStart: 0 },
+        }] : undefined,
+        preset: {
+          running: approvalStatus,
+          actions: [
+            { label: "识别删除请求：旧版销售报表.xlsx", icon: "react-analyze" },
+            { label: approvalStatus, icon: "react-check" },
+          ],
+        },
+      },
+    ],
+    running: !decision,
+    actions: {
+      editMessage: () => {},
+      deleteMessage: () => {},
+      retryMessage: () => {},
+      regenerateMessage: () => {},
+      processProgress: () => {},
+      recommendationsShown: () => {},
+    },
+  };
+}
+
+export default function App({ approvalPreview = false }: { approvalPreview?: boolean }) {
   const { t } = useLocale();
   // 登录页跳转过来时带一个一次性标记：等 Toaster 挂载后弹「登录成功」
   useEffect(() => {
@@ -426,6 +498,14 @@ export default function App() {
   // store 推来的整份快照，不会再跑一次带副作用的 updater。
   const { state: conversationState, store: conversationStore, dispatch: dispatchConversation } = useConversationStore();
   const history = conversationState.conversations;
+  const approvalPreviewTask = approvalPreview
+    ? history.find(item => item.title === "独立任务：竞品分析") ?? history[0]
+    : undefined;
+  const [previewTaskSelected, setPreviewTaskSelected] = useState(true);
+  const showApprovalPreview = approvalPreview && previewTaskSelected;
+  const conversationSelectionId = showApprovalPreview
+    ? approvalPreviewTask?.id ?? null
+    : conversationState.activeId;
   const activeHistoryId = conversationState.activeId;
   const messages = activeHistoryId === null
     ? conversationState.draft
@@ -434,7 +514,7 @@ export default function App() {
   // 不能拿「消息条数」当判据：自动化落点会话等空会话一条消息都没有，
   // 用条数判断会让「点击任务」落到首页（data-home-view）——
   // 顶栏显示任务名，正文却是「新任务」页。
-  const showConversationView = activeHistoryId !== null || messages.length > 0;
+  const showConversationView = showApprovalPreview || activeHistoryId !== null || messages.length > 0;
   const unreadTaskIds = conversationState.unread;
   const shownRecommendationKeys = conversationState.shownRecommendations;
   const activeHistoryIdRef = useRef<number | null>(null);
@@ -467,6 +547,7 @@ export default function App() {
     dispatchConversation({ type: "recommendationsShown", key });
   }, [dispatchConversation]);
   const [input, setInput] = useState("");
+  const [approvalPreviewDecision, setApprovalPreviewDecision] = useState<DeletionApprovalDecision | undefined>();
   const [pptGeneration, setPptGeneration] = useState(false);
   // 构建工作台与 PPT 生成互斥：选中一个另一个自动关掉，切会话/发送后一起复位
   const [workbenchMode, setWorkbenchMode] = useState(false);
@@ -771,6 +852,10 @@ export default function App() {
   // 本轮下发且已经确认写进本地仓库的调研报告文件（key = 会话:runId）。
   // 只有事务真的提交成功才记进来：写盘失败一律不挂卡片，绝不出现点不开的产物。
   const readyReportFiles = useRef(new Map<string, TaskArtifact[]>());
+  // 审批恢复的同步防重：submitting 是 React state（异步），同一 tick 双击时两次读到的都是 false，
+  // 会发出两次 /api/chat-resume。用 ref 在发起请求的同一刻同步占位，保证每个 approvalId 只发一次。
+  // 发出后不移除（与服务端 processedApprovals 一致）：结果未知时重试可能重复删除，绝不重发。
+  const resumeStartedApprovals = useRef(new Set<string>());
   // 任务状态一变，会话里的自动化卡片要跟着变（Figma 9908:45451）：
   // 任务被删 → 卡片留在原地转「已删除」（标题加删除线、不再可点）；暂停/结束同理回写。
   // 列表页、会话详情栏、创建流程三处都改任务，统一从 applyTasks 走，卡片状态就不会漏同步。
@@ -1183,6 +1268,8 @@ export default function App() {
     // 早于「发送时间」落盘的演示数据不会重新种种子：这里只补缺失的 at（不动正文、
     // 不覆盖用户改过的内容），让已有演示会话的操作栏也能看到时间；真实模式不补。
     if (demo) conversations = withDemoSendTimes(conversations ?? []);
+    // 刷新 / 切模式加载的 pending 审批必须先核验服务端状态，不能仅凭本地存储显示按钮。
+    conversations = markStoredApprovalsVerifying(conversations ?? []);
     return { conversations: conversations ?? [], projects: projects ?? [], automationTasks: automationTasks ?? [] };
   }, []);
 
@@ -1550,6 +1637,95 @@ export default function App() {
     dispatchConversation({ type: "updateMessages", id: conversationId, updater });
   }, []);
 
+  // 刷新后需要核验的审批先处于 verifying：向服务端只读核验后决定如何呈现。
+  // 核验只查状态，绝不批准 / 恢复 / 执行工具；每次状态需要核验时至多发起一次查询
+  // （按 approvalId 同步去重 + 序号防过期响应覆盖），不轮询、不自动重试/恢复；
+  // 网络或响应校验失败展示可手动重新查询，不误判成过期。
+  const verificationInFlight = useRef(new Set<string>());
+  const verificationSeq = useRef(new Map<string, number>());
+  const verificationAbort = useRef(new Map<string, AbortController>());
+  const applyVerificationResult = useCallback((convId: number, approvalId: string, update: (approval: import("./chat/types").ApprovalMessage) => import("./chat/types").ApprovalMessage) => {
+    applyToConversation(convId, prev => prev.map(message => (
+      message.approval?.approvalId === approvalId && message.approval.status === "verifying"
+        ? { ...message, approval: { ...update(message.approval), submitting: false } }
+        : message
+    )));
+  }, [applyToConversation]);
+  const startApprovalVerification = useCallback((convId: number, threadId: string, approvalId: string) => {
+    if (verificationInFlight.current.has(approvalId)) return;
+    const seq = (verificationSeq.current.get(approvalId) ?? 0) + 1;
+    verificationSeq.current.set(approvalId, seq);
+    verificationInFlight.current.add(approvalId);
+    const controller = new AbortController();
+    verificationAbort.current.set(approvalId, controller);
+    const isCurrent = () => verificationSeq.current.get(approvalId) === seq;
+    void checkApprovalStatus({ threadId, approvalId, signal: controller.signal })
+      .then(result => {
+        if (!isCurrent()) return;
+        if (result.status === "pending") {
+          applyVerificationResult(convId, approvalId, approval => ({
+            ...approval,
+            status: "pending",
+            outcome: undefined,
+            // 仍待审批时用服务端返回的目标刷新，确保是同一条审批、不伪造新目标。
+            ...(result.targetName ? { targetName: result.targetName } : {}),
+            ...(result.label ? { label: result.label } : {}),
+            ...(result.summary ? { summary: result.summary } : {}),
+            ...(result.conversationKey ? { conversationKey: result.conversationKey } : {}),
+          }));
+        } else if (result.status === "submitted") {
+          // 决定已提交、同批危险工具尚未执行：既不能恢复成可点击审批，也不能说成结果未知。
+          applyVerificationResult(convId, approvalId, approval => ({ ...approval, status: "submitted", outcome: undefined }));
+        } else if (result.status === "consumed") {
+          applyVerificationResult(convId, approvalId, approval => ({ ...approval, status: "consumed", outcome: result.outcome ?? "unknown" }));
+        } else if (result.status === "expired") {
+          applyVerificationResult(convId, approvalId, approval => ({ ...approval, status: "expired", outcome: "not_executed" }));
+        } else if (result.status === "in_progress") {
+          applyVerificationResult(convId, approvalId, approval => ({ ...approval, status: "in_progress", outcome: undefined }));
+        } else if (result.status === "unavailable") {
+          applyVerificationResult(convId, approvalId, approval => ({ ...approval, status: "unavailable", outcome: undefined }));
+        } else {
+          // 200 却返回 invalid：不能当作"记录丢失"这类终态，按核验失败处理供用户重新查询。
+          applyVerificationResult(convId, approvalId, approval => ({ ...approval, status: "verify_failed" }));
+        }
+      })
+      .catch(() => {
+        if (!isCurrent() || controller.signal.aborted) return;
+        applyVerificationResult(convId, approvalId, approval => ({ ...approval, status: "verify_failed" }));
+      })
+      .finally(() => {
+        if (!isCurrent()) return;
+        verificationInFlight.current.delete(approvalId);
+        if (verificationAbort.current.get(approvalId) === controller) verificationAbort.current.delete(approvalId);
+      });
+  }, [applyVerificationResult]);
+  const retryApprovalVerification = useCallback((convId: number, approvalId: string) => {
+    // 只把同一审批重新置为 verifying，由下面的 effect 发起一次新的只读查询；
+    // 若还有上一次在途请求先取消，序号 + 去重保证不会并发重复查询或让旧响应覆盖新结果。
+    const active = verificationAbort.current.get(approvalId);
+    if (active) {
+      active.abort();
+      verificationAbort.current.delete(approvalId);
+      verificationInFlight.current.delete(approvalId);
+    }
+    applyToConversation(convId, prev => prev.map(message =>
+      message.approval?.approvalId === approvalId
+        ? { ...message, approval: { ...message.approval, status: "verifying" as const, submitting: false } }
+        : message,
+    ));
+  }, [applyToConversation]);
+  useEffect(() => {
+    if (showApprovalPreview) return; // 本地 UI 演示不走服务端核验
+    const pending: Array<{ convId: number; threadId: string; approvalId: string }> = [];
+    conversationState.conversations.forEach(item => item.messages.forEach(message => {
+      if (message.approval?.status === "verifying" && message.approval.threadId && message.approval.approvalId) {
+        pending.push({ convId: item.id, threadId: message.approval.threadId, approvalId: message.approval.approvalId });
+      }
+    }));
+    // 有界：本轮只对当前 verifying 且不在途的审批各查一次；不轮询、不自动恢复执行。
+    for (const entry of pending) startApprovalVerification(entry.convId, entry.threadId, entry.approvalId);
+  }, [conversationState.conversations, showApprovalPreview, startApprovalVerification]);
+
   // 报告卡片补挂：文件写盘晚于 run.end 时，靠 runId 找回这条回答再挂上去。
   // 找不到（还没落地 / 已被删除 / 这轮被中断）就什么都不做 —— 卡片宁可少挂，也不能挂错消息。
   const attachReportArtifacts = (conversationId: number, forRunId: number, artifacts: TaskArtifact[]) => {
@@ -1569,6 +1745,7 @@ export default function App() {
   const handleSelectHistory = (id: number) => {
     const item = history.find(i => i.id === id);
     if (!item) return;
+    if (approvalPreview) setPreviewTaskSelected(id === approvalPreviewTask?.id);
     setMobileNavigationOpen(false);
     setStage("idle");
     dispatchView({ type: "chatKeepArchive" });
@@ -1593,6 +1770,7 @@ export default function App() {
   };
 
   const handleSelectProject = (id: number) => {
+    if (approvalPreview) setPreviewTaskSelected(false);
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
     clearDraft();
@@ -1996,6 +2174,35 @@ export default function App() {
 
       // 会话 + runId 守卫和结束事件判定由 agent-stream 服务负责；这里只把事件映射成消息。
       const handleEvent = (event: AgentEvent) => {
+        if (event.type === "approval.required") {
+          const data = event.data as Record<string, unknown>;
+          const approval = { threadId: String(data.threadId), approvalId: String(data.approvalId), label: String(data.label), summary: String(data.summary), status: "pending" as const, targetName: typeof data.targetName === "string" ? data.targetName : undefined, conversationKey: typeof data.conversationKey === "string" ? data.conversationKey : undefined };
+          applyToConversation(convId, prev => {
+            const existing = findLastIndex(prev, message => message.role === "ai" && message.runId === runId);
+            if (existing >= 0) return prev.map((message, index) => index === existing ? { ...message, approval } : message);
+            return [...prev, { role: "ai", text: "", approval, runId, instant: true }];
+          });
+          if (typeof data.conversationKey === "string") setHistory(items => items.map(item => item.id === convId ? { ...item, conversationKey: data.conversationKey as string } : item));
+        }
+        if (event.type === "tool.result") {
+          const result = event.data as Record<string, unknown>;
+          if (typeof result.approvalId === "string") applyToConversation(convId, prev => prev.map(message => {
+            const current = message.approval;
+            if (!current || current.approvalId !== result.approvalId || !current.threadId || !current.label || !current.summary) return message;
+            return { ...message, approval: { ...current, status: result.approvalStatus === "rejected" || result.approvalDecision === "reject" ? "rejected" : result.approvalStatus === "failed" || result.ok !== true ? "failed" : "approved", submitting: false } };
+          }));
+        }
+        if (event.type === "run.paused") {
+          applyToConversation(convId, prev => prev.map(message => message.role === "process" && message.runId === runId ? { ...message, thinking: false, waitingApproval: true, processStatus: undefined } : message));
+        }
+        if (event.type === "run.resume") {
+          const data = event.data as Record<string, unknown>;
+          applyToConversation(convId, prev => prev.map(message => {
+            const current = message.approval;
+            return current?.approvalId === String(data.approvalId) ? { ...message, approval: { ...current, submitting: true, ...(typeof data.conversationKey === "string" ? { conversationKey: data.conversationKey } : {}) } } : message;
+          }));
+          if (typeof data.conversationKey === "string") setHistory(items => items.map(item => item.id === convId ? { ...item, conversationKey: data.conversationKey as string } : item));
+        }
         // 服务端按用户原话判出的意图：判成工作台时，即便用户没点开关也要进流程。
         // 这条事件在 run.start 之后紧接着到达，早于任何工具调用与正文。
         if (event.type === "intent.mode" && event.data?.mode === "workbench") {
@@ -2526,6 +2733,7 @@ export default function App() {
         // 本轮是工作台任务：服务端据此摘掉
         // create_automation 并换用工作台系统提示，不能再把「搭建工作台」答成定时任务。
         workbench: workbenchRun,
+        conversationKey: conversationStore.getState().conversations.find(item => item.id === convId)?.conversationKey,
         // 演示模式也已真实调用模型（只允许智谱），统一走 /api/chat，不再有本地模拟流。
         stream: undefined,
         callbacks: {
@@ -2651,6 +2859,7 @@ export default function App() {
   };
 
   const handleNewChat = () => {
+    if (approvalPreview) setPreviewTaskSelected(false);
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
     clearDraft();
@@ -2693,6 +2902,7 @@ export default function App() {
     replaceAttachments([attachment]);
   };
   const handleOpenProjects = () => {
+    if (approvalPreview) setPreviewTaskSelected(false);
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
     clearDraft();
@@ -3226,13 +3436,16 @@ export default function App() {
   // 有任务名时顶部就用任务名，和侧栏保持一致；只有尚未命名的新对话才退回首条消息摘要。
   // 演示种子任务的 title 是「季度经营复盘」这类名字，不能被第一条用户需求文案顶掉。
   const firstMessageTitle = messages[0]?.text || messages[0]?.attachments?.[0]?.name || "新对话";
-  const chatTitle = activeHistoryId !== null && history.find(item => item.id === activeHistoryId)?.title
+  const chatTitle = showApprovalPreview
+    ? approvalPreviewTask?.title ?? "独立任务：竞品分析"
+    : activeHistoryId !== null && history.find(item => item.id === activeHistoryId)?.title
     ? history.find(item => item.id === activeHistoryId)!.title
     : messages.length > 0
       ? firstMessageTitle.slice(0, 20) + (firstMessageTitle.length > 20 ? "…" : "")
       : undefined;
   const activeProject = projects.find(project => project.id === activeProjectId) ?? null;
   const activeTask = history.find(item => item.id === activeHistoryId) ?? null;
+  const headerTask = showApprovalPreview ? approvalPreviewTask ?? null : activeTask;
 
   // 删除会话的唯一出口：会话本身（含未读 / 执行中记忆 / 已展示推荐 key）、这一会话的生成请求、
   // 定时器、以及按「会话:轮次」登记的运行期缓存，全部在这里一次性回收。
@@ -3469,6 +3682,11 @@ export default function App() {
     ),
     sameIdSet,
   );
+  const pendingApprovalTaskIds = useStableValue(useMemo(() => {
+    const pending = derivePendingApprovalTaskIds(history);
+    if (approvalPreview && approvalPreviewTask && !approvalPreviewDecision) pending.add(approvalPreviewTask.id);
+    return pending;
+  }, [history, approvalPreview, approvalPreviewTask, approvalPreviewDecision]), sameIdSet);
   const conversationActions = useMemo<ConversationActions>(() => ({
     togglePinned: (id, pinned) => setHistory(items => items.map(item => (item.id === id ? { ...item, pinned } : item))),
     renameTask: (id, title) => setHistory(items => items.map(item => (item.id === id ? { ...item, title } : item))),
@@ -3482,11 +3700,12 @@ export default function App() {
   }), [setHistory, forgetConversations, conversationStore]);
   const conversationDomain = useMemo(() => ({
     tasks: sidebarTasks,
-    activeId: activeHistoryId,
+    activeId: conversationSelectionId,
     runningTaskIds,
     unreadTaskIds,
+    pendingApprovalTaskIds,
     actions: conversationActions,
-  }), [sidebarTasks, activeHistoryId, runningTaskIds, unreadTaskIds, conversationActions]);
+  }), [sidebarTasks, conversationSelectionId, runningTaskIds, unreadTaskIds, pendingApprovalTaskIds, conversationActions]);
   // 消息级操作每次渲染都重建：处理函数是普通闭包（不是 useCallback），一旦缓存就会读到旧会话/旧消息。
   // ChatView 本来就是流式正文的消费方，随父级重渲染即可，不需要在这里做引用稳定。
   const chatDomain = {
@@ -3502,6 +3721,118 @@ export default function App() {
       recommendationsShown: handleRecommendationsShown,
     },
   };
+  const chatDomainForView = showApprovalPreview ? approvalPreviewChatDomain(approvalPreviewDecision) : chatDomain;
+  const resolveLiveDeletionApproval = async (approval: import("./chat/types").ApprovalMessage, decision: "approve" | "reject", scope: "once" | "conversation") => {
+    if (activeHistoryId === null || approval.status !== "pending" || approval.submitting) return;
+    // 同步占位必须先于任何 await：同一 tick 的双击 / 并发点击都走到这里时，
+    // submitting 还是旧值，只有这个 ref 能当场拦住第二次请求。
+    if (resumeStartedApprovals.current.has(approval.approvalId)) return;
+    resumeStartedApprovals.current.add(approval.approvalId);
+    // 错误分类必须保守：只有服务端明确给出 outcome=not_executed 且 retryable=true，
+    // 才把同一审批恢复成可重试（并释放上面的同步占位）。缺 outcome / unknown /
+    // 已执行 / 不可重试的终态一律继续锁死，绝不因为网络故障猜成"没执行、可重试"。
+    const classifyResumeFailure = (expired: boolean, rawOutcome: unknown, rawRetryable: unknown) => {
+      const outcome: "not_executed" | "executed" | "unknown" =
+        rawOutcome === "not_executed" || rawOutcome === "executed" || rawOutcome === "unknown" ? rawOutcome : "unknown";
+      const retryable = !expired && outcome === "not_executed" && rawRetryable === true;
+      const status: import("./chat/types").ApprovalMessage["status"] = expired
+        ? "expired"
+        : outcome === "executed"
+          ? "approved"
+          : outcome === "unknown"
+            ? "unknown"
+            : retryable ? "pending" : "not_executed";
+      const processStatus: Message["processStatus"] = outcome === "executed" ? "executed" : outcome === "unknown" ? "unknown" : expired || !retryable ? "failed" : undefined;
+      return { outcome, retryable, status, processStatus };
+    };
+    const convId = activeHistoryId;
+    const demoOutcome = isDemoMode ? await ensureDemoModelResult() : null;
+    const request = isDemoMode ? (demoOutcome && "request" in demoOutcome ? demoOutcome.request : null) : currentModelRequest();
+    if (!request) {
+      // 还没真正发出请求就放弃：释放占位，避免演示模式下一次偶发失败把审批永久锁死。
+      resumeStartedApprovals.current.delete(approval.approvalId);
+      toast.error(isDemoMode ? "演示模式暂时不可用，请稍后重试" : "模型访问已失效，请重新验证");
+      return;
+    }
+    applyToConversation(convId, prev => prev.map(message => message.approval?.approvalId === approval.approvalId ? { ...message, approval: { ...message.approval, submitting: true } } : message));
+    const controller = new AbortController();
+    void resumeChat({ threadId: approval.threadId, approvalId: approval.approvalId, decision, scope, model: request.model, modelToken: request.token, signal: controller.signal, onEvent: event => {
+      if (event.type === "run.resume" || event.type === "approval.required" || event.type === "answer.start" || event.type === "message.delta" || event.type === "run.end" || event.type === "run.paused" || event.type === "run.error" || event.type === "tool.result") {
+        // 交给与首轮相同的 reducer/事件映射：这里在刷新恢复时不依赖旧闭包，按消息的 runId 回填。
+        const data = event.data as Record<string, unknown>;
+        if (event.type === "run.resume") {
+          applyToConversation(convId, prev => prev.map(message => {
+            const current = message.approval;
+            return current?.approvalId === String(data.approvalId) ? { ...message, approval: { ...current, submitting: true, ...(typeof data.conversationKey === "string" ? { conversationKey: data.conversationKey } : {}) } } : message;
+          }).map(message => {
+            const targetRunId = prev.find(item => item.approval?.approvalId === String(data.approvalId))?.runId;
+            return message.role === "process" && message.runId === targetRunId ? { ...message, thinking: true, waitingApproval: false, processStatus: undefined } : message;
+          }));
+          if (typeof data.conversationKey === "string") setHistory(items => items.map(item => item.id === convId ? { ...item, conversationKey: data.conversationKey as string } : item));
+        } else if (event.type === "approval.required") {
+          applyToConversation(convId, prev => [...prev, { role: "ai", text: "", runId: prev.slice().reverse().find(message => message.runId !== undefined)?.runId, instant: true, approval: { threadId: String(data.threadId), approvalId: String(data.approvalId), label: String(data.label), summary: String(data.summary), targetName: typeof data.targetName === "string" ? data.targetName : undefined, status: "pending", conversationKey: typeof data.conversationKey === "string" ? data.conversationKey : undefined } }]);
+        } else if (event.type === "tool.result" && typeof data.approvalId === "string") {
+          applyToConversation(convId, prev => prev.map(message => {
+            const current = message.approval;
+            if (!current || current.approvalId !== data.approvalId || !current.threadId || !current.label || !current.summary) return message;
+            return { ...message, approval: { ...current, status: data.approvalStatus === "rejected" || data.approvalDecision === "reject" ? "rejected" : data.approvalStatus === "failed" || data.ok !== true ? "failed" : "approved", submitting: false } };
+          }));
+        } else if (event.type === "run.paused") {
+          // 恢复后出现新的 approval.required + run.paused，说明同批还有下一项要审批。
+          // 本条决定已提交、但整批工具还没执行：把刚处理的这条从 pending 更新为 submitted，
+          // 历史消息显示"决定已提交、等待同批"的内联提示，绝不让它继续像待审批（不给按钮）。
+          applyToConversation(convId, prev => {
+            const targetRunId = prev.find(item => item.approval?.approvalId === approval.approvalId)?.runId;
+            return prev.map(message => message.approval?.approvalId === approval.approvalId
+              ? { ...message, approval: { ...message.approval, status: message.approval.status === "pending" ? "submitted" : message.approval.status, submitting: false } }
+              : message)
+              .map(message => message.role === "process" && message.runId === targetRunId ? { ...message, thinking: false, waitingApproval: true, processStatus: undefined } : message);
+          });
+        } else if (event.type === "run.error") {
+          const expired = data.code === "APPROVAL_EXPIRED";
+          const { outcome, retryable, status, processStatus } = classifyResumeFailure(expired, data.outcome, data.retryable);
+          // 只有明确可重试才释放同步占位；其余终态保持锁死，避免"按钮回来但点了没反应"。
+          if (retryable) resumeStartedApprovals.current.delete(approval.approvalId);
+          applyToConversation(convId, prev => {
+            const targetRunId = prev.find(item => item.approval?.approvalId === approval.approvalId)?.runId;
+            return prev.map(message => message.approval?.approvalId === approval.approvalId ? { ...message, approval: { ...message.approval, status, outcome, submitting: false } } : message)
+              .map(message => message.role === "process" && message.runId === targetRunId ? { ...message, thinking: false, waitingApproval: false, processStatus } : message);
+          });
+          toast.error(String(data.message ?? "审批恢复失败"));
+        } else if (event.type === "answer.start") {
+          applyToConversation(convId, prev => [...prev, { role: "ai", text: "", streaming: true, runId: prev.find(message => message.approval?.approvalId === approval.approvalId)?.runId }]);
+        } else if (event.type === "message.delta") {
+          applyToConversation(convId, prev => { const i = findLastIndex(prev, message => message.role === "ai" && message.streaming); return i < 0 ? prev : prev.map((message, index) => index === i ? { ...message, text: message.text + String(data.text ?? "") } : message); });
+        } else if (event.type === "run.end") {
+          applyToConversation(convId, prev => {
+            const targetRunId = prev.find(item => item.approval?.approvalId === approval.approvalId)?.runId;
+            return prev.map(message => message.role === "ai" && message.streaming ? { ...message, streaming: false, bodyDone: true, followUps: Array.isArray(data.followUps) ? data.followUps as string[] : [], followUpsReady: true, at: Date.now(), instant: true } : message)
+              .map(message => message.role === "process" && message.runId === targetRunId ? { ...message, thinking: false, waitingApproval: false, processStatus: undefined } : message);
+          });
+        }
+      }
+    }     }).catch(error => {
+      const text = String(error?.message ?? "审批恢复失败");
+      const failure = error as Error & { status?: number; code?: string; outcome?: "not_executed" | "executed" | "unknown"; retryable?: boolean };
+      const expired = Number(failure.status) === 410 || failure.code === "APPROVAL_EXPIRED";
+      const { outcome, retryable, status, processStatus } = classifyResumeFailure(expired, failure.outcome, failure.retryable);
+      // HTTP 错误同理：仅明确可重试时解锁；缺 outcome 的 4xx/5xx 一律 unknown 锁死。
+      if (retryable) resumeStartedApprovals.current.delete(approval.approvalId);
+      applyToConversation(convId, prev => {
+        const targetRunId = prev.find(item => item.approval?.approvalId === approval.approvalId)?.runId;
+        return prev.map(message => message.approval?.approvalId === approval.approvalId ? { ...message, approval: { ...message.approval, status, outcome, submitting: false } } : message)
+          .map(message => message.role === "process" && message.runId === targetRunId ? { ...message, thinking: false, waitingApproval: retryable, processStatus } : message);
+      });
+      toast.error(text);
+    });
+  };
+  const deletionApproval = showApprovalPreview && !approvalPreviewDecision
+    ? {
+        targetName: "旧版销售报表.xlsx",
+        onApprove: (scope: ApprovalScope) => setApprovalPreviewDecision({ kind: "approved", scope }),
+        onReject: () => setApprovalPreviewDecision({ kind: "rejected" }),
+      }
+    : undefined;
   // 侧栏工作台导航项的选中态：以右侧当前打开的工作台为准。
   // Artifact 工作台用 artifactId，spec 工作台（走导航里的结构快照）用稳定的 spec key，
   // 与导航项的 workbenchId 同一口径；面板关掉 / 切会话后跟着清空，选中态自然消失。
@@ -3603,8 +3934,8 @@ export default function App() {
         {(automationOpen || connectorOpen) && !isMobile ? null : (
         <ChatHeader
           title={chatTitle}
-          projectOverview={activeProject && !activeTask && !projectListOpen ? { name: activeProject.name, onOpenProjects: handleOpenProjects } : undefined}
-          actions={activeProject && !activeTask && !projectListOpen ? (
+          projectOverview={activeProject && !headerTask && !projectListOpen ? { name: activeProject.name, onOpenProjects: handleOpenProjects } : undefined}
+          actions={activeProject && !headerTask && !projectListOpen ? (
             <ProjectHeaderActionsHost
               project={activeProject}
               setProjects={setProjects}
@@ -3616,26 +3947,27 @@ export default function App() {
               onRequestDeleteProject={handleRequestDeleteProject}
               onRequestTransfer={requestTransfer}
             />
-          ) : activeTask ? (
+          ) : headerTask ? (
             <TaskHeaderActions
-              key={activeTask.id}
-              task={activeTask}
+              key={headerTask.id}
+              task={headerTask}
               projects={projects}
               artifacts={activeTaskArtifacts}
               setHistory={setHistory}
               setProjects={setProjects}
               onLocateArtifact={handleLocateArtifact}
               onRequestDeleteTask={handleRequestDeleteChatTask}
+              previewOnly={approvalPreview}
               // 产物「上传到项目」：与资料库同一个入口、同一条导入链路（失败提示也一致）
-              onUploadArtifactToProject={(artifact, projectId) => {
+              onUploadArtifactToProject={approvalPreview ? undefined : (artifact, projectId) => {
                 startFileImport([{ name: artifact.name, size: parseFileSize(artifact.size) }], "产物", projectId);
                 // 导入面板只在「项目 / 资料库」内出现：切到目标项目，才能看到上传进度和落库结果
                 handleSelectProject(projectId);
               }}
-              onCreateProjectForUpload={() => setLibraryCreateProjectOpen(true)}
+              onCreateProjectForUpload={approvalPreview ? undefined : () => setLibraryCreateProjectOpen(true)}
             />
           ) : undefined}
-          projectBreadcrumb={activeProject && activeTask ? { projectName: activeProject.name, taskName: activeTask.title, onSelectProject: () => handleSelectProject(activeProject.id) } : undefined}
+          projectBreadcrumb={activeProject && headerTask ? { projectName: activeProject.name, taskName: headerTask.title, onSelectProject: () => handleSelectProject(activeProject.id) } : undefined}
           mobile={isMobile}
           sidebarOpen={!isMobile && sidebarOpen}
           onSidebarToggle={() => setSidebarOpen(o => !o)}
@@ -3674,7 +4006,7 @@ export default function App() {
               onRequestTransfer={requestTransfer}
             />
           : showConversationView
-            ? <ChatDomainProvider value={chatDomain}>
+            ?             <ChatDomainProvider value={chatDomainForView}>
               <ChatView
               input={input}
               onInputChange={setInput}
@@ -3732,6 +4064,11 @@ export default function App() {
                 setWorkbenchPanelOpen(true);
               }}
               onOpenConnectors={handleOpenConnectors}
+              deletionApproval={deletionApproval}
+              approvalPreviewDecision={showApprovalPreview ? approvalPreviewDecision : undefined}
+              onResetApprovalPreview={() => setApprovalPreviewDecision(undefined)}
+              onResolveDeletionApproval={resolveLiveDeletionApproval}
+              onRetryApprovalVerification={retryApprovalVerification}
             />
             </ChatDomainProvider>
           : activeProject

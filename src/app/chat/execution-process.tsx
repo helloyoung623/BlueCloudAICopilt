@@ -265,7 +265,7 @@ const PROCESS_PRESETS: Record<ProcessVariant, ProcessPreset> = {
   },
 };
 
-function ExecutionProcess({ running, stopped = false, instant = false, progress, controlled = false, summary, rounds, onProgress, variant = "requirement", preset: customPreset, onGoalDone }: { running: boolean; stopped?: boolean; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void }) {
+function ExecutionProcess({ running, stopped = false, waitingApproval = false, processStatus, instant = false, progress, controlled = false, summary, rounds, onProgress, variant = "requirement", preset: customPreset, onGoalDone }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; processStatus?: "failed" | "executed" | "unknown"; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void }) {
   const { t } = useLocale();
   const preset = customPreset ?? PROCESS_PRESETS[variant];
   const actions = preset.actions;
@@ -383,6 +383,19 @@ function ExecutionProcess({ running, stopped = false, instant = false, progress,
     if (scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 80) return;
     node.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [visibleActions, running]);
+
+  // 审批等待 / 终态必须先跑完上面所有 hooks 再按状态分支，
+  // 否则 React 在「执行中 → 等待审批 → 恢复」之间看到的 hook 数量会变化（error #300）。
+  if (waitingApproval || processStatus) {
+    const label = waitingApproval
+      ? "等待审批"
+      : processStatus === "unknown"
+        ? "删除结果未知，已禁止重试"
+        : processStatus === "executed"
+          ? "删除已执行，但后续处理失败"
+          : "审批恢复失败，删除未执行且不可重试";
+    return <div role="status" aria-live="polite" className="w-full max-w-[768px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)]">{t(label)}</div>;
+  }
 
   // 真 agent 多轮工具：**所有任务一律不分拆**（用户明确要求）。不管跑多少轮工具、
   // 调多少个工具，界面上永远只有一个任务块：一条任务级行动说明（第一轮下发、

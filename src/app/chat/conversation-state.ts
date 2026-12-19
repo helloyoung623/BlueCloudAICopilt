@@ -149,6 +149,14 @@ export function deriveRunningTaskIds(
   return running;
 }
 
+export function derivePendingApprovalTaskIds(conversations: readonly HistoryItem[]): Set<number> {
+  const pending = new Set<number>();
+  conversations.forEach(item => {
+    if (item.messages.some(message => message.approval?.status === "pending")) pending.add(item.id);
+  });
+  return pending;
+}
+
 export function sameIdSet(a: ReadonlySet<number>, b: ReadonlySet<number>): boolean {
   if (a === b) return true;
   if (a.size !== b.size) return false;

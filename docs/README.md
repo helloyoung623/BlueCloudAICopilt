@@ -12,7 +12,7 @@
 | 日期 | 方案 | 状态 |
 |---|---|---|
 | 2026-10-19 | [执行块合并为单个「任务已完成」](plans/2026-10-19-merge-execution-blocks.md) | 已完成 |
-| 2026-12-12 | [接入 LangGraph.js 作为 Agent Harness](plans/2026-12-12-langgraph-harness.md) | 第一期 1A / 1B / 1D、第二期（调研报告）已完成；1C 暂缓 |
+| 2026-12-12 | [接入 LangGraph.js 作为 Agent Harness](plans/2026-12-12-langgraph-harness.md) | 第一期 1A / 1B / 1D、第二期（调研报告）已完成；1C 进行中（生产恢复阻塞） |
 
 新增方案时在上表追加一行；状态变化时同步更新文件和本表。
 
@@ -29,7 +29,12 @@
 | 调研报告与下载 | 真实生成，浏览器本地保存 | 用户明确要「实际调研 / 出一份报告」时，服务端按本轮检索结果整理成报告，并**真的**渲染 Word（.docx）/ PDF / Markdown 文件；文件内容存在当前浏览器 IndexedDB，刷新后仍可下载。不跨设备、不同步云端、清除站点数据即丢失；没有服务端文件存储与分享链接。没有可用来源时不出文件、如实说明。演示模式使用实时检索时，报告正文、文件内容和文件名不额外加演示标记。 |
 | 成员选择与角色 | 示例数据 | 项目成员用显式示例数据；角色是前端元数据，**不是**权限校验。 |
 | 真实模型凭证 | 环境变量 | API Key / 模型密码只存服务端环境变量（见 `.env.example`），前端拿到的是短期凭证；不要把真实 key 写进仓库或用测试假 key 冒充。 |
+| 删除操作审批 | 本地/测试可同进程暂停、批准和拒绝；持久化分支已实现但未启用 | 仅删除属于 `dangerous`；修改/覆盖不自动升级。测试删除工具无副作用且生产禁用。默认（flag 关闭）仍用进程内 MemorySaver 与内存审批记录，只支持同进程恢复。显式设置 `AGENT_APPROVAL_PERSISTENCE=1` 且 `DATABASE_URL` 非空时：审批状态写入业务表、恢复请求先原子认领（`pending→in_progress`）、由 checkpoint 的可序列化 input 重建 RunContext，工具执行按 `approval:{threadId}:{approvalId}:{toolCallId}` 幂等；危险工具副作用前必须 **await** 写前 hook，确认 `agent_tool_executions.started` 与审批 `execution_started_at` 都已提交，任一失败即阻断工具且不把它算作已执行；结果 hook 同样 await，写失败时保留 `in_progress`/`unknown`，绝不写 `not_executed`。`claimApproval` 本身原子回收过期租约：只有 `in_progress` 且租约到期、`execution_started_at` 为空且无 started/consumed 写前记录时，并发认领只会有一个成功；有写前记录或已开始执行的绝不回收。claim 后 checkpoint/上下文初始化失败会立即释放未开始的 claim。pending 过期只按记录的 `expiresAt` 判断（旧内存记录回退 `createdAt + 24h`），其他状态不受过期时间影响。数据库错误一律 fail-closed，不退回内存恢复。真实删除工具仍未实现，生产默认不启用该分支。同批多个危险工具时，图先收齐整批决定才进 `tools` 节点统一执行：批准第一项后出现下一项审批，不代表第一项工具已执行，此时第一项记为 `submitted`（决定已提交、工具未执行、等待同批），不重新提供审批按钮、也不谎称结果未知；整批执行后按每个工具自己的 `approvalId` 回填真实 `outcome`（`executed` / `not_executed` / `unknown`）。只读核验不改变这些状态，也不推进图或执行工具。 |
 | 真实文件持久化 | 浏览器本地 | 项目来源/产物的文件内容写在本机 IndexedDB（`bluecloud-file-content`），描述信息在 localStorage；不跨设备、不同步云端，清除浏览器数据即丢失。已覆盖刷新、保存失败、切模式、并发回填等场景，但没有服务端备份。 |
+
+审批持久化代码已实现但默认关闭：`AGENT_APPROVAL_PERSISTENCE` 保持未设置或 `0`，即使配置 `DATABASE_URL` 也使用 MemorySaver；只设开关而不给数据库时聊天与恢复均 fail-closed。业务表迁移见 `supabase/migrations/20261218000000_agent_approval_persistence.sql`，**生产迁移仍指向 public 且未应用**；LangGraph checkpoint 表仍由 `PostgresSaver.setup()` 管理，迁移不手写这些表。
+
+**隔离 Postgres 集成测试（默认跳过）**：`server/approval-schema.mjs` 负责将同一份业务迁移参数化渲染到隔离 schema：生产路径原样输出 `public`，测试路径只接受 `approval_integration_<12-32 位小写十六进制>`（固定前缀正则校验、禁止拼接未校验标识符），RLS、约束、外键、索引全部落在目标 schema。`server/approval-integration.mjs` 使用 pg 小连接池（默认 max 2）并把同一 pool 与同一隔离 schema 同时交给 `PostgresSaver`（`new PostgresSaver(pool, undefined, { schema })`）和 `createPostgresApprovalStore`；`setup()` 在每个 runtime 内只调用一次并缓存，不覆盖 SSL 配置。删除 schema 前会再次校验名称并通过本次创建的标记表确认归属，`DROP SCHEMA ... CASCADE` 只作用于匹配前缀的隔离 schema。`server/approval-postgres.integration.test.mjs` 覆盖结构、状态恢复、两个独立 Node 进程并发批准、写前/幂等、崩溃恢复、同批审批、安全扫描与连接池事务矩阵；只有同时设置临时 `AGENT_APPROVAL_INTEGRATION_TEST=1` 与临时进程环境变量 `DATABASE_URL` 才运行，默认跳过，不修改 public。`node scripts/approval-postgres-smoke.mjs --prepare-only` 只做纯本地校验（不连接数据库、不创建 schema、不应用迁移），输出布尔结果；真实数据库执行由 `node scripts/approval-postgres-smoke.mjs` 在同时具备上述临时变量时进行，并在结束时删除本次隔离 schema。**本轮未连接真实数据库、未应用迁移、未配置密钥或部署**；真实 serverless pooler 连接模式、跨进程与数据安全扫描仍需在隔离环境执行通过后才能评估生产启用。
 
 浏览器回归的分片预算与 `tests/browser/timings.json` 口径见 `scripts/browser-shards.mjs`；新增慢测试文件要同步登记实测耗时，否则分片守卫会失败。
 
@@ -74,4 +79,3 @@ Vercel 的聊天入口必须返回 `handleChat()` 的 Promise，让函数等待�
 4. **人工抽检 / 评测集**：用小规模标注集（例如 30 条「资料 ↔ 结论」对）度量上述规则的召回与误杀。代价：需要标注成本，且只能说明「在这批样本上如何」，不能等同于事实核查。
 
 在此之前，对外表述只应说：报告提供的是**字面可追溯**（数字/年份/方向能在同一条资料里找到），范围推广、语义曲解、口径换算都可能漏检；**不承诺事实正确**。
-

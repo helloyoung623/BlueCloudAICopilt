@@ -47,6 +47,10 @@ test("classifyStreamEnd 分清主动取消、正常收齐、正文完成追问�
   assert.equal(classifyStreamEnd({ aborted: false, sawAnswerEnd: false, sawRunEnd: false }), "failed");
 });
 
+test("run.paused 被分类为正常暂停而不是失败或完成", () => {
+  assert.equal(classifyStreamEnd({ aborted: false, sawAnswerEnd: false, sawRunEnd: false, sawRunPaused: true }), "paused");
+});
+
 test("finalizeInterruptedMessages 保留正文与执行记录并标记已停止", () => {
   const messages = [
     msg("user", { text: "问题" }),

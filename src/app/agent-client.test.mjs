@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { streamChat } from "./agent-client.ts";
+import { streamChat, checkApprovalStatus } from "./agent-client.ts";
 import { clearDemoModelAccess } from "./model-store.ts";
 
 const frames = [
@@ -168,4 +168,109 @@ test("演示凭证被服务端拒绝时刷新凭证并只重试一次", async t 
   });
   assert.deepEqual(calls.map(call => call.url), ["/api/chat", "/api/model/demo", "/api/chat"]);
   assert.equal(calls[2].body.modelToken, "new-demo");
+});
+
+// ---- 刷新只读核验客户端：HTTP 状态 / 响应结构 / 审批 ID 校验 ---------------
+
+test("checkApprovalStatus 只发 GET 并透传 signal 与 URL 编码，合法响应原样返回", async t => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  const tid = "thread/with space";
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url, init });
+    return Response.json({ status: "pending", threadId: tid, approvalId: "a 1", targetName: "稿.txt" });
+  };
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const controller = new AbortController();
+  const result = await checkApprovalStatus({ threadId: tid, approvalId: "a 1", signal: controller.signal });
+  assert.equal(result.status, "pending");
+  assert.equal(result.targetName, "稿.txt");
+  assert.equal(
+    requests[0].url,
+    `/api/approval-status?threadId=${encodeURIComponent(tid)}&approvalId=${encodeURIComponent("a 1")}`,
+  );
+  assert.equal(requests[0].init.signal, controller.signal);
+  assert.equal(requests[0].init.method, undefined, "只读核验不得带写方法");
+});
+
+test("checkApprovalStatus 拒绝非 2xx，即使响应体谎称 pending", async t => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json(
+    { status: "pending", threadId: "t-1", approvalId: "a-1", targetName: "伪稿.txt" },
+    { status: 500 },
+  );
+  t.after(() => { globalThis.fetch = originalFetch; });
+  await assert.rejects(
+    checkApprovalStatus({ threadId: "t-1", approvalId: "a-1" }),
+    error => error instanceof Error && /HTTP 500/.test(error.message),
+    "非 2xx 响应不能仅凭 JSON 中的 pending 恢复按钮",
+  );
+});
+
+test("checkApprovalStatus 拒绝非法 JSON、非对象响应与未知状态", async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const cases = [
+    { name: "JSON 解析失败", response: { ok: true, status: 200, json: async () => { throw new SyntaxError("bad json"); } } },
+    { name: "数组响应", response: Response.json([{ status: "pending" }]) },
+    { name: "空响应", response: Response.json({}) },
+    { name: "未知状态", response: Response.json({ status: "approved", threadId: "t-1", approvalId: "a-1" }) },
+    { name: "非字符串状态", response: Response.json({ status: 1, threadId: "t-1", approvalId: "a-1" }) },
+  ];
+  for (const item of cases) {
+    globalThis.fetch = async () => item.response;
+    await assert.rejects(
+      checkApprovalStatus({ threadId: "t-1", approvalId: "a-1" }),
+      Error,
+      `${item.name} 必须被拒绝`,
+    );
+  }
+});
+
+test("checkApprovalStatus 严格校验审批 ID 与 threadId 回显", async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const cases = [
+    { name: "审批 ID 不匹配", body: { status: "pending", threadId: "t-1", approvalId: "other-approval" } },
+    { name: "threadId 不匹配", body: { status: "pending", threadId: "t-other", approvalId: "a-1" } },
+    { name: "缺少审批 ID", body: { status: "pending", threadId: "t-1" } },
+    { name: "缺少 threadId", body: { status: "consumed", approvalId: "a-1", outcome: "executed" } },
+  ];
+  for (const item of cases) {
+    globalThis.fetch = async () => Response.json(item.body);
+    await assert.rejects(
+      checkApprovalStatus({ threadId: "t-1", approvalId: "a-1" }),
+      /不匹配|非法|结构/,
+      `${item.name} 不得当成合法核验结果`,
+    );
+  }
+});
+
+test("checkApprovalStatus 校验 consumed 的 outcome 与 outcome 字段合法性", async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const invalid = [
+    { status: "consumed", threadId: "t-1", approvalId: "a-1" },
+    { status: "consumed", threadId: "t-1", approvalId: "a-1", outcome: "done" },
+    { status: "pending", threadId: "t-1", approvalId: "a-1", outcome: "done" },
+  ];
+  for (const body of invalid) {
+    globalThis.fetch = async () => Response.json(body);
+    await assert.rejects(checkApprovalStatus({ threadId: "t-1", approvalId: "a-1" }), Error);
+  }
+  const valid = [
+    { status: "consumed", threadId: "t-1", approvalId: "a-1", outcome: "executed" },
+    { status: "consumed", threadId: "t-1", approvalId: "a-1", outcome: "not_executed" },
+    { status: "consumed", threadId: "t-1", approvalId: "a-1", outcome: "unknown" },
+    { status: "expired", threadId: "t-1", approvalId: "a-1", outcome: "not_executed" },
+    { status: "in_progress", threadId: "t-1", approvalId: "a-1" },
+    // submitted：决定已提交、同批工具尚未执行；允许无 outcome，绝不能被当成未知状态拒绝。
+    { status: "submitted", threadId: "t-1", approvalId: "a-1", code: "APPROVAL_DECISION_SUBMITTED" },
+    { status: "unavailable", threadId: "t-1", approvalId: "a-1", code: "APPROVAL_RUNTIME_NOT_FOUND" },
+  ];
+  for (const body of valid) {
+    globalThis.fetch = async () => Response.json(body);
+    const result = await checkApprovalStatus({ threadId: "t-1", approvalId: "a-1" });
+    assert.equal(result.status, body.status);
+  }
 });

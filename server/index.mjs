@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -17,6 +17,13 @@ import { composeSpecAnswer } from './workbench.mjs'
 import { fallbackSpec } from './spec.mjs'
 import { generatePageSpec } from './page-generator.mjs'
 import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
+import { getCheckpointer, getLocalCheckpointer, hasPersistentCheckpointConfig } from './checkpointer.mjs'
+import {
+  createMemoryApprovalStore, createPostgresApprovalStore, idempotencyKeyFor, newLeaseOwner,
+  storeError, OUTCOMES,
+} from './approval-store.mjs'
+import { Command } from '@langchain/langgraph'
+import { testToolsEnabled } from './tool-policy.mjs'
 import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
 import { REPORT_FORMATS, REPORT_FORMAT_LABELS, formatAnswerHint, resolveReportPlan } from './report-intent.mjs'
 import { buildReportPrompt, collectReportSources, fallbackReport, normalizeReportDetailed, parseReportJson, renderReportHtml, reportSearchOutcome, reportSearchQuery, sourcesAreDemo } from './report-build.mjs'
@@ -100,6 +107,7 @@ if (!switchValidation.ok) {
 // 配置不合法不在 import 时退出：独立进程（npm run serve）启动前再检查退出，
 // Serverless（api/chat.mjs）里由 handler 把错误以 500 返回，进程必须保活
 const startupErrors = [...safety.errors, ...validation.errors]
+
 // 技能是系统提示词的一部分（调研 / 自动化两段按意图拼进 system）。加载失败不能只吞掉：
 // 少了正文等于悄悄换了一套提示词，所以按「配置不完整」统一报出去，和缺 API Key 同样处理。
 if (PROJECT_SKILLS_ERROR) startupErrors.push(`技能目录加载失败：${PROJECT_SKILLS_ERROR.message}`)
@@ -545,175 +553,111 @@ function fallbackReason(error) {
   return '模型调用失败'
 }
 
-export async function handleChat(req, res) {
-  // 整轮预算起点：报告阶段要按「函数还能跑多久」决定是否还值得再调一次模型。
-  const turnStartedAt = Date.now()
-  let body
+const approvalRuntimes = new Map()
+// 每条审批的生命周期记录（按 approvalId 索引，单进程内存）。
+// state 按真实执行生命周期推进：
+//   pending   等待用户决策，工具未执行
+//   submitted 决定已提交，但同批危险工具尚未全部决定、整批工具还没执行（工具未执行）
+//   in_progress 恢复处理中 / 该工具执行中，结果尚未收口
+//   consumed  已收口，outcome 记录该工具自己的真实执行结果
+//   expired   从未开始执行的 pending 超期
+// 关键点：图会先收集完同批全部危险工具的决定再进 tools 节点，所以「出现下一条 interrupt」
+// 只代表又要审批下一项，不代表上一项的工具已经执行。决定已提交 ≠ 工具已执行，绝不把
+// submitted 直接收口成 consumed+unknown。每条记录独立于 runtime.detail，按自己的
+// approvalId 回填 outcome，连续多目标时旧审批不会被新审批覆盖。
+const approvalRecords = new Map()
+const processedApprovals = new Set()
+const approvalExpiryMs = 24 * 60 * 60 * 1000
+
+// ── 审批持久化开关 ──────────────────────────────────────────────────────────
+// 只有「显式启用 + DATABASE_URL 非空 + 初始化成功」才走持久化分支。
+// 任一条件不满足：本地继续进程内保证，生产继续 fail-closed，绝不静默回退到内存恢复。
+let approvalStorePromise
+let approvalStoreOverride = null
+// 仅供测试注入 claim 之后各初始化阶段的故障；生产路径永远为 null。
+let resumeFailureStage = null
+export function setResumeFailureStageForTests(stage) { resumeFailureStage = stage }
+export function resetResumeFailureStageForTests() { resumeFailureStage = null }
+export function hasApprovalPersistence(env = process.env) {
+  return env.AGENT_APPROVAL_PERSISTENCE === '1' && Boolean(String(env.DATABASE_URL ?? '').trim())
+}
+export function setApprovalStoreForTests(store) { approvalStoreOverride = store }
+export function resetApprovalStoreForTests() { approvalStoreOverride = null; approvalStorePromise = undefined }
+export async function getApprovalStore(env = process.env) {
+  if (approvalStoreOverride) return approvalStoreOverride
+  if (!hasApprovalPersistence(env)) throw storeError('PERSISTENCE_REQUIRED', '审批持久化需要 AGENT_APPROVAL_PERSISTENCE=1 与 DATABASE_URL')
+  if (!approvalStorePromise) {
+    approvalStorePromise = createPostgresApprovalStore({ connectionString: String(env.DATABASE_URL).trim() })
+      .catch(error => { approvalStorePromise = undefined; throw error })
+  }
+  return approvalStorePromise
+}
+
+// 状态机 → 对外只读状态。内存记录与数据库记录走同一个映射，避免两套语义漂移。
+export function statusFromRecord(record, { threadId, approvalId, now = Date.now } = {}) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+  if (!uuid.test(String(threadId ?? '')) || typeof approvalId !== 'string' || !approvalId) {
+    return { status: 'invalid', error: '请求格式错误' }
+  }
+  if (!record || record.threadId !== threadId) {
+    return { status: 'unavailable', code: 'APPROVAL_RUNTIME_NOT_FOUND', approvalId, threadId, error: '原审批的运行时记录已丢失（服务可能已重启），无法确认删除是否已执行或正在进行，请不要直接重复删除；请先确认实际结果' }
+  }
+  const detail = record.detail ?? record
+  const targetName = detail.targetName ? { targetName: detail.targetName } : {}
+  if (record.state === 'in_progress') {
+    return { status: 'in_progress', code: 'APPROVAL_IN_PROGRESS', approvalId, threadId, error: '该操作正在处理中，结果尚未确认', ...targetName }
+  }
+  if (record.state === 'consumed') {
+    return { status: 'consumed', approvalId, threadId, outcome: record.outcome ?? 'unknown', error: '该审批已处理，无待确认操作', ...targetName }
+  }
+  if (record.state === 'submitted') {
+    return { status: 'submitted', code: 'APPROVAL_DECISION_SUBMITTED', approvalId, threadId, error: '该审批的决定已提交，正在等待同批其他审批完成后统一执行，删除尚未执行；无需重复确认，也不要重复发起删除。', ...targetName }
+  }
+  if (record.state === 'expired') {
+    return { status: 'expired', code: 'APPROVAL_EXPIRED', approvalId, threadId, outcome: 'not_executed', error: '确认已过期，请重新发起' }
+  }
+  // 只在这里判断 pending 的过期：expiresAt 是唯一事实来源；旧内存记录没有它时
+  // 才回退到 createdAt + 24h。in_progress / submitted / consumed 已在上面提前返回，
+  // 不会因为时间过去被改写成 expired 或可重新发起。
+  const expiresAt = Number(record.expiresAt ?? ((record.createdAt ?? 0) + approvalExpiryMs))
+  const at = typeof now === 'function' ? now() : now
+  if (expiresAt <= at) {
+    return { status: 'expired', code: 'APPROVAL_EXPIRED', approvalId, threadId, outcome: 'not_executed', error: '确认已过期，请重新发起' }
+  }
+  return {
+    status: 'pending',
+    approvalId,
+    threadId,
+    ...(detail.targetName ? { targetName: detail.targetName } : {}),
+    ...(detail.label ? { label: detail.label } : {}),
+    ...(detail.summary ? { summary: detail.summary } : {}),
+    // conversationKey 不进数据库，也不在元数据里保存，恢复后的核验不会下发它。
+  }
+}
+
+function conversationToken(payload) {
+  const secret = String(process.env.MODEL_SWITCH_SECRET ?? '').trim()
+  if (secret.length < 32) throw new Error('缺少有效的 MODEL_SWITCH_SECRET，无法签发对话授权')
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url')
+  const signature = createHmac('sha256', secret).update(body).digest('base64url')
+  return `${body}.${signature}`
+}
+function readConversationToken(token) {
   try {
-    const chunks = []
-    for await (const chunk of req) chunks.push(chunk)
-    body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-  } catch {
-    sendJson(res, 400, { error: 'invalid JSON body' }); return
-  }
-
-  const messages = Array.isArray(body.messages)
-    ? body.messages
-      .filter(m => m && typeof m.content === 'string' && m.content.trim())
-      .map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content.slice(0, 20000) }))
-      .slice(-20)
-    : []
-  if (!messages.length) {
-    sendJson(res, 400, { error: 'messages is empty' }); return
-  }
-
-  // 一句话意图：以前只有「构建工作台」开关能进流程，用户明确说了「做个工作台」却不触发。
-  // 这里先按原话判一次（纯规则、零额外延迟），命中就把这一轮路由成对应模式；
-  // 没命中仍然交给模型自己判断（create_workbench / create_automation 本来就常驻工具表）。
-  const lastUserMessageIndex = (() => {
-    for (let i = messages.length - 1; i >= 0; i -= 1) if (messages[i].role === 'user') return i
-    return -1
-  })()
-  const rawLastUserText = messages[lastUserMessageIndex]?.content ?? ''
-  // 「排除了默认格式、还没定替代格式」的调研请求，用户往往只回一句「用 PDF / Markdown」。
-  // 这句回答只更新**格式状态**，用户原话一个字都不改：主题（新能源）、限定语和额外要求
-  // （「重点分析价格趋势」）都留在原话里，后面的意图判定、检索主题、报告标题与提示词都用它。
-  // 以前把「用 PDF」拼回原话、再删掉原话里的格式小句，整句会被删掉（「但不要Word…」是同一句），
-  // 主题和要求一起丢，于是又去追问格式、或者干脆进不了报告流程。
-  const reportPlan = resolveReportPlan(
-    rawLastUserText,
-    lastUserMessageIndex === messages.length - 1 ? messages : [],
-  )
-  if (reportPlan.answer) {
-    // 模型看到的历史最后一句只是「用 PDF」，容易只回「好的」：补一句系统说明。
-    // 这是**追加**两条消息，不替换、不删改用户原话。
-    messages.push(
-      { role: 'assistant', content: `好，按 ${REPORT_FORMAT_LABELS[reportPlan.answer.format]} 继续。` },
-      { role: 'user', content: formatAnswerHint(reportPlan.question, reportPlan.answer.format) },
-    )
-  }
-  const lastUserText = reportPlan.question
-  const explicitWorkbench = body.workbench === true
-  const intent = explicitWorkbench
-    ? { mode: 'workbench', reason: 'explicit:workbench' }
-    : detectIntent(lastUserText)
-  // 自动化 seed 必须先清洗：只有合法 seed 才算复杂任务，原始请求字段存在不算。
-  const automationSeed = sanitizeAutomationSeed(body.automationSeed)
-
-  // 调研报告：与意图正交的判定（普通新闻、解释「什么是调研」都不命中）。
-  // 三个通道不吃报告：工作台轮次（页面结构另走 JSON 通道）、自动化「立即执行」、新建任务弹窗。
-  const reportAllowed = body.automationRun !== true
-    && !automationSeed
-    && intent.mode !== 'workbench'
-    && intent.mode !== 'ppt'
-  const reportFormats = reportAllowed && reportPlan.wants
-    ? reportPlan.formats.filter(format => REPORT_FORMATS.includes(format))
-    : []
-  // 排除了默认格式又没指定替代格式：不生成、也不默认 Word，先问用户要哪一种。
-  // 用户已经回答过格式（reportPlan.answer）时不再追问，直接按他点的那种出。
-  const reportNeedsFormatChoice = Boolean(reportAllowed && reportPlan.needsFormatChoice)
-
-  // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
-  // resolveChatModels 只决定「哪些模型已解锁」；本阶段再按任务类型给这批模型排序。
-  // 没有有效凭证一律拒绝 —— 不回退到默认模型，否则用户关掉开关后仍然能聊，密码就形同虚设。
-  const selection = resolveChatModels({ requested: body.model, token: body.modelToken })
-  if (selection.error) {
-    sendJson(res, 403, { error: selection.error }); return
-  }
-  const demoMode = selection.scope === 'demo'
-  // 本轮意图命中的技能（when 含该意图）：正文拼进系统提示词，strong 声明参与本轮的分档路由。
-  // 演示模式仍然只用智谱，不参与 Skill 分档路由。
-  const intentSkills = skillsForIntent(PROJECT_SKILLS, intent.mode)
-  const route = demoMode
-    ? { tier: 'fast', reason: 'demo-mode' }
-    : classifyTask({
-      intentMode: intent.mode,
-      automationRun: body.automationRun === true,
-      hasAutomationSeed: Boolean(automationSeed),
-      userText: lastUserText,
-      skillRoute: skillRouteTier(intentSkills),
-    })
-  // 只排序 resolveChatModels 已经放行的模型，绝不新增未授权 / 未配置的模型。
-  const orderedModels = demoMode ? selection.models : orderModels(selection.models, route.tier, loadModelRouteConfig())
-  // 按顺序尝试的模型配置（降级链）；每个模型调用失败且未停止时换下一个，绝不重复执行工具。
-  const modelConfigs = orderedModels.map(m => m.config)
-  const modelIds = orderedModels.map(m => m.model)
-  const modelConfig = modelConfigs[0]
-
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-cache, no-transform',
-    Connection: 'keep-alive',
-    'X-Accel-Buffering': 'no',
-  })
-  sse(res, 'run.start', { runId: body.runId ?? null })
-  // 意图先下发：前端据此决定要不要打开右侧工作台分栏（不再只认输入框那颗开关）。
-  sse(res, 'intent.mode', { mode: intent.mode, reason: intent.reason })
-  // 本轮首选模型；只代表尝试顺序，不代表最终调用成功。
-  sse(res, 'model.selected', { model: modelIds[0], tier: route.tier, reason: route.reason })
-
-  const controller = new AbortController()
-  // 模型请求硬超时：Vercel 函数机房（境外）连 open.bigmodel.cn 可能长期无响应，
-  // 不兜底的话前端会永远停在「正在思考」。到时主动 abort，由主流程 catch 发 run.error。
-  // 工作台轮次要连做两次结构化生成（首次 + 一次修复），这个模型出 JSON 又慢，
-  // 本地整轮给到 180s（线上仍会被压到 58s 的平台安全线）：每次调用自己也有超时，
-  // 这里只是防止整轮吊死。
-  const workbenchRound = explicitWorkbench || intent.mode === 'workbench'
-  // 报告轮次（本轮要出文件）：整轮预算 55s，其中 22s 留给报告整理与渲染，
-  // 前面的检索/草稿阶段不能吃光。guard 取 min(配置值, 平台安全线)，
-  // 否则线上 60s 的函数时限会先杀进程，run.error 根本发不出去。
-  const reportRound = reportFormats.length > 0
-  let upstreamTimedOut = false
-  const guardMs = resolveTurnGuardMs({ workbenchRound, reportRound })
-  const upstreamGuard = setTimeout(() => {
-    upstreamTimedOut = true
-    controller.abort(new Error('模型服务响应超时，请稍后重试'))
-  }, guardMs)
-  let closed = false
-  const close = () => { if (!closed) { closed = true; controller.abort() } }
-  // 只听 res 的 close：req 的 'close' 在请求体读完（小请求几乎立刻）就触发，
-  // Vercel 运行时下会被误判成客户端断开——后续事件全被吞、连接永远吊着，
-  // 正是线上「无限正在思考」且 45s 超时兜底看似没生效的根因。客户端断开必然伴随 res close。
-  res.on('close', close)
-
-  // 「立即执行」模式下直接把 create_automation 从工具表里摘掉：
-  // 光靠 system 说不许建，弱模型仍会把执行文案当成新建任务去追问排期；工具不在，就无从误调。
-  // 工作台轮次不进 Agent 循环（页面结构由 page-generator 单独生成），这里只保留 automationRun 的差异。
-  const baseTools = body.automationRun === true
-    ? TOOL_SCHEMAS.filter(tool => tool.function.name !== 'create_automation')
-    : TOOL_SCHEMAS
-  // load_skill 默认关闭：现在的 flash 模型偏弱，多一个工具容易乱调，只有 AGENT_SKILL_TOOL=1 才挂上。
-  const skillToolOn = skillToolEnabled()
-  const activeTools = skillToolOn ? [...baseTools, LOAD_SKILL_TOOL] : baseTools
-  // 新建自动化任务弹窗发起的一轮：四项条件在弹窗里已经填齐。
-  // 带着结构化 seed 进来，一是让模型不用再追问、直接调工具，二是参数以用户填的为准。
-  // 前端 payload 不可信：上面已用 sanitizeAutomationSeed 清洗，这里直接用清洗后的结果。
-  // 带 tools 的会话上下文：system + 历史 + 本轮用户消息。工具结果以 role:tool 回灌到这个数组。
-  // 命中意图的技能正文按 name 顺序接在系统提示词末尾，每个技能前补一个换行 ——
-  // 迁移前这两段是 '\n' + 正文，拼出来必须一个字节都不差（黄金快照的 messages 哈希守着）。
-  const intentSkillText = intentSkills.map(skill => `\n${skill.body}`).join('')
-  // 报告轮次显式追加 research-report 技能正文（when 留空，不走 skillsForIntent：资讯与调研同属
-  // research 意图，用 when 会让普通新闻查询也吃这段「整理成报告」的说明）。技能缺失时已由
-  // getStartupErrors 报出，这里拿到空串也不编造替代提示词。
-  const reportSkill = reportFormats.length ? loadSkillByName(REPORT_SKILL_NAME, PROJECT_SKILLS) : null
-  const reportSkillText = reportSkill?.ok ? `\n${reportSkill.output.instructions}` : ''
-  const conversation = [{ role: 'system', content: body.automationRun === true
-    // 自动化任务的「立即执行」：这条消息本身就是任务的执行内容，不是新建任务的指令。
-    // 不拦的话，模型看到「汇总未读邮件」这类文案很容易又调一次 create_automation。
-    ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。\n【本次是任务执行】这是用户已有自动化任务的本次执行内容，请直接完成这件事并给出结果：不要调用 create_automation，不要追问执行周期或时刻，也不要声称「已创建 / 创建成功 / 已为您设置定时任务」—— 任务在用户创建时就已存在。缺少数据来源或工具时（例如读不到邮箱），如实说明做不到的部分，不要编造执行结果。\n【只写本次结果】正文只交付本次结果本身，不写过程或版本说明：不要出现「重跑 / 补全 / 补充 / 修订 / 上一版 / 几点那版 / 与上次相比改了什么」这类交代，也不要给标题加「（重跑补全）」之类的注解。历史消息里更早的执行结果只作参考，不要与它做对比或声明差异；只有用户明确问「和上次比改了什么」时才说明变化。`
-    : automationSeed
-      // 弹窗已填齐任务名 / 周期 / 时刻 / 执行内容，模型只负责确认 + 补图标关键词，不要再追问。
-      ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。\n【本次来自「新建自动化任务」弹窗】用户已在表单里填齐条件（任务名：${automationSeed.title || '未填写，请你按执行内容概括一个 15 字以内的短标题（最多 30 字）'}；周期：${automationSeed.cycle ?? ''}；时刻：${automationSeed.time ?? ''}；执行内容：${automationSeed.goal ?? ''}）。这是确定的创建指令：不要再追问任何一项，直接调用 create_automation，参数沿用用户填写的内容；title 必须是这件事的概括（15 字以内最好，最多 30 字），不许照抄执行内容原文或「帮我创建…」这类外壳；同时给出 2~4 个描述任务语义的英文 iconKeywords（如 "mail inbox"）。工具返回 created:true 后用一两句话确认周期与时刻，不要说「已创建」以外的额外承诺。`
-      // 调研 / 资讯类先联网再答、重复性安排直接建任务，两段都来自技能正文；
-      // 没有技能命中本轮意图时 intentSkillText 为空，系统提示词与引入技能机制前完全一致。
-      : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${intentSkillText}${reportSkillText}` }, ...messages]
-  conversation[0].content += `\n${demoMode ? '【能力边界】' : '【真实模式·能力边界】'}当前没有接入真实邮件（Outlook / OneDrive / SharePoint）读取工具，也没有后台定时执行服务：create_automation 只把任务配置保存在本地，不会在设定时间真实运行。用户要求查找真实邮件、汇总未读邮件或建立自动执行任务时，必须明确说明这些真实能力尚未接入，并说明你能做的只是给出方法或保存本地配置；绝不能编造邮件列表、邮件正文、读取结果或声称任务已经真实执行过。`
-  // 技能清单只在 load_skill 开启时才追加；关闭时系统提示词与引入技能机制前一个字都不差。
-  const skillCatalog = skillToolOn ? renderSkillCatalog(PROJECT_SKILLS) : ''
-  if (skillCatalog) conversation[0].content += `\n${skillCatalog}`
-  // 本轮用户原话（供工作台轮次和图输入用）。原代码里同一个表达式算了好几次，统一在这里取一次，值完全一样。
-  const lastUserContent = lastUserText
-
+    const [body, signature] = String(token ?? '').split('.')
+    if (!body || !signature) return null
+    const expected = createHmac('sha256', String(process.env.MODEL_SWITCH_SECRET ?? '').trim()).update(body).digest()
+    const supplied = Buffer.from(signature, 'base64url')
+    if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) return null
+    const value = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'))
+    return typeof value.id === 'string' && typeof value.allowDelete === 'boolean' ? value : null
+  } catch { return null }
+}
+// RunContext 的可复用构造：handleChat 与跨进程审批恢复共用同一套闭包，
+// 保证重建后的 ctx 与首轮行为一致（API Key / response / AbortController 只走 scope）。
+export function createRunContext(scope) {
+  const { res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, automationSeed,
+    reportFormats, reportRound, skillToolOn, activeTools, lastUserContent, state } = scope
   /** 用指定模型配置调一次模型（流式），把这一轮的正文 chunk 收进 textChunks，把 tool_calls 按 index 拼完整。
    * messages / tools 必须显式传入（节点里传 state.conversation），不再读闭包里的 conversation / activeTools。 */
   async function callModelOnce(modelConfig, options = {}) {
@@ -771,7 +715,7 @@ export async function handleChat(req, res) {
       let sawDone = false
 
       for await (const chunk of upstream.body) {
-        if (closed) break
+        if (state.closed) break
         if (!firstByteAt) firstByteAt = Date.now()
         receivedBytes += chunk.length
         buffer += decoder.decode(chunk, { stream: true })
@@ -887,9 +831,9 @@ export async function handleChat(req, res) {
         throw error
       })
     }, {
-      isAborted: () => closed || controller.signal.aborted,
+      isAborted: () => state.closed || controller.signal.aborted,
       onFallback: (fromConfig, toConfig, error) => {
-        if (closed || controller.signal.aborted) return
+        if (state.closed || controller.signal.aborted) return
         // 预算不够、不会真的换模型时不要谎报「已切换到下一个模型」。
         if (budgetBlocksNextAttempt()) return
         sse(res, 'model.fallback', {
@@ -1013,7 +957,7 @@ export async function handleChat(req, res) {
       specErrors.push(...result.errors)
       reason = result.reason
       if (result.ok) spec = result.spec
-      if (closed) return
+      if (state.closed) return
       // 超时 / 没内容 / 网络错误：再来一次基本还是同样的结果，不浪费第二次
       if (!spec && !['invalid_spec', 'invalid_json'].includes(reason)) break
       // 结构不合法且还打算再试：先把这一步收成「未通过校验」，再开一条修正步骤，
@@ -1033,7 +977,7 @@ export async function handleChat(req, res) {
       name: spec.title,
       ...(specFailed ? { errors: specErrors.slice(0, 4), reason } : {}),
     })
-    if (closed) return
+    if (state.closed) return
     // 结构先交给右侧分栏，再发正文：面板从「正在生成工作台」动效直接换成页面。
     // debug 里的 raw 是模型这次的原话（跑批留档用，界面上不显示）。
     sse(res, 'workbench.build', {
@@ -1048,14 +992,14 @@ export async function handleChat(req, res) {
         failed: specFailed,
       },
     })
-    if (closed) return
+    if (state.closed) return
 
     const finalAnswer = specFailed ? '<p>工作台生成失败，请稍后重试。</p>' : composeSpecAnswer(spec)
     sse(res, 'answer.start', {})
     sse(res, 'message.delta', { text: finalAnswer })
-    if (closed) return
+    if (state.closed) return
     sse(res, 'answer.end', {})
-    if (closed) return
+    if (state.closed) return
     // 这一轮已经花了不少时间（多半是修过一次结构）：推荐追问是锦上添花，
     // 优先保证 run.end 能在这轮超时前发出去，别为了三条追问把整轮拖断。
     const specElapsed = Date.now() - specStartedAt
@@ -1067,7 +1011,7 @@ export async function handleChat(req, res) {
         modelConfigs,
         signal: controller.signal,
       })
-    if (closed) return
+    if (state.closed) return
     sse(res, 'run.end', { text: finalAnswer, plainText: htmlToPlain(finalAnswer), usage: ctx.usage, sources: [], followUps: specFollowUps })
     return
   }
@@ -1084,9 +1028,9 @@ export async function handleChat(req, res) {
     const answer = buildFormatQuestion(reportPlan.excludedFormats, reportPlan.formatCandidates)
     sse(res, 'answer.start', {})
     sse(res, 'message.delta', { text: answer })
-    if (closed) return
+    if (state.closed) return
     sse(res, 'answer.end', {})
-    if (closed) return
+    if (state.closed) return
     sse(res, 'run.end', { text: answer, plainText: htmlToPlain(answer), usage: null, sources: [], followUps: [] })
   }
 
@@ -1130,7 +1074,7 @@ export async function handleChat(req, res) {
         const raw = data?.choices?.[0]?.message?.content
         if (typeof raw === 'string' && raw.trim()) return raw
       } catch (error) {
-        if (closed || controller.signal.aborted) return ''
+        if (state.closed || controller.signal.aborted) return ''
         // 只记录原因，不带 key / URL 原文进事件
         console.error('报告整理失败：', error?.message ?? 'unknown')
       } finally {
@@ -1170,7 +1114,7 @@ export async function handleChat(req, res) {
     let report = null
     if (sources.length) {
       const raw = await requestReportJson({ question, sources, draft, demo })
-      if (closed) return
+      if (state.closed) return
       let blocked = []
       if (raw) {
         const normalized = normalizeReportDetailed(parseReportJson(raw), { question, sources })
@@ -1194,7 +1138,7 @@ export async function handleChat(req, res) {
       const added = notes.filter(note => !(report.limitations ?? []).includes(note))
       if (added.length) report.limitations = [...(report.limitations ?? []), ...added]
     }
-    if (closed) return
+    if (state.closed) return
 
     const files = []
     const failed = []
@@ -1221,7 +1165,7 @@ export async function handleChat(req, res) {
         }
       }
     }
-    if (closed) return
+    if (state.closed) return
 
     sse(res, 'tool.result', {
       callId: `report-${step}`,
@@ -1235,12 +1179,12 @@ export async function handleChat(req, res) {
         failed,
       },
     })
-    if (closed) return
+    if (state.closed) return
 
     // 文件先发给前端落盘（base64 → IndexedDB），正文随后到：卡片出现在回答下方时内容已经在本地。
     for (const file of files) {
       sse(res, 'report.file', file)
-      if (closed) return
+      if (state.closed) return
     }
 
     let answer
@@ -1270,9 +1214,9 @@ export async function handleChat(req, res) {
     }))
     sse(res, 'answer.start', {})
     sse(res, 'message.delta', { text: answer })
-    if (closed) return
+    if (state.closed) return
     sse(res, 'answer.end', { sources: reportSources })
-    if (closed) return
+    if (state.closed) return
     sse(res, 'run.end', {
       text: answer,
       plainText: htmlToPlain(answer),
@@ -1286,8 +1230,9 @@ export async function handleChat(req, res) {
   // 运行时上下文：res / AbortController / 模型配置（含 API Key）/ 函数一律走 ctx，不进图状态。
   const ctx = {
     res,
-    emit: (event, payload) => sse(res, event, payload),
-    isClosed: () => closed,
+    emit: (event, payload) => sse(state.activeRes, event, payload),
+    rebindResponse: target => { state.activeRes = target; state.closed = false; state.paused = false },
+    isClosed: () => state.closed,
     signal: controller.signal,
     modelConfigs,
     activeTools,
@@ -1319,6 +1264,196 @@ export async function handleChat(req, res) {
     reportForcedSearchMs: REPORT_FORCED_SEARCH_MS,
     modelCallTimeoutMs: MODEL_CALL_TIMEOUT_MS,
   }
+
+  return ctx
+}
+
+export async function handleChat(req, res) {
+  if (process.env.AGENT_APPROVAL_PERSISTENCE === '1' && !hasApprovalPersistence()) {
+    sendJson(res, 503, { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', error: '已启用审批持久化但 DATABASE_URL 缺失，普通聊天与危险操作均不可用' })
+    return
+  }
+  // 整轮预算起点：报告阶段要按「函数还能跑多久」决定是否还值得再调一次模型。
+  const turnStartedAt = Date.now()
+  let body
+  try {
+    const chunks = []
+    for await (const chunk of req) chunks.push(chunk)
+    body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  } catch {
+    sendJson(res, 400, { error: 'invalid JSON body' }); return
+  }
+
+  const verifiedConversation = body.conversationKey ? readConversationToken(body.conversationKey) : null
+  if (body.conversationKey && !verifiedConversation) { sendJson(res, 400, { error: 'conversationKey 格式无效' }); return }
+  const messages = Array.isArray(body.messages)
+    ? body.messages
+      .filter(m => m && typeof m.content === 'string' && m.content.trim())
+      .map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content.slice(0, 20000) }))
+      .slice(-20)
+    : []
+  if (!messages.length) {
+    sendJson(res, 400, { error: 'messages is empty' }); return
+  }
+
+  // 一句话意图：以前只有「构建工作台」开关能进流程，用户明确说了「做个工作台」却不触发。
+  // 这里先按原话判一次（纯规则、零额外延迟），命中就把这一轮路由成对应模式；
+  // 没命中仍然交给模型自己判断（create_workbench / create_automation 本来就常驻工具表）。
+  const lastUserMessageIndex = (() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) if (messages[i].role === 'user') return i
+    return -1
+  })()
+  const rawLastUserText = messages[lastUserMessageIndex]?.content ?? ''
+  // 「排除了默认格式、还没定替代格式」的调研请求，用户往往只回一句「用 PDF / Markdown」。
+  // 这句回答只更新**格式状态**，用户原话一个字都不改：主题（新能源）、限定语和额外要求
+  // （「重点分析价格趋势」）都留在原话里，后面的意图判定、检索主题、报告标题与提示词都用它。
+  // 以前把「用 PDF」拼回原话、再删掉原话里的格式小句，整句会被删掉（「但不要Word…」是同一句），
+  // 主题和要求一起丢，于是又去追问格式、或者干脆进不了报告流程。
+  const reportPlan = resolveReportPlan(
+    rawLastUserText,
+    lastUserMessageIndex === messages.length - 1 ? messages : [],
+  )
+  if (reportPlan.answer) {
+    // 模型看到的历史最后一句只是「用 PDF」，容易只回「好的」：补一句系统说明。
+    // 这是**追加**两条消息，不替换、不删改用户原话。
+    messages.push(
+      { role: 'assistant', content: `好，按 ${REPORT_FORMAT_LABELS[reportPlan.answer.format]} 继续。` },
+      { role: 'user', content: formatAnswerHint(reportPlan.question, reportPlan.answer.format) },
+    )
+  }
+  const lastUserText = reportPlan.question
+  const explicitWorkbench = body.workbench === true
+  const intent = explicitWorkbench
+    ? { mode: 'workbench', reason: 'explicit:workbench' }
+    : detectIntent(lastUserText)
+  // 自动化 seed 必须先清洗：只有合法 seed 才算复杂任务，原始请求字段存在不算。
+  const automationSeed = sanitizeAutomationSeed(body.automationSeed)
+
+  // 调研报告：与意图正交的判定（普通新闻、解释「什么是调研」都不命中）。
+  // 三个通道不吃报告：工作台轮次（页面结构另走 JSON 通道）、自动化「立即执行」、新建任务弹窗。
+  const reportAllowed = body.automationRun !== true
+    && !automationSeed
+    && intent.mode !== 'workbench'
+    && intent.mode !== 'ppt'
+  const reportFormats = reportAllowed && reportPlan.wants
+    ? reportPlan.formats.filter(format => REPORT_FORMATS.includes(format))
+    : []
+  // 排除了默认格式又没指定替代格式：不生成、也不默认 Word，先问用户要哪一种。
+  // 用户已经回答过格式（reportPlan.answer）时不再追问，直接按他点的那种出。
+  const reportNeedsFormatChoice = Boolean(reportAllowed && reportPlan.needsFormatChoice)
+
+  // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
+  // resolveChatModels 只决定「哪些模型已解锁」；本阶段再按任务类型给这批模型排序。
+  // 没有有效凭证一律拒绝 —— 不回退到默认模型，否则用户关掉开关后仍然能聊，密码就形同虚设。
+  const selection = resolveChatModels({ requested: body.model, token: body.modelToken })
+  if (selection.error) {
+    sendJson(res, 403, { error: selection.error }); return
+  }
+  const demoMode = selection.scope === 'demo'
+  // 本轮意图命中的技能（when 含该意图）：正文拼进系统提示词，strong 声明参与本轮的分档路由。
+  // 演示模式仍然只用智谱，不参与 Skill 分档路由。
+  const intentSkills = skillsForIntent(PROJECT_SKILLS, intent.mode)
+  const route = demoMode
+    ? { tier: 'fast', reason: 'demo-mode' }
+    : classifyTask({
+      intentMode: intent.mode,
+      automationRun: body.automationRun === true,
+      hasAutomationSeed: Boolean(automationSeed),
+      userText: lastUserText,
+      skillRoute: skillRouteTier(intentSkills),
+    })
+  // 只排序 resolveChatModels 已经放行的模型，绝不新增未授权 / 未配置的模型。
+  const orderedModels = demoMode ? selection.models : orderModels(selection.models, route.tier, loadModelRouteConfig())
+  // 按顺序尝试的模型配置（降级链）；每个模型调用失败且未停止时换下一个，绝不重复执行工具。
+  const modelConfigs = orderedModels.map(m => m.config)
+  const modelIds = orderedModels.map(m => m.model)
+  const modelConfig = modelConfigs[0]
+
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  })
+  sse(res, 'run.start', { runId: body.runId ?? null })
+  // 意图先下发：前端据此决定要不要打开右侧工作台分栏（不再只认输入框那颗开关）。
+  sse(res, 'intent.mode', { mode: intent.mode, reason: intent.reason })
+  // 本轮首选模型；只代表尝试顺序，不代表最终调用成功。
+  sse(res, 'model.selected', { model: modelIds[0], tier: route.tier, reason: route.reason })
+
+  const controller = new AbortController()
+  // 模型请求硬超时：Vercel 函数机房（境外）连 open.bigmodel.cn 可能长期无响应，
+  // 不兜底的话前端会永远停在「正在思考」。到时主动 abort，由主流程 catch 发 run.error。
+  // 工作台轮次要连做两次结构化生成（首次 + 一次修复），这个模型出 JSON 又慢，
+  // 本地整轮给到 180s（线上仍会被压到 58s 的平台安全线）：每次调用自己也有超时，
+  // 这里只是防止整轮吊死。
+  const workbenchRound = explicitWorkbench || intent.mode === 'workbench'
+  // 报告轮次（本轮要出文件）：整轮预算 55s，其中 22s 留给报告整理与渲染，
+  // 前面的检索/草稿阶段不能吃光。guard 取 min(配置值, 平台安全线)，
+  // 否则线上 60s 的函数时限会先杀进程，run.error 根本发不出去。
+  const reportRound = reportFormats.length > 0
+  let upstreamTimedOut = false
+  const guardMs = resolveTurnGuardMs({ workbenchRound, reportRound })
+  const upstreamGuard = setTimeout(() => {
+    upstreamTimedOut = true
+    controller.abort(new Error('模型服务响应超时，请稍后重试'))
+  }, guardMs)
+  let closed = false
+  let paused = false
+  let activeRes = res
+  const close = () => { if (!paused && !closed) { closed = true; controller.abort() } }
+  // 只听 res 的 close：req 的 'close' 在请求体读完（小请求几乎立刻）就触发，
+  // Vercel 运行时下会被误判成客户端断开——后续事件全被吞、连接永远吊着，
+  // 正是线上「无限正在思考」且 45s 超时兜底看似没生效的根因。客户端断开必然伴随 res close。
+  res.on('close', close)
+
+  // 「立即执行」模式下直接把 create_automation 从工具表里摘掉：
+  // 光靠 system 说不许建，弱模型仍会把执行文案当成新建任务去追问排期；工具不在，就无从误调。
+  // 工作台轮次不进 Agent 循环（页面结构由 page-generator 单独生成），这里只保留 automationRun 的差异。
+  const baseTools = body.automationRun === true
+    ? TOOL_SCHEMAS.filter(tool => tool.function.name !== 'create_automation')
+    : TOOL_SCHEMAS
+  // load_skill 默认关闭：现在的 flash 模型偏弱，多一个工具容易乱调，只有 AGENT_SKILL_TOOL=1 才挂上。
+  const skillToolOn = skillToolEnabled()
+  const activeTools = skillToolOn ? [...baseTools, LOAD_SKILL_TOOL] : baseTools
+  // 新建自动化任务弹窗发起的一轮：四项条件在弹窗里已经填齐。
+  // 带着结构化 seed 进来，一是让模型不用再追问、直接调工具，二是参数以用户填的为准。
+  // 前端 payload 不可信：上面已用 sanitizeAutomationSeed 清洗，这里直接用清洗后的结果。
+  // 带 tools 的会话上下文：system + 历史 + 本轮用户消息。工具结果以 role:tool 回灌到这个数组。
+  // 命中意图的技能正文按 name 顺序接在系统提示词末尾，每个技能前补一个换行 ——
+  // 迁移前这两段是 '\n' + 正文，拼出来必须一个字节都不差（黄金快照的 messages 哈希守着）。
+  const intentSkillText = intentSkills.map(skill => `\n${skill.body}`).join('')
+  // 报告轮次显式追加 research-report 技能正文（when 留空，不走 skillsForIntent：资讯与调研同属
+  // research 意图，用 when 会让普通新闻查询也吃这段「整理成报告」的说明）。技能缺失时已由
+  // getStartupErrors 报出，这里拿到空串也不编造替代提示词。
+  const reportSkill = reportFormats.length ? loadSkillByName(REPORT_SKILL_NAME, PROJECT_SKILLS) : null
+  const reportSkillText = reportSkill?.ok ? `\n${reportSkill.output.instructions}` : ''
+  const conversation = [{ role: 'system', content: body.automationRun === true
+    // 自动化任务的「立即执行」：这条消息本身就是任务的执行内容，不是新建任务的指令。
+    // 不拦的话，模型看到「汇总未读邮件」这类文案很容易又调一次 create_automation。
+    ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。\n【本次是任务执行】这是用户已有自动化任务的本次执行内容，请直接完成这件事并给出结果：不要调用 create_automation，不要追问执行周期或时刻，也不要声称「已创建 / 创建成功 / 已为您设置定时任务」—— 任务在用户创建时就已存在。缺少数据来源或工具时（例如读不到邮箱），如实说明做不到的部分，不要编造执行结果。\n【只写本次结果】正文只交付本次结果本身，不写过程或版本说明：不要出现「重跑 / 补全 / 补充 / 修订 / 上一版 / 几点那版 / 与上次相比改了什么」这类交代，也不要给标题加「（重跑补全）」之类的注解。历史消息里更早的执行结果只作参考，不要与它做对比或声明差异；只有用户明确问「和上次比改了什么」时才说明变化。`
+    : automationSeed
+      // 弹窗已填齐任务名 / 周期 / 时刻 / 执行内容，模型只负责确认 + 补图标关键词，不要再追问。
+      ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。\n【本次来自「新建自动化任务」弹窗】用户已在表单里填齐条件（任务名：${automationSeed.title || '未填写，请你按执行内容概括一个 15 字以内的短标题（最多 30 字）'}；周期：${automationSeed.cycle ?? ''}；时刻：${automationSeed.time ?? ''}；执行内容：${automationSeed.goal ?? ''}）。这是确定的创建指令：不要再追问任何一项，直接调用 create_automation，参数沿用用户填写的内容；title 必须是这件事的概括（15 字以内最好，最多 30 字），不许照抄执行内容原文或「帮我创建…」这类外壳；同时给出 2~4 个描述任务语义的英文 iconKeywords（如 "mail inbox"）。工具返回 created:true 后用一两句话确认周期与时刻，不要说「已创建」以外的额外承诺。`
+      // 调研 / 资讯类先联网再答、重复性安排直接建任务，两段都来自技能正文；
+      // 没有技能命中本轮意图时 intentSkillText 为空，系统提示词与引入技能机制前完全一致。
+      : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${intentSkillText}${reportSkillText}` }, ...messages]
+  conversation[0].content += `\n${demoMode ? '【能力边界】' : '【真实模式·能力边界】'}当前没有接入真实邮件（Outlook / OneDrive / SharePoint）读取工具，也没有后台定时执行服务：create_automation 只把任务配置保存在本地，不会在设定时间真实运行。用户要求查找真实邮件、汇总未读邮件或建立自动执行任务时，必须明确说明这些真实能力尚未接入，并说明你能做的只是给出方法或保存本地配置；绝不能编造邮件列表、邮件正文、读取结果或声称任务已经真实执行过。`
+  // 技能清单只在 load_skill 开启时才追加；关闭时系统提示词与引入技能机制前一个字都不差。
+  const skillCatalog = skillToolOn ? renderSkillCatalog(PROJECT_SKILLS) : ''
+  if (skillCatalog) conversation[0].content += `\n${skillCatalog}`
+  // 本轮用户原话（供工作台轮次和图输入用）。原代码里同一个表达式算了好几次，统一在这里取一次，值完全一样。
+  const lastUserContent = lastUserText
+
+  const ctx = createRunContext({
+    res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, automationSeed,
+    reportFormats, reportRound, skillToolOn, activeTools, lastUserContent,
+    state: {
+      get closed() { return closed }, set closed(value) { closed = value },
+      get paused() { return paused }, set paused(value) { paused = value },
+      get activeRes() { return activeRes }, set activeRes(value) { activeRes = value },
+    },
+  })
   const input = {
     messages,
     lastUserContent,
@@ -1335,8 +1470,57 @@ export async function handleChat(req, res) {
   }
 
   try {
-    const graph = buildChatGraph(ctx)
-    await graph.invoke(initialChatState(input, conversation), { recursionLimit: RECURSION_LIMIT })
+    const threadId = randomUUID()
+    const persistentCheckpoint = hasPersistentCheckpointConfig()
+    // 缺数据库时仍允许普通聊天运行，但只能用临时内存 saver；如模型提出删除，后面会 fail closed。
+    const saver = persistentCheckpoint ? await getCheckpointer() : await getLocalCheckpointer()
+    const graph = buildChatGraph(ctx, { checkpointer: saver })
+    const config = { recursionLimit: RECURSION_LIMIT, configurable: { thread_id: threadId } }
+    const startInput = initialChatState({ ...input, conversationAllowed: Boolean(verifiedConversation?.allowDelete) }, conversation)
+    const result = await graph.invoke(startInput, config)
+    const pendingInterrupt = Array.isArray(result?.__interrupt__) ? result.__interrupt__[0]?.value : null
+    if (pendingInterrupt?.kind === 'approval') {
+      if (process.env.VERCEL_ENV === 'production' && !hasApprovalPersistence()) {
+        const reason = persistentCheckpoint
+          ? '生产环境的跨进程审批恢复尚未完成初始化，本次删除未执行。'
+          : '删除审批持久化未配置（DATABASE_URL 缺失），本次删除未执行。'
+        sse(res, 'run.error', { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', message: `${reason}普通聊天仍可继续，请联系管理员完成持久化恢复配置后再试。`, outcome: 'not_executed', retryable: false })
+        return
+      }
+      const tokenPayload = verifiedConversation ?? { id: randomUUID(), allowDelete: false }
+      const conversationKey = conversationToken(tokenPayload)
+      paused = true
+      const createdAt = Date.now()
+      const detail = { threadId, approvalId: pendingInterrupt.approvalId, tool: pendingInterrupt.tool, targetName: pendingInterrupt.targetName, label: `删除「${pendingInterrupt.targetName}」`, summary: `删除「${pendingInterrupt.targetName}」前需要您确认`, risk: 'dangerous', conversationKey, createdAt }
+      const record = { threadId, approvalId: pendingInterrupt.approvalId, detail, createdAt, state: 'pending', outcome: null }
+      if (hasApprovalPersistence()) {
+        try {
+          const store = await getApprovalStore()
+          await store.createApproval({
+            approvalId: detail.approvalId,
+            threadId,
+            toolName: detail.tool,
+            targetName: detail.targetName,
+            label: detail.label,
+            summary: detail.summary,
+            risk: 'dangerous',
+            createdAt,
+            expiresAt: createdAt + approvalExpiryMs,
+            checkpointNamespace: null,
+            // conversationKey / API Key / model token 一律不写数据库。
+            metadata: {},
+          })
+        } catch {
+          // 写 pending 失败时绝不发可点击审批卡，工具未执行。
+          sse(res, 'run.error', { code: 'APPROVAL_STORE_UNAVAILABLE', message: '审批记录持久化失败，本次删除未执行；请勿重复发起', outcome: 'not_executed', retryable: false })
+          return
+        }
+      }
+      approvalRecords.set(detail.approvalId, record)
+      approvalRuntimes.set(threadId, { graph, ctx, config, detail, record, createdAt, used: false, running: false, executionStarted: false, executionOutcome: null, sourceRes: res })
+      sse(res, 'approval.required', detail)
+      sse(res, 'run.paused', { threadId, approvalId: pendingInterrupt.approvalId })
+    }
   } catch (error) {
     // 尽力把失败告诉前端：连接真断了写入会被 sse 内部吞掉，不会抛错。
     // diagnostic 只带阶段与耗时（不含模型名 / 地址 / 密钥），用来区分
@@ -1350,6 +1534,370 @@ export async function handleChat(req, res) {
     clearTimeout(upstreamGuard)
     try { res.end() } catch { /* 已断开 */ }
   }
+}
+
+// 只读审批状态核验：刷新后前端不能仅凭 localStorage 恢复可点击按钮，
+// 必须先来这里查服务端的真实状态。此函数绝不改动记录/runtime：不批准、不恢复 graph、
+// 不执行工具、不消费 approval、不刷新过期时间；只看现有内存生命周期记录。
+// 状态优先级按真实执行生命周期：
+//   in_progress（执行中，哪怕已登记 processed/占位或已过有效期）
+//   → consumed（已收口，保留真实 outcome；绝不因时间到了被改写成"过期可重新发起"）
+//   → submitted（决定已提交但同批工具尚未执行：既不是待审批，也不是结果未知；不给按钮）
+//   → expired（仅从未开始执行的 pending 审批超期）
+//   → pending。
+// 无内存记录（服务重启/记录丢失）明确"无法恢复"，且不能确认此前是否已执行或正在执行，
+// 绝不能提示用户直接重复发起删除，也绝不伪造一条新审批。
+export function inspectApprovalStatus({ threadId, approvalId, now = Date.now }) {
+  return statusFromRecord(approvalRecords.get(approvalId), { threadId, approvalId, now })
+}
+
+export async function handleApprovalStatus(req, res) {
+  let url
+  try { url = new URL(req.url ?? '/', 'http://127.0.0.1') } catch { sendJson(res, 400, { status: 'invalid', error: '请求格式错误' }); return }
+  const threadId = url.searchParams.get('threadId')
+  const approvalId = url.searchParams.get('approvalId')
+  if (hasApprovalPersistence()) {
+    // 只读核验：不推进 graph、不批准、不执行工具、不刷新过期时间。
+    let result
+    try {
+      const store = await getApprovalStore()
+      const record = await store.getApproval({ threadId, approvalId })
+      result = statusFromRecord(record, { threadId, approvalId })
+    } catch {
+      result = { status: 'unavailable', code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', approvalId, threadId, error: '审批持久化存储不可用，无法确认此前删除是否已执行或正在进行，请不要直接重复删除；请先确认实际数据' }
+    }
+    sendJson(res, result.status === 'invalid' ? 400 : 200, result)
+    return
+  }
+  // 未启用持久化时，生产明确无法恢复，绝不凭内存给出可点击状态。
+  if (process.env.VERCEL_ENV === 'production') {
+    sendJson(res, 200, { status: 'unavailable', code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', approvalId, threadId, error: '生产环境尚未实现持久化审批核验，无法确认此前删除是否已执行或正在进行，请不要直接重复删除；请先确认实际数据' })
+    return
+  }
+  const result = inspectApprovalStatus({ threadId, approvalId })
+  sendJson(res, result.status === 'invalid' ? 400 : 200, result)
+}
+
+// 跨进程恢复：只用可序列化的 checkpoint input + 本请求的模型凭证重建 RunContext。
+// response / AbortController / 模型配置（含 Key）/ 函数一律不进数据库与图状态。
+export function rebuildRunContext({ res, body, selection, checkpointInput = {}, leaseOwner, hooks = {} }) {
+  const controller = new AbortController()
+  const state = { closed: false, paused: false, activeRes: res }
+  const orderedModels = Array.isArray(selection?.models) ? selection.models : []
+  const modelConfigs = orderedModels.map(model => model.config)
+  const modelIds = orderedModels.map(model => model.model)
+  const input = checkpointInput ?? {}
+  const skillToolOn = skillToolEnabled()
+  const activeToolNames = Array.isArray(input.activeToolNames) ? input.activeToolNames : null
+  const activeTools = activeToolNames
+    ? TOOL_SCHEMAS.filter(tool => activeToolNames.includes(tool.function.name))
+    : TOOL_SCHEMAS
+  const ctx = createRunContext({
+    res, controller, modelConfigs, modelIds, turnStartedAt: Date.now(),
+    reportPlan: { excludedFormats: [], formatCandidates: [] },
+    automationSeed: input.automationSeed ?? null,
+    reportFormats: Array.isArray(input.reportFormats) ? input.reportFormats : [],
+    reportRound: Array.isArray(input.reportFormats) && input.reportFormats.length > 0,
+    skillToolOn, activeTools,
+    lastUserContent: input.lastUserContent ?? '',
+    state,
+  })
+  ctx.markToolExecutionStart = hooks.markToolExecutionStart ?? (() => {})
+  ctx.markToolExecutionResult = hooks.markToolExecutionResult ?? (() => {})
+  return {
+    ctx, controller, leaseOwner,
+    config: { recursionLimit: RECURSION_LIMIT, configurable: { thread_id: body.threadId } },
+    input,
+  }
+}
+
+function claimFailureResponse(res, error) {
+  const outcome = error?.outcome ?? 'unknown'
+  if (error?.code === 'APPROVAL_IN_PROGRESS') {
+    sendJson(res, 409, { code: 'APPROVAL_IN_PROGRESS', error: '该操作正在处理中，结果尚未确认，请勿重试', outcome, retryable: false })
+  } else if (error?.code === 'APPROVAL_DECISION_SUBMITTED') {
+    sendJson(res, 409, { code: 'APPROVAL_DECISION_SUBMITTED', error: '该审批的决定已提交，正在等待同批其他审批完成；请勿重复确认，也不要重复发起删除', outcome, retryable: false })
+  } else if (error?.code === 'APPROVAL_EXPIRED') {
+    sendJson(res, 410, { code: 'APPROVAL_EXPIRED', error: '确认已过期，请重新发起', outcome: 'not_executed', retryable: false })
+  } else if (error?.code === 'APPROVAL_ALREADY_CONSUMED') {
+    sendJson(res, 409, { code: 'APPROVAL_ALREADY_CONSUMED', error: '这个操作已经处理过或结果无法确认，请勿重试', outcome, retryable: false })
+  } else {
+    // 包括 APPROVAL_NOT_FOUND / 数据库故障：一律不提示「可以重新发起删除」。
+    sendJson(res, 503, { code: 'APPROVAL_STORE_UNAVAILABLE', error: '审批存储不可用或记录不存在，无法确认此前操作结果，请勿重复发起', outcome: 'unknown', retryable: false })
+  }
+}
+
+// claim 之后、工具开始前失败：数据库可用就立刻释放未开始的 claim；
+// 数据库本身不可用时依赖 claim 的过期租约由下一次请求原子回收，绝不永久停在 in_progress。
+async function releaseUnstartedClaim(store, threadId, approvalId, owner) {
+  if (typeof store?.releaseClaim !== 'function') return
+  try { await store.releaseClaim({ approvalId, threadId, owner }) } catch { /* 依赖过期租约兜底 */ }
+}
+
+// 持久化恢复：claim → 重建 graph/ctx → 恢复 → 按各自 approvalId 写真实终态。
+async function handlePersistentResume({ body, selection, res }) {
+  const leaseOwner = newLeaseOwner()
+  const threadId = body.threadId
+  let store
+  try {
+    store = await getApprovalStore()
+    await store.claimApproval({
+      approvalId: body.approvalId, threadId, owner: leaseOwner,
+      decision: body.decision, now: Date.now(),
+    })
+  } catch (error) {
+    claimFailureResponse(res, error)
+    return
+  }
+
+  let saver
+  try {
+    if (resumeFailureStage === 'checkpointer') throw new Error('模拟 getCheckpointer 失败')
+    saver = await getCheckpointer()
+  } catch {
+    await releaseUnstartedClaim(store, threadId, body.approvalId, leaseOwner)
+    sendJson(res, 503, { code: 'APPROVAL_STORE_UNAVAILABLE', error: '审批 checkpoint 存储不可用，本次未恢复任何工具', outcome: 'unknown', retryable: false })
+    return
+  }
+
+  const outcomes = new Map()
+  const toolCallIds = new Map()
+  // 探针 ctx 只为 getState 读取可序列化 input，不执行任何节点。
+  const probe = rebuildRunContext({ res, body, selection, checkpointInput: {}, leaseOwner })
+  let checkpointInput = {}
+  try {
+    if (resumeFailureStage === 'getState') throw new Error('模拟 checkpoint getState 失败')
+    const probeGraph = buildChatGraph(probe.ctx, { checkpointer: saver })
+    const snapshot = await probeGraph.getState(probe.config)
+    checkpointInput = snapshot?.values?.input ?? {}
+  } catch {
+    await releaseUnstartedClaim(store, threadId, body.approvalId, leaseOwner)
+    sendJson(res, 503, { code: 'APPROVAL_STORE_UNAVAILABLE', error: '无法从 checkpoint 重建恢复上下文，本次未执行任何工具', outcome: 'unknown', retryable: false })
+    return
+  }
+  if (resumeFailureStage === 'rebuild') {
+    await releaseUnstartedClaim(store, threadId, body.approvalId, leaseOwner)
+    sendJson(res, 503, { code: 'APPROVAL_STORE_UNAVAILABLE', error: '运行上下文重建失败，本次未执行任何工具', outcome: 'unknown', retryable: false })
+    return
+  }
+
+  const resumed = rebuildRunContext({
+    res, body, selection, checkpointInput, leaseOwner,
+    hooks: {
+      // 写前顺序由图的 await 保证：started 记录 + execution_started_at 都提交后才调用 executeTool。
+      markToolExecutionStart: async (approvalId, toolCallId) => {
+        const id = approvalId ?? body.approvalId
+        const callId = toolCallId ?? ''
+        const key = idempotencyKeyFor({ threadId, approvalId: id, toolCallId: callId })
+        const begun = await store.beginToolExecution({ approvalId: id, threadId, toolCallId: callId, idempotencyKey: key, leaseOwner })
+        if (begun.state === 'consumed') {
+          outcomes.set(id, begun.execution.outcome ?? 'unknown')
+          return begun
+        }
+        await store.markExecutionStarted({ approvalId: id, threadId, owner: leaseOwner, toolCallId: callId })
+        toolCallIds.set(id, callId)
+        return begun
+      },
+      markToolExecutionResult: async (approvalId, outcome, toolCallId) => {
+        const id = approvalId ?? body.approvalId
+        if (!OUTCOMES.includes(outcome)) return
+        // 审批结果总是原子写入；只有确实创建过工具写前记录时才收口该工具执行。
+        // 拒绝路径没有 agent_tool_executions 记录，调用 finishToolExecution 会误报记录不存在。
+        const updated = await store.markExecutionResult({ approvalId: id, threadId, owner: leaseOwner, outcome })
+        outcomes.set(id, updated.outcome ?? outcome)
+        if (toolCallIds.has(id)) {
+          const callId = toolCallId ?? toolCallIds.get(id) ?? ''
+          const key = idempotencyKeyFor({ threadId, approvalId: id, toolCallId: callId })
+          const done = await store.finishToolExecution({ idempotencyKey: key, approvalId: id, threadId, outcome })
+          outcomes.set(id, updated.outcome ?? done.outcome ?? outcome)
+        }
+      },
+    },
+  })
+  const graph = buildChatGraph(resumed.ctx, { checkpointer: saver })
+  const approvedConversation = body.decision === 'approve' && body.scope === 'conversation'
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
+  sse(res, 'run.resume', { threadId, approvalId: body.approvalId, decision: body.decision, ...(approvedConversation ? { conversationKey: conversationToken({ id: randomUUID(), allowDelete: true }) } : {}) })
+
+  const finalOutcome = () => outcomes.get(body.approvalId)
+    ?? (body.decision === 'reject' && !toolCallIds.has(body.approvalId) ? 'not_executed' : 'unknown')
+  try {
+    const result = await graph.invoke(new Command({ resume: { approvalId: body.approvalId, decision: body.decision, scope: body.scope ?? 'once' } }), resumed.config)
+    const nextInterrupt = Array.isArray(result?.__interrupt__) ? result.__interrupt__[0]?.value : null
+    if (nextInterrupt?.kind === 'approval') {
+      // 下一条 interrupt 只表示又要审批下一项；没有真实工具结果就写 submitted，绝不写 consumed+unknown。
+      if (!outcomes.has(body.approvalId)) {
+        await store.markSubmitted({ approvalId: body.approvalId, threadId, owner: leaseOwner })
+      }
+      const nextTarget = typeof nextInterrupt.targetName === 'string' ? nextInterrupt.targetName : ''
+      if (!nextTarget) {
+        sse(res, 'run.error', { code: 'APPROVAL_TARGET_UNAVAILABLE', message: '无法安全识别下一项删除目标，操作已阻止。', outcome: finalOutcome(), retryable: false })
+        return
+      }
+      const nextCreatedAt = Date.now()
+      await store.createApproval({
+        approvalId: nextInterrupt.approvalId, threadId,
+        toolName: nextInterrupt.tool, targetName: nextTarget,
+        label: `删除「${nextTarget}」`, summary: `删除「${nextTarget}」前需要您确认`, risk: 'dangerous',
+        createdAt: nextCreatedAt, expiresAt: nextCreatedAt + approvalExpiryMs, metadata: {},
+      })
+      sse(res, 'approval.required', {
+        threadId, approvalId: nextInterrupt.approvalId, tool: nextInterrupt.tool,
+        targetName: nextTarget, label: `删除「${nextTarget}」`,
+        summary: `删除「${nextTarget}」前需要您确认`, risk: 'dangerous', createdAt: nextCreatedAt,
+      })
+      sse(res, 'run.paused', { threadId, approvalId: nextInterrupt.approvalId })
+    } else {
+      const outcome = finalOutcome()
+      await store.markExecutionResult({ approvalId: body.approvalId, threadId, owner: leaseOwner, outcome })
+      sse(res, 'run.end', { text: '', followUps: [] })
+    }
+  } catch (error) {
+    // 写前失败 → 工具零执行，数据库可用就释放 claim；已开始但结果未落定 → 只保留 in_progress，
+    // 对外一律 unknown，绝不把已执行的工具说成 not_executed。
+    const started = toolCallIds.size > 0 || outcomes.size > 0
+    const outcome = started ? 'unknown' : (body.decision === 'reject' ? 'not_executed' : 'unknown')
+    if (!started) await releaseUnstartedClaim(store, threadId, body.approvalId, leaseOwner)
+    else try { await store.markExecutionResult({ approvalId: body.approvalId, threadId, owner: leaseOwner, outcome: 'unknown' }) } catch { /* 保留 in_progress，等租约兜底 */ }
+    sse(res, 'run.error', { code: error?.code ?? 'APPROVAL_RESUME_FAILED', message: error?.message ?? '审批恢复失败', outcome, retryable: false })
+  } finally { try { res.end() } catch {} }
+}
+
+export async function handleChatResume(req, res) {
+  if (process.env.AGENT_APPROVAL_PERSISTENCE === '1' && !hasApprovalPersistence()) { sendJson(res, 503, { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', error: '已启用审批持久化但 DATABASE_URL 缺失，审批恢复不可用', outcome: 'unknown', retryable: false }); return }
+  if (process.env.VERCEL_ENV === 'production' && !hasApprovalPersistence()) { sendJson(res, 503, { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', error: '生产审批恢复不可用：持久化未配置；该请求未执行任何工具', outcome: 'not_executed', retryable: false }); return }
+  // 本地无 DATABASE_URL 时允许使用 getLocalCheckpointer() 的 MemorySaver 在当前进程内恢复。
+  // 它不支持进程重启恢复；生产环境始终在上方 fail-closed。
+  let body
+  try { const chunks = []; for await (const chunk of req) chunks.push(chunk); body = JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { sendJson(res, 400, { code: 'INVALID_REQUEST', error: 'invalid JSON body', outcome: 'not_executed', retryable: true }); return }
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+  if (!uuid.test(String(body.threadId ?? '')) || typeof body.approvalId !== 'string' || !['approve', 'reject'].includes(body.decision) || (body.scope !== undefined && !['once', 'conversation'].includes(body.scope))) { sendJson(res, 400, { code: 'INVALID_REQUEST', error: '请求格式错误', outcome: 'not_executed', retryable: true }); return }
+  const selection = resolveChatModels({ requested: body.model, token: body.modelToken })
+  if (selection.error) { sendJson(res, 403, { code: 'INVALID_CREDENTIAL', error: selection.error, outcome: 'not_executed', retryable: true }); return }
+  if (hasApprovalPersistence()) {
+    try { await handlePersistentResume({ body, selection, res }) }
+    catch { if (!res.headersSent) sendJson(res, 503, { code: 'APPROVAL_STORE_UNAVAILABLE', error: '审批存储不可用，本次未执行任何工具', outcome: 'unknown', retryable: false }); else try { res.end() } catch {} }
+    return
+  }
+  const runtime = approvalRuntimes.get(body.threadId)
+  const record = runtime?.detail.approvalId === body.approvalId ? runtime.record : approvalRecords.get(body.approvalId)
+  if (!runtime || runtime.detail.approvalId !== body.approvalId || !record || record.threadId !== body.threadId) {
+    // 决定已提交但同批工具尚未执行的旧审批：明确拒绝重复确认，且绝不执行任何工具。
+    // 不能把它当成"结果未知可重试"，也不能凭新审批的占位值给出 outcome。
+    if (record?.state === 'submitted') {
+      sendJson(res, 409, { code: 'APPROVAL_DECISION_SUBMITTED', error: '该审批的决定已提交，正在等待同批其他审批完成后统一执行；请勿重复确认，也不要重复发起删除', outcome: 'unknown', retryable: false })
+      return
+    }
+    // 旧审批已被后续审批覆盖时，仍按它自己的生命周期记录给出真实 outcome，不拿新审批的占位值。
+    const outcome = record?.threadId === body.threadId && record.outcome
+      ? record.outcome
+      : runtime?.executionOutcome ?? 'unknown'
+    sendJson(res, 409, { code: 'APPROVAL_ALREADY_CONSUMED', error: '这个操作已经处理过或结果无法确认，请勿重试', outcome, retryable: false })
+    return
+  }
+  // 生命周期优先于一切：正在恢复中的同一审批再次请求必须明确 in_progress，不能因为占位已登记说成已消费。
+  if (runtime.running || record.state === 'in_progress') { sendJson(res, 409, { code: 'APPROVAL_IN_PROGRESS', error: '这个操作正在处理中，结果尚未确认，请勿重试', outcome: 'unknown', retryable: false }); return }
+  if (runtime.used || record.state === 'consumed' || record.state === 'expired' || processedApprovals.has(body.approvalId)) { sendJson(res, 409, { code: 'APPROVAL_ALREADY_CONSUMED', error: '这个操作已经处理过或结果无法确认，请勿重试', outcome: runtime.executionOutcome ?? record.outcome ?? 'unknown', retryable: false }); return }
+  if (Date.now() - runtime.createdAt > approvalExpiryMs) {
+    runtime.used = true
+    runtime.executionOutcome = 'not_executed'
+    record.state = 'expired'
+    record.outcome = 'not_executed'
+    sendJson(res, 410, { code: 'APPROVAL_EXPIRED', error: '确认已过期，请重新发起', outcome: 'not_executed', retryable: false })
+    return
+  }
+  runtime.running = true
+  runtime.executionStarted = false
+  runtime.executionOutcome = null
+  record.state = 'in_progress'
+  record.outcome = null
+  processedApprovals.add(body.approvalId)
+  // 执行标记必须按"工具自己的 approvalId"回填到它自己的记录，并校验 thread 归属。
+  // 图会收齐整批危险工具的决定后才进 tools 节点：最后一条 resume 会一次性执行整批工具，
+  // 于是先获批的工具结果会在这里到达。若只认当前 resume 请求的 approvalId，先获批的
+  // 那条记录永远拿不到自己的 outcome（停在 unknown）。绝不把 A 的结果写到 B 的记录。
+  runtime.ctx.markToolExecutionStart = approvalId => {
+    const rec = approvalRecords.get(approvalId)
+    if (rec && rec.threadId === body.threadId && approvalId !== body.approvalId) rec.state = 'in_progress'
+    if (approvalId === body.approvalId) runtime.executionStarted = true
+  }
+  runtime.ctx.markToolExecutionResult = (approvalId, outcome) => {
+    const rec = approvalRecords.get(approvalId)
+    if (!rec || rec.threadId !== body.threadId) return
+    if (approvalId === body.approvalId) {
+      // 当前 resume 的审批：只记真实结果，state 保留到 resume 收口时再改，
+      // 让"工具已执行、模型还在收尾"这段查询仍显示 in_progress。
+      runtime.executionOutcome = outcome
+    } else {
+      // 同批其他审批：工具此刻确实执行了，按它自己的结果落终态。
+      rec.state = 'consumed'
+      rec.outcome = outcome
+    }
+  }
+  const approvedConversation = body.decision === 'approve' && body.scope === 'conversation'
+  const detail = { ...runtime.detail, ...(approvedConversation ? { conversationKey: conversationToken({ ...(readConversationToken(runtime.detail.conversationKey) ?? { id: randomUUID() }), allowDelete: true }) } : {}) }
+  runtime.ctx.rebindResponse(res)
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
+  sse(res, 'run.resume', { threadId: body.threadId, approvalId: body.approvalId, decision: body.decision, ...(approvedConversation ? { conversationKey: detail.conversationKey } : {}) })
+  try {
+    const result = await runtime.graph.invoke(new Command({ resume: { approvalId: body.approvalId, decision: body.decision, scope: body.scope ?? 'once' } }), runtime.config)
+    const nextInterrupt = Array.isArray(result?.__interrupt__) ? result.__interrupt__[0]?.value : null
+    if (nextInterrupt?.kind === 'approval') {
+      const targetName = typeof nextInterrupt.targetName === 'string' ? nextInterrupt.targetName : ''
+      if (!targetName) {
+        runtime.used = true
+        runtime.running = false
+        // 本条审批的工具已经按决策执行完毕（graph 走到了下一个 interrupt），
+        // 报错只针对"下一项目标无法识别"。outcome 取真实执行结果，
+        // 没有确切证据时按 unknown（绝不猜 not_executed / executed）。
+        const outcome = runtime.executionOutcome ?? (body.decision === 'reject' ? 'not_executed' : 'unknown')
+        runtime.executionOutcome = outcome
+        record.state = 'consumed'
+        record.outcome = outcome
+        sse(res, 'run.error', { code: 'APPROVAL_TARGET_UNAVAILABLE', message: '无法安全识别下一项删除目标，操作已阻止。', outcome, retryable: false })
+        return
+      }
+      // 出现下一条 interrupt 只说明"同批还有另一项要审批"。图是收齐整批决定后才进 tools 节点，
+      // 所以此刻本条审批的工具可能根本还没执行：
+      // ・executionOutcome 有值 → 本条工具确实已执行，按真实结果收口；
+      // ・否则 → 决定已提交、等待同批其他审批后统一执行，记 submitted，绝不写成 consumed+unknown。
+      // 旧审批按自己的 approvalId 留在 approvalRecords，后续由 tools 节点的执行标记回填真实 outcome。
+      if (runtime.executionOutcome !== null) {
+        record.state = 'consumed'
+        record.outcome = runtime.executionOutcome
+      } else {
+        record.state = 'submitted'
+        record.outcome = null
+      }
+      runtime.ctx.rebindResponse(res)
+      const nextCreatedAt = Date.now()
+      const nextDetail = { ...runtime.detail, approvalId: nextInterrupt.approvalId, tool: nextInterrupt.tool, targetName, label: `删除「${targetName}」`, summary: `删除「${targetName}」前需要您确认`, createdAt: nextCreatedAt }
+      const nextRecord = { threadId: body.threadId, approvalId: nextInterrupt.approvalId, detail: nextDetail, createdAt: nextCreatedAt, state: 'pending', outcome: null }
+      approvalRecords.set(nextRecord.approvalId, nextRecord)
+      runtime.detail = nextDetail
+      runtime.record = nextRecord
+      runtime.createdAt = nextCreatedAt; runtime.running = false; runtime.used = false; runtime.executionStarted = false; runtime.executionOutcome = null
+      sse(res, 'approval.required', { ...runtime.detail, conversationKey: detail.conversationKey })
+      sse(res, 'run.paused', { threadId: body.threadId, approvalId: nextInterrupt.approvalId })
+    } else {
+      runtime.used = true
+      runtime.running = false
+      const outcome = runtime.executionOutcome ?? (body.decision === 'reject' ? 'not_executed' : 'unknown')
+      runtime.executionOutcome = outcome
+      record.state = 'consumed'
+      record.outcome = outcome
+      sse(res, 'run.end', { text: '', followUps: [] })
+    }
+  } catch (error) {
+    const definitelyNotStarted = !runtime.executionStarted && runtime.executionOutcome === null
+    const outcome = runtime.executionOutcome ?? (definitelyNotStarted ? 'not_executed' : 'unknown')
+    runtime.executionOutcome = outcome
+    runtime.running = false
+    runtime.used = true
+    record.state = 'consumed'
+    record.outcome = outcome
+    sse(res, 'run.error', { code: error?.code ?? 'APPROVAL_RESUME_FAILED', message: error?.message ?? '审批恢复失败', outcome, retryable: false })
+  } finally { try { res.end() } catch {} }
 }
 
 // 仅在直接运行（node server/index.mjs，即 npm run serve）时启动 HTTP 服务；
@@ -1393,6 +1941,19 @@ createServer((req, res) => {
       if (!res.headersSent) sendJson(res, 500, { ok: false, error: error?.message ?? 'internal error' })
       else res.end()
     })
+    return
+  }
+  // 只读审批状态核验（刷新后恢复审批卡前必须经过它，绝不执行工具）。
+  if (req.method === 'GET' && url.startsWith('/api/approval-status')) {
+    handleApprovalStatus(req, res).catch(error => { if (!res.headersSent) sendJson(res, 500, { status: 'invalid', error: error?.message ?? 'internal error' }); else res.end() })
+    return
+  }
+  if (req.method === 'POST' && url === '/api/chat-resume') {
+    const size = checkBodySize(req, MAX_BODY_BYTES)
+    if (!size.ok) { sendJson(res, size.status, { error: size.error }); return }
+    const rate = limiter.check(getClientIp(req))
+    if (!rate.ok) { sendJson(res, 429, { error: '请求太频繁，请稍后再试' }); return }
+    handleChatResume(req, res).catch(error => { if (!res.headersSent) sendJson(res, 500, { error: error?.message ?? 'internal error' }); else res.end() })
     return
   }
   if (req.method === 'POST' && url === '/api/chat') {

@@ -1,7 +1,9 @@
 // 主聊天 Agent 的 LangGraph 图。
 // 只放可序列化的数据进状态；res / AbortController / 模型配置（含 API Key）/ 函数
 // 一律走 ctx（每次请求新建的 RunContext），绝不能进状态，否则接 Postgres 后会被持久化。
-import { Annotation, StateGraph, START, END } from '@langchain/langgraph'
+import { Annotation, StateGraph, START, END, interrupt } from '@langchain/langgraph'
+import { randomUUID } from 'node:crypto'
+import { assertToolAllowed, assertDangerousExecutionAvailable, riskOf, getApprovalTarget } from './tool-policy.mjs'
 import { TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { isAgentBudgetExhausted, isModelCallTimeout, reportSearchTimeoutMs, shouldForceSearchForReport, shouldStopAgentForReport } from './turn-budget.mjs'
@@ -21,6 +23,8 @@ export const ChatState = Annotation.Root({
   collectedSources: Annotation(),
   clarifyQuestion: Annotation(),
   pending: Annotation(),        // { calls: [...], source: 'model' | 'fake' } | null，等待 tools 节点执行的调用
+  approvals: Annotation(),      // 服务端 checkpoint 中保存的逐工具决定
+  conversationAllowed: Annotation(),
   final: Annotation(),          // { answer, text, textChunks, newsFailed } | null，交给 finalize 节点
   next: Annotation(),           // 'agent' | 'tools' | 'finalize' | 'end'
 })
@@ -31,6 +35,34 @@ export const RECURSION_LIMIT = 100
 // 6 步对多工具任务太紧（查两地天气+两次计算+检索+建任务就会撞上限），放宽到 12；
 // 撞上限时不再中止，而是撤掉工具强制模型用已有结果收口作答。
 const MAX_AGENT_STEPS = 12
+
+const EXECUTION_OUTCOMES = new Set(['executed', 'not_executed', 'unknown'])
+function writeAheadError(code, message) {
+  const error = new Error(`${code}: ${message}`)
+  error.code = code
+  return error
+}
+// 危险工具的写前协议：hook 没有返回值 = 旧的非持久化路径，按原行为执行；
+// 一旦返回结构化结果，created 与 state 必须同时参与判断，任何非法组合都阻断工具副作用。
+function normalizeWriteAhead(startResult) {
+  if (startResult === undefined || startResult === null) return null
+  if (typeof startResult !== 'object' || typeof startResult.created !== 'boolean'
+    || (startResult.state !== 'started' && startResult.state !== 'consumed')
+    || (startResult.execution != null && typeof startResult.execution !== 'object')) {
+    throw writeAheadError('APPROVAL_TOOL_EXECUTION_PROTOCOL_ERROR', '写前持久化返回结构不合法，工具已阻止')
+  }
+  const outcome = startResult.execution?.outcome ?? startResult.outcome ?? null
+  if (outcome !== null && !EXECUTION_OUTCOMES.has(outcome)) {
+    throw writeAheadError('APPROVAL_TOOL_EXECUTION_PROTOCOL_ERROR', '写前持久化返回了未知 outcome，工具已阻止')
+  }
+  if (!startResult.created && startResult.state === 'started') {
+    throw writeAheadError('APPROVAL_TOOL_EXECUTION_IN_PROGRESS', '该工具已在执行中，本次不重复触发副作用')
+  }
+  if (startResult.created && startResult.state === 'consumed') {
+    throw writeAheadError('APPROVAL_TOOL_EXECUTION_PROTOCOL_ERROR', '新建记录不可能已收口，工具已阻止')
+  }
+  return { created: startResult.created, state: startResult.state, outcome: outcome ?? 'unknown' }
+}
 
 export function initialChatState(input, conversation) {
   return {
@@ -45,6 +77,8 @@ export function initialChatState(input, conversation) {
     collectedSources: [],
     clarifyQuestion: '',
     pending: null,
+    approvals: {},
+    conversationAllowed: input?.conversationAllowed === true,
     final: null,
     next: 'agent',
   }
@@ -277,10 +311,7 @@ export function buildChatGraph(ctx, options = {}) {
         const tcId = `fake_${Date.now()}`
         return {
           conversation: nextConversation,
-          pending: {
-            calls: [{ id: tcId, function: { name: fakeName, arguments: JSON.stringify(fakeArgs) } }],
-            source: 'fake',
-          },
+          ...pendingWithApprovals([{ id: tcId, function: { name: fakeName, arguments: JSON.stringify(fakeArgs) } }], 'fake', state),
           flags: { ...flags, fakeToolTried: true },
           capped,
           next: 'tools',
@@ -364,12 +395,34 @@ export function buildChatGraph(ctx, options = {}) {
 
     return {
       conversation: withAssistant,
-      pending: { calls: toolCalls, source: 'model' },
+      ...pendingWithApprovals(toolCalls, 'model', state),
       capped,
-      next: 'tools',
     }
   }
 
+  // 危险工具批次在任何 plan/tool 事件或工具副作用之前暂停。
+  async function approval(state) {
+    const calls = state.pending?.calls ?? []
+    const approvals = state.approvals ?? {}
+    const target = calls.find(call => riskOf(call.function.name) === 'dangerous' && approvals[call.id] === undefined && !state.conversationAllowed)
+    if (!target) return { next: 'tools' }
+    assertToolAllowed(target.function.name)
+    const approvalId = target.approvalId
+    const safeArgs = (() => { try { return JSON.parse(target.function.arguments || '{}') } catch { return {} } })()
+    const targetName = getApprovalTarget(target.function.name, safeArgs)
+    if (!targetName) throw new Error('无法安全识别删除目标，已阻止执行')
+    const answer = interrupt({ kind: 'approval', approvalId, tool: target.function.name, targetName })
+    const accepted = answer?.approvalId === approvalId && (answer?.decision === 'approve' || answer?.decision === 'reject')
+    if (!accepted) return { approvals: { ...approvals, [target.id]: 'reject' }, next: 'approval' }
+    const nextApprovals = { ...approvals, [target.id]: answer.decision }
+    const conversationAllowed = answer.decision === 'approve' && answer.scope === 'conversation'
+    const pendingAgain = calls.some(call => riskOf(call.function.name) === 'dangerous' && nextApprovals[call.id] === undefined && !conversationAllowed)
+    return { approvals: nextApprovals, conversationAllowed: state.conversationAllowed || conversationAllowed, next: pendingAgain ? 'approval' : 'tools' }
+  }
+  const pendingWithApprovals = (calls, source, state) => {
+    const augmented = calls.map(call => riskOf(call.function.name) === 'dangerous' ? { ...call, approvalId: randomUUID() } : call)
+    return { pending: { calls: augmented, source }, next: augmented.some(call => riskOf(call.function.name) === 'dangerous' && !(state.approvals ?? {})[call.id] && !state.conversationAllowed) ? 'approval' : 'tools' }
+  }
   // tools：原「const plan = buildPlanRound(toolCalls) …… for (const tc of toolCalls) {…} step++」整段，
   //   以及原纸面工具调用分支里「plan.summary → tool.call → executeTool → tool.result」那段。
   //   source === 'fake' 时保持原纸面分支的差异：不套 automationSeed、userText 用 lastUserContent、
@@ -381,6 +434,12 @@ export function buildChatGraph(ctx, options = {}) {
     let conversation = state.conversation
     const toolLog = [...state.toolLog]
     const collectedSources = [...state.collectedSources]
+    // 失败关闭：未分类调用不得执行；危险调用没有已存决定时整批停下，绝不先跑同批只读工具。
+    for (const call of calls) {
+      const risk = assertToolAllowed(call.function.name)
+      assertDangerousExecutionAvailable(call.function.name)
+      if (risk === 'dangerous' && state.approvals?.[call.id] === undefined && !state.conversationAllowed) throw new Error('危险工具尚未获得审批')
+    }
     const toolCache = { ...state.toolCache }
     let clarifyQuestion = state.clarifyQuestion
 
@@ -411,14 +470,41 @@ export function buildChatGraph(ctx, options = {}) {
       conversation = [...conversation, { role: 'assistant', content: '', tool_calls: [{ id: tc.id, type: 'function', function: tc.function }] }]
       const action = ctx.describeToolAction(tc.function.name, fakeArgs)
       ctx.emit('tool.call', { callId: tc.id, name: tc.function.name, label: action, icon: TOOL_META[tc.function.name]?.icon ?? 'tool', running: `正在${action}`, round: step, args: fakeArgs })
-      const result = await executeTool(tc.function.name, fakeArgs, {
-        ...searchContextForCall(),
-        userText: state.input.lastUserContent,
-      })
+      const decision = state.approvals?.[tc.id] ?? (state.conversationAllowed ? 'approve' : undefined)
+      const dangerous = riskOf(tc.function.name) === 'dangerous'
+      // 拒绝不产生工具副作用，因此不创建写前记录；只把审批结果原子写成 not_executed。
+      let startResult
+      if (dangerous && decision !== 'reject') {
+        startResult = normalizeWriteAhead(await ctx.markToolExecutionStart?.(tc.approvalId, tc.id, decision))
+      }
+      let result
+      if (startResult?.created === false && startResult?.state === 'consumed') {
+        // 幂等：已收口的调用只能读既有 outcome，绝不再次触发副作用。
+        result = { ok: false, output: { idempotent: true, outcome: startResult.outcome } }
+      } else if (decision === 'reject') {
+        result = { ok: false, output: { rejected: true, message: '用户拒绝了这个操作。不要重试，直接告诉用户已取消。' } }
+      } else {
+        result = await executeTool(tc.function.name, fakeArgs, {
+          ...searchContextForCall(),
+          userText: state.input.lastUserContent,
+        })
+      }
+      if (dangerous && startResult?.created !== false) {
+        await ctx.markToolExecutionResult?.(tc.approvalId, decision === 'reject' ? 'not_executed' : result.ok ? 'executed' : 'unknown', tc.id)
+      }
       if (tc.function.name === 'create_automation' && result.output?.created === false && result.output?.question) {
         clarifyQuestion = String(result.output.question)
       }
-      ctx.emit('tool.result', { callId: tc.id, name: tc.function.name, label: action, ok: result.ok, round: step, output: result.output })
+      ctx.emit('tool.result', {
+        callId: tc.id, name: tc.function.name, label: action, ok: result.ok, round: step, output: result.output,
+        ...(dangerous ? {
+          approvalId: tc.approvalId,
+          approvalDecision: decision,
+          approvalStatus: decision === 'reject' ? 'rejected'
+            : startResult?.created === false ? (startResult.outcome === 'executed' ? 'approved' : 'failed')
+              : result.ok ? 'approved' : 'failed',
+        } : {}),
+      })
       if (result.ok && Array.isArray(result.output?.sources) && result.output.sources.length) {
         collectedSources.push(...result.output.sources)
       }
@@ -456,16 +542,43 @@ export function buildChatGraph(ctx, options = {}) {
       const action = ctx.describeToolAction(tc.function.name, args)
       ctx.emit('tool.call', { callId: tc.id, name: tc.function.name, label: action, icon: meta.icon, running: `正在${action}`, round: step, args })
 
-      const result = await executeTool(tc.function.name, args, {
-        // 每个工具调用前重算检索额度：前一个 web_search 花掉的时间不能再留给后一个。
-        ...searchContextForCall(),
-        // 弹窗创建以表单为准，不拿用户原话卡时刻
-        userText: state.input.automationSeed ? '' : state.input.lastUserContent,
-      })
+      const decision = state.approvals?.[tc.id] ?? (state.conversationAllowed ? 'approve' : undefined)
+      const dangerous = riskOf(tc.function.name) === 'dangerous'
+      // 与纸面分支同一条写前规则：hook 失败立刻抛错，executeTool 绝不会先跑；
+      // 拒绝不需要写前记录，created=false 的两种状态也不会再次触发副作用。
+      let startResult
+      if (dangerous && decision !== 'reject') {
+        startResult = normalizeWriteAhead(await ctx.markToolExecutionStart?.(tc.approvalId, tc.id, decision))
+      }
+      let result
+      if (startResult?.created === false && startResult?.state === 'consumed') {
+        result = { ok: false, output: { idempotent: true, outcome: startResult.outcome } }
+      } else if (decision === 'reject') {
+        result = { ok: false, output: { rejected: true, message: '用户拒绝了这个操作。不要重试，直接告诉用户已取消。' } }
+      } else {
+        result = await executeTool(tc.function.name, args, {
+          // 每个工具调用前重算检索额度：前一个 web_search 花掉的时间不能再留给后一个。
+          ...searchContextForCall(),
+          // 弹窗创建以表单为准，不拿用户原话卡时刻
+          userText: state.input.automationSeed ? '' : state.input.lastUserContent,
+        })
+      }
+      if (dangerous && startResult?.created !== false) {
+        await ctx.markToolExecutionResult?.(tc.approvalId, decision === 'reject' ? 'not_executed' : result.ok ? 'executed' : 'unknown', tc.id)
+      }
       // 条件不齐时任务并没有创建：动作文案改成「核对任务条件」，
       // 否则用户展开执行过程会看到「创建自动化任务」已完成，误以为已经建好。
       const resultLabel = tc.function.name === 'create_automation' && result.output?.created === false ? '核对任务条件' : action
-      ctx.emit('tool.result', { callId: tc.id, name: tc.function.name, label: resultLabel, ok: result.ok, round: step, output: result.output })
+      ctx.emit('tool.result', {
+        callId: tc.id, name: tc.function.name, label: resultLabel, ok: result.ok, round: step, output: result.output,
+        ...(dangerous ? {
+          approvalId: tc.approvalId,
+          approvalDecision: decision,
+          approvalStatus: decision === 'reject' ? 'rejected'
+            : startResult?.created === false ? (startResult.outcome === 'executed' ? 'approved' : 'failed')
+              : result.ok ? 'approved' : 'failed',
+        } : {}),
+      })
       if (tc.function.name === 'create_automation' && result.output?.created === false && result.output?.question) {
         clarifyQuestion = String(result.output.question)
       }
@@ -483,7 +596,7 @@ export function buildChatGraph(ctx, options = {}) {
       const cacheKey = tc.function.name === 'create_automation' ? '' : `${tc.function.name}:${JSON.stringify(args)}`
       if (cacheKey && result.ok) toolCache[cacheKey] = result.output
     }
-    return { conversation, toolLog, collectedSources, toolCache, clarifyQuestion, pending: null, step: step + 1, next: 'agent' }
+    return { conversation, toolLog, collectedSources, toolCache, clarifyQuestion, pending: null, approvals: {}, conversationAllowed: state.conversationAllowed === true, step: step + 1, next: 'agent' }
   }
 
   // finalize：原「结果自检」到「run.end」整段（verify.* → answer.* → message.delta → 推荐追问 → run.end）
@@ -576,13 +689,15 @@ export function buildChatGraph(ctx, options = {}) {
     .addNode('workbench', workbench)
     .addNode('clarify', clarify)
     .addNode('agent', agent)
+    .addNode('approval', approval)
     .addNode('tools', tools)
     .addNode('finalize', finalize)
     .addNode('report', report)
     .addConditionalEdges(START, route, ['workbench', 'clarify', 'agent'])
     .addEdge('workbench', END)
     .addEdge('clarify', END)
-    .addConditionalEdges('agent', pick, { agent: 'agent', tools: 'tools', finalize: 'finalize', report: 'report', end: END })
+    .addConditionalEdges('agent', pick, { agent: 'agent', approval: 'approval', tools: 'tools', finalize: 'finalize', report: 'report', end: END })
+    .addConditionalEdges('approval', pick, { approval: 'approval', tools: 'tools' })
     .addConditionalEdges('tools', pick, { agent: 'agent', end: END })
     .addEdge('finalize', END)
     .addEdge('report', END)

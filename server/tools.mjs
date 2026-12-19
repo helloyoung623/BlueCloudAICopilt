@@ -7,6 +7,7 @@ import { parseEnvFile } from './env.mjs'
 import { searchKubaiIcon } from './icons.mjs'
 import { WORKBENCH_TOOL, buildWorkbench } from './workbench.mjs'
 import { resolveSearchQueryTime } from './report-freshness.mjs'
+import { assertDangerousExecutionAvailable, testToolsEnabled, TEST_DANGEROUS_TOOL_NAME } from './tool-policy.mjs'
 
 const ENV = { ...parseEnvFile(), ...process.env }
 const SEARCH_API_KEY = String(ENV.BRAVE_SEARCH_API_KEY ?? '').trim()
@@ -129,6 +130,7 @@ export const TOOL_META = {
   create_workbench: { label: '构建工作台', icon: 'react-generate', running: '正在构建工作台' },
   // 只有 AGENT_SKILL_TOOL=1 时才会出现在工具表里（见 server/skills.mjs）。
   load_skill: { label: '加载技能', icon: 'react-read', running: '正在加载技能' },
+  ...(testToolsEnabled() ? { [TEST_DANGEROUS_TOOL_NAME]: { label: '删除测试笔记', icon: 'tool', running: '正在删除测试笔记' } } : {}),
 }
 
 /** 安全地计算数学表达式：只允许数字与运算符，不用 eval/Function，避免任意代码执行。 */
@@ -609,6 +611,7 @@ const STOCK_TOOL = {
 }
 
 // web_search 无 key 时使用新闻源，stock_quote 使用腾讯财经（免 key）。
+const TEST_DELETE_TOOL = { type: 'function', function: { name: TEST_DANGEROUS_TOOL_NAME, description: '【测试专用】删除一条测试笔记；无真实副作用，仅用于验证审批流程。', parameters: { type: 'object', properties: { noteId: { type: 'string' } }, required: ['noteId'] } } }
 export const TOOL_SCHEMAS = [
   TIME_TOOL,
   CALC_TOOL,
@@ -617,6 +620,7 @@ export const TOOL_SCHEMAS = [
   WEB_SEARCH_TOOL,
   CREATE_AUTOMATION_TOOL,
   WORKBENCH_TOOL,
+  ...(testToolsEnabled() ? [TEST_DELETE_TOOL] : []),
 ]
 
 /** 一个字段名能不能直接当行情代码用（工作台自动补数值时判断「上证指数」这类字段）。 */
@@ -862,7 +866,14 @@ function buildAutomation(input, context = {}) {
  */
 export async function executeTool(name, args, context = {}) {
   try {
+    assertDangerousExecutionAvailable(name)
     const input = args && typeof args === 'object' ? args : {}
+    if (name === TEST_DANGEROUS_TOOL_NAME) {
+      if (!testToolsEnabled() || context.demo) return { ok: false, output: { error: '测试删除工具不可用' } }
+      // 仅集成测试用的确定性失败目标（无副作用；生产环境该测试工具本身被禁用）。
+      if (String(input.noteId ?? '').includes('__test_fail__')) return { ok: false, output: { error: '测试删除工具模拟失败' } }
+      return { ok: true, output: { deleted: true, noteId: String(input.noteId ?? '') } }
+    }
     if (context.demo && !['get_current_time', 'calculate', 'get_weather', 'web_search', 'stock_quote', 'create_automation', 'create_workbench', 'load_skill'].includes(name)) {
       return { ok: false, output: { error: `演示模式不支持工具：${name}` } }
     }

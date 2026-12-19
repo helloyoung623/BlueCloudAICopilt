@@ -47,7 +47,7 @@ export const isGenerating = (state: GenerationState | undefined): boolean => Boo
 //   completed —— 整轮收齐（正文 + 推荐追问）。
 //   body-only —— 正文已发完，只是推荐追问没来：正文是真的，收尾但不报失败。
 //   failed    —— 正文都没写完：异常结束，按失败处理。
-export type StreamEndKind = "cancelled" | "completed" | "body-only" | "failed";
+export type StreamEndKind = "cancelled" | "completed" | "body-only" | "paused" | "failed";
 
 export type StreamEndInput = {
   // 请求是不是被中断（用户点「暂停生成」）。
@@ -56,10 +56,12 @@ export type StreamEndInput = {
   sawAnswerEnd: boolean;
   // 有没有收到 run.end（整轮结束）。
   sawRunEnd: boolean;
+  sawRunPaused?: boolean;
 };
 
-export function classifyStreamEnd({ aborted, sawAnswerEnd, sawRunEnd }: StreamEndInput): StreamEndKind {
+export function classifyStreamEnd({ aborted, sawAnswerEnd, sawRunEnd, sawRunPaused }: StreamEndInput): StreamEndKind {
   if (aborted) return "cancelled";
+  if (sawRunPaused) return "paused";
   if (sawRunEnd) return "completed";
   if (sawAnswerEnd) return "body-only";
   return "failed";
