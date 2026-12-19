@@ -141,7 +141,7 @@ import { findWorkbenchMessageIndex, getWorkbenchSource, removeWorkbenchSource, s
 import { triggerTextDownload, workbenchDocToMarkdown, workbenchDownloadFilename, workbenchSpecToJson } from "./workbench/export";
 import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS, sidebarDemoNextId, wantsSidebarDemo } from "./sidebar/demo-seed";
 import { useDemoMode } from "./demo-mode";
-import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, createDemoApprovalTask, DEMO_APPROVAL_TASK_TITLE, DEMO_AUTOMATION_TASKS, DEMO_SEED_VERSION, DEMO_TASKS } from "./mode-data.ts";
+import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, createDemoApprovalTask, DEMO_AUTOMATION_TASKS, DEMO_SEED_VERSION, DEMO_TASKS } from "./mode-data.ts";
 import { withDemoSendTimes } from "./chat/demo-message-times.ts";
 import { formatDateTime } from "./chat/message-time";
 import { demoSentText, ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
@@ -1882,14 +1882,6 @@ export default function App() {
     // 明确的删除请求和指代在当前浏览器解析，模型不参与目标选择或执行。
     const manual = !options?.automationRun && !options?.launch
       && !options?.forceNewConversation && options?.conversationId === undefined;
-    // 输入演示任务名相当于从侧栏进入该任务，不发送给模型。
-    if (manual && !isRegenerate && !isRetry && !sentAttachments.length && text === DEMO_APPROVAL_TASK_TITLE) {
-      const demo = getDemoMode();
-      const task = demo ? history.find(item => !item.archived && item.messages.some(message => message.approval?.demo)) : undefined;
-      if (task) handleSelectHistory(task.id);
-      else toast.info(t(demo ? "删除审批演示任务不可用" : "删除审批演示仅在演示模式可用"));
-      return;
-    }
     const deletionReference = manual ? parseLocalDeletionReference(text) : null;
     const conversationDeletion = manual ? parseLocalConversationDeletionIntent(text) : null;
     const fileDeletion = manual && isLocalFileDeletionRequest(text);

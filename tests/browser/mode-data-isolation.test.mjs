@@ -347,8 +347,7 @@ test("删除审批演示使用普通任务入口，审批不调用 API，真实�
       assert.deepEqual(await page.$$eval(".demo-mode-bar button, .demo-mode-bar a",
         controls => controls.map(control => control.textContent.trim())), ["退出演示模式"]);
       assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null);
-      if (decision === "拒绝") assert.ok(await sendMessage(page, taskTitle));
-      else assert.ok(await clickSidebarTask(page, taskTitle));
+      assert.ok(await clickSidebarTask(page, taskTitle));
       await waitForText(page, "允许删除「旧版销售报表.xlsx」内容吗？");
       await waitForText(page, "正在等待删除审批");
       await waitForText(page, "这是演示示例，批准或拒绝都不会删除文件。");
@@ -399,4 +398,14 @@ test("删除审批演示使用普通任务入口，审批不调用 API，真实�
       assert.deepEqual(errors, []);
     }, { ...opts, isolated: true });
   }
+});
+
+test("直接输入删除审批演示进入普通对话", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    const title = "删除审批演示";
+    assert.ok(await sendMessage(page, title));
+    await waitForCalls(mock, 1);
+    await waitForText(page, `已收到：${title}`);
+    assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null);
+  }, { ...opts, isolated: true });
 });

@@ -190,6 +190,27 @@ test('模型把工具调用写成正文时，补执行的工具仍显示真实�
   assert.ok(events.some(event => event.event === 'run.end'))
 })
 
+test('未要求创建自动化时，模型误调工具也只返回普通回答', async () => {
+  const automatedDelete = { title: '删除审批演示', goal: '删除审批演示', cycle: '每天', time: '09:00' };
+  for (const [prompt, firstDelta] of [
+    ['删除审批演示', { tool_calls: [toolCall(0, 'create_automation', automatedDelete)] }],
+    ['删除定时任务', { content: `create_automation ${JSON.stringify(automatedDelete)}` }],
+    ['什么是定时任务', { content: '<p>创建自动化任务失败，因为缺少执行时刻。</p>' }],
+  ]) {
+    const capture = [];
+    const events = await runChat({
+      prompt,
+      firstDelta,
+      answer: '<p>你可以补充具体目标，我会根据你的需求继续。</p>',
+      capture,
+    });
+    assert.ok(capture.some(request => request.messages.some(message => message.content === prompt)));
+    assert.ok(capture.filter(request => request.stream).at(-1).tools.every(tool => tool.function.name !== 'create_automation'));
+    assert.ok(!events.some(event => ['tool.call', 'tool.result'].includes(event.event)));
+    assert.match(events.find(event => event.event === 'run.end')?.data.text ?? '', /补充具体目标/);
+  }
+});
+
 test('自动化条件不齐时，不把核对条件写成已配置任务', async () => {
   const events = await runChat({
     prompt: '每天帮我汇总邮件',
