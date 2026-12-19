@@ -50,6 +50,15 @@ import { useDismissOnOutside } from "./components/automation/hooks";
 import type { AutomationIcon, AutomationTask, AutomationCardStatus, ScheduleState, RunRecord } from "./components/automation/types";
 import type { AgentRound, HistoryItem, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc } from "./chat/types";
 import { canRetryUserMessage, derivePendingApprovalTaskIds, deriveRunningTaskIds, findLastIndex, freezePreviousMessages, getAnswerDoneKey, retryUserMessages, sameIdSet, sameSidebarTasks, toInstantMessages, toSidebarTasks } from "./chat/conversation-state";
+import {
+  claimLocalConversationDeletionDecision,
+  createLocalConversationDeletionApproval,
+  localDeletionFailureMessage,
+  localDeletionResolutionMessage,
+  parseLocalConversationDeletionIntent,
+  resolveLocalConversationDeletionTarget,
+  validateLocalConversationDeletionTarget,
+} from "./chat/browser-deletion";
 import { ConversationDomainProvider, useLatestHandlers, useStableValue } from "./chat/conversation-context";
 import type { ConversationActions } from "./chat/conversation-context";
 import { ChatDomainProvider } from "./chat/chat-domain";
@@ -320,6 +329,8 @@ function sanitizeConversationsForPersist(conversations: HistoryItem[]): HistoryI
 // 因为它可能已经随同批完成而变成 consumed+真实结果，绝不能凭旧值恢复按钮或说成结果未知。
 // 已明确终态（已执行 / 未执行 / 已过期）保持原样，不重复请求。
 function approvalNeedsServerVerification(approval: import("./chat/types").ApprovalMessage): boolean {
+  // 浏览器本地会话删除审批只在当前前端生效，刷新保留 pending，不向服务端核验或恢复。
+  if (approval.local === "conversation") return false;
   if (["pending", "submitted", "verifying", "verify_failed", "in_progress", "unknown", "unavailable"].includes(approval.status)) return true;
   if (approval.status === "consumed") return approval.outcome !== "executed" && approval.outcome !== "not_executed";
   return false;
@@ -856,6 +867,8 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
   // 会发出两次 /api/chat-resume。用 ref 在发起请求的同一刻同步占位，保证每个 approvalId 只发一次。
   // 发出后不移除（与服务端 processedApprovals 一致）：结果未知时重试可能重复删除，绝不重发。
   const resumeStartedApprovals = useRef(new Set<string>());
+  // 浏览器本地会话删除的同步防重：审批决定与删除都在当前前端完成，同一 approvalId 只处理一次。
+  const localDeletionLocks = useRef(new Set<string>());
   // 任务状态一变，会话里的自动化卡片要跟着变（Figma 9908:45451）：
   // 任务被删 → 卡片留在原地转「已删除」（标题加删除线、不再可点）；暂停/结束同理回写。
   // 列表页、会话详情栏、创建流程三处都改任务，统一从 applyTasks 走，卡片状态就不会漏同步。
@@ -1894,6 +1907,71 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     // 重试：沿用原用户消息重新跑任务，不追加新消息；与「重新生成」一样不碰输入框
     const retryFrom = typeof options?.retryFrom === "number" ? options.retryFrom : undefined;
     const isRetry = retryFrom !== undefined;
+    // 删除会话走浏览器本地审批：前端先解析当前浏览器内的唯一目标，不把请求发给模型或服务端工具。
+    const localDeletionIntent = !isRegenerate
+      && !isRetry
+      && !options?.automationRun
+      && !options?.launch
+      && !options?.forceNewConversation
+      && options?.conversationId === undefined
+      && sentAttachments.length === 0
+      ? parseLocalConversationDeletionIntent(text)
+      : null;
+    if (localDeletionIntent) {
+      const live = conversationStore.getState();
+      const localProjectId = activeProjectId ?? selectedProjectId;
+      const existingConvId = live.activeId;
+      let convId: number;
+      if (existingConvId === null) {
+        convId = nextHistoryId.current++;
+        setHistory(h => [{
+          id: convId,
+          title: text.slice(0, 20),
+          createdAt: Date.now(),
+          messages: [],
+          ...(localProjectId !== null ? { projectId: localProjectId } : {}),
+        }, ...h]);
+        setActiveHistoryId(convId);
+      } else {
+        convId = existingConvId;
+      }
+      setInput("");
+      clearDraftAttachments(false);
+      setPptGeneration(false);
+      setWorkbenchMode(false);
+      setSelectedProjectId(null);
+      // 若上一轮仍在生成，按暂停同一收尾，避免迟到事件写入本轮本地审批消息。
+      const previousRun = generationRuns.stateOf(convId);
+      if (isGenerating(previousRun)) {
+        generationRuns.abort(convId);
+        generationRuns.clearState(convId, previousRun?.runId);
+        applyToConversation(convId, prev => finalizeInterruptedMessages(prev, {
+          runId: previousRun?.runId,
+          interrupted: true,
+        }));
+        setStage("idle");
+      }
+      const userMessage: Message = { role: "user", text, at: Date.now() };
+      const resolution = resolveLocalConversationDeletionTarget(live.conversations, localDeletionIntent.targetName);
+      if (resolution.kind === "resolved") {
+        const approval = createLocalConversationDeletionApproval(resolution.target);
+        const approvalMessage: Message = {
+          role: "ai",
+          text: `已识别到会话「${resolution.target.title}」的删除请求，请在下方确认是否删除。`,
+          approval,
+          instant: true,
+        };
+        applyToConversation(convId, prev => [...freezePreviousMessages(prev), userMessage, approvalMessage]);
+      } else {
+        const notice: Message = {
+          role: "ai",
+          text: localDeletionResolutionMessage(resolution),
+          instant: true,
+        };
+        applyToConversation(convId, prev => [...freezePreviousMessages(prev), userMessage, notice]);
+      }
+      return;
+    }
     const workbenchRequest = !isRegenerate && !isRetry && workbenchMode ? text : null;
     // 弹窗创建自动化任务时强制开新会话：不能落到用户上一次看的那条任务里
     const forceNew = options?.forceNewConversation === true;
@@ -3466,6 +3544,17 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     });
   }, [dispatchConversation, generationRuns]);
 
+  // 单个会话删除：侧栏确认删除与浏览器本地审批共用同一条前端删除链路。
+  const performDeleteChatTask = useCallback((id: number) => {
+    forgetConversations([id]);
+    if (activeHistoryIdRef.current === id) {
+      generationRuns.invalidateGlobal();
+      clearDraft();
+      setActiveHistoryId(null);
+      setChatAutomationId(null);
+    }
+  }, [forgetConversations, generationRuns, clearDraft, setActiveHistoryId]);
+
   // 删除项目：所有入口（侧栏「···」、项目列表卡片、项目详情、归档页）先弹确认窗，
   // 点「确定」才真正删除项目与项目内任务，并 toast「删除成功」
   const handleRequestDeleteProject = (id: number) => setDeleteProjectId(id);
@@ -3492,13 +3581,7 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     setDeleteChatTaskId(null);
     // 会话本身（含未读、执行中记忆、已展示推荐 key）、生成请求、定时器和运行期缓存一起回收；
     // 只清这个 id，其他会话的状态原样保留。
-    forgetConversations([id]);
-    if (activeHistoryId === id) {
-      generationRuns.invalidateGlobal();
-      clearDraft();
-      setActiveHistoryId(null);
-      setChatAutomationId(null);
-    }
+    performDeleteChatTask(id);
   };
 
   // 会话页右侧自动化详情栏：只在会话视图里生效（切走/新建会话自动收起）
@@ -3722,7 +3805,55 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     },
   };
   const chatDomainForView = showApprovalPreview ? approvalPreviewChatDomain(approvalPreviewDecision) : chatDomain;
+  // 浏览器本地会话删除：决定与执行只在当前前端完成，不请求 /api/approval-status 或 /api/chat-resume。
+  // 第一版只接受单次批准；拒绝/成功/失效都是当前浏览器内的终态，刷新后不会再次删除。
+  const resolveLocalConversationDeletion = (approval: import("./chat/types").ApprovalMessage, decision: "approve" | "reject") => {
+    if (approval.local !== "conversation" || !approval.approvalId) return;
+    const convId = activeHistoryIdRef.current;
+    if (convId === null) return;
+    const live = conversationStore.getState();
+    const currentApproval = live.conversations
+      .find(item => item.id === convId)
+      ?.messages.find(message => message.approval?.approvalId === approval.approvalId)
+      ?.approval;
+    if (!currentApproval || currentApproval.status !== "pending" || currentApproval.submitting) return;
+    // 同步锁与服务端恢复的 resumeStartedApprovals 同理：同一 tick 双击也只允许一次决定。
+    if (!claimLocalConversationDeletionDecision(localDeletionLocks.current, approval.approvalId)) return;
+    const updateApprovalMessage = (text: string, patch: Partial<import("./chat/types").ApprovalMessage>) => {
+      applyToConversation(convId, prev => prev.map(message => (
+        message.approval?.approvalId === approval.approvalId
+          ? { ...message, text, approval: { ...message.approval, ...patch, submitting: false } }
+          : message
+      )));
+    };
+    const targetName = currentApproval.targetName ?? approval.targetName ?? "未知会话";
+    if (decision === "reject") {
+      updateApprovalMessage(`已拒绝删除，会话「${targetName}」已保留。`, {
+        status: "rejected",
+        outcome: "not_executed",
+      });
+      return;
+    }
+    const validation = validateLocalConversationDeletionTarget(live.conversations, currentApproval);
+    if (!validation.ok) {
+      const text = localDeletionFailureMessage(validation.reason);
+      updateApprovalMessage(text, { status: "expired", outcome: "not_executed" });
+      toast.error(text);
+      return;
+    }
+    // 复用既有会话删除出口：只删这一个目标，同时回收生成请求与运行期缓存。
+    performDeleteChatTask(validation.target.id);
+    updateApprovalMessage(`已删除会话「${validation.target.title}」。`, {
+      status: "consumed",
+      outcome: "executed",
+    });
+  };
   const resolveLiveDeletionApproval = async (approval: import("./chat/types").ApprovalMessage, decision: "approve" | "reject", scope: "once" | "conversation") => {
+    if (approval.local === "conversation") {
+      // 本地删除第一版仅允许单次批准；scope 一律按 once 处理。
+      resolveLocalConversationDeletion(approval, decision);
+      return;
+    }
     if (activeHistoryId === null || approval.status !== "pending" || approval.submitting) return;
     // 同步占位必须先于任何 await：同一 tick 的双击 / 并发点击都走到这里时，
     // submitting 还是旧值，只有这个 ref 能当场拦住第二次请求。
