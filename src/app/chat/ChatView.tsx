@@ -665,6 +665,8 @@ function enterKeyOf(conversationId: number | null, msg: Message, index: number):
 // 特别地：记录丢失（unavailable）与结果未知（unknown）绝不能提示用户"重新发起删除 / 直接重试"，
 // 因为原删除可能已经执行或正在执行。
 function approvalNoticeText(approval: ApprovalMessage): string | undefined {
+  // 浏览器本地会话删除的审批结果直接写回消息正文；不展示服务端核验/恢复提示。
+  if (approval.local === "conversation") return undefined;
   switch (approval.status) {
     case "verifying":
       return "正在核验审批状态…";
@@ -1328,6 +1330,11 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
             {pendingDeletionApproval.targetName?.trim() ? (
               <DeletionApprovalCard
                 targetName={pendingDeletionApproval.targetName}
+                targetKind={pendingDeletionApproval.local === "conversation" ? "conversation" : "content"}
+                description={pendingDeletionApproval.local === "conversation"
+                  ? "仅会删除当前浏览器中的这个会话，删除后不可恢复；你也可以拒绝"
+                  : undefined}
+                allowConversationScope={pendingDeletionApproval.local !== "conversation"}
                 disabled={Boolean(pendingDeletionApproval.submitting)}
                 onApprove={scope => onResolveDeletionApproval?.(pendingDeletionApproval, "approve", scope)}
                 onReject={() => onResolveDeletionApproval?.(pendingDeletionApproval, "reject", "once")}

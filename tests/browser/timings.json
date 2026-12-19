@@ -17,6 +17,7 @@
   "library-locate-legacy.test.mjs": 14.5,
   "library-locate-ppt.test.mjs": 176.6,
   "library-locate.test.mjs": 46.6,
+  "local-conversation-deletion.test.mjs": 18,
   "message-enter-animation.test.mjs": 30,
   "mode-data-isolation.test.mjs": 63.6,
   "mode-project-files.test.mjs": 73.5,

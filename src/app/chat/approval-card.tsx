@@ -10,15 +10,22 @@ export type DeletionApprovalDecision = {
 
 export function DeletionApprovalCard({
   targetName,
+  targetKind = "content",
+  description,
+  allowConversationScope = true,
   disabled = false,
   onApprove,
   onReject,
 }: {
   targetName: string
+  targetKind?: "content" | "conversation"
+  description?: string
+  allowConversationScope?: boolean
   disabled?: boolean
   onApprove: (scope: ApprovalScope) => void
   onReject: () => void
 }) {
+  const subject = targetKind === "conversation" ? `会话「${targetName}」` : `「${targetName}」内容`
   return (
     <section
       aria-labelledby="deletion-approval-title"
@@ -43,13 +50,13 @@ export function DeletionApprovalCard({
 
       <div className="flex w-full flex-col gap-[4px] rounded-t-[16px] bg-white p-[16px]">
         <p className="m-0 break-words text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(24,24,24,0.88)]">
-          允许删除「{targetName}」内容吗？
+          允许删除{subject}吗？
         </p>
         <p
           id="deletion-approval-description"
           className="m-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(24,24,24,0.6)]"
         >
-          删除后将不可恢复，请谨慎审批；你也可以拒绝
+          {description ?? "删除后将不可恢复，请谨慎审批；你也可以拒绝"}
         </p>
       </div>
 
@@ -65,33 +72,44 @@ export function DeletionApprovalCard({
           拒绝
         </Button>
 
-        <SplitButton
-          className="w-[114px]"
-          disabled={disabled}
-          onClick={() => onApprove("once")}
-          menuLabel="选择删除审批范围"
-          icon={<img src="/assets/approval-chevron.svg" alt="" aria-hidden="true" className="size-[8px]" />}
-          menu={
-            <>
-              <DropdownMenuItem
-                disabled={disabled}
-                onSelect={() => onApprove("once")}
-                className="h-[44px] cursor-pointer rounded-[8px] px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] focus:bg-[#f2f2f2] focus:text-[rgba(0,0,0,0.88)]"
-              >
-                允许本次
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={disabled}
-                onSelect={() => onApprove("conversation")}
-                className="h-[44px] cursor-pointer rounded-[8px] px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] focus:bg-[#f2f2f2] focus:text-[rgba(0,0,0,0.88)]"
-              >
-                允许此对话
-              </DropdownMenuItem>
-            </>
-          }
-        >
-          允许本次
-        </SplitButton>
+        {allowConversationScope ? (
+          <SplitButton
+            className="w-[114px]"
+            disabled={disabled}
+            onClick={() => onApprove("once")}
+            menuLabel="选择删除审批范围"
+            icon={<img src="/assets/approval-chevron.svg" alt="" aria-hidden="true" className="size-[8px]" />}
+            menu={
+              <>
+                <DropdownMenuItem
+                  disabled={disabled}
+                  onSelect={() => onApprove("once")}
+                  className="h-[44px] cursor-pointer rounded-[8px] px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] focus:bg-[#f2f2f2] focus:text-[rgba(0,0,0,0.88)]"
+                >
+                  允许本次
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={disabled}
+                  onSelect={() => onApprove("conversation")}
+                  className="h-[44px] cursor-pointer rounded-[8px] px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] focus:bg-[#f2f2f2] focus:text-[rgba(0,0,0,0.88)]"
+                >
+                  允许此对话
+                </DropdownMenuItem>
+              </>
+            }
+          >
+            允许本次
+          </SplitButton>
+        ) : (
+          <Button
+            type="button"
+            disabled={disabled}
+            onClick={() => onApprove("once")}
+            className="h-[32px] min-w-[92px] rounded-[8px] bg-[#1e63f5] px-[12px] py-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-white hover:bg-[#4788ff] active:bg-[#0e45cf]"
+          >
+            允许本次
+          </Button>
+        )}
       </div>
     </section>
   )
