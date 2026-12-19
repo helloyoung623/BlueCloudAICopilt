@@ -1,4 +1,5 @@
 import type { ApprovalMessage, HistoryItem } from "./types.ts";
+import type { ProjectFile, ProjectItem } from "../projects/types.ts";
 
 // 浏览器本地会话删除：意图识别、唯一目标解析与审批目标校验。
 // 这一条链路完全限定在当前浏览器：不调用服务端审批/恢复接口，也不删除服务端资源。
@@ -45,11 +46,10 @@ function normalizeTargetQuery(value: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// 文件删除请求：当前产品没有可用的文件删除能力。
-// 明确请求删除文件/附件/PDF 时必须由前端直接说明「未删除」，不能交给模型自由回复结果。
+// 文件删除仅处理当前浏览器项目里的来源文件。
 // ---------------------------------------------------------------------------
 
-export const LOCAL_FILE_DELETION_REFUSAL_MESSAGE = "目前无法通过聊天删除文件，文件未删除。";
+export const LOCAL_FILE_DELETION_REFUSAL_MESSAGE = "没有找到可删除的项目来源文件，文件未删除。请核对文件名，或先将文件上传到项目来源。";
 
 const FILE_NAME_EXTENSION_PATTERN = /\.(?:pdf|docx?|xlsx?|pptx?|txt|csv|md|zip|rar|7z|png|jpe?g|gif|webp|svg|json|mp[34]|mov|wav|html?)(?![a-z0-9])/iu;
 
@@ -79,7 +79,7 @@ function looksLikeFilePath(value: string): boolean {
 // 例：删除文件『项目方案.pdf』、删掉附件“简历.docx”、删除项目方案.pdf。
 export function isLocalFileDeletionRequest(text: string): boolean {
   const trimmed = text.trim();
-  if (!trimmed) return false;
+  if (!trimmed || parseLocalConversationDeletionIntent(trimmed)) return false;
   if (FILE_CONSULTATION_PATTERN.test(trimmed)) return false;
 
   const direct = trimmed.match(FILE_DELETE_DIRECT_PATTERN);
@@ -104,6 +104,56 @@ export function isLocalFileDeletionRequest(text: string): boolean {
     if (new RegExp(FILE_NOUN, "iu").test(target) || looksLikeFilePath(target)) return true;
   }
   return false;
+}
+
+export function localFileDeletionTargetName(text: string): string {
+  const trimmed = text.trim();
+  if (/(?:全部|所有|多个|多些|一些)\s*(?:文件|附件|PDF)/iu.test(trimmed)) return "";
+  const target = trimmed.match(FILE_DELETE_DIRECT_PATTERN)?.[1]
+    ?? trimmed.match(FILE_DELETE_BA_PATTERN)?.[1]
+    ?? "";
+  return normalizeTargetQuery(target.trim().replace(new RegExp(`^${FILE_NOUN}(?=$|[\\s：:「『“"'（(])\\s*[：:]?\\s*`, "iu"), ""));
+}
+
+function isLocalSourceFile(file: ProjectFile): boolean {
+  return !file.isFolder && !file.cloudSource && !file.webUrl
+    && (!file.url || /^(?:data|blob):/iu.test(file.url));
+}
+
+export function findLocalProjectFileTargets(projects: readonly ProjectItem[], name: string) {
+  if (!name) return [];
+  return projects.flatMap(project => project.archived ? [] : (project.files?.sources ?? [])
+    .filter(file => isLocalSourceFile(file) && file.name.trim() === name)
+    .map(file => ({ project, file })));
+}
+
+export function createLocalProjectFileDeletionApproval(project: ProjectItem, file: ProjectFile): ApprovalMessage {
+  return {
+    threadId: "",
+    approvalId: createLocalConversationDeletionApprovalId(),
+    label: "删除文件",
+    summary: `从项目「${project.name}」的来源删除文件「${file.name}」`,
+    status: "pending",
+    targetName: file.name,
+    local: "project-file",
+    targetProjectId: project.id,
+    targetProjectName: project.name,
+    targetFileId: file.id,
+    targetCreatedAt: file.createdAt,
+  };
+}
+
+export function removeApprovedLocalProjectFile(projects: ProjectItem[], approval: ApprovalMessage) {
+  if (approval.local !== "project-file" || !approval.targetFileId || !approval.targetName) return null;
+  const matches = findLocalProjectFileTargets(projects, approval.targetName.trim());
+  if (matches.length !== 1) return null;
+  const [{ project, file }] = matches;
+  if (project.id !== approval.targetProjectId || project.name !== approval.targetProjectName
+    || file.id !== approval.targetFileId || file.name !== approval.targetName
+    || file.createdAt !== approval.targetCreatedAt || !project.files
+    || project.files.sources.filter(item => item.id === file.id).length !== 1) return null;
+  const files = { ...project.files, sources: project.files.sources.filter(item => item.id !== file.id) };
+  return { file, projects: projects.map(item => item === project ? { ...item, files } : item) };
 }
 
 // 只识别明确的「删除/删掉/移除 + 会话/对话/任务」请求；普通聊天仍走原模型链路。

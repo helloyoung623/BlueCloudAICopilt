@@ -53,6 +53,10 @@ import { canRetryUserMessage, derivePendingApprovalTaskIds, deriveRunningTaskIds
 import {
   claimLocalConversationDeletionDecision,
   createLocalConversationDeletionApproval,
+  createLocalProjectFileDeletionApproval,
+  findLocalProjectFileTargets,
+  localFileDeletionTargetName,
+  removeApprovedLocalProjectFile,
   isLocalFileDeletionRequest,
   LOCAL_FILE_DELETION_REFUSAL_MESSAGE,
   localDeletionFailureMessage,
@@ -85,6 +89,7 @@ import type { ApprovalScope, DeletionApprovalDecision } from "./chat/approval-ca
 import { storeReportFile } from "./chat/report-file";
 import type { ReportFileEvent } from "./chat/report-file";
 import type { PickedFile, ProjectFile, ProjectItem } from "./projects/types";
+import { deleteFileContent } from "./projects/file-content-store";
 import { CreateProjectDialog, ProjectActionsMenu, TaskProjectMoveMenu, TransferConfirmDialog } from "./projects/ProjectViews";
 import { ProjectArchivePage, ProjectHeaderActionsHost, ProjectHomePage, ProjectListPage } from "./projects/ProjectPages";
 import { SidebarHost } from "./sidebar/SidebarHost";
@@ -331,8 +336,8 @@ function sanitizeConversationsForPersist(conversations: HistoryItem[]): HistoryI
 // 因为它可能已经随同批完成而变成 consumed+真实结果，绝不能凭旧值恢复按钮或说成结果未知。
 // 已明确终态（已执行 / 未执行 / 已过期）保持原样，不重复请求。
 function approvalNeedsServerVerification(approval: import("./chat/types").ApprovalMessage): boolean {
-  // 浏览器本地会话删除审批只在当前前端生效，刷新保留 pending，不向服务端核验或恢复。
-  if (approval.local === "conversation") return false;
+  // 本地审批刷新后保留 pending，由批准时重新核对目标。
+  if (approval.local) return false;
   if (["pending", "submitted", "verifying", "verify_failed", "in_progress", "unknown", "unavailable"].includes(approval.status)) return true;
   if (approval.status === "consumed") return approval.outcome !== "executed" && approval.outcome !== "not_executed";
   return false;
@@ -1652,6 +1657,14 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     dispatchConversation({ type: "updateMessages", id: conversationId, updater });
   }, []);
 
+  // 文件审批不能等常规防抖：卡片显示后立即刷新也要保留当前决定。
+  const persistLocalFileApproval = () => {
+    const conversations = sanitizeConversationsForPersist(conversationStore.getState().conversations);
+    if (!saveJSON(scopedKey(APP_CONVERSATIONS_KEY), conversations)) {
+      toast.error("审批记录未能保存，刷新后可能无法恢复。", { id: "local-file-approval-save-failed" });
+    }
+  };
+
   // 刷新后需要核验的审批先处于 verifying：向服务端只读核验后决定如何呈现。
   // 核验只查状态，绝不批准 / 恢复 / 执行工具；每次状态需要核验时至多发起一次查询
   // （按 approvalId 同步去重 + 序号防过期响应覆盖），不轮询、不自动重试/恢复；
@@ -1919,8 +1932,7 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
       && sentAttachments.length === 0
       ? parseLocalConversationDeletionIntent(text)
       : null;
-    // 聊天里明确要求删除文件/附件/PDF：产品当前没有可用的文件删除能力，
-    // 必须由前端直接回复「未删除」，不能交给模型自由回复操作结果。
+    // 明确的文件删除请求在本地解析，不交给模型执行。
     const localFileDeletionRequest = !isRetry
       && !options?.automationRun
       && !options?.launch
@@ -1967,24 +1979,31 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     };
 
     if (localFileDeletionRequest) {
-      const refusalMessage: Message = {
+      const targets = findLocalProjectFileTargets(projectsRef.current, localFileDeletionTargetName(text));
+      const target = targets.length === 1 ? targets[0] : undefined;
+      const notice: Message = {
         role: "ai",
-        text: LOCAL_FILE_DELETION_REFUSAL_MESSAGE,
+        text: targets.length > 1
+          ? "找到多个同名的项目来源文件，文件未删除。请先为目标文件使用唯一名称。"
+          : LOCAL_FILE_DELETION_REFUSAL_MESSAGE,
         instant: true,
       };
       if (isRegenerate) {
-        // 重新生成同一条文件删除请求时同样只给拒绝说明：截掉旧回答后替换成本地提示。
+        // 重新生成不重开已经处理的审批。未找到目标的旧提示则仍走本地回复。
         const convId = conversationStore.getState().activeId;
         if (convId !== null) {
           interruptLocalPreviousRun(convId);
           const regenerateFrom = options!.regenerateFrom!;
           applyToConversation(convId, prev => {
+            if (prev[regenerateFrom]?.approval?.local === "project-file") return prev;
             let cut = regenerateFrom;
             while (cut > 0 && prev[cut - 1]?.role === "process") cut -= 1;
             const base = prev.slice(0, cut).map(m => (
               m.instant || (m.role === "process" && m.thinking) ? m : { ...m, instant: true }
             ));
-            return [...base, refusalMessage];
+            return [...base, target
+              ? { ...notice, text: "已找到项目来源文件。请重新发送删除请求，在审批卡中确认。" }
+              : notice];
           });
         }
         return;
@@ -1996,7 +2015,14 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
       setWorkbenchMode(false);
       setSelectedProjectId(null);
       const userMessage: Message = { role: "user", text, at: Date.now() };
-      applyToConversation(convId, prev => [...freezePreviousMessages(prev), userMessage, refusalMessage]);
+      const response: Message = target ? {
+        role: "ai",
+        text: `已找到项目「${target.project.name}」中的文件「${target.file.name}」，请确认是否删除。`,
+        approval: createLocalProjectFileDeletionApproval(target.project, target.file),
+        instant: true,
+      } : notice;
+      applyToConversation(convId, prev => [...freezePreviousMessages(prev), userMessage, response]);
+      if (target) persistLocalFileApproval();
       return;
     }
 
@@ -3862,10 +3888,10 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     },
   };
   const chatDomainForView = showApprovalPreview ? approvalPreviewChatDomain(approvalPreviewDecision) : chatDomain;
-  // 浏览器本地会话删除：决定与执行只在当前前端完成，不请求 /api/approval-status 或 /api/chat-resume。
+  // 浏览器本地删除的决定与执行均在当前模式下完成。
   // 第一版只接受单次批准；拒绝/成功/失效都是当前浏览器内的终态，刷新后不会再次删除。
-  const resolveLocalConversationDeletion = (approval: import("./chat/types").ApprovalMessage, decision: "approve" | "reject") => {
-    if (approval.local !== "conversation" || !approval.approvalId) return;
+  const resolveLocalDeletion = (approval: import("./chat/types").ApprovalMessage, decision: "approve" | "reject") => {
+    if (!approval.local || !approval.approvalId) return;
     const convId = activeHistoryIdRef.current;
     if (convId === null) return;
     const live = conversationStore.getState();
@@ -3873,7 +3899,7 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
       .find(item => item.id === convId)
       ?.messages.find(message => message.approval?.approvalId === approval.approvalId)
       ?.approval;
-    if (!currentApproval || currentApproval.status !== "pending" || currentApproval.submitting) return;
+    if (!currentApproval || currentApproval.local !== approval.local || currentApproval.status !== "pending" || currentApproval.submitting) return;
     // 同步锁与服务端恢复的 resumeStartedApprovals 同理：同一 tick 双击也只允许一次决定。
     if (!claimLocalConversationDeletionDecision(localDeletionLocks.current, approval.approvalId)) return;
     const updateApprovalMessage = (text: string, patch: Partial<import("./chat/types").ApprovalMessage>) => {
@@ -3882,12 +3908,42 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
           ? { ...message, text, approval: { ...message.approval, ...patch, submitting: false } }
           : message
       )));
+      if (currentApproval.local === "project-file") persistLocalFileApproval();
     };
-    const targetName = currentApproval.targetName ?? approval.targetName ?? "未知会话";
+    const targetName = currentApproval.targetName ?? "未知目标";
+    const targetKind = currentApproval.local === "project-file" ? "文件" : "会话";
     if (decision === "reject") {
-      updateApprovalMessage(`已拒绝删除，会话「${targetName}」已保留。`, {
+      updateApprovalMessage(`已拒绝删除，${targetKind}「${targetName}」已保留。`, {
         status: "rejected",
         outcome: "not_executed",
+      });
+      return;
+    }
+    if (currentApproval.local === "project-file") {
+      const result = removeApprovedLocalProjectFile(projectsRef.current, currentApproval);
+      if (!result) {
+        updateApprovalMessage("目标文件已不存在、已变化或不再唯一，文件未删除。请重新确认。", {
+          status: "expired", outcome: "not_executed",
+        });
+        return;
+      }
+      const demo = getDemoMode();
+      if (!persistProjects(demo, result.projects)) {
+        updateApprovalMessage("项目保存失败，文件未删除。请重新发起删除请求。", {
+          status: "failed", outcome: "not_executed",
+        });
+        return;
+      }
+      projectsRef.current = result.projects;
+      setProjects(result.projects);
+      // 先持久化项目列表，再回收 IndexedDB 中没有其他项目引用的内容。
+      const otherProjects = loadJSON<StoredProjectItem[]>(scopedKeyFor(!demo, APP_PROJECTS_KEY)) ?? [];
+      const referenced = [...result.projects, ...otherProjects].some(project =>
+        project.files?.sources.some(file => file.id === result.file.id)
+        || project.files?.artifacts.some(file => file.id === result.file.id));
+      if (!referenced) void deleteFileContent(result.file.id);
+      updateApprovalMessage(`已从项目来源删除文件「${result.file.name}」。`, {
+        status: "consumed", outcome: "executed",
       });
       return;
     }
@@ -3906,9 +3962,8 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     });
   };
   const resolveLiveDeletionApproval = async (approval: import("./chat/types").ApprovalMessage, decision: "approve" | "reject", scope: "once" | "conversation") => {
-    if (approval.local === "conversation") {
-      // 本地删除第一版仅允许单次批准；scope 一律按 once 处理。
-      resolveLocalConversationDeletion(approval, decision);
+    if (approval.local) {
+      resolveLocalDeletion(approval, decision);
       return;
     }
     if (activeHistoryId === null || approval.status !== "pending" || approval.submitting) return;

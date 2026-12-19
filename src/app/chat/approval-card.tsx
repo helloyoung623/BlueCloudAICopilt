@@ -18,14 +18,15 @@ export function DeletionApprovalCard({
   onReject,
 }: {
   targetName: string
-  targetKind?: "content" | "conversation"
+  targetKind?: "content" | "conversation" | "file"
   description?: string
   allowConversationScope?: boolean
   disabled?: boolean
   onApprove: (scope: ApprovalScope) => void
   onReject: () => void
 }) {
-  const subject = targetKind === "conversation" ? `会话「${targetName}」` : `「${targetName}」内容`
+  const subject = targetKind === "content" ? `「${targetName}」内容`
+    : `${targetKind === "file" ? "文件" : "会话"}「${targetName}」`
   return (
     <section
       aria-labelledby="deletion-approval-title"
