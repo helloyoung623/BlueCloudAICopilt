@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { detectIntent } from './intent.mjs'
+import { detectIntent, continuesAutomationCreation } from './intent.mjs'
 
 const mode = text => detectIntent(text).mode
 
@@ -49,7 +49,7 @@ test('自动化：明确说法或「频率 + 动作」', () => {
   ]) {
     assert.equal(mode(text), 'automation', text)
   }
-  for (const text of ['每天喝多少水合适', '定时任务怎么建', '最近的定期存款利率是多少']) {
+  for (const text of ['每天喝多少水合适', '定时任务怎么建', '最近的定期存款利率是多少', '删除审批演示', '删除定时任务', '取消每天发给我的提醒', '自动化任务', '不要创建自动化任务']) {
     assert.notEqual(mode(text), 'automation', text)
   }
 })
@@ -78,3 +78,18 @@ test('普通对话兜底', () => {
     assert.equal(mode(text), 'chat', text)
   }
 })
+
+test('自动化仅继续最近一轮明确创建后的排期补充', () => {
+  const messages = [
+    { role: 'user', content: '每天帮我汇总销售数据' },
+    { role: 'assistant', content: '希望每天几点执行？' },
+  ];
+  assert.equal(continuesAutomationCreation([...messages, { role: 'user', content: '09:00' }]), true);
+  assert.equal(continuesAutomationCreation([...messages, { role: 'user', content: '删除审批演示' }]), false);
+  assert.equal(continuesAutomationCreation([
+    ...messages,
+    { role: 'user', content: '今天天气' },
+    { role: 'assistant', content: '今天晴朗。' },
+    { role: 'user', content: '09:00' },
+  ]), false);
+});

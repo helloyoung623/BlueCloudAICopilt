@@ -48,27 +48,31 @@ import { INITIAL_TASKS as INITIAL_AUTOMATION_TASKS, TASK_OPERATIONS } from "./co
 import { summarizeSchedule, describeSchedule, cardSubtitle, resolveAutomationIcon, automationIconSrc, makeRunRecord, buildDefaultSchedule, runResultPreview } from "./components/automation/utils";
 import { useDismissOnOutside } from "./components/automation/hooks";
 import type { AutomationIcon, AutomationTask, AutomationCardStatus, ScheduleState, RunRecord } from "./components/automation/types";
-import type { AgentRound, HistoryItem, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc } from "./chat/types";
+import type { AgentRound, HistoryItem, LocalDeletionStage, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc } from "./chat/types";
 import { canRetryUserMessage, derivePendingApprovalTaskIds, deriveRunningTaskIds, findLastIndex, freezePreviousMessages, getAnswerDoneKey, retryUserMessages, sameIdSet, sameSidebarTasks, toInstantMessages, toSidebarTasks } from "./chat/conversation-state";
 import {
   claimLocalConversationDeletionDecision,
   createLocalConversationDeletionApproval,
+  createLocalConversationDeletionApprovalId,
   createLocalProjectFileDeletionApproval,
   findLocalProjectFileTargets,
   localFileDeletionTargetName,
   removeApprovedLocalProjectFile,
   isLocalFileDeletionRequest,
+  LOCAL_DELETION_CLARIFICATION,
   LOCAL_FILE_DELETION_REFUSAL_MESSAGE,
   localDeletionFailureMessage,
   localDeletionResolutionMessage,
   parseLocalConversationDeletionIntent,
+  parseLocalDeletionReference,
+  resolveLocalDeletionReference,
+  restoreLocalDeletionProcesses,
   resolveLocalConversationDeletionTarget,
   validateLocalConversationDeletionTarget,
 } from "./chat/browser-deletion";
 import { ConversationDomainProvider, useLatestHandlers, useStableValue } from "./chat/conversation-context";
 import type { ConversationActions } from "./chat/conversation-context";
 import { ChatDomainProvider } from "./chat/chat-domain";
-import type { ChatDomain } from "./chat/chat-domain";
 import { useConversationStore } from "./chat/use-conversation-store";
 import { clearConversationCaches } from "./chat/run-caches";
 import { createDeferredTimers } from "./chat/deferred-timers";
@@ -85,7 +89,6 @@ import { ExecutionProcess, MergedProcess, PROCESS_PRESETS, intentIcon, runningAc
 import { ChatInput } from "./chat/ChatInput";
 import { requestInputFocus } from "./chat/input-focus";
 import { ChatView } from "./chat/ChatView";
-import type { ApprovalScope, DeletionApprovalDecision } from "./chat/approval-card";
 import { storeReportFile } from "./chat/report-file";
 import type { ReportFileEvent } from "./chat/report-file";
 import type { PickedFile, ProjectFile, ProjectItem } from "./projects/types";
@@ -138,7 +141,7 @@ import { findWorkbenchMessageIndex, getWorkbenchSource, removeWorkbenchSource, s
 import { triggerTextDownload, workbenchDocToMarkdown, workbenchDownloadFilename, workbenchSpecToJson } from "./workbench/export";
 import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS, sidebarDemoNextId, wantsSidebarDemo } from "./sidebar/demo-seed";
 import { useDemoMode } from "./demo-mode";
-import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, DEMO_AUTOMATION_TASKS, DEMO_SEED_VERSION, DEMO_TASKS } from "./mode-data.ts";
+import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, createDemoApprovalTask, DEMO_AUTOMATION_TASKS, DEMO_SEED_VERSION, DEMO_TASKS } from "./mode-data.ts";
 import { withDemoSendTimes } from "./chat/demo-message-times.ts";
 import { formatDateTime } from "./chat/message-time";
 import { demoSentText, ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
@@ -337,7 +340,7 @@ function sanitizeConversationsForPersist(conversations: HistoryItem[]): HistoryI
 // 已明确终态（已执行 / 未执行 / 已过期）保持原样，不重复请求。
 function approvalNeedsServerVerification(approval: import("./chat/types").ApprovalMessage): boolean {
   // 本地审批刷新后保留 pending，由批准时重新核对目标。
-  if (approval.local) return false;
+  if (approval.local || approval.demo) return false;
   if (["pending", "submitted", "verifying", "verify_failed", "in_progress", "unknown", "unavailable"].includes(approval.status)) return true;
   if (approval.status === "consumed") return approval.outcome !== "executed" && approval.outcome !== "not_executed";
   return false;
@@ -447,52 +450,7 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
 const APP_CONVERSATIONS_KEY = "bluecloud.app.conversations";
 const APP_PROJECTS_KEY = "bluecloud.app.projects";
 
-function approvalPreviewChatDomain(decision?: DeletionApprovalDecision): ChatDomain {
-  const approvalStatus = !decision
-    ? "等待删除审批"
-    : decision.kind === "rejected"
-      ? "已拒绝删除"
-      : decision.scope === "conversation"
-        ? "已允许此对话中的删除"
-        : "已允许本次删除";
-  return {
-    conversationId: null,
-    messages: [
-      { role: "user", text: "帮我删除旧版销售报表.xlsx", instant: true },
-      {
-        role: "process",
-        text: "",
-        instant: true,
-        thinking: !decision,
-        controlledProcess: !decision,
-        rounds: !decision ? [{
-          summary: "正在处理删除请求",
-          title: "删除审批",
-          actions: [{ label: "正在等待删除审批", icon: "react-check" }],
-          progress: { shown: 1, batchStart: 0 },
-        }] : undefined,
-        preset: {
-          running: approvalStatus,
-          actions: [
-            { label: "识别删除请求：旧版销售报表.xlsx", icon: "react-analyze" },
-            { label: approvalStatus, icon: "react-check" },
-          ],
-        },
-      },
-    ],
-    running: !decision,
-    actions: {
-      editMessage: () => {},
-      deleteMessage: () => {},
-      retryMessage: () => {},
-      regenerateMessage: () => {},
-      processProgress: () => {},
-      recommendationsShown: () => {},
-    },
-  };
-}
-
-export default function App({ approvalPreview = false }: { approvalPreview?: boolean }) {
+export default function App() {
   const { t } = useLocale();
   // 登录页跳转过来时带一个一次性标记：等 Toaster 挂载后弹「登录成功」
   useEffect(() => {
@@ -516,14 +474,6 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
   // store 推来的整份快照，不会再跑一次带副作用的 updater。
   const { state: conversationState, store: conversationStore, dispatch: dispatchConversation } = useConversationStore();
   const history = conversationState.conversations;
-  const approvalPreviewTask = approvalPreview
-    ? history.find(item => item.title === "独立任务：竞品分析") ?? history[0]
-    : undefined;
-  const [previewTaskSelected, setPreviewTaskSelected] = useState(true);
-  const showApprovalPreview = approvalPreview && previewTaskSelected;
-  const conversationSelectionId = showApprovalPreview
-    ? approvalPreviewTask?.id ?? null
-    : conversationState.activeId;
   const activeHistoryId = conversationState.activeId;
   const messages = activeHistoryId === null
     ? conversationState.draft
@@ -532,7 +482,7 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
   // 不能拿「消息条数」当判据：自动化落点会话等空会话一条消息都没有，
   // 用条数判断会让「点击任务」落到首页（data-home-view）——
   // 顶栏显示任务名，正文却是「新任务」页。
-  const showConversationView = showApprovalPreview || activeHistoryId !== null || messages.length > 0;
+  const showConversationView = activeHistoryId !== null || messages.length > 0;
   const unreadTaskIds = conversationState.unread;
   const shownRecommendationKeys = conversationState.shownRecommendations;
   const activeHistoryIdRef = useRef<number | null>(null);
@@ -565,7 +515,6 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     dispatchConversation({ type: "recommendationsShown", key });
   }, [dispatchConversation]);
   const [input, setInput] = useState("");
-  const [approvalPreviewDecision, setApprovalPreviewDecision] = useState<DeletionApprovalDecision | undefined>();
   const [pptGeneration, setPptGeneration] = useState(false);
   // 构建工作台与 PPT 生成互斥：选中一个另一个自动关掉，切会话/发送后一起复位
   const [workbenchMode, setWorkbenchMode] = useState(false);
@@ -1285,6 +1234,15 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     if (demo && seedOk) {
       conversations = ensureDemoLibrarySources(conversations ?? []);
     }
+    const approvalSeedKey = scopedKeyFor(true, "bluecloud.app.demoApprovalSeeded");
+    if (demo && seedOk && !loadJSON<boolean>(approvalSeedKey)) {
+      const current = conversations ?? [];
+      if (!current.some(item => item.messages.some(message => message.approval?.demo))) {
+        const nextId = current.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+        conversations = [createDemoApprovalTask(nextId), ...current];
+      }
+      if (saveJSON(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) saveJSON(approvalSeedKey, true);
+    }
     // 早于「发送时间」落盘的演示数据不会重新种种子：这里只补缺失的 at（不动正文、
     // 不覆盖用户改过的内容），让已有演示会话的操作栏也能看到时间；真实模式不补。
     if (demo) conversations = withDemoSendTimes(conversations ?? []);
@@ -1301,7 +1259,9 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     automationTasksRef.current = tasks;
     setAutomationTasks(tasks);
     dispatchConversation({ type: "replace", state: {
-      conversations,
+      conversations: conversations.map(item => item.messages.some(message => message.localDeletionProcess || message.approval?.local)
+        ? { ...item, messages: restoreLocalDeletionProcesses(item.messages) }
+        : item),
       activeId: null,
       draft: [],
       unread: new Set<number>(),
@@ -1657,11 +1617,11 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     dispatchConversation({ type: "updateMessages", id: conversationId, updater });
   }, []);
 
-  // 文件审批不能等常规防抖：卡片显示后立即刷新也要保留当前决定。
-  const persistLocalFileApproval = () => {
+  // 审批不能等常规防抖：卡片显示后立即刷新也要保留当前决定。
+  const persistLocalApproval = () => {
     const conversations = sanitizeConversationsForPersist(conversationStore.getState().conversations);
     if (!saveJSON(scopedKey(APP_CONVERSATIONS_KEY), conversations)) {
-      toast.error("审批记录未能保存，刷新后可能无法恢复。", { id: "local-file-approval-save-failed" });
+      toast.error("审批记录未能保存，刷新后可能无法恢复。", { id: "local-approval-save-failed" });
     }
   };
 
@@ -1743,7 +1703,6 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     ));
   }, [applyToConversation]);
   useEffect(() => {
-    if (showApprovalPreview) return; // 本地 UI 演示不走服务端核验
     const pending: Array<{ convId: number; threadId: string; approvalId: string }> = [];
     conversationState.conversations.forEach(item => item.messages.forEach(message => {
       if (message.approval?.status === "verifying" && message.approval.threadId && message.approval.approvalId) {
@@ -1752,7 +1711,7 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     }));
     // 有界：本轮只对当前 verifying 且不在途的审批各查一次；不轮询、不自动恢复执行。
     for (const entry of pending) startApprovalVerification(entry.convId, entry.threadId, entry.approvalId);
-  }, [conversationState.conversations, showApprovalPreview, startApprovalVerification]);
+  }, [conversationState.conversations, startApprovalVerification]);
 
   // 报告卡片补挂：文件写盘晚于 run.end 时，靠 runId 找回这条回答再挂上去。
   // 找不到（还没落地 / 已被删除 / 这轮被中断）就什么都不做 —— 卡片宁可少挂，也不能挂错消息。
@@ -1773,7 +1732,6 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
   const handleSelectHistory = (id: number) => {
     const item = history.find(i => i.id === id);
     if (!item) return;
-    if (approvalPreview) setPreviewTaskSelected(id === approvalPreviewTask?.id);
     setMobileNavigationOpen(false);
     setStage("idle");
     dispatchView({ type: "chatKeepArchive" });
@@ -1798,7 +1756,6 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
   };
 
   const handleSelectProject = (id: number) => {
-    if (approvalPreview) setPreviewTaskSelected(false);
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
     clearDraft();
@@ -1905,7 +1862,7 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
   // 不再重挂打字机把同一段文字再打一遍。
   const handleRegenerateMessage = (index: number) => {
     const target = messages[index];
-    if (target?.role !== "ai") return;
+    if (target?.role !== "ai" || target.approval?.demo) return;
     let query = "";
     for (let i = index - 1; i >= 0; i--) {
       if (messages[i].role === "user") { query = messages[i].text; break; }
@@ -1922,32 +1879,19 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     // 重试：沿用原用户消息重新跑任务，不追加新消息；与「重新生成」一样不碰输入框
     const retryFrom = typeof options?.retryFrom === "number" ? options.retryFrom : undefined;
     const isRetry = retryFrom !== undefined;
-    // 删除会话走浏览器本地审批：前端先解析当前浏览器内的唯一目标，不把请求发给模型或服务端工具。
-    const localDeletionIntent = !isRegenerate
-      && !isRetry
-      && !options?.automationRun
-      && !options?.launch
-      && !options?.forceNewConversation
-      && options?.conversationId === undefined
-      && sentAttachments.length === 0
-      ? parseLocalConversationDeletionIntent(text)
-      : null;
-    // 明确的文件删除请求在本地解析，不交给模型执行。
-    const localFileDeletionRequest = !isRetry
-      && !options?.automationRun
-      && !options?.launch
-      && !options?.forceNewConversation
-      && options?.conversationId === undefined
-      && sentAttachments.length === 0
-      ? isLocalFileDeletionRequest(text)
-      : false;
+    // 明确的删除请求和指代在当前浏览器解析，模型不参与目标选择或执行。
+    const manual = !options?.automationRun && !options?.launch
+      && !options?.forceNewConversation && options?.conversationId === undefined;
+    const deletionReference = manual ? parseLocalDeletionReference(text) : null;
+    const conversationDeletion = manual ? parseLocalConversationDeletionIntent(text) : null;
+    const fileDeletion = manual && isLocalFileDeletionRequest(text);
 
     // 本地消息（删除审批 / 文件删除拒绝）共用：未阻止上一轮生成时按暂停同一收尾，
     // 避免迟到事件写入本轮本地消息。
     const interruptLocalPreviousRun = (convId: number) => {
       const previousRun = generationRuns.stateOf(convId);
       if (!isGenerating(previousRun)) return;
-      generationRuns.abort(convId);
+      generationRuns.stop(convId);
       generationRuns.clearState(convId, previousRun?.runId);
       applyToConversation(convId, prev => finalizeInterruptedMessages(prev, {
         runId: previousRun?.runId,
@@ -1978,81 +1922,99 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
       return convId;
     };
 
-    if (localFileDeletionRequest) {
-      const targets = findLocalProjectFileTargets(projectsRef.current, localFileDeletionTargetName(text));
-      const target = targets.length === 1 ? targets[0] : undefined;
-      const notice: Message = {
-        role: "ai",
-        text: targets.length > 1
-          ? "找到多个同名的项目来源文件，文件未删除。请先为目标文件使用唯一名称。"
-          : LOCAL_FILE_DELETION_REFUSAL_MESSAGE,
-        instant: true,
-      };
-      if (isRegenerate) {
-        // 重新生成不重开已经处理的审批。未找到目标的旧提示则仍走本地回复。
-        const convId = conversationStore.getState().activeId;
-        if (convId !== null) {
+    if (deletionReference || conversationDeletion || fileDeletion) {
+      const live = conversationStore.getState();
+      if (isRegenerate || isRetry) {
+        // 重新生成或重试不重新建立审批，也不把删除交给模型。
+        const convId = live.activeId;
+        if (isRegenerate && convId !== null) {
           interruptLocalPreviousRun(convId);
           const regenerateFrom = options!.regenerateFrom!;
+          const replyRunId = generationRuns.nextRunId();
+          const answeredAt = Date.now();
           applyToConversation(convId, prev => {
-            if (prev[regenerateFrom]?.approval?.local === "project-file") return prev;
-            let cut = regenerateFrom;
-            while (cut > 0 && prev[cut - 1]?.role === "process") cut -= 1;
-            const base = prev.slice(0, cut).map(m => (
-              m.instant || (m.role === "process" && m.thinking) ? m : { ...m, instant: true }
-            ));
-            return [...base, target
-              ? { ...notice, text: "已找到项目来源文件。请重新发送删除请求，在审批卡中确认。" }
-              : notice];
+            if (prev[regenerateFrom]?.approval?.local) return prev;
+            return prev.map((message, index) => index === regenerateFrom ? {
+              role: "ai",
+              text: fileDeletion && findLocalProjectFileTargets(projectsRef.current, localFileDeletionTargetName(text)).length === 0
+                ? LOCAL_FILE_DELETION_REFUSAL_MESSAGE
+                : "请重新发送删除请求，在审批卡中确认。",
+              instant: true, needsTypewriter: true, runId: replyRunId, at: answeredAt,
+            } : message);
           });
         }
         return;
       }
-      const convId = prepareLocalConversation();
-      setInput("");
-      clearDraftAttachments(false);
-      setPptGeneration(false);
-      setWorkbenchMode(false);
-      setSelectedProjectId(null);
-      const userMessage: Message = { role: "user", text, at: Date.now() };
-      const response: Message = target ? {
-        role: "ai",
-        text: `已找到项目「${target.project.name}」中的文件「${target.file.name}」，请确认是否删除。`,
-        approval: createLocalProjectFileDeletionApproval(target.project, target.file),
-        instant: true,
-      } : notice;
-      applyToConversation(convId, prev => [...freezePreviousMessages(prev), userMessage, response]);
-      if (target) persistLocalFileApproval();
-      return;
-    }
 
-    if (localDeletionIntent) {
-      const live = conversationStore.getState();
+      if (sentAttachments.length) {
+        // 保留未发送的附件与草稿。用户能修改后重新发送。
+        toast.error("附件不会作为删除目标。请移除输入框中的附件，再发送要删除的文件或会话完整名称。", { id: "local-delete-attachments" });
+        return;
+      }
+      const priorMessages = live.conversations.find(item => item.id === live.activeId)?.messages ?? [];
+      const demo = getDemoMode();
+      const modeSequence = modeSwitchSeq.current;
       const convId = prepareLocalConversation();
+      const runId = generationRuns.nextRunId();
+      const processId = createLocalConversationDeletionApprovalId();
       setInput("");
       clearDraftAttachments(false);
       setPptGeneration(false);
       setWorkbenchMode(false);
       setSelectedProjectId(null);
+      generationRuns.begin(convId, runId);
       const userMessage: Message = { role: "user", text, at: Date.now() };
-      const resolution = resolveLocalConversationDeletionTarget(live.conversations, localDeletionIntent.targetName);
-      if (resolution.kind === "resolved") {
-        const approval = createLocalConversationDeletionApproval(resolution.target);
-        const approvalMessage: Message = {
-          role: "ai",
-          text: `已识别到会话「${resolution.target.title}」的删除请求，请在下方确认是否删除。`,
-          approval,
-          instant: true,
-        };
-        applyToConversation(convId, prev => [...freezePreviousMessages(prev), userMessage, approvalMessage]);
-      } else {
-        const notice: Message = {
-          role: "ai",
-          text: localDeletionResolutionMessage(resolution),
-          instant: true,
-        };
-        applyToConversation(convId, prev => [...freezePreviousMessages(prev), userMessage, notice]);
-      }
+      const process: Message = {
+        role: "process", text: "", runId, instant: true, thinking: true,
+        localDeletionProcess: { id: processId, stage: "identify" },
+      };
+      applyToConversation(convId, prev => [...freezePreviousMessages(prev), userMessage, process]);
+
+      // 两段 UI 布局更新对应两次真实本地检查。查到目标才写入审批并暂停当前任务。
+      const sameMode = () => modeSwitchSeq.current === modeSequence && getDemoMode() === demo;
+      generationRuns.schedule(convId, runId, () => {
+        if (!sameMode()) return;
+        applyToConversation(convId, prev => prev.map(message => message.localDeletionProcess?.id === processId
+          ? { ...message, localDeletionProcess: { id: processId, stage: "check" } } : message));
+
+        generationRuns.schedule(convId, runId, () => {
+          if (!sameMode()) return;
+          const current = conversationStore.getState();
+          let approval: Message["approval"];
+          let notice = LOCAL_DELETION_CLARIFICATION;
+          if (deletionReference) {
+            approval = resolveLocalDeletionReference(deletionReference, current.conversations, projectsRef.current, live.activeId, priorMessages) ?? undefined;
+          } else if (conversationDeletion) {
+            const resolution = resolveLocalConversationDeletionTarget(current.conversations, conversationDeletion.targetName);
+            if (resolution.kind === "resolved") approval = createLocalConversationDeletionApproval(resolution.target);
+            else notice = localDeletionResolutionMessage(resolution);
+          } else {
+            const targets = findLocalProjectFileTargets(projectsRef.current, localFileDeletionTargetName(text));
+            const target = targets.length === 1 ? targets[0] : undefined;
+            if (target) approval = createLocalProjectFileDeletionApproval(target.project, target.file);
+            else notice = targets.length > 1
+              ? "找到多个同名的项目来源文件，文件未删除。请先为目标文件使用唯一名称。"
+              : LOCAL_FILE_DELETION_REFUSAL_MESSAGE;
+          }
+          const stage: LocalDeletionStage = approval ? "waiting" : "needs-target";
+          const response: Message = {
+            role: "ai",
+            text: approval ? "" : notice,
+            ...(approval ? { approval } : { needsTypewriter: true, at: Date.now() }),
+            instant: true,
+          };
+          // 等待审批时，Agent 已暂停，不再显示生成中的加载或停止按钮。
+          generationRuns.clearState(convId, runId);
+          applyToConversation(convId, prev => [
+            ...prev.map(message => message.localDeletionProcess?.id === processId
+              ? { ...message, thinking: false, waitingApproval: Boolean(approval),
+                  localDeletionProcess: { id: approval?.approvalId ?? processId, stage } }
+              : message),
+            response,
+          ]);
+          persistLocalApproval();
+        }, 340);
+      }, 240);
       return;
     }
     const workbenchRequest = !isRegenerate && !isRetry && workbenchMode ? text : null;
@@ -2157,7 +2119,7 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
       const appendRich: (list: Message[]) => Message[] = prev => [
         ...freezePrevious(prev),
         { role: "user", text, at: Date.now(), attachments: sentAttachments },
-        { role: "ai", text: RICH_TEXT_SAMPLE_LEAD, html: RICH_TEXT_SAMPLE_HTML, plainText: RICH_TEXT_SAMPLE_PLAIN, animateRich: true, followUps: RICH_TEXT_FOLLOW_UPS },
+        { role: "ai", needsTypewriter: true, at: Date.now(), text: RICH_TEXT_SAMPLE_LEAD, html: RICH_TEXT_SAMPLE_HTML, plainText: RICH_TEXT_SAMPLE_PLAIN, animateRich: true, followUps: RICH_TEXT_FOLLOW_UPS },
       ];
       if (isNewConversation) setMessages(appendRich); else applyToConversation(convId, appendRich);
       return;
@@ -2769,10 +2731,11 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
           // 来源随 answer.end 一起提前到达（工具阶段就收齐了）：这里就挂到消息上，
           // 让来源徽标和操作项同时出现，不再等到 run.end（要等推荐追问）才冒出来。
           const sources = Array.isArray(event.data.sources) && event.data.sources.length ? event.data.sources : undefined;
+          const answeredAt = Date.now();
           applyToConversation(convId, prev => {
             const next = [...prev];
             const idx = findLastIndex(next, m => m.role === "ai" && m.streaming);
-            if (idx !== -1) next[idx] = { ...next[idx], bodyDone: true, ...(sources ? { sources } : {}) };
+            if (idx !== -1) next[idx] = { ...next[idx], bodyDone: true, at: next[idx].at ?? answeredAt, ...(sources ? { sources } : {}) };
             return next;
           });
         } else if (event.type === "run.end") {
@@ -2849,7 +2812,7 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
             // AI 回复的完成时间：操作栏「来源」右侧显示（Figma 160:191757）。老历史没有就不补。
             const answeredAt = Date.now();
             if (idx !== -1) {
-              next[idx] = { ...next[idx], text: content, plainText: plainText, streaming: false, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, at: answeredAt, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) };
+              next[idx] = { ...next[idx], text: content, plainText: plainText, streaming: false, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, at: next[idx].at ?? answeredAt, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) };
             } else {
               next.push({ role: "ai", text: content, plainText: plainText, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, at: answeredAt, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) });
             }
@@ -2928,7 +2891,7 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
           const next = [...prev];
           const idx = findLastIndex(next, m => m.role === "process" && m.thinking);
           if (idx !== -1) next[idx] = { ...next[idx], thinking: false };
-          next.push({ role: "ai", text: "好的，我来帮您生成PPT。需要先确认演示场景、受众、页数和风格，以便提供针对性的内容结构。", followUps: PPT_FOLLOW_UPS });
+          next.push({ role: "ai", needsTypewriter: true, at: Date.now(), text: "好的，我来帮您生成PPT。需要先确认演示场景、受众、页数和风格，以便提供针对性的内容结构。", followUps: PPT_FOLLOW_UPS });
           return next;
         });
         generationRuns.schedule(convId, runId, () => { if (activeHistoryIdRef.current === convId) setStage("requirement"); }, 400);
@@ -2939,8 +2902,8 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
           if (idx !== -1) next[idx] = { ...next[idx], thinking: false };
           // 搜索卡片本身就是「来源」：用真实返回的条目数作为来源徽标数量，不再写死 9。
           next.push(cardDemo === "outlook"
-            ? { role: "ai", text: "查到了以下邮件，共 3 封。", outlookMails: OUTLOOK_SAMPLE, sources: OUTLOOK_SAMPLE.map(m => ({ title: m.title, kind: "outlook" })), followUps: OUTLOOK_FOLLOW_UPS }
-            : { role: "ai", text: "在 OneDrive 里找到 3 个相关文件。", oneDriveFiles: ONE_DRIVE_SAMPLE, sources: ONE_DRIVE_SAMPLE.map(f => ({ title: f.name, kind: "onedrive" })), followUps: ONEDRIVE_FOLLOW_UPS });
+            ? { role: "ai", needsTypewriter: true, at: Date.now(), text: "查到了以下邮件，共 3 封。", outlookMails: OUTLOOK_SAMPLE, sources: OUTLOOK_SAMPLE.map(m => ({ title: m.title, kind: "outlook" })), followUps: OUTLOOK_FOLLOW_UPS }
+            : { role: "ai", needsTypewriter: true, at: Date.now(), text: "在 OneDrive 里找到 3 个相关文件。", oneDriveFiles: ONE_DRIVE_SAMPLE, sources: ONE_DRIVE_SAMPLE.map(f => ({ title: f.name, kind: "onedrive" })), followUps: ONEDRIVE_FOLLOW_UPS });
           return next;
         });
       }
@@ -2961,7 +2924,7 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
         const next = [...prev];
         const idx = findLastIndex(next, m => m.role === "process" && m.thinking);
         if (idx !== -1) next[idx] = { ...next[idx], thinking: false };
-        next.push({ role: "ai", text: "需求已确认，大纲生成完成，请确认以下结构。", followUps: PPT_FOLLOW_UPS });
+        next.push({ role: "ai", needsTypewriter: true, at: Date.now(), text: "需求已确认，大纲生成完成，请确认以下结构。", followUps: PPT_FOLLOW_UPS });
         return next;
       });
       generationRuns.clearState(convId, runId);
@@ -3020,7 +2983,6 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
   };
 
   const handleNewChat = () => {
-    if (approvalPreview) setPreviewTaskSelected(false);
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
     clearDraft();
@@ -3063,7 +3025,6 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     replaceAttachments([attachment]);
   };
   const handleOpenProjects = () => {
-    if (approvalPreview) setPreviewTaskSelected(false);
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
     clearDraft();
@@ -3597,16 +3558,14 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
   // 有任务名时顶部就用任务名，和侧栏保持一致；只有尚未命名的新对话才退回首条消息摘要。
   // 演示种子任务的 title 是「季度经营复盘」这类名字，不能被第一条用户需求文案顶掉。
   const firstMessageTitle = messages[0]?.text || messages[0]?.attachments?.[0]?.name || "新对话";
-  const chatTitle = showApprovalPreview
-    ? approvalPreviewTask?.title ?? "独立任务：竞品分析"
-    : activeHistoryId !== null && history.find(item => item.id === activeHistoryId)?.title
+  const chatTitle = activeHistoryId !== null && history.find(item => item.id === activeHistoryId)?.title
     ? history.find(item => item.id === activeHistoryId)!.title
     : messages.length > 0
       ? firstMessageTitle.slice(0, 20) + (firstMessageTitle.length > 20 ? "…" : "")
       : undefined;
   const activeProject = projects.find(project => project.id === activeProjectId) ?? null;
   const activeTask = history.find(item => item.id === activeHistoryId) ?? null;
-  const headerTask = showApprovalPreview ? approvalPreviewTask ?? null : activeTask;
+  const headerTask = activeTask;
 
   // 删除会话的唯一出口：会话本身（含未读 / 执行中记忆 / 已展示推荐 key）、这一会话的生成请求、
   // 定时器、以及按「会话:轮次」登记的运行期缓存，全部在这里一次性回收。
@@ -3840,6 +3799,7 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
   const activeAnswerPending = activeHistoryId !== null
     && activeAnswerDoneKey !== null
     && !activeHasThinking
+    && !messages.some(message => (message.approval?.local || message.approval?.demo) && message.approval.status === "pending")
     && !shownRecommendationKeys.has(activeAnswerDoneKey);
   const runningTaskIds = useStableValue(
     useMemo(
@@ -3848,11 +3808,7 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     ),
     sameIdSet,
   );
-  const pendingApprovalTaskIds = useStableValue(useMemo(() => {
-    const pending = derivePendingApprovalTaskIds(history);
-    if (approvalPreview && approvalPreviewTask && !approvalPreviewDecision) pending.add(approvalPreviewTask.id);
-    return pending;
-  }, [history, approvalPreview, approvalPreviewTask, approvalPreviewDecision]), sameIdSet);
+  const pendingApprovalTaskIds = useStableValue(useMemo(() => derivePendingApprovalTaskIds(history), [history]), sameIdSet);
   const conversationActions = useMemo<ConversationActions>(() => ({
     togglePinned: (id, pinned) => setHistory(items => items.map(item => (item.id === id ? { ...item, pinned } : item))),
     renameTask: (id, title) => setHistory(items => items.map(item => (item.id === id ? { ...item, title } : item))),
@@ -3866,12 +3822,12 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
   }), [setHistory, forgetConversations, conversationStore]);
   const conversationDomain = useMemo(() => ({
     tasks: sidebarTasks,
-    activeId: conversationSelectionId,
+    activeId: activeHistoryId,
     runningTaskIds,
     unreadTaskIds,
     pendingApprovalTaskIds,
     actions: conversationActions,
-  }), [sidebarTasks, conversationSelectionId, runningTaskIds, unreadTaskIds, pendingApprovalTaskIds, conversationActions]);
+  }), [sidebarTasks, activeHistoryId, runningTaskIds, unreadTaskIds, pendingApprovalTaskIds, conversationActions]);
   // 消息级操作每次渲染都重建：处理函数是普通闭包（不是 useCallback），一旦缓存就会读到旧会话/旧消息。
   // ChatView 本来就是流式正文的消费方，随父级重渲染即可，不需要在这里做引用稳定。
   const chatDomain = {
@@ -3887,7 +3843,6 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
       recommendationsShown: handleRecommendationsShown,
     },
   };
-  const chatDomainForView = showApprovalPreview ? approvalPreviewChatDomain(approvalPreviewDecision) : chatDomain;
   // 浏览器本地删除的决定与执行均在当前模式下完成。
   // 第一版只接受单次批准；拒绝/成功/失效都是当前浏览器内的终态，刷新后不会再次删除。
   const resolveLocalDeletion = (approval: import("./chat/types").ApprovalMessage, decision: "approve" | "reject") => {
@@ -3903,12 +3858,17 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
     // 同步锁与服务端恢复的 resumeStartedApprovals 同理：同一 tick 双击也只允许一次决定。
     if (!claimLocalConversationDeletionDecision(localDeletionLocks.current, approval.approvalId)) return;
     const updateApprovalMessage = (text: string, patch: Partial<import("./chat/types").ApprovalMessage>) => {
-      applyToConversation(convId, prev => prev.map(message => (
-        message.approval?.approvalId === approval.approvalId
-          ? { ...message, text, approval: { ...message.approval, ...patch, submitting: false } }
-          : message
-      )));
-      if (currentApproval.local === "project-file") persistLocalFileApproval();
+      const answeredAt = Date.now();
+      const stage: LocalDeletionStage = patch.outcome === "executed" ? "deleted" : patch.status === "rejected" ? "kept" : "failed";
+      applyToConversation(convId, prev => prev.map(message => {
+        if (message.localDeletionProcess?.id === approval.approvalId) {
+          return { ...message, thinking: false, waitingApproval: false, localDeletionProcess: { id: approval.approvalId, stage } };
+        }
+        return message.approval?.approvalId === approval.approvalId
+          ? { ...message, text, needsTypewriter: true, at: answeredAt, approval: { ...message.approval, ...patch, submitting: false } }
+          : message;
+      }));
+      persistLocalApproval();
     };
     const targetName = currentApproval.targetName ?? "未知目标";
     const targetKind = currentApproval.local === "project-file" ? "文件" : "会话";
@@ -3954,14 +3914,50 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
       toast.error(text);
       return;
     }
-    // 复用既有会话删除出口：只删这一个目标，同时回收生成请求与运行期缓存。
+    // 先确认删除结果已落盘，立即刷新不会把已删除的会话恢复回来。
+    const remaining = live.conversations.filter(item => item.id !== validation.target.id);
+    if (!saveJSON(scopedKey(APP_CONVERSATIONS_KEY), sanitizeConversationsForPersist(remaining))) {
+      updateApprovalMessage("浏览器保存失败，会话未删除。请重新发起删除请求。", {
+        status: "failed", outcome: "not_executed",
+      });
+      return;
+    }
     performDeleteChatTask(validation.target.id);
-    updateApprovalMessage(`已删除会话「${validation.target.title}」。`, {
+    const success = `已删除会话「${validation.target.title}」。`;
+    if (validation.target.id === convId) {
+      toast.success(success);
+      return;
+    }
+    updateApprovalMessage(success, {
       status: "consumed",
       outcome: "executed",
     });
   };
   const resolveLiveDeletionApproval = async (approval: import("./chat/types").ApprovalMessage, decision: "approve" | "reject", scope: "once" | "conversation") => {
+    if (approval.demo) {
+      const convId = activeHistoryIdRef.current;
+      if (!getDemoMode() || convId === null) return;
+      const approved = decision === "approve";
+      const answeredAt = Date.now();
+      const text = !approved ? "已拒绝删除。仅演示审批结果，文件未删除。"
+        : scope === "conversation" ? "已允许此对话中的删除。仅演示审批结果，文件未删除。"
+        : "已允许本次删除。仅演示审批结果，文件未删除。";
+      applyToConversation(convId, prev => {
+        if (!prev.some(message => message.approval?.demo && message.approval.approvalId === approval.approvalId
+          && message.approval.status === "pending")) return prev;
+        return prev.map(message => {
+          if (message.localDeletionProcess?.id === approval.approvalId) {
+            return { ...message, waitingApproval: false, localDeletionProcess: { id: approval.approvalId, stage: approved ? "simulated" : "kept" } };
+          }
+          if (message.approval?.demo && message.approval.approvalId === approval.approvalId) {
+            return { ...message, text, needsTypewriter: true, at: answeredAt, approval: { ...message.approval, status: approved ? "approved" : "rejected", outcome: "not_executed" } };
+          }
+          return message;
+        });
+      });
+      persistLocalApproval();
+      return;
+    }
     if (approval.local) {
       resolveLocalDeletion(approval, decision);
       return;
@@ -4043,7 +4039,7 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
           });
           toast.error(String(data.message ?? "审批恢复失败"));
         } else if (event.type === "answer.start") {
-          applyToConversation(convId, prev => [...prev, { role: "ai", text: "", streaming: true, runId: prev.find(message => message.approval?.approvalId === approval.approvalId)?.runId }]);
+          applyToConversation(convId, prev => [...prev, { role: "ai", text: "", streaming: true, needsTypewriter: true, runId: prev.find(message => message.approval?.approvalId === approval.approvalId)?.runId }]);
         } else if (event.type === "message.delta") {
           applyToConversation(convId, prev => { const i = findLastIndex(prev, message => message.role === "ai" && message.streaming); return i < 0 ? prev : prev.map((message, index) => index === i ? { ...message, text: message.text + String(data.text ?? "") } : message); });
         } else if (event.type === "run.end") {
@@ -4069,13 +4065,6 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
       toast.error(text);
     });
   };
-  const deletionApproval = showApprovalPreview && !approvalPreviewDecision
-    ? {
-        targetName: "旧版销售报表.xlsx",
-        onApprove: (scope: ApprovalScope) => setApprovalPreviewDecision({ kind: "approved", scope }),
-        onReject: () => setApprovalPreviewDecision({ kind: "rejected" }),
-      }
-    : undefined;
   // 侧栏工作台导航项的选中态：以右侧当前打开的工作台为准。
   // Artifact 工作台用 artifactId，spec 工作台（走导航里的结构快照）用稳定的 spec key，
   // 与导航项的 workbenchId 同一口径；面板关掉 / 切会话后跟着清空，选中态自然消失。
@@ -4200,14 +4189,13 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
               setProjects={setProjects}
               onLocateArtifact={handleLocateArtifact}
               onRequestDeleteTask={handleRequestDeleteChatTask}
-              previewOnly={approvalPreview}
               // 产物「上传到项目」：与资料库同一个入口、同一条导入链路（失败提示也一致）
-              onUploadArtifactToProject={approvalPreview ? undefined : (artifact, projectId) => {
+              onUploadArtifactToProject={(artifact, projectId) => {
                 startFileImport([{ name: artifact.name, size: parseFileSize(artifact.size) }], "产物", projectId);
                 // 导入面板只在「项目 / 资料库」内出现：切到目标项目，才能看到上传进度和落库结果
                 handleSelectProject(projectId);
               }}
-              onCreateProjectForUpload={approvalPreview ? undefined : () => setLibraryCreateProjectOpen(true)}
+              onCreateProjectForUpload={() => setLibraryCreateProjectOpen(true)}
             />
           ) : undefined}
           projectBreadcrumb={activeProject && headerTask ? { projectName: activeProject.name, taskName: headerTask.title, onSelectProject: () => handleSelectProject(activeProject.id) } : undefined}
@@ -4249,7 +4237,7 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
               onRequestTransfer={requestTransfer}
             />
           : showConversationView
-            ?             <ChatDomainProvider value={chatDomainForView}>
+            ?             <ChatDomainProvider value={chatDomain}>
               <ChatView
               input={input}
               onInputChange={setInput}
@@ -4307,9 +4295,6 @@ export default function App({ approvalPreview = false }: { approvalPreview?: boo
                 setWorkbenchPanelOpen(true);
               }}
               onOpenConnectors={handleOpenConnectors}
-              deletionApproval={deletionApproval}
-              approvalPreviewDecision={showApprovalPreview ? approvalPreviewDecision : undefined}
-              onResetApprovalPreview={() => setApprovalPreviewDecision(undefined)}
               onResolveDeletionApproval={resolveLiveDeletionApproval}
               onRetryApprovalVerification={retryApprovalVerification}
             />

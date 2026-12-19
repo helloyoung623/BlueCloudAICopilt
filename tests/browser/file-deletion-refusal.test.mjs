@@ -75,8 +75,8 @@ const seed = () => [
   control,
 ];
 
-async function seedProjectFiles(page, duplicate = false) {
-  await seedLocalData(page, seed());
+async function seedProjectFiles(page, duplicate = false, conversations = seed()) {
+  await seedLocalData(page, conversations);
   await page.evaluate(async ({ key, duplicate }) => {
     const source = (id, name) => ({
       id, name, owner: "测试", createdAt: 1700000001000, status: "enabled", size: 8, kind: "idb", mime: "application/pdf",
@@ -124,12 +124,43 @@ async function waitForBlobDeletion(page) {
 test("项目 PDF 待审批可刷新恢复，批准后只删除目标文件与本地内容", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     assert.ok(await clickSidebarTask(page, control.title));
+    await page.evaluate(() => {
+      window.deletionFrames = [];
+      const observer = new MutationObserver(() => {
+        const stage = document.querySelector('[data-testid="local-deletion-process"]')?.getAttribute("data-deletion-stage");
+        const card = Boolean(document.querySelector('[data-testid="deletion-approval-card"]'));
+        if (!stage) return;
+        const previous = window.deletionFrames.at(-1);
+        if (previous?.stage !== stage || previous.card !== card) window.deletionFrames.push({ stage, card });
+      });
+      observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    });
     assert.ok(await sendMessage(page, "删除文件「项目方案.pdf」"));
     await waitForText(page, "允许删除文件「项目方案.pdf」吗？", 10000);
+    await waitForText(page, "正在等待删除审批");
+    const process = '[data-testid="local-deletion-process"]';
+    await page.waitForFunction(selector => document.querySelector(`${selector} p`)?.textContent === "正在处理删除请求", {}, process);
+    assert.deepEqual(await page.$eval(process, node => [
+      node.querySelector("button")?.textContent,
+      node.querySelector(".tool-loading")?.innerText,
+      getComputedStyle(node.querySelector(".tool-loading")).animationName,
+    ]), ["删除审批", "正在等待删除审批", "toolScan"]);
+    assert.ok(!(await chatText(page)).includes("请确认是否"));
+    await page.click(`${process} button[aria-expanded="true"]`);
+    await page.waitForSelector(`${process} button[aria-expanded="false"]`);
+    assert.equal(await page.$(`${process} .tool-loading`), null);
+    assert.ok(await page.$(APPROVAL_CARD));
+    await page.click(`${process} button[aria-expanded="false"]`);
+    const frames = await page.evaluate(() => window.deletionFrames);
+    assert.ok(frames.some(frame => frame.stage === "identify" && !frame.card));
+    assert.ok(frames.some(frame => frame.stage === "check" && !frame.card));
+    assert.equal(frames.find(frame => frame.card)?.stage, "waiting");
+    assert.ok(!(await chatText(page)).includes("任务已完成"));
     assert.deepEqual(await storedProjectFileNames(page), ["项目方案.pdf", "保留.pdf"]);
     await reloadReady(page);
     assert.ok(await clickSidebarTask(page, control.title));
     await waitForText(page, "允许删除文件「项目方案.pdf」吗？", 10000);
+    await waitForText(page, "正在等待删除审批");
     assert.equal(await page.$('button[aria-label="选择删除审批范围"]'), null);
     await page.evaluate(() => {
       const approve = [...document.querySelector('[data-testid="deletion-approval-card"]').querySelectorAll("button")]
@@ -138,10 +169,20 @@ test("项目 PDF 待审批可刷新恢复，批准后只删除目标文件与本
       approve.click();
     });
     await waitForText(page, "已从项目来源删除文件「项目方案.pdf」。", 10000);
+    const completed = `${process}[data-deletion-stage="deleted"]`;
+    const disclosure = `${completed} button`;
+    assert.equal(await page.$eval(disclosure, node => node.textContent), "任务已完成");
+    assert.ok(await page.$(`${disclosure}[aria-expanded="false"]`));
+    assert.equal(await page.$(`${completed} [role="status"]`), null);
+    assert.equal(await page.$(APPROVAL_CARD), null);
+    await page.click(disclosure);
+    await page.waitForSelector(`${disclosure}[aria-expanded="true"]`);
+    assert.equal(await page.$eval(`${completed} [role="status"]`, node => node.textContent), "已执行删除");
     assert.deepEqual(await storedProjectFileNames(page), ["保留.pdf"]);
     await waitForBlobDeletion(page);
     await reloadReady(page);
     assert.ok(await clickSidebarTask(page, control.title));
+    await page.waitForSelector(`${disclosure}[aria-expanded="false"]`);
     assert.equal(await page.$(APPROVAL_CARD), null);
     assert.deepEqual(await storedProjectFileNames(page), ["保留.pdf"]);
     assert.equal(mock.calls.length + mock.resumeCalls.length + mock.statusCalls.length, 0);
@@ -156,6 +197,15 @@ test("拒绝删除文件保留内容，同名文件不会生成审批", { timeou
     await waitForText(page, "允许删除文件「项目方案.pdf」吗？", 10000);
     assert.ok(await clickText(page, "拒绝"));
     await waitForText(page, "已拒绝删除，文件「项目方案.pdf」已保留。", 10000);
+    const completed = '[data-testid="local-deletion-process"][data-deletion-stage="kept"]';
+    const disclosure = `${completed} button`;
+    assert.equal(await page.$eval(disclosure, node => node.textContent), "任务已完成");
+    assert.ok(await page.$(`${disclosure}[aria-expanded="false"]`));
+    assert.equal(await page.$(`${completed} [role="status"]`), null);
+    assert.equal(await page.$(APPROVAL_CARD), null);
+    await page.click(disclosure);
+    await page.waitForSelector(`${disclosure}[aria-expanded="true"]`);
+    assert.equal(await page.$eval(`${completed} [role="status"]`, node => node.textContent), "已拒绝删除");
     assert.deepEqual(await storedProjectFileNames(page), ["项目方案.pdf", "保留.pdf"]);
     await seedProjectFiles(page, true);
     assert.ok(await clickSidebarTask(page, control.title));
@@ -192,8 +242,9 @@ test("聊天明确要求删除文件：本地提示无法删除且文件未删�
     }, { timeout: 6000 }, { key: DEMO_CONVERSATIONS_KEY, id: control.id, needle: FILE_REFUSAL });
     const stored = (await storedConversations(page)).find(item => item.id === control.id);
     const messages = stored?.messages ?? [];
-    assert.equal(messages.at(-2)?.role, "user");
-    assert.equal(messages.at(-2)?.text, "删除文件『项目方案.pdf』");
+    assert.equal(messages.at(-3)?.role, "user");
+    assert.equal(messages.at(-3)?.text, "删除文件『项目方案.pdf』");
+    assert.equal(messages.at(-2)?.localDeletionProcess?.stage, "needs-target");
     assert.equal(messages.at(-1)?.role, "ai");
     assert.ok(String(messages.at(-1)?.text).includes(FILE_REFUSAL));
     const titles = await storedTitles(page);
@@ -218,8 +269,9 @@ test("删除文件的本地拒绝在重新生成后仍不调用模型、不重�
     await waitForText(page, FILE_REFUSAL, 10000);
     assert.equal(mock.calls.length, 0);
 
+    await page.waitForSelector('button[aria-label="重新生成"]', { visible: true });
     assert.equal(await clickAria(page, "重新生成"), true, "拒绝说明下方应提供重新生成入口");
-    await sleep(700);
+    await waitForText(page, FILE_REFUSAL, 10000);
     assert.equal(mock.calls.length, 0, "重新生成文件删除请求也不得交给模型编造结果");
     const stored = (await storedConversations(page)).find(item => item.id === control.id);
     const userMessages = (stored?.messages ?? []).filter(message => message.role === "user" && message.text === "删除文件『项目方案.pdf』");
@@ -281,4 +333,52 @@ test("普通咨询仍走原聊天流程：怎么删除文件、删除后还能�
     assert.equal(mock.statusCalls.length, 0);
     assert.deepEqual(errors, []);
   }, { isolated: true, skipSplash: true, ready: page => seedLocalData(page, seed()) });
+});
+
+function seedDeletionContext(page, text) {
+  return seedProjectFiles(page, false, seed().map(item => item.id === control.id
+    ? { ...item, messages: [{ ...item.messages[0], text }, item.messages[1]] }
+    : item));
+}
+
+test("上文提到多个文件时要求明确目标，不打开审批卡", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    assert.ok(await clickSidebarTask(page, control.title));
+    assert.ok(await sendMessage(page, "把刚才那个删了"));
+    await waitForText(page, "还不能确定你想删除哪一项", 10000);
+    assert.equal(await page.$(APPROVAL_CARD), null);
+    assert.deepEqual(await storedProjectFileNames(page), ["项目方案.pdf", "保留.pdf"]);
+    assert.equal(mock.calls.length, 0);
+    assert.deepEqual(errors, []);
+  }, { isolated: true, skipSplash: true, ready: page => seedDeletionContext(page, "比较「项目方案.pdf」和「保留.pdf」") });
+});
+
+test("上文唯一的项目来源文件经批准后实际删除", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    assert.ok(await clickSidebarTask(page, control.title));
+    assert.ok(await sendMessage(page, "把刚才那个删掉"));
+    await waitForText(page, "允许删除文件「项目方案.pdf」吗？", 10000);
+    assert.deepEqual(await storedProjectFileNames(page), ["项目方案.pdf", "保留.pdf"]);
+    assert.ok(await clickText(page, "允许本次"));
+    await waitForText(page, "已从项目来源删除文件「项目方案.pdf」。", 10000);
+    assert.deepEqual(await storedProjectFileNames(page), ["保留.pdf"]);
+    await waitForBlobDeletion(page);
+    assert.equal(mock.calls.length + mock.resumeCalls.length + mock.statusCalls.length, 0);
+    assert.deepEqual(errors, []);
+  }, { isolated: true, skipSplash: true, ready: page => seedDeletionContext(page, "请看看「项目方案.pdf」") });
+});
+
+test("核对目标时暂停，结束本轮且不会迟到弹出审批卡", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    assert.ok(await clickSidebarTask(page, control.title));
+    assert.ok(await sendMessage(page, "删除文件「项目方案.pdf」"));
+    await page.waitForSelector('[data-testid="local-deletion-process"][data-deletion-stage="identify"]');
+    assert.ok(await clickAria(page, "暂停生成"));
+    await waitForText(page, "已停止，未执行删除");
+    await sleep(650);
+    assert.equal(await page.$(APPROVAL_CARD), null);
+    assert.deepEqual(await storedProjectFileNames(page), ["项目方案.pdf", "保留.pdf"]);
+    assert.equal(mock.calls.length + mock.resumeCalls.length + mock.statusCalls.length, 0);
+    assert.deepEqual(errors, []);
+  }, { isolated: true, skipSplash: true, ready: page => seedProjectFiles(page) });
 });

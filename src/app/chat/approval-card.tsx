@@ -3,11 +3,6 @@ import { DropdownMenuItem } from "../components/ui/dropdown-menu"
 import { SplitButton } from "../components/ui/split-button"
 
 export type ApprovalScope = "once" | "conversation"
-export type DeletionApprovalDecision = {
-  kind: "approved"
-  scope: ApprovalScope
-} | { kind: "rejected" }
-
 export function DeletionApprovalCard({
   targetName,
   targetKind = "content",

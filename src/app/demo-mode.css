@@ -23,24 +23,19 @@
 }
 
 .demo-mode-bar--visible,
-.demo-mode-bar:has(:focus-visible) {
+.demo-mode-bar:has(button:focus-visible) {
   opacity: 1;
   transform: translate(-50%, 0);
 }
 
-.demo-mode-controls {
-  display: flex;
-  border-radius: 0 0 12px 12px;
-  background: white;
-}
-
-.demo-mode-controls > :is(button, a) {
+.demo-mode-bar button {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
   border: 0;
-  border-radius: inherit;
+  border-radius: 0 0 12px 12px;
+  background: white;
   color: #1e63f5;
   font-family: "Noto Sans SC", sans-serif;
   font-size: 14px;
@@ -50,12 +45,12 @@
   white-space: nowrap;
 }
 
-.demo-mode-bar--visible .demo-mode-controls > *,
-.demo-mode-bar:has(:focus-visible) .demo-mode-controls > * {
+.demo-mode-bar--visible button,
+.demo-mode-bar:has(button:focus-visible) button {
   pointer-events: auto;
 }
 
-.demo-mode-controls > :focus-visible {
+.demo-mode-bar button:focus-visible {
   outline: 2px solid #1e63f5;
   outline-offset: -2px;
 }

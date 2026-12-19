@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client'
 import App from "./app/App"
 import LoginPage from "./app/login-page"
 import { LocaleProvider } from "./app/i18n"
-import { DemoModeBar, DemoModePage, DemoModeProvider, useDemoMode } from "./app/demo-mode"
+import { DemoModeBar, DemoModePage, DemoModeProvider } from "./app/demo-mode"
 import { Toaster } from "./app/components/ui/sonner"
 import { applyOsMarker } from "./app/platform/os"
 import LogoSplash, { hasSplashPlayed, markSplashPlayed } from "./app/components/logo-splash"
@@ -22,29 +22,17 @@ const isLoginRoute = () => {
 
 const root = ReactDOM.createRoot(document.getElementById('root')!)
 
-const APPROVAL_PREVIEW_PARAM = "approval-preview"
-
-const isApprovalPreviewRoute = () =>
-  new URLSearchParams(window.location.search).get(APPROVAL_PREVIEW_PARAM) === "1"
-
 function AppPage() {
-  const { isDemoMode } = useDemoMode()
-  const isLogin = isLoginRoute()
-  const preview = !isLogin && isDemoMode && isApprovalPreviewRoute()
-  const previewUrl = new URL(window.location.href)
-  if (preview) previewUrl.searchParams.delete(APPROVAL_PREVIEW_PARAM)
-  else previewUrl.searchParams.set(APPROVAL_PREVIEW_PARAM, "1")
-
   return (
     <DemoModePage>
-      <DemoModeBar approvalDemoLink={isLogin ? undefined : { href: previewUrl.href, exit: preview }} />
-      {isLogin ? <><LoginPage /><Toaster position="top-center" /></> : <App approvalPreview={preview} />}
+      <DemoModeBar />
+      {isLoginRoute() ? <><LoginPage /><Toaster position="top-center" /></> : <App />}
     </DemoModePage>
   )
 }
 
 // 冷启动 logo 动画：本次会话首次进入时播放一次，结束后进入正常页面。
-let splashDone = hasSplashPlayed() || isApprovalPreviewRoute()
+let splashDone = hasSplashPlayed()
 const onSplashDone = () => {
   markSplashPlayed()
   splashDone = true

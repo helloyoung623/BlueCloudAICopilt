@@ -6,7 +6,7 @@
 // 判据只认页面结构，不认文案：会话视图有 [data-chat-scroll]，首页有 [data-home-view]。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CHAT_TEXTAREA, clickSidebarTask, sleep, withPage } from "./harness.mjs";
+import { CHAT_TEXTAREA, clickSidebarTask, waitForText, withPage } from "./harness.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app;
@@ -25,20 +25,18 @@ test("点击空任务：渲染会话视图，不落回「新任务」首页", { 
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
-    const seeded = await page.evaluate(({ key, title }) => {
+    // 在新页面执行应用脚本之前写入夹具，避免旧页面的防抖保存覆盖测试写入。
+    await page.evaluateOnNewDocument(({ key, title }) => {
       const conversations = JSON.parse(localStorage.getItem(key) ?? "[]");
-      if (!Array.isArray(conversations)) return false;
       const maxId = conversations.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0);
       conversations.unshift({ id: maxId + 10, title, messages: [], createdAt: Date.now() });
       localStorage.setItem(key, JSON.stringify(conversations));
-      return true;
     }, { key: CONVERSATIONS_KEY, title: EMPTY_TITLE });
-    assert.ok(seeded, "演示会话应已初始化，才能塞入空任务");
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
+    await waitForText(page, EMPTY_TITLE, 10000);
     assert.ok(await clickSidebarTask(page, EMPTY_TITLE), "应能从侧栏点开这条空任务");
-    await sleep(500);
+    await page.waitForSelector("[data-chat-scroll]", { timeout: 10000 });
 
     assert.equal(await page.$("[data-home-view]"), null, "空任务不应落回「新任务」首页");
     assert.ok(await page.$("[data-chat-scroll]"), "空任务应渲染会话视图");

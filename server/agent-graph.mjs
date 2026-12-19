@@ -5,6 +5,7 @@ import { Annotation, StateGraph, START, END, interrupt } from '@langchain/langgr
 import { randomUUID } from 'node:crypto'
 import { assertToolAllowed, assertDangerousExecutionAvailable, riskOf, getApprovalTarget } from './tool-policy.mjs'
 import { TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
+import { requestsAutomationCreation, continuesAutomationCreation } from './intent.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { isAgentBudgetExhausted, isModelCallTimeout, reportSearchTimeoutMs, shouldForceSearchForReport, shouldStopAgentForReport } from './turn-budget.mjs'
 
@@ -125,6 +126,11 @@ export function buildChatGraph(ctx, options = {}) {
     const conversation = state.conversation
     const step = state.step
     const flags = state.flags
+    const automationAvailable = state.input.activeToolNames.includes('create_automation')
+    const automationRequested = automationAvailable
+      && (Boolean(state.input.automationSeed) || requestsAutomationCreation(state.input.lastUserContent))
+    const automationAllowed = automationRequested
+      || (automationAvailable && continuesAutomationCreation(state.input.messages ?? []))
     const todayNews = isBroadTodayNewsRequest(state.input.lastUserContent)
     const newsFailed = todayNews
       && state.toolLog.some(entry => entry.name === 'web_search')
@@ -181,7 +187,8 @@ export function buildChatGraph(ctx, options = {}) {
       try {
         modelResult = await ctx.callModel({
           messages: nextConversation,
-          tools: capped ? undefined : ctx.activeTools,
+          tools: capped ? undefined : flags.automationBlocked
+            ? ctx.activeTools.filter(tool => tool.function.name !== 'create_automation') : ctx.activeTools,
           phase: reportRound ? 'draft' : 'chat',
           // 报告轮次把预算策略交给 callModel：每次尝试前重算「剩余 - 预留」，
           // 不会把同一个截止时间重复用在每个候选模型上。
@@ -240,19 +247,31 @@ export function buildChatGraph(ctx, options = {}) {
         throw error
       }
     }
-    const { text, textChunks, toolCalls } = modelResult
     if (ctx.isClosed()) return { next: 'end', conversation: nextConversation, capped }
+    const toolCalls = automationAllowed ? modelResult.toolCalls
+      : modelResult.toolCalls.filter(call => call.function.name !== 'create_automation')
+    // 模型的猜测不能授权创建：拦住结构化调用和写在正文里的调用，继续原来的普通对话。
+    const unrequestedAutomation = !automationAllowed && toolCalls.length === 0
+      && (modelResult.toolCalls.length > 0
+        || /(?:^|\s)create_automation\s*[:：]?\s*\{|(?:已经?|刚刚)(?:为您)?(?:创建|新建|设置)(?:了)?(?:一个)?(?:自动化|定时)任务|(?:创建|新建|设置)(?:自动化|定时)任务[^。！？]{0,60}(?:成功|失败|缺少|执行时刻)/.test(ctx.htmlToPlain(modelResult.text)))
+    if (unrequestedAutomation && !flags.automationBlocked && !capped) {
+      return {
+        conversation: [...nextConversation, { role: 'user', content: '（系统提示：本轮用户没有要求创建自动化任务。请按原话与上下文直接回答；对删除目标或意图不明确时只询问必要的澄清，不要创建任务，也不要追问排期。）' }],
+        flags: { ...flags, automationBlocked: true },
+        step: step + 1,
+        next: 'agent',
+      }
+    }
+    const fallback = '<p>你希望我帮你完成什么？可以补充具体目标。</p>'
+    const { text, textChunks } = unrequestedAutomation
+      ? { text: fallback, textChunks: [fallback] } : modelResult
 
     if (toolCalls.length === 0) {
       // ── 漏项补做：多诉求任务里模型常常做完前几项就收口，把「建一个自动化任务」
       // 这类要求整段忘掉（正文里还说已经做了）。收口前补一次，不给它悄悄跳过的机会。
       if (!capped && !flags.automationTried) {
-        const askedText = state.input.lastUserContent
-        const wantsAutomation = /(自动化任务|定时任务)/.test(askedText)
-          || /(每天|每周|每月|每年|以后每).{0,24}(提醒我|发我|发给我|告诉我|汇总|推送|生成)/.test(askedText)
-          || /(创建|建|设置|加|做)一?个.{0,10}(自动化|定时|提醒)/.test(askedText)
         const alreadyCalled = state.toolLog.some(entry => entry.name === 'create_automation')
-        if (wantsAutomation && !alreadyCalled) {
+        if (automationRequested && !alreadyCalled) {
           return {
             conversation: [...nextConversation,
               { role: 'assistant', content: '还有一项要求没执行，我补上。' },
@@ -298,7 +317,8 @@ export function buildChatGraph(ctx, options = {}) {
       const fakeMatch = /^([a-z_]+)\s*[:：]?\s*(\{[\s\S]*\})\s*$/.exec(fakeBody)
       // 只认本轮真正挂上的工具：automationRun / workbench 轮次已把 create_automation 摘掉，
       // 这里若仍按全量 TOOL_SCHEMAS 判断，模型把调用写成正文文本就会被替它真执行，等于绕过摘除。
-      const parsedName = fakeMatch && state.input.activeToolNames.includes(fakeMatch[1]) ? fakeMatch[1] : null
+      const parsedName = fakeMatch && state.input.activeToolNames.includes(fakeMatch[1])
+        && (fakeMatch[1] !== 'create_automation' || automationAllowed) ? fakeMatch[1] : null
       // 明确要求今日新闻概览时，模型漏掉工具调用也要先执行真实搜索，不能直接凭记忆作答。
       const needsNewsSearch = !parsedName && !capped && isBroadTodayNewsRequest(state.input.lastUserContent)
         && !state.toolLog.some(entry => entry.name === 'web_search')

@@ -66,6 +66,7 @@ test("finalizeInterruptedMessages 保留正文与执行记录并标记已停止"
   assert.equal(next[2].text, "第一段正文", "已收到的正文保留");
   assert.equal(next[2].streaming, false, "正文不再处于流式状态");
   assert.equal(next[2].bodyDone, true, "正文收尾，操作项可以出现");
+  assert.ok(Number.isFinite(next[2].at), "已显示的部分正文也应有时间");
   assert.equal(messages[1].thinking, true, "原数组不被修改");
   assert.equal(messages[2].streaming, true, "原数组不被修改");
 });
@@ -142,13 +143,14 @@ test("finalizeBodyOnlyMessages 正文完成但追问缺失：正文保留、不�
   // 连接先断了，推荐追问没来：正文是真的，收尾即可，不当失败也不当「已停止生成」。
   const messages = [
     msg("process", { thinking: false, runId: 7 }),
-    msg("ai", { text: "写完的正文", streaming: true, runId: 7, automationPending: true }),
+    msg("ai", { text: "写完的正文", streaming: true, runId: 7, automationPending: true, at: 123 }),
   ];
   const next = finalizeBodyOnlyMessages(messages, { runId: 7 });
   assert.equal(next[0].stopped, undefined, "执行过程跑完了，不标已停止");
   assert.equal(next[1].text, "写完的正文", "正文保留");
   assert.equal(next[1].streaming, false, "正文收尾");
   assert.equal(next[1].bodyDone, true);
+  assert.equal(next[1].at, 123, "保留已记录的正文结束时间");
   assert.equal(next[1].automationPending, false, "不会再有卡片，清掉等待");
 });
 

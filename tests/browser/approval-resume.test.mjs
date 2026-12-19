@@ -321,9 +321,14 @@ const hasApprovalButtons = (page) => page.evaluate(() =>
   [...document.querySelectorAll("button")].some(button =>
     ["允许本次", "拒绝"].includes((button.textContent || "").trim()) && !!button.offsetParent));
 
-const pendingBadgeCount = (page) => page.evaluate(() =>
-  [...document.querySelectorAll("*")].filter(node =>
-    node.children.length === 0 && (node.textContent || "").trim() === "待确认").length);
+const pendingBadgeCount = (page, title) => page.evaluate(taskTitle => {
+  const taskLabel = [...document.querySelectorAll('[role="button"] *')].find(node =>
+    node.children.length === 0 && node.textContent.trim() === taskTitle);
+  const row = taskLabel?.closest('[role="button"]');
+  if (!row) throw new Error(`未找到任务：${taskTitle}`);
+  return [...row.querySelectorAll("*")].filter(node =>
+    node.children.length === 0 && node.textContent.trim() === "待确认").length;
+}, title);
 
 test("刷新恢复：加载期间不显示审批卡，核验 pending 后恢复原 threadId/approvalId，且刷新不执行工具", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
@@ -353,7 +358,7 @@ test("刷新恢复：加载期间不显示审批卡，核验 pending 后恢复�
     await waitForText(page, "正在核验审批状态", 10000);
     assert.equal(await page.$(APPROVAL_CARD), null, "核验期间不得显示可提交审批卡");
     assert.equal(await hasApprovalButtons(page), false, "核验期间不得有批准/拒绝按钮");
-    assert.equal(await pendingBadgeCount(page), 0, "核验期间侧栏不应显示待确认标签");
+    assert.equal(await pendingBadgeCount(page, "删除刷新稿"), 0, "核验期间当前任务不应显示待确认标签");
 
     // 核验在途时切走再切回：仍不显示卡，也不重复发起核验。
     assert.ok(await clickText(page, "新任务"), "应能切到新任务");
@@ -416,7 +421,7 @@ test("刷新核验终态：已处理/过期/执行中/记录丢失/网络失败�
       await waitForText(page, item.text, 10000);
       assert.equal(await page.$(APPROVAL_CARD), null, `${item.key} 不应显示审批卡`);
       assert.equal(await hasApprovalButtons(page), false, `${item.key} 不应提供批准/拒绝按钮`);
-      assert.equal(await pendingBadgeCount(page), 0, `${item.key} 不应显示待确认标签`);
+      assert.equal(await pendingBadgeCount(page, `删除${approval.targetName}`), 0, `${item.key} 不应显示待确认标签`);
       assert.equal(callsOf().length, before + 1, `${item.key} 应只核验一次`);
       assert.equal(callsOf().at(-1).threadId, approval.threadId);
       assert.equal(callsOf().at(-1).approvalId, approval.approvalId);

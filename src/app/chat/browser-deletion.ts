@@ -1,4 +1,4 @@
-import type { ApprovalMessage, HistoryItem } from "./types.ts";
+import type { ApprovalMessage, HistoryItem, Message } from "./types.ts";
 import type { ProjectFile, ProjectItem } from "../projects/types.ts";
 
 // 浏览器本地会话删除：意图识别、唯一目标解析与审批目标校验。
@@ -156,11 +156,84 @@ export function removeApprovedLocalProjectFile(projects: ProjectItem[], approval
   return { file, projects: projects.map(item => item === project ? { ...item, files } : item) };
 }
 
+export type LocalDeletionReference = "current-conversation" | "recent-file" | "recent-conversation" | "recent";
+
+const REFERENCE_PREFIX = "^(?:(?:请|麻烦|帮我|帮忙)\\s*)*";
+const REFERENCE_VERB = "(?:删除|删掉|删了|删|移除|去掉|清掉)";
+const REFERENCE_AFTER = "(?:一下|了|掉|吧)*[。！!]*$";
+const REFERENCE_DIRECT = new RegExp(
+  `${REFERENCE_PREFIX}${REFERENCE_VERB}\\s*(.+?)${REFERENCE_AFTER}`, "u",
+);
+const REFERENCE_BA = new RegExp(
+  `${REFERENCE_PREFIX}(?:把|将)\\s*(.+?)\\s*${REFERENCE_VERB}${REFERENCE_AFTER}`, "u",
+);
+
+export function parseLocalDeletionReference(text: string): LocalDeletionReference | null {
+  const request = text.trim();
+  const subject = (request.match(REFERENCE_BA)?.[1] ?? request.match(REFERENCE_DIRECT)?.[1])?.trim();
+  if (!subject) return null;
+  if (/^(?:当前|这(?:个|条)|本)(?:会话|对话|任务)$/u.test(subject)) return "current-conversation";
+  const recent = subject.match(
+    /^(?:刚(?:才|刚)(?:提到|说|说到|聊到)?(?:的)?(?:那(?:个|份|条)|这(?:个|份|条))?|上(?:一|个)(?:个|份|条)?|前面(?:提到)?的?(?:那(?:个|份|条))?|那(?:个|份|条)|这(?:个|份|条))(文件|附件|文档|会话|对话|任务)?$/u,
+  );
+  if (!recent) return null;
+  if (!recent[1]) return "recent";
+  return /^(?:会话|对话|任务)$/u.test(recent[1]) ? "recent-conversation" : "recent-file";
+}
+
+function getExplicitContextName(text: string): string | null {
+  const quoted = [...text.matchAll(/「([^」]+)」|『([^』]+)』|“([^”]+)”|"([^"]+)"/gu)]
+    .map(match => normalizeTargetQuery(match.slice(1).find(Boolean) ?? ""))
+    .filter(Boolean);
+  // 也检查引号之外的文件名，避免从「A.pdf」或 B.pdf 的说法中选中其中一个。
+  const unquoted = text.replace(/「[^」]+」|『[^』]+』|“[^”]+”|"[^"]+"/gu, " ");
+  const filenames = unquoted.split(/[\s，、；：。！？,!?;:（）()]+/u)
+    .map(normalizeTargetQuery)
+    .filter(value => FILE_NAME_EXTENSION_PATTERN.test(value) && /\.[a-z0-9]+$/iu.test(value));
+  const names = [...new Set([...quoted, ...filenames])];
+  if (names.length > 1) return null;
+  return names[0] ?? (normalizeTargetQuery(text) || null);
+}
+
+export function resolveLocalDeletionReference(
+  reference: LocalDeletionReference,
+  conversations: readonly HistoryItem[],
+  projects: readonly ProjectItem[],
+  activeId: number | null,
+  priorMessages?: readonly Message[],
+): ApprovalMessage | null {
+  const current = conversations.find(item => item.id === activeId);
+  if (reference === "current-conversation") {
+    return current ? createLocalConversationDeletionApproval(toDeletionTarget(current)) : null;
+  }
+  // 只接受当前会话上一条用户消息里的明确名称；不从模型回复猜测资源。
+  const previousUserMessage = (priorMessages ?? current?.messages)?.slice().reverse().find(message => message.role === "user");
+  // 同名附件可能是在引用外部文件，不能凭名字把它绑定到项目来源。
+  if (!previousUserMessage || previousUserMessage.attachments?.length) return null;
+  const name = getExplicitContextName(previousUserMessage.text);
+  if (!name) return null;
+
+  const conversation = reference === "recent-file"
+    ? { kind: "empty" as const }
+    : resolveLocalConversationDeletionTarget(conversations, name);
+  const files = reference === "recent-conversation" ? [] : findLocalProjectFileTargets(projects, name);
+  if (conversation.kind === "ambiguous" || files.length > 1) return null;
+  if (conversation.kind === "resolved") {
+    return files.length ? null : createLocalConversationDeletionApproval(conversation.target);
+  }
+  return files.length === 1 ? createLocalProjectFileDeletionApproval(files[0].project, files[0].file) : null;
+}
+
+export const LOCAL_DELETION_CLARIFICATION =
+  "还不能确定你想删除哪一项。请告诉我完整名称，例如：删除文件「项目方案.pdf」或删除会话「项目周报」。";
+
 // 只识别明确的「删除/删掉/移除 + 会话/对话/任务」请求；普通聊天仍走原模型链路。
 export function parseLocalConversationDeletionIntent(text: string): ConversationDeletionIntent | null {
-  const matched = text.trim().match(INTENT_PATTERN);
-  if (!matched) return null;
-  const targetName = normalizeTargetQuery(matched[1] ?? "");
+  const request = text.trim();
+  const name = request.match(INTENT_PATTERN)?.[1]
+    ?? request.match(REFERENCE_BA)?.[1].match(/^(?:会话|对话|任务)\s*(.*)$/u)?.[1];
+  if (name === undefined) return null;
+  const targetName = normalizeTargetQuery(name);
   // 「删除会话中的消息/文件」是在聊会话内容，不是删除整个会话，交回原模型链路。
   if (/^(?:中|里|内|的)/u.test(targetName)) return null;
   return { targetName };
@@ -256,6 +329,26 @@ export function validateLocalConversationDeletionTarget(
     return { ok: false, reason: "target_changed" };
   }
   return { ok: true, target: toDeletionTarget(target) };
+}
+
+// 正在核对的轮次不能跨页面恢复；已写入的审批仍可继续。旧版待审批补齐过程行。
+export function restoreLocalDeletionProcesses(messages: Message[]): Message[] {
+  const processIds = new Set(messages.flatMap(message => message.localDeletionProcess ? [message.localDeletionProcess.id] : []));
+  return messages.flatMap(message => {
+    if (message.localDeletionProcess && message.thinking) {
+      return [{ ...message, thinking: false, stopped: true }];
+    }
+    const approval = message.approval;
+    if (approval?.local && approval.status === "pending" && !processIds.has(approval.approvalId)) {
+      processIds.add(approval.approvalId);
+      const process: Message = {
+        role: "process", text: "", instant: true, thinking: false, waitingApproval: true,
+        localDeletionProcess: { id: approval.approvalId, stage: "waiting" },
+      };
+      return [process, message];
+    }
+    return [message];
+  });
 }
 
 export function localDeletionFailureMessage(reason: "target_missing" | "target_changed"): string {

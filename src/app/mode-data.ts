@@ -311,6 +311,26 @@ const demoAutomationSeed = ensureDemoAutomationSources(SIDEBAR_DEMO_TASKS, RAW_D
 
 export const DEMO_AUTOMATION_TASKS: AutomationTask[] = demoAutomationSeed.tasks;
 // 演示任务：侧栏示例 + 自动化创建会话 + 两个 mock 工作台的生成任务（A 挂在导航上、B 留在任务列表）。
+export function createDemoApprovalTask(id: number): HistoryItem {
+  const targetName = "旧版销售报表.xlsx";
+  const approvalId = `demo-deletion-${id}`;
+  return {
+    id,
+    title: "删除审批演示",
+    messages: [
+      { role: "user", text: `帮我删除${targetName}`, instant: true },
+      {
+        role: "process", text: "", instant: true, waitingApproval: true,
+        localDeletionProcess: { id: approvalId, stage: "waiting" },
+      },
+      {
+        role: "ai", text: "", instant: true,
+        approval: { threadId: "", approvalId, label: "删除权限", summary: `删除「${targetName}」`, targetName, demo: true, status: "pending" },
+      },
+    ],
+  };
+}
+
 export const DEMO_TASKS: HistoryItem[] = [...demoAutomationSeed.conversations, ...DEMO_WORKBENCH_TASKS];
 
 // 演示种子的数据版本。种子只在首次进入演示模式时注入，之后以落盘数据为准，

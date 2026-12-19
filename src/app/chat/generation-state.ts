@@ -119,7 +119,7 @@ function finalizeRound(
     }
     // 当前这一轮的执行过程：哪怕工具已经跑完、正文还在流，也算「已停止生成」，
     // 不能让用户看到「任务已完成」。
-    if (message.role === "process" && interrupted && options?.interrupted && runId !== undefined && message.runId === runId) {
+    if (message.role === "process" && !message.localDeletionProcess && interrupted && options?.interrupted && runId !== undefined && message.runId === runId) {
       changed = true;
       result.push({ ...message, stopped: true });
       continue;
@@ -146,7 +146,7 @@ function finalizeRound(
   // 补一条只挂卡片的回答，把真的建出来的任务留在会话里。正文留空，不编造内容。
   if (card && runId !== undefined && !keptBody) {
     changed = true;
-    result.push({ role: "ai", text: "", automation: card, automationPending: false, runId, instant: true });
+    result.push({ role: "ai", text: "", automation: card, automationPending: false, runId, instant: true, at: Date.now() });
   }
   // 没有任何残留就原样返回，调用方不必因为一次空操作多渲染一轮。
   return changed ? result : (messages as Message[]);
@@ -162,6 +162,7 @@ function finalizeBodyMessage(
     ...message,
     streaming: false,
     bodyDone: true,
+    at: message.at ?? Date.now(),
     ...(message.automationPending ? { automationPending: false } : {}),
   };
   // 卡片只挂回它自己那一轮的回答；别的轮次不碰，也不凭空造一张。

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { RadarArcLoader } from "../components/radar-arc-loader";
 import svgProgress from "@/imports/渐进式ReAct/svg-x4n03n8we0";
-import type { AgentRound, ProcessPreset, ProcessVariant, ToolKind } from "./types";
+import type { AgentRound, LocalDeletionStage, ProcessPreset, ProcessVariant, ToolKind } from "./types";
 import { useLocale } from "../i18n";
 
 const REACT_ICONS: Partial<Record<ToolKind, string>> = {
@@ -167,7 +167,7 @@ function IntentBlock({ running, stopped = false, summary, title, actions, progre
         return (
           <div key={`${label}-${index}`} className="flex items-center gap-[8px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">
             {pending ? <RadarArcLoader /> : <TaskIcon type={icon} />}
-            {pending ? <ToolLoading text={runningActionText(label)} /> : <span>{label}</span>}
+            {pending ? <ToolLoading text={t(runningActionText(label))} /> : <span>{label}</span>}
           </div>
         );
       })}
@@ -186,7 +186,7 @@ function IntentBlock({ running, stopped = false, summary, title, actions, progre
     <div className="flex flex-col gap-[12px]">
       {showSummary && <p className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]"><Typewriter text={running || stopped ? summary : doneSummary(summary)} speed={staggered ? 26 : 16} onDone={() => setSummaryTyped(true)} /></p>}
       {showTitle && (
-        <button onClick={() => setExpanded(v => !v)} className="flex self-start items-center gap-[8px] text-left">
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} className="flex self-start items-center gap-[8px] text-left">
           {/* 折叠入口写「这一组动作在做什么」的静态短语（天气查询与出行建议），
               不是「显示执行意图」这种功能名——那是内部叫法，不该出现在界面上 */}
           <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap font-normal">{title || "执行过程"}</span>
@@ -265,7 +265,51 @@ const PROCESS_PRESETS: Record<ProcessVariant, ProcessPreset> = {
   },
 };
 
-function ExecutionProcess({ running, stopped = false, waitingApproval = false, processStatus, instant = false, progress, controlled = false, summary, rounds, onProgress, variant = "requirement", preset: customPreset, onGoalDone }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; processStatus?: "failed" | "executed" | "unknown"; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void }) {
+function ProcessDisclosure({ label, expanded, onToggle }: { label: string; expanded: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" aria-expanded={expanded} onClick={onToggle} className="flex self-start items-center gap-[4px] text-left">
+      <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap font-normal">{label}</span>
+      <TaskIcon type="chevron" expanded={expanded} />
+    </button>
+  );
+}
+
+function LocalDeletionProcess({ stage, stopped }: { stage: LocalDeletionStage; stopped: boolean }) {
+  const { t } = useLocale();
+  const [expanded, setExpanded] = useState(false);
+  const completed = !stopped && (stage === "deleted" || stage === "kept" || stage === "simulated");
+  const active = !stopped && (stage === "identify" || stage === "check" || stage === "waiting");
+  const status = stopped ? "已停止，未执行删除" : {
+    identify: "正在识别删除请求",
+    check: "正在核对删除目标",
+    waiting: "正在等待删除审批",
+    "needs-target": "需要明确删除目标",
+    deleted: "已执行删除",
+    kept: "已拒绝删除",
+    simulated: "已允许删除（演示）",
+    failed: "未执行删除",
+  }[stage];
+
+  return (
+    <div aria-label={t("删除审批")} data-testid="local-deletion-process"
+      data-deletion-stage={stopped ? "stopped" : stage}
+      className="flex w-full max-w-[768px] flex-col gap-[12px]">
+      {completed && <ProcessDisclosure label={t("任务已完成")} expanded={expanded} onToggle={() => setExpanded(value => !value)} />}
+      {active ? (
+        // 等待动画仅用于审批过程，生成任务已暂停。
+        <IntentBlock running summary={t("正在处理删除请求")} title={t("删除审批")}
+          actions={[{ label: status, icon: "react-check" }]} progress={{ shown: 1, batchStart: 0 }} />
+      ) : (!completed || expanded) && (
+        <div role="status" className="flex items-center gap-[8px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.60)]">
+          <TaskIcon type={stopped || stage === "failed" ? "react-fail" : stage === "needs-target" ? "clarify" : "react-check"} />
+          {t(status)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ExecutionProcess({ running, stopped = false, waitingApproval = false, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, onProgress, variant = "requirement", preset: customPreset, onGoalDone }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void }) {
   const { t } = useLocale();
   const preset = customPreset ?? PROCESS_PRESETS[variant];
   const actions = preset.actions;
@@ -386,6 +430,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, p
 
   // 审批等待 / 终态必须先跑完上面所有 hooks 再按状态分支，
   // 否则 React 在「执行中 → 等待审批 → 恢复」之间看到的 hook 数量会变化（error #300）。
+  if (localDeletionStage) return <LocalDeletionProcess stage={localDeletionStage} stopped={stopped} />;
   if (waitingApproval || processStatus) {
     const label = waitingApproval
       ? "等待审批"
@@ -418,10 +463,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, p
     if (!running) {
       return (
         <div className="w-full max-w-[768px] flex flex-col gap-[12px]">
-          <button onClick={() => setExpanded(v => !v)} className="flex self-start items-center gap-[4px] text-left">
-            <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap font-normal">{finishedLabel}</span>
-            <TaskIcon type="chevron" expanded={expanded} />
-          </button>
+          <ProcessDisclosure label={finishedLabel} expanded={expanded} onToggle={() => setExpanded(v => !v)} />
           {expanded && <div className="flex flex-col gap-[20px]">
             <IntentBlock running={false} stopped={stopped} animateIn={false} summary={headRound.summary} title={headRound.title} actions={allActions} progress={mergedProgress} />
           </div>}
@@ -442,10 +484,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, p
       const intentSummary = (summary ?? preset.summary ?? "").trim();
       return (
         <div className="w-full max-w-[768px] flex flex-col gap-[12px]">
-          <button onClick={() => setExpanded(v => !v)} className="flex self-start items-center gap-[4px] text-left">
-            <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap font-normal">{finishedLabel}</span>
-            <TaskIcon type="chevron" expanded={expanded} />
-          </button>
+          <ProcessDisclosure label={finishedLabel} expanded={expanded} onToggle={() => setExpanded(v => !v)} />
           {expanded && <div className="flex flex-col gap-[12px]">
             {intentSummary && <p className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{intentSummary}</p>}
             {actions.length > 0 && (
@@ -520,7 +559,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, p
         {expanded && actions.length > 0 && <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} transition={{ duration: 0.2, ease: "easeOut" }} className="flex flex-col gap-[12px] overflow-hidden">
           {actions.slice(0, visibleActions).map(({ label, icon }, index) => <motion.div key={label} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18, ease: "easeOut" }} className="flex items-center gap-[8px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">
             {index >= batchStart ? <RadarArcLoader /> : <TaskIcon type={icon} />}
-            {index >= batchStart ? <ToolLoading text={runningActionText(label)} /> : <span>{label}</span>}
+            {index >= batchStart ? <ToolLoading text={t(runningActionText(label))} /> : <span>{label}</span>}
           </motion.div>)}
           <div ref={stepEndRef} aria-hidden className="h-px w-full shrink-0" />
         </motion.div>}

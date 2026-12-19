@@ -21,9 +21,35 @@ const WORKBENCH_EN_VERB = /\b(build|make|create|design|generate|set\s*up)\b/i
 const PPT_NOUN = /(ppt|演示文稿|幻灯片|slides?|pitch\s*deck|汇报材料)/i
 const PPT_VERB = /(做|写|生成|制作|准备|整理|出一份|来一份|弄个|改)/
 
-const AUTOMATION_EXPLICIT = /(定时任务|自动化任务|自动任务|创建任务|新建任务|加个任务|设置提醒)/
-const AUTOMATION_FREQ = /(每天|每日|每周|每星期|每月|每年|每小时|每隔.{0,4}(小时|天|周|月)|工作日|周一到周五|周末|早上|上午|中午|下午|晚上|凌晨|定时|定期|自动|到点)/
-const AUTOMATION_ACT = /(提醒|汇总|推送|发送|通知|执行|生成|整理|总结|统计|检查|汇报|更新|抓取|同步|备份|跟进)/
+const AUTOMATION_CREATE = /(?:新建|创建|建立|新增|设置|设个|加个|建个|建一个|做个|做一个|定个)[^，。；！？\n]{0,12}(?:任务|自动化|定时|提醒)|\b(?:create|schedule|set up)\b[^.!?\n]{0,24}\b(?:recurring task|scheduled task|automation|reminder)\b/i
+const AUTOMATION_FREQ = /(每天|每日|每周|每星期|每礼拜|每个?月|每年|每小时|每隔.{0,4}(小时|天|周|月)|工作日|周一到周五|周末|定时|定期|到点)/
+const AUTOMATION_ACT = /(提醒|汇总|推送|发送|发给我|发我|通知|执行|生成|整理|总结|统计|检查|汇报|更新|抓取|同步|备份|跟进)/
+const AUTOMATION_OPPOSED = /(?:不要|不用|不必|别|无需)[^，。；！？\n]{0,12}(?:新建|创建|设置|建立|定时|自动化|提醒)|^(?:(?:请|帮我|麻烦|能否)\s*)*(?:删除|删掉|删了|移除|取消|关闭|暂停|停用|禁用|撤销)/
+const AUTOMATION_SCHEDULE_DETAIL = /(?:\d{1,2}[:：]\d{2}|[零一二三四五六七八九十两\d]{1,3}点|每天|每日|每周|每月|工作日|周末)/
+const AUTOMATION_DETAIL_QUESTION = /(?:几点|什么时(?:间|候|刻)|执行时刻|具体时刻|执行时间|执行周期|什么频率|多久一次)/
+
+export function requestsAutomationCreation(text) {
+  const raw = String(text ?? '').trim()
+  if (!raw || ASKING.test(raw) || AUTOMATION_OPPOSED.test(raw)) return false
+  return AUTOMATION_CREATE.test(raw) || (AUTOMATION_FREQ.test(raw) && AUTOMATION_ACT.test(raw))
+}
+
+// 只接紧邻、明确在补排期的对话；旧任务提过自动化，不代表当前问题也授权创建。
+export function continuesAutomationCreation(messages) {
+  const answer = messages.at(-1)
+  if (answer?.role !== 'user' || ASKING.test(answer.content) || AUTOMATION_OPPOSED.test(answer.content)
+    || !AUTOMATION_SCHEDULE_DETAIL.test(answer.content)) return false
+  for (let i = messages.length - 2; i >= 1; i -= 2) {
+    const question = messages[i]
+    const preceding = messages[i - 1]
+    if (question.role !== 'assistant' || !AUTOMATION_DETAIL_QUESTION.test(question.content)
+      || preceding.role !== 'user') return false
+    if (requestsAutomationCreation(preceding.content)) return true
+    if (ASKING.test(preceding.content) || AUTOMATION_OPPOSED.test(preceding.content)
+      || !AUTOMATION_SCHEDULE_DETAIL.test(preceding.content)) return false
+  }
+  return false
+}
 
 const RESEARCH_STRONG = /(调研|深度研究|深入调查|行业分析|市场分析|竞品分析|竞品调研|研究报告|趋势分析|综述|盘点一下|梳理一下.{0,6}(行业|市场|领域))/
 const RESEARCH_TIME = /(今天|今日|最近|近期|最新|这两天|本周|这周|本月)/
@@ -58,9 +84,8 @@ export function detectIntent(text) {
   }
 
   // 自动化：明确的任务说法，或「频率 + 动作」同时出现。
-  if (AUTOMATION_EXPLICIT.test(raw) && !ASKING.test(raw)) return { mode: 'automation', reason: 'automation:explicit' }
-  if (AUTOMATION_FREQ.test(raw) && AUTOMATION_ACT.test(raw)) {
-    return { mode: 'automation', reason: 'automation:frequency+action' }
+  if (requestsAutomationCreation(raw)) {
+    return { mode: 'automation', reason: AUTOMATION_FREQ.test(raw) && AUTOMATION_ACT.test(raw) ? 'automation:frequency+action' : 'automation:explicit' }
   }
 
   // 研究：明确的调研说法，或「时间 + 资讯类名词」。
