@@ -12,7 +12,8 @@ const DEMO_SEED_VERSION_KEY = "bluecloud.demo.bluecloud.app.demoSeedVersion";
 const DEMO_SEED_VERSION = 10;
 const APPROVAL_CARD = '[data-testid="deletion-approval-card"]';
 const CHAT_TEXTAREA = 'textarea[placeholder="有问题，尽管问"]';
-const FILE_REFUSAL = "目前无法通过聊天删除文件，文件未删除";
+const FILE_REFUSAL = "没有找到可删除的项目来源文件，文件未删除";
+const PROJECTS_KEY = "bluecloud.demo.bluecloud.app.projects";
 
 const control = {
   id: 930000,
@@ -73,6 +74,99 @@ const seed = () => [
   conversation(930002, "保留会话", 1700000002000, "其他会话必须保留"),
   control,
 ];
+
+async function seedProjectFiles(page, duplicate = false) {
+  await seedLocalData(page, seed());
+  await page.evaluate(async ({ key, duplicate }) => {
+    const source = (id, name) => ({
+      id, name, owner: "测试", createdAt: 1700000001000, status: "enabled", size: 8, kind: "idb", mime: "application/pdf",
+    });
+    const sources = [
+      source("approval-pdf", "项目方案.pdf"),
+      source("keep-pdf", "保留.pdf"),
+      ...(duplicate ? [source("duplicate-pdf", "项目方案.pdf")] : []),
+    ];
+    localStorage.setItem(key, JSON.stringify([
+      { id: 930003, name: "测试项目", instruction: "", files: { sources, artifacts: [] } },
+    ]));
+    await new Promise((resolve, reject) => {
+      const request = indexedDB.open("bluecloud-file-content", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("blobs");
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction("blobs", "readwrite");
+        for (const file of sources) tx.objectStore("blobs").put(new Blob(["test PDF"]), file.id);
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    });
+  }, { key: PROJECTS_KEY, duplicate });
+  await reloadReady(page);
+}
+
+const storedProjectFileNames = page => page.evaluate(key =>
+  JSON.parse(localStorage.getItem(key))[0].files.sources.map(file => file.name), PROJECTS_KEY);
+
+async function waitForBlobDeletion(page) {
+  await page.waitForFunction(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open("bluecloud-file-content", 1);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const get = db.transaction("blobs").objectStore("blobs").get("approval-pdf");
+      get.onsuccess = () => { db.close(); resolve(get.result === undefined); };
+      get.onerror = () => { db.close(); reject(get.error); };
+    };
+  }), { timeout: 6000, polling: 100 });
+}
+
+test("项目 PDF 待审批可刷新恢复，批准后只删除目标文件与本地内容", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    assert.ok(await clickSidebarTask(page, control.title));
+    assert.ok(await sendMessage(page, "删除文件「项目方案.pdf」"));
+    await waitForText(page, "允许删除文件「项目方案.pdf」吗？", 10000);
+    assert.deepEqual(await storedProjectFileNames(page), ["项目方案.pdf", "保留.pdf"]);
+    await reloadReady(page);
+    assert.ok(await clickSidebarTask(page, control.title));
+    await waitForText(page, "允许删除文件「项目方案.pdf」吗？", 10000);
+    assert.equal(await page.$('button[aria-label="选择删除审批范围"]'), null);
+    await page.evaluate(() => {
+      const approve = [...document.querySelector('[data-testid="deletion-approval-card"]').querySelectorAll("button")]
+        .find(button => button.textContent.trim() === "允许本次");
+      approve.click();
+      approve.click();
+    });
+    await waitForText(page, "已从项目来源删除文件「项目方案.pdf」。", 10000);
+    assert.deepEqual(await storedProjectFileNames(page), ["保留.pdf"]);
+    await waitForBlobDeletion(page);
+    await reloadReady(page);
+    assert.ok(await clickSidebarTask(page, control.title));
+    assert.equal(await page.$(APPROVAL_CARD), null);
+    assert.deepEqual(await storedProjectFileNames(page), ["保留.pdf"]);
+    assert.equal(mock.calls.length + mock.resumeCalls.length + mock.statusCalls.length, 0);
+    assert.deepEqual(errors, []);
+  }, { isolated: true, skipSplash: true, ready: page => seedProjectFiles(page) });
+});
+
+test("拒绝删除文件保留内容，同名文件不会生成审批", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    assert.ok(await clickSidebarTask(page, control.title));
+    assert.ok(await sendMessage(page, "删除文件「项目方案.pdf」"));
+    await waitForText(page, "允许删除文件「项目方案.pdf」吗？", 10000);
+    assert.ok(await clickText(page, "拒绝"));
+    await waitForText(page, "已拒绝删除，文件「项目方案.pdf」已保留。", 10000);
+    assert.deepEqual(await storedProjectFileNames(page), ["项目方案.pdf", "保留.pdf"]);
+    await seedProjectFiles(page, true);
+    assert.ok(await clickSidebarTask(page, control.title));
+    assert.ok(await sendMessage(page, "删除文件「项目方案.pdf」"));
+    await waitForText(page, "找到多个同名的项目来源文件", 10000);
+    assert.equal(await page.$(APPROVAL_CARD), null);
+    assert.deepEqual(await storedProjectFileNames(page), ["项目方案.pdf", "保留.pdf", "项目方案.pdf"]);
+    assert.equal(mock.calls.length + mock.resumeCalls.length + mock.statusCalls.length, 0);
+    assert.deepEqual(errors, []);
+  }, { isolated: true, skipSplash: true, ready: page => seedProjectFiles(page) });
+});
 
 test("聊天明确要求删除文件：本地提示无法删除且文件未删除，不出审批卡也不调用模型", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {

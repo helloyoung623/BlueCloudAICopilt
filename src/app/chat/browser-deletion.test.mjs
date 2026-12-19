@@ -5,7 +5,7 @@ import {
   createLocalConversationDeletionApproval,
   createLocalConversationDeletionApprovalId,
   isLocalFileDeletionRequest,
-  LOCAL_FILE_DELETION_REFUSAL_MESSAGE,
+  localFileDeletionTargetName,
   localDeletionFailureMessage,
   localDeletionResolutionMessage,
   parseLocalConversationDeletionIntent,
@@ -102,7 +102,6 @@ test("validateLocalConversationDeletionTarget 在缺失或变化时拒绝删除"
 });
 
 test("isLocalFileDeletionRequest 识别明确删除文件/附件/PDF 的请求", () => {
-  assert.equal(LOCAL_FILE_DELETION_REFUSAL_MESSAGE, "目前无法通过聊天删除文件，文件未删除。");
   // 截图原句与常见明确请求
   assert.equal(isLocalFileDeletionRequest("删除文件『项目方案.pdf』"), true);
   assert.equal(isLocalFileDeletionRequest("删掉附件“简历.docx”"), true);
@@ -111,6 +110,9 @@ test("isLocalFileDeletionRequest 识别明确删除文件/附件/PDF 的请求",
   assert.equal(isLocalFileDeletionRequest("把文件「项目方案.pdf」删掉"), true);
   assert.equal(isLocalFileDeletionRequest("把附件删了"), true);
   assert.equal(isLocalFileDeletionRequest("删除多个文件"), true);
+  assert.equal(localFileDeletionTargetName("删除文件「项目方案.pdf」"), "项目方案.pdf");
+  assert.equal(localFileDeletionTargetName("把文件「项目方案.pdf」删掉"), "项目方案.pdf");
+  assert.equal(localFileDeletionTargetName("删除所有文件「项目方案.pdf」"), "");
   assert.equal(isLocalFileDeletionRequest("删除文件"), true);
 });
 
@@ -123,6 +125,7 @@ test("isLocalFileDeletionRequest 不拦截咨询、会话删除与无关聊天",
   assert.equal(isLocalFileDeletionRequest("如何批量删除附件"), false);
   // 会话删除继续走 PR #119 的审批卡
   assert.equal(isLocalFileDeletionRequest("删除会话「项目周报」"), false);
+  assert.equal(isLocalFileDeletionRequest("删除会话「项目方案.pdf」"), false);
   assert.equal(isLocalFileDeletionRequest("删除会话「侧栏完整标题」"), false);
   // 不是删除文件本身的说法
   assert.equal(isLocalFileDeletionRequest("删除文件中的消息"), false);

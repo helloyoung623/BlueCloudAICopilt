@@ -50,8 +50,11 @@ export type ApprovalMessage = {
   // 服务端核验返回的真实执行结果（consumed / expired 时持久化，刷新后据此区分安全提示）。
   outcome?: "not_executed" | "executed" | "unknown";
   targetName?: string; conversationKey?: string; submitting?: boolean;
-  // 浏览器本地删除审批：只允许删除当前浏览器中的单个会话；刷新不核验服务端、不调用恢复接口。
-  local?: "conversation";
+  // 浏览器本地删除审批：只允许删除当前浏览器中的单个目标；刷新不核验服务端、不调用恢复接口。
+  local?: "conversation" | "project-file";
+  targetProjectId?: number;
+  targetProjectName?: string;
+  targetFileId?: string;
   targetConversationId?: number;
   targetCreatedAt?: number;
 };
