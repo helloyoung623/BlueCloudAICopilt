@@ -390,8 +390,8 @@ function SendStateTip({ state, retryable = false, onRetry }: { state: "failed" |
   );
 }
 
-function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onRegenerateMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable }: {
-  msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void;
+function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onRegenerateMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable }: {
+  msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
   onDownloadArtifact: (artifact: TaskArtifact) => void;
   onOpenAutomation?: (taskId: string) => void;
@@ -544,7 +544,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onOpenPpt, onR
     );
   }
   if (msg.role === "process") return (
-    <div className="w-full max-w-[768px]"><ExecutionProcess running={Boolean(msg.thinking)} stopped={Boolean(msg.stopped)} waitingApproval={Boolean(msg.waitingApproval)} processStatus={msg.processStatus} localDeletionStage={msg.localDeletionProcess?.stage} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onGoalDone={() => advance(index)} /></div>
+    <div className="w-full max-w-[768px]"><ExecutionProcess key={msg.runId} running={Boolean(msg.thinking)} stopped={Boolean(msg.stopped)} waitingApproval={Boolean(msg.waitingApproval)} processStatus={msg.processStatus} localDeletionStage={msg.localDeletionProcess?.stage} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} durationMs={msg.processDurationMs} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onGoalDone={() => { advance(index); if (msg.processDurationMs != null && msg.runId != null && !instant) onProcessClosed(msg.runId); }} /></div>
   );
   if (msg.role === "result") return (
     <div className="w-full max-w-[768px]"><PptResultMessage onOpen={() => onOpenPpt?.()} onRegenerate={onRegeneratePpt} /></div>
@@ -1180,6 +1180,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
 
   // reveal messages one at a time: the next message renders only after the
   // current one has finished its typewriter / entrance
+  const [closedRun, setClosedRun] = useState<number>();
   const [revealedState, setRevealedState] = useState(0);
   const advance = useCallback((i: number) => setRevealedState(r => Math.max(r, i + 1)), []);
   const msgCount = messages.length;
@@ -1257,13 +1258,25 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
             {/* 底部留白 80px：输入框是滚动区外面的兄弟节点（结构上不重叠），
                 但这 80px 还要避开悬浮在输入框上方的「回到底部」按钮（40px 高 + 距输入框 32px），
                 免得最新一行字压在它下面。 */}
-            <div ref={contentRef} className="conversation-messages flex flex-col pt-[16px] pb-[80px]">
+            <div ref={contentRef} className="conversation-messages flex flex-col pt-[16px] pb-[80px]"
+              onClickCapture={event => {
+                // 主动展开查看明细时保留阅读位置。滚回底部或发新消息时恢复跟随。
+                if (!(event.target instanceof Element) || !event.target.closest('[data-process-phase] button[aria-expanded="false"]')) return;
+                userPausedRef.current = true;
+                followModeRef.current = "free";
+                cancelSmoothTail();
+                stopTailFollow();
+              }}>
               {messages.map((msg, i) => {
                 if ((msg.approval?.local || msg.approval?.demo) && msg.approval.status === "pending") return null;
                 const approvalNotice = msg.approval ? approvalNoticeText(msg.approval) : undefined;
                 // 带审批状态提示的消息即使还在逐条揭示也要渲染提示本身（审批消息是空的 AI 行），
                 // 否则刷新核验期间用户看不到"正在核验"。其它未揭示消息照旧跳过。
                 if (i > revealed && !approvalNotice) return null;
+                // 流仍可写入正文。即使重新生成时揭示指针已越过这里，也要等本轮收起完成。
+                const prior = messages[i - 1];
+                if (msg.role === "ai" && prior?.role === "process" && prior.processDurationMs != null
+                  && !prior.instant && !prior.stopped && prior.runId !== closedRun && !taskComplete) return null;
                 // key 带上会话 id + 消息角色：切换会话、以及同一 index 上 process→ai 替换时都强制重挂。
                 // 否则无工具轮里 process 被移除、ai 补到同一 index，React 会复用 process 的 ChatMessageRow
                 // 实例（revealed 仍是 MAX_SAFE_INTEGER），正文就会整段蹦出来而不是逐字打字。
@@ -1281,7 +1294,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
                     <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
-                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={msg} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} advance={advance} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onRegenerateMessage={onRegenerateMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
+                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={msg} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onRegenerateMessage={onRegenerateMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
                     </MessageEnter>
                     {approval && approvalNotice ? (
                       <div

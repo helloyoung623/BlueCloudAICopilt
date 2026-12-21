@@ -95,15 +95,19 @@ test("多个工具步骤只在真实调用后显示，不提前标记完成", { 
     assert.ok(!(await chatText(page)).includes("上海"), "未调用的步骤不应显示为正在执行或已完成");
 
     send("tool.call", { callId: "second", name: "second", label: "获取上海天气", icon: "react-read", round: 0, args: {} });
-    await waitForText(page, "正在获取北京和上海天气", 15000);
+    await waitForText(page, "正在获取上海天气", 15000);
+    assert.ok((await chatText(page)).includes("获取北京天气"), "第一项维持完成态");
     send("tool.result", { callId: "second", name: "second", label: "获取上海天气", ok: true, round: 0, output: {} });
     await page.waitForFunction(
-      () => document.body.textContent?.includes("获取北京和上海天气") && !document.body.textContent?.includes("正在获取北京和上海天气"),
+      () => document.body.textContent?.includes("获取上海天气") && !document.body.textContent?.includes("正在获取上海天气"),
       { timeout: 10000 },
     );
     assert.equal(session.beginAnswer("两项查询已完成。"), true);
     assert.equal(session.finish(), true);
     await waitForIdle(page);
+    await waitForText(page, "两项查询已完成。");
+    await page.click('[data-process-phase="closed"] button');
+    await waitForText(page, "获取北京和上海天气");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });

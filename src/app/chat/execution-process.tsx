@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { RadarArcLoader } from "../components/radar-arc-loader";
 import svgProgress from "@/imports/渐进式ReAct/svg-x4n03n8we0";
 import type { AgentRound, LocalDeletionStage, ProcessPreset, ProcessVariant, ToolKind } from "./types";
@@ -23,7 +23,8 @@ const REACT_ICONS: Partial<Record<ToolKind, string>> = {
 function TaskIcon({ type, expanded = false }: { type: ToolKind; expanded?: boolean }) {
   const wrap = (content: React.ReactNode) => <span className="relative size-[16px] shrink-0 overflow-hidden">{content}</span>;
   const reactSrc = REACT_ICONS[type];
-  if (reactSrc) return wrap(<img src={reactSrc} alt="" className="absolute inset-0 size-[16px]" />);
+  // 外部 SVG 的 path 不继承按钮样式，在图片层控制透明度，与内联图标保持一致。
+  if (reactSrc) return wrap(<img src={reactSrc} alt="" className="absolute inset-0 size-[16px] opacity-[0.38] transition-opacity group-hover/stage:opacity-[0.88]" />);
   if (type === "search") return wrap(<svg className="absolute inset-[4.16%_7.02%_7.02%_8.33%]" viewBox="0 0 13.543 14.2102" fill="none" preserveAspectRatio="none"><path d={svgProgress.p3b5d3c00} fill="black" fillOpacity="0.38"/><path d={svgProgress.p313b1700} fill="black" fillOpacity="0.38"/></svg>);
   if (type === "read") return wrap(<svg className="absolute inset-0 size-[16px]" viewBox="0 0 16 16" fill="none" preserveAspectRatio="none"><path d="M8.00027 4.66659C9.45956 4.66666 10.7208 5.45135 11.568 6.15356C12.001 6.51248 12.35 6.86963 12.5908 7.13729C12.7116 7.27155 12.8065 7.38476 12.872 7.46541C12.9047 7.50563 12.9303 7.53807 12.9482 7.56112C12.957 7.57251 12.9639 7.58175 12.969 7.58846C12.9716 7.59184 12.9739 7.5948 12.9755 7.59692L12.9775 7.59953L12.9788 7.60083C12.9788 7.60083 12.9724 7.60585 12.4443 7.99992C12.9724 8.39398 12.9788 8.39901 12.9788 8.39901L12.9775 8.40031L12.9755 8.40291C12.9739 8.40504 12.9716 8.408 12.969 8.41138C12.9639 8.41809 12.957 8.42733 12.9482 8.43872C12.9303 8.46177 12.9047 8.49421 12.872 8.53442C12.8065 8.61508 12.7116 8.72828 12.5908 8.86255C12.35 9.13021 12.001 9.48735 11.568 9.84627C10.7208 10.5485 9.45956 11.3332 8.00027 11.3333C6.54088 11.3333 5.27913 10.5485 4.43191 9.84627C3.9989 9.48734 3.6499 9.13019 3.40913 8.86255C3.28834 8.72829 3.19401 8.61508 3.12853 8.53442C3.09581 8.49413 3.07029 8.46181 3.05235 8.43872C3.04339 8.42719 3.03601 8.41813 3.03087 8.41138C3.0283 8.408 3.02596 8.40504 3.02436 8.40291L3.02241 8.40031L3.02176 8.39966L3.55561 7.99992L3.02176 7.60083L3.02241 7.59953L3.02436 7.59692C3.02596 7.5948 3.0283 7.59184 3.03087 7.58846C3.03601 7.5817 3.04339 7.57265 3.05235 7.56112C3.07029 7.53803 3.09581 7.5057 3.12853 7.46541C3.19401 7.38476 3.28834 7.27155 3.40913 7.13729C3.6499 6.86965 3.9989 6.51249 4.43191 6.15356C5.27913 5.45131 6.54088 4.66659 8.00027 4.66659ZM8.00027 5.99992C7.00512 5.99992 6.04416 6.54857 5.28282 7.17961C4.92706 7.47449 4.63505 7.77126 4.42735 7.99992C4.63505 8.22858 4.92706 8.52535 5.28282 8.82023C6.04416 9.45127 7.00512 9.99992 8.00027 9.99992C8.99529 9.99984 9.95581 9.45118 10.7171 8.82023C11.0728 8.52539 11.3649 8.22857 11.5725 7.99992C11.3649 7.77127 11.0728 7.47445 10.7171 7.17961C9.95581 6.54866 8.99529 6 8.00027 5.99992ZM3.55561 7.99992L3.0211 8.39836C2.84489 8.16196 2.84489 7.83788 3.0211 7.60148L3.55561 7.99992ZM12.9788 7.60083C13.1551 7.83727 13.1551 8.16257 12.9788 8.39901L12.4443 7.99992L12.9788 7.60083Z" fill="black" fillOpacity="0.38"/><path d="M8.44428 8.00011C8.44428 7.75473 8.24563 7.55557 8.00027 7.55545C7.75482 7.55545 7.55561 7.75466 7.55561 8.00011C7.55573 8.24547 7.75489 8.44412 8.00027 8.44412C8.24555 8.44401 8.44416 8.2454 8.44428 8.00011ZM9.77762 8.00011C9.7775 8.98178 8.98193 9.77734 8.00027 9.77746C7.01851 9.77746 6.22239 8.98185 6.22228 8.00011C6.22228 7.01828 7.01844 6.22212 8.00027 6.22212C8.98201 6.22224 9.77762 7.01835 9.77762 8.00011Z" fill="black" fillOpacity="0.38"/><path d="M1.3335 9.49992H2.66683V13.3333H6.50016V14.6666H2.60042C1.90086 14.6666 1.3335 14.0992 1.3335 13.3997V9.49992ZM1.3335 2.60018C1.3335 1.90062 1.90086 1.33325 2.60042 1.33325H6.50016V2.66659H2.66683V6.49992H1.3335V2.60018ZM14.6668 13.3997C14.6668 14.0992 14.0995 14.6666 13.3999 14.6666H9.50016V13.3333H13.3335V9.49992H14.6668V13.3997ZM14.6668 6.49992H13.3335V2.66659H9.50016V1.33325H13.3999C14.0995 1.33325 14.6668 1.90062 14.6668 2.60018V6.49992Z" fill="black" fillOpacity="0.38"/></svg>);
   if (type === "extract") return wrap(<><svg className="absolute inset-[8.33%_16.67%_12.5%_8.33%]" viewBox="0 0 12 12.667" fill="none" preserveAspectRatio="none"><path d={svgProgress.p31938000} fill="black" fillOpacity="0.38"/></svg><svg className="absolute inset-[63.33%_12.5%_9.17%_58.33%]" viewBox="0 0 4.66667 4.39974" fill="none" preserveAspectRatio="none"><path d={svgProgress.p1528fd00} fill="black" fillOpacity="0.38"/></svg></>);
@@ -89,37 +90,161 @@ function intentIcon(type: unknown): ToolKind {
   return INTENT_ICON[key] ?? toToolKind(key);
 }
 
-// 真 agent 的单轮「行动说明 + 执行意图集合」块。多轮工具时每组独立折叠，
-// 和 Figma 里重复出现的说明 / 意图结构一致。
-/** 合并相邻的同类动作：查两个城市不该出现两行「获取重庆天气」「获取北京天气」，
- *  按用户要的样子合成一条「获取重庆和北京的天气」。 */
-function compressActions(actions: AgentRound["actions"]) {
-  const merged: AgentRound["actions"] = [];
-  const seen = new Set<string>();
-  // 多轮里模型可能每个城市各发一条「获取X天气」、每轮各发一条「结合天气判断…」。
-  // 全部天气查询合并成一条「获取重庆和北京天气」（插在第一条天气原本的位置），
-  // 其余动作按文案去重只留一条，保证展开后是「一个集合列表」而不是每轮一份。
-  const weatherCities: string[] = [];
-  let weatherAction: AgentRound["actions"][number] | null = null;
-  let weatherIndex = -1;
-  for (const action of actions) {
-    const weather = /^获取(.+?)天气$/.exec(action.label);
-    if (weather) {
-      if (!weatherAction) { weatherAction = action; weatherIndex = merged.length; }
-      if (!weatherCities.includes(weather[1])) weatherCities.push(weather[1]);
-      continue;
+type Action = AgentRound["actions"][number];
+const failed = (action: Action) => action.icon === "fail" || action.icon === "react-fail";
+
+function completedLabel(action: Action) {
+  return failed(action) ? action.label : action.label.replace(/^(正在|已经|已)/, "");
+}
+
+function stageTitle({ title, actions }: AgentRound) {
+  const failure = actions.find(failed);
+  if (failure) return failure.label;
+  if (title?.startsWith("已")) return title.replace(/^已经?/, "");
+  const result = [...actions].reverse().find(a => /^(创建|生成|导出|发送|构建|核对任务条件)/.test(a.label));
+  if (result) return completedLabel(result);
+  const cities = actions.map(a => /^获取(.+?)天气$/.exec(a.label)?.[1]).filter(Boolean);
+  if (cities.length === actions.length && cities.length <= 3) return `获取${cities.join("和")}天气`;
+  if (actions.every(a => /^(检索|搜索)/.test(a.label))) return `搜索 ${actions.length} 次`;
+  if (actions.every(a => /^读取/.test(a.label))) return `读取 ${actions.length} 项资料`;
+  if (actions.every(a => a.icon === "terminal" && /^运行/.test(a.label))) return `运行 ${actions.length} 条命令`;
+  if (title && !/^(执行步骤|任务执行|执行过程)$/.test(title)) {
+    return /^(未|完成)/.test(title) ? title : `完成${title.replace(/^正在/, "")}`;
+  }
+  return `${completedLabel(actions[0])}等 ${actions.length} 项操作`;
+}
+
+function durationLabel(ms: number, english: boolean) {
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  const minutes = Math.floor(seconds / 60);
+  const time = [minutes && `${minutes}${english ? "m" : " 分钟"}`, seconds % 60 && `${seconds % 60}${english ? "s" : " 秒"}`].filter(Boolean).join(" ");
+  return english ? `Worked for ${time}` : `用时 ${time}`;
+}
+
+// 没有新说明的连续调用仍属上一阶段。只取已经发生的操作，不把计划中的槽位算作完成。
+function visibleStages(rounds: AgentRound[]) {
+  const stages: AgentRound[] = [];
+  for (const round of rounds) {
+    const prev = stages.at(-1);
+    const actions = round.actions.slice(0, round.progress.shown);
+    if (prev && (!round.summary.trim() || prev.summary === round.summary)) {
+      const offset = prev.actions.length;
+      prev.actions.push(...actions);
+      prev.progress = { shown: prev.actions.length, batchStart: offset + round.progress.batchStart };
+    } else {
+      stages.push({ ...round, actions });
     }
-    if (seen.has(action.label)) continue;
-    seen.add(action.label);
-    merged.push(action);
   }
-  if (weatherAction) {
-    const label = weatherCities.length > 1
-      ? `获取${weatherCities.join("和")}天气`
-      : weatherAction.label;
-    merged.splice(Math.min(weatherIndex, merged.length), 0, { ...weatherAction, label });
-  }
-  return merged;
+  return stages;
+}
+
+function ToolRows({ stage, live, stopped }: { stage: AgentRound; live?: boolean; stopped?: boolean }) {
+  const { t } = useLocale();
+  return <div className="flex flex-col gap-[10px]">
+    {stage.actions.map((action, i) => {
+      const pending = i >= stage.progress.batchStart;
+      const loading = live && pending && !failed(action);
+      return <div key={i} className="flex items-start gap-[8px] text-black/55">
+        <span className="mt-[3px] flex shrink-0">{loading ? <RadarArcLoader /> : <TaskIcon type={action.icon} />}</span>
+        {loading ? <ToolLoading text={t(runningActionText(action.label))} />
+          : <span className="min-w-0 [overflow-wrap:anywhere]">{t(stopped && pending ? action.label : completedLabel(action))}</span>}
+      </div>;
+    })}
+  </div>;
+}
+
+function StageRecord({ stage, stopped }: { stage: AgentRound; stopped: boolean }) {
+  const { t } = useLocale();
+  const [open, setOpen] = useState(false);
+  const { actions } = stage;
+  const selected = actions.find(failed) ?? actions.find(a => a.icon === "search" || a.icon === "generate" || a.icon === "react-generate") ?? actions[0];
+  return <div className="flex flex-col gap-[10px]">
+    {stage.summary && <p>{t(stage.summary.replace(/^正在/, "我会"))}</p>}
+    {actions.length <= 1 ? <ToolRows stage={stage} stopped={stopped} /> : <>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)}
+        className={`${DISCLOSURE_TRIGGER_CLASS} group/stage gap-[8px] max-w-full`}>
+        <TaskIcon type={selected.icon} />
+        <span className="min-w-0 text-[14px] leading-[22px] font-normal [overflow-wrap:anywhere]">{t(stopped && !failed(selected) ? "已停止生成" : stageTitle(stage))}</span>
+        <span aria-hidden className="flex shrink-0 opacity-0 group-hover/stage:opacity-100 group-focus-visible/stage:opacity-100">
+          <TaskIcon type="chevron" expanded={open} />
+        </span>
+      </button>
+      {open && <div className="ml-[7px] border-l border-black/10 pl-[16px]"><ToolRows stage={stage} stopped={stopped} /></div>}
+    </>}
+  </div>;
+}
+
+// 动画只推进展示游标，流式数据继续进入消息。下一段和正文均等实际收起动画结束后再挂载。
+function StageTimeline({ rounds, running, instant, stopped, durationMs, onClosed }: {
+  rounds: AgentRound[]; running: boolean; instant: boolean; stopped: boolean;
+  durationMs?: number; onClosed?: () => void;
+}) {
+  const { t, locale } = useLocale();
+  const stages = visibleStages(rounds);
+  const reduced = useReducedMotion();
+  const skip = instant || !!reduced || stopped;
+  const [index, setIndex] = useState(0);
+  const [typed, setTyped] = useState(false);
+  const [shown, setShown] = useState(0);
+  const [phase, setPhase] = useState<"live" | "fold" | "pause" | "finish" | "closed">("live");
+  const [open, setOpen] = useState(false);
+  const onClosedRef = useRef(onClosed);
+  onClosedRef.current = onClosed;
+  const current = skip ? stages.length - 1 : index;
+  const stage = stages[current];
+  const count = stage.actions.length;
+  const ready = skip || typed || !stage.summary;
+  const next = current < stages.length - 1;
+  const closed = skip ? !running : phase === "closed";
+
+  useEffect(() => {
+    if (closed) onClosedRef.current?.();
+  }, [closed]);
+  useEffect(() => {
+    if (skip || phase !== "live" || !ready) return;
+    const reveal = shown < count;
+    if (!reveal && !next && running) return;
+    const timer = window.setTimeout(() => {
+      if (reveal) setShown(n => n + 1);
+      else if (next) setPhase(count > 1 ? "fold" : "pause");
+      else setPhase("finish");
+    }, reveal ? 180 : 240);
+    return () => window.clearTimeout(timer);
+  }, [skip, phase, ready, shown, count, next, running]);
+  useEffect(() => {
+    if (skip || phase !== "pause") return;
+    const timer = window.setTimeout(() => {
+      setIndex(i => i + 1);
+      setTyped(false);
+      setShown(0);
+      setPhase("live");
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [skip, phase]);
+  const error = stages.some(s => s.actions.some(failed));
+  const label = stopped ? t("已停止生成") : durationMs == null
+    ? t(error ? "部分步骤失败" : "任务已完成")
+    : durationLabel(durationMs, locale === "en") + (error ? " · " + t("部分步骤失败") : "");
+  const history = closed ? stages : stages.slice(0, current + (phase === "pause" ? 1 : 0));
+  const finishing = phase === "finish";
+  const folding = phase === "fold";
+  return <div className="flex w-full max-w-[768px] flex-col gap-[12px] text-[14px] leading-[22px] text-black/85 [overflow-wrap:anywhere]" data-process-phase={closed ? "closed" : phase}>
+    {closed && <ProcessDisclosure label={label} expanded={open} onToggle={() => setOpen(v => !v)} />}
+    {(!closed || open) && <motion.div initial={false} animate={{ height: finishing ? 22 : "auto", opacity: finishing ? 0 : 1 }}
+      transition={{ duration: 0.2 }} onAnimationComplete={() => { if (finishing) setPhase("closed"); }}
+      className="flex flex-col gap-[16px] overflow-hidden">
+      {history.map((record, i) => <StageRecord key={i} stage={record} stopped={stopped && i === stages.length - 1} />)}
+      {!closed && phase !== "pause" && <div key={`live-${current}`} className="flex flex-col gap-[10px]">
+        {stage.summary && <p><Typewriter instant={skip} text={t(stage.summary)} speed={24} onDone={() => setTyped(true)} /></p>}
+        {ready && <motion.div initial={false} animate={{ height: folding ? 22 : "auto", opacity: folding ? 0 : 1 }}
+          transition={{ duration: 0.2 }} onAnimationComplete={() => { if (folding) setPhase("pause"); }} className="overflow-hidden">
+          <ToolRows stage={{ ...stage, actions: stage.actions.slice(0, skip ? count : shown) }} live={running && !next} />
+          {running && !next && (skip || shown === count) && stage.progress.batchStart >= count &&
+            <div className={count ? "mt-[10px]" : ""}><ToolLoading text={t("正在思考")} /></div>}
+        </motion.div>}
+      </div>}
+    </motion.div>}
+  </div>;
 }
 
 /** 行动说明在执行时是「正在…」；跑完后还留着「正在」会和上面的「任务已完成」打架，
@@ -317,7 +442,7 @@ function LocalDeletionProcess({ stage, stopped }: { stage: LocalDeletionStage; s
   );
 }
 
-function ExecutionProcess({ running, stopped = false, waitingApproval = false, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, onProgress, variant = "requirement", preset: customPreset, onGoalDone }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void }) {
+function ExecutionProcess({ running, stopped = false, waitingApproval = false, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, durationMs, onProgress, variant = "requirement", preset: customPreset, onGoalDone }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; durationMs?: number; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void }) {
   const { t } = useLocale();
   const preset = customPreset ?? PROCESS_PRESETS[variant];
   const actions = preset.actions;
@@ -349,12 +474,13 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, p
   const showGoal = !controlled && Boolean(preset.goal);
   const stepsReady = controlled || goalTyped;
 
+  const staged = (!!rounds?.length || (!controlled && !!customPreset?.summary)) && !waitingApproval && !processStatus && !localDeletionStage;
   // 兜底：思考结束切到折叠态时也必须推进消息揭示指针。
   // 长提问的 goal 可能还没打完就被切成折叠（Typewriter 卸载后 onDone 不再触发），
   // 若不推进，后续 AI 回复会被 revealed 机制（i > revealed）永久挡住 → 表现为「执行过程停住」。
   useEffect(() => {
-    if (!running) onGoalDoneRef.current?.();
-  }, [running]);
+    if (!running && !staged) onGoalDoneRef.current?.();
+  }, [running, staged]);
 
   // reset / finalize state whenever the running flag flips
   useEffect(() => {
@@ -390,16 +516,16 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, p
     onProgressRef.current?.({ shown: visibleActions, batchStart });
   }, [running, visibleActions, batchStart, instant, controlled]);
 
-  // 真 agent 受控模式：步骤完全由服务端 tool.call/tool.result 推进，不跑本地逐批揭示定时器。
+  // 受控模式的步骤由服务端推进。
   // 同时把 progress 同步进本地 state（用于滚动/展开），并强制 goal 视为已打完、列表展开。
   useEffect(() => {
-    if (!controlled || !running) return;
+    if (!controlled || !running || staged) return;
     setGoalTyped(true);
     setExpanded(true);
     const shown = progress?.shown ?? visibleActions;
     setVisibleActions(shown);
     setBatchStart(progress?.batchStart ?? shown);
-  }, [controlled, running, progress?.shown, progress?.batchStart]);
+  }, [controlled, running, staged, progress?.shown, progress?.batchStart]);
 
   // reveal the tools only after the goal typewriter has actually finished
   useEffect(() => {
@@ -428,13 +554,13 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, p
   // keep the newest step in view while the agent is running —— 但只在用户仍贴着底部时跟，
   // 用户自己往上翻了就别把他拽回来（工具步骤会一条条出现，抢滚动会很难读）。
   useEffect(() => {
-    if (!running || visibleActions === 0) return;
+    if (staged || !running || visibleActions === 0) return;
     const node = stepEndRef.current;
     if (!node) return;
     const scroller = node.closest("[data-chat-scroll]") as HTMLElement | null;
     if (scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 80) return;
     node.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [visibleActions, running]);
+  }, [visibleActions, running, staged]);
 
   // 审批等待 / 终态必须先跑完上面所有 hooks 再按状态分支，
   // 否则 React 在「执行中 → 等待审批 → 恢复」之间看到的 hook 数量会变化（error #300）。
@@ -450,39 +576,13 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, p
     return <div role="status" aria-live="polite" className="w-full max-w-[768px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)]">{t(label)}</div>;
   }
 
-  // 真 agent 多轮工具：**所有任务一律不分拆**（用户明确要求）。不管跑多少轮工具、
-  // 调多少个工具，界面上永远只有一个任务块：一条任务级行动说明（第一轮下发、
-  // 完成态把「正在」改成「已」）+ 一个折叠短语 + 一个合并去重后的动作列表
-  // （compressActions：天气查询合并成「获取A和B天气」，其余动作按文案去重）。
-  // 任务完成后（Figma 4379:44310）整块收进一行灰色「任务已完成 〉」。
-  if (controlled && rounds && rounds.length > 0) {
-    const allActions = compressActions(rounds.flatMap(round => round.actions.slice(0, round.progress.shown)));
-    const pendingActions = rounds.flatMap(round => round.actions.slice(round.progress.batchStart, round.progress.shown));
-    const hasPendingWeather = pendingActions.some(action => /^获取(.+?)天气$/.test(action.label));
-    const firstPending = allActions.findIndex(action =>
-      pendingActions.some(pending => pending.label === action.label)
-      || (hasPendingWeather && /^获取(.+?)天气$/.test(action.label))
-    );
-    const headRound = rounds[0];
-    const mergedProgress = {
-      shown: allActions.length,
-      batchStart: firstPending === -1 ? allActions.length : firstPending,
-    };
-    if (!running) {
-      return (
-        <div className="w-full max-w-[768px] flex flex-col gap-[12px]">
-          <ProcessDisclosure label={finishedLabel} expanded={expanded} onToggle={() => setExpanded(v => !v)} />
-          {expanded && <div className="flex flex-col gap-[20px]">
-            <IntentBlock running={false} stopped={stopped} animateIn={false} summary={headRound.summary} title={headRound.title} actions={allActions} progress={mergedProgress} />
-          </div>}
-        </div>
-      );
-    }
-    return (
-      <div className="w-full max-w-[768px] flex flex-col gap-[20px]">
-        <IntentBlock running={running} animateIn={!instant} summary={headRound.summary} title={headRound.title} actions={allActions} progress={mergedProgress} stepEndRef={stepEndRef} />
-      </div>
-    );
+  if (staged) {
+    const records = rounds?.length ? rounds : [{
+      summary: preset.summary ?? "", title: preset.title, actions,
+      progress: running ? { shown: visibleActions, batchStart } : { shown: total, batchStart: total },
+    }];
+    return <StageTimeline rounds={records} running={running} instant={instant} stopped={stopped}
+      durationMs={durationMs} onClosed={onGoalDone} />;
   }
 
   if (!running) {
@@ -523,7 +623,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, p
       </div>
     );
   }
-  // 演示链路（卡片 / PPT 三阶段）：结构、文案规范与真 agent 完全一致，
+  // PPT 三阶段沿用独立的展示逻辑，
   // 只是动作进度由本地的逐条揭示（visibleActions / batchStart）驱动。
   if (!controlled && preset.summary) {
     return (
