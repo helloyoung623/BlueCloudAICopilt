@@ -5,6 +5,14 @@ import svgProgress from "@/imports/渐进式ReAct/svg-x4n03n8we0";
 import type { AgentRound, LocalDeletionStage, ProcessPreset, ProcessVariant, ToolKind } from "./types";
 import { useLocale } from "../i18n";
 
+// 灰色折叠入口（「任务已完成」/「执行步骤」等）的统一 hover 反馈：
+// 文字与 chevron 一起从 0.38 加深到正文色 0.88，和下方正文文案保持一致。
+// 用 button 自身的 :hover 而非 group-hover：group-hover 要求目标元素是 .group 的后代，
+// 而这里 button 本身就是 hover 目标，用 group-hover 不会命中。
+// Chevron 的 fill-opacity 是 SVG presentation attribute，CSS 声明可覆盖它。
+const DISCLOSURE_LABEL_CLASS = "text-[14px] leading-[22px] tracking-[0.014px] whitespace-nowrap font-normal";
+const DISCLOSURE_TRIGGER_CLASS = "flex self-start items-center text-left text-[rgba(0,0,0,0.38)] transition-colors hover:text-[rgba(0,0,0,0.88)] [&_path]:transition-[fill-opacity] hover:[&_path]:[fill-opacity:0.88]";
+
 const REACT_ICONS: Partial<Record<ToolKind, string>> = {
   memory: "/assets/react-memory.svg", clarify: "/assets/react-clarify.svg", terminal: "/assets/react-terminal.svg",
   think: "/assets/react-think.svg", skill: "/assets/react-skill.svg", "react-read": "/assets/react-read.svg",
@@ -186,10 +194,10 @@ function IntentBlock({ running, stopped = false, summary, title, actions, progre
     <div className="flex flex-col gap-[12px]">
       {showSummary && <p className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]"><Typewriter text={running || stopped ? summary : doneSummary(summary)} speed={staggered ? 26 : 16} onDone={() => setSummaryTyped(true)} /></p>}
       {showTitle && (
-        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} className="flex self-start items-center gap-[8px] text-left">
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} className={`${DISCLOSURE_TRIGGER_CLASS} gap-[8px]`}>
           {/* 折叠入口写「这一组动作在做什么」的静态短语（天气查询与出行建议），
               不是「显示执行意图」这种功能名——那是内部叫法，不该出现在界面上 */}
-          <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap font-normal">{title || "执行过程"}</span>
+          <span className={DISCLOSURE_LABEL_CLASS}>{title || "执行过程"}</span>
           <TaskIcon type="chevron" expanded={expanded} />
         </button>
       )}
@@ -267,8 +275,8 @@ const PROCESS_PRESETS: Record<ProcessVariant, ProcessPreset> = {
 
 function ProcessDisclosure({ label, expanded, onToggle }: { label: string; expanded: boolean; onToggle: () => void }) {
   return (
-    <button type="button" aria-expanded={expanded} onClick={onToggle} className="flex self-start items-center gap-[4px] text-left">
-      <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap font-normal">{label}</span>
+    <button type="button" aria-expanded={expanded} onClick={onToggle} className={`${DISCLOSURE_TRIGGER_CLASS} gap-[4px]`}>
+      <span className={DISCLOSURE_LABEL_CLASS}>{label}</span>
       <TaskIcon type="chevron" expanded={expanded} />
     </button>
   );
@@ -488,8 +496,8 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, p
           {expanded && <div className="flex flex-col gap-[12px]">
             {intentSummary && <p className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{intentSummary}</p>}
             {actions.length > 0 && (
-              <button onClick={() => setIntentExpanded(v => !v)} className="flex self-start items-center gap-[8px] text-left">
-                <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap font-normal">{preset.title ?? "执行过程"}</span>
+              <button onClick={() => setIntentExpanded(v => !v)} className={`${DISCLOSURE_TRIGGER_CLASS} gap-[8px]`}>
+                <span className={DISCLOSURE_LABEL_CLASS}>{preset.title ?? "执行过程"}</span>
                 <TaskIcon type="chevron" expanded={intentExpanded} />
               </button>
             )}
@@ -503,8 +511,8 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, p
     return (
       <div className="w-full max-w-[768px] flex flex-col gap-[12px]">
         <>
-          <button onClick={() => setExpanded(v => !v)} className="flex self-start items-center gap-[8px] text-left">
-            <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap font-normal">{preset.running}</span>
+          <button onClick={() => setExpanded(v => !v)} className={`${DISCLOSURE_TRIGGER_CLASS} gap-[8px]`}>
+            <span className={DISCLOSURE_LABEL_CLASS}>{preset.running}</span>
             <TaskIcon type="chevron" expanded={expanded} />
           </button>
           {expanded && <div className="flex flex-col gap-[12px]">
@@ -543,16 +551,16 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, p
             <>
               <p className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{summary}</p>
               {actions.length > 0 && (
-                <button onClick={() => setExpanded(v => !v)} className="flex self-start items-center gap-[8px] text-left">
-                  <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap font-normal">{preset.title ?? "执行过程"}</span>
+                <button onClick={() => setExpanded(v => !v)} className={`${DISCLOSURE_TRIGGER_CLASS} gap-[8px]`}>
+                  <span className={DISCLOSURE_LABEL_CLASS}>{preset.title ?? "执行过程"}</span>
                   <TaskIcon type="chevron" expanded={expanded} />
                 </button>
               )}
             </>
           )
         ) : (
-          <button onClick={() => setExpanded(v => !v)} className="flex self-start items-center gap-[8px] text-left">
-            <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap font-normal">{preset.running}</span>
+          <button onClick={() => setExpanded(v => !v)} className={`${DISCLOSURE_TRIGGER_CLASS} gap-[8px]`}>
+            <span className={DISCLOSURE_LABEL_CLASS}>{preset.running}</span>
             <TaskIcon type="chevron" expanded={expanded} />
           </button>
         )}
@@ -574,8 +582,8 @@ function MergedProcess({ presets }: { presets: ProcessPreset[] }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <div className="w-full max-w-[768px] flex flex-col gap-[12px]">
-      <button onClick={() => setExpanded(v => !v)} className="flex self-start items-center gap-[8px] text-left">
-        <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)] tracking-[0.014px] whitespace-nowrap font-normal">{t("任务已完成")}</span>
+      <button onClick={() => setExpanded(v => !v)} className={`${DISCLOSURE_TRIGGER_CLASS} gap-[8px]`}>
+        <span className={DISCLOSURE_LABEL_CLASS}>{t("任务已完成")}</span>
         <TaskIcon type="chevron" expanded={expanded} />
       </button>
       {expanded && <div className="flex flex-col gap-[20px]">
