@@ -85,7 +85,7 @@ import type { OutlinePage, PptPageCount, PptStage } from "./ppt/types";
 import { buildAutomationLaunch, type AutomationLaunch, type AutomationLaunchInput } from "./automation/launch";
 import { repairLegacyAutomationTargets } from "./automation/target-cleanup";
 import { addSourcesToProject, buildImportTasks, parseFileSize } from "./projects/project-files";
-import { ExecutionProcess, MergedProcess, PROCESS_PRESETS, intentIcon, runningActionText, toToolKind } from "./chat/execution-process";
+import { intentIcon, runningActionText, toToolKind } from "./chat/execution-process";
 import { ChatInput } from "./chat/ChatInput";
 import { requestInputFocus } from "./chat/input-focus";
 import { ChatView } from "./chat/ChatView";
@@ -1975,7 +1975,8 @@ export default function App() {
       setWorkbenchMode(false);
       setSelectedProjectId(null);
       generationRuns.begin(convId, runId);
-      const userMessage: Message = { role: "user", text, at: Date.now() };
+      const deletionStarted = Date.now();
+      const userMessage: Message = { role: "user", text, at: deletionStarted };
       const process: Message = {
         role: "process", text: "", runId, instant: true, thinking: true,
         localDeletionProcess: { id: processId, stage: "identify" },
@@ -2019,7 +2020,7 @@ export default function App() {
           generationRuns.clearState(convId, runId);
           applyToConversation(convId, prev => [
             ...prev.map(message => message.localDeletionProcess?.id === processId
-              ? { ...message, thinking: false, waitingApproval: Boolean(approval),
+              ? { ...message, thinking: false, waitingApproval: Boolean(approval), processDurationMs: Date.now() - deletionStarted,
                   localDeletionProcess: { id: approval?.approvalId ?? processId, stage } }
               : message),
             response,
@@ -2329,7 +2330,7 @@ export default function App() {
           }));
         }
         if (event.type === "run.paused") {
-          applyToConversation(convId, prev => prev.map(message => message.role === "process" && message.runId === runId ? { ...message, thinking: false, waitingApproval: true, processStatus: undefined } : message));
+          applyToConversation(convId, prev => prev.map(message => message.role === "process" && message.runId === runId ? { ...message, thinking: false, waitingApproval: true, processDurationMs: Date.now() - processStarted, processStatus: undefined } : message));
         }
         if (event.type === "run.resume") {
           const data = event.data as Record<string, unknown>;
@@ -2916,7 +2917,7 @@ export default function App() {
         applyToConversation(convId, prev => {
           const next = [...prev];
           const idx = findLastIndex(next, m => m.role === "process" && m.thinking);
-          if (idx !== -1) next[idx] = { ...next[idx], thinking: false };
+          if (idx !== -1) next[idx] = { ...next[idx], thinking: false, processDurationMs: Date.now() - processStarted };
           next.push({ role: "ai", needsTypewriter: true, at: Date.now(), text: "好的，我来帮您生成PPT。需要先确认演示场景、受众、页数和风格，以便提供针对性的内容结构。", followUps: PPT_FOLLOW_UPS });
           return next;
         });
@@ -2939,6 +2940,7 @@ export default function App() {
   };
 
   const handleRequirementConfirm = () => {
+    const processStarted = Date.now();
     const runId = generationRuns.nextRunId();
     const convId = activeHistoryIdRef.current;
     setStage("outline_generating");
@@ -2949,7 +2951,7 @@ export default function App() {
       applyToConversation(convId, prev => {
         const next = [...prev];
         const idx = findLastIndex(next, m => m.role === "process" && m.thinking);
-        if (idx !== -1) next[idx] = { ...next[idx], thinking: false };
+        if (idx !== -1) next[idx] = { ...next[idx], thinking: false, processDurationMs: Date.now() - processStarted };
         next.push({ role: "ai", needsTypewriter: true, at: Date.now(), text: "需求已确认，大纲生成完成，请确认以下结构。", followUps: PPT_FOLLOW_UPS });
         return next;
       });
@@ -2959,6 +2961,7 @@ export default function App() {
   };
 
   const handleOutlineConfirm = () => {
+    const processStarted = Date.now();
     const runId = generationRuns.nextRunId();
     const convId = activeHistoryIdRef.current;
     setStage("ppt_generating");
@@ -2972,7 +2975,7 @@ export default function App() {
       applyToConversation(convId, prev => {
         const next = [...prev];
         const idx = findLastIndex(next, m => m.role === "process" && m.thinking);
-        if (idx !== -1) next[idx] = { ...next[idx], thinking: false };
+        if (idx !== -1) next[idx] = { ...next[idx], thinking: false, processDurationMs: Date.now() - processStarted };
         next.push({ role: "result", text: "", artifacts: [artifact] });
         return next;
       });
@@ -3883,12 +3886,13 @@ export default function App() {
     if (!currentApproval || currentApproval.local !== approval.local || currentApproval.status !== "pending" || currentApproval.submitting) return;
     // 同步锁与服务端恢复的 resumeStartedApprovals 同理：同一 tick 双击也只允许一次决定。
     if (!claimLocalConversationDeletionDecision(localDeletionLocks.current, approval.approvalId)) return;
+    const decisionStarted = Date.now();
     const updateApprovalMessage = (text: string, patch: Partial<import("./chat/types").ApprovalMessage>) => {
       const answeredAt = Date.now();
       const stage: LocalDeletionStage = patch.outcome === "executed" ? "deleted" : patch.status === "rejected" ? "kept" : "failed";
       applyToConversation(convId, prev => prev.map(message => {
         if (message.localDeletionProcess?.id === approval.approvalId) {
-          return { ...message, thinking: false, waitingApproval: false, localDeletionProcess: { id: approval.approvalId, stage } };
+          return { ...message, thinking: false, waitingApproval: false, processDurationMs: (message.processDurationMs ?? 0) + answeredAt - decisionStarted, localDeletionProcess: { id: approval.approvalId, stage } };
         }
         return message.approval?.approvalId === approval.approvalId
           ? { ...message, text, needsTypewriter: true, at: answeredAt, approval: { ...message.approval, ...patch, submitting: false } }
@@ -4021,6 +4025,8 @@ export default function App() {
     }
     applyToConversation(convId, prev => prev.map(message => message.approval?.approvalId === approval.approvalId ? { ...message, approval: { ...message.approval, submitting: true } } : message));
     const controller = new AbortController();
+    // 只累计执行时间，排除等待用户决定的时间。
+    const resumeStarted = Date.now();
     void resumeChat({ threadId: approval.threadId, approvalId: approval.approvalId, decision, scope, model: request.model, modelToken: request.token, signal: controller.signal, onEvent: event => {
       if (event.type === "run.resume" || event.type === "approval.required" || event.type === "answer.start" || event.type === "message.delta" || event.type === "run.end" || event.type === "run.paused" || event.type === "run.error" || event.type === "tool.result") {
         // 交给与首轮相同的 reducer/事件映射：这里在刷新恢复时不依赖旧闭包，按消息的 runId 回填。
@@ -4051,7 +4057,7 @@ export default function App() {
             return prev.map(message => message.approval?.approvalId === approval.approvalId
               ? { ...message, approval: { ...message.approval, status: message.approval.status === "pending" ? "submitted" : message.approval.status, submitting: false } }
               : message)
-              .map(message => message.role === "process" && message.runId === targetRunId ? { ...message, thinking: false, waitingApproval: true, processStatus: undefined } : message);
+              .map(message => message.role === "process" && message.runId === targetRunId ? { ...message, thinking: false, waitingApproval: true, processDurationMs: (message.processDurationMs ?? 0) + Date.now() - resumeStarted, processStatus: undefined } : message);
           });
         } else if (event.type === "run.error") {
           const expired = data.code === "APPROVAL_EXPIRED";
@@ -4072,7 +4078,7 @@ export default function App() {
           applyToConversation(convId, prev => {
             const targetRunId = prev.find(item => item.approval?.approvalId === approval.approvalId)?.runId;
             return prev.map(message => message.role === "ai" && message.streaming ? { ...message, streaming: false, bodyDone: true, followUps: Array.isArray(data.followUps) ? data.followUps as string[] : [], followUpsReady: true, at: Date.now(), instant: true } : message)
-              .map(message => message.role === "process" && message.runId === targetRunId ? { ...message, thinking: false, waitingApproval: false, processStatus: undefined } : message);
+              .map(message => message.role === "process" && message.runId === targetRunId ? { ...message, thinking: false, waitingApproval: false, processDurationMs: (message.processDurationMs ?? 0) + Date.now() - resumeStarted, processStatus: undefined } : message);
           });
         }
       }

@@ -144,11 +144,10 @@ function syncRunMessages(
   }
 
   // 这一轮是失败记录吗（过程步骤要写失败）。
-  const failedAt = (answer: number): boolean => {
+  const recordAt = (answer: number) => {
     for (const [record, index] of pairedTo) {
-      if (index === answer) return record.status === "失败";
+      if (index === answer) return record;
     }
-    return false;
   };
 
   // 2) 逐条铺开消息：提问后面先挂 process，再是回复（已经是这个结构的就跳过，幂等）。
@@ -167,7 +166,8 @@ function syncRunMessages(
     if (!created && !isRun) continue; // 用户自己的追问轮：不塞演示步骤
     if (next?.role === "process") continue;
     if (next?.role !== "ai") continue;
-    messages.push(created ? demoCreateProcess() : demoRunProcess(task.id, isRun && failedAt(i + 1)));
+    const record = recordAt(i + 1);
+    messages.push(created ? demoCreateProcess() : demoRunProcess(task.id, record?.status === "失败", record?.duration));
     changed = true;
   }
 
@@ -177,7 +177,7 @@ function syncRunMessages(
     const artifacts = demoRunArtifacts(task.id, record.time);
     messages.push(
       { role: "user", text: sent, at: demoMessageAt(messages.length), instant: true },
-      demoRunProcess(task.id, record.status === "失败"),
+      demoRunProcess(task.id, record.status === "失败", record.duration),
       {
         role: "ai",
         text: demoRunResult(task.id, record.time, task.prompt),
@@ -289,7 +289,7 @@ function demoRunSession(task: AutomationTask, id: number, record: RunRecord): Hi
     title: task.title.slice(0, 20),
     messages: [
       { role: "user", text: sentText(task), at: demoMessageAt(0), instant: true },
-      demoRunProcess(task.id, record.status === "失败"),
+      demoRunProcess(task.id, record.status === "失败", record.duration),
       {
         role: "ai",
         text: demoRunResult(task.id, record.time, task.prompt),
