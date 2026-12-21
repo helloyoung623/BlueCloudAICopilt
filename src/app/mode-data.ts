@@ -42,6 +42,40 @@ function clearDemoMemory(): void {
   demoMemory.clear();
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// 旧版演示缓存一次性清理。
+//
+// 本方案上线前，演示模式会把用户操作后的结果落盘到 `bluecloud.demo.*` 键里。
+// 升级后这些旧数据会留在访问者浏览器里，并被新逻辑当成「种子基线」读出来，
+// 导致刷新还是旧数据、回不到初始 mock。这里用新的迁移标记 `wb:demo-storage-epoch`
+// 做一次性迁移：没有标记说明是旧版遗留（或首次访问新版），清空所有演示前缀键，
+// 由各 store 重新注入种子；标记写下后，新版写入的初始基线不再被清理。
+// 真实模式键不带前缀，不受影响。
+// ─────────────────────────────────────────────────────────────────────────────
+const DEMO_STORAGE_EPOCH_KEY = "wb:demo-storage-epoch";
+const DEMO_STORAGE_EPOCH = "memory-v1";
+
+/** 清理旧版遗留的演示缓存（真实模式键保留），只执行一次。 */
+export function resetStaleDemoCache(): void {
+  try {
+    if (typeof window === "undefined") return;
+    if (window.localStorage.getItem(DEMO_STORAGE_EPOCH_KEY) === DEMO_STORAGE_EPOCH) return;
+    const staleKeys: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (key && key.startsWith(DEMO_STORAGE_PREFIX)) staleKeys.push(key);
+    }
+    staleKeys.forEach(key => window.localStorage.removeItem(key));
+    window.localStorage.setItem(DEMO_STORAGE_EPOCH_KEY, DEMO_STORAGE_EPOCH);
+  } catch {
+    // 隐私模式 / localStorage 不可用：清不了旧数据也继续跑，演示模式本就不依赖落盘。
+  }
+  clearDemoMemory();
+}
+
+// 必须早于任何 store 读取演示键：本模块是所有 store 的共同依赖，加载时先完成清理。
+resetStaleDemoCache();
+
 // 全局模式快照：由 DemoModeProvider 写入，供非 React 代码同步读取。
 // 模块加载时就按 localStorage 初始化，保证外部 store / Artifact store 在 React
 // 渲染前就能读到正确模式；之后仍由 DemoModeProvider 在切换时同步写回。
