@@ -7,10 +7,10 @@ let app;
 let browser;
 setupBrowserFixture(fixture => { ({ app, browser } = fixture); });
 
-// 演示模式默认命名空间下的会话存储与种子版本（与 mode-data.ts 的 DEMO_STORAGE_PREFIX 对应）。
-const DEMO_CONVERSATIONS_KEY = "bluecloud.demo.bluecloud.app.conversations";
-const DEMO_SEED_VERSION_KEY = "bluecloud.demo.bluecloud.app.demoSeedVersion";
-const DEMO_SEED_VERSION = 10;
+// 本地删除审批是纯本地行为（approval.local），两种模式通用。
+// 演示模式已改为「用户操作不落盘、刷新回 mock」，而本文件验证的是删除结果需要持久化
+// 的链路（刷新后终态保留），因此在真实模式下运行：真实模式数据契约不变，仍落 localStorage。
+const DEMO_CONVERSATIONS_KEY = "bluecloud.app.conversations";
 const APPROVAL_CARD = '[data-testid="deletion-approval-card"]';
 const CHAT_TEXTAREA = 'textarea[placeholder="有问题，尽管问"]';
 
@@ -37,12 +37,12 @@ function conversation(id, title, createdAt, text) {
 }
 
 async function seedLocalData(page, conversations) {
-  await page.evaluate(({ key, versionKey, version, list }) => {
+  await page.evaluate(({ key, list }) => {
     localStorage.clear();
+    localStorage.setItem("wb:demo-mode", "off"); // 真实模式：删除结果落盘，断言保持原样
     localStorage.setItem(key, JSON.stringify(list));
-    localStorage.setItem(versionKey, String(version));
     sessionStorage.setItem("wb:logo-splash-done", "1");
-  }, { key: DEMO_CONVERSATIONS_KEY, versionKey: DEMO_SEED_VERSION_KEY, version: DEMO_SEED_VERSION, list: conversations });
+  }, { key: DEMO_CONVERSATIONS_KEY, list: conversations });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
   await sleep(450);

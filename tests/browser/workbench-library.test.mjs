@@ -176,6 +176,38 @@ async function clickSidebarTask(page, title) {
 
 const readStorage = (page, key) => page.evaluate(k => JSON.parse(localStorage.getItem(k) ?? "null"), key);
 
+// 工作台是否在导航里（演示模式导航数据只在内存，不能读 localStorage，只能从界面判断）。
+// 导航项可能直接在侧栏显示区，也可能超出显示数折叠进「更多」浮层：两处都查。
+async function navWorkbenchEntry(page, workbenchId) {
+  const displayed = await page.evaluate((id) => {
+    const row = document.querySelector(`[data-sidebar-nav-item="wb:${id}"]`);
+    return row ? (row.innerText || "").trim() : null;
+  }, workbenchId);
+  if (displayed !== null) return displayed;
+  await page.hover("[data-sidebar-more-trigger]");
+  await page.waitForSelector("[data-sidebar-more-nav]", { timeout: 3000 }).catch(() => {});
+  const collapsed = await page.evaluate((id) => {
+    const row = document.querySelector(`[data-nav-workbench="${id}"]`);
+    return row ? (row.innerText || "").trim() : null;
+  }, workbenchId);
+  // 移开鼠标收起浮层，避免挡住后续点击
+  await page.mouse.move(200, 400);
+  await sleep(250);
+  return collapsed;
+}
+
+// 等导航项进入/退出导航（可能落在显示区或「更多」折叠区），返回最后读到的条目文本。
+async function waitForNavWorkbench(page, workbenchId, present, timeout = 6000) {
+  const deadline = Date.now() + timeout;
+  let last = null;
+  while (Date.now() < deadline) {
+    last = await navWorkbenchEntry(page, workbenchId);
+    if ((last !== null) === present) return last;
+    await sleep(250);
+  }
+  return last;
+}
+
 async function openWorkbenchPanelFromCard(page) {
   const card = await page.waitForSelector("[data-workbench-card]", { timeout: 8000 });
   assert.ok(card, "会话里应有工作台卡片");
@@ -237,8 +269,7 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
     await expectNavWorkbenchActive(page, "artifact-demo-preview", false);
     assert.equal(await taskInSidebar(page, "经营复盘工作台搭建"), false, "A 加入导航后生成它的任务应从任务列表移除");
     assert.equal(await taskInSidebar(page, "项目交付看板搭建"), true, "工作台 B 的生成任务应留在任务列表");
-    const navigation = await readStorage(page, DEMO_NAV_KEY);
-    assert.equal(navigation?.items?.some(item => item.id === "artifact-demo-preview-2") ?? false, false, "B 默认不在导航");
+    assert.equal(await page.$('[data-sidebar-nav-item="wb:artifact-demo-preview-2"]'), null, "B 默认不在导航");
 
     await clickSidebarTask(page, "项目交付看板搭建");
     await page.waitForSelector("[data-chat-scroll]", { timeout: 8000 });
@@ -311,36 +342,28 @@ test("工作台与导航联动：取消导航任务回到列表，重新加回�
     assert.equal(removed, true, "导航里的工作台应有取消导航按钮");
     await page.waitForFunction(() => document.querySelector(".sidebar-scroll")?.innerHTML.includes("经营复盘工作台搭建"), { timeout: 6000 });
     assert.equal(await taskInSidebar(page, "经营复盘工作台搭建"), true, "A 取消导航后任务应回到列表");
-    let navigation = await readStorage(page, DEMO_NAV_KEY);
-    assert.equal(navigation.items.some(item => item.id === "artifact-demo-preview"), false);
+    // 演示模式导航数据不落盘（只在页面内存），导航状态以界面为准：A 的导航项应消失。
+    assert.equal(await waitForNavWorkbench(page, "artifact-demo-preview", false), null, "A 取消导航后导航项应消失");
 
     // ② 从 A 的工作台卡片重新打开并加入导航 → 任务再次从列表移除
     await clickSidebarTask(page, "经营复盘工作台搭建");
     await openWorkbenchPanelFromCard(page);
     assert.equal(await toggleNavigationFromPanel(page), "添加到导航");
-    await page.waitForFunction((key) => {
-      const data = JSON.parse(localStorage.getItem(key) ?? "null");
-      return Boolean(data?.items?.some(item => item.id === "artifact-demo-preview"));
-    }, { timeout: 5000 }, DEMO_NAV_KEY);
+    const reAdded = await waitForNavWorkbench(page, "artifact-demo-preview", true);
+    assert.ok((reAdded || "").includes("华东大区经营复盘"), "A 加回导航后导航项应恢复且名称正确");
     assert.equal(await taskInSidebar(page, "经营复盘工作台搭建"), false, "A 加回导航后任务应再次移除");
-    navigation = await readStorage(page, DEMO_NAV_KEY);
-    assert.equal(navigation.items.find(item => item.id === "artifact-demo-preview")?.name, "华东大区经营复盘");
 
     // ③ 工作台 B：加入导航 → 任务 B 从列表移除；取消导航 → 任务 B 回到列表
     await clickSidebarTask(page, "项目交付看板搭建");
     await openWorkbenchPanelFromCard(page);
     assert.equal(await toggleNavigationFromPanel(page), "添加到导航");
-    await page.waitForFunction((key) => {
-      const data = JSON.parse(localStorage.getItem(key) ?? "null");
-      return Boolean(data?.items?.some(item => item.id === "artifact-demo-preview-2"));
-    }, { timeout: 5000 }, DEMO_NAV_KEY);
+    assert.ok(await waitForNavWorkbench(page, "artifact-demo-preview-2", true), "B 加入导航后应出现在导航里");
     assert.equal(await taskInSidebar(page, "项目交付看板搭建"), false, "B 加入导航后任务应移除");
 
     assert.equal(await toggleNavigationFromPanel(page), "取消导航");
     await page.waitForFunction(() => document.querySelector(".sidebar-scroll")?.innerHTML.includes("项目交付看板搭建"), { timeout: 6000 });
     assert.equal(await taskInSidebar(page, "项目交付看板搭建"), true, "B 取消导航后任务应回到列表");
-    navigation = await readStorage(page, DEMO_NAV_KEY);
-    assert.equal(navigation.items.some(item => item.id === "artifact-demo-preview-2"), false);
+    assert.equal(await waitForNavWorkbench(page, "artifact-demo-preview-2", false), null, "B 取消导航后导航项应消失");
 
     assert.deepEqual(errors, []);
   }, opts);

@@ -168,23 +168,22 @@ test("预置演示项目上传文件后示例来源仍在，刷新后也保留",
     assert.match(afterUpload, new RegExp(escapeForRegExp(DEMO_SOURCE)), "上传后示例来源不能丢失");
     assert.match(afterUpload, new RegExp(escapeForRegExp(DEMO_SOURCE_2)), "上传后补充示例来源不能丢失");
 
-    // 落盘也应是「示例 + 新文件」，而不是只剩新文件。
+    // 演示模式用户操作不落盘：上传的新文件只写内存，不写进 localStorage 基线。
     const stored = await readStoredFiles(page, DEMO_PROJECTS_KEY);
     const storedForProject = stored.filter(file => file.projectName === DEMO_PROJECT);
-    assert.ok(storedForProject.some(file => file.name === DEMO_SOURCE), "演示分区落盘必须保留示例来源");
-    assert.ok(storedForProject.some(file => file.name === "bluecloud-demo-keep-examples.txt"), "演示分区落盘应写入新文件");
+    assert.ok(!storedForProject.some(file => file.name === "bluecloud-demo-keep-examples.txt"), "演示模式上传不应落盘");
 
-    // 立即刷新：示例与新文件都还在。
+    // 立即刷新回到初始 mock：示例来源还在（种子重建），本次上传的新文件消失。
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
     await openProjectsPage(page);
     await waitForText(page, DEMO_PROJECT, 8000);
     await openProject(page, DEMO_PROJECT);
     await openSources(page);
-    await waitForText(page, "bluecloud-demo-keep-examples.txt", 10000);
     const afterReload = await bodyText(page);
     assert.match(afterReload, new RegExp(escapeForRegExp(DEMO_SOURCE)), "刷新后示例来源必须还在");
     assert.match(afterReload, new RegExp(escapeForRegExp(DEMO_SOURCE_2)), "刷新后补充示例来源必须还在");
+    assert.doesNotMatch(afterReload, /bluecloud-demo-keep-examples\.txt/, "刷新回到 mock 后本次上传的文件应消失");
 
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
     fs.unlinkSync(filePath);
@@ -233,18 +232,12 @@ test("演示模式新建自动化任务不带预置执行记录", { timeout: 150
     assert.equal(session.finish(), true);
     await waitForText(page, "整理本周竞品动态", 10000);
 
-    // 落库层面直接核对：新任务 records 必须是空数组，而不是种子那几条示例。
-    // 任务落盘有 250ms 防抖，先等它进存储再断言。
-    await page.waitForFunction(() => {
+    // 演示模式用户操作不落盘：新建任务只写内存，不写进 localStorage。
+    // 新任务在页面内可见（上面已断言），但不会出现在落盘的任务列表里。
+    assert.ok(await page.evaluate(() => {
       const tasks = JSON.parse(localStorage.getItem("bluecloud.demo.bluecloud.app.automation") ?? "[]");
-      return tasks.some(item => item.title === "整理本周竞品动态");
-    }, { timeout: 8000 });
-    const createdRecords = await page.evaluate(() => {
-      const tasks = JSON.parse(localStorage.getItem("bluecloud.demo.bluecloud.app.automation") ?? "[]");
-      const created = tasks.find(item => item.title === "整理本周竞品动态");
-      return created ? (created.records?.length ?? 0) : -1;
-    });
-    assert.equal(createdRecords, 0, "新建的演示自动化任务不能带预置执行记录");
+      return !tasks.some(item => item.title === "整理本周竞品动态");
+    }), "演示模式新建任务不应落盘");
 
     // 详情页「执行记录」也应是空态，且不出现种子里的模拟耗时 / 模拟失败文案。
     assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
@@ -276,46 +269,24 @@ test("上传等待期间切模式：不写进另一个模式，原模式示例�
     await openProject(page, DEMO_PROJECT);
     await openSources(page);
 
-    // 把文件库打开延后 2.5 秒，并给这次打开打点：
-    // 打点就是「上传还在等待」的客观证据，而不是靠 sleep 猜时机。
-    await page.evaluate(() => {
-      const realOpen = IDBFactory.prototype.open;
-      window.__contentOpenStarts = 0;
-      IDBFactory.prototype.open = function patchedOpen(name, ...rest) {
-        const request = realOpen.call(this, name, ...rest);
-        if (String(name) === "bluecloud-file-content") window.__contentOpenStarts += 1;
-        let handler = null;
-        Object.defineProperty(request, "onsuccess", {
-          configurable: true,
-          get: () => handler,
-          set(fn) {
-            handler = fn;
-            request.addEventListener("success", event => window.setTimeout(() => fn.call(request, event), 2500));
-          },
-        });
-        return request;
-      };
-    });
-
+    // 演示模式上传走内存、不写 IndexedDB，也没有 IDB 写入等待窗口。
+    // 本用例验证新的等价保证：演示上传不串进真实模式，切回演示后回到初始 mock。
     await uploadFile(page, filePath);
-    // 先确认上传确实卡在等待中：内容写入已经开始（打点命中），但文件还没进来源、也还没落盘。
-    await page.waitForFunction(() => (window.__contentOpenStarts || 0) > 0, { timeout: 8000 });
-    assert.doesNotMatch(await bodyText(page), /bluecloud-mode-switch-upload\.txt/, "上传完成前不应出现在来源里");
+    await waitForText(page, "bluecloud-mode-switch-upload.txt", 10000);
     const pendingStored = await readStoredFiles(page, DEMO_PROJECTS_KEY);
     assert.equal(pendingStored.filter(file => file.name === "bluecloud-mode-switch-upload.txt").length, 0,
-      "上传完成前不应已经落盘");
+      "演示模式上传不应落盘");
 
-    // 确认上传在等待之后，再切走模式。
     await switchModeInPage(page, false);
     // 切模式必须真的生效，否则「没写进真实模式」就成了空断言。
     await assertRealMode(page);
-    await sleep(4000);
+    await sleep(400);
 
-    // 这一批针对的是旧模式，不能写进真实模式。
+    // 演示模式的上传不能写进真实模式。
     const real = await readStoredFiles(page, REAL_PROJECTS_KEY);
     assert.equal(real.filter(file => file.name === "bluecloud-mode-switch-upload.txt").length, 0, "切到真实模式后，演示模式的上传不能写进真实项目");
 
-    // 切回演示模式：示例来源原样保留，也没有留下半截的上传条目。
+    // 切回演示模式：回到初始 mock——示例来源原样保留，本次上传的文件消失。
     await switchModeInPage(page, true);
     await openProjectsPage(page);
     await waitForText(page, DEMO_PROJECT, 8000);
@@ -323,7 +294,7 @@ test("上传等待期间切模式：不写进另一个模式，原模式示例�
     await openSources(page);
     const demoBody = await bodyText(page);
     assert.match(demoBody, new RegExp(escapeForRegExp(DEMO_SOURCE)), "切模式不应抹掉预置示例来源");
-    assert.doesNotMatch(demoBody, /bluecloud-mode-switch-upload\.txt/, "等待期间切走模式的上传不应写入来源");
+    assert.doesNotMatch(demoBody, /bluecloud-mode-switch-upload\.txt/, "切回演示回到 mock，本次上传的文件应消失");
 
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
     fs.unlinkSync(filePath);

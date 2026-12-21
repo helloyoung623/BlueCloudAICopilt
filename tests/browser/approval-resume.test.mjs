@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatText, clickSidebarTask, clickText, sendMessage, sleep, waitForText, withPage } from "./harness.mjs";
+import { chatText, clickSidebarTask, clickText, sendMessage, sleep, startInRealMode, waitForText, withPage } from "./harness.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 // 本文件只验证服务端审批/恢复状态机：夹具目标使用内容名称而非「文件/附件/PDF」或带扩展名的文件名，
@@ -332,6 +332,8 @@ const pendingBadgeCount = (page, title) => page.evaluate(taskTitle => {
 
 test("刷新恢复：加载期间不显示审批卡，核验 pending 后恢复原 threadId/approvalId，且刷新不执行工具", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
+    // 真实模式：审批状态落盘、刷新可恢复，断言保持原样（演示模式已改为不落盘）。
+    await startInRealMode(page);
     const original = { threadId: "thread-browser-refresh", approvalId: "approval-browser-refresh", targetName: "刷新稿" };
     mock.hold({ summary: "正在处理删除请求", approval: original });
     assert.ok(await sendMessage(page, "删除刷新稿"));
@@ -393,6 +395,7 @@ test("刷新恢复：加载期间不显示审批卡，核验 pending 后恢复�
 
 test("刷新核验终态：已处理/过期/执行中/记录丢失/网络失败都不返回可提交审批", { timeout: 180000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
     const cases = [
       { key: "done", result: { status: "consumed", outcome: "executed" }, text: "该审批已处理：删除操作已执行。" },
       { key: "expired", result: { status: "expired", outcome: "not_executed" }, text: "该审批已过期，未执行删除" },
@@ -463,6 +466,7 @@ test("刷新核验终态：已处理/过期/执行中/记录丢失/网络失败�
 // 同时验证终态/不确定状态不挡输入框、可继续聊天，但绝不重新提供原审批按钮或自动恢复执行。
 test("连续刷新：in_progress→consumed/executed 更新，期间可聊天但不得重试原删除", { timeout: 150000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
     const approval = { threadId: "thread-browser-cont", approvalId: "approval-browser-cont", targetName: "连续刷新稿" };
     const title = `删除${approval.targetName}`;
     const callsOf = () => mock.statusCalls.filter(call => call.approvalId === approval.approvalId);
@@ -522,6 +526,7 @@ test("连续刷新：in_progress→consumed/executed 更新，期间可聊天但
 // verify_failed 只是暂时无法确认，不能因写进 localStorage 就永久可信：再次刷新应重新核验并恢复原审批。
 test("核验失败后连续刷新：verify_failed 再次刷新重新核验并恢复原审批卡", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
     const approval = { threadId: "thread-browser-retryverify", approvalId: "approval-browser-retryverify", targetName: "重试核验稿" };
     const title = `删除${approval.targetName}`;
     const callsOf = () => mock.statusCalls.filter(call => call.approvalId === approval.approvalId);
@@ -571,6 +576,7 @@ test("核验失败后连续刷新：verify_failed 再次刷新重新核验并恢
 // 终态提示不挡输入框：unavailable/unavailable 提示留在原消息位置，可以继续聊天，旧审批不重现、不遮挡新消息。
 test("终态不挡输入框：unavailable 安全提示并继续聊天，历史提示留在原消息位置", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
     const approval = { threadId: "thread-browser-unavailable", approvalId: "approval-browser-unavailable", targetName: "记录丢失稿" };
     const title = `删除${approval.targetName}`;
     mock.hold({ summary: "正在处理删除请求", approval });
@@ -625,6 +631,7 @@ test("终态不挡输入框：unavailable 安全提示并继续聊天，历史�
 // 删除尚未执行"的提示，不复活旧卡、不显示"正在删除/任务已完成"，也不自动重发任何删除。
 test("同批等待第二项：第一项显示已提交等待同批、旧卡不复活、不自动重发删除", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
     const alpha = { threadId: "thread-browser-submit", approvalId: "approval-submit-alpha", targetName: "同批甲" };
     const beta = { threadId: "thread-browser-submit", approvalId: "approval-submit-beta", targetName: "同批乙" };
     mock.hold({ summary: "正在处理删除请求", approval: alpha });

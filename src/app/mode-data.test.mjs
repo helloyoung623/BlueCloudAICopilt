@@ -89,3 +89,35 @@ test("modeStorage 按前缀分流：演示键走内存，真实键走 localStora
   m.modeStorage.removeItem(demoKey);
   assert.equal(m.modeStorage.getItem(demoKey), null);
 });
+
+test("种子基线落盘、用户操作不落盘：刷新回退读到初始 mock", async () => {
+  const storage = makeStorage();
+  const m = await loadModeData(storage);
+  const key = m.scopedKeyFor(true, "bluecloud.app.conversations");
+
+  // 种子注入：基线写进 localStorage。
+  assert.equal(m.saveDemoSeed(key, [{ id: 1, title: "初始 mock" }]), true);
+  assert.equal(storage.getItem(key), JSON.stringify([{ id: 1, title: "初始 mock" }]));
+
+  // 用户操作：只写内存，不覆盖基线。
+  m.saveJSON(key, [{ id: 2, title: "用户新建" }]);
+  assert.deepEqual(m.loadJSON(key), [{ id: 2, title: "用户新建" }], "当前页面读到用户操作结果");
+  assert.equal(storage.getItem(key), JSON.stringify([{ id: 1, title: "初始 mock" }]), "用户操作不覆盖基线");
+
+  // 模拟刷新：内存清空后回退读 localStorage 基线 → 回到初始 mock。
+  m.setGlobalDemoMode(false);
+  m.setGlobalDemoMode(true);
+  assert.deepEqual(m.loadJSON(key), [{ id: 1, title: "初始 mock" }], "重新进入演示回到初始 mock");
+});
+
+test("modeSeedStorage 种子写入落盘、普通 modeStorage 写入不落盘", async () => {
+  const storage = makeStorage();
+  const m = await loadModeData(storage);
+  const seedKey = m.scopedKeyFor(true, "bluecloud.library.source-links.v1");
+  const userKey = m.scopedKeyFor(true, "bluecloud.app.projects");
+
+  m.modeSeedStorage.setItem(seedKey, "seed-value");
+  m.modeStorage.setItem(userKey, "user-value");
+  assert.equal(storage.getItem(seedKey), "seed-value", "种子写入落盘");
+  assert.equal(storage.getItem(userKey), null, "用户写入不落盘");
+});

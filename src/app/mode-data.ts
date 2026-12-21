@@ -93,9 +93,22 @@ export function scopedKey(base: string): string {
 
 export function loadJSON<T>(key: string): T | null {
   try {
-    const raw = isDemoKey(key)
-      ? demoMemory.get(key) ?? null
-      : window.localStorage.getItem(key);
+    let raw: string | null;
+    if (isDemoKey(key)) {
+      // 演示键：优先读内存表（本会话的用户操作）；内存未命中时回退读一次 localStorage
+      // 里的「初始种子基线」。基线只在种子注入时写一次，用户操作从不覆盖它，所以刷新后
+      // 内存清空、回退读到的仍是初始 mock，满足「刷新回到最初 mock」。
+      raw = demoMemory.get(key) ?? null;
+      if (raw === null) {
+        const disk = window.localStorage.getItem(key);
+        if (disk !== null) {
+          raw = disk;
+          demoMemory.set(key, disk);
+        }
+      }
+    } else {
+      raw = window.localStorage.getItem(key);
+    }
     if (!raw) return null;
     return JSON.parse(raw) as T;
   } catch {
@@ -129,6 +142,24 @@ export function removeJSON(key: string): void {
   }
 }
 
+/**
+ * 种子基线写入：仅用于「初始 mock 种子」的注入。演示模式下除了写内存，
+ * 还把这份固定基线写进 localStorage，作为刷新后回退读的初始快照。
+ * 用户操作一律走 saveJSON（只写内存），绝不覆盖这份基线，所以刷新必然回到初始 mock。
+ * 真实模式等价于 saveJSON。
+ */
+export function saveDemoSeed<T>(key: string, value: T): boolean {
+  try {
+    const raw = JSON.stringify(value);
+    // 先写 localStorage 基线（可能抛），成功后再写内存，避免失败时留下半截状态。
+    window.localStorage.setItem(key, raw);
+    demoMemory.set(key, raw);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // 兼容 artifact.ts 的 StorageLike：忽略传入键，统一读写当前模式对应的键。
 export type ModeStorageLike = {
   getItem(key: string): string | null;
@@ -147,7 +178,15 @@ export function modeScopedStorage(base: string): ModeStorageLike {
 
 function loadRaw(key: string): string | null {
   try {
-    return isDemoKey(key) ? demoMemory.get(key) ?? null : window.localStorage.getItem(key);
+    if (isDemoKey(key)) {
+      const memory = demoMemory.get(key) ?? null;
+      if (memory !== null) return memory;
+      // 与 loadJSON 一致：内存未命中时回退读一次 localStorage 初始种子基线并缓存。
+      const disk = window.localStorage.getItem(key);
+      if (disk !== null) demoMemory.set(key, disk);
+      return disk;
+    }
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
@@ -160,6 +199,16 @@ function saveRaw(key: string, value: string): void {
   } catch {
     // ignore
   }
+}
+
+/**
+ * 种子基线 raw 写入：演示模式下同时写内存和 localStorage 基线（用户操作不用它）。
+ * 写入失败时必须把异常抛给调用方（例如 saveSourceLinks 要据此回滚任务），
+ * 所以先写 localStorage（可能抛）再写内存，失败时不留半截状态。
+ */
+function saveDemoSeedRaw(key: string, value: string): void {
+  window.localStorage.setItem(key, value);
+  demoMemory.set(key, value);
 }
 
 function removeRaw(key: string): void {
@@ -179,6 +228,13 @@ function removeRaw(key: string): void {
 export const modeStorage: ModeStorageLike = {
   getItem: key => loadRaw(key),
   setItem: (key, value) => saveRaw(key, value),
+  removeItem: key => removeRaw(key),
+};
+
+/** 种子基线专用 storage：setItem 会把演示键写进 localStorage 基线，供刷新回退读。 */
+export const modeSeedStorage: ModeStorageLike = {
+  getItem: key => loadRaw(key),
+  setItem: (key, value) => saveDemoSeedRaw(key, value),
   removeItem: key => removeRaw(key),
 };
 
