@@ -26,7 +26,7 @@ export function DeletionApprovalCard({
     <section
       aria-labelledby="deletion-approval-title"
       aria-describedby="deletion-approval-description"
-      className="flex w-full flex-col overflow-hidden rounded-[16px] border border-[#fc5926] bg-[#ffeee9] shadow-[0_0_12px_rgba(24,24,24,0.08)]"
+      className="flex w-full flex-col overflow-hidden rounded-[16px] bg-[#ffeee9] px-[4px] pb-[4px] shadow-[0_0_12px_rgba(24,24,24,0.08)]"
       data-testid="deletion-approval-card"
     >
       <header className="flex h-[48px] w-full items-center gap-[8px] bg-[#ffeee9] px-[16px] py-[12px]">
@@ -38,13 +38,13 @@ export function DeletionApprovalCard({
         />
         <h2
           id="deletion-approval-title"
-          className="min-w-0 flex-1 text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[#fc5926]"
+          className="min-w-0 flex-1 text-[16px] font-medium leading-[24px] tracking-[0.001em] text-[#fc5926]"
         >
           删除权限
         </h2>
       </header>
 
-      <div className="flex w-full flex-col gap-[4px] rounded-t-[16px] bg-white p-[16px]">
+      <div className="flex w-full flex-col gap-[4px] rounded-t-[12px] bg-white p-[16px]">
         <p className="m-0 break-words text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(24,24,24,0.88)]">
           允许删除{subject}吗？
         </p>
@@ -56,14 +56,14 @@ export function DeletionApprovalCard({
         </p>
       </div>
 
-      <div className="flex w-full items-start justify-end gap-[10px] bg-white pb-[16px] pl-[8px] pr-[16px] pt-[8px]">
+      <div className="flex w-full items-start justify-end gap-[10px] rounded-b-[12px] bg-white pb-[16px] pl-[8px] pr-[16px] pt-[8px]">
         <Button
           type="button"
           variant="outline"
           size="sm"
           disabled={disabled}
           onClick={onReject}
-          className="h-[32px] min-w-[60px] rounded-[8px] border-[#e6e6e6] bg-white px-[12px] py-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(24,24,24,0.88)] hover:bg-[#f7f7f7]"
+          className="h-[32px] min-w-[60px] rounded-[8px] border-[#e6e6e6] bg-white px-[16px] py-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(24,24,24,0.88)] hover:bg-[#f7f7f7]"
         >
           拒绝
         </Button>
