@@ -60,7 +60,7 @@ test("允许本次：tool.result 带审批结果落地后卡片消失、正文�
       { threadId: "thread-browser-ok", approvalId: "approval-browser-ok", decision: "approve", scope: "once" },
     );
     assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null, "操作结果落地后不应再有可提交审批卡");
-    await waitForText(page, "任务已完成", 10000);
+    await waitForText(page, "用时 ", 10000);
     assert.deepEqual(errors, []);
   });
 });

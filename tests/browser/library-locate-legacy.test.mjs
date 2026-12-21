@@ -192,7 +192,7 @@ test("老演示数据升级：真实第 1 代种子升级为每份产物一轮�
     await page.waitForSelector("[data-chat-scroll]", { timeout: 8000 });
     await sleep(500);
     assert.ok(await messageRowFor(page, "项目方案.pdf"), "老数据升级后应定位到 AI 产物消息");
-    assert.match(await page.$eval("[data-chat-scroll]", node => node.innerText), /任务已完成|正在生成/,
+    assert.match(await page.$eval("[data-chat-scroll]", node => node.innerText), /用时 \d+ 秒/,
       "老任务应补上 AI 执行过程");
   }, opts);
 });

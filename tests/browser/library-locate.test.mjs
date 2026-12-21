@@ -216,7 +216,7 @@ test("演示模式：定位到来源任务，目标消息进入视口并高亮",
       const user = chatRows.find(item => item.index === index - 2);
       assert.equal(user?.text.includes("请"), true, `AI 回复 ${index} 前应有对应的用户需求`);
       const processText = chatRows.find(item => item.index === index - 1)?.text ?? "";
-      assert.match(processText, /任务已完成|正在生成/, "用户需求与回复之间应有 AI 执行过程");
+      assert.match(processText, /用时 \d+ 秒/, "用户需求与回复之间应有 AI 执行过程");
     }
     assert.doesNotMatch(chatRows.find(item => item.index === row.index).text, /上传文件/, "产物消息不能是用户上传");
     const headerTitle = await page.evaluate(() => {

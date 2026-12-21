@@ -202,6 +202,8 @@ test("每一轮都有执行过程：创建一轮 + 每次运行一轮", () => {
     for (const record of runs) {
       const prev = conversation.messages[record.messageIndex - 1];
       assert.equal(prev?.role, "process", `${record.id} 的结果前面应是执行过程`);
+      const seconds = prev.processDurationMs / 1000;
+      assert.equal(`${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, "0")}s`, record.duration);
       assert.equal(conversation.messages[record.messageIndex - 2]?.role, "user", "过程前面才是提问");
       assert.equal(conversation.messages[record.messageIndex]?.role, "ai", "过程后面才是结果");
     }

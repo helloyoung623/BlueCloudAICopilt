@@ -1,7 +1,7 @@
 // 演示自动化任务的「模拟执行过程」。
 //
 // 真实链路里每轮提问都会先挂一条 role="process" 的消息（行动说明 + 折叠短语 + 动作行），
-// 完成后收成一行「任务已完成 〉」。演示种子原先只有「提问 / 回答」两条，看起来像系统
+// 完成后收成一行「用时 〉」。演示种子原先只有「提问 / 回答」两条，看起来像系统
 // 凭空吐出结果、没有执行过程。这里按任务和轮次补上等价的过程预设，结构与真 agent 一致：
 // 创建任务那一轮讲「怎么理解需求、怎么建任务」，每次执行那一轮讲「读了什么、抓了什么、
 // 哪一步失败」，失败轮的动作列表里明确写出失败点。
@@ -175,11 +175,13 @@ export function demoCreateProcess(): Message {
 }
 
 /** 某次执行那一轮的执行过程；failed 决定动作列表停在失败步骤。 */
-export function demoRunProcess(taskId: string, failed: boolean): Message {
+export function demoRunProcess(taskId: string, failed: boolean, duration?: string): Message {
   const preset = failed
     ? FAILED_PROCESS[taskId] ?? GENERIC_FAILED
     : RUN_PROCESS[taskId] ?? GENERIC_RUN;
   const message = processMessage(preset);
+  const match = /^(?:(\d+)m)?(\d+)s$/.exec(duration ?? "");
+  if (match) message.processDurationMs = (Number(match[1] ?? 0) * 60 + Number(match[2])) * 1000;
   if (!failed && taskId === "demo-automation-1") {
     message.rounds = [
       { summary: "我会先查阅近 24 小时的行业新闻和竞品公告。", title: "已收集行业新闻与竞品动态",

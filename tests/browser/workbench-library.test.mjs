@@ -281,8 +281,8 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
     }, { timeout: 8000 });
     // mock 任务在提问与回答之间要有 AI 执行过程（不是凭空直接出结果）
     const chatWithProcess = await page.$eval("[data-chat-scroll]", node => node.innerText);
-    assert.match(chatWithProcess, /任务已完成/, "mock 工作台任务应带执行过程");
-    await clickText(page, "任务已完成");
+    assert.match(chatWithProcess, /用时 \d+ 秒/, "mock 工作台任务应带执行过程");
+    await clickText(page, "用时 ");
     await clickText(page, "生成「项目交付看板」工作台页面");
     await page.waitForFunction(() => {
       const scroller = document.querySelector("[data-chat-scroll]");
