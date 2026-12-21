@@ -251,6 +251,36 @@ test("演示与非演示会话分开保存，切换和刷新后保留各自数�
   }, opts);
 });
 
+test("旧版遗留的演示缓存自动清掉，回到初始 mock；真实模式数据保留", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page }) => {
+    await page.evaluate(() => {
+      localStorage.clear();
+      localStorage.setItem(
+        "bluecloud.demo.bluecloud.app.conversations",
+        JSON.stringify([{ id: 999, title: "旧版演示缓存任务", messages: [] }]),
+      );
+      localStorage.setItem("bluecloud.demo.bluecloud.app.demoSeedVersion", "10");
+      localStorage.setItem(
+        "bluecloud.app.conversations",
+        JSON.stringify([{ id: 1000, title: "真实模式保留任务", messages: [] }]),
+      );
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => document.body.innerText.includes("独立任务：竞品分析"), { timeout: 10000 });
+
+    assert.ok(!(await page.evaluate(() => document.body.innerText.includes("旧版演示缓存任务"))));
+    const after = await page.evaluate(() => ({
+      demo: localStorage.getItem("bluecloud.demo.bluecloud.app.conversations") || "",
+      real: localStorage.getItem("bluecloud.app.conversations") || "",
+      epoch: localStorage.getItem("wb:demo-storage-epoch"),
+    }));
+    assert.ok(!after.demo.includes("旧版演示缓存任务"), "旧演示数据已从基线清掉");
+    assert.ok(after.demo.includes("独立任务：竞品分析") || after.demo.includes("竞品分析"), "演示基线已重新注入");
+    assert.ok(after.real.includes("真实模式保留任务"), "真实模式数据不被清理");
+    assert.equal(after.epoch, "memory-v1");
+  }, opts);
+});
+
 test("验证中途取消：请求随后成功也不能切换或保存凭证", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock }) => {
     await page.evaluate(() => {
