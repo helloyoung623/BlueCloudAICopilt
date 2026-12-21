@@ -179,5 +179,14 @@ export function demoRunProcess(taskId: string, failed: boolean): Message {
   const preset = failed
     ? FAILED_PROCESS[taskId] ?? GENERIC_FAILED
     : RUN_PROCESS[taskId] ?? GENERIC_RUN;
-  return processMessage(preset);
+  const message = processMessage(preset);
+  if (!failed && taskId === "demo-automation-1") {
+    message.rounds = [
+      { summary: "我会先查阅近 24 小时的行业新闻和竞品公告。", title: "已收集行业新闻与竞品动态",
+        actions: preset.actions.slice(0, 3), progress: { shown: 3, batchStart: 3 } },
+      { summary: "资料已收集齐，我会合并重复报道，按主题整理早报。", title: "已整理并生成每日早报",
+        actions: preset.actions.slice(3), progress: { shown: 2, batchStart: 2 } },
+    ];
+  }
+  return message;
 }

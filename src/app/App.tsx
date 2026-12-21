@@ -2172,6 +2172,7 @@ export default function App() {
     }
     // 真 agent 链路不预置任何本地工具步骤：模型没发 tool.call 前只显示中性的「正在理解」，
     // 收到真实 tool.call 后才按模型选择的工具追加步骤；若整轮无工具，answer.start 会直接收起这条 process。
+    const processStarted = Date.now();
     const initialProcess: Message = shouldGeneratePpt
       ? { role: "process", text: "", thinking: true, variant: "requirement", runId }
       : useRealAgent
@@ -2525,7 +2526,10 @@ export default function App() {
             const confirmed = confirmedByRound.current.get(confirmKey) ?? 0;
             const slot = targetRound.slots?.[confirmed];
             const claim = Number.isInteger(slot) && (slot as number) < targetRound.actions.length ? (slot as number) : -1;
-            const roundActions = claim >= 0 ? targetRound.actions : [...targetRound.actions, { label, icon }];
+            const roundActions = claim >= 0 ? [...targetRound.actions] : [...targetRound.actions, { label, icon }];
+            if (claim >= 0 && event.data.name === "web_search") {
+              roundActions[claim] = { ...roundActions[claim], icon: "search" };
+            }
             const activeIndex = claim >= 0 ? claim : roundActions.length - 1;
             confirmedByRound.current.set(confirmKey, confirmed + 1);
             rounds[target] = {
@@ -2561,8 +2565,12 @@ export default function App() {
               const roundActions = [...targetRound.actions];
               const activeIndex = targetRound.progress.batchStart;
               const finalLabel = typeof event.data.label === "string" ? event.data.label : "";
-              if (finalLabel && roundActions[activeIndex] && roundActions[activeIndex].label !== finalLabel) {
-                roundActions[activeIndex] = { ...roundActions[activeIndex], label: finalLabel };
+              if (roundActions[activeIndex]) {
+                const action = roundActions[activeIndex];
+                const label = finalLabel || action.label;
+                roundActions[activeIndex] = event.data.ok === false
+                  ? { label: /失败|未完成|未能|已拒绝/.test(label) ? label : `${label}失败`, icon: "react-fail" }
+                  : { ...action, label };
               }
               rounds[target] = { ...targetRound, actions: roundActions, progress: { shown: targetRound.progress.shown, batchStart: Math.min(activeIndex + 1, targetRound.progress.shown) } };
             }
@@ -2670,7 +2678,11 @@ export default function App() {
             const rounds = [...(next[idx].rounds ?? [])];
             if (!rounds.length) return next;
             const last = rounds[rounds.length - 1];
-            rounds[rounds.length - 1] = { ...last, progress: { shown: last.actions.length, batchStart: last.actions.length } };
+            const actions = [...last.actions];
+            if (event.data.ok === false && actions.length) {
+              actions[actions.length - 1] = { label: "回答未通过校验", icon: "react-fail" };
+            }
+            rounds[rounds.length - 1] = { ...last, actions, progress: { shown: actions.length, batchStart: actions.length } };
             next[idx] = { ...next[idx], rounds };
             return next;
           });
@@ -2681,9 +2693,10 @@ export default function App() {
           answerStarted = true;
           // 正文开始流式输出：整轮仍在生成中，发送按钮继续是「暂停生成」。
           const hadRealTools = realToolMode.current.get(convId) === true;
+          const processDurationMs = Date.now() - processStarted;
           applyToConversation(convId, prev => {
             const next = hadRealTools
-              ? prev.map(m => (m.role === "process" && m.thinking ? { ...m, thinking: false } : m))
+              ? prev.map(m => (m.role === "process" && m.thinking ? { ...m, thinking: false, processDurationMs } : m))
               : prev.filter(m => !(m.role === "process" && m.thinking));
             // 本轮工具已经建好任务时，卡片在这里就先挂上（不等 run.end），
             // 否则操作项会按「无卡片」的 120ms 先冒出来，卡片晚到再插到它上面把操作项顶下去。
@@ -2764,6 +2777,7 @@ export default function App() {
             ? event.data.followUps.filter((q): q is string => typeof q === "string" && Boolean(q.trim())).slice(0, 3)
             : [];
           const hadRealTools = realToolMode.current.get(convId) === true;
+          const processDurationMs = Date.now() - processStarted;
           // 本轮真的创建了自动化任务：卡片挂在回答下方，延展问题换成任务相关那三条
           // （模型生成追问时还不知道卡片的存在，给不出「执行记录在哪看」这类问题）。
           const automationKey = `${convId}:${runId}`;
@@ -2816,7 +2830,7 @@ export default function App() {
           const reportCard: Partial<Message> = reportArtifacts.length ? { artifacts: reportArtifacts } : {};
           applyToConversation(convId, prev => {
             const next = hadRealTools
-              ? prev.map(m => (m.role === "process" && m.thinking ? { ...m, thinking: false } : m))
+              ? prev.map(m => (m.role === "process" && m.thinking ? { ...m, thinking: false, processDurationMs } : m))
               : prev.filter(m => !(m.role === "process" && m.thinking));
             const idx = findLastIndex(next, m => m.role === "ai" && m.streaming);
             const content = finalText || "（模型未返回内容）";
@@ -2911,7 +2925,7 @@ export default function App() {
         applyToConversation(convId, prev => {
           const next = [...prev];
           const idx = findLastIndex(next, m => m.role === "process" && m.thinking);
-          if (idx !== -1) next[idx] = { ...next[idx], thinking: false };
+          if (idx !== -1) next[idx] = { ...next[idx], thinking: false, processDurationMs: Date.now() - processStarted };
           // 搜索卡片本身就是「来源」：用真实返回的条目数作为来源徽标数量，不再写死 9。
           next.push(cardDemo === "outlook"
             ? { role: "ai", needsTypewriter: true, at: Date.now(), text: "查到了以下邮件，共 3 封。", outlookMails: OUTLOOK_SAMPLE, sources: OUTLOOK_SAMPLE.map(m => ({ title: m.title, kind: "outlook" })), followUps: OUTLOOK_FOLLOW_UPS }

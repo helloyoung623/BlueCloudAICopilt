@@ -100,6 +100,7 @@ export type Message = {
   controlledProcess?: boolean;
   summary?: string;
   rounds?: AgentRound[];
+  processDurationMs?: number;
   sources?: AgentSource[];
   needsTypewriter?: boolean;
 };

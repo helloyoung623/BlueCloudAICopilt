@@ -283,7 +283,7 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
     const chatWithProcess = await page.$eval("[data-chat-scroll]", node => node.innerText);
     assert.match(chatWithProcess, /任务已完成/, "mock 工作台任务应带执行过程");
     await clickText(page, "任务已完成");
-    await clickText(page, "工作台搭建过程");
+    await clickText(page, "生成「项目交付看板」工作台页面");
     await page.waitForFunction(() => {
       const scroller = document.querySelector("[data-chat-scroll]");
       return Boolean(scroller && scroller.innerText.includes("读取在建项目进度与风险数据"));

@@ -29,7 +29,7 @@ test("正文正常结束：answer.end 后恢复发送按钮，不显示已停止
     const chat = await chatText(page);
     assert.ok(chat.includes(CHUNK_1), "完整正文应保留");
     assert.ok(!chat.includes("已停止生成"), "正常结束不应显示已停止生成");
-    assert.ok(chat.includes("任务已完成"), "正常结束的执行过程应显示任务已完成");
+    assert.match(chat, /用时 \d+ 秒/, "正常结束的执行过程应显示实际用时");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });
@@ -213,5 +213,69 @@ test("正文结束后收到后续 run.end：追问落地，正文不被重判为
     assert.ok(!(await hasVisibleButton(page, "发送失败")), "后续内容到达不应把正文判失败");
     assert.ok(await hasVisibleButton(page, "发送消息"), "整轮结束后仍可继续发送");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+test("多轮工具先收起再显示进度，正文等待整个过程收起，回看可独立展开", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    mock.hold({ summary: "我会查阅资料。", title: "资料检索" });
+    assert.ok(await sendMessage(page, "汇总行业动态"));
+    const session = await mock.waitForSession();
+    const emit = (type, data) => session.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+    const tool = (round, label, ok = true) => {
+      const data = { round, name: "web_search", callId: label, label, icon: "search" };
+      emit("tool.call", data);
+      emit("tool.result", { ...data, ok });
+    };
+    tool(0, "搜索行业新闻");
+    tool(0, "搜索官网公告");
+    await waitForText(page, "搜索官网公告");
+    await sleep(450);
+    assert.ok((await chatText(page)).includes("搜索行业新闻"));
+    await page.evaluate(() => {
+      window.framesSeen = [];
+      const root = document.querySelector("[data-process-phase]");
+      new MutationObserver(() => {
+        window.framesSeen.push([root.dataset.processPhase, root.innerText, !!document.querySelector(".conversation-messages .acrt")]);
+      }).observe(document.querySelector(".conversation-messages"), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["data-process-phase"] });
+    });
+    emit("plan.summary", { round: 1, text: "接下来整理结果。", title: "资料整理" });
+    tool(1, "读取行业周报");
+    tool(1, "读取竞品月报", false);
+    session.beginAnswer("本周行业动态如下");
+    session.finish();
+    await waitForText(page, "本周行业动态如下", 10000);
+    const frames = await page.evaluate(() => window.framesSeen);
+    for (const phase of ["fold", "pause", "finish", "closed"]) assert.ok(frames.some(f => f[0] === phase), phase);
+    assert.ok(frames.every(([phase, text, body]) => (!body || phase === "closed") &&
+      (!["fold", "pause"].includes(phase) || !text.includes("接下来"))));
+    assert.ok(frames.some(([phase, text]) => phase === "live" && text.includes("搜索 2 次") && text.includes("接下来")));
+    const buttons = '[data-process-phase="closed"] button';
+    await page.click(buttons);
+    await waitForText(page, "读取竞品月报失败");
+    assert.ok(!(await chatText(page)).includes("搜索官网公告"));
+    const [, first, second] = await page.$$(buttons);
+    const arrowOpacity = () => first.evaluate(button => getComputedStyle(button.lastElementChild).opacity);
+    await page.mouse.move(1, 1);
+    assert.equal(await arrowOpacity(), "0");
+    await first.hover();
+    assert.equal(await arrowOpacity(), "1");
+    assert.equal(await first.evaluate(button => button.textContent.trim()), "搜索 2 次");
+    await first.click();
+    const iconOpacity = (button, expected) => page.waitForFunction(
+      (node, value) => getComputedStyle(node.querySelector("img")).opacity === value,
+      { timeout: 3000 }, button, expected,
+    );
+    await iconOpacity(second, "0.38");
+    await second.hover();
+    await iconOpacity(second, "0.88");
+    await second.click();
+    assert.equal(await arrowOpacity(), "0", "展开后移开鼠标也隐藏箭头");
+    await waitForText(page, "搜索官网公告");
+    await page.mouse.move(1, 1);
+    await iconOpacity(second, "0.38");
+    await waitForText(page, "读取行业周报");
+    assert.ok(!(await chatText(page)).includes("已读取行业周报"));
+    assert.deepEqual(errors, []);
   });
 });
