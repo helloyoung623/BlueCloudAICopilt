@@ -21,6 +21,27 @@ import { DEMO_WORKBENCH_TASKS } from "./workbench/demo-workbench-data.ts";
 
 export const DEMO_STORAGE_PREFIX = "bluecloud.demo.";
 
+// ─────────────────────────────────────────────────────────────────────────────
+// 演示模式不落盘。
+//
+// 演示数据是给观众看的 mock：操作当下要在页面上生效，但刷新 / 重新进入演示
+// 模式后必须回到最初的 mock 样貌。因此凡是带 DEMO_STORAGE_PREFIX 前缀的键，
+// 读写都落在这份模块级内存表里，绝不碰 localStorage：
+// ・页面内：各 store 的 React state / 模块 state 照常更新，操作立即生效；
+// ・刷新页面：JS 上下文重建，内存表清空 → loadJSON 读不到 → 重新注入种子；
+// ・重新进入演示模式：setGlobalDemoMode 进入演示时清空内存表 → 同样回到种子。
+// 真实模式的键不带前缀，仍走 localStorage，行为完全不变。
+// ─────────────────────────────────────────────────────────────────────────────
+const demoMemory = new Map<string, string>();
+
+function isDemoKey(key: string): boolean {
+  return key.startsWith(DEMO_STORAGE_PREFIX);
+}
+
+function clearDemoMemory(): void {
+  demoMemory.clear();
+}
+
 // 全局模式快照：由 DemoModeProvider 写入，供非 React 代码同步读取。
 // 模块加载时就按 localStorage 初始化，保证外部 store / Artifact store 在 React
 // 渲染前就能读到正确模式；之后仍由 DemoModeProvider 在切换时同步写回。
@@ -45,6 +66,10 @@ export function getDemoMode(): boolean {
 export function setGlobalDemoMode(enabled: boolean): void {
   if (currentMode === enabled) return;
   currentMode = enabled;
+  // 重新进入演示模式：丢弃上一轮演示会话在内存里的操作结果，让各 store 的
+  // subscribeDemoMode 监听器重读时拿到空数据并重新注入种子（回到初始 mock）。
+  // 退出演示模式时不清：真实模式本就不读演示命名空间，清不清互不影响。
+  if (enabled) clearDemoMemory();
   listeners.forEach(listener => listener());
 }
 
@@ -68,7 +93,9 @@ export function scopedKey(base: string): string {
 
 export function loadJSON<T>(key: string): T | null {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = isDemoKey(key)
+      ? demoMemory.get(key) ?? null
+      : window.localStorage.getItem(key);
     if (!raw) return null;
     return JSON.parse(raw) as T;
   } catch {
@@ -79,7 +106,13 @@ export function loadJSON<T>(key: string): T | null {
 /** 写入 JSON；返回是否真的写成功（配额满 / 隐私模式返回 false，由调用方决定是否提示）。 */
 export function saveJSON(key: string, value: unknown): boolean {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    const raw = JSON.stringify(value);
+    if (isDemoKey(key)) {
+      // 演示模式：只写内存，不落盘。序列化成功即视为成功。
+      demoMemory.set(key, raw);
+    } else {
+      window.localStorage.setItem(key, raw);
+    }
     return true;
   } catch {
     // 隐私模式 / 配额满：不打断主流程，但要让调用方知道没写进去。
@@ -89,7 +122,8 @@ export function saveJSON(key: string, value: unknown): boolean {
 
 export function removeJSON(key: string): void {
   try {
-    window.localStorage.removeItem(key);
+    if (isDemoKey(key)) demoMemory.delete(key);
+    else window.localStorage.removeItem(key);
   } catch {
     // ignore
   }
@@ -113,7 +147,7 @@ export function modeScopedStorage(base: string): ModeStorageLike {
 
 function loadRaw(key: string): string | null {
   try {
-    return window.localStorage.getItem(key);
+    return isDemoKey(key) ? demoMemory.get(key) ?? null : window.localStorage.getItem(key);
   } catch {
     return null;
   }
@@ -121,7 +155,8 @@ function loadRaw(key: string): string | null {
 
 function saveRaw(key: string, value: string): void {
   try {
-    window.localStorage.setItem(key, value);
+    if (isDemoKey(key)) demoMemory.set(key, value);
+    else window.localStorage.setItem(key, value);
   } catch {
     // ignore
   }
@@ -129,11 +164,23 @@ function saveRaw(key: string, value: string): void {
 
 function removeRaw(key: string): void {
   try {
-    window.localStorage.removeItem(key);
+    if (isDemoKey(key)) demoMemory.delete(key);
+    else window.localStorage.removeItem(key);
   } catch {
     // ignore
   }
 }
+
+/**
+ * 尊重键前缀分流的 StorageLike：带演示前缀的键走内存，其余走 localStorage。
+ * 供自己拼键、绕过 scopedKey 的模块使用（资料库来源关联、演示工作台种子标记），
+ * 保证它们和 loadJSON/saveJSON 一样遵守「演示模式不落盘」。
+ */
+export const modeStorage: ModeStorageLike = {
+  getItem: key => loadRaw(key),
+  setItem: (key, value) => saveRaw(key, value),
+  removeItem: key => removeRaw(key),
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 各域示例种子（演示模式首次进入时注入；之后一律以用户操作后的持久化结果为准）。
