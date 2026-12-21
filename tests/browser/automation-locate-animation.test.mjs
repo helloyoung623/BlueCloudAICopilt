@@ -399,7 +399,14 @@ test("执行记录图钉把目标消息滚进视口，并带出该轮执行过�
     assert.equal(located.inViewport, true, "定位后目标结果应在视口内");
     assert.ok(located.scrollTop < located.maxScroll - 40, "不应被贴底跟随拉到底部");
     assert.ok(located.resultText.includes("行业新闻"), "落点就是这次执行的结果（简报正文）");
-    assert.ok(located.processText.includes("任务已完成"), "结果前面应带出该轮执行过程");
+    assert.equal(located.processText, "用时 3 分钟 12 秒", "显示这条运行记录的时长");
+    const process = `[data-message-index="${seeded.oldestIndex - 1}"] [data-process-phase="closed"]`;
+    await page.click(`${process} button`);
+    await page.waitForFunction(selector => document.querySelectorAll(selector + " button").length === 3, {}, process);
+    const [, first] = await page.$$(`${process} button`);
+    assert.equal(await first.evaluate(node => node.textContent.trim()), "收集行业新闻与竞品动态");
+    await first.click();
+    await waitForText(page, "读取任务配置与已授权的数据源");
     assert.ok(located.questionText.includes(seeded.oldestPrompt.slice(0, 10)), "过程前面是这次真正发出的指令");
 
     // ② 点失败那条（08:31）的图钉：过程里写明失败步骤，结果是失败说明。
@@ -426,7 +433,7 @@ test("执行记录图钉把目标消息滚进视口，并带出该轮执行过�
         processText: (process?.textContent || "").replace(/\s+/g, " ").trim(),
       };
     }, seeded.failedIndex);
-    assert.ok(failure?.processText.includes("部分步骤失败"), "失败轮同样有执行过程");
+    assert.ok(failure?.processText.includes("用时 1 分钟 5 秒 · 部分步骤失败"), "失败轮同样有执行过程");
     assert.ok(failure?.resultText.includes("失败原因"), "失败轮的结果是失败说明");
 
     assert.deepEqual(errors, [], "页面不应有 JS 错误");

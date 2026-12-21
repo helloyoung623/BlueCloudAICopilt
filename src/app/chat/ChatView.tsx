@@ -1196,12 +1196,20 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
   // 历史消息靠消息自身的 instant 标记判断（handleSelectHistory 载入时打标），
   // 新发送的消息不带标记 → 仍有打字与执行过程动画。不再按会话切换推断，避免误判新消息。
 
-  // once the whole task finishes, the three stage blocks merge into one collapsed
-  // "任务已完成" rendered at the position of the first process message
-  const processIndices = messages.map((m, i) => (m.role === "process" && !m.localDeletionProcess ? i : -1)).filter(i => i >= 0);
-  const firstProcessIndex = processIndices[0];
-  const processPresets = processIndices.map(i => messages[i].preset ?? PROCESS_PRESETS[messages[i].variant ?? "requirement"]);
-  const taskComplete = messages.some(m => m.role === "result") && !messages.some(m => m.role === "process" && m.thinking);
+  // 只合并同一次 PPT 生成的阶段，避免把会话中其他轮次的真实过程也收进去。
+  const pptGroups = new Map<number, Message[]>();
+  let pendingPpt: number[] = [];
+  messages.forEach((message, index) => {
+    if (message.role === "user") pendingPpt = [];
+    if (message.role === "process" && message.variant && !message.controlledProcess && !message.localDeletionProcess) {
+      pendingPpt.push(index);
+    }
+    if (message.role === "result" && pendingPpt.length) {
+      const group = pendingPpt.map(i => messages[i]);
+      pendingPpt.forEach((i, pos) => pptGroups.set(i, pos === 0 ? group : []));
+      pendingPpt = [];
+    }
+  });
   // 间距：执行过程/任务完成 → 回答 = 12px（Figma _AIMessage 内部 gap，紧凑贴合）；其余消息之间 = 32px
   const spacingBefore = (i: number): string => {
     if (i === 0) return "";
@@ -1275,8 +1283,8 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
                 if (i > revealed && !approvalNotice) return null;
                 // 流仍可写入正文。即使重新生成时揭示指针已越过这里，也要等本轮收起完成。
                 const prior = messages[i - 1];
-                if (msg.role === "ai" && prior?.role === "process" && prior.processDurationMs != null
-                  && !prior.instant && !prior.stopped && prior.runId !== closedRun && !taskComplete) return null;
+                if (msg.role === "ai" && !msg.approval && prior?.role === "process" && prior.processDurationMs != null
+                  && !prior.instant && !prior.stopped && prior.runId !== closedRun && !pptGroups.has(i - 1) && i === messages.length - 1) return null;
                 // key 带上会话 id + 消息角色：切换会话、以及同一 index 上 process→ai 替换时都强制重挂。
                 // 否则无工具轮里 process 被移除、ai 补到同一 index，React 会复用 process 的 ChatMessageRow
                 // 实例（revealed 仍是 MAX_SAFE_INTEGER），正文就会整段蹦出来而不是逐字打字。
@@ -1287,8 +1295,13 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
                 const enterKey = enterKeyOf(conversationId, msg, i);
                 const enter = canEnter && !enterState.keys.has(enterKey);
                 enteredKeys.add(enterKey);
-                if (msg.role === "process" && !msg.localDeletionProcess && taskComplete) {
-                  return i === firstProcessIndex ? <div key={rowKey} className={`w-full ${spacingBefore(i)}`}><MergedProcess presets={processPresets} /></div> : null;
+                const group = pptGroups.get(i);
+                if (group) {
+                  if (!group.length) return null;
+                  const presets = group.map(m => m.preset ?? PROCESS_PRESETS[m.variant ?? "requirement"]);
+                  const durationMs = group.every(m => m.processDurationMs != null)
+                    ? group.reduce((total, m) => total + (m.processDurationMs ?? 0), 0) : undefined;
+                  return <div key={rowKey} className={`w-full ${spacingBefore(i)}`}><MergedProcess presets={presets} durationMs={durationMs} /></div>;
                 }
                 const approval = msg.approval;
                 return (

@@ -218,10 +218,16 @@ test("模拟 PPT 生成流程不写真实模式来源关联", { timeout: 180000 
     };
     await clickPanelButton("确认制作需求", "确认");
     await page.waitForFunction(() => document.body.innerText.includes("PPT大纲"), { timeout: 60000 });
-    // 大纲弹层是倒计时自动确认（「后自动确认」），不是按钮；等它自己进入生成流程。
     await page.waitForFunction(() => document.body.innerText.includes("后自动确认"), { timeout: 8000 });
-    // 模拟产物落地的耗时流程（需求确认 24s + 大纲倒计时 + PPT 模拟生成 20s）
-    await sleep(30000);
+    await clickPanelButton("PPT大纲", "确认");
+    // 三个阶段实际共约 59 秒，最终合并成一个用时入口，展开后仍有三组操作。
+    const timeline = '[data-chat-scroll] [data-process-phase="closed"]';
+    await page.waitForFunction(selector => {
+      const rows = document.querySelectorAll(selector);
+      return rows.length === 1 && rows[0].innerText.startsWith("用时 ") && document.body.innerText.includes("PPT 已经为您制作完成");
+    }, { timeout: 45000 }, timeline);
+    await page.$eval(timeline + " button", button => button.click());
+    await page.waitForFunction(selector => document.querySelectorAll(selector + " button").length === 4, {}, timeline);
 
     assert.deepEqual(await page.evaluate(() => window.__realLinkWrites), [],
       "模拟 PPT 是演示流程，不应写真实模式来源关联");

@@ -141,16 +141,12 @@ test("项目 PDF 待审批可刷新恢复，批准后只删除目标文件与本
     const process = '[data-testid="local-deletion-process"]';
     await page.waitForFunction(selector => document.querySelector(`${selector} p`)?.textContent === "正在处理删除请求", {}, process);
     assert.deepEqual(await page.$eval(process, node => [
-      node.querySelector("button")?.textContent,
       node.querySelector(".tool-loading")?.innerText,
       getComputedStyle(node.querySelector(".tool-loading")).animationName,
-    ]), ["删除审批", "正在等待删除审批", "toolScan"]);
+    ]), ["正在等待删除审批", "toolScan"]);
     assert.ok(!(await chatText(page)).includes("请确认是否"));
-    await page.click(`${process} button[aria-expanded="true"]`);
-    await page.waitForSelector(`${process} button[aria-expanded="false"]`);
-    assert.equal(await page.$(`${process} .tool-loading`), null);
+    assert.equal(await page.$(`${process} button`), null, "单项审批直接显示等待状态");
     assert.ok(await page.$(APPROVAL_CARD));
-    await page.click(`${process} button[aria-expanded="false"]`);
     const frames = await page.evaluate(() => window.deletionFrames);
     assert.ok(frames.some(frame => frame.stage === "identify" && !frame.card));
     assert.ok(frames.some(frame => frame.stage === "check" && !frame.card));
@@ -171,13 +167,13 @@ test("项目 PDF 待审批可刷新恢复，批准后只删除目标文件与本
     await waitForText(page, "已从项目来源删除文件「项目方案.pdf」。", 10000);
     const completed = `${process}[data-deletion-stage="deleted"]`;
     const disclosure = `${completed} button`;
-    assert.equal(await page.$eval(disclosure, node => node.textContent), "任务已完成");
+    assert.match(await page.$eval(disclosure, node => node.textContent), /^用时 \d+ 秒$/);
     assert.ok(await page.$(`${disclosure}[aria-expanded="false"]`));
     assert.equal(await page.$(`${completed} [role="status"]`), null);
     assert.equal(await page.$(APPROVAL_CARD), null);
     await page.click(disclosure);
     await page.waitForSelector(`${disclosure}[aria-expanded="true"]`);
-    assert.equal(await page.$eval(`${completed} [role="status"]`, node => node.textContent), "已执行删除");
+    assert.equal(await page.$eval(`${completed} [role="status"]`, node => node.textContent), "执行删除");
     assert.deepEqual(await storedProjectFileNames(page), ["保留.pdf"]);
     await waitForBlobDeletion(page);
     await reloadReady(page);
@@ -199,13 +195,13 @@ test("拒绝删除文件保留内容，同名文件不会生成审批", { timeou
     await waitForText(page, "已拒绝删除，文件「项目方案.pdf」已保留。", 10000);
     const completed = '[data-testid="local-deletion-process"][data-deletion-stage="kept"]';
     const disclosure = `${completed} button`;
-    assert.equal(await page.$eval(disclosure, node => node.textContent), "任务已完成");
+    assert.match(await page.$eval(disclosure, node => node.textContent), /^用时 \d+ 秒$/);
     assert.ok(await page.$(`${disclosure}[aria-expanded="false"]`));
     assert.equal(await page.$(`${completed} [role="status"]`), null);
     assert.equal(await page.$(APPROVAL_CARD), null);
     await page.click(disclosure);
     await page.waitForSelector(`${disclosure}[aria-expanded="true"]`);
-    assert.equal(await page.$eval(`${completed} [role="status"]`, node => node.textContent), "已拒绝删除");
+    assert.equal(await page.$eval(`${completed} [role="status"]`, node => node.textContent), "拒绝删除");
     assert.deepEqual(await storedProjectFileNames(page), ["项目方案.pdf", "保留.pdf"]);
     await seedProjectFiles(page, true);
     assert.ok(await clickSidebarTask(page, control.title));

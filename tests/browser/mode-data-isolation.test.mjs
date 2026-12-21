@@ -348,6 +348,8 @@ test("删除审批演示使用普通任务入口，审批不调用 API，真实�
       assert.ok(await clickSidebarTask(page, taskTitle));
       await waitForText(page, "允许删除「旧版销售报表.xlsx」内容吗？");
       await waitForText(page, "正在等待删除审批");
+      assert.equal(await page.$('[data-testid="local-deletion-process"] button'), null);
+      assert.ok(await page.$('[data-testid="local-deletion-process"] .tool-loading'));
       await waitForText(page, "这是演示示例，批准或拒绝都不会删除文件。");
       const fullReply = result + "仅演示审批结果，文件未删除。";
       await page.evaluate(reply => {
@@ -366,7 +368,7 @@ test("删除审批演示使用普通任务入口，审批不调用 API，真实�
       const frames = await page.evaluate(() => window.demoReplyFrames);
       assert.ok(frames.some(frame => frame.text.length < fullReply.length && !frame.actions));
       assert.equal(frames.at(-1)?.text, fullReply);
-      await waitForText(page, "任务已完成");
+      await waitForText(page, "用时 ");
       const replyTime = () => page.$eval(".conversation-messages .ac-actions .tabular-nums", node => node.textContent);
       await page.waitForSelector(".conversation-messages .ac-actions .tabular-nums");
       const visibleTime = await replyTime();

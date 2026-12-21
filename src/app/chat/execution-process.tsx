@@ -5,7 +5,7 @@ import svgProgress from "@/imports/渐进式ReAct/svg-x4n03n8we0";
 import type { AgentRound, LocalDeletionStage, ProcessPreset, ProcessVariant, ToolKind } from "./types";
 import { useLocale } from "../i18n";
 
-// 灰色折叠入口（「任务已完成」/「执行步骤」等）的统一 hover 反馈：
+// 用时和工具组折叠入口的统一 hover 反馈：
 // 文字与 chevron 一起从 0.38 加深到正文色 0.88，和下方正文文案保持一致。
 // 用 button 自身的 :hover 而非 group-hover：group-hover 要求目标元素是 .group 的后代，
 // 而这里 button 本身就是 hover 目标，用 group-hover 不会命中。
@@ -114,8 +114,10 @@ function stageTitle({ title, actions }: AgentRound) {
   return `${completedLabel(actions[0])}等 ${actions.length} 项操作`;
 }
 
-function durationLabel(ms: number, english: boolean) {
-  const seconds = Math.max(1, Math.round(ms / 1000));
+// 旧记录和静态演示缺计时数据，用步骤数生成固定示例值，切换会话或刷新时不跳变。
+function durationLabel(ms: number | undefined, english: boolean, steps: number) {
+  const elapsed = ms ?? (3 + steps * 2) * 1000;
+  const seconds = Math.max(1, Math.round(elapsed / 1000));
   const minutes = Math.floor(seconds / 60);
   const time = [minutes && `${minutes}${english ? "m" : " 分钟"}`, seconds % 60 && `${seconds % 60}${english ? "s" : " 秒"}`].filter(Boolean).join(" ");
   return english ? `Worked for ${time}` : `用时 ${time}`;
@@ -222,9 +224,9 @@ function StageTimeline({ rounds, running, instant, stopped, durationMs, onClosed
     return () => window.clearTimeout(timer);
   }, [skip, phase]);
   const error = stages.some(s => s.actions.some(failed));
-  const label = stopped ? t("已停止生成") : durationMs == null
-    ? t(error ? "部分步骤失败" : "任务已完成")
-    : durationLabel(durationMs, locale === "en") + (error ? " · " + t("部分步骤失败") : "");
+  const steps = stages.reduce((sum, item) => sum + item.actions.length, 0);
+  const label = stopped ? t("已停止生成")
+    : durationLabel(durationMs, locale === "en", steps) + (error ? " · " + t("部分步骤失败") : "");
   const history = closed ? stages : stages.slice(0, current + (phase === "pause" ? 1 : 0));
   const finishing = phase === "finish";
   const folding = phase === "fold";
@@ -245,92 +247,6 @@ function StageTimeline({ rounds, running, instant, stopped, durationMs, onClosed
       </div>}
     </motion.div>}
   </div>;
-}
-
-/** 行动说明在执行时是「正在…」；跑完后还留着「正在」会和上面的「任务已完成」打架，
- *  完成态统一改成「已…」，并给「并」补个逗号（已查询重庆天气，并判断是否适合出行）。 */
-function doneSummary(summary: string) {
-  const text = String(summary ?? "").trim();
-  if (!text.startsWith("正在")) return text;
-  return text.replace(/^正在/, "已").replace(/并(?=[^，。])/g, "，并");
-}
-
-function IntentBlock({ running, stopped = false, summary, title, actions, progress, stepEndRef, animateIn = false }: { running: boolean; stopped?: boolean; summary: string; title?: string; actions: AgentRound["actions"]; progress: AgentRound["progress"]; stepEndRef?: { current: HTMLDivElement | null }; animateIn?: boolean }) {
-  const { t } = useLocale();
-  const [expanded, setExpanded] = useState(running);
-  useEffect(() => { setExpanded(running); }, [running]);
-  const hasSummary = summary.trim().length > 0;
-  const targetShown = Math.min(actions.length, progress?.shown ?? actions.length);
-  const batchStart = Math.min(targetShown, progress?.batchStart ?? targetShown);
-  // 动作都跑完、但正文还没开始（模型在生成回答）时继续给一行 loading，
-  // 否则工具结束后会有几秒完全静止，看起来像卡住。
-  const showGenerating = running && targetShown >= actions.length && batchStart >= actions.length;
-  // 逐条揭示（用户要求）：服务端可能把整组执行意图一次性下发（plan.summary），
-  // 直接渲染就会「一下全冒出来」。整块内容排成一条序列——
-  // 行动说明 → 折叠短语 → 每条动作 → 「正在生成回答」，第一条立刻出现，
-  // 之后每条间隔 400ms。历史/已完成任务（animateIn=false 或已结束）直接全量。
-  const staggered = running && animateIn;
-  const headRows = (hasSummary ? 1 : 0) + (actions.length > 0 ? 1 : 0);
-  const targetStep = headRows + targetShown + (showGenerating ? 1 : 0);
-  const [step, setStep] = useState(0);
-  // 行动说明（用户可见的推理摘要）也要打字机效果：这一行打完再出下一行，
-  // 否则文字还没出现完，折叠短语/动作行就顶上来了。
-  const [summaryTyped, setSummaryTyped] = useState(false);
-  useEffect(() => { if (!staggered) setSummaryTyped(true); }, [staggered]);
-  useEffect(() => {
-    if (!staggered || step >= targetStep) return;
-    if (step === 1 && hasSummary && !summaryTyped) return;
-    const id = window.setTimeout(() => setStep(s => s + 1), step === 0 ? 0 : 400);
-    return () => window.clearTimeout(id);
-  }, [staggered, step, targetStep, summaryTyped, hasSummary]);
-  const revealed = staggered ? Math.min(step, targetStep) : targetStep;
-  const showSummary = hasSummary && revealed >= 1;
-  const showTitle = actions.length > 0 && revealed >= (hasSummary ? 1 : 0) + 1;
-  const shown = Math.max(0, Math.min(revealed - headRows, targetShown));
-  const generatingShown = showGenerating && revealed >= headRows + targetShown + 1;
-  // 动作列表：执行中必须用静态容器。ToolLoading 的扫描效果靠 background-clip:text，
-  // 一旦套上 framer-motion 的 opacity/height 入场动画（会创建合成层，动画期间 opacity:0），
-  // 文字会整段透明不可见，看起来就是「工具调用没有 loading」。
-  const list = (
-    <div className="flex flex-col gap-[12px]">
-      {actions.slice(0, shown).map(({ label, icon }, index) => {
-        // 被中断的一轮：正在跑的那一步不会再跑下去，不显示转圈，
-        // 也不把它算成已完成（文案保持原样，不做「正在…」→「已…」的改写）。
-        const pending = !stopped && index >= batchStart;
-        return (
-          <div key={`${label}-${index}`} className="flex items-center gap-[8px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">
-            {pending ? <RadarArcLoader /> : <TaskIcon type={icon} />}
-            {pending ? <ToolLoading text={t(runningActionText(label))} /> : <span>{label}</span>}
-          </div>
-        );
-      })}
-      {/* 动作都跑完、但正文还没开始（模型在生成回答）时继续给一行 loading，
-          否则工具结束后会有几秒完全静止，看起来像卡住；同样按 400ms 排在最后出现 */}
-      {generatingShown && (
-        <div className="flex items-center gap-[8px] text-[14px] leading-[22px] tracking-[0.014px]">
-          <RadarArcLoader />
-          <ToolLoading text={t("正在生成回答")} />
-        </div>
-      )}
-      <div ref={stepEndRef} aria-hidden className="h-px w-full shrink-0" />
-    </div>
-  );
-  return (
-    <div className="flex flex-col gap-[12px]">
-      {showSummary && <p className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]"><Typewriter text={running || stopped ? summary : doneSummary(summary)} speed={staggered ? 26 : 16} onDone={() => setSummaryTyped(true)} /></p>}
-      {showTitle && (
-        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} className={`${DISCLOSURE_TRIGGER_CLASS} gap-[8px]`}>
-          {/* 折叠入口写「这一组动作在做什么」的静态短语（天气查询与出行建议），
-              不是「显示执行意图」这种功能名——那是内部叫法，不该出现在界面上 */}
-          <span className={DISCLOSURE_LABEL_CLASS}>{title || "执行过程"}</span>
-          <TaskIcon type="chevron" expanded={expanded} />
-        </button>
-      )}
-      {expanded && actions.length > 0 && (running
-        ? list
-        : <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} transition={{ duration: 0.2, ease: "easeOut" }} className="flex flex-col gap-[12px] overflow-hidden">{list}</motion.div>)}
-    </div>
-  );
 }
 
 function Typewriter({ text, speed = 30, className, onDone, instant = false }: { text: string; speed?: number; className?: string; onDone?: () => void; instant?: boolean }) {
@@ -407,8 +323,8 @@ function ProcessDisclosure({ label, expanded, onToggle }: { label: string; expan
   );
 }
 
-function LocalDeletionProcess({ stage, stopped }: { stage: LocalDeletionStage; stopped: boolean }) {
-  const { t } = useLocale();
+function LocalDeletionProcess({ stage, stopped, durationMs }: { stage: LocalDeletionStage; stopped: boolean; durationMs?: number }) {
+  const { t, locale } = useLocale();
   const [expanded, setExpanded] = useState(false);
   const completed = !stopped && (stage === "deleted" || stage === "kept" || stage === "simulated");
   const active = !stopped && (stage === "identify" || stage === "check" || stage === "waiting");
@@ -417,9 +333,9 @@ function LocalDeletionProcess({ stage, stopped }: { stage: LocalDeletionStage; s
     check: "正在核对删除目标",
     waiting: "正在等待删除审批",
     "needs-target": "需要明确删除目标",
-    deleted: "已执行删除",
-    kept: "已拒绝删除",
-    simulated: "已允许删除（演示）",
+    deleted: "执行删除",
+    kept: "拒绝删除",
+    simulated: "允许删除（演示）",
     failed: "未执行删除",
   }[stage];
 
@@ -427,11 +343,12 @@ function LocalDeletionProcess({ stage, stopped }: { stage: LocalDeletionStage; s
     <div aria-label={t("删除审批")} data-testid="local-deletion-process"
       data-deletion-stage={stopped ? "stopped" : stage}
       className="flex w-full max-w-[768px] flex-col gap-[12px]">
-      {completed && <ProcessDisclosure label={t("任务已完成")} expanded={expanded} onToggle={() => setExpanded(value => !value)} />}
+      {completed && <ProcessDisclosure label={durationLabel(durationMs, locale === "en", 1)} expanded={expanded} onToggle={() => setExpanded(value => !value)} />}
       {active ? (
-        // 等待动画仅用于审批过程，生成任务已暂停。
-        <IntentBlock running summary={t("正在处理删除请求")} title={t("删除审批")}
-          actions={[{ label: status, icon: "react-check" }]} progress={{ shown: 1, batchStart: 0 }} />
+        <div className="flex flex-col gap-[10px] text-[14px] leading-[22px] text-black/85">
+          <p>{t("正在处理删除请求")}</p>
+          <ToolRows live stage={{ summary: "", actions: [{ label: status, icon: "react-check" }], progress: { shown: 1, batchStart: 0 } }} />
+        </div>
       ) : (!completed || expanded) && (
         <div role="status" className="flex items-center gap-[8px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.60)]">
           <TaskIcon type={stopped || stage === "failed" ? "react-fail" : stage === "needs-target" ? "clarify" : "react-check"} />
@@ -445,130 +362,36 @@ function LocalDeletionProcess({ stage, stopped }: { stage: LocalDeletionStage; s
 function ExecutionProcess({ running, stopped = false, waitingApproval = false, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, durationMs, onProgress, variant = "requirement", preset: customPreset, onGoalDone }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; durationMs?: number; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void }) {
   const { t } = useLocale();
   const preset = customPreset ?? PROCESS_PRESETS[variant];
-  const actions = preset.actions;
-  const total = actions.length;
-  // 被用户中断的一轮：收尾文案是「已停止生成」，不能写成「任务已完成」。
-  const finishedLabel = t(stopped ? "已停止生成" : "任务已完成");
-  // 恢复用的进度快照（不放进 effect 依赖，避免上报后自我重置）
-  const progressRef = useRef(progress);
-  progressRef.current = progress;
+  const total = preset.actions.length;
+  const [shown, setShown] = useState(progress?.shown ?? 0);
   const onProgressRef = useRef(onProgress);
   onProgressRef.current = onProgress;
-  const [expanded, setExpanded] = useState(Boolean(instant && running));
-  // 完成态里「显示执行意图」单独一层折叠，和外层「任务已完成」互不影响
-  const [intentExpanded, setIntentExpanded] = useState(false);
-  const [visibleActions, setVisibleActions] = useState(instant && running ? (progress?.shown ?? total) : 0);
-  // index of the first item in the batch that is currently executing
-  const [batchStart, setBatchStart] = useState(instant && running ? (progress?.batchStart ?? Math.max(0, (progress?.shown ?? total) - 1)) : 0);
-  // becomes true once the goal typewriter has finished for the active run
-  const [goalTyped, setGoalTyped] = useState(instant);
-  const stepEndRef = useRef<HTMLDivElement>(null);
-  const onGoalDoneRef = useRef(onGoalDone);
-  onGoalDoneRef.current = onGoalDone;
-  // goal 里含完整提问，长提问逐字打要十几秒：按总时长约 2.2s 反推速度，
-  // 短文本仍是 30ms/字（原速），长文本加速，避免展开前干等。
-  const goalSpeed = Math.min(30, Math.max(5, Math.round(2200 / Math.max(1, (preset.goal ?? "").length))));
-  // 真 agent 链路不展示「任务目标：…」引导句：等待阶段直接显示带扫描效果的「正在思考」。
-  // 演示链路现在也改用规范的两层结构（行动说明 + 折叠短语 + 动作），不再有「任务目标」打字机，
-  // 只有仍带 goal 的旧数据才保留打字效果。
-  const showGoal = !controlled && Boolean(preset.goal);
-  const stepsReady = controlled || goalTyped;
+  const onDoneRef = useRef(onGoalDone);
+  onDoneRef.current = onGoalDone;
 
-  const staged = (!!rounds?.length || (!controlled && !!customPreset?.summary)) && !waitingApproval && !processStatus && !localDeletionStage;
-  // 兜底：思考结束切到折叠态时也必须推进消息揭示指针。
-  // 长提问的 goal 可能还没打完就被切成折叠（Typewriter 卸载后 onDone 不再触发），
-  // 若不推进，后续 AI 回复会被 revealed 机制（i > revealed）永久挡住 → 表现为「执行过程停住」。
+  // 仅本地演示按计时器推进。真实请求的步骤完全来自事件流。
   useEffect(() => {
-    if (!running && !staged) onGoalDoneRef.current?.();
-  }, [running, staged]);
+    if (!running || controlled || instant || localDeletionStage || shown >= total) return;
+    const timer = window.setTimeout(() => {
+      setShown(shown + 1);
+      onProgressRef.current?.({ shown: shown + 1, batchStart: shown });
+    }, shown ? 900 + Math.floor(Math.random() * 700) : 320);
+    return () => window.clearTimeout(timer);
+  }, [running, controlled, instant, localDeletionStage, shown, total]);
 
-  // reset / finalize state whenever the running flag flips
+  const approval = !!(localDeletionStage || waitingApproval || processStatus);
   useEffect(() => {
-    if (!running) {
-      // execution finished — collapse and show the full step list on demand
-      setExpanded(false);
-      setVisibleActions(total);
-      setBatchStart(total);
-      setGoalTyped(false);
-      return;
-    }
-    if (instant) {
-      // 历史载入且该任务仍在执行：恢复切走前的步骤进度，
-      // 并把最后一批保留为 loading 态，避免重新进入后「工具 loading 消失」。
-      const shown = progressRef.current?.shown ?? total;
-      setExpanded(true);
-      setVisibleActions(shown);
-      setBatchStart(progressRef.current?.batchStart ?? Math.max(0, shown - 1));
-      setGoalTyped(true);
-      return;
-    }
-    setExpanded(false);
-    setVisibleActions(0);
-    setBatchStart(0);
-    // 历史消息：goal 已视为展示完毕，避免子组件 onDone 先于本 effect 执行后被重置为 false；
-    // 没有 goal 打字机（新结构：行动说明直接显示）时同样视为已就绪，否则动作永远不揭示。
-    setGoalTyped(instant || !showGoal);
-  }, [running, total, instant, showGoal]);
+    if (approval && !running) onDoneRef.current?.();
+  }, [approval, running]);
 
-  // 把执行进度回写到消息上，切走任务再回来时能接着显示
-  useEffect(() => {
-    if (!running || instant || controlled) return; // 受控模式的进度来自服务端，不需要回写
-    onProgressRef.current?.({ shown: visibleActions, batchStart });
-  }, [running, visibleActions, batchStart, instant, controlled]);
-
-  // 受控模式的步骤由服务端推进。
-  // 同时把 progress 同步进本地 state（用于滚动/展开），并强制 goal 视为已打完、列表展开。
-  useEffect(() => {
-    if (!controlled || !running || staged) return;
-    setGoalTyped(true);
-    setExpanded(true);
-    const shown = progress?.shown ?? visibleActions;
-    setVisibleActions(shown);
-    setBatchStart(progress?.batchStart ?? shown);
-  }, [controlled, running, staged, progress?.shown, progress?.batchStart]);
-
-  // reveal the tools only after the goal typewriter has actually finished
-  useEffect(() => {
-    if (!running || !goalTyped) return;
-    if (controlled) return; // 真 agent：进度由服务端事件驱动，不用本地伪节奏
-    if (instant) {
-      // 历史消息：进度已由上面的 reset effect 恢复，不重播逐批 reveal
-      return;
-    }
-    setExpanded(true);
-    let shown = 0;
-    let revealTimer: number | undefined;
-    // 每次只出现 1 个工具；批间隔 0.9~1.6s，逐个推进但保持节奏。
-    const revealBatch = () => {
-      const batchSize = 1;
-      const start = shown;
-      shown = Math.min(total, shown + batchSize);
-      setBatchStart(start);
-      setVisibleActions(shown);
-      if (shown < total) revealTimer = window.setTimeout(revealBatch, 900 + Math.floor(Math.random() * 700));
-    };
-    revealTimer = window.setTimeout(revealBatch, 320);
-    return () => { if (revealTimer) window.clearTimeout(revealTimer); };
-  }, [running, goalTyped, total, instant]);
-
-  // keep the newest step in view while the agent is running —— 但只在用户仍贴着底部时跟，
-  // 用户自己往上翻了就别把他拽回来（工具步骤会一条条出现，抢滚动会很难读）。
-  useEffect(() => {
-    if (staged || !running || visibleActions === 0) return;
-    const node = stepEndRef.current;
-    if (!node) return;
-    const scroller = node.closest("[data-chat-scroll]") as HTMLElement | null;
-    if (scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 80) return;
-    node.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [visibleActions, running, staged]);
-
-  // 审批等待 / 终态必须先跑完上面所有 hooks 再按状态分支，
-  // 否则 React 在「执行中 → 等待审批 → 恢复」之间看到的 hook 数量会变化（error #300）。
-  if (localDeletionStage) return <LocalDeletionProcess stage={localDeletionStage} stopped={stopped} />;
-  if (waitingApproval || processStatus) {
-    const label = waitingApproval
-      ? "等待审批"
-      : processStatus === "unknown"
+  if (localDeletionStage) return <LocalDeletionProcess stage={localDeletionStage} stopped={stopped} durationMs={durationMs} />;
+  if (waitingApproval) {
+    return <div role="status" className="text-[14px] leading-[22px]">
+      <ToolRows live stage={{ summary: "", actions: [{ label: "正在等待审批", icon: "react-check" }], progress: { shown: 1, batchStart: 0 } }} />
+    </div>;
+  }
+  if (processStatus) {
+    const label = processStatus === "unknown"
         ? "删除结果未知，已禁止重试"
         : processStatus === "executed"
           ? "删除已执行，但后续处理失败"
@@ -576,133 +399,31 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, p
     return <div role="status" aria-live="polite" className="w-full max-w-[768px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)]">{t(label)}</div>;
   }
 
-  if (staged) {
-    const records = rounds?.length ? rounds : [{
-      summary: preset.summary ?? "", title: preset.title, actions,
-      progress: running ? { shown: visibleActions, batchStart } : { shown: total, batchStart: total },
-    }];
-    return <StageTimeline rounds={records} running={running} instant={instant} stopped={stopped}
-      durationMs={durationMs} onClosed={onGoalDone} />;
+  if (controlled && running && !rounds?.length && !summary && !progress?.shown) {
+    return <ToolLoading text={t(customPreset?.running ?? "正在思考")} />;
   }
 
-  if (!running) {
-    // 完成后整块收进「任务已完成 〉」（Figma 4379:44310），展开后才是
-    // 行动说明 → 折叠短语 → 动作行。真 agent 与演示链路（卡片 / PPT）现在同一套结构。
-    if (controlled || preset.summary) {
-      const intentSummary = (summary ?? preset.summary ?? "").trim();
-      return (
-        <div className="w-full max-w-[768px] flex flex-col gap-[12px]">
-          <ProcessDisclosure label={finishedLabel} expanded={expanded} onToggle={() => setExpanded(v => !v)} />
-          {expanded && <div className="flex flex-col gap-[12px]">
-            {intentSummary && <p className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{intentSummary}</p>}
-            {actions.length > 0 && (
-              <button onClick={() => setIntentExpanded(v => !v)} className={`${DISCLOSURE_TRIGGER_CLASS} gap-[8px]`}>
-                <span className={DISCLOSURE_LABEL_CLASS}>{preset.title ?? "执行过程"}</span>
-                <TaskIcon type="chevron" expanded={intentExpanded} />
-              </button>
-            )}
-            {intentExpanded && <div className="flex flex-col gap-[12px]">
-              {actions.map(({ label, icon }) => <div key={label} className="flex items-center gap-[8px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]"><TaskIcon type={icon} /><span>{label}</span></div>)}
-            </div>}
-          </div>}
-        </div>
-      );
-    }
-    return (
-      <div className="w-full max-w-[768px] flex flex-col gap-[12px]">
-        <>
-          <button onClick={() => setExpanded(v => !v)} className={`${DISCLOSURE_TRIGGER_CLASS} gap-[8px]`}>
-            <span className={DISCLOSURE_LABEL_CLASS}>{preset.running}</span>
-            <TaskIcon type="chevron" expanded={expanded} />
-          </button>
-          {expanded && <div className="flex flex-col gap-[12px]">
-            {showGoal && <p className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{preset.goal}</p>}
-            {actions.map(({ label, icon }) => <div key={label} className="flex items-center gap-[8px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]"><TaskIcon type={icon} /><span>{label}</span></div>)}
-          </div>}
-        </>
-      </div>
-    );
-  }
-  // PPT 三阶段沿用独立的展示逻辑，
-  // 只是动作进度由本地的逐条揭示（visibleActions / batchStart）驱动。
-  if (!controlled && preset.summary) {
-    return (
-      <div className="w-full max-w-[768px]">
-        <IntentBlock
-          running
-          animateIn={false}
-          summary={preset.summary}
-          title={preset.title}
-          actions={actions}
-          progress={{ shown: visibleActions, batchStart }}
-          stepEndRef={stepEndRef}
-        />
-      </div>
-    );
-  }
-  return (
-    <div className="w-full max-w-[768px] flex flex-col gap-[12px]">
-      {showGoal && <p className="text-[14px] leading-[22px] font-normal text-[rgba(0,0,0,0.88)] tracking-[0.014px]"><Typewriter instant={instant} text={preset.goal!} speed={goalSpeed} onDone={() => { setGoalTyped(true); onGoalDone?.(); }} /></p>}
-      {stepsReady && (<>
-        {controlled ? (
-          !summary?.trim() ? (
-            <div className="flex items-center"><ToolLoading text={preset.running} /></div>
-          ) : (
-            <>
-              <p className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">{summary}</p>
-              {actions.length > 0 && (
-                <button onClick={() => setExpanded(v => !v)} className={`${DISCLOSURE_TRIGGER_CLASS} gap-[8px]`}>
-                  <span className={DISCLOSURE_LABEL_CLASS}>{preset.title ?? "执行过程"}</span>
-                  <TaskIcon type="chevron" expanded={expanded} />
-                </button>
-              )}
-            </>
-          )
-        ) : (
-          <button onClick={() => setExpanded(v => !v)} className={`${DISCLOSURE_TRIGGER_CLASS} gap-[8px]`}>
-            <span className={DISCLOSURE_LABEL_CLASS}>{preset.running}</span>
-            <TaskIcon type="chevron" expanded={expanded} />
-          </button>
-        )}
-        {expanded && actions.length > 0 && <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} transition={{ duration: 0.2, ease: "easeOut" }} className="flex flex-col gap-[12px] overflow-hidden">
-          {actions.slice(0, visibleActions).map(({ label, icon }, index) => <motion.div key={label} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18, ease: "easeOut" }} className="flex items-center gap-[8px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">
-            {index >= batchStart ? <RadarArcLoader /> : <TaskIcon type={icon} />}
-            {index >= batchStart ? <ToolLoading text={t(runningActionText(label))} /> : <span>{label}</span>}
-          </motion.div>)}
-          <div ref={stepEndRef} aria-hidden className="h-px w-full shrink-0" />
-        </motion.div>}
-      </>)}
-    </div>
-  );
+  // 旧资料库只存了 preset，缺少 rounds。和实时记录走同一个展示组件。
+  const actions = controlled && !customPreset ? [] : preset.actions;
+  const liveProgress = controlled || instant ? progress : { shown, batchStart: Math.max(0, shown - 1) };
+  const records = rounds?.length ? rounds : [{
+    summary: summary ?? (controlled && !customPreset ? "" : preset.summary ?? preset.goal ?? preset.running),
+    title: preset.title,
+    actions,
+    progress: (running || stopped) && liveProgress ? liveProgress : { shown: actions.length, batchStart: actions.length },
+  }];
+  return <StageTimeline rounds={records} running={running} instant={instant} stopped={stopped}
+    durationMs={durationMs} onClosed={onGoalDone} />;
 }
 
-// once the whole task is done, all stages collapse into a single "任务已完成"
-function MergedProcess({ presets }: { presets: ProcessPreset[] }) {
-  const { t } = useLocale();
-  const [expanded, setExpanded] = useState(false);
-  return (
-    <div className="w-full max-w-[768px] flex flex-col gap-[12px]">
-      <button onClick={() => setExpanded(v => !v)} className={`${DISCLOSURE_TRIGGER_CLASS} gap-[8px]`}>
-        <span className={DISCLOSURE_LABEL_CLASS}>{t("任务已完成")}</span>
-        <TaskIcon type="chevron" expanded={expanded} />
-      </button>
-      {expanded && <div className="flex flex-col gap-[20px]">
-        {presets.map((preset, vi) => {
-          return (
-            <IntentBlock
-              key={vi}
-              running={false}
-              animateIn={false}
-              summary={preset.summary ?? preset.running}
-              title={preset.title}
-              actions={preset.actions}
-              progress={{ shown: preset.actions.length, batchStart: preset.actions.length }}
-            />
-          );
-        })}
-      </div>}
-    </div>
-  );
+function MergedProcess({ presets, durationMs }: { presets: ProcessPreset[]; durationMs?: number }) {
+  const rounds = presets.map(preset => ({
+    summary: preset.summary ?? preset.running,
+    title: preset.title,
+    actions: preset.actions,
+    progress: { shown: preset.actions.length, batchStart: preset.actions.length },
+  }));
+  return <StageTimeline rounds={rounds} running={false} instant stopped={false} durationMs={durationMs} />;
 }
 
 export { ExecutionProcess, MergedProcess, PROCESS_PRESETS, intentIcon, toToolKind, runningActionText };
