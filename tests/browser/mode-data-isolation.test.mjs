@@ -188,11 +188,10 @@ test("真实数据不丢失：真实模式会话在模式切换与刷新后仍�
     await page.waitForFunction(() => !document.body.innerText.includes("真实数据保留验证消息"), { timeout: 8000 });
     await waitForHome(page);
     await sendMessage(page, "演示数据隔离验证消息");
-    // 直接验证演示命名空间落库，不依赖演示模型回显（回显受凭证状态影响）。
-    await page.waitForFunction(() => {
-      const raw = localStorage.getItem("bluecloud.demo.bluecloud.app.conversations") || "";
-      return raw.includes("演示数据隔离验证消息");
-    }, { timeout: 8000 });
+    // 演示模式用户操作只写内存、不落盘：消息在页面内可见，但不会写进演示命名空间。
+    await page.waitForFunction(() => document.body.innerText.includes("演示数据隔离验证消息"), { timeout: 8000 });
+    assert.ok(await page.evaluate(() => !(localStorage.getItem("bluecloud.demo.bluecloud.app.conversations") || "").includes("演示数据隔离验证消息")),
+      "演示模式消息不应落盘");
     assert.ok(!(await page.evaluate(() => (localStorage.getItem("bluecloud.demo.bluecloud.app.conversations") || "").includes("真实数据保留验证消息"))));
 
     await enterRealMode(page);
@@ -251,9 +250,8 @@ test("演示模式仍保留新任务页示例卡片链路不受影响", { timeou
     await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
 
     // 演示模式种子工作台仍存在（数据不删），但新任务页不展示「最近工作台」入口。
+    // 演示数据不落盘：种子在内存里，不再断言 localStorage 里有 artifacts 基线。
     assert.equal(await page.$("[data-home-artifacts]"), null, "演示模式新任务页不应出现「最近工作台」");
-    assert.ok(await page.evaluate(() => Boolean(localStorage.getItem("bluecloud.demo.bluecloud.artifacts.v1"))),
-      "演示工作台数据必须保留在演示命名空间");
 
     await clickShortcut(page, EMAIL_SHORTCUT);
     await waitForText(page, "查到了以下邮件，共 3 封。", 20000);
@@ -363,7 +361,6 @@ test("删除审批演示使用普通任务入口，审批不调用 API，真实�
         });
         observer.observe(document.querySelector(".conversation-messages"), { subtree: true, childList: true, characterData: true });
       }, fullReply);
-      const beforeDecision = await page.evaluate(() => Date.now());
       assert.ok(await clickText(page, decision));
       await waitForText(page, fullReply);
       const frames = await page.evaluate(() => window.demoReplyFrames);
@@ -374,21 +371,16 @@ test("删除审批演示使用普通任务入口，审批不调用 API，真实�
       await page.waitForSelector(".conversation-messages .ac-actions .tabular-nums");
       const visibleTime = await replyTime();
       assert.match(visibleTime, /^\d{2}:\d{2}$/);
-      const answeredAt = await page.evaluate(() => {
-        const conversations = JSON.parse(localStorage.getItem("bluecloud.demo.bluecloud.app.conversations"));
-        return conversations.flatMap(item => item.messages).find(message => message.approval?.demo)?.at;
-      });
-      assert.ok(answeredAt >= beforeDecision);
       assert.equal(await page.$('button[aria-label="重新生成"]'), null);
       assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null);
       assert.deepEqual(apiRequests, []);
 
+      // 演示模式刷新回到初始 mock：审批结果不落盘，演示任务回到待审批初始态。
       await page.reload({ waitUntil: "domcontentloaded" });
       await waitForHome(page);
       assert.ok(await clickSidebarTask(page, taskTitle));
-      await waitForText(page, result);
-      await page.waitForSelector(".conversation-messages .ac-actions .tabular-nums");
-      assert.equal(await replyTime(), visibleTime);
+      await waitForText(page, "允许删除「旧版销售报表.xlsx」内容吗？");
+      assert.ok(await page.$('[data-testid="deletion-approval-card"]'), "刷新后演示审批回到待审批初始态");
       assert.deepEqual(apiRequests, []);
 
       await enterRealMode(page);

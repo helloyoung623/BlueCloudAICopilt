@@ -236,13 +236,17 @@ test("演示与非演示会话分开保存，切换和刷新后保留各自数�
     await sendMessage(page, "样本模式测试消息");
     await page.waitForFunction(() => document.body.innerText.includes("已收到：样本模式测试消息"), { timeout: 10000 });
     await waitForIdle(page);
+    // 演示模式的用户操作只写内存、不落盘；真实模式照常落 localStorage。
+    // 所以这里只断言真实数据落盘，演示消息在页面内可见即可。
     await page.waitForFunction(() => {
-      const demo = localStorage.getItem("bluecloud.demo.bluecloud.app.conversations") || "";
       const real = localStorage.getItem("bluecloud.app.conversations") || "";
-      return demo.includes("样本模式测试消息") && real.includes("真实模式测试消息");
+      const demo = localStorage.getItem("bluecloud.demo.bluecloud.app.conversations") || "";
+      return real.includes("真实模式测试消息") && !demo.includes("样本模式测试消息");
     }, { timeout: 8000 });
+    assert.ok(await page.evaluate(() => document.body.innerText.includes("样本模式测试消息")));
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => document.body.innerText.includes("样本模式测试消息"), { timeout: 10000 });
+    // 刷新回到演示模式的初始 mock：演示消息消失，真实数据仍与演示隔离。
+    await page.waitForFunction(() => !document.body.innerText.includes("样本模式测试消息"), { timeout: 10000 });
     assert.ok(!(await page.evaluate(() => document.body.innerText.includes("真实模式测试消息"))));
   }, opts);
 });

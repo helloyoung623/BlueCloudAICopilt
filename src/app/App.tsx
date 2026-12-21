@@ -141,7 +141,7 @@ import { findWorkbenchMessageIndex, getWorkbenchSource, removeWorkbenchSource, s
 import { triggerTextDownload, workbenchDocToMarkdown, workbenchDownloadFilename, workbenchSpecToJson } from "./workbench/export";
 import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS, sidebarDemoNextId, wantsSidebarDemo } from "./sidebar/demo-seed";
 import { useDemoMode } from "./demo-mode";
-import { getDemoMode, loadJSON, saveJSON, scopedKey, scopedKeyFor, modeScopedStorage, createDemoApprovalTask, DEMO_AUTOMATION_TASKS, DEMO_SEED_VERSION, DEMO_TASKS } from "./mode-data.ts";
+import { getDemoMode, loadJSON, saveJSON, saveDemoSeed, scopedKey, scopedKeyFor, modeScopedStorage, modeStorage, modeSeedStorage, createDemoApprovalTask, DEMO_AUTOMATION_TASKS, DEMO_SEED_VERSION, DEMO_TASKS } from "./mode-data.ts";
 import { withDemoSendTimes } from "./chat/demo-message-times.ts";
 import { formatDateTime } from "./chat/message-time";
 import { demoSentText, ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
@@ -362,7 +362,7 @@ function markStoredApprovalsVerifying(conversations: HistoryItem[]): HistoryItem
 // 绝不留下「关联指向不存在任务」或「任务存在但没有关联」的中间状态。
 // 已有链接时尊重用户操作：删掉的任务/消息不复活，用户改过的任务消息不覆盖。
 function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
-  const read = loadSourceLinks(true, window.localStorage);
+  const read = loadSourceLinks(true, modeStorage);
   if (!read.ok) {
     toast.error(sourceLinkErrorText(read.error), { id: "library-source-link" });
     return conversations;
@@ -416,7 +416,7 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
   const conversationsKey = scopedKeyFor(true, APP_CONVERSATIONS_KEY);
   let originalRaw: string | null = null;
   try {
-    originalRaw = window.localStorage.getItem(conversationsKey);
+    originalRaw = modeStorage.getItem(conversationsKey);
   } catch {
     // 读不到原值就不能安全回滚：两处都不要写。
     toast.error("读取演示任务失败，资料库来源未初始化", { id: "library-source-link" });
@@ -424,17 +424,24 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
   }
 
   // 先落任务，再落关联：关联不会先于任务出现。
-  if (tasksChanged && !saveJSON(conversationsKey, nextConversations)) {
+  // 这里跑的是种子注入/升级，属于初始 mock 基线，写进 localStorage 供刷新回退读；
+  // 用户后续上传文件等来源关联走 saveSourceLinks(true, modeStorage, ...)，只写内存。
+  if (tasksChanged && !saveDemoSeed(conversationsKey, nextConversations)) {
     toast.error("演示任务保存失败，资料库来源未初始化", { id: "library-source-link" });
     return conversations;
   }
-  const written = saveSourceLinks(true, window.localStorage, nextLinks);
+  const written = saveSourceLinks(true, modeSeedStorage, nextLinks);
   if (!written.ok) {
     // 回滚任务文本，确保不留孤儿任务；关联写入在 saveSourceLinks 内已失败即未改动。
+    // 种子基线（localStorage）和内存一起回滚，否则刷新后会读到写了一半的基线。
     let restored = true;
     try {
-      if (originalRaw === null) window.localStorage.removeItem(conversationsKey);
-      else window.localStorage.setItem(conversationsKey, originalRaw);
+      if (originalRaw === null) {
+        modeStorage.removeItem(conversationsKey);
+        window.localStorage.removeItem(conversationsKey);
+      } else {
+        modeSeedStorage.setItem(conversationsKey, originalRaw);
+      }
     } catch {
       restored = false;
     }
@@ -1172,20 +1179,20 @@ export default function App() {
       conversations = DEMO_TASKS;
       projects = SIDEBAR_DEMO_PROJECTS;
       automationTasks = DEMO_AUTOMATION_TASKS;
-      if (!saveJSON(scopedKeyFor(demo, APP_CONVERSATIONS_KEY), conversations)) {
+      if (!saveDemoSeed(scopedKeyFor(demo, APP_CONVERSATIONS_KEY), conversations)) {
         seedOk = false;
         toast.error("演示任务保存失败，资料库来源未初始化", { id: "library-source-link" });
       }
-      if (!saveJSON(scopedKeyFor(demo, APP_PROJECTS_KEY), toStoredProjects(projects))) {
+      if (!saveDemoSeed(scopedKeyFor(demo, APP_PROJECTS_KEY), toStoredProjects(projects))) {
         seedOk = false;
         toast.error("演示项目保存失败，请稍后重试", { id: "demo-seed-save" });
       }
-      if (!saveJSON(scopedKeyFor(demo, APP_AUTOMATION_KEY), automationTasks)) {
+      if (!saveDemoSeed(scopedKeyFor(demo, APP_AUTOMATION_KEY), automationTasks)) {
         seedOk = false;
         toast.error("演示自动化任务保存失败，请稍后重试", { id: "demo-seed-save" });
       }
       // 刚注入的就是当前版本，记下版本号，避免下面的迁移逻辑再重建一遍。
-      if (seedOk) saveJSON(scopedKeyFor(demo, APP_DEMO_SEED_VERSION_KEY), DEMO_SEED_VERSION);
+      if (seedOk) saveDemoSeed(scopedKeyFor(demo, APP_DEMO_SEED_VERSION_KEY), DEMO_SEED_VERSION);
     }
     // 演示模式的旧种子数据就地升级，只动 id 命中的预置任务，用户新建的任务不碰：
     // ・版本号一致：补齐缺失的创建会话 / 执行过程 / 图钉落点，并校正占位正文；
@@ -1200,8 +1207,8 @@ export default function App() {
       if (migrated.changed) {
         conversations = migrated.conversations;
         automationTasks = migrated.tasks;
-        if (!saveJSON(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)
-          || !saveJSON(scopedKeyFor(true, APP_AUTOMATION_KEY), automationTasks)) {
+        if (!saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)
+          || !saveDemoSeed(scopedKeyFor(true, APP_AUTOMATION_KEY), automationTasks)) {
           seedOk = false;
           toast.error("演示自动化任务升级失败，请刷新后重试", { id: "demo-automation-seed" });
         }
@@ -1219,14 +1226,14 @@ export default function App() {
         });
         if (additions.length || refreshed.some((item, index) => item !== current[index])) {
           conversations = [...refreshed, ...additions];
-          if (!saveJSON(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
+          if (!saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
             seedOk = false;
             toast.error("演示工作台任务升级失败，请刷新后重试", { id: "demo-workbench-seed" });
           }
         }
       }
       if (seedOk && outdatedSeed) {
-        saveJSON(scopedKeyFor(true, APP_DEMO_SEED_VERSION_KEY), DEMO_SEED_VERSION);
+        saveDemoSeed(scopedKeyFor(true, APP_DEMO_SEED_VERSION_KEY), DEMO_SEED_VERSION);
       }
     }
     // 资料库示例文件 → 模拟来源任务：种子/升级本函数内一次性落盘（任务 + 关联）。
@@ -1241,7 +1248,7 @@ export default function App() {
         const nextId = current.reduce((max, item) => Math.max(max, item.id), 0) + 1;
         conversations = [createDemoApprovalTask(nextId), ...current];
       }
-      if (saveJSON(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) saveJSON(approvalSeedKey, true);
+      if (saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) saveDemoSeed(approvalSeedKey, true);
     }
     // 早于「发送时间」落盘的演示数据不会重新种种子：这里只补缺失的 at（不动正文、
     // 不覆盖用户改过的内容），让已有演示会话的操作栏也能看到时间；真实模式不补。
@@ -1346,8 +1353,13 @@ export default function App() {
     persistProjects(prev, currentSnapshot.projects);
     saveJSON(scopedKeyFor(prev, APP_AUTOMATION_KEY), currentSnapshot.automationTasks);
 
-    // 2) 读取目标模式：内存快照优先（保住本会话里还没落盘的文件/附件），否则回退持久化/种子。
-    const target = modeSnapshots.current[demo ? "demo" : "real"] ?? loadModeSnapshot(demo);
+    // 2) 读取目标模式：
+    //  ・演示模式：不落盘，重新进入就从空内存重建种子，回到初始 mock（用户要求）；
+    //    绝不复用 modeSnapshots.current.demo —— 那是上次演示会话的操作结果。
+    //  ・真实模式：内存快照优先（保住本会话里还没落盘的文件/附件），否则回退持久化。
+    const target = demo
+      ? loadModeSnapshot(true)
+      : (modeSnapshots.current.real ?? loadModeSnapshot(false));
     modeSnapshots.current[demo ? "demo" : "real"] = target;
     applyModeSnapshot(target);
     hydrateProjectFiles(target.projects, demo);
@@ -3415,7 +3427,7 @@ export default function App() {
       window.requestAnimationFrame(scrollWhenReady);
       return;
     }
-    const read = loadSourceLinks(getDemoMode(), window.localStorage);
+    const read = loadSourceLinks(getDemoMode(), modeStorage);
     if (!read.ok) {
       toast.error(sourceLinkErrorText(read.error), { id: "library-locate" });
       return;

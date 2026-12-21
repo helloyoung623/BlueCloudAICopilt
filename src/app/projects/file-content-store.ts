@@ -11,9 +11,26 @@
 // ・任何失败都返回 false / null，绝不抛出，让上层决定提示什么；
 // ・环境没有 IndexedDB（老浏览器 / 隐私模式）时同样安静降级。
 
+import { getDemoMode, subscribeDemoMode } from "../mode-data.ts";
+
 const DB_NAME = "bluecloud-file-content";
 const STORE_NAME = "blobs";
 const DB_VERSION = 1;
+
+// 演示模式的文件内容不落 IndexedDB：操作当下要能读回（上传/预览照常生效），
+// 但刷新或重新进入演示模式必须清空，回到最初的 mock。用模块级内存表承载，
+// 键仍是 ProjectFile.id，与真实模式共用同一套调用点；真实模式完全不走这里。
+const demoBlobs = new Map<string, Blob>();
+subscribeDemoMode(() => {
+  if (isDemoNoPersist()) demoBlobs.clear();
+});
+
+// 只有在浏览器里才谈得上「演示模式不落盘」：Node 单测没有 window，getDemoMode()
+// 按 mode-data 的约定默认为 true，但那里没有真实存储可落，必须走下面的 IndexedDB
+// 路径（拿不到就如实失败），否则会绕过项目文件持久化测试里的失败兜底场景。
+function isDemoNoPersist(): boolean {
+  return getDemoMode() && typeof window !== "undefined";
+}
 
 let databasePromise: Promise<IDBDatabase | null> | null = null;
 
@@ -101,6 +118,10 @@ function withStore<T>(
 /** 写入文件内容；返回事务是否真的提交成功（调用方据此决定要不要提示保存失败）。 */
 export async function putFileContent(id: string, blob: Blob): Promise<boolean> {
   if (!id || !blob) return false;
+  if (isDemoNoPersist()) {
+    demoBlobs.set(id, blob);
+    return true;
+  }
   const outcome = await withStore<IDBValidKey>("readwrite", store => store.put(blob, id));
   return outcome.committed;
 }
@@ -108,6 +129,7 @@ export async function putFileContent(id: string, blob: Blob): Promise<boolean> {
 /** 读回文件内容；没有记录或读取失败都返回 null。 */
 export async function getFileContent(id: string): Promise<Blob | null> {
   if (!id) return null;
+  if (isDemoNoPersist()) return demoBlobs.get(id) ?? null;
   const outcome = await withStore<Blob>("readonly", store => store.get(id));
   if (!outcome.committed) return null;
   return outcome.value instanceof Blob ? outcome.value : null;
@@ -116,5 +138,9 @@ export async function getFileContent(id: string): Promise<Blob | null> {
 /** 删除文件内容（文件从项目里删掉时调用，避免仓库无限膨胀）。 */
 export async function deleteFileContent(id: string): Promise<void> {
   if (!id) return;
+  if (isDemoNoPersist()) {
+    demoBlobs.delete(id);
+    return;
+  }
   await withStore("readwrite", store => store.delete(id));
 }

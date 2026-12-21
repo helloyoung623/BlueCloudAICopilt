@@ -7,13 +7,13 @@ let app;
 let browser;
 setupBrowserFixture(fixture => { ({ app, browser } = fixture); });
 
-const DEMO_CONVERSATIONS_KEY = "bluecloud.demo.bluecloud.app.conversations";
-const DEMO_SEED_VERSION_KEY = "bluecloud.demo.bluecloud.app.demoSeedVersion";
-const DEMO_SEED_VERSION = 10;
+// 审批结果需要刷新后保留的链路在真实模式下运行：真实模式数据契约不变（落 localStorage），
+// 演示模式已改为「用户操作不落盘、刷新回 mock」，与本文件断言冲突。
+const DEMO_CONVERSATIONS_KEY = "bluecloud.app.conversations";
 const APPROVAL_CARD = '[data-testid="deletion-approval-card"]';
 const CHAT_TEXTAREA = 'textarea[placeholder="有问题，尽管问"]';
 const FILE_REFUSAL = "没有找到可删除的项目来源文件，文件未删除";
-const PROJECTS_KEY = "bluecloud.demo.bluecloud.app.projects";
+const PROJECTS_KEY = "bluecloud.app.projects";
 
 const control = {
   id: 930000,
@@ -38,12 +38,12 @@ function conversation(id, title, createdAt, text) {
 }
 
 async function seedLocalData(page, conversations) {
-  await page.evaluate(({ key, versionKey, version, list }) => {
+  await page.evaluate(({ key, list }) => {
     localStorage.clear();
+    localStorage.setItem("wb:demo-mode", "off"); // 真实模式：审批结果落盘，断言保持原样
     localStorage.setItem(key, JSON.stringify(list));
-    localStorage.setItem(versionKey, String(version));
     sessionStorage.setItem("wb:logo-splash-done", "1");
-  }, { key: DEMO_CONVERSATIONS_KEY, versionKey: DEMO_SEED_VERSION_KEY, version: DEMO_SEED_VERSION, list: conversations });
+  }, { key: DEMO_CONVERSATIONS_KEY, list: conversations });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
   await sleep(450);

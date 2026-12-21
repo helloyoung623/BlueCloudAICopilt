@@ -8,6 +8,7 @@ import type { ArtifactStore } from "./artifact";
 import { createArtifactFromDoc } from "./artifact-bridge.ts";
 import { DEMO_DOC, DEMO_WORKBENCHES, DEMO_WORKBENCH_SEED_VERSION } from "./demo-workbench-data.ts";
 import { getWorkbenchSource, setWorkbenchSource } from "./workbench-source.ts";
+import { modeStorage } from "../mode-data.ts";
 
 export { DEMO_DOC, DEMO_WORKBENCHES };
 
@@ -15,7 +16,9 @@ const SEED_MARKER_KEY = "bluecloud.demo.workbench.seedVersion";
 
 function readSeedMarker(): number | null {
   try {
-    const raw = window.localStorage.getItem(SEED_MARKER_KEY);
+    // 演示模式标记走内存（键带 bluecloud.demo. 前缀）：刷新即清空 → 每次进入演示
+    // 都重新补齐 mock 工作台，与「演示模式不落盘、刷新回到初始 mock」一致。
+    const raw = modeStorage.getItem(SEED_MARKER_KEY);
     if (!raw) return null;
     const value = Number(raw);
     return Number.isFinite(value) ? value : null;
@@ -26,7 +29,7 @@ function readSeedMarker(): number | null {
 
 function writeSeedMarker(version: number): void {
   try {
-    window.localStorage.setItem(SEED_MARKER_KEY, String(version));
+    modeStorage.setItem(SEED_MARKER_KEY, String(version));
   } catch {
     // 存不下也不影响本次展示；下次刷新会再按种子补齐。
   }

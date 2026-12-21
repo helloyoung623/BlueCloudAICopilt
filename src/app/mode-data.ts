@@ -21,6 +21,27 @@ import { DEMO_WORKBENCH_TASKS } from "./workbench/demo-workbench-data.ts";
 
 export const DEMO_STORAGE_PREFIX = "bluecloud.demo.";
 
+// ─────────────────────────────────────────────────────────────────────────────
+// 演示模式不落盘。
+//
+// 演示数据是给观众看的 mock：操作当下要在页面上生效，但刷新 / 重新进入演示
+// 模式后必须回到最初的 mock 样貌。因此凡是带 DEMO_STORAGE_PREFIX 前缀的键，
+// 读写都落在这份模块级内存表里，绝不碰 localStorage：
+// ・页面内：各 store 的 React state / 模块 state 照常更新，操作立即生效；
+// ・刷新页面：JS 上下文重建，内存表清空 → loadJSON 读不到 → 重新注入种子；
+// ・重新进入演示模式：setGlobalDemoMode 进入演示时清空内存表 → 同样回到种子。
+// 真实模式的键不带前缀，仍走 localStorage，行为完全不变。
+// ─────────────────────────────────────────────────────────────────────────────
+const demoMemory = new Map<string, string>();
+
+function isDemoKey(key: string): boolean {
+  return key.startsWith(DEMO_STORAGE_PREFIX);
+}
+
+function clearDemoMemory(): void {
+  demoMemory.clear();
+}
+
 // 全局模式快照：由 DemoModeProvider 写入，供非 React 代码同步读取。
 // 模块加载时就按 localStorage 初始化，保证外部 store / Artifact store 在 React
 // 渲染前就能读到正确模式；之后仍由 DemoModeProvider 在切换时同步写回。
@@ -45,6 +66,10 @@ export function getDemoMode(): boolean {
 export function setGlobalDemoMode(enabled: boolean): void {
   if (currentMode === enabled) return;
   currentMode = enabled;
+  // 重新进入演示模式：丢弃上一轮演示会话在内存里的操作结果，让各 store 的
+  // subscribeDemoMode 监听器重读时拿到空数据并重新注入种子（回到初始 mock）。
+  // 退出演示模式时不清：真实模式本就不读演示命名空间，清不清互不影响。
+  if (enabled) clearDemoMemory();
   listeners.forEach(listener => listener());
 }
 
@@ -68,7 +93,22 @@ export function scopedKey(base: string): string {
 
 export function loadJSON<T>(key: string): T | null {
   try {
-    const raw = window.localStorage.getItem(key);
+    let raw: string | null;
+    if (isDemoKey(key)) {
+      // 演示键：优先读内存表（本会话的用户操作）；内存未命中时回退读一次 localStorage
+      // 里的「初始种子基线」。基线只在种子注入时写一次，用户操作从不覆盖它，所以刷新后
+      // 内存清空、回退读到的仍是初始 mock，满足「刷新回到最初 mock」。
+      raw = demoMemory.get(key) ?? null;
+      if (raw === null) {
+        const disk = window.localStorage.getItem(key);
+        if (disk !== null) {
+          raw = disk;
+          demoMemory.set(key, disk);
+        }
+      }
+    } else {
+      raw = window.localStorage.getItem(key);
+    }
     if (!raw) return null;
     return JSON.parse(raw) as T;
   } catch {
@@ -79,7 +119,13 @@ export function loadJSON<T>(key: string): T | null {
 /** 写入 JSON；返回是否真的写成功（配额满 / 隐私模式返回 false，由调用方决定是否提示）。 */
 export function saveJSON(key: string, value: unknown): boolean {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    const raw = JSON.stringify(value);
+    if (isDemoKey(key)) {
+      // 演示模式：只写内存，不落盘。序列化成功即视为成功。
+      demoMemory.set(key, raw);
+    } else {
+      window.localStorage.setItem(key, raw);
+    }
     return true;
   } catch {
     // 隐私模式 / 配额满：不打断主流程，但要让调用方知道没写进去。
@@ -89,9 +135,28 @@ export function saveJSON(key: string, value: unknown): boolean {
 
 export function removeJSON(key: string): void {
   try {
-    window.localStorage.removeItem(key);
+    if (isDemoKey(key)) demoMemory.delete(key);
+    else window.localStorage.removeItem(key);
   } catch {
     // ignore
+  }
+}
+
+/**
+ * 种子基线写入：仅用于「初始 mock 种子」的注入。演示模式下除了写内存，
+ * 还把这份固定基线写进 localStorage，作为刷新后回退读的初始快照。
+ * 用户操作一律走 saveJSON（只写内存），绝不覆盖这份基线，所以刷新必然回到初始 mock。
+ * 真实模式等价于 saveJSON。
+ */
+export function saveDemoSeed<T>(key: string, value: T): boolean {
+  try {
+    const raw = JSON.stringify(value);
+    // 先写 localStorage 基线（可能抛），成功后再写内存，避免失败时留下半截状态。
+    window.localStorage.setItem(key, raw);
+    demoMemory.set(key, raw);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -113,6 +178,14 @@ export function modeScopedStorage(base: string): ModeStorageLike {
 
 function loadRaw(key: string): string | null {
   try {
+    if (isDemoKey(key)) {
+      const memory = demoMemory.get(key) ?? null;
+      if (memory !== null) return memory;
+      // 与 loadJSON 一致：内存未命中时回退读一次 localStorage 初始种子基线并缓存。
+      const disk = window.localStorage.getItem(key);
+      if (disk !== null) demoMemory.set(key, disk);
+      return disk;
+    }
     return window.localStorage.getItem(key);
   } catch {
     return null;
@@ -121,19 +194,49 @@ function loadRaw(key: string): string | null {
 
 function saveRaw(key: string, value: string): void {
   try {
-    window.localStorage.setItem(key, value);
+    if (isDemoKey(key)) demoMemory.set(key, value);
+    else window.localStorage.setItem(key, value);
   } catch {
     // ignore
   }
 }
 
+/**
+ * 种子基线 raw 写入：演示模式下同时写内存和 localStorage 基线（用户操作不用它）。
+ * 写入失败时必须把异常抛给调用方（例如 saveSourceLinks 要据此回滚任务），
+ * 所以先写 localStorage（可能抛）再写内存，失败时不留半截状态。
+ */
+function saveDemoSeedRaw(key: string, value: string): void {
+  window.localStorage.setItem(key, value);
+  demoMemory.set(key, value);
+}
+
 function removeRaw(key: string): void {
   try {
-    window.localStorage.removeItem(key);
+    if (isDemoKey(key)) demoMemory.delete(key);
+    else window.localStorage.removeItem(key);
   } catch {
     // ignore
   }
 }
+
+/**
+ * 尊重键前缀分流的 StorageLike：带演示前缀的键走内存，其余走 localStorage。
+ * 供自己拼键、绕过 scopedKey 的模块使用（资料库来源关联、演示工作台种子标记），
+ * 保证它们和 loadJSON/saveJSON 一样遵守「演示模式不落盘」。
+ */
+export const modeStorage: ModeStorageLike = {
+  getItem: key => loadRaw(key),
+  setItem: (key, value) => saveRaw(key, value),
+  removeItem: key => removeRaw(key),
+};
+
+/** 种子基线专用 storage：setItem 会把演示键写进 localStorage 基线，供刷新回退读。 */
+export const modeSeedStorage: ModeStorageLike = {
+  getItem: key => loadRaw(key),
+  setItem: (key, value) => saveDemoSeedRaw(key, value),
+  removeItem: key => removeRaw(key),
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 各域示例种子（演示模式首次进入时注入；之后一律以用户操作后的持久化结果为准）。
