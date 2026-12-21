@@ -273,7 +273,8 @@ test("本地存不下文件时：不挂产物卡片，明确提示没能保存",
     await streamReportTurn(page, mock, [{ name: DOCX_NAME, format: "docx", rendered: DOCX }]);
 
     await waitForText(page, "文件没能保存到本地浏览器", 12000);
-    await sleep(500);
+    // 保存失败提示可能早于执行过程收起，等正文确实显示后再检查是否挂了无效卡片。
+    await waitForText(page, "已根据本轮检索到的标题与摘要整理成报告", 15000);
     const cards = await page.$$(cardSelector("report-1"));
     assert.equal(cards.length, 0, "写盘失败时不应出现产物卡片");
     const chat = await page.$eval("[data-chat-scroll]", node => node.innerText);
