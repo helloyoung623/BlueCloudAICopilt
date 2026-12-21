@@ -127,7 +127,7 @@ function visibleStages(rounds: AgentRound[]) {
   for (const round of rounds) {
     const prev = stages.at(-1);
     const actions = round.actions.slice(0, round.progress.shown);
-    if (prev && (!round.summary.trim() || prev.summary === round.summary)) {
+    if (prev && !round.summary.trim() && round.round === undefined) {
       const offset = prev.actions.length;
       prev.actions.push(...actions);
       prev.progress = { shown: prev.actions.length, batchStart: offset + round.progress.batchStart };

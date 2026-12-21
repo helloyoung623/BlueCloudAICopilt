@@ -26,8 +26,9 @@ export type AgentEvent =
   | { type: "tool.call"; data: { callId: string; name: string; label: string; icon: string; running: string; round?: number; args: Record<string, unknown> } }
 
   // 结果自检：正文发出前服务端先跟本轮工具记录对账，不通过就重写一次
-  | { type: "verify.start"; data: { attempt: number; label: string } }
-  | { type: "verify.retry"; data: { attempt: number; label: string; note?: string } }
+  | { type: "verify.start"; data: { attempt: number; label: string; summary?: string; title?: string } }
+  | { type: "verify.retry"; data: { attempt: number; label: string; summary?: string; title?: string; note?: string } }
+  | { type: "verify.check"; data: { reviewed: boolean; label: string } }
   | { type: "verify.result"; data: { ok: boolean; retried?: boolean; note?: string } }
   | { type: "answer.start"; data: Record<string, never> }
   | { type: "message.delta"; data: { text: string } }
