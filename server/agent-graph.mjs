@@ -485,7 +485,7 @@ export function buildChatGraph(ctx, options = {}) {
     if (source === 'fake') {
       const tc = calls[0]
       const fakeArgs = JSON.parse(tc.function.arguments || '{}')
-      const plan = ctx.buildPlanRound([tc])
+      const plan = ctx.buildPlanRound([tc], state.input.lastUserContent, toolLog)
       ctx.emit('plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
       conversation = [...conversation, { role: 'assistant', content: '', tool_calls: [{ id: tc.id, type: 'function', function: tc.function }] }]
       const action = ctx.describeToolAction(tc.function.name, fakeArgs)
@@ -534,7 +534,7 @@ export function buildChatGraph(ctx, options = {}) {
     }
 
     // 展示的步骤只来自本轮实际工具调用，不采用模型自行生成的计划。
-    const plan = ctx.buildPlanRound(calls)
+    const plan = ctx.buildPlanRound(calls, state.input.lastUserContent, toolLog)
     // 意图随摘要一起下发：前端在摘要出现的同一刻就能渲染出执行中的意图，
     // 不必等 tool.call 才出现动作行，避免工具很快返回时「摘要 → 完成」之间没有任何执行反馈。
     ctx.emit('plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
@@ -631,13 +631,18 @@ export function buildChatGraph(ctx, options = {}) {
     let verdict = null
     let retried = false
     if (state.toolLog.length && !newsFailed) {
-      ctx.emit('verify.start', { attempt: 1, label: '检查回答和工具状态' })
       const newsSummary = isBroadTodayNewsRequest(state.input.lastUserContent)
         && state.toolLog.some(entry => entry.name === 'web_search' && entry.ok)
         && state.toolLog.every(entry => entry.name === 'web_search')
       if (newsSummary) {
+        ctx.emit('verify.start', {
+          attempt: 1, title: '新闻摘要校对', label: '对照报道校对新闻摘要',
+          summary: '我会对照检索到的报道核对摘要，区分报道发布时间和事件发生时间。',
+        })
         const checked = await ctx.checkNewsSummary(finalAnswer, state.toolLog, state.input.lastUserContent, state.conversation)
-        if (ctx.htmlToPlain(checked).trim().length >= 8) {
+        if (ctx.isClosed()) return { next: 'end' }
+        const reviewed = ctx.htmlToPlain(checked).trim().length >= 8
+        if (reviewed) {
           const urls = new Set(state.toolLog.flatMap(entry => entry.output?.results?.map(result => result.url) ?? []))
           const body = ctx.plainToHtml(checked)
             .replace(/^<p>\s*(?:以下|下面)(?:是|为)?[^<。！？.!?]{0,60}(?:新闻|事件|报道|消息)[：:。]?\s*<\/p>\s*/i, '')
@@ -647,6 +652,9 @@ export function buildChatGraph(ctx, options = {}) {
         } else {
           finalAnswer = '<p>已获取新闻摘要，但暂时无法可靠生成总结，请稍后重试。</p>'
         }
+        ctx.emit('verify.check', { reviewed, label: '检查回答是否完整、与工具记录是否一致' })
+      } else {
+        ctx.emit('verify.start', { attempt: 1, label: '检查回答和工具状态' })
       }
       verdict = verifyAnswer({ answerHtml: finalAnswer, toolLog: state.toolLog, sources: state.collectedSources })
       // 留住「核对中」这一行的可见时间（前端逐条揭示是 400ms 一拍），
@@ -655,7 +663,7 @@ export function buildChatGraph(ctx, options = {}) {
       if (ctx.isClosed()) return { next: 'end' }
       if (!verdict.ok && !newsSummary) {
         retried = true
-        ctx.emit('verify.retry', { attempt: 2, label: '发现不一致，按依据重写', note: verdict.note })
+        ctx.emit('verify.retry', { attempt: 2, summary: '回答没有通过检查，我会依据工具返回的结果重新整理。', title: '回答修订', label: '依据工具结果重写回答', note: verdict.note })
         const rewritten = await ctx.rewriteAnswer(finalAnswer, verdict, state.conversation)
         if (ctx.isClosed()) return { next: 'end' }
         if (ctx.htmlToPlain(rewritten).trim().length >= 8) finalAnswer = rewritten

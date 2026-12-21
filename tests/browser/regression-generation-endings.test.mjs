@@ -279,3 +279,37 @@ test("多轮工具先收起再显示进度，正文等待整个过程收起，�
     assert.deepEqual(errors, []);
   });
 });
+
+test("相同说明的独立轮次和真实校对分别保留，未执行的计划不展示", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    const text = "我会查阅报道。";
+    mock.hold({ summary: text, title: "资料检索" });
+    assert.ok(await sendMessage(page, "整理报道"));
+    const session = await mock.waitForSession();
+    const emit = (type, data) => session.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+    for (const round of [0, 3]) {
+      if (round) emit("plan.summary", { round, text, intents: [
+        { type: "read", text: "搜索公告" }, { type: "read", text: "未执行的计划" },
+      ], slots: [0, 1] });
+      const call = { round, name: "web_search", callId: String(round), label: round ? "搜索公告" : "搜索新闻", icon: "search" };
+      emit("tool.call", call);
+      emit("tool.result", { ...call, ok: true });
+    }
+    emit("verify.start", { summary: "我会核对摘要。", title: "新闻摘要校对", label: "对照报道校对新闻摘要", attempt: 1 });
+    emit("verify.check", { reviewed: true, label: "检查回答完整性" });
+    emit("verify.result", { ok: true });
+    session.beginAnswer("整理结果如下");
+    session.finish();
+    await waitForText(page, "整理结果如下", 12000);
+    const buttons = '[data-process-phase="closed"] button';
+    await page.click(buttons);
+    await waitForText(page, "完成新闻摘要校对");
+    const history = await chatText(page);
+    assert.equal(history.split(text).length - 1, 2);
+    assert.match(history, /搜索新闻[\s\S]*搜索公告[\s\S]*我会核对摘要/);
+    assert.ok(!history.includes("未执行的计划"));
+    await (await page.$$(buttons))[1].click();
+    await waitForText(page, "检查回答完整性");
+    assert.deepEqual(errors, []);
+  });
+});

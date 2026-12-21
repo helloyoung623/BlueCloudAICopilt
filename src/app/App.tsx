@@ -331,6 +331,12 @@ function sanitizeConversationsForPersist(conversations: HistoryItem[]): HistoryI
   }));
 }
 
+// 服务端重试可跳过轮号，不能把它当作数组下标。旧事件没有轮号时沿用最后一组。
+function targetRoundIndex(rounds: { round?: number }[], round?: number) {
+  const index = round === undefined ? -1 : rounds.findIndex(item => item.round === round);
+  return index < 0 ? rounds.length - 1 : index;
+}
+
 // 刷新加载：需要服务端核验的非确定审批不能仅凭 localStorage 永久可信。
 // pending / submitted / verifying / 网络或结构失败 / 执行中 / 结果未知 / 记录丢失，
 // 以及已处理但 outcome 未知（或旧数据缺 outcome）都必须在加载时重新只读核验；
@@ -2453,14 +2459,16 @@ export default function App() {
             const idx = findLastIndex(next, m => m.role === "process" && m.thinking);
             if (idx === -1) return next;
             const rounds = [...(next[idx].rounds ?? [])];
-            if (roundIndex !== undefined && rounds[roundIndex]) {
-              const target = rounds[roundIndex];
+            const existing = roundIndex === undefined ? -1 : rounds.findIndex(r => r.round === roundIndex);
+            if (existing >= 0) {
+              const target = rounds[existing];
               // 服务端预置的意图优先（同一批动作在 tool.call 里按 slots 认领，不重复追加）
-              rounds[roundIndex] = plannedActions.length && target.actions.length === 0
+              rounds[existing] = plannedActions.length && target.actions.length === 0
                 ? { ...target, summary: textSummary || target.summary, title: textTitle || target.title, actions: plannedActions, progress: { shown: batchStart, batchStart }, slots }
                 : { ...target, summary: textSummary || target.summary, title: textTitle || target.title };
             } else {
               rounds.push({
+                round: roundIndex,
                 summary: textSummary,
                 title: textTitle,
                 actions: plannedActions,
@@ -2520,8 +2528,7 @@ export default function App() {
             realToolMode.current.set(convId, true);
             const rounds = [...(next[idx].rounds ?? [])];
             if (rounds.length === 0) rounds.push({ summary: next[idx].summary || "正在调用工具处理您的请求", actions: [], progress: { shown: 0, batchStart: 0 } });
-            const target = roundIndex !== undefined && rounds[roundIndex] ? roundIndex : rounds.length - 1;
-            while (rounds.length <= target) rounds.push({ summary: "正在调用工具处理您的请求", actions: [], progress: { shown: 0, batchStart: 0 } });
+            const target = targetRoundIndex(rounds, roundIndex);
             const targetRound = rounds[target];
             const confirmKey = `${convId}:${target}`;
             const confirmed = confirmedByRound.current.get(confirmKey) ?? 0;
@@ -2559,7 +2566,7 @@ export default function App() {
             const actions = next[idx].preset?.actions ?? [];
             const rounds = [...(next[idx].rounds ?? [])];
             if (rounds.length) {
-              const target = roundIndex !== undefined && rounds[roundIndex] ? roundIndex : rounds.length - 1;
+              const target = targetRoundIndex(rounds, roundIndex);
               const targetRound = rounds[target];
               // 动作文案可能被服务端纠正过（创建任务的条件不齐 → 「核对任务条件」）：
               // 用 tool.result 下发的 label 覆盖刚执行的那一条，别让执行过程显示成已创建。
@@ -2644,10 +2651,10 @@ export default function App() {
               });
             }
           }
-        } else if (event.type === "verify.start" || event.type === "verify.retry") {
-          // 结果自检：正文发出前，服务端先拿回答跟本轮工具的真实记录对账。
-          // 在最后一轮执行过程末尾补一条检查（重写时再补一条），
-          // 复用同一套逐条揭示，所以它会排在动作行之后。
+        } else if (event.type === "verify.start" || event.type === "verify.retry" || event.type === "verify.check") {
+          // 独立校对和重写有自己的行动说明，常规一致性检查跟随当前阶段。
+          const summary = "summary" in event.data && typeof event.data.summary === "string" ? event.data.summary.trim() : "";
+          const title = "title" in event.data && typeof event.data.title === "string" ? event.data.title : undefined;
           const label = typeof event.data.label === "string" && event.data.label
             ? event.data.label
             : (event.type === "verify.retry" ? "按依据重写回答" : "检查回答和工具状态");
@@ -2659,9 +2666,17 @@ export default function App() {
             const rounds = [...(next[idx].rounds ?? [])];
             if (!rounds.length) return next;
             const last = rounds[rounds.length - 1];
-            const actions = [...last.actions, { label, icon }];
-            // 新加的这条在执行中，前面的都算完成
-            rounds[rounds.length - 1] = { ...last, actions, progress: { shown: actions.length, batchStart: actions.length - 1 } };
+            const actions = last.actions.slice(0, last.progress.shown);
+            if (event.type === "verify.check" && !event.data.reviewed && actions.length) {
+              actions[actions.length - 1] = { label: "新闻摘要未通过校对", icon: "react-fail" };
+            }
+            if (summary) {
+              rounds[rounds.length - 1] = { ...last, actions, progress: { shown: actions.length, batchStart: actions.length } };
+              rounds.push({ summary, title, actions: [{ label, icon }], progress: { shown: 1, batchStart: 0 } });
+            } else {
+              actions.push({ label, icon });
+              rounds[rounds.length - 1] = { ...last, actions, progress: { shown: actions.length, batchStart: actions.length - 1 } };
+            }
             next[idx] = { ...next[idx], rounds };
             return next;
           });
