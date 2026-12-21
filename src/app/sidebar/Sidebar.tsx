@@ -747,6 +747,30 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       runningTaskIds.has(taskId) && !pendingApprovalTaskIds.has(taskId),
       unreadTaskIds.has(taskId),
     );
+  // 项目折叠时把子任务状态冒泡成「一个」标记到项目行：待确认 > 未读 > 执行中。
+  // 注意优先级与任务行不同（任务行是执行中 > 未读，且待确认徽标可与状态并存）；
+  // 这里按约定三者只取其一，待确认最优先。
+  const projectHasStatus = (projectTasks: SidebarTask[]) =>
+    projectTasks.some(task =>
+      pendingApprovalTaskIds.has(task.id) || unreadTaskIds.has(task.id) || runningTaskIds.has(task.id));
+  const renderProjectStatus = (projectTasks: SidebarTask[]) => {
+    if (projectTasks.some(task => pendingApprovalTaskIds.has(task.id))) {
+      return (
+        <span className="flex shrink-0 items-center px-[2px]">
+          <Badge className="rounded-full border-0 bg-[#1e63f5] px-[8px] py-[1px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#fffffffa]">
+            {t("待确认")}
+          </Badge>
+        </span>
+      );
+    }
+    const hasUnread = projectTasks.some(task => unreadTaskIds.has(task.id));
+    const hasRunning = projectTasks.some(task => runningTaskIds.has(task.id));
+    return (
+      <span className="flex size-[24px] shrink-0 items-center justify-center bg-[inherit]">
+        {renderStatusIcon(hasRunning && !hasUnread, hasUnread)}
+      </span>
+    );
+  };
   const renderTaskTrailing = (taskId: number, pinned: boolean, isHover: boolean, hasMenu: boolean) => {
     const status = renderTaskStatus(taskId);
     const pinIcon = !status && pinned ? (
@@ -1197,9 +1221,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               const isProjectExpanded = projectTasks.length > 0 && expandedProjectIds.has(project.id);
               const tasksCollapsed = projectTasks.length >= 10 && !expandedTaskProjectIds.has(project.id);
               const visibleProjectTasks = tasksCollapsed ? projectTasks.slice(0, 5) : projectTasks;
-              const projectHasRunningTask = projectTasks.some(task => runningTaskIds.has(task.id));
-              const projectHasUnreadTask = projectTasks.some(task => unreadTaskIds.has(task.id));
-              const showStatus = !isProjectExpanded && !isHover && !hasMenu && (projectHasRunningTask || projectHasUnreadTask);
+              // 置顶项目：折叠时把子任务状态冒泡到项目行（待确认 > 未读 > 执行中，只显示一个）
+              const showStatus = !isProjectExpanded && !isHover && !hasMenu && projectHasStatus(projectTasks);
               const togglePinnedProject = () => {
                 setProjectMenuId(null);
                 if (projectTasks.length === 0) {
@@ -1242,11 +1265,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     <span className={`min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${dragOriginText(key)}`}>
                       {project.name}
                     </span>
-                    {showStatus && (
-                      <span className="flex size-[24px] shrink-0 items-center justify-center bg-[inherit]">
-                        {renderStatusIcon(projectHasRunningTask, projectHasUnreadTask)}
-                      </span>
-                    )}
+                    {showStatus && renderProjectStatus(projectTasks)}
                     {(isHover || hasMenu) && (
                       <>
                         <button
@@ -1415,11 +1434,9 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               const isProjectExpanded = projectTasks.length > 0 && expandedProjectIds.has(project.id);
               const isProjectHover = hoverProjectId === project.id && drag === null;
               const hasProjectMenu = projectMenuId === project.id;
-              // 项目折叠时，子任务的 loading / 未读状态上浮到项目行；展开后状态回到各自任务行
-              const projectHasRunningTask = projectTasks.some(task => runningTaskIds.has(task.id));
-              const projectHasUnreadTask = projectTasks.some(task => unreadTaskIds.has(task.id));
+              // 项目折叠时，子任务状态冒泡到项目行：待确认 > 未读 > 执行中，只显示一个；展开后状态回到各自任务行
               const showProjectStatus =
-                !isProjectExpanded && !isProjectHover && !hasProjectMenu && (projectHasRunningTask || projectHasUnreadTask);
+                !isProjectExpanded && !isProjectHover && !hasProjectMenu && projectHasStatus(projectTasks);
               return (
                 <div
                   key={project.id}
@@ -1467,11 +1484,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     <span className={`min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${dragOriginText(`project:${project.id}`)}`}>
                       {project.name}
                     </span>
-                    {showProjectStatus && (
-                      <span className="flex size-[24px] shrink-0 items-center justify-center bg-[inherit]">
-                        {renderStatusIcon(projectHasRunningTask, projectHasUnreadTask)}
-                      </span>
-                    )}
+                    {showProjectStatus && renderProjectStatus(projectTasks)}
                     {project.pinned && !showProjectStatus && !isProjectHover && !hasProjectMenu && (
                       <div className="flex size-[24px] shrink-0 items-center justify-center">
                         <svg width="12" height="13" viewBox="0 0 12 12.6667" fill="none">
