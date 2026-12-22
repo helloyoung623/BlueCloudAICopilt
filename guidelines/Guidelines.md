@@ -79,7 +79,10 @@ capped at 900px. Outer gutters are 24px above 560px and 16px otherwise; message
 inner padding is 16px above 560px and zero otherwise. User messages are capped
 at 85% of the conversation width and AI messages at 768px. Reserve at least
 32px between toolbar actions and send; move overflowing PPT settings into More.
-The input grows with text up to 328px, then scrolls.
+The input grows with text up to 328px, then scrolls. Input text and placeholder use
+16px font size with 22px line height. Inline skill/expert/connector tokens (colored
+icon + name) sit in the input text flow; a token has a 4px left gap only when the
+input already has content (no left gap when added into an empty input).
 
 The home project picker shows a non-interactive "暂无项目" row when empty, followed
 by the separator and Create Project. Show "不选择项目" only when a valid project is

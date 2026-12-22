@@ -78,7 +78,7 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     );
     await page.mouse.move(10, 10);
 
-    // 专家页签：4 张静态卡片
+    // 专家页签：12 张静态卡片（设计稿 8 色循环图标）
     await page.click('[data-extensions-tab="experts"]');
     await page.waitForSelector("[data-expert-card]", { timeout: 5000 });
     const experts = await page.evaluate(() => {
@@ -89,10 +89,36 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
         buttons: card.querySelectorAll("button").length,
       }));
     });
-    assert.deepEqual(experts.map(card => card.id), ["m365", "dingtalk", "wecom", "tencent-meeting"]);
+    assert.deepEqual(experts.map(card => card.id), [
+      "m365",
+      "dingtalk",
+      "wecom",
+      "tencent-meeting",
+      "feishu",
+      "slack",
+      "notion",
+      "github",
+      "jira",
+      "confluence",
+      "trello",
+      "zoom",
+    ]);
     assert.deepEqual(
       experts.map(card => card.title),
-      ["Microsoft 365 专家", "钉钉专家", "企业微信专家", "腾讯会议专家"],
+      [
+        "Microsoft 365 专家",
+        "钉钉专家",
+        "企业微信专家",
+        "腾讯会议专家",
+        "飞书专家",
+        "Slack 专家",
+        "Notion 专家",
+        "GitHub 专家",
+        "Jira 专家",
+        "Confluence 专家",
+        "Trello 专家",
+        "Zoom 专家",
+      ],
     );
     assert.ok(experts.every(card => card.buttons === 0), "专家卡片右侧 +/- 仅静态展示，不应是按钮");
 

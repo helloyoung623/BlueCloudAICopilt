@@ -50,7 +50,7 @@ test("主面板结构 + 添加文件悬停子菜单", { timeout: 90000 }, async 
     await openMainMenu(page);
     const main = await menuSnapshot(page, MAIN_MENU);
     assert.ok(main, "应打开主面板");
-    assert.deepEqual(main.items, ["添加文件", "专家", "技能", "连接器", "来源"], "主面板按设计稿分组：添加文件 / 专家 / 技能 / 连接器 / 来源");
+    assert.deepEqual(main.items, ["添加文件", "技能", "专家", "连接器", "来源"], "主面板按设计稿分组：添加文件 / 技能 / 专家 / 连接器 / 来源");
     assert.equal(main.width, 240, "主面板宽 240px");
     const filesRow = await rowCenter(page, MAIN_MENU, "添加文件");
     assert.ok(filesRow, "应有「添加文件」入口");
@@ -79,17 +79,41 @@ test("主面板结构 + 添加文件悬停子菜单", { timeout: 90000 }, async 
   }, opts);
 });
 
-test("专家 / 技能 / 来源点击为占位提示并收起菜单", { timeout: 90000 }, async () => {
+test("技能 / 专家点击打开大面板并收起菜单，连接器悬停打开子面板，来源仍为占位提示", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, errors }) => {
-    for (const [label, message] of [["专家", "专家功能暂未接入"], ["技能", "技能功能暂未接入"], ["来源", "来源功能暂未接入"]]) {
+    const PALETTE = '[role="dialog"][aria-label="技能·专家·连接器"]';
+    for (const [label, expectRow] of [["技能", "知识库问答"], ["专家", "钉钉专家"]]) {
       await openMainMenu(page);
       const row = await rowCenter(page, MAIN_MENU, label);
       assert.ok(row, `主面板应有「${label}」入口`);
       await page.mouse.click(row.x, row.y);
-      await waitForText(page, message, 5000);
-      await sleep(120);
+      await page.waitForSelector(PALETTE, { timeout: 5000 });
+      await sleep(150);
       assert.equal(await page.$(MAIN_MENU), null, `点击「${label}」后收起主面板`);
+      const hasRow = await page.evaluate((sel, text) => {
+        const dialog = document.querySelector(sel);
+        return [...dialog.querySelectorAll("button")].some(node => node.textContent?.includes(text));
+      }, PALETTE, expectRow);
+      assert.ok(hasRow, `大面板应展示「${expectRow}」`);
+      await page.keyboard.press("Escape");
+      await sleep(150);
+      assert.equal(await page.$(PALETTE), null, "Esc 收起大面板");
     }
+    // 连接器入口保留原悬停子面板（连接器开关 / 管理连接器），不打开大面板
+    await openMainMenu(page);
+    const connectorRow = await rowCenter(page, MAIN_MENU, "连接器");
+    await page.mouse.move(connectorRow.x, connectorRow.y);
+    await page.waitForSelector('[role="menu"][aria-label="连接器"]', { timeout: 5000 });
+    assert.equal(await page.$(PALETTE), null, "连接器入口不打开大面板");
+    await page.keyboard.press("Escape");
+    await sleep(150);
+
+    await openMainMenu(page);
+    const sourceRow = await rowCenter(page, MAIN_MENU, "来源");
+    await page.mouse.click(sourceRow.x, sourceRow.y);
+    await waitForText(page, "来源功能暂未接入", 5000);
+    await sleep(120);
+    assert.equal(await page.$(MAIN_MENU), null, "点击「来源」后收起主面板");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   }, opts);
 });
