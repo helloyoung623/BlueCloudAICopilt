@@ -473,6 +473,15 @@ test("两个选择面板：真实模式无示例，已有真实产物仍可见",
     await clickText(page, "任务");
     await page.waitForSelector('button[aria-label="添加内容"]', { timeout: 8000 });
     assert.ok(await clickAria(page, "添加内容"), "应能打开添加内容菜单");
+    const filesRow = await page.evaluate(() => {
+      const row = [...document.querySelectorAll('button[role="menuitem"]')].find(node => node.textContent?.trim() === "添加文件");
+      if (!row) return null;
+      const rect = row.getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    });
+    assert.ok(filesRow, "主面板应显示「添加文件」入口");
+    await page.mouse.move(filesRow.x, filesRow.y);
+    await page.waitForSelector('[role="menu"][aria-label="添加文件"]', { timeout: 5000 });
     assert.ok(await clickText(page, "从产物中添加"), "应能打开输入框附件面板");
     await assertPickerText(page, { expect: ["真实产物验收.docx"], reject: [DEMO_ARTIFACT] });
     for (const tab of ["Outlook", "OneDrive", "SharePoint"]) {

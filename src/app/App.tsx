@@ -101,6 +101,7 @@ import { DeleteChatTaskDialog, DeleteProjectDialog, SearchDialog } from "./dialo
 import { HomeView } from "./home/HomeView";
 import { ChatHeader, TaskHeaderActions } from "./chat/ChatHeader";
 import { appViewReducer, getViewFlags } from "./view-state";
+import { DEFAULT_EXTENSIONS_TAB, type ExtensionsTab } from "./extensions/tabs";
 
 // ── 按需加载的页面/弹层 ──────────────────────────────────────────────────────
 // 这些模块只在用户点开对应入口后才渲染；拆成独立 chunk，首屏不再下载其代码。
@@ -108,7 +109,7 @@ import { appViewReducer, getViewFlags } from "./view-state";
 const AutomationView = lazy(() => import("./components/automation/automation-list").then(m => ({ default: m.AutomationView })));
 const AutomationDetailPanel = lazy(() => import("./components/automation/automation-detail-panel").then(m => ({ default: m.AutomationDetailPanel })));
 const DeleteTaskDialog = lazy(() => import("./components/automation/delete-task-dialog").then(m => ({ default: m.DeleteTaskDialog })));
-const ConnectorsView = lazy(() => import("./components/connectors-view").then(m => ({ default: m.ConnectorsView })));
+const ExtensionsView = lazy(() => import("./extensions/ExtensionsView").then(m => ({ default: m.ExtensionsView })));
 const LibraryView = lazy(() => import("./components/library-view").then(m => ({ default: m.LibraryView })));
 const PptPanel = lazy(() => import("./components/ppt-panel").then(m => ({ default: m.PptPanel })));
 const RequirementPanel = lazy(() => import("./ppt/flow-panels").then(m => ({ default: m.RequirementPanel })));
@@ -803,7 +804,9 @@ export default function App() {
   const [activeView, dispatchView] = useReducer(appViewReducer, "chat");
   const activeViewRef = useRef(activeView);
   activeViewRef.current = activeView;
-  const { projectListOpen, automationOpen, archiveOpen, connectorOpen, libraryOpen } = getViewFlags(activeView);
+  const { projectListOpen, automationOpen, archiveOpen, extensionsOpen, libraryOpen } = getViewFlags(activeView);
+  // 「技能·专家·连接器」模块当前页签：侧栏入口默认进「专家」，菜单「管理连接器」直接进「连接器」
+  const [extensionsTab, setExtensionsTab] = useState<ExtensionsTab>(DEFAULT_EXTENSIONS_TAB);
   // 资料库首次打开后才加载并挂载；之后即使关闭也保持挂载（仅 hidden），保住筛选/滚动状态。
   const [libraryEverOpened, setLibraryEverOpened] = useState(false);
   useEffect(() => {
@@ -3575,8 +3578,9 @@ export default function App() {
     setActiveProjectId(null);
     setSelectedProjectId(null);
   };
-  // Figma 10118:87777：输入框 + 菜单 / 头像菜单的「连接器」都进入同一页
-  const handleOpenConnectors = () => {
+  // Figma 11137:66455：侧栏「技能·专家·连接器」与输入框 / 菜单的「管理连接器」进入同一模块页；
+  // 侧栏入口默认停在「专家」页，管理连接器直接落到「连接器」页
+  const handleOpenExtensions = (tab: ExtensionsTab) => {
     setMobileNavigationOpen(false);
     closeWorkbenchPanel({ instant: true });
     generationRuns.invalidateGlobal();
@@ -3586,11 +3590,13 @@ export default function App() {
     setPptGeneration(false);
     setWorkbenchMode(false);
     setStage("idle");
-    dispatchView({ type: "open", view: "connectors" });
+    setExtensionsTab(tab);
+    dispatchView({ type: "open", view: "extensions" });
     setActiveHistoryId(null);
     setActiveProjectId(null);
     setSelectedProjectId(null);
   };
+  const handleOpenConnectors = () => handleOpenExtensions("connectors");
   const handleOpenLibrary = () => {
     handleNewChat();
     dispatchView({ type: "open", view: "library" });
@@ -3671,7 +3677,7 @@ export default function App() {
   };
 
   // 会话页右侧自动化详情栏：只在会话视图里生效（切走/新建会话自动收起）
-  const chatAutomationTask = chatAutomationId && messages.length > 0 && !automationOpen && !libraryOpen && !archiveOpen && !connectorOpen && !projectListOpen
+  const chatAutomationTask = chatAutomationId && messages.length > 0 && !automationOpen && !libraryOpen && !archiveOpen && !extensionsOpen && !projectListOpen
     ? automationTasks.find(task => task.id === chatAutomationId) ?? null
     : null;
 
@@ -4126,7 +4132,7 @@ export default function App() {
     onOpenAutomation: handleOpenAutomation,
     onOpenArchive: handleOpenArchive,
     onOpenLibrary: handleOpenLibrary,
-    onOpenConnectors: handleOpenConnectors,
+    onOpenExtensions: () => handleOpenExtensions(DEFAULT_EXTENSIONS_TAB),
     onNewProjectTask: handleNewProjectTask,
     onSelect: handleSelectHistory,
     onSelectProject: handleSelectProject,
@@ -4160,7 +4166,7 @@ export default function App() {
         projectListOpen={projectListOpen}
         automationOpen={automationOpen}
         libraryOpen={libraryOpen}
-        connectorOpen={connectorOpen}
+        extensionsOpen={extensionsOpen}
         activeProjectId={activeProjectId}
         activeWorkbenchId={activeWorkbenchId}
       />
@@ -4189,7 +4195,7 @@ export default function App() {
       >
         {/* 首页背景层（点阵 + 开场 5s shader 光效）：挂在主内容区最外层，absolute inset-0
             连顶栏一起盖满，避免顶部出现白色缺口。仅首页挂载；负 z 在白底之上、内容之下。 */}
-        {!libraryOpen && !automationOpen && !archiveOpen && !connectorOpen && !projectListOpen && !activeProject && !showConversationView && (
+        {!libraryOpen && !automationOpen && !archiveOpen && !extensionsOpen && !projectListOpen && !activeProject && !showConversationView && (
           <HomeBackground />
         )}
         {/* 工作台构建中：对话区（默认 1/4，最小 320px）与工作台预览区（默认 3/4，最小 320px）分栏；
@@ -4210,7 +4216,7 @@ export default function App() {
         >
         {/* 自动化任务页（Figma 9937:57105）与连接器页（Figma 10118:87777）没有全局顶栏；
             移动端保留顶栏以免失去导航入口 */}
-        {(automationOpen || connectorOpen) && !isMobile ? null : (
+        {(automationOpen || extensionsOpen) && !isMobile ? null : (
         <ChatHeader
           title={chatTitle}
           projectOverview={activeProject && !headerTask && !projectListOpen ? { name: activeProject.name, onOpenProjects: handleOpenProjects } : undefined}
@@ -4272,8 +4278,8 @@ export default function App() {
               onRequestTransfer={requestTransfer}
               onSelectTask={id => { dispatchView({ type: "chat" }); handleSelectHistory(id); }}
             />
-          : connectorOpen
-          ? <Suspense fallback={null}><ConnectorsView /></Suspense>
+          : extensionsOpen
+          ? <Suspense fallback={null}><ExtensionsView tab={extensionsTab} onTabChange={setExtensionsTab} /></Suspense>
           : projectListOpen
           ? <ProjectListPage
               projects={projects}

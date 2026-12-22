@@ -64,7 +64,14 @@ discards its draft and preserves the previously applied range.
 
 Home, conversations, and project tasks share `ChatInput` with the same unshadowed
 container and borderless add/PPT controls. Keep source selection inside the add
-menu, not as a separate toolbar button.
+menu, not as a separate toolbar button. The add menu is two levels, 240px wide in
+both panels: 添加文件 (hover/focus opens the file-source submenu: 上传本地文件,
+从产物中添加, 从项目资料中添加 when a project exists, then a separator and
+OneDrive / Outlook / SharePoint), 专家, 技能, 连接器 when connectors are available,
+then a separator and 来源. Keep the hovered or expanded row at `#f2f2f2`; opening
+another submenu replaces the current one, and moving into the submenu across the
+4px gap must not close it. 专家, 技能, and 来源 are placeholder toasts until those
+features exist.
 
 Conversation layout uses the main content width, not the browser width, for its
 560px breakpoint. Minimum main width is 320px; centered conversation width is

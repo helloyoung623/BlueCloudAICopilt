@@ -1,4 +1,5 @@
 {
+  "add-content-menu.test.mjs": 4,
   "approval-resume.test.mjs": 129.3,
   "artifact-edit.test.mjs": 0,
   "artifact-workbench.test.mjs": 24.2,
@@ -13,6 +14,7 @@
   "connector-menu.test.mjs": 23.1,
   "demo-mode.test.mjs": 71.7,
   "demo-project-files.test.mjs": 39.2,
+  "extensions-page.test.mjs": 8,
   "file-deletion-refusal.test.mjs": 26,
   "library-locate-edge.test.mjs": 12.9,
   "library-locate-legacy.test.mjs": 14.5,

@@ -14,7 +14,7 @@ import {
  * 内置项 + 用户添加到导航的工作台共用一份顺序，前 displayed 个显示在侧栏，其余折叠进「更多」。
  */
 export type NavEntry = {
-  /** order 里的 id：内置项是 projects/automation/library/meeting，工作台是 wb:<artifact id>。 */
+  /** order 里的 id：内置项是 projects/automation/library/meeting/extensions，工作台是 wb:<artifact id>。 */
   id: string;
   label: string;
   icon: string;
@@ -28,6 +28,7 @@ const BUILTIN_ICONS: Record<string, string> = {
   automation: "/assets/automation-nav-clock.svg",
   library: "/assets/f7258.svg",
   meeting: "/assets/workbench-nav-meeting.svg",
+  extensions: "/assets/extensions-nav.svg",
 };
 
 export function useNavEntries() {
@@ -41,6 +42,7 @@ export function useNavEntries() {
       automation: t("自动化任务"),
       library: t("资料库"),
       meeting: t("会议助手"),
+      extensions: t("技能·专家·连接器"),
     };
     const entries: NavEntry[] = [];
     const byId = new Map<string, NavEntry>();

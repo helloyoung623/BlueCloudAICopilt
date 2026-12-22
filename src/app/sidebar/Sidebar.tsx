@@ -432,7 +432,7 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
  * 列表滚动到底部自动加载，每批 10 条，「没有更多了」仅在发生一次加载后出现
  * ------------------------------------------------------------------ */
 
-function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenConnectors, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, connectorOpen, activeProjectId, activeWorkbenchId, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, onOpenWorkbench, mobile = false, width, onWidthChange, onDraggingChange }: {
+function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenExtensions, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, extensionsOpen, activeProjectId, activeWorkbenchId, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, onOpenWorkbench, mobile = false, width, onWidthChange, onDraggingChange }: {
   onSearch: () => void;
   mobile?: boolean;
   // 侧边栏宽度：桌面端可拖右边缘调整，由 App 持有（窄屏自动收起的阈值要跟着实际宽度走）
@@ -453,15 +453,15 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   onOpenAutomation: () => void;
   onOpenArchive: () => void;
   onOpenLibrary: () => void;
-  onOpenConnectors: () => void;
+  /** 侧栏导航「技能·专家·连接器」→ 打开模块页（默认「专家」页签）。 */
+  onOpenExtensions: () => void;
   /** 侧栏「更多」导航面板里点已添加的工作台 → 重新打开对应 Artifact。 */
   onOpenWorkbench?: (id: string) => void;
   onNewProjectTask: (projectId: number) => void;
   projectListOpen: boolean;
   automationOpen: boolean;
   libraryOpen: boolean;
-  // 连接器页不属于这些导航项：打开时所有导航都不选中
-  connectorOpen: boolean;
+  extensionsOpen: boolean;
   activeProjectId: number | null;
   /** 当前右侧打开的工作台 id（artifact id 或 spec key）；导航项命中它时高亮。 */
   activeWorkbenchId?: string | null;
@@ -560,6 +560,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       : entry.id === "projects" ? projectListOpen
       : entry.id === "automation" ? automationOpen
       : entry.id === "library" ? libraryOpen
+      : entry.id === "extensions" ? extensionsOpen
       : false;
   const moreNavActive = moreNavOpen || navCollapsed.some(navEntryActive);
   // 文字加粗只跟「当前页是某个收起项」走：hover 弹出浮层（moreNavOpen）只变背景，不加粗（用户明确要求）
@@ -923,7 +924,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           type="button"
           onClick={onNewChat}
           className={`absolute left-[12px] right-[12px] flex h-[40px] cursor-pointer items-center gap-[8px] overflow-clip rounded-[8px] py-[8px] pl-[12px] pr-[4px] transition-colors ${
-            !projectListOpen && !automationOpen && !libraryOpen && !connectorOpen && activeId === null && activeProjectId === null ? "bg-[#f7f7f7]" : "hover:bg-[#f2f2f2]"
+            !projectListOpen && !automationOpen && !libraryOpen && !extensionsOpen && activeId === null && activeProjectId === null ? "bg-[#f7f7f7]" : "hover:bg-[#f2f2f2]"
           }`}
           style={{ top: newChatTop }}
         >
@@ -932,7 +933,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           </span>
           <span
             className={`min-w-px flex-1 truncate text-left  text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${
-              !projectListOpen && !automationOpen && !libraryOpen && !connectorOpen && activeId === null && activeProjectId === null
+              !projectListOpen && !automationOpen && !libraryOpen && !extensionsOpen && activeId === null && activeProjectId === null
                 ? "font-medium"
                 : "font-normal"
             }`}
@@ -959,6 +960,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               : entry.id === "projects" ? onOpenProjects
               : entry.id === "automation" ? onOpenAutomation
               : entry.id === "library" ? onOpenLibrary
+              : entry.id === "extensions" ? onOpenExtensions
               // 会议助手暂无独立页面，点一下只收起浮层
               : () => setMoreNavOpen(false);
             // 自定义工作台行：hover 整行时行尾浮出「取消导航」（Figma 10444:69362），
@@ -1115,6 +1117,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     if (entry.id === "projects") onOpenProjects();
                     else if (entry.id === "automation") onOpenAutomation();
                     else if (entry.id === "library") onOpenLibrary();
+                    else if (entry.id === "extensions") onOpenExtensions();
                   }}
                   className={`flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] ${
                     navEntryActive(entry) ? "bg-[#f7f7f7] font-medium" : "font-normal hover:bg-[#f2f2f2]"
@@ -1817,15 +1820,6 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("归档数据")}</span>
             </button>
             <button
-              type="button"
-              role="menuitem"
-              onClick={() => { setProfileMenuOpen(false); onOpenConnectors(); }}
-              className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]"
-            >
-              <img src="/assets/connector-plug.svg" alt="" className="size-[16px] shrink-0" />
-              <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("连接器")}</span>
-            </button>
-            <button
               ref={languageRowRef}
               type="button"
               role="menuitem"
@@ -1933,6 +1927,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         <button
           ref={profileTriggerRef}
           type="button"
+          data-sidebar-profile-trigger
           aria-haspopup="menu"
           aria-expanded={profileMenuOpen}
           onMouseEnter={() => setProfileHovered(true)}
