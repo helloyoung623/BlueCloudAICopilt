@@ -104,8 +104,16 @@ test("添加技能 / 专家 / 连接器：内联 token 颜色与图标一致、�
     assert.equal(tokens[1].color, tokens[1].nameColor);
     assert.equal(tokens[1].marginLeft, "4px", "输入框已有内容时，后续 token 左侧加 4px 间距");
 
-    // 连接器：M365 → 名称用品牌蓝
-    await openMenuPick(page, "连接器", "M365");
+    // 连接器：从 / 大面板选择 M365（连接器菜单项仍保留连接管理子面板，不直接插入 token）
+    await page.keyboard.type(" /M365");
+    await page.waitForSelector(PALETTE, { timeout: 5000 });
+    await sleep(150);
+    await page.evaluate((sel) => {
+      const dialog = document.querySelector(sel);
+      const row = [...dialog.querySelectorAll("button")].find(node => node.textContent?.includes("M365"));
+      row?.click();
+    }, PALETTE);
+    await sleep(200);
     tokens = await tokenSnapshot(page);
     assert.equal(tokens.length, 3);
     assert.equal(tokens[2].kind, "connector");

@@ -79,10 +79,10 @@ test("主面板结构 + 添加文件悬停子菜单", { timeout: 90000 }, async 
   }, opts);
 });
 
-test("技能 / 专家 / 连接器点击打开大面板并收起菜单，来源仍为占位提示", { timeout: 90000 }, async () => {
+test("技能 / 专家点击打开大面板并收起菜单，连接器悬停打开子面板，来源仍为占位提示", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, errors }) => {
     const PALETTE = '[role="dialog"][aria-label="技能·专家·连接器"]';
-    for (const [label, expectRow] of [["技能", "知识库问答"], ["专家", "钉钉专家"], ["连接器", "企业微信"]]) {
+    for (const [label, expectRow] of [["技能", "知识库问答"], ["专家", "钉钉专家"]]) {
       await openMainMenu(page);
       const row = await rowCenter(page, MAIN_MENU, label);
       assert.ok(row, `主面板应有「${label}」入口`);
@@ -99,6 +99,15 @@ test("技能 / 专家 / 连接器点击打开大面板并收起菜单，来源�
       await sleep(150);
       assert.equal(await page.$(PALETTE), null, "Esc 收起大面板");
     }
+    // 连接器入口保留原悬停子面板（连接器开关 / 管理连接器），不打开大面板
+    await openMainMenu(page);
+    const connectorRow = await rowCenter(page, MAIN_MENU, "连接器");
+    await page.mouse.move(connectorRow.x, connectorRow.y);
+    await page.waitForSelector('[role="menu"][aria-label="连接器"]', { timeout: 5000 });
+    assert.equal(await page.$(PALETTE), null, "连接器入口不打开大面板");
+    await page.keyboard.press("Escape");
+    await sleep(150);
+
     await openMainMenu(page);
     const sourceRow = await rowCenter(page, MAIN_MENU, "来源");
     await page.mouse.click(sourceRow.x, sourceRow.y);

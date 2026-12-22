@@ -24,7 +24,6 @@ type SubmenuKey = "files" | "connectors";
 const EXTENSION_TAB_BY_LABEL: Record<string, ExtensionsTab> = {
   "专家": "experts",
   "技能": "skills",
-  "连接器": "connectors",
 };
 
 const LOCAL_SOURCE_ITEMS: SourceItem[] = [
@@ -236,20 +235,13 @@ export function AddContentMenu({
                 ref={connectorRowRef}
                 type="button"
                 role="menuitem"
-                aria-haspopup={onOpenExtensions ? undefined : "menu"}
-                aria-expanded={onOpenExtensions ? undefined : submenu === "connectors"}
-                onMouseEnter={onOpenExtensions ? undefined : () => openSubmenu("connectors")}
-                onMouseLeave={onOpenExtensions ? undefined : deferCloseSubmenu}
-                onFocus={onOpenExtensions ? undefined : () => openSubmenu("connectors")}
-                onClick={() => {
-                  if (onOpenExtensions) {
-                    setMenuOpen(false);
-                    onOpenExtensions("connectors");
-                  } else {
-                    openSubmenu("connectors");
-                  }
-                }}
-                className={`${ROW_CLASS} ${!onOpenExtensions && submenu === "connectors" ? ROW_ACTIVE_CLASS : ROW_IDLE_CLASS}`}
+                aria-haspopup="menu"
+                aria-expanded={submenu === "connectors"}
+                onMouseEnter={() => openSubmenu("connectors")}
+                onMouseLeave={deferCloseSubmenu}
+                onFocus={() => openSubmenu("connectors")}
+                onClick={() => openSubmenu("connectors")}
+                className={`${ROW_CLASS} ${submenu === "connectors" ? ROW_ACTIVE_CLASS : ROW_IDLE_CLASS}`}
               >
                 <img src="/assets/connector-plug.svg" alt="" className="shrink-0" />
                 <span className={LABEL_CLASS}>{t("连接器")}</span>
@@ -302,7 +294,7 @@ export function AddContentMenu({
             </div>
           </OperationMenu>
         )}
-        {submenu === "connectors" && onOpenConnectors && !onOpenExtensions && connectorRowRef.current && (
+        {submenu === "connectors" && onOpenConnectors && connectorRowRef.current && (
           <OperationMenu
             submenu
             anchor={connectorRowRef.current}
