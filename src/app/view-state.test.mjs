@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { appViewReducer, getViewFlags } from "./view-state.ts";
 
-const PAGES = ["projects", "automation", "archive", "connectors", "library"];
+const PAGES = ["projects", "automation", "archive", "extensions", "library"];
 const FLAG_OF = {
   projects: "projectListOpen",
   automation: "automationOpen",
   archive: "archiveOpen",
-  connectors: "connectorOpen",
+  extensions: "extensionsOpen",
   library: "libraryOpen",
 };
 

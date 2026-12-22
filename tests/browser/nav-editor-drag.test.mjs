@@ -62,10 +62,10 @@ test("自定义导航：收起区末项可拖进展示区（最后一行下沿�
     await openNavEditor(page);
 
     // 默认布局：演示模式默认带一个 mock 工作台导航项，
-    // 展示 [projects, automation, library, wb:artifact-demo-preview]，收起 [meeting]
+    // 展示 [projects, automation, library, wb:artifact-demo-preview]，收起 [meeting, extensions]
     const before = await rowState(page);
     assert.deepEqual(before.rows.map(r => r.id), [
-      "projects", "automation", "library", "wb:artifact-demo-preview", "meeting",
+      "projects", "automation", "library", "wb:artifact-demo-preview", "meeting", "extensions",
     ]);
 
     // 拖起收起区唯一的 meeting，实时重测 library 位置，落在其下沿 +10px（旧代码窗口收窄后这里失效）
@@ -85,7 +85,7 @@ test("自定义导航：收起区末项可拖进展示区（最后一行下沿�
     const after = await rowState(page);
     assert.equal(after.title, "展示（4/5）", "收起区末项拖进展示区后计数 +1");
     assert.deepEqual(after.rows.map(r => `${r.id}:${r.collapsed ? "收起" : "展示"}`), [
-      "projects:展示", "automation:展示", "library:展示", "meeting:展示", "wb:artifact-demo-preview:收起",
+      "projects:展示", "automation:展示", "library:展示", "meeting:展示", "wb:artifact-demo-preview:收起", "extensions:收起",
     ], "meeting 应进入展示区，原展示区末项的工作台退回收起区");
   });
 });

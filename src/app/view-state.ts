@@ -2,7 +2,7 @@
 // 会话页用 "chat" 表示（五个开关全 false），避免再留一个冗余布尔。
 // 注意：资料库是「打开过就不再卸载」的粘性挂载状态（libraryEverOpened），
 // 与 activeView 不是同一件事，仍留在 App 组件里。
-export type AppView = "chat" | "projects" | "automation" | "archive" | "connectors" | "library";
+export type AppView = "chat" | "projects" | "automation" | "archive" | "extensions" | "library";
 
 export type AppViewAction =
   | { type: "open"; view: Exclude<AppView, "chat"> }
@@ -26,7 +26,7 @@ export type ViewFlags = {
   projectListOpen: boolean;
   automationOpen: boolean;
   archiveOpen: boolean;
-  connectorOpen: boolean;
+  extensionsOpen: boolean;
   libraryOpen: boolean;
 };
 
@@ -36,7 +36,7 @@ export function getViewFlags(view: AppView): ViewFlags {
     projectListOpen: view === "projects",
     automationOpen: view === "automation",
     archiveOpen: view === "archive",
-    connectorOpen: view === "connectors",
+    extensionsOpen: view === "extensions",
     libraryOpen: view === "library",
   };
 }

@@ -95,7 +95,30 @@ export const OperationMenu = forwardRef<HTMLDivElement, OperationMenuProps>(
       observer.observe(anchor);
       window.addEventListener("resize", update);
       window.addEventListener("scroll", update, true);
+      // 锚点可能因为不触发 window resize/scroll 的布局变化而移动（如拖动侧栏宽度、
+      // 容器展开/收起），此时 fixed 面板会留在原地脱节。打开期间逐帧跟踪锚点与
+      // 父面板的位置，有位移就重算。
+      let lastSignature = "";
+      const signatureOf = () => {
+        const rect = anchor.getBoundingClientRect();
+        const parentRect = submenu ? anchor.closest("[data-operation-menu]")?.getBoundingClientRect() : null;
+        const parentKey = parentRect
+          ? `${parentRect.left},${parentRect.top},${parentRect.right},${parentRect.bottom}`
+          : "";
+        return `${rect.left},${rect.top},${rect.right},${rect.bottom},${window.innerWidth},${window.innerHeight}|${parentKey}`;
+      };
+      lastSignature = signatureOf();
+      let frame = requestAnimationFrame(function tick() {
+        const next = signatureOf();
+        if (next !== lastSignature) {
+          lastSignature = next;
+          update();
+          lastSignature = signatureOf();
+        }
+        frame = requestAnimationFrame(tick);
+      });
       return () => {
+        cancelAnimationFrame(frame);
         observer.disconnect();
         window.removeEventListener("resize", update);
         window.removeEventListener("scroll", update, true);

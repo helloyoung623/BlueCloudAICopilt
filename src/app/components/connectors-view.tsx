@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { toast } from "../toast";
 import { OperationMenu } from "./operation-menu";
+import { SmallTip } from "./task-artifacts";
 import {
   connectConnector as storeConnect, disconnectConnector as storeDisconnect,
   isError, orderedConnectors,
-  CONNECTORS, useConnectorState,
+  CONNECTORS, M365_SERVICES, useConnectorState,
 } from "./connectors-store";
 import type { ConnectorInfo } from "./connectors-store";
 import { useLocale } from "../i18n";
@@ -44,11 +45,11 @@ function ConnectorCard({
         }
       }}
       className={
-`flex min-h-[72px] min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border px-[12px] py-[12px] transition-colors hover:bg-[#f2f2f2] hover:border-transparent focus-visible:bg-[#f2f2f2] focus-visible:border-transparent focus-visible:outline-none 
-${error ? "border-[#fde7b5]" : "border-[#e6e6e6]"}
+`flex min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border p-[11px] transition-colors hover:bg-[#f2f2f2] hover:border-transparent focus-visible:bg-[#f2f2f2] focus-visible:border-transparent focus-visible:outline-none 
+${error ? "border-[#fde7b5]" : "border-[#f2f2f2]"}
 `}
     >
-      <img src={connector.cardIcon} alt="" className="shrink-0" />
+      <img src={connector.cardIcon} alt="" className="size-[40px] shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(connector.name)}</p>
         <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{t(connector.description)}</p>
@@ -70,18 +71,19 @@ ${error ? "border-[#fde7b5]" : "border-[#e6e6e6]"}
           <img src="/assets/connector-more.svg" alt="" className="size-[16px]" />
         </button>
       ) : (
-        <button
-          type="button"
-          aria-label={`${t("添加")}${t(connector.name)}`}
-          title={t("添加")}
-          disabled={loading}
-          onClick={event => { event.stopPropagation(); onConnect(); }}
-          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] disabled:cursor-default disabled:hover:bg-transparent"
-        >
-          {loading
-            ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
-            : <img src="/assets/connector-add.svg" alt="" className="size-[16px]" />}
-        </button>
+        <SmallTip label={t("连接")} side="top">
+          <button
+            type="button"
+            aria-label={`${t("连接")} ${t(connector.name)}`}
+            disabled={loading}
+            onClick={event => { event.stopPropagation(); onConnect(); }}
+            className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] disabled:cursor-default disabled:hover:bg-transparent"
+          >
+            {loading
+              ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
+              : <img src="/assets/connector-add.svg" alt="" className="size-[16px]" />}
+          </button>
+        </SmallTip>
       )}
     </div>
   );
@@ -110,6 +112,10 @@ function ConnectorDialog({
   onRevalidate: () => void;
 }) {
   const { t } = useLocale();
+  const isM365 = connector.id === "m365";
+  const [m365Services, setM365Services] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(M365_SERVICES.map(service => [service.id, true])),
+  );
   return (
     <div
       className="fixed inset-0 z-[300] flex items-center justify-center bg-[rgba(0,0,0,0.5)]"
@@ -149,9 +155,46 @@ function ConnectorDialog({
         </div>
 
         <div className="flex w-full flex-col items-center gap-[8px]">
-          <h2 id="connector-dialog-title" className="text-[20px] font-medium leading-[28px] tracking-[0.02px] text-black">{t("连接")}{t(connector.name)}</h2>
+          <h2 id="connector-dialog-title" className="text-[20px] font-medium leading-[28px] tracking-[0.02px] text-black">{t("连接")} {t(connector.name)}</h2>
           <p className="text-center text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t(connector.detail)}</p>
         </div>
+
+        {isM365 && (
+          <div data-m365-services="" className="flex w-full flex-col gap-[12px]">
+            {M365_SERVICES.map((service, index) => {
+              const enabled = m365Services[service.id] ?? true;
+              return (
+                <Fragment key={service.id}>
+                  {index > 0 && (
+                    <div className="relative h-0">
+                      <div className="absolute inset-x-0 top-0 h-px bg-[#f2f2f2]" />
+                    </div>
+                  )}
+                  <div data-m365-service={service.id} className="flex items-center gap-[8px]">
+                    <img src={service.icon} alt="" className="size-[32px] shrink-0" />
+                    <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-black">
+                      {t(service.name)}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={enabled}
+                      aria-label={`${t(service.name)} ${t(enabled ? "已开启" : "已关闭")}`}
+                      onClick={() => setM365Services(prev => ({ ...prev, [service.id]: !enabled }))}
+                      className="flex shrink-0 cursor-pointer items-center border-0 bg-transparent p-0 focus-visible:outline-none"
+                    >
+                      <img
+                        src={enabled ? "/assets/connector-switch-on.svg" : "/assets/connector-switch-off.svg"}
+                        alt=""
+                        className="h-[16px] w-[32px]"
+                      />
+                    </button>
+                  </div>
+                </Fragment>
+              );
+            })}
+          </div>
+        )}
 
         {connected ? (
           <div className="flex items-center justify-center gap-[12px]">
@@ -159,7 +202,7 @@ function ConnectorDialog({
               type="button"
               disabled={verifying}
               onClick={onRevalidate}
-              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2] disabled:cursor-default disabled:hover:bg-white"
+              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[15px] py-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2] disabled:cursor-default disabled:hover:bg-white"
             >
               {verifying
                 ? <span className="block size-[16px] shrink-0 animate-spin rounded-full border-[1.5px] border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
@@ -169,7 +212,7 @@ function ConnectorDialog({
             <button
               type="button"
               onClick={onDisconnect}
-              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
+              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[15px] py-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
             >
               <img src="/assets/connector-delete2.svg" alt="" className="size-[16px]" />
               {t("解除连接")}
@@ -187,7 +230,7 @@ function ConnectorDialog({
                   <span className="block size-[16px] shrink-0 animate-spin rounded-full border-[1.5px] border-[rgba(255,255,255,0.38)] border-t-[rgba(255,255,255,0.98)]" />
                   {t("授权中")}
                 </>
-              : <>{t("连接")}{t(connector.name)}<img src="/assets/connector-external.svg" alt="" className="size-[16px]" /></>}
+              : <>{t("连接")} {t(connector.name)}<img src="/assets/connector-external.svg" alt="" className="size-[16px]" /></>}
           </button>
         )}
       </section>
@@ -195,7 +238,9 @@ function ConnectorDialog({
   );
 }
 
-export function ConnectorsView() {
+// 连接器卡片面板：从原「连接器」页抽出，嵌在「技能·专家·连接器」模块的「连接器」页签里
+// （Figma 11137:66455）。页签与页面容器由 ExtensionsView 提供，这里只负责卡片网格、更多菜单和弹窗。
+export function ConnectorsPanel() {
   const { t } = useLocale();
   const state = useConnectorState();
   const [loadingId, setLoadingId] = useState<string | null>(null);
@@ -281,16 +326,12 @@ export function ConnectorsView() {
   );
 
   return (
-    // Figma 10126:98522：标题框位于 y=48，网格紧接其下
-    <main className="relative min-h-0 flex-1 overflow-y-auto bg-white px-[16px] pt-[48px] min-[800px]:px-[24px]">
-      <div className="mx-auto flex min-h-full w-full max-w-[960px] flex-col pb-[40px]">
-        <h1 className="flex h-[44px] items-end pb-[16px] text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[rgba(0,0,0,0.88)]">{t("连接器")}</h1>
-        {/* 2 列网格；异常最前 → 已连接 → 未连接，组内按默认顺序 */}
-        <div className="grid grid-cols-1 gap-[16px] min-[640px]:grid-cols-2">
-          {orderedConnectors(state).map(connector =>
-            renderCard(connector, state.connectedIds.includes(connector.id))
-          )}
-        </div>
+    <>
+      {/* 2 列网格；异常最前 → 已连接 → 未连接，组内按默认顺序 */}
+      <div className="grid grid-cols-1 gap-[16px] min-[640px]:grid-cols-2">
+        {orderedConnectors(state).map(connector =>
+          renderCard(connector, state.connectedIds.includes(connector.id))
+        )}
       </div>
       {moreConnector && moreAnchor && (
         <OperationMenu
@@ -337,6 +378,6 @@ export function ConnectorsView() {
           onRevalidate={() => revalidate(dialogConnector.id)}
         />
       )}
-    </main>
+    </>
   );
 }

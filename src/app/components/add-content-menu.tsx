@@ -1,35 +1,48 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "../toast";
 import { OperationMenu } from "./operation-menu";
 import type { AttachmentSource } from "./attachment-picker";
 import { ConnectorMenuPanel } from "./connector-menu-panel";
+import { SmallTip } from "./task-artifacts";
 import { useLocale } from "../i18n";
 
 // ============================================================================
-// 「添加内容」面板（Figma 9622:48317 / 9709:63275）
-// 输入框左下角的 + 与自动化任务弹窗「就」里的 + 共用这一份实现：
-// 同一个菜单、同一组选项、同样的点击/关闭行为，避免两处各写一遍走偏。
-// 选项：上传本地文件 → OneDrive / Outlook / SharePoint / 产物 /（有项目时）项目资料
-//        → 分隔线 → 连接器（hover 出子面板，仅输入框传入回调时显示）→ 来源（占位）
-// 连接器子面板（Figma 10117:78156）：4 条连接器（开关 / 连接）+「管理连接器」跳管理页
+// 「添加内容」面板（Figma 11126:59125）
+// 输入框左下角的 + 与自动化任务弹窗里的 + 共用这一份实现：同一个菜单、同一组选项、
+// 同样的点击/关闭行为，避免各处各写一遍走偏。
+// 主面板：添加文件（hover 子菜单：上传本地文件 / 产物 / 项目资料 / OneDrive / Outlook / SharePoint）
+//        → 专家 / 技能 /（传入回调时）连接器 → 来源（占位）
+// 连接器子面板（Figma 10117:78156）：连接器开关/连接 +「管理连接器」跳管理页
 // ============================================================================
 
 type SourceItem = { label: string; icon: string; source: AttachmentSource };
-type NoticeItem = { label: string; icon: string; message: string; arrow?: boolean };
-type ActionItem = { label: string; icon: string; action: "connectors"; arrow: boolean };
-type AddContentItem = SourceItem | NoticeItem | ActionItem;
+type PlaceholderItem = { label: string; icon: string; message: string };
+type SubmenuKey = "files" | "connectors";
 
-const SOURCE_ITEMS: AddContentItem[] = [
+const LOCAL_SOURCE_ITEMS: SourceItem[] = [
+  { label: "从产物中添加", icon: "ec778", source: "产物" },
+  { label: "从项目资料中添加", icon: "1d8f2", source: "项目资料" },
+];
+
+const CLOUD_SOURCE_ITEMS: SourceItem[] = [
   { label: "从 OneDrive 中添加", icon: "d70fd", source: "OneDrive" },
   { label: "从 Outlook 中添加", icon: "cc7e9", source: "Outlook" },
   { label: "从 SharePoint 中添加", icon: "9c4f2", source: "SharePoint" },
-  { label: "从产物中添加", icon: "ec778", source: "产物" },
-  { label: "从项目资料中添加", icon: "1d8f2", source: "项目资料" },
-  { label: "连接器", icon: "connector-plug", action: "connectors", arrow: true },
-  { label: "来源", icon: "29219", message: "来源功能暂未接入", arrow: true },
+];
+
+const PLACEHOLDER_ITEMS: PlaceholderItem[] = [
+  { label: "专家", icon: "add-menu-expert", message: "专家功能暂未接入" },
+  { label: "技能", icon: "add-menu-skill", message: "技能功能暂未接入" },
 ];
 
 const ACCEPT = ".png,.jpg,.jpeg,.pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.html,.eml,.msg";
+
+const ROW_CLASS = "flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left font-normal";
+const ROW_IDLE_CLASS = "hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]";
+const ROW_ACTIVE_CLASS = "bg-[#f2f2f2]";
+const LABEL_CLASS = "min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]";
+const MENU_CLASS = "overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]";
+const SEPARATOR_CLASS = "mx-[8px] h-px bg-[#f2f2f2]";
 
 export function AddContentMenu({
   hasProject,
@@ -50,7 +63,7 @@ export function AddContentMenu({
   iconSrc?: string;
   iconClassName?: string;
   className?: string;
-  // 输入框菜单按设计稿宽 240px；自动化弹窗里的同一个菜单保持原 192px
+  // 设计稿 DropdownMenu 宽 240px；自动化弹窗仍可单独传宽度
   menuClassName?: string;
   onOpenChange?: (open: boolean) => void;
   // 传入后才显示「连接器」入口（Figma 10117:83601）
@@ -60,24 +73,26 @@ export function AddContentMenu({
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const filesRowRef = useRef<HTMLButtonElement>(null);
   const connectorRowRef = useRef<HTMLButtonElement>(null);
   const closeSubmenuTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [open, setOpen] = useState(false);
-  const [connectorsOpen, setConnectorsOpen] = useState(false);
+  const [submenu, setSubmenu] = useState<SubmenuKey | null>(null);
+  const [tipOpen, setTipOpen] = useState(false);
 
   const setMenuOpen = (next: boolean) => {
     setOpen(next);
-    if (!next) setConnectorsOpen(false);
+    if (!next) setSubmenu(null);
     onOpenChange?.(next);
   };
 
-  const openConnectors = () => {
+  const openSubmenu = (key: SubmenuKey) => {
     if (closeSubmenuTimer.current) clearTimeout(closeSubmenuTimer.current);
-    setConnectorsOpen(true);
+    setSubmenu(key);
   };
-  const deferCloseConnectors = () => {
+  const deferCloseSubmenu = () => {
     if (closeSubmenuTimer.current) clearTimeout(closeSubmenuTimer.current);
-    closeSubmenuTimer.current = setTimeout(() => setConnectorsOpen(false), 140);
+    closeSubmenuTimer.current = setTimeout(() => setSubmenu(null), 140);
   };
   useEffect(() => () => {
     if (closeSubmenuTimer.current) clearTimeout(closeSubmenuTimer.current);
@@ -107,21 +122,47 @@ export function AddContentMenu({
     return () => window.removeEventListener("keydown", closeOnEscape, true);
   }, [open]);
 
+  const widthClass = menuClassName ?? "w-[240px]";
+
+  const chooseSource = (source: AttachmentSource) => {
+    setMenuOpen(false);
+    onSelectSource(source);
+  };
+
+  const renderSourceRow = (item: SourceItem) => (
+    <button
+      key={item.label}
+      type="button"
+      role="menuitem"
+      onClick={() => chooseSource(item.source)}
+      className={`${ROW_CLASS} ${ROW_IDLE_CLASS}`}
+    >
+      <img src={`/assets/${item.icon}.svg`} alt="" className="shrink-0" />
+      <span className={LABEL_CLASS}>{t(item.label)}</span>
+    </button>
+  );
+
   return (
     <div ref={rootRef} className={`relative shrink-0 ${className ?? ""}`}>
-      <button
-        ref={buttonRef}
-        type="button"
-        aria-label={t("添加内容")}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setMenuOpen(!open)}
-        className={`flex size-[30px] cursor-pointer items-center justify-center rounded-full border-0 ${open ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}
-        title={t("添加内容")}
+      <SmallTip
+        label={t("添加文件、技能、专家、连接器等")}
+        side="top"
+        open={tipOpen && !open}
+        onOpenChange={next => setTipOpen(next && !open)}
       >
-        {/* 展开时 + 顺时针转 45° 变「×」：用同一个图标转出来，不换切图，收起时自然转回 */}
-        <img src={iconSrc} alt="" className={`${iconClassName ?? ""} transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "rotate-45" : ""}`} />
-      </button>
+        <button
+          ref={buttonRef}
+          type="button"
+          aria-label={t("添加内容")}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setMenuOpen(!open)}
+          className={`flex size-[30px] cursor-pointer items-center justify-center rounded-full border-0 ${open ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}
+        >
+          {/* 展开时 + 顺时针转 45° 变「×」：用同一个图标转出来，不换切图，收起时自然转回 */}
+          <img src={iconSrc} alt="" className={`${iconClassName ?? ""} transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "rotate-45" : ""}`} />
+        </button>
+      </SmallTip>
       <input
         ref={fileInputRef}
         type="file"
@@ -142,66 +183,116 @@ export function AddContentMenu({
           gap={8}
           role="menu"
           aria-label={t("添加内容")}
-          className={`${menuClassName ?? "w-[192px]"} overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]`}
+          className={`${widthClass} ${MENU_CLASS}`}
         >
           <div className="flex w-full flex-col py-[4px]">
+            <button
+              ref={filesRowRef}
+              type="button"
+              role="menuitem"
+              aria-haspopup="menu"
+              aria-expanded={submenu === "files"}
+              onMouseEnter={() => openSubmenu("files")}
+              onMouseLeave={deferCloseSubmenu}
+              onFocus={() => openSubmenu("files")}
+              onClick={() => openSubmenu("files")}
+              className={`${ROW_CLASS} ${submenu === "files" ? ROW_ACTIVE_CLASS : ROW_IDLE_CLASS}`}
+            >
+              <img src="/assets/f811e.svg" alt="" className="shrink-0" />
+              <span className={LABEL_CLASS}>{t("添加文件")}</span>
+              <img src="/assets/fb6a4.svg" alt="" className="shrink-0" />
+            </button>
+            <div role="separator" className={SEPARATOR_CLASS} />
+            {PLACEHOLDER_ITEMS.map(item => (
+              <button
+                key={item.label}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  toast.info(t(item.message));
+                }}
+                className={`${ROW_CLASS} ${ROW_IDLE_CLASS}`}
+              >
+                <img src={`/assets/${item.icon}.svg`} alt="" className="shrink-0" />
+                <span className={LABEL_CLASS}>{t(item.label)}</span>
+              </button>
+            ))}
+            {onOpenConnectors && (
+              <button
+                ref={connectorRowRef}
+                type="button"
+                role="menuitem"
+                aria-haspopup="menu"
+                aria-expanded={submenu === "connectors"}
+                onMouseEnter={() => openSubmenu("connectors")}
+                onMouseLeave={deferCloseSubmenu}
+                onFocus={() => openSubmenu("connectors")}
+                onClick={() => openSubmenu("connectors")}
+                className={`${ROW_CLASS} ${submenu === "connectors" ? ROW_ACTIVE_CLASS : ROW_IDLE_CLASS}`}
+              >
+                <img src="/assets/connector-plug.svg" alt="" className="shrink-0" />
+                <span className={LABEL_CLASS}>{t("连接器")}</span>
+              </button>
+            )}
+            <div role="separator" className={SEPARATOR_CLASS} />
             <button
               type="button"
               role="menuitem"
               onClick={() => {
-                fileInputRef.current?.click();
                 setMenuOpen(false);
+                toast.info(t("来源功能暂未接入"));
               }}
-              className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left font-normal hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
+              className={`${ROW_CLASS} ${ROW_IDLE_CLASS}`}
             >
-              <img src="/assets/f811e.svg" alt="" className="shrink-0" />
-              <span className="min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("上传本地文件")}</span>
+              <img src="/assets/29219.svg" alt="" className="shrink-0" />
+              <span className={LABEL_CLASS}>{t("来源")}</span>
+              <img src="/assets/fb6a4.svg" alt="" className="shrink-0" />
             </button>
-            {SOURCE_ITEMS
-              .filter(item => !("source" in item) || item.source !== "项目资料" || hasProject)
-              .filter(item => !("action" in item) || onOpenConnectors)
-              .map(item => (
-                <Fragment key={item.label}>
-                  {item.label === "连接器" && (
-                    <div role="separator" className="mx-[8px] h-px bg-[#f2f2f2]" />
-                  )}
-                  <button
-                    ref={"action" in item ? connectorRowRef : undefined}
-                    type="button"
-                    role="menuitem"
-                    aria-haspopup={"action" in item ? "menu" : undefined}
-                    aria-expanded={"action" in item ? connectorsOpen : undefined}
-                    onMouseEnter={"action" in item ? openConnectors : undefined}
-                    onMouseLeave={"action" in item ? deferCloseConnectors : undefined}
-                    onFocus={"action" in item ? openConnectors : undefined}
-                    onClick={() => {
-                      if ("action" in item) { openConnectors(); return; }
-                      setMenuOpen(false);
-                      if ("source" in item) onSelectSource(item.source);
-                      else toast.info(t(item.message));
-                    }}
-                    className={`flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left font-normal ${"action" in item && connectorsOpen ? "bg-[#f2f2f2]" : "hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"}`}
-                  >
-                    <img src={`/assets/${item.icon}.svg`} alt="" className="shrink-0" />
-                    <span className="min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(item.label)}</span>
-                    {"arrow" in item && item.arrow && <img src="/assets/fb6a4.svg" alt="" className="shrink-0" />}
-                  </button>
-                </Fragment>
-              ))}
           </div>
         </OperationMenu>
-        {connectorsOpen && connectorRowRef.current && (
+        {submenu === "files" && filesRowRef.current && (
           <OperationMenu
             submenu
-            submenuAlign="bottom"
+            anchor={filesRowRef.current}
+            role="menu"
+            aria-label={t("添加文件")}
+            onMouseEnter={() => openSubmenu("files")}
+            onMouseLeave={deferCloseSubmenu}
+            className={`${widthClass} ${MENU_CLASS}`}
+          >
+            <div className="flex w-full flex-col py-[4px]">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  fileInputRef.current?.click();
+                  setMenuOpen(false);
+                }}
+                className={`${ROW_CLASS} ${ROW_IDLE_CLASS}`}
+              >
+                <img src="/assets/d6cab.svg" alt="" className="shrink-0" />
+                <span className={LABEL_CLASS}>{t("上传本地文件")}</span>
+              </button>
+              {LOCAL_SOURCE_ITEMS
+                .filter(item => item.source !== "项目资料" || hasProject)
+                .map(renderSourceRow)}
+              <div role="separator" className={SEPARATOR_CLASS} />
+              {CLOUD_SOURCE_ITEMS.map(renderSourceRow)}
+            </div>
+          </OperationMenu>
+        )}
+        {submenu === "connectors" && onOpenConnectors && connectorRowRef.current && (
+          <OperationMenu
+            submenu
             anchor={connectorRowRef.current}
             role="menu"
             aria-label={t("连接器")}
-            onMouseEnter={openConnectors}
-            onMouseLeave={deferCloseConnectors}
-            className="w-[232px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+            onMouseEnter={() => openSubmenu("connectors")}
+            onMouseLeave={deferCloseSubmenu}
+            className={`${widthClass} ${MENU_CLASS}`}
           >
-            <ConnectorMenuPanel onManage={() => { setMenuOpen(false); onOpenConnectors?.(); }} />
+            <ConnectorMenuPanel onManage={() => { setMenuOpen(false); onOpenConnectors(); }} />
           </OperationMenu>
         )}
         </>

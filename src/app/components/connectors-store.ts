@@ -26,7 +26,7 @@ export const CONNECTORS: ConnectorInfo[] = [
   {
     id: "m365", name: "M365",
     description: "连接 Microsoft 365 服务，包括邮件、日历和 Teams",
-    detail: "连接 Microsoft 365 服务，包括邮件、日历和 Teams。",
+    detail: "轻松访问、搜索、整理并回复电子邮件，提高工作效率。",
     icon: "/assets/connector-logo-m365.svg", iconSize: 16,
     cardIcon: "/assets/connector-card-logo-m365.svg",
   },
@@ -59,6 +59,14 @@ export const CONNECTORS: ConnectorInfo[] = [
     cardIcon: "/assets/connector-card-logo-tencent-meeting.svg",
   },
 ];
+
+// M365 详情弹窗特有的服务开关列表（Figma 11047:32918）；顺序与设计稿一致。
+export const M365_SERVICES = [
+  { id: "teams", name: "Teams", icon: "/assets/m365-service-teams.png" },
+  { id: "outlook", name: "Outlook", icon: "/assets/m365-service-outlook.png" },
+  { id: "onedrive", name: "OneDrive", icon: "/assets/m365-service-onedrive.png" },
+  { id: "sharepoint", name: "SharePoint", icon: "/assets/m365-service-sharepoint.png" },
+] as const;
 
 type State = { connectedIds: string[]; enabledIds: string[]; errorIds: string[] };
 

@@ -28,8 +28,8 @@ export const NAV_WORKBENCH_PREFIX = "wb:";
 /** 侧栏「新任务」以下最多显示几个导航项（Figma 10427:65864「显示（3/5）」）。 */
 export const NAV_MAX_DISPLAYED = 5;
 /** 内置导航项：顺序即默认顺序，都不可删除（只能折叠进「更多」）。 */
-export const NAV_BUILTIN_IDS = ["projects", "automation", "library", "meeting"] as const;
-/** 默认显示 3 个（项目 / 自动化任务 / 资料库），会议助手默认折叠进「更多」。 */
+export const NAV_BUILTIN_IDS = ["projects", "automation", "library", "meeting", "extensions"] as const;
+/** 默认显示 3 个（项目 / 自动化任务 / 资料库），会议助手与「技能·专家·连接器」默认折叠进「更多」。 */
 const NAV_DEFAULT_DISPLAYED = 3;
 
 /**
@@ -221,8 +221,8 @@ function getIconsSnapshot() { return icons; }
 
 /**
  * 首次进入（当前模式没有任何持久化导航数据）时的默认导航：
- * ・演示模式：内置四项之外默认带一个 mock 工作台（工作台 A），展示 4 项、会议助手收进「更多」；
- * ・真实模式：保持内置四项、默认展示前 3 项。
+ * ・演示模式：内置项之外默认带一个 mock 工作台（工作台 A），展示 4 项、其余内置项收进「更多」；
+ * ・真实模式：保持内置五项、默认展示前 3 项。
  */
 function defaultNavState(): { items: NavWorkbench[]; layout: NavLayout; icons: Record<string, string> } {
   if (getDemoMode()) {
@@ -233,7 +233,7 @@ function defaultNavState(): { items: NavWorkbench[]; layout: NavLayout; icons: R
         name: DEMO_DEFAULT_NAV_WORKBENCH.title,
         icon: DEMO_DEFAULT_NAV_WORKBENCH.icon,
       }],
-      layout: { order: ["projects", "automation", "library", navId, "meeting"], displayed: 4 },
+      layout: { order: ["projects", "automation", "library", navId, "meeting", "extensions"], displayed: 4 },
       icons: Object.fromEntries(DEMO_WORKBENCHES.map(item => [item.id, item.icon])),
     };
   }
