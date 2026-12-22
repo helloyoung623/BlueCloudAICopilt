@@ -1296,7 +1296,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
             )}
           </div>
           {tab === "任务" && <div className="mx-auto w-full max-w-[800px] shrink-0 px-[16px] pt-[16px] max-sm:px-0">
-            <ChatInput {...inputProps} placeholder={locale === "en" ? `Start a chat in “${project.name}”` : `在“${project.name}”中开始对话`} />
+            <ChatInput {...inputProps} showSlashHint={false} placeholder={locale === "en" ? `Start a chat in “${project.name}”` : `在“${project.name}”中开始对话`} />
           </div>}
         </div>
         <div className="h-[20px] shrink-0 p-[4px] opacity-0">

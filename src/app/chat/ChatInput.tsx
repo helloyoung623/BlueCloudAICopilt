@@ -61,7 +61,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
   );
 }
 
-function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode = false, onWorkbenchModeChange, agentRunning = false, onStop, onOpenConnectors, shadowed = false, showModeTools = true, placeholder = "有问题，尽管问" }: {
+function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode = false, onWorkbenchModeChange, agentRunning = false, onStop, onOpenConnectors, shadowed = false, showModeTools = true, showSlashHint = true, placeholder = "有问题，尽管问" }: {
   value: string;
   onChange: (v: string) => void;
   onSend: (text?: string, attachments?: ChatAttachment[]) => void;
@@ -83,6 +83,8 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
   shadowed?: boolean;
   /** 对话页（发送消息后）隐藏 PPT 生成 / 构建工作台按钮 */
   showModeTools?: boolean;
+  /** 是否显示带斜杠图标的富文本 placeholder；项目页等自定义场景传 false */
+  showSlashHint?: boolean;
   placeholder?: string;
 }) {
   const { t } = useLocale();
@@ -161,17 +163,27 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
     <div ref={cardRef} className={`relative flex w-full flex-col overflow-hidden rounded-[20px] border border-[#e6e6e6] bg-white ${shadowed ? "shadow-[0_0_12px_rgba(0,0,0,0.08)]" : "shadow-none"}`} style={{ maxHeight: cardMaxHeight }}>
       <div className="flex min-h-0 flex-1 flex-col px-[12px] pt-[12px] pb-[12px]" onPointerDown={() => textareaRef.current?.focus()}>
         <AttachmentTray attachments={attachments} onRemove={onRemoveAttachment} />
-        <textarea ref={textareaRef} value={value} onChange={e => onChange(e.target.value)} onKeyDown={handleKeyDown}
-          onPaste={event => {
-            const files = Array.from(event.clipboardData.items)
-              .filter(item => item.kind === "file")
-              .map(item => item.getAsFile())
-              .filter((file): file is File => file !== null);
-            if (files.length) onAddFiles(files);
-          }}
-          placeholder={t(placeholder)} rows={1} style={{ minHeight: 22, maxHeight: 228 }}
-          className="relative z-10 block w-[calc(100%+12px)] min-h-[22px] shrink resize-none overflow-y-auto bg-transparent pr-[12px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] placeholder:text-[rgba(0,0,0,0.26)] outline-none"
-        />
+        <div className="relative">
+          <textarea ref={textareaRef} value={value} onChange={e => onChange(e.target.value)} onKeyDown={handleKeyDown}
+            onPaste={event => {
+              const files = Array.from(event.clipboardData.items)
+                .filter(item => item.kind === "file")
+                .map(item => item.getAsFile())
+                .filter((file): file is File => file !== null);
+              if (files.length) onAddFiles(files);
+            }}
+            placeholder={showSlashHint ? "" : t(placeholder)} rows={1} style={{ minHeight: 22, maxHeight: 228 }}
+            className="relative z-10 block w-[calc(100%+12px)] min-h-[22px] shrink resize-none overflow-y-auto bg-transparent pr-[12px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] placeholder:text-[rgba(0,0,0,0.26)] outline-none"
+          />
+          {/* 原生 placeholder 无法嵌入图标，用覆盖层实现「文字 + 8px + 斜杠图标 + 8px + 文字」 */}
+          {showSlashHint && value === "" && (
+            <div className="pointer-events-none absolute left-0 top-0 z-10 flex h-[22px] w-full items-center gap-[8px] whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]" aria-hidden>
+              <span>{t("有问题，尽管问；")}</span>
+              <img src="/assets/b8f2a.svg" alt="" className="size-[16px] shrink-0" />
+              <span>{t("调用技能、专家或连接器")}</span>
+            </div>
+          )}
+        </div>
         <div className="h-[36px] shrink-0" />
       </div>
       <div ref={toolbarRef} className="flex shrink-0 items-center gap-[32px] px-[8px] pb-[8px] pr-[46px]">
