@@ -81,8 +81,10 @@ at 85% of the conversation width and AI messages at 768px. Reserve at least
 32px between toolbar actions and send; move overflowing PPT settings into More.
 The input grows with text up to 328px, then scrolls. Input text and placeholder use
 16px font size with 22px line height. Inline skill/expert/connector tokens (colored
-icon + name) sit in the input text flow; a token has a 4px left gap only when the
-input already has content (no left gap when added into an empty input).
+icon + name) have a 4px left gap within a line. Omit the gap at the start of
+every visual line, including after a manual newline or an automatic wrap.
+Insert a space after each token to prevent accidental deletion. The first
+Backspace removes the space. The next Backspace removes the whole token.
 
 The home project picker shows a non-interactive "暂无项目" row when empty, followed
 by the separator and Create Project. Show "不选择项目" only when a valid project is

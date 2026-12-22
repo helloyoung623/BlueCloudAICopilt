@@ -44,9 +44,21 @@ export function insertToken(
   style: InputTokenStyle,
   id: string,
 ): { value: string; tokens: InputToken[]; caret: number } {
+  return replaceTokenRange(value, tokens, range, `${style.name} `, [
+    { ...style, id, start: 0, end: style.name.length },
+  ]);
+}
+
+// 粘贴时使用选区的相对偏移，保留原有换行和空格，不给每个标签重复补空格。
+export function replaceTokenRange(
+  value: string,
+  tokens: InputToken[],
+  range: { start: number; end: number },
+  inserted: string,
+  relativeTokens: InputToken[],
+) {
   const start = Math.max(0, Math.min(range.start, value.length));
   const end = Math.max(start, Math.min(range.end, value.length));
-  const inserted = `${style.name} `;
   const nextValue = value.slice(0, start) + inserted + value.slice(end);
   const delta = inserted.length - (end - start);
 
@@ -55,8 +67,8 @@ export function insertToken(
     .filter(token => token.end <= start || token.start >= end)
     .map(token => (token.start >= end ? { ...token, start: token.start + delta, end: token.end + delta } : token));
 
-  const token: InputToken = { ...style, id, start, end: start + style.name.length };
-  const nextTokens = [...kept, token].sort((a, b) => a.start - b.start);
+  const added = relativeTokens.map(token => ({ ...token, start: start + token.start, end: start + token.end }));
+  const nextTokens = [...kept, ...added].sort((a, b) => a.start - b.start);
   return { value: nextValue, tokens: nextTokens, caret: start + inserted.length };
 }
 
@@ -69,15 +81,40 @@ export function removeToken(
   if (!token) return null;
   if (value.slice(token.start, token.end) !== token.name) return null;
 
-  // 连带移除添加时自动补在名称后的一个空格
-  let end = token.end;
-  if (value[end] === " ") end += 1;
-  const removed = end - token.start;
-  const nextValue = value.slice(0, token.start) + value.slice(end);
-  const nextTokens = tokens
-    .filter(item => item.id !== tokenId)
-    .map(item => (item.start >= token.end ? { ...item, start: item.start - removed, end: item.end - removed } : item));
-  return { value: nextValue, tokens: nextTokens, caret: token.start };
+  return deleteTokenRange(value, tokens, token.start, token.end, false);
+}
+
+// 自动空格由原生退格单独删除，光标紧贴名称时才删除标签。部分选中名称也按整枚标签处理。
+export function deleteTokenRange(
+  value: string,
+  tokens: InputToken[],
+  start: number,
+  end: number,
+  backward: boolean,
+): { value: string; tokens: InputToken[]; caret: number } | null {
+  const collapsed = start === end;
+  let from = start;
+  let to = end;
+  let matched = false;
+  for (const token of tokens) {
+    const after = token.end + (value[token.end] === " " ? 1 : 0);
+    const hit = collapsed
+      ? backward
+        ? start > token.start && start <= token.end
+        : start >= token.start && start < token.end
+      : start < token.end && end > token.start;
+    if (!hit || value.slice(token.start, token.end) !== token.name) continue;
+    from = Math.min(from, token.start);
+    to = Math.max(to, after);
+    matched = true;
+  }
+  if (!matched) return null;
+  const kept = tokens
+    .filter(token => token.end <= from || token.start >= to)
+    .map(token => token.start >= to
+      ? { ...token, start: token.start - (to - from), end: token.end - (to - from) }
+      : token);
+  return { value: value.slice(0, from) + value.slice(to), tokens: kept, caret: from };
 }
 
 /**

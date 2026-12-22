@@ -1892,8 +1892,14 @@ export default function App() {
     handleSend(query, [], { regenerateFrom: index });
   };
 
-  const handleSend = async (suggestion?: string, sentAttachments: ChatAttachment[] = [], options?: { automationRun?: boolean; regenerateFrom?: number; retryFrom?: number; launch?: LaunchAutomationPayload; conversationTitle?: string; forceNewConversation?: boolean; runningLabel?: string; conversationId?: number }) => {
-    const text = (suggestion ?? input).trim();
+  const handleSend = async (suggestion?: string, sentAttachments: ChatAttachment[] = [], options?: { inputTokens?: Message["inputTokens"]; automationRun?: boolean; regenerateFrom?: number; retryFrom?: number; launch?: LaunchAutomationPayload; conversationTitle?: string; forceNewConversation?: boolean; runningLabel?: string; conversationId?: number }) => {
+    const rawText = suggestion ?? input;
+    const text = rawText.trim();
+    // 发送时移除开头空白，消息中标签的位置也要相应前移。模型仍只接收正文。
+    const leading = rawText.length - rawText.trimStart().length;
+    const inputTokens = options?.inputTokens?.map(token => ({
+      ...token, start: token.start - leading, end: token.end - leading,
+    }));
     if (!text) return;
     if (sentAttachments.some(attachment => attachment.status !== "ready")) return;
     const isRegenerate = typeof options?.regenerateFrom === "number";
@@ -1985,7 +1991,7 @@ export default function App() {
       setSelectedProjectId(null);
       generationRuns.begin(convId, runId);
       const deletionStarted = Date.now();
-      const userMessage: Message = { role: "user", text, at: deletionStarted };
+      const userMessage: Message = { role: "user", text, inputTokens, at: deletionStarted };
       const process: Message = {
         role: "process", text: "", runId, instant: true, thinking: true,
         localDeletionProcess: { id: processId, stage: "identify" },
@@ -2132,7 +2138,7 @@ export default function App() {
     // 仍在执行中的 process（thinking）跳过，避免把它切成"恢复进度"态。
     const freezePrevious = freezePreviousMessages;
     if (demoState) {
-      const appendUser: (list: Message[]) => Message[] = prev => [...freezePrevious(prev), { role: "user", text, at: Date.now(), attachments: sentAttachments, sendState: demoState }];
+      const appendUser: (list: Message[]) => Message[] = prev => [...freezePrevious(prev), { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments, sendState: demoState }];
       if (isNewConversation) setMessages(appendUser); else applyToConversation(convId, appendUser);
       return;
     }
@@ -2140,7 +2146,7 @@ export default function App() {
     if (isRichSample) {
       const appendRich: (list: Message[]) => Message[] = prev => [
         ...freezePrevious(prev),
-        { role: "user", text, at: Date.now(), attachments: sentAttachments },
+        { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments },
         { role: "ai", needsTypewriter: true, at: Date.now(), text: RICH_TEXT_SAMPLE_LEAD, html: RICH_TEXT_SAMPLE_HTML, plainText: RICH_TEXT_SAMPLE_PLAIN, animateRich: true, followUps: RICH_TEXT_FOLLOW_UPS },
       ];
       if (isNewConversation) setMessages(appendRich); else applyToConversation(convId, appendRich);
@@ -2217,7 +2223,7 @@ export default function App() {
           ));
           return [...base, initialProcess];
         }
-        return [...freezePrevious(prev), { role: "user", text, at: Date.now(), attachments: sentAttachments }, initialProcess];
+        return [...freezePrevious(prev), { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments }, initialProcess];
       };
       if (isNewConversation) setMessages(appendRun); else applyToConversation(convId, appendRun);
     }

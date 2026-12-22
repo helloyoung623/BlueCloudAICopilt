@@ -30,7 +30,9 @@ import { ANCHOR_GAP, FOLLOW_THRESHOLD, USER_SCROLL_INTENT_MS, findLastUserIndex,
 import type { FollowMode } from "./follow-mode";
 import { ChatTimelineNavigator } from "./chat-timeline-navigator";
 import { TIMELINE_JUMP_GAP, TIMELINE_SCROLL_DURATION, collectUserRounds, easeOutCubic } from "./timeline-navigator-core";
-import type { ApprovalMessage, Message } from "./types";
+import { copyMessage } from "./token-clipboard";
+import { needsTokenLeadingGap, tokenParts } from "./input-tokens";
+import type { ApprovalMessage, ChatInputSend, Message } from "./types";
 import { SourceBadges } from "./source-badges";
 import type { WorkbenchCardRef } from "../workbench/artifact-bridge";
 import type { PptPageCount } from "../ppt/types";
@@ -267,7 +269,7 @@ const USER_TEXT_MAX_HEIGHT = USER_TEXT_MAX_LINES * USER_TEXT_LINE_HEIGHT;
 // 否则下半截（含「展开」行）会停在灰色，看起来只亮了一半。
 const USER_FADE_GRADIENT = "linear-gradient(180deg, rgba(247,247,247,0) 0%, var(--user-bubble-bg, #f7f7f7) 50%)";
 
-function UserMessageText({ text }: { text: string }) {
+function UserMessageText({ text, inputTokens }: Pick<Message, "text" | "inputTokens">) {
   const { t } = useLocale();
   const textRef = useRef<HTMLParagraphElement>(null);
   const [overflow, setOverflow] = useState(false);
@@ -284,7 +286,7 @@ function UserMessageText({ text }: { text: string }) {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [text]);
+  }, [text, inputTokens]);
 
   const collapsed = overflow && !expanded;
   return (
@@ -293,7 +295,27 @@ function UserMessageText({ text }: { text: string }) {
         ref={textRef}
         className="text-[16px] leading-[26px] text-[rgba(0,0,0,0.88)] whitespace-pre-wrap break-words"
         style={collapsed ? { maxHeight: `${USER_TEXT_MAX_HEIGHT}px`, overflow: "hidden" } : undefined}
-      >{text}</p>
+      >
+        {inputTokens?.length ? tokenParts(text, inputTokens).map(part => {
+          if (part.type === "text") return part.text;
+          const { token } = part;
+          return [
+            needsTokenLeadingGap(text, token) && (
+              <span key={`gap-${token.id}`} aria-hidden
+                className="whitespace-normal text-[0px] leading-none tracking-normal [word-spacing:4px] before:content-['_']" />
+            ),
+            <span
+              key={token.id}
+              data-message-token={token.kind}
+              className="inline-flex items-center gap-[4px] whitespace-nowrap align-top tracking-[0.014px]"
+              style={{ color: token.color }}
+            >
+              <img src={token.icon} alt="" draggable={false} className="size-[18px] shrink-0" />
+              {token.name}
+            </span>,
+          ];
+        }) : text}
+      </p>
       {overflow && collapsed && (
         <div
           className="absolute inset-x-0 bottom-0 flex flex-col gap-[10px] rounded-b-[8px] pl-[8px] pr-[12px] pb-[8px] pt-[32px]"
@@ -425,7 +447,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
   const handleCopy = () => {
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1500);
-    navigator.clipboard?.writeText(msg.plainText ?? msg.text ?? "")?.catch(() => setCopied(false));
+    copyMessage(msg.plainText ?? msg.text ?? "", msg.inputTokens).catch(() => setCopied(false));
   };
   // 富文本打字机：按可见字符数逐字揭示 HTML，既保留 Figma 2759:15863 标签样式（列表圆点/加粗/标题），
   // 又恢复「打完字才算完成」的链路 —— 卡片、操作项、推荐问题、侧栏 loading 都依赖 textDone。
@@ -497,7 +519,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
             className="user-message relative min-w-0 px-[12px] py-[8px] rounded-tl-[8px] rounded-br-[8px] rounded-bl-[8px]"
             style={{ backgroundColor: "var(--user-bubble-bg, #f7f7f7)" }}
           >
-            {msg.text && <UserMessageText text={msg.text} />}
+            {msg.text && <UserMessageText text={msg.text} inputTokens={msg.inputTokens} />}
           </div>
         </div>
         {/* 用户消息操作项（Figma 917:11666）：编辑 / 复制 / 删除，hover 消息（含状态图标）时显示，右对齐；图标 hover 复用 SmallTip */}
@@ -692,7 +714,7 @@ function approvalNoticeText(approval: ApprovalMessage): string | undefined {
 function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification }: {
   input: string;
   onInputChange: (v: string) => void;
-  onSend: (text?: string, attachments?: ChatAttachment[]) => void;
+  onSend: ChatInputSend;
   onQuote?: (payload: QuotePayload) => void;
   attachments: ChatAttachment[];
   onAddFiles: (files: File[]) => void;

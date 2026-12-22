@@ -1,3 +1,4 @@
+import type { ChatInputSend } from "../chat/types";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { motion } from "motion/react";
@@ -174,7 +175,7 @@ function suggestInStyle(shift: number, delay: number): CSSProperties {
 function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRemoveAttachment, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors, artifacts, onOpenArtifact }: {
   input: string;
   onInputChange: (v: string) => void;
-  onSend: (text?: string, attachments?: ChatAttachment[]) => void;
+  onSend: ChatInputSend;
   attachments: ChatAttachment[];
   onAddFiles: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;

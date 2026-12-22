@@ -2,6 +2,16 @@
 @import './tailwind.css';
 @import './theme.css';
 
+@keyframes input-caret-blink {
+  50% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-input-caret] {
+    animation: input-caret-blink 1s step-end infinite;
+  }
+}
+
 .chat-layout {
   container: chat-layout / inline-size;
 }

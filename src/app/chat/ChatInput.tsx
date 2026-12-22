@@ -1,3 +1,5 @@
+import { readClipboardTokens, tokenClipboardHtml } from "./token-clipboard";
+import type { ChatInputSend } from "./types";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getInputFocusGeneration, subscribeInputFocus } from "./input-focus";
 import { AddContentMenu } from "../components/add-content-menu";
@@ -13,9 +15,11 @@ import { useLocale } from "../i18n";
 import { ExtensionsPalette } from "../components/extensions-palette";
 import type { ExtensionsTab } from "../extensions/tabs";
 import {
+  deleteTokenRange,
   insertToken as insertInputToken,
   needsTokenLeadingGap,
   reconcileTokens,
+  replaceTokenRange,
   removeToken as removeInputToken,
   slashTrigger,
   tokenParts,
@@ -99,6 +103,38 @@ function measureCaretRect(root: HTMLElement | null, offset: number): DOMRect | n
   return new DOMRect(offset <= 0 ? rect.left : rect.right, rect.top, 0, 22);
 }
 
+// 选区沿镜像层逐行绘制，避免 textarea 的纯文本换行位置与图标混排不一致。
+function measureSelection(mirror: HTMLElement, start: number, end: number) {
+  const origin = mirror.getBoundingClientRect();
+  const boxes: { left: number; top: number; width: number; height: number }[] = [];
+  const range = document.createRange();
+  for (const el of mirror.querySelectorAll<HTMLElement>("[data-part-start], [data-token-start]")) {
+    const from = Number(el.dataset.partStart ?? el.dataset.tokenStart);
+    const to = Number(el.dataset.partEnd ?? el.dataset.tokenEnd);
+    if (to <= start || from >= end) continue;
+    const name = el.querySelector("[data-token-name]");
+    const node = (name ?? el).firstChild;
+    if (!node) continue;
+    range.setStart(node, Math.max(0, start - from));
+    range.setEnd(node, Math.min(end, to) - from);
+    for (const rect of range.getClientRects()) {
+      const left = (name && start <= from ? el.getBoundingClientRect().left : rect.left) - origin.left;
+      const right = rect.right - origin.left;
+      const top = rect.top - origin.top;
+      const previous = boxes[boxes.length - 1];
+      // 行内 4px 间距不属于文字 Range，同一行合并绘制，折行后另起一块。
+      if (previous && Math.abs(previous.top - top) < 1) {
+        const endX = Math.max(previous.left + previous.width, right);
+        previous.left = Math.min(previous.left, left);
+        previous.width = endX - previous.left;
+      } else {
+        boxes.push({ left, top, width: right - left, height: rect.height });
+      }
+    }
+  }
+  return boxes;
+}
+
 // 鼠标点击时按镜像层的排版换算文本偏移（textarea 自身的排版不含 token 图标宽度）
 function offsetFromPoint(
   root: HTMLElement | null,
@@ -120,6 +156,13 @@ function offsetFromPoint(
   try {
     const doc = document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null };
     if (doc.caretRangeFromPoint) range = doc.caretRangeFromPoint(clientX, clientY);
+    if (!range && document.caretPositionFromPoint) {
+      const position = document.caretPositionFromPoint(clientX, clientY);
+      if (position) {
+        range = document.createRange();
+        range.setStart(position.offsetNode, position.offset);
+      }
+    }
   } finally {
     mirror.style.pointerEvents = previousPointerEvents;
   }
@@ -141,9 +184,15 @@ function offsetFromPoint(
       return Number(part.dataset.partStart) + Math.min(partLength, range.startOffset);
     }
   }
+  // 鼠标拖过图标或行内间距时，按相邻标签的起点定位。
+  const element = container instanceof Element ? container : container.parentElement;
+  const token = element?.closest<HTMLElement>("[data-token-start]");
+  if (token) return Number(token.dataset.tokenStart);
+  if (element?.hasAttribute("data-token-gap")) return Number(element.getAttribute("data-token-gap"));
   if (container === mirror) {
     const child = mirror.childNodes[range.startOffset];
     if (child instanceof HTMLElement) {
+      if (child.dataset.tokenGap != null) return Number(child.dataset.tokenGap);
       if (child.dataset.tokenStart != null) return Number(child.dataset.tokenStart);
       if (child.dataset.partStart != null) return Number(child.dataset.partStart);
     }
@@ -206,7 +255,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
 function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode = false, onWorkbenchModeChange, agentRunning = false, onStop, onOpenConnectors, shadowed = false, showModeTools = true, showSlashHint = true, placeholder = "有问题，尽管问" }: {
   value: string;
   onChange: (v: string) => void;
-  onSend: (text?: string, attachments?: ChatAttachment[]) => void;
+  onSend: ChatInputSend;
   attachments: ChatAttachment[];
   onAddFiles: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
@@ -263,6 +312,8 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
   // IME 组合输入期间原生 textarea 会画高亮底/下划线（透明文字压不住），暂时隐藏原生层、只由镜像层显示
   const [composing, setComposing] = useState(false);
   const [selectionTick, setSelectionTick] = useState(0);
+  const [selectionBoxes, setSelectionBoxes] = useState<ReturnType<typeof measureSelection>>([]);
+  const dragAnchor = useRef<number | null>(null);
   const [caret, setCaret] = useState<{ left: number; top: number } | null>(null);
   const [maxInputHeight, setMaxInputHeight] = useState(228);
   // 输入框最大高度跟随窗口高度收缩：矮窗口（如约 400px 高的预览面板）里，
@@ -365,6 +416,8 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
 
   const closePalette = () => setPalette(null);
 
+  const nextTokenId = () => `input-token-${++tokenSeq.current}`;
+
   // 从大面板选中技能 / 专家 / 连接器：插入为内联 token，名称后自动补一个空格
   const applyExtension = (selection: InputTokenStyle) => {
     const textarea = textareaRef.current;
@@ -380,7 +433,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
       const end = Math.max(start, Math.min(textarea.selectionEnd ?? start, value.length));
       range = { start, end };
     }
-    const id = `input-token-${++tokenSeq.current}`;
+    const id = nextTokenId();
     const result = insertInputToken(value, tokens, range, selection, id);
     pendingCaretRef.current = result.caret;
     setArmedTokenId(null);
@@ -408,10 +461,15 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
       textarea.setSelectionRange(position, position);
       setSelectionTick(tick => tick + 1);
     }
-    if (!focused) {
-      setCaret(previous => (previous ? null : previous));
+    const { selectionStart, selectionEnd } = textarea;
+    if (!focused || selectionStart !== selectionEnd) {
+      setSelectionBoxes(focused && mirrorRef.current
+        ? measureSelection(mirrorRef.current, selectionStart, selectionEnd)
+        : []);
+      setCaret(null);
       return;
     }
+    setSelectionBoxes(previous => previous.length ? [] : previous);
     const rect = measureCaretRect(content, textarea.selectionStart ?? value.length);
     if (!rect) return;
     const contentRect = content.getBoundingClientRect();
@@ -434,26 +492,105 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
   useEffect(() => {
     if (!focused) return;
     const bump = () => setSelectionTick(tick => tick + 1);
+    const resize = new ResizeObserver(bump);
+    if (mirrorRef.current) resize.observe(mirrorRef.current);
     document.addEventListener("selectionchange", bump);
-    return () => document.removeEventListener("selectionchange", bump);
+    return () => {
+      resize.disconnect();
+      document.removeEventListener("selectionchange", bump);
+    };
   }, [focused]);
 
-  const handleTextareaMouseDown = (event: React.MouseEvent<HTMLTextAreaElement>) => {
-    if (event.button !== 0) return;
-    const offset = offsetFromPoint(contentRef.current, event.clientX, event.clientY, value.length);
-    if (offset == null) return;
+  // 正文和标签共用一个锚点，拖出输入框后仍能继续选择或结束拖动。
+  useEffect(() => {
+    if (!focused) return;
+    const finish = () => { dragAnchor.current = null; };
+    const move = (event: MouseEvent) => {
+      const anchor = dragAnchor.current;
+      const textarea = textareaRef.current;
+      const editor = editorRef.current;
+      if (anchor == null || !textarea || !editor) return;
+      if (!(event.buttons & 1)) return finish();
+      const bounds = editor.getBoundingClientRect();
+      const x = Math.max(bounds.left + 1, Math.min(bounds.right - 1, event.clientX));
+      const y = Math.max(bounds.top + 1, Math.min(bounds.bottom - 1, event.clientY));
+      if (y !== event.clientY) editor.scrollTop += event.clientY - y;
+      const offset = offsetFromPoint(contentRef.current, x, y, textarea.value.length);
+      if (offset == null) return;
+      textarea.setSelectionRange(Math.min(anchor, offset), Math.max(anchor, offset),
+        offset < anchor ? "backward" : "forward");
+      setSelectionTick(tick => tick + 1);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", finish);
+    window.addEventListener("blur", finish);
+    return () => {
+      finish();
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", finish);
+      window.removeEventListener("blur", finish);
+    };
+  }, [focused]);
+
+  const handleSelectionStart = (event: React.MouseEvent) => {
+    const textarea = textareaRef.current;
+    if (event.button !== 0 || !textarea) return;
     event.preventDefault();
-    const textarea = event.currentTarget;
     textarea.focus();
-    const anchor = event.shiftKey ? textarea.selectionStart : offset;
-    textarea.setSelectionRange(Math.min(anchor, offset), Math.max(anchor, offset));
+    if (event.detail >= 2) {
+      dragAnchor.current = null;
+      textarea.select();
+    } else {
+      const offset = offsetFromPoint(contentRef.current, event.clientX, event.clientY, value.length);
+      if (offset == null) return;
+      const anchor = event.shiftKey
+        ? (textarea.selectionDirection === "backward" ? textarea.selectionEnd : textarea.selectionStart)
+        : offset;
+      dragAnchor.current = anchor;
+      textarea.setSelectionRange(Math.min(anchor, offset), Math.max(anchor, offset),
+        offset < anchor ? "backward" : "forward");
+    }
     setSelectionTick(tick => tick + 1);
   };
 
+  const replaceClipboardSelection = (textarea: HTMLTextAreaElement, text: string, pasted: InputToken[]) => {
+    const { selectionStart: start, selectionEnd: end } = textarea;
+    const result = replaceTokenRange(value, tokens, { start, end }, text, pasted);
+    pendingCaretRef.current = result.caret;
+    setArmedTokenId(null);
+    setPalette(null);
+    updateValue(result.value, result.tokens);
+  };
+
+  const handleCopyOrCut = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const { selectionStart: start, selectionEnd: end } = event.currentTarget;
+    const html = tokenClipboardHtml(value, tokens, start, end);
+    if (!html) return;
+    event.clipboardData.setData("text/plain", value.slice(start, end));
+    event.clipboardData.setData("text/html", html);
+    event.preventDefault();
+    // 自定义剪贴板后浏览器不会自动删除选区，只移除实际剪切的内容。
+    if (event.type === "cut") replaceClipboardSelection(event.currentTarget, "", []);
+  };
+
+  const sendInput = () => onSend(value, attachments, tokens.length ? { inputTokens: tokens } : undefined);
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing || composing) return;
+    if (e.key === "Backspace" || e.key === "Delete") {
+      const { selectionStart, selectionEnd } = e.currentTarget;
+      const result = deleteTokenRange(value, tokens, selectionStart, selectionEnd, e.key === "Backspace");
+      if (!result) return;
+      e.preventDefault();
+      pendingCaretRef.current = result.caret;
+      setArmedTokenId(null);
+      updateValue(result.value, result.tokens);
+      syncSlashPalette(result.value, result.caret);
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      if (canSend) onSend(value, attachments);
+      if (canSend) sendInput();
     }
   };
 
@@ -485,6 +622,10 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
           style={{ maxHeight: maxInputHeight }}
         >
           <div ref={contentRef} className="relative min-h-[22px]">
+            {selectionBoxes.map((box, index) => (
+              <span key={index} data-input-selection aria-hidden
+                className="pointer-events-none absolute bg-[#99c3ff]" style={box} />
+            ))}
             {/* 镜像层：渲染普通文字 + 图标/彩色名称 token；文字部分透传给下面的 textarea 编辑 */}
             <div
               ref={mirrorRef}
@@ -501,14 +642,24 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
                 }
                 const { token } = part;
                 const armed = armedTokenId === token.id;
-                return (
+                // 用可折叠空格提供行内间距，自动折行时浏览器会丢弃行边缘的空格。
+                // 伪元素不改变镜像文本与 textarea 的字符偏移。
+                return [
+                  needsTokenLeadingGap(value, token) && (
+                    <span
+                      key={`gap-${token.id}`}
+                      data-token-gap={token.start}
+                      aria-hidden
+                      className="whitespace-normal text-[0px] leading-none tracking-normal [word-spacing:4px] before:content-['_']"
+                    />
+                  ),
                   <span
                     key={token.id}
                     data-token-id={token.id}
                     data-input-token={token.kind}
                     data-token-start={token.start}
                     data-token-end={token.end}
-                    className={`group pointer-events-auto inline-flex h-[22px] cursor-text items-center gap-[4px] whitespace-nowrap align-top ${needsTokenLeadingGap(value, token) ? "ml-[4px]" : ""}`}
+                    className="group pointer-events-auto inline-flex h-[22px] cursor-text items-center gap-[4px] whitespace-nowrap align-top"
                     style={{ color: token.color }}
                     onMouseDown={event => {
                       if (event.button !== 0) return;
@@ -520,13 +671,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
                         deleteToken(token.id);
                         return;
                       }
-                      const offset = offsetFromPoint(contentRef.current, event.clientX, event.clientY, value.length);
-                      if (offset == null) return;
-                      event.preventDefault();
-                      const textarea = textareaRef.current;
-                      textarea?.focus();
-                      textarea?.setSelectionRange(offset, offset);
-                      setSelectionTick(tick => tick + 1);
+                      handleSelectionStart(event);
                     }}
                     onMouseLeave={() => {
                       if (armed) setArmedTokenId(null);
@@ -548,15 +693,15 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
                         if (armed) deleteToken(token.id);
                         else setArmedTokenId(token.id);
                       }}
-                      className="relative flex size-[16px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-current"
+                      className="relative flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-current"
                     >
                       <img
                         src={token.icon}
                         alt=""
                         draggable={false}
-                        className="size-[16px] transition-opacity duration-100 group-hover:opacity-0"
+                        className="size-full transition-opacity duration-100 group-hover:opacity-0"
                       />
-                      <CloseFillIcon className="absolute inset-0 size-[16px] opacity-0 transition-opacity duration-100 group-hover:opacity-100" />
+                      <CloseFillIcon className="absolute inset-0 size-full opacity-0 transition-opacity duration-100 group-hover:opacity-100" />
                     </button>
                     <span
                       data-token-name
@@ -565,8 +710,8 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
                     >
                       {token.name}
                     </span>
-                  </span>
-                );
+                  </span>,
+                ];
               })}
             </div>
             <textarea
@@ -574,7 +719,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
               value={value}
               onChange={e => handleValueChange(e.target.value, e.target.selectionStart ?? e.target.value.length)}
               onKeyDown={handleKeyDown}
-              onMouseDown={handleTextareaMouseDown}
+              onMouseDown={handleSelectionStart}
               onFocus={() => { setFocused(true); setSelectionTick(tick => tick + 1); }}
               onBlur={() => { setFocused(false); setArmedTokenId(null); }}
               onSelect={() => {
@@ -585,7 +730,16 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
               onCompositionStart={() => { setComposing(true); setSelectionTick(tick => tick + 1); }}
               onCompositionUpdate={() => setSelectionTick(tick => tick + 1)}
               onCompositionEnd={() => { setComposing(false); setSelectionTick(tick => tick + 1); }}
+              onCopy={handleCopyOrCut}
+              onCut={handleCopyOrCut}
               onPaste={event => {
+                const text = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+                const pasted = readClipboardTokens(event.clipboardData.getData("text/html"), text, nextTokenId);
+                if (pasted.length) {
+                  event.preventDefault();
+                  replaceClipboardSelection(event.currentTarget, text, pasted);
+                  return;
+                }
                 const files = Array.from(event.clipboardData.items)
                   .filter(item => item.kind === "file")
                   .map(item => item.getAsFile())
@@ -593,13 +747,14 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
                 if (files.length) onAddFiles(files);
               }}
               placeholder={t(placeholder)} rows={1}
-              className={`absolute inset-0 z-10 block h-full min-h-[22px] w-full resize-none overflow-hidden bg-transparent p-0 text-[16px] font-normal leading-[22px] tracking-[0.014px] text-transparent caret-transparent outline-none selection:bg-[#99c3ff] selection:text-transparent ${composing ? "opacity-0" : ""} ${showSlashHint ? "placeholder:text-transparent" : "placeholder:text-[rgba(0,0,0,0.26)]"}`}
+              className={`absolute inset-0 z-10 block h-full min-h-[22px] w-full resize-none overflow-hidden bg-transparent p-0 text-[16px] font-normal leading-[22px] tracking-[0.014px] text-transparent caret-transparent outline-none selection:bg-transparent selection:text-transparent ${composing ? "opacity-0" : ""} ${showSlashHint ? "placeholder:text-transparent" : "placeholder:text-[rgba(0,0,0,0.26)]"}`}
             />
             {focused && caret && (
               // 光标放在 overflow-hidden 的独立覆盖层里：自绘光标比行盒低 1px，
               // 直接放在滚动容器里会把 scrollHeight 撑大 1px，聚焦/失焦时内容上下抖 1px
               <div aria-hidden className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
                 <span
+                  key={selectionTick}
                   data-input-caret
                   className="absolute w-px bg-[rgba(0,0,0,0.88)]"
                   style={{ left: caret.left, top: caret.top, height: 22 }}
@@ -610,7 +765,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
             {showSlashHint && value === "" && (
               <div data-input-placeholder className="pointer-events-none absolute left-0 top-0 z-40 flex h-[22px] w-full items-center gap-[4px] whitespace-nowrap text-[16px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]" aria-hidden>
                 <span>{t("有问题，尽管问；")}</span>
-                <img src="/assets/b8f2a.svg" alt="" className="size-[16px] shrink-0" />
+                <img src="/assets/input-slash.svg" alt="" className="size-[18px] shrink-0" />
                 <span>{t("调用技能、专家或连接器")}</span>
               </div>
             )}
@@ -668,7 +823,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
         <SendButton
           canSend={canSend}
           agentRunning={agentRunning}
-          onSend={() => onSend(value, attachments)}
+          onSend={sendInput}
           onStop={onStop}
         />
       </div>
