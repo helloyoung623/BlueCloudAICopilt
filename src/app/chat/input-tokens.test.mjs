@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  insertToken, reconcileTokens, removeToken, tokenParts,
+  deleteTokenRange, insertToken, reconcileTokens, removeToken, tokenParts,
 } from "./input-tokens.ts";
 
 const skill = { kind: "skill", name: "知识库问答", icon: "/assets/palette-doc-01.svg", color: "#1E63F5" };
@@ -81,4 +81,17 @@ test("needsTokenLeadingGap：输入框为空添加时左侧不留 4px，已有�
   assert.equal(needsTokenLeadingGap("使用这个技能 ", { start: 3 }), true, "前面有文字时留 4px");
   assert.equal(needsTokenLeadingGap("first\n", { start: 6 }), false, "换行后位于行首不留间距");
   assert.equal(needsTokenLeadingGap(" ", { start: 1 }), true, "前面有空格等其它内容时留 4px");
+});
+
+test("按删除方向判断标签边界，跨标签选区不残留名称碎片", () => {
+  const a = insertToken("前后", [], { start: 1, end: 1 }, skill, "a");
+  const b = insertToken(a.value, a.tokens, { start: 7, end: 7 }, skill, "b");
+  const remove = (start, end, backward) => deleteTokenRange(b.value, b.tokens, start, end, backward);
+  assert.equal(remove(1, 1, true), null);
+  assert.equal(remove(13, 13, false), null);
+  assert.equal(remove(7, 7, true), null, "先让原生退格删除空格");
+  assert.equal(remove(6, 6, true).tokens[0].id, "b");
+  assert.equal(remove(7, 7, false).tokens[0].id, "a");
+  assert.equal(remove(6, 6, true).value, "前知识库问答 后");
+  assert.deepEqual(remove(3, 9, true), { value: "前后", tokens: [], caret: 1 });
 });

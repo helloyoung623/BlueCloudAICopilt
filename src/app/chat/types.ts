@@ -1,3 +1,4 @@
+import type { InputToken } from "./input-tokens";
 import type { OneDriveFile, OutlookMail } from "../components/result-cards";
 import type { ChatAttachment } from "../components/attachment-tray";
 import type { TaskArtifact } from "../components/task-artifacts";
@@ -61,9 +62,16 @@ export type ApprovalMessage = {
 };
 export type LocalDeletionStage = "identify" | "check" | "waiting" | "needs-target" | "deleted" | "kept" | "simulated" | "failed";
 
+export type ChatInputSend = (
+  text?: string,
+  attachments?: ChatAttachment[],
+  options?: { inputTokens?: InputToken[] },
+) => void;
+
 export type Message = {
   role: "user" | "ai" | "process" | "result";
   text: string;
+  inputTokens?: InputToken[];
   approval?: ApprovalMessage;
   // 用户发送或助手结束回复的毫秒时间戳；缺少时间的历史消息保留占位。
   at?: number;
