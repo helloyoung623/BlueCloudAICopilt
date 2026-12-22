@@ -16,6 +16,7 @@
   "demo-project-files.test.mjs": 39.2,
   "extensions-page.test.mjs": 8,
   "file-deletion-refusal.test.mjs": 26,
+  "input-tokens.test.mjs": 5,
   "library-locate-edge.test.mjs": 12.9,
   "library-locate-legacy.test.mjs": 14.5,
   "library-locate-ppt.test.mjs": 176.6,

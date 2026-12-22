@@ -1,9 +1,7 @@
 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
-<rect x="2" y="2" width="12" height="12" fill="url(#pattern0_10921_65131)"/>
 <defs>
-<pattern id="pattern0_10921_65131" patternContentUnits="objectBoundingBox" width="1" height="1">
-<use xlink:href="#image0_10921_65131" transform="scale(0.03125)"/>
-</pattern>
-<image id="image0_10921_65131" width="32" height="32" preserveAspectRatio="none" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAIKADAAQAAAABAAAAIAAAAACshmLzAAAAfklEQVRYCWP8FKD0n4EMwPSPkYFn011GkNbaPQz/mf6RYQhQCxN52qina9QBoyEwGgKjITAaAqMhwMLy7w9ZNQszsDaEATIrQpj2EU4zMiz7TFaDhIGBhYEhihMcD/93MpBpBsgUMtMAtSJuNBuOhsBoCIyGwGgIjIbAgIcAAATDFCZgF6aXAAAAAElFTkSuQmCC"/>
+<clipPath id="clip"><rect width="16" height="16" rx="0"/></clipPath>
+<image id="img" width="16" height="16" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAAANpJREFUeAHt1zsOgkAUheEzYGNchOBObLS1di02bsYFWGrhSozjFuhhHCyMBWMMN3qCni8xUQmPHxgegIgIk0tNqFazAIO8cX6yP5ft980RPgOmzrDE7aJ7WzMMnALYFMCmADYFsCmATQFsgw8YpSZYHn3d/WN6Gn9bMiBHfUVfTTy0AY/5Y4qvww8cbumQfKXErrqgt/ZkyT3W43n7KxxwiudRAQO3RNn1f3IMIDQFTGt82jd1XHmGKT7gRYDlKhJH8ZeGrG5kbApgUwCbAtgUwKYANgWIiPy3G3BpI0bJtUnYAAAAAElFTkSuQmCC"/>
 </defs>
+<g clip-path="url(#clip)"><use xlink:href="#img" x="0" y="0"/></g>
 </svg>

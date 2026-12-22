@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getInputFocusGeneration, subscribeInputFocus } from "./input-focus";
 import { AddContentMenu } from "../components/add-content-menu";
 import { AttachmentPicker } from "../components/attachment-picker";
@@ -10,6 +10,148 @@ import type { ProjectFiles } from "../components/project-files";
 import { PptGenerationToggle, WorkbenchToggle } from "../ppt/panels";
 import type { PptPageCount } from "../ppt/types";
 import { useLocale } from "../i18n";
+import { ExtensionsPalette } from "../components/extensions-palette";
+import type { ExtensionsTab } from "../extensions/tabs";
+import {
+  insertToken as insertInputToken,
+  needsTokenLeadingGap,
+  reconcileTokens,
+  removeToken as removeInputToken,
+  slashTrigger,
+  tokenParts,
+  type InputToken,
+  type InputTokenStyle,
+} from "./input-tokens";
+
+function CloseFillIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <path
+        d="M12 22C6.477 22 2 17.523 2 12C2 6.477 6.477 2 12 2C17.523 2 22 6.477 22 12C22 17.523 17.523 22 12 22ZM12 10.586L9.172 7.757L7.757 9.172L10.586 12L7.757 14.828L9.172 16.243L12 13.414L14.828 16.243L16.243 14.828L13.414 12L16.243 9.172L14.828 7.757L12 10.586Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+// 取文本节点某偏移处（光标位置）的矩形；collapsed range 在行尾/空行时可能返回 0 尺寸，退化为量相邻字符
+function collapsedRangeRect(node: Text, offset: number): DOMRect | null {
+  const length = node.data.length;
+  const pos = Math.max(0, Math.min(length, offset));
+  const range = document.createRange();
+  range.setStart(node, pos);
+  range.collapse(true);
+  let rect = range.getBoundingClientRect();
+  if (!rect || (rect.width === 0 && rect.height === 0)) {
+    if (length === 0) return null;
+    const index = pos >= length ? length - 1 : pos;
+    range.setStart(node, index);
+    range.setEnd(node, index + 1);
+    const charRect = range.getBoundingClientRect();
+    rect = new DOMRect(
+      pos >= length ? charRect.right : charRect.left,
+      charRect.top,
+      0,
+      charRect.height,
+    );
+  }
+  return rect;
+}
+
+// 把 textarea 的光标偏移映射到镜像层 DOM 上量出真实坐标（token 图标会比文字更宽）
+function measureCaretRect(root: HTMLElement | null, offset: number): DOMRect | null {
+  if (!root) return null;
+  const elements = Array.from(
+    root.querySelectorAll<HTMLElement>("[data-part-start], [data-token-start]"),
+  );
+  for (const el of elements) {
+    if (el.hasAttribute("data-token-start")) {
+      const start = Number(el.dataset.tokenStart);
+      const end = Number(el.dataset.tokenEnd);
+      const nameNode = el.querySelector<HTMLElement>("[data-token-name]")?.firstChild;
+      if (offset === start) return el.getBoundingClientRect();
+      if (offset === end) {
+        if (nameNode?.nodeType === Node.TEXT_NODE) {
+          const rect = collapsedRangeRect(nameNode as Text, end - start);
+          if (rect) return rect;
+        }
+        return el.getBoundingClientRect();
+      }
+      if (offset > start && offset < end) {
+        if (nameNode?.nodeType === Node.TEXT_NODE) {
+          const rect = collapsedRangeRect(nameNode as Text, offset - start);
+          if (rect) return rect;
+        }
+        return el.getBoundingClientRect();
+      }
+    } else {
+      const start = Number(el.dataset.partStart);
+      const end = Number(el.dataset.partEnd);
+      if (offset >= start && offset <= end && el.firstChild?.nodeType === Node.TEXT_NODE) {
+        const rect = collapsedRangeRect(el.firstChild as Text, offset - start);
+        if (rect) return rect;
+      }
+    }
+  }
+  const mirror = root.querySelector<HTMLElement>("[data-input-mirror]");
+  if (!mirror) return null;
+  const rect = mirror.getBoundingClientRect();
+  return new DOMRect(offset <= 0 ? rect.left : rect.right, rect.top, 0, 22);
+}
+
+// 鼠标点击时按镜像层的排版换算文本偏移（textarea 自身的排版不含 token 图标宽度）
+function offsetFromPoint(
+  root: HTMLElement | null,
+  clientX: number,
+  clientY: number,
+  valueLength: number,
+): number | null {
+  if (!root) return null;
+  const mirror = root.querySelector<HTMLElement>("[data-input-mirror]");
+  if (!mirror) return null;
+  if (valueLength === 0) return 0;
+  const mirrorRect = mirror.getBoundingClientRect();
+  if (clientY < mirrorRect.top) return 0;
+  if (clientY > mirrorRect.bottom) return valueLength;
+
+  const previousPointerEvents = mirror.style.pointerEvents;
+  mirror.style.pointerEvents = "auto";
+  let range: Range | null = null;
+  try {
+    const doc = document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null };
+    if (doc.caretRangeFromPoint) range = doc.caretRangeFromPoint(clientX, clientY);
+  } finally {
+    mirror.style.pointerEvents = previousPointerEvents;
+  }
+  if (!range) return null;
+
+  const container = range.startContainer;
+  if (container.nodeType === Node.TEXT_NODE) {
+    const text = container as Text;
+    const tokenName = text.parentElement?.closest<HTMLElement>("[data-token-name]");
+    if (tokenName) {
+      const tokenEl = tokenName.closest<HTMLElement>("[data-token-start]");
+      if (!tokenEl) return null;
+      const nameLength = tokenName.textContent?.length ?? 0;
+      return Number(tokenEl.dataset.tokenStart) + Math.min(nameLength, range.startOffset);
+    }
+    const part = text.parentElement?.closest<HTMLElement>("[data-part-start]");
+    if (part) {
+      const partLength = part.textContent?.length ?? 0;
+      return Number(part.dataset.partStart) + Math.min(partLength, range.startOffset);
+    }
+  }
+  if (container === mirror) {
+    const child = mirror.childNodes[range.startOffset];
+    if (child instanceof HTMLElement) {
+      if (child.dataset.tokenStart != null) return Number(child.dataset.tokenStart);
+      if (child.dataset.partStart != null) return Number(child.dataset.partStart);
+    }
+    if (range.startOffset >= mirror.childNodes.length) return valueLength;
+    return 0;
+  }
+  return clientY > mirrorRect.top + 11 ? valueLength : 0;
+}
 
 function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
   canSend: boolean;
@@ -91,22 +233,59 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const mirrorRef = useRef<HTMLDivElement>(null);
   // 新建任务（handleNewChat）发出聚焦请求时，让当前显示的输入框获得焦点
   const focusGeneration = useSyncExternalStore(subscribeInputFocus, getInputFocusGeneration, getInputFocusGeneration);
   useEffect(() => {
     if (focusGeneration > 0) textareaRef.current?.focus();
   }, [focusGeneration]);
   const [attachmentSource, setAttachmentSource] = useState<AttachmentSource | null>(null);
+  // 「拓展 plan」大面板：菜单三个入口与输入框的 / 共用。source 区分两种唤起方式——
+  // slash 随输入框内容变化（/ 开头才显示，后面文字作为过滤词）；menu 打开后固定，直到手动关闭。
+  const [palette, setPalette] = useState<{
+    tab: ExtensionsTab;
+    query: string;
+    source: "slash" | "menu";
+    /** source === "slash" 时被替换的 /查询词 区间 */
+    slashStart?: number;
+    slashEnd?: number;
+  } | null>(null);
+  const paletteWrapRef = useRef<HTMLDivElement>(null);
+  // 输入框内联 token：value 仍是纯文本，tokens 记住每个名称在文本中的区间
+  const tokenSeq = useRef(0);
+  const lastValueRef = useRef(value);
+  const pendingCaretRef = useRef<number | null>(null);
+  const [tokens, setTokens] = useState<InputToken[]>([]);
+  const [armedTokenId, setArmedTokenId] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
+  // IME 组合输入期间原生 textarea 会画高亮底/下划线（透明文字压不住），暂时隐藏原生层、只由镜像层显示
+  const [composing, setComposing] = useState(false);
+  const [selectionTick, setSelectionTick] = useState(0);
+  const [caret, setCaret] = useState<{ left: number; top: number } | null>(null);
+  const [maxInputHeight, setMaxInputHeight] = useState(228);
   // 输入框最大高度跟随窗口高度收缩：矮窗口（如约 400px 高的预览面板）里，
   // 固定 328px 会把底部工具栏和发送按钮顶到窗口外
   const [cardMaxHeight, setCardMaxHeight] = useState(() => Math.min(328, Math.max(200, window.innerHeight - 220)));
   const hasText = value.trim().length > 0;
   // 必须输入文字才可发送；仅有附件（无文字）时禁用发送按钮
   const canSend = hasText && attachments.every(attachment => attachment.status === "ready");
+  const parts = tokenParts(value, tokens);
 
   useEffect(() => {
     if (!hasProject && attachmentSource === "项目资料") setAttachmentSource(null);
   }, [hasProject, attachmentSource]);
+
+  // 点击大面板与输入框之外的地方收起面板
+  useEffect(() => {
+    if (!palette) return;
+    const closeOnOutside = (event: MouseEvent) => {
+      if (!paletteWrapRef.current?.contains(event.target as Node)) setPalette(null);
+    };
+    document.addEventListener("mousedown", closeOnOutside);
+    return () => document.removeEventListener("mousedown", closeOnOutside);
+  }, [palette]);
 
   useEffect(() => {
     // 输入区始终贴在会话/首页底部，卡片下边界位置稳定：以它向上量出可用高度，
@@ -121,32 +300,155 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
     return () => window.removeEventListener("resize", syncCardMax);
   }, []);
 
+  // 外部重置 / 回填 value（发送后清空、切任务等）时同步校正 token 区间
   useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    const resize = () => {
-      // 用实际布局量出输入框上方已占用的高度（上内边距 + 附件行），再减去下方
-      // 「36 占位 + 12 内容下内边距 + 工具栏 + 2 边框」，避免固定数值在附件多/矮窗口时失准
-      const card = cardRef.current;
-      const topOffset = card ? el.getBoundingClientRect().top - card.getBoundingClientRect().top : 12;
-      const reserved = 36 + 12 + (toolbarRef.current?.offsetHeight ?? 38) + 2;
-      const maxHeight = Math.max(22, Math.min(228, cardMaxHeight - topOffset - reserved));
-      el.style.height = "auto";
-      el.style.maxHeight = maxHeight + "px";
-      el.style.height = Math.min(el.scrollHeight, maxHeight) + "px";
-    };
-    resize();
-    let width = el.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (el.clientWidth !== width) {
-        width = el.clientWidth;
-        resize();
-      }
+    if (value === lastValueRef.current) return;
+    const previous = lastValueRef.current;
+    lastValueRef.current = value;
+    setTokens(prevTokens => reconcileTokens(previous, value, prevTokens));
+  }, [value]);
+
+  // 可用高度：用实际布局量出输入框上方已占用的高度（附件行），再减去下方
+  // 「36 占位 + 12 内容下内边距 + 工具栏 + 2 边框」，避免固定数值在附件多/矮窗口时失准
+  useLayoutEffect(() => {
+    const editor = editorRef.current;
+    const card = cardRef.current;
+    const topOffset = editor && card ? editor.getBoundingClientRect().top - card.getBoundingClientRect().top : 12;
+    const reserved = 36 + 12 + (toolbarRef.current?.offsetHeight ?? 38) + 2;
+    const next = Math.max(22, Math.min(228, cardMaxHeight - topOffset - reserved));
+    setMaxInputHeight(prev => (Math.abs(prev - next) > 0.5 ? next : prev));
+  }, [value, tokens, attachments.length, cardMaxHeight]);
+
+  const updateValue = (nextValue: string, nextTokens?: InputToken[]) => {
+    const previous = lastValueRef.current;
+    lastValueRef.current = nextValue;
+    setTokens(prevTokens => nextTokens ?? reconcileTokens(previous, nextValue, prevTokens));
+    onChange(nextValue);
+  };
+
+  // 输入 / 唤起大面板：不限于开头，光标前任意位置出现 /查询词 都触发；改掉 / 或空白隔断则关闭面板。
+  const handleValueChange = (next: string, caret: number) => {
+    updateValue(next);
+    setArmedTokenId(null);
+    const trigger = slashTrigger(next, caret);
+    if (trigger) {
+      setPalette(prev => ({
+        tab: prev?.source === "slash" ? prev.tab : "skills",
+        query: trigger.query,
+        source: "slash",
+        slashStart: trigger.start,
+        slashEnd: trigger.end,
+      }));
+    } else {
+      setPalette(prev => (prev?.source === "slash" ? null : prev));
+    }
+  };
+
+  // 光标移动时同步 / 面板：离开 /查询词 或查询词变化就更新/关闭（不因普通移动重新唤起）
+  const syncSlashPalette = (currentValue: string, caret: number) => {
+    setPalette(prev => {
+      if (prev?.source !== "slash") return prev;
+      const trigger = slashTrigger(currentValue, caret);
+      if (!trigger) return null;
+      if (
+        trigger.start === prev.slashStart &&
+        trigger.end === prev.slashEnd &&
+        trigger.query === prev.query
+      ) return prev;
+      return { ...prev, query: trigger.query, slashStart: trigger.start, slashEnd: trigger.end };
     });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [value, attachments.length, cardMaxHeight]);
+  };
+
+  const openPalette = (tab: ExtensionsTab) => {
+    setPalette({ tab, query: "", source: "menu" });
+  };
+
+  const closePalette = () => setPalette(null);
+
+  // 从大面板选中技能 / 专家 / 连接器：插入为内联 token，名称后自动补一个空格
+  const applyExtension = (selection: InputTokenStyle) => {
+    const textarea = textareaRef.current;
+    const source = palette?.source;
+    let range = { start: value.length, end: value.length };
+    if (source === "slash") {
+      range = {
+        start: palette?.slashStart ?? 0,
+        end: palette?.slashEnd ?? value.length,
+      };
+    } else if (textarea) {
+      const start = Math.max(0, Math.min(textarea.selectionStart ?? value.length, value.length));
+      const end = Math.max(start, Math.min(textarea.selectionEnd ?? start, value.length));
+      range = { start, end };
+    }
+    const id = `input-token-${++tokenSeq.current}`;
+    const result = insertInputToken(value, tokens, range, selection, id);
+    pendingCaretRef.current = result.caret;
+    setArmedTokenId(null);
+    setPalette(null);
+    updateValue(result.value, result.tokens);
+  };
+
+  const deleteToken = (tokenId: string) => {
+    const result = removeInputToken(value, tokens, tokenId);
+    if (!result) return;
+    pendingCaretRef.current = result.caret;
+    setArmedTokenId(null);
+    updateValue(result.value, result.tokens);
+  };
+
+  // 焦点 / 选区变化时重新量出光标位置（token 图标宽度与 textarea 内文字排版不同，需按镜像层量）
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    const content = contentRef.current;
+    if (!textarea || !content) return;
+    if (pendingCaretRef.current != null) {
+      const position = Math.max(0, Math.min(pendingCaretRef.current, value.length));
+      pendingCaretRef.current = null;
+      textarea.focus();
+      textarea.setSelectionRange(position, position);
+      setSelectionTick(tick => tick + 1);
+    }
+    if (!focused) {
+      setCaret(previous => (previous ? null : previous));
+      return;
+    }
+    const rect = measureCaretRect(content, textarea.selectionStart ?? value.length);
+    if (!rect) return;
+    const contentRect = content.getBoundingClientRect();
+    const next = { left: rect.left - contentRect.left, top: rect.top - contentRect.top };
+    setCaret(previous =>
+      previous && Math.abs(previous.left - next.left) < 0.5 && Math.abs(previous.top - next.top) < 0.5
+        ? previous
+        : next,
+    );
+    // 原生 textarea 不再负责滚动，由外层容器滚到光标可见位置
+    const scroller = editorRef.current;
+    if (scroller) {
+      if (next.top < scroller.scrollTop) scroller.scrollTop = next.top;
+      else if (next.top + 22 > scroller.scrollTop + scroller.clientHeight) {
+        scroller.scrollTop = next.top + 22 - scroller.clientHeight;
+      }
+    }
+  }, [value, tokens, selectionTick, focused, maxInputHeight]);
+
+  useEffect(() => {
+    if (!focused) return;
+    const bump = () => setSelectionTick(tick => tick + 1);
+    document.addEventListener("selectionchange", bump);
+    return () => document.removeEventListener("selectionchange", bump);
+  }, [focused]);
+
+  const handleTextareaMouseDown = (event: React.MouseEvent<HTMLTextAreaElement>) => {
+    if (event.button !== 0) return;
+    const offset = offsetFromPoint(contentRef.current, event.clientX, event.clientY, value.length);
+    if (offset == null) return;
+    event.preventDefault();
+    const textarea = event.currentTarget;
+    textarea.focus();
+    const anchor = event.shiftKey ? textarea.selectionStart : offset;
+    textarea.setSelectionRange(Math.min(anchor, offset), Math.max(anchor, offset));
+    setSelectionTick(tick => tick + 1);
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -159,30 +461,167 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
     <Popover open={attachmentSource !== null} onOpenChange={open => {
       if (!open) setAttachmentSource(null);
     }}>
+    <div ref={paletteWrapRef} className="relative w-full">
+    {palette && (
+      <div className="absolute bottom-[calc(100%+8px)] left-0 z-20 w-full">
+        <ExtensionsPalette activeTab={palette.tab} query={palette.query} source={palette.source} onClose={closePalette} onSelect={applyExtension} />
+      </div>
+    )}
     <PopoverAnchor asChild>
     <div ref={cardRef} className={`relative flex w-full flex-col overflow-hidden rounded-[20px] border border-[#e6e6e6] bg-white ${shadowed ? "shadow-[0_0_12px_rgba(0,0,0,0.08)]" : "shadow-none"}`} style={{ maxHeight: cardMaxHeight }}>
-      <div className="flex min-h-0 flex-1 flex-col px-[12px] pt-[12px] pb-[12px]" onPointerDown={() => textareaRef.current?.focus()}>
+      <div
+        className="flex min-h-0 flex-1 flex-col px-[12px] pt-[12px] pb-[12px]"
+        onPointerDown={event => {
+          const target = event.target as HTMLElement;
+          if (target.tagName === "TEXTAREA" || target.closest("button")) return;
+          textareaRef.current?.focus();
+        }}
+      >
         <AttachmentTray attachments={attachments} onRemove={onRemoveAttachment} />
-        <div className="relative">
-          <textarea ref={textareaRef} value={value} onChange={e => onChange(e.target.value)} onKeyDown={handleKeyDown}
-            onPaste={event => {
-              const files = Array.from(event.clipboardData.items)
-                .filter(item => item.kind === "file")
-                .map(item => item.getAsFile())
-                .filter((file): file is File => file !== null);
-              if (files.length) onAddFiles(files);
-            }}
-            placeholder={showSlashHint ? "" : t(placeholder)} rows={1} style={{ minHeight: 22, maxHeight: 228 }}
-            className="relative z-10 block w-[calc(100%+12px)] min-h-[22px] shrink resize-none overflow-y-auto bg-transparent pr-[12px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] placeholder:text-[rgba(0,0,0,0.26)] outline-none"
-          />
-          {/* 原生 placeholder 无法嵌入图标，用覆盖层实现「文字 + 8px + 斜杠图标 + 8px + 文字」 */}
-          {showSlashHint && value === "" && (
-            <div className="pointer-events-none absolute left-0 top-0 z-10 flex h-[22px] w-full items-center gap-[8px] whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]" aria-hidden>
-              <span>{t("有问题，尽管问；")}</span>
-              <img src="/assets/b8f2a.svg" alt="" className="size-[16px] shrink-0" />
-              <span>{t("调用技能、专家或连接器")}</span>
+        <div
+          ref={editorRef}
+          data-chat-input-editor
+          className="relative overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          style={{ maxHeight: maxInputHeight }}
+        >
+          <div ref={contentRef} className="relative min-h-[22px]">
+            {/* 镜像层：渲染普通文字 + 图标/彩色名称 token；文字部分透传给下面的 textarea 编辑 */}
+            <div
+              ref={mirrorRef}
+              data-input-mirror
+              className="pointer-events-none relative z-20 min-h-[22px] select-none whitespace-pre-wrap break-words text-[16px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]"
+            >
+              {parts.map(part => {
+                if (part.type === "text") {
+                  return (
+                    <span key={`text-${part.start}`} data-part-start={part.start} data-part-end={part.end} aria-hidden>
+                      {part.text}
+                    </span>
+                  );
+                }
+                const { token } = part;
+                const armed = armedTokenId === token.id;
+                return (
+                  <span
+                    key={token.id}
+                    data-token-id={token.id}
+                    data-input-token={token.kind}
+                    data-token-start={token.start}
+                    data-token-end={token.end}
+                    className={`group pointer-events-auto inline-flex h-[22px] cursor-text items-center gap-[4px] whitespace-nowrap align-top ${needsTokenLeadingGap(value, token) ? "ml-[4px]" : ""}`}
+                    style={{ color: token.color }}
+                    onMouseDown={event => {
+                      if (event.button !== 0) return;
+                      if ((event.target as HTMLElement).closest("[data-token-close]")) return;
+                      // 已进入待删除态（第一下点了 close）后，点 token 任意位置都确认删除，避免第二下略微点偏落到名称上
+                      if (armed) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        deleteToken(token.id);
+                        return;
+                      }
+                      const offset = offsetFromPoint(contentRef.current, event.clientX, event.clientY, value.length);
+                      if (offset == null) return;
+                      event.preventDefault();
+                      const textarea = textareaRef.current;
+                      textarea?.focus();
+                      textarea?.setSelectionRange(offset, offset);
+                      setSelectionTick(tick => tick + 1);
+                    }}
+                    onMouseLeave={() => {
+                      if (armed) setArmedTokenId(null);
+                    }}
+                  >
+                    {/* hover 整个 token（含 icon/logo）出现同色 close 图标，覆盖在 icon 位置；点两下才删除 */}
+                    <button
+                      type="button"
+                      aria-label={`${t(armed ? "再次点击删除" : "移除")}${t(token.name)}`}
+                      data-token-close={token.id}
+                      data-token-armed={armed ? "true" : undefined}
+                      onMouseDown={event => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                      }}
+                      onClick={event => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (armed) deleteToken(token.id);
+                        else setArmedTokenId(token.id);
+                      }}
+                      className="relative flex size-[16px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-current"
+                    >
+                      <img
+                        src={token.icon}
+                        alt=""
+                        draggable={false}
+                        className="size-[16px] transition-opacity duration-100 group-hover:opacity-0"
+                      />
+                      <CloseFillIcon className="absolute inset-0 size-[16px] opacity-0 transition-opacity duration-100 group-hover:opacity-100" />
+                    </button>
+                    <span
+                      data-token-name
+                      className="text-[16px] font-normal leading-[22px] tracking-[0.014px]"
+                      aria-hidden
+                    >
+                      {token.name}
+                    </span>
+                  </span>
+                );
+              })}
             </div>
-          )}
+            <textarea
+              ref={textareaRef}
+              value={value}
+              onChange={e => handleValueChange(e.target.value, e.target.selectionStart ?? e.target.value.length)}
+              onKeyDown={handleKeyDown}
+              onMouseDown={handleTextareaMouseDown}
+              onFocus={() => { setFocused(true); setSelectionTick(tick => tick + 1); }}
+              onBlur={() => { setFocused(false); setArmedTokenId(null); }}
+              onSelect={() => {
+                setSelectionTick(tick => tick + 1);
+                const textarea = textareaRef.current;
+                if (textarea) syncSlashPalette(textarea.value, textarea.selectionStart ?? textarea.value.length);
+              }}
+              onCompositionStart={() => { setComposing(true); setSelectionTick(tick => tick + 1); }}
+              onCompositionUpdate={() => setSelectionTick(tick => tick + 1)}
+              onCompositionEnd={() => { setComposing(false); setSelectionTick(tick => tick + 1); }}
+              onPaste={event => {
+                const files = Array.from(event.clipboardData.items)
+                  .filter(item => item.kind === "file")
+                  .map(item => item.getAsFile())
+                  .filter((file): file is File => file !== null);
+                if (files.length) onAddFiles(files);
+              }}
+              placeholder={t(placeholder)} rows={1}
+              className={`absolute inset-0 z-10 block h-full min-h-[22px] w-full resize-none overflow-hidden bg-transparent p-0 text-[16px] font-normal leading-[22px] tracking-[0.014px] text-transparent caret-transparent outline-none selection:bg-[#99c3ff] selection:text-transparent ${composing ? "opacity-0" : ""} ${showSlashHint ? "placeholder:text-transparent" : "placeholder:text-[rgba(0,0,0,0.26)]"}`}
+            />
+            {focused && caret && (
+              // 光标放在 overflow-hidden 的独立覆盖层里：自绘光标比行盒低 1px，
+              // 直接放在滚动容器里会把 scrollHeight 撑大 1px，聚焦/失焦时内容上下抖 1px
+              <div aria-hidden className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+                <span
+                  data-input-caret
+                  className="absolute w-px bg-[rgba(0,0,0,0.88)]"
+                  style={{ left: caret.left, top: caret.top, height: 22 }}
+                />
+              </div>
+            )}
+            {/* 原生 placeholder 无法嵌入图标，用覆盖层实现「文字 + 4px + 斜杠图标 + 4px + 文字」 */}
+            {showSlashHint && value === "" && (
+              <div data-input-placeholder className="pointer-events-none absolute left-0 top-0 z-40 flex h-[22px] w-full items-center gap-[4px] whitespace-nowrap text-[16px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]" aria-hidden>
+                <span>{t("有问题，尽管问；")}</span>
+                <img src="/assets/b8f2a.svg" alt="" className="size-[16px] shrink-0" />
+                <span>{t("调用技能、专家或连接器")}</span>
+              </div>
+            )}
+            {/* 输入单个 / 唤起大面板、尚未输入过滤词时，/ 后面显示搜索占位文字；面板收起后一并隐藏 */}
+            {showSlashHint && value === "/" && palette?.source === "slash" && (
+              <div className="pointer-events-none absolute left-0 top-0 z-40 flex h-[22px] w-full items-center whitespace-nowrap text-[16px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]" aria-hidden>
+                <span className="invisible">/</span>
+                <span>{t("搜索技能、专家或连接器")}</span>
+              </div>
+            )}
+          </div>
         </div>
         <div className="h-[36px] shrink-0" />
       </div>
@@ -194,6 +633,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
           onSelectSource={setAttachmentSource}
           onOpenChange={open => { if (open) setAttachmentSource(null); }}
           onOpenConnectors={onOpenConnectors}
+          onOpenExtensions={openPalette}
           menuClassName="w-[240px]"
         />
         {/* PPT 生成与构建工作台互斥：选中一个时另一个消失，取消选中后两个都回来；对话页不显示 */}
@@ -234,6 +674,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
       </div>
     </div>
     </PopoverAnchor>
+    </div>
     {attachmentSource && (
       <AttachmentPicker
         source={attachmentSource}

@@ -5,19 +5,27 @@ import type { AttachmentSource } from "./attachment-picker";
 import { ConnectorMenuPanel } from "./connector-menu-panel";
 import { SmallTip } from "./task-artifacts";
 import { useLocale } from "../i18n";
+import type { ExtensionsTab } from "../extensions/tabs";
 
 // ============================================================================
 // 「添加内容」面板（Figma 11126:59125）
 // 输入框左下角的 + 与自动化任务弹窗里的 + 共用这一份实现：同一个菜单、同一组选项、
 // 同样的点击/关闭行为，避免各处各写一遍走偏。
 // 主面板：添加文件（hover 子菜单：上传本地文件 / 产物 / 项目资料 / OneDrive / Outlook / SharePoint）
-//        → 专家 / 技能 /（传入回调时）连接器 → 来源（占位）
+//        → 技能 / 专家 /（传入回调时）连接器 → 来源（占位）
 // 连接器子面板（Figma 10117:78156）：连接器开关/连接 +「管理连接器」跳管理页
 // ============================================================================
 
 type SourceItem = { label: string; icon: string; source: AttachmentSource };
 type PlaceholderItem = { label: string; icon: string; message: string };
 type SubmenuKey = "files" | "connectors";
+
+// 专家/技能/连接器三项对应的大面板分组
+const EXTENSION_TAB_BY_LABEL: Record<string, ExtensionsTab> = {
+  "专家": "experts",
+  "技能": "skills",
+  "连接器": "connectors",
+};
 
 const LOCAL_SOURCE_ITEMS: SourceItem[] = [
   { label: "从产物中添加", icon: "ec778", source: "产物" },
@@ -31,8 +39,8 @@ const CLOUD_SOURCE_ITEMS: SourceItem[] = [
 ];
 
 const PLACEHOLDER_ITEMS: PlaceholderItem[] = [
-  { label: "专家", icon: "add-menu-expert", message: "专家功能暂未接入" },
   { label: "技能", icon: "add-menu-skill", message: "技能功能暂未接入" },
+  { label: "专家", icon: "add-menu-expert", message: "专家功能暂未接入" },
 ];
 
 const ACCEPT = ".png,.jpg,.jpeg,.pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.html,.eml,.msg";
@@ -54,6 +62,7 @@ export function AddContentMenu({
   menuClassName,
   onOpenChange,
   onOpenConnectors,
+  onOpenExtensions,
 }: {
   // 无项目时隐藏「从项目资料中添加」，与输入框保持一致
   hasProject: boolean;
@@ -68,6 +77,9 @@ export function AddContentMenu({
   onOpenChange?: (open: boolean) => void;
   // 传入后才显示「连接器」入口（Figma 10117:83601）
   onOpenConnectors?: () => void;
+  // 传入后，专家/技能/连接器三项点击唤起「拓展 plan」大面板并定位到对应分组；
+  // 未传时保留原占位行为，兼容自动化弹窗等复用处。
+  onOpenExtensions?: (tab: ExtensionsTab) => void;
 }) {
   const { t } = useLocale();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -210,7 +222,8 @@ export function AddContentMenu({
                 role="menuitem"
                 onClick={() => {
                   setMenuOpen(false);
-                  toast.info(t(item.message));
+                  if (onOpenExtensions) onOpenExtensions(EXTENSION_TAB_BY_LABEL[item.label]);
+                  else toast.info(t(item.message));
                 }}
                 className={`${ROW_CLASS} ${ROW_IDLE_CLASS}`}
               >
@@ -223,13 +236,20 @@ export function AddContentMenu({
                 ref={connectorRowRef}
                 type="button"
                 role="menuitem"
-                aria-haspopup="menu"
-                aria-expanded={submenu === "connectors"}
-                onMouseEnter={() => openSubmenu("connectors")}
-                onMouseLeave={deferCloseSubmenu}
-                onFocus={() => openSubmenu("connectors")}
-                onClick={() => openSubmenu("connectors")}
-                className={`${ROW_CLASS} ${submenu === "connectors" ? ROW_ACTIVE_CLASS : ROW_IDLE_CLASS}`}
+                aria-haspopup={onOpenExtensions ? undefined : "menu"}
+                aria-expanded={onOpenExtensions ? undefined : submenu === "connectors"}
+                onMouseEnter={onOpenExtensions ? undefined : () => openSubmenu("connectors")}
+                onMouseLeave={onOpenExtensions ? undefined : deferCloseSubmenu}
+                onFocus={onOpenExtensions ? undefined : () => openSubmenu("connectors")}
+                onClick={() => {
+                  if (onOpenExtensions) {
+                    setMenuOpen(false);
+                    onOpenExtensions("connectors");
+                  } else {
+                    openSubmenu("connectors");
+                  }
+                }}
+                className={`${ROW_CLASS} ${!onOpenExtensions && submenu === "connectors" ? ROW_ACTIVE_CLASS : ROW_IDLE_CLASS}`}
               >
                 <img src="/assets/connector-plug.svg" alt="" className="shrink-0" />
                 <span className={LABEL_CLASS}>{t("连接器")}</span>
@@ -282,7 +302,7 @@ export function AddContentMenu({
             </div>
           </OperationMenu>
         )}
-        {submenu === "connectors" && onOpenConnectors && connectorRowRef.current && (
+        {submenu === "connectors" && onOpenConnectors && !onOpenExtensions && connectorRowRef.current && (
           <OperationMenu
             submenu
             anchor={connectorRowRef.current}

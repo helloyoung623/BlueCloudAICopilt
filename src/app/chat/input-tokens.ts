@@ -1,0 +1,173 @@
+// 输入框内联 token（技能 / 专家 / 连接器）的纯文本模型：
+// textarea 的 value 保持纯文本（token 以名称 + 一个空格写入，发送与校验逻辑不用改），
+// tokens 只记录每个名称在文本中的区间，渲染时按区间把图标 + 彩色名称叠在输入框上方。
+export type InputTokenKind = "skill" | "expert" | "connector";
+
+export type InputTokenStyle = {
+  kind: InputTokenKind;
+  /** 已按当前语言翻译后的显示名称 */
+  name: string;
+  icon: string;
+  /** 名称文字与 hover / close 图标统一的颜色 */
+  color: string;
+};
+
+export type InputToken = InputTokenStyle & {
+  id: string;
+  start: number;
+  end: number;
+};
+
+export type TokenPart =
+  | { type: "text"; start: number; end: number; text: string }
+  | { type: "token"; token: InputToken };
+
+/** 技能与专家图标的 8 色循环（蓝/青/绿/红/黄/紫/橙/灰），与 palette-doc/cap-01..08 一致 */
+export const EXTENSION_PALETTE_COLORS = [
+  "#1E63F5",
+  "#13C2C2",
+  "#22C55E",
+  "#F5222D",
+  "#FADB14",
+  "#8B5CF6",
+  "#F97316",
+  "#5E5E5E",
+] as const;
+
+/** 连接器图标是多色 logo，名称统一用品牌蓝（Figma 文本色 #1C61F1） */
+export const CONNECTOR_TOKEN_COLOR = "#1C61F1";
+
+export function insertToken(
+  value: string,
+  tokens: InputToken[],
+  range: { start: number; end: number },
+  style: InputTokenStyle,
+  id: string,
+): { value: string; tokens: InputToken[]; caret: number } {
+  const start = Math.max(0, Math.min(range.start, value.length));
+  const end = Math.max(start, Math.min(range.end, value.length));
+  const inserted = `${style.name} `;
+  const nextValue = value.slice(0, start) + inserted + value.slice(end);
+  const delta = inserted.length - (end - start);
+
+  // 被替换区间覆盖的旧 token 直接丢弃，其后的 token 整体平移
+  const kept = tokens
+    .filter(token => token.end <= start || token.start >= end)
+    .map(token => (token.start >= end ? { ...token, start: token.start + delta, end: token.end + delta } : token));
+
+  const token: InputToken = { ...style, id, start, end: start + style.name.length };
+  const nextTokens = [...kept, token].sort((a, b) => a.start - b.start);
+  return { value: nextValue, tokens: nextTokens, caret: start + inserted.length };
+}
+
+export function removeToken(
+  value: string,
+  tokens: InputToken[],
+  tokenId: string,
+): { value: string; tokens: InputToken[]; caret: number } | null {
+  const token = tokens.find(item => item.id === tokenId);
+  if (!token) return null;
+  if (value.slice(token.start, token.end) !== token.name) return null;
+
+  // 连带移除添加时自动补在名称后的一个空格
+  let end = token.end;
+  if (value[end] === " ") end += 1;
+  const removed = end - token.start;
+  const nextValue = value.slice(0, token.start) + value.slice(end);
+  const nextTokens = tokens
+    .filter(item => item.id !== tokenId)
+    .map(item => (item.start >= token.end ? { ...item, start: item.start - removed, end: item.end - removed } : item));
+  return { value: nextValue, tokens: nextTokens, caret: token.start };
+}
+
+/**
+ * 输入框内容变化后校正 token 区间：改动完全在 token 之前/之后时平移，
+ * 改动碰到 token 名称内部时取消该 token 的富文本样式（回退为普通文字）。
+ */
+export function reconcileTokens(prevValue: string, nextValue: string, tokens: InputToken[]): InputToken[] {
+  if (!tokens.length) return tokens;
+  if (prevValue === nextValue) return tokens;
+
+  let prefix = 0;
+  const maxPrefix = Math.min(prevValue.length, nextValue.length);
+  while (prefix < maxPrefix && prevValue[prefix] === nextValue[prefix]) prefix += 1;
+  let suffix = 0;
+  const maxSuffix = Math.min(prevValue.length - prefix, nextValue.length - prefix);
+  while (
+    suffix < maxSuffix &&
+    prevValue[prevValue.length - 1 - suffix] === nextValue[nextValue.length - 1 - suffix]
+  ) suffix += 1;
+
+  const editStart = prefix;
+  const prevEditEnd = prevValue.length - suffix;
+  const delta = nextValue.length - prevValue.length;
+
+  const nextTokens: InputToken[] = [];
+  for (const token of tokens) {
+    let start = token.start;
+    let end = token.end;
+    if (prevEditEnd <= token.start) {
+      start += delta;
+      end += delta;
+    } else if (editStart >= token.end) {
+      // token 完全在改动之前，保持原位
+    } else {
+      continue;
+    }
+    if (start < 0 || end > nextValue.length) continue;
+    if (nextValue.slice(start, end) !== token.name) continue;
+    nextTokens.push({ ...token, start, end });
+  }
+  return nextTokens;
+}
+
+/**
+ * token 左侧是否需要 4px 间距：输入框已有内容（token 不在开头、也不在行首）才需要，
+ * 输入框为空时直接添加的技能 / 专家 / 连接器左边不留空隙。
+ */
+export function needsTokenLeadingGap(value: string, token: Pick<InputToken, "start">): boolean {
+  return token.start > 0 && value[token.start - 1] !== "\n";
+}
+
+/** 把 value 按 token 区间切成「普通文本 / token」片段，无效或重叠的 token 会被忽略 */
+export function tokenParts(value: string, tokens: InputToken[]): TokenPart[] {
+  const valid = tokens
+    .filter(
+      token =>
+        token.start >= 0 &&
+        token.end <= value.length &&
+        token.start < token.end &&
+        value.slice(token.start, token.end) === token.name,
+    )
+    .sort((a, b) => a.start - b.start);
+
+  const parts: TokenPart[] = [];
+  let cursor = 0;
+  for (const token of valid) {
+    if (token.start < cursor) continue;
+    if (token.start > cursor) {
+      parts.push({ type: "text", start: cursor, end: token.start, text: value.slice(cursor, token.start) });
+    }
+    parts.push({ type: "token", token });
+    cursor = token.end;
+  }
+  if (cursor < value.length) {
+    parts.push({ type: "text", start: cursor, end: value.length, text: value.slice(cursor) });
+  }
+  return parts;
+}
+
+/** 光标前若处于 `/查询词` 片段中，返回斜杠区间与查询词；用于在任意位置输入 / 唤起大面板 */
+export type SlashTrigger = { start: number; end: number; query: string };
+
+export function slashTrigger(value: string, caret: number): SlashTrigger | null {
+  const end = Math.max(0, Math.min(value.length, caret));
+  // 从光标向前扫到最近的空白，斜杠与查询词必须在这一段内（允许紧贴在中文后面，如「的/」）
+  let segmentStart = end;
+  while (segmentStart > 0 && !/\s/.test(value[segmentStart - 1])) segmentStart -= 1;
+  const slashIndex = value.lastIndexOf("/", end - 1);
+  if (slashIndex < segmentStart) return null;
+  // 仅开头，或前面是空白（有空格）时才唤起；紧贴在普通文字后面（如「企业微信的/」）不触发
+  if (slashIndex !== 0 && !/\s/.test(value[slashIndex - 1])) return null;
+  return { start: slashIndex, end, query: value.slice(slashIndex + 1, end) };
+}
