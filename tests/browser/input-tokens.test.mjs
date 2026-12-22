@@ -302,7 +302,14 @@ test("输入框自动折行和手动换行后 token 贴齐行首，恢复行内�
       const text = mirror.querySelector("[data-part-start]").getBoundingClientRect();
       return { left: token.left - box.left, top: token.top - box.top, gap: token.left - text.right };
     }, width);
-    const wrapped = await position("120px");
+    // 不同系统的中文回退字体宽度不同。给单个标签留足空间，但放不下前文和标签。
+    const wrapWidth = await page.$eval("[data-input-mirror]", async mirror => {
+      await document.fonts.ready;
+      const token = mirror.querySelector("[data-input-token]").getBoundingClientRect();
+      const text = mirror.querySelector("[data-part-start]").getBoundingClientRect();
+      return Math.ceil(Math.max(token.width, text.width));
+    });
+    const wrapped = await position(`${wrapWidth}px`);
     assert.ok(wrapped.top > 0);
     assert.equal(wrapped.left, 0);
     assert.equal((await position("")).gap, 4);
@@ -356,6 +363,13 @@ test("多标签混排：部分拖选、跨行反向拖选、双击全选和替�
     await page.keyboard.type("地方 的的");
     const { value } = await inputValue(page);
     assert.equal((await tokenSnapshot(page)).length, 3);
+    // 用第一段的实际宽度约束输入区，让后面的内容在不同平台上都能自动折行。
+    await page.$eval("[data-chat-input-editor]", async editor => {
+      await document.fonts.ready;
+      const firstToken = editor.querySelector("[data-input-token]").getBoundingClientRect();
+      const firstText = editor.querySelector("[data-part-start]").getBoundingClientRect();
+      editor.style.width = `${Math.ceil(firstText.right - firstToken.left)}px`;
+    });
     const first = await textPoint(page, 0, 2);
     const middle = await textPoint(page, 0, 6);
     const last = await textPoint(page, 2, 4);
