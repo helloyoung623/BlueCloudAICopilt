@@ -32,6 +32,8 @@ import { ChatTimelineNavigator } from "./chat-timeline-navigator";
 import { TIMELINE_JUMP_GAP, TIMELINE_SCROLL_DURATION, collectUserRounds, easeOutCubic } from "./timeline-navigator-core";
 import { copyMessage } from "./token-clipboard";
 import { needsTokenLeadingGap, tokenParts } from "./input-tokens";
+import type { InputToken } from "./input-tokens";
+import type { DraftEditHint } from "./draft-edit";
 import type { ApprovalMessage, ChatInputSend, Message } from "./types";
 import { SourceBadges } from "./source-badges";
 import type { WorkbenchCardRef } from "../workbench/artifact-bridge";
@@ -687,9 +689,11 @@ function approvalNoticeText(approval: ApprovalMessage): string | undefined {
   }
 }
 
-function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification }: {
+function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification }: {
   input: string;
-  onInputChange: (v: string) => void;
+  onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
+  /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
+  inputTokens: InputToken[];
   onSend: ChatInputSend;
   onQuote?: (payload: QuotePayload) => void;
   attachments: ChatAttachment[];
@@ -1380,6 +1384,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
             </button>
             <ChatInput
               value={input}
+              tokens={inputTokens}
               hasProject={hasProject}
               projectFiles={projectFiles}
               onChange={onInputChange}

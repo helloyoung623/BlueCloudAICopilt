@@ -95,6 +95,10 @@ function createMockApi() {
     modelDelayMs: 0,
     // 记录 /api/model 收到的明文密码，供回归「密码支持字母输入」断言。
     modelPasswords: [],
+    // 演示凭证接口的响应延迟（毫秒）：回归「发送途中切走任务」时用它把请求吊在途。
+    demoModelDelayMs: 0,
+    // 演示凭证接口直接失败：回归「发送失败时草稿要留着」时用它模拟拿不到凭证。
+    demoModelFail: false,
   };
   const pendingWaiters = [];
 
@@ -613,8 +617,24 @@ export async function startApp(options = {}) {
       return;
     }
     if (pathname === "/api/model/demo" && req.method === "POST") {
-      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
-        .end(JSON.stringify({ ok: true, token: "browser-demo-token", expiresAt: Date.now() + 3600000, scope: "demo" }));
+      // 演示凭证延迟：模拟「拿凭证要等一会儿」，用来复现发送途中切走任务的场景。
+      const respond = () => {
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
+          .end(JSON.stringify({ ok: true, token: "browser-demo-token", expiresAt: Date.now() + 3600000, scope: "demo" }));
+      };
+      const delay = hub.mock?.demoModelDelayMs ?? 0;
+      if (hub.mock?.demoModelFail) {
+        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" })
+          .end(JSON.stringify({ error: "回归模拟：演示凭证签发失败" }));
+        return;
+      }
+      if (delay > 0) {
+        const timer = setTimeout(() => { try { respond(); } catch { /* 连接已关，忽略 */ } }, delay);
+        res.on("close", () => clearTimeout(timer));
+        res.on("error", () => {});
+      } else {
+        respond();
+      }
       return;
     }
     // 模型开关密码接口：回归里固定密码 123456，其余一律 401。
