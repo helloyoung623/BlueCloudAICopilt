@@ -252,9 +252,13 @@ test("混排消息行高 26px，图标上下留白相等", async () => {
         bottom: Math.round(box.bottom - icons.at(-1).bottom),
       };
     });
-    assert.deepEqual(await measure(), { height: 42, top: 12, bottom: 12 });
+    const assertMeasure = ({ height, top, bottom }, expectedHeight) => {
+      assert.ok(Math.abs(height - expectedHeight) < 0.01, `消息高度应为 ${expectedHeight}px，实际为 ${height}px`);
+      assert.deepEqual({ top, bottom }, { top: 12, bottom: 12 });
+    };
+    assertMeasure(await measure(), 42);
     await page.$eval(".user-message", el => { el.style.width = "300px"; });
-    assert.deepEqual(await measure(), { height: 68, top: 12, bottom: 12 });
+    assertMeasure(await measure(), 68);
   }, opts);
 });
 

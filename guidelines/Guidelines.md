@@ -31,6 +31,18 @@ persists across refreshes. Demo requests use a separate, restricted token and
 only Zhipu; real requests prefer DeepSeek and fall back to Zhipu. Weather,
 search, and market tools use real sources in both modes. Demo seed data remains
 separate, and unsupported external actions must not be presented as real.
+The sidebar usage indicator is a demonstration: it starts at 100% on page load,
+decreases by 10 percentage points per submitted question, and blocks further
+questions at 0%. Its needle and arc reflect the remaining percentage: the arc is
+gray above 30%, yellow above 10% through 30%, red above 0% through 10%, and
+empty at 0% with a gray needle. The 20px gauge is centered in a 32px circular
+container. Hover or focus opens a panel whose bottom-left corner aligns with the
+gauge's top-left corner when space permits. It shows remaining and used
+percentages, a matching progress bar, and a mocked reset date of tomorrow.
+Demo usage still resets on page refresh; the displayed date does not control it.
+The usage-center button is a placeholder
+toast. In real mode the panel shows the existing fixed 90% example; it is not
+connected to actual usage. The old profile-menu entry is absent.
 The control appears over the centered 400px-wide, 60px-high top region and
 fully hides on pointer exit. Mode changes flip the page over a gray backdrop;
 respect the reduced-motion preference.

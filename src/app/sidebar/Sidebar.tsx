@@ -8,6 +8,7 @@ import { SmallTip } from "../components/task-artifacts";
 import { UserAvatar } from "../components/user-avatar";
 import { useUserProfile } from "../user-profile";
 import { useLocale } from "../i18n";
+import { useDemoMode } from "../demo-mode";
 import { SidebarResizeHandle } from "./SidebarResizeHandle";
 import { clampSidebarWidth, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_WIDE } from "./sidebar-width";
 import svgSidebar from "@/imports/历史对话操作项/svg-1dh84d0t2n";
@@ -38,6 +39,110 @@ const initialMemories = [
     content: "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
   },
 ];
+
+function UsageIndicator() {
+  const { isDemoMode, demoUsageRemaining } = useDemoMode();
+  const { locale, t } = useLocale();
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const remaining = isDemoMode ? demoUsageRemaining : 90;
+  const startAngle = 2.456553936 * 180 / Math.PI;
+  const sweepAngle = (6.980447292 - 2.456553936) * 180 / Math.PI;
+  const sweepPercent = sweepAngle / 360 * 100;
+  const progress = sweepPercent * remaining / 100;
+  const color = remaining > 30 ? "#5e5e5e" : remaining > 10 ? "#f3c63d" : "#fc5926";
+  const needleColor = remaining === 0 ? "#dcdcdc" : "#5e5e5e";
+  const resetDate = new Date();
+  resetDate.setDate(resetDate.getDate() + 1);
+  const formattedResetDate = new Intl.DateTimeFormat(locale === "en" ? "en-US" : "zh-CN", { month: "long", day: "numeric" }).format(resetDate);
+  const cancelClose = () => {
+    if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  };
+  const scheduleClose = () => {
+    cancelClose();
+    closeTimer.current = setTimeout(() => {
+      closeTimer.current = null;
+      if (triggerRef.current?.matches(":hover") || panelRef.current?.matches(":hover")) return;
+      if (triggerRef.current?.contains(document.activeElement) || panelRef.current?.contains(document.activeElement)) return;
+      setOpen(false);
+    }, 150);
+  };
+  const openPanel = () => {
+    cancelClose();
+    setOpen(true);
+  };
+
+  useEffect(() => () => cancelClose(), []);
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      cancelClose();
+      triggerRef.current?.focus();
+      setOpen(false);
+    };
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => document.removeEventListener("keydown", handleKeyDown, true);
+  }, [open]);
+
+  return (
+    <>
+      <button ref={triggerRef} type="button" aria-label={`${t("剩余用量")} ${remaining}%`} aria-haspopup="dialog" aria-expanded={open}
+        onMouseEnter={openPanel} onMouseLeave={scheduleClose} onFocus={openPanel} onBlur={scheduleClose} onClick={openPanel}
+        onKeyDown={event => {
+          if (event.key === "Tab" && !event.shiftKey && panelRef.current) {
+            event.preventDefault();
+            event.stopPropagation();
+            panelRef.current.querySelector("button")?.focus();
+          }
+        }}
+        className={`flex size-[32px] shrink-0 items-center justify-center rounded-full ${open ? "bg-[#f2f2f2]" : "hover:bg-[#f2f2f2]"}`}>
+        <span role="meter" aria-label={t("剩余用量")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={remaining}
+          className="flex size-[32px] items-center justify-center">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="10" cy="10" r="9" stroke="#dcdcdc" strokeWidth="2" pathLength="100"
+              strokeDasharray={`${sweepPercent} 100`} transform={`rotate(${startAngle} 10 10)`} />
+            {remaining > 0 && (
+              <circle data-usage-fill cx="10" cy="10" r="9" stroke={color} strokeWidth="2" pathLength="100"
+                strokeDasharray={`${progress} 100`} transform={`rotate(${startAngle} 10 10)`} />
+            )}
+            <path data-usage-needle d="M10 8.5 20 9.5 20 10.5 10 11.5Z" fill={needleColor}
+              transform={`rotate(${startAngle + sweepAngle * remaining / 100} 10 10)`} />
+            <circle cx="10" cy="10" r="2" fill={needleColor} />
+          </svg>
+        </span>
+      </button>
+      {open && (
+        <OperationMenu ref={panelRef} anchor={triggerRef.current} align="start" role="dialog" aria-label={t("剩余用量")}
+          portalContainer={triggerRef.current?.closest<HTMLElement>('[data-slot="sheet-content"]')}
+          onMouseEnter={cancelClose} onMouseLeave={scheduleClose} onFocus={cancelClose} onBlur={scheduleClose}
+          className={`${locale === "en" ? "w-[256px]" : "w-[224px]"} rounded-[12px] border border-[#f2f2f2] bg-white px-[15px] py-[7px] shadow-[0_0_12px_rgba(24,24,24,0.08)]`}>
+          <div className="flex h-[32px] items-baseline justify-between gap-[4px]">
+            <div className="flex items-baseline gap-[4px] whitespace-nowrap">
+              <span className="font-['TCloudNumber:Regular'] text-[24px] font-bold leading-[32px] text-[rgba(24,24,24,0.88)]">{remaining}%</span>
+              <span className="text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(24,24,24,0.38)]">{t("剩余")}</span>
+            </div>
+            <button type="button" onClick={() => toast.info(t("用量中心暂未开放"))}
+              className="flex shrink-0 items-center gap-[8px] rounded-[4px] px-[4px] py-[2px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(24,24,24,0.88)] hover:bg-[#f2f2f2]">
+              <span>{t("用量中心")}</span>
+              <img src="/assets/usage-center-external.svg" alt="" width="12" height="12" />
+            </button>
+          </div>
+          <div className="mt-[8px] h-[6px] overflow-hidden rounded-full bg-[#dcdcdc]">
+            <div data-usage-progress className="h-full rounded-full" style={{ width: `${remaining}%`, backgroundColor: color }} />
+          </div>
+          <p className="mt-[8px] whitespace-nowrap text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(24,24,24,0.38)]">
+            {t("已使用{percent}%，{date}重置用量").replace("{percent}", String(100 - remaining)).replace("{date}", formattedResetDate)}
+          </p>
+        </OperationMenu>
+      )}
+    </>
+  );
+}
 
 function MemoryModal({ onClose }: { onClose: () => void }) {
   const { t } = useLocale();
@@ -1774,19 +1879,6 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         >
           <div className="flex w-full flex-col py-[4px]">
             <button
-              type="button"
-              role="menuitem"
-              onClick={() => setProfileMenuOpen(false)}
-              className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]"
-            >
-              <img src="/assets/d0cd0.svg" alt="" className="size-[16px] shrink-0" />
-              <span className="flex min-w-0 flex-1 items-center gap-[4px]">
-                <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("剩余用量")}</span>
-                <span className="font-['TCloudNumber:Regular'] font-normal text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)]">90%</span>
-              </span>
-              <img src="/assets/c29c9.svg" alt="" className="size-[16px] shrink-0" />
-            </button>
-            <button
               ref={memoryRowRef}
               type="button"
               role="menuitem"
@@ -1945,6 +2037,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             <img src="/assets/05ead.svg" alt="" className="shrink-0" />
           )}
         </button>
+        <UsageIndicator />
       </div>
       <LogoutDialog
         open={logoutConfirmOpen}

@@ -18,6 +18,7 @@ type OperationMenuProps = HTMLAttributes<HTMLDivElement> & {
   // 入场动画：淡入 + 从锚点方向推入（keyframes 见 styles/index.css）。
   // 默认关闭——hover 触发的菜单要瞬时响应，只有点击展开的浮层才值得这段过渡。
   animateIn?: boolean;
+  portalContainer?: HTMLElement | null;
 };
 
 export function getSubmenuPlacement(
@@ -48,7 +49,7 @@ export function getSubmenuPlacement(
 }
 
 export const OperationMenu = forwardRef<HTMLDivElement, OperationMenuProps>(
-  ({ anchor, submenu = false, submenuAlign = "top", gap = 0, align = "start", forceBelow = false, maxHeight, animateIn = false, children, style, onMouseDown, ...props }, forwardedRef) => {
+  ({ anchor, submenu = false, submenuAlign = "top", gap = 0, align = "start", forceBelow = false, maxHeight, animateIn = false, portalContainer, children, style, onMouseDown, ...props }, forwardedRef) => {
     const menuRef = useRef<HTMLDivElement | null>(null);
     const [position, setPosition] = useState<CSSProperties>({ visibility: "hidden" });
 
@@ -146,7 +147,7 @@ export const OperationMenu = forwardRef<HTMLDivElement, OperationMenuProps>(
       >
         {children}
       </div>,
-      document.body,
+      portalContainer ?? document.body,
     );
   },
 );
