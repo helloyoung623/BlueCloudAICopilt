@@ -1882,20 +1882,7 @@ export default function App() {
     };
     replaceAttachments([...attachmentsRef.current, attachment]);
   };
-  // 重新生成：删除当前回答，从对应的提问重新走一次 AI 执行流程；
-  // 不再重挂打字机把同一段文字再打一遍。
-  const handleRegenerateMessage = (index: number) => {
-    const target = messages[index];
-    if (target?.role !== "ai" || target.approval?.demo) return;
-    let query = "";
-    for (let i = index - 1; i >= 0; i--) {
-      if (messages[i].role === "user") { query = messages[i].text; break; }
-    }
-    if (!query) return;
-    handleSend(query, [], { regenerateFrom: index });
-  };
-
-  const handleSend = async (suggestion?: string, sentAttachments: ChatAttachment[] = [], options?: { inputTokens?: Message["inputTokens"]; automationRun?: boolean; regenerateFrom?: number; retryFrom?: number; launch?: LaunchAutomationPayload; conversationTitle?: string; forceNewConversation?: boolean; runningLabel?: string; conversationId?: number }) => {
+  const handleSend = async (suggestion?: string, sentAttachments: ChatAttachment[] = [], options?: { inputTokens?: Message["inputTokens"]; automationRun?: boolean; retryFrom?: number; launch?: LaunchAutomationPayload; conversationTitle?: string; forceNewConversation?: boolean; runningLabel?: string; conversationId?: number }) => {
     const rawText = suggestion ?? input;
     const text = rawText.trim();
     // 发送时移除开头空白，消息中标签的位置也要相应前移。模型仍只接收正文。
@@ -1905,11 +1892,10 @@ export default function App() {
     }));
     if (!text) return;
     if (sentAttachments.some(attachment => attachment.status !== "ready")) return;
-    const isRegenerate = typeof options?.regenerateFrom === "number";
-    // 重试：沿用原用户消息重新跑任务，不追加新消息；与「重新生成」一样不碰输入框
+    // 重试：沿用原用户消息重新跑任务，不追加新消息，也不碰输入框
     const retryFrom = typeof options?.retryFrom === "number" ? options.retryFrom : undefined;
     const isRetry = retryFrom !== undefined;
-    const usesDemoUsage = () => getDemoMode() && !isRegenerate && !isRetry && !options?.automationRun && !options?.launch;
+    const usesDemoUsage = () => getDemoMode() && !isRetry && !options?.automationRun && !options?.launch;
     if (usesDemoUsage() && !hasDemoUsage()) {
       toast.error(t("演示用量已用完，刷新页面后可继续提问"));
       return;
@@ -1965,25 +1951,8 @@ export default function App() {
 
     if (deletionReference || conversationDeletion || fileDeletion) {
       const live = conversationStore.getState();
-      if (isRegenerate || isRetry) {
-        // 重新生成或重试不重新建立审批，也不把删除交给模型。
-        const convId = live.activeId;
-        if (isRegenerate && convId !== null) {
-          interruptLocalPreviousRun(convId);
-          const regenerateFrom = options!.regenerateFrom!;
-          const replyRunId = generationRuns.nextRunId();
-          const answeredAt = Date.now();
-          applyToConversation(convId, prev => {
-            if (prev[regenerateFrom]?.approval?.local) return prev;
-            return prev.map((message, index) => index === regenerateFrom ? {
-              role: "ai",
-              text: fileDeletion && findLocalProjectFileTargets(projectsRef.current, localFileDeletionTargetName(text)).length === 0
-                ? LOCAL_FILE_DELETION_REFUSAL_MESSAGE
-                : "请重新发送删除请求，在审批卡中确认。",
-              instant: true, needsTypewriter: true, runId: replyRunId, at: answeredAt,
-            } : message);
-          });
-        }
+      if (isRetry) {
+        // 重试不重新建立审批，也不把删除交给模型。
         return;
       }
 
@@ -2060,11 +2029,11 @@ export default function App() {
       }, 240);
       return;
     }
-    const workbenchRequest = !isRegenerate && !isRetry && workbenchMode ? text : null;
+    const workbenchRequest = !isRetry && workbenchMode ? text : null;
     // 弹窗创建自动化任务时强制开新会话：不能落到用户上一次看的那条任务里
     const forceNew = options?.forceNewConversation === true;
     const targetProjectId = forceNew ? null : (activeProjectId ?? selectedProjectId);
-    const shouldGeneratePpt = !isRegenerate && !isRetry && (pptGeneration || detectIntent(text).mode === "ppt");
+    const shouldGeneratePpt = !isRetry && (pptGeneration || detectIntent(text).mode === "ppt");
     const runId = generationRuns.nextRunId();
     // 演示入口（模拟失败/模拟提示）、富文本示例、卡片示例都不打真实模型；
     // 其余路径都必须先拿到可用模型 —— 这道拦截放在清空草稿之前，用户输入的内容要原样留在输入框里。
@@ -2105,8 +2074,8 @@ export default function App() {
     if (explicitConversationId !== undefined && !snapshot.conversations.some(item => item.id === explicitConversationId)) return;
     if (!chargeQuestion()) return;
     // 真实模式下这两条快捷入口涉及尚未接入的能力：交给真实模型说明，不再弹 toast 打断。
-    // 重新生成 / 重试不应清空用户正在编辑的草稿
-    if (!isRegenerate && !isRetry) {
+    // 重试不应清空用户正在编辑的草稿
+    if (!isRetry) {
       setInput("");
       clearDraftAttachments(false);
       setPptGeneration(false);
@@ -2228,17 +2197,6 @@ export default function App() {
           const source = isNewConversation ? retryBase : prev;
           return retryUserMessages(source, retryFrom!, initialProcess);
         }
-        // 重新生成：截掉旧回答（及其后的消息），从对应提问重新挂执行过程
-        if (isRegenerate) {
-          // 同时截掉这轮回答前面的执行过程：否则旧的「任务已完成」会留在页面上，
-          // 和新生成的执行过程并排出现两条，且旧的那条永远没有正文跟随。
-          let cut = options!.regenerateFrom!;
-          while (cut > 0 && prev[cut - 1]?.role === "process") cut -= 1;
-          const base = prev.slice(0, cut).map(m => (
-            m.instant || (m.role === "process" && m.thinking) ? m : { ...m, instant: true }
-          ));
-          return [...base, initialProcess];
-        }
         return [...freezePrevious(prev), { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments }, initialProcess];
       };
       if (isNewConversation) setMessages(appendRun); else applyToConversation(convId, appendRun);
@@ -2260,11 +2218,9 @@ export default function App() {
       // 还是 streaming，可它其实已经说完了 —— 不能因为状态没收尾就把这段 assistant 正文漏掉，
       // 否则下一轮请求里模型看不到自己上一轮的回答。
       // 重试的上下文截止到原提问之前（原提问作为本轮提问重新附在 messages 末尾）。
-      const priorSource = isRegenerate
-        ? ownerMessages.slice(0, options!.regenerateFrom!)
-        : isRetry
-          ? retryBase.slice(0, retryFrom!)
-          : ownerMessages;
+      const priorSource = isRetry
+        ? retryBase.slice(0, retryFrom!)
+        : ownerMessages;
       const prior = priorSource
         .filter(m => (m.role === "user" || m.role === "ai") && !(m.streaming && !m.bodyDone) && !m.sendState)
         // 空白的 assistant 轮次不发给服务端：模型会当成自己说过一句空话。
@@ -3926,7 +3882,6 @@ export default function App() {
       editMessage: handleEditMessage,
       deleteMessage: handleDeleteMessage,
       retryMessage: handleRetryMessage,
-      regenerateMessage: handleRegenerateMessage,
       processProgress: handleProcessProgress,
       recommendationsShown: handleRecommendationsShown,
     },

@@ -8,7 +8,6 @@ export type ChatMessageActions = {
   editMessage: (index: number) => void;
   deleteMessage: (index: number) => void;
   retryMessage: (index: number) => void;
-  regenerateMessage: (index: number) => void;
   processProgress: (index: number, progress: { shown: number; batchStart: number }) => void;
   recommendationsShown: (key: string) => void;
 };
