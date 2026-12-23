@@ -59,13 +59,13 @@ export function ExtensionsPalette({
   // 分组标题吸顶（滚到滚动容器顶部）时才加 8px 上下 margin
   const [stuck, setStuck] = useState<Partial<Record<ExtensionsTab, boolean>>>({});
 
-  // 技能行用「里面那个文档图标」（无底 16×16），按设计稿 8 色循环上色：
-  // 蓝/青/绿/红/黄/紫/橙/灰，与技能卡片页的 8 色一一对应。
+  // 技能行用「里面那个文档图标」（无底 16×16），按设计稿 7 色循环上色：
+  // 蓝/青/绿/红/黄/紫/橙，与技能卡片页的 7 色一一对应。
   const DOC_ICONS = [
     "/assets/palette-doc-01.svg", "/assets/palette-doc-02.svg",
     "/assets/palette-doc-03.svg", "/assets/palette-doc-04.svg",
     "/assets/palette-doc-05.svg", "/assets/palette-doc-06.svg",
-    "/assets/palette-doc-07.svg", "/assets/palette-doc-08.svg",
+    "/assets/palette-doc-07.svg",
   ];
   const skillRows: PaletteRow[] = SKILLS.map((skill: SkillCardInfo, index: number) => ({
     id: skill.id, kind: "skill", name: skill.name, description: skill.description,
@@ -183,7 +183,7 @@ export function ExtensionsPalette({
       onScroll={syncStuck}
     >
       {/* 垂直 padding 放在滚动内容上，sticky 标题才能真正贴到滚动容器顶部，不会从上方透出 */}
-      <div className="relative flex flex-col gap-[16px] pt-[4px] pb-[12px]">
+      <div className="relative flex flex-col gap-[16px] pt-[8px] pb-[12px]">
         {groups.map(group => group.rows.length > 0 && (
           <div
             key={group.tab}

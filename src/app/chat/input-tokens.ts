@@ -22,7 +22,7 @@ export type TokenPart =
   | { type: "text"; start: number; end: number; text: string }
   | { type: "token"; token: InputToken };
 
-/** 技能与专家图标的 8 色循环（蓝/青/绿/红/黄/紫/橙/灰），与 palette-doc/cap-01..08 一致 */
+/** 技能与专家图标的 7 色循环（蓝/青/绿/红/黄/紫/橙），与 palette-doc/cap-01..07 一致 */
 export const EXTENSION_PALETTE_COLORS = [
   "#1E63F5",
   "#13C2C2",
@@ -31,11 +31,35 @@ export const EXTENSION_PALETTE_COLORS = [
   "#FADB14",
   "#8B5CF6",
   "#F97316",
-  "#5E5E5E",
+] as const;
+
+/** 与 7 个图标颜色一一对应的 hover 背景色（取自技能卡片图标的底色） */
+export const EXTENSION_PALETTE_BACKGROUNDS = [
+  "#EBF4FF",
+  "#E6FFFB",
+  "#F0FDF4",
+  "#FEF0F0",
+  "#FEFCE0",
+  "#F5F3FF",
+  "#FFF7ED",
 ] as const;
 
 /** 连接器图标是多色 logo，名称统一用品牌蓝（Figma 文本色 #1C61F1） */
 export const CONNECTOR_TOKEN_COLOR = "#1C61F1";
+
+/** 连接器 token 的 hover 背景固定用第一色（蓝色） */
+export const CONNECTOR_TOKEN_BACKGROUND = EXTENSION_PALETTE_BACKGROUNDS[0];
+
+/**
+ * token hover 时显示的背景色：技能 / 专家按名称颜色对应到 7 个图标底色，
+ * 连接器固定第一色蓝色（Figma 11195:211070）。
+ */
+export function tokenHoverBackground(token: Pick<InputTokenStyle, "kind" | "color">): string {
+  if (token.kind === "connector") return CONNECTOR_TOKEN_BACKGROUND;
+  const color = token.color.toUpperCase();
+  const index = EXTENSION_PALETTE_COLORS.findIndex(item => item.toUpperCase() === color);
+  return EXTENSION_PALETTE_BACKGROUNDS[index >= 0 ? index : 0];
+}
 
 export function insertToken(
   value: string,
@@ -164,6 +188,35 @@ export function reconcileTokens(prevValue: string, nextValue: string, tokens: In
  */
 export function needsTokenLeadingGap(value: string, token: Pick<InputToken, "start">): boolean {
   return token.start > 0 && value[token.start - 1] !== "\n";
+}
+
+/** token 右边界偏移：名称后紧跟的自动空格一并算作标签右侧，光标停在空格之后 */
+export function tokenEndOffset(value: string, token: Pick<InputToken, "end">): number {
+  return token.end + (value[token.end] === " " ? 1 : 0);
+}
+
+/**
+ * 方向键以整枚标签为单位移动光标：从标签右侧按左键直接到标签左侧，
+ * 从标签左侧按右键直接到标签右侧（含自动空格），不允许光标停在名称内部。
+ */
+export function stepTokenCaret(
+  value: string,
+  tokens: InputToken[],
+  offset: number,
+  direction: "left" | "right",
+): number {
+  if (direction === "left") {
+    const token = tokens.find(item => offset === tokenEndOffset(value, item) || offset === item.end);
+    if (token) return token.start;
+    const next = Math.max(0, offset - 1);
+    const inside = tokens.find(item => next > item.start && next < item.end);
+    return inside ? inside.start : next;
+  }
+  const token = tokens.find(item => offset === item.start);
+  if (token) return tokenEndOffset(value, token);
+  const next = Math.min(value.length, offset + 1);
+  const inside = tokens.find(item => next > item.start && next < item.end);
+  return inside ? tokenEndOffset(value, inside) : next;
 }
 
 /** 把 value 按 token 区间切成「普通文本 / token」片段，无效或重叠的 token 会被忽略 */

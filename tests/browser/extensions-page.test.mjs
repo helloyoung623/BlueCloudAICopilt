@@ -65,6 +65,7 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
       "skill-email",
     ]);
     assert.ok(skills.every(skill => skill.icon?.startsWith("/assets/skill-icon-")), "技能卡片应带独立图标");
+    assert.equal(skills.at(-1).icon, "/assets/skill-icon-01.svg", "第 8 个技能按 7 色循环回到第 1 色，不再使用灰色图标");
     assert.ok(skills.every(skill => skill.iconSize === "40x40"), "技能图标应为 40x40");
     assert.ok(skills.every(skill => skill.buttons === 0), "技能卡片右侧 +/- 仅静态展示，不应是按钮");
 
@@ -78,7 +79,7 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     );
     await page.mouse.move(10, 10);
 
-    // 专家页签：12 张静态卡片（设计稿 8 色循环图标）
+    // 专家页签：12 张静态卡片（设计稿 7 色循环图标，不含灰色）
     await page.click('[data-extensions-tab="experts"]');
     await page.waitForSelector("[data-expert-card]", { timeout: 5000 });
     const experts = await page.evaluate(() => {
@@ -86,6 +87,7 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
       return cards.map(card => ({
         id: card.getAttribute("data-expert-card"),
         title: card.querySelector("p")?.textContent?.trim(),
+        icon: card.querySelector("img")?.getAttribute("src"),
         buttons: card.querySelectorAll("button").length,
       }));
     });
@@ -119,6 +121,18 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
         "Trello 专家",
         "Zoom 专家",
       ],
+    );
+    assert.deepEqual(
+      experts.map(card => card.icon),
+      [
+        "/assets/palette-cap-01.svg", "/assets/palette-cap-02.svg",
+        "/assets/palette-cap-03.svg", "/assets/palette-cap-04.svg",
+        "/assets/palette-cap-05.svg", "/assets/palette-cap-06.svg",
+        "/assets/palette-cap-07.svg", "/assets/palette-cap-01.svg",
+        "/assets/palette-cap-02.svg", "/assets/palette-cap-03.svg",
+        "/assets/palette-cap-04.svg", "/assets/palette-cap-05.svg",
+      ],
+      "专家图标按 7 色循环，不再出现灰色第 8 色",
     );
     assert.ok(experts.every(card => card.buttons === 0), "专家卡片右侧 +/- 仅静态展示，不应是按钮");
 

@@ -15,8 +15,8 @@ export type ExpertCardInfo = {
 };
 
 /**
- * 图标按设计稿 8 色循环（蓝/青/绿/红/黄/紫/橙/灰），学位帽形状不变、只换颜色。
- * 索引 0-7 用 8 色，8-11 重复前 4 色。
+ * 图标按设计稿 7 色循环（蓝/青/绿/红/黄/紫/橙），学位帽形状不变、只换颜色。
+ * 索引按 7 取模：0-6 用 7 色，7-11 重复前 5 色。
  */
 const CAP_ICONS = [
   "/assets/palette-cap-01.svg",
@@ -26,11 +26,10 @@ const CAP_ICONS = [
   "/assets/palette-cap-05.svg",
   "/assets/palette-cap-06.svg",
   "/assets/palette-cap-07.svg",
-  "/assets/palette-cap-08.svg",
 ];
 const CAP_ICON_BG = [
   "#ebf4ff", "#e6fffb", "#f0fdf4", "#fef0f0",
-  "#fefce0", "#f5f3ff", "#fff7ed", "#f2f2f2",
+  "#fefce0", "#f5f3ff", "#fff7ed",
 ];
 
 export const EXPERTS: ExpertCardInfo[] = [
@@ -94,40 +93,40 @@ export const EXPERTS: ExpertCardInfo[] = [
     id: "github",
     name: "GitHub 专家",
     description: "连接 GitHub，管理仓库、代码、Issue 和 Pull Request 等研发协作",
-    icon: CAP_ICONS[7],
-    iconBg: CAP_ICON_BG[7],
+    icon: CAP_ICONS[0],
+    iconBg: CAP_ICON_BG[0],
     action: "add",
   },
   {
     id: "jira",
     name: "Jira 专家",
     description: "连接 Jira，查询和管理需求、缺陷、迭代与项目进度",
-    icon: CAP_ICONS[0],
-    iconBg: CAP_ICON_BG[0],
+    icon: CAP_ICONS[1],
+    iconBg: CAP_ICON_BG[1],
     action: "more",
   },
   {
     id: "confluence",
     name: "Confluence 专家",
     description: "连接 Confluence，检索和编辑团队知识库与协作文档",
-    icon: CAP_ICONS[1],
-    iconBg: CAP_ICON_BG[1],
+    icon: CAP_ICONS[2],
+    iconBg: CAP_ICON_BG[2],
     action: "more",
   },
   {
     id: "trello",
     name: "Trello 专家",
     description: "连接 Trello，管理看板、卡片和任务流转",
-    icon: CAP_ICONS[2],
-    iconBg: CAP_ICON_BG[2],
+    icon: CAP_ICONS[3],
+    iconBg: CAP_ICON_BG[3],
     action: "add",
   },
   {
     id: "zoom",
     name: "Zoom 专家",
     description: "连接 Zoom，安排会议、查询录制和参会记录",
-    icon: CAP_ICONS[3],
-    iconBg: CAP_ICON_BG[3],
+    icon: CAP_ICONS[4],
+    iconBg: CAP_ICON_BG[4],
     action: "add",
   },
 ];

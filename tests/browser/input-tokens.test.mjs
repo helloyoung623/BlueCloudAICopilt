@@ -38,6 +38,9 @@ const tokenSnapshot = page => page.evaluate(() => [...document.querySelectorAll(
   const close = el.querySelector("[data-token-close]");
   const img = el.querySelector("img");
   const svg = el.querySelector("svg");
+  const bg = el.querySelector("[data-token-hover-bg]");
+  const box = el.getBoundingClientRect();
+  const bgBox = bg.getBoundingClientRect();
   return {
     kind: el.dataset.inputToken,
     text: name.textContent,
@@ -48,6 +51,11 @@ const tokenSnapshot = page => page.evaluate(() => [...document.querySelectorAll(
     imgOpacity: getComputedStyle(img).opacity,
     closeOpacity: getComputedStyle(svg).opacity,
     closeColor: getComputedStyle(svg).color,
+    bgColor: getComputedStyle(bg).backgroundColor,
+    bgOpacity: getComputedStyle(bg).opacity,
+    bgRadius: getComputedStyle(bg).borderRadius,
+    bgOverflowLeft: Math.round(box.left - bgBox.left),
+    bgOverflowRight: Math.round(bgBox.right - box.right),
     gap: getComputedStyle(el).gap,
     fontSize: getComputedStyle(name).fontSize,
     left: el.getBoundingClientRect().left - el.parentElement.getBoundingClientRect().left,
@@ -105,6 +113,11 @@ test("添加技能 / 专家 / 连接器：内联 token 颜色与图标一致、�
     assert.equal(tokens[0].gap, "4px", "图标与名称间距 4px");
     assert.equal(tokens[0].fontSize, "16px", "token 名称字号与输入框一致为 16px");
     assert.equal(tokens[0].left, 0, "输入框没有内容时添加，token 左侧不加 4px");
+    assert.equal(tokens[0].bgColor, "rgb(235, 244, 255)", "第 1 色技能 hover 背景为蓝色底 #EBF4FF");
+    assert.equal(tokens[0].bgRadius, "4px", "hover 背景圆角 4px");
+    assert.equal(tokens[0].bgOpacity, "0", "未 hover 时不显示背景");
+    assert.equal(tokens[0].bgOverflowLeft, 2, "hover 背景左侧外扩 2px");
+    assert.equal(tokens[0].bgOverflowRight, 2, "hover 背景右侧外扩 2px");
 
     // 输入文字跟在空格后面
     await page.keyboard.type("使用这个技能帮我：");
@@ -119,18 +132,11 @@ test("添加技能 / 专家 / 连接器：内联 token 颜色与图标一致、�
     assert.equal(tokens[1].text, "钉钉专家");
     assert.equal(tokens[1].nameColor, "rgb(19, 194, 194)", "专家名称文字颜色与青色图标一致");
     assert.equal(tokens[1].color, tokens[1].nameColor);
+    assert.equal(tokens[1].bgColor, "rgb(230, 255, 251)", "专家 hover 背景与青色图标底色一致 #E6FFFB");
     assert.equal(tokens[1].leadingGap, 4, "输入框已有内容时，后续 token 左侧加 4px 间距");
 
-    // 连接器：从 / 大面板选择 M365（连接器菜单项仍保留连接管理子面板，不直接插入 token）
-    await page.keyboard.type(" /M365");
-    await page.waitForSelector(PALETTE, { timeout: 5000 });
-    await sleep(150);
-    await page.evaluate((sel) => {
-      const dialog = document.querySelector(sel);
-      const row = [...dialog.querySelectorAll("button")].find(node => node.textContent?.includes("M365"));
-      row?.click();
-    }, PALETTE);
-    await sleep(200);
+    // 连接器：菜单「连接器」→ 大面板选 M365 → 名称用品牌蓝
+    await openMenuPick(page, "连接器", "M365");
     tokens = await tokenSnapshot(page);
     assert.equal(tokens.length, 3);
     for (const token of tokens) assert.deepEqual(token.iconSize, [18, 18], token.kind);
@@ -138,6 +144,7 @@ test("添加技能 / 专家 / 连接器：内联 token 颜色与图标一致、�
     assert.equal(tokens[2].text, "M365");
     assert.equal(tokens[2].nameColor, "rgb(28, 97, 241)", "连接器名称文字使用品牌蓝");
     assert.equal(tokens[2].color, tokens[2].nameColor);
+    assert.equal(tokens[2].bgColor, "rgb(235, 244, 255)", "连接器 hover 背景固定为第一色蓝色");
     state = await inputValue(page);
     assert.ok(state.value.includes("M365 "), "连接器后自动补空格");
     await checkTwoStepBackspace(page, "M365");
@@ -434,6 +441,7 @@ test("hover icon 出现同色 close，需点两下才删除 token", { timeout: 9
     let tokens = await tokenSnapshot(page);
     assert.equal(tokens[0].imgOpacity, "1");
     assert.equal(tokens[0].closeOpacity, "0", "未 hover 时显示原图标");
+    assert.equal(tokens[0].bgOpacity, "0", "未 hover 时不显示背景");
 
     const point = await page.evaluate(() => {
       const button = document.querySelector("[data-token-close]");
@@ -451,6 +459,7 @@ test("hover icon 出现同色 close，需点两下才删除 token", { timeout: 9
     tokens = await tokenSnapshot(page);
     assert.equal(tokens[0].imgOpacity, "0", "hover 到 token 名称时也隐藏原图标");
     assert.equal(tokens[0].closeOpacity, "1", "hover 到 token 名称时也显示 close 图标");
+    assert.equal(tokens[0].bgOpacity, "1", "hover 到 token 名称时也显示对应底色背景");
 
     await page.mouse.move(point.x, point.y);
     await sleep(150);
@@ -476,6 +485,53 @@ test("hover icon 出现同色 close，需点两下才删除 token", { timeout: 9
   }, opts);
 });
 
+test("标签内不能停放光标：点击按左右半区吸附边界，方向键整枚跨过", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, errors }) => {
+    await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
+    await page.click(CHAT_TEXTAREA);
+    await openMenuPick(page, "技能", "知识库问答");
+    // value 为 "知识库问答 "：token 0-5，右侧含自动空格为 6
+    const namePoint = ratio => page.evaluate(ratio => {
+      const rect = document.querySelector("[data-token-name]").getBoundingClientRect();
+      return { x: rect.left + rect.width * ratio, y: rect.top + rect.height / 2 };
+    }, ratio);
+
+    let point = await namePoint(0.75);
+    await page.mouse.click(point.x, point.y);
+    await sleep(80);
+    let state = await inputValue(page);
+    assert.deepEqual({ start: state.start, end: state.end }, { start: 6, end: 6 }, "点击标签右半区，光标停在标签右侧（含自动空格后）");
+
+    point = await namePoint(0.25);
+    await page.mouse.click(point.x, point.y);
+    await sleep(80);
+    state = await inputValue(page);
+    assert.deepEqual({ start: state.start, end: state.end }, { start: 0, end: 0 }, "点击标签左半区，光标停在标签左侧");
+
+    await page.keyboard.press("ArrowRight");
+    state = await inputValue(page);
+    assert.deepEqual({ start: state.start, end: state.end }, { start: 6, end: 6 }, "向右方向键整枚跨过标签");
+    await page.keyboard.press("ArrowLeft");
+    state = await inputValue(page);
+    assert.deepEqual({ start: state.start, end: state.end }, { start: 0, end: 0 }, "向左方向键整枚跨过标签");
+
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.type("补");
+    state = await inputValue(page);
+    assert.equal(state.value, "知识库问答 补", "在标签右侧光标处输入文字，不破坏标签");
+    assert.equal((await tokenSnapshot(page)).length, 1, "输入文字后标签仍完整保留");
+
+    // 第一个标签的 hover 背景左扩 2px 不应被滚动容器裁掉
+    const clip = await page.evaluate(() => {
+      const editor = document.querySelector("[data-chat-input-editor]").getBoundingClientRect();
+      const bg = document.querySelector("[data-token-hover-bg]").getBoundingClientRect();
+      return { editorLeft: editor.left, bgLeft: bg.left };
+    });
+    assert.ok(clip.bgLeft >= clip.editorLeft - 0.5, "第一个标签 hover 背景左扩 2px 不被容器裁切");
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  }, opts);
+});
+
 test("输入 / 唤起大面板：选中后用 token 替换查询串", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, errors }) => {
     await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
@@ -495,6 +551,7 @@ test("输入 / 唤起大面板：选中后用 token 替换查询串", { timeout:
     assert.equal(tokens.length, 1);
     assert.equal(tokens[0].kind, "skill");
     assert.equal(tokens[0].nameColor, "rgb(245, 34, 45)", "第 4 个技能为红色，名称与图标同色");
+    assert.equal(tokens[0].bgColor, "rgb(254, 240, 240)", "红色技能 hover 背景为 #FEF0F0");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   }, opts);
 });

@@ -9,16 +9,15 @@ setupBrowserFixture(fixture => {
   ({ app, browser } = fixture);
 });
 
-// 打开「添加内容」并悬停「连接器」，等连接器子面板出现（演示数据里飞书为连接异常）
+// 打开首页头部「连接器」菜单，等连接器面板出现（演示数据里飞书为连接异常）
 async function openConnectorPanel(page) {
-  await page.click('button[aria-label="添加内容"]');
-  const rowBox = await page.waitForFunction(() => {
-    const row = [...document.querySelectorAll('button[role="menuitem"]')].find(el => el.textContent?.trim() === "连接器");
-    if (!row) return null;
-    const rect = row.getBoundingClientRect();
-    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-  }, { timeout: 5000 }).then(handle => handle.jsonValue());
-  await page.mouse.move(rowBox.x, rowBox.y);
+  await page.waitForFunction(() => {
+    return [...document.querySelectorAll('button[aria-haspopup="menu"]')].some(el => el.textContent?.trim() === "连接器");
+  }, { timeout: 10000 });
+  await page.evaluate(() => {
+    const button = [...document.querySelectorAll('button[aria-haspopup="menu"]')].find(el => el.textContent?.trim() === "连接器");
+    button?.click();
+  });
   await page.waitForSelector('[role="menu"][aria-label="连接器"] button[aria-label^="连接异常"]', { timeout: 5000 });
 }
 

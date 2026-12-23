@@ -58,6 +58,7 @@ export const SKILLS: SkillCardInfo[] = [
     id: "skill-email",
     name: "邮件处理",
     description: "起草、归纳和回复邮件，自动整理待办与跟进事项",
-    icon: "/assets/skill-icon-08.svg",
+    // 7 色循环：第 8 个技能回到第 1 色蓝色（不再使用灰色 skill-icon-08）
+    icon: "/assets/skill-icon-01.svg",
   },
 ];

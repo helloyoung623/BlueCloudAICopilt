@@ -75,6 +75,18 @@ test("slashTrigger：开头或空格后的 /查询词 才触发，空白后结�
 });
 
 
+test("方向键整枚跨过标签，光标不进入名称内部", async () => {
+  const { stepTokenCaret, tokenEndOffset } = await import("./input-tokens.ts");
+  const first = insertToken("", [], { start: 0, end: 0 }, skill, "tk1");
+  // "知识库问答 "：token 0-5，右侧含自动空格为 6
+  assert.equal(tokenEndOffset(first.value, first.tokens[0]), 6);
+  assert.equal(stepTokenCaret(first.value, first.tokens, 6, "left"), 0, "从标签右侧按左键直接到左侧");
+  assert.equal(stepTokenCaret(first.value, first.tokens, 5, "left"), 0, "位于名称末尾时也跨过整个标签");
+  assert.equal(stepTokenCaret(first.value, first.tokens, 0, "right"), 6, "从标签左侧按右键直接到右侧（含空格）");
+  assert.equal(stepTokenCaret(first.value, first.tokens, 3, "left"), 0, "名称内部向左吸附到左侧");
+  assert.equal(stepTokenCaret(first.value, first.tokens, 3, "right"), 6, "名称内部向右吸附到右侧");
+});
+
 test("needsTokenLeadingGap：输入框为空添加时左侧不留 4px，已有内容（非行首）才加", async () => {
   const { needsTokenLeadingGap } = await import("./input-tokens.ts");
   assert.equal(needsTokenLeadingGap("知识库问答 ", { start: 0 }), false, "开头添加不留间距");
