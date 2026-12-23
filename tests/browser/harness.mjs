@@ -93,6 +93,8 @@ function createMockApi() {
     errors: [],
     // 密码验证接口的响应延迟（毫秒）：回归「验证中途取消」时用它把请求吊在途。
     modelDelayMs: 0,
+    // 记录 /api/model 收到的明文密码，供回归「密码支持字母输入」断言。
+    modelPasswords: [],
   };
   const pendingWaiters = [];
 
@@ -624,6 +626,7 @@ export async function startApp(options = {}) {
         let body = {};
         try { body = JSON.parse(raw || "{}"); } catch { body = {}; }
         const respond = () => {
+          hub.mock.modelPasswords.push(String(body.password ?? ""));
           if (String(body.password ?? "") === "123456") {
             res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" })
               .end(JSON.stringify({ ok: true, token: "browser-test-token", expiresAt: Date.now() + 3600000 }));

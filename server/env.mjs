@@ -13,13 +13,13 @@ export const DEFAULT_MODEL = 'glm-4-flash'
 // 没配时按配置错误处理，由调用方（resolveChatModel）直接报错，不发任何请求。
 export const DEFAULT_DEEPSEEK_BASE_URL = ''
 export const DEFAULT_DEEPSEEK_MODEL = 'deepseek-v4.1-flash-1017'
-// 模型开关密码：打开任意一个模型都要先输入这 6 位数字密码（前端只负责收集，比对在服务端）。
+// 模型开关密码：打开任意一个模型都要先输入这 6 位字母或数字密码（前端只负责收集，比对在服务端）。
 export const SWITCH_CODE_LENGTH = 6
 // 凭证签名密钥：独立于密码的高熵字符串，少于这个长度就挡不住离线穷举。
 export const MODEL_SWITCH_SECRET_MIN_LENGTH = 32
 // 缺失 secret 时给运维的生成命令，报错信息里原样带出来。
 export const MODEL_SWITCH_SECRET_HINT = 'openssl rand -base64 32'
-// 撞库脚本第一批就会试的 6 位数字。密码空间本来只有 100 万，这些等于没有密码。
+// 撞库脚本第一批就会试的 6 位字母数字密码。统一按小写比对。
 const COMMON_WEAK_SWITCH_PASSWORDS = new Set([
   '123456',
   '654321',
@@ -33,6 +33,14 @@ const COMMON_WEAK_SWITCH_PASSWORDS = new Set([
   '888888',
   '999999',
   '520520',
+  'abcdef',
+  'fedcba',
+  'abc123',
+  '123abc',
+  'qwerty',
+  'asdfgh',
+  'zxcvbn',
+  'aaaaaa',
 ])
 
 export function parseEnvFile(filePath = DEFAULT_ENV_FILE) {
@@ -151,29 +159,30 @@ export function modelRouteConfigWarnings(options = {}) {
   return modelRouteWarnings(modelRouteEnv(options))
 }
 
-/** 6 位数字密码里的弱值：重复、连续、常见撞库值。返回原因文本，空字符串表示不算弱密码。 */
+/** 6 位字母数字密码里的弱值：重复、连续、常见撞库值。返回原因文本，空字符串表示不算弱密码。 */
 export function describeWeakSwitchPassword(password) {
-  const value = String(password ?? '')
-  if (!value) return ''
+  const raw = String(password ?? '')
+  const value = raw.toLowerCase()
+  if (value.length < 2) return ''
   if (COMMON_WEAK_SWITCH_PASSWORDS.has(value)) {
-    return `是常见弱密码（${value}），撞库脚本第一批就会试它`
+    return `是常见弱密码（${raw}），撞库脚本第一批就会试它`
   }
-  if (/^(\d)\1+$/.test(value)) {
-    return '所有位都是同一个数字，实际只有 10 种可能'
+  if (/^(.)\1+$/i.test(value)) {
+    return '所有位都是同一个字符，实际只有几十种可能'
   }
-  const digits = [...value].map(Number)
-  const step = digits[1] - digits[0]
-  if ((step === 1 || step === -1) && digits.every((digit, index) => index === 0 || digit - digits[index - 1] === step)) {
-    return '是连续递增/递减数字，实际只有十几种可能'
+  const chars = [...value]
+  const step = chars[1].charCodeAt(0) - chars[0].charCodeAt(0)
+  if ((step === 1 || step === -1) && chars.every((char, index) => index === 0 || char.charCodeAt(0) - chars[index - 1].charCodeAt(0) === step)) {
+    return '是连续递增/递减字符，实际只有几十种可能'
   }
-  if (/^(\d{2,3})\1+$/.test(value)) {
-    return '由重复的数字片段拼成，组合数太少'
+  if (/^(.{2,3})\1+$/i.test(value)) {
+    return '由重复的字符片段拼成，组合数太少'
   }
   return ''
 }
 
 /**
- * 模型开关配置校验。密码必须是 6 位数字且不是弱值；
+ * 模型开关配置校验。密码必须是 6 位字母或数字（不区分大小写）且不是弱值；
  * 签名密钥必须存在、至少 32 个字符，并且不能复用密码。
  */
 export function validateModelSwitch(switchConfig = {}) {
@@ -182,13 +191,13 @@ export function validateModelSwitch(switchConfig = {}) {
   const secret = String(switchConfig.secret ?? '')
 
   if (!password) {
-    errors.push('MODEL_SWITCH_PASSWORD 为空，模型开关无法启用（需在 Vercel 环境变量里配置 6 位数字密码）')
-  } else if (!new RegExp(`^\\d{${SWITCH_CODE_LENGTH}}$`).test(password)) {
-    errors.push(`MODEL_SWITCH_PASSWORD 必须是 ${SWITCH_CODE_LENGTH} 位数字`)
+    errors.push('MODEL_SWITCH_PASSWORD 为空，模型开关无法启用（需在 Vercel 环境变量里配置 6 位字母或数字密码）')
+  } else if (!new RegExp(`^[A-Za-z0-9]{${SWITCH_CODE_LENGTH}}$`).test(password)) {
+    errors.push(`MODEL_SWITCH_PASSWORD 必须是 ${SWITCH_CODE_LENGTH} 位字母或数字`)
   } else {
     const weakReason = describeWeakSwitchPassword(password)
     if (weakReason) {
-      errors.push(`MODEL_SWITCH_PASSWORD ${weakReason}，请换一个没有规律的 6 位数字`)
+      errors.push(`MODEL_SWITCH_PASSWORD ${weakReason}，请换一个没有规律的 ${SWITCH_CODE_LENGTH} 位字母数字密码`)
     }
   }
 

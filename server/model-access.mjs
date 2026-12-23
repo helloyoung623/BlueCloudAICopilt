@@ -1,7 +1,7 @@
 // 模型开关与访问凭证。
 //
 // 产品规则（2026-12-04）：用户菜单「模型」里智谱 / DeepSeek 两个开关默认都关闭，
-// 打开任意一个都要先输入 6 位数字密码，关闭不需要密码。
+// 打开任意一个都要先输入 6 位字母或数字密码（不区分大小写），关闭不需要密码。
 //
 // 密码只存在服务端环境变量里，前端永远拿不到明文，也拿不到「已解锁」的开关状态：
 // 校验通过后签发一个 HMAC 凭证，/api/chat 必须带着它才允许调用模型。
@@ -26,7 +26,7 @@ export const MODEL_IDS = ['zhipu', 'deepseek']
 export const DEFAULT_TOKEN_TTL_MS = 12 * 60 * 60 * 1000
 // 演示凭证：只允许智谱、无需密码，比完整凭证更短，降低被滥用的窗口。
 export const DEMO_TOKEN_TTL_MS = 60 * 60 * 1000
-// 密码错误限流：6 位数字一共 100 万种组合，不拦就能被慢慢试出来。
+// 密码错误限流：6 位字母数字虽然空间更大，但不拦仍可被脚本慢慢试出来。
 const VERIFY_PER_MIN = 6
 // 演示凭证签发限流：无需密码，按 IP 限流，防止公开链接被用来白嫖智谱额度。
 const DEMO_ISSUE_PER_MIN = 30
@@ -56,8 +56,8 @@ export function safeEqual(left, right) {
 }
 
 export function isSwitchCode(value) {
-  // 只认字符串：前端传的是文本，数字或空白一律当非法输入
-  return typeof value === 'string' && new RegExp(`^\\d{${SWITCH_CODE_LENGTH}}$`).test(value)
+  // 只认字符串：前端传的是文本，6 位字母或数字，空白与符号一律当非法输入
+  return typeof value === 'string' && new RegExp(`^[A-Za-z0-9]{${SWITCH_CODE_LENGTH}}$`).test(value)
 }
 
 function sign(secret, payload) {
@@ -204,7 +204,7 @@ export function resolveChatModels({
 }
 
 /**
- * POST /api/model —— 校验 6 位密码，通过后返回凭证。
+ * POST /api/model —— 校验 6 位字母数字密码（不区分大小写），通过后返回凭证。
  * body: { password: string }  →  200 { ok: true, token, expiresAt } / 401 { ok: false, error }
  */
 export function createModelAuthHandler({
@@ -240,7 +240,8 @@ export function createModelAuthHandler({
     }
 
     const password = String(body?.password ?? '').trim()
-    if (!isSwitchCode(password) || !safeEqual(password, switchConfig.password)) {
+    // 圆点掩码下用户看不到自己输入的大小写，密码比对统一不区分大小写
+    if (!isSwitchCode(password) || !safeEqual(password.toLowerCase(), String(switchConfig.password ?? '').toLowerCase())) {
       jsonResponse(res, 401, { ok: false, error: '密码错误，请重新输入' })
       return
     }

@@ -5,9 +5,10 @@ import { useLocale } from "../i18n";
 import "./model-password-dialog.css";
 
 // 六格密码输入（Figma 之外的交互参照 lucianlabs #406 的验证码样式，2026-12-04 用户指定）：
-// 数字弹入、光标自动前进、粘贴一次填满、错误抖动清空、正确时六格合并成一个勾。
+// 字母或数字弹入、以 8×8px 圆点掩码、光标自动前进、粘贴一次填满、错误抖动清空、正确时六格合并成一个勾。
 // 打开任意一个模型开关都要过一次这里；关闭不需要。
 const LENGTH = 6;
+const NON_PASSWORD_CHAR = /[^A-Za-z0-9]/g;
 const emptyDigits = () => Array<string>(LENGTH).fill("");
 
 // status 只表达「正在校验 / 已通过」，输错的抖动和提示单独用 invalid / error 表达：
@@ -108,7 +109,7 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
     if (statusRef.current !== "idle") return;
     if (message) setMessage("");
     if (invalid) setInvalid(false);
-    const cleaned = raw.replace(/\D/g, "");
+    const cleaned = raw.replace(NON_PASSWORD_CHAR, "");
     const next = [...digitsRef.current];
     if (!cleaned) {
       next[index] = "";
@@ -122,7 +123,7 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
 
   const fillFrom = (index: number, text: string) => {
     if (statusRef.current !== "idle") return;
-    const chars = text.replace(/\D/g, "").split("");
+    const chars = text.replace(NON_PASSWORD_CHAR, "").split("");
     if (!chars.length) return;
     const next = [...digitsRef.current];
     let start = chars.length >= LENGTH ? 0 : index;
@@ -195,12 +196,11 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
                     ref={node => { inputs.current[index] = node; }}
                     className="mpd-input"
                     type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
+                    inputMode="text"
                     autoComplete={index === 0 ? "one-time-code" : "off"}
                     maxLength={1}
                     value={digit}
-                    aria-label={locale === "en" ? `Digit ${index + 1}` : `第 ${index + 1} 位`}
+                    aria-label={locale === "en" ? `Character ${index + 1}` : `第 ${index + 1} 位`}
                     onChange={event => typeInto(index, event.target.value)}
                     onFocus={event => event.target.select()}
                     onPaste={event => {
@@ -233,7 +233,7 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
                       }
                     }}
                   />
-                  {digit && <span key={digit} className="mpd-glyph is-pop" aria-hidden="true">{digit}</span>}
+                  {digit && <span key={digit} className="mpd-dot is-pop" aria-hidden="true" />}
                 </div>
               ))}
             </div>
