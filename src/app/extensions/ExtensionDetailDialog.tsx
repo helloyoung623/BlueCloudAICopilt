@@ -114,7 +114,7 @@ function DetailTitle({ id, title, description }: { id: string; title: string; de
       <h2 id={id} className="text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">
         {t(title)}
       </h2>
-      <p className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]">
+      <p className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
         {t(description)}
       </p>
     </div>
@@ -247,7 +247,7 @@ export function ExpertDetailDialog({ expert, enabled, onToggle, onClose, onUnins
                 <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
                   {t(skill.name)}
                 </p>
-                <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.26)]">
+                <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">
                   {t(skill.description)}
                 </p>
               </div>

@@ -190,9 +190,11 @@ the left; 40×20 toggle switch and 32px close button on the right. The toggle
 controls whether the primary "使用" button is enabled: skills default on, experts
 default off. The footer always shows outline "卸载" on the left and primary "使用"
 on the right. Expert dialogs additionally list associated connectors (40px logo)
-and skills (40px icon) under "连接器" and "技能" sections. Dismissing with Escape
-or backdrop click closes without changing state; toggle state persists for the
-page session.
+and skills (40px icon) under "连接器" and "技能" sections. All secondary
+description text in these dialogs (title subtitle, connector description,
+associated skill description) uses the same muted `rgba(0,0,0,0.38)` (Figma
+`rgba(24,24,24,0.38)`). Dismissing with Escape or backdrop click closes without
+changing state; toggle state persists for the page session.
 
 Clicking "使用" or the card's "+" (添加) returns to a new-task home and inserts
 that skill / expert directly into the composer as an inline token — same style as
