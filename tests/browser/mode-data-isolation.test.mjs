@@ -345,6 +345,50 @@ test("删除审批演示使用普通任务入口，审批不调用 API，真实�
       assert.deepEqual(await page.$$eval(".demo-mode-bar button, .demo-mode-bar a",
         controls => controls.map(control => control.textContent.trim())), ["退出演示模式"]);
       assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null);
+
+      // 待确认徽标样式（Figma 101:1826）：浅蓝底蓝字、4px 圆角，菜单行 40 高 / 8px 间距 / 内边距一致
+      await page.waitForFunction(title => [...document.querySelectorAll('[role="button"] *')].some(node =>
+        node.children.length === 0 && node.textContent?.trim() === title), { timeout: 5000 }, taskTitle);
+      const pendingBadge = await page.evaluate(title => {
+        const label = [...document.querySelectorAll('[role="button"] *')].find(node =>
+          node.children.length === 0 && node.textContent?.trim() === title);
+        const row = label?.closest('[role="button"]');
+        const badge = row?.querySelector('[data-slot="badge"]');
+        const wrapper = badge?.parentElement;
+        if (!row || !badge || !wrapper) return null;
+        const styleOf = el => {
+          const style = getComputedStyle(el);
+          return {
+            height: Math.round(el.getBoundingClientRect().height),
+            width: el.getBoundingClientRect().width,
+            background: style.backgroundColor,
+            color: style.color,
+            radius: style.borderRadius,
+            fontSize: style.fontSize,
+            fontWeight: style.fontWeight,
+            lineHeight: style.lineHeight,
+            padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft],
+            columnGap: style.columnGap,
+          };
+        };
+        return { row: styleOf(row), wrapper: styleOf(wrapper), badge: styleOf(badge), text: badge.textContent?.trim() };
+      }, taskTitle);
+      assert.ok(pendingBadge, "应渲染待确认任务行");
+      assert.equal(pendingBadge.text, "待确认");
+      assert.equal(pendingBadge.badge.background, "rgb(235, 244, 255)", "待确认徽标浅蓝底 #EBF4FF");
+      assert.equal(pendingBadge.badge.color, "rgb(30, 99, 245)", "待确认徽标蓝字 #1E63F5");
+      assert.equal(pendingBadge.badge.radius, "4px");
+      assert.equal(pendingBadge.badge.fontSize, "12px");
+      assert.equal(pendingBadge.badge.fontWeight, "400");
+      assert.equal(pendingBadge.badge.lineHeight, "20px");
+      assert.deepEqual(pendingBadge.badge.padding, ["1px", "4px", "1px", "4px"]);
+      assert.equal(pendingBadge.badge.height, 22);
+      assert.deepEqual(pendingBadge.wrapper.padding, ["0px", "4px", "0px", "4px"], "徽标外层左右各 4px");
+      assert.equal(pendingBadge.row.height, 40);
+      assert.equal(pendingBadge.row.radius, "8px");
+      assert.deepEqual(pendingBadge.row.padding, ["8px", "4px", "8px", "12px"]);
+      assert.equal(pendingBadge.row.columnGap, "8px", "菜单行间距 8px");
+
       assert.ok(await clickSidebarTask(page, taskTitle));
       await waitForText(page, "允许删除「旧版销售报表.xlsx」内容吗？");
       await waitForText(page, "正在等待删除审批");

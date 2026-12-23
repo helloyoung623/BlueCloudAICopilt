@@ -8,8 +8,9 @@ import { EXPERTS, type ExpertCardInfo } from "../extensions/experts";
 import { SKILLS, type SkillCardInfo } from "../extensions/skills";
 import type { ExtensionsTab } from "../extensions/tabs";
 import {
-  CONNECTOR_TOKEN_COLOR, EXTENSION_PALETTE_COLORS, type InputTokenKind, type InputTokenStyle,
+  CONNECTOR_TOKEN_COLOR, type InputTokenKind, type InputTokenStyle,
 } from "../chat/input-tokens";
+import { expertTokenStyle, skillTokenStyle } from "../extensions/extension-tokens";
 
 // 输入框上方的「拓展 plan」大面板（Figma 11170:72705）：
 // 技能 / 专家 / 连接器三组纵向排列，灰标题 + 16px 图标行 + 浅灰描述。
@@ -60,22 +61,21 @@ export function ExtensionsPalette({
   const [stuck, setStuck] = useState<Partial<Record<ExtensionsTab, boolean>>>({});
 
   // 技能行用「里面那个文档图标」（无底 16×16），按设计稿 7 色循环上色：
-  // 蓝/青/绿/红/黄/紫/橙，与技能卡片页的 7 色一一对应。
-  const DOC_ICONS = [
-    "/assets/palette-doc-01.svg", "/assets/palette-doc-02.svg",
-    "/assets/palette-doc-03.svg", "/assets/palette-doc-04.svg",
-    "/assets/palette-doc-05.svg", "/assets/palette-doc-06.svg",
-    "/assets/palette-doc-07.svg",
-  ];
-  const skillRows: PaletteRow[] = SKILLS.map((skill: SkillCardInfo, index: number) => ({
-    id: skill.id, kind: "skill", name: skill.name, description: skill.description,
-    icon: DOC_ICONS[index % DOC_ICONS.length],
-    color: EXTENSION_PALETTE_COLORS[index % EXTENSION_PALETTE_COLORS.length],
-  }));
-  const expertRows: PaletteRow[] = EXPERTS.map((expert: ExpertCardInfo, index: number) => ({
-    id: expert.id, kind: "expert", name: expert.name, description: expert.description, icon: expert.icon,
-    color: EXTENSION_PALETTE_COLORS[index % EXTENSION_PALETTE_COLORS.length],
-  }));
+  // 蓝/青/绿/红/黄/紫/橙，与技能卡片页的 7 色一一对应；样式与详情页「使用」插入 token 共用。
+  const skillRows: PaletteRow[] = SKILLS.map((skill: SkillCardInfo, index: number) => {
+    const style = skillTokenStyle(skill, index, skill.name);
+    return {
+      id: skill.id, kind: "skill", name: skill.name, description: skill.description,
+      icon: style.icon, color: style.color,
+    };
+  });
+  const expertRows: PaletteRow[] = EXPERTS.map((expert: ExpertCardInfo, index: number) => {
+    const style = expertTokenStyle(expert, index, expert.name);
+    return {
+      id: expert.id, kind: "expert", name: expert.name, description: expert.description,
+      icon: style.icon, color: style.color,
+    };
+  });
   const connectorRows: PaletteRow[] = orderedConnectors(connectorState).map((connector: ConnectorInfo) => ({
     id: connector.id, kind: "connector", name: connector.name, description: connector.description,
     icon: connector.icon, color: CONNECTOR_TOKEN_COLOR, connector,
@@ -174,6 +174,9 @@ export function ExtensionsPalette({
     onClose();
   };
 
+  // 没有任何匹配时整个大面板不显示（不再显示「无匹配结果」空卡片）
+  if (!hasResult) return null;
+
   return (
     <div
       ref={scrollRef}
@@ -227,9 +230,6 @@ export function ExtensionsPalette({
             ))}
           </div>
         ))}
-        {!hasResult && (
-          <div className="px-[8px] py-[12px] text-[14px] leading-[22px] text-[rgba(24,24,24,0.38)]">{t("无匹配结果")}</div>
-        )}
       </div>
     </div>
   );

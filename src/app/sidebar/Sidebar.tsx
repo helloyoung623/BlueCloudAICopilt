@@ -757,8 +757,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   const renderProjectStatus = (projectTasks: SidebarTask[]) => {
     if (projectTasks.some(task => pendingApprovalTaskIds.has(task.id))) {
       return (
-        <span className="flex shrink-0 items-center px-[2px]">
-          <Badge className="rounded-full border-0 bg-[#1e63f5] px-[8px] py-[1px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#fffffffa]">
+        <span className="flex shrink-0 items-center px-[4px]">
+          <Badge className="rounded-[4px] border-0 bg-[#ebf4ff] px-[4px] py-[1px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#1e63f5]">
             {t("待确认")}
           </Badge>
         </span>
@@ -806,8 +806,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     if (pendingApprovalTaskIds.has(taskId)) {
       return (
         <span className="flex shrink-0 items-center gap-[8px]">
-          {showMore ? moreButton : <span className="flex items-center px-[2px]">
-            <Badge className="rounded-full border-0 bg-[#1e63f5] px-[8px] py-[1px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#fffffffa]">
+          {showMore ? moreButton : <span className="flex items-center px-[4px]">
+            <Badge className="rounded-[4px] border-0 bg-[#ebf4ff] px-[4px] py-[1px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#1e63f5]">
               {t("待确认")}
             </Badge>
           </span>}
@@ -1326,7 +1326,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                           onSelect(task.id);
                           setMenuId(null);
                         }}
-                        className={`flex h-[40px] w-full cursor-pointer items-center gap-[4px] overflow-hidden rounded-[8px] py-[8px] pl-[36px] pr-[4px] text-left transition-colors ${isDragOrigin(`task:${task.id}`) ? "" : isTaskActive ? "bg-[#f7f7f7]" : hoverBg(isTaskHover)}`}
+                        className={`flex h-[40px] w-full cursor-pointer items-center gap-[8px] overflow-hidden rounded-[8px] py-[8px] pl-[36px] pr-[4px] text-left transition-colors ${isDragOrigin(`task:${task.id}`) ? "" : isTaskActive ? "bg-[#f7f7f7]" : hoverBg(isTaskHover)}`}
                       >
                         <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] ${dragOriginText(`task:${task.id}`)} ${isTaskActive ? "font-medium" : "font-normal"}`}>
                           {task.title}
@@ -1557,7 +1557,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                             setMenuId(null);
                           }
                         }}
-                        className={`flex h-[40px] w-full cursor-pointer items-center gap-[4px] overflow-hidden rounded-[8px] py-[8px] pl-[36px] pr-[4px] text-left transition-colors ${isDragOrigin(`task:${task.id}`) ? "" : isTaskActive ? "bg-[#f7f7f7]" : hoverBg(isTaskHover)}`}
+                        className={`flex h-[40px] w-full cursor-pointer items-center gap-[8px] overflow-hidden rounded-[8px] py-[8px] pl-[36px] pr-[4px] text-left transition-colors ${isDragOrigin(`task:${task.id}`) ? "" : isTaskActive ? "bg-[#f7f7f7]" : hoverBg(isTaskHover)}`}
                       >
                         <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] ${dragOriginText(`task:${task.id}`)} ${isTaskActive ? "font-medium" : "font-normal"}`}>
                           {task.title}
@@ -1649,7 +1649,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     onMouseLeave={() => { if (menuId !== item.id) setHoverId(null); }}
                     onClick={() => { onSelect(item.id); setMenuId(null); }}
                     onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { onSelect(item.id); setMenuId(null); } }}
-                    className={`w-full h-[40px] rounded-[8px] flex items-center pl-[12px] pr-[4px] py-[8px] text-left transition-colors cursor-pointer
+                    className={`w-full h-[40px] rounded-[8px] flex items-center gap-[8px] pl-[12px] pr-[4px] py-[8px] text-left transition-colors cursor-pointer
                       ${isDragOrigin(`task:${item.id}`) ? "" : isActive ? "bg-[#f7f7f7]" : hoverBg(isHover)}`}
                   >
                     <p className={`flex-1 min-w-0 text-[14px] leading-[22px] tracking-[0.014px] truncate ${isActive ? "font-medium" : ""} ${dragOriginText(`task:${item.id}`)}`}>{item.title}</p>

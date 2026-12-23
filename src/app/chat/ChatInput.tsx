@@ -2,6 +2,7 @@ import { readClipboardTokens, tokenClipboardHtml } from "./token-clipboard";
 import type { ChatInputSend } from "./types";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getInputFocusGeneration, subscribeInputFocus } from "./input-focus";
+import { consumeInputPrefill } from "./input-prefill";
 import { AddContentMenu } from "../components/add-content-menu";
 import { AttachmentPicker } from "../components/attachment-picker";
 import type { AttachmentSource } from "../components/attachment-picker";
@@ -313,6 +314,18 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
   const lastValueRef = useRef(value);
   const pendingCaretRef = useRef<number | null>(null);
   const [tokens, setTokens] = useState<InputToken[]>([]);
+  // 预填（技能 / 专家页点「创建」→ 首页输入框）：把文本里的助手名称渲染成内联 token，光标停在末尾
+  const prefillAppliedRef = useRef(false);
+  useLayoutEffect(() => {
+    if (prefillAppliedRef.current) return;
+    prefillAppliedRef.current = true;
+    const prefill = consumeInputPrefill(value);
+    if (!prefill) return;
+    const { token } = prefill;
+    if (token.start < 0 || token.end > value.length || value.slice(token.start, token.end) !== token.name) return;
+    setTokens([{ ...token, id: `input-token-${++tokenSeq.current}` }]);
+    pendingCaretRef.current = value.length;
+  }, [value]);
   const [armedTokenId, setArmedTokenId] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   // IME 组合输入期间原生 textarea 会画高亮底/下划线（透明文字压不住），暂时隐藏原生层、只由镜像层显示

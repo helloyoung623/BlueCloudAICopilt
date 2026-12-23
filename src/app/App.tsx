@@ -88,6 +88,9 @@ import { addSourcesToProject, buildImportTasks, parseFileSize } from "./projects
 import { intentIcon, runningActionText, toToolKind } from "./chat/execution-process";
 import { ChatInput } from "./chat/ChatInput";
 import { requestInputFocus } from "./chat/input-focus";
+import { buildInputTokenPrefill, requestInputPrefill } from "./chat/input-prefill";
+import type { InputTokenStyle } from "./chat/input-tokens";
+import { buildCreateAssistantPrefill, type CreateAssistantKind } from "./extensions/create-assistant";
 import { ChatView } from "./chat/ChatView";
 import { storeReportFile } from "./chat/report-file";
 import type { ReportFileEvent } from "./chat/report-file";
@@ -3054,6 +3057,22 @@ export default function App() {
     // 的重渲染结束、新挂载的 ChatInput 订阅上焦点请求后再发（三处输入框统一生效）。
     setTimeout(requestInputFocus, 0);
   };
+  // 技能 / 专家页点「创建技能 / 创建专家」（Figma 11195:211056）：
+  // 不弹表单，回到新任务首页，把提示词与「创建技能助手 / 创建专家助手」内联 token
+  // 预填进输入框，由对话里的 AI 承接创建。
+  const handleCreateWithAssistant = (kind: CreateAssistantKind) => {
+    const prefill = buildCreateAssistantPrefill(kind, t);
+    handleNewChat();
+    setInput(prefill.value);
+    requestInputPrefill(prefill);
+  };
+  // 技能 / 专家页点「使用」或卡片「+」：回到新任务首页，把该技能 / 专家 token 直接添加进输入框。
+  const handleUseExtension = (style: InputTokenStyle) => {
+    const prefill = buildInputTokenPrefill(style);
+    handleNewChat();
+    setInput(prefill.value);
+    requestInputPrefill(prefill);
+  };
   const handleAddLibraryFileToTask = (file: { id: string; name: string; size: string; extension?: string; workbenchId?: string }) => {
     // 工作台产物没有真实文件：按同名 JSON 附件添加进新任务（与普通文件走同一条链路）。
     if (file.workbenchId) {
@@ -4285,7 +4304,7 @@ export default function App() {
               onSelectTask={id => { dispatchView({ type: "chat" }); handleSelectHistory(id); }}
             />
           : extensionsOpen
-          ? <Suspense fallback={null}><ExtensionsView tab={extensionsTab} onTabChange={setExtensionsTab} /></Suspense>
+          ? <Suspense fallback={null}><ExtensionsView tab={extensionsTab} onTabChange={setExtensionsTab} onCreateWithAssistant={handleCreateWithAssistant} onUseExtension={handleUseExtension} /></Suspense>
           : projectListOpen
           ? <ProjectListPage
               projects={projects}
