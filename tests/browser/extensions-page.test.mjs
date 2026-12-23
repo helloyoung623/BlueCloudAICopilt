@@ -88,6 +88,7 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
       return {
         title: dialog.querySelector("#skill-detail-title")?.textContent?.trim(),
         description: dialog.querySelector("#skill-detail-title")?.nextElementSibling?.textContent?.trim(),
+        descriptionColor: getComputedStyle(dialog.querySelector("#skill-detail-title").nextElementSibling).color,
         body: dialog.querySelector("[data-extension-detail-body]")?.textContent ?? "",
         checked: dialog.querySelector('[role="switch"]')?.getAttribute("aria-checked"),
         useDisabled: useButton?.disabled,
@@ -96,6 +97,7 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     });
     assert.equal(skillDetail.title, "知识库问答");
     assert.equal(skillDetail.description, "检索企业知识库与文档，基于来源给出带引用的回答");
+    assert.equal(skillDetail.descriptionColor, "rgba(0, 0, 0, 0.38)", "技能详情简介应为统一的次级文字色");
     assert.ok(skillDetail.body.includes("工作方式"), "技能详情应展示「工作方式」");
     assert.ok(skillDetail.body.includes("检索企业知识库"), "技能详情应展示工作方式正文");
     assert.equal(skillDetail.checked, "true", "技能详情开关默认开启");
@@ -248,6 +250,9 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
       return {
         title: dialog.querySelector("#expert-detail-title")?.textContent?.trim(),
         description: dialog.querySelector("#expert-detail-title")?.nextElementSibling?.textContent?.trim(),
+        descriptionColor: getComputedStyle(dialog.querySelector("#expert-detail-title").nextElementSibling).color,
+        connectorDescriptionColor: getComputedStyle(dialog.querySelector("[data-extension-detail-connector-row] p:last-child")).color,
+        skillDescriptionColor: getComputedStyle(dialog.querySelector("[data-extension-detail-skill-row] p:last-child")).color,
         body: dialog.querySelector("[data-extension-detail-body]")?.textContent ?? "",
         checked: dialog.querySelector('[role="switch"]')?.getAttribute("aria-checked"),
         useDisabled: useButton?.disabled,
@@ -265,6 +270,9 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     });
     assert.equal(expertDetail.title, "Microsoft 365 专家");
     assert.equal(expertDetail.description, "连接 Microsoft 365 服务，管理邮件、日历、文件和 Teams 协作等");
+    assert.equal(expertDetail.descriptionColor, "rgba(0, 0, 0, 0.38)", "专家详情简介应为统一的次级文字色");
+    assert.equal(expertDetail.connectorDescriptionColor, "rgba(0, 0, 0, 0.38)", "关联连接器简介应为统一的次级文字色");
+    assert.equal(expertDetail.skillDescriptionColor, "rgba(0, 0, 0, 0.38)", "关联技能简介应为统一的次级文字色");
     assert.ok(expertDetail.body.includes("Outlook"), "专家详情应展示说明正文");
     assert.equal(expertDetail.checked, "false", "专家详情开关默认关闭");
     assert.equal(expertDetail.useDisabled, true, "开关关闭时「使用」禁用");
