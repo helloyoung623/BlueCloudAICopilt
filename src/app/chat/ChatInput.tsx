@@ -22,6 +22,9 @@ import {
   replaceTokenRange,
   removeToken as removeInputToken,
   slashTrigger,
+  stepTokenCaret,
+  tokenEndOffset,
+  tokenHoverBackground,
   tokenParts,
   type InputToken,
   type InputTokenStyle,
@@ -140,11 +143,12 @@ function offsetFromPoint(
   root: HTMLElement | null,
   clientX: number,
   clientY: number,
-  valueLength: number,
+  value: string,
 ): number | null {
   if (!root) return null;
   const mirror = root.querySelector<HTMLElement>("[data-input-mirror]");
   if (!mirror) return null;
+  const valueLength = value.length;
   if (valueLength === 0) return 0;
   const mirrorRect = mirror.getBoundingClientRect();
   if (clientY < mirrorRect.top) return 0;
@@ -175,8 +179,10 @@ function offsetFromPoint(
     if (tokenName) {
       const tokenEl = tokenName.closest<HTMLElement>("[data-token-start]");
       if (!tokenEl) return null;
-      const nameLength = tokenName.textContent?.length ?? 0;
-      return Number(tokenEl.dataset.tokenStart) + Math.min(nameLength, range.startOffset);
+      // 光标不能切入标签名称内部：点为左半区吸附到标签左侧，右半区吸附到标签右侧（含自动空格）
+      const nameRect = tokenName.getBoundingClientRect();
+      if (clientX < nameRect.left + nameRect.width / 2) return Number(tokenEl.dataset.tokenStart);
+      return tokenEndOffset(value, { end: Number(tokenEl.dataset.tokenEnd) });
     }
     const part = text.parentElement?.closest<HTMLElement>("[data-part-start]");
     if (part) {
@@ -236,16 +242,16 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
       className={`group ml-auto shrink-0 rounded-full border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-[#1e63f5] focus-visible:ring-offset-2 ${agentRunning || canSend ? "cursor-pointer" : "cursor-default"}`}
     >
       {agentRunning ? (
-        <div className="flex size-[30px] items-center justify-center rounded-full bg-[#ebf4ff] group-active:bg-[#99c3ff]">
+        <div className="flex size-[30px] items-center justify-center rounded-full bg-[#ebf4ff] group-hover:bg-[#c2ddff] group-active:bg-[#99c3ff]">
           <span className="block size-[12px] rounded-[2px] bg-[#1e63f5]" />
         </div>
       ) : loading ? (
-        <div className="flex size-[30px] items-center justify-center rounded-full bg-[#1e63f5]">
-          <span className="block size-[10px] animate-spin rounded-full border-2 border-white border-t-transparent" />
+        <div className="flex size-[30px] items-center justify-center rounded-full bg-[#f2f2f2]" aria-hidden>
+          <img src="/assets/send-loading.svg" alt="" className="size-[16px] animate-spin" />
         </div>
       ) : (
         <div className={`flex size-[30px] items-center justify-center overflow-hidden rounded-full ${canSend ? "bg-[#1e63f5] group-hover:bg-[#4788ff] group-active:bg-[#0e45cf]" : "bg-[#f2f2f2]"}`}>
-          <img src={canSend ? "/assets/051ee.svg" : "/assets/9b290.svg"} alt="" />
+          <img src={canSend ? "/assets/051ee.svg" : "/assets/9b290.svg"} alt="" className="size-[16px]" />
         </div>
       )}
     </button>
@@ -515,7 +521,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
       const x = Math.max(bounds.left + 1, Math.min(bounds.right - 1, event.clientX));
       const y = Math.max(bounds.top + 1, Math.min(bounds.bottom - 1, event.clientY));
       if (y !== event.clientY) editor.scrollTop += event.clientY - y;
-      const offset = offsetFromPoint(contentRef.current, x, y, textarea.value.length);
+      const offset = offsetFromPoint(contentRef.current, x, y, textarea.value);
       if (offset == null) return;
       textarea.setSelectionRange(Math.min(anchor, offset), Math.max(anchor, offset),
         offset < anchor ? "backward" : "forward");
@@ -541,7 +547,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
       dragAnchor.current = null;
       textarea.select();
     } else {
-      const offset = offsetFromPoint(contentRef.current, event.clientX, event.clientY, value.length);
+      const offset = offsetFromPoint(contentRef.current, event.clientX, event.clientY, value);
       if (offset == null) return;
       const anchor = event.shiftKey
         ? (textarea.selectionDirection === "backward" ? textarea.selectionEnd : textarea.selectionStart)
@@ -577,6 +583,38 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || composing) return;
+    // 方向键按整枚标签跨过，光标不能停在名称内部
+    if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const textarea = e.currentTarget;
+      const direction = e.key === "ArrowLeft" ? "left" : "right";
+      const { selectionStart: start, selectionEnd: end, selectionDirection } = textarea;
+      if (!e.shiftKey) {
+        if (start === end) {
+          const next = stepTokenCaret(value, tokens, start, direction);
+          if (next !== start) {
+            e.preventDefault();
+            setArmedTokenId(null);
+            textarea.setSelectionRange(next, next);
+            setSelectionTick(tick => tick + 1);
+          }
+        }
+        return;
+      }
+      const anchor = selectionDirection === "backward" ? end : start;
+      const active = selectionDirection === "backward" ? start : end;
+      const nextActive = stepTokenCaret(value, tokens, active, direction);
+      if (nextActive !== active) {
+        e.preventDefault();
+        setArmedTokenId(null);
+        textarea.setSelectionRange(
+          Math.min(anchor, nextActive),
+          Math.max(anchor, nextActive),
+          nextActive < anchor ? "backward" : "forward",
+        );
+        setSelectionTick(tick => tick + 1);
+      }
+      return;
+    }
     if (e.key === "Backspace" || e.key === "Delete") {
       const { selectionStart, selectionEnd } = e.currentTarget;
       const result = deleteTokenRange(value, tokens, selectionStart, selectionEnd, e.key === "Backspace");
@@ -618,7 +656,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
         <div
           ref={editorRef}
           data-chat-input-editor
-          className="relative overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="relative -mx-[2px] overflow-y-auto px-[2px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           style={{ maxHeight: maxInputHeight }}
         >
           <div ref={contentRef} className="relative min-h-[22px]">
@@ -659,7 +697,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
                     data-input-token={token.kind}
                     data-token-start={token.start}
                     data-token-end={token.end}
-                    className="group pointer-events-auto inline-flex h-[22px] cursor-text items-center gap-[4px] whitespace-nowrap align-top"
+                    className="group relative pointer-events-auto inline-flex h-[22px] cursor-text items-center gap-[4px] whitespace-nowrap align-top"
                     style={{ color: token.color }}
                     onMouseDown={event => {
                       if (event.button !== 0) return;
@@ -677,6 +715,13 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
                       if (armed) setArmedTokenId(null);
                     }}
                   >
+                    {/* hover 出现背景：对应图标底色的圆角块，左右各外扩 2px，不改变 token 排版（Figma 11195:211070） */}
+                    <span
+                      aria-hidden
+                      data-token-hover-bg
+                      className="pointer-events-none absolute inset-y-0 -left-[2px] -right-[2px] rounded-[4px] opacity-0 transition-opacity duration-100 group-hover:opacity-100"
+                      style={{ backgroundColor: tokenHoverBackground(token) }}
+                    />
                     {/* hover 整个 token（含 icon/logo）出现同色 close 图标，覆盖在 icon 位置；点两下才删除 */}
                     <button
                       type="button"
@@ -705,7 +750,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
                     </button>
                     <span
                       data-token-name
-                      className="text-[16px] font-normal leading-[22px] tracking-[0.014px]"
+                      className="relative text-[16px] font-normal leading-[22px] tracking-[0.014px]"
                       aria-hidden
                     >
                       {token.name}

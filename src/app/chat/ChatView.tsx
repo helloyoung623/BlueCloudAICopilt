@@ -522,7 +522,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
             {msg.text && <UserMessageText text={msg.text} inputTokens={msg.inputTokens} />}
           </div>
         </div>
-        {/* 用户消息操作项（Figma 917:11666）：编辑 / 复制 / 删除，hover 消息（含状态图标）时显示，右对齐；图标 hover 复用 SmallTip */}
+        {/* 用户消息操作项（Figma 917:11666）：编辑 / 复制，hover 消息（含状态图标）时显示，右对齐；图标 hover 复用 SmallTip */}
         <div className="flex items-center justify-end gap-[8px] pt-[12px] opacity-0 transition-opacity group-hover/user:opacity-100">
           {/* 发送时间：在三个图标左侧，随操作项一起 hover 出现；统一格式 YYYY-MM-DD HH:mm，空值显示 -- 占位 */}
           {timeLabel && (
@@ -549,16 +549,6 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
             >
               {/* Figma 2459:8219 .copy Icon：默认 copy-line，点击复制后切 success（勾） */}
               <img src={copied ? "/assets/msg-copy-success.svg" : "/assets/msg-copy-user.svg"} alt="" className="size-[16px]" />
-            </button>
-          </SmallTip>
-          <SmallTip label={t("删除")} side="top">
-            <button
-              type="button"
-              aria-label={t("删除")}
-              onClick={() => onDeleteMessage?.(index)}
-              className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#e6e6e6] hover:opacity-100"
-            >
-              <img src="/assets/msg-delete.svg" alt="" className="size-[16px]" />
             </button>
           </SmallTip>
         </div>
