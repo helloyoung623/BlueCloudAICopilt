@@ -10,6 +10,8 @@ import { ChatInput } from "../chat/ChatInput";
 import { AIIcon } from "../ppt/panels";
 import type { PptPageCount } from "../ppt/types";
 import type { ChatAttachment } from "../components/attachment-tray";
+import type { InputToken } from "../chat/input-tokens";
+import type { DraftEditHint } from "../chat/draft-edit";
 import type { ProjectItem } from "../projects/types";
 import { resolveProjectFiles } from "../components/project-files";
 import { CreateProjectDialog } from "../projects/ProjectViews";
@@ -172,9 +174,11 @@ function suggestInStyle(shift: number, delay: number): CSSProperties {
   } as unknown as CSSProperties;
 }
 
-function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRemoveAttachment, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors, artifacts, onOpenArtifact }: {
+function HomeView({ input, onInputChange, inputTokens, onSend, attachments, onAddFiles, onRemoveAttachment, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors, artifacts, onOpenArtifact }: {
   input: string;
-  onInputChange: (v: string) => void;
+  onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
+  /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
+  inputTokens: InputToken[];
   onSend: ChatInputSend;
   attachments: ChatAttachment[];
   onAddFiles: (files: File[]) => void;
@@ -259,6 +263,7 @@ function HomeView({ input, onInputChange, onSend, attachments, onAddFiles, onRem
             />
             <ChatInput
               value={input}
+              tokens={inputTokens}
               hasProject={Boolean(selectedProject)}
               projectFiles={selectedProject ? resolveProjectFiles(selectedProject.files, isDemoMode) : undefined}
               onChange={onInputChange}

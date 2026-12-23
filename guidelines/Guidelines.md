@@ -103,6 +103,10 @@ by the separator and Create Project. Show "不选择项目" only when a valid pr
 selected, and mark that project's row with the check icon. Picker rows are 44px;
 the menu scrolls above 480px.
 
+The sidebar project "+" opens that project's separate new-task draft without
+moving the home draft. The home project picker changes the current draft's
+project instead.
+
 Project instruction/member dialogs are 720px wide, constrained to the viewport
 with 16px margins. Instruction drafts have a 1000-character limit and are saved
 only on confirmation. Member selection currently uses explicit example data;

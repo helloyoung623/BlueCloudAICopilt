@@ -1,6 +1,6 @@
 import { readClipboardTokens, tokenClipboardHtml } from "./token-clipboard";
 import type { ChatInputSend } from "./types";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getInputFocusGeneration, subscribeInputFocus } from "./input-focus";
 import { consumeInputPrefill } from "./input-prefill";
 import { AddContentMenu } from "../components/add-content-menu";
@@ -30,6 +30,13 @@ import {
   type InputToken,
   type InputTokenStyle,
 } from "./input-tokens";
+import type { DraftEditHint } from "./draft-edit";
+
+// 内联 token 的 id 必须全局唯一：切任务会重挂载输入框，组件内的计数器会归零，
+// 新加的 token 会和草稿里存着的旧 token 撞同一个 id —— 删除其中一个会连带删掉另一个。
+// 计数器放在模块作用域：所有输入框实例共用，重挂载也不会回到起点。
+let inputTokenSeq = 0;
+const nextInputTokenId = () => `input-token-${++inputTokenSeq}`;
 
 function CloseFillIcon({ className }: { className?: string }) {
   return (
@@ -259,9 +266,16 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
   );
 }
 
-function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode = false, onWorkbenchModeChange, agentRunning = false, onStop, onOpenConnectors, shadowed = false, showModeTools = true, showSlashHint = true, placeholder = "有问题，尽管问" }: {
+function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode = false, onWorkbenchModeChange, agentRunning = false, onStop, onOpenConnectors, shadowed = false, showModeTools = true, showSlashHint = true, placeholder = "有问题，尽管问" }: {
   value: string;
-  onChange: (v: string) => void;
+  /**
+   * 文字与内联 token 一起回调：两者必须同时更新，token 区间才不会错位。
+   * hint 带上这次编辑的线索（编辑后的光标 + 编辑前的选区）：
+   * 上层要靠它分清「用户新写的字」和「已经发出去的那一段」。
+   */
+  onChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
+  /** 内联 token（技能 / 专家 / 连接器）：由上层随草稿一起保存，切任务再回来还是彩色标记。 */
+  tokens: InputToken[];
   onSend: ChatInputSend;
   attachments: ChatAttachment[];
   onAddFiles: (files: File[]) => void;
@@ -309,11 +323,11 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
     slashEnd?: number;
   } | null>(null);
   const paletteWrapRef = useRef<HTMLDivElement>(null);
-  // 输入框内联 token：value 仍是纯文本，tokens 记住每个名称在文本中的区间
-  const tokenSeq = useRef(0);
+  // 输入框内联 token：value 仍是纯文本，tokens 记住每个名称在文本中的区间。
+  // token 由上层（App）跟草稿一起保管：切到别的任务再回来，标记还是彩色的。
   const lastValueRef = useRef(value);
   const pendingCaretRef = useRef<number | null>(null);
-  const [tokens, setTokens] = useState<InputToken[]>([]);
+  const mountedRef = useRef(false);
   // 预填（技能 / 专家页点「创建」→ 首页输入框）：把文本里的助手名称渲染成内联 token，光标停在末尾
   const prefillAppliedRef = useRef(false);
   useLayoutEffect(() => {
@@ -323,7 +337,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
     if (!prefill) return;
     const { token } = prefill;
     if (token.start < 0 || token.end > value.length || value.slice(token.start, token.end) !== token.name) return;
-    setTokens([{ ...token, id: `input-token-${++tokenSeq.current}` }]);
+    onChange(value, [{ ...token, id: nextInputTokenId() }]);
     pendingCaretRef.current = value.length;
   }, [value]);
   const [armedTokenId, setArmedTokenId] = useState<string | null>(null);
@@ -370,12 +384,15 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
     return () => window.removeEventListener("resize", syncCardMax);
   }, []);
 
-  // 外部重置 / 回填 value（发送后清空、切任务等）时同步校正 token 区间
-  useEffect(() => {
-    if (value === lastValueRef.current) return;
-    const previous = lastValueRef.current;
+  // 外部回填 value（切任务恢复草稿、发送后清空）：token 由上层一起带过来，这里只管光标。
+  // 恢复出来的草稿，光标要停在文字末尾，用户接着就能继续写；
+  // 自己敲的字不走这里（updateValue 已经把 lastValueRef 更新过了）。
+  useLayoutEffect(() => {
+    const external = value !== lastValueRef.current;
+    const firstRun = !mountedRef.current;
     lastValueRef.current = value;
-    setTokens(prevTokens => reconcileTokens(previous, value, prevTokens));
+    mountedRef.current = true;
+    if ((external || firstRun) && value) pendingCaretRef.current = value.length;
   }, [value]);
 
   // 可用高度：用实际布局量出输入框上方已占用的高度（附件行），再减去下方
@@ -389,16 +406,48 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
     setMaxInputHeight(prev => (Math.abs(prev - next) > 0.5 ? next : prev));
   }, [value, tokens, attachments.length, cardMaxHeight]);
 
-  const updateValue = (nextValue: string, nextTokens?: InputToken[]) => {
+  // 选区：用户「选中一段再替换」时，textarea 的选区在输入之后就被折叠了，
+  // 事件里只剩光标 —— 光标推不出「替换了哪一段」。
+  // 这里把选区单独记下来，下一次输入事件才知道被替换的是哪一段。
+  const selectionRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });
+  const rememberSelection = useCallback(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    selectionRef.current = { start: textarea.selectionStart ?? 0, end: textarea.selectionEnd ?? 0 };
+  }, []);
+  // 选区变化本身没有可靠的同步事件：select / selectionchange 都是异步派发的，
+  // 这里把能拿到的地方都记一遍，保证下一次输入事件能拿到替换前的选区。
+  useEffect(() => {
+    const onSelectionChange = () => {
+      const textarea = textareaRef.current;
+      if (!textarea || document.activeElement !== textarea) return;
+      rememberSelection();
+    };
+    document.addEventListener("selectionchange", onSelectionChange);
+    const textarea = textareaRef.current;
+    // 输入发生前记一次：此刻选区还没被折叠，就是被替换的那一段
+    textarea?.addEventListener("beforeinput", rememberSelection);
+    return () => {
+      document.removeEventListener("selectionchange", onSelectionChange);
+      textarea?.removeEventListener("beforeinput", rememberSelection);
+    };
+  }, [rememberSelection]);
+
+  const updateValue = (nextValue: string, nextTokens?: InputToken[], hint?: DraftEditHint) => {
     const previous = lastValueRef.current;
     lastValueRef.current = nextValue;
-    setTokens(prevTokens => nextTokens ?? reconcileTokens(previous, nextValue, prevTokens));
-    onChange(nextValue);
+    onChange(nextValue, nextTokens ?? reconcileTokens(previous, nextValue, tokens), hint);
   };
 
   // 输入 / 唤起大面板：不限于开头，光标前任意位置出现 /查询词 都触发；改掉 / 或空白隔断则关闭面板。
-  const handleValueChange = (next: string, caret: number) => {
-    updateValue(next);
+  const handleValueChange = (next: string, caret: number, inputType: string) => {
+    // inputType 是浏览器真实输入才有的：脚本派发的 input 事件没有它，
+    // 那种事件里的光标推不出编辑位置（选中替换和追加算出来一样）。
+    updateValue(next, undefined, {
+      caret,
+      selection: selectionRef.current,
+      trusted: Boolean(inputType),
+    });
     setArmedTokenId(null);
     const trigger = slashTrigger(next, caret);
     if (trigger) {
@@ -435,8 +484,6 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
 
   const closePalette = () => setPalette(null);
 
-  const nextTokenId = () => `input-token-${++tokenSeq.current}`;
-
   // 从大面板选中技能 / 专家 / 连接器：插入为内联 token，名称后自动补一个空格
   const applyExtension = (selection: InputTokenStyle) => {
     const textarea = textareaRef.current;
@@ -452,12 +499,16 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
       const end = Math.max(start, Math.min(textarea.selectionEnd ?? start, value.length));
       range = { start, end };
     }
-    const id = nextTokenId();
+    const id = nextInputTokenId();
     const result = insertInputToken(value, tokens, range, selection, id);
     pendingCaretRef.current = result.caret;
     setArmedTokenId(null);
     setPalette(null);
-    updateValue(result.value, result.tokens);
+    updateValue(result.value, result.tokens, {
+      caret: result.caret,
+      selection: { start: range.start, end: range.end },
+      trusted: true,
+    });
   };
 
   const deleteToken = (tokenId: string) => {
@@ -465,7 +516,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
     if (!result) return;
     pendingCaretRef.current = result.caret;
     setArmedTokenId(null);
-    updateValue(result.value, result.tokens);
+    updateValue(result.value, result.tokens, { caret: result.caret, trusted: true });
   };
 
   // 焦点 / 选区变化时重新量出光标位置（token 图标宽度与 textarea 内文字排版不同，需按镜像层量）
@@ -578,7 +629,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
     pendingCaretRef.current = result.caret;
     setArmedTokenId(null);
     setPalette(null);
-    updateValue(result.value, result.tokens);
+    updateValue(result.value, result.tokens, { caret: result.caret, selection: { start, end }, trusted: true });
   };
 
   const handleCopyOrCut = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -592,7 +643,12 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
     if (event.type === "cut") replaceClipboardSelection(event.currentTarget, "", []);
   };
 
-  const sendInput = () => onSend(value, attachments, tokens.length ? { inputTokens: tokens } : undefined);
+  // fromInput：这次发送的文字来自输入框。发送完成后只回收这一份，
+  // 其他来源的发送（推荐问题、自动化延迟发送、重试）不会碰输入框里的草稿。
+  const sendInput = () => onSend(value, attachments, {
+    fromInput: true,
+    ...(tokens.length ? { inputTokens: tokens } : {}),
+  });
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || composing) return;
@@ -635,7 +691,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
       e.preventDefault();
       pendingCaretRef.current = result.caret;
       setArmedTokenId(null);
-      updateValue(result.value, result.tokens);
+      updateValue(result.value, result.tokens, { caret: result.caret, trusted: true });
       syncSlashPalette(result.value, result.caret);
       return;
     }
@@ -775,16 +831,24 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
             <textarea
               ref={textareaRef}
               value={value}
-              onChange={e => handleValueChange(e.target.value, e.target.selectionStart ?? e.target.value.length)}
+              onChange={e => handleValueChange(
+                e.target.value,
+                e.target.selectionStart ?? e.target.value.length,
+                (e.nativeEvent as InputEvent).inputType ?? "",
+              )}
               onKeyDown={handleKeyDown}
               onMouseDown={handleSelectionStart}
               onFocus={() => { setFocused(true); setSelectionTick(tick => tick + 1); }}
               onBlur={() => { setFocused(false); setArmedTokenId(null); }}
               onSelect={() => {
                 setSelectionTick(tick => tick + 1);
+                rememberSelection();
                 const textarea = textareaRef.current;
                 if (textarea) syncSlashPalette(textarea.value, textarea.selectionStart ?? textarea.value.length);
               }}
+              onMouseUp={rememberSelection}
+              onKeyUp={rememberSelection}
+              onClick={rememberSelection}
               onCompositionStart={() => { setComposing(true); setSelectionTick(tick => tick + 1); }}
               onCompositionUpdate={() => setSelectionTick(tick => tick + 1)}
               onCompositionEnd={() => { setComposing(false); setSelectionTick(tick => tick + 1); }}
@@ -792,7 +856,7 @@ function ChatInput({ value, onChange, onSend, attachments, onAddFiles, onRemoveA
               onCut={handleCopyOrCut}
               onPaste={event => {
                 const text = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
-                const pasted = readClipboardTokens(event.clipboardData.getData("text/html"), text, nextTokenId);
+                const pasted = readClipboardTokens(event.clipboardData.getData("text/html"), text, nextInputTokenId);
                 if (pasted.length) {
                   event.preventDefault();
                   replaceClipboardSelection(event.currentTarget, text, pasted);

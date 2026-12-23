@@ -65,7 +65,10 @@ export type LocalDeletionStage = "identify" | "check" | "waiting" | "needs-targe
 export type ChatInputSend = (
   text?: string,
   attachments?: ChatAttachment[],
-  options?: { inputTokens?: InputToken[] },
+  // fromInput：这次发送的文字确实来自输入框。
+  // 推荐问题、自动化延迟发送、重试用的都是外部文字，
+  // 那时输入框里的草稿一个字都不能动。
+  options?: { inputTokens?: InputToken[]; fromInput?: boolean },
 ) => void;
 
 export type Message = {

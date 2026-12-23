@@ -89,7 +89,12 @@ import { intentIcon, runningActionText, toToolKind } from "./chat/execution-proc
 import { ChatInput } from "./chat/ChatInput";
 import { requestInputFocus } from "./chat/input-focus";
 import { buildInputTokenPrefill, requestInputPrefill } from "./chat/input-prefill";
-import type { InputTokenStyle } from "./chat/input-tokens";
+import type { InputToken, InputTokenStyle } from "./chat/input-tokens";
+import {
+  dropScopeSlots, inputDraftScopeKey, readSlot, resolveInputDraftScope, shouldCarryDraft, writeSlot,
+  ROOT_NEW_TASK_SCOPE, type DraftSlots, type InputDraftScope,
+} from "./chat/input-drafts";
+import { applyEditToRange, deriveEdit, removeSpansById, type DraftEdit, type DraftEditHint, type TrackedRange } from "./chat/draft-edit";
 import { buildCreateAssistantPrefill, type CreateAssistantKind } from "./extensions/create-assistant";
 import { ChatView } from "./chat/ChatView";
 import { storeReportFile } from "./chat/report-file";
@@ -467,6 +472,32 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
 const APP_CONVERSATIONS_KEY = "bluecloud.app.conversations";
 const APP_PROJECTS_KEY = "bluecloud.app.projects";
 
+// 空附件列表的稳定引用：作为分槽默认值，避免每次渲染新建数组。
+const EMPTY_ATTACHMENTS: ChatAttachment[] = [];
+// 空 token 列表的稳定引用：同上，作为内联 token 槽的默认值。
+const EMPTY_INPUT_TOKENS: InputToken[] = [];
+
+// 一次发送在「发起」时留在草稿槽里的内容快照。
+// 拿凭证要等一次网络请求，等待期间用户可能继续编辑同一槽，也可能把草稿迁到别的槽（换归属）。
+// 发送完成时不能整槽清空：那样会删掉用户新写的内容，或者把已经发出去的内容留在新槽里。
+// 只能按这份快照精确删除：文字去掉已发送的前缀，token 与附件按 id 删。
+type PendingSentDraft = {
+  /** 内容当前所在的槽（草稿被迁走时跟着更新） */
+  scopeKey: string;
+  /** 发送时槽里的原文 */
+  text: string;
+  /** 发送时槽里的 token id */
+  tokenIds: string[];
+  /** 发送时槽里的附件 id */
+  attachmentIds: string[];
+  /**
+   * 已发送内容在当前文字里的区间。
+   * 发送时草稿占的是整段文字（[0, 长度)），等待期间用户每次编辑都把它推进一次；
+   * reliable = false 表示用户改动了它本身，已经分不清哪一段才是发出去的。
+   */
+  range: TrackedRange;
+};
+
 export default function App() {
   const { t } = useLocale();
   // 登录页跳转过来时带一个一次性标记：等 Toaster 挂载后弹「登录成功」
@@ -531,7 +562,6 @@ export default function App() {
   const handleRecommendationsShown = useCallback((key: string) => {
     dispatchConversation({ type: "recommendationsShown", key });
   }, [dispatchConversation]);
-  const [input, setInput] = useState("");
   const [pptGeneration, setPptGeneration] = useState(false);
   // 构建工作台与 PPT 生成互斥：选中一个另一个自动关掉，切会话/发送后一起复位
   const [workbenchMode, setWorkbenchMode] = useState(false);
@@ -827,6 +857,82 @@ export default function App() {
   const [deleteChatTaskId, setDeleteChatTaskId] = useState<number | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<number | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
+  // 输入框内容按「落点」分槽保存：切到别的任务再回来，这一槽里没发出去的内容还在。
+  // 槽的划分：已建会话按会话 id；还没建会话的新任务按项目分（根目录单独一槽）。
+  // 当前槽由界面状态直接推导，切换落点不需要额外的同步逻辑；
+  // 写入一律落到当前槽，所以 A 任务的内容不会跑到 B 任务，各任务各留各的。
+  const [inputDrafts, setInputDrafts] = useState<DraftSlots<string>>({});
+  const inputDraftsRef = useRef(inputDrafts);
+  // 内联 token（技能 / 专家 / 连接器）跟着草稿一起存：切任务再回来，标记还是彩色的。
+  const [inputTokenDrafts, setInputTokenDrafts] = useState<DraftSlots<InputToken[]>>({});
+  const inputTokenDraftsRef = useRef(inputTokenDrafts);
+  const draftScope = resolveInputDraftScope(activeHistoryId, activeProjectId ?? selectedProjectId);
+  const draftScopeRef = useRef(draftScope);
+  draftScopeRef.current = draftScope;
+  const input = readSlot(inputDrafts, draftScope, "");
+  const inputTokens = readSlot(inputTokenDrafts, draftScope, EMPTY_INPUT_TOKENS);
+  const inputTextRef = useRef(input);
+  inputTextRef.current = input;
+  // 在途的发送快照：等凭证返回时按快照精确回收「已经发出去的那部分」。
+  const pendingSentDraftsRef = useRef<PendingSentDraft[]>([]);
+  // 草稿被编辑时，把在途发送的区间跟着推进：
+  // 发送时草稿占的是这一槽的整段文字，用户在前面 / 后面插入或删除后，
+  // 已发送的那一段也跟着挪位置，回收时才不会删错用户新写的内容。
+  const trackDraftEdit = useCallback((key: string, edit: DraftEdit) => {
+    pendingSentDraftsRef.current.forEach(item => {
+      if (item.scopeKey !== key) return;
+      // 位置不可信：已经分不清哪一段才是发出去的那一份，
+      // 回收时宁可把用户写的内容留着，也不能误删。
+      if (!edit.precise) {
+        item.range.reliable = false;
+        return;
+      }
+      applyEditToRange(item.range, edit);
+    });
+  }, []);
+  // 跨槽写入（新任务预填等）显式给目标槽；默认写当前槽。
+  // 文字被外部改写时，槽里的内联 token 一并作废（发送后清空、消息回填都走这里）。
+  const setInput = useCallback((next: string, scope?: InputDraftScope) => {
+    const target = scope ?? draftScopeRef.current;
+    const key = inputDraftScopeKey(target);
+    const previous = inputDraftsRef.current[key] ?? "";
+    if (previous !== next) {
+      const edit = deriveEdit(previous, next);
+      if (edit) trackDraftEdit(key, edit);
+    }
+    const slots = inputDraftsRef.current;
+    const updated = writeSlot(slots, target, next);
+    if (updated !== slots) {
+      inputDraftsRef.current = updated;
+      setInputDrafts(updated);
+    }
+    const tokenSlots = inputTokenDraftsRef.current;
+    const nextTokenSlots = writeSlot(tokenSlots, target, EMPTY_INPUT_TOKENS);
+    if (nextTokenSlots !== tokenSlots) {
+      inputTokenDraftsRef.current = nextTokenSlots;
+      setInputTokenDrafts(nextTokenSlots);
+    }
+  }, [trackDraftEdit]);
+  // 输入框内容变化：文字与内联 token 一起落槽（两者必须同时更新，token 区间才不会错位）。
+  // hint（编辑后的光标 + 编辑前的选区）用来定位这次编辑的位置：
+  // 等待发送返回期间用户继续打字时，靠它才能分清「用户新写的字」和「已经发出去的那一段」。
+  const handleInputChange = useCallback((text: string, tokens: InputToken[], hint?: DraftEditHint) => {
+    const target = draftScopeRef.current;
+    const key = inputDraftScopeKey(target);
+    const previous = inputDraftsRef.current[key] ?? "";
+    if (previous !== text) {
+      const edit = deriveEdit(previous, text, hint);
+      if (edit) trackDraftEdit(key, edit);
+    }
+    const slots = inputDraftsRef.current;
+    const updated = writeSlot(slots, target, text);
+    inputDraftsRef.current = updated;
+    setInputDrafts(updated);
+    const tokenSlots = inputTokenDraftsRef.current;
+    const nextTokenSlots = writeSlot(tokenSlots, target, tokens);
+    inputTokenDraftsRef.current = nextTokenSlots;
+    setInputTokenDrafts(nextTokenSlots);
+  }, [trackDraftEdit]);
   // 自动化任务由 App 持有：点「创建」会进入新会话，自动化页会卸载，任务不能跟着丢
   const [automationTasks, setAutomationTasks] = useState<AutomationTask[]>(INITIAL_AUTOMATION_TASKS);
   // 模型调 create_automation 成功时，任务先落库、卡片先缓存；
@@ -1421,9 +1527,198 @@ export default function App() {
     }
   }, [isDemoMode, refreshRecentArtifacts]);
 
-  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
-  const attachmentsRef = useRef<ChatAttachment[]>([]);
+  // 附件草稿同样按落点分槽：切到别的任务再回来，已上传的文件还在（预览地址不回收）。
+  // 槽的读写都走 writeAttachments：只动指定那一槽，别处的附件不受影响。
+  const [attachmentSlots, setAttachmentSlots] = useState<DraftSlots<ChatAttachment[]>>({});
+  const attachmentSlotsRef = useRef(attachmentSlots);
   const uploadTimers = useRef(new Map<string, number>());
+  const attachments = readSlot(attachmentSlots, draftScope, EMPTY_ATTACHMENTS);
+  // 当前槽的附件：ref 里是最新一份，同一批里连续改动不会互相覆盖。
+  const currentAttachments = useCallback(() => (
+    attachmentSlotsRef.current[inputDraftScopeKey(draftScopeRef.current)] ?? EMPTY_ATTACHMENTS
+  ), []);
+  const writeAttachments = useCallback((scopeKey: string, updater: (current: ChatAttachment[]) => ChatAttachment[]) => {
+    const slots = attachmentSlotsRef.current;
+    const current = slots[scopeKey] ?? EMPTY_ATTACHMENTS;
+    const next = updater(current);
+    if (next === current) return;
+    const updated = { ...slots, [scopeKey]: next };
+    attachmentSlotsRef.current = updated;
+    setAttachmentSlots(updated);
+  }, []);
+  const replaceAttachments = useCallback((next: ChatAttachment[], scope?: InputDraftScope) => {
+    writeAttachments(inputDraftScopeKey(scope ?? draftScopeRef.current), () => next);
+  }, [writeAttachments]);
+  // 把一槽的附件搬到另一槽：同一个新任务换了归属时，文字和附件一起走。
+  const moveAttachments = useCallback((from: InputDraftScope, to: InputDraftScope) => {
+    const fromKey = inputDraftScopeKey(from);
+    const toKey = inputDraftScopeKey(to);
+    const slots = attachmentSlotsRef.current;
+    const files = slots[fromKey] ?? EMPTY_ATTACHMENTS;
+    if (!files.length) return;
+    const updated = {
+      ...slots,
+      [toKey]: [...(slots[toKey] ?? EMPTY_ATTACHMENTS), ...files],
+      [fromKey]: EMPTY_ATTACHMENTS,
+    };
+    attachmentSlotsRef.current = updated;
+    setAttachmentSlots(updated);
+  }, []);
+  // 附件状态推进要写回「附件当前所在的那一槽」：
+  // 草稿换归属后附件被搬到新槽，进度还写回旧槽的话，新槽里的附件会永远停在「上传中」。
+  const updateAttachmentEverywhere = useCallback((id: string, updater: (attachment: ChatAttachment) => ChatAttachment) => {
+    const slots = attachmentSlotsRef.current;
+    let updated = slots;
+    for (const [key, files] of Object.entries(slots)) {
+      if (!files.some(item => item.id === id)) continue;
+      updated = { ...updated, [key]: files.map(item => (item.id === id ? updater(item) : item)) };
+    }
+    if (updated === slots) return;
+    attachmentSlotsRef.current = updated;
+    setAttachmentSlots(updated);
+  }, []);
+  // 发送完成后，从草稿槽里去掉「发送时的那一份内容」：
+  // - 文字：按跟踪到的区间精确删除（区间跟着用户每一次编辑推进，不会认错重复的文字）；
+  // - token / 附件：按 id 精确删除，用户等待期间新加的保留。
+  // 绝不整槽清空，也不靠 indexOf 猜位置：
+  // 用户可能新写了和原文一样的字（原文 "alpha"，开头又打了 "alpha NEW "），
+  // 猜位置会把用户新写的那一份当成发出去的删掉。
+  // 区间跟丢时（用户改了已发送内容本身）只按 id 删 token，其余一个字都不动。
+  const releaseSentDraft = useCallback((sent: PendingSentDraft) => {
+    // 草稿可能在等待期间被迁到别的槽（换归属）：以 ref 里那份为准，
+    // 它的 scopeKey 已经跟着迁移更新过（这里拿到的是同一个对象的最新版本）。
+    const tracked = pendingSentDraftsRef.current.find(item => item === sent) ?? sent;
+    pendingSentDraftsRef.current = pendingSentDraftsRef.current.filter(item => item !== sent);
+    const key = tracked.scopeKey;
+    const currentText = inputDraftsRef.current[key] ?? "";
+    const currentTokens = inputTokenDraftsRef.current[key] ?? EMPTY_INPUT_TOKENS;
+    // 已发送的那一段在当前文字里的位置：区间跟着用户每一次编辑推进，
+    // 用户在前面加字、在后面接着写、在中间插 token，位置都不会认错。
+    const range = tracked.range;
+    const rangeUsable = range.reliable
+      && range.end > range.start
+      && range.start >= 0
+      && range.end <= currentText.length
+      && currentText.slice(range.start, range.end) === tracked.text;
+    let nextText = currentText;
+    let keptTokens = currentTokens;
+    if (rangeUsable) {
+      const removedStart = range.start;
+      const removedEnd = range.end;
+      const removedLength = removedEnd - removedStart;
+      nextText = currentText.slice(0, removedStart) + currentText.slice(removedEnd);
+      // token：只删掉整段落在被删区间里的（它们的文字一起没了，不会变成普通文本）；
+      // 被删区间之后的按删除长度平移，之前的位置不动。
+      keptTokens = currentTokens
+        .filter(token => token.end <= removedStart || token.start >= removedEnd)
+        .map(token => (token.start >= removedEnd
+          ? { ...token, start: token.start - removedLength, end: token.end - removedLength }
+          : token));
+    } else {
+      // 用户改了已发送的内容本身：已经分不清哪一段才是发出去的，
+      // 只按 id 精确删掉发出去的那几枚 token（连同它们自己的文字），其余一个字都不动。
+      const removed = removeSpansById(currentText, currentTokens, tracked.tokenIds);
+      nextText = removed.text;
+      keptTokens = removed.spans;
+    }
+    if (nextText !== currentText) {
+      const slots = inputDraftsRef.current;
+      const updated = { ...slots, [key]: nextText };
+      inputDraftsRef.current = updated;
+      setInputDrafts(updated);
+    }
+    if (keptTokens !== currentTokens) {
+      const tokenSlots = inputTokenDraftsRef.current;
+      const updated = { ...tokenSlots, [key]: keptTokens };
+      inputTokenDraftsRef.current = updated;
+      setInputTokenDrafts(updated);
+    }
+    // 附件：按 id 精确删（附件不参与文字定位，发出去的就是发出去的）
+    const currentFiles = attachmentSlotsRef.current[key] ?? EMPTY_ATTACHMENTS;
+    const keptFiles = currentFiles.filter(file => !sent.attachmentIds.includes(file.id));
+    if (keptFiles.length !== currentFiles.length) {
+      const updated = { ...attachmentSlotsRef.current, [key]: keptFiles };
+      attachmentSlotsRef.current = updated;
+      setAttachmentSlots(updated);
+    }
+  }, []);
+  // 把一槽的草稿（文字 / token / 附件）整体搬到另一槽：
+  // 发送后「新任务」变成会话时，剩下没发出去的草稿要跟着进这个会话，
+  // 不能留在「新任务」那一槽里（用户回到新任务会看到一段旧草稿）。
+  const moveDraftToScope = useCallback((from: InputDraftScope, to: InputDraftScope) => {
+    const fromKey = inputDraftScopeKey(from);
+    const toKey = inputDraftScopeKey(to);
+    const text = inputDraftsRef.current[fromKey] ?? "";
+    const tokens = inputTokenDraftsRef.current[fromKey] ?? EMPTY_INPUT_TOKENS;
+    const files = attachmentSlotsRef.current[fromKey] ?? EMPTY_ATTACHMENTS;
+    if (!text && !tokens.length && !files.length) return;
+    const slots = inputDraftsRef.current;
+    const updated = writeSlot(writeSlot(slots, to, text), from, "");
+    inputDraftsRef.current = updated;
+    setInputDrafts(updated);
+    const tokenSlots = inputTokenDraftsRef.current;
+    const nextTokenSlots = writeSlot(writeSlot(tokenSlots, to, tokens), from, EMPTY_INPUT_TOKENS);
+    inputTokenDraftsRef.current = nextTokenSlots;
+    setInputTokenDrafts(nextTokenSlots);
+    const attachmentSlots = attachmentSlotsRef.current;
+    const nextAttachments = {
+      ...attachmentSlots,
+      [toKey]: [...(attachmentSlots[toKey] ?? EMPTY_ATTACHMENTS), ...files],
+      [fromKey]: EMPTY_ATTACHMENTS,
+    };
+    attachmentSlotsRef.current = nextAttachments;
+    setAttachmentSlots(nextAttachments);
+  }, []);
+  // 移除附件同样按 id 全槽查找：附件被搬过家时也能正确移除并回收预览地址。
+  const removeAttachmentEverywhere = useCallback((id: string) => {
+    const slots = attachmentSlotsRef.current;
+    let updated = slots;
+    for (const [key, files] of Object.entries(slots)) {
+      if (!files.some(item => item.id === id)) continue;
+      const target = files.find(item => item.id === id);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      updated = { ...updated, [key]: files.filter(item => item.id !== id) };
+    }
+    if (updated === slots) return;
+    attachmentSlotsRef.current = updated;
+    setAttachmentSlots(updated);
+  }, []);
+  // 首页项目选择器：
+  // - 「还没归项目 ↔ 归到某个项目」是同一个新任务换了归属，草稿（文字 + 附件）跟着走；
+  // - 「项目 A ↔ 项目 B」是两个不同的新任务，各留各的，互不携带，也不要互相覆盖。
+  const selectHomeProject = useCallback((projectId: number | null) => {
+    const current = draftScopeRef.current;
+    const next: InputDraftScope = { kind: "new-task", projectId };
+    if (shouldCarryDraft(current, next)) {
+      const text = inputTextRef.current;
+      const files = currentAttachments();
+      const tokens = inputTokenDraftsRef.current[inputDraftScopeKey(current)] ?? EMPTY_INPUT_TOKENS;
+      const targetText = readSlot(inputDraftsRef.current, next, "");
+      const targetFiles = attachmentSlotsRef.current[inputDraftScopeKey(next)] ?? EMPTY_ATTACHMENTS;
+      const targetTokens = inputTokenDraftsRef.current[inputDraftScopeKey(next)] ?? EMPTY_INPUT_TOKENS;
+      // 目标槽已经有内容就不动：两边各留各的，谁也不覆盖谁。
+      if (!targetText && !targetFiles.length && !targetTokens.length && (text || files.length || tokens.length)) {
+        const slots = inputDraftsRef.current;
+        const updated = writeSlot(writeSlot(slots, next, text), current, "");
+        inputDraftsRef.current = updated;
+        setInputDrafts(updated);
+        // 内联 token 跟着文字一起换归属
+        const tokenSlots = inputTokenDraftsRef.current;
+        const nextTokenSlots = writeSlot(writeSlot(tokenSlots, next, tokens), current, EMPTY_INPUT_TOKENS);
+        inputTokenDraftsRef.current = nextTokenSlots;
+        setInputTokenDrafts(nextTokenSlots);
+        moveAttachments(current, next);
+        // 在途的发送跟着草稿换槽：发出去的内容搬到了新槽，回收时要在新槽里删。
+        // 这里就地改 scopeKey（不换对象）：发送流程手里拿的就是同一个对象，换掉就丢了这次迁移。
+        const movedKey = inputDraftScopeKey(current);
+        const nextKey = inputDraftScopeKey(next);
+        pendingSentDraftsRef.current.forEach(item => {
+          if (item.scopeKey === movedKey) item.scopeKey = nextKey;
+        });
+      }
+    }
+    setSelectedProjectId(projectId);
+  }, [currentAttachments, moveAttachments]);
   const [dragActive, setDragActive] = useState(false);
   const dragDepth = useRef(0);
 
@@ -1441,30 +1736,45 @@ export default function App() {
     return () => observer.disconnect();
   }, []);
 
-  const replaceAttachments = useCallback((next: ChatAttachment[]) => {
-    attachmentsRef.current = next;
-    setAttachments(next);
-  }, []);
-
-  const clearDraftAttachments = useCallback((revokePreviews: boolean) => {
-    uploadTimers.current.forEach(timer => window.clearTimeout(timer));
-    uploadTimers.current.clear();
+  // 清空草稿附件：默认清当前槽，也可以指定槽（发送时清的是「发起发送那一槽」）。
+  const clearDraftAttachments = useCallback((revokePreviews: boolean, scope?: InputDraftScope) => {
+    const key = inputDraftScopeKey(scope ?? draftScopeRef.current);
+    const current = attachmentSlotsRef.current[key] ?? EMPTY_ATTACHMENTS;
+    // 只停掉这一槽的上传定时器：别的槽还在上传的附件不能被牵连。
+    current.forEach(attachment => {
+      const timer = uploadTimers.current.get(attachment.id);
+      if (timer) window.clearTimeout(timer);
+      uploadTimers.current.delete(attachment.id);
+    });
     if (revokePreviews) {
-      attachmentsRef.current.forEach(attachment => {
+      current.forEach(attachment => {
         if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
       });
     }
-    replaceAttachments([]);
-  }, [replaceAttachments]);
+    writeAttachments(key, () => EMPTY_ATTACHMENTS);
+  }, [writeAttachments]);
 
   const handleRemoveAttachment = useCallback((id: string) => {
     const timer = uploadTimers.current.get(id);
     if (timer) window.clearTimeout(timer);
     uploadTimers.current.delete(id);
-    const attachment = attachmentsRef.current.find(item => item.id === id);
-    if (attachment?.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
-    replaceAttachments(attachmentsRef.current.filter(item => item.id !== id));
-  }, [replaceAttachments]);
+    removeAttachmentEverywhere(id);
+  }, [removeAttachmentEverywhere]);
+
+  // 删除会话时回收它那一槽附件：预览地址一起回收，别让删掉的任务还留着文件。
+  const forgetAttachmentDrafts = useCallback((ids: readonly number[]) => {
+    if (!ids.length) return;
+    const scopes = ids.map(id => ({ kind: "conversation", conversationId: id }) as InputDraftScope);
+    const slots = attachmentSlotsRef.current;
+    scopes.forEach(scope => {
+      (slots[inputDraftScopeKey(scope)] ?? []).forEach(attachment => {
+        if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
+      });
+    });
+    const updated = dropScopeSlots(slots, scopes);
+    attachmentSlotsRef.current = updated;
+    setAttachmentSlots(updated);
+  }, []);
 
   const handleAddFiles = useCallback((files: File[]) => {
     const accepted: File[] = [];
@@ -1486,7 +1796,7 @@ export default function App() {
         oversizedCount += 1;
       } else if (validationError === "empty") {
         emptyCount += 1;
-      } else if (attachmentsRef.current.length + accepted.length >= MAX_ATTACHMENTS) {
+      } else if (currentAttachments().length + accepted.length >= MAX_ATTACHMENTS) {
         overLimitCount += 1;
       } else {
         accepted.push(file);
@@ -1527,10 +1837,10 @@ export default function App() {
       const virtual = readVirtualFile(file);
       if (!virtual) return [];
       // 去重：有来源标识时按来源+条目判重（不同站点同名文件夹互不冲突）；否则沿用同名去重
-      if (attachmentsRef.current.some(item => virtual.origin
+      if (currentAttachments().some(item => virtual.origin
         ? item.origin === virtual.origin
         : item.name === file.name)) return [];
-      if (attachmentsRef.current.length + added.length >= MAX_ATTACHMENTS) return [];
+      if (currentAttachments().length + added.length >= MAX_ATTACHMENTS) return [];
       const extension = getAttachmentExtension(file.name);
       return [{
         id: `virtual-${Date.now()}-${index}-${Math.random().toString(36).slice(2)}`,
@@ -1549,28 +1859,31 @@ export default function App() {
 
     const next = [...added, ...virtuals];
     if (!next.length) return;
-    replaceAttachments([...attachmentsRef.current, ...next]);
+    // 附件属于「添加时所在的那一槽」：切到别的任务后上传状态照样推进，回来时是就绪的。
+    const scopeKey = inputDraftScopeKey(draftScopeRef.current);
+    writeAttachments(scopeKey, current => [...current, ...next]);
 
     added.forEach(attachment => {
       const markProcessing = window.setTimeout(() => {
         uploadTimers.current.delete(attachment.id);
-        replaceAttachments(attachmentsRef.current.map(item => (
-          item.id === attachment.id ? { ...item, status: "processing" } : item
-        )));
+        // 写回附件当前所在的那一槽：草稿换过归属时，进度要跟着附件走，不能留在旧槽。
+        updateAttachmentEverywhere(attachment.id, item => ({ ...item, status: "processing" }));
         const markReady = window.setTimeout(() => {
           uploadTimers.current.delete(attachment.id);
-          replaceAttachments(attachmentsRef.current.map(item => (
-            item.id === attachment.id ? { ...item, status: "ready" } : item
-          )));
+          updateAttachmentEverywhere(attachment.id, item => ({ ...item, status: "ready" }));
         }, 500);
         uploadTimers.current.set(attachment.id, markReady);
       }, 500);
       uploadTimers.current.set(attachment.id, markProcessing);
     });
-  }, [replaceAttachments]);
+  }, [currentAttachments, updateAttachmentEverywhere, writeAttachments]);
 
   useEffect(() => () => {
     uploadTimers.current.forEach(timer => window.clearTimeout(timer));
+    // 各槽的预览地址一起回收（切走再回来还要用，所以不能提前回收）。
+    Object.values(attachmentSlotsRef.current).flat().forEach(attachment => {
+      if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
+    });
   }, []);
 
   useEffect(() => {
@@ -1759,8 +2072,8 @@ export default function App() {
     setMobileNavigationOpen(false);
     setStage("idle");
     dispatchView({ type: "chatKeepArchive" });
-    clearDraftAttachments(true);
-    setInput("");
+    // 输入框内容（文字 + 附件）跟着任务走：切到哪个任务就显示那个任务自己的草稿，
+    // 离开的任务那份草稿留在原处，切回来还能接着写。
     // 切到的任务有没有工作台都不该继承上一个任务的预览区：页内跳转直接收起
     closeWorkbenchPanel({ instant: true });
     setActiveHistoryId(id);
@@ -1783,8 +2096,7 @@ export default function App() {
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
     clearDraft();
-    clearDraftAttachments(true);
-    setInput("");
+    // 输入框内容不跟着页面走：项目里的新任务有自己的草稿槽，切回来还在。
     setPptGeneration(false);
     setWorkbenchMode(false);
     closeWorkbenchPanel({ instant: true });
@@ -1856,11 +2168,11 @@ export default function App() {
   // 卡片「引用」：与「加号」上传的附件完全同款——真实文件类型图标 / 文件名 /「类型 · 大小」副标题 / 来源角标。
   // 已引用（origin 命中）不再重复添加，toast 提示「已引用」；移除附件后引用按钮自动复位。
   const handleQuoteAttachment = (payload: QuotePayload) => {
-    if (attachmentsRef.current.some(item => item.origin === payload.key)) {
+    if (currentAttachments().some(item => item.origin === payload.key)) {
       toast.info("已引用");
       return;
     }
-    if (attachmentsRef.current.length >= MAX_ATTACHMENTS) {
+    if (currentAttachments().length >= MAX_ATTACHMENTS) {
       toast.error(`最多上传 ${MAX_ATTACHMENTS} 个文件`);
       return;
     }
@@ -1880,9 +2192,14 @@ export default function App() {
       badge: payload.badge,
       origin: payload.key,
     };
-    replaceAttachments([...attachmentsRef.current, attachment]);
+    writeAttachments(inputDraftScopeKey(draftScopeRef.current), current => [...current, attachment]);
   };
-  const handleSend = async (suggestion?: string, sentAttachments: ChatAttachment[] = [], options?: { inputTokens?: Message["inputTokens"]; automationRun?: boolean; retryFrom?: number; launch?: LaunchAutomationPayload; conversationTitle?: string; forceNewConversation?: boolean; runningLabel?: string; conversationId?: number }) => {
+  const handleSend = async (suggestion?: string, sentAttachments: ChatAttachment[] = [], options?: { inputTokens?: Message["inputTokens"]; fromInput?: boolean; automationRun?: boolean; retryFrom?: number; launch?: LaunchAutomationPayload; conversationTitle?: string; forceNewConversation?: boolean; runningLabel?: string; conversationId?: number }) => {
+    // 发送目标与草稿清理都绑定「发起发送时」的落点：
+    // 拿演示凭证要等一次网络请求，等待期间用户可能切到别的任务并开始输入。
+    // 那时既不能清掉新落点的草稿，也不能把这条消息发到新落点去。
+    const sendScope = draftScopeRef.current;
+    const sendSnapshot = conversationStore.getState();
     const rawText = suggestion ?? input;
     const text = rawText.trim();
     // 发送时移除开头空白，消息中标签的位置也要相应前移。模型仍只接收正文。
@@ -1968,8 +2285,8 @@ export default function App() {
       const convId = prepareLocalConversation();
       const runId = generationRuns.nextRunId();
       const processId = createLocalConversationDeletionApprovalId();
-      setInput("");
-      clearDraftAttachments(false);
+      setInput("", sendScope);
+      clearDraftAttachments(false, sendScope);
       setPptGeneration(false);
       setWorkbenchMode(false);
       setSelectedProjectId(null);
@@ -2046,6 +2363,30 @@ export default function App() {
     const cardSample = resolveCardSample(text, demoMode);
     // 「立即执行」和普通提问一样真实走模型（演示模式用智谱演示凭证），不发本地模拟流。
     const needsRealModel = !shouldGeneratePpt && !sendState && !isRichSample && !cardSample;
+    // 发起发送时草稿槽里是什么，先记一份快照：
+    // 等凭证返回时只回收这一份，用户期间新写的字、传的文件、插的 token 都不动。
+    // 重试本来就不碰草稿，不用记。
+    // 只有「确实来自输入框并且这次真的发出去」的内容才回收：
+    // 推荐问题、自动化延迟发送用的都是外部文字，那时输入框里的草稿一个字都不能动。
+    const sentScopeKey = inputDraftScopeKey(sendScope);
+    const sentText = inputDraftsRef.current[sentScopeKey] ?? "";
+    const sentDraftSnapshot: PendingSentDraft | null = (
+      !isRetry && options?.fromInput === true
+    ) ? {
+      scopeKey: sentScopeKey,
+      text: sentText,
+      tokenIds: (inputTokenDraftsRef.current[sentScopeKey] ?? EMPTY_INPUT_TOKENS)
+        .map(token => token.id),
+      attachmentIds: (attachmentSlotsRef.current[sentScopeKey] ?? EMPTY_ATTACHMENTS)
+        .map(file => file.id),
+      // 发送时草稿占的是这一槽的整段文字；之后每次编辑都把这个区间推进一次。
+      range: { start: 0, end: sentText.length, reliable: true },
+    } : null;
+    if (sentDraftSnapshot) pendingSentDraftsRef.current = [...pendingSentDraftsRef.current, sentDraftSnapshot];
+    const dropSentDraft = () => {
+      if (!sentDraftSnapshot) return;
+      pendingSentDraftsRef.current = pendingSentDraftsRef.current.filter(item => item !== sentDraftSnapshot);
+    };
     // 演示凭证拿不到时要分清原因：服务端没配签名密钥 / 本机服务没起 / 限流，
     // 都直接说出来，不能只弹一句「暂时不可用」让人反复重试。
     let modelRequest: { model: "zhipu" | "deepseek"; token: string } | null = null;
@@ -2060,10 +2401,14 @@ export default function App() {
       }
     }
     if (demoMode !== getDemoMode()) {
+      // 没发出去：草稿原样留着，凭证请求的结果也不作数。
+      dropSentDraft();
       toast.error(t("模式已切换，请重新发送"));
       return;
     }
     if (needsRealModel && !modelRequest) {
+      // 没发出去：草稿原样留着，用户改一改还能重试。
+      dropSentDraft();
       toast.error(demoMode
         ? (demoFailure || t("演示模式暂时不可用，请稍后重试"))
         : t("模型访问已失效，请重新验证"));
@@ -2071,15 +2416,36 @@ export default function App() {
     }
     const snapshot = conversationStore.getState();
     const explicitConversationId = options?.conversationId;
-    if (explicitConversationId !== undefined && !snapshot.conversations.some(item => item.id === explicitConversationId)) return;
-    if (!chargeQuestion()) return;
+    if (explicitConversationId !== undefined && !snapshot.conversations.some(item => item.id === explicitConversationId)) {
+      dropSentDraft();
+      return;
+    }
+    if (!chargeQuestion()) {
+      dropSentDraft();
+      return;
+    }
     // 真实模式下这两条快捷入口涉及尚未接入的能力：交给真实模型说明，不再弹 toast 打断。
     // 重试不应清空用户正在编辑的草稿
+    // 等待演示凭证期间用户可能已经切到别的任务并开始输入：
+    // 这时只回收「发起发送时那一份」草稿，绝不去动用户当前所在任务的内容。
+    // 回收与搬迁都要以「实际落点」为准：
+    // 等待期间草稿可能被迁到别的槽（换归属），用户也可能回到原落点写了新的独立草稿。
+    // 草稿还在原落点 → 原落点里剩下的就是同一份草稿的后续，可以跟着新会话走；
+    // 草稿被搬走了 → 原落点里是用户新写的独立草稿，不能动、不能搬，也不该切走他的页面。
+    const sentDraftStillAtOrigin = !sentDraftSnapshot || sentDraftSnapshot.scopeKey === sentScopeKey;
+    // 用户还在发起发送时那个落点（模式开关、归属属于这里）。
+    const atSendScope = inputDraftScopeKey(draftScopeRef.current) === sentScopeKey;
+    // 页面归属要看草稿的实际落点：草稿被搬走时，用户在原落点写的是另一份草稿，
+    // 这时切走他的页面就是抢他的界面。
+    const stillAtSendScope = atSendScope && sentDraftStillAtOrigin;
     if (!isRetry) {
-      setInput("");
-      clearDraftAttachments(false);
-      setPptGeneration(false);
-      setWorkbenchMode(false);
+      // 只回收「发起发送时那一份」：等待期间用户继续编辑的、换归属后迁走的内容都要留住。
+      if (sentDraftSnapshot) releaseSentDraft(sentDraftSnapshot);
+      // 模式开关是全局状态：用户已经切走时它们属于新落点，不能被这次发送复位。
+      if (atSendScope) {
+        setPptGeneration(false);
+        setWorkbenchMode(false);
+      }
       // 发新消息不收起工作台预览：用户可能正对着预览区问下一句，
       // 收起来再被 agent 重新打开会闪一下，也打断了正在看的内容。
     }
@@ -2091,15 +2457,28 @@ export default function App() {
     // 不看用户此刻在看哪里；原定会话已删除就直接放弃，绝不另建或投到当前会话。
     // 这里只查同步 store：新建会话即使 React 还没提交也已经存在，不会被误判为「已删除」。
     // create a history entry when starting a brand-new conversation
-    const isNewConversation = explicitConversationId === undefined && (snapshot.activeId === null || forceNew);
-    let conversationId = explicitConversationId ?? (isNewConversation ? null : snapshot.activeId);
+    // 目标会话取「发起发送时」的那一个：等待期间用户切到别的任务，
+    // 这条消息也必须回到发起时的落点，不能落到用户后来所在的任务里。
+    const isNewConversation = explicitConversationId === undefined && (sendSnapshot.activeId === null || forceNew);
+    let conversationId = explicitConversationId ?? (isNewConversation ? null : sendSnapshot.activeId);
     if (conversationId === null) {
       conversationId = nextHistoryId.current++;
       setHistory(h => [{ id: conversationId as number, title: historyTitle.slice(0, 20), createdAt: Date.now(), messages: [], ...(targetProjectId !== null ? { projectId: targetProjectId } : {}) }, ...h]);
-      setActiveHistoryId(conversationId);
-      setActiveProjectId(targetProjectId);
+      // 用户还在原来的落点：照旧切到新会话。等待期间已经切走就别抢他的界面，
+      // 新会话照样建好、消息照样写进去，他在侧栏里点得到。
+      if (stillAtSendScope) {
+        setActiveHistoryId(conversationId);
+        setActiveProjectId(targetProjectId);
+      }
     }
     const convId = conversationId;
+    // 发送把「新任务」变成了会话：剩下没发出去的草稿要跟着进这个会话，
+    // 用户在当前会话里能接着写；留在「新任务」那一槽里就成了别的任务的开场白。
+    // 只有草稿还在原来那个新任务槽里时才搬：草稿被迁到别的槽时，
+    // 原落点里是用户新写的独立草稿，搬过去就是把别的草稿塞进这个会话。
+    if (isNewConversation && sentDraftSnapshot && sendScope.kind === "new-task" && sentDraftStillAtOrigin) {
+      moveDraftToScope(sendScope, { kind: "conversation", conversationId: convId });
+    }
     // 请求上下文在追加本轮消息之前取快照：否则 store 会把刚追加的用户消息也算进去，
     // 请求里就多出一条重复提问。
     const live = conversationStore.getState();
@@ -2113,7 +2492,8 @@ export default function App() {
     // 弹窗创建自动化任务：这一轮的结构化条件按「会话+轮次」登记，
     // 服务端据此补齐工具参数（模型不用再追问），前端据此保证任务与卡片跟弹窗一致
     if (options?.launch) launchAutomation.current.set(`${convId}:${runId}`, options.launch);
-    setSelectedProjectId(null);
+    // 项目选择器属于「用户当前所在落点」：等待期间用户已经切走时，这里复位的是别人的项目。
+    if (atSendScope) setSelectedProjectId(null);
     // 演示入口（Figma 9369:50206 用户消息变体）：
     //   「模拟失败」→ 红色感叹号 + 发送失败/重试；「模拟提示」→ info 图标。
     // 二者作为独立消息展示，不进入 AI 流程；其余普通提问保持原样。（sendState 已在前面判定）
@@ -2124,7 +2504,7 @@ export default function App() {
     const freezePrevious = freezePreviousMessages;
     if (demoState) {
       const appendUser: (list: Message[]) => Message[] = prev => [...freezePrevious(prev), { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments, sendState: demoState }];
-      if (isNewConversation) setMessages(appendUser); else applyToConversation(convId, appendUser);
+      applyToConversation(convId, appendUser);
       return;
     }
     // 富文本示例：跳过 15s 执行过程，直接给出一条覆盖全部标签的 AI 回答
@@ -2134,7 +2514,7 @@ export default function App() {
         { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments },
         { role: "ai", needsTypewriter: true, at: Date.now(), text: RICH_TEXT_SAMPLE_LEAD, html: RICH_TEXT_SAMPLE_HTML, plainText: RICH_TEXT_SAMPLE_PLAIN, animateRich: true, followUps: RICH_TEXT_FOLLOW_UPS },
       ];
-      if (isNewConversation) setMessages(appendRich); else applyToConversation(convId, appendRich);
+      applyToConversation(convId, appendRich);
       return;
     }
     // 搜索结果卡片示例：和普通提问一样先跑执行过程，结束后再返回 OneDrive / Outlook 卡片
@@ -2199,7 +2579,7 @@ export default function App() {
         }
         return [...freezePrevious(prev), { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments }, initialProcess];
       };
-      if (isNewConversation) setMessages(appendRun); else applyToConversation(convId, appendRun);
+      applyToConversation(convId, appendRun);
     }
     // 这一轮进入「生成中」：请求开始 → 正文结束（answer.end）之间，发送按钮是「暂停生成」。
     generationRuns.begin(convId, runId);
@@ -3011,8 +3391,7 @@ export default function App() {
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
     clearDraft();
-    clearDraftAttachments(true);
-    setInput("");
+    // 不清空输入框：新任务这一槽的草稿（文字 + 附件）留着，切到别的任务再回来还能接着写。
     setPptGeneration(false);
     closeWorkbenchPanel({ instant: true });
     setWorkbenchMode(false);
@@ -3032,14 +3411,17 @@ export default function App() {
   const handleCreateWithAssistant = (kind: CreateAssistantKind) => {
     const prefill = buildCreateAssistantPrefill(kind, t);
     handleNewChat();
-    setInput(prefill.value);
+    // 预填写进「根目录新任务」这一槽：handleNewChat 已把落点切到根目录新任务，
+    // 但 React 还没提交渲染，显式给槽位才不会写回上一个任务的草稿。
+    setInput(prefill.value, ROOT_NEW_TASK_SCOPE);
     requestInputPrefill(prefill);
   };
   // 技能 / 专家页点「使用」或卡片「+」：回到新任务首页，把该技能 / 专家 token 直接添加进输入框。
   const handleUseExtension = (style: InputTokenStyle) => {
     const prefill = buildInputTokenPrefill(style);
     handleNewChat();
-    setInput(prefill.value);
+    // 同上：预填落到根目录新任务这一槽，不写回上一个任务。
+    setInput(prefill.value, ROOT_NEW_TASK_SCOPE);
     requestInputPrefill(prefill);
   };
   const handleAddLibraryFileToTask = (file: { id: string; name: string; size: string; extension?: string; workbenchId?: string }) => {
@@ -3063,14 +3445,13 @@ export default function App() {
       image,
       status: "ready",
     };
-    replaceAttachments([attachment]);
+    // 附件跟着新任务走：落到「根目录新任务」这一槽，不写回上一个任务。
+    replaceAttachments([attachment], ROOT_NEW_TASK_SCOPE);
   };
   const handleOpenProjects = () => {
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
     clearDraft();
-    clearDraftAttachments(true);
-    setInput("");
     closeWorkbenchPanel({ instant: true });
     setPptGeneration(false);
     setWorkbenchMode(false);
@@ -3102,8 +3483,6 @@ export default function App() {
     setStage("idle");
     setPptGeneration(false);
     setWorkbenchMode(false);
-    // 附件交给新会话与新建的任务：预览地址要继续用，不能回收
-    clearDraftAttachments(!attachments?.length);
     handleSend(launch.instruction, attachments ?? [], {
       conversationTitle: launch.conversationTitle,
       forceNewConversation: true,
@@ -3127,8 +3506,6 @@ export default function App() {
       setMobileNavigationOpen(false);
       setStage("idle");
       dispatchView({ type: "chat" });
-      clearDraftAttachments(true);
-      setInput("");
       setActiveProjectId(history.find(i => i.id === id)?.projectId ?? null);
       setSelectedProjectId(null);
       setActiveHistoryId(id);
@@ -3256,8 +3633,6 @@ export default function App() {
     const keepPanel = task.id === chatAutomationId;
     if (!keepPanel) setChatAutomationId(null);
     if (keepPanel && target.id !== activeHistoryId) keepChatAutomationOnNavRef.current = true;
-    clearDraftAttachments(true);
-    setInput("");
     setSelectedProjectId(null);
     setActiveProjectId(target.projectId ?? null);
     setActiveHistoryId(target.id);
@@ -3411,8 +3786,6 @@ export default function App() {
       setStage("idle");
       dispatchView({ type: "chat" });
       setChatAutomationId(null);
-      clearDraftAttachments(true);
-      setInput("");
       setSelectedProjectId(null);
       setActiveProjectId(target.projectId ?? null);
       setActiveHistoryId(target.id);
@@ -3483,8 +3856,6 @@ export default function App() {
     setStage("idle");
     dispatchView({ type: "chat" });
     setChatAutomationId(null);
-    clearDraftAttachments(true);
-    setInput("");
     setSelectedProjectId(null);
     setActiveProjectId(target.projectId ?? null);
     setActiveHistoryId(target.id);
@@ -3546,8 +3917,6 @@ export default function App() {
     generationRuns.invalidateGlobal();
     clearDraft();
     closeWorkbenchPanel({ instant: true });
-    clearDraftAttachments(true);
-    setInput("");
     setPptGeneration(false);
     setWorkbenchMode(false);
     setStage("idle");
@@ -3562,8 +3931,6 @@ export default function App() {
     generationRuns.invalidateGlobal();
     closeWorkbenchPanel({ instant: true });
     clearDraft();
-    clearDraftAttachments(true);
-    setInput("");
     setPptGeneration(false);
     setWorkbenchMode(false);
     setStage("idle");
@@ -3579,8 +3946,6 @@ export default function App() {
     closeWorkbenchPanel({ instant: true });
     generationRuns.invalidateGlobal();
     clearDraft();
-    clearDraftAttachments(true);
-    setInput("");
     setPptGeneration(false);
     setWorkbenchMode(false);
     setStage("idle");
@@ -3618,6 +3983,11 @@ export default function App() {
   const forgetConversations = useCallback((ids: readonly number[]) => {
     if (!ids.length) return;
     dispatchConversation({ type: "deleteConversations", ids });
+    // 删掉的任务连同它那一槽输入草稿一起回收：删掉的任务不该还留着输入内容。
+    const droppedScopes = ids.map(id => ({ kind: "conversation", conversationId: id }) as InputDraftScope);
+    setInputDrafts(current => dropScopeSlots(current, droppedScopes));
+    setInputTokenDrafts(current => dropScopeSlots(current, droppedScopes));
+    forgetAttachmentDrafts(ids);
     ids.forEach(id => {
       // 删掉的会话即使还在后台生成，也要立刻中断并作废它的回调。
       generationRuns.forget(id);
@@ -4286,7 +4656,8 @@ export default function App() {
             ?             <ChatDomainProvider value={chatDomain}>
               <ChatView
               input={input}
-              onInputChange={setInput}
+              inputTokens={inputTokens}
+              onInputChange={handleInputChange}
               onSend={handleSend}
               onQuote={handleQuoteAttachment}
               attachments={attachments}
@@ -4368,7 +4739,8 @@ export default function App() {
                   hasProject: true,
                   projectFiles: resolveProjectFiles(activeProject.files, isDemoMode),
                   value: input,
-                  onChange: setInput,
+                  tokens: inputTokens,
+                  onChange: handleInputChange,
                   onSend: handleSend,
                   attachments,
                   onAddFiles: handleAddFiles,
@@ -4386,7 +4758,8 @@ export default function App() {
               artifacts={recentArtifacts}
               onOpenArtifact={openArtifactById}
               input={input}
-              onInputChange={setInput}
+              inputTokens={inputTokens}
+              onInputChange={handleInputChange}
               onSend={handleSend}
               attachments={attachments}
               onAddFiles={handleAddFiles}
@@ -4399,10 +4772,10 @@ export default function App() {
               onWorkbenchModeChange={(selected) => { setWorkbenchMode(selected); if (selected) setPptGeneration(false); }}
               projects={projects}
               selectedProjectId={selectedProjectId}
-              onSelectProject={setSelectedProjectId}
+              onSelectProject={selectHomeProject}
               onCreateProject={project => {
                 const id = createProject(project);
-                setSelectedProjectId(id);
+                selectHomeProject(id);
               }}
               onOpenConnectors={handleOpenConnectors}
             />

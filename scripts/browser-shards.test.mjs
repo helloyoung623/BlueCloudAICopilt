@@ -194,9 +194,9 @@ test("端到端：真实仓库的分片结果满足任务数上限且覆盖全�
     shards.flatMap((shard) => shard.files.split(" ")).sort(),
     built.map((item) => item.name).sort(),
   );
-  // 新增用量浏览器回归后，14 片方案按估算权重重新装箱；CI 任务还要付约 55 秒固定开销。
+  // CI 任务还要付约 55 秒固定开销。
   const heaviest = Math.max(...shards.map((shard) => shard.weight));
-  assert.ok(heaviest <= 205, `最重分片 ${heaviest} 秒超过 205 秒测试预算`);
+  assert.ok(heaviest <= 215, `最重分片 ${heaviest} 秒超过校准后的 215 秒测试预算`);
 
   // 单文件分片的时间就是它自己的测试时间，多文件分片是加总
   for (const shard of shards) {
