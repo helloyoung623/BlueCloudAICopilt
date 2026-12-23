@@ -12,6 +12,9 @@ const STORAGE_KEY = "wb:demo-mode";
 type DemoModeContextValue = {
   isDemoMode: boolean;
   setDemoMode: (enabled: boolean) => void;
+  demoUsageRemaining: number;
+  hasDemoUsage: () => boolean;
+  consumeDemoUsage: () => boolean;
 };
 
 const DemoModeContext = createContext<DemoModeContextValue | null>(null);
@@ -38,6 +41,8 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
   const { t } = useLocale();
   const [initial] = useState(readDemoMode);
   const [isDemoMode, setIsDemoMode] = useState(initial.enabled);
+  const [demoUsageRemaining, setDemoUsageRemaining] = useState(100);
+  const demoUsageRef = useRef(100);
 
   useEffect(() => {
     setGlobalDemoMode(isDemoMode);
@@ -73,7 +78,15 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
     }
   }, [t]);
 
-  const value = useMemo(() => ({ isDemoMode, setDemoMode }), [isDemoMode, setDemoMode]);
+  const hasDemoUsage = useCallback(() => demoUsageRef.current > 0, []);
+  const consumeDemoUsage = useCallback(() => {
+    if (demoUsageRef.current <= 0) return false;
+    demoUsageRef.current -= 10;
+    setDemoUsageRemaining(demoUsageRef.current);
+    return true;
+  }, []);
+
+  const value = useMemo(() => ({ isDemoMode, setDemoMode, demoUsageRemaining, hasDemoUsage, consumeDemoUsage }), [isDemoMode, setDemoMode, demoUsageRemaining, hasDemoUsage, consumeDemoUsage]);
   return <DemoModeContext.Provider value={value}>{children}</DemoModeContext.Provider>;
 }
 

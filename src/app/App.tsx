@@ -1152,7 +1152,7 @@ export default function App() {
   // 自动化）按模式分区：切换时先同步保存旧模式、再读取目标模式（内存快照优先，
   // 其次 localStorage，演示模式首次进入注入种子并立即持久化）；随后掐断进行中的生成，
   // 避免迟到的回写落到错误模式。刷新后两套数据仍各自从对应命名空间恢复。
-  const { isDemoMode } = useDemoMode();
+  const { isDemoMode, hasDemoUsage, consumeDemoUsage } = useDemoMode();
   const projectsRef = useRef<ProjectItem[]>(projects);
   projectsRef.current = projects;
   const APP_AUTOMATION_KEY = "bluecloud.app.automation";
@@ -1909,6 +1909,17 @@ export default function App() {
     // 重试：沿用原用户消息重新跑任务，不追加新消息；与「重新生成」一样不碰输入框
     const retryFrom = typeof options?.retryFrom === "number" ? options.retryFrom : undefined;
     const isRetry = retryFrom !== undefined;
+    const usesDemoUsage = () => getDemoMode() && !isRegenerate && !isRetry && !options?.automationRun && !options?.launch;
+    if (usesDemoUsage() && !hasDemoUsage()) {
+      toast.error(t("演示用量已用完，刷新页面后可继续提问"));
+      return;
+    }
+    const chargeQuestion = () => {
+      if (!usesDemoUsage()) return true;
+      if (consumeDemoUsage()) return true;
+      toast.error(t("演示用量已用完，刷新页面后可继续提问"));
+      return false;
+    };
     // 明确的删除请求和指代在当前浏览器解析，模型不参与目标选择或执行。
     const manual = !options?.automationRun && !options?.launch
       && !options?.forceNewConversation && options?.conversationId === undefined;
@@ -1981,6 +1992,7 @@ export default function App() {
         toast.error("附件不会作为删除目标。请移除输入框中的附件，再发送要删除的文件或会话完整名称。", { id: "local-delete-attachments" });
         return;
       }
+      if (!chargeQuestion()) return;
       const priorMessages = live.conversations.find(item => item.id === live.activeId)?.messages ?? [];
       const demo = getDemoMode();
       const modeSequence = modeSwitchSeq.current;
@@ -2088,6 +2100,10 @@ export default function App() {
         : t("模型访问已失效，请重新验证"));
       return;
     }
+    const snapshot = conversationStore.getState();
+    const explicitConversationId = options?.conversationId;
+    if (explicitConversationId !== undefined && !snapshot.conversations.some(item => item.id === explicitConversationId)) return;
+    if (!chargeQuestion()) return;
     // 真实模式下这两条快捷入口涉及尚未接入的能力：交给真实模型说明，不再弹 toast 打断。
     // 重新生成 / 重试不应清空用户正在编辑的草稿
     if (!isRegenerate && !isRetry) {
@@ -2105,9 +2121,6 @@ export default function App() {
     // 延迟触发的发送（自动化立即执行、失败重试）带显式落点：只写回这个会话，
     // 不看用户此刻在看哪里；原定会话已删除就直接放弃，绝不另建或投到当前会话。
     // 这里只查同步 store：新建会话即使 React 还没提交也已经存在，不会被误判为「已删除」。
-    const snapshot = conversationStore.getState();
-    const explicitConversationId = options?.conversationId;
-    if (explicitConversationId !== undefined && !snapshot.conversations.some(item => item.id === explicitConversationId)) return;
     // create a history entry when starting a brand-new conversation
     const isNewConversation = explicitConversationId === undefined && (snapshot.activeId === null || forceNew);
     let conversationId = explicitConversationId ?? (isNewConversation ? null : snapshot.activeId);
