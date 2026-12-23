@@ -412,7 +412,7 @@ function SendStateTip({ state, retryable = false, onRetry }: { state: "failed" |
   );
 }
 
-function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onRegenerateMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable }: {
+function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
   onDownloadArtifact: (artifact: TaskArtifact) => void;
@@ -424,7 +424,6 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
   onEditMessage?: (index: number) => void;
   onDeleteMessage?: (index: number) => void;
   onRetryMessage?: (index: number) => void;
-  onRegenerateMessage?: (index: number) => void;
   onProcessProgress?: (index: number, progress: { shown: number; batchStart: number }) => void;
   recommendationKey?: string | null;
   onRecommendationsShown?: (key: string) => void;
@@ -433,9 +432,8 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
   const { t } = useLocale();
   // messages without a running typewriter advance the reveal pointer on mount;
   // process messages advance via onGoalDone once their goal finishes typing
-  // 重新生成：重新走一次 AI 执行流程（由会话层处理），不是把同一段文字再打一遍
   // 复制：短暂提示已复制
-  // 历史消息 instant=true 直接显示全文；点「重新生成」时临时关掉以重播打字
+  // 历史消息 instant=true 直接显示全文，不播打字机
   const [localInstant, setLocalInstant] = useState(Boolean(instant));
   useEffect(() => { setLocalInstant(Boolean(instant)); }, [instant]);
   const [copied, setCopied] = useState(false);
@@ -600,9 +598,8 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
             </div>
           )}
           </div>
-          {/* 回答下方的操作项（Figma MessageActions）：重新生成 / 复制 / 来源。
-              所有 AI 回答都有复制/来源；「重新生成」只在最后一条消息是 AI 回答时出现，
-              新一轮一开始（用户消息/执行过程已追加）立即从旧回答上消失 */}
+          {/* 回答下方的操作项（Figma MessageActions）：复制 / 来源 / 时间。
+              所有 AI 回答都有复制/来源；最后一条消息常显，之后降为 hover 显示 */}
           {actionsShown && (
             <div
               // 历史消息（重新进入/切换对话）不播入场动画：仅保留 hover 的 opacity 过渡
@@ -610,17 +607,6 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
               // 操作项距回答统一 12px（容器 gap），卡片回答与其它回答一致
               className={`ac-actions flex items-center gap-[8px] transition-opacity ${isLastAi ? "" : "opacity-0 group-hover/ai:opacity-100"}`}
             >
-              {isLastAi && !msg.approval?.demo && (
-                <button
-                  type="button"
-                  aria-label={t("重新生成")}
-                  title={t("重新生成")}
-                  onClick={() => onRegenerateMessage?.(index)}
-                  className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#f2f2f2] hover:opacity-100"
-                >
-                  <img src="/assets/msg-refresh.svg" alt="" className="size-[16px]" />
-                </button>
-              )}
               <button
                 type="button"
                 aria-label={t("复制")}
@@ -649,7 +635,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
                   key={question}
                   type="button"
                   onClick={() => onFollowUp?.(question)}
-                  // 本轮新回答（含重新生成）播放错峰入场；历史消息直接呈现
+                  // 本轮新回答播放错峰入场；历史消息直接呈现
                   style={{ animation: shouldType ? `followUpIn 320ms cubic-bezier(0.22,1,0.36,1) ${qi * 110}ms both` : "none" }}
                   className="w-fit max-w-full cursor-pointer rounded-[8px] border border-[#f2f2f2] bg-white px-[12px] py-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] transition-colors hover:border-transparent hover:bg-[#f2f2f2]"
                 >
@@ -665,7 +651,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
 }
 
 // 入场动画用来判断「这条消息是不是第一次出现」的身份 key：
-// 会话 + 下标 + 角色，再带上本轮 runId（重新生成出来的新回答才算新的一条）。
+// 会话 + 下标 + 角色，再带上本轮 runId（新一轮回答才算新的一条）。
 function enterKeyOf(conversationId: number | null, msg: Message, index: number): string {
   const base = `${conversationId ?? "draft"}-${index}-${msg.role}`;
   return msg.runId === undefined ? base : `${base}#${msg.runId}`;
@@ -731,7 +717,6 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
     editMessage: onEditMessage,
     deleteMessage: onDeleteMessage,
     retryMessage: onRetryMessage,
-    regenerateMessage: onRegenerateMessage,
     processProgress: onProcessProgress,
     recommendationsShown: onRecommendationsShown,
   } = actions;
@@ -1230,8 +1215,8 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
     if (prev === "process" && cur === "ai") return "mt-[12px]";
     return "mt-[32px]";
   };
-  // 操作项常显、推荐问题、「重新生成」都只看「最后一条消息」：
-  // 用户一发新消息，旧回答立即降为 hover 显示、推荐问题和重新生成按钮都消失。
+  // 操作项常显、推荐问题都只看「最后一条消息」：
+  // 用户一发新消息，旧回答立即降为 hover 显示、推荐问题也消失。
   const lastAiIndex = messages.length - 1;
   const answerDoneKey = getAnswerDoneKey(conversationId, messages);
   // 入场动画的「新消息」判定：比对上一次提交里已经出现过的消息 key。
@@ -1293,7 +1278,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
                 // 带审批状态提示的消息即使还在逐条揭示也要渲染提示本身（审批消息是空的 AI 行），
                 // 否则刷新核验期间用户看不到"正在核验"。其它未揭示消息照旧跳过。
                 if (i > revealed && !approvalNotice) return null;
-                // 流仍可写入正文。即使重新生成时揭示指针已越过这里，也要等本轮收起完成。
+                // 流仍可写入正文。即使揭示指针已越过这里，也要等本轮收起完成。
                 const prior = messages[i - 1];
                 if (msg.role === "ai" && !msg.approval && prior?.role === "process" && prior.processDurationMs != null
                   && !prior.instant && !prior.stopped && prior.runId !== closedRun && !pptGroups.has(i - 1) && i === messages.length - 1) return null;
@@ -1319,7 +1304,7 @@ function ChatView({ input, onInputChange, onSend, onQuote, attachments, onAddFil
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
                     <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
-                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={msg} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onRegenerateMessage={onRegenerateMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
+                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={msg} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
                     </MessageEnter>
                     {approval && approvalNotice ? (
                       <div

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chatText, clickAria, clickSidebarTask, clickText, sendMessage, sleep, waitForIdle, waitForPause, waitForText, waitForActions, waitForCalls, withPage, waitForHome } from "./harness.mjs";
-import { OTHER_TITLE, STREAM_PROMPT, CHUNK_1, CHUNK_2, RUNNING_SUMMARY, LATE_CHUNK, LATE_OLD_TEXT, armTimerCapture, disarmTimerCapture, fireCapturedTimers, openRetryTip, clickRetryButton, clickRetryButtonDirect, makeFailedMessage } from "./support/regression-helpers.mjs";
+import { OTHER_TITLE, STREAM_PROMPT, CHUNK_1, RUNNING_SUMMARY, LATE_CHUNK, armTimerCapture, disarmTimerCapture, fireCapturedTimers, openRetryTip, clickRetryButton, clickRetryButtonDirect, makeFailedMessage } from "./support/regression-helpers.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app;
@@ -251,7 +251,7 @@ test("消息重试：0ms 内删除原会话则不补发也不复活", { timeout:
   });
 });
 
-test("重新生成：旧轮次迟到的 run.end 不污染新一轮，旧回答被替换", { timeout: 90000 }, async () => {
+test("AI 回答操作项不含重新生成入口，仅保留复制、来源与时间", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     mock.hold({ summary: RUNNING_SUMMARY, title: "读取未读邮件" });
     assert.ok(await sendMessage(page, STREAM_PROMPT));
@@ -263,31 +263,13 @@ test("重新生成：旧轮次迟到的 run.end 不污染新一轮，旧回答�
     await waitForIdle(page);
     await waitForActions(page);
 
-    // 点「重新生成」：走 handleRegenerateMessage（与普通 sendMessage 不同的入口）。
-    mock.hold({ summary: RUNNING_SUMMARY, title: "读取未读邮件" });
-    assert.ok(await page.evaluate(() => {
-      const button = [...document.querySelectorAll('button[aria-label="重新生成"]')]
-        .filter(b => b.offsetParent).at(-1);
-      if (!button) return false;
-      button.click();
-      return true;
-    }), "应能从操作项点重新生成");
-    const regen = await waitForCalls(mock, 2);
-    assert.equal(regen.body.messages.at(-1)?.content, STREAM_PROMPT, "重新生成应带上原提问");
-    await waitForPause(page);
-
-    // 旧轮次迟到的收尾事件不应改到新一轮。
-    assert.equal(first.write(`data: ${JSON.stringify({ type: "run.end", data: { text: LATE_OLD_TEXT, followUps: [] } })}\n\n`), false,
-      "新一轮开始后旧连接应已被中止");
-    assert.equal(regen.beginAnswer(CHUNK_2), true);
-    await waitForText(page, CHUNK_2, 10000);
-    assert.equal(regen.finish(), true);
-    await waitForIdle(page);
-
-    const chat = await chatText(page);
-    assert.ok(chat.includes(CHUNK_2), "重新生成的新正文应落地");
-    assert.ok(!chat.includes(LATE_OLD_TEXT), "旧轮次迟到内容不应污染新一轮");
-    assert.ok(!chat.includes(CHUNK_1), "重新生成后旧回答应被替换");
+    const actions = await page.$eval(".conversation-messages .ac-actions", element => ({
+      labels: [...element.querySelectorAll("button")].map(button => button.getAttribute("aria-label")),
+      time: element.querySelector(".tabular-nums")?.textContent ?? null,
+    }));
+    assert.ok(!actions.labels.includes("重新生成"), "AI 回答不应提供重新生成入口");
+    assert.ok(actions.labels.includes("复制"), "复制按钮应保留");
+    assert.match(actions.time ?? "", /^\d{2}:\d{2}$/);
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });

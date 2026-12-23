@@ -251,31 +251,10 @@ test("聊天明确要求删除文件：本地提示无法删除且文件未删�
     await waitForText(page, FILE_REFUSAL, 10000);
     assert.equal(await page.$(APPROVAL_CARD), null, "刷新后也不应出现审批卡");
     assert.ok(!(await chatText(page)).includes("已成功删除"));
+    assert.equal(await page.$('button[aria-label="重新生成"]'), null, "拒绝说明下方不应提供重新生成入口");
     assert.equal(mock.calls.length, 0);
     assert.equal(mock.resumeCalls.length, 0);
     assert.equal(mock.statusCalls.length, 0);
-    assert.deepEqual(errors, []);
-  }, { isolated: true, skipSplash: true, ready: page => seedLocalData(page, seed()) });
-});
-
-test("删除文件的本地拒绝在重新生成后仍不调用模型、不重复追加用户消息", { timeout: 90000 }, async () => {
-  await withPage(browser, app, async ({ page, mock, errors }) => {
-    assert.ok(await clickSidebarTask(page, control.title));
-    assert.ok(await sendMessage(page, "删除文件『项目方案.pdf』"));
-    await waitForText(page, FILE_REFUSAL, 10000);
-    assert.equal(mock.calls.length, 0);
-
-    await page.waitForSelector('button[aria-label="重新生成"]', { visible: true });
-    assert.equal(await clickAria(page, "重新生成"), true, "拒绝说明下方应提供重新生成入口");
-    await waitForText(page, FILE_REFUSAL, 10000);
-    assert.equal(mock.calls.length, 0, "重新生成文件删除请求也不得交给模型编造结果");
-    const stored = (await storedConversations(page)).find(item => item.id === control.id);
-    const userMessages = (stored?.messages ?? []).filter(message => message.role === "user" && message.text === "删除文件『项目方案.pdf』");
-    const refusals = (stored?.messages ?? []).filter(message => message.role === "ai" && String(message.text).includes(FILE_REFUSAL));
-    assert.equal(userMessages.length, 1, "重新生成不应重复追加用户消息");
-    assert.equal(refusals.length, 1, "重新生成后应只保留一条拒绝说明");
-    assert.ok(!(await chatText(page)).includes("已成功删除"));
-    assert.equal(await page.$(APPROVAL_CARD), null);
     assert.deepEqual(errors, []);
   }, { isolated: true, skipSplash: true, ready: page => seedLocalData(page, seed()) });
 });
