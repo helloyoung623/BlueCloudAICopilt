@@ -101,6 +101,15 @@ In project tasks, the project breadcrumb is an interactive button that uses the
 same project-detail navigation handler as the sidebar. Preserve the task history
 when returning to the project.
 
+## Sidebar menu rows and pending badge
+
+Sidebar menu rows (`.menu cell`, Figma 101:1826) are 40px tall with 8px radius,
+8px vertical gap between children, and `8px 4px 8px 12px` padding, filling the
+216px content width. The "待确认" (Pending) badge is a 22px tall capsule with
+4px radius, `#EBF4FF` fill, `#1E63F5` 12px/20px regular text (0.012px
+tracking), and 1px 4px padding, wrapped in an extra 4px horizontal padded slot
+so it sits 8px from the row's right edge.
+
 ## Task header actions
 
 Active conversations show the 24px Artifacts (`2e4bf.svg`, tooltip "产物") and
@@ -133,6 +142,52 @@ filters to create the active icon.
 The pause button is 30px with a centered 12px blue (`#1e63f5`) square and 2px
 corner radius. Default and hover backgrounds are `#ebf4ff`; the pressed
 background is `#99c3ff`.
+
+## Extensions list header
+
+The Skills and Experts tabs use the same header pattern and responsive
+behaviour as the Projects list: tabs on the left, then the shared
+`ListPageSearch` (256×32 `#f7f7f7` field at ≥800px; below 800px a 32px icon
+button that expands an input and collapses again when cleared and blurred) and
+a primary create button on the right. The create button is a blue text button
+with a plus icon ("创建技能" / "创建专家") at ≥560px and collapses to a 32×32
+`project-add-circle.svg` icon button below 560px. Search filters the active
+tab's cards by name or description and shows the shared empty state (centered
+illustration + muted label) when nothing matches; switching tabs clears the
+query. Creating does not open a form: it returns to a new-task home chat with
+the composer prefilled (Figma 11195:211056) — "使用 [edit-ai] 创建技能助手
+这个技能帮我创建技能，要求是：" or "使用 [edit-ai] 创建专家助手
+这个技能帮我创建专家，要求是：". The assistant name is rendered as an inline
+token (`edit-ai.svg`, 18px, `#1C61f1`) and the caret sits at the end, ready for
+the user to type requirements; the AI handles creation in the conversation. The
+Connectors tab has no search or create controls. Keep the header a fixed
+48px tall (32px row + 16px gap) across all three tabs so switching to
+Connectors never shifts the list; the scroll container reserves a stable
+scrollbar gutter and applies the 48px top offset only at ≥800px (narrow
+layouts already have the top bar).
+
+The extensions palette (opened via `/` in the composer or the Add-content menu)
+renders nothing — not even a frame or empty-state row — when the query matches
+no skill, expert or connector; it reappears as soon as the query matches again.
+
+## Extensions detail dialogs
+
+Skill and expert cards open a centered 560px detail dialog (max height: viewport
+minus 32px, body scrolls inside) over a 50% black backdrop. Header: 40px icon on
+the left; 40×20 toggle switch and 32px close button on the right. The toggle
+controls whether the primary "使用" button is enabled: skills default on, experts
+default off. The footer always shows outline "卸载" on the left and primary "使用"
+on the right. Expert dialogs additionally list associated connectors (40px logo)
+and skills (40px icon) under "连接器" and "技能" sections. Dismissing with Escape
+or backdrop click closes without changing state; toggle state persists for the
+page session.
+
+Clicking "使用" or the card's "+" (添加) returns to a new-task home and inserts
+that skill / expert directly into the composer as an inline token — same style as
+picking it from the extensions palette (skill: `palette-doc-0X.svg` + 7-colour
+cycle; expert: its own icon + 7th-colour index), followed by a trailing space,
+caret at the end, input auto-focused. "使用" also shows the "已使用" toast; "+"
+does not open the detail dialog.
 
 ## Toast
 
