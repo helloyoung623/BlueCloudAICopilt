@@ -8,6 +8,7 @@ import {
   resolveChatModels,
   withModelFallback,
   createDemoModelAuthHandler,
+  createModelAuthHandler,
   isSwitchCode,
   safeEqual,
   DEFAULT_TOKEN_TTL_MS,
@@ -23,9 +24,11 @@ const zhipuConfig = { apiKey: 'zhipu-key-xxxxxxxxxxxx', baseUrl: 'https://open.b
 const deepseekConfig = { apiKey: 'deepseek-key-xxxxxxxxxx', baseUrl: 'https://deepseek.example.com/v1', model: 'deepseek-v4.1-flash-1017' }
 const switchConfig = { password: PASSWORD, secret: SECRET }
 
-test('isSwitchCode: 只接受 6 位数字', () => {
+test('isSwitchCode: 只接受 6 位字母或数字', () => {
   assert.equal(isSwitchCode('123456'), true)
-  for (const bad of ['12345', '1234567', 'abcdef', '12 345', '', null, undefined, 123456]) {
+  assert.equal(isSwitchCode('aB3dE9'), true)
+  assert.equal(isSwitchCode('abcdef'), true)
+  for (const bad of ['12345', '1234567', 'aB3dE!', '12 345', '中文密码11', '', null, undefined, 123456]) {
     assert.equal(isSwitchCode(bad), false)
   }
 })
@@ -151,13 +154,29 @@ test('validateModelSwitch: secret 太短或与密码相同都被拒绝，达标�
 })
 
 test('validateModelSwitch: 弱密码（常见值 / 重复 / 连续）都被拒绝', () => {
-  for (const password of ['123456', '654321', '000000', '111111', '121212', '234567', '987654']) {
+  for (const password of ['123456', '654321', '000000', '111111', '121212', '234567', '987654', 'abcdef', 'AAAAAA', 'ababab', 'qwerty']) {
     const result = validateModelSwitch({ password, secret: SECRET })
     assert.equal(result.ok, false, `${password} 应该被拒绝`)
     assert.ok(result.errors.join('；').includes('MODEL_SWITCH_PASSWORD'))
   }
-  // 没有规律的 6 位数字不受影响
+  // 没有规律的 6 位数字或字母数字不受影响
   assert.equal(validateModelSwitch({ password: '483927', secret: SECRET }).ok, true)
+  assert.equal(validateModelSwitch({ password: 'aB3dE9', secret: SECRET }).ok, true)
+})
+
+test('createModelAuthHandler: 6 位字母数字密码可解锁，大小写不敏感', async () => {
+  const config = { password: 'aB3dE9', secret: SECRET }
+  const handler = createModelAuthHandler({ switchConfig: config, now: () => NOW })
+  const ok = mockRes()
+  await handler(mockReq({ body: JSON.stringify({ password: 'ab3de9' }) }), ok)
+  assert.equal(ok.out.status, 200)
+  const payload = JSON.parse(ok.out.body)
+  assert.equal(payload.ok, true)
+  assert.equal(verifyModelToken(payload.token, { secret: SECRET, now: NOW + 1000 }), true)
+
+  const bad = mockRes()
+  await handler(mockReq({ body: JSON.stringify({ password: 'ab3de8' }) }), bad)
+  assert.equal(bad.out.status, 401)
 })
 
 test('旧凭证：用密码当签名密钥签发的凭证在新规则下验证失败', () => {
@@ -330,7 +349,16 @@ function mockRes() {
 }
 
 function mockReq(overrides = {}) {
-  return { method: 'POST', headers: {}, socket: { remoteAddress: '127.0.0.1' }, ...overrides }
+  const { body, ...rest } = overrides
+  return {
+    method: 'POST',
+    headers: {},
+    socket: { remoteAddress: '127.0.0.1' },
+    ...(body !== undefined
+      ? { [Symbol.asyncIterator]: async function* () { yield Buffer.from(body) } }
+      : {}),
+    ...rest,
+  }
 }
 
 test('decodeModelToken: 完整凭证 scope=null，演示凭证 scope=demo', () => {

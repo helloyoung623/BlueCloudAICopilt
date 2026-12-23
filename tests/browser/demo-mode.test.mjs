@@ -153,6 +153,39 @@ test("错误密码：保持演示模式", { timeout: 90000 }, async () => {
   }, opts);
 });
 
+test("密码弹窗：支持字母数字输入，仅显示 8×8px 圆点掩码", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    await page.evaluate(() => {
+      localStorage.removeItem("wb:demo-mode");
+      localStorage.removeItem("wb:model-access");
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(BAR_BUTTON);
+    await revealBar(page);
+    await page.click(BAR_BUTTON);
+    await typePassword(page, "aB3dE9");
+
+    const dots = await page.$$eval(".mpd-dot", nodes => nodes.map(node => {
+      const style = getComputedStyle(node);
+      return { width: style.width, height: style.height, radius: style.borderRadius, text: node.textContent };
+    }));
+    assert.equal(dots.length, 6, "6 位密码应显示 6 个圆点");
+    for (const dot of dots) {
+      assert.deepEqual([dot.width, dot.height], ["8px", "8px"], "圆点应为 8×8px");
+      assert.equal(dot.radius, "50%");
+      assert.equal(dot.text, "", "圆点内不显示字符");
+    }
+    assert.equal(await page.$eval(".mpd-row", node => node.textContent), "", "密码明文不应出现在页面上");
+
+    // 回归 mock 只认 123456：字母密码原样发到服务端，返回密码错误
+    await page.waitForFunction(
+      () => (document.querySelector('[role="status"]')?.textContent || "").includes("密码错误"),
+      { timeout: 8000 },
+    );
+    assert.ok(mock.modelPasswords.includes("aB3dE9"), "字母密码应原样提交到 /api/model");
+  }, opts);
+});
+
 test("取消：保持演示模式", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => {

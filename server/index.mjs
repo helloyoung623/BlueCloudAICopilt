@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { loadModelConfig, loadDeepSeekConfig, loadModelSwitch, loadModelRouteConfig, validateModelConfig, validateModelSwitch, checkEnvFileSafety } from './env.mjs'
 import { createModelAuthHandler, createDemoModelAuthHandler, resolveChatModels, withModelFallback } from './model-access.mjs'
+import { checkQuestionLimit } from './question-limit.mjs'
 import { classifyTask, orderModels } from './model-router.mjs'
 import { TOOL_SCHEMAS, TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
@@ -1345,6 +1346,14 @@ export async function handleChat(req, res) {
     sendJson(res, 403, { error: selection.error }); return
   }
   const demoMode = selection.scope === 'demo'
+  // 提问次数限制：按访问 IP 分别统计，演示模式与非演示模式互不占用配额。
+  // 必须在 SSE 开始前拦截，前端才能把 429 的原因直接显示给用户。
+  const questionRate = checkQuestionLimit(req, demoMode)
+  if (!questionRate.ok) {
+    res.setHeader?.('Retry-After', String(questionRate.retryAfterSec))
+    sendJson(res, 429, { error: questionRate.error })
+    return
+  }
   // 本轮意图命中的技能（when 含该意图）：正文拼进系统提示词，strong 声明参与本轮的分档路由。
   // 演示模式仍然只用智谱，不参与 Skill 分档路由。
   const intentSkills = skillsForIntent(PROJECT_SKILLS, intent.mode)
