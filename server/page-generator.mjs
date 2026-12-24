@@ -30,7 +30,8 @@ const RULES = [
     + 'TableBlock 要 columns + rows；ListBlock 要 entries（每条 {title, meta?, status?}）；'
     + 'ProgressBlock 要 bars（{label, value}）；TimelineBlock 要 events（{time, title, detail?}）；FieldsBlock 要 items（字符串数组）。'
     + 'status 只写 ok / warn / risk / todo 四个值。',
-  '【规模】节点总数控制在 6~10 个（最多 12），嵌套不超过 4 层；表格 2~3 行、清单 2~3 条、时间线 2 条、'
+  '【多图看板】需要数据看板时，根据数据挑选不同的 ChartBlock。指标可用 GridRow 三列并排，长趋势独占一行，构成与进度两列。不要为了凑数编造指标。',
+  '【规模】节点总数控制在 6~10 个（普通页面最多 12，多图看板最多 16），嵌套不超过 4 层；表格 2~3 行、清单 2~3 条、时间线 2 条、'
     + '进度 2 条、字段 3~5 个。文字要短：区块标题 4~10 字，单元格与条目不超过 8 字。'
     + '宁少不炸：少写一块也比写超时/写坏括号好。一页只留一个视觉重心，不要给每个区块都套边框。',
 ]
@@ -90,12 +91,26 @@ export function specRepairNote(errors) {
   ].join('\n')
 }
 
+// 等当前分区或独立内容块闭合再交给前端，避免按半张表格的高度画框。
+// 只跟踪未闭合对象的起点，跳过字符串里的括号和转义引号。
+function completeModulePrefix(source) {
+  const open = []
+  const tokens = /("component"\s*:\s*"(?:Section|\w+Block)")|"(?:\\.|[^"\\])*(?:"|$)|[{}]/g
+  for (const match of source.matchAll(tokens)) {
+    if (match[0] === '{') open.push({ start: match.index, module: false })
+    else if (match[0] === '}') open.pop()
+    else if (match[1] && open.length) open.at(-1).module = true
+  }
+  const pending = open.find(entry => entry.module)
+  return pending ? source.slice(0, pending.start) : source
+}
+
 // 只为预览补齐未闭合的容器。最终结果必须用原文重新解析、校验。
 function previewFromPrefix(content) {
   const start = content.indexOf('{')
   if (start < 0) return null
   try {
-    const parsed = parse(content.slice(start), ARR | OBJ)
+    const parsed = parse(completeModulePrefix(content.slice(start)), ARR | OBJ)
     const page = parsed.page ?? parsed
     const title = typeof page.title === 'string' ? page.title.slice(0, 24) : ''
     const purpose = typeof page.purpose === 'string' ? page.purpose.slice(0, 120) : ''

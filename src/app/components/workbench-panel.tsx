@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocale } from "../i18n";
 import { OperationMenu } from "./operation-menu";
 import { SmallTip } from "./task-artifacts";
+import { drawPreview } from "../workbench/draw-preview";
 import { Ripple } from "./ripple";
 import { WorkbenchMoreActions } from "./workbench-more-actions";
 import { WorkspaceRenderer } from "../workbench/workspace-renderer";
@@ -10,12 +11,12 @@ import { cloneDoc, normalizeDoc, sameDoc } from "../workbench/doc-edit";
 import { clampWorkbenchName, specWorkbenchKey, WORKBENCH_NAME_MAX_LENGTH } from "../workbench/navigation-store";
 import type { ArtifactOperation } from "../workbench/artifact";
 import type { PageSpec } from "../workbench/spec";
-import type { WorkbenchDoc } from "../chat/types";
+import type { DrawingGroup, WorkbenchDoc } from "../chat/types";
 
 /**
  * 工作台预览面板（Figma 10328:65346 右侧「工作台」）。
  * agent 构建工作台期间与对话区分栏出现：
- *   生成中 → 状态行与只读的流式页面预览；
+ *   生成中 → 点阵球，首个分区或内容块到达后切换为流式预览；
  *   结构到位 → 页面交给 WorkspaceRenderer（CopilotKit surface，Artifact 的操作日志驱动）；
  *   编辑中 → 交给 WorkbenchDocEditor 编草稿，保存后追加新版本再回到 surface。
  * 标题栏：生成中只有「关闭」；结构到位后才出现「编辑」「更多」。
@@ -33,6 +34,7 @@ export type WorkbenchPreview = {
 
 function WorkbenchPanel({
   preview,
+  onDrawingStep,
   doc,
   ops,
   spec,
@@ -46,7 +48,8 @@ function WorkbenchPanel({
   onSave,
   onDelete,
 }: {
-  preview?: WorkbenchPreview;
+  preview?: WorkbenchPreview & { runId: number };
+  onDrawingStep?: (runId: number, groups: DrawingGroup[]) => void;
   doc?: WorkbenchDoc | null;
   /** Artifact 的操作日志；有它时优先回放，不用 doc 重新生成。 */
   ops?: ArtifactOperation[] | null;
@@ -71,15 +74,28 @@ function WorkbenchPanel({
   const { t } = useLocale();
   const generating = loading && !doc && !spec;
   const draftPage = generating ? preview : undefined;
-  const blocks = draftPage?.spec?.nodes.filter(node => node.component.endsWith("Block")).length ?? 0;
-  const stage = draftPage?.retry ? t("正在重新编排页面")
-    : draftPage?.spec ? t("正在填充内容")
-    : draftPage?.title ? t("正在编排布局") : t("正在规划工作台");
+  const building = Boolean(draftPage?.spec?.nodes.some(node =>
+    (node.component === "Section" && node.props?.title) || node.component.endsWith("Block"),
+  ));
+  const waiting = generating && !building;
+  const surface = useRef<HTMLDivElement>(null);
+  // 定稿可能紧跟最后一个预览，保留同一个画布，让指针画完最后几行。
+  const drawingSurface = building || Boolean(spec);
+  const wasWaiting = useRef(false);
+  useLayoutEffect(() => {
+    const root = surface.current;
+    const fromLoading = wasWaiting.current;
+    wasWaiting.current = waiting;
+    if (!drawingSurface || !root || (!fromLoading && !root.hasAttribute("data-workbench-loading"))) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const runId = draftPage?.runId;
+    return drawPreview(root, runId === undefined ? undefined : groups => onDrawingStep?.(runId, groups));
+  }, [drawingSurface, waiting, onDrawingStep]);
   // 点阵球「不动」只在真浏览器里复现（headless 里一切正常），所以让前端自己看一眼：
   // 进加载态 4s 后如果 600ms 内一帧都没出，把引擎状态报给 /api/client-diag，日志里能看原因。
   const rippleApi = useRef<{ snapshot: () => Record<string, unknown> } | null>(null);
   useEffect(() => {
-    if (!generating) return;
+    if (!waiting) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       const api = rippleApi.current;
@@ -100,7 +116,7 @@ function WorkbenchPanel({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [generating]);
+  }, [waiting]);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
@@ -228,7 +244,7 @@ function WorkbenchPanel({
           />
         ) : (
           <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">
-            {doc?.name || draftPage?.title || t("工作台")}
+            {doc?.name || (building && draftPage?.title) || t("工作台")}
           </span>
         )}
         <div className="flex shrink-0 items-center gap-[8px]">
@@ -351,47 +367,42 @@ function WorkbenchPanel({
           </div>
         </div>
       )}
-      {(generating || doc || ops?.length || spec) ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-[16px] pb-[16px] pt-[16px]" data-workbench-loading={generating || undefined}>
-          {generating && (
-            <div className="sticky top-[-16px] z-10 mb-[16px] flex items-center gap-[8px] bg-white py-[8px] text-[13px] leading-[20px] text-[#1e63f5]" role="status">
-              <Ripple
-                state="thinking"
-                size={26}
-                color="#1e63f5"
-                aria-hidden
-                onEngine={(api) => {
-                  rippleApi.current = api;
-                  // 浏览器回归用：直接观测引擎帧数，锁「球卡住不动」这类问题
-                  (window as unknown as { __wbRipple?: { snapshot(): { frames: number } } }).__wbRipple = api;
-                }}
-              />
-              {stage}
-              {blocks > 0 && <span className="ml-auto text-[12px] text-black/50">{t("已生成 {n} 个内容块").replace("{n}", String(blocks))}</span>}
-            </div>
-          )}
-          {draftPage?.purpose && <p className="mb-[16px] break-words text-[13px] leading-[20px] text-black/60">{draftPage.purpose}</p>}
-          {/* 编辑态只改草稿，不碰已保存的 Artifact；只读态仍由单一渲染入口回放操作 */}
-          {editing ? (
-            <WorkbenchDocEditor doc={draft} onChange={setDraft} />
-          ) : (
-            <WorkspaceRenderer doc={doc ?? null} ops={ops} spec={spec ?? draftPage?.spec} />
-          )}
-          {generating && (
-            <div className="mt-[20px] flex flex-col gap-[12px] motion-safe:animate-pulse" aria-hidden>
-              {!draftPage?.spec && <div className="h-[14px] w-1/3 rounded bg-[#e8edf5]" />}
-              {[85, 100, 68].map(width => (
-                <div key={width} className="h-[10px] rounded bg-[#f0f3f7]" style={{ width: width + "%" }} />
-              ))}
-            </div>
-          )}
-          {!generating && !editing && !spec && (
-            <p className="mt-[12px] text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">
-              {liveCount > 0
-                ? t("数值来自公开数据源，打开面板时刷新")
-                : t("接入数据源后，这里的字段会显示实时数值")}
-            </p>
-          )}
+      {waiting ? (
+        <div
+          className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-[16px] overflow-hidden bg-white"
+          data-workbench-loading
+        >
+          <Ripple
+            state="thinking"
+            size={240}
+            aria-hidden
+            onEngine={(api) => {
+              rippleApi.current = api;
+              // 浏览器回归用：直接观测引擎帧数，锁「球卡住不动」这类问题
+              (window as unknown as { __wbRipple?: { snapshot(): { frames: number } } }).__wbRipple = api;
+            }}
+          />
+          <span className="text-[13px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)]">
+            {draftPage?.retry ? t("正在重新编排页面") : t("生成中")}
+          </span>
+        </div>
+      ) : (building || doc || ops?.length || spec) ? (
+        <div className="workbench-surface relative min-h-0 flex-1" data-workbench-building={building || undefined}>
+          <div ref={surface} className="relative h-full overflow-y-auto p-[16px]" data-workbench-loading={building || undefined}>
+            {/* 编辑态只改草稿，不碰已保存的 Artifact；只读态仍由单一渲染入口回放操作 */}
+            {editing ? (
+              <WorkbenchDocEditor doc={draft} onChange={setDraft} />
+            ) : (
+              <WorkspaceRenderer doc={doc ?? null} ops={ops} spec={spec ?? draftPage?.spec} />
+            )}
+            {!generating && !editing && !spec && (
+              <p className="mt-[12px] text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">
+                {liveCount > 0
+                  ? t("数值来自公开数据源，打开面板时刷新")
+                  : t("接入数据源后，这里的字段会显示实时数值")}
+              </p>
+            )}
+          </div>
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[4px] px-[24px] text-center" data-workbench-empty>

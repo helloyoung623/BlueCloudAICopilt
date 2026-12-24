@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { z } from "zod";
 import { createGenerativeUI } from "@copilotkit/react-core/v2/generative-ui";
 import type { GenerativeUIComponentName } from "@copilotkit/react-core/v2/generative-ui";
+import { ChartBlock } from "./ChartBlock";
 import { ModuleCard, workbenchGridClass } from "./module-card";
 import { FieldsBlock, ListBlock, ProgressBlock, TableBlock, TimelineBlock } from "./blocks";
 import { GridRow, Page, Section, Split } from "./layouts";
@@ -111,6 +112,18 @@ export const workbenchUI = createGenerativeUI({
         source: z.string().optional().describe("数据来源短标签：连接器 / 项目资料 / 手动录入 / 数据库"),
       }),
       slots: { children: "multiple" },
+    },
+    ChartBlock: {
+      component: ChartBlock,
+      description: "独立图表卡片，展示目标、构成、趋势或活动。",
+      props: z.object({
+        kind: z.enum(["rings", "donut", "trend", "heatmap", "area", "bars", "line", "radar", "funnel"]),
+        title: z.string(),
+        labels: z.array(z.string()),
+        values: z.array(z.number()),
+        unit: z.string().optional(),
+        sample: z.boolean(),
+      }),
     },
     TableBlock: {
       component: TableBlock,

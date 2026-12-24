@@ -354,3 +354,25 @@ test("表格用「列定义 + 按字段取值」写也能画出来", () => {
   assert.deepEqual(table.columns, ["区域", "业绩"]);
   assert.deepEqual(table.rows, [["上海", "100万"], ["江苏", "80万"]]);
 });
+
+test("工作台图表校验类型、标签、周数据长度和目标范围", () => {
+  const chart = (kind, values) => normalizeSpec({
+    title: "交付看板",
+    tree: { component: "Page", children: [
+      { component: "ChartBlock", props: { title: "交付情况", labels: ["一", "二"], kind, values } },
+    ] },
+  });
+  for (const kind of ["donut", "rings", "trend", "area", "line", "bars", "funnel"]) {
+    const result = chart(kind, [80, 62]);
+    assert.ok(result.ok);
+    assert.equal(result.spec.nodes[1].props.sample, true);
+  }
+  assert.ok(chart("heatmap", Array(14).fill(1)).ok);
+  assert.equal(chart("heatmap", [1, 2]).ok, false);
+  assert.equal(chart("donut", [5, -1]).ok, false);
+  assert.equal(chart("rings", [110, 20]).ok, false);
+  assert.equal(chart("trend", [10]).ok, false);
+  assert.equal(chart("unknown", [10, 20]).ok, false);
+  assert.equal(chart("funnel", [10, 20]).ok, false);
+  assert.equal(chart("radar", [30, 60]).ok, false);
+});

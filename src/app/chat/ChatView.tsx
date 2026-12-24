@@ -229,12 +229,13 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
 // 标题「工作台名称」14/22 Medium 0.88，副标题「生成中 / 日期」14/22 Regular 0.6。整卡可点，重新展开右侧预览。
 // hover 卡片右侧浮现「更多」，菜单功能与工作台面板标题栏「更多」完全一致。
 // 图标不是写死的：取「更多 → 编辑信息」里选的那个（见 navigation-store 的图标表），换图标卡片跟着变。
-function WorkbenchCard({ workbench, onOpen, onRename, onDelete, instant = false }: {
+function WorkbenchCard({ workbench, onOpen, onRename, onDelete, instant = false, pending = false }: {
   workbench: NonNullable<Message["workbench"]>;
   onOpen?: (card?: WorkbenchCardRef) => void;
   onRename?: (card: NonNullable<Message["workbench"]>, name: string, icon: string) => void;
   onDelete?: (card: NonNullable<Message["workbench"]>) => void;
   instant?: boolean;
+  pending?: boolean;
 }) {
   const { t } = useLocale();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -246,6 +247,7 @@ function WorkbenchCard({ workbench, onOpen, onRename, onDelete, instant = false 
       role="button"
       tabIndex={0}
       data-workbench-card
+      data-workbench-pending={pending ? "true" : undefined}
       data-menu-open={menuOpen ? "true" : undefined}
       onClick={() => onOpen?.(workbench)}
       onKeyDown={event => {
@@ -268,24 +270,27 @@ function WorkbenchCard({ workbench, onOpen, onRename, onDelete, instant = false 
           {workbench.date}
         </span>
       </div>
-      {/* 与面板「更多」共用一套操作；默认隐藏，hover 卡片 / 键盘聚焦 / 菜单打开时显现 */}
-      <span
-        className={`flex shrink-0 items-center transition-opacity ${
-          menuOpen
-            ? "opacity-100"
-            : "pointer-events-none opacity-0 group-hover/workbench-card:pointer-events-auto group-hover/workbench-card:opacity-100 group-focus-within/workbench-card:pointer-events-auto group-focus-within/workbench-card:opacity-100"
-        }`}
-      >
-        <WorkbenchMoreActions
-          scope="card"
-          workbenchKey={navKey}
-          name={workbench.name || t("工作台")}
-          spec={workbench.spec}
-          onRename={(name, nextIcon) => onRename?.(workbench, name, nextIcon)}
-          onDelete={() => onDelete?.(workbench)}
-          onMenuChange={setMenuOpen}
-        />
-      </span>
+      {/* 与面板「更多」共用一套操作；默认隐藏，hover 卡片 / 键盘聚焦 / 菜单打开时显现。
+          生成中挂出的 pending 卡片还没有可操作的结构，不显示「更多」。 */}
+      {!pending && (
+        <span
+          className={`flex shrink-0 items-center transition-opacity ${
+            menuOpen
+              ? "opacity-100"
+              : "pointer-events-none opacity-0 group-hover/workbench-card:pointer-events-auto group-hover/workbench-card:opacity-100 group-focus-within/workbench-card:pointer-events-auto group-focus-within/workbench-card:opacity-100"
+          }`}
+        >
+          <WorkbenchMoreActions
+            scope="card"
+            workbenchKey={navKey}
+            name={workbench.name || t("工作台")}
+            spec={workbench.spec}
+            onRename={(name, nextIcon) => onRename?.(workbench, name, nextIcon)}
+            onDelete={() => onDelete?.(workbench)}
+            onMenuChange={setMenuOpen}
+          />
+        </span>
+      )}
     </div>
   );
 }
@@ -721,7 +726,7 @@ function approvalNoticeText(approval: ApprovalMessage): string | undefined {
   }
 }
 
-function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation }: {
+function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation }: {
   input: string;
   onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
   /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
@@ -738,6 +743,8 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   pptGeneration: boolean; onPptGenerationChange: (selected: boolean) => void;
   pptPages: PptPageCount; onPptPagesChange: (pages: PptPageCount) => void;
   workbenchMode: boolean; onWorkbenchModeChange: (selected: boolean) => void;
+  /** 侧栏一打开就挂出的生成中工作台卡片；消息里已有真实卡片时不再重复渲染。 */
+  liveWorkbenchCard?: { name: string; date: string; generating?: boolean };
   onStop: () => void;
   onOpenAutomation?: (taskId: string) => void;
   onAutomationOperate?: (label: string, taskId: string) => void;
@@ -1380,6 +1387,20 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                   </div>
                 );
               })}
+              {/* 侧栏打开即在对话下方挂工作台卡片：不等定稿、不等正文打完；
+                  定稿后消息里带真实 workbench 卡片，这里自动撤掉，避免重复。 */}
+              {liveWorkbenchCard && !messages.some(m => m.workbench) && (
+                <div className={`w-full ${messages[messages.length - 1]?.role === "process" || messages[messages.length - 1]?.role === "ai" ? "mt-[12px]" : "mt-[32px]"}`}>
+                  <WorkbenchCard
+                    workbench={liveWorkbenchCard.generating
+                      ? { ...liveWorkbenchCard, date: t("生成中") }
+                      : liveWorkbenchCard}
+                    onOpen={() => onOpenWorkbench?.(liveWorkbenchCard)}
+                    instant
+                    pending
+                  />
+                </div>
+              )}
               {/* 本轮生成中补的空白：让这一轮能被顶到视口顶部；run.end 后撤掉，避免回答下方留一屏空白 */}
               <div ref={spacerRef} data-spacer aria-hidden style={{ height: spacerHeight }} />
             </div>

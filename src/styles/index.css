@@ -341,3 +341,99 @@
     animation: none;
   }
 }
+
+/* 生成时的光带覆盖在模块上方，只有靠近工作台边缘的区域可见。 */
+@property --workbench-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --workbench-glow {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 38px;
+}
+.workbench-surface {
+  isolation: isolate;
+  --edge-hold: 120ms;
+}
+.workbench-surface::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  /* 先画完模块内容，光带保持流动，淡出后停止绘制。 */
+  display: none;
+  animation: workbench-edge-flow 6s cubic-bezier(.42,.12,.58,.88) infinite;
+  transition: opacity 360ms ease-out var(--edge-hold), display 0s calc(var(--edge-hold) + 360ms) allow-discrete;
+  background: conic-gradient(from var(--workbench-angle),
+    #13c2c275, #13c2c231 55deg, #1e63f510 95deg,
+    #1e63f570 175deg, #1e63f52b 235deg, #13c2c212 275deg, #13c2c275);
+  mask-image:
+    linear-gradient(to bottom, black, transparent var(--workbench-glow)),
+    linear-gradient(to right, black, transparent var(--workbench-glow)),
+    linear-gradient(to top, black, transparent var(--workbench-glow)),
+    linear-gradient(to left, black, transparent var(--workbench-glow));
+}
+[data-workbench-building]::after,
+.workbench-surface:has([data-module-sweep], [data-ink-pending], [data-module-draw])::after {
+  display: block;
+  opacity: 1;
+  transition-delay: 0s;
+}
+/* 两个半圈同向衔接，快时光带铺开，慢时收窄，循环处不停顿。 */
+@keyframes workbench-edge-flow {
+  0% { --workbench-angle: 0deg; --workbench-glow: 28px; }
+  50% { --workbench-angle: 180deg; --workbench-glow: 54px; }
+  100% { --workbench-angle: 360deg; --workbench-glow: 28px; }
+}
+[data-building-module]:has(> [data-module-sweep], > [data-module-draw]) {
+  position: relative;
+}
+[data-ink-pending] { opacity: 0; }
+[data-module-draw] {
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  border: 1.5px solid #0d99ff;
+  background: #0d99ff0d;
+}
+[data-module-draw] > span {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border: 1px solid #0d99ff;
+  background: white;
+}
+[data-module-draw] [data-corner^="top-"] { top: -4px; }
+[data-module-draw] [data-corner^="bottom-"] { bottom: -4px; }
+[data-module-draw] [data-corner$="-left"] { left: -4px; }
+[data-module-draw] [data-corner$="-right"] { right: -4px; }
+[data-workbench-timeline]:has(> li:first-of-type[data-ink-pending]) > span { opacity: 0; }
+[data-workbench-table]:has(thead tr[data-ink-pending]) { border-color: transparent; }
+/* 拖框和逐行绘制共用同一款指针。 */
+[data-module-draw]::after,
+[data-workbench-cursor] {
+  pointer-events: none;
+  z-index: 3;
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  /* SVG 的指尖在 (2, 2)，与选框角点及行内容的绘制前沿对齐。 */
+  margin: -2px 0 0 -2px;
+  background: url("/assets/workbench-cursor.svg") center / contain no-repeat;
+}
+[data-module-draw]::after { content: ""; top: 100%; left: 100%; }
+[data-workbench-cursor][data-paused] { animation: workbench-cursor-breathe 900ms ease-in-out infinite; }
+@keyframes workbench-cursor-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .25; }
+}
+[data-workbench-cursor] { opacity: 0; top: 0; left: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .workbench-surface::after { animation: none; transition: none; }
+}

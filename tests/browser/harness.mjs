@@ -370,6 +370,15 @@ function createSession({ res, call, mock }) {
     return true;
   };
 
+  // 与服务端工作台轮次一致，有工具事件才会在正文上方保留执行过程。
+  const workbenchStep = { callId: "workbench-0", name: "create_workbench", round: 0 };
+  session.startWorkbench = () => flush(sseFrame("tool.call", {
+    ...workbenchStep, label: "编排页面结构", icon: "react-generate", running: "正在编排页面结构", args: {},
+  }));
+  session.finishWorkbench = name => flush(sseFrame("tool.result", {
+    ...workbenchStep, label: "已生成页面结构", ok: true, output: { name },
+  }));
+
   session.workbenchPreview = preview => {
     if (!session.open) return false;
     res.write(sseFrame("workbench.preview", preview));
