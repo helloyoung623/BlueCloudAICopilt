@@ -376,11 +376,11 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     await page.waitForSelector("[data-skill-card]", { timeout: 5000 });
     await page.click("[data-extensions-create]");
     await page.waitForFunction(() =>
-      document.querySelector('textarea[placeholder="有问题，尽管问"]')?.value.includes("创建技能助手"),
+      document.querySelector('textarea[placeholder="描述任务"]')?.value.includes("创建技能助手"),
     { timeout: 5000 });
     await sleep(150);
     const readComposer = (tokenKind = "skill") => page.evaluate((kind) => {
-      const textarea = document.querySelector('textarea[placeholder="有问题，尽管问"]');
+      const textarea = document.querySelector('textarea[placeholder="描述任务"]');
       const mirror = document.querySelector("[data-input-mirror]");
       const token = mirror?.querySelector(`[data-input-token="${kind}"]`);
       const icon = token?.querySelector("img");
@@ -430,7 +430,7 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     await page.waitForSelector("[data-expert-card]", { timeout: 5000 });
     await page.click("[data-extensions-create]");
     await page.waitForFunction(() =>
-      document.querySelector('textarea[placeholder="有问题，尽管问"]')?.value.includes("创建专家助手"),
+      document.querySelector('textarea[placeholder="描述任务"]')?.value.includes("创建专家助手"),
     { timeout: 5000 });
     await sleep(150);
     const expertPrefill = await readComposer();
@@ -450,7 +450,7 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     await page.waitForSelector("[data-skill-card]", { timeout: 5000 });
     await page.click('[data-skill-add="skill-meeting-notes"]');
     await page.waitForFunction(() =>
-      document.querySelector('textarea[placeholder="有问题，尽管问"]')?.value === "会议纪要 ",
+      document.querySelector('textarea[placeholder="描述任务"]')?.value === "会议纪要 ",
     { timeout: 5000 });
     await sleep(150);
     const addedSkill = await readComposer("skill");
@@ -477,7 +477,7 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     await page.evaluate(() => [...document.querySelectorAll('[role="dialog"] button')]
       .find(button => button.textContent?.trim() === "使用")?.click());
     await page.waitForFunction(() =>
-      document.querySelector('textarea[placeholder="有问题，尽管问"]')?.value === "知识库问答 ",
+      document.querySelector('textarea[placeholder="描述任务"]')?.value === "知识库问答 ",
     { timeout: 5000 });
     await sleep(150);
     const usedSkill = await readComposer("skill");
@@ -511,7 +511,7 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     await page.evaluate(() => [...document.querySelectorAll('[role="dialog"] button')]
       .find(button => button.textContent?.trim() === "使用")?.click());
     await page.waitForFunction(() =>
-      document.querySelector('textarea[placeholder="有问题，尽管问"]')?.value === "Microsoft 365 专家 ",
+      document.querySelector('textarea[placeholder="描述任务"]')?.value === "Microsoft 365 专家 ",
     { timeout: 5000 });
     await sleep(150);
     const usedExpert = await readComposer("expert");
@@ -643,11 +643,11 @@ test("技能页头响应式：搜索收起展开与创建按钮两态跟项目�
     );
     await page.click("header [data-extensions-create-compact]");
     await page.waitForFunction(() =>
-      document.querySelector('textarea[placeholder="有问题，尽管问"]')?.value === "使用 创建技能助手 这个技能帮我创建技能，要求是：",
+      document.querySelector('textarea[placeholder="描述任务"]')?.value === "使用 创建技能助手 这个技能帮我创建技能，要求是：",
     { timeout: 5000 });
     await sleep(150);
     const compactPrefill = await page.evaluate(() => {
-      const textarea = document.querySelector('textarea[placeholder="有问题，尽管问"]');
+      const textarea = document.querySelector('textarea[placeholder="描述任务"]');
       return {
         value: textarea?.value,
         tokenName: document.querySelector('[data-input-mirror] [data-input-token="skill"] [data-token-name]')?.textContent,
@@ -661,7 +661,7 @@ test("技能页头响应式：搜索收起展开与创建按钮两态跟项目�
     }, "窄屏图标按钮同样回到首页并预填提示词与 token");
 
     // 斜杠过滤没有任何匹配时整个大面板不显示（不出现「无匹配结果」空卡片）
-    const textareaSel = 'textarea[placeholder="有问题，尽管问"]';
+    const textareaSel = 'textarea[placeholder="描述任务"]';
     const paletteSel = '[role="dialog"][aria-label="技能·专家·连接器"]';
     await page.click(textareaSel);
     await page.$eval(textareaSel, el => el.setSelectionRange(0, el.value.length));

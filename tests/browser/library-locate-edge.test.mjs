@@ -124,7 +124,7 @@ test("定位等待期间切换会话/页面，不再滚动到目标消息", { ti
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     await page.evaluate(() => {
       // 只记录「定位高亮」特有的动画调用：文件卡片上的浅蓝闪烁，整行高亮不算。
       window.__locateAnimations = [];
@@ -177,7 +177,7 @@ test("真实模式：资料库默认为空，不混入演示示例文件", { tim
     await page.click(".mpd-input");
     await page.keyboard.type("123456", { delay: 30 });
     await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") === "off", { timeout: 8000 });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     await openLibrary(page);
     await waitForText(page, "暂无资料", 8000);

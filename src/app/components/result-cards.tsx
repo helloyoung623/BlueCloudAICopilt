@@ -93,7 +93,7 @@ function CardActionButton({ icon, label, payload, wide, onQuote }: {
 }) {
   const onClick = () => onQuote?.(payload);
   const body = (
-    <button type="button" aria-label={label} title={label} onClick={onClick}
+    <button type="button" aria-label={label} onClick={onClick}
       className={`aci-btn${wide ? " aci-btn--wide" : ""}`}>
       <img src={icon} alt="" className="aci-icon" />
       {wide && <span className="aci-text">{label}</span>}

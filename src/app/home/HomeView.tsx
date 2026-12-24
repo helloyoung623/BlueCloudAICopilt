@@ -289,7 +289,7 @@ function HomeView({ input, onInputChange, inputTokens, onSend, attachments, onAd
         </div>
       </div>
       <div className="flex h-[22px] shrink-0 items-center justify-center p-[4px] opacity-0">
-        <span className="text-[10px] text-[rgba(0,0,0,0.26)]">{t("内容由AI生成，仅供参考")}</span>
+        <span className="text-[10px] text-[rgba(0,0,0,0.26)]">{t("内容由AI生成，请注意核实")}</span>
       </div>
     </div>
   );
