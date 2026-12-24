@@ -503,6 +503,10 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     await page.click('[data-nav-collapsed-item="extensions"]');
     await page.waitForSelector("[data-skill-card]", { timeout: 5000 });
     await page.hover('[data-skill-card="skill-meeting-notes"]');
+    // 等 hover 态真正生效（按钮完成显隐过渡）再点，避免慢机器上点到未 hover 的卡片
+    await page.waitForFunction(() =>
+      Number(getComputedStyle(document.querySelector('[data-skill-add="skill-meeting-notes"]')).opacity) === 1,
+    { timeout: 3000 });
     await page.click('[data-skill-add="skill-meeting-notes"]');
     await page.waitForFunction(() =>
       document.querySelector('textarea[placeholder="描述任务"]')?.value === "会议纪要 ",
@@ -530,9 +534,13 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     await page.click('[data-extensions-tab="experts"]');
     await page.waitForSelector("[data-expert-card]", { timeout: 5000 });
     await page.hover('[data-expert-card="feishu"]');
+    // 等 hover 态真正生效（按钮完成显隐过渡）再点，避免慢机器上点到未 hover 的卡片
+    await page.waitForFunction(() =>
+      Number(getComputedStyle(document.querySelector('[data-expert-add="feishu"]')).opacity) === 1,
+    { timeout: 3000 });
     await page.click('[data-expert-add="feishu"]');
     await page.waitForFunction(() =>
-      document.querySelector('textarea[placeholder="有问题，尽管问"]')?.value === "飞书专家 ",
+      document.querySelector('textarea[placeholder="描述任务"]')?.value === "飞书专家 ",
     { timeout: 5000 });
     await sleep(150);
     const addedExpert = await readComposer("expert");
