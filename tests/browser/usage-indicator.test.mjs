@@ -11,7 +11,7 @@ setupBrowserFixture(fixture => {
 
 const meter = '[role="meter"][aria-label="剩余用量"]';
 const panel = '[role="dialog"][aria-label="剩余用量"]';
-const textarea = 'textarea[placeholder="有问题，尽管问"]';
+const textarea = 'textarea[placeholder="描述任务"]';
 
 test("演示用量按提问递减、按阈值变色，耗尽后阻止提问并在刷新后重置", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page }) => {
@@ -34,7 +34,7 @@ test("演示用量按提问递减、按阈值变色，耗尽后阻止提问并�
         await page.waitForFunction((selector, value) =>
           document.querySelector(selector)?.getAttribute("aria-valuenow") === String(value), { timeout: 5000 }, meter, remaining);
       } catch (error) {
-        error.message += `; expected ${remaining}, actual ${await page.$eval(meter, element => element.getAttribute("aria-valuenow"))}, input ${await page.$eval(textarea, element => element.value)}`;
+        error.message += `; expected ${remaining}, actual ${await page.$eval(meter, element => element.getAttribute("aria-valuenow"))}, input ${await page.$(textarea) ? await page.$eval(textarea, element => element.value) : "(hidden)"}`;
         throw error;
       }
       const state = await page.$eval(meter, element => {
@@ -79,7 +79,7 @@ test("演示用量按提问递减、按阈值变色，耗尽后阻止提问并�
         assert.equal(detail.width, `${remaining}%`);
         assert.equal(detail.color, remaining > 30 ? "rgb(94, 94, 94)" : remaining > 10 ? "rgb(243, 198, 61)" : "rgb(252, 89, 38)");
         assert.equal(detail.panelWidth, 224);
-        assert.equal(detail.panelHeight, 90);
+        assert.equal(detail.panelHeight, 100);
         assert.ok(detail.textWidth <= detail.availableTextWidth, "重置说明不应溢出面板");
         await page.mouse.move(800, 100);
         await page.waitForSelector(panel, { hidden: true });
@@ -90,9 +90,28 @@ test("演示用量按提问递减、按阈值变色，耗尽后阻止提问并�
       }
     }
 
-    await sendMessage(page, "不能发送的问题");
-    await page.waitForFunction(() => document.body.textContent?.includes("演示用量已用完，刷新页面后可继续提问"));
-    assert.equal(await page.$eval(textarea, input => input.value), "不能发送的问题");
+    await page.waitForSelector('[data-usage-notice="exhausted"]', { visible: true });
+    const notice = await page.$eval('[data-usage-notice="exhausted"]', element => {
+      const style = getComputedStyle(element);
+      return {
+        width: element.getBoundingClientRect().width,
+        paddingTop: style.paddingTop, paddingBottom: style.paddingBottom,
+        paddingLeft: style.paddingLeft, paddingRight: style.paddingRight,
+        borderRadius: style.borderRadius,
+        text: element.textContent,
+      };
+    });
+    assert.equal(notice.width, 800);
+    assert.equal(notice.paddingTop, "8px");
+    assert.equal(notice.paddingBottom, "8px");
+    assert.equal(notice.paddingLeft, "12px");
+    assert.equal(notice.paddingRight, "12px");
+    assert.equal(notice.borderRadius, "16px");
+    assert.ok(notice.text.includes("你的额度已用尽"));
+    assert.ok(notice.text.includes("重置后再试"));
+    assert.equal(await page.$(textarea), null, "额度用尽时不应显示输入框");
+    assert.equal(await page.$('button[aria-label="发送消息"]'), null, "额度用尽时不应显示发送按钮");
+    assert.equal(await page.$('[data-suggest-in]'), null, "额度用尽时不应显示推荐问题");
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForFunction(selector => document.querySelector(selector)?.getAttribute("aria-valuenow") === "100", {}, meter);
     const dimensions = await page.$eval(meter, element => {
@@ -125,10 +144,18 @@ test("悬停面板可移入、点击用量中心并通过键盘关闭", { timeou
       const popup = document.querySelector(panelSelector).getBoundingClientRect();
       const label = document.querySelector(`${panelSelector} div > div > span:last-child`).getBoundingClientRect();
       const buttonText = document.querySelector(`${panelSelector} button span`).getBoundingClientRect();
-      return { triggerTop: trigger.top, triggerLeft: trigger.left, popupBottom: popup.bottom, popupLeft: popup.left, labelBottom: label.bottom, buttonTextBottom: buttonText.bottom };
+      const style = getComputedStyle(document.querySelector(panelSelector));
+      return {
+        triggerTop: trigger.top, triggerLeft: trigger.left,
+        popupBottom: popup.bottom, popupLeft: popup.left,
+        paddingTop: style.paddingTop, paddingBottom: style.paddingBottom,
+        labelBottom: label.bottom, buttonTextBottom: buttonText.bottom,
+      };
     }, meter, panel);
-    assert.equal(positions.popupBottom, positions.triggerTop);
+    assert.equal(positions.popupBottom, positions.triggerTop - 8, "用量面板与图标之间应留 8px gap");
     assert.equal(positions.popupLeft, positions.triggerLeft);
+    assert.equal(positions.paddingTop, "12px");
+    assert.equal(positions.paddingBottom, "12px");
     assert.ok(Math.abs(positions.labelBottom - positions.buttonTextBottom) <= 1, "用量中心文字应与剩余文字水平对齐");
     const target = await page.$eval(`${panel} button`, button => {
       const bounds = button.getBoundingClientRect();
@@ -228,7 +255,7 @@ test("宽侧栏面板对齐图标左上角，模拟重置日期跨年正确", { 
       text: element.querySelector("p").textContent,
     }));
     assert.equal(result.left, result.triggerLeft);
-    assert.equal(result.bottom, result.triggerTop);
+    assert.equal(result.bottom, result.triggerTop - 8);
     assert.match(result.text, /1月1日重置用量/);
     const button = await page.$eval(`${panel} button`, element => {
       const rect = element.getBoundingClientRect();
@@ -259,5 +286,37 @@ test("非演示模式保留固定示例用量，不随提问减少", { timeout: 
     await sendMessage(page, "富文本示例");
     await page.waitForFunction(() => document.body.textContent?.includes("富文本示例"));
     assert.equal(await page.$eval(meter, element => element.getAttribute("aria-valuenow")), "90");
+  }, { isolated: true, skipSplash: true });
+});
+
+test("套餐已过期与额度已用尽提示横幅按设计稿显示并替代输入框", { timeout: 60000 }, async () => {
+  await withPage(browser, app, async ({ page }) => {
+    await page.goto(`${app.url}?usage=expired`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector('[data-usage-notice="expired"]', { visible: true });
+    const expired = await page.$eval('[data-usage-notice="expired"]', element => {
+      const style = getComputedStyle(element);
+      return {
+        width: element.getBoundingClientRect().width,
+        paddingTop: style.paddingTop, paddingLeft: style.paddingLeft,
+        borderRadius: style.borderRadius,
+        text: element.textContent,
+        icon: element.querySelector("img")?.getAttribute("src"),
+      };
+    });
+    assert.equal(expired.width, 800);
+    assert.equal(expired.paddingTop, "8px");
+    assert.equal(expired.paddingLeft, "12px");
+    assert.equal(expired.borderRadius, "12px");
+    assert.equal(expired.icon, "/assets/plan-expired.svg");
+    assert.ok(expired.text.includes("套餐已过期"));
+    assert.ok(expired.text.includes("当前套餐已到期；如需继续使用，请联系企业管理员"));
+    assert.equal(await page.$(textarea), null, "套餐过期时不应显示输入框");
+    assert.equal(await page.$('button[aria-label="发送消息"]'), null, "套餐过期时不应显示发送按钮");
+    assert.equal(await page.$('[data-suggest-in]'), null, "套餐过期时不应显示推荐问题");
+
+    await page.goto(`${app.url}?usage=exhausted`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector('[data-usage-notice="exhausted"]', { visible: true });
+    assert.equal(await page.$eval('[data-usage-notice="exhausted"] img', img => img.getAttribute("src")), "/assets/usage-exhausted.svg");
+    assert.equal(await page.$eval(meter, element => element.getAttribute("aria-valuenow")), "0");
   }, { isolated: true, skipSplash: true });
 });

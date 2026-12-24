@@ -124,7 +124,7 @@ test("演示种子：资料库文件全部来自 AI 产物，对话是需求→�
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     await openLibrary(page);
 
     const snapshot = await page.evaluate((key) => {
@@ -152,7 +152,7 @@ test("老演示数据升级：真实第 1 代种子升级为每份产物一轮�
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     await openLibrary(page);
 
     // 注入历史真实落盘数据：季度经营复盘是第 1 代种子；数据看板搭建整条任务被用户删掉。
@@ -166,7 +166,7 @@ test("老演示数据升级：真实第 1 代种子升级为每份产物一轮�
     }, CONVERSATIONS_KEY);
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     const after = await readTaskMessages(page, "季度经营复盘");
     assert.ok(after, "任务应仍然存在");
@@ -201,14 +201,14 @@ test("上一版演示数据（一条需求+连续多条AI回复）会升级为�
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     await openLibrary(page);
 
     // 注入上一版的真实落盘数据：一条需求 + 一条执行过程 + N 条连续 AI 回复。
     await setTaskMessages(page, "季度经营复盘", intermediateQuarterMessages);
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     const after = await readTaskMessages(page, "季度经营复盘");
     assert.ok(after);
@@ -235,7 +235,7 @@ test("老数据执行过程/产物其它字段被改过时保留原样，不升�
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     await openLibrary(page);
 
     // 每轮都在真实历史快照上只改一处，验证「改过就不升级」。
@@ -246,7 +246,7 @@ test("老数据执行过程/产物其它字段被改过时保留原样，不升�
       : message));
     await setTaskMessages(page, "季度经营复盘", processEdited);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     assert.deepEqual(await readTaskMessages(page, "季度经营复盘"), processEdited,
       "执行过程被改过的任务应原样保留，不升级覆盖");
 
@@ -256,7 +256,7 @@ test("老数据执行过程/产物其它字段被改过时保留原样，不升�
       : message));
     await setTaskMessages(page, "季度经营复盘", artifactEdited);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     assert.deepEqual(await readTaskMessages(page, "季度经营复盘"), artifactEdited,
       "产物字段被改过的任务应原样保留");
 
@@ -264,7 +264,7 @@ test("老数据执行过程/产物其它字段被改过时保留原样，不升�
     const legacyTruncated = legacyQuarterMessages.slice(1).map(message => ({ ...message, text: "用户改过的文案" }));
     await setTaskMessages(page, "季度经营复盘", legacyTruncated);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     const keptMessages = await readTaskMessages(page, "季度经营复盘");
     assert.deepEqual(keptMessages, legacyTruncated, "被删消息的任务不应复活内容");
     assert.equal(keptMessages.length, legacyTruncated.length, "不应追加伪造的 AI 回复或执行过程");
@@ -272,7 +272,7 @@ test("老数据执行过程/产物其它字段被改过时保留原样，不升�
     // ④ 只是点开过任务（应用补了 needsTypewriter）不算修改：仍应正常升级。
     await setTaskMessages(page, "季度经营复盘", withTypewriterFlags(legacyQuarterMessages));
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     assert.equal((await readTaskMessages(page, "季度经营复盘")).length, 9,
       "展示标记不该阻止未修改的旧任务升级");
 
@@ -283,7 +283,7 @@ test("老数据执行过程/产物其它字段被改过时保留原样，不升�
       : message));
     await setTaskMessages(page, "季度经营复盘", artifactWithPreview);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     assert.deepEqual(await readTaskMessages(page, "季度经营复盘"), artifactWithPreview,
       "产物上新增 previewUrl 的任务应原样保留，不升级覆盖");
 
@@ -296,7 +296,7 @@ test("老数据执行过程/产物其它字段被改过时保留原样，不升�
     }));
     await setTaskMessages(page, "季度经营复盘", withTypewriterTrue);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     assert.deepEqual(await readTaskMessages(page, "季度经营复盘"), withTypewriterTrue,
       "needsTypewriter: true 不属于历史流程写的值，应原样保留");
   }, opts);
@@ -316,7 +316,7 @@ test("初始化失败：关联写失败时明确提示并回滚任务，不留�
     await page.evaluate(() => localStorage.clear());
     await page.evaluate(() => sessionStorage.removeItem("wb:fail-links"));
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     await openLibrary(page);
     assert.ok(await page.evaluate(() => localStorage.getItem("bluecloud.demo.bluecloud.library.source-links.v1")));
 
@@ -324,7 +324,7 @@ test("初始化失败：关联写失败时明确提示并回滚任务，不留�
     await page.evaluate(() => sessionStorage.setItem("wb:fail-links", "1"));
     await page.evaluate(() => localStorage.removeItem("bluecloud.demo.bluecloud.library.source-links.v1"));
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     await waitForText(page, "资料库来源未初始化", 8000);
     assert.equal(await page.evaluate(() => localStorage.getItem("bluecloud.demo.bluecloud.library.source-links.v1")), null,
       "失败的关联不应落盘");
@@ -334,7 +334,7 @@ test("初始化失败：关联写失败时明确提示并回滚任务，不留�
     // 故障解除后再次进入，初始化应恢复正常。
     await page.evaluate(() => sessionStorage.removeItem("wb:fail-links"));
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     await openLibrary(page);
     await clickLocate(page, "项目方案.pdf");
     await waitForText(page, "项目方案.pdf", 8000);

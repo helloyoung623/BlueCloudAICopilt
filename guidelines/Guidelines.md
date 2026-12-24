@@ -42,7 +42,16 @@ percentages, a matching progress bar, and a mocked reset date of tomorrow.
 Demo usage still resets on page refresh; the displayed date does not control it.
 The usage-center button is a placeholder
 toast. In real mode the panel shows the existing fixed 90% example; it is not
-connected to actual usage. The old profile-menu entry is absent.
+connected to actual usage. The old profile-menu entry is absent. The panel keeps
+an 8px gap from the gauge and 12px vertical / 15px horizontal padding.
+When demo usage reaches 0% (or the plan-expired preview `?usage=expired` is
+active), a centered banner replaces the composer and suggested questions
+entirely — no textarea, send button, suggested questions, or project picker is
+shown: 800px max width, 8px 12px padding,
+`linear-gradient(90deg, #fef9ec 0%, #fff 100%)` fill,
+`0 0 12px rgba(24,24,24,0.08)` shadow, 16px radius for quota-exhausted and 12px
+for plan-expired, a 16px icon + 8px gap + 14px/22px medium title, and a
+12px/20px muted description indented 24px from the banner edge.
 The control appears over the centered 400px-wide, 60px-high top region and
 fully hides on pointer exit. Mode changes flip the page over a gray backdrop;
 respect the reduced-motion preference.

@@ -54,7 +54,7 @@ test("正确密码：验证成功才切换，保留数据与动画，刷新免�
     assert.equal(await barText(page), "退出演示模式");
 
     // 切换前先写入未发送内容，验证切换不丢数据
-    await page.type('textarea[placeholder="有问题，尽管问"]', "未发送的内容");
+    await page.type('textarea[placeholder="描述任务"]', "未发送的内容");
     await page.click(BAR_BUTTON);
 
     // 记录「弹窗从 DOM 消失」与「页面翻转开始」的先后顺序
@@ -93,7 +93,7 @@ test("正确密码：验证成功才切换，保留数据与动画，刷新免�
 
     // 数据保留
     assert.equal(
-      await page.$eval('textarea[placeholder="有问题，尽管问"]', el => el.value),
+      await page.$eval('textarea[placeholder="描述任务"]', el => el.value),
       "未发送的内容",
     );
 
@@ -234,8 +234,8 @@ test("演示模式有完整凭证时仍使用独立智谱凭证", { timeout: 900
       localStorage.removeItem("wb:demo-model-access");
     });
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]');
-    await page.type('textarea[placeholder="有问题，尽管问"]', "你好");
+    await page.waitForSelector('textarea[placeholder="描述任务"]');
+    await page.type('textarea[placeholder="描述任务"]', "你好");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.body.innerText.includes("已收到：你好"), { timeout: 10000 });
     assert.equal(mock.calls.length, 1);
