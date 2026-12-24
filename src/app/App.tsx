@@ -16,7 +16,7 @@ import { Sheet } from "./components/ui/sheet";
 import { useIsMobile } from "./components/ui/use-mobile";
 import { OperationMenu } from "./components/operation-menu";
 import { AddContentMenu } from "./components/add-content-menu";
-import { WorkbenchPanel } from "./components/workbench-panel";
+import { WorkbenchPanel, type WorkbenchPreview } from "./components/workbench-panel";
 import { WorkbenchResizeHandle, WORKBENCH_MIN_WIDTH, clampWorkbenchRatio, readWorkbenchRatio, saveWorkbenchRatio } from "./components/workbench-resize-handle";
 import { ProjectInstructionDialog, ProjectMembersDialog, ProjectMemberTag } from "./components/project-settings-dialogs";
 import type { ProjectMember } from "./components/project-settings-dialogs";
@@ -645,6 +645,7 @@ export default function App() {
   const [workbenchArtifactId, setWorkbenchArtifactId] = useState<string | null>(null);
   const [workbenchOps, setWorkbenchOps] = useState<ArtifactOperation[] | null>(null);
   // 模型直接给的页面结构（G1 的新路径）。只放内存：刷新即失，不建 Artifact、不写库。
+  const [workbenchPreview, setWorkbenchPreview] = useState<(WorkbenchPreview & { runId: number }) | null>(null);
   const [workbenchSpec, setWorkbenchSpec] = useState<PageSpec | null>(null);
   // 当前已保存版本号（P2-0 编辑态显示「当前 v2」）；旧消息没有 Artifact 时为 null。
   const [workbenchVersion, setWorkbenchVersion] = useState<number | null>(null);
@@ -2875,7 +2876,22 @@ export default function App() {
             }
           }
         }
+        // 预览只属于当前轮次，不能触发消息卡片、导航或 Artifact 写入。
+        if (event.type === "workbench.preview" && workbenchRun) {
+          if (activeHistoryIdRef.current === convId) {
+            const { title, purpose, spec, retry } = event.data;
+            setWorkbenchPreview({
+              runId,
+              title: typeof title === "string" ? title : "",
+              purpose: typeof purpose === "string" ? purpose : "",
+              spec: readPageSpec(spec),
+              retry: retry === true,
+            });
+          }
+          return;
+        }
         if (event.type === "workbench.build") {
+          setWorkbenchPreview(current => current?.runId === runId ? null : current);
           // 服务端已在正文之前把结构算好（create_workbench 产出，或从正文 h3/li 反推）。
           // 收到就立刻把「正在生成工作台」的动效换成真的页面。
           //
@@ -5032,6 +5048,7 @@ export default function App() {
         >
           {workbenchMounted && (
             <WorkbenchPanel
+              preview={workbenchPreview && activeHistoryId !== null && generationByConversation.get(activeHistoryId)?.runId === workbenchPreview.runId ? workbenchPreview : undefined}
               doc={workbenchDoc}
               ops={workbenchOps}
               spec={workbenchSpec}

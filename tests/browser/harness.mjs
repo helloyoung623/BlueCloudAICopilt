@@ -370,6 +370,12 @@ function createSession({ res, call, mock }) {
     return true;
   };
 
+  session.workbenchPreview = preview => {
+    if (!session.open) return false;
+    res.write(sseFrame("workbench.preview", preview));
+    return true;
+  };
+
   // 模拟服务端在正文之前下发结构化工作台（真实服务端拿到 create_workbench 产出后、
   // 发 answer.start 之前发这个事件），右侧分栏据此把动效换成模块卡片。
   // 第二个参数是 PageSpec：给了就走「模型直接编排组件树」的新路径（G1）。

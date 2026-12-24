@@ -1,5 +1,5 @@
 // 「构建工作台」右侧分栏回归：
-//   生成中 → Ripple 点阵球动效；结构到达 → 按模块画的卡片；关掉面板后点回答下方卡片能整份重开。
+//   生成中 → 状态行和流式预览；结构到达 → 按模块画的卡片；关掉面板后点回答下方卡片能整份重开。
 // 这三件事之前都是空白占位，任何一处回退用户看到的都是一片白，所以需要浏览器级别兜住。
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -72,7 +72,7 @@ test("构建工作台：动效先出，结构到后渲染模块卡片，关闭�
 
     // ① 分栏在结构到达前是动效，不能是一片空白
     await page.waitForSelector("[data-workbench-loading]", { timeout: 8000 });
-    await waitForText(page, "生成中", 8000);
+    await waitForText(page, "正在规划工作台", 8000);
     assert.equal((await moduleCards(page)).length, 0, "结构还没到就不该画模块");
     // 生成中标题栏只留「关闭」：这时「更多」里没有任何能作用的东西
     assert.equal(
@@ -474,5 +474,46 @@ test("导航全屏进来后点「新任务」，预览区直接收起不横扫",
     await sleep(400);
     assert.equal(await panelWidth(page), 0, "稍后也不能再撑开");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+test("工作台在定稿前逐块预览，重试清空草稿，只有定稿才能操作", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    const session = await startWorkbenchRound(page, mock);
+    const title = "项目风险总览";
+    const spec = {
+      title, root: "page", nodes: [
+        { id: "page", component: "Page", slots: { children: ["section"] } },
+        { id: "section", component: "Section", props: { title: "交付情况" }, slots: { children: ["list"] } },
+        { id: "list", component: "FieldsBlock", props: { items: ["验收时间"] } },
+      ],
+    };
+    session.workbenchPreview({ title, purpose: "跟踪交付进展" });
+    await page.waitForFunction(() => document.querySelector("[data-workbench-loading]")?.innerText.includes("跟踪交付进展"));
+    session.workbenchPreview({ title, spec });
+    await page.waitForFunction(() => document.querySelector("[data-workbench-loading]")?.innerText.includes("验收时间"));
+    assert.equal(await page.$("[data-workbench-card], [data-workbench-more]"), null);
+    spec.nodes[2].props.items.push("交付负责人");
+    session.workbenchPreview({ title, spec });
+    await page.waitForFunction(() => document.querySelector("[data-workbench-loading]")?.innerText.includes("交付负责人"));
+    session.workbenchPreview({ retry: true });
+    await page.waitForFunction(() => !document.querySelector("[data-workbench-renderer]") && document.body.innerText.includes("正在重新编排页面"));
+    session.workbenchBuild({ name: title, modules: [] }, spec);
+    await page.waitForSelector("[data-workbench-more]");
+    await page.waitForSelector("[data-workbench-section]");
+    assert.equal(await page.$("[data-workbench-loading]"), null);
+    session.finish();
+  });
+});
+
+test("停止工作台生成后丢弃临时预览", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    const session = await startWorkbenchRound(page, mock);
+    session.workbenchPreview({ title: "临时页面", purpose: "尚未定稿" });
+    await waitForText(page, "尚未定稿");
+    assert.ok(await clickAria(page, "暂停生成"));
+    await page.waitForSelector("[data-workbench-empty]");
+    assert.equal(await page.$("[data-workbench-card], [data-workbench-loading]"), null);
+    assert.ok(!(await page.$eval("aside", node => node.innerText)).includes("临时页面"));
   });
 });

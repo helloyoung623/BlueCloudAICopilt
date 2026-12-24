@@ -127,3 +127,23 @@ test('降级链：第一个模型空输出换第二个，两个都空则明确�
     globalThis.fetch = original2
   }
 })
+
+test('流式编排在结束前提供可渲染的部分结构，最终仍校验原文', async t => {
+  const raw = JSON.stringify(GOOD_PAGE)
+  const previews = []
+  const frame = content => 'data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\r\n\r\n'
+  const stream = Array.from(raw, frame).join('')
+  t.mock.method(globalThis, 'fetch', async () => new Response(stream + 'data: [DONE]\n\n'))
+  const options = { config: {}, onPreview: preview => previews.push(preview) }
+  const result = await generatePageSpec(options)
+  assert.equal(result.ok, true)
+  assert.equal(result.raw, raw)
+  assert.equal(previews[0].title, GOOD_PAGE.title)
+  assert.ok(previews.some(p => p.spec?.nodes.some(n => n.component === 'ListBlock')
+    && !p.spec.nodes.some(n => n.component === 'TimelineBlock')))
+  assert.ok(previews.every(p => !p.spec?.intent))
+  globalThis.fetch.mock.mockImplementation(async () => new Response(stream))
+  assert.equal((await generatePageSpec(options)).ok, false, '提前断流不能提交预览')
+  globalThis.fetch.mock.mockImplementation(async () => new Response(frame(raw.slice(0, -2)) + 'data: [DONE]\n\n'))
+  assert.equal((await generatePageSpec(options)).reason, 'invalid_json')
+})

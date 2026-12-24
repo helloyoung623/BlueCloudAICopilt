@@ -949,7 +949,12 @@ export function createRunContext(scope) {
       // 剩得太少就别开了：开也大概率超时，还不如直接走兜底页
       if (attempts > 0 && remaining < 12000) break
       attempts += 1
+      const onPreview = preview => {
+        if (!state.closed) sse(res, 'workbench.preview', preview)
+      }
+      if (attempts > 1) onPreview({ retry: true })
       const result = await generatePageSpec({
+        onPreview,
         configs: modelConfigs,
         userText: lastUserContent,
         previousErrors: attempts > 1 ? specErrors : [],
@@ -981,7 +986,7 @@ export function createRunContext(scope) {
       ...(specFailed ? { errors: specErrors.slice(0, 4), reason } : {}),
     })
     if (state.closed) return
-    // 结构先交给右侧分栏，再发正文：面板从「正在生成工作台」动效直接换成页面。
+    // 结构先交给右侧分栏，再发正文：用完整校验结果替换临时预览。
     // debug 里的 raw 是模型这次的原话（跑批留档用，界面上不显示）。
     sse(res, 'workbench.build', {
       workbench: { name: spec.title, ...(spec.purpose ? { purpose: spec.purpose } : {}), modules: [] },
