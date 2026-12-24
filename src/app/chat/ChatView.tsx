@@ -43,6 +43,7 @@ import { useDemoMode } from "../demo-mode";
 import { UsageNoticeBanner } from "../components/usage-notice-banner";
 import { specWorkbenchKey, useNavWorkbenchIcon } from "../workbench/navigation-store";
 import { workbenchIconSrc } from "../components/workbench-info-dialog";
+import { WorkbenchMoreActions } from "../components/workbench-more-actions";
 import { DeletionApprovalCard } from "./approval-card";
 import { IntentConfirmationCard } from "./intent-confirmation";
 import type { IntentConfirmation } from "./types";
@@ -222,16 +223,21 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
   );
 }
 
-// 工作台构建完成后挂在回答下方的卡片（Figma 10310:68244）：
-// #F7F7F7 底、r8、p8/12、g8；左侧 32×32 白色方块（r8）里放 16×16 图标；
+// 工作台构建完成后挂在回答下方的卡片（Figma 10310:68244 / 10427:67458）：
+// #F7F7F7 底、r8、p8/12、g8，宽度撑满消息列（10427:67458 为 horizontal: fill / alignSelf: stretch）；
+// 左侧 32×32 白色方块（r8）里放 16×16 图标；
 // 标题「工作台名称」14/22 Medium 0.88，副标题「生成中 / 日期」14/22 Regular 0.6。整卡可点，重新展开右侧预览。
+// hover 卡片右侧浮现「更多」，菜单功能与工作台面板标题栏「更多」完全一致。
 // 图标不是写死的：取「更多 → 编辑信息」里选的那个（见 navigation-store 的图标表），换图标卡片跟着变。
-function WorkbenchCard({ workbench, onOpen, instant = false }: {
+function WorkbenchCard({ workbench, onOpen, onRename, onDelete, instant = false }: {
   workbench: NonNullable<Message["workbench"]>;
   onOpen?: (card?: WorkbenchCardRef) => void;
+  onRename?: (card: NonNullable<Message["workbench"]>, name: string, icon: string) => void;
+  onDelete?: (card: NonNullable<Message["workbench"]>) => void;
   instant?: boolean;
 }) {
   const { t } = useLocale();
+  const [menuOpen, setMenuOpen] = useState(false);
   // 与工作台面板同口径：有 artifact 用 artifactId，spec 路径用结构哈希
   const navKey = workbench.artifactId ?? (workbench.spec ? specWorkbenchKey(workbench.spec) : null);
   const iconId = useNavWorkbenchIcon(navKey);
@@ -240,13 +246,14 @@ function WorkbenchCard({ workbench, onOpen, instant = false }: {
       role="button"
       tabIndex={0}
       data-workbench-card
+      data-menu-open={menuOpen ? "true" : undefined}
       onClick={() => onOpen?.(workbench)}
       onKeyDown={event => {
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
         onOpen?.(workbench);
       }}
-      className="flex h-[56px] w-[448px] max-w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[12px] py-[8px] text-left transition-colors hover:bg-[#f2f2f2]"
+      className="group/workbench-card flex h-[56px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[12px] py-[8px] text-left transition-colors hover:bg-[#f2f2f2] data-[menu-open=true]:bg-[#f2f2f2]"
     >
       {/* 白底 32 方块 + 16 图标（Figma 10310:68244 里的 Icon 层），不再是蓝青渐变 */}
       <span aria-hidden data-workbench-card-icon className="flex size-[32px] shrink-0 items-center justify-center rounded-[8px] bg-white">
@@ -261,6 +268,24 @@ function WorkbenchCard({ workbench, onOpen, instant = false }: {
           {workbench.date}
         </span>
       </div>
+      {/* 与面板「更多」共用一套操作；默认隐藏，hover 卡片 / 键盘聚焦 / 菜单打开时显现 */}
+      <span
+        className={`flex shrink-0 items-center transition-opacity ${
+          menuOpen
+            ? "opacity-100"
+            : "pointer-events-none opacity-0 group-hover/workbench-card:pointer-events-auto group-hover/workbench-card:opacity-100 group-focus-within/workbench-card:pointer-events-auto group-focus-within/workbench-card:opacity-100"
+        }`}
+      >
+        <WorkbenchMoreActions
+          scope="card"
+          workbenchKey={navKey}
+          name={workbench.name || t("工作台")}
+          spec={workbench.spec}
+          onRename={(name, nextIcon) => onRename?.(workbench, name, nextIcon)}
+          onDelete={() => onDelete?.(workbench)}
+          onMenuChange={setMenuOpen}
+        />
+      </span>
     </div>
   );
 }
@@ -418,13 +443,15 @@ function SendStateTip({ state, retryable = false, onRetry }: { state: "failed" |
   );
 }
 
-function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable }: {
+function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
   onDownloadArtifact: (artifact: TaskArtifact) => void;
   onOpenAutomation?: (taskId: string) => void;
   onAutomationOperate?: (label: string, taskId: string) => void;
   onOpenWorkbench?: (card?: WorkbenchCardRef) => void;
+  onRenameWorkbenchCard?: (card: NonNullable<Message["workbench"]>, name: string, icon: string) => void;
+  onDeleteWorkbenchCard?: (card: NonNullable<Message["workbench"]>) => void;
   onFollowUp?: (text: string) => void;
   onQuote?: (payload: QuotePayload) => void;
   onEditMessage?: (index: number) => void;
@@ -596,7 +623,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
           )}
           {/* 工作台卡片（Figma 10310:68244）：构建完成后挂出，点击重新展开右侧工作台预览 */}
           {msg.workbench && textDone && (
-            <WorkbenchCard workbench={msg.workbench} onOpen={onOpenWorkbench} instant={localInstant} />
+            <WorkbenchCard workbench={msg.workbench} onOpen={onOpenWorkbench} onRename={onRenameWorkbenchCard} onDelete={onDeleteWorkbenchCard} instant={localInstant} />
           )}
           {msg.artifacts && msg.artifacts.length > 0 && (
             <div className="artifact-grid grid w-full gap-[12px]">
@@ -694,7 +721,7 @@ function approvalNoticeText(approval: ApprovalMessage): string | undefined {
   }
 }
 
-function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation }: {
+function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation }: {
   input: string;
   onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
   /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
@@ -715,6 +742,8 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   onOpenAutomation?: (taskId: string) => void;
   onAutomationOperate?: (label: string, taskId: string) => void;
   onOpenWorkbench?: (card?: WorkbenchCardRef) => void;
+  onRenameWorkbenchCard?: (card: NonNullable<Message["workbench"]>, name: string, icon: string) => void;
+  onDeleteWorkbenchCard?: (card: NonNullable<Message["workbench"]>) => void;
   onOpenConnectors?: () => void;
   onResolveDeletionApproval?: (approval: ApprovalMessage, decision: "approve" | "reject", scope: "once" | "conversation") => void;
   onRetryApprovalVerification?: (conversationId: number, approvalId: string) => void;
@@ -1325,7 +1354,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
                     <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
-                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={msg} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
+                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={msg} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onRenameWorkbenchCard={onRenameWorkbenchCard} onDeleteWorkbenchCard={onDeleteWorkbenchCard} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
                     </MessageEnter>
                     {approval && approvalNotice ? (
                       <div

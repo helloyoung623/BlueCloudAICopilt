@@ -26,7 +26,7 @@ function ChatHeader({ title, projectBreadcrumb, projectOverview, actions, sideba
       {mobile ? (
         <>
           <SheetTrigger asChild>
-            <button type="button" aria-label={t("展开导航")} className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] p-[4px] hover:bg-[#f7f7f7]">
+            <button type="button" data-sidebar-expand-trigger aria-label={t("展开导航")} className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] p-[4px] hover:bg-[#f7f7f7]">
               <img alt="" src="/assets/81b0c.svg" />
             </button>
           </SheetTrigger>
@@ -36,7 +36,7 @@ function ChatHeader({ title, projectBreadcrumb, projectOverview, actions, sideba
         </>
       ) : !sidebarOpen && (
         <>
-          <button className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]" onClick={onSidebarToggle} aria-label={t("展开侧边栏")}>
+          <button data-sidebar-expand-trigger className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]" onClick={onSidebarToggle} aria-label={t("展开侧边栏")}>
             <span aria-hidden className="relative size-[16px] shrink-0">
               <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/0c886.svg" />
             </span>
