@@ -47,6 +47,7 @@
   "spec-render.test.mjs": 33.7,
   "task-draft-retention.test.mjs": 174.5,
   "usage-indicator.test.mjs": 15.4,
+  "workbench-card-more.test.mjs": 33.2,
   "workbench-card-sync.test.mjs": 13.1,
   "workbench-library.test.mjs": 38.3,
   "workbench-loading-ripple.test.mjs": 20.7,
