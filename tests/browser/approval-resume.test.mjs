@@ -294,7 +294,7 @@ test("保守分类：HTTP 错误缺 outcome 时按 unknown 处理，不恢复按
 
 // ---- 刷新后的只读核验恢复 -------------------------------------------------
 const APPROVAL_CARD = '[data-testid="deletion-approval-card"]';
-const CHAT_TEXTAREA = 'textarea[placeholder="有问题，尽管问"]';
+const CHAT_TEXTAREA = 'textarea[placeholder="描述任务"]';
 
 async function reloadAndWaitReady(page) {
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -305,7 +305,7 @@ async function reloadAndWaitReady(page) {
 // 输入框真实可用：存在可见的 textarea，且没有祖先用 opacity-0 / pointer-events-none 隐藏它
 // （终态审批提示不得再占据底部输入区）。
 const composerReady = (page) => page.evaluate(() => {
-  const textareas = [...document.querySelectorAll('textarea[placeholder="有问题，尽管问"]')];
+  const textareas = [...document.querySelectorAll('textarea[placeholder="描述任务"]')];
   const textarea = textareas.find(node => node.offsetParent && node.getBoundingClientRect().width > 0);
   if (!textarea) return false;
   for (let node = textarea; node && node !== document.body; node = node.parentElement) {

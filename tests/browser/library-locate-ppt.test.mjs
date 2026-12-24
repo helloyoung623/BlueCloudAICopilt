@@ -124,7 +124,7 @@ test("旧任务被删过部分消息：残留用户附件关联不跳用户消�
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     await openLibrary(page);
 
     // 造一份老种子数据，再把其中一条用户上传消息删掉：任务被用户改过，链接仍指向那条附件。
@@ -150,7 +150,7 @@ test("旧任务被删过部分消息：残留用户附件关联不跳用户消�
     }, CONVERSATIONS_KEY);
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     const after = await page.evaluate(({ key, id }) => {
       const conversations = JSON.parse(localStorage.getItem(key));
@@ -189,7 +189,7 @@ test("模拟 PPT 生成流程不写真实模式来源关联", { timeout: 180000 
     await page.click(".mpd-input");
     await page.keyboard.type("123456", { delay: 30 });
     await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") === "off", { timeout: 8000 });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     await page.evaluate(() => {
       window.__realLinkWrites = [];
@@ -242,7 +242,7 @@ test("最后一轮回答超过一屏时，定位仍停在目标文件卡片上",
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     await openLibrary(page);
     // 把来源任务最后一条 AI 回复撑到远超一屏：会话随之贴底，这正是用户点定位后
@@ -260,7 +260,7 @@ test("最后一轮回答超过一屏时，定位仍停在目标文件卡片上",
     }, CONVERSATIONS_KEY);
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     await openLibrary(page);
     await clickLocate(page, "项目方案.pdf");

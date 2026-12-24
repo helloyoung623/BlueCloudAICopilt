@@ -1307,7 +1307,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
           </div>}
         </div>
         <div className="h-[20px] shrink-0 p-[4px] opacity-0">
-          <span className="text-[10px] text-[rgba(0,0,0,0.26)]">{t("内容由AI生成，仅供参考")}</span>
+          <span className="text-[10px] text-[rgba(0,0,0,0.26)]">{t("内容由AI生成，请注意核实")}</span>
         </div>
       </div>
 

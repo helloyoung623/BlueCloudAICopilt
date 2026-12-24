@@ -189,7 +189,7 @@ test("自动化详情 header 图标按钮按设计稿 32×32 / 图标 20×20 / �
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     assert.ok(await clickText(page, "自动化任务"), "应进入自动化任务页");
     // 演示种子会给每个任务配一条同名「创建会话」，按文字点击会落到侧栏会话；
     // 这里要打开的是自动化详情，改为精确点击自动化任务卡片本体。

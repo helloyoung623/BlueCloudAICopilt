@@ -12,7 +12,7 @@ setupBrowserFixture(fixture => { ({ app, browser } = fixture); });
 // 的链路（刷新后终态保留），因此在真实模式下运行：真实模式数据契约不变，仍落 localStorage。
 const DEMO_CONVERSATIONS_KEY = "bluecloud.app.conversations";
 const APPROVAL_CARD = '[data-testid="deletion-approval-card"]';
-const CHAT_TEXTAREA = 'textarea[placeholder="有问题，尽管问"]';
+const CHAT_TEXTAREA = 'textarea[placeholder="描述任务"]';
 
 const control = {
   id: 920000,

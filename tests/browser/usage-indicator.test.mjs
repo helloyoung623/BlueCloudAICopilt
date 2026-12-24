@@ -11,7 +11,7 @@ setupBrowserFixture(fixture => {
 
 const meter = '[role="meter"][aria-label="剩余用量"]';
 const panel = '[role="dialog"][aria-label="剩余用量"]';
-const textarea = 'textarea[placeholder="有问题，尽管问"]';
+const textarea = 'textarea[placeholder="描述任务"]';
 
 test("演示用量按提问递减、按阈值变色，耗尽后阻止提问并在刷新后重置", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page }) => {

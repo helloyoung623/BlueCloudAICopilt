@@ -11,7 +11,7 @@ setupBrowserFixture(fixture => { ({ app, browser } = fixture); });
 // 演示模式已改为「用户操作不落盘、刷新回 mock」，与本文件断言冲突。
 const DEMO_CONVERSATIONS_KEY = "bluecloud.app.conversations";
 const APPROVAL_CARD = '[data-testid="deletion-approval-card"]';
-const CHAT_TEXTAREA = 'textarea[placeholder="有问题，尽管问"]';
+const CHAT_TEXTAREA = 'textarea[placeholder="描述任务"]';
 const FILE_REFUSAL = "没有找到可删除的项目来源文件，文件未删除";
 const PROJECTS_KEY = "bluecloud.app.projects";
 

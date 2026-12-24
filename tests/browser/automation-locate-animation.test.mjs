@@ -44,7 +44,7 @@ test("自动化执行记录的定位与资料库定位用同一套闪烁", { tim
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     // 故意把执行记录落点指到用户提问：图钉仍应落到这条提问后面的 AI 结果消息。
     const seeded = await page.evaluate(({ conversationsKey, automationKey, taskSchedule }) => {
@@ -82,7 +82,7 @@ test("自动化执行记录的定位与资料库定位用同一套闪烁", { tim
     assert.ok(seeded.resultIndex >= 0, "演示会话里应有提问后面的 AI 回复");
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     assert.ok(await clickText(page, "自动化任务"), "应能进入自动化任务页");
     await waitForText(page, "每日早报", 8000);
@@ -159,7 +159,7 @@ test("演示自动化执行记录图钉定位到创建会话，能看到创建�
   await withPage(browser, app, async ({ page, errors }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     const seeded = await page.evaluate(({ conversationsKey, automationKey }) => {
       const conversations = JSON.parse(localStorage.getItem(conversationsKey) ?? "[]");
@@ -232,7 +232,7 @@ test("已有本地演示数据缺落点时，加载后自动补齐创建会话",
   await withPage(browser, app, async ({ page, errors }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     // 模拟老版本种子：删掉创建会话、任务去掉 sourceConversationId 与记录落点。
     await page.evaluate(({ conversationsKey, automationKey }) => {
@@ -248,7 +248,7 @@ test("已有本地演示数据缺落点时，加载后自动补齐创建会话",
     }, { conversationsKey: CONVERSATIONS_KEY, automationKey: AUTOMATION_KEY });
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     await page.waitForFunction(({ conversationsKey, automationKey }) => {
       const conversations = JSON.parse(localStorage.getItem(conversationsKey) ?? "[]");
       const tasks = JSON.parse(localStorage.getItem(automationKey) ?? "[]");
@@ -273,7 +273,7 @@ test("旧数据的每周经营复盘：补齐运行消息后会话有 3 条用�
   await withPage(browser, app, async ({ page, errors }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     // 模拟合并前落盘的旧数据：每周经营复盘已有创建会话（只有创建两轮消息，没有执行过程），
     // 两条执行记录都没有落点——正是截图里「只有 1 条数据」的来源。
@@ -292,7 +292,7 @@ test("旧数据的每周经营复盘：补齐运行消息后会话有 3 条用�
 
     // 刷新触发升级：缺落点的执行记录就地补消息
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     await page.waitForFunction(({ conversationsKey, automationKey }) => {
       const conversations = JSON.parse(localStorage.getItem(conversationsKey) ?? "[]");
       const tasks = JSON.parse(localStorage.getItem(automationKey) ?? "[]");
@@ -332,7 +332,7 @@ test("执行记录图钉把目标消息滚进视口，并带出该轮执行过�
   await withPage(browser, app, async ({ page, errors }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     const seeded = await page.evaluate(({ conversationsKey, automationKey }) => {
       const tasks = JSON.parse(localStorage.getItem(automationKey) ?? "[]");
@@ -448,7 +448,7 @@ test("会话里点开自动化卡片：左侧导航留着，卡片仍停在视�
     await page.setViewport({ width: 820, height: 820, deviceScaleFactor: 1 });
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     // 打开演示种子里的「每日早报」创建会话（侧栏任务行，不是自动化任务页里的卡片）
     // 侧栏任务行有拖拽手势，必须用真实指针点，el.click() 不会触发选中。
