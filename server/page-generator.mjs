@@ -12,6 +12,10 @@
 import { EventSourceParserStream } from 'eventsource-parser/stream'
 import { parse, ARR, OBJ } from 'partial-json'
 import { normalizeSpec, specCatalogText } from './spec.mjs'
+import {
+  PROJECT_BOARD_CHARTS, PROJECT_BOARD_PURPOSE, PROJECT_BOARD_TITLE,
+  buildProjectBoardSpec, buildProjectBoardTree, isProjectBoardRequest,
+} from './project-board-spec.mjs'
 
 /** 测试和日志用它认出「这次请求是页面编排」，而不是推荐追问或正文生成。 */
 export const SPEC_PROMPT_MARK = '【页面编排器】'
@@ -170,10 +174,37 @@ export async function generatePageSpec({
   timeoutMs = 45000,
   maxTokens = 3600,
   onPreview,
+  previewIntervalMs = 900,
 } = {}) {
   // configs（降级链）优先；兼容旧的单 config 调用（测试 / 其它入口）。
   const chain = Array.isArray(configs) && configs.length ? configs : (config ? [config] : [])
   const startedAt = Date.now()
+  // 确定性「项目看板」样例：线上与本地演示代理共用同一组 9 张图表，按节奏分阶段下发预览，
+  // 稳定复现流式绘制过程；其它工作台请求仍走下面的真实模型生成。
+  if (isProjectBoardRequest(userText)) {
+    onPreview?.({ title: PROJECT_BOARD_TITLE, purpose: PROJECT_BOARD_PURPOSE })
+    for (let step = 1; step <= PROJECT_BOARD_CHARTS.length; step += 1) {
+      if (signal?.aborted) break
+      if (step > 1 && previewIntervalMs > 0) {
+        await new Promise(resolve => setTimeout(resolve, previewIntervalMs))
+        if (signal?.aborted) break
+      }
+      onPreview?.({
+        title: PROJECT_BOARD_TITLE,
+        purpose: PROJECT_BOARD_PURPOSE,
+        spec: buildProjectBoardSpec(step),
+      })
+    }
+    const board = buildProjectBoardTree()
+    return {
+      ok: true,
+      spec: buildProjectBoardSpec(),
+      raw: JSON.stringify({ title: board.title, purpose: board.purpose, intent: board.intent, tree: board.tree }),
+      errors: [],
+      elapsedMs: Date.now() - startedAt,
+      reason: '',
+    }
+  }
   const messages = [{ role: 'system', content: pageSpecPrompt() }]
   if (previousErrors.length) messages.push({ role: 'user', content: specRepairNote(previousErrors) })
   messages.push({ role: 'user', content: `任务：${String(userText ?? '').trim() || '一个数据工作台'}\n现在只输出 JSON。` })

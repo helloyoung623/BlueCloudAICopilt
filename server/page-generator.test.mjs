@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { generatePageSpec, pageSpecPrompt, parseSpecJson, SPEC_PROMPT_MARK, specRepairNote } from './page-generator.mjs'
-import { SPEC_COMPONENTS } from './spec.mjs'
+import { SPEC_COMPONENTS, normalizeSpec } from './spec.mjs'
+import { PROJECT_BOARD_TITLE, buildProjectBoardSpec, buildProjectBoardTree, isProjectBoardRequest } from './project-board-spec.mjs'
 
 const GOOD_PAGE = {
   title: '客户管理工作台',
@@ -150,4 +151,33 @@ test('流式编排在结束前提供可渲染的部分结构，最终仍校验�
   assert.equal((await generatePageSpec(options)).ok, false, '提前断流不能提交预览')
   globalThis.fetch.mock.mockImplementation(async () => new Response(frame(raw.slice(0, -2)) + 'data: [DONE]\n\n'))
   assert.equal((await generatePageSpec(options)).reason, 'invalid_json')
+})
+
+test('项目看板：确定性 9 图样例通过校验，按阶段下发预览且不调模型', async t => {
+  assert.equal(isProjectBoardRequest('帮我搭建一个项目看板，展示目标达成率'), true)
+  assert.equal(isProjectBoardRequest('帮我搭建一个项目管理工作台'), false)
+  const spec = buildProjectBoardSpec()
+  assert.equal(normalizeSpec(buildProjectBoardTree()).ok, true)
+  assert.equal(spec.nodes.filter(n => n.component === 'ChartBlock').length, 9)
+
+  const previews = []
+  let fetched = 0
+  t.mock.method(globalThis, 'fetch', async () => { fetched += 1; throw new Error('不该调用模型') })
+  const result = await generatePageSpec({
+    userText: '帮我搭建一个项目看板，展示目标达成率、任务分布和近 20 周交付情况',
+    onPreview: preview => previews.push(preview),
+    previewIntervalMs: 0,
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.spec.title, PROJECT_BOARD_TITLE)
+  assert.deepEqual(result.spec, spec)
+  assert.equal(fetched, 0)
+  assert.equal(previews.length, 10, '标题 1 次 + 9 张图表各 1 次渐进预览')
+  assert.equal(previews[0].title, PROJECT_BOARD_TITLE)
+  assert.equal(previews[0].spec, undefined, '首帧只给标题，让点阵球先出')
+  assert.equal(previews[9].spec.nodes.filter(n => n.component === 'ChartBlock').length, 9)
+  assert.deepEqual(
+    previews.slice(1).map(p => p.spec.nodes.filter(n => n.component === 'ChartBlock').length),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9],
+  )
 })
