@@ -1873,10 +1873,10 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               if (entry.kind === "ghost") {
                 const { task, index } = entry.ghost;
                 return (
-                  <div key={`ghost:${task.id}`} className="relative pointer-events-none" aria-hidden data-sidebar-task-ghost={task.id} data-task-index={index}>
+                  <div key={`ghost:${task.id}`} className="relative pointer-events-none" aria-hidden data-sidebar-task-ghost={task.id} data-sidebar-task-ghost-title={task.title} data-task-index={index}>
                     <div className="sidebar-task-row-exit overflow-hidden">
                       <div className="w-full h-[40px] rounded-[8px] flex items-center gap-[8px] pl-[12px] pr-[4px] py-[8px] text-left">
-                        <p className="sidebar-task-title-exit flex-1 min-w-0 text-[14px] leading-[22px] tracking-[0.014px] truncate">{task.title}</p>
+                        <p className="sidebar-task-title-exit flex-1 min-w-0 text-[14px] leading-[22px] tracking-[0.014px] truncate" data-ghost-title={task.title} />
                       </div>
                     </div>
                   </div>

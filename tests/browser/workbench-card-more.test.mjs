@@ -130,7 +130,9 @@ async function startTaskMotionSampler(page, { target, lower, duration = 1400 }) 
           title: ghostTitle ? infoOf(ghostTitle) : null,
           ariaHidden: ghost.getAttribute("aria-hidden"),
           pointerEvents: getComputedStyle(ghost).pointerEvents,
-          text: (ghost.textContent || "").trim(),
+          // ghost 标题由 CSS 伪元素 attr(data-ghost-title) 绘制，DOM 文本为空，这里读属性验证文案
+          text: ghost.getAttribute("data-sidebar-task-ghost-title") ?? "",
+          domText: (ghost.textContent || "").trim(),
         } : null,
         ghosts: document.querySelectorAll("[data-sidebar-task-ghost]").length,
         entering: document.querySelectorAll("[data-sidebar-task-enter]").length,
@@ -541,6 +543,7 @@ test("卡片 hover 更多：菜单三项与面板一致，编辑信息与添加�
     const firstGhost = ghostFrames[0];
     const lastGhost = ghostFrames[ghostFrames.length - 1];
     assert.equal(firstGhost.ghost.text, TASK_TITLE, "退出中的 ghost 行应是被删除任务的名称");
+    assert.equal(firstGhost.ghost.domText, "", "ghost 标题只做视觉残影，不应进入 DOM 文本");
     assert.ok(firstGhost.ghost.titleOpacity >= 0.85, `删除开始时任务名应从接近 100% 不透明开始淡出（${firstGhost.ghost.titleOpacity}）`);
     assert.ok(firstGhost.ghost.row.height >= 38, `行收起前应先保持 40px 高度（${firstGhost.ghost.row.height}）`);
     assert.ok(lastGhost.ghost.titleOpacity <= 0.05 && lastGhost.ghost.row.height <= 2,

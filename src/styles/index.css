@@ -323,6 +323,16 @@
   animation: sidebar-task-title-exit 400ms cubic-bezier(0.2, 0, 0, 1) both;
 }
 
+/* 退出中的 ghost 行只做视觉残影：标题文字用伪元素绘制，不进入 DOM 文本，
+   删除后侧栏的 textContent 立刻不再包含已删任务名（读屏、查找也不会命中）。 */
+.sidebar-task-title-exit::before {
+  content: attr(data-ghost-title);
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sidebar-task-row-enter,
   .sidebar-task-title-enter,
