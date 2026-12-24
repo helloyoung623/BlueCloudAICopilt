@@ -17,7 +17,8 @@ export type ProcessVariant = "requirement" | "outline" | "ppt";
 export type ProcessPreset = { goal?: string; running: string; summary?: string; title?: string; actions: { label: string; icon: ToolKind }[] };
 
 // 真 agent 的一轮「行动说明 + 执行意图」：每轮工具调用产生一组。
-export type AgentRound = { round?: number; summary: string; title?: string; actions: ProcessPreset["actions"]; progress: { shown: number; batchStart: number }; slots?: number[] };
+export type DrawingGroup = { title: string; summary?: string; actions: ProcessPreset["actions"]; done: boolean };
+export type AgentRound = { drawing?: DrawingGroup[]; round?: number; summary: string; title?: string; actions: ProcessPreset["actions"]; progress: { shown: number; batchStart: number }; slots?: number[] };
 
 // 右侧分栏渲染的工作台结构：服务端 create_workbench 的产出（或从正文反推的等价结构）。
 // module.source 是数据来源短标签（连接器 / 项目资料 / 手动录入），没有就不画。

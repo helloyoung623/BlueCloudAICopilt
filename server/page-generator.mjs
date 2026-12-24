@@ -1,4 +1,4 @@
-// 工作台页面结构的生成通道：一次非流式结构化生成，不依赖 tool_calls。
+// 工作台页面结构的生成通道：一次流式结构化生成，不依赖 tool_calls。
 //
 // 为什么不用工具（create_workbench 的 page）：实测 glm-4-flash 在带 page 的工具 schema 下
 // 会「生成了 token 但上游把这次 completion 丢掉」——finish_reason=stop、content 为空、
@@ -6,9 +6,11 @@
 // 连 tool_choice=required 都不保证。但同一个模型被要求「只输出 JSON」时，5/5 都能给出
 // 可解析、可校验的组件树。
 //
-// 所以这条链路自己负责：拼提示词 → 调一次非流式 → 取出 JSON → normalizeSpec 校验。
+// 所以这条链路自己负责：拼提示词 → 调一次模型 → 取出 JSON → normalizeSpec 校验。
 // 失败不在这里重试：调用方按「首次 + 最多一次修复」决定要不要带着错误再要一次。
 
+import { EventSourceParserStream } from 'eventsource-parser/stream'
+import { parse, ARR, OBJ } from 'partial-json'
 import { normalizeSpec, specCatalogText } from './spec.mjs'
 
 /** 测试和日志用它认出「这次请求是页面编排」，而不是推荐追问或正文生成。 */
@@ -28,7 +30,8 @@ const RULES = [
     + 'TableBlock 要 columns + rows；ListBlock 要 entries（每条 {title, meta?, status?}）；'
     + 'ProgressBlock 要 bars（{label, value}）；TimelineBlock 要 events（{time, title, detail?}）；FieldsBlock 要 items（字符串数组）。'
     + 'status 只写 ok / warn / risk / todo 四个值。',
-  '【规模】节点总数控制在 6~10 个（最多 12），嵌套不超过 4 层；表格 2~3 行、清单 2~3 条、时间线 2 条、'
+  '【多图看板】需要数据看板时，根据数据挑选不同的 ChartBlock。指标可用 GridRow 三列并排，长趋势独占一行，构成与进度两列。不要为了凑数编造指标。',
+  '【规模】节点总数控制在 6~10 个（普通页面最多 12，多图看板最多 16），嵌套不超过 4 层；表格 2~3 行、清单 2~3 条、时间线 2 条、'
     + '进度 2 条、字段 3~5 个。文字要短：区块标题 4~10 字，单元格与条目不超过 8 字。'
     + '宁少不炸：少写一块也比写超时/写坏括号好。一页只留一个视觉重心，不要给每个区块都套边框。',
 ]
@@ -88,6 +91,70 @@ export function specRepairNote(errors) {
   ].join('\n')
 }
 
+// 等当前分区或独立内容块闭合再交给前端，避免按半张表格的高度画框。
+// 只跟踪未闭合对象的起点，跳过字符串里的括号和转义引号。
+function completeModulePrefix(source) {
+  const open = []
+  const tokens = /("component"\s*:\s*"(?:Section|\w+Block)")|"(?:\\.|[^"\\])*(?:"|$)|[{}]/g
+  for (const match of source.matchAll(tokens)) {
+    if (match[0] === '{') open.push({ start: match.index, module: false })
+    else if (match[0] === '}') open.pop()
+    else if (match[1] && open.length) open.at(-1).module = true
+  }
+  const pending = open.find(entry => entry.module)
+  return pending ? source.slice(0, pending.start) : source
+}
+
+// 只为预览补齐未闭合的容器。最终结果必须用原文重新解析、校验。
+function previewFromPrefix(content) {
+  const start = content.indexOf('{')
+  if (start < 0) return null
+  try {
+    const parsed = parse(completeModulePrefix(content.slice(start)), ARR | OBJ)
+    const page = parsed.page ?? parsed
+    const title = typeof page.title === 'string' ? page.title.slice(0, 24) : ''
+    const purpose = typeof page.purpose === 'string' ? page.purpose.slice(0, 120) : ''
+    const spec = page.tree ? normalizeSpec(page).spec : null
+    if (!title && !purpose && !spec) return null
+    if (spec) {
+      delete spec.intent
+      delete spec.data
+    }
+    return { title, purpose, spec }
+  } catch {
+    return null
+  }
+}
+
+async function readPageStream(response, onPreview) {
+  const events = response.body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream())
+  let content = ''
+  let finishReason = ''
+  let lastPreview = ''
+  let hasLayout = false
+  for await (const { data } of events) {
+    if (data.trim() === '[DONE]') return { content, finishReason }
+    const frame = JSON.parse(data)
+    if (frame.error) throw new Error('页面编排流异常')
+    const choice = frame.choices?.[0]
+    if (choice?.finish_reason) finishReason = choice.finish_reason
+    const delta = choice?.delta?.content
+    if (typeof delta !== 'string' || !delta) continue
+    content += delta
+    // 只在字段或容器结束时尝试更新，跳过不完整节点和重复快照。
+    if (!/[},\]]/.test(delta)) continue
+    const preview = previewFromPrefix(content)
+    if (!preview) continue
+    const key = JSON.stringify(preview)
+    if (key === lastPreview || (!preview.spec && hasLayout)) continue
+    if (preview.spec) hasLayout = true
+    lastPreview = key
+    onPreview(preview)
+  }
+  if (!finishReason) throw new Error('页面编排流提前结束')
+  return { content, finishReason }
+}
+
 /**
  * 生成一次页面结构。
  * 返回 { ok, spec, raw, errors, elapsedMs, reason }：
@@ -102,6 +169,7 @@ export async function generatePageSpec({
   signal,
   timeoutMs = 45000,
   maxTokens = 3600,
+  onPreview,
 } = {}) {
   // configs（降级链）优先；兼容旧的单 config 调用（测试 / 其它入口）。
   const chain = Array.isArray(configs) && configs.length ? configs : (config ? [config] : [])
@@ -127,7 +195,7 @@ export async function generatePageSpec({
         body: JSON.stringify({
           model: cfg.model,
           messages,
-          stream: false,
+          stream: Boolean(onPreview),
           temperature: 0.4,
           max_tokens: maxTokens,
         }),
@@ -143,9 +211,17 @@ export async function generatePageSpec({
         failure = message
         reason = 'http'
       } else {
-        const data = await response.json()
-        content = String(data?.choices?.[0]?.message?.content ?? '')
-        const finishReason = data?.choices?.[0]?.finish_reason ?? ''
+        let finishReason
+        if (onPreview && !response.headers.get('content-type')?.includes('application/json')) {
+          const result = await readPageStream(response, onPreview)
+          content = result.content
+          finishReason = result.finishReason
+        } else {
+          // 兼容只返回一次完整 JSON 的上游。
+          const data = await response.json()
+          content = String(data?.choices?.[0]?.message?.content ?? '')
+          finishReason = data?.choices?.[0]?.finish_reason
+        }
         if (!content.trim()) {
           failure = `模型这次没有输出内容（finish_reason=${finishReason || '未知'}）`
           reason = 'empty'
@@ -162,7 +238,8 @@ export async function generatePageSpec({
   let content = ''
   let failure = ''
   let reason = ''
-  for (const cfg of chain) {
+  for (const [index, cfg] of chain.entries()) {
+    if (index > 0) onPreview?.({ retry: true })
     const attempt = await tryOnce(cfg)
     content = attempt.content
     failure = attempt.failure

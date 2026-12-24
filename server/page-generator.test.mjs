@@ -77,7 +77,7 @@ test('模型没输出内容时判失败，并把 finish_reason 写进错误', as
 })
 
 test('结构不合法时把校验错误原样带出（调用方据此再要一次）', async () => {
-  const bad = { title: '坏的', tree: { component: 'ChartBlock', props: {} } }
+  const bad = { title: '坏的', tree: { component: 'UnknownBlock', props: {} } }
   const result = await withFakeModel(JSON.stringify(bad), () =>
     generatePageSpec({ config: { baseUrl: 'http://localhost:1', apiKey: 'k', model: 'm' }, userText: '做一个工作台' }))
   assert.equal(result.ok, false)
@@ -126,4 +126,28 @@ test('降级链：第一个模型空输出换第二个，两个都空则明确�
   } finally {
     globalThis.fetch = original2
   }
+})
+
+test('流式编排在结束前提供可渲染的部分结构，最终仍校验原文', async t => {
+  const raw = JSON.stringify(GOOD_PAGE)
+  const previews = []
+  const frame = content => 'data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\r\n\r\n'
+  const stream = Array.from(raw, frame).join('')
+  t.mock.method(globalThis, 'fetch', async () => new Response(stream + 'data: [DONE]\n\n'))
+  const options = { config: {}, onPreview: preview => previews.push(preview) }
+  const result = await generatePageSpec(options)
+  assert.equal(result.ok, true)
+  assert.equal(result.raw, raw)
+  assert.equal(previews[0].title, GOOD_PAGE.title)
+  assert.ok(previews.some(p => p.spec?.nodes.some(n => n.component === 'ListBlock')
+    && !p.spec.nodes.some(n => n.component === 'TimelineBlock')))
+  assert.ok(previews.every(p => !p.spec?.intent))
+  for (const preview of previews) {
+    const sections = preview.spec?.nodes.filter(n => n.component === 'Section') ?? []
+    assert.ok(sections.every(section => section.slots.children?.length), '不能先按空标题测量分区高度')
+  }
+  globalThis.fetch.mock.mockImplementation(async () => new Response(stream))
+  assert.equal((await generatePageSpec(options)).ok, false, '提前断流不能提交预览')
+  globalThis.fetch.mock.mockImplementation(async () => new Response(frame(raw.slice(0, -2)) + 'data: [DONE]\n\n'))
+  assert.equal((await generatePageSpec(options)).reason, 'invalid_json')
 })

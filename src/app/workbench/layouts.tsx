@@ -30,7 +30,8 @@ export function Page({
   purpose?: string;
   children?: ReactNode;
 }) {
-  const gap = density === "compact" ? "gap-[14px]" : "gap-[22px]";
+  // 上下分区间距与 GridRow 的左右列间距保持一致：normal 16px，compact 12px。
+  const gap = density === "compact" ? "gap-[12px]" : "gap-[16px]";
   return (
     <div data-workbench-page data-density={density} className={`@container flex w-full min-w-0 flex-col ${gap}`}>
       {children}
@@ -67,7 +68,7 @@ export function Section({
       className={`flex min-w-0 flex-col gap-[10px] ${divider ? "border-t border-[#f2f2f2] pt-[16px]" : ""}`}
     >
       {hasHead && (
-        <div className="flex min-w-0 items-start justify-between gap-[12px]">
+        <div data-section-heading className="flex min-w-0 items-start justify-between gap-[12px]">
           <div className="flex min-w-0 flex-col gap-[2px]">
             <div className="flex min-w-0 items-center gap-[8px]">
               {title && (

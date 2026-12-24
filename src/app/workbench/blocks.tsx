@@ -18,7 +18,7 @@ const STATUS_DOT: Record<string, string> = {
 export function FieldsBlock({ items }: { items: string[] }) {
   if (!items.length) return null;
   return (
-    <ul className="flex flex-wrap gap-[6px]">
+    <ul data-workbench-fields className="flex flex-wrap gap-[6px]">
       {items.map((item, index) => (
         <li
           key={`${item}-${index}`}

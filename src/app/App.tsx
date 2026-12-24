@@ -16,7 +16,7 @@ import { Sheet } from "./components/ui/sheet";
 import { useIsMobile } from "./components/ui/use-mobile";
 import { OperationMenu } from "./components/operation-menu";
 import { AddContentMenu } from "./components/add-content-menu";
-import { WorkbenchPanel } from "./components/workbench-panel";
+import { WorkbenchPanel, type WorkbenchPreview } from "./components/workbench-panel";
 import { WorkbenchResizeHandle, WORKBENCH_MIN_WIDTH, clampWorkbenchRatio, readWorkbenchRatio, saveWorkbenchRatio } from "./components/workbench-resize-handle";
 import { ProjectInstructionDialog, ProjectMembersDialog, ProjectMemberTag } from "./components/project-settings-dialogs";
 import type { ProjectMember } from "./components/project-settings-dialogs";
@@ -610,6 +610,7 @@ export default function App() {
       setWorkbenchFsPhase("off");
     }
     setWorkbenchPanelOpen(false);
+    setWorkbenchCardSeed(null);
   }, []);
   // 这次关闭已经落在最终宽度，把标记撤掉，下次打开/关闭仍有过渡
   useEffect(() => {
@@ -645,6 +646,10 @@ export default function App() {
   const [workbenchArtifactId, setWorkbenchArtifactId] = useState<string | null>(null);
   const [workbenchOps, setWorkbenchOps] = useState<ArtifactOperation[] | null>(null);
   // 模型直接给的页面结构（G1 的新路径）。只放内存：刷新即失，不建 Artifact、不写库。
+  const [workbenchPreview, setWorkbenchPreview] = useState<(WorkbenchPreview & { runId: number }) | null>(null);
+  // 侧栏一打开就挂出的工作台卡片：记下本轮用户请求摘要，预览标题到了再顶掉。
+  // 定稿后消息自带 workbench 卡片，这条派生会自动让位。
+  const [workbenchCardSeed, setWorkbenchCardSeed] = useState<{ conversationId: number; runId: number; name: string; date: string } | null>(null);
   const [workbenchSpec, setWorkbenchSpec] = useState<PageSpec | null>(null);
   // 当前已保存版本号（P2-0 编辑态显示「当前 v2」）；旧消息没有 Artifact 时为 null。
   const [workbenchVersion, setWorkbenchVersion] = useState<number | null>(null);
@@ -2870,12 +2875,33 @@ export default function App() {
               applyWorkbenchDoc(null);
               // 窄窗口下按实际内容区宽度夹紧：两侧都要保住 320px 下限
               const containerWidth = detailContentRef.current?.getBoundingClientRect().width ?? 0;
-              if (containerWidth) setWorkbenchRatio(clampWorkbenchRatio(workbenchRatioRef.current, containerWidth));
+              if (containerWidth)               setWorkbenchRatio(clampWorkbenchRatio(workbenchRatioRef.current, containerWidth));
               setWorkbenchPanelOpen(true);
+              setWorkbenchCardSeed({
+                conversationId: convId,
+                runId,
+                name: condenseWorkbenchName(workbenchRequest ?? text),
+                date: formatWorkbenchDate(new Date()),
+              });
             }
           }
         }
+        // 预览只属于当前轮次，不能触发消息卡片、导航或 Artifact 写入。
+        if (event.type === "workbench.preview" && workbenchRun) {
+          if (activeHistoryIdRef.current === convId) {
+            const { title, purpose, spec, retry } = event.data;
+            setWorkbenchPreview({
+              runId,
+              title: typeof title === "string" ? title : "",
+              purpose: typeof purpose === "string" ? purpose : "",
+              spec: readPageSpec(spec),
+              retry: retry === true,
+            });
+          }
+          return;
+        }
         if (event.type === "workbench.build") {
+          setWorkbenchPreview(current => current?.runId === runId ? null : current);
           // 服务端已在正文之前把结构算好（create_workbench 产出，或从正文 h3/li 反推）。
           // 收到就立刻把「正在生成工作台」的动效换成真的页面。
           //
@@ -4394,6 +4420,32 @@ export default function App() {
   }), [sidebarTasks, activeHistoryId, runningTaskIds, unreadTaskIds, pendingApprovalTaskIds, conversationActions]);
   // 消息级操作每次渲染都重建：处理函数是普通闭包（不是 useCallback），一旦缓存就会读到旧会话/旧消息。
   // ChatView 本来就是流式正文的消费方，随父级重渲染即可，不需要在这里做引用稳定。
+  // 绘制与服务端工具分别记录。最后几个模块可能在工具返回后才画完。
+  const recordDrawing = useCallback((runId: number, drawing: NonNullable<AgentRound["drawing"]>) => {
+    if (activeHistoryId === null) return;
+    applyToConversation(activeHistoryId, list => list.map(message => {
+      if (message.role !== "process" || message.runId !== runId || message.stopped || !message.rounds?.length) return message;
+      const rounds = [...message.rounds];
+      const index = rounds.findIndex(round => round.round === 0);
+      const target = index < 0 ? 0 : index;
+      rounds[target] = { ...rounds[target], drawing };
+      return { ...message, rounds };
+    }));
+  }, [activeHistoryId, applyToConversation]);
+  const visiblePreview = workbenchPreview && activeHistoryId !== null && generationByConversation.get(activeHistoryId)?.runId === workbenchPreview.runId ? workbenchPreview : undefined;
+  // 侧栏一打开就在对话下方挂卡片：生成中取预览标题 / 请求摘要，已有工作台取结构名；
+  // 定稿后消息自带 workbench，ChatView 不再渲染这条临时卡片。
+  const liveWorkbenchCard = useMemo(() => workbenchPanelOpen
+    && (agentRunning || Boolean(workbenchDoc || workbenchSpec || workbenchArtifactId))
+    && (workbenchCardSeed === null || workbenchCardSeed.conversationId === activeHistoryId)
+    ? {
+        name: workbenchCardSeed
+          ? (visiblePreview?.title || workbenchCardSeed.name)
+          : (workbenchDoc?.name || workbenchSpec?.title || t("工作台")),
+        date: workbenchCardSeed?.date ?? formatWorkbenchDate(new Date()),
+        generating: agentRunning,
+      }
+    : undefined, [workbenchPanelOpen, agentRunning, workbenchDoc, workbenchSpec, workbenchArtifactId, workbenchCardSeed, activeHistoryId, visiblePreview?.title, t]);
   const chatDomain = {
     conversationId: activeHistoryId,
     messages,
@@ -4829,6 +4881,7 @@ export default function App() {
               onPptPagesChange={setPptPages}
               workbenchMode={workbenchMode}
               onWorkbenchModeChange={(selected) => { setWorkbenchMode(selected); if (selected) setPptGeneration(false); }}
+              liveWorkbenchCard={liveWorkbenchCard}
               onStop={handleStop}
               onOpenAutomation={handleOpenChatAutomation}
               onAutomationOperate={handleChatCardOperate}
@@ -5032,6 +5085,8 @@ export default function App() {
         >
           {workbenchMounted && (
             <WorkbenchPanel
+              preview={visiblePreview}
+              onDrawingStep={recordDrawing}
               doc={workbenchDoc}
               ops={workbenchOps}
               spec={workbenchSpec}

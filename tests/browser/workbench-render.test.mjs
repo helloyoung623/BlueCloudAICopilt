@@ -1,5 +1,5 @@
 // 「构建工作台」右侧分栏回归：
-//   生成中 → Ripple 点阵球动效；结构到达 → 按模块画的卡片；关掉面板后点回答下方卡片能整份重开。
+//   生成中 → 状态行和流式预览；结构到达 → 按模块画的卡片；关掉面板后点回答下方卡片能整份重开。
 // 这三件事之前都是空白占位，任何一处回退用户看到的都是一片白，所以需要浏览器级别兜住。
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -74,6 +74,11 @@ test("构建工作台：动效先出，结构到后渲染模块卡片，关闭�
     await page.waitForSelector("[data-workbench-loading]", { timeout: 8000 });
     await waitForText(page, "生成中", 8000);
     assert.equal((await moduleCards(page)).length, 0, "结构还没到就不该画模块");
+    // 侧栏一打开，对话下方就挂工作台卡片；生成中还没有可操作的结构，不显示「更多」
+    await page.waitForSelector("[data-workbench-card][data-workbench-pending]", { timeout: 4000 });
+    const pendingDate = await page.$eval("[data-workbench-card][data-workbench-pending]", node => node.querySelector("div.flex-1")?.children[1]?.textContent?.trim() ?? "");
+    assert.equal(pendingDate, "生成中", "生成中卡片时间行应显示「生成中」，不显示日期");
+    assert.equal(await page.$("[data-workbench-more]"), null, "生成中不该出现「更多」");
     // 生成中标题栏只留「关闭」：这时「更多」里没有任何能作用的东西
     assert.equal(
       await page.evaluate(() => Boolean(document.querySelector("[data-workbench-more]"))),
@@ -165,10 +170,12 @@ test("构建工作台：动效先出，结构到后渲染模块卡片，关闭�
       const panel = document.querySelector("[data-workbench-panel-wrap]");
       return !panel || Math.round(panel.getBoundingClientRect().width) === 0;
     }, { timeout: 8000 });
-    await page.evaluate(() => {
-      const trigger = [...document.querySelectorAll("button")].find(node => (node.textContent || "").trim() === "更多");
-      trigger?.click();
-    });
+    // 添加到导航的动效期间「更多」行会临时换成工作台名，等它恢复再用稳定选择器点开
+    await page.waitForFunction(() => document.querySelector("[data-sidebar-more-trigger] span:last-child")?.textContent?.trim() === "更多", { timeout: 6000 });
+    await page.click("[data-sidebar-more-trigger]");
+    await page.waitForFunction(name =>
+      [...document.querySelectorAll('[role="menuitem"]')].some(node => (node.textContent || "").includes(name)),
+    { timeout: 6000 }, WORKBENCH_DOC.name);
     const fromNav = await page.evaluate(name => {
       const item = [...document.querySelectorAll('[role="menuitem"]')].find(node => (node.textContent || "").includes(name));
       if (!item) return null;
@@ -258,7 +265,9 @@ test("构建工作台：动效先出，结构到后渲染模块卡片，关闭�
     // ③ 正文收尾后回答下方挂工作台卡片
     assert.equal(session.beginAnswer("<p>已按「项目管理工作台」搭好工作台。</p>"), true);
     assert.equal(session.write('event: answer.end\ndata: {}\n\n'), true);
-    await page.waitForSelector("[data-workbench-card]", { timeout: 10000 });
+    await page.waitForSelector("[data-workbench-card]:not([data-workbench-pending])", { timeout: 10000 });
+    const finishedDate = await page.$eval("[data-workbench-card]:not([data-workbench-pending])", node => node.querySelector("div.flex-1")?.children[1]?.textContent?.trim() ?? "");
+    assert.match(finishedDate, /^\d{4}-\d{2}-\d{2}/, "生成完卡片时间行应显示日期时间");
     assert.equal(session.open, true, "推荐问题尚未返回时卡片就应出现");
     session.finish();
     await waitForIdle(page);
@@ -474,5 +483,185 @@ test("导航全屏进来后点「新任务」，预览区直接收起不横扫",
     await sleep(400);
     assert.equal(await panelWidth(page), 0, "稍后也不能再撑开");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+test("工作台在定稿前逐块预览，重试清空草稿，只有定稿才能操作", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    const session = await startWorkbenchRound(page, mock);
+    const title = "项目风险总览";
+    const spec = {
+      title, root: "page", nodes: [
+        { id: "page", component: "Page", slots: { children: ["section"] } },
+        { id: "section", component: "Section", props: { title: "交付情况" }, slots: { children: ["list"] } },
+        { id: "list", component: "FieldsBlock", props: { items: ["验收时间"] } },
+      ],
+    };
+    session.startWorkbench();
+    session.workbenchPreview({ title, purpose: "跟踪交付进展" });
+    await page.waitForSelector("[data-workbench-loading] canvas");
+    assert.equal(await page.$("[data-workbench-building]"), null);
+    session.workbenchPreview({ title, spec });
+    await page.waitForFunction(() => document.querySelector("[data-workbench-loading]")?.innerText.includes("验收时间"));
+    // 侧栏打开即挂卡片：定稿前是 pending 态（没有「更多」），且不会重复
+    assert.equal(await page.$$eval("[data-workbench-card]", nodes => nodes.length), 1);
+    assert.equal(await page.$("[data-workbench-more]"), null);
+    assert.equal(await page.$("[data-workbench-loading] canvas"), null);
+    await page.waitForSelector("[data-module-draw]");
+    const drag = await page.evaluate(async () => {
+      const frame = document.querySelector("[data-module-draw]");
+      const surface = document.querySelector("[data-workbench-building]");
+      const light = () => getComputedStyle(surface, "::after");
+      const angle = () => parseFloat(light().getPropertyValue("--workbench-angle"));
+      const start = angle();
+      const cursor = getComputedStyle(frame, "::after");
+      const width = frame.offsetWidth;
+      await new Promise(done => setTimeout(done, 420));
+      return {
+        handles: frame.querySelectorAll("[data-corner]").length,
+        grows: frame.offsetWidth > width,
+        moves: angle() > start,
+        cursor: cursor.width === "24px" && cursor.backgroundImage.includes("workbench-cursor.svg"),
+        overlay: Number(light().zIndex) > 0 && light().pointerEvents === "none",
+      };
+    });
+    assert.deepEqual(drag, { handles: 4, grows: true, moves: true, cursor: true, overlay: true });
+    await page.waitForSelector("[data-workbench-building] [data-module-sweep] path");
+    await page.waitForFunction(() => {
+      const row = document.querySelector("[data-workbench-fields] li");
+      const cursor = document.querySelector("[data-workbench-cursor]");
+      return row && cursor && getComputedStyle(row).clipPath !== "none" && getComputedStyle(cursor).opacity === "1";
+    }, { timeout: 3000 });
+    spec.nodes[2].props.items.push("交付负责人");
+    session.workbenchPreview({ title, spec });
+    await page.waitForFunction(() => document.querySelector("[data-workbench-loading]")?.innerText.includes("交付负责人"));
+    session.workbenchPreview({ retry: true });
+    await page.waitForFunction(() => !document.querySelector("[data-workbench-renderer]") && document.body.innerText.includes("正在重新编排页面"));
+    session.workbenchPreview({ title, spec });
+    await page.waitForSelector("[data-module-sweep]");
+    // 从绘制到定稿，内容宽高不变。最后一笔和扫光结束后才收起边缘光。
+    await page.evaluate(() => {
+      const surface = document.querySelector("[data-workbench-building]");
+      const module = surface.querySelector("[data-workbench-section]");
+      const size = [module.offsetWidth, module.offsetHeight];
+      surface.addEventListener("transitionstart", event => {
+        if (event.pseudoElement !== "::after" || event.propertyName !== "opacity") return;
+        window.workbenchSettle = {
+          stable: module.offsetWidth === size[0] && module.offsetHeight === size[1],
+          pending: Boolean(surface.querySelector("[data-ink-pending]")),
+          sweeping: Boolean(surface.querySelector("[data-module-sweep]")),
+        };
+      });
+    });
+    session.finishWorkbench(title);
+    session.workbenchBuild({ name: title, modules: [] }, spec);
+    await page.waitForSelector("[data-workbench-more]");
+    await page.waitForSelector("[data-workbench-section]");
+    assert.equal(await page.$$eval("[data-workbench-card]", nodes => nodes.length), 1, "定稿后换成真实卡片，不能有两张");
+    assert.equal(await page.$("[data-workbench-loading]"), null);
+    session.beginAnswer("<p>项目风险总览已生成。</p>");
+    session.finish();
+    await page.waitForSelector('[data-process-phase="closed"]');
+    await waitForText(page, "项目风险总览已生成");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".workbench-surface"), "::after").opacity === "0", { timeout: 6000 });
+    const settled = await page.evaluate(() => window.workbenchSettle);
+    assert.deepEqual(settled, { stable: true, pending: false, sweeping: false }, "模块尺寸应保持稳定，内容和扫光完成后才能淡出");
+  });
+});
+
+test("停止工作台生成后丢弃临时预览", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    const session = await startWorkbenchRound(page, mock);
+    session.workbenchPreview({ title: "临时页面", purpose: "尚未定稿" });
+    await page.waitForSelector("[data-workbench-loading] canvas");
+    assert.ok(await clickAria(page, "暂停生成"));
+    await page.waitForSelector("[data-workbench-empty]");
+    assert.equal(await page.$("[data-workbench-card], [data-workbench-loading]"), null);
+    assert.ok(!(await page.$eval("aside", node => node.innerText)).includes("临时页面"));
+  });
+});
+
+test("工作台图表按真实数值绘制，图例和目标环联动", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    const session = await startWorkbenchRound(page, mock);
+    const title = "交付看板";
+    const spec = {
+      title, root: "page", nodes: [
+        { id: "page", component: "Page", slots: { children: ["rings"] } },
+        { id: "rings", component: "ChartBlock", props: {
+          title: "目标完成度", kind: "rings", sample: true, labels: ["开发", "验收"], values: [90, 70],
+        } },
+      ],
+    };
+    session.startWorkbench();
+    session.workbenchPreview({ title, spec });
+    await page.waitForSelector("[data-workbench-chart] [data-module-draw]");
+    await page.waitForFunction(() => document.querySelector("[data-process-phase]")?.innerText.includes("我会分项展示「目标完成度」"));
+    session.finishWorkbench(title);
+    session.workbenchBuild({ name: title, modules: [] }, spec);
+    session.beginAnswer("<p>交付看板已生成。</p>");
+    session.finish();
+    await page.waitForFunction(() => !document.querySelector("[data-ink-pending], [data-module-sweep]"));
+    assert.match(await page.$eval(".wb-wheel-total strong", el => getComputedStyle(el).fontFamily), /TCloudNumber/);
+    const center = () => page.$eval(".wb-wheel-total", node => node.textContent);
+    assert.equal(await center(), "80%平均进度");
+    await page.hover(".wb-ring-legend button");
+    await page.waitForFunction(() => document.querySelector(".wb-wheel-total")?.textContent === "90%开发");
+    await page.hover(".wb-chart header");
+    assert.equal(await center(), "80%平均进度");
+  });
+});
+
+test("工作台指标先并排两张，再平滑让出第三列，卡片不重复显示示例文字", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    await page.setViewport({ width: 1440, height: 900 });
+    const session = await startWorkbenchRound(page, mock);
+    const title = "交付看板";
+    const spec = { title, root: "page", nodes: [
+      { id: "page", component: "Page", slots: { children: ["metrics"] } },
+      { id: "metrics", component: "GridRow", props: { cols: 3 }, slots: { children: [] } },
+    ] };
+    const add = kind => {
+      spec.nodes[1].slots.children.push(kind);
+      spec.nodes.push({ id: kind, component: "ChartBlock", props: {
+        title: kind, kind, labels: ["上周", "本周"], values: [12, 26], sample: true,
+      } });
+    };
+    session.startWorkbench();
+    add("area");
+    add("bars");
+    session.workbenchPreview({ title, spec });
+    await page.waitForFunction(() => document.querySelectorAll(".wb-chart").length === 2 && !document.querySelector("[data-ink-pending]"));
+    assert.match(await page.$eval(".wb-stat strong", el => getComputedStyle(el).fontFamily), /TCloudNumber/);
+    await page.waitForSelector("[data-workbench-cursor][data-paused]");
+    const pulse = await page.$eval("[data-paused]", el => el.getAnimations()[0].effect.getKeyframes().map(frame => Number(frame.opacity)));
+    assert.deepEqual(pulse, [1, .25, 1]);
+    const width = await page.$eval(".wb-chart", el => el.offsetWidth);
+    add("line");
+    session.workbenchPreview({ title, spec });
+    await page.waitForSelector("[data-staged-card] [data-module-draw]");
+    const start = await page.$eval("[data-staged-card]", el => el.getBoundingClientRect().top);
+    await page.waitForSelector("[data-dragging]");
+    await page.waitForFunction(top => document.querySelector("[data-dragging]")?.getBoundingClientRect().top < top - 30, {}, start);
+    await page.waitForSelector("[data-staged-card]", { hidden: true });
+    await page.waitForFunction(() => document.querySelectorAll(".wb-chart").length === 3 && !document.querySelector("[data-chart-arriving]"));
+    const cards = await page.$$eval(".wb-chart", els => els.map(el => [el.offsetWidth, el.getBoundingClientRect().top, el.textContent]));
+    assert.ok(cards.every(([w, top, text]) => w < width * .75 && top === cards[0][1] && !text.includes("示例数据")));
+    session.finishWorkbench(title);
+    session.workbenchBuild({ name: title, modules: [] }, spec);
+    session.beginAnswer("<p>交付看板已完成。</p>");
+    session.finish();
+    await page.waitForSelector("[data-process-phase=closed] button");
+    await page.click("[data-process-phase=closed] button");
+    const process = "[data-process-phase=closed]";
+    await page.waitForFunction(selector => document.querySelectorAll(selector + " button[aria-expanded=false]").length === 3, {}, process);
+    const history = () => page.$eval(process, el => el.innerText);
+    assert.doesNotMatch(await history(), /绘制累计面积图|调整为三列布局/);
+    const groups = await page.$$(process + " button[aria-expanded=false]");
+    await groups[0].click();
+    assert.match(await history(), /绘制累计面积图/);
+    assert.doesNotMatch(await history(), /调整为三列布局/);
+    await groups[2].click();
+    assert.match(await history(), /调整为三列布局/);
   });
 });

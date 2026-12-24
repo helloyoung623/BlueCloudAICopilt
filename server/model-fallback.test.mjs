@@ -64,8 +64,8 @@ function followupResponse() {
 
 function classify(init) {
   const body = JSON.parse(init.body)
-  if (body.stream === true) return 'chat'
   if (String(body.messages?.[0]?.content ?? '').includes(SPEC_PROMPT_MARK)) return 'spec'
+  if (body.stream === true) return 'chat'
   return 'followup'
 }
 

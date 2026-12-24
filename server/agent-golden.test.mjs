@@ -666,13 +666,13 @@ async function runScenario(scenario) {
     const body = init?.body ? JSON.parse(init.body) : {}
     if (url.pathname.endsWith('/chat/completions')) {
       modelRequests.push(body)
+      if (String(body.messages?.[0]?.content ?? '').includes(SPEC_PROMPT_MARK)) {
+        return (scenario.spec?.(specIndex++, url)) ?? jsonAnswer(JSON.stringify(SAMPLE_PAGE))
+      }
       if (body.stream === true) {
         const response = scenario.chat(chatIndex++, url, body)
         if (!response) throw new Error(`No scripted chat response #${chatIndex - 1} for ${scenario.name}`)
         return response
-      }
-      if (String(body.messages?.[0]?.content ?? '').includes(SPEC_PROMPT_MARK)) {
-        return (scenario.spec?.(specIndex++, url)) ?? jsonAnswer(JSON.stringify(SAMPLE_PAGE))
       }
       // 报告整理是独立的非流式 JSON 调用；默认返回一份合法结构，场景可单独覆盖。
       if (String(body.messages?.[0]?.content ?? '').includes(REPORT_PROMPT_MARK)) {

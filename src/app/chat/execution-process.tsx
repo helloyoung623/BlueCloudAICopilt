@@ -136,6 +136,16 @@ function visibleStages(rounds: AgentRound[]) {
     } else {
       stages.push({ ...round, actions });
     }
+    // 画布的每次操作与普通工具轮次共用同一套逐条展示、折叠和历史回放。
+    for (const group of round.drawing ?? []) {
+      const shown = group.actions.length;
+      stages.push({
+        summary: group.summary ?? `我会绘制「${group.title}」。`,
+        title: `已绘制「${group.title}」`,
+        actions: group.actions,
+        progress: { shown, batchStart: group.done ? shown : Math.max(0, shown - 1) },
+      });
+    }
   }
   return stages;
 }

@@ -24,6 +24,7 @@ import { setMoreNavSelected, setNavFlyActive } from "../workbench/navigation-sto
 const FLY_DURATION = 450;
 const BOUNCE_DURATION = 180;
 const SWEEP_DURATION = 550;
+const MODULE_SWEEP_DURATION = 2200;
 const SWEEP_EASING: [number, number, number, number] = [0.42, 0, 0.58, 1];
 const BEAM_LENGTH = 72;
 const SWEEP_END_GAP = 12;
@@ -86,9 +87,9 @@ type BorderSection = {
 type RoundedBorder = { radius: number; length: number; sections: BorderSection[] };
 
 /** 把「更多」导航项的 8px 圆角边框参数化：从顶边左端（左上圆角之后）顺时针一圈。 */
-function buildBorder(width: number, height: number): RoundedBorder {
+function buildBorder(width: number, height: number, radius = 8): RoundedBorder {
   const inset = 0.5;
-  const r = 8 - inset;
+  const r = radius - inset;
   const w = width - inset * 2;
   const h = height - inset * 2;
   const x = inset;
@@ -179,14 +180,26 @@ export function playMoreNavBorderSweep(triggerEl?: HTMLElement | null): Promise<
   // 连续添加时只保留最后一次扫光，避免叠加
   document.querySelectorAll("[data-workbench-nav-sweep]").forEach(node => node.remove());
 
-  const border = buildBorder(rect.width, rect.height);
-  const visibleLength = Math.min(BEAM_LENGTH, border.length * 0.4);
+  return playBorderSweep(rect);
+}
+
+/** 生成时每个模块各自扫一圈，跟随内容滚动，不干扰导航动画。 */
+export function playModuleBorderSweep(element: HTMLElement) {
+  if (prefersReducedMotion()) return;
+  const rect = element.getBoundingClientRect();
+  if (rect.width && rect.height) void playBorderSweep(rect, element);
+}
+
+function playBorderSweep(rect: DOMRect, module?: HTMLElement): Promise<void> {
+  const duration = module ? MODULE_SWEEP_DURATION : SWEEP_DURATION;
+  const border = buildBorder(rect.width, rect.height, module?.hasAttribute("data-workbench-chart") ? 16 : 8);
+  const visibleLength = Math.min(module ? 210 : BEAM_LENGTH, border.length * 0.4);
   // 从顶边起点绕圆角一圈，停在左边（不越过起点），此后才显示选中灰底
   const travel = Math.max(0, border.length - visibleLength - SWEEP_END_GAP);
   const gradientId = `workbench-nav-sweep-grad-${++sweepGradientSeq}`;
 
   const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("data-workbench-nav-sweep", "");
+  svg.setAttribute(module ? "data-module-sweep" : "data-workbench-nav-sweep", "");
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("viewBox", `0 0 ${rect.width} ${rect.height}`);
   Object.assign(svg.style, {
@@ -200,6 +213,11 @@ export function playMoreNavBorderSweep(triggerEl?: HTMLElement | null): Promise<
     zIndex: "9998",
     opacity: "0",
   });
+
+  if (module) {
+    svg.setAttribute("preserveAspectRatio", "none");
+    Object.assign(svg.style, { position: "absolute", inset: "0", width: "100%", height: "100%", zIndex: "1" });
+  }
 
   // 一条连续路径 + 沿尾端到头端方向的线性渐变：没有分段接缝，颜色平滑过渡（Figma 11273:70013）
   const defs = document.createElementNS(SVG_NS, "defs");
@@ -224,14 +242,15 @@ export function playMoreNavBorderSweep(triggerEl?: HTMLElement | null): Promise<
   svg.appendChild(defs);
 
   const beam = document.createElementNS(SVG_NS, "path");
-  beam.setAttribute("data-workbench-nav-sweep-beam", "");
+  if (!module) beam.setAttribute("data-workbench-nav-sweep-beam", "");
+  else beam.setAttribute("vector-effect", "non-scaling-stroke");
   beam.setAttribute("fill", "none");
   beam.setAttribute("stroke", `url(#${gradientId})`);
   beam.setAttribute("stroke-width", "1");
   beam.setAttribute("stroke-linecap", "butt");
   beam.setAttribute("stroke-linejoin", "round");
   svg.appendChild(beam);
-  document.body.appendChild(svg);
+  (module ?? document.body).appendChild(svg);
 
   const ease = cubicBezierEasing(...SWEEP_EASING);
   const render = (progress: number) => {
@@ -266,8 +285,9 @@ export function playMoreNavBorderSweep(triggerEl?: HTMLElement | null): Promise<
       }
       if (!startedAt) startedAt = now;
       const elapsed = now - startedAt;
-      const linear = Math.min(1, elapsed / SWEEP_DURATION);
-      render(ease(linear));
+      const linear = Math.min(1, elapsed / duration);
+      // 大模块沿长边匀速移动，避免贝塞尔曲线中段加速过快。
+      render(module ? linear : ease(linear));
       // 柔和淡入，避免描边凭空出现显得生硬
       const fadeIn = Math.min(1, elapsed / SWEEP_FADE_IN);
       svg.style.opacity = String(fadeIn * fadeIn * (3 - 2 * fadeIn));
@@ -281,7 +301,7 @@ export function playMoreNavBorderSweep(triggerEl?: HTMLElement | null): Promise<
     };
     raf = requestAnimationFrame(tick);
     // 动画被浏览器节流 / 元素被移除时的兜底清理
-    window.setTimeout(cleanup, SWEEP_DURATION + SWEEP_FADE_IN + 500);
+    window.setTimeout(cleanup, duration + SWEEP_FADE_IN + 500);
   });
 }
 

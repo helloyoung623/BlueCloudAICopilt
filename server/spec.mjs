@@ -34,6 +34,11 @@ export const SPEC_COMPONENTS = {
     slots: { left: 'single', right: 'single' },
     hint: '左右主从。ratio=1:2 / 1:1 / 2:1 / 1:3。',
   },
+  ChartBlock: {
+    props: ['title', 'kind', 'labels', 'values', 'unit', 'sample'],
+    required: ['title', 'kind', 'labels', 'values'], slots: {},
+    hint: '独立图表卡片直接放 Page 或 GridRow 下。kind 选 rings（2~3项百分比目标）、donut（2~5项构成）、trend（2~26期趋势）、heatmap（按周活动）、area / bars / line（迷你指标卡）、radar（3~8项百分制评分）、funnel（递减漏斗）。labels 是短标签数组，values 是等长非负数数组，heatmap 每个周标签对应周一到周日7个数。无真实数据设 sample=true。',
+  },
   TableBlock: { props: ['columns', 'rows'], required: ['columns', 'rows'], slots: {}, hint: '多行同类数据。' },
   ListBlock: { props: ['entries'], required: ['entries'], slots: {}, hint: '带状态的条目清单。' },
   ProgressBlock: { props: ['bars'], required: ['bars'], slots: {}, hint: '0~100 的占比。' },
@@ -250,6 +255,22 @@ function cleanProps(component, rawProps, errors, nodeId) {
       continue
     }
     out[key] = typeof value === 'string' ? text(value, key === 'description' ? 160 : 60) : value
+  }
+  if (component === 'ChartBlock') {
+    const limits = { rings: 3, donut: 5, trend: 26, heatmap: 26, area: 26, bars: 26, line: 26, radar: 8, funnel: 6 }
+    const { kind, labels, values } = out
+    if (!text(out.title) || typeof kind !== 'string' || !Object.hasOwn(limits, kind)
+      || !Array.isArray(labels) || labels.length < 2 || labels.length > limits[kind]
+      || !labels.every(label => text(label))
+      || !Array.isArray(values) || values.length !== labels.length * (kind === 'heatmap' ? 7 : 1)
+      || !values.every(value => Number.isFinite(value) && value >= 0)
+      || (['rings', 'radar'].includes(kind) && values.some(value => value > 100))
+      || (kind === 'radar' && labels.length < 3)
+      || (kind === 'funnel' && values.some((value, index) => index > 0 && value > values[index - 1]))) {
+      errors.push(`节点 ${nodeId} 的图表类型、标签或数值不匹配`)
+    }
+    out.sample = input.sample !== false
+    out.unit = text(out.unit, 8)
   }
   normalizeBlockProps(component, out)
   for (const key of spec.required) {

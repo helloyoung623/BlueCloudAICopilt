@@ -370,6 +370,21 @@ function createSession({ res, call, mock }) {
     return true;
   };
 
+  // 与服务端工作台轮次一致，有工具事件才会在正文上方保留执行过程。
+  const workbenchStep = { callId: "workbench-0", name: "create_workbench", round: 0 };
+  session.startWorkbench = () => flush(sseFrame("tool.call", {
+    ...workbenchStep, label: "编排页面结构", icon: "react-generate", running: "正在编排页面结构", args: {},
+  }));
+  session.finishWorkbench = name => flush(sseFrame("tool.result", {
+    ...workbenchStep, label: "已生成页面结构", ok: true, output: { name },
+  }));
+
+  session.workbenchPreview = preview => {
+    if (!session.open) return false;
+    res.write(sseFrame("workbench.preview", preview));
+    return true;
+  };
+
   // 模拟服务端在正文之前下发结构化工作台（真实服务端拿到 create_workbench 产出后、
   // 发 answer.start 之前发这个事件），右侧分栏据此把动效换成模块卡片。
   // 第二个参数是 PageSpec：给了就走「模型直接编排组件树」的新路径（G1）。

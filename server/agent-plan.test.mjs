@@ -22,7 +22,7 @@ function modelStream(delta) {
   return new Response(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`)
 }
 
-// 合法的页面结构（工作台轮次的非流式生成通道用它做模型回复）
+// 合法的页面结构（工作台轮次的流式生成通道用它做模型回复）
 const SAMPLE_PAGE = {
   title: '项目管理工作台',
   purpose: '盯住每个项目的进度与风险',
@@ -49,13 +49,12 @@ async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, wor
   if (url.hostname === 'localhost') {
     const body = JSON.parse(options.body)
     capture?.push(body)
+    if (String(body.messages?.[0]?.content ?? '').includes(SPEC_PROMPT_MARK)) {
+      specCalls++
+      const payload = specCalls === 1 && specFailThen ? specFailThen : (spec ?? SAMPLE_PAGE)
+      return modelStream({ content: JSON.stringify(payload) })
+    }
     if (!body.stream) {
-        // 页面编排走的是「只输出 JSON」的非流式通道，靠 system 提示词里的标记认出来
-        if (String(body.messages?.[0]?.content ?? '').includes(SPEC_PROMPT_MARK)) {
-          specCalls++
-          const payload = specCalls === 1 && specFailThen ? specFailThen : (spec ?? SAMPLE_PAGE)
-          return Response.json({ choices: [{ message: { content: JSON.stringify(payload) }, finish_reason: 'stop' }] })
-        }
         return Response.json({ choices: [{ message: { content: '{"questions":["还需要查看哪些细节？","还有什么需要注意？","帮我整理一份清单？"]}' } }] })
       }
       capture?.push(body)
@@ -277,7 +276,9 @@ test('工作台轮次也要有执行过程：结构算完之前先下发计划�
   // 这两个事件早于 workbench.build，面板才会先显示「正在生成工作台」再换成页面。
   assert.ok(planIndex !== -1 && callIndex !== -1)
   assert.ok(planIndex < buildIndex)
-  assert.ok(callIndex < buildIndex)
+  const previewIndex = events.findIndex(event => event.event === 'workbench.preview')
+  assert.ok(callIndex < previewIndex && previewIndex < buildIndex)
+  assert.equal(events[previewIndex].data.spec.title, '项目管理工作台')
   const plan = events[planIndex].data
   assert.match(plan.text, /工作台/)
   assert.equal(plan.title, '工作台构建')
@@ -294,7 +295,7 @@ test('工作台轮次也要有执行过程：结构算完之前先下发计划�
 })
 
 test('工作台结构第一次不合法时，带校验错误再要一次', async () => {
-  // 第一次故意给一个未登记的组件，第二次才给合法结构
+  // 第一次故意给一个缺少参数的图表，第二次才给合法结构
   const events = await runChat({
     prompt: '构建运营数据报表工作台',
     workbench: true,
@@ -435,9 +436,9 @@ test('用户原话是工作台意图时，不点开关也进工作台流程', as
   const mode = events.find(event => event.event === 'intent.mode')?.data
   assert.equal(mode.mode, 'workbench')
   // 工作台轮次不进工具循环：模型只收到一次「只输出 JSON」的页面编排请求，不挂任何工具
-  const specCall = bodies.find(body => !body.stream
+  const specCall = bodies.find(body => body.stream
     && String(body.messages?.[0]?.content ?? '').includes(SPEC_PROMPT_MARK))
-  assert.ok(specCall, '应发出非流式的页面编排请求')
+  assert.ok(specCall, '应发出流式的页面编排请求')
   assert.equal(specCall.tools, undefined)
   const build = events.find(event => event.event === 'workbench.build')?.data
   assert.equal(build.spec.title, '项目管理工作台')

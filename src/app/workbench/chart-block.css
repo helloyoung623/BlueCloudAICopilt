@@ -1,0 +1,121 @@
+.wb-chart {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #e9e9ed;
+  border-radius: 16px;
+  background: white;
+  box-shadow: 0 2px 4px #14142b08;
+  color: #29292d;
+  font: 13px/1.5 "PingFang SC", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.wb-chart header, .wb-chart footer, .wb-stat, .wb-axis {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wb-chart header { justify-content: space-between; font-size: 15px; font-weight: 500; }
+.wb-chart i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; }
+.wb-chart .wb-line { width: 16px; height: 2px; background: #ff9d00; margin-left: 12px; }
+.wb-rings, .wb-series { min-height: 194px; }
+.wb-rings { display: flex; align-items: center; gap: 5%; }
+.wb-wheel { position: relative; width: 44%; max-width: 184px; margin: auto; flex: none; }
+.wb-wheel svg { width: 100%; display: block; }
+.wb-wheel circle { transition: opacity .15s, stroke-width .15s; cursor: pointer; }
+.wb-wheel-total { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
+.wb-wheel-total strong, .wb-stat strong {
+  font-family: "TCloudNumber:Regular", sans-serif;
+  font-weight: 400;
+}
+.wb-wheel-total strong { font-size: clamp(17px, 5.8cqw, 22px); }
+.wb-wheel-total span { color: #6d6d73; font-size: 11px; max-width: 82px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wb-ring-legend { display: grid; flex: 1; min-width: 0; gap: 5px; }
+.wb-ring-legend button {
+  display: flex; align-items: center; gap: 7px; min-width: 0; padding: 7px 5px;
+  border-radius: 7px; cursor: pointer; font-size: 13px; font-weight: 400;
+}
+.wb-ring-legend button[data-active="true"] { background: #f4f4fb; }
+.wb-ring-legend button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: auto; }
+.wb-ring-legend b { min-width: 40px; text-align: right; font-weight: 500; }
+.wb-ring-legend small { color: #707076; font-size: 12px; }
+.wb-series { display: flex; flex-direction: column; gap: 10px; }
+.wb-stat, .wb-chart footer, .wb-axis { font-size: 12px; color: #71717a; }
+.wb-stat strong { color: #27272a; font-size: 24px; line-height: 28px; }
+.wb-stat span { margin-left: auto; }
+.wb-stat b { color: #303035; font-weight: 500; }
+.wb-plot { flex: 1; }
+.wb-plot svg { display: block; width: 100%; height: 110px; }
+.wb-axis { font-size: 11px; justify-content: space-between; }
+.wb-calendar { display: flex; flex: 1; gap: 8px; }
+.wb-weekdays { display: flex; flex-direction: column; justify-content: space-between; color: #71717a; font-size: 10px; }
+.wb-days { display: grid; grid-template-rows: repeat(7, 1fr); grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; flex: 1; }
+.wb-days span { border-radius: 3px; }
+.wb-days span:hover { outline: 1px solid #4841be; }
+.wb-chart footer span { flex: 1; }
+@container (max-width: 318px) {
+  .wb-rings { flex-direction: column; gap: 12px; }
+  .wb-wheel { width: 140px; }
+  .wb-ring-legend { width: 100%; }
+  .wb-stat { flex-wrap: wrap; }
+  .wb-days { gap: 2px; }
+}
+@container (max-width: 599px) {
+  [data-workbench-grid]:has(> [data-workbench-grid-col] > .wb-chart) { grid-template-columns: 1fr !important; }
+  [data-workbench-grid-col]:has(> .wb-chart) { grid-column: auto !important; }
+}
+.wb-metric { display: grid; gap: 14px; }
+.wb-metric svg { display: block; width: 100%; height: 52px; }
+.wb-radar svg { display: block; width: 100%; height: 194px; }
+.wb-funnel { min-height: 194px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+.wb-funnel > div > div:first-child { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; }
+.wb-funnel b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.wb-track { background: repeating-linear-gradient(-45deg,#f8f8fa 0 3px,#e7e7ee 3px 4px); margin-top: 4px; border-radius: 4px; overflow: hidden; }
+.wb-track > div { height: 10px; background: #625cff; }
+@container (min-width: 580px) {
+  .wb-chart .wb-plot svg { height: 150px; }
+}
+
+/* 三张等宽图表先占两列，第三张就绪后再为它腾出空间。 */
+@container (min-width: 600px) {
+  [data-workbench-building] [data-workbench-grid][data-cols="3"]:has(> [data-span="1"] > .wb-chart):not(:has(> :nth-child(3), > :not([data-span="1"]))) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+[data-chart-arriving] { visibility: hidden; }
+
+[data-workbench-grid]:has(> div > [data-staged-card]) {
+  position: relative;
+}
+[data-workbench-grid]:has(> div > [data-staged-card]:not([data-dragging])) {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+[data-workbench-grid-col]:has(> [data-staged-card]) {
+  position: absolute;
+  grid-column: auto !important;
+  top: 0;
+  right: 0;
+  width: calc((100% - 2 * var(--card-gap)) / 3);
+  z-index: 2;
+}
+[data-staged-card] {
+  transform: translate(-36%, calc(100% + 24px));
+  transform-origin: 54px 28px;
+  pointer-events: none;
+}
+[data-dragging] {
+  outline: 1.5px solid #0d99ff;
+  box-shadow: 0 12px 28px #24549325;
+}
+[data-dragging]::after {
+  content: "";
+  position: absolute;
+  top: 26px;
+  left: 52px;
+  width: 24px;
+  height: 24px;
+  background: url("/assets/workbench-cursor.svg") center / contain no-repeat;
+}

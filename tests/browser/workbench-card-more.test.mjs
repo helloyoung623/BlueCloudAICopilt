@@ -143,7 +143,8 @@ async function startTaskMotionSampler(page, { target, lower, duration = 1400 }) 
       }
       requestAnimationFrame(tick);
     };
-    requestAnimationFrame(tick);
+    // 先同步采一帧基准位置，避免慢机器上点击先于首个 rAF 完成导致漏采操作前状态
+    tick();
   }, { target, lower, duration });
 }
 
@@ -515,9 +516,9 @@ test("卡片 hover 更多：菜单三项与面板一致，编辑信息与添加�
     const enterAnimated = enterPresent.filter(frame => frame.target.anim !== "none");
     const enterTotal = enterAnimated[enterAnimated.length - 1].t - enterAnimated[0].t;
     assert.ok(enterTotal >= 340 && enterTotal <= 680, `整段进入动画应约 480ms（400ms + 80ms 错帧，实测 ${Math.round(enterTotal)}ms）`);
-    const enterLowerBefore = enterFrames.find(frame => !frame.target && frame.lowerTop !== null)?.lowerTop;
-    const enterLowerAfter = enterFrames[enterFrames.length - 1].lowerTop;
-    assert.ok(enterLowerBefore !== null && enterLowerAfter !== null, "应采样到下方任务的位置");
+    const enterLowerBefore = enterFrames.find(frame => !frame.target && frame.lowerTop != null)?.lowerTop;
+    const enterLowerAfter = [...enterFrames].reverse().find(frame => frame.lowerTop != null)?.lowerTop;
+    assert.ok(enterLowerBefore != null && enterLowerAfter != null, "应采样到下方任务的位置");
     assert.ok(enterLowerAfter - enterLowerBefore >= 36 && enterLowerAfter - enterLowerBefore <= 44,
       `下方任务应随任务回到原位置往下落 40px（实际 ${(enterLowerAfter - enterLowerBefore).toFixed(1)}px）`);
     assert.equal(await page.evaluate(() => document.querySelectorAll("[data-sidebar-task-enter]").length), 0,
@@ -568,9 +569,9 @@ test("卡片 hover 更多：菜单三项与面板一致，编辑信息与添加�
     assert.ok(exitParallel, "名称淡出与行高收起应同时在动画中（并行错帧）");
     const ghostDuration = lastGhost.t - firstGhost.t;
     assert.ok(ghostDuration >= 380 && ghostDuration <= 700, `ghost 退出应约 480ms 后移除（实测 ${Math.round(ghostDuration)}ms）`);
-    const exitLowerBefore = exitFrames.find(frame => frame.target && frame.lowerTop !== null)?.lowerTop;
-    const exitLowerAfter = exitFrames[exitFrames.length - 1].lowerTop;
-    assert.ok(exitLowerBefore !== null && exitLowerAfter !== null, "应采样到下方任务的位置");
+    const exitLowerBefore = exitFrames.find(frame => frame.lowerTop != null)?.lowerTop;
+    const exitLowerAfter = [...exitFrames].reverse().find(frame => frame.lowerTop != null)?.lowerTop;
+    assert.ok(exitLowerBefore != null && exitLowerAfter != null, "应采样到下方任务的位置");
     assert.ok(exitLowerBefore - exitLowerAfter >= 36 && exitLowerBefore - exitLowerAfter <= 44,
       `下方任务应随任务删除往上挪 40px（实际 ${(exitLowerBefore - exitLowerAfter).toFixed(1)}px）`);
     const afterDelete = await page.evaluate((lowerTitle) => {
