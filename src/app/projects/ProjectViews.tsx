@@ -18,6 +18,7 @@ import { formatListTime } from "../chat/message-time";
 import type { PickedFile, ProjectFile, ProjectItem } from "./types";
 import { useLocale } from "../i18n";
 import { useDemoMode } from "../demo-mode";
+import { UsageNoticeBanner } from "../components/usage-notice-banner";
 import { showActionToast } from "../components/action-toast";
 
 function TaskProjectMoveMenu({ projects, projectId, onMove, onCreate }: {
@@ -1027,7 +1028,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
   onPersistProjectFiles?: (projectId: number, files: ProjectFiles) => void;
 }) {
   const { t, locale } = useLocale();
-  const { isDemoMode } = useDemoMode();
+  const { isDemoMode, usageNotice } = useDemoMode();
   // 真实模式没有项目文件种子：只有演示模式才回退到 DEMO_PROJECT_FILES。
   const projectFiles = resolveProjectFiles(project.files, isDemoMode);
   const [instructionOpen, setInstructionOpen] = useState(false);
@@ -1296,7 +1297,13 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
             )}
           </div>
           {tab === "任务" && <div className="mx-auto w-full max-w-[800px] shrink-0 px-[16px] pt-[16px] max-sm:px-0">
-            <ChatInput {...inputProps} showSlashHint={false} placeholder={locale === "en" ? `Start a chat in “${project.name}”` : `在“${project.name}”中开始对话`} />
+            {usageNotice !== null ? <UsageNoticeBanner /> : (
+            <ChatInput
+              {...inputProps}
+              showSlashHint={false}
+              placeholder={locale === "en" ? `Start a chat in “${project.name}”` : `在“${project.name}”中开始对话`}
+            />
+            )}
           </div>}
         </div>
         <div className="h-[20px] shrink-0 p-[4px] opacity-0">
