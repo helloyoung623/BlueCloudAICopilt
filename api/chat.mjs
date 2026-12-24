@@ -1,11 +1,12 @@
 // Vercel Serverless：/api/chat → server/index.mjs 的 handleChat（SSE 流式）。
 // Vercel 的 Node runtime 提供真正的 Node http req/res，可直接复用本地服务端逻辑。
 import { handleChat, getStartupErrors } from '../server/index.mjs'
-import { checkBodySize, createRateLimiter, getClientIp, readLimit, DEFAULT_MAX_BODY_BYTES, DEFAULT_RATE_PER_MIN } from '../server/guards.mjs'
+import { checkBodySize, getClientIp, readLimit, DEFAULT_MAX_BODY_BYTES } from '../server/guards.mjs'
 
-// 可选环境变量：CHAT_MAX_BODY_BYTES（请求体上限，默认 2MB）、CHAT_RATE_LIMIT_PER_MIN（每 IP 每分钟次数，默认 20）
+// 可选环境变量：CHAT_MAX_BODY_BYTES（请求体上限，默认 2MB）。
+// 限流不再在这里按 IP 粗拦：加权配额（短窗防抖 + 每日积分，按人/凭证计费、跨实例共享）
+// 在 handleChat 内部统一判定，因为「这一轮值多少分」只有它算得出来。
 const MAX_BODY_BYTES = readLimit(process.env.CHAT_MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES)
-const limiter = createRateLimiter({ max: readLimit(process.env.CHAT_RATE_LIMIT_PER_MIN, DEFAULT_RATE_PER_MIN) })
 
 export default async function handler(req, res) {
   const errors = getStartupErrors()
@@ -34,13 +35,6 @@ export default async function handler(req, res) {
   if (!size.ok) {
     res.writeHead(size.status, { 'Content-Type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify({ error: size.error }))
-    return
-  }
-
-  const rate = limiter.check(getClientIp(req))
-  if (!rate.ok) {
-    res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': String(rate.retryAfterSec) })
-    res.end(JSON.stringify({ error: `请求太频繁，请 ${rate.retryAfterSec} 秒后再试` }))
     return
   }
 

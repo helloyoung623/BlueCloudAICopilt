@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { modelRouteWarnings, readModelRouteConfig } from './model-router.mjs'
+import { readLimit } from './guards.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const DEFAULT_ENV_FILE = path.join(ROOT, '.env.local')
@@ -130,6 +131,46 @@ export function loadModelSwitch(options = {}) {
   return {
     password: read('MODEL_SWITCH_PASSWORD'),
     secret: read('MODEL_SWITCH_SECRET'),
+  }
+}
+
+/**
+ * 配额（加权积分限流）默认额度：演示模式每人每天 10 分、每分钟 10 次；
+ * 正式模式（已输 6 位密码解锁）每天 200 分、每分钟 30 次。
+ * 都能用环境变量覆盖，见 .env.example。
+ */
+export const DEFAULT_QUOTA_LIMITS = {
+  // ipDailyCapPoints：演示模式额外按 IP 兜底的每日上限（防止删掉匿名 Cookie 反复换身份刷额度）。
+  demo: { dailyPoints: 10, burstPerMin: 10, ipDailyCapPoints: 50 },
+  full: { dailyPoints: 200, burstPerMin: 30, ipDailyCapPoints: 0 },
+}
+
+/**
+ * 配额配置：跨实例共享存储（Upstash Redis REST）+ 两层额度。
+ * 没配 Redis 时只返回额度，存储后端由调用方回退到进程内存（见 server/quota-store.mjs）。
+ */
+export function loadQuotaConfig(options = {}) {
+  const filePath = options.envFile ?? DEFAULT_ENV_FILE
+  const fromFile = parseEnvFile(filePath)
+  const read = (key, fallback = '') => {
+    const value = process.env[key] ?? fromFile[key] ?? fallback
+    return String(value).trim()
+  }
+
+  return {
+    redisUrl: read('UPSTASH_REDIS_REST_URL'),
+    redisToken: read('UPSTASH_REDIS_REST_TOKEN'),
+    limits: {
+      demo: {
+        dailyPoints: readLimit(read('DEMO_DAILY_QUOTA_POINTS'), DEFAULT_QUOTA_LIMITS.demo.dailyPoints),
+        burstPerMin: readLimit(read('CHAT_BURST_DEMO_PER_MIN'), DEFAULT_QUOTA_LIMITS.demo.burstPerMin),
+        ipDailyCapPoints: readLimit(read('DEMO_DAILY_IP_CAP_POINTS'), DEFAULT_QUOTA_LIMITS.demo.ipDailyCapPoints),
+      },
+      full: {
+        dailyPoints: readLimit(read('FULL_DAILY_QUOTA_POINTS'), DEFAULT_QUOTA_LIMITS.full.dailyPoints),
+        burstPerMin: readLimit(read('CHAT_BURST_FULL_PER_MIN'), DEFAULT_QUOTA_LIMITS.full.burstPerMin),
+      },
+    },
   }
 }
 
