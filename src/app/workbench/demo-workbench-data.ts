@@ -10,7 +10,9 @@
  * demo-seed、App 与单测共用，避免循环依赖。
  */
 import type { HistoryItem, Message, ProcessPreset, WorkbenchDoc } from "../chat/types";
+import type { PageSpec } from "./spec.ts";
 import { demoMessageAt } from "../chat/demo-message-times.ts";
+import { buildProjectBoardSpec, PROJECT_BOARD_PURPOSE, PROJECT_BOARD_TITLE } from "../../../server/project-board-spec.mjs";
 
 /** 工作台 A 的 Artifact id（沿用旧种子 id，老演示数据不需要迁移）。 */
 export const DEMO_WORKBENCH_A_ID = "artifact-demo-preview";
@@ -21,102 +23,17 @@ export const DEMO_WORKBENCH_B_ID = "artifact-demo-preview-2";
 export const DEMO_WORKBENCH_TASK_A_ID = 9301;
 export const DEMO_WORKBENCH_TASK_B_ID = 9302;
 
-/** 演示工作台种子版本：改了两个 mock 工作台内容 / 任务后 +1（2：工作台 A 改名为 8 字、补上执行过程）。 */
-export const DEMO_WORKBENCH_SEED_VERSION = 2;
+/** 演示工作台种子版本：改了两个 mock 工作台内容 / 名称后 +1（4：A 换成 9 图项目看板）。 */
+export const DEMO_WORKBENCH_SEED_VERSION = 4;
 
-/** 工作台 A：华东大区经营复盘（8 字，在工作台 10 字上限内）。 */
+/** 工作台 A 的 9 图看板结构（与线上 /api/chat 的确定性「项目看板」样例同源）。 */
+export const DEMO_PROJECT_BOARD_SPEC: PageSpec = buildProjectBoardSpec() as PageSpec;
+
+/** 工作台 A 的兼容 doc 形状（仅旧路径与导出测试使用，页面内容以 DEMO_PROJECT_BOARD_SPEC 为准）。 */
 export const DEMO_DOC: WorkbenchDoc = {
-  name: "华东大区经营复盘",
-  purpose: "汇总本季度业绩、关键动作与风险，供周会使用。",
-  modules: [
-    {
-      title: "核心指标",
-      items: [],
-      source: "CRM 同步",
-      metrics: [
-        { label: "季度营收", value: "¥ 8,240 万", note: "同比 +18.4%" },
-        { label: "目标完成率", value: "94%", note: "差 520 万" },
-        { label: "新增客户", value: "126", note: "环比 +12" },
-        { label: "毛利率", value: "38.6%", note: "同比 -1.2pt" },
-      ],
-      blocks: [{ type: "fields", items: ["统计口径：确认收入", "更新时间：12 月 3 日"] }],
-    },
-    {
-      title: "区域业绩",
-      items: [],
-      blocks: [
-        {
-          type: "table",
-          columns: ["区域", "营收", "完成率", "同比"],
-          rows: [
-            ["上海", "3,120 万", "102%", "+21%"],
-            ["江苏", "2,480 万", "96%", "+15%"],
-            ["浙江", "1,860 万", "88%", "+9%"],
-            ["安徽", "780 万", "79%", "+4%"],
-          ],
-        },
-      ],
-    },
-    {
-      title: "本季度关键动作",
-      items: [],
-      blocks: [
-        {
-          type: "list",
-          entries: [
-            { title: "上海金融行业专项", meta: "签约 6 家 · 1,120 万", status: "ok" },
-            { title: "江苏渠道伙伴扩编", meta: "新增 12 家 · 覆盖 4 个地级市", status: "ok" },
-            { title: "浙江中小企业套餐", meta: "转化率 11%，低于 15% 目标", status: "warn" },
-            { title: "安徽新区域团队", meta: "10 月完成组建，仍在爬坡", status: "todo" },
-          ],
-        },
-      ],
-    },
-    {
-      title: "目标完成度",
-      items: [],
-      blocks: [
-        {
-          type: "progress",
-          bars: [
-            { label: "营收目标", value: 94 },
-            { label: "新增客户", value: 105 },
-            { label: "续约率", value: 87 },
-            { label: "回款", value: 72 },
-          ],
-        },
-      ],
-    },
-    {
-      title: "关键节点",
-      items: [],
-      blocks: [
-        {
-          type: "timeline",
-          events: [
-            { time: "10-08", title: "Q4 目标下达", detail: "华东大区 8,760 万" },
-            { time: "11-02", title: "上海金融专项启动", detail: "首批 3 家客户入场" },
-            { time: "11-24", title: "江苏渠道完成签约", detail: "12 家伙伴完成培训" },
-            { time: "12-03", title: "月度复盘", detail: "确认 12 月冲刺方案" },
-          ],
-        },
-      ],
-    },
-    {
-      title: "风险与下一步",
-      items: [],
-      blocks: [
-        {
-          type: "list",
-          entries: [
-            { title: "回款滞后 2,100 万", meta: "集中在 3 家制造业客户", status: "risk" },
-            { title: "浙江套餐定价偏高", meta: "建议 12 月试点折扣", status: "warn" },
-            { title: "12 月冲刺计划", meta: "重点攻 8 家存量大客户", status: "todo" },
-          ],
-        },
-      ],
-    },
-  ],
+  name: PROJECT_BOARD_TITLE,
+  purpose: PROJECT_BOARD_PURPOSE,
+  modules: [],
 };
 
 /** 工作台 B：项目交付看板。 */
@@ -175,7 +92,9 @@ export type DemoWorkbenchSpec = {
   title: string;
   /** 工作台图标 id（见 workbench-info-dialog 的 WORKBENCH_ICONS）。 */
   icon: string;
-  doc: WorkbenchDoc;
+  doc?: WorkbenchDoc;
+  /** 页面结构工作台（PageSpec），优先于 doc。 */
+  spec?: PageSpec;
   taskId: number;
   /** 生成它的任务名（侧栏与资料库「来源」列显示任务名）。 */
   taskTitle: string;
@@ -188,22 +107,23 @@ export type DemoWorkbenchSpec = {
 export const DEMO_WORKBENCHES: DemoWorkbenchSpec[] = [
   {
     id: DEMO_WORKBENCH_A_ID,
-    title: DEMO_DOC.name,
+    title: DEMO_PROJECT_BOARD_SPEC.title,
     icon: "app",
     doc: DEMO_DOC,
+    spec: DEMO_PROJECT_BOARD_SPEC,
     taskId: DEMO_WORKBENCH_TASK_A_ID,
-    taskTitle: "经营复盘工作台搭建",
-    prompt: "帮我搭建一个「华东大区经营复盘」工作台",
+    taskTitle: "项目看板搭建",
+    prompt: "帮我搭建一个「项目看板」，展示目标达成率、任务分布和近 20 周交付情况",
     process: {
-      running: "正在搭建「华东大区经营复盘」工作台",
-      summary: "已解析经营复盘诉求并生成工作台页面",
+      running: "正在搭建「项目看板」",
+      summary: "已梳理目标达成率、任务分布与近 20 周交付情况并生成看板页面",
       title: "工作台搭建过程",
       actions: [
-        { label: "解析经营复盘诉求与工作台模块", icon: "analyze" },
-        { label: "读取华东大区 Q4 营收与目标数据", icon: "read" },
-        { label: "汇总区域业绩、关键动作与风险项", icon: "extract" },
-        { label: "生成「华东大区经营复盘」工作台页面", icon: "generate" },
-        { label: "校验指标口径与模块排版", icon: "check" },
+        { label: "解析项目看板诉求与图表模块", icon: "analyze" },
+        { label: "读取目标达成率、任务分布与近 20 周交付数据", icon: "read" },
+        { label: "汇总累计交付、风险趋势与团队效能", icon: "extract" },
+        { label: "生成「项目看板」9 张图表", icon: "generate" },
+        { label: "校验图表口径与三列布局排版", icon: "check" },
       ],
     },
   },

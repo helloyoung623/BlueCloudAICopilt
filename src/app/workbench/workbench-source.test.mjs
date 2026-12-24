@@ -12,7 +12,7 @@ import {
   workbenchSourceLabel,
 } from "./workbench-source.ts";
 import { workbenchDocToMarkdown, workbenchDownloadFilename, workbenchSpecToJson } from "./export.ts";
-import { DEMO_DOC, DEMO_DOC_B, DEMO_WORKBENCHES, DEMO_WORKBENCH_TASKS } from "./demo-workbench-data.ts";
+import { DEMO_DOC, DEMO_DOC_B, DEMO_PROJECT_BOARD_SPEC, DEMO_WORKBENCHES, DEMO_WORKBENCH_TASKS } from "./demo-workbench-data.ts";
 import { clampWorkbenchName, WORKBENCH_NAME_MAX_LENGTH } from "./navigation-store.ts";
 
 const sources = {
@@ -68,7 +68,7 @@ test("演示种子：两个 mock 工作台，一个默认进导航，另一个�
     const task = DEMO_WORKBENCH_TASKS[index];
     assert.equal(task.id, spec.taskId);
     assert.equal(task.messages[0].role, "user");
-    assert.match(task.messages[0].text, /工作台/);
+    assert.match(task.messages[0].text, /看板|工作台/);
     const ai = task.messages.find(message => message.role === "ai");
     assert.ok(ai, "应有 AI 回复");
     assert.equal(ai.workbench?.artifactId, spec.id);
@@ -83,11 +83,11 @@ test("演示种子：两个 mock 工作台，一个默认进导航，另一个�
 
 test("下载导出：doc 转 Markdown，spec 转 JSON，文件名清理非法字符", () => {
   const markdown = workbenchDocToMarkdown(DEMO_DOC);
-  assert.match(markdown, /^# 华东大区经营复盘/);
-  assert.match(markdown, /## 区域业绩/);
-  assert.match(markdown, /\| 区域 \| 营收 \| 完成率 \| 同比 \|/);
-  assert.match(markdown, /季度营收.*¥ 8,240 万/);
+  assert.match(markdown, /^# 项目看板/);
   assert.match(workbenchDocToMarkdown(DEMO_DOC_B), /## 重点项目进度/);
+  const charts = DEMO_PROJECT_BOARD_SPEC.nodes.filter(node => node.component === "ChartBlock");
+  assert.equal(charts.length, 9, "演示工作台 A 应使用 9 张图表的看板内容");
+  assert.equal(charts[0].props?.title, "累计交付");
 
   const spec = { title: "审批处理", root: "root", nodes: [{ id: "root", component: "Page" }] };
   assert.deepEqual(JSON.parse(workbenchSpecToJson(spec)), spec);

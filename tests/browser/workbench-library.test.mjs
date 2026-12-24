@@ -238,10 +238,10 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
     const topTwo = rows.slice(0, 2);
     assert.deepEqual(topTwo.map(row => row.workbenchId).sort(), ["artifact-demo-preview", "artifact-demo-preview-2"]);
     const byId = Object.fromEntries(rows.filter(row => row.workbenchId).map(row => [row.workbenchId, row]));
-    assert.equal(byId["artifact-demo-preview"].name, "华东大区经营复盘");
-    assert.equal(byId["artifact-demo-preview"].sourceText, "经营复盘工作台搭建");
+    assert.equal(byId["artifact-demo-preview"].name, "项目看板");
+    assert.equal(byId["artifact-demo-preview"].sourceText, "项目看板搭建");
     assert.match(byId["artifact-demo-preview"].icon, /workbench-icon-app\.svg/, "工作台 A 用应用图标");
-    assert.equal(byId["artifact-demo-preview"].action, "文件操作 华东大区经营复盘");
+    assert.equal(byId["artifact-demo-preview"].action, "文件操作 项目看板");
     assert.equal(byId["artifact-demo-preview-2"].name, "项目交付看板");
     assert.equal(byId["artifact-demo-preview-2"].sourceText, "项目交付看板搭建");
     assert.match(byId["artifact-demo-preview-2"].icon, /workbench-icon-book\.svg/, "工作台 B 用文档图标");
@@ -264,10 +264,10 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
     // ② 侧栏：默认导航含工作台 A；A 的生成任务不在任务列表；B 的任务在任务列表且第一条就是生成工作台
     const navItem = await page.evaluate(() =>
       document.querySelector('[data-sidebar-nav-item="wb:artifact-demo-preview"]')?.innerText.trim() ?? null);
-    assert.ok(navItem && navItem.includes("华东大区经营复盘"), "默认导航应有工作台 A");
+    assert.ok(navItem && navItem.includes("项目看板"), "默认导航应有工作台 A");
     // 还没打开工作台时，导航项不应处于选中态
     await expectNavWorkbenchActive(page, "artifact-demo-preview", false);
-    assert.equal(await taskInSidebar(page, "经营复盘工作台搭建"), false, "A 加入导航后生成它的任务应从任务列表移除");
+    assert.equal(await taskInSidebar(page, "项目看板搭建"), false, "A 加入导航后生成它的任务应从任务列表移除");
     assert.equal(await taskInSidebar(page, "项目交付看板搭建"), true, "工作台 B 的生成任务应留在任务列表");
     assert.equal(await page.$('[data-sidebar-nav-item="wb:artifact-demo-preview-2"]'), null, "B 默认不在导航");
 
@@ -300,10 +300,10 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
     assert.equal(clickedNav, true, "应能点击导航里的工作台");
     await page.waitForFunction(() => {
       const panel = document.querySelector("[data-workbench-panel-fullscreen]");
-      return Boolean(panel && (panel.textContent || "").includes("核心指标"));
+      return Boolean(panel && (panel.textContent || "").includes("累计交付"));
     }, { timeout: 8000 });
     const panelText = await page.$eval("[data-workbench-panel-fullscreen]", node => node.textContent || "");
-    assert.match(panelText, /华东大区经营复盘/);
+    assert.match(panelText, /项目看板/);
     // 打开工作台后，它在侧栏的导航项应高亮（选中态）
     await expectNavWorkbenchActive(page, "artifact-demo-preview", true);
 
@@ -312,10 +312,10 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
     await page.waitForFunction(() => !document.querySelector("[data-workbench-panel-fullscreen]"), { timeout: 5000 });
     await sleep(400);
     const splitChat = await page.$eval("[data-chat-scroll]", node => node.innerText).catch(() => "");
-    assert.match(splitChat, /帮我搭建一个「华东大区经营复盘」工作台/, "收起全屏后左侧应是生成 A 的任务");
+    assert.match(splitChat, /帮我搭建一个「项目看板」，展示目标达成率/, "收起全屏后左侧应是生成 A 的任务");
     const activeCard = await page.evaluate(() => document.querySelector("[data-workbench-card]")?.textContent ?? "");
-    assert.match(activeCard, /华东大区经营复盘/);
-    assert.equal(await taskInSidebar(page, "经营复盘工作台搭建"), false, "查看期间 A 的任务仍挂在导航上");
+    assert.match(activeCard, /项目看板/);
+    assert.equal(await taskInSidebar(page, "项目看板搭建"), false, "查看期间 A 的任务仍挂在导航上");
     // 收起全屏只是回到分栏，工作台仍开着 → 导航项继续保持高亮
     await expectNavWorkbenchActive(page, "artifact-demo-preview", true);
 
@@ -330,7 +330,7 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
 test("工作台与导航联动：取消导航任务回到列表，重新加回再移除；工作台 B 同理", { timeout: 180000 }, async () => {
   await withPage(browser, app, async ({ page, errors }) => {
     await resetDemo(page);
-    assert.equal(await taskInSidebar(page, "经营复盘工作台搭建"), false);
+    assert.equal(await taskInSidebar(page, "项目看板搭建"), false);
 
     // ① 取消 A 的导航 → 生成任务回到任务列表
     const removed = await page.evaluate(() => {
@@ -340,18 +340,18 @@ test("工作台与导航联动：取消导航任务回到列表，重新加回�
       return true;
     });
     assert.equal(removed, true, "导航里的工作台应有取消导航按钮");
-    await page.waitForFunction(() => document.querySelector(".sidebar-scroll")?.innerHTML.includes("经营复盘工作台搭建"), { timeout: 6000 });
-    assert.equal(await taskInSidebar(page, "经营复盘工作台搭建"), true, "A 取消导航后任务应回到列表");
+    await page.waitForFunction(() => document.querySelector(".sidebar-scroll")?.innerHTML.includes("项目看板搭建"), { timeout: 6000 });
+    assert.equal(await taskInSidebar(page, "项目看板搭建"), true, "A 取消导航后任务应回到列表");
     // 演示模式导航数据不落盘（只在页面内存），导航状态以界面为准：A 的导航项应消失。
     assert.equal(await waitForNavWorkbench(page, "artifact-demo-preview", false), null, "A 取消导航后导航项应消失");
 
     // ② 从 A 的工作台卡片重新打开并加入导航 → 任务再次从列表移除
-    await clickSidebarTask(page, "经营复盘工作台搭建");
+    await clickSidebarTask(page, "项目看板搭建");
     await openWorkbenchPanelFromCard(page);
     assert.equal(await toggleNavigationFromPanel(page), "添加到导航");
     const reAdded = await waitForNavWorkbench(page, "artifact-demo-preview", true);
-    assert.ok((reAdded || "").includes("华东大区经营复盘"), "A 加回导航后导航项应恢复且名称正确");
-    assert.equal(await taskInSidebar(page, "经营复盘工作台搭建"), false, "A 加回导航后任务应再次移除");
+    assert.ok((reAdded || "").includes("项目看板"), "A 加回导航后导航项应恢复且名称正确");
+    assert.equal(await taskInSidebar(page, "项目看板搭建"), false, "A 加回导航后任务应再次移除");
 
     // ③ 工作台 B：加入导航 → 任务 B 从列表移除；取消导航 → 任务 B 回到列表
     await clickSidebarTask(page, "项目交付看板搭建");
