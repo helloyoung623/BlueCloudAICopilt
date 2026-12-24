@@ -209,6 +209,8 @@ function TimeWheelColumn({ options, value, onChange, align }: {
   const snapTimer = useRef<number | undefined>(undefined);
   const valueRef = useRef(value);
   valueRef.current = value;
+  // 点选某一行后会平滑滚动经过中间行；滚动途中不把中间值写回，滚到点选目标或手动滚轮才恢复
+  const clickTargetRef = useRef<string | null>(null);
 
   // 展开时把当前值滚到中间槽位
   useEffect(() => {
@@ -226,6 +228,7 @@ function TimeWheelColumn({ options, value, onChange, align }: {
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       event.stopPropagation();
+      clickTargetRef.current = null;
       const step = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientHeight : 1;
       el.scrollTop += event.deltaY * step;
     };
@@ -237,7 +240,9 @@ function TimeWheelColumn({ options, value, onChange, align }: {
     const el = listRef.current;
     if (!el) return;
     const index = Math.min(options.length - 1, Math.max(0, Math.round(el.scrollTop / WHEEL_ROW_H)));
-    if (options[index] !== valueRef.current) onChange(options[index]);
+    const next = options[index];
+    if (clickTargetRef.current !== null && next === clickTargetRef.current) clickTargetRef.current = null;
+    if (clickTargetRef.current === null && next !== valueRef.current) onChange(next);
     // 滚动静止后对齐到整行。不用 CSS scroll-snap：滚轮是手动改 scrollTop 的，
     // 强制吸附会把小幅滚动立刻弹回原处，滚轮就转不动了。
     window.clearTimeout(snapTimer.current);
@@ -261,6 +266,7 @@ function TimeWheelColumn({ options, value, onChange, align }: {
           key={option}
           type="button"
           onClick={() => {
+            clickTargetRef.current = option;
             onChange(option);
             listRef.current?.scrollTo({ top: options.indexOf(option) * WHEEL_ROW_H, behavior: "smooth" });
           }}
