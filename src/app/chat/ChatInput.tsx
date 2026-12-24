@@ -266,7 +266,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
   );
 }
 
-function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode = false, onWorkbenchModeChange, agentRunning = false, onStop, onOpenConnectors, shadowed = false, showModeTools = true, showSlashHint = true, placeholder = "有问题，尽管问" }: {
+function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode = false, onWorkbenchModeChange, agentRunning = false, onStop, onOpenConnectors, shadowed = false, showModeTools = true, showSlashHint = true, placeholder = "描述任务" }: {
   value: string;
   /**
    * 文字与内联 token 一起回调：两者必须同时更新，token 区间才不会错位。
@@ -300,6 +300,9 @@ function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, o
   placeholder?: string;
 }) {
   const { t } = useLocale();
+  const slashPrefix = t("描述任务；");
+  // 中文全角标点（；）字身右侧自带留白，图标左侧不再叠加 4px；英文半角分号保留 4px
+  const slashIconTightLeft = /[，。；：、！？]$/.test(slashPrefix.trimEnd());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -886,8 +889,8 @@ function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, o
             {/* 原生 placeholder 无法嵌入图标，用覆盖层实现「文字 + 4px + 斜杠图标 + 4px + 文字」 */}
             {showSlashHint && value === "" && (
               <div data-input-placeholder className="pointer-events-none absolute left-0 top-0 z-40 flex h-[22px] w-full items-center gap-[4px] whitespace-nowrap text-[16px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]" aria-hidden>
-                <span>{t("有问题，尽管问；")}</span>
-                <img src="/assets/input-slash.svg" alt="" className="size-[18px] shrink-0" />
+                <span>{slashPrefix}</span>
+                <img src="/assets/input-slash.svg" alt="" className={`size-[18px] shrink-0${slashIconTightLeft ? " -ml-[4px]" : ""}`} />
                 <span>{t("调用技能、专家或连接器")}</span>
               </div>
             )}

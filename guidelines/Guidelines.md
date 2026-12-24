@@ -209,12 +209,16 @@ associated skill description) uses the same muted `rgba(0,0,0,0.38)` (Figma
 `rgba(24,24,24,0.38)`). Dismissing with Escape or backdrop click closes without
 changing state; toggle state persists for the page session.
 
-Clicking "使用" or the card's "+" (添加) returns to a new-task home and inserts
-that skill / expert directly into the composer as an inline token — same style as
-picking it from the extensions palette (skill: `palette-doc-0X.svg` + 7-colour
-cycle; expert: its own icon + 7th-colour index), followed by a trailing space,
-caret at the end, input auto-focused. "使用" also shows the "已使用" toast; "+"
-does not open the detail dialog.
+Skill and expert cards have no always-visible action button. Hovering or
+keyboard-focusing a card reveals a 24px "对话" Icon Button (`200cc.svg`,
+`iconbase/new-chat`, Figma 11155:68419) with a dark "使用" tooltip; the 24px
+slot is reserved so card text never shifts. Clicking that button — or the
+detail dialog's "使用" — returns to a new-task home and inserts that skill /
+expert directly into the composer as an inline token — same style as picking it
+from the extensions palette (skill: `palette-doc-0X.svg` + 7-colour cycle;
+expert: its own icon + 7th-colour index), followed by a trailing space, caret at
+the end, input auto-focused. The dialog's "使用" also shows the "已使用" toast;
+the card's hover button does not open the detail dialog or show a toast.
 
 ## Toast
 

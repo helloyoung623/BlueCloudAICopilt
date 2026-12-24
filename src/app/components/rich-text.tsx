@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Copy, Download } from "lucide-react";
 import { useLocale } from "../i18n";
 import { markdownToHtml } from "./markdown-to-html.ts";
+import { SmallTip } from "./task-artifacts";
 
 /** 表格/代码块头部的复制按钮：点击写剪贴板并切勾（与回复区复制同一张 success 图），1.5s 后复位；失败立即收回。 */
 function RichCopyButton({ text, label }: { text: string; label: string }) {
@@ -18,12 +19,13 @@ function RichCopyButton({ text, label }: { text: string; label: string }) {
     })?.catch(() => setCopied(false));
   };
   return (
-    <button type="button" className="acrt-icon-btn" aria-label={copied ? t("已复制") : label}
-      title={copied ? t("已复制") : label} onClick={onClick}>
-      {copied
-        ? <img src="/assets/msg-copy-success.svg" alt="" className="acrt-copy-check size-[16px]" />
-        : <Copy size={16} />}
-    </button>
+    <SmallTip label={copied ? t("已复制") : label} side="top">
+      <button type="button" className="acrt-icon-btn" aria-label={copied ? t("已复制") : label} onClick={onClick}>
+        {copied
+          ? <img src="/assets/msg-copy-success.svg" alt="" className="acrt-copy-check size-[16px]" />
+          : <Copy size={16} />}
+      </button>
+    </SmallTip>
   );
 }
 

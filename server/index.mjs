@@ -5,11 +5,18 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { loadModelConfig, loadDeepSeekConfig, loadModelSwitch, loadModelRouteConfig, validateModelConfig, validateModelSwitch, checkEnvFileSafety } from './env.mjs'
 import { createModelAuthHandler, createDemoModelAuthHandler, resolveChatModels, withModelFallback } from './model-access.mjs'
-import { checkQuestionLimit } from './question-limit.mjs'
+import {
+  QUOTA_MODE,
+  buildSubjectCookie,
+  getQuotaStore,
+  resolveQuotaSubject,
+  resolveQuotaSubjectSecret,
+  resolveRoundQuota,
+} from './quota-store.mjs'
 import { classifyTask, orderModels } from './model-router.mjs'
 import { TOOL_SCHEMAS, TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
-import { checkBodySize, createRateLimiter, getClientIp, readLimit, DEFAULT_MAX_BODY_BYTES, DEFAULT_RATE_PER_MIN } from './guards.mjs'
+import { checkBodySize, readLimit, DEFAULT_MAX_BODY_BYTES } from './guards.mjs'
 import { readIconSvg, readKubaiAsset } from './icons.mjs'
 import { sanitizeAutomationSeed } from './automation-seed.mjs'
 import { fetchUpstream, describeUpstreamResponse } from './upstream.mjs'
@@ -48,8 +55,6 @@ const HOST = process.env.HOST || '127.0.0.1'
 
 // 沙箱独立部署时没有 Vercel 那层防护，这里补上同等入口限流，防止公开链接被刷 key。
 const MAX_BODY_BYTES = readLimit(process.env.CHAT_MAX_BODY_BYTES, DEFAULT_MAX_BODY_BYTES)
-const RATE_PER_MIN = readLimit(process.env.CHAT_RATE_LIMIT_PER_MIN, DEFAULT_RATE_PER_MIN)
-const limiter = createRateLimiter({ max: RATE_PER_MIN })
 
 // 单次模型调用的超时：只 abort 这一次调用，触发降级到下一个模型，而不是 abort 整轮。
 // 整轮另有 upstreamGuard 兜底；两者用不同的 AbortSignal 区分，避免「单模型超时」被误判成「用户停止」。
@@ -1340,6 +1345,10 @@ export async function handleChat(req, res) {
   // 用户已经回答过格式（reportPlan.answer）时不再追问，直接按他点的那种出。
   const reportNeedsFormatChoice = Boolean(reportAllowed && reportPlan.needsFormatChoice)
 
+  // 工作台轮次与报告轮次的判定：配额要按这一轮的类型定价（工作台/报告 5 分，普通问答 1 分），
+  // 所以必须早于配额判定。报告轮次的整轮预算（55s + 22s 预留）在下面 guard 处使用。
+  const workbenchRound = explicitWorkbench || intent.mode === 'workbench'
+  const reportRound = reportFormats.length > 0
   // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
   // resolveChatModels 只决定「哪些模型已解锁」；本阶段再按任务类型给这批模型排序。
   // 没有有效凭证一律拒绝 —— 不回退到默认模型，否则用户关掉开关后仍然能聊，密码就形同虚设。
@@ -1348,14 +1357,46 @@ export async function handleChat(req, res) {
     sendJson(res, 403, { error: selection.error }); return
   }
   const demoMode = selection.scope === 'demo'
-  // 提问次数限制：按访问 IP 分别统计，演示模式与非演示模式互不占用配额。
+  // 加权积分配额：短窗防抖（每分钟 N 次）+ 每日积分（按北京时间自然日重置）。
+  // 计费主体是「人/凭证」而不是 IP：优先用服务端签名的匿名 Cookie（bc_uid），
+  // 没有才回退到 IP，避免同一个 Wi-Fi / NAT 下的人互相挤占。
+  // 演示与正式用不同命名空间，互不占用额度。
   // 必须在 SSE 开始前拦截，前端才能把 429 的原因直接显示给用户。
-  const questionRate = checkQuestionLimit(req, demoMode)
-  if (!questionRate.ok) {
-    res.setHeader?.('Retry-After', String(questionRate.retryAfterSec))
-    sendJson(res, 429, { error: questionRate.error })
+  const quotaMode = demoMode ? QUOTA_MODE.DEMO : QUOTA_MODE.FULL
+  const roundQuota = resolveRoundQuota({
+    reportRound,
+    workbenchRound,
+    // 纯格式追问这一轮不调用模型，不扣积分（但仍受短窗防抖约束）。
+    formatQuestionOnly: reportNeedsFormatChoice,
+  })
+  const quotaSubject = resolveQuotaSubject(req, { secret: resolveQuotaSubjectSecret() })
+  if (quotaSubject.issued && quotaSubject.cookieValue) {
+    // 第一次来还没有匿名身份：发一个签过名的 HttpOnly Cookie，下次就按人计费。
+    res.setHeader?.('Set-Cookie', buildSubjectCookie(quotaSubject.cookieValue))
+  }
+  const quota = await getQuotaStore().consume({
+    subject: quotaSubject.key,
+    mode: quotaMode,
+    points: roundQuota.points,
+    // 演示模式还要按 IP 兜一层（防止删掉匿名 Cookie 换身份刷额度）。
+    ip: quotaSubject.ip,
+  })
+  if (!quota.ok) {
+    res.setHeader?.('Retry-After', String(quota.retryAfterSec))
+    sendJson(res, 429, {
+      code: quota.reason === 'burst'
+        ? 'QUOTA_BURST'
+        : quota.reason === 'daily-ip-cap' ? 'QUOTA_DAILY_IP_CAP' : 'QUOTA_DAILY_EXCEEDED',
+      error: quota.error,
+      remainingPoints: quota.remainingPoints,
+      dailyLimit: quota.dailyLimit,
+      resetAt: quota.resetAt,
+    })
     return
   }
+  // 轻量响应头：前端想显示剩余额度时直接读，不用改协议。
+  res.setHeader?.('X-Quota-Remaining', String(quota.remainingPoints))
+  res.setHeader?.('X-Quota-Limit', String(quota.dailyLimit))
   // 本轮意图命中的技能（when 含该意图）：正文拼进系统提示词，strong 声明参与本轮的分档路由。
   // 演示模式仍然只用智谱，不参与 Skill 分档路由。
   const intentSkills = skillsForIntent(PROJECT_SKILLS, intent.mode)
@@ -1393,11 +1434,6 @@ export async function handleChat(req, res) {
   // 工作台轮次要连做两次结构化生成（首次 + 一次修复），这个模型出 JSON 又慢，
   // 本地整轮给到 180s（线上仍会被压到 58s 的平台安全线）：每次调用自己也有超时，
   // 这里只是防止整轮吊死。
-  const workbenchRound = explicitWorkbench || intent.mode === 'workbench'
-  // 报告轮次（本轮要出文件）：整轮预算 55s，其中 22s 留给报告整理与渲染，
-  // 前面的检索/草稿阶段不能吃光。guard 取 min(配置值, 平台安全线)，
-  // 否则线上 60s 的函数时限会先杀进程，run.error 根本发不出去。
-  const reportRound = reportFormats.length > 0
   let upstreamTimedOut = false
   const guardMs = resolveTurnGuardMs({ workbenchRound, reportRound })
   const upstreamGuard = setTimeout(() => {
@@ -1780,6 +1816,21 @@ export async function handleChatResume(req, res) {
   if (!uuid.test(String(body.threadId ?? '')) || typeof body.approvalId !== 'string' || !['approve', 'reject'].includes(body.decision) || (body.scope !== undefined && !['once', 'conversation'].includes(body.scope))) { sendJson(res, 400, { code: 'INVALID_REQUEST', error: '请求格式错误', outcome: 'not_executed', retryable: true }); return }
   const selection = resolveChatModels({ requested: body.model, token: body.modelToken })
   if (selection.error) { sendJson(res, 403, { code: 'INVALID_CREDENTIAL', error: selection.error, outcome: 'not_executed', retryable: true }); return }
+  // 审批恢复不是新的消费：只做短窗防抖（同一轮审批恢复不算新的一次消费），
+  // 绝不碰每日积分（points = 0 且 skipDaily），否则用户会被同一轮审批扣两次。
+  const resumeSubject = resolveQuotaSubject(req, { secret: resolveQuotaSubjectSecret() })
+  const resumeQuota = await getQuotaStore().consume({
+    subject: resumeSubject.key,
+    mode: selection.scope === 'demo' ? QUOTA_MODE.DEMO : QUOTA_MODE.FULL,
+    points: 0,
+    skipDaily: true,
+    ip: resumeSubject.ip,
+  })
+  if (!resumeQuota.ok) {
+    res.setHeader?.('Retry-After', String(resumeQuota.retryAfterSec))
+    sendJson(res, 429, { code: 'QUOTA_BURST', error: resumeQuota.error, outcome: 'not_executed', retryable: true })
+    return
+  }
   if (hasApprovalPersistence()) {
     try { await handlePersistentResume({ body, selection, res }) }
     catch { if (!res.headersSent) sendJson(res, 503, { code: 'APPROVAL_STORE_UNAVAILABLE', error: '审批存储不可用，本次未执行任何工具', outcome: 'unknown', retryable: false }); else try { res.end() } catch {} }
@@ -1957,20 +2008,15 @@ createServer((req, res) => {
   if (req.method === 'POST' && url === '/api/chat-resume') {
     const size = checkBodySize(req, MAX_BODY_BYTES)
     if (!size.ok) { sendJson(res, size.status, { error: size.error }); return }
-    const rate = limiter.check(getClientIp(req))
-    if (!rate.ok) { sendJson(res, 429, { error: '请求太频繁，请稍后再试' }); return }
+    // 防抖在 handleChatResume 内部做（按人计费、跨实例共享，且不重复扣日积分）。
     handleChatResume(req, res).catch(error => { if (!res.headersSent) sendJson(res, 500, { error: error?.message ?? 'internal error' }); else res.end() })
     return
   }
   if (req.method === 'POST' && url === '/api/chat') {
     const size = checkBodySize(req, MAX_BODY_BYTES)
     if (!size.ok) { sendJson(res, size.status, { error: size.error }); return }
-    const rate = limiter.check(getClientIp(req))
-    if (!rate.ok) {
-      res.setHeader('Retry-After', String(rate.retryAfterSec))
-      sendJson(res, 429, { error: '请求太频繁，请稍后再试' })
-      return
-    }
+    // 限流不再在这里按 IP 粗拦：统一交给 handleChat 里的加权配额
+    // （短窗防抖 + 每日积分，按人/凭证计费，且能跨实例共享）。
     handleChat(req, res).catch(error => {
       if (!res.headersSent) sendJson(res, 500, { error: error?.message ?? 'internal error' })
       else res.end()

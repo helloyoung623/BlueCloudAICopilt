@@ -29,7 +29,7 @@ test("立即执行追加的轮次不会挤走种子记录的落点，每条图�
   await withPage(browser, app, async ({ page, errors }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     // 模拟用户在创建会话里点了两次「立即执行」：新轮次追加在会话末尾，结果正文和种子那轮相同。
     const seeded = await page.evaluate(({ conversationsKey, automationKey }) => {
@@ -62,7 +62,7 @@ test("立即执行追加的轮次不会挤走种子记录的落点，每条图�
 
     // 刷新触发种子对齐：落点必须各归各位，不能被序号挪走
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     const state = await page.evaluate(({ conversationsKey, automationKey }) => {
       const conversations = JSON.parse(localStorage.getItem(conversationsKey) ?? "[]");

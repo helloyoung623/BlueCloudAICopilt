@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { DEFAULT_CONFIG, buildStamp, ensureBuild } from "./support/build-cache.mjs";
 
 export const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
-export const CHAT_TEXTAREA = 'textarea[placeholder="有问题，尽管问"]';
+export const CHAT_TEXTAREA = 'textarea[placeholder="描述任务"]';
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const MIME = {

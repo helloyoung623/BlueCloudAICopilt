@@ -613,15 +613,16 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
               // 操作项距回答统一 12px（容器 gap），卡片回答与其它回答一致
               className={`ac-actions flex items-center gap-[8px] transition-opacity ${isLastAi ? "" : "opacity-0 group-hover/ai:opacity-100"}`}
             >
-              <button
-                type="button"
-                aria-label={t("复制")}
-                title={t(copied ? "已复制" : "复制")}
-                onClick={handleCopy}
-                className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#f2f2f2] hover:opacity-100"
-              >
-                <img src={copied ? "/assets/msg-copy-success.svg" : "/assets/msg-copy.svg"} alt="" className={copied ? "size-[16px]" : "size-[24px]"} />
-              </button>
+              <SmallTip label={t(copied ? "已复制" : "复制")} side="top">
+                <button
+                  type="button"
+                  aria-label={t("复制")}
+                  onClick={handleCopy}
+                  className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#f2f2f2] hover:opacity-100"
+                >
+                  <img src={copied ? "/assets/msg-copy-success.svg" : "/assets/msg-copy.svg"} alt="" className={copied ? "size-[16px]" : "size-[24px]"} />
+                </button>
+              </SmallTip>
               {/* 来源：每条来源 20px 徽标（16px logo / favicon / 文件 icon），最多 3 个重叠 -8px +「N个来源」。
                   只有消息带真实来源（检索工具 / 搜索卡片）时才显示；纯模型回答不显示。 */}
               {Boolean(msg.sources?.length) && <SourceBadges sources={msg.sources!} />}
@@ -1438,7 +1439,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
       </div>
       )}
       <div className="shrink-0 flex items-center justify-center p-[4px]">
-        <span className="text-[10px] text-[rgba(0,0,0,0.26)]">{t("内容由AI生成，仅供参考")}</span>
+        <span className="text-[10px] text-[rgba(0,0,0,0.26)]">{t("内容由AI生成，请注意核实")}</span>
       </div>
     </div>
   );

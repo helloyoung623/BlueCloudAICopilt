@@ -188,7 +188,7 @@ test("演示模式：定位到来源任务，目标消息进入视口并高亮",
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     await openLibrary(page);
     await waitForText(page, "项目方案.pdf", 8000);
@@ -234,7 +234,7 @@ test("演示模式：两个不同文件分别定位到不同任务与消息", { 
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     await openLibrary(page);
     await waitForText(page, "调研报告.docx", 8000);
@@ -260,7 +260,7 @@ test("产物面板的「定位到消息位置」与资料库定位用同一套�
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     // 先进到季度经营复盘任务（定位一次），等这次高亮播完再验证面板里的定位。
     await openLibrary(page);
@@ -312,7 +312,7 @@ test("产物面板每行的「更多」：hover 即展开，六项与资料库�
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     // 进到有产物的任务，并等资料库那次定位高亮播完
     await openLibrary(page);
@@ -435,7 +435,7 @@ test("产物面板「上传到项目」：与资料库同一条导入链路，�
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     await openLibrary(page);
     await clickLocate(page, "项目方案.pdf");
@@ -502,7 +502,7 @@ test("演示模式：刷新页面后再定位，仍到同一条消息", { timeou
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     await openLibrary(page);
     await waitForText(page, "项目方案.pdf", 8000);
@@ -512,7 +512,7 @@ test("演示模式：刷新页面后再定位，仍到同一条消息", { timeou
     assert.ok(before, "首次定位应有目标行");
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     await openLibrary(page);
     await waitForText(page, "项目方案.pdf", 8000);
     await clickLocate(page, "项目方案.pdf");
@@ -528,7 +528,7 @@ test("来源任务被删除：提示已删除且不跳转", { timeout: 120000 },
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     // 让种子生成关联，再删掉来源任务，只删会话、保留关联。
     await openLibrary(page);
@@ -540,7 +540,7 @@ test("来源任务被删除：提示已删除且不跳转", { timeout: 120000 },
       localStorage.setItem(key, JSON.stringify(conversations.filter(item => item.id !== link.conversationId)));
     }, CONVERSATIONS_KEY);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     await openLibrary(page);
     await clickLocate(page, "项目方案.pdf");
 
@@ -553,7 +553,7 @@ test("来源消息被删除：提示已删除且不跳到相邻消息", { timeou
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     await openLibrary(page);
     await waitForText(page, "项目方案.pdf", 8000);
@@ -566,7 +566,7 @@ test("来源消息被删除：提示已删除且不跳到相邻消息", { timeou
       localStorage.setItem(key, JSON.stringify(conversations));
     }, CONVERSATIONS_KEY);
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     await openLibrary(page);
     await clickLocate(page, "项目方案.pdf");
 
@@ -579,7 +579,7 @@ test("模式隔离：演示关联只留在演示命名空间，关联损坏时�
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     await openLibrary(page);
     await waitForText(page, "项目方案.pdf", 8000);
@@ -589,7 +589,7 @@ test("模式隔离：演示关联只留在演示命名空间，关联损坏时�
 
     await page.evaluate(() => localStorage.setItem("bluecloud.demo.bluecloud.library.source-links.v1", "{not-json"));
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector('textarea[placeholder="有问题，尽管问"]', { timeout: 10000 });
+    await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
     await openLibrary(page);
     await clickLocate(page, "项目方案.pdf");
     await waitForText(page, "来源关联数据已损坏，未覆盖原有数据", 8000);
