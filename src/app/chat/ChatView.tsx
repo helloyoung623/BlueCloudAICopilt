@@ -39,6 +39,8 @@ import { SourceBadges } from "./source-badges";
 import type { WorkbenchCardRef } from "../workbench/artifact-bridge";
 import type { PptPageCount } from "../ppt/types";
 import { useLocale } from "../i18n";
+import { useDemoMode } from "../demo-mode";
+import { UsageNoticeBanner } from "../components/usage-notice-banner";
 import { specWorkbenchKey, useNavWorkbenchIcon } from "../workbench/navigation-store";
 import { workbenchIconSrc } from "../components/workbench-info-dialog";
 import { DeletionApprovalCard } from "./approval-card";
@@ -715,6 +717,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   onRetryApprovalVerification?: (conversationId: number, approvalId: string) => void;
 }) {
   const { t } = useLocale();
+  const { usageNotice } = useDemoMode();
   // 会话与生成属于聊天域：从 Context 取，不再由 App 一层层传下来。
   const { conversationId, messages, running: agentRunning, actions } = useChatDomain();
   const {
@@ -1382,6 +1385,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
             >
               <img src="/assets/back-to-bottom.svg" alt="" className="size-[20px]" />
             </button>
+            {usageNotice !== null ? <UsageNoticeBanner /> : (
             <ChatInput
               value={input}
               tokens={inputTokens}
@@ -1404,6 +1408,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
               shadowed
               showModeTools={false}
             />
+            )}
         </div>
       </div>
       )}

@@ -9,13 +9,26 @@ import "./demo-mode.css";
 
 const STORAGE_KEY = "wb:demo-mode";
 
+export type UsageNoticeState = "exhausted" | "expired";
+
 type DemoModeContextValue = {
   isDemoMode: boolean;
   setDemoMode: (enabled: boolean) => void;
   demoUsageRemaining: number;
+  usageNotice: UsageNoticeState | null;
   hasDemoUsage: () => boolean;
   consumeDemoUsage: () => boolean;
 };
+
+/** 本地验收可用 ?usage=expired / ?usage=exhausted 直接预览两种阻断状态 */
+function readUsagePreview(): UsageNoticeState | null {
+  try {
+    const value = new URLSearchParams(window.location.search).get("usage");
+    return value === "expired" || value === "exhausted" ? value : null;
+  } catch {
+    return null;
+  }
+}
 
 const DemoModeContext = createContext<DemoModeContextValue | null>(null);
 
@@ -40,9 +53,11 @@ function readDemoMode() {
 export function DemoModeProvider({ children }: { children: ReactNode }) {
   const { t } = useLocale();
   const [initial] = useState(readDemoMode);
+  const [previewUsage] = useState(readUsagePreview);
   const [isDemoMode, setIsDemoMode] = useState(initial.enabled);
-  const [demoUsageRemaining, setDemoUsageRemaining] = useState(100);
-  const demoUsageRef = useRef(100);
+  const initialUsage = previewUsage === "exhausted" ? 0 : 100;
+  const [demoUsageRemaining, setDemoUsageRemaining] = useState(initialUsage);
+  const demoUsageRef = useRef(initialUsage);
 
   useEffect(() => {
     setGlobalDemoMode(isDemoMode);
@@ -78,15 +93,16 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
     }
   }, [t]);
 
-  const hasDemoUsage = useCallback(() => demoUsageRef.current > 0, []);
+  const usageNotice: UsageNoticeState | null = previewUsage ?? (isDemoMode && demoUsageRemaining === 0 ? "exhausted" : null);
+  const hasDemoUsage = useCallback(() => demoUsageRef.current > 0 && previewUsage !== "expired", [previewUsage]);
   const consumeDemoUsage = useCallback(() => {
-    if (demoUsageRef.current <= 0) return false;
+    if (!hasDemoUsage()) return false;
     demoUsageRef.current -= 10;
     setDemoUsageRemaining(demoUsageRef.current);
     return true;
-  }, []);
+  }, [hasDemoUsage]);
 
-  const value = useMemo(() => ({ isDemoMode, setDemoMode, demoUsageRemaining, hasDemoUsage, consumeDemoUsage }), [isDemoMode, setDemoMode, demoUsageRemaining, hasDemoUsage, consumeDemoUsage]);
+  const value = useMemo(() => ({ isDemoMode, setDemoMode, demoUsageRemaining, usageNotice, hasDemoUsage, consumeDemoUsage }), [isDemoMode, setDemoMode, demoUsageRemaining, usageNotice, hasDemoUsage, consumeDemoUsage]);
   return <DemoModeContext.Provider value={value}>{children}</DemoModeContext.Provider>;
 }
 

@@ -1258,7 +1258,7 @@ export default function App() {
   // 自动化）按模式分区：切换时先同步保存旧模式、再读取目标模式（内存快照优先，
   // 其次 localStorage，演示模式首次进入注入种子并立即持久化）；随后掐断进行中的生成，
   // 避免迟到的回写落到错误模式。刷新后两套数据仍各自从对应命名空间恢复。
-  const { isDemoMode, hasDemoUsage, consumeDemoUsage } = useDemoMode();
+  const { isDemoMode, hasDemoUsage, consumeDemoUsage, usageNotice } = useDemoMode();
   const projectsRef = useRef<ProjectItem[]>(projects);
   projectsRef.current = projects;
   const APP_AUTOMATION_KEY = "bluecloud.app.automation";
@@ -2213,14 +2213,15 @@ export default function App() {
     const retryFrom = typeof options?.retryFrom === "number" ? options.retryFrom : undefined;
     const isRetry = retryFrom !== undefined;
     const usesDemoUsage = () => getDemoMode() && !isRetry && !options?.automationRun && !options?.launch;
+    const blockedUsageMessage = () => usageNotice === "expired" ? t("套餐已过期") : t("演示用量已用完，刷新页面后可继续提问");
     if (usesDemoUsage() && !hasDemoUsage()) {
-      toast.error(t("演示用量已用完，刷新页面后可继续提问"));
+      toast.error(blockedUsageMessage());
       return;
     }
     const chargeQuestion = () => {
       if (!usesDemoUsage()) return true;
       if (consumeDemoUsage()) return true;
-      toast.error(t("演示用量已用完，刷新页面后可继续提问"));
+      toast.error(blockedUsageMessage());
       return false;
     };
     // 明确的删除请求和指代在当前浏览器解析，模型不参与目标选择或执行。

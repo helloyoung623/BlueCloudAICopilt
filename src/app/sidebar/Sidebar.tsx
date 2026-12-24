@@ -117,10 +117,10 @@ function UsageIndicator() {
         </span>
       </button>
       {open && (
-        <OperationMenu ref={panelRef} anchor={triggerRef.current} align="start" role="dialog" aria-label={t("剩余用量")}
+        <OperationMenu ref={panelRef} anchor={triggerRef.current} align="start" gap={8} role="dialog" aria-label={t("剩余用量")}
           portalContainer={triggerRef.current?.closest<HTMLElement>('[data-slot="sheet-content"]')}
           onMouseEnter={cancelClose} onMouseLeave={scheduleClose} onFocus={cancelClose} onBlur={scheduleClose}
-          className={`${locale === "en" ? "w-[256px]" : "w-[224px]"} rounded-[12px] border border-[#f2f2f2] bg-white px-[15px] py-[7px] shadow-[0_0_12px_rgba(24,24,24,0.08)]`}>
+          className={`${locale === "en" ? "w-[256px]" : "w-[224px]"} rounded-[12px] border border-[#f2f2f2] bg-white px-[15px] py-[12px] shadow-[0_0_12px_rgba(24,24,24,0.08)]`}>
           <div className="flex h-[32px] items-baseline justify-between gap-[4px]">
             <div className="flex items-baseline gap-[4px] whitespace-nowrap">
               <span className="font-['TCloudNumber:Regular'] text-[24px] font-bold leading-[32px] text-[rgba(24,24,24,0.88)]">{remaining}%</span>
