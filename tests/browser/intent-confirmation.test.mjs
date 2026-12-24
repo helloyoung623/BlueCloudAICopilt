@@ -1,0 +1,377 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CHAT_TEXTAREA, clickSidebarTask, clickText, sendMessage, startInRealMode, waitForHome, waitForText, withPage } from "./harness.mjs";
+import { setupBrowserFixture } from "./support/browser-fixture.mjs";
+import { openRetryTip } from "./support/regression-helpers.mjs";
+
+let app;
+let browser;
+setupBrowserFixture(fixture => { ({ app, browser } = fixture); });
+
+async function ask(mock, page, questions, text) {
+  mock.hold();
+  assert.ok(await sendMessage(page, "帮我规划一次活动"));
+  const session = await mock.waitForSession();
+  session.write(`event: run.end\ndata: ${JSON.stringify({ text, questionRequired: { id: "question-test", questions } })}\n\n`);
+  session.endStream();
+  await page.waitForSelector('[data-testid="intent-confirmation"]');
+  mock.normal();
+}
+
+async function assertQuestionAssets(page) {
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="intent-confirmation"] img')].every(image => image.complete));
+  const assets = await page.$$eval('[data-testid="intent-confirmation"] img', images => images.map(image => ({
+    src: image.getAttribute("src"), loaded: image.complete && image.naturalWidth > 0,
+    width: image.getBoundingClientRect().width, height: image.getBoundingClientRect().height,
+  })));
+  assert.ok(assets.length);
+  for (const asset of assets) assert.deepEqual([asset.loaded, asset.width, asset.height], [true, 16, 16], asset.src);
+}
+
+test("单题单选隐藏计数，hover 显示 Enter，选择后提交给 AI", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await ask(mock, page, [{ id: "0", title: "活动用途？", type: "single", options: ["路演", "汇报"], allowOther: true }], "好的，我先确认活动用途。");
+    assert.equal(await page.$('[aria-label="问题进度"]'), null);
+    const option = await page.$('[data-question-option="0"]');
+    assert.equal(await option.evaluate(node => getComputedStyle(node).fontWeight), "400");
+    const other = await page.$('input[aria-label="其他"]');
+    assert.equal(await other.evaluate(node => node.placeholder), "其他…");
+    assert.equal(await other.evaluate(node => getComputedStyle(node).fontSize), await option.evaluate(node => getComputedStyle(node).fontSize));
+    assert.equal(await page.$$eval('[data-testid="intent-confirmation"] button', nodes => nodes.some(node => node.textContent.trim() === "跳过")), false);
+    await waitForText(page, "好的，我先确认活动用途。");
+    await option.hover();
+    await assertQuestionAssets(page);
+    const icon = await option.$("img");
+    assert.ok((await icon.evaluate(node => node.getAttribute("src"))).endsWith("question-enter.svg"));
+    assert.equal(await icon.evaluate(node => getComputedStyle(node).visibility), "visible");
+    assert.deepEqual(await icon.evaluate(node => [node.getBoundingClientRect().width, node.getBoundingClientRect().height]), [16, 16]);
+    await option.click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="intent-confirmation"]'));
+    await page.waitForFunction(() => document.body.textContent?.includes("已收到："));
+    assert.equal(mock.calls.length, 2);
+    assert.match(mock.calls[1].userText, /活动用途？\n路演/);
+    assert.ok(mock.calls[1].body.messages.some(message => message.role === "assistant" && message.content === "好的，我先确认活动用途。"));
+    await waitForText(page, "好的，我先确认活动用途。");
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("演示任务提供单题、多题并在本地完成，不调用模型", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await page.evaluate(() => {
+      const key = "bluecloud.demo.bluecloud.app.conversations";
+      const tasks = JSON.parse(localStorage.getItem(key));
+      const group = tasks.flatMap(task => task.messages).find(message => message.intentConfirmation?.id === "demo-intent-single").intentConfirmation;
+      group.questions[0].options.push("庆典");
+      localStorage.setItem(key, JSON.stringify(tasks));
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(CHAT_TEXTAREA);
+    assert.ok(await clickSidebarTask(page, "意图确认演示（单个问题）"));
+    await page.waitForSelector('[data-testid="intent-confirmation"]');
+    assert.equal(await page.$$eval('[data-question-option]', nodes => nodes.length), 4);
+    assert.equal(await page.$eval('input[aria-label="其他"]', node => node.placeholder), "其他…");
+    await waitForText(page, "好的，我先确认几个细节。");
+    assert.equal(await page.$('[aria-label="问题进度"]'), null);
+    await page.click('[data-question-option="0"]');
+    await waitForText(page, "好的，我已记录你的回答。");
+    assert.equal(mock.calls.length, 0);
+
+    assert.ok(await clickSidebarTask(page, "意图确认演示（多个问题）"));
+    await page.waitForSelector('[data-testid="intent-confirmation"]');
+    assert.equal(await page.$eval('[aria-label="问题进度"]', node => node.textContent.trim()), "1/3");
+    await page.click('[data-question-option="0"]');
+    await waitForText(page, "活动面向哪些受众？");
+    await page.click('input[type="checkbox"]');
+    assert.equal(await page.$$eval('[data-testid="intent-confirmation"] button', nodes => nodes.some(node => node.textContent.trim() === "跳过")), true);
+    await clickText(page, "下一题");
+    await waitForText(page, "还有什么需要补充的吗？");
+    assert.deepEqual(await page.$$eval('[data-testid="intent-confirmation"] > div:last-child > button', nodes => nodes.map(node => getComputedStyle(node).fontWeight)), ["400"]);
+    assert.equal(await page.$$eval('[data-testid="intent-confirmation"] button', nodes => nodes.some(node => node.textContent.trim() === "跳过")), false);
+    await page.type('textarea[aria-label="请输入回答"]', "无需补充");
+    await clickText(page, "提交");
+    await waitForText(page, "好的，我已记录你的回答。");
+    assert.equal(mock.calls.length, 0);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("超限的历史问题明确提示，不能静默隐藏选项或题目", { timeout: 90000 }, async () => {
+  for (const questions of [
+    [{ id: "0", title: "用途", type: "single", options: ["一", "二", "三", "四", "五"], allowOther: true }],
+    Array.from({ length: 5 }, (_, id) => ({ id: String(id), title: `问题${id}`, type: "text", options: [], allowOther: false })),
+  ]) {
+    await withPage(browser, app, async ({ page, mock, errors }) => {
+      await ask(mock, page, questions);
+      await waitForText(page, "此问题组超出数量限制，无法显示。请关闭后重新发起请求。");
+      assert.equal(await page.$$eval('[data-question-option]', nodes => nodes.length), 0);
+      await clickText(page, "关闭");
+      await page.waitForFunction(() => !document.querySelector('[data-testid="intent-confirmation"]'));
+      assert.equal(mock.calls.length, 1);
+      assert.deepEqual(errors, []);
+    });
+  }
+});
+
+test("提交后模型失败时保留回答并显示错误", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await ask(mock, page, [{ id: "0", title: "活动用途？", type: "single", options: ["模拟失败"], allowOther: false }]);
+    mock.hold();
+    await page.click('[data-question-option="0"]');
+    const session = await mock.waitForSession();
+    session.write('event: run.error\ndata: {"message":"服务暂时不可用"}\n\n');
+    session.endStream();
+    await waitForText(page, "服务暂时不可用");
+    await waitForText(page, "活动用途？");
+    assert.equal(mock.calls.length, 2);
+    assert.match(mock.calls[1].userText, /活动用途？\n模拟失败/);
+    mock.normal();
+    const retry = await openRetryTip(page);
+    assert.ok(retry);
+    await retry.click();
+    await page.waitForFunction(() => document.body.textContent?.includes("已收到："));
+    assert.equal(mock.calls.length, 3);
+    assert.match(mock.calls[2].userText, /活动用途？\n模拟失败/);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("多题可切换和跳过，刷新恢复草稿，最终统一提交", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    await ask(mock, page, [
+      { id: "0", title: "选择用途", type: "single", options: ["路演", "汇报"], allowOther: false },
+      { id: "1", title: "选择受众", type: "multiple", options: ["客户", "同事"], allowOther: true },
+      { id: "2", title: "补充说明", type: "text", options: [], allowOther: false },
+    ]);
+    assert.equal(await page.$eval('[aria-label="问题进度"]', node => node.textContent.trim()), "1/3");
+    const option = await page.$('[data-question-option="0"]');
+    await option.hover();
+    assert.ok((await option.$eval("img", node => node.getAttribute("src"))).endsWith("question-next.svg"));
+    await option.click();
+    await waitForText(page, "选择受众");
+    await assertQuestionAssets(page);
+    await page.click('[aria-label="上一个问题"]');
+    assert.equal(await page.$eval('[data-question-option="0"]', node => node.getAttribute("aria-pressed")), "true");
+    await page.click('[aria-label="下一个问题"]');
+    await page.click('input[type="checkbox"]');
+    await assertQuestionAssets(page);
+    await page.click('[aria-label="输入其他"]');
+    assert.equal(await page.$eval('input[aria-label="其他"]', node => node === document.activeElement), true);
+    await page.type('input[aria-label="其他"]', "投资者");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(CHAT_TEXTAREA);
+    assert.ok(await clickSidebarTask(page, "帮我规划一次活动"));
+    await page.waitForSelector('[data-testid="intent-confirmation"]');
+    await waitForText(page, "待确认");
+    await waitForText(page, "正在等待确认");
+    assert.equal(await page.$eval('input[type="checkbox"]', node => node.checked), true);
+    assert.equal(await page.$eval('input[aria-label="其他"]', node => node.value), "投资者");
+    await clickText(page, "下一题");
+    await waitForText(page, "补充说明");
+    await assertQuestionAssets(page);
+    assert.equal(await page.$$eval('[data-testid="intent-confirmation"] button', nodes => nodes.some(node => node.textContent.trim() === "跳过")), false);
+    await page.type('textarea[aria-label="请输入回答"]', "没有补充");
+    await clickText(page, "提交");
+    await page.waitForFunction(() => !document.querySelector('[data-testid="intent-confirmation"]'));
+    await page.waitForFunction(() => document.body.textContent?.includes("已收到："));
+    assert.equal(mock.calls.length, 2);
+    assert.match(mock.calls[1].userText, /选择用途\n路演/);
+    assert.match(mock.calls[1].userText, /选择受众\n客户、投资者/);
+    assert.match(mock.calls[1].userText, /补充说明\n没有补充/);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("模型给出的其他选项变成输入框，待确认状态在提交后消失", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    await ask(mock, page, [{ id: "0", title: "活动用途", type: "single", options: ["路演", "其他"], allowOther: false }]);
+    await waitForText(page, "正在等待确认");
+    await waitForText(page, "待确认");
+    assert.equal(await page.$$eval('[data-question-option]', nodes => nodes.length), 1);
+    const other = await page.$('input[aria-label="其他"]');
+    assert.ok(other);
+    assert.equal(await other.evaluate(node => getComputedStyle(node, "::placeholder").color), "rgba(24, 24, 24, 0.26)");
+    await other.click();
+    assert.equal(mock.calls.length, 1, "点击其他不得直接提交");
+    await other.type("产品发布");
+    assert.equal(await other.evaluate(node => node.parentElement.querySelector("button")?.textContent.trim()), "提交");
+    assert.equal(await other.evaluate(node => node.parentElement.getBoundingClientRect().height), 48);
+    await clickText(page, "提交");
+    await page.waitForFunction(() => !document.querySelector('[data-testid="intent-confirmation"]'));
+    await page.waitForFunction(() => document.body.textContent?.includes("已收到："));
+    assert.equal(mock.calls.length, 2);
+    assert.match(mock.calls[1].userText, /活动用途\n产品发布/);
+    assert.equal(await page.evaluate(() => document.body.textContent.includes("正在等待确认")), false);
+    assert.equal(await page.evaluate(() => document.body.textContent.includes("待确认")), false);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("多选其他仅在输入内容后显示勾选并随其他选项提交", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await ask(mock, page, [{ id: "0", title: "目标受众", type: "multiple", options: ["客户", "同事", "其他"], allowOther: true }]);
+    assert.equal(await page.$$eval('[data-testid="intent-confirmation"] button', nodes => nodes.some(node => node.textContent.trim() === "跳过")), false);
+    assert.equal(await page.$eval('input[aria-label="其他"]', node => node.placeholder), "其他…");
+    assert.equal(await page.$$eval('[data-testid="intent-confirmation"] input[type="checkbox"]', nodes => nodes.length), 2);
+    assert.deepEqual(await page.$$eval('[data-testid="intent-confirmation"] label', nodes => nodes.map(node => node.getBoundingClientRect().height)), [48, 48]);
+    assert.equal(await page.$eval('input[aria-label="其他"]', node => node.parentElement.getBoundingClientRect().height), 48);
+    await assertQuestionAssets(page);
+    await page.click('input[type="checkbox"]');
+    await page.click('[aria-label="输入其他"]');
+    assert.equal(await page.$eval('input[aria-label="其他"]', node => node === document.activeElement), true);
+    assert.ok((await page.$eval('[aria-label="输入其他"] img', node => node.getAttribute("src"))).endsWith("question-checkbox.svg"));
+    await page.type('input[aria-label="其他"]', "投资者");
+    assert.ok((await page.$eval('[aria-label="输入其他"] img', node => node.getAttribute("src"))).endsWith("question-checkbox-checked.svg"));
+    await clickText(page, "提交");
+    await page.waitForFunction(() => document.body.textContent?.includes("已收到："));
+    assert.match(mock.calls[1].userText, /目标受众\n客户、投资者/);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("跳过前面的题目后，最后一题多选只提交一次", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await ask(mock, page, [
+      { id: "0", title: "活动用途", type: "single", options: ["路演"], allowOther: false },
+      { id: "1", title: "目标受众", type: "multiple", options: ["客户"], allowOther: false },
+    ]);
+    await clickText(page, "跳过");
+    await waitForText(page, "目标受众");
+    assert.equal(await page.$$eval('[data-testid="intent-confirmation"] button', nodes => nodes.some(node => node.textContent.trim() === "跳过")), false);
+    await page.click('input[type="checkbox"]');
+    await page.evaluate(() => {
+      const button = [...document.querySelectorAll("button")].find(node => node.textContent.trim() === "提交" && node.offsetParent);
+      button.click();
+      button.click();
+    });
+    await page.waitForFunction(() => !document.querySelector('[data-testid="intent-confirmation"]'));
+    await page.waitForFunction(() => document.body.textContent?.includes("已收到："));
+    assert.equal(mock.calls.length, 2);
+    assert.match(mock.calls[1].userText, /活动用途\n已跳过/);
+    assert.match(mock.calls[1].userText, /目标受众\n客户/);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("单题多行输入自动聚焦且没有跳过", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await ask(mock, page, [{ id: "0", title: "补充说明", type: "text", options: [], allowOther: false }]);
+    assert.equal(await page.$eval('textarea[aria-label="请输入回答"]', node => node === document.activeElement), true);
+    assert.equal(await page.$$eval('[data-testid="intent-confirmation"] button', nodes => nodes.some(node => node.textContent.trim() === "跳过")), false);
+    await page.type('textarea[aria-label="请输入回答"]', "更多说明");
+    await clickText(page, "提交");
+    await page.waitForFunction(() => document.body.textContent?.includes("已收到："));
+    assert.equal(mock.calls.length, 2);
+    assert.match(mock.calls[1].userText, /补充说明\n更多说明/);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("多题的最后一题单选将其他的提交放在输入行内，不显示跳过", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await ask(mock, page, [
+      { id: "0", title: "活动用途", type: "single", options: ["路演"], allowOther: true },
+      { id: "1", title: "选择城市", type: "single", options: ["北京"], allowOther: true },
+    ]);
+    await page.type('input[aria-label="其他"]', "培训");
+    assert.equal(await page.$eval('input[aria-label="其他"]', node => node.parentElement.querySelector("button")?.textContent.trim()), "下一题");
+    await clickText(page, "下一题");
+    await waitForText(page, "选择城市");
+    assert.equal(await page.$eval('[aria-label="问题进度"]', node => node.textContent.trim()), "2/2");
+    await assertQuestionAssets(page);
+    await page.type('input[aria-label="其他"]', "杭州");
+    assert.equal(await page.$eval('input[aria-label="其他"]', node => node.parentElement.querySelector("button")?.textContent.trim()), "提交");
+    assert.equal(await page.$$eval('[data-testid="intent-confirmation"] button', nodes => nodes.some(node => node.textContent.trim() === "跳过")), false);
+    const layout = await page.$eval('input[aria-label="其他"]', node => {
+      const row = node.parentElement.getBoundingClientRect();
+      const submit = node.parentElement.querySelector("button").getBoundingClientRect();
+      return { rowHeight: row.height, submitHeight: submit.height };
+    });
+    assert.deepEqual(layout, { rowHeight: 48, submitHeight: 32 });
+    await clickText(page, "提交");
+    await page.waitForFunction(() => document.body.textContent?.includes("已收到："));
+    assert.match(mock.calls[1].userText, /活动用途\n培训/);
+    assert.match(mock.calls[1].userText, /选择城市\n杭州/);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("切换到另一个多行问题时重新聚焦输入框", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await ask(mock, page, [
+      { id: "0", title: "第一项说明", type: "text", options: [], allowOther: false },
+      { id: "1", title: "第二项说明", type: "text", options: [], allowOther: false },
+    ]);
+    assert.equal(await page.$eval('textarea[aria-label="请输入回答"]', node => node === document.activeElement), true);
+    await page.type('textarea[aria-label="请输入回答"]', "第一项");
+    await clickText(page, "下一题");
+    await waitForText(page, "第二项说明");
+    assert.equal(await page.$eval('textarea[aria-label="请输入回答"]', node => node === document.activeElement), true);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("答案中的示例关键词不会拦截 AI 对话", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await ask(mock, page, [{ id: "0", title: "请选择结果", type: "single", options: ["模拟失败"], allowOther: false }]);
+    await page.click('[data-question-option="0"]');
+    await page.waitForFunction(() => document.body.textContent?.includes("已收到："));
+    assert.equal(mock.calls.length, 2);
+    assert.match(mock.calls[1].userText, /请选择结果\n模拟失败/);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("切换会话后问题和回答仍属于原会话", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    await ask(mock, page, [{ id: "0", title: "活动用途", type: "single", options: ["路演"], allowOther: false }]);
+    assert.ok(await clickText(page, "新任务"));
+    await waitForHome(page);
+    assert.ok(await sendMessage(page, "另一项独立任务"));
+    await page.waitForFunction(() => document.body.textContent?.includes("已收到："));
+    assert.ok(await clickSidebarTask(page, "帮我规划一次活动"));
+    await page.waitForSelector('[data-testid="intent-confirmation"]');
+    await page.click('[data-question-option="0"]');
+    await page.waitForFunction(() => document.body.textContent?.includes("已收到："));
+    assert.equal(mock.calls.length, 3);
+    assert.match(mock.calls[2].userText, /活动用途\n路演/);
+    assert.ok(!JSON.stringify(mock.calls[2].body.messages).includes("另一项独立任务"));
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("审批恢复后仍可显示结构化确认问题", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    mock.hold({ approval: { threadId: "thread-question", approvalId: "approval-question", targetName: "预算草稿" } });
+    assert.ok(await sendMessage(page, "删除预算草稿"));
+    await waitForText(page, "允许删除「预算草稿」内容吗？");
+    mock.respondToNextResume({ events: [
+      { type: "run.resume", data: { threadId: "thread-question", approvalId: "approval-question", decision: "approve" } },
+      { type: "tool.result", data: { callId: "call", name: "debug_delete_note", label: "删除预算草稿", ok: true, output: {}, approvalId: "approval-question", approvalDecision: "approve", approvalStatus: "approved" } },
+      { type: "run.end", data: { questionRequired: { id: "after-approval", questions: [{ id: "0", title: "还要做什么？", type: "text", options: [], allowOther: false }] } } },
+      { type: "run.end", data: { text: "", followUps: [] } },
+    ] });
+    await clickText(page, "允许本次");
+    await page.waitForSelector('[data-testid="intent-confirmation"]');
+    await waitForText(page, "还要做什么？");
+    assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("关闭问题不发送新消息，刷新后不再出现", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    await ask(mock, page, [{ id: "0", title: "请说明要求", type: "text", options: [], allowOther: false }]);
+    await page.click('[aria-label="关闭确认问题"]');
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(CHAT_TEXTAREA);
+    assert.ok(await clickSidebarTask(page, "帮我规划一次活动"));
+    assert.equal(await page.$('[data-testid="intent-confirmation"]'), null);
+    assert.equal(mock.calls.length, 1);
+    assert.deepEqual(errors, []);
+  });
+});

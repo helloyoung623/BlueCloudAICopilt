@@ -228,3 +228,36 @@ call shares one id so a new status replaces the currently visible toast instead
 of stacking two; `Toaster` also sets `visibleToasts={1}` as a fallback. A
 handler that finds several problems at once merges them into one message
 (joined with `；`) instead of calling `toast.error` in a loop.
+
+## Intent confirmation
+
+The AI can request a group of single-choice, multiple-choice or text answers.
+Limit each group to four questions and each choice question to five choices,
+counting “其他” as one when custom input is enabled.
+Ask only for information required to complete the request, without inventing
+missing details. Before a weather lookup, check that the location appears in a
+user message (including supported city aliases); otherwise ask for the location.
+Offer common cities as single-choice suggestions plus “其他”; never select one
+on the user's behalf. If a location question in a group is skipped, explain
+that the weather cannot be checked without it.
+When the model returns only a recognizable, short clarification question instead
+of calling the question tool, show it as a confirmation card.
+Do not convert complete answers or optional follow-up suggestions into cards.
+Show the question counter and navigation only for groups with multiple questions.
+Single-choice rows show the Enter icon on hover or keyboard focus for a single
+question, and the right arrow for a group. Multiple-choice options and the
+“其他” row are 48px tall. Preserve answers when navigating.
+Single-choice selections advance immediately; multiple-choice and text answers
+advance on submit. Submit the group only after every question is answered or
+skipped. A custom answer must contain non-whitespace text. Single-choice custom
+answers submit using the button within the “其他…” row. Label the action “下一题”
+before the last question and “提交” on the last or only question. Show skip only before the
+last question in groups with multiple questions; it applies to the current question. Focus multiline
+input when its question appears. Closing cancels the group without sending a message. Preserve
+pending questions and drafts across refreshes in their original conversation.
+Render a model-provided “other” option as a custom input rather than a selectable
+answer; focusing it does not submit or select an empty value. Pending questions
+show the same sidebar badge and waiting state as other confirmation requests.
+Show the assistant's introduction before the waiting state, and keep it in the
+conversation after the group is answered or closed. Demo mode includes one
+single-question task and one multi-question task, both completed locally.

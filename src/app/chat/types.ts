@@ -60,6 +60,22 @@ export type ApprovalMessage = {
   targetConversationId?: number;
   targetCreatedAt?: number;
 };
+export type IntentQuestion = {
+  id: string;
+  title: string;
+  type: "single" | "multiple" | "text";
+  options: string[];
+  allowOther: boolean;
+};
+export type IntentAnswer = { values: string[]; other: string; otherSelected: boolean; text: string; skipped: boolean };
+export type IntentConfirmation = {
+  id: string;
+  demo?: true;
+  questions: IntentQuestion[];
+  answers: Record<string, IntentAnswer>;
+  current: number;
+  status: "pending" | "completed" | "cancelled";
+};
 export type LocalDeletionStage = "identify" | "check" | "waiting" | "needs-target" | "deleted" | "kept" | "simulated" | "failed";
 
 export type ChatInputSend = (
@@ -76,6 +92,7 @@ export type Message = {
   text: string;
   inputTokens?: InputToken[];
   approval?: ApprovalMessage;
+  intentConfirmation?: IntentConfirmation;
   // 用户发送或助手结束回复的毫秒时间戳；缺少时间的历史消息保留占位。
   at?: number;
   html?: string;

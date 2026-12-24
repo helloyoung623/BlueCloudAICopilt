@@ -48,7 +48,8 @@ import { INITIAL_TASKS as INITIAL_AUTOMATION_TASKS, TASK_OPERATIONS } from "./co
 import { summarizeSchedule, describeSchedule, cardSubtitle, resolveAutomationIcon, automationIconSrc, makeRunRecord, buildDefaultSchedule, runResultPreview } from "./components/automation/utils";
 import { useDismissOnOutside } from "./components/automation/hooks";
 import type { AutomationIcon, AutomationTask, AutomationCardStatus, ScheduleState, RunRecord } from "./components/automation/types";
-import type { AgentRound, HistoryItem, LocalDeletionStage, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc } from "./chat/types";
+import type { AgentRound, HistoryItem, IntentConfirmation, IntentQuestion, LocalDeletionStage, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc } from "./chat/types";
+import { formatIntentAnswers } from "./chat/intent-confirmation";
 import { canRetryUserMessage, derivePendingApprovalTaskIds, deriveRunningTaskIds, findLastIndex, freezePreviousMessages, getAnswerDoneKey, retryUserMessages, sameIdSet, sameSidebarTasks, toInstantMessages, toSidebarTasks } from "./chat/conversation-state";
 import {
   claimLocalConversationDeletionDecision,
@@ -150,7 +151,7 @@ import { findWorkbenchMessageIndex, getWorkbenchSource, removeWorkbenchSource, s
 import { triggerTextDownload, workbenchDocToMarkdown, workbenchDownloadFilename, workbenchSpecToJson } from "./workbench/export";
 import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS, sidebarDemoNextId, wantsSidebarDemo } from "./sidebar/demo-seed";
 import { useDemoMode } from "./demo-mode";
-import { getDemoMode, loadJSON, saveJSON, saveDemoSeed, scopedKey, scopedKeyFor, modeScopedStorage, modeStorage, modeSeedStorage, createDemoApprovalTask, DEMO_AUTOMATION_TASKS, DEMO_SEED_VERSION, DEMO_TASKS } from "./mode-data.ts";
+import { getDemoMode, loadJSON, saveJSON, saveDemoSeed, scopedKey, scopedKeyFor, modeScopedStorage, modeStorage, modeSeedStorage, createDemoApprovalTask, createDemoIntentTasks, DEMO_AUTOMATION_TASKS, DEMO_SEED_VERSION, DEMO_TASKS } from "./mode-data.ts";
 import { withDemoSendTimes } from "./chat/demo-message-times.ts";
 import { formatDateTime } from "./chat/message-time";
 import { demoSentText, ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
@@ -1368,6 +1369,56 @@ export default function App() {
       }
       if (saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) saveDemoSeed(approvalSeedKey, true);
     }
+    if (demo && seedOk) {
+      const current = conversations ?? [];
+      const updated = current.map(item => {
+        const approval = item.messages.find(message => message.approval?.demo)?.approval;
+        if (!approval) return item;
+        return { ...item, messages: item.messages.map(message => message.localDeletionProcess?.id === approval.approvalId
+          ? { ...message, summary: "好的，我会先去找这个文件。" } : message) };
+      });
+      if (updated.some((item, index) => item !== current[index])) {
+        conversations = updated;
+        if (!saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
+          seedOk = false;
+          toast.error("演示任务保存失败，请刷新后重试", { id: "demo-approval-seed" });
+        }
+      }
+    }
+    const intentSeedKey = scopedKeyFor(true, "bluecloud.app.demoIntentSeeded");
+    if (demo && seedOk && !loadJSON<boolean>(intentSeedKey)) {
+      const current = conversations ?? [];
+      const nextId = current.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+      const existing = new Set(current.flatMap(item => item.messages.flatMap(message => message.intentConfirmation?.demo ? [message.intentConfirmation.id] : [])));
+      const additions = createDemoIntentTasks(nextId).filter(item => item.messages.some(message => message.intentConfirmation && !existing.has(message.intentConfirmation.id)));
+      conversations = [...additions, ...current];
+      if (saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) saveDemoSeed(intentSeedKey, true);
+      else toast.error("意图确认演示任务保存失败，请刷新后重试", { id: "demo-intent-seed" });
+    }
+    if (demo && seedOk) {
+      const current = conversations ?? [];
+      const updated = current.map(item => {
+        const index = item.messages.findIndex(message => {
+          const group = message.intentConfirmation;
+          return group?.demo && group.id === "demo-intent-single" && group.status === "pending"
+            && Object.keys(group.answers).length === 0 && group.questions[0]?.allowOther
+            && JSON.stringify(group.questions[0].options) === JSON.stringify(["路演", "汇报", "培训", "会议", "庆典"]);
+        });
+        if (index < 0) return item;
+        const messages = [...item.messages];
+        const message = messages[index];
+        const group = message.intentConfirmation!;
+        messages[index] = { ...message, intentConfirmation: { ...group, questions: group.questions.map((question, i) =>
+          i === 0 ? { ...question, options: question.options.slice(0, 4) } : question) } };
+        return { ...item, messages };
+      });
+      if (updated.some((item, index) => item !== current[index])) {
+        conversations = updated;
+        if (!saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
+          toast.error("意图确认演示任务更新失败，请刷新后重试", { id: "demo-intent-seed" });
+        }
+      }
+    }
     // 早于「发送时间」落盘的演示数据不会重新种种子：这里只补缺失的 at（不动正文、
     // 不覆盖用户改过的内容），让已有演示会话的操作栏也能看到时间；真实模式不补。
     if (demo) conversations = withDemoSendTimes(conversations ?? []);
@@ -1955,10 +2006,10 @@ export default function App() {
   }, []);
 
   // 审批不能等常规防抖：卡片显示后立即刷新也要保留当前决定。
-  const persistLocalApproval = () => {
+  const persistLocalApproval = (kind = "审批记录") => {
     const conversations = sanitizeConversationsForPersist(conversationStore.getState().conversations);
     if (!saveJSON(scopedKey(APP_CONVERSATIONS_KEY), conversations)) {
-      toast.error("审批记录未能保存，刷新后可能无法恢复。", { id: "local-approval-save-failed" });
+      toast.error(`${kind}未能保存，刷新后可能无法恢复。`, { id: "local-approval-save-failed" });
     }
   };
 
@@ -2143,7 +2194,9 @@ export default function App() {
     // 目标会话在点击这一刻就定下来：写入与请求都用它，不再混用旧闭包和当前会话 ref。
     const targetId = conversationStore.getState().activeId;
     // 重试沿用原提问重新跑任务（去掉「模拟失败」前缀后作为真实提问），不追加一条新消息。
-    const retryText = target.text.replace(/模拟失败|模拟提示/g, "").trim() || "找出近一周的邮件";
+    const retryText = messages[index - 1]?.intentConfirmation?.status === "completed"
+      ? target.text
+      : target.text.replace(/模拟失败|模拟提示/g, "").trim() || "找出近一周的邮件";
     deferredTimers.current.schedule(() => {
       const snapshot = conversationStore.getState();
       if (targetId === null) {
@@ -2194,7 +2247,7 @@ export default function App() {
     };
     writeAttachments(inputDraftScopeKey(draftScopeRef.current), current => [...current, attachment]);
   };
-  const handleSend = async (suggestion?: string, sentAttachments: ChatAttachment[] = [], options?: { inputTokens?: Message["inputTokens"]; fromInput?: boolean; automationRun?: boolean; retryFrom?: number; launch?: LaunchAutomationPayload; conversationTitle?: string; forceNewConversation?: boolean; runningLabel?: string; conversationId?: number }) => {
+  const handleSend = async (suggestion?: string, sentAttachments: ChatAttachment[] = [], options?: { inputTokens?: Message["inputTokens"]; fromInput?: boolean; automationRun?: boolean; retryFrom?: number; launch?: LaunchAutomationPayload; conversationTitle?: string; forceNewConversation?: boolean; runningLabel?: string; conversationId?: number; intentConfirmationId?: string }) => {
     // 发送目标与草稿清理都绑定「发起发送时」的落点：
     // 拿演示凭证要等一次网络请求，等待期间用户可能切到别的任务并开始输入。
     // 那时既不能清掉新落点的草稿，也不能把这条消息发到新落点去。
@@ -2212,6 +2265,9 @@ export default function App() {
     // 重试：沿用原用户消息重新跑任务，不追加新消息，也不碰输入框
     const retryFrom = typeof options?.retryFrom === "number" ? options.retryFrom : undefined;
     const isRetry = retryFrom !== undefined;
+    const retryConversation = sendSnapshot.conversations.find(item => item.id === (options?.conversationId ?? sendSnapshot.activeId));
+    const isIntentAnswer = Boolean(options?.intentConfirmationId) || (retryFrom !== undefined
+      && retryConversation?.messages[retryFrom - 1]?.intentConfirmation?.status === "completed");
     const usesDemoUsage = () => getDemoMode() && !isRetry && !options?.automationRun && !options?.launch;
     const blockedUsageMessage = () => usageNotice === "expired" ? t("套餐已过期") : t("演示用量已用完，刷新页面后可继续提问");
     if (usesDemoUsage() && !hasDemoUsage()) {
@@ -2225,7 +2281,7 @@ export default function App() {
       return false;
     };
     // 明确的删除请求和指代在当前浏览器解析，模型不参与目标选择或执行。
-    const manual = !options?.automationRun && !options?.launch
+    const manual = !isIntentAnswer && !options?.automationRun && !options?.launch
       && !options?.forceNewConversation && options?.conversationId === undefined;
     const deletionReference = manual ? parseLocalDeletionReference(text) : null;
     const conversationDeletion = manual ? parseLocalConversationDeletionIntent(text) : null;
@@ -2347,21 +2403,21 @@ export default function App() {
       }, 240);
       return;
     }
-    const workbenchRequest = !isRetry && workbenchMode ? text : null;
+    const workbenchRequest = !isIntentAnswer && !isRetry && workbenchMode ? text : null;
     // 弹窗创建自动化任务时强制开新会话：不能落到用户上一次看的那条任务里
     const forceNew = options?.forceNewConversation === true;
     const targetProjectId = forceNew ? null : (activeProjectId ?? selectedProjectId);
-    const shouldGeneratePpt = !isRetry && (pptGeneration || detectIntent(text).mode === "ppt");
+    const shouldGeneratePpt = !isIntentAnswer && !isRetry && (pptGeneration || detectIntent(text).mode === "ppt");
     const runId = generationRuns.nextRunId();
     // 演示入口（模拟失败/模拟提示）、富文本示例、卡片示例都不打真实模型；
     // 其余路径都必须先拿到可用模型 —— 这道拦截放在清空草稿之前，用户输入的内容要原样留在输入框里。
-    const sendState: Message["sendState"] = text.includes("模拟失败") ? "failed" : text.includes("模拟提示") ? "info" : undefined;
-    const isRichSample = text.includes("富文本示例");
+    const sendState: Message["sendState"] = !isIntentAnswer && text.includes("模拟失败") ? "failed" : !isIntentAnswer && text.includes("模拟提示") ? "info" : undefined;
+    const isRichSample = !isIntentAnswer && text.includes("富文本示例");
     // 演示模式真实调用智谱：/api/model/demo 换「只允许智谱」的演示凭证（即使浏览器持有完整凭证也不用）；
     // 非演示模式默认 DeepSeek（服务端降级智谱），需已解锁（退出演示模式时验证过）。
     const demoMode = getDemoMode();
     // 快捷入口的示例卡片只在演示模式命中；真实模式这些消息必须走 /api/chat。
-    const cardSample = resolveCardSample(text, demoMode);
+    const cardSample = isIntentAnswer ? null : resolveCardSample(text, demoMode);
     // 「立即执行」和普通提问一样真实走模型（演示模式用智谱演示凭证），不发本地模拟流。
     const needsRealModel = !shouldGeneratePpt && !sendState && !isRichSample && !cardSample;
     // 发起发送时草稿槽里是什么，先记一份快照：
@@ -2421,6 +2477,11 @@ export default function App() {
       dropSentDraft();
       return;
     }
+    if (options?.intentConfirmationId && !snapshot.conversations.find(item => item.id === explicitConversationId)?.messages.some(message =>
+      message.intentConfirmation && message.intentConfirmation.id === options.intentConfirmationId && message.intentConfirmation.status === "pending")) {
+      dropSentDraft();
+      return;
+    }
     if (!chargeQuestion()) {
       dropSentDraft();
       return;
@@ -2473,6 +2534,11 @@ export default function App() {
       }
     }
     const convId = conversationId;
+    if (options?.intentConfirmationId) {
+      applyToConversation(convId, prev => prev.map(message => message.intentConfirmation && message.intentConfirmation.id === options.intentConfirmationId
+        ? { ...message, intentConfirmation: { ...message.intentConfirmation, status: "completed" as const } }
+        : message));
+    }
     // 发送把「新任务」变成了会话：剩下没发出去的草稿要跟着进这个会话，
     // 用户在当前会话里能接着写；留在「新任务」那一槽里就成了别的任务的开场白。
     // 只有草稿还在原来那个新任务槽里时才搬：草稿被迁到别的槽时，
@@ -2581,6 +2647,7 @@ export default function App() {
         return [...freezePrevious(prev), { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments }, initialProcess];
       };
       applyToConversation(convId, appendRun);
+      if (options?.intentConfirmationId) persistLocalApproval("确认问题");
     }
     // 这一轮进入「生成中」：请求开始 → 正文结束（answer.end）之间，发送按钮是「暂停生成」。
     generationRuns.begin(convId, runId);
@@ -3142,6 +3209,20 @@ export default function App() {
             return next;
           });
         } else if (event.type === "run.end") {
+          if (event.data.questionRequired) {
+            const data = event.data.questionRequired as { id: string; questions: IntentQuestion[] };
+            const intentConfirmation: IntentConfirmation = { id: data.id, questions: data.questions, answers: {}, current: 0, status: "pending" };
+            applyToConversation(convId, prev => {
+              const next = realToolMode.current.get(convId)
+                ? prev.map(message => message.role === "process" && message.runId === runId && message.thinking
+                  ? { ...message, thinking: false, processDurationMs: Date.now() - processStarted } : message)
+                : prev.filter(message => !(message.role === "process" && message.runId === runId && message.thinking));
+              const intro = typeof event.data.text === "string" && event.data.text.trim() ? event.data.text : "好的，我先确认几个细节。";
+              return [...next, { role: "ai", text: intro, runId, instant: true, intentConfirmation }];
+            });
+            persistLocalApproval("确认问题");
+            return;
+          }
           const finalText = typeof event.data.text === "string" && event.data.text ? event.data.text : fullText;
           // 本轮调研报告：只挂已经确认写进本地仓库的文件（还没结算的等它成功后自己补挂）。
           const reportKey = `${convId}:${runId}`;
@@ -4462,9 +4543,14 @@ export default function App() {
         } else if (event.type === "run.end") {
           applyToConversation(convId, prev => {
             const targetRunId = prev.find(item => item.approval?.approvalId === approval.approvalId)?.runId;
-            return prev.map(message => message.role === "ai" && message.streaming ? { ...message, streaming: false, bodyDone: true, followUps: Array.isArray(data.followUps) ? data.followUps as string[] : [], followUpsReady: true, at: Date.now(), instant: true } : message)
+            const next = prev.map(message => message.role === "ai" && message.streaming ? { ...message, streaming: false, bodyDone: true, followUps: Array.isArray(data.followUps) ? data.followUps as string[] : [], followUpsReady: true, at: Date.now(), instant: true } : message)
               .map(message => message.role === "process" && message.runId === targetRunId ? { ...message, thinking: false, waitingApproval: false, processDurationMs: (message.processDurationMs ?? 0) + Date.now() - resumeStarted, processStatus: undefined } : message);
+            if (!data.questionRequired) return next;
+            const question = data.questionRequired as { id: string; questions: IntentQuestion[] };
+            const intro = typeof data.text === "string" && data.text.trim() ? data.text : "好的，我先确认几个细节。";
+            return [...next, { role: "ai", text: intro, runId: targetRunId, instant: true, intentConfirmation: { id: question.id, questions: question.questions, answers: {}, current: 0, status: "pending" } }];
           });
+          if (data.questionRequired) persistLocalApproval("确认问题");
         }
       }
     }     }).catch(error => {
@@ -4715,6 +4801,37 @@ export default function App() {
               onOpenConnectors={handleOpenConnectors}
               onResolveDeletionApproval={resolveLiveDeletionApproval}
               onRetryApprovalVerification={retryApprovalVerification}
+              onChangeIntentConfirmation={(conversationId, group) => {
+                applyToConversation(conversationId, prev => prev.map(message =>
+                  message.intentConfirmation?.id === group.id && message.intentConfirmation.status === "pending"
+                    ? { ...message, intentConfirmation: group }
+                    : message));
+                persistLocalApproval("确认问题");
+              }}
+              onSubmitIntentConfirmation={async (conversationId, group) => {
+                applyToConversation(conversationId, prev => prev.map(message =>
+                  message.intentConfirmation?.id === group.id && message.intentConfirmation.status === "pending"
+                    ? { ...message, intentConfirmation: group }
+                    : message));
+                persistLocalApproval("确认问题");
+                const answer = formatIntentAnswers(group);
+                if (answer.length > 8000) {
+                  toast.error("回答总长度不能超过 8000 字，请精简后再提交。");
+                  return;
+                }
+                if (group.demo && getDemoMode()) {
+                  applyToConversation(conversationId, prev => {
+                    if (!prev.some(message => message.intentConfirmation?.id === group.id && message.intentConfirmation.status === "pending")) return prev;
+                    return [...prev.map(message => message.intentConfirmation?.id === group.id
+                      ? { ...message, intentConfirmation: { ...group, status: "completed" as const } } : message),
+                      { role: "user", text: answer, at: Date.now(), instant: true },
+                      { role: "ai", text: "好的，我已记录你的回答。", at: Date.now(), instant: true }];
+                  });
+                  persistLocalApproval("确认问题");
+                  return;
+                }
+                await handleSend(answer, [], { conversationId, intentConfirmationId: group.id });
+              }}
             />
             </ChatDomainProvider>
           : activeProject
