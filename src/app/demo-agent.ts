@@ -1,5 +1,6 @@
 import type { AgentEvent, StreamChatOptions } from "./agent-client.ts";
-import { DEMO_DOC } from "./workbench/demo-seed";
+import { DEMO_PROJECT_BOARD_SPEC } from "./workbench/demo-workbench-data.ts";
+import { buildProjectBoardSpec, PROJECT_BOARD_CHARTS, PROJECT_BOARD_PURPOSE, PROJECT_BOARD_TITLE } from "../../server/project-board-spec.mjs";
 import { demoRunAnswer } from "./automation/demo-results.ts";
 
 // 演示模式的模拟 agent 流：用本地事件序列替换 /api/chat 的 SSE 请求。
@@ -18,7 +19,7 @@ function stripAttachmentNote(text: string): string {
 
 function cannedAnswer(text: string, kind: "chat" | "workbench" | "automation" | "run"): string {
   const subject = text.length > 30 ? `${text.slice(0, 30)}…` : text;
-  if (kind === "workbench") return `已为你搭建「${DEMO_DOC.name}」工作台，汇总了核心指标、区域业绩、关键动作与风险清单，可直接在右侧预览并编辑。`;
+  if (kind === "workbench") return `已为你搭建「${PROJECT_BOARD_TITLE}」工作台，展示目标达成率、任务分布和近 20 周交付情况，可直接在右侧预览并编辑。`;
   if (kind === "automation") return `已创建自动化任务，之后会按你设定的周期自动执行。你可以在「自动化任务」里查看或暂停它。`;
   if (kind === "run") return demoRunAnswer(text);
   return `已收到：${subject}。这是演示模式下的模拟回答，用于体验完整对话流程，不会调用真实模型或外部服务。`;
@@ -56,7 +57,23 @@ export async function streamDemoChat(options: StreamChatOptions): Promise<void> 
       },
     });
     await delay(500);
-    emit({ type: "workbench.build", data: { workbench: DEMO_DOC } });
+    emit({ type: "workbench.preview", data: {
+      title: PROJECT_BOARD_TITLE,
+      purpose: PROJECT_BOARD_PURPOSE,
+      spec: buildProjectBoardSpec(0),
+    } });
+    for (let step = 1; step <= PROJECT_BOARD_CHARTS.length; step += 1) {
+      await delay(160);
+      if (signal.aborted) return;
+      emit({ type: "workbench.preview", data: {
+        title: PROJECT_BOARD_TITLE,
+        purpose: PROJECT_BOARD_PURPOSE,
+        spec: buildProjectBoardSpec(step),
+      } });
+    }
+    await delay(220);
+    if (signal.aborted) return;
+    emit({ type: "workbench.build", data: { spec: DEMO_PROJECT_BOARD_SPEC } });
   } else if (automationSeed) {
     // 从「新建自动化任务」弹窗发起：条件已齐，模拟 create_automation 工具调用，
     // 让任务真的落到「自动化任务」列表（与真实 tool.result 同一条落地路径）。

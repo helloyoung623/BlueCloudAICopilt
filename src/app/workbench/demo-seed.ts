@@ -5,7 +5,7 @@
  * （用户删掉的工作台 / 改动的内容不会每次刷新又被种子补回来）。
  */
 import type { ArtifactStore } from "./artifact";
-import { createArtifactFromDoc } from "./artifact-bridge.ts";
+import { createArtifactFromDoc, createArtifactFromSpec } from "./artifact-bridge.ts";
 import { DEMO_DOC, DEMO_WORKBENCHES, DEMO_WORKBENCH_SEED_VERSION } from "./demo-workbench-data.ts";
 import { getWorkbenchSource, setWorkbenchSource } from "./workbench-source.ts";
 import { modeStorage } from "../mode-data.ts";
@@ -52,12 +52,16 @@ export async function seedDemoWorkbenches(store: ArtifactStore): Promise<string 
       if (!existing) {
         // 种子版本已经是最新说明用户自己删过它：不复活。
         if (!needsSeed) continue;
-        await createArtifactFromDoc(store, item.doc, { id: item.id });
+        await (item.spec
+          ? createArtifactFromSpec(store, item.spec, { id: item.id })
+          : createArtifactFromDoc(store, item.doc!, { id: item.id }));
       } else if (needsSeed) {
         // 种子改版（改了 mock 工作台内容 / 名称）：把旧的 mock 产物换成最新种子，
         // 避免老演示数据一直停在旧名字上。
         await store.remove(item.id);
-        await createArtifactFromDoc(store, item.doc, { id: item.id });
+        await (item.spec
+          ? createArtifactFromSpec(store, item.spec, { id: item.id })
+          : createArtifactFromDoc(store, item.doc!, { id: item.id }));
       }
       if (needsSeed) {
         const link = getWorkbenchSource(item.id);
