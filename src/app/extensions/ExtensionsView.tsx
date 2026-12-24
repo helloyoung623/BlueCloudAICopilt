@@ -21,6 +21,33 @@ import { EXTENSIONS_TABS, type ExtensionsTab } from "./tabs";
 
 type DetailTarget = { kind: "skill" | "expert"; id: string };
 
+// 卡片 hover 时出现的「对话」按钮（Figma 11155:68419）：按钮 tips「使用」，
+// 点击直接把该技能 / 专家作为内联 token 加入输入框，不打开详情弹窗。
+// 平时不占位展示图标，但保留 24px 槽位，hover 时文字不会跳动。
+function ExtensionUseButton({ name, actionAttr, onUse }: {
+  name: string;
+  actionAttr: Record<string, string>;
+  onUse: () => void;
+}) {
+  const { t } = useLocale();
+  return (
+    <SmallTip label={t("使用")} side="top">
+      <button
+        type="button"
+        aria-label={`${t("使用")}${name}`}
+        {...actionAttr}
+        onClick={event => {
+          event.stopPropagation();
+          onUse();
+        }}
+        className="pointer-events-none flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:bg-[#e6e6e6] focus-visible:outline-none hover:bg-[#e6e6e6]"
+      >
+        <img src="/assets/200cc.svg" alt="" className="size-[16px]" />
+      </button>
+    </SmallTip>
+  );
+}
+
 function ExpertCard({ expert, onOpen, onAdd }: { expert: ExpertCardInfo; onOpen: () => void; onAdd: () => void }) {
   const { t } = useLocale();
   return (
@@ -53,34 +80,11 @@ function ExpertCard({ expert, onOpen, onAdd }: { expert: ExpertCardInfo; onOpen:
           {t(expert.description)}
         </p>
       </div>
-      {expert.action === "add" ? (
-        <SmallTip label={t("添加")} side="top">
-          <span
-            role="button"
-            tabIndex={0}
-            aria-label={`${t("添加")}${t(expert.name)}`}
-            data-expert-add={expert.id}
-            onClick={event => {
-              event.stopPropagation();
-              onAdd();
-            }}
-            onKeyDown={event => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                event.stopPropagation();
-                onAdd();
-              }
-            }}
-            className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] transition-colors hover:bg-[#e6e6e6]"
-          >
-            <img src="/assets/connector-add.svg" alt="" className="size-[16px]" />
-          </span>
-        </SmallTip>
-      ) : (
-        <span className="flex size-[24px] shrink-0 items-center justify-center rounded-[4px] transition-colors hover:bg-[#e6e6e6]">
-          <img src="/assets/connector-more.svg" alt="" className="size-[16px]" />
-        </span>
-      )}
+      <ExtensionUseButton
+        name={t(expert.name)}
+        actionAttr={{ "data-expert-add": expert.id }}
+        onUse={onAdd}
+      />
     </div>
   );
 }
@@ -100,7 +104,7 @@ function SkillCard({ skill, onOpen, onAdd }: { skill: SkillCardInfo; onOpen: () 
           onOpen();
         }
       }}
-      className="flex min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border border-[#f2f2f2] p-[11px] transition-colors hover:border-transparent hover:bg-[#f2f2f2] focus-visible:border-transparent focus-visible:bg-[#f2f2f2] focus-visible:outline-none"
+      className="group flex min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border border-[#f2f2f2] p-[11px] transition-colors hover:border-transparent hover:bg-[#f2f2f2] focus-visible:border-transparent focus-visible:bg-[#f2f2f2] focus-visible:outline-none"
     >
       <img src={skill.icon} alt="" className="size-[40px] shrink-0" />
       <div className="min-w-0 flex-1">
@@ -111,28 +115,11 @@ function SkillCard({ skill, onOpen, onAdd }: { skill: SkillCardInfo; onOpen: () 
           {t(skill.description)}
         </p>
       </div>
-      <SmallTip label={t("添加")} side="top">
-        <span
-          role="button"
-          tabIndex={0}
-          aria-label={`${t("添加")}${t(skill.name)}`}
-          data-skill-add={skill.id}
-          onClick={event => {
-            event.stopPropagation();
-            onAdd();
-          }}
-          onKeyDown={event => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              event.stopPropagation();
-              onAdd();
-            }
-          }}
-          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] transition-colors hover:bg-[#e6e6e6]"
-        >
-          <img src="/assets/connector-add.svg" alt="" className="size-[16px]" />
-        </span>
-      </SmallTip>
+      <ExtensionUseButton
+        name={t(skill.name)}
+        actionAttr={{ "data-skill-add": skill.id }}
+        onUse={onAdd}
+      />
     </div>
   );
 }
