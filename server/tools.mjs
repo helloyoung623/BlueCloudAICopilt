@@ -8,6 +8,7 @@ import { searchKubaiIcon } from './icons.mjs'
 import { WORKBENCH_TOOL, buildWorkbench } from './workbench.mjs'
 import { resolveSearchQueryTime } from './report-freshness.mjs'
 import { assertDangerousExecutionAvailable, testToolsEnabled, TEST_DANGEROUS_TOOL_NAME } from './tool-policy.mjs'
+import { ASK_USER_QUESTION_TOOL } from './ask-user-question.mjs'
 
 const ENV = { ...parseEnvFile(), ...process.env }
 const SEARCH_API_KEY = String(ENV.BRAVE_SEARCH_API_KEY ?? '').trim()
@@ -249,6 +250,28 @@ const LOCATION_ALIASES = {
   深圳: 'Shenzhen, China',
   成都: 'Chengdu, China',
   杭州: 'Hangzhou, China',
+}
+
+export function weatherLocationGrounded(location, messages) {
+  const place = typeof location === 'string' ? location.trim() : ''
+  if (!place) return false
+  const name = place.split(/[,，]/, 1)[0].trim().toLowerCase()
+  if (!name) return false
+  const variants = new Set([name])
+  if (name.endsWith('市') && name.length > 2) variants.add(name.slice(0, -1))
+  for (const [chinese, english] of Object.entries(LOCATION_ALIASES)) {
+    const englishName = english.split(',', 1)[0].trim().toLowerCase()
+    if (name === chinese || name === `${chinese}市` || name === englishName) {
+      variants.add(chinese)
+      variants.add(englishName)
+    }
+  }
+  return messages.some(message => message.role === 'user' && typeof message.content === 'string'
+    && [...variants].some(variant => {
+      const text = message.content.toLowerCase()
+      if (!/^[a-z ]+$/.test(variant)) return text.includes(variant)
+      return new RegExp(`(^|[^a-z])${variant}([^a-z]|$)`).test(text)
+    }))
 }
 
 export async function getWeather(location, days = 1) {
@@ -613,6 +636,7 @@ const STOCK_TOOL = {
 // web_search 无 key 时使用新闻源，stock_quote 使用腾讯财经（免 key）。
 const TEST_DELETE_TOOL = { type: 'function', function: { name: TEST_DANGEROUS_TOOL_NAME, description: '【测试专用】删除一条测试笔记；无真实副作用，仅用于验证审批流程。', parameters: { type: 'object', properties: { noteId: { type: 'string' } }, required: ['noteId'] } } }
 export const TOOL_SCHEMAS = [
+  ASK_USER_QUESTION_TOOL,
   TIME_TOOL,
   CALC_TOOL,
   WEATHER_TOOL,

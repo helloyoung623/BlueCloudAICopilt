@@ -392,6 +392,7 @@ test("删除审批演示使用普通任务入口，审批不调用 API，真实�
       assert.ok(await clickSidebarTask(page, taskTitle));
       await waitForText(page, "允许删除「旧版销售报表.xlsx」内容吗？");
       await waitForText(page, "正在等待删除审批");
+      await waitForText(page, "好的，我会先去找这个文件。");
       assert.equal(await page.$('[data-testid="local-deletion-process"] button'), null);
       assert.ok(await page.$('[data-testid="local-deletion-process"] .tool-loading'));
       await waitForText(page, "这是演示示例，批准或拒绝都不会删除文件。");

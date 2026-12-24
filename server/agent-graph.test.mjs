@@ -5,6 +5,8 @@ import { StateGraph, START, END, Command, MemorySaver } from '@langchain/langgra
 import { randomUUID } from 'node:crypto'
 import { getLocalCheckpointer } from './checkpointer.mjs'
 import { buildChatGraph, initialChatState, ChatState, RECURSION_LIMIT } from './agent-graph.mjs'
+import { parseQuestionGroup, prepareQuestionGroup, plainClarificationQuestion } from './ask-user-question.mjs'
+import { weatherLocationGrounded } from './tools.mjs'
 
 function fakeCtx(overrides = {}) {
   const called = { workbench: 0, callModel: 0, emit: [] }
@@ -90,6 +92,206 @@ test('initialChatState 可被 JSON 原样还原（状态里只有可序列化数
   const serialized = JSON.stringify(state)
   for (const forbidden of ['apiKey', 'modelConfigs', 'controller', '"res"']) {
     assert.ok(!serialized.includes(forbidden), `状态里不应出现 ${forbidden}`)
+  }
+})
+
+test('结构化确认问题会结束本轮并下发题目，不执行并行工具', async () => {
+  const questionCall = { id: 'q1', function: { name: 'ask_user_question', arguments: JSON.stringify({ questions: [{ title: '用途？', type: 'single', options: ['路演', '汇报'], allowOther: true }] }) } }
+  const { ctx, ctxCalled } = fakeCtx({ callModel: async () => ({ text: '', textChunks: [], toolCalls: [questionCall] }) })
+  await buildChatGraph(ctx).invoke(initialChatState({ lastUserContent: '帮我做演示', activeToolNames: ['ask_user_question'] }, []), { recursionLimit: RECURSION_LIMIT })
+  assert.deepEqual(ctxCalled.emit.map(item => item.event), ['run.end'])
+  assert.deepEqual(ctxCalled.emit[0].payload.questionRequired.questions, [{ id: '0', title: '用途？', type: 'single', options: ['路演', '汇报'], allowOther: true }])
+  const mixed = fakeCtx({ callModel: async () => ({ text: '', textChunks: [], toolCalls: [questionCall, deleteCall('d', 'x')] }) })
+  await assert.rejects(() => buildChatGraph(mixed.ctx).invoke(initialChatState({ lastUserContent: '帮我做演示', activeToolNames: ['ask_user_question'] }, []), { recursionLimit: RECURSION_LIMIT }), /不能与其他工具同时调用/)
+  assert.deepEqual(mixed.ctxCalled.emit, [])
+})
+
+test('确认问题同时保留模型给用户的说明', async () => {
+  const call = { id: 'q1', function: { name: 'ask_user_question', arguments: JSON.stringify({ questions: [{ title: '用途？', type: 'text' }] }) } }
+  const { ctx, ctxCalled } = fakeCtx({ callModel: async () => ({ text: '好的，我先确认用途。', textChunks: [], toolCalls: [call] }) })
+  await buildChatGraph(ctx).invoke(initialChatState({ lastUserContent: '帮我做演示', activeToolNames: ['ask_user_question'] }, []), { recursionLimit: RECURSION_LIMIT })
+  assert.equal(ctxCalled.emit[0].payload.text, '好的，我先确认用途。')
+})
+
+test('确认问题拒绝空白、重复和超出限制的选项', () => {
+  assert.throws(() => parseQuestionGroup({ questions: [] }))
+  assert.throws(() => parseQuestionGroup({ questions: [{ title: '用途', type: 'single', options: ['路演', '路演'] }] }))
+  assert.throws(() => parseQuestionGroup({ questions: [{ title: '用途', type: 'multiple', options: [' '] }] }))
+  assert.throws(() => parseQuestionGroup({ questions: [{ title: '用途', type: 'text', allowOther: 'yes' }] }))
+  assert.deepEqual(parseQuestionGroup({ questions: [{ title: '补充说明', type: 'text' }] })[0].options, [])
+})
+
+test('确认问题最多四题，每题最多五个选项并计入其他', () => {
+  const choice = (options, allowOther = false) => ({ title: '用途', type: 'single', options, allowOther })
+  const four = ['路演', '汇报', '培训', '会议']
+  assert.equal(parseQuestionGroup({ questions: Array.from({ length: 4 }, () => choice(four, true)) }).length, 4)
+  assert.throws(() => parseQuestionGroup({ questions: Array.from({ length: 5 }, () => choice(four)) }), /1 至 4/)
+  assert.equal(parseQuestionGroup({ questions: [choice([...four, '庆典'])] })[0].options.length, 5)
+  assert.throws(() => parseQuestionGroup({ questions: [choice([...four, '庆典'], true)] }), /包括其他/)
+  const [withOther] = parseQuestionGroup({ questions: [choice([...four, '其他'], true)] })
+  assert.deepEqual(withOther.options, four)
+  assert.equal(withOther.allowOther, true)
+  assert.throws(() => parseQuestionGroup({ questions: [choice([...four, '庆典', '其他'])] }), /包括其他/)
+})
+
+test('正文形式的确认工具调用仍以问题卡片结束', async () => {
+  const text = `ask_user_question ${JSON.stringify({ questions: [{ title: '用途？', type: 'text' }] })}`
+  const { ctx, ctxCalled } = fakeCtx({ callModel: async () => ({ text, textChunks: [text], toolCalls: [] }) })
+  await buildChatGraph(ctx).invoke(initialChatState({ lastUserContent: '帮我做演示', activeToolNames: ['ask_user_question'] }, []), { recursionLimit: RECURSION_LIMIT })
+  assert.deepEqual(ctxCalled.emit.map(item => item.event), ['run.end'])
+  assert.equal(ctxCalled.emit[0].payload.questionRequired.questions[0].title, '用途？')
+})
+
+test('模型只用文字追问必要信息时，下发文本确认卡片', async () => {
+  for (const [user, answer] of [
+    ['天气如何啊？', '请问您想查询哪个城市的天气呢？'],
+    ['天气如何啊？', '您要查询哪个城市的天气？'],
+    ['天气如何啊？', '请提供您要查询的城市。'],
+    ['帮我写一封邮件', '请问您希望发送给哪位收件人？'],
+  ]) {
+    const { ctx, ctxCalled } = fakeCtx({
+      callModel: async () => ({ text: answer, textChunks: [answer], toolCalls: [] }),
+    })
+    await buildChatGraph(ctx).invoke(initialChatState({
+      messages: [{ role: 'user', content: user }],
+      lastUserContent: user,
+      activeToolNames: ['ask_user_question'],
+    }, []), { recursionLimit: RECURSION_LIMIT })
+    assert.deepEqual(ctxCalled.emit.map(item => item.event), ['run.end'])
+    const weather = user.includes('天气')
+    assert.deepEqual(ctxCalled.emit[0].payload.questionRequired.questions, [{
+      id: '0', title: answer, type: weather ? 'single' : 'text',
+      options: weather ? ['北京', '上海', '广州', '深圳'] : [], allowOther: weather,
+    }])
+  }
+})
+
+test('纯文字追问兜底不截取完整回答、建议性反问或多句话', () => {
+  for (const text of [
+    '今天天气不错。请问您想查询哪个城市？',
+    '您还需要我帮您整理成表格吗？',
+    '请问您今天过得怎么样？',
+    '请问哪个城市？\n请问哪一天？',
+    '下面是访谈题目：请问您的目标是什么？',
+  ]) assert.equal(plainClarificationQuestion(text), null)
+})
+
+test('用户跳过确认后，普通追问不会自动变回确认卡片', async () => {
+  const answer = '请问您想查询哪个城市的天气呢？'
+  const { ctx, ctxCalled } = fakeCtx({
+    callModel: async () => ({ text: answer, textChunks: [answer], toolCalls: [] }),
+  })
+  await buildChatGraph(ctx).invoke(initialChatState({
+    lastUserContent: `${answer}\n已跳过`,
+    activeToolNames: ['ask_user_question'],
+  }, []), { recursionLimit: RECURSION_LIMIT })
+  assert.equal(ctxCalled.emit.some(item => item.payload.questionRequired), false)
+  assert.match(ctxCalled.emit.find(item => item.event === 'run.end').payload.text, /选择跳过/)
+})
+
+test('天气地点只采信用户提供的地点，支持常用中英文别名', () => {
+  const user = content => [{ role: 'user', content }]
+  assert.equal(weatherLocationGrounded('上海', user('天气怎么样？')), false)
+  assert.equal(weatherLocationGrounded('上海', [{ role: 'assistant', content: '我猜是上海' }]), false)
+  assert.equal(weatherLocationGrounded('Beijing, China', user('北京天气怎么样？')), true)
+  assert.equal(weatherLocationGrounded('上海市', user('上海天气怎么样？')), true)
+  assert.equal(weatherLocationGrounded('Rome', user('home weather')), false)
+  assert.equal(weatherLocationGrounded(', China', user('天气怎么样？')), false)
+})
+
+test('模型猜测天气地点时先确认，结构化调用和正文形式均不执行工具', async () => {
+  const args = JSON.stringify({ location: '上海' })
+  for (const result of [
+    { text: '我会查询上海天气。', textChunks: [], toolCalls: [{ id: 'weather', function: { name: 'get_weather', arguments: args } }] },
+    { text: `get_weather ${args}`, textChunks: [], toolCalls: [] },
+  ]) {
+    const { ctx, ctxCalled } = fakeCtx({ callModel: async () => result })
+    await buildChatGraph(ctx).invoke(initialChatState({
+      messages: [{ role: 'user', content: '天气怎么样？' }],
+      lastUserContent: '天气怎么样？',
+      activeToolNames: ['get_weather', 'ask_user_question'],
+    }, []), { recursionLimit: RECURSION_LIMIT })
+    assert.deepEqual(ctxCalled.emit.map(item => item.event), ['run.end'])
+    const payload = ctxCalled.emit[0].payload
+    assert.equal(payload.text, '好的，我先确认一下查询地点。')
+    assert.deepEqual(payload.questionRequired.questions, [{
+      id: '0', title: '请问您想查询哪个城市或地点的天气？', type: 'single',
+      options: ['北京', '上海', '广州', '深圳'], allowOther: true,
+    }])
+  }
+})
+
+test('模型以结构化或正文工具调用追问天气地点时也提供单选和其他', async () => {
+  const args = JSON.stringify({ questions: [{ title: '您想查询哪个城市的天气？', type: 'text' }] })
+  for (const result of [
+    { text: '', textChunks: [], toolCalls: [{ id: 'question', function: { name: 'ask_user_question', arguments: args } }] },
+    { text: `ask_user_question ${args}`, textChunks: [], toolCalls: [] },
+  ]) {
+    const { ctx, ctxCalled } = fakeCtx({ callModel: async () => result })
+    await buildChatGraph(ctx).invoke(initialChatState({
+      lastUserContent: '天气如何？', activeToolNames: ['ask_user_question'],
+    }, []), { recursionLimit: RECURSION_LIMIT })
+    const question = ctxCalled.emit.find(item => item.event === 'run.end').payload.questionRequired.questions[0]
+    assert.equal(question.type, 'single')
+    assert.deepEqual(question.options, ['北京', '上海', '广州', '深圳'])
+    assert.equal(question.allowOther, true)
+  }
+})
+
+test('天气相关但不是选择地点的开放问题仍保持多行输入', () => {
+  const [question] = prepareQuestionGroup({
+    questions: [{ title: '请问您对城市天气有哪些具体要求？', type: 'text' }],
+  }, '帮我整理城市天气')
+  assert.equal(question.type, 'text')
+  assert.deepEqual(question.options, [])
+})
+
+test('跳过天气地点后说明无法查询，不猜地点也不反复追问', async () => {
+  const lastUserContent = '请问您想查询哪个城市或地点的天气？\n已跳过'
+  const { ctx, ctxCalled } = fakeCtx({
+    callModel: async () => ({ text: '', textChunks: [], toolCalls: [{ id: 'weather', function: { name: 'get_weather', arguments: '{"location":"上海"}' } }] }),
+  })
+  await buildChatGraph(ctx).invoke(initialChatState({
+    messages: [{ role: 'user', content: '天气怎么样？' }, { role: 'user', content: lastUserContent }],
+    lastUserContent,
+    activeToolNames: ['get_weather', 'ask_user_question'],
+  }, []), { recursionLimit: RECURSION_LIMIT })
+  assert.match(ctxCalled.emit.find(item => item.event === 'run.end').payload.text, /跳过了地点确认/)
+  assert.equal(ctxCalled.emit.some(item => item.payload.questionRequired || item.event === 'tool.call'), false)
+})
+
+test('用户本轮、上下文或确认回答中提供地点时正常查询天气', async () => {
+  const previousFetch = globalThis.fetch
+  const requests = []
+  globalThis.fetch = async url => {
+    requests.push(String(url))
+    return String(url).includes('geocoding-api')
+      ? Response.json({ results: [{ name: '北京', latitude: 39.9, longitude: 116.4 }] })
+      : Response.json({ current: { temperature_2m: 8, weather_code: 0 }, daily: {} })
+  }
+  try {
+    for (const messages of [
+      [{ role: 'user', content: '北京天气怎么样？' }],
+      [{ role: 'user', content: '我在北京' }, { role: 'assistant', content: '好的' }, { role: 'user', content: '天气怎么样？' }],
+      [{ role: 'user', content: '天气怎么样？' }, { role: 'assistant', content: '请确认地点' }, { role: 'user', content: '请问您想查询哪个城市或地点的天气？\n北京' }],
+    ]) {
+      let step = 0
+      const { ctx, ctxCalled } = fakeCtx({
+        callModel: async () => ++step === 1
+          ? { text: '', textChunks: [], toolCalls: [{ id: 'weather', function: { name: 'get_weather', arguments: '{"location":"Beijing"}' } }] }
+          : { text: '北京现在 8°C。', textChunks: ['北京现在 8°C。'], toolCalls: [] },
+      })
+      await buildChatGraph(ctx).invoke(initialChatState({
+        messages,
+        lastUserContent: messages.at(-1).content,
+        activeToolNames: ['get_weather', 'ask_user_question'],
+      }, []), { recursionLimit: RECURSION_LIMIT })
+      assert.equal(ctxCalled.emit.some(item => item.event === 'tool.result' && item.payload.ok), true)
+      assert.equal(ctxCalled.emit.some(item => item.payload.questionRequired), false)
+    }
+    assert.equal(requests.length, 6)
+  } finally {
+    globalThis.fetch = previousFetch
   }
 })
 

@@ -44,6 +44,8 @@ import { UsageNoticeBanner } from "../components/usage-notice-banner";
 import { specWorkbenchKey, useNavWorkbenchIcon } from "../workbench/navigation-store";
 import { workbenchIconSrc } from "../components/workbench-info-dialog";
 import { DeletionApprovalCard } from "./approval-card";
+import { IntentConfirmationCard } from "./intent-confirmation";
+import type { IntentConfirmation } from "./types";
 import type { ApprovalScope } from "./approval-card";
 
 const AUTOMATION_CARD_CSS = `
@@ -691,7 +693,7 @@ function approvalNoticeText(approval: ApprovalMessage): string | undefined {
   }
 }
 
-function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification }: {
+function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation }: {
   input: string;
   onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
   /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
@@ -715,6 +717,8 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   onOpenConnectors?: () => void;
   onResolveDeletionApproval?: (approval: ApprovalMessage, decision: "approve" | "reject", scope: "once" | "conversation") => void;
   onRetryApprovalVerification?: (conversationId: number, approvalId: string) => void;
+  onChangeIntentConfirmation: (conversationId: number, group: IntentConfirmation) => void;
+  onSubmitIntentConfirmation: (conversationId: number, group: IntentConfirmation) => Promise<void>;
 }) {
   const { t } = useLocale();
   const { usageNotice } = useDemoMode();
@@ -1255,10 +1259,11 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
     enterStateRef.current = { conv: conversationId, keys };
   });
   const pendingDeletionApproval = [...messages].reverse().find(message => message.approval?.status === "pending")?.approval;
+  const pendingIntentConfirmation = [...messages].reverse().find(message => message.intentConfirmation?.status === "pending")?.intentConfirmation;
   // 终态 / 核验说明只作为历史消息旁边的内联提示渲染（随消息流滚动），
   // 绝不占据底部输入区、不遮挡后续新消息；有它时输入框照常可用。
   // 允许继续聊天不等于允许重试原删除：只有 pending 才渲染审批按钮，其余状态一律不提供。
-  const showComposer = showInput && !pendingDeletionApproval;
+  const showComposer = showInput && !pendingDeletionApproval && !pendingIntentConfirmation;
   return (
     <div className="relative flex-1 min-h-0 bg-white flex flex-col">
       <style>{`@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}@keyframes followUpIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}@keyframes msgEnter{0%{opacity:0;transform:translateY(32px)}100%{opacity:1;transform:translateY(0)}}.msg-enter{animation:msgEnter 300ms cubic-bezier(0.22,1,0.36,1) backwards}@media (prefers-reduced-motion: reduce){.msg-enter{animation:none}}${RICH_TEXT_CSS}${RESULT_CARD_CSS}${USER_BUBBLE_CSS}`}</style>
@@ -1280,6 +1285,14 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 stopTailFollow();
               }}>
               {messages.map((msg, i) => {
+                if (msg.intentConfirmation) return (
+                  <div key={`${conversationId ?? "draft"}-${i}-intent-waiting`} data-message-index={i} className={`flex w-full flex-col ${spacingBefore(i)}`}>
+                    <div className="flex flex-col gap-[10px] text-[14px] leading-[22px] text-black/85">
+                      <p className="whitespace-pre-wrap">{msg.text || t("好的，我先确认几个细节。")}</p>
+                      {msg.intentConfirmation.status === "pending" && <ExecutionProcess running={false} waitingConfirmation instant />}
+                    </div>
+                  </div>
+                );
                 if ((msg.approval?.local || msg.approval?.demo) && msg.approval.status === "pending") return null;
                 const approvalNotice = msg.approval ? approvalNoticeText(msg.approval) : undefined;
                 // 带审批状态提示的消息即使还在逐条揭示也要渲染提示本身（审批消息是空的 AI 行），
@@ -1370,6 +1383,18 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 无法安全识别待删除目标，操作已阻止。请重新描述目标后再试。
               </div>
             )}
+          </div>
+        </div>
+      ) : pendingIntentConfirmation && conversationId !== null ? (
+        <div className="conversation-gutter shrink-0">
+          <div className="conversation-content mx-auto w-full">
+            <IntentConfirmationCard
+              key={pendingIntentConfirmation.id}
+              group={pendingIntentConfirmation}
+              onChange={group => onChangeIntentConfirmation(conversationId, group)}
+              onSubmit={group => onSubmitIntentConfirmation(conversationId, group)}
+              onCancel={() => onChangeIntentConfirmation(conversationId, { ...pendingIntentConfirmation, status: "cancelled" })}
+            />
           </div>
         </div>
       ) : (

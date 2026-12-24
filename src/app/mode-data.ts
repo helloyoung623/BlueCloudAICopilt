@@ -457,7 +457,7 @@ export function createDemoApprovalTask(id: number): HistoryItem {
     messages: [
       { role: "user", text: `帮我删除${targetName}`, instant: true },
       {
-        role: "process", text: "", instant: true, waitingApproval: true,
+        role: "process", text: "", instant: true, waitingApproval: true, summary: "好的，我会先去找这个文件。",
         localDeletionProcess: { id: approvalId, stage: "waiting" },
       },
       {
@@ -466,6 +466,35 @@ export function createDemoApprovalTask(id: number): HistoryItem {
       },
     ],
   };
+}
+
+export function createDemoIntentTasks(firstId: number): HistoryItem[] {
+  const examples = [
+    {
+      title: "意图确认演示（单个问题）",
+      id: "demo-intent-single",
+      questions: [{ id: "0", title: "活动的主要用途是什么？", type: "single" as const, options: ["路演", "汇报", "培训", "会议"], allowOther: true }],
+    },
+    {
+      title: "意图确认演示（多个问题）",
+      id: "demo-intent-multiple",
+      questions: [
+        { id: "0", title: "活动的主要用途是什么？", type: "single" as const, options: ["路演", "汇报", "培训"], allowOther: true },
+        { id: "1", title: "活动面向哪些受众？", type: "multiple" as const, options: ["客户", "合作伙伴", "内部同事"], allowOther: true },
+        { id: "2", title: "还有什么需要补充的吗？", type: "text" as const, options: [], allowOther: false },
+      ],
+    },
+  ];
+  return examples.map((example, index) => ({
+    id: firstId + index,
+    title: example.title,
+    messages: [
+      { role: "user", text: "帮我策划一次活动。", instant: true },
+      { role: "ai", text: "好的，我先确认几个细节。", instant: true, intentConfirmation: {
+        id: example.id, demo: true, questions: example.questions, answers: {}, current: 0, status: "pending",
+      } },
+    ],
+  }));
 }
 
 export const DEMO_TASKS: HistoryItem[] = [...demoAutomationSeed.conversations, ...DEMO_WORKBENCH_TASKS];

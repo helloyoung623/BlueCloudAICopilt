@@ -302,6 +302,36 @@ test('演示凭证进 /api/chat：即使 body 请求 deepseek 也只调智谱', 
   assert.match(answer, /演示智谱回答/)
 })
 
+test('聊天入口将模型的天气地点追问下发为确认卡片', async () => {
+  const result = await runChat({
+    prompt: '天气如何啊？',
+    token: DEMO_TOKEN,
+    zhipuChat: deltaStream({ content: '<p>请问您想查询哪个城市的天气呢？</p>' }),
+  })
+  assert.equal(result.events.some(event => event.event === 'run.error' || event.event === 'tool.call'), false)
+  const question = result.events.find(event => event.event === 'run.end')?.data.questionRequired.questions[0]
+  assert.equal(question.title, '请问您想查询哪个城市的天气呢？')
+  assert.equal(question.type, 'single')
+  assert.deepEqual(question.options, ['北京', '上海', '广州', '深圳'])
+  assert.equal(question.allowOther, true)
+})
+
+test('聊天入口在模型猜测天气地点时下发确认卡片，而不访问天气服务', async () => {
+  const call = { index: 0, id: 'weather-guess', type: 'function', function: { name: 'get_weather', arguments: JSON.stringify({ location: '上海' }) } }
+  const result = await runChat({
+    prompt: '天气怎么样？',
+    token: DEMO_TOKEN,
+    zhipuChat: (_n, init) => {
+      const request = JSON.parse(init.body)
+      assert.match(request.messages[0].content, /必要信息确认/)
+      assert.ok(request.tools.some(tool => tool.function.name === 'ask_user_question'))
+      return toolCallStream(call)
+    },
+  })
+  assert.equal(result.events.some(event => event.event === 'tool.call' || event.event === 'run.error'), false)
+  assert.equal(result.events.find(event => event.event === 'run.end')?.data.questionRequired.questions[0].type, 'single')
+})
+
 test('演示凭证使用真实天气工具，结果回灌给智谱', async () => {
   const call = { index: 0, id: 'demo-weather', type: 'function', function: { name: 'get_weather', arguments: JSON.stringify({ location: '北京' }) } }
   const hosts = []

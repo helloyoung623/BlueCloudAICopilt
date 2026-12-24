@@ -56,6 +56,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -69,7 +70,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -217,6 +218,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -230,7 +232,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -243,6 +245,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -256,7 +259,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -450,6 +453,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -463,7 +467,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -476,6 +480,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -489,7 +494,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -655,6 +660,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -668,7 +674,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -681,6 +687,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -694,7 +701,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -719,6 +726,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -732,7 +740,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -779,7 +787,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -983,6 +991,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -996,7 +1005,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -1009,6 +1018,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -1022,7 +1032,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -1052,7 +1062,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -1161,6 +1171,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -1174,7 +1185,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -1187,6 +1198,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -1200,7 +1212,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -1297,6 +1309,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -1310,7 +1323,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -1323,6 +1336,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -1336,7 +1350,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -1433,6 +1447,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -1446,7 +1461,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "1c442699a26e",
+            "content": "70a83169be3c",
             "toolCalls": null
           },
           {
@@ -1459,6 +1474,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -1472,7 +1488,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "1c442699a26e",
+            "content": "70a83169be3c",
             "toolCalls": null
           },
           {
@@ -2136,6 +2152,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -2149,7 +2166,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -2162,6 +2179,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -2175,7 +2193,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -2200,6 +2218,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -2213,7 +2232,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -2250,6 +2269,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -2263,7 +2283,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -2312,6 +2332,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -2325,7 +2346,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -2386,6 +2407,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -2399,7 +2421,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -2472,6 +2494,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -2485,7 +2508,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -2570,6 +2593,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -2583,7 +2607,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -2680,6 +2704,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -2693,7 +2718,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -2802,6 +2827,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -2815,7 +2841,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -2936,6 +2962,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -2949,7 +2976,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -3082,6 +3109,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -3095,7 +3123,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -3245,7 +3273,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -3552,6 +3580,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -3565,7 +3594,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -3578,6 +3607,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -3591,7 +3621,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -3621,7 +3651,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -4121,6 +4151,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -4134,7 +4165,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -4147,6 +4178,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -4160,7 +4192,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -4380,6 +4412,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -4393,7 +4426,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "b46c7b407571",
+            "content": "6ec0af0104fa",
             "toolCalls": null
           },
           {
@@ -4406,6 +4439,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -4419,7 +4453,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "b46c7b407571",
+            "content": "6ec0af0104fa",
             "toolCalls": null
           },
           {
@@ -4544,6 +4578,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -4557,7 +4592,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -4570,6 +4605,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -4583,7 +4619,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -4662,6 +4698,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -4675,7 +4712,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -4688,6 +4725,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -4701,7 +4739,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -4770,6 +4808,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -4783,7 +4822,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "2cc00b31151c",
+            "content": "844cd2d51501",
             "toolCalls": null
           },
           {
@@ -4870,6 +4909,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -4882,7 +4922,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "fc397b09b8a1",
+            "content": "9b7ce6b5a7a0",
             "toolCalls": null
           },
           {
@@ -4895,6 +4935,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -4907,7 +4948,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "fc397b09b8a1",
+            "content": "9b7ce6b5a7a0",
             "toolCalls": null
           },
           {
@@ -5075,6 +5116,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -5088,7 +5130,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "b323a19b0799",
+            "content": "64275c9618a1",
             "toolCalls": null
           },
           {
@@ -5101,6 +5143,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -5114,7 +5157,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "b323a19b0799",
+            "content": "64275c9618a1",
             "toolCalls": null
           },
           {
@@ -5368,6 +5411,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -5381,7 +5425,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -5394,6 +5438,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -5407,7 +5452,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -5561,6 +5606,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -5574,7 +5620,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -5587,6 +5633,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -5600,7 +5647,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -5824,6 +5871,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -5837,7 +5885,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -5850,6 +5898,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -5863,7 +5912,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -6133,6 +6182,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -6146,7 +6196,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -6159,6 +6209,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -6172,7 +6223,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -6363,6 +6414,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -6376,7 +6428,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -6389,6 +6441,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -6402,7 +6455,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -6687,6 +6740,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -6700,7 +6754,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -6733,6 +6787,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -6746,7 +6801,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -7069,6 +7124,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -7082,7 +7138,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -7115,6 +7171,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -7128,7 +7185,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -7402,6 +7459,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -7415,7 +7473,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -7448,6 +7506,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -7461,7 +7520,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -7735,6 +7794,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -7748,7 +7808,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -7781,6 +7841,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -7794,7 +7855,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -8047,6 +8108,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -8060,7 +8122,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -8073,6 +8135,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -8086,7 +8149,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -8340,6 +8403,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -8353,7 +8417,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -8366,6 +8430,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -8379,7 +8444,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0ffc9172e360",
+            "content": "bcf0c23ea4dd",
             "toolCalls": null
           },
           {
@@ -8633,6 +8698,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -8646,7 +8712,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "fa056d83903b",
+            "content": "fd54ea7a0e99",
             "toolCalls": null
           },
           {
@@ -8659,6 +8725,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -8672,7 +8739,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "fa056d83903b",
+            "content": "fd54ea7a0e99",
             "toolCalls": null
           },
           {
@@ -8832,6 +8899,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -8846,7 +8914,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "e88706c51bef",
+            "content": "ec3002fe7be2",
             "toolCalls": null
           },
           {
@@ -8859,6 +8927,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -8873,7 +8942,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "e88706c51bef",
+            "content": "ec3002fe7be2",
             "toolCalls": null
           },
           {
@@ -9032,6 +9101,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -9045,7 +9115,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -9058,6 +9128,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -9071,7 +9142,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -9170,6 +9241,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -9183,7 +9255,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6bd17eb63e9a",
+            "content": "0f9dea672f45",
             "toolCalls": null
           },
           {
@@ -9331,6 +9403,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -9345,7 +9418,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "e88706c51bef",
+            "content": "ec3002fe7be2",
             "toolCalls": null
           },
           {
@@ -9358,6 +9431,7 @@
       {
         "model": "glm-4-flash",
         "tools": [
+          "ask_user_question",
           "get_current_time",
           "calculate",
           "get_weather",
@@ -9372,7 +9446,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "e88706c51bef",
+            "content": "ec3002fe7be2",
             "toolCalls": null
           },
           {

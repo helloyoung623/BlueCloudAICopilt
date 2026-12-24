@@ -1,0 +1,117 @@
+import { useRef } from "react";
+import type { IntentAnswer, IntentConfirmation } from "./types";
+import { isOtherOption } from "./intent-options.mjs";
+
+const blankAnswer = (): IntentAnswer => ({ values: [], other: "", otherSelected: false, text: "", skipped: false });
+const exceedsOptionLimit = (question: IntentConfirmation["questions"][number]) => {
+  if (question.type === "text") return false;
+  const regular = question.options.filter(option => !isOtherOption(option));
+  return regular.length + Number(question.allowOther || regular.length !== question.options.length) > 5;
+};
+
+function isAnswered(group: IntentConfirmation, index: number): boolean {
+  const question = group.questions[index];
+  const answer = group.answers[question.id];
+  if (!answer) return false;
+  if (answer.skipped) return true;
+  if (question.type === "text") return Boolean(answer.text.trim());
+  return answer.values.some(value => !isOtherOption(value)) || (answer.otherSelected && Boolean(answer.other.trim()));
+}
+
+export function formatIntentAnswers(group: IntentConfirmation): string {
+  return group.questions.map(question => {
+    const answer = group.answers[question.id];
+    const value = answer?.skipped ? "已跳过" : question.type === "text" ? answer?.text.trim()
+      : [...(answer?.values ?? []).filter(value => !isOtherOption(value)), ...(answer?.otherSelected && answer.other.trim() ? [answer.other.trim()] : [])].join("、");
+    return `${question.title}\n${value || "已跳过"}`;
+  }).join("\n\n");
+}
+
+export function IntentConfirmationCard({ group, onChange, onSubmit, onCancel }: {
+  group: IntentConfirmation;
+  onChange: (group: IntentConfirmation) => void;
+  onSubmit: (group: IntentConfirmation) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const submitted = useRef(false);
+  const otherInput = useRef<HTMLInputElement>(null);
+  if (group.questions.length > 4 || group.questions.some(exceedsOptionLimit)) {
+    return <section aria-label="确认问题" data-testid="intent-confirmation" className="w-full rounded-[16px] border border-[#e6e6e6] bg-white p-[16px]">
+      <p role="alert" className="text-[14px] text-[rgba(24,24,24,0.88)]">此问题组超出数量限制，无法显示。请关闭后重新发起请求。</p>
+      <button type="button" onClick={onCancel} className="mt-[12px] rounded-[8px] border border-[#e6e6e6] px-[16px] py-[5px] text-[14px] font-normal">关闭</button>
+    </section>;
+  }
+  const question = group.questions[group.current];
+  const savedAnswer = group.answers[question.id] ?? blankAnswer();
+  const answer = { ...savedAnswer, values: savedAnswer.values.filter(value => !isOtherOption(value)), otherSelected: savedAnswer.otherSelected && Boolean(savedAnswer.other.trim()) };
+  const multi = group.questions.length > 1;
+  const showSkip = multi && group.current < group.questions.length - 1;
+  const actionLabel = showSkip ? "下一题" : "提交";
+  const options = question.options.filter(option => !isOtherOption(option));
+  const allowOther = question.allowOther || options.length !== question.options.length;
+  const withAnswer = (next: IntentAnswer): IntentConfirmation => ({
+    ...group, answers: { ...group.answers, [question.id]: next },
+  });
+  const finishOrAdvance = (next: IntentConfirmation) => {
+    const unanswered = next.questions.findIndex((_, index) => !isAnswered(next, index));
+    if (unanswered < 0) {
+      if (!submitted.current) {
+        submitted.current = true;
+        void onSubmit(next).finally(() => { submitted.current = false; });
+      }
+      return;
+    }
+    onChange({ ...next, current: unanswered });
+  };
+  const selectSingle = (value: string) => {
+    const next = withAnswer({ ...blankAnswer(), values: [value] });
+    finishOrAdvance(next);
+  };
+  const answerValid = answer.skipped || (question.type === "text"
+    ? Boolean(answer.text.trim())
+    : answer.values.length > 0 || (answer.otherSelected && Boolean(answer.other.trim())));
+  return (
+    <section aria-label="确认问题" data-testid="intent-confirmation" className="w-full overflow-hidden rounded-[16px] border border-[#e6e6e6] bg-white shadow-[0_0_12px_rgba(24,24,24,0.08)]">
+      <header className="flex items-center gap-[8px] p-[16px]">
+        <h2 className="min-w-0 flex-1 text-[16px] font-medium leading-[24px] text-[rgba(24,24,24,0.88)]">{question.title}</h2>
+        {multi && <div className="flex items-center gap-[4px]" aria-label="问题进度">
+          <button type="button" aria-label="上一个问题" disabled={group.current === 0} onClick={() => onChange({ ...group, current: group.current - 1 })} className="rounded-[4px] p-[4px] hover:bg-[#f2f2f2]"><img src={group.current === 0 ? "/assets/question-up.svg" : "/assets/question-up-active.svg"} alt="" /></button>
+          <span className="text-[14px] leading-[22px]">{group.current + 1}/{group.questions.length}</span>
+          <button type="button" aria-label="下一个问题" disabled={group.current === group.questions.length - 1} onClick={() => onChange({ ...group, current: group.current + 1 })} className="rounded-[4px] p-[4px] hover:bg-[#f2f2f2]"><img src={group.current === group.questions.length - 1 ? "/assets/question-down-disabled.svg" : "/assets/question-down.svg"} alt="" /></button>
+        </div>}
+        <button type="button" aria-label="关闭确认问题" onClick={onCancel} className="rounded-[4px] p-[4px] hover:bg-[#f2f2f2]"><img src="/assets/question-close.svg" alt="" /></button>
+      </header>
+      {question.type === "text" ? (
+        <div className="px-[16px]"><textarea key={question.id} autoFocus aria-label="请输入回答" placeholder="请输入" value={answer.text} maxLength={2000} onChange={event => onChange(withAnswer({ ...answer, text: event.target.value, skipped: false }))} className="min-h-[72px] w-full rounded-[8px] border border-[#e6e6e6] p-[8px] text-[14px] leading-[22px] outline-none focus:border-[#1e63f5]" /></div>
+      ) : (
+        <div className={`flex flex-col gap-[4px] px-[8px] ${!showSkip && question.type === "single" ? "pb-[8px]" : ""}`}>
+          {options.map((option, index) => question.type === "single" ? (
+            <button type="button" key={option} data-question-option={index} aria-pressed={answer.values.includes(option)} onClick={() => selectSingle(option)} className={`group flex min-h-[48px] w-full items-center gap-[8px] rounded-[8px] p-[8px] text-left text-[14px] font-normal text-[rgba(24,24,24,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2] ${answer.values.includes(option) ? "bg-[#f2f2f2]" : ""}`}>
+              <span className="w-[16px] text-center font-['TCloudNumber:Regular'] text-[rgba(24,24,24,0.38)]">{index + 1}</span><span className="min-w-0 flex-1">{option}</span>
+              <img src={multi ? "/assets/question-next.svg" : "/assets/question-enter.svg"} alt="" className="invisible group-hover:visible group-focus-visible:visible" />
+            </button>
+          ) : (
+            <label key={option} className="flex min-h-[48px] cursor-pointer items-center gap-[8px] rounded-[8px] p-[8px] text-[14px] font-normal text-[rgba(24,24,24,0.88)] hover:bg-[#f2f2f2]">
+              <span className="relative shrink-0">
+                <input type="checkbox" checked={answer.values.includes(option)} onChange={event => onChange(withAnswer({ ...answer, skipped: false, values: event.target.checked ? [...answer.values, option] : answer.values.filter(item => item !== option) }))} className="peer absolute inset-0 size-[16px] cursor-pointer opacity-0" />
+                <img src={answer.values.includes(option) ? "/assets/question-checkbox-checked.svg" : "/assets/question-checkbox.svg"} alt="" className="peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[#1e63f5]" />
+              </span>
+              {option}
+            </label>
+          ))}
+          {allowOther && <div onClick={() => otherInput.current?.focus()} className="flex min-h-[48px] cursor-text items-center gap-[8px] rounded-[8px] p-[8px] text-[14px] font-normal hover:bg-[#f2f2f2] focus-within:bg-[#f2f2f2]">
+            {question.type === "single" ? <span className="w-[16px] text-center font-['TCloudNumber:Regular'] text-[rgba(24,24,24,0.38)]">{options.length + 1}</span> : <button type="button" aria-label="输入其他" onClick={() => otherInput.current?.focus()} className="shrink-0 rounded-[2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1e63f5]">
+              <img src={answer.otherSelected && answer.other.trim() ? "/assets/question-checkbox-checked.svg" : "/assets/question-checkbox.svg"} alt="" />
+            </button>}
+            <input ref={otherInput} aria-label="其他" placeholder="其他…" value={answer.other} maxLength={2000} onChange={event => onChange(withAnswer({ ...answer, values: question.type === "single" ? [] : answer.values, other: event.target.value, otherSelected: Boolean(event.target.value.trim()), skipped: false }))} className="min-w-0 flex-1 bg-transparent text-[14px] font-normal text-[rgba(24,24,24,0.88)] outline-none placeholder:text-[rgba(24,24,24,0.26)]" />
+            {question.type === "single" && Boolean(answer.other.trim()) && <button type="button" onClick={event => { event.stopPropagation(); finishOrAdvance(withAnswer({ ...answer, skipped: false })); }} className="rounded-[8px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#4788ff]">{actionLabel}</button>}
+          </div>}
+        </div>
+      )}
+      {(showSkip || question.type !== "single") && <div className={`flex justify-end gap-[12px] px-[16px] pb-[16px] ${question.type === "single" ? "pt-[12px]" : "pt-[8px]"}`}>
+        {showSkip && <button type="button" onClick={() => finishOrAdvance(withAnswer({ ...blankAnswer(), skipped: true }))} className="rounded-[8px] border border-[#e6e6e6] px-[16px] py-[5px] text-[14px] font-normal hover:bg-[#f7f7f7]">跳过</button>}
+        {question.type !== "single" && <button type="button" disabled={!answerValid} onClick={() => finishOrAdvance(withAnswer({ ...answer, skipped: false }))} className="rounded-[8px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal text-white hover:bg-[#4788ff] disabled:bg-[#99c3ff] disabled:text-white/55">{actionLabel}</button>}
+      </div>}
+    </section>
+  );
+}

@@ -323,7 +323,7 @@ function ProcessDisclosure({ label, expanded, onToggle }: { label: string; expan
   );
 }
 
-function LocalDeletionProcess({ stage, stopped, durationMs }: { stage: LocalDeletionStage; stopped: boolean; durationMs?: number }) {
+function LocalDeletionProcess({ stage, stopped, durationMs, summary }: { stage: LocalDeletionStage; stopped: boolean; durationMs?: number; summary?: string }) {
   const { t, locale } = useLocale();
   const [expanded, setExpanded] = useState(false);
   const completed = !stopped && (stage === "deleted" || stage === "kept" || stage === "simulated");
@@ -346,7 +346,7 @@ function LocalDeletionProcess({ stage, stopped, durationMs }: { stage: LocalDele
       {completed && <ProcessDisclosure label={durationLabel(durationMs, locale === "en", 1)} expanded={expanded} onToggle={() => setExpanded(value => !value)} />}
       {active ? (
         <div className="flex flex-col gap-[10px] text-[14px] leading-[22px] text-black/85">
-          <p>{t("正在处理删除请求")}</p>
+          <p>{t(summary || "正在处理删除请求")}</p>
           <ToolRows live stage={{ summary: "", actions: [{ label: status, icon: "react-check" }], progress: { shown: 1, batchStart: 0 } }} />
         </div>
       ) : (!completed || expanded) && (
@@ -359,7 +359,7 @@ function LocalDeletionProcess({ stage, stopped, durationMs }: { stage: LocalDele
   );
 }
 
-function ExecutionProcess({ running, stopped = false, waitingApproval = false, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, durationMs, onProgress, variant = "requirement", preset: customPreset, onGoalDone }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; durationMs?: number; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void }) {
+function ExecutionProcess({ running, stopped = false, waitingApproval = false, waitingConfirmation = false, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, durationMs, onProgress, variant = "requirement", preset: customPreset, onGoalDone }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; waitingConfirmation?: boolean; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; durationMs?: number; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void }) {
   const { t } = useLocale();
   const preset = customPreset ?? PROCESS_PRESETS[variant];
   const total = preset.actions.length;
@@ -379,15 +379,15 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, p
     return () => window.clearTimeout(timer);
   }, [running, controlled, instant, localDeletionStage, shown, total]);
 
-  const approval = !!(localDeletionStage || waitingApproval || processStatus);
+  const approval = !!(localDeletionStage || waitingApproval || waitingConfirmation || processStatus);
   useEffect(() => {
     if (approval && !running) onDoneRef.current?.();
   }, [approval, running]);
 
-  if (localDeletionStage) return <LocalDeletionProcess stage={localDeletionStage} stopped={stopped} durationMs={durationMs} />;
-  if (waitingApproval) {
+  if (localDeletionStage) return <LocalDeletionProcess stage={localDeletionStage} stopped={stopped} durationMs={durationMs} summary={summary} />;
+  if (waitingApproval || waitingConfirmation) {
     return <div role="status" className="text-[14px] leading-[22px]">
-      <ToolRows live stage={{ summary: "", actions: [{ label: "正在等待审批", icon: "react-check" }], progress: { shown: 1, batchStart: 0 } }} />
+      <ToolRows live stage={{ summary: "", actions: [{ label: waitingConfirmation ? "正在等待确认" : "正在等待审批", icon: "react-check" }], progress: { shown: 1, batchStart: 0 } }} />
     </div>;
   }
   if (processStatus) {

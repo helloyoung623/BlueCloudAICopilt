@@ -152,7 +152,7 @@ export function deriveRunningTaskIds(
 export function derivePendingApprovalTaskIds(conversations: readonly HistoryItem[]): Set<number> {
   const pending = new Set<number>();
   conversations.forEach(item => {
-    if (item.messages.some(message => message.approval?.status === "pending")) pending.add(item.id);
+    if (item.messages.some(message => message.approval?.status === "pending" || message.intentConfirmation?.status === "pending")) pending.add(item.id);
   });
   return pending;
 }

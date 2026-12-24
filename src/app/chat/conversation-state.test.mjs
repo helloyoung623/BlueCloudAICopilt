@@ -302,6 +302,18 @@ test("待确认任务仅包含仍有待审批消息的会话", () => {
   assert.deepEqual([...derivePendingApprovalTaskIds(conversations)], []);
 });
 
+test("待确认问题组也显示待确认，完成或取消后移除", () => {
+  const question = status => msg("ai", { intentConfirmation: { status } });
+  const conversations = [
+    conversation(1, { messages: [question("pending")] }),
+    conversation(2, { messages: [question("completed")] }),
+    conversation(3, { messages: [question("cancelled")] }),
+  ];
+  assert.deepEqual([...derivePendingApprovalTaskIds(conversations)], [1]);
+  conversations[0].messages[0] = question("completed");
+  assert.deepEqual([...derivePendingApprovalTaskIds(conversations)], []);
+});
+
 test("sameIdSet 按内容比较，避免每帧新建 Set 让 memo 失效", () => {
   assert.equal(sameIdSet(new Set([1, 2]), new Set([2, 1])), true);
   assert.equal(sameIdSet(new Set([1]), new Set([1, 2])), false);

@@ -4,10 +4,11 @@
 import { Annotation, StateGraph, START, END, interrupt } from '@langchain/langgraph'
 import { randomUUID } from 'node:crypto'
 import { assertToolAllowed, assertDangerousExecutionAvailable, riskOf, getApprovalTarget } from './tool-policy.mjs'
-import { TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
+import { TOOL_META, executeTool, isBroadTodayNewsRequest, weatherLocationGrounded } from './tools.mjs'
 import { requestsAutomationCreation, continuesAutomationCreation } from './intent.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { isAgentBudgetExhausted, isModelCallTimeout, reportSearchTimeoutMs, shouldForceSearchForReport, shouldStopAgentForReport } from './turn-budget.mjs'
+import { prepareQuestionGroup, plainClarificationQuestion } from './ask-user-question.mjs'
 
 // 所有字段都用「后写覆盖」：节点返回新值即替换，不做合并。
 // 节点必须返回新数组 / 新对象（[...old, x]），不许原地修改 state 里的数组。
@@ -36,6 +37,7 @@ export const RECURSION_LIMIT = 100
 // 6 步对多工具任务太紧（查两地天气+两次计算+检索+建任务就会撞上限），放宽到 12；
 // 撞上限时不再中止，而是撤掉工具强制模型用已有结果收口作答。
 const MAX_AGENT_STEPS = 12
+const WEATHER_LOCATION_QUESTION = '请问您想查询哪个城市或地点的天气？'
 
 const EXECUTION_OUTCOMES = new Set(['executed', 'not_executed', 'unknown'])
 function writeAheadError(code, message) {
@@ -328,14 +330,30 @@ export function buildChatGraph(ctx, options = {}) {
       if (parsedName) { try { fakeArgs = JSON.parse(fakeMatch[2]) } catch { fakeArgs = null } }
       else if (needsNewsSearch) fakeArgs = { query: '今日新闻头条', freshness: 'today' }
       if (fakeName && fakeArgs && typeof fakeArgs === 'object' && !flags.fakeToolTried) {
+        if (fakeName === 'ask_user_question') {
+          ctx.emit('run.end', { questionRequired: { id: randomUUID(), questions: prepareQuestionGroup(fakeArgs, state.input.lastUserContent) } })
+          return { next: 'end' }
+        }
         const tcId = `fake_${Date.now()}`
         return {
           conversation: nextConversation,
           ...pendingWithApprovals([{ id: tcId, function: { name: fakeName, arguments: JSON.stringify(fakeArgs) } }], 'fake', state),
           flags: { ...flags, fakeToolTried: true },
           capped,
-          next: 'tools',
         }
+      }
+      const skippedConfirmation = /^[^\n]+\n已跳过$/.test(state.input.lastUserContent?.trim() ?? '')
+      const plainQuestion = !reportRound && state.toolLog.length === 0
+        && state.input.activeToolNames.includes('ask_user_question')
+        ? plainClarificationQuestion(plainNow) : null
+      if (plainQuestion) {
+        if (skippedConfirmation) {
+          const answer = '<p>您选择跳过，我暂时无法完成需要该信息的操作。您可以随时补充后继续。</p>'
+          return { conversation: nextConversation, capped, final: { answer, text: answer, textChunks: [answer], newsFailed }, next: 'finalize' }
+        }
+        const questions = prepareQuestionGroup({ questions: [{ title: plainQuestion, type: 'text' }] }, state.input.lastUserContent)
+        ctx.emit('run.end', { text: '好的，我先确认一下。', questionRequired: { id: randomUUID(), questions } })
+        return { next: 'end' }
       }
       if (!flags.toolMentionRetried && !capped && /工具|需要[^，。；]{0,6}(查|搜索|检索|获取)|无法(提供|获取)[^，。；？！]{0,8}最新/.test(plainNow)) {
         return {
@@ -375,6 +393,20 @@ export function buildChatGraph(ctx, options = {}) {
       ctx.emit('message.delta', { text: fallback })
       ctx.emit('answer.end', { sources: state.collectedSources })
       ctx.emit('run.end', { text: fallback, plainText: ctx.htmlToPlain(fallback), usage: ctx.usage, sources: state.collectedSources, followUps: [] })
+      return { next: 'end' }
+    }
+
+    const questionCalls = toolCalls.filter(tc => tc.function.name === 'ask_user_question')
+    if (questionCalls.length) {
+      if (!state.input.activeToolNames?.includes('ask_user_question')) {
+        throw new Error('确认问题工具未启用')
+      }
+      if (toolCalls.length !== 1) {
+        throw new Error('确认问题不能与其他工具同时调用，请重试')
+      }
+      const questions = prepareQuestionGroup(questionCalls[0].function.arguments || '{}', state.input.lastUserContent)
+      const questionIntro = ctx.htmlToPlain(ctx.stripPlanJson(text || '')).trim()
+      ctx.emit('run.end', { ...(questionIntro ? { text: questionIntro } : {}), questionRequired: { id: randomUUID(), questions } })
       return { next: 'end' }
     }
 
@@ -440,6 +472,31 @@ export function buildChatGraph(ctx, options = {}) {
     return { approvals: nextApprovals, conversationAllowed: state.conversationAllowed || conversationAllowed, next: pendingAgain ? 'approval' : 'tools' }
   }
   const pendingWithApprovals = (calls, source, state) => {
+    const messages = state.input.messages?.length
+      ? state.input.messages
+      : [{ role: 'user', content: state.input.lastUserContent ?? '' }]
+    const ungroundedWeather = calls.some(call => {
+      if (call.function.name !== 'get_weather') return false
+      let args
+      try { args = JSON.parse(call.function.arguments || '{}') } catch { return false }
+      return !weatherLocationGrounded(args.location, messages)
+    })
+    if (ungroundedWeather) {
+      if (state.input.lastUserContent?.trim() === `${WEATHER_LOCATION_QUESTION}\n已跳过`) {
+        const answer = '<p>您跳过了地点确认，我暂时无法查询天气。需要查询时，请告诉我要查的城市或地点。</p>'
+        ctx.emit('answer.start', {})
+        ctx.emit('message.delta', { text: answer })
+        ctx.emit('answer.end', { sources: [] })
+        ctx.emit('run.end', { text: answer, plainText: ctx.htmlToPlain(answer), usage: ctx.usage, sources: [], followUps: [] })
+        return { next: 'end' }
+      }
+      if (!state.input.activeToolNames?.includes('ask_user_question')) {
+        throw new Error('无法确认天气查询地点，且确认问题工具未启用')
+      }
+      const questions = prepareQuestionGroup({ questions: [{ title: WEATHER_LOCATION_QUESTION, type: 'text' }] }, state.input.lastUserContent)
+      ctx.emit('run.end', { text: '好的，我先确认一下查询地点。', questionRequired: { id: randomUUID(), questions } })
+      return { next: 'end' }
+    }
     const augmented = calls.map(call => riskOf(call.function.name) === 'dangerous' ? { ...call, approvalId: randomUUID() } : call)
     return { pending: { calls: augmented, source }, next: augmented.some(call => riskOf(call.function.name) === 'dangerous' && !(state.approvals ?? {})[call.id] && !state.conversationAllowed) ? 'approval' : 'tools' }
   }
