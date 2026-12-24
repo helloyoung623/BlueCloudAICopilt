@@ -53,7 +53,7 @@ test("自动化执行记录的定位与资料库定位用同一套闪烁", { tim
         const messages = item.messages ?? [];
         const messageIndex = messages.findIndex(message => message.role === "user");
         const resultIndex = messages.findIndex((message, index) =>
-          index > messageIndex && message.role === "ai" && Boolean(message.text?.trim()));
+          index > messageIndex && message.role === "ai" && !message.intentConfirmation && Boolean(message.text?.trim()));
         return { conversationId: item.id, messageIndex, resultIndex };
       }).find(item => item.messageIndex >= 0 && item.resultIndex >= 0);
       if (!target) return null;
