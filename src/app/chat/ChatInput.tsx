@@ -715,7 +715,7 @@ function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, o
       </div>
     )}
     <PopoverAnchor asChild>
-    <div ref={cardRef} className={`relative flex w-full flex-col overflow-hidden rounded-[20px] border border-[#e6e6e6] bg-white ${shadowed ? "shadow-[0_0_12px_rgba(0,0,0,0.08)]" : "shadow-none"}`} style={{ maxHeight: cardMaxHeight }}>
+    <div ref={cardRef} className={`relative isolate flex w-full flex-col overflow-hidden rounded-[20px] border border-[#e6e6e6] bg-white ${shadowed ? "shadow-[0_0_12px_rgba(0,0,0,0.08)]" : "shadow-none"}`} style={{ maxHeight: cardMaxHeight }}>
       <div
         className="flex min-h-0 flex-1 flex-col px-[12px] pt-[12px] pb-[12px]"
         onPointerDown={event => {
