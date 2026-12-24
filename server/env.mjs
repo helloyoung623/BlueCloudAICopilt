@@ -140,8 +140,9 @@ export function loadModelSwitch(options = {}) {
  * 都能用环境变量覆盖，见 .env.example。
  */
 export const DEFAULT_QUOTA_LIMITS = {
-  demo: { dailyPoints: 10, burstPerMin: 10 },
-  full: { dailyPoints: 200, burstPerMin: 30 },
+  // ipDailyCapPoints：演示模式额外按 IP 兜底的每日上限（防止删掉匿名 Cookie 反复换身份刷额度）。
+  demo: { dailyPoints: 10, burstPerMin: 10, ipDailyCapPoints: 50 },
+  full: { dailyPoints: 200, burstPerMin: 30, ipDailyCapPoints: 0 },
 }
 
 /**
@@ -163,6 +164,7 @@ export function loadQuotaConfig(options = {}) {
       demo: {
         dailyPoints: readLimit(read('DEMO_DAILY_QUOTA_POINTS'), DEFAULT_QUOTA_LIMITS.demo.dailyPoints),
         burstPerMin: readLimit(read('CHAT_BURST_DEMO_PER_MIN'), DEFAULT_QUOTA_LIMITS.demo.burstPerMin),
+        ipDailyCapPoints: readLimit(read('DEMO_DAILY_IP_CAP_POINTS'), DEFAULT_QUOTA_LIMITS.demo.ipDailyCapPoints),
       },
       full: {
         dailyPoints: readLimit(read('FULL_DAILY_QUOTA_POINTS'), DEFAULT_QUOTA_LIMITS.full.dailyPoints),

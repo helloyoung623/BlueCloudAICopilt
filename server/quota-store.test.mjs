@@ -103,18 +103,35 @@ function createFakeRedis() {
   return { data, run }
 }
 
+// 真实 Upstash REST 协议：
+// ・/pipeline 的请求体是二维数组 [["GET","key"],["INCR","key",1]]；
+// ・/pipeline 的响应是对象数组 [{"result":...},{"error":...}]；
+// ・单条命令走路径式 /<command>/<arg...>，响应是 {"result":...}。
 function createRedisFetch(redis, { fail = false } = {}) {
-  return async (input, init) => {
+  const calls = []
+  const fetchImpl = async (input, init) => {
     if (fail) throw new Error('redis 连接失败')
     const url = new URL(String(input))
     const segments = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
     const command = segments[0]
     if (command === 'pipeline') {
       const commands = JSON.parse(init.body)
-      return Response.json({ result: commands.map(item => redis.run(item.command, item.args)) })
+      calls.push({ type: 'pipeline', body: commands })
+      const results = commands.map(args => {
+        const [name, ...rest] = args
+        try {
+          return { result: redis.run(name, rest) }
+        } catch (error) {
+          return { error: String(error?.message ?? error) }
+        }
+      })
+      return Response.json(results)
     }
+    calls.push({ type: 'command', command, args: segments.slice(1) })
     return Response.json({ result: redis.run(command, segments.slice(1)) })
   }
+  fetchImpl.calls = calls
+  return fetchImpl
 }
 
 // ---- 入口用的假请求 / 假响应 --------------------------------------------
@@ -364,6 +381,59 @@ test('Redis 调不通时的兜底：演示模式回退内存并告警，正式�
   assert.equal(full.degraded, true)
   assert.equal(full.charged, false)
   assert.equal(errors.length, 1)
+})
+
+test('Upstash /pipeline 按真实 REST 格式：请求体二维数组、响应对象数组', async () => {
+  const redis = createFakeRedis()
+  const fetchImpl = createRedisFetch(redis)
+  const store = newStore({ backend: createRedisBackend({ url: 'https://fake.upstash.io', token: 'token', fetchImpl }) })
+  await store.consume({ subject: 'uid:a', mode: QUOTA_MODE.FULL, points: 1 })
+
+  const pipelineCall = fetchImpl.calls.find(item => item.type === 'pipeline')
+  assert.ok(pipelineCall, '每日积分的读写应该走 pipeline 接口')
+  assert.ok(Array.isArray(pipelineCall.body))
+  assert.ok(pipelineCall.body.every(entry => Array.isArray(entry) && typeof entry[0] === 'string'))
+  assert.equal(pipelineCall.body[0][0], 'GET')
+  assert.ok(String(pipelineCall.body[0][1]).startsWith('bc:quota:daily:full:uid:a:'))
+
+  // 单条命令走路径式：/expire/<key>/<ttl>
+  const single = fetchImpl.calls.find(item => item.type === 'command')
+  assert.ok(single, '首次计数要单独设置过期时间')
+  assert.equal(single.command, 'EXPIRE')
+  assert.equal(single.args.length, 2)
+})
+
+test('演示模式按 IP 兜底：不同 uid 的额度都被同一个出口 IP 的总上限兜住', async () => {
+  const limits = { demo: { dailyPoints: 10, burstPerMin: 100, ipDailyCapPoints: 3 }, full: { dailyPoints: 200, burstPerMin: 30 } }
+  const store = newStore({ limits })
+  for (const uid of ['u1', 'u2', 'u3']) {
+    const result = await store.consume({ subject: `uid:${uid}`, mode: QUOTA_MODE.DEMO, points: 1, ip: '203.0.113.9' })
+    assert.equal(result.ok, true)
+  }
+  const blocked = await store.consume({ subject: 'uid:u4', mode: QUOTA_MODE.DEMO, points: 1, ip: '203.0.113.9' })
+  assert.equal(blocked.ok, false)
+  assert.equal(blocked.reason, 'daily-ip-cap')
+  assert.equal(blocked.dailyLimit, 3)
+  assert.match(blocked.error, /网络出口/)
+
+  // 换个出口 IP 不受影响；正式模式也不受这条兜底影响
+  const otherIp = await store.consume({ subject: 'uid:u5', mode: QUOTA_MODE.DEMO, points: 1, ip: '203.0.113.10' })
+  assert.equal(otherIp.ok, true)
+  const full = await store.consume({ subject: 'uid:u1', mode: QUOTA_MODE.FULL, points: 1, ip: '203.0.113.9' })
+  assert.equal(full.ok, true)
+})
+
+test('生产 HTTPS 环境给匿名 Cookie 加 Secure', () => {
+  assert.equal(buildSubjectCookie('abc', { secure: false }).includes('Secure'), false)
+  assert.equal(buildSubjectCookie('abc', { secure: true }).includes('; Secure'), true)
+  const previous = process.env.VERCEL_ENV
+  process.env.VERCEL_ENV = 'production'
+  try {
+    assert.match(buildSubjectCookie('abc'), /; Secure/)
+  } finally {
+    if (previous === undefined) delete process.env.VERCEL_ENV
+    else process.env.VERCEL_ENV = previous
+  }
 })
 
 // ---- 入口级：什么情况不扣积分 -------------------------------------------

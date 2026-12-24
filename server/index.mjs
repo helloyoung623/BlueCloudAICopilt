@@ -1376,11 +1376,15 @@ export async function handleChat(req, res) {
     subject: quotaSubject.key,
     mode: quotaMode,
     points: roundQuota.points,
+    // 演示模式还要按 IP 兜一层（防止删掉匿名 Cookie 换身份刷额度）。
+    ip: quotaSubject.ip,
   })
   if (!quota.ok) {
     res.setHeader?.('Retry-After', String(quota.retryAfterSec))
     sendJson(res, 429, {
-      code: quota.reason === 'burst' ? 'QUOTA_BURST' : 'QUOTA_DAILY_EXCEEDED',
+      code: quota.reason === 'burst'
+        ? 'QUOTA_BURST'
+        : quota.reason === 'daily-ip-cap' ? 'QUOTA_DAILY_IP_CAP' : 'QUOTA_DAILY_EXCEEDED',
       error: quota.error,
       remainingPoints: quota.remainingPoints,
       dailyLimit: quota.dailyLimit,
@@ -1812,11 +1816,13 @@ export async function handleChatResume(req, res) {
   if (selection.error) { sendJson(res, 403, { code: 'INVALID_CREDENTIAL', error: selection.error, outcome: 'not_executed', retryable: true }); return }
   // 审批恢复不是新的消费：只做短窗防抖（同一轮审批恢复不算新的一次消费），
   // 绝不碰每日积分（points = 0 且 skipDaily），否则用户会被同一轮审批扣两次。
+  const resumeSubject = resolveQuotaSubject(req, { secret: resolveQuotaSubjectSecret() })
   const resumeQuota = await getQuotaStore().consume({
-    subject: resolveQuotaSubject(req, { secret: resolveQuotaSubjectSecret() }).key,
+    subject: resumeSubject.key,
     mode: selection.scope === 'demo' ? QUOTA_MODE.DEMO : QUOTA_MODE.FULL,
     points: 0,
     skipDaily: true,
+    ip: resumeSubject.ip,
   })
   if (!resumeQuota.ok) {
     res.setHeader?.('Retry-After', String(resumeQuota.retryAfterSec))

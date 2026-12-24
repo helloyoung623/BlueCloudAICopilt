@@ -116,9 +116,14 @@ export function resolveQuotaSubjectSecret(switchConfig = loadModelSwitch()) {
   return fallbackSubjectSecret
 }
 
-/** Set-Cookie 头：HttpOnly，前端读不到；SameSite=Lax 够用。 */
-export function buildSubjectCookie(value, { maxAgeSec = 60 * 60 * 24 * 365 } = {}) {
-  return `${SUBJECT_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}`
+/** 是否是 HTTPS 生产环境：生产环境给 Cookie 加 Secure，避免明文传输。 */
+export function isSecureCookieEnv(env = process.env) {
+  return env.VERCEL === '1' || env.VERCEL_ENV === 'production'
+}
+
+/** Set-Cookie 头：HttpOnly，前端读不到；SameSite=Lax 够用；HTTPS 生产环境加 Secure。 */
+export function buildSubjectCookie(value, { maxAgeSec = 60 * 60 * 24 * 365, secure = isSecureCookieEnv() } = {}) {
+  return `${SUBJECT_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secure ? '; Secure' : ''}`
 }
 
 /**
@@ -128,16 +133,18 @@ export function buildSubjectCookie(value, { maxAgeSec = 60 * 60 * 24 * 365 } = {
  *   下一次请求就按 uid 计费（第一次请求仍算在共享 IP 上，避免「换个 Cookie 就重置配额」）。
  */
 export function resolveQuotaSubject(req, { secret = resolveQuotaSubjectSecret() } = {}) {
+  const ip = getClientIp(req)
   const cookies = parseCookies(req?.headers?.cookie)
   const uid = verifySubjectId(cookies[SUBJECT_COOKIE], secret)
-  if (uid) return { key: `uid:${uid}`, kind: 'uid', uid, issued: false, cookieValue: null }
+  if (uid) return { key: `uid:${uid}`, kind: 'uid', uid, issued: false, cookieValue: null, ip }
   const issuedUid = randomUUID()
   return {
-    key: `ip:${getClientIp(req)}`,
+    key: `ip:${ip}`,
     kind: 'ip',
     uid: null,
     issued: true,
     cookieValue: signSubjectId(issuedUid, secret),
+    ip,
   }
 }
 
@@ -219,19 +226,21 @@ export function createRedisBackend({ url, token, fetchImpl = globalThis.fetch } 
     return data?.result
   }
 
+  // Upstash 的 /pipeline 请求体是二维数组：[["GET","key"],["INCR","key",1]]。
+  // 响应是对象数组：[{"result":...},{"result":...}]，每条命令各自带 result 或 error。
   async function pipeline(commands) {
     const response = await fetchImpl(`${base}/pipeline`, {
       method: 'POST',
       headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify(commands.map(item => ({ command: item.command, args: item.args.map(arg => String(arg)) }))),
+      body: JSON.stringify(commands.map(item => [item.command, ...item.args.map(arg => String(arg))])),
     })
     if (!response?.ok) throw new Error(`upstash pipeline http ${response?.status ?? 'unknown'}`)
     const data = await response.json()
-    if (data?.error) throw new Error(`upstash pipeline: ${data.error}`)
-    const result = data?.result
-    if (!Array.isArray(result)) throw new Error('upstash pipeline: 响应格式不对')
-    // Upstash 返回 {"result":[v1,v2,...]}；个别版本会把每条命令结果再包一层数组。
-    return result.map(item => (Array.isArray(item) ? item[0] : item))
+    if (!Array.isArray(data)) throw new Error('upstash pipeline: 响应格式不对')
+    return data.map((item, index) => {
+      if (item?.error) throw new Error(`upstash pipeline[${index}]: ${item.error}`)
+      return item?.result
+    })
   }
 
   return {
@@ -276,8 +285,8 @@ export function createRedisBackend({ url, token, fetchImpl = globalThis.fetch } 
 // 让与配额无关的用例莫名其妙地 429。要验配额行为的用例自己注入 limits
 // （见 server/quota-store.test.mjs）。
 const TEST_RUNNER_LIMITS = {
-  demo: { dailyPoints: 1_000_000, burstPerMin: 1_000_000 },
-  full: { dailyPoints: 1_000_000, burstPerMin: 1_000_000 },
+  demo: { dailyPoints: 1_000_000, burstPerMin: 1_000_000, ipDailyCapPoints: 1_000_000 },
+  full: { dailyPoints: 1_000_000, burstPerMin: 1_000_000, ipDailyCapPoints: 1_000_000 },
 }
 
 /** 默认额度：单测环境不限额，其余按环境变量 / .env.local 里的配置来。 */
@@ -317,20 +326,25 @@ export function createQuotaStore({ backend, limits, now = Date.now, logger = con
     return {
       dailyPoints: Math.max(0, Math.floor(picked.dailyPoints ?? fallback.dailyPoints)),
       burstPerMin: Math.max(1, Math.floor(picked.burstPerMin ?? fallback.burstPerMin)),
+      ipDailyCapPoints: Math.max(0, Math.floor(picked.ipDailyCapPoints ?? fallback.ipDailyCapPoints ?? 0)),
     }
   }
 
-  function dailyExceeded({ mode, subject, points, used, config, resetAtMs, allLimits }) {
+  function dailyExceeded({ mode, subject, points, used, config, resetAtMs, allLimits, limit, reason }) {
     const fullLimit = dailyLimitOf(allLimits, QUOTA_MODE.FULL)
+    const cap = limit ?? config.dailyPoints
+    const isIpCap = reason === 'daily-ip-cap'
     return {
       ok: false,
-      reason: 'daily',
+      reason: reason ?? 'daily',
       charged: false,
       points,
       retryAfterSec: Math.max(1, Math.ceil((resetAtMs - now()) / 1000)),
-      error: `今日积分已用完（${used}/${config.dailyPoints} 分），明天 00:00（北京时间）自动重置；也可以输入 6 位密码解锁正式模式，把每日额度提到 ${fullLimit} 分。`,
-      remainingPoints: Math.max(0, config.dailyPoints - used),
-      dailyLimit: config.dailyPoints,
+      error: isIpCap
+        ? `这个网络出口今天的演示额度已用完（${used}/${cap} 分），明天 00:00（北京时间）自动重置；也可以输入 6 位密码解锁正式模式，把每日额度提到 ${fullLimit} 分。`
+        : `今日积分已用完（${used}/${cap} 分），明天 00:00（北京时间）自动重置；也可以输入 6 位密码解锁正式模式，把每日额度提到 ${fullLimit} 分。`,
+      remainingPoints: Math.max(0, cap - used),
+      dailyLimit: cap,
       resetAt: new Date(resetAtMs).toISOString(),
       mode,
       subject,
@@ -356,7 +370,7 @@ export function createQuotaStore({ backend, limits, now = Date.now, logger = con
     }
   }
 
-  async function consumeWith(be, { subject, mode, points, consumeBurst, skipDaily }) {
+  async function consumeWith(be, { subject, mode, points, consumeBurst, skipDaily, ip }) {
     const config = configFor(mode)
     const current = now()
     const dayKey = shanghaiDayKey(current)
@@ -365,14 +379,35 @@ export function createQuotaStore({ backend, limits, now = Date.now, logger = con
     const burstKey = `bc:quota:burst:${mode}:${subject}`
     const ttlSec = Math.max(60, Math.ceil((resetAtMs - current) / 1000) + 60)
 
-    let used = 0
+    // 每日积分的账本：主体自己那本 + 演示模式的 IP 兜底那本。
+    // 演示模式额外按 IP 兜一层（阈值更高），防止删掉匿名 Cookie 反复换身份刷额度。
+    const buckets = []
     if (!skipDaily) {
-      const daily = await be.readDaily(dailyKey)
-      used = Number(daily?.used ?? 0) || 0
-      // 先看额度够不够：不够就直接拒，绝不先扣了再退。
-      if (used + points > config.dailyPoints) {
-        return dailyExceeded({ mode, subject, points, used, config, resetAtMs, allLimits: resolveLimits() })
+      buckets.push({ key: dailyKey, limit: config.dailyPoints, kind: 'subject' })
+      if (mode === QUOTA_MODE.DEMO && config.ipDailyCapPoints > 0 && ip) {
+        buckets.push({ key: `bc:quota:daily-ip:${mode}:ip:${ip}:${dayKey}`, limit: config.ipDailyCapPoints, kind: 'ip-cap' })
       }
+    }
+
+    let used = 0
+    for (const bucket of buckets) {
+      const record = await be.readDaily(bucket.key)
+      const bucketUsed = Number(record?.used ?? 0) || 0
+      // 先看额度够不够：不够就直接拒，绝不先扣了再退。
+      if (bucketUsed + points > bucket.limit) {
+        return dailyExceeded({
+          mode,
+          subject,
+          points,
+          used: bucketUsed,
+          config,
+          resetAtMs,
+          allLimits: resolveLimits(),
+          limit: bucket.limit,
+          reason: bucket.kind === 'ip-cap' ? 'daily-ip-cap' : 'daily',
+        })
+      }
+      if (bucket.kind === 'subject') used = bucketUsed
     }
 
     if (consumeBurst) {
@@ -382,14 +417,26 @@ export function createQuotaStore({ backend, limits, now = Date.now, logger = con
       }
     }
 
-    if (points > 0) {
-      const after = await be.addDaily(dailyKey, points, ttlSec)
-      used = Number(after?.used ?? used + points) || 0
-      if (used > config.dailyPoints) {
-        // 并发下被别的请求抢先把额度用掉了：退还本次扣分并拒绝。
-        await be.refundDaily(dailyKey, points)
-        used -= points
-        return dailyExceeded({ mode, subject, points, used, config, resetAtMs, allLimits: resolveLimits() })
+    if (points > 0 && buckets.length) {
+      for (const bucket of buckets) {
+        const after = await be.addDaily(bucket.key, points, ttlSec)
+        const afterUsed = Number(after?.used ?? used + points) || 0
+        if (afterUsed > bucket.limit) {
+          // 并发下被别的请求抢先把额度用掉了：这一轮全部退还并拒绝。
+          for (const done of buckets) await be.refundDaily(done.key, points)
+          return dailyExceeded({
+            mode,
+            subject,
+            points,
+            used: Math.max(0, afterUsed - points),
+            config,
+            resetAtMs,
+            allLimits: resolveLimits(),
+            limit: bucket.limit,
+            reason: bucket.kind === 'ip-cap' ? 'daily-ip-cap' : 'daily',
+          })
+        }
+        if (bucket.kind === 'subject') used = afterUsed
       }
     }
 
@@ -416,10 +463,10 @@ export function createQuotaStore({ backend, limits, now = Date.now, logger = con
      * ・points = 0 且 skipDaily = true → 只做短窗防抖（审批恢复用，绝不碰日积分）；
      * ・points = 0（纯格式追问）→ 不扣日积分，但仍受短窗防抖约束。
      */
-    async consume({ subject, mode = QUOTA_MODE.FULL, points = 1, consumeBurst = true, skipDaily = false } = {}) {
+    async consume({ subject, mode = QUOTA_MODE.FULL, points = 1, consumeBurst = true, skipDaily = false, ip = '' } = {}) {
       const key = String(subject ?? 'unknown')
       try {
-        return await consumeWith(activeBackend, { subject: key, mode, points, consumeBurst, skipDaily })
+        return await consumeWith(activeBackend, { subject: key, mode, points, consumeBurst, skipDaily, ip: String(ip ?? '') })
       } catch (error) {
         // Redis 抖动 / 网络不通：按模式兜底，绝不 fail-closed 把正常用户挡在门外。
         const config = configFor(mode)
@@ -427,7 +474,7 @@ export function createQuotaStore({ backend, limits, now = Date.now, logger = con
         if (mode === QUOTA_MODE.DEMO) {
           logger.warn?.(`[quota] 共享存储不可用（${error?.message ?? error}），演示模式回退到进程内存限流`)
           try {
-            const fallback = await consumeWith(memoryBackend, { subject: key, mode, points, consumeBurst, skipDaily })
+            const fallback = await consumeWith(memoryBackend, { subject: key, mode, points, consumeBurst, skipDaily, ip: String(ip ?? '') })
             return { ...fallback, degraded: true }
           } catch (fallbackError) {
             logger.error?.(`[quota] 内存兜底也失败（${fallbackError?.message ?? fallbackError}）`)
