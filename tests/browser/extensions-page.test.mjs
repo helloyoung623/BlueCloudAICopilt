@@ -47,11 +47,14 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
       [...document.querySelectorAll('[data-extensions-panel="skills"] [data-skill-card]')].map(card => {
         const icon = card.querySelector("img");
         const rect = icon?.getBoundingClientRect();
+        const button = card.querySelector("button");
         return {
           id: card.getAttribute("data-skill-card"),
           icon: icon?.getAttribute("src"),
           iconSize: rect ? `${Math.round(rect.width)}x${Math.round(rect.height)}` : null,
           buttons: card.querySelectorAll("button").length,
+          buttonOpacity: button ? getComputedStyle(button).opacity : null,
+          buttonIcon: button?.querySelector("img")?.getAttribute("src"),
         };
       }));
     assert.deepEqual(skills.map(skill => skill.id), [
@@ -67,17 +70,44 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     assert.ok(skills.every(skill => skill.icon?.startsWith("/assets/skill-icon-")), "技能卡片应带独立图标");
     assert.equal(skills.at(-1).icon, "/assets/skill-icon-01.svg", "第 8 个技能按 7 色循环回到第 1 色，不再使用灰色图标");
     assert.ok(skills.every(skill => skill.iconSize === "40x40"), "技能图标应为 40x40");
-    assert.ok(skills.every(skill => skill.buttons === 0), "技能卡片右侧 +/- 仅静态展示，不应是按钮");
+    assert.ok(skills.every(skill => skill.buttons === 1), "技能卡片右侧应有 1 个 hover 操作按钮");
+    assert.ok(skills.every(skill => skill.buttonOpacity === "0"), "技能卡片操作按钮默认隐藏，不常显");
+    assert.ok(
+      skills.every(skill => skill.buttonIcon === "/assets/200cc.svg"),
+      "技能卡片 hover 按钮使用「对话」图标",
+    );
 
-    // 技能卡片 + 按钮 hover 显示 SmallTip 气泡「添加」
-    await page.hover('[data-extensions-panel="skills"] [data-skill-card] > span:last-child');
+    // hover 技能卡片出现「对话」按钮，hover 按钮显示 SmallTip 气泡「使用」
+    await page.hover('[data-skill-card="skill-knowledge-qa"]');
+    await page.waitForFunction(() =>
+      Number(getComputedStyle(document.querySelector('[data-skill-card="skill-knowledge-qa"] button')).opacity) === 1,
+    { timeout: 3000 });
+    assert.equal(
+      await page.$eval('[data-skill-card="skill-knowledge-qa"] button', el => getComputedStyle(el).opacity),
+      "1",
+      "hover 技能卡片后「对话」按钮出现",
+    );
+    assert.equal(
+      await page.$eval('[data-skill-card="skill-knowledge-qa"] button', el => el.getAttribute("aria-label")),
+      "使用知识库问答",
+      "「对话」按钮的无障碍名称是「使用 + 技能名」",
+    );
+    await page.hover('[data-skill-card="skill-knowledge-qa"] button');
     await page.waitForSelector('[role="tooltip"]', { timeout: 5000 });
     assert.equal(
       await page.$eval('[role="tooltip"]', el => el.textContent?.trim()),
-      "添加",
-      "技能卡片 + 按钮 hover 提示「添加」",
+      "使用",
+      "技能卡片「对话」按钮 hover 提示「使用」",
     );
     await page.mouse.move(10, 10);
+    await page.waitForFunction(() =>
+      Number(getComputedStyle(document.querySelector('[data-skill-card="skill-knowledge-qa"] button')).opacity) === 0,
+    { timeout: 3000 });
+    assert.equal(
+      await page.$eval('[data-skill-card="skill-knowledge-qa"] button', el => getComputedStyle(el).opacity),
+      "0",
+      "移开后「对话」按钮重新隐藏",
+    );
 
     // 技能详情弹窗：点击卡片打开，标题/简介/工作方式 + 开关默认开启、使用可用
     await page.click('[data-skill-card="skill-knowledge-qa"]');
@@ -174,12 +204,17 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     await page.waitForSelector("[data-expert-card]", { timeout: 5000 });
     const experts = await page.evaluate(() => {
       const cards = [...document.querySelectorAll("[data-expert-card]")];
-      return cards.map(card => ({
-        id: card.getAttribute("data-expert-card"),
-        title: card.querySelector("p")?.textContent?.trim(),
-        icon: card.querySelector("img")?.getAttribute("src"),
-        buttons: card.querySelectorAll("button").length,
-      }));
+      return cards.map(card => {
+        const button = card.querySelector("button");
+        return {
+          id: card.getAttribute("data-expert-card"),
+          title: card.querySelector("p")?.textContent?.trim(),
+          icon: card.querySelector("img")?.getAttribute("src"),
+          buttons: card.querySelectorAll("button").length,
+          buttonOpacity: button ? getComputedStyle(button).opacity : null,
+          buttonIcon: button?.querySelector("img")?.getAttribute("src"),
+        };
+      });
     });
     assert.deepEqual(experts.map(card => card.id), [
       "m365",
@@ -224,15 +259,34 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
       ],
       "专家图标按 7 色循环，不再出现灰色第 8 色",
     );
-    assert.ok(experts.every(card => card.buttons === 0), "专家卡片右侧 +/- 仅静态展示，不应是按钮");
+    assert.ok(experts.every(card => card.buttons === 1), "专家卡片右侧应有 1 个 hover 操作按钮");
+    assert.ok(experts.every(card => card.buttonOpacity === "0"), "专家卡片操作按钮默认隐藏，不常显");
+    assert.ok(
+      experts.every(card => card.buttonIcon === "/assets/200cc.svg"),
+      "专家卡片 hover 按钮使用「对话」图标",
+    );
 
-    // 专家卡片 + 按钮 hover 显示 SmallTip 气泡「添加」
-    await page.hover('[data-expert-card="m365"] > span:last-child');
+    // hover 专家卡片出现「对话」按钮，hover 按钮显示 SmallTip 气泡「使用」
+    await page.hover('[data-expert-card="m365"]');
+    await page.waitForFunction(() =>
+      Number(getComputedStyle(document.querySelector('[data-expert-card="m365"] button')).opacity) === 1,
+    { timeout: 3000 });
+    assert.equal(
+      await page.$eval('[data-expert-card="m365"] button', el => getComputedStyle(el).opacity),
+      "1",
+      "hover 专家卡片后「对话」按钮出现",
+    );
+    assert.equal(
+      await page.$eval('[data-expert-card="m365"] button', el => el.getAttribute("aria-label")),
+      "使用Microsoft 365 专家",
+      "「对话」按钮的无障碍名称是「使用 + 专家名」",
+    );
+    await page.hover('[data-expert-card="m365"] button');
     await page.waitForSelector('[role="tooltip"]', { timeout: 5000 });
     assert.equal(
       await page.$eval('[role="tooltip"]', el => el.textContent?.trim()),
-      "添加",
-      "专家卡片 + 按钮 hover 提示「添加」",
+      "使用",
+      "专家卡片「对话」按钮 hover 提示「使用」",
     );
     await page.mouse.move(10, 10);
     await sleep(300);
@@ -443,20 +497,21 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     assert.equal(expertPrefill.selectionStart, expertPrefill.value.length);
     assert.equal(expertPrefill.focused, true);
 
-    // 卡片「+」添加：技能卡片上的 + 不再只弹提示，点击直接把该技能 token 添加进首页输入框
+    // 卡片 hover「对话」按钮：点击直接把该技能 token 添加进首页输入框
     await page.hover("[data-sidebar-more-trigger]");
     await page.waitForSelector('[data-nav-collapsed-item="extensions"]', { timeout: 5000 });
     await page.click('[data-nav-collapsed-item="extensions"]');
     await page.waitForSelector("[data-skill-card]", { timeout: 5000 });
+    await page.hover('[data-skill-card="skill-meeting-notes"]');
     await page.click('[data-skill-add="skill-meeting-notes"]');
     await page.waitForFunction(() =>
       document.querySelector('textarea[placeholder="描述任务"]')?.value === "会议纪要 ",
     { timeout: 5000 });
     await sleep(150);
     const addedSkill = await readComposer("skill");
-    assert.equal(addedSkill.value, "会议纪要 ", "点卡片 + 直接添加该技能 token（名称后带空格）");
+    assert.equal(addedSkill.value, "会议纪要 ", "点卡片「对话」按钮直接添加该技能 token（名称后带空格）");
     assert.equal(addedSkill.mirrorText, "会议纪要 ");
-    assert.equal(addedSkill.dialogOpen, false, "点卡片 + 不应打开详情弹窗");
+    assert.equal(addedSkill.dialogOpen, false, "点卡片「对话」按钮不应打开详情弹窗");
     assert.equal(addedSkill.tokenKind, "skill");
     assert.equal(addedSkill.tokenName, "会议纪要");
     assert.equal(addedSkill.tokenIcon, "/assets/palette-doc-02.svg", "技能 token 用第 2 色文档图标");
@@ -466,6 +521,28 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     assert.equal(addedSkill.tokenEnd, "4");
     assert.equal(addedSkill.selectionStart, addedSkill.value.length, "光标停在 token 后");
     assert.equal(addedSkill.focused, true, "添加后输入框自动聚焦");
+
+    // 专家卡片 hover「对话」按钮：点击直接把该专家 token 添加进首页输入框
+    await page.hover("[data-sidebar-more-trigger]");
+    await page.waitForSelector('[data-nav-collapsed-item="extensions"]', { timeout: 5000 });
+    await page.click('[data-nav-collapsed-item="extensions"]');
+    await page.waitForSelector("[data-skill-card]", { timeout: 5000 });
+    await page.click('[data-extensions-tab="experts"]');
+    await page.waitForSelector("[data-expert-card]", { timeout: 5000 });
+    await page.hover('[data-expert-card="feishu"]');
+    await page.click('[data-expert-add="feishu"]');
+    await page.waitForFunction(() =>
+      document.querySelector('textarea[placeholder="有问题，尽管问"]')?.value === "飞书专家 ",
+    { timeout: 5000 });
+    await sleep(150);
+    const addedExpert = await readComposer("expert");
+    assert.equal(addedExpert.value, "飞书专家 ", "点专家卡片「对话」按钮直接添加该专家 token");
+    assert.equal(addedExpert.mirrorText, "飞书专家 ");
+    assert.equal(addedExpert.dialogOpen, false, "点专家卡片「对话」按钮不应打开详情弹窗");
+    assert.equal(addedExpert.tokenKind, "expert");
+    assert.equal(addedExpert.tokenName, "飞书专家");
+    assert.equal(addedExpert.tokenIcon, "/assets/palette-cap-05.svg", "专家 token 用专家自身图标");
+    assert.equal(addedExpert.focused, true, "专家添加后输入框自动聚焦");
 
     // 技能详情点「使用」：回首页并在输入框直接添加该技能 token
     await page.hover("[data-sidebar-more-trigger]");
