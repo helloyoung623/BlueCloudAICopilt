@@ -422,9 +422,9 @@ test("导航全屏进来后点「新任务」，预览区直接收起不横扫",
       const panel = document.querySelector("[data-workbench-panel-wrap]");
       return !panel || Math.round(panel.getBoundingClientRect().width) === 0;
     }, { timeout: 8000 });
+    // 添加到导航动效期间「更多」行会临时显示工作台名称，按稳定的 data 属性定位触发按钮
     await page.evaluate(() => {
-      const trigger = [...document.querySelectorAll("button")].find(node => (node.textContent || "").trim() === "更多");
-      trigger?.click();
+      document.querySelector("[data-sidebar-more-trigger]")?.click();
     });
     const fromNav = await page.evaluate(name => {
       const item = [...document.querySelectorAll('[role="menuitem"]')].find(node => (node.textContent || "").includes(name));

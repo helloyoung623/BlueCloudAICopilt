@@ -81,6 +81,59 @@ export function setNavEditorOpen(next: boolean) {
   emitEditor();
 }
 
+/**
+ * 侧栏「更多」是否因「添加到导航」动效结束而被自动选中，以及刚挂进「更多」的工作台 id。
+ * 动效结束后只高亮「更多」这一行、不自动展开浮层；等用户 hover / 点开「更多」时，
+ * 再把新挂进来的那条工作台高亮成选中态。点击别处或失去焦点时由侧栏清掉。
+ */
+let moreNavSelectedId: string | null = null;
+const selectedListeners = new Set<() => void>();
+const emitSelected = () => selectedListeners.forEach(listener => listener());
+function subscribeSelected(listener: () => void) {
+  selectedListeners.add(listener);
+  return () => { selectedListeners.delete(listener); };
+}
+function getSelectedSnapshot() { return moreNavSelectedId; }
+
+export function useMoreNavSelected(): boolean {
+  return useSyncExternalStore(subscribeSelected, getSelectedSnapshot, getSelectedSnapshot) !== null;
+}
+
+export function useMoreNavSelectedId(): string | null {
+  return useSyncExternalStore(subscribeSelected, getSelectedSnapshot, getSelectedSnapshot);
+}
+
+export function setMoreNavSelected(next: string | null | false) {
+  const id = typeof next === "string" ? next : null;
+  if (moreNavSelectedId === id) return;
+  moreNavSelectedId = id;
+  emitSelected();
+}
+
+/**
+ * 「添加到导航」飞行 + 扫光动效是否正在进行。
+ * 动效期间哪怕新工作台正好是当前打开的工作台，也不能提前显示「更多」/该行的选中灰底，
+ * 否则扫光还没播完选中态就跳出来了；等扫光结束再一起放开。
+ */
+let navFlyActive = false;
+const flyListeners = new Set<() => void>();
+const emitFly = () => flyListeners.forEach(listener => listener());
+function subscribeFly(listener: () => void) {
+  flyListeners.add(listener);
+  return () => { flyListeners.delete(listener); };
+}
+function getFlySnapshot() { return navFlyActive; }
+
+export function useNavFlyActive(): boolean {
+  return useSyncExternalStore(subscribeFly, getFlySnapshot, getFlySnapshot);
+}
+
+export function setNavFlyActive(next: boolean) {
+  if (navFlyActive === next) return;
+  navFlyActive = next;
+  emitFly();
+}
+
 /** 侧栏顺序 / 显示数量；编辑器拖动时写入这里，侧栏立刻跟着变。 */
 export function useNavLayout(): NavLayout {
   return useSyncExternalStore(subscribe, getLayoutSnapshot, getLayoutSnapshot);
@@ -196,6 +249,7 @@ export function removeNavWorkbench(id: string) {
   if (!items.some(entry => entry.id === id)) return;
   items = items.filter(entry => entry.id !== id);
   layout = normalizeLayout({ order: layout.order, displayed: layout.displayed });
+  if (moreNavSelectedId === id) setMoreNavSelected(null);
   persist();
   emit();
 }

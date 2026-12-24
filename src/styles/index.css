@@ -276,3 +276,68 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* 工作台添加到导航的扫光由 src/app/components/workbench-nav-fly.ts 用 SVG 圆角路径
+   + stroke-dashoffset 动画驱动（Figma 11273:70006 / 11273:70013）：72px 绿→蓝渐变描边
+   沿「更多」项 8px 圆角弯曲流动一周，800ms cubic-bezier(0.42, 0, 0.58, 1)。
+   纯 DOM 动画，无需 CSS 关键帧；prefers-reduced-motion 在 JS 中跳过。 */
+
+/* 侧栏「任务」列表进出场动画（错帧：两个属性各 400ms、错开 80ms 并行，不是先后串行）：
+   - 取消工作台导航后任务回到原位置：行高 0→40px 撑开（下方任务跟着往下落），
+     任务名文字透明度 0%→100%，共 480ms。
+   - 删除任务：任务名文字透明度 100%→0%，行高 40→0 收起（下方任务跟着往上挪），共 480ms；
+     退出中的 ghost 行由 Sidebar 在动画结束后移除。 */
+@keyframes sidebar-task-row-enter {
+  from { height: 0; }
+  to { height: 40px; }
+}
+
+@keyframes sidebar-task-title-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sidebar-task-row-exit {
+  from { height: 40px; }
+  to { height: 0; }
+}
+
+@keyframes sidebar-task-title-exit {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.sidebar-task-row-enter {
+  animation: sidebar-task-row-enter 400ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.sidebar-task-title-enter {
+  animation: sidebar-task-title-enter 400ms cubic-bezier(0.2, 0, 0, 1) 80ms both;
+}
+
+.sidebar-task-row-exit {
+  animation: sidebar-task-row-exit 400ms cubic-bezier(0.2, 0, 0, 1) 80ms both;
+}
+
+.sidebar-task-title-exit {
+  animation: sidebar-task-title-exit 400ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+/* 退出中的 ghost 行只做视觉残影：标题文字用伪元素绘制，不进入 DOM 文本，
+   删除后侧栏的 textContent 立刻不再包含已删任务名（读屏、查找也不会命中）。 */
+.sidebar-task-title-exit::before {
+  content: attr(data-ghost-title);
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-task-row-enter,
+  .sidebar-task-title-enter,
+  .sidebar-task-row-exit,
+  .sidebar-task-title-exit {
+    animation: none;
+  }
+}

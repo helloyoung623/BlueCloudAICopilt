@@ -1,4 +1,4 @@
-import { forwardRef, memo, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { forwardRef, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "../toast";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../components/ui/dialog";
 import { Badge } from "../components/ui/badge";
@@ -14,7 +14,7 @@ import { clampSidebarWidth, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_WIDE } from "./
 import svgSidebar from "@/imports/历史对话操作项/svg-1dh84d0t2n";
 import { CreateProjectDialog, ProjectActionsMenu, TaskProjectMoveMenu, showArchiveToast } from "../projects/ProjectViews";
 import { useConversationDomain } from "../chat/conversation-context";
-import { removeNavWorkbench, setNavEditorOpen, useNavEditorOpen, useNavWorkbenches } from "../workbench/navigation-store";
+import { removeNavWorkbench, setMoreNavSelected, setNavEditorOpen, useMoreNavSelected, useMoreNavSelectedId, useNavEditorOpen, useNavFlyActive, useNavWorkbenches } from "../workbench/navigation-store";
 import { hiddenConversationIds, useWorkbenchSources } from "../workbench/workbench-source";
 import { useNavEntries } from "./nav-items";
 import { NavEditorDialog } from "./nav-editor-dialog";
@@ -532,6 +532,101 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
 }
 
 /* ------------------------------------------------------------------ *
+ * 「任务」列表进出场错帧动画（样式见 src/styles/index.css 的 sidebar-task-*）：
+ * - 取消工作台导航后，生成它的任务回到列表原位置：行高 0→40px 撑开（下方任务往下落），
+ *   任务名透明度 0%→100%（延迟 80ms 错帧，与行高并行，不是先后串行）。
+ * - 删除任务时：任务名透明度 100%→0%，行高 40→0 收起（下方任务往上挪），
+ *   同样错开 80ms 并行；被删的行保留一个不可交互的 ghost 直到动画结束再移除。
+ * ------------------------------------------------------------------ */
+const TASK_ROW_ANIM_MS = 520;
+
+type TaskExitGhost = { task: SidebarTask; index: number };
+
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined"
+    && typeof window.matchMedia === "function"
+    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function useStandaloneTaskMotion(
+  standaloneTasks: SidebarTask[],
+  hiddenTaskIds: Set<number>,
+  domainTasks: SidebarTask[],
+) {
+  // 正在播放「回到列表」进入动画的任务 id
+  const [enteringIds, setEnteringIds] = useState<Set<number>>(() => new Set());
+  // 正在播放「删除」退出动画的 ghost 行（带它在上一帧列表里的原始位置）
+  const [ghosts, setGhosts] = useState<TaskExitGhost[]>([]);
+  // 上一帧渲染时的任务列表与因加入导航而隐藏的任务集合
+  const prevRef = useRef<{ tasks: SidebarTask[]; hidden: Set<number> }>({ tasks: [], hidden: new Set() });
+  const enteringTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
+  const ghostTimersRef = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
+
+  // 在 paint 前完成状态切换（layout effect），避免出现一帧没有动画的闪现
+  useLayoutEffect(() => {
+    const prev = prevRef.current;
+    const currentIds = new Set(standaloneTasks.map(item => item.id));
+    const currentDomainIds = new Set(domainTasks.map(item => item.id));
+    prevRef.current = { tasks: standaloneTasks, hidden: hiddenTaskIds };
+
+    if (prefersReducedMotion()) return;
+
+    // 1) 上一帧因加入导航被隐藏、这一帧重新回到任务列表 → 播放进入动画
+    const returning = standaloneTasks.filter(
+      item => !prev.tasks.some(old => old.id === item.id) && prev.hidden.has(item.id),
+    );
+    if (returning.length > 0) {
+      returning.forEach(item => {
+        if (enteringTimersRef.current.has(item.id)) return;
+        enteringTimersRef.current.set(item.id, setTimeout(() => {
+          enteringTimersRef.current.delete(item.id);
+          setEnteringIds(current => {
+            if (!current.has(item.id)) return current;
+            const next = new Set(current);
+            next.delete(item.id);
+            return next;
+          });
+        }, TASK_ROW_ANIM_MS));
+      });
+      setEnteringIds(current => {
+        const next = new Set(current);
+        returning.forEach(item => next.add(item.id));
+        return next;
+      });
+    }
+
+    // 2) 上一帧还在任务列表、这一帧被删除（会话已从会话域消失，且不是因加入导航才隐藏）→ 播放退出动画
+    const removed = prev.tasks
+      .map((task, index) => ({ task, index }))
+      .filter(({ task }) => !currentIds.has(task.id) && !hiddenTaskIds.has(task.id) && !currentDomainIds.has(task.id));
+    if (removed.length > 0) {
+      removed.forEach(ghost => {
+        if (ghostTimersRef.current.has(ghost.task.id)) return;
+        ghostTimersRef.current.set(ghost.task.id, setTimeout(() => {
+          ghostTimersRef.current.delete(ghost.task.id);
+          setGhosts(current => current.filter(item => item.task.id !== ghost.task.id));
+        }, TASK_ROW_ANIM_MS));
+      });
+      setGhosts(current => {
+        const existing = new Set(current.map(item => item.task.id));
+        const additions = removed.filter(ghost => !existing.has(ghost.task.id));
+        return additions.length > 0 ? [...current, ...additions] : current;
+      });
+    }
+  }, [standaloneTasks, hiddenTaskIds, domainTasks]);
+
+  // 组件卸载时清掉所有计时器，避免卸载后 setState
+  useEffect(() => () => {
+    enteringTimersRef.current.forEach(timer => clearTimeout(timer));
+    enteringTimersRef.current.clear();
+    ghostTimersRef.current.forEach(timer => clearTimeout(timer));
+    ghostTimersRef.current.clear();
+  }, []);
+
+  return { enteringIds, ghosts };
+}
+
+/* ------------------------------------------------------------------ *
  * 搜索弹窗 — Figma「AI Chat Component / - Search」(8844:40946)
  * 弹窗固定 560 高；搜索框激活仅放大镜 icon 变色；
  * 列表滚动到底部自动加载，每批 10 条，「没有更多了」仅在发生一次加载后出现
@@ -643,6 +738,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   // 侧栏「更多」导航面板：会议助手 + 用户添加到导航的工作台 + 自定义导航
   // 设计稿是 hover「更多」就在右侧弹出浮层（不是点击后在下方展开），这里两种都支持。
   const [moreNavOpen, setMoreNavOpen] = useState(false);
+  const moreNavSelected = useMoreNavSelected();
+  const moreNavSelectedId = useMoreNavSelectedId();
   const moreNavRef = useRef<HTMLButtonElement>(null);
   const moreNavPanelRef = useRef<HTMLDivElement>(null);
   const moreNavTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -667,13 +764,36 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       : entry.id === "library" ? libraryOpen
       : entry.id === "extensions" ? extensionsOpen
       : false;
-  const moreNavActive = moreNavOpen || navCollapsed.some(navEntryActive);
-  // 文字加粗只跟「当前页是某个收起项」走：hover 弹出浮层（moreNavOpen）只变背景，不加粗（用户明确要求）
-  const moreNavBold = navCollapsed.some(navEntryActive);
+  const navFlyActive = useNavFlyActive();
+  const moreNavActive = !navFlyActive && (moreNavSelected || moreNavOpen || navCollapsed.some(navEntryActive));
+  // 文字加粗跟「当前页是某个收起项」或「添加到导航动效结束后自动选中」走；
+  // 单纯 hover 弹出浮层（moreNavOpen）只变背景，不加粗（用户明确要求）
+  const moreNavBold = !navFlyActive && (moreNavSelected || navCollapsed.some(navEntryActive));
+  // 动效结束只高亮「更多」行，不自动展开浮层；hover「更多」时再把新挂入的工作台标成选中
   // 「更多 → 自定义导航」的编辑器（Figma 10427:65864）。
   // 状态放全局 store：工作台面板「添加到导航」后的 toast 也能拉起同一个弹窗。
   const navEditorOpen = useNavEditorOpen();
   const standaloneTasks = tasks.filter(item => item.projectId === undefined && !item.archived && !item.pinned);
+  const { enteringIds: enteringTaskIds, ghosts: taskExitGhosts } = useStandaloneTaskMotion(standaloneTasks, hiddenTaskIds, domainTasks);
+  // 把退出中的 ghost 行插回它原来在列表里的位置：同一时刻删掉多条时，后面的 ghost 依次前移一位
+  const taskListEntries: Array<{ kind: "task"; task: SidebarTask } | { kind: "ghost"; ghost: TaskExitGhost }> = [];
+  if (taskExitGhosts.length === 0) {
+    standaloneTasks.forEach(task => taskListEntries.push({ kind: "task", task }));
+  } else {
+    const ghostsBySlot = new Map<number, TaskExitGhost[]>();
+    [...taskExitGhosts]
+      .sort((a, b) => a.index - b.index)
+      .forEach((ghost, ghostOrder) => {
+        const slot = Math.max(0, Math.min(standaloneTasks.length, ghost.index - ghostOrder));
+        const bucket = ghostsBySlot.get(slot);
+        if (bucket) bucket.push(ghost);
+        else ghostsBySlot.set(slot, [ghost]);
+      });
+    for (let slot = 0; slot <= standaloneTasks.length; slot += 1) {
+      (ghostsBySlot.get(slot) ?? []).forEach(ghost => taskListEntries.push({ kind: "ghost", ghost }));
+      if (slot < standaloneTasks.length) taskListEntries.push({ kind: "task", task: standaloneTasks[slot] });
+    }
+  }
   // 置顶是「移入置顶区」：置顶的任务 / 项目从下方原来的「任务 / 项目」分组里移出，不再重复出现
   const pinnedEntries = buildPinnedEntries(tasks, projects);
   const hasPinnedProject = pinnedEntries.some(entry => entry.kind === "project");
@@ -803,10 +923,12 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       if (!target) return;
       if (moreNavRef.current?.contains(target) || target.closest("[data-sidebar-more-nav]")) return;
       setMoreNavOpen(false);
+      setMoreNavSelected(null);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       setMoreNavOpen(false);
+      setMoreNavSelected(null);
       moreNavRef.current?.focus();
     };
     document.addEventListener("mousedown", onPointerDown, true);
@@ -1060,7 +1182,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         <div className="flex w-full shrink-0 flex-col pb-[12px]" data-sidebar-nav>
           {navDisplayed.map(entry => {
             const active = navEntryActive(entry);
-            const handleClick = entry.workbenchId
+            const handleNavClick = entry.workbenchId
               ? () => onOpenWorkbench?.(entry.workbenchId as string)
               : entry.id === "projects" ? onOpenProjects
               : entry.id === "automation" ? onOpenAutomation
@@ -1068,6 +1190,10 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               : entry.id === "extensions" ? onOpenExtensions
               // 会议助手暂无独立页面，点一下只收起浮层
               : () => setMoreNavOpen(false);
+            const handleClick = () => {
+              setMoreNavSelected(null);
+              handleNavClick();
+            };
             // 自定义工作台行：hover 整行时行尾浮出「取消导航」（Figma 10444:69362），
             // 按钮绝对定位、不占位，所以平时标题撑满、不位移
             if (entry.workbenchId) {
@@ -1180,25 +1306,30 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             <div className="flex flex-col py-[4px]">
               {/* 折叠区：没显示在侧栏的导航项按编辑器里的顺序排在这里。
                   自定义工作台点开对应 Artifact，行尾「取消导航」只在 hover 该行时出现（设计稿 10444:69362） */}
-              {navCollapsed.map(entry => entry.workbenchId ? (
+              {navCollapsed.map(entry => entry.workbenchId ? (() => {
+                const selectedHere = moreNavOpen && moreNavSelectedId === entry.workbenchId;
+                const rowActive = !navFlyActive && (navEntryActive(entry) || selectedHere);
+                return (
                 <div
                   key={entry.id}
                   className={`group relative flex w-full items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] ${
-                    navEntryActive(entry) ? "bg-[#f7f7f7]" : "hover:bg-[#f2f2f2]"
+                    rowActive ? "bg-[#f7f7f7]" : "hover:bg-[#f2f2f2]"
                   }`}
                   data-nav-workbench={entry.workbenchId}
-                  data-active={navEntryActive(entry) ? "" : undefined}
+                  data-active={rowActive ? "" : undefined}
+                  data-selected={selectedHere ? "" : undefined}
                 >
                   <button
                     type="button"
                     role="menuitem"
+                    data-active={rowActive ? "" : undefined}
                     aria-current={navEntryActive(entry) ? "page" : undefined}
                     onClick={() => { setMoreNavOpen(false); onOpenWorkbench?.(entry.workbenchId as string); }}
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-[8px] text-left"
                   >
                     <img src={entry.icon} alt="" className="size-[16px] shrink-0" />
                     {/* 默认文字撑满容器（取消按钮绝对定位、不占位）；hover 出行尾按钮时右侧留 30px 让位 */}
-                    <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] group-hover:pr-[30px] ${navEntryActive(entry) ? "font-medium" : "font-normal"}`}>{entry.label}</span>
+                    <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] group-hover:pr-[30px] ${rowActive ? "font-medium" : "font-normal"}`}>{entry.label}</span>
                   </button>
                   <button
                     type="button"
@@ -1210,7 +1341,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     <img src="/assets/workbench-menu-unsubscribe.svg" alt="" className="size-[16px]" />
                   </button>
                 </div>
-              ) : (
+                );
+              })() : (
                 <button
                   key={entry.id}
                   type="button"
@@ -1714,7 +1846,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       )}
 
       {/* tasks */}
-      {standaloneTasks.length > 0 && (
+      {(standaloneTasks.length > 0 || taskListEntries.length > 0) && (
       <div className={`flex w-full flex-col items-start rounded-[8px] transition-colors ${zoneClass("tasks")}`} data-sidebar-drop-zone="tasks">
         {/* 分组标题吸顶：升到顶部时把「项目」标题顶走，任务列表从其下方滚过；拖拽命中本区时标题跟整块一起变灰 */}
         <div className={`group sticky top-0 z-20 flex w-full shrink-0 items-center p-0 transition-colors ${zoneClass("tasks") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"}`} data-sidebar-drop-ignore>
@@ -1737,12 +1869,26 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         </div>
 
         {tasksExpanded && <div className="flex w-full flex-col">
-          {standaloneTasks.map(item => {
+          {taskListEntries.map(entry => {
+              if (entry.kind === "ghost") {
+                const { task, index } = entry.ghost;
+                return (
+                  <div key={`ghost:${task.id}`} className="relative pointer-events-none" aria-hidden data-sidebar-task-ghost={task.id} data-sidebar-task-ghost-title={task.title} data-task-index={index}>
+                    <div className="sidebar-task-row-exit overflow-hidden">
+                      <div className="w-full h-[40px] rounded-[8px] flex items-center gap-[8px] pl-[12px] pr-[4px] py-[8px] text-left">
+                        <p className="sidebar-task-title-exit flex-1 min-w-0 text-[14px] leading-[22px] tracking-[0.014px] truncate" data-ghost-title={task.title} />
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+              const item = entry.task;
+              const isEntering = enteringTaskIds.has(item.id);
               const isActive = activeId === item.id;
               const isHover = hoverId === item.id && drag === null;
               const hasMenu = menuId === item.id;
               return (
-                <div key={item.id} className="relative">
+                <div key={item.id} className={`relative ${isEntering ? "sidebar-task-row-enter overflow-hidden" : ""}`} data-sidebar-task-row={item.id} data-sidebar-task-enter={isEntering ? "" : undefined}>
                   <div
                     role="button"
                     tabIndex={0}
@@ -1757,7 +1903,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     className={`w-full h-[40px] rounded-[8px] flex items-center gap-[8px] pl-[12px] pr-[4px] py-[8px] text-left transition-colors cursor-pointer
                       ${isDragOrigin(`task:${item.id}`) ? "" : isActive ? "bg-[#f7f7f7]" : hoverBg(isHover)}`}
                   >
-                    <p className={`flex-1 min-w-0 text-[14px] leading-[22px] tracking-[0.014px] truncate ${isActive ? "font-medium" : ""} ${dragOriginText(`task:${item.id}`)}`}>{item.title}</p>
+                    <p className={`flex-1 min-w-0 text-[14px] leading-[22px] tracking-[0.014px] truncate ${isActive ? "font-medium" : ""} ${isEntering ? "sidebar-task-title-enter" : ""} ${dragOriginText(`task:${item.id}`)}`}>{item.title}</p>
                     {renderTaskTrailing(item.id, Boolean(item.pinned), isHover, hasMenu)}
                   </div>
                 </div>

@@ -795,6 +795,74 @@ export default function App() {
     toast(t("工作台已删除"));
   }, [workbenchArtifactId, applyWorkbenchDoc, refreshRecentArtifacts, closeWorkbenchPanel, t]);
 
+  // 回答下方工作台卡片自己的「更多 → 编辑信息」：同步消息卡片、导航与 Artifact 元数据；
+  // 若该工作台正在右侧面板打开，面板标题和结构也一起改名。
+  const renameWorkbenchCard = useCallback((card: NonNullable<Message["workbench"]>, rawTitle: string) => {
+    const title = clampWorkbenchName(rawTitle.trim());
+    if (!title) return;
+    const key = card.artifactId ?? (card.spec ? specWorkbenchKey(card.spec) : null);
+    const sameWorkbench = (wb: NonNullable<Message["workbench"]>) => card.artifactId
+      ? wb.artifactId === card.artifactId
+      : key && wb.spec ? specWorkbenchKey(wb.spec) === key : wb === card;
+    setMessages(prev => prev.map(msg => {
+      const wb = msg.workbench;
+      if (!wb || !sameWorkbench(wb)) return msg;
+      return {
+        ...msg,
+        workbench: {
+          ...wb,
+          name: title,
+          ...(wb.spec ? { spec: { ...wb.spec, title } } : {}),
+          ...(wb.doc ? { doc: { ...wb.doc, name: title } } : {}),
+        },
+      };
+    }));
+    if (key) {
+      updateNavWorkbench(key, { name: title });
+      renameNavWorkbenchSpec(key, title);
+    }
+    if (card.artifactId) {
+      artifactStore.updateMeta(card.artifactId, { title }).then(() => refreshRecentArtifacts()).catch(() => {});
+    }
+    if (card.artifactId && workbenchArtifactId === card.artifactId) {
+      setWorkbenchDoc(prev => prev ? { ...prev, name: title } : prev);
+      setWorkbenchSpec(prev => prev ? { ...prev, title } : prev);
+    } else if (card.spec && workbenchSpec && specWorkbenchKey(card.spec) === specWorkbenchKey(workbenchSpec)) {
+      setWorkbenchSpec({ ...workbenchSpec, title });
+      setWorkbenchDoc(prev => prev ? { ...prev, name: title } : prev);
+    }
+  }, [setMessages, artifactStore, refreshRecentArtifacts, workbenchArtifactId, workbenchSpec]);
+
+  // 回答下方工作台卡片的「更多 → 删除」：移除卡片、Artifact、导航与来源关联；
+  // 若正是当前打开的工作台则同步收起面板。
+  const deleteWorkbenchCard = useCallback((card: NonNullable<Message["workbench"]>) => {
+    const key = card.artifactId ?? (card.spec ? specWorkbenchKey(card.spec) : null);
+    if (key) removeNavWorkbench(key);
+    if (card.artifactId) {
+      artifactStore.remove(card.artifactId).catch(() => {});
+      removeWorkbenchSource(card.artifactId);
+      if (workbenchArtifactId === card.artifactId) {
+        closeWorkbenchPanel({ instant: true });
+        applyWorkbenchDoc(null);
+      }
+    } else if (card.spec && workbenchSpec && specWorkbenchKey(card.spec) === specWorkbenchKey(workbenchSpec)) {
+      closeWorkbenchPanel({ instant: true });
+      applyWorkbenchDoc(null);
+    }
+    setMessages(prev => prev.map(msg => {
+      const wb = msg.workbench;
+      if (!wb) return msg;
+      const same = card.artifactId
+        ? wb.artifactId === card.artifactId
+        : key && wb.spec ? specWorkbenchKey(wb.spec) === key : wb === card;
+      if (!same) return msg;
+      const { workbench: _removed, ...rest } = msg;
+      return rest;
+    }));
+    refreshRecentArtifacts();
+    toast(t("工作台已删除"));
+  }, [setMessages, artifactStore, removeNavWorkbench, removeWorkbenchSource, workbenchArtifactId, workbenchSpec, closeWorkbenchPanel, applyWorkbenchDoc, refreshRecentArtifacts, t]);
+
   // 保存草稿：追加一版（历史不动），标题变了再同步元数据；调用方拿到 Promise 才知道成功与否。
   const saveArtifact = useCallback(async (doc: WorkbenchDoc) => {
     if (!workbenchArtifactId) return;
@@ -4764,6 +4832,8 @@ export default function App() {
               onStop={handleStop}
               onOpenAutomation={handleOpenChatAutomation}
               onAutomationOperate={handleChatCardOperate}
+              onRenameWorkbenchCard={renameWorkbenchCard}
+              onDeleteWorkbenchCard={deleteWorkbenchCard}
               onOpenWorkbench={card => {
                 if (!card) {
                   applyWorkbenchDoc(null);
