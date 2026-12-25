@@ -14,6 +14,8 @@ import {
   resolveRoundQuota,
 } from './quota-store.mjs'
 import { classifyTask, orderModels } from './model-router.mjs'
+import { reviewTasks } from './task-plan.mjs'
+import { enrichSources } from './web-reader.mjs'
 import { TOOL_SCHEMAS, TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { checkBodySize, readLimit, DEFAULT_MAX_BODY_BYTES } from './guards.mjs'
@@ -427,6 +429,7 @@ const INTENT_TOPIC = {
   get_current_time: '时间查询',
   calculate: '算式计算',
   web_search: '资料检索',
+  read_url: '阅读网页',
   stock_quote: '行情查询',
   create_automation: '自动化配置',
   create_workbench: '工作台构建',
@@ -713,7 +716,7 @@ export function createRunContext(scope) {
           tools,
           tool_choice: 'auto',
           stream: true,
-          temperature: 0.6,
+          temperature: options.temperature ?? 0.6,
           ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
         }),
         signal,
@@ -1240,8 +1243,11 @@ export function createRunContext(scope) {
     const step = state.step
     const question = state.input.lastUserContent
     const draft = state.final?.answer ?? ''
-    // 来源只认本轮成功的 web_search：报告里出现的每个编号都必须对得上这里的真实结果。
-    const sources = collectReportSources(state.toolLog)
+    // 本轮成功检索或直接读取的资料按编号合并，保留文件整理预算。
+    const sources = await enrichSources(collectReportSources(state.toolLog), {
+      signal: controller.signal, timeoutMs: Math.min(3500, turnRemainingMs() - REPORT_RESERVE_MS),
+    })
+    if (controller.signal.aborted) return
     const demo = sourcesAreDemo(sources)
 
     sse(res, 'plan.summary', {
@@ -1281,7 +1287,12 @@ export function createRunContext(scope) {
     // 没进报告的来源（被链接去重 / 上限截掉）不能拿来消除提示。
     // 趋势问法说明年份字样的局限，不能把发布时间或年份字样当成逐年数据。
     if (report) {
+      const reviewed = await reviewTasks(ctx, state, JSON.stringify({
+        summary: report.summary, sections: report.sections, formats,
+      }))
+      if (reviewed.length) sse(res, 'task.progress', { tasks: reviewed })
       const notes = [
+        ...reviewed.filter(t => t.status === 'missing').map(t => '本轮资料未能充分覆盖：' + t.goal),
         ...reportFreshnessNote({ question, sources }),
         ...reportTrendCoverageNote({ question, sources }),
       ]
@@ -1388,6 +1399,9 @@ export function createRunContext(scope) {
     activeTools,
     automationSeed,
     callModel,
+    taskJson: async messages => (await callModelOnce(modelConfigs[0], {
+      messages, timeoutMs: 4000, maxTokens: 450, temperature: 0,
+    })).text,
     rewriteAnswer,
     checkNewsSummary,
     runWorkbenchRound,

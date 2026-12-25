@@ -216,19 +216,20 @@ export function reportTrendCoverageNote({ question, sources, now = new Date() } 
   if (!TREND_WANT.test(user)) return []
   const list = Array.isArray(sources) ? sources : []
   if (!list.length) return []
+  const scope = list.some(s => s.body) ? '标题、摘要和已读取的网页摘录' : '标题与摘要'
   const expected = expectedTrendYears(user, now)
   if (expected.length < 2) {
     const years = new Set(user.match(YEAR_G) ?? [])
     if (!TREND_SINCE.test(user) && !TREND_RECENT.test(user) && years.size < 2) return []
-    return ['本轮无法确认所要求的完整时间范围是否有同口径数据；资料仅依据标题与摘要，不能把发布时间或年份字样当成逐年数据。']
+    return [`本轮无法确认所要求的完整时间范围是否有同口径数据；资料仅依据${scope}，不能把发布时间或年份字样当成逐年数据。`]
   }
   const mentioned = new Set()
   for (const source of list) {
-    const text = `${source?.title ?? ''} ${source?.snippet ?? ''}`
+    const text = `${source?.title ?? ''} ${source?.snippet ?? ''} ${source?.body ?? ''}`
     for (const year of text.match(YEAR_G) ?? []) mentioned.add(year)
   }
   const missing = expected.filter(year => !mentioned.has(year))
   const label = `${expected[0]}–${expected[expected.length - 1]} 年`
-  const missingNote = missing.length ? `标题与摘要未出现 ${missing.join('、')} 年的年份字样；` : ''
-  return [`${missingNote}仅凭年份字样或发布时间无法确认 ${label}的逐年同口径数据是否完整；本轮只依据资料的标题与摘要。`]
+  const missingNote = missing.length ? `${scope}未出现 ${missing.join('、')} 年的年份字样；` : ''
+  return [`${missingNote}仅凭年份字样或发布时间无法确认 ${label}的逐年同口径数据是否完整；本轮只依据资料的${scope}。`]
 }
