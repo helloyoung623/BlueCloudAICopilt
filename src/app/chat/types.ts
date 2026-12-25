@@ -114,7 +114,7 @@ export type Message = {
   automation?: { taskId: string; title: string; cycle: string; description: string; icon: AutomationIcon; iconUrl?: string; status?: AutomationCardStatus; schedule?: ScheduleState; prompt?: string };
   // 工作台构建完成后挂在回答下方的卡片（Figma 10310:68244）：点击重新展开右侧工作台预览。
   // 新消息只存 artifactId（内容独立持久化）；旧消息保留 doc，保证历史记录照常显示。
-  workbench?: { name: string; date: string; artifactId?: string; doc?: WorkbenchDoc; spec?: PageSpec };
+  workbench?: { name: string; date: string; artifactId?: string; doc?: WorkbenchDoc; spec?: PageSpec; deleted?: boolean };
   automationPending?: boolean;
   followUps?: string[];
   verify?: { ok: boolean; retried?: boolean; note?: string };

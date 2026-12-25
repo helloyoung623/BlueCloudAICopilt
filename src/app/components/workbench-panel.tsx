@@ -42,6 +42,8 @@ function WorkbenchPanel({
   version,
   loading = false,
   fullscreen = false,
+  navCollapsed = false,
+  onSidebarToggle,
   onClose,
   onToggleFullscreen,
   onRename,
@@ -62,6 +64,9 @@ function WorkbenchPanel({
   loading?: boolean;
   /** 全屏：面板铺满整个主区域（对话区被盖住），标题栏右侧的「全屏」换成「收起」 */
   fullscreen?: boolean;
+  /** 桌面端导航已收起：全屏层盖住了顶栏，由标题栏左侧补「展开侧边栏」入口 */
+  navCollapsed?: boolean;
+  onSidebarToggle?: () => void;
   onClose: () => void;
   /** 全屏 / 退出全屏。没有它时不画这个按钮（分栏以外的调用方不用感知） */
   onToggleFullscreen?: () => void;
@@ -214,39 +219,56 @@ function WorkbenchPanel({
       className={`flex h-full min-h-0 w-full flex-col bg-white ${fullscreen ? "" : "border-l border-[#f2f2f2]"}`}
       data-workbench-panel-fullscreen={fullscreen ? "" : undefined}
     >
-      <div className="flex h-[48px] shrink-0 items-center justify-between border-b border-[#f2f2f2] px-[16px]">
-        {editing ? (
-          <input
-            aria-label={t("工作台名称")}
-            data-workbench-edit-title
-            value={draft.name}
-            maxLength={WORKBENCH_NAME_MAX_LENGTH}
-            onChange={event => setDraft({ ...draft, name: clampWorkbenchName(event.target.value) })}
-            className="min-w-0 flex-1 rounded-[4px] border border-[#e6e6e6] px-[4px] text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)] outline-none"
-          />
-        ) : editingTitle ? (
-          <input
-            autoFocus
-            aria-label={t("工作台名称")}
-            data-workbench-title-input
-            value={titleDraft}
-            maxLength={WORKBENCH_NAME_MAX_LENGTH}
-            onChange={event => setTitleDraft(clampWorkbenchName(event.target.value))}
-            onBlur={commitTitle}
-            onKeyDown={event => {
-              if (event.key === "Enter") commitTitle();
-              if (event.key === "Escape") {
-                setTitleDraft(doc?.name ?? "");
-                setEditingTitle(false);
-              }
-            }}
-            className="min-w-0 flex-1 rounded-[4px] border border-[#e6e6e6] px-[4px] text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)] outline-none"
-          />
-        ) : (
-          <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">
-            {doc?.name || (building && draftPage?.title) || t("工作台")}
-          </span>
-        )}
+      <div className="flex h-[48px] shrink-0 items-center justify-between gap-[8px] border-b border-[#f2f2f2] px-[16px]">
+        <div className="flex min-w-0 flex-1 items-center gap-[8px]">
+          {/* 全屏时本层盖住了全局顶栏（展开侧边栏按钮长在那里），导航收起后
+              由标题栏左侧补回同款入口，样式与 ChatHeader 收起态一致 */}
+          {fullscreen && navCollapsed && onSidebarToggle && (
+            <button
+              type="button"
+              data-sidebar-expand-trigger
+              onClick={onSidebarToggle}
+              aria-label={t("展开侧边栏")}
+              className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]"
+            >
+              <span aria-hidden className="relative size-[16px] shrink-0">
+                <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/0c886.svg" />
+              </span>
+            </button>
+          )}
+          {editing ? (
+            <input
+              aria-label={t("工作台名称")}
+              data-workbench-edit-title
+              value={draft.name}
+              maxLength={WORKBENCH_NAME_MAX_LENGTH}
+              onChange={event => setDraft({ ...draft, name: clampWorkbenchName(event.target.value) })}
+              className="min-w-0 flex-1 rounded-[4px] border border-[#e6e6e6] px-[4px] text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)] outline-none"
+            />
+          ) : editingTitle ? (
+            <input
+              autoFocus
+              aria-label={t("工作台名称")}
+              data-workbench-title-input
+              value={titleDraft}
+              maxLength={WORKBENCH_NAME_MAX_LENGTH}
+              onChange={event => setTitleDraft(clampWorkbenchName(event.target.value))}
+              onBlur={commitTitle}
+              onKeyDown={event => {
+                if (event.key === "Enter") commitTitle();
+                if (event.key === "Escape") {
+                  setTitleDraft(doc?.name ?? "");
+                  setEditingTitle(false);
+                }
+              }}
+              className="min-w-0 flex-1 rounded-[4px] border border-[#e6e6e6] px-[4px] text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)] outline-none"
+            />
+          ) : (
+            <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">
+              {doc?.name || (building && draftPage?.title) || t("工作台")}
+            </span>
+          )}
+        </div>
         <div className="flex shrink-0 items-center gap-[8px]">
           {/* 生成中 / 编辑态不出现「更多」：这时菜单里没有任何能作用的东西 */}
           <WorkbenchMoreActions

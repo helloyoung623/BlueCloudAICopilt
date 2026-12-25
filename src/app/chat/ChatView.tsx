@@ -239,23 +239,28 @@ function WorkbenchCard({ workbench, onOpen, onRename, onDelete, instant = false,
 }) {
   const { t } = useLocale();
   const [menuOpen, setMenuOpen] = useState(false);
+  // 已删除的工作台卡片留在原位：标题降到 26% 黑、副标题换成「已删除」，整卡不可点、不再给操作项
+  const deleted = Boolean(workbench.deleted);
   // 与工作台面板同口径：有 artifact 用 artifactId，spec 路径用结构哈希
   const navKey = workbench.artifactId ?? (workbench.spec ? specWorkbenchKey(workbench.spec) : null);
   const iconId = useNavWorkbenchIcon(navKey);
   return (
     <div
-      role="button"
-      tabIndex={0}
+      role={deleted ? undefined : "button"}
+      tabIndex={deleted ? -1 : 0}
+      aria-disabled={deleted || undefined}
       data-workbench-card
+      data-workbench-deleted={deleted ? "" : undefined}
       data-workbench-pending={pending ? "true" : undefined}
       data-menu-open={menuOpen ? "true" : undefined}
-      onClick={() => onOpen?.(workbench)}
+      onClick={() => { if (!deleted) onOpen?.(workbench); }}
       onKeyDown={event => {
+        if (deleted) return;
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
         onOpen?.(workbench);
       }}
-      className="group/workbench-card flex h-[56px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[12px] py-[8px] text-left transition-colors hover:bg-[#f2f2f2] data-[menu-open=true]:bg-[#f2f2f2]"
+      className={`group/workbench-card flex h-[56px] w-full items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[12px] py-[8px] text-left transition-colors ${deleted ? "cursor-default" : "cursor-pointer hover:bg-[#f2f2f2] data-[menu-open=true]:bg-[#f2f2f2]"}`}
     >
       {/* 白底 32 方块 + 16 图标（Figma 10310:68244 里的 Icon 层），不再是蓝青渐变 */}
       <span aria-hidden data-workbench-card-icon className="flex size-[32px] shrink-0 items-center justify-center rounded-[8px] bg-white">
@@ -263,16 +268,16 @@ function WorkbenchCard({ workbench, onOpen, onRename, onDelete, instant = false,
       </span>
       {/* 56 高 - 上下 8 padding = 40 内容：20 + 2 + 18，两行文字刚好不挤 */}
       <div className="flex min-w-0 flex-1 flex-col gap-[2px]">
-        <span className="truncate text-[14px] font-medium leading-[20px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+        <span className={`truncate text-[14px] font-normal leading-[20px] tracking-[0.014px] ${deleted ? "text-[rgba(0,0,0,0.26)]" : "text-[rgba(0,0,0,0.88)]"}`}>
           {workbench.name || t("工作台")}
         </span>
-        <span className="truncate text-[12px] font-normal leading-[18px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
-          {workbench.date}
+        <span className={`truncate text-[12px] font-normal leading-[18px] tracking-[0.014px] ${deleted ? "text-[rgba(0,0,0,0.38)]" : "text-[rgba(0,0,0,0.6)]"}`}>
+          {deleted ? t("已删除") : workbench.date}
         </span>
       </div>
       {/* 与面板「更多」共用一套操作；默认隐藏，hover 卡片 / 键盘聚焦 / 菜单打开时显现。
-          生成中挂出的 pending 卡片还没有可操作的结构，不显示「更多」。 */}
-      {!pending && (
+          生成中挂出的 pending 卡片还没有可操作的结构，不显示「更多」；已删除卡片不可操作。 */}
+      {!pending && !deleted && (
         <span
           className={`flex shrink-0 items-center transition-opacity ${
             menuOpen

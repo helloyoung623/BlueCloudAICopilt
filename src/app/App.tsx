@@ -611,6 +611,7 @@ export default function App() {
     }
     setWorkbenchPanelOpen(false);
     setWorkbenchCardSeed(null);
+    setWorkbenchFailedRun(null);
   }, []);
   // 这次关闭已经落在最终宽度，把标记撤掉，下次打开/关闭仍有过渡
   useEffect(() => {
@@ -650,6 +651,9 @@ export default function App() {
   // 侧栏一打开就挂出的工作台卡片：记下本轮用户请求摘要，预览标题到了再顶掉。
   // 定稿后消息自带 workbench 卡片，这条派生会自动让位。
   const [workbenchCardSeed, setWorkbenchCardSeed] = useState<{ conversationId: number; runId: number; name: string; date: string } | null>(null);
+  // 本轮工作台生成失败（服务端 fallbackSpec + debug.failed）：面板保留失败说明页，
+  // 但对话里不挂工作台卡片，也不落 Artifact 进资料库。记下 runId 以便新一轮/关闭时复位。
+  const [workbenchFailedRun, setWorkbenchFailedRun] = useState<number | null>(null);
   const [workbenchSpec, setWorkbenchSpec] = useState<PageSpec | null>(null);
   // 当前已保存版本号（P2-0 编辑态显示「当前 v2」）；旧消息没有 Artifact 时为 null。
   const [workbenchVersion, setWorkbenchVersion] = useState<number | null>(null);
@@ -789,16 +793,26 @@ export default function App() {
   // 删除工作台：有 Artifact 就从 store 移除，spec 路径只有内存；两种都收起面板并清状态。
   // 导航面板的入口由面板层按 id 移除；这里同时清掉「工作台 ↔ 生成任务」关联。
   const deleteArtifact = useCallback(() => {
+    const specKey = workbenchSpec ? specWorkbenchKey(workbenchSpec) : null;
     if (workbenchArtifactId) {
       artifactStore.remove(workbenchArtifactId).catch(() => {});
       removeNavWorkbench(workbenchArtifactId);
       removeWorkbenchSource(workbenchArtifactId);
     }
+    // 面板里删除后，回答下方的工作台卡片留在原位转成「已删除」，不再可点
+    setMessages(prev => prev.map(msg => {
+      const wb = msg.workbench;
+      if (!wb || wb.deleted) return msg;
+      const same = workbenchArtifactId
+        ? wb.artifactId === workbenchArtifactId
+        : Boolean(specKey && wb.spec && specWorkbenchKey(wb.spec) === specKey);
+      return same ? { ...msg, workbench: { name: wb.name, date: wb.date, deleted: true } } : msg;
+    }));
     closeWorkbenchPanel({ instant: true });
     applyWorkbenchDoc(null);
     refreshRecentArtifacts();
     toast(t("工作台已删除"));
-  }, [workbenchArtifactId, applyWorkbenchDoc, refreshRecentArtifacts, closeWorkbenchPanel, t]);
+  }, [workbenchArtifactId, workbenchSpec, setMessages, applyWorkbenchDoc, refreshRecentArtifacts, closeWorkbenchPanel, t]);
 
   // 回答下方工作台卡片自己的「更多 → 编辑信息」：同步消息卡片、导航与 Artifact 元数据；
   // 若该工作台正在右侧面板打开，面板标题和结构也一起改名。
@@ -854,6 +868,7 @@ export default function App() {
       closeWorkbenchPanel({ instant: true });
       applyWorkbenchDoc(null);
     }
+    // 删除后卡片留在原位，标题与副标题转成「已删除」状态（Figma 工作台卡片删除态）
     setMessages(prev => prev.map(msg => {
       const wb = msg.workbench;
       if (!wb) return msg;
@@ -861,8 +876,7 @@ export default function App() {
         ? wb.artifactId === card.artifactId
         : key && wb.spec ? specWorkbenchKey(wb.spec) === key : wb === card;
       if (!same) return msg;
-      const { workbench: _removed, ...rest } = msg;
-      return rest;
+      return { ...msg, workbench: { name: wb.name, date: wb.date, deleted: true } };
     }));
     refreshRecentArtifacts();
     toast(t("工作台已删除"));
@@ -2883,6 +2897,7 @@ export default function App() {
                 name: condenseWorkbenchName(workbenchRequest ?? text),
                 date: formatWorkbenchDate(new Date()),
               });
+              setWorkbenchFailedRun(null);
             }
           }
         }
@@ -2909,7 +2924,16 @@ export default function App() {
           //         doc  = 旧的固定骨架（走 Artifact，完全不变）。
           const spec = readPageSpec((event.data as { spec?: unknown } | undefined)?.spec);
           const doc = readWorkbenchDoc(event.data.workbench);
-          if (spec && workbenchRun) {
+          const specFailed = Boolean((event.data as { debug?: { failed?: unknown } } | undefined)?.debug?.failed);
+          if (spec && workbenchRun && specFailed) {
+            // 生成失败：服务端下发的 fallbackSpec 只用来在面板里解释「为什么没有页面」，
+            // 不是可用产物 —— 对话里不挂工作台卡片，也不建 Artifact / 进导航。
+            if (activeHistoryIdRef.current === convId) {
+              applyWorkbenchSpec(spec);
+              setWorkbenchFailedRun(runId);
+            }
+            recordPlaygroundRun(event.data, spec);
+          } else if (spec && workbenchRun) {
             workbenchDocForRun = { name: spec.title, ...(spec.purpose ? { purpose: spec.purpose } : {}), modules: [] };
             workbenchSpecForRun = spec;
             if (activeHistoryIdRef.current === convId) applyWorkbenchSpec(spec);
@@ -3908,6 +3932,13 @@ export default function App() {
       closeWorkbenchPanel({ instant: true });
       applyWorkbenchDoc(null);
     }
+    // 资料库里删掉工作台后，各会话里对应的卡片都转成「已删除」状态
+    setHistory(items => items.map(item => ({
+      ...item,
+      messages: item.messages.map(msg => msg.workbench?.artifactId === id && !msg.workbench.deleted
+        ? { ...msg, workbench: { name: msg.workbench.name, date: msg.workbench.date, deleted: true } }
+        : msg),
+    })));
     refreshRecentArtifacts();
     toast(t("工作台已删除"));
   };
@@ -4436,6 +4467,7 @@ export default function App() {
   // 侧栏一打开就在对话下方挂卡片：生成中取预览标题 / 请求摘要，已有工作台取结构名；
   // 定稿后消息自带 workbench，ChatView 不再渲染这条临时卡片。
   const liveWorkbenchCard = useMemo(() => workbenchPanelOpen
+    && !(workbenchFailedRun !== null && workbenchCardSeed?.runId === workbenchFailedRun)
     && (agentRunning || Boolean(workbenchDoc || workbenchSpec || workbenchArtifactId))
     && (workbenchCardSeed === null || workbenchCardSeed.conversationId === activeHistoryId)
     ? {
@@ -4445,7 +4477,7 @@ export default function App() {
         date: workbenchCardSeed?.date ?? formatWorkbenchDate(new Date()),
         generating: agentRunning,
       }
-    : undefined, [workbenchPanelOpen, agentRunning, workbenchDoc, workbenchSpec, workbenchArtifactId, workbenchCardSeed, activeHistoryId, visiblePreview?.title, t]);
+    : undefined, [workbenchPanelOpen, agentRunning, workbenchDoc, workbenchSpec, workbenchArtifactId, workbenchCardSeed, workbenchFailedRun, activeHistoryId, visiblePreview?.title, t]);
   const chatDomain = {
     conversationId: activeHistoryId,
     messages,
@@ -4823,7 +4855,7 @@ export default function App() {
           ) : undefined}
           projectBreadcrumb={activeProject && headerTask ? { projectName: activeProject.name, taskName: headerTask.title, onSelectProject: () => handleSelectProject(activeProject.id) } : undefined}
           mobile={isMobile}
-          sidebarOpen={!isMobile && sidebarOpen}
+          sidebarOpen={!isMobile && (sidebarOpen || workbenchFullscreen)}
           onSidebarToggle={() => setSidebarOpen(o => !o)}
           onNewChat={handleNewChat}
         />
@@ -5093,6 +5125,8 @@ export default function App() {
               artifactId={workbenchArtifactId}
               version={workbenchVersion}
               fullscreen={workbenchFsPhase === "on"}
+              navCollapsed={!isMobile && !sidebarOpen}
+              onSidebarToggle={() => setSidebarOpen(o => !o)}
               onToggleFullscreen={toggleWorkbenchFullscreen}
               onRename={renameArtifact}
               onSave={saveArtifact}
