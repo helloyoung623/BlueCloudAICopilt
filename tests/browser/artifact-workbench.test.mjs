@@ -1,5 +1,5 @@
 // P1-2：工作台作为独立 Artifact 的完整闭环。
-// AI 创建 → 消息只存 id → 刷新后从首页重开 → 修改保存 → 历史聊天链路不受影响。
+// AI 创建 → 消息只存 id → 刷新后保留 Artifact → 历史聊天链路不受影响。
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clickAria, clickText, sendMessage, startInRealMode, waitForHome, waitForIdle, waitForPause, waitForText, withPage } from "./harness.mjs";
@@ -43,7 +43,7 @@ async function createRound(page, mock) {
   return session;
 }
 
-test("Artifact 闭环：创建 → 刷新重开 → 修改保存 → 再次打开", { timeout: 180000 }, async () => {
+test("Artifact 闭环：创建 → 刷新后保留数据且首页不显示入口", { timeout: 180000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     // 演示模式是产品默认值且会注入演示种子，这里要先回到干净的真实模式基线。
     await startInRealMode(page);
@@ -75,65 +75,11 @@ test("Artifact 闭环：创建 → 刷新重开 → 修改保存 → 再次打�
     assert.equal(await page.$eval("[data-workbench-renderer]", el => el.getAttribute("data-workbench-source")), "artifact");
     await waitForText(page, "搭好工作台", 8000);
 
-    // ③ 刷新页面：聊天消息只在内存里，但 Artifact 能从首页入口独立重开
+    // ③ 刷新页面：Artifact 数据保留，但首页不展示最近工作台入口
     await page.reload({ waitUntil: "domcontentloaded" });
     await waitForHome(page);
-    await page.waitForSelector("[data-home-artifact]", { timeout: 8000 });
-    assert.equal(await page.$$eval("[data-home-artifact]", nodes => nodes.length), 1);
-    assert.equal(await page.$eval("[data-home-artifact]", (el, name) => el.textContent.includes(name), DOC.name), true);
-    await page.click("[data-home-artifact]");
-    await page.waitForFunction(() => document.querySelectorAll("[data-workbench-module]").length === 2, { timeout: 8000 });
-    assert.ok((await panelWidth(page)) > 0);
-    assert.deepEqual(
-      await page.$$eval("[data-workbench-module]", nodes => nodes.map(node => node.querySelector("span:nth-of-type(2)")?.textContent?.trim())),
-      ["项目概览", "进度看板"],
-      "刷新后从 Artifact 回放出的模块与生成时一致",
-    );
-
-    // ④ 修改（重命名）+ 保存；⑤ 再次刷新重开
-    //    编辑 / 重命名的 UI 入口按产品要求暂时收起（标题栏与「更多」菜单回到原设计），
-    //    因此这两步默认跳过；接回入口后带 WORKBENCH_EDIT_ENTRY=1 就能继续跑。
-    if (process.env.WORKBENCH_EDIT_ENTRY === "1") {
-    await page.waitForSelector("[data-workbench-more]", { timeout: 4000 });
-    await page.evaluate(() => document.querySelector("[data-workbench-more]")?.click());
-    await page.waitForSelector('[data-workbench-menu-item="rename"]', { timeout: 4000 });
-    await page.evaluate(() => document.querySelector('[data-workbench-menu-item="rename"]')?.click());
-    await page.waitForSelector("[data-workbench-title-input]", { timeout: 4000 });
-    // puppeteer 的 type() 逐字符输入中文会乱序，用原生 setter 一次性写入受控 input
-    await page.$eval("[data-workbench-title-input]", el => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-      setter?.call(el, "销售工作台");
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await page.keyboard.press("Enter");
-    await page.waitForFunction(() => (document.querySelector("aside")?.innerText ?? "").includes("销售工作台"), { timeout: 8000 });
-    // 面板从 0 宽度展开：等「编辑」入口出现（说明 Artifact 已就绪）再点「更多」，
-    // 避免展开动画期间命中错位
-    await page.waitForSelector("[data-workbench-edit-enter]", { timeout: 4000 });
-    await new Promise(resolve => setTimeout(resolve, 400));
-    await page.click("[data-workbench-more]");
-    await page.waitForSelector('[data-workbench-more-menu] [role="menuitem"]', { timeout: 4000 });
-    await page.click('[data-workbench-more-menu] [role="menuitem"]');
-    await page.waitForFunction(() => {
-      const raw = localStorage.getItem("bluecloud.artifacts.v1");
-      return Boolean(raw && JSON.parse(raw).artifacts[0]?.currentVersion === 2);
-    }, { timeout: 8000 });
-    const saved = await artifactsInStorage(page);
-    assert.equal(saved[0].versions.length, 2, "保存修改不能丢历史版本");
-    assert.equal(saved[0].title, "销售工作台");
-
-    // ⑤ 再次刷新重开：看到修改后的标题和内容
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await waitForHome(page);
-    await page.waitForSelector("[data-home-artifact]", { timeout: 8000 });
-    assert.ok(await page.$eval("[data-home-artifact]", el => el.textContent.includes("销售工作台")));
-    await page.click("[data-home-artifact]");
-    await page.waitForFunction(() => (document.querySelector("aside")?.innerText ?? "").includes("销售工作台"), { timeout: 8000 });
-    await page.waitForSelector("[data-generative-ui-surface]", { timeout: 8000 });
-    assert.equal(await page.$("[data-workbench-legacy]"), null, "保存后的多版本 ops 仍应由 surface 回放");
-    assert.equal(await page.$$eval("[data-workbench-preview]", nodes => nodes.length), 1, "重开后仍只有一份工作台");
-    assert.equal(await page.$$eval("[data-generative-ui-surface]", nodes => nodes.length), 1);
-    }
+    assert.equal(await page.$("[data-home-artifacts]"), null, "首页不显示最近工作台列表");
+    assert.equal((await artifactsInStorage(page)).length, 1, "移除入口不应删除已保存的 Artifact");
     assert.deepEqual(errors, [], "整条闭环不该有 JS 报错");
   });
 });
