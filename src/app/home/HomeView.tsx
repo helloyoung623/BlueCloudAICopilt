@@ -18,7 +18,6 @@ import { CreateProjectDialog } from "../projects/ProjectViews";
 import { useLocale } from "../i18n";
 import { useDemoMode } from "../demo-mode";
 import { UsageNoticeBanner } from "../components/usage-notice-banner";
-import type { Artifact } from "../workbench/artifact";
 
 function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors }: {
   projects: ProjectItem[];
@@ -175,7 +174,7 @@ function suggestInStyle(shift: number, delay: number): CSSProperties {
   } as unknown as CSSProperties;
 }
 
-function HomeView({ input, onInputChange, inputTokens, onSend, attachments, onAddFiles, onRemoveAttachment, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors, artifacts, onOpenArtifact }: {
+function HomeView({ input, onInputChange, inputTokens, onSend, attachments, onAddFiles, onRemoveAttachment, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors }: {
   input: string;
   onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
   /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
@@ -192,9 +191,6 @@ function HomeView({ input, onInputChange, inputTokens, onSend, attachments, onAd
   onSelectProject: (id: number | null) => void;
   onCreateProject: (project: Omit<ProjectItem, "id">) => void;
   onOpenConnectors?: () => void;
-  /** 本地 Artifact 列表：刷新页面后从这里重新打开工作台。 */
-  artifacts?: Artifact[];
-  onOpenArtifact?: (id: string) => void;
 }) {
   const { t } = useLocale();
   const { isDemoMode, usageNotice } = useDemoMode();

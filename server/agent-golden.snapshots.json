@@ -3909,11 +3909,11 @@
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
         "tool_choice": null,
-        "max_tokens": 3600,
+        "max_tokens": 4800,
         "messages": [
           {
             "role": "system",
-            "content": "d6d97c488046",
+            "content": "deb7b57739da",
             "toolCalls": null
           },
           {

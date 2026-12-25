@@ -586,3 +586,136 @@ test("回答后 Agent 无工具直接结束时仍收起为「用时」过程，�
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });
+
+test("多轮意图确认沿用同一条执行过程，前几轮回答与等待态都收在过程内", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    await ask(mock, page, [
+      { id: "0", title: "活动用途", type: "single", options: ["路演", "汇报"], allowOther: false },
+    ], "好的，我先确认活动用途。");
+
+    // 第一轮回答后 Agent 再次发起确认（同一任务中途的第二轮问题）
+    mock.hold();
+    await page.click('[data-question-option="0"]');
+    const first = await mock.waitForSession();
+    first.write(`event: run.end\ndata: ${JSON.stringify({
+      text: "好的，再确认一下受众。",
+      questionRequired: { id: "question-round-2", questions: [{ id: "0", title: "目标受众", type: "single", options: ["客户", "同事"], allowOther: false }] },
+    })}\n\n`);
+    first.endStream();
+    await page.waitForSelector('[data-testid="intent-confirmation"]');
+    await waitForText(page, "目标受众");
+
+    // 等待第二轮确认期间：第一轮的回答记录、第二轮引导文案与「正在等待确认」全部在同一条过程里，
+    // 不再出现过程外的独立「用户已回答问题」或重复引导文案
+    const waiting = await page.evaluate(() => {
+      const process = document.querySelector('[data-testid="process-waiting-intent"]');
+      const rows = [...document.querySelectorAll('[data-testid="intent-answered"]')];
+      const text = document.body.textContent ?? "";
+      const count = needle => text.split(needle).length - 1;
+      return {
+        hasProcess: Boolean(process),
+        standaloneRows: rows.filter(row => row.getAttribute("data-intent-answered-variant") === "standalone").length,
+        processRows: rows.filter(row => row.getAttribute("data-intent-answered-variant") === "process").length,
+        rowsInside: rows.every(row => Boolean(process?.contains(row))),
+        introCount: count("好的，我先确认活动用途。"),
+        nextIntroCount: count("好的，再确认一下受众。"),
+        answeredLabelCount: count("用户已回答问题"),
+        waitingInside: Boolean(process && process.textContent?.includes("正在等待确认")),
+        nextIntroInsideProcess: Boolean(process && process.textContent?.includes("好的，再确认一下受众。")),
+        introInsideProcess: Boolean(process && process.textContent?.includes("好的，我先确认活动用途。")),
+      };
+    });
+    assert.deepEqual(waiting, {
+      hasProcess: true, standaloneRows: 0, processRows: 1, rowsInside: true,
+      introCount: 1, nextIntroCount: 1, answeredLabelCount: 1,
+      waitingInside: true, nextIntroInsideProcess: true, introInsideProcess: true,
+    });
+
+    // 第二轮回答：Agent 继续执行并完成任务
+    mock.hold();
+    await page.click('[data-question-option="0"]');
+    const second = await mock.waitForSession();
+    const send = (event, data) => second.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    send("plan.summary", {
+      text: "正在按两轮回答完善方案", title: "完善方案", round: 0,
+      intents: [{ type: "generate", text: "生成活动方案", status: "running" }], slots: [0],
+    });
+    send("tool.call", { callId: "call-1", name: "create_workbench", label: "生成活动方案", icon: "react-generate", round: 0, args: {} });
+    send("tool.result", { callId: "call-1", name: "create_workbench", label: "生成活动方案", ok: true, round: 0, output: {} });
+    assert.equal(second.beginAnswer("已按两轮回答完成活动方案。"), true);
+    assert.equal(second.finish(), true);
+    mock.normal();
+    await waitForText(page, "已按两轮回答完成活动方案。");
+    await page.waitForFunction(() => !document.querySelector('[data-testid="intent-confirmation"]'));
+    assert.equal(mock.calls.length, 3);
+    assert.match(mock.calls[1].userText, /活动用途\n路演/);
+    assert.match(mock.calls[2].userText, /目标受众\n客户/);
+    assert.ok(mock.calls[2].body.messages.some(message => message.role === "assistant" && message.content === "好的，我先确认活动用途。"));
+    assert.ok(mock.calls[2].body.messages.some(message => message.role === "assistant" && message.content === "好的，再确认一下受众。"));
+    assert.ok(mock.calls[2].body.messages.some(message => message.role === "user" && /活动用途\n路演/.test(message.content)));
+
+    // 结束后统一收进唯一一条「用时 X 秒」过程，过程外没有任何回答记录 / 引导文案
+    assert.deepEqual(await page.$$eval(".user-message", nodes => nodes.map(node => node.textContent.trim())), ["帮我规划一次活动"]);
+    assert.equal(await page.$('[data-testid="process-waiting-intent"]'), null);
+    assert.equal(await page.$$eval('[data-process-phase="closed"]', nodes => nodes.length), 1, "整个多轮流程只留一条执行过程");
+    assert.match(await page.$eval('[data-process-phase="closed"]', node => node.textContent), /用时 \d+ 秒/);
+    assert.equal(await page.$$eval('[data-testid="intent-answered"]', nodes => nodes.length), 0, "过程收起时回答记录随过程隐藏");
+    const outsideLeaks = await page.evaluate(() => {
+      const process = document.querySelector("[data-process-phase]");
+      return [...document.querySelectorAll("[data-message-index]")].filter(node => !node.contains(process))
+        .some(node => /好的，我先确认活动用途。|好的，再确认一下受众。|用户已回答问题/.test(node.textContent ?? ""));
+    });
+    assert.equal(outsideLeaks, false);
+
+    // 展开执行过程：两轮「引导文案 + 用户已回答问题」按顺序都在过程里，块间距 12px
+    await page.click('[data-process-phase="closed"] button');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="intent-answered"][data-intent-answered-variant="process"]').length === 2);
+    const expanded = await page.evaluate(() => {
+      const process = document.querySelector("[data-process-phase]");
+      const rows = [...(process?.querySelectorAll('[data-testid="intent-answered"]') ?? [])];
+      const intros = [...(process?.querySelectorAll("p") ?? [])].filter(node => /好的，我先确认活动用途。|好的，再确认一下受众。/.test(node.textContent ?? ""));
+      const box = node => node?.getBoundingClientRect();
+      const ordered = [...intros, ...rows].sort((a, b) => box(a).top - box(b).top);
+      const gaps = ordered.slice(1).map((node, i) => Math.round(box(node).top - box(ordered[i]).bottom));
+      return {
+        rows: rows.length,
+        rowsInside: rows.every(row => Boolean(process?.contains(row))),
+        intros: intros.map(node => node.textContent.trim()),
+        introsInside: intros.every(node => Boolean(process?.contains(node))),
+        order: ordered.map(node => node.getAttribute("data-testid") === "intent-answered" ? "row" : node.textContent.trim()),
+        gaps,
+        hasGoal: Boolean(process?.textContent?.includes("任务目标")),
+      };
+    });
+    assert.deepEqual(expanded, {
+      rows: 2, rowsInside: true,
+      intros: ["好的，我先确认活动用途。", "好的，再确认一下受众。"], introsInside: true,
+      order: ["好的，我先确认活动用途。", "row", "好的，再确认一下受众。", "row"],
+      gaps: [12, 12, 12], hasGoal: false,
+    });
+
+    // 两行回答记录各自能展开对应轮的详情卡
+    const rowButtons = await page.$$('[data-testid="intent-answered"] > button');
+    await rowButtons[0].click();
+    await page.waitForSelector('[data-testid="intent-answer-detail"]');
+    assert.deepEqual(await page.$$eval('[data-testid="intent-answer-detail"] > div > p:first-child', nodes => nodes.map(node => node.textContent.trim())), ["活动用途"]);
+    await rowButtons[1].click();
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="intent-answer-detail"]').length === 2);
+    assert.deepEqual(await page.$$eval('[data-testid="intent-answer-detail"]', nodes => nodes.map(card => [...card.querySelectorAll("p")].map(node => node.textContent.trim()))), [
+      ["活动用途", "路演"], ["目标受众", "客户"],
+    ]);
+
+    // 刷新后仍是同一条收起的过程，展开两轮记录都在过程内
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(CHAT_TEXTAREA);
+    assert.ok(await clickSidebarTask(page, "帮我规划一次活动"));
+    await page.waitForSelector('[data-process-phase="closed"]');
+    assert.equal(await page.$$eval('[data-process-phase="closed"]', nodes => nodes.length), 1);
+    assert.equal(await page.$('[data-testid="intent-answered"]'), null);
+    await page.click('[data-process-phase="closed"] button');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="intent-answered"][data-intent-answered-variant="process"]').length === 2);
+    assert.equal(await page.$('[data-testid="intent-answered"][data-intent-answered-variant="standalone"]'), null);
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});

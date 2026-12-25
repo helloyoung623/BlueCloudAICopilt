@@ -4,7 +4,7 @@
 //   a) 防抖短窗（Burst）：同一主体每分钟最多 N 次请求 —— 演示 10 次 / 正式 30 次。
 //   b) 每日积分（Daily Quota）：按 Asia/Shanghai 自然日 00:00 重置。
 //      普通问答 / 简单工具问答 1 分，调研报告轮次与工作台生成各 5 分。
-//      演示 10 分 / 正式 200 分。
+//      演示 50 分 / 正式 200 分。
 //
 // 计费主体：优先用服务端签名的匿名 Cookie（bc_uid），没有才回退到 IP。
 // 这样公司同一个 Wi-Fi / NAT 下的人不会互相挤占；演示与正式用不同命名空间，互不挤占。
@@ -281,7 +281,7 @@ export function createRedisBackend({ url, token, fetchImpl = globalThis.fetch } 
 
 // 单测环境默认不限额。
 // node --test 会给每个测试文件进程注入 NODE_TEST_CONTEXT（直接 `node xxx.test.mjs` 跑时没有）。
-// 不豁免的话，一个测试文件里跑几十轮对话就会把「演示 10 分」的额度用光，
+// 不豁免的话，一个测试文件里跑几十轮对话就会把「演示 50 分」的额度用光，
 // 让与配额无关的用例莫名其妙地 429。要验配额行为的用例自己注入 limits
 // （见 server/quota-store.test.mjs）。
 const TEST_RUNNER_LIMITS = {

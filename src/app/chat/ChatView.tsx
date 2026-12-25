@@ -45,7 +45,7 @@ import { specWorkbenchKey, useNavWorkbenchIcon } from "../workbench/navigation-s
 import { workbenchIconSrc } from "../components/workbench-info-dialog";
 import { WorkbenchMoreActions } from "../components/workbench-more-actions";
 import { DeletionApprovalCard } from "./approval-card";
-import { IntentConfirmationCard, IntentAnsweredQuestions } from "./intent-confirmation";
+import { IntentConfirmationCard, IntentAnsweredQuestions, intentRoundsOf } from "./intent-confirmation";
 import type { IntentConfirmation } from "./types";
 import type { ApprovalScope } from "./approval-card";
 
@@ -478,8 +478,9 @@ function IntentConfirmationMessage({ msg, index, className, advance }: { msg: Me
   );
 }
 
-function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable }: {
+function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
+  intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean };
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
   onDownloadArtifact: (artifact: TaskArtifact) => void;
   onOpenAutomation?: (taskId: string) => void;
@@ -622,7 +623,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
     );
   }
   if (msg.role === "process") return (
-    <div className="w-full max-w-[768px]"><ExecutionProcess key={msg.runId} running={Boolean(msg.thinking)} stopped={Boolean(msg.stopped)} waitingApproval={Boolean(msg.waitingApproval)} processStatus={msg.processStatus} localDeletionStage={msg.localDeletionProcess?.stage} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} durationMs={msg.processDurationMs} answeredIntro={msg.answeredIntent ? ((msg.intentIntro || "").replace(/<[^>]*>/g, "").trim() || t("好的，我先确认几个细节。")) : undefined} answeredRow={msg.answeredIntent ? <IntentAnsweredQuestions group={msg.answeredIntent} variant="process" /> : undefined} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onGoalDone={() => { advance(index); if (msg.processDurationMs != null && msg.runId != null && !instant) onProcessClosed(msg.runId); }} /></div>
+    <div className="w-full max-w-[768px]"><ExecutionProcess key={msg.runId} running={Boolean(msg.thinking)} stopped={Boolean(msg.stopped)} waitingApproval={Boolean(msg.waitingApproval)} processStatus={msg.processStatus} localDeletionStage={msg.localDeletionProcess?.stage} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} durationMs={msg.processDurationMs} intentBlocks={intentBlocks} waitingIntent={waitingIntent} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onGoalDone={() => { advance(index); if (msg.processDurationMs != null && msg.runId != null && !instant) onProcessClosed(msg.runId); }} /></div>
   );
   if (msg.role === "result") return (
     <div className="w-full max-w-[768px]"><PptResultMessage onOpen={() => onOpenPpt?.()} onRegenerate={onRegeneratePpt} /></div>
@@ -1287,10 +1288,25 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   });
   // 已归属到后续执行过程的意图确认不再单独渲染成消息（引导文案与回答记录都在过程详情里）；
   // 若那一轮执行过程被移除（如发送失败），没有消息携带它，旧消息自动回退独立展示，回答记录不丢。
-  const absorbedIntentIds = new Set(messages.flatMap(message => message.answeredIntent ? [message.answeredIntent.id] : []));
-  // 折叠消息不参与相邻间距判定：隐藏的回答、已并入过程的确认记录跳过，跟上一条可见消息取间距。
+  const absorbedIntentIds = new Set(messages.flatMap(message => intentRoundsOf(message).map(round => round.group.id)));
+  // 正在等待下一轮确认的执行过程：对应的确认消息引导文案与等待态收在过程里，不再单独渲染。
+  const waitingIntentOwners = new Set(messages.flatMap(message => message.role === "process" && message.waitingIntentId ? [message.waitingIntentId] : []));
+  // 折叠消息不参与相邻间距判定：隐藏的回答、已并入过程 / 被过程接管的确认记录跳过，跟上一条可见消息取间距。
   const isCollapsedMessage = (message: Message): boolean => (message.hidden && !message.sendState)
-    || Boolean(message.intentConfirmation && message.intentConfirmation.status === "completed" && absorbedIntentIds.has(message.intentConfirmation.id));
+    || Boolean(message.intentConfirmation && (waitingIntentOwners.has(message.intentConfirmation.id)
+      || (message.intentConfirmation.status === "completed" && absorbedIntentIds.has(message.intentConfirmation.id))));
+  // 执行过程里展示的意图确认记录：每轮「引导文案 + 用户已回答问题」按顺序排进过程（gap 12px）。
+  const introTextOf = (intro: string | undefined): string => (intro || "").replace(/<[^>]*>/g, "").trim() || t("好的，我先确认几个细节。");
+  const intentBlocksOf = (message: Message): ReactNode[] => intentRoundsOf(message).flatMap((round, i) => [
+    <p key={`intent-intro-${i}`} className="whitespace-pre-wrap">{introTextOf(round.intro)}</p>,
+    <IntentAnsweredQuestions key={`intent-answered-${i}`} group={round.group} variant="process" />,
+  ]);
+  // 过程正在等待下一轮确认：沿用对应确认消息的引导文案与等待状态，收进过程一起展示。
+  const waitingIntentOf = (message: Message): { intro: string; pending: boolean } | undefined => {
+    if (!message.waitingIntentId) return undefined;
+    const owner = messages.find(item => item.intentConfirmation?.id === message.waitingIntentId);
+    return { intro: introTextOf(owner?.text), pending: owner?.intentConfirmation?.status === "pending" };
+  };
   // 间距：执行过程/任务完成 → 回答 = 12px（Figma _AIMessage 内部 gap，紧凑贴合）；其余消息之间 = 32px
   const spacingBefore = (i: number): string => {
     if (i === 0) return "";
@@ -1361,8 +1377,9 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
               }}>
               {messages.map((msg, i) => {
                 if (msg.intentConfirmation) {
-                  // 确认完成后引导文案与回答记录都已并入后续 Agent 执行过程（过程详情里），这里只推进揭示指针。
-                  if (msg.intentConfirmation.status === "completed" && absorbedIntentIds.has(msg.intentConfirmation.id)) return (
+                  // 确认完成后（或被等待中的执行过程接管时）引导文案与回答记录都在 Agent 执行过程里，这里只推进揭示指针。
+                  const intentId = msg.intentConfirmation.id;
+                  if (waitingIntentOwners.has(intentId) || (msg.intentConfirmation.status === "completed" && absorbedIntentIds.has(intentId))) return (
                     <HiddenMessageReveal key={`${conversationId ?? "draft"}-${i}-intent-absorbed`} index={i} advance={advance} />
                   );
                   return (
@@ -1405,7 +1422,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
                     <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
-                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={msg} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onRenameWorkbenchCard={onRenameWorkbenchCard} onDeleteWorkbenchCard={onDeleteWorkbenchCard} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
+                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={msg} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onRenameWorkbenchCard={onRenameWorkbenchCard} onDeleteWorkbenchCard={onDeleteWorkbenchCard} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
                     </MessageEnter>
                     {approval && approvalNotice ? (
                       <div
