@@ -187,9 +187,9 @@ function StageRecord({ stage, stopped }: { stage: AgentRound; stopped: boolean }
 }
 
 // 动画只推进展示游标，流式数据继续进入消息。下一段和正文均等实际收起动画结束后再挂载。
-function StageTimeline({ rounds, running, instant, stopped, durationMs, answeredIntro, answeredRow, onClosed }: {
+function StageTimeline({ rounds, running, instant, stopped, durationMs, intentBlocks, onClosed }: {
   rounds: AgentRound[]; running: boolean; instant: boolean; stopped: boolean;
-  durationMs?: number; answeredIntro?: string; answeredRow?: ReactNode; onClosed?: () => void;
+  durationMs?: number; intentBlocks?: ReactNode[]; onClosed?: () => void;
 }) {
   const { t, locale } = useLocale();
   const stages = visibleStages(rounds);
@@ -245,8 +245,7 @@ function StageTimeline({ rounds, running, instant, stopped, durationMs, answered
     {(!closed || open) && <motion.div initial={false} animate={{ height: finishing ? 22 : "auto", opacity: finishing ? 0 : 1 }}
       transition={{ duration: 0.2 }} onAnimationComplete={() => { if (finishing) setPhase("closed"); }}
       className="flex flex-col gap-[12px] overflow-hidden">
-      {answeredIntro && <p className="whitespace-pre-wrap">{answeredIntro}</p>}
-      {answeredRow}
+      {intentBlocks}
       {history.map((record, i) => <StageRecord key={i} stage={record} stopped={stopped && i === stages.length - 1} />)}
       {!closed && phase !== "pause" && <div key={`live-${current}`} className="flex flex-col gap-[12px]">
         {stage.summary && <p><Typewriter instant={skip} text={t(stage.summary)} speed={24} onDone={() => setTyped(true)} /></p>}
@@ -371,7 +370,7 @@ function LocalDeletionProcess({ stage, stopped, durationMs, summary }: { stage: 
   );
 }
 
-function ExecutionProcess({ running, stopped = false, waitingApproval = false, waitingConfirmation = false, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, durationMs, answeredIntro, answeredRow, onProgress, variant = "requirement", preset: customPreset, onGoalDone }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; waitingConfirmation?: boolean; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; durationMs?: number; answeredIntro?: string; answeredRow?: ReactNode; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void }) {
+function ExecutionProcess({ running, stopped = false, waitingApproval = false, waitingConfirmation = false, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, durationMs, intentBlocks, waitingIntent, onProgress, variant = "requirement", preset: customPreset, onGoalDone }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; waitingConfirmation?: boolean; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; durationMs?: number; intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean }; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void }) {
   const { t } = useLocale();
   const preset = customPreset ?? PROCESS_PRESETS[variant];
   const total = preset.actions.length;
@@ -397,6 +396,17 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
   }, [approval, running]);
 
   if (localDeletionStage) return <LocalDeletionProcess stage={localDeletionStage} stopped={stopped} durationMs={durationMs} summary={summary} />;
+  // 同一任务的 Agent 流程中途再发起一轮意图确认：前面已回答的记录、这轮引导文案与等待态
+  // 全部收在过程里，不铺成过程外的独立消息；回答后继续沿用这条过程，最终收起成「用时 X 秒」。
+  if (waitingIntent) {
+    return <div data-testid="process-waiting-intent" data-process-phase="waiting" className="flex w-full max-w-[768px] flex-col gap-[12px] text-[14px] leading-[22px] text-black/85 [overflow-wrap:anywhere]">
+      {intentBlocks}
+      <p className="whitespace-pre-wrap">{waitingIntent.intro}</p>
+      {waitingIntent.pending && <div role="status">
+        <ToolRows live stage={{ summary: "", actions: [{ label: "正在等待确认", icon: "react-check" }], progress: { shown: 1, batchStart: 0 } }} />
+      </div>}
+    </div>;
+  }
   if (waitingApproval || waitingConfirmation) {
     return <div role="status" className="text-[14px] leading-[22px]">
       <ToolRows live stage={{ summary: "", actions: [{ label: waitingConfirmation ? "正在等待确认" : "正在等待审批", icon: "react-check" }], progress: { shown: 1, batchStart: 0 } }} />
@@ -412,10 +422,9 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
   }
 
   if (controlled && running && !rounds?.length && !summary && !progress?.shown) {
-    if (answeredRow) return (
+    if (intentBlocks?.length) return (
       <div className="flex w-full max-w-[768px] flex-col gap-[12px] text-[14px] leading-[22px] text-black/85">
-        {answeredIntro && <p className="whitespace-pre-wrap">{answeredIntro}</p>}
-        {answeredRow}
+        {intentBlocks}
         <ToolLoading text={t(customPreset?.running ?? "正在思考")} />
       </div>
     );
@@ -432,7 +441,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
     progress: (running || stopped) && liveProgress ? liveProgress : { shown: actions.length, batchStart: actions.length },
   }];
   return <StageTimeline rounds={records} running={running} instant={instant} stopped={stopped}
-    durationMs={durationMs} answeredIntro={answeredIntro} answeredRow={answeredRow} onClosed={onGoalDone} />;
+    durationMs={durationMs} intentBlocks={intentBlocks} onClosed={onGoalDone} />;
 }
 
 function MergedProcess({ presets, durationMs }: { presets: ProcessPreset[]; durationMs?: number }) {
