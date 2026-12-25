@@ -18,7 +18,6 @@ import { CreateProjectDialog } from "../projects/ProjectViews";
 import { useLocale } from "../i18n";
 import { useDemoMode } from "../demo-mode";
 import { UsageNoticeBanner } from "../components/usage-notice-banner";
-import type { Artifact } from "../workbench/artifact";
 
 function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors }: {
   projects: ProjectItem[];
@@ -175,7 +174,7 @@ function suggestInStyle(shift: number, delay: number): CSSProperties {
   } as unknown as CSSProperties;
 }
 
-function HomeView({ input, onInputChange, inputTokens, onSend, attachments, onAddFiles, onRemoveAttachment, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors, artifacts, onOpenArtifact }: {
+function HomeView({ input, onInputChange, inputTokens, onSend, attachments, onAddFiles, onRemoveAttachment, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors }: {
   input: string;
   onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
   /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
@@ -192,9 +191,6 @@ function HomeView({ input, onInputChange, inputTokens, onSend, attachments, onAd
   onSelectProject: (id: number | null) => void;
   onCreateProject: (project: Omit<ProjectItem, "id">) => void;
   onOpenConnectors?: () => void;
-  /** 本地 Artifact 列表：刷新页面后从这里重新打开工作台。 */
-  artifacts?: Artifact[];
-  onOpenArtifact?: (id: string) => void;
 }) {
   const { t } = useLocale();
   const { isDemoMode, usageNotice } = useDemoMode();
@@ -220,28 +216,6 @@ function HomeView({ input, onInputChange, inputTokens, onSend, attachments, onAd
             <span className="home-greeting font-['PingFang SC'] text-[32px] font-medium leading-[42px] text-[rgba(0,0,0,0.88)] tracking-[0.032px]">{t("嗨，需要我为你做些什么？")}</span>
           </div>
           </div>
-          {/* 工作台是独立 Artifact：刷新页面后聊天消息不在了，从这里重新打开。
-              演示模式不展示这块（只隐藏入口，不删除 Artifact 数据，其他入口照常可用）。 */}
-          {!isDemoMode && artifacts && artifacts.length > 0 && onOpenArtifact && (
-            <div className="mt-[20px] w-full max-w-[640px] px-[24px]" data-home-artifacts>
-              <p className="mb-[8px] text-[12px] font-normal leading-[18px] text-[rgba(0,0,0,0.38)]">{t("最近工作台")}</p>
-              <div className="flex flex-col gap-[6px]">
-                {artifacts.slice(0, 5).map(artifact => (
-                  <button
-                    key={artifact.id}
-                    type="button"
-                    data-home-artifact
-                    data-artifact-id={artifact.id}
-                    onClick={() => onOpenArtifact(artifact.id)}
-                    className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] bg-white/80 px-[12px] py-[8px] text-left shadow-[0_0_12px_rgba(0,0,0,0.04)] transition-colors hover:bg-white"
-                  >
-                    <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{artifact.title}</span>
-                    <span className="shrink-0 text-[12px] leading-[18px] text-[rgba(0,0,0,0.38)]">v{artifact.currentVersion}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
           </div>
           <div className="mt-auto w-full shrink-0">
           {/* 推荐问题：纵向 3 条，默认透明无背景无阴影，hover 才出灰底；三条统一宽度撑满整行（设计稿 fill 布局），位于灰条上方。

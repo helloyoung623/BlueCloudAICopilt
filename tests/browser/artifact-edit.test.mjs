@@ -1,9 +1,9 @@
 // P2-0：工作台基础编辑能力。
-// 覆盖：进入编辑 → 改标题/指标/表格单元格 → 保存生成新版本 → 刷新重开仍是新内容；
+// 覆盖：进入编辑 → 改标题/指标/表格单元格 → 保存生成新版本；
 //       撤销丢弃草稿；未保存时关闭要二次确认，且不写库。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clickAria, sendMessage, waitForHome, waitForIdle, waitForPause, withPage } from "./harness.mjs";
+import { clickAria, sendMessage, waitForIdle, waitForPause, withPage } from "./harness.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app;
@@ -70,7 +70,7 @@ async function createRound(page, mock) {
  */
 const editTest = process.env.WORKBENCH_EDIT_ENTRY === "1" ? test : test.skip;
 
-editTest("P2-0 编辑 → 保存新版本 → 刷新重开；撤销与关闭确认不写库", { timeout: 180000 }, async () => {
+editTest("P2-0 编辑 → 保存新版本；撤销与关闭确认不写库", { timeout: 180000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     await page.evaluate(() => localStorage.removeItem("bluecloud.artifacts.v1"));
     const session = await createRound(page, mock);
@@ -112,21 +112,7 @@ editTest("P2-0 编辑 → 保存新版本 → 刷新重开；撤销与关闭确�
     assert.ok(savedText.includes("3400.00"), "指标数值已更新");
     assert.ok(savedText.includes("20"), "表格单元格已更新");
 
-    // ④ 刷新重开：恢复的是最后一次保存的内容
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await waitForHome(page);
-    await page.waitForSelector("[data-home-artifact]", { timeout: 8000 });
-    assert.ok(await page.$eval("[data-home-artifact]", el => el.textContent.includes("销售工作台")));
-    assert.ok(await page.$eval("[data-home-artifact]", el => el.textContent.includes("v2")), "首页入口显示当前版本");
-    await page.click("[data-home-artifact]");
-    await page.waitForSelector("[data-generative-ui-surface]", { timeout: 8000 });
-    await page.waitForFunction(() => (document.querySelector("aside")?.innerText ?? "").includes("3400.00"), { timeout: 8000 });
-    const reopened = await asideText(page);
-    assert.ok(reopened.includes("销售概览"), "刷新后仍是编辑后的模块标题");
-    assert.ok(reopened.includes("3400.00"), "刷新后仍是编辑后的指标");
-    assert.ok(reopened.includes("20"), "刷新后仍是编辑后的单元格");
-
-    // ⑤ 撤销：改了不保存，直接回到已保存内容，版本不变
+    // ④ 撤销：改了不保存，直接回到已保存内容，版本不变
     await enterEditing(page);
     await setValue(page, '[data-workbench-edit-module-title="0"]', "临时改名");
     await waitForEditState(page, "dirty");
@@ -137,7 +123,7 @@ editTest("P2-0 编辑 → 保存新版本 → 刷新重开；撤销与关闭确�
     assert.equal(afterCancel.includes("临时改名"), false, "撤销要丢掉草稿");
     assert.equal((await artifactsInStorage(page))[0].currentVersion, 2, "撤销不产生版本");
 
-    // ⑥ 未保存时关闭：先确认；继续编辑 / 放弃并关闭都不写库
+    // ⑤ 未保存时关闭：先确认；继续编辑 / 放弃并关闭都不写库
     await page.evaluate(() => document.querySelector("[data-workbench-edit-enter]")?.click());
     await page.waitForSelector("[data-workbench-editor]", { timeout: 4000 });
     await setValue(page, '[data-workbench-edit-module-title="0"]', "又要改名");
