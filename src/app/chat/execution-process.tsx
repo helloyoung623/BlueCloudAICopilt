@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { RadarArcLoader } from "../components/radar-arc-loader";
 import svgProgress from "@/imports/渐进式ReAct/svg-x4n03n8we0";
@@ -20,7 +20,7 @@ const REACT_ICONS: Partial<Record<ToolKind, string>> = {
   "react-check": "/assets/react-check.svg", "react-summarize": "/assets/react-summarize.svg",
   "react-execute": "/assets/react-execute.svg", "react-fail": "/assets/react-fail.svg",
 };
-function TaskIcon({ type, expanded = false }: { type: ToolKind; expanded?: boolean }) {
+export function TaskIcon({ type, expanded = false }: { type: ToolKind; expanded?: boolean }) {
   const wrap = (content: React.ReactNode) => <span className="relative size-[16px] shrink-0 overflow-hidden">{content}</span>;
   const reactSrc = REACT_ICONS[type];
   // 外部 SVG 的 path 不继承按钮样式，在图片层控制透明度，与内联图标保持一致。
@@ -187,9 +187,9 @@ function StageRecord({ stage, stopped }: { stage: AgentRound; stopped: boolean }
 }
 
 // 动画只推进展示游标，流式数据继续进入消息。下一段和正文均等实际收起动画结束后再挂载。
-function StageTimeline({ rounds, running, instant, stopped, durationMs, onClosed }: {
+function StageTimeline({ rounds, running, instant, stopped, durationMs, answeredIntro, answeredRow, onClosed }: {
   rounds: AgentRound[]; running: boolean; instant: boolean; stopped: boolean;
-  durationMs?: number; onClosed?: () => void;
+  durationMs?: number; answeredIntro?: string; answeredRow?: ReactNode; onClosed?: () => void;
 }) {
   const { t, locale } = useLocale();
   const stages = visibleStages(rounds);
@@ -245,6 +245,8 @@ function StageTimeline({ rounds, running, instant, stopped, durationMs, onClosed
     {(!closed || open) && <motion.div initial={false} animate={{ height: finishing ? 22 : "auto", opacity: finishing ? 0 : 1 }}
       transition={{ duration: 0.2 }} onAnimationComplete={() => { if (finishing) setPhase("closed"); }}
       className="flex flex-col gap-[12px] overflow-hidden">
+      {answeredIntro && <p className="whitespace-pre-wrap">{answeredIntro}</p>}
+      {answeredRow}
       {history.map((record, i) => <StageRecord key={i} stage={record} stopped={stopped && i === stages.length - 1} />)}
       {!closed && phase !== "pause" && <div key={`live-${current}`} className="flex flex-col gap-[12px]">
         {stage.summary && <p><Typewriter instant={skip} text={t(stage.summary)} speed={24} onDone={() => setTyped(true)} /></p>}
@@ -369,7 +371,7 @@ function LocalDeletionProcess({ stage, stopped, durationMs, summary }: { stage: 
   );
 }
 
-function ExecutionProcess({ running, stopped = false, waitingApproval = false, waitingConfirmation = false, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, durationMs, onProgress, variant = "requirement", preset: customPreset, onGoalDone }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; waitingConfirmation?: boolean; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; durationMs?: number; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void }) {
+function ExecutionProcess({ running, stopped = false, waitingApproval = false, waitingConfirmation = false, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, durationMs, answeredIntro, answeredRow, onProgress, variant = "requirement", preset: customPreset, onGoalDone }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; waitingConfirmation?: boolean; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; durationMs?: number; answeredIntro?: string; answeredRow?: ReactNode; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void }) {
   const { t } = useLocale();
   const preset = customPreset ?? PROCESS_PRESETS[variant];
   const total = preset.actions.length;
@@ -410,6 +412,13 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
   }
 
   if (controlled && running && !rounds?.length && !summary && !progress?.shown) {
+    if (answeredRow) return (
+      <div className="flex w-full max-w-[768px] flex-col gap-[12px] text-[14px] leading-[22px] text-black/85">
+        {answeredIntro && <p className="whitespace-pre-wrap">{answeredIntro}</p>}
+        {answeredRow}
+        <ToolLoading text={t(customPreset?.running ?? "正在思考")} />
+      </div>
+    );
     return <ToolLoading text={t(customPreset?.running ?? "正在思考")} />;
   }
 
@@ -423,7 +432,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
     progress: (running || stopped) && liveProgress ? liveProgress : { shown: actions.length, batchStart: actions.length },
   }];
   return <StageTimeline rounds={records} running={running} instant={instant} stopped={stopped}
-    durationMs={durationMs} onClosed={onGoalDone} />;
+    durationMs={durationMs} answeredIntro={answeredIntro} answeredRow={answeredRow} onClosed={onGoalDone} />;
 }
 
 function MergedProcess({ presets, durationMs }: { presets: ProcessPreset[]; durationMs?: number }) {

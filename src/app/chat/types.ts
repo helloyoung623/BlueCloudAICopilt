@@ -94,6 +94,13 @@ export type Message = {
   inputTokens?: InputToken[];
   approval?: ApprovalMessage;
   intentConfirmation?: IntentConfirmation;
+  // 意图确认提交后自动发出的回答消息：仍进入请求上下文与历史，但不渲染成用户气泡——
+  // 回答折叠在 Agent 执行过程的「用户已回答问题」详情里（发送失败时照常显示，保留重试入口）。
+  hidden?: boolean;
+  // 确认完成后归属到本轮执行过程的意图确认记录与引导文案：作为过程里的步骤展示，
+  // 不再单独占一条消息（过程被移除时旧消息自动回退独立展示）。
+  answeredIntent?: IntentConfirmation;
+  intentIntro?: string;
   // 用户发送或助手结束回复的毫秒时间戳；缺少时间的历史消息保留占位。
   at?: number;
   html?: string;

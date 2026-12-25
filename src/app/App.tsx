@@ -2726,12 +2726,26 @@ export default function App() {
         : { role: "process", text: "", thinking: true, variant: "requirement", runId, preset: buildQueryProcess(processText, cardDemo === "onedrive" ? "onedrive" : "outlook") };
     {
       const appendRun: (list: Message[]) => Message[] = prev => {
+        // 意图确认提交（含失败后的重试）：把原确认消息的引导文案与回答记录随本轮执行过程一起带走，
+        // 过程详情里展示「用户已回答问题」，原确认消息与隐藏回答不再单独占位；
+        // 若本轮过程被清掉（如无工具轮或发送失败），旧消息会自动回退独立展示，回答记录不丢。
+        const intentSource = isIntentAnswer
+          ? [...(isRetry ? prev.slice(0, retryFrom) : prev)].reverse().find(m =>
+              m.intentConfirmation && (options?.intentConfirmationId ? m.intentConfirmation.id === options.intentConfirmationId : m.intentConfirmation.status === "completed"))
+          : undefined;
+        const processWithIntent: Message = intentSource?.intentConfirmation
+          ? {
+              ...initialProcess,
+              intentIntro: intentSource.plainText || intentSource.text,
+              answeredIntent: { ...intentSource.intentConfirmation, status: "completed" as const },
+            }
+          : initialProcess;
         // 重试：保留原用户消息本身，清掉失败标记后重新挂上执行过程，不追加一条重复提问
         if (isRetry) {
           const source = isNewConversation ? retryBase : prev;
-          return retryUserMessages(source, retryFrom!, initialProcess);
+          return retryUserMessages(source, retryFrom!, processWithIntent);
         }
-        return [...freezePrevious(prev), { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments }, initialProcess];
+        return [...freezePrevious(prev), { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments, ...(isIntentAnswer ? { hidden: true } : {}) }, processWithIntent];
       };
       applyToConversation(convId, appendRun);
       if (options?.intentConfirmationId) persistLocalApproval("确认问题");

@@ -19,6 +19,7 @@ test("collectUserRounds 只取用户提问，按时间正序并过滤空文本",
     { role: "process", text: "执行过程" },
     { role: "user", text: "第二轮" },
     { role: "user", text: "   " },
+    { role: "user", text: "意图确认回答", hidden: true },
   ]);
   assert.deepEqual(rounds, [
     { messageIndex: 1, label: "第一轮 提问" },

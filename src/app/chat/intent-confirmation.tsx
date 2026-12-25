@@ -1,6 +1,8 @@
-import { useRef } from "react";
-import type { IntentAnswer, IntentConfirmation } from "./types";
+import { useRef, useState } from "react";
+import type { IntentAnswer, IntentConfirmation, IntentQuestion } from "./types";
 import { isOtherOption } from "./intent-options.mjs";
+import { TaskIcon } from "./execution-process";
+import { useLocale } from "../i18n";
 
 const blankAnswer = (): IntentAnswer => ({ values: [], other: "", otherSelected: false, text: "", skipped: false });
 const exceedsOptionLimit = (question: IntentConfirmation["questions"][number]) => {
@@ -25,6 +27,60 @@ export function formatIntentAnswers(group: IntentConfirmation): string {
       : [...(answer?.values ?? []).filter(value => !isOtherOption(value)), ...(answer?.otherSelected && answer.other.trim() ? [answer.other.trim()] : [])].join("、");
     return `${question.title}\n${value || "已跳过"}`;
   }).join("\n\n");
+}
+
+// 已回答问题的展示文案（「用户已回答问题」详情卡）：
+// 选择题多个选项用「；」分隔，文本题保留原换行；跳过或没答出有效内容的题显示为跳过。
+export function intentAnswerText(question: IntentQuestion, answer: IntentAnswer | undefined): { skipped: boolean; text: string } {
+  if (!answer || answer.skipped) return { skipped: true, text: "" };
+  if (question.type === "text") {
+    const text = answer.text.trim();
+    return text ? { skipped: false, text } : { skipped: true, text: "" };
+  }
+  const values = [
+    ...answer.values.filter(value => !isOtherOption(value)),
+    ...(answer.otherSelected && answer.other.trim() ? [answer.other.trim()] : []),
+  ];
+  return values.length ? { skipped: false, text: values.join("；") } : { skipped: true, text: "" };
+}
+
+// 确认完成后，执行过程里保留一条「用户已回答问题」记录（Figma 11308:85080）：
+// 平时只露出一行图标 + 文案，hover/聚焦时右侧才出现展开箭头；点击展开浅灰底的回答详情卡，
+// 卡片与文案左对齐（缩进 24px = 图标 16 + 间距 8），宽度撑满对话内容列。
+// variant="process" 时作为 Agent 执行过程里的一步，颜色/交互与过程步骤行保持一致。
+export function IntentAnsweredQuestions({ group, variant = "standalone" }: { group: IntentConfirmation; variant?: "standalone" | "process" }) {
+  const { t } = useLocale();
+  const [open, setOpen] = useState(false);
+  const inProcess = variant === "process";
+  const answers = group.questions.map(question => ({ question, answer: intentAnswerText(question, group.answers[question.id]) }));
+  return (
+    <section aria-label={t("用户已回答问题")} data-testid="intent-answered" data-intent-answered-variant={variant} className="flex w-full flex-col">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(value => !value)}
+        className={`group flex w-fit max-w-full items-center gap-[8px] rounded-[4px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e63f5] ${inProcess ? "text-black/55 transition-colors hover:text-[rgba(0,0,0,0.88)] [&_path]:transition-[fill-opacity] hover:[&_path]:[fill-opacity:0.88]" : ""}`}
+      >
+        <img src="/assets/react-question.svg" alt="" className="size-[16px] shrink-0" />
+        <span className={`whitespace-nowrap text-[14px] font-normal leading-[22px] ${inProcess ? "" : "text-[rgba(24,24,24,0.88)]"}`}>{t("用户已回答问题")}</span>
+        <span aria-hidden className={`flex shrink-0 transition-[opacity,transform] ${open ? "rotate-90 opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"}`}>
+          <TaskIcon type="chevron" expanded={false} />
+        </span>
+      </button>
+      {open && (
+        <div data-testid="intent-answer-detail" className="mt-[8px] ml-[24px] flex flex-col gap-[16px] rounded-[12px] bg-[#f7f7f7] px-[16px] py-[12px]">
+          {answers.map(({ question, answer }) => (
+            <div key={question.id} className="flex flex-col gap-[4px]">
+              <p className="text-[14px] font-medium leading-[22px] text-[rgba(24,24,24,0.88)] [overflow-wrap:anywhere]">{question.title}</p>
+              {answer.skipped
+                ? <p className="text-[14px] font-normal leading-[22px] text-[rgba(24,24,24,0.38)]">{t("跳过")}</p>
+                : <p className="whitespace-pre-wrap text-[14px] font-normal leading-[22px] text-[rgba(24,24,24,0.88)] [overflow-wrap:anywhere]">{answer.text}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
 }
 
 export function IntentConfirmationCard({ group, onChange, onSubmit, onCancel }: {
