@@ -408,7 +408,7 @@ function describeToolGoal(name, args) {
     const days = Math.min(7, Number(input.days) || 1)
     return `查看${location || '当地'}${days > 1 ? `未来 ${days} 天的` : '的'}天气预报`
   }
-  if (name === 'get_current_time') return '确认当前时间'
+  if (name === 'get_current_time') return describeToolAction(name, args)
   if (name === 'web_search') {
     const query = clip(input.query, 30)
     return query ? `查找与「${query}」相关的信息` : '查找最新信息'
@@ -500,16 +500,27 @@ function buildPlanRound(toolCalls, question, toolLog) {
 
   // 只从本批实际调用和之前的执行记录生成公开说明，不使用模型正文或计划 JSON。
   const searchOnly = actions.every(action => action.name === 'web_search')
-  const followUp = toolLog.some(entry => entry.name === 'web_search')
   const goals = [...new Set(actions.map(action => action.goal))]
-  const head = goals.length <= 2 ? goals.join('，并') : `处理${goals[0]}、${goals[1]}等事项`
-  let summary = `我会${toolLog.length ? '接着' : ''}${head}。`
+  const previousSearch = toolLog.filter(entry => entry.name === 'web_search').at(-1)
+  // 工具行已经说明算式、时间和技能名，重复报幕没有新增信息。
+  let summary = ''
   if (searchOnly && isBroadTodayNewsRequest(question)) {
-    summary = followUp ? '我会继续查找今天发布的其他新闻报道。' : '我会先查阅今天发布的新闻，找出值得关注的事件。'
-  } else if (searchOnly && goals.length > 1) {
+    summary = previousSearch ? '再查一下今天还有哪些重要报道。' : '先从今天发布的报道里筛选重要事件。'
+  } else if (searchOnly) {
     const topics = [...new Set(actions.map(action => action.query).filter(Boolean))]
-      .slice(0, 2).map(q => `「${q.length > 16 ? q.slice(0, 16) + '…' : q}」`).join('和')
-    if (topics) summary = `我会${followUp ? '继续' : ''}查找${topics}${goals.length > 2 ? '等主题' : ''}的相关信息。`
+    const names = topics.slice(0, 2).map(q => `「${q.length > 24 ? q.slice(0, 24) + '…' : q}」`).join('和')
+    const subject = names ? `${names}${topics.length > 2 ? '等主题' : ''}` : '这个主题'
+    if (previousSearch && !previousSearch.ok) summary = `上次检索没有成功，再查一次${subject}。`
+    else if (previousSearch) summary = `再补充一些关于${subject}的资料。`
+    else summary = topics.length > 1 ? `分开查找${subject}的资料。` : `查一下${subject}的相关资料。`
+  } else if (actions.every(a => a.name === 'create_automation')) {
+    summary = goals.length === 1 ? `创建前，先${goals[0]}。` : '逐项核对各个任务的执行时间和重复周期。'
+  } else if (actions.every(a => a.name === 'get_weather')) {
+    summary = goals.length > 1 ? '把几份天气预报放在一起看，方便比较。' : toolLog.length ? '' : `先${goals[0]}。`
+  } else if (goals.length === 2 && actions.some(a => a.goal !== a.action)) {
+    summary = `${goals[0]}，并${goals[1]}。`
+  } else if (goals.length === 1 && actions[0].goal !== actions[0].action && !toolLog.length) {
+    summary = `${goals[0]}。`
   }
   return { summary, title: intentSetTitle(actions), intents, slots }
 }
@@ -950,7 +961,7 @@ export function createRunContext(scope) {
     }
     const startText = workbenchPlan?.clarified
       ? buildClarifiedStartText(workbenchPlan?.answerText)
-      : '我会根据你的需求安排工作台的模块和页面布局。'
+      : '先确定工作台需要哪些模块，以及它们在页面上的位置。'
     startStep(0, startText, '工作台构建', '编排页面结构')
     while (!spec && attempts < 2) {
       const remaining = SPEC_BUDGET_MS - (Date.now() - specStartedAt)
@@ -983,7 +994,7 @@ export function createRunContext(scope) {
         const left = SPEC_BUDGET_MS - (Date.now() - specStartedAt)
         if (left >= 12000) {
           endStep(lastRound, false, '页面结构未通过校验', { errors: result.errors.slice(0, 4) })
-          startStep(attempts, '页面结构没有通过校验，我会根据报错修正工作台布局。', '结构修正', '修正页面结构')
+          startStep(attempts, '页面结构没有通过校验，正在根据报错调整布局。', '结构修正', '修正页面结构')
         }
       }
     }
@@ -1234,7 +1245,7 @@ export function createRunContext(scope) {
     const demo = sourcesAreDemo(sources)
 
     sse(res, 'plan.summary', {
-      text: '我会根据现有资料整理调研报告，标明信息来源。',
+      text: sources.length ? `找到 ${sources.length} 条资料，接下来整理报告并标明来源。` : '没有找到可引用的资料，这次无法生成调研报告。',
       title: '调研报告',
       round: step,
       intents: [{ type: 'generate', text: REPORT_STEP_LABEL, status: 'running' }],

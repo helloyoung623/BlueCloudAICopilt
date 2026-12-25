@@ -50,7 +50,7 @@ export async function streamDemoChat(options: StreamChatOptions): Promise<void> 
     emit({
       type: "plan.summary",
       data: {
-        text: "正在搭建工作台",
+        text: "先安排工作台的布局，让项目进度和关键指标一目了然。",
         title: "构建工作台",
         intents: [{ type: "workbench", text: "搭建工作台", status: "running" }],
         round: 0,
@@ -87,7 +87,7 @@ export async function streamDemoChat(options: StreamChatOptions): Promise<void> 
     emit({
       type: "plan.summary",
       data: {
-        text: "正在创建自动化任务",
+        text: `「${title}」的执行周期是${cycle}，时间定在 ${time}。`,
         title: "创建自动化任务",
         intents: [{ type: "automation", text: "创建自动化任务", status: "running" }],
         round: 0,

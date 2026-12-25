@@ -144,7 +144,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会计算 128×36+50。",
+          "text": "",
           "title": "算式计算",
           "round": 0,
           "intents": [
@@ -345,7 +345,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会计算 2+2，并计算 3+3。",
+          "text": "",
           "title": "算式计算",
           "round": 0,
           "intents": [
@@ -586,7 +586,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会计算 1+1。",
+          "text": "",
           "title": "算式计算",
           "round": 0,
           "intents": [
@@ -907,7 +907,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会计算 1+1。",
+          "text": "",
           "title": "算式计算",
           "round": 0,
           "intents": [
@@ -961,7 +961,7 @@
         "event": "verify.retry",
         "data": {
           "attempt": 2,
-          "summary": "回答没有通过检查，我会依据工具返回的结果重新整理。",
+          "summary": "初稿没有通过检查，正在根据工具返回的结果修订。",
           "title": "回答修订",
           "label": "依据工具结果重写回答",
           "note": "回答内容过短，可能没有真正生成"
@@ -1572,7 +1572,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会计算 0+0。",
+          "text": "",
           "title": "算式计算",
           "round": 0,
           "intents": [
@@ -1618,7 +1618,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会接着计算 1+0。",
+          "text": "",
           "title": "算式计算",
           "round": 1,
           "intents": [
@@ -1664,7 +1664,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会接着计算 2+0。",
+          "text": "",
           "title": "算式计算",
           "round": 2,
           "intents": [
@@ -1710,7 +1710,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会接着计算 3+0。",
+          "text": "",
           "title": "算式计算",
           "round": 3,
           "intents": [
@@ -1756,7 +1756,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会接着计算 4+0。",
+          "text": "",
           "title": "算式计算",
           "round": 4,
           "intents": [
@@ -1802,7 +1802,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会接着计算 5+0。",
+          "text": "",
           "title": "算式计算",
           "round": 5,
           "intents": [
@@ -1848,7 +1848,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会接着计算 6+0。",
+          "text": "",
           "title": "算式计算",
           "round": 6,
           "intents": [
@@ -1894,7 +1894,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会接着计算 7+0。",
+          "text": "",
           "title": "算式计算",
           "round": 7,
           "intents": [
@@ -1940,7 +1940,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会接着计算 8+0。",
+          "text": "",
           "title": "算式计算",
           "round": 8,
           "intents": [
@@ -1986,7 +1986,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会接着计算 9+0。",
+          "text": "",
           "title": "算式计算",
           "round": 9,
           "intents": [
@@ -2032,7 +2032,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会接着计算 10+0。",
+          "text": "",
           "title": "算式计算",
           "round": 10,
           "intents": [
@@ -2078,7 +2078,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会接着计算 11+0。",
+          "text": "",
           "title": "算式计算",
           "round": 11,
           "intents": [
@@ -3496,7 +3496,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会计算 2+2。",
+          "text": "",
           "title": "算式计算",
           "round": 0,
           "intents": [
@@ -3550,7 +3550,7 @@
         "event": "verify.retry",
         "data": {
           "attempt": 2,
-          "summary": "回答没有通过检查，我会依据工具返回的结果重新整理。",
+          "summary": "初稿没有通过检查，正在根据工具返回的结果修订。",
           "title": "回答修订",
           "label": "依据工具结果重写回答",
           "note": "回答里说「已经删除」，但本轮没有任何成功的执行记录"
@@ -3747,7 +3747,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会根据你的需求安排工作台的模块和页面布局。",
+          "text": "先确定工作台需要哪些模块，以及它们在页面上的位置。",
           "title": "工作台构建",
           "round": 0,
           "intents": [
@@ -3987,7 +3987,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会查找与「国产大模型 价格」相关的信息。",
+          "text": "查一下「国产大模型 价格」的相关资料。",
           "title": "资料检索",
           "round": 0,
           "intents": [
@@ -4058,7 +4058,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会根据现有资料整理调研报告，标明信息来源。",
+          "text": "找到 2 条资料，接下来整理报告并标明来源。",
           "title": "调研报告",
           "round": 1,
           "intents": [
@@ -4282,7 +4282,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会先查阅今天发布的新闻，找出值得关注的事件。",
+          "text": "先从今天发布的报道里筛选重要事件。",
           "title": "资料检索",
           "round": 0,
           "intents": [
@@ -4360,7 +4360,7 @@
           "attempt": 1,
           "title": "新闻摘要校对",
           "label": "对照报道校对新闻摘要",
-          "summary": "我会对照检索到的报道核对摘要，区分报道发布时间和事件发生时间。"
+          "summary": "报道发布时间和事件发生时间可能不同，接下来对照原始资料核对摘要。"
         }
       },
       {
@@ -5036,7 +5036,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会检查「喝水提醒」的定时任务设置是否齐全。",
+          "text": "创建前，先检查「喝水提醒」的定时任务设置是否齐全。",
           "title": "自动化配置",
           "round": 0,
           "intents": [
@@ -5247,7 +5247,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会查找与「2026 国内大模型 价格战」相关的信息。",
+          "text": "查一下「2026 国内大模型 价格战」的相关资料。",
           "title": "资料检索",
           "round": 0,
           "intents": [
@@ -5318,7 +5318,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会根据现有资料整理调研报告，标明信息来源。",
+          "text": "找到 2 条资料，接下来整理报告并标明来源。",
           "title": "调研报告",
           "round": 1,
           "intents": [
@@ -5550,7 +5550,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会根据现有资料整理调研报告，标明信息来源。",
+          "text": "没有找到可引用的资料，这次无法生成调研报告。",
           "title": "调研报告",
           "round": 0,
           "intents": [
@@ -5707,7 +5707,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会查找与「国产大模型 价格战」相关的信息。",
+          "text": "查一下「国产大模型 价格战」的相关资料。",
           "title": "资料检索",
           "round": 0,
           "intents": [
@@ -5778,7 +5778,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会根据现有资料整理调研报告，标明信息来源。",
+          "text": "找到 2 条资料，接下来整理报告并标明来源。",
           "title": "调研报告",
           "round": 1,
           "intents": [
@@ -6002,7 +6002,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会查找与「国产大模型 价格战」相关的信息。",
+          "text": "查一下「国产大模型 价格战」的相关资料。",
           "title": "资料检索",
           "round": 0,
           "intents": [
@@ -6073,7 +6073,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会根据现有资料整理调研报告，标明信息来源。",
+          "text": "找到 2 条资料，接下来整理报告并标明来源。",
           "title": "调研报告",
           "round": 1,
           "intents": [
@@ -6313,7 +6313,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会查找与「咖啡市场 格局」相关的信息。",
+          "text": "查一下「咖啡市场 格局」的相关资料。",
           "title": "资料检索",
           "round": 0,
           "intents": [
@@ -6358,7 +6358,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会根据现有资料整理调研报告，标明信息来源。",
+          "text": "没有找到可引用的资料，这次无法生成调研报告。",
           "title": "调研报告",
           "round": 1,
           "intents": [
@@ -6580,7 +6580,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会查找与「国产大模型 价格战」相关的信息。",
+          "text": "查一下「国产大模型 价格战」的相关资料。",
           "title": "资料检索",
           "round": 0,
           "intents": [
@@ -6651,7 +6651,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会根据现有资料整理调研报告，标明信息来源。",
+          "text": "找到 2 条资料，接下来整理报告并标明来源。",
           "title": "调研报告",
           "round": 1,
           "intents": [
@@ -6965,7 +6965,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会查找与「新能源 行业 现状」相关的信息。",
+          "text": "查一下「新能源 行业 现状」的相关资料。",
           "title": "资料检索",
           "round": 0,
           "intents": [
@@ -7036,7 +7036,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会根据现有资料整理调研报告，标明信息来源。",
+          "text": "找到 2 条资料，接下来整理报告并标明来源。",
           "title": "调研报告",
           "round": 1,
           "intents": [
@@ -7300,7 +7300,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会查找与「新能源 行业 现状」相关的信息。",
+          "text": "查一下「新能源 行业 现状」的相关资料。",
           "title": "资料检索",
           "round": 0,
           "intents": [
@@ -7371,7 +7371,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会根据现有资料整理调研报告，标明信息来源。",
+          "text": "找到 2 条资料，接下来整理报告并标明来源。",
           "title": "调研报告",
           "round": 1,
           "intents": [
@@ -7635,7 +7635,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会查找与「新能源 价格 趋势」相关的信息。",
+          "text": "查一下「新能源 价格 趋势」的相关资料。",
           "title": "资料检索",
           "round": 0,
           "intents": [
@@ -7706,7 +7706,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会根据现有资料整理调研报告，标明信息来源。",
+          "text": "找到 2 条资料，接下来整理报告并标明来源。",
           "title": "调研报告",
           "round": 1,
           "intents": [
@@ -7970,7 +7970,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会查找与「国产大模型 价格」相关的信息。",
+          "text": "查一下「国产大模型 价格」的相关资料。",
           "title": "资料检索",
           "round": 0,
           "intents": [
@@ -8030,7 +8030,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会根据现有资料整理调研报告，标明信息来源。",
+          "text": "找到 1 条资料，接下来整理报告并标明来源。",
           "title": "调研报告",
           "round": 1,
           "intents": [
@@ -8244,7 +8244,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会查找与「国产大模型 价格」相关的信息。",
+          "text": "查一下「国产大模型 价格」的相关资料。",
           "title": "资料检索",
           "round": 0,
           "intents": [
@@ -8315,7 +8315,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会根据现有资料整理调研报告，标明信息来源。",
+          "text": "找到 2 条资料，接下来整理报告并标明来源。",
           "title": "调研报告",
           "round": 1,
           "intents": [
@@ -8539,7 +8539,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会查找与「大模型 价格」相关的信息。",
+          "text": "查一下「大模型 价格」的相关资料。",
           "title": "资料检索",
           "round": 0,
           "intents": [
@@ -8610,7 +8610,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会根据现有资料整理调研报告，标明信息来源。",
+          "text": "找到 2 条资料，接下来整理报告并标明来源。",
           "title": "调研报告",
           "round": 1,
           "intents": [
@@ -8834,7 +8834,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会加载技能「research」。",
+          "text": "",
           "title": "任务执行",
           "round": 0,
           "intents": [
@@ -9037,7 +9037,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会加载技能「research」。",
+          "text": "",
           "title": "任务执行",
           "round": 0,
           "intents": [
@@ -9338,7 +9338,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "我会加载技能「research」。",
+          "text": "",
           "title": "任务执行",
           "round": 0,
           "intents": [

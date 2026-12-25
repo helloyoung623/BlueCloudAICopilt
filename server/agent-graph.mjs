@@ -788,7 +788,7 @@ export function buildChatGraph(ctx, options = {}) {
       if (newsSummary) {
         ctx.emit('verify.start', {
           attempt: 1, title: '新闻摘要校对', label: '对照报道校对新闻摘要',
-          summary: '我会对照检索到的报道核对摘要，区分报道发布时间和事件发生时间。',
+          summary: '报道发布时间和事件发生时间可能不同，接下来对照原始资料核对摘要。',
         })
         const checked = await ctx.checkNewsSummary(finalAnswer, state.toolLog, state.input.lastUserContent, state.conversation)
         if (ctx.isClosed()) return { next: 'end' }
@@ -814,7 +814,7 @@ export function buildChatGraph(ctx, options = {}) {
       if (ctx.isClosed()) return { next: 'end' }
       if (!verdict.ok && !newsSummary) {
         retried = true
-        ctx.emit('verify.retry', { attempt: 2, summary: '回答没有通过检查，我会依据工具返回的结果重新整理。', title: '回答修订', label: '依据工具结果重写回答', note: verdict.note })
+        ctx.emit('verify.retry', { attempt: 2, summary: '初稿没有通过检查，正在根据工具返回的结果修订。', title: '回答修订', label: '依据工具结果重写回答', note: verdict.note })
         const rewritten = await ctx.rewriteAnswer(finalAnswer, verdict, state.conversation)
         if (ctx.isClosed()) return { next: 'end' }
         if (ctx.htmlToPlain(rewritten).trim().length >= 8) finalAnswer = rewritten

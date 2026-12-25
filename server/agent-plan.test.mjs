@@ -131,7 +131,7 @@ test('执行过程只显示真实天气调用，不采信模型添加的计划',
   assert.deepEqual(plan.intents, [{ type: 'read', text: '获取北京未来2天天气', status: 'running' }])
   assert.deepEqual(plan.slots, [0])
   assert.equal(plan.title, '天气查询')
-  assert.equal(plan.text, '我会查看北京未来 2 天的天气预报。')
+  assert.equal(plan.text, '先查看北京未来 2 天的天气预报。')
   assert.equal(events.filter(e => e.event === 'plan.summary').length, 1)
   assert.equal(events.find(e => e.event === 'verify.start').data.summary, undefined)
   assert.ok(!JSON.stringify(plan).includes('出行'))
@@ -152,6 +152,7 @@ test('多个真实工具调用都有对应步骤，不额外推断分析动作',
     answer: '<p>当前时间已查询，计算结果为4。</p>',
   })
   const plan = events.find(event => event.event === 'plan.summary')?.data
+  assert.equal(plan.text, '', '时间和算式在操作行里已经说清楚')
   assert.deepEqual(plan.intents.map(intent => intent.text), ['获取当前日期与时间', '计算 2+2'])
   assert.deepEqual(plan.slots, [0, 1])
   assert.deepEqual(events.filter(event => event.event === 'tool.call').map(event => event.data.name), ['get_current_time', 'calculate'])
@@ -223,7 +224,7 @@ test('自动化条件不齐时，不把核对条件写成已配置任务', async
   })
   const plan = events.find(event => event.event === 'plan.summary')?.data
   const result = events.find(event => event.event === 'tool.result')?.data
-  assert.equal(plan.text, '我会检查「汇总邮件」的定时任务设置是否齐全。')
+  assert.equal(plan.text, '创建前，先检查「汇总邮件」的定时任务设置是否齐全。')
   assert.equal(result.label, '核对任务条件')
   assert.equal(result.output.created, false)
   assert.ok(events.some(event => event.event === 'run.end'))
@@ -344,7 +345,7 @@ test('今日新闻基于新闻摘要生成总结，而不是用标题列表替�
   assert.match(answer, /报道发布时间不一定是事件发生时间/)
   assert.doesNotMatch(answer, /39年前|仅凭标题|今天发生的一些重要事件|新闻来源/)
   const plan = events.find(event => event.event === 'plan.summary').data
-  assert.match(plan.text, /^我会先查阅今天发布的新闻/)
+  assert.match(plan.text, /^先从今天发布的报道/)
   assert.deepEqual(events.filter(e => e.event.startsWith('tool.') || e.event.startsWith('verify.')).map(e => e.event),
     ['tool.call', 'tool.result', 'verify.start', 'verify.check', 'verify.result'])
   assert.match(events.find(e => e.event === 'verify.start').data.summary, /核对摘要/)
