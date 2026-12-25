@@ -135,13 +135,13 @@ export function loadModelSwitch(options = {}) {
 }
 
 /**
- * 配额（加权积分限流）默认额度：演示模式每人每天 10 分、每分钟 10 次；
+ * 配额（加权积分限流）默认额度：演示模式每人每天 50 分、每分钟 10 次；
  * 正式模式（已输 6 位密码解锁）每天 200 分、每分钟 30 次。
  * 都能用环境变量覆盖，见 .env.example。
  */
 export const DEFAULT_QUOTA_LIMITS = {
   // ipDailyCapPoints：演示模式额外按 IP 兜底的每日上限（防止删掉匿名 Cookie 反复换身份刷额度）。
-  demo: { dailyPoints: 10, burstPerMin: 10, ipDailyCapPoints: 50 },
+  demo: { dailyPoints: 50, burstPerMin: 10, ipDailyCapPoints: 50 },
   full: { dailyPoints: 200, burstPerMin: 30, ipDailyCapPoints: 0 },
 }
 

@@ -17,6 +17,7 @@ delete process.env.UPSTASH_REDIS_REST_URL
 delete process.env.UPSTASH_REDIS_REST_TOKEN
 
 const {
+  DEFAULT_QUOTA_LIMITS,
   QUOTA_MODE,
   buildSubjectCookie,
   createMemoryBackend,
@@ -229,6 +230,11 @@ test('普通问答扣 1 分、调研报告与工作台各扣 5 分', async () =>
   const peeked = await store.peek({ subject: 'uid:a', mode: QUOTA_MODE.FULL })
   assert.equal(peeked.used, 11)
   assert.equal(peeked.dailyLimit, 200)
+})
+
+test('默认额度：演示模式每天 50 分，正式模式每天 200 分', () => {
+  assert.equal(DEFAULT_QUOTA_LIMITS.demo.dailyPoints, 50)
+  assert.equal(DEFAULT_QUOTA_LIMITS.full.dailyPoints, 200)
 })
 
 test('演示模式 10 分上限、正式模式 200 分上限，且两个命名空间互不挤占', async () => {
