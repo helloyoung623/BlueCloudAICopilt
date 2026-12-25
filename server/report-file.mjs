@@ -12,7 +12,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx'
 import PDFDocument from 'pdfkit'
-import { REPORT_BASIS_NOTE } from './report-build.mjs'
+import { reportBasis } from './report-build.mjs'
 
 export const REPORT_MIME = Object.freeze({
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -70,7 +70,7 @@ export function renderReportMarkdown(report, { sources = [], demo = false, gener
   const lines = [`# ${report.title}`, '']
   lines.push(`- 生成时间：${formatDate(generatedAt)}`)
   if (demo) lines.push('- **演示模式：本报告在演示环境生成，内容取自实时检索结果的标题与摘要，未经人工复核，请不要当作正式结论或对外引用。**')
-  lines.push(`- 依据范围：${REPORT_BASIS_NOTE}`)
+  lines.push(`- 依据范围：${reportBasis(sources)}`)
   lines.push('')
   if (report.summary) lines.push('## 结论摘要', '', report.summary, '')
   for (const section of report.sections ?? []) {
@@ -115,7 +115,7 @@ export async function renderReportDocx(report, { sources = [], demo = false, gen
   }
   children.push(new Paragraph({
     spacing: { after: 200 },
-    children: [new TextRun({ text: `依据范围：${REPORT_BASIS_NOTE}`, font: DOCX_FONT, size: 18, color: '666666' })],
+    children: [new TextRun({ text: `依据范围：${reportBasis(sources)}`, font: DOCX_FONT, size: 18, color: '666666' })],
   }))
   if (report.summary) {
     children.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun({ text: '结论摘要', font: DOCX_FONT })] }))
@@ -196,7 +196,7 @@ export function renderReportPdf(report, { sources = [], demo = false, generatedA
     doc.fontSize(10).fillColor('#B45309').text('演示模式：本报告在演示环境生成，内容取自实时检索结果的标题与摘要，未经人工复核，请不要当作正式结论或对外引用。', { width })
     doc.moveDown(0.4)
   }
-  doc.fontSize(9).fillColor('#666666').text(`依据范围：${REPORT_BASIS_NOTE}`, { width })
+  doc.fontSize(9).fillColor('#666666').text(`依据范围：${reportBasis(sources)}`, { width })
   doc.moveDown(0.6)
   doc.fillColor('#111111')
 

@@ -23,10 +23,26 @@ function stripHtml(html) {
 const DONE_CLAIM = /(已经|已)([^。！？\n]{0,6}?)(创建|新建|添加|发送给|发送|发出|删除|移除|更新|修改|设置|配置|提交|安排|保存|写入|建好|发好)/
 const PLANNED = /(准备|将要|即将|待|需要|请|要|可以|能否|如果|一旦|计划)/
 
-function findDoneClaim(plain) {
-  for (const match of plain.matchAll(new RegExp(DONE_CLAIM.source, 'g'))) {
-    if (PLANNED.test(match[2] ?? '')) continue
-    return match[0]
+// Match every action independently. A successful write never proves a send or a deletion.
+export function unsupportedAction(answer, log = []) {
+  const plain = stripHtml(answer)
+  const writes = log.filter(t => t.ok && t.output?.created === true).map(t => t.name)
+  for (const clause of plain.split(/[。！？，,；;\n]/)) {
+    for (const m of clause.matchAll(new RegExp(DONE_CLAIM.source, 'g'))) {
+      if (PLANNED.test(m[2]) || /尚未$|未$|是否$/.test(clause.slice(0, m.index))) continue
+      const action = m[3]
+      const target = clause.slice(m.index, m.index + 50)
+      if (/发送|发出|发好|提交|修改|更新|写入/.test(action) || /并(?:已)?发送/.test(target)) return m[0]
+      if (/删除|移除/.test(action)) {
+        if (!log.some(t => t.name === 'debug_delete_note' && t.ok && t.output?.deleted)) return m[0]
+        continue
+      }
+      const required = /工作台|看板/.test(target) ? 'create_workbench'
+        : /定时|提醒|任务|自动化|日程/.test(target) ? 'create_automation' : ''
+      if (!required || !writes.includes(required)) return m[0]
+    }
+    if (/(?:邮件|消息|周报)(?:发送成功|发送完毕)|已(?:经)?(?:为您|为你)?(?:读完|阅读|读取)(?:了)?(?:网页|链接|全文)/.test(clause)
+        && (/发送/.test(clause) || !log.some(t => t.ok && t.name === 'read_url'))) return '发送或阅读'
   }
   return ''
 }
@@ -53,9 +69,7 @@ export function verifyAnswer({ answerHtml, toolLog = [], sources = [] }) {
     tooShort ? '回答内容过短，可能没有真正生成' : '')
 
   // 2) 完成态断言有没有依据
-  const claims = findDoneClaim(plain)
-  const okWrites = toolLog.filter(entry => entry.ok && WRITE_TOOLS.has(entry.name)
-    && !(entry.output && entry.output.created === false))
+  const claims = unsupportedAction(plain, toolLog)
   const failedWrites = toolLog.filter(entry => WRITE_TOOLS.has(entry.name)
     && entry.output && entry.output.created === false)
   const failedTools = toolLog.filter(entry => !entry.ok)
@@ -63,11 +77,13 @@ export function verifyAnswer({ answerHtml, toolLog = [], sources = [] }) {
   const dishonestFailure = failedTools.length > 0 && !APOLOGY.test(plain) && Boolean(claims)
   let claimOk = true
   let claimDetail = ''
-  if (claims && okWrites.length === 0 && !dishonestFailure) {
+  if (claims) {
     claimOk = false
     claimDetail = failedWrites.length
       ? `回答里说「${claims}」，但任务条件不齐、并没有创建成功`
-      : `回答里说「${claims}」，但本轮没有任何成功的执行记录`
+      : toolLog.some(t => t.ok && WRITE_TOOLS.has(t.name))
+        ? `回答里说「${claims}」，但本轮没有对应的成功执行记录`
+        : `回答里说「${claims}」，但本轮没有任何成功的执行记录`
   }
   push('evidence', '核对完成动作是否有依据', claimOk, claimDetail)
 
@@ -147,4 +163,10 @@ export function buildRewritePrompt({ fails, warns }) {
     '要求：只陈述真实发生的事；没有成功的动作不要写成「已完成」；条件不齐就直接向用户说明缺什么、并给出一个明确的追问。',
     '如果用户一次问了好几件事，重写时每一件都要回答到（上面的问题就说明有遗漏项）。',
   ].join('\n')
+}
+
+// 多目标整理任务偶尔把系统时间误写成材料的一部分。只剔除额外的独立日期抬头。
+export function stripExtraDate(answer, question) {
+  if (/日期|今天|今日|几号|时间|\d{4}[-年/.]/.test(question)) return answer
+  return answer.replace(/^\s*(?:<p>)?(?:<strong>)?当前日期[：:]\s*(?:<\/strong>)?\d{4}[-年/.]\d{1,2}[-月/.]\d{1,2}日?(?:<\/strong>)?(?:<\/p>|<br\s*\/?>|\r?\n)\s*/i, '')
 }
