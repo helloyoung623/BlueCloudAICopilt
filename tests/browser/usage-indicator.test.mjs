@@ -41,22 +41,40 @@ test("演示用量按提问递减、按阈值变色，耗尽后阻止提问并�
         const fill = element.querySelector("[data-usage-fill]");
         const needle = element.querySelector("[data-usage-needle]");
         const track = element.querySelector("svg > circle");
+        const empty = element.querySelector("[data-usage-empty]");
         return {
+          tag: element.tagName,
+          cursor: getComputedStyle(element).cursor,
+          empty: Boolean(empty),
+          emptyFills: [...(empty?.querySelectorAll("path, rect") ?? [])].map(node => node.getAttribute("fill")),
           color: fill?.getAttribute("stroke") ?? null,
           progress: fill ? Number(fill.getAttribute("stroke-dasharray").split(" ")[0]) : 0,
-          trackLength: Number(track.getAttribute("stroke-dasharray").split(" ")[0]),
-          startAngle: Number(track.getAttribute("transform").match(/rotate\(([^ ]+)/)[1]),
-          needleColor: needle.getAttribute("fill"),
-          angle: Number(needle.getAttribute("transform").match(/rotate\(([^ ]+)/)[1]),
+          trackLength: track ? Number(track.getAttribute("stroke-dasharray").split(" ")[0]) : null,
+          startAngle: track ? Number(track.getAttribute("transform").match(/rotate\(([^ ]+)/)[1]) : null,
+          needleColor: needle?.getAttribute("fill") ?? null,
+          angle: needle ? Number(needle.getAttribute("transform").match(/rotate\(([^ ]+)/)[1]) : null,
         };
       });
-      assert.equal(state.color, remaining === 0 ? null : remaining > 30 ? "#5e5e5e" : remaining > 10 ? "#f3c63d" : "#fc5926");
-      assert.equal(state.needleColor, remaining === 0 ? "#dcdcdc" : "#5e5e5e");
-      assert.ok(state.angle < previousAngle, `指针应随余量下降：${remaining}%`);
-      assert.ok(state.progress < previousProgress, `弧线应随余量下降：${remaining}%`);
-      assert.ok(Math.abs(state.progress / state.trackLength - remaining / 100) < 1e-10);
-      assert.ok(Math.abs(state.angle - state.startAngle - state.trackLength * 3.6 * remaining / 100) < 1e-10);
-      previousAngle = state.angle;
+      assert.equal(state.tag, "DIV", "额度图标不是可点击按钮");
+      assert.equal(state.cursor, "default", "额度图标不显示可点击手势");
+      if (remaining === 0) {
+        assert.equal(state.empty, true, "额度为 0 时显示空弧 + 感叹号图标");
+        assert.deepEqual(state.emptyFills, ["#DCDCDC", "#DCDCDC", "#D9D9D9"]);
+        assert.equal(state.color, null, "额度为 0 时不画彩色弧线");
+        assert.equal(state.needleColor, null, "额度为 0 时不画指针");
+        assert.equal(state.angle, null);
+        assert.equal(state.progress, 0);
+        assert.ok(state.progress < previousProgress, "弧线应随余量下降：0%");
+      } else {
+        assert.equal(state.empty, false);
+        assert.equal(state.color, remaining > 30 ? "#5e5e5e" : remaining > 10 ? "#f3c63d" : "#fc5926");
+        assert.equal(state.needleColor, "#5e5e5e");
+        assert.ok(state.angle < previousAngle, `指针应随余量下降：${remaining}%`);
+        assert.ok(state.progress < previousProgress, `弧线应随余量下降：${remaining}%`);
+        assert.ok(Math.abs(state.progress / state.trackLength - remaining / 100) < 1e-10);
+        assert.ok(Math.abs(state.angle - state.startAngle - state.trackLength * 3.6 * remaining / 100) < 1e-10);
+        previousAngle = state.angle;
+      }
       previousProgress = state.progress;
       if ([100, 90, 30, 10, 0].includes(remaining)) {
         await page.hover(meter);
@@ -127,10 +145,10 @@ test("演示用量按提问递减、按阈值变色，耗尽后阻止提问并�
       containerWidth: 32, containerHeight: 32, gaugeWidth: 20, gaugeHeight: 20, leftInset: 6, topInset: 6,
     });
     await page.hover(meter);
-    assert.equal(await page.$eval(meter, element => getComputedStyle(element.closest("button")).backgroundColor), "rgb(242, 242, 242)");
+    assert.equal(await page.$eval(meter, element => getComputedStyle(element).backgroundColor), "rgb(242, 242, 242)");
     await page.mouse.move(800, 100);
     await page.waitForSelector(panel, { hidden: true });
-    assert.equal(await page.$eval(meter, element => getComputedStyle(element.closest("button")).backgroundColor), "rgba(0, 0, 0, 0)");
+    assert.equal(await page.$eval(meter, element => getComputedStyle(element).backgroundColor), "rgba(0, 0, 0, 0)");
   }, { isolated: true, skipSplash: true });
 });
 
@@ -168,29 +186,27 @@ test("悬停面板可移入、点击用量中心并通过键盘关闭", { timeou
     await page.waitForFunction(() => document.body.textContent?.includes("用量中心暂未开放"));
     await page.keyboard.press("Escape");
     await page.waitForSelector(panel, { hidden: true });
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-expanded")), "false");
-    await page.keyboard.press("Enter");
+    // 额度图标不可点击：没有按钮元素，点击后也不会额外改变交互语义
+    assert.equal(await page.evaluate(() => Boolean(document.querySelector('[role="meter"][aria-label="剩余用量"]')?.closest("button"))), false);
+    await page.hover(meter);
     await page.waitForSelector(panel, { visible: true });
-    await page.keyboard.press("Tab");
-    assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), "用量中心");
+    await page.mouse.move(800, 100);
+    await page.waitForSelector(panel, { hidden: true });
   }, { isolated: true, skipSplash: true });
 });
 
-test("窄屏导航中的用量面板可点击且不会被弹窗遮挡", { timeout: 60000 }, async () => {
+test("窄屏导航中的用量面板悬停展开且不会被弹窗遮挡", { timeout: 60000 }, async () => {
   await withPage(browser, app, async ({ page }) => {
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
     await page.waitForSelector('button[aria-label="展开导航"]', { visible: true });
     await page.click('button[aria-label="展开导航"]');
-    const mobileMeter = await page.waitForSelector(meter, { visible: true });
+    await page.waitForSelector(meter, { visible: true });
     await page.waitForFunction(selector => {
       const bounds = document.querySelector(selector)?.getBoundingClientRect();
       return bounds && bounds.width >= 32 && bounds.left >= 0;
     }, {}, meter);
-    await mobileMeter.click();
+    await page.hover(meter);
     await page.waitForSelector(panel, { visible: true });
-    await page.$eval(meter, element => element.closest("button").focus());
-    await page.keyboard.press("Tab");
-    assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), "用量中心");
     await page.click(`${panel} button`);
     await page.waitForFunction(() => document.body.textContent?.includes("用量中心暂未开放"));
     await page.keyboard.press("Escape");

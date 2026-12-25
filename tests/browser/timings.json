@@ -52,5 +52,6 @@
   "workbench-fullscreen-input.test.mjs": 4.8,
   "workbench-library.test.mjs": 38.3,
   "workbench-loading-ripple.test.mjs": 20.7,
-  "workbench-render.test.mjs": 87.4
+  "workbench-render.test.mjs": 87.4,
+  "workbench-responsive.test.mjs": 5.6
 }

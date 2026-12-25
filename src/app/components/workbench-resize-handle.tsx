@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 
 // 工作台分栏：对话区 / 预览区的最小宽度，以及默认占比（对话区 1/4）。
 export const WORKBENCH_MIN_WIDTH = 320;
+/** 对话区与预览区并排所需的最小内容宽度：两侧各 320px。 */
+export const WORKBENCH_SPLIT_MIN_WIDTH = WORKBENCH_MIN_WIDTH * 2;
 export const WORKBENCH_DEFAULT_RATIO = 0.25;
 const STORAGE_KEY = "wb:workbench-split-ratio";
 
