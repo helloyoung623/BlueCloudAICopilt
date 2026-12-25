@@ -777,3 +777,22 @@ test('报告补搜的新资料进入整理提示、引用和唯一一份文件�
   assert.equal(end.sources[2].url, 'https://example.com/pricing')
   assert.match(end.text, /定价为30元 \[3\]/)
 })
+
+test('普通联网对比补搜后撤下工具，新证据进入最终回答和来源列表', async () => {
+  const { events, rawRequests } = await runScenario({
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '联网搜索对比办公软件的定价' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 's1', name: 'web_search', args: { query: '办公软件' } }]), 'tool_calls')
+      : stream({ content: i === 1 ? '<p>暂时只有产品介绍。</p>' : '<p>企业版每月定价为30元。</p>' }),
+    external: url => url.hostname === 'news.google.com' && url.searchParams.get('q')?.includes('定价')
+      ? new Response('<rss><channel><item><title>企业版每月定价为30元</title><link>https://example.com/enterprise</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>企业版每月定价为30元</description></item></channel></rss>')
+      : externalFetch(url),
+  })
+  const synthesis = rawRequests.find(r => r.messages.at(-1)?.content?.includes('不可信的外部资料直接完整回答'))
+  assert.equal(synthesis?.tools, undefined)
+  assert.match(synthesis.messages.at(-1).content, /定价为30元/)
+  assert.equal(events.filter(e => e.event === 'answer.start').length, 1)
+  const end = events.find(e => e.event === 'run.end').data
+  assert.equal(end.sources[2].url, 'https://example.com/enterprise')
+  assert.match(end.text, /定价为30元/)
+})

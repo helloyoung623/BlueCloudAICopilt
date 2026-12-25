@@ -968,6 +968,14 @@ export function buildChatGraph(ctx, options = {}) {
           flags: { ...state.flags, researchChecked: true, repair: true }, capped: true, next: 'agent',
         }
       }
+      if (result.log.length > state.toolLog.length) {
+        // 未取得新证据也记录实际尝试，避免普通验收再发起同一轮补搜。
+        const answer = answerHtml + (result.limitation ? `<p>${result.limitation}</p>` : '')
+        return {
+          toolLog: result.log, step: result.step, tasks: await reviewTasks(ctx, state, answer),
+          final: { ...state.final, answer }, clarifyChecked: answer, next: 'finalize',
+        }
+      }
     }
     const tasks = report ? state.tasks : await reviewTasks(ctx, state, answerHtml)
     if (tasks?.length && !report) ctx.emit('task.progress', { tasks })

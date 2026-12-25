@@ -37,7 +37,10 @@ export function allowsResearch(state) {
   const report = reportFormats?.length > 0
   if (state.final?.skipResearch || !activeToolNames?.includes('web_search') || state.capped || state.flags?.reportSearchForced
       || isBroadTodayNewsRequest(question) || /(?:不要|不必|禁止|无需|不用|别|不允许)(?:再|额外)?(?:联网|搜索|检索|上网)|仅(?:根据|依据|使用)|只(?:根据|依据|使用|看|读)|do not (?:search|browse)/i.test(question)) return false
-  if (!report && (intentMode !== 'research' || !state.toolLog.some(t => t.name === 'web_search'))) return false
+  if (!report) {
+    if (!state.toolLog.some(t => t.name === 'web_search')) return false
+    if (intentMode !== 'research' && !/联网搜索|多轮搜索|补充检索|查证|交叉验证|对比|比较/.test(question)) return false
+  }
   return !/https?:\/\//i.test(question) || /联网|搜索|检索|其他来源/.test(question)
 }
 
@@ -75,7 +78,7 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
   const remaining = () => ctx.reportRemainingMs() - (report ? ctx.reportReserveMs : 16000)
   const stopped = () => ctx.signal?.aborted || ctx.isClosed()
   const log = [...state.toolLog]
-  const queries = log.filter(t => t.name === 'web_search').map(previousQuery).filter(Boolean)
+  const queries = log.filter(t => t.name === 'web_search').map(previousQuery).filter(q => typeof q === 'string' && q.trim())
   const seen = new Set(queries.map(normalize))
   const base = state.input.reportQuery || reportSearchQuery(question)
   const attempted = new Set(log.filter(t => t.name === 'read_url' && t.ok).map(t => t.output.url))
