@@ -375,3 +375,92 @@ test("关闭问题不发送新消息，刷新后不再出现", { timeout: 90000 
     assert.deepEqual(errors, []);
   });
 });
+
+test("提交回答后并入执行过程，过程内可展开回答详情且刷新后保留", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    await ask(mock, page, [
+      { id: "0", title: "活动用途", type: "single", options: ["路演", "汇报"], allowOther: false },
+      { id: "1", title: "目标受众", type: "single", options: ["客户", "同事"], allowOther: false },
+      { id: "2", title: "补充说明", type: "text", options: [], allowOther: false },
+    ], "好的，我先确认活动用途。");
+    await page.click('[data-question-option="0"]');
+    await waitForText(page, "目标受众");
+    await clickText(page, "跳过");
+    await waitForText(page, "补充说明");
+    await page.type('textarea[aria-label="请输入回答"]', "更多说明");
+    mock.hold();
+    await clickText(page, "提交");
+    const session = await mock.waitForSession();
+    const send = (event, data) => session.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    send("plan.summary", {
+      text: "正在梳理活动方案", title: "需求梳理", round: 0,
+      intents: [{ type: "generate", text: "生成活动方案", status: "running" }], slots: [0],
+    });
+    send("tool.call", { callId: "call-1", name: "create_workbench", label: "生成活动方案", icon: "react-generate", round: 0, args: {} });
+    send("tool.result", { callId: "call-1", name: "create_workbench", label: "生成活动方案", ok: true, round: 0, output: {} });
+    assert.equal(session.beginAnswer("已按你的回答开始整理。"), true);
+    assert.equal(session.finish(), true);
+    await waitForText(page, "已按你的回答开始整理。");
+    await page.waitForSelector('[data-process-phase="closed"]');
+
+    // 回答不再铺成用户气泡，也不再作为独立消息露在过程外
+    assert.deepEqual(await page.$$eval(".user-message", nodes => nodes.map(node => node.textContent.trim())), ["帮我规划一次活动"]);
+    assert.equal(await page.$('[data-testid="intent-answered"]'), null, "过程收起时回答记录随过程一起隐藏");
+
+    // 展开执行过程：引导文案在最上，其下是「用户已回答问题」一行
+    await page.click('[data-process-phase="closed"] button');
+    await page.waitForSelector('[data-testid="intent-answered"][data-intent-answered-variant="process"]');
+    const inProcess = await page.evaluate(() => {
+      const process = document.querySelector("[data-process-phase]");
+      const row = process?.querySelector('[data-testid="intent-answered"]');
+      const intro = [...(process?.querySelectorAll("p") ?? [])].find(node => node.textContent.includes("好的，我先确认活动用途。"));
+      const introBox = intro?.getBoundingClientRect();
+      const rowBox = row?.getBoundingClientRect();
+      return {
+        rowInProcess: Boolean(row && process?.contains(row)),
+        introInProcess: Boolean(intro && process?.contains(intro)),
+        introAboveRow: Boolean(introBox && rowBox && Math.round(rowBox.top - introBox.bottom) === 12),
+      };
+    });
+    assert.deepEqual(inProcess, { rowInProcess: true, introInProcess: true, introAboveRow: true });
+
+    // hover 前箭头不可见；点击行展开回答详情卡
+    const rowButton = await page.$('[data-testid="intent-answered"] > button');
+    assert.equal(await rowButton.evaluate(node => getComputedStyle(node.querySelector("span[aria-hidden]")).opacity), "0");
+    await rowButton.click();
+    await page.waitForSelector('[data-testid="intent-answer-detail"]');
+    const detail = await page.evaluate(() => {
+      const card = document.querySelector('[data-testid="intent-answer-detail"]');
+      const style = getComputedStyle(card);
+      return {
+        background: style.backgroundColor, borderRadius: style.borderRadius, marginLeft: style.marginLeft,
+        padding: `${style.paddingTop} ${style.paddingRight} ${style.paddingBottom} ${style.paddingLeft}`,
+        rows: [...card.children].map(pair => [...pair.children].map(node => ({
+          text: node.textContent.trim(), color: getComputedStyle(node).color, weight: getComputedStyle(node).fontWeight,
+        }))),
+      };
+    });
+    assert.equal(detail.background, "rgb(247, 247, 247)");
+    assert.equal(detail.borderRadius, "12px");
+    assert.equal(detail.marginLeft, "24px");
+    assert.equal(detail.padding, "12px 16px 12px 16px");
+    assert.deepEqual(detail.rows.map(pair => pair.map(cell => cell.text)), [
+      ["活动用途", "路演"], ["目标受众", "跳过"], ["补充说明", "更多说明"],
+    ]);
+    assert.equal(detail.rows[0][0].weight, "500");
+    assert.equal(detail.rows[0][1].weight, "400");
+    assert.equal(detail.rows[1][1].color, "rgba(24, 24, 24, 0.38)");
+
+    // 刷新后回答记录仍随执行过程保留
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(CHAT_TEXTAREA);
+    assert.ok(await clickSidebarTask(page, "帮我规划一次活动"));
+    await page.waitForSelector('[data-process-phase="closed"]');
+    assert.deepEqual(await page.$$eval(".user-message", nodes => nodes.map(node => node.textContent.trim())), ["帮我规划一次活动"]);
+    await page.click('[data-process-phase="closed"] button');
+    await page.waitForSelector('[data-testid="intent-answered"][data-intent-answered-variant="process"]');
+    await waitForText(page, "好的，我先确认活动用途。");
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});

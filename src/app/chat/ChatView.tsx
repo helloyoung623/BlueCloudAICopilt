@@ -45,7 +45,7 @@ import { specWorkbenchKey, useNavWorkbenchIcon } from "../workbench/navigation-s
 import { workbenchIconSrc } from "../components/workbench-info-dialog";
 import { WorkbenchMoreActions } from "../components/workbench-more-actions";
 import { DeletionApprovalCard } from "./approval-card";
-import { IntentConfirmationCard } from "./intent-confirmation";
+import { IntentConfirmationCard, IntentAnsweredQuestions } from "./intent-confirmation";
 import type { IntentConfirmation } from "./types";
 import type { ApprovalScope } from "./approval-card";
 
@@ -453,6 +453,30 @@ function SendStateTip({ state, retryable = false, onRetry }: { state: "failed" |
   );
 }
 
+// 被折叠隐藏的消息（意图确认的自动回答、已并入过程的确认记录）不渲染内容，
+// 但仍要让逐条揭示指针越过它，后面追加的过程/回答才会照常出现。
+function HiddenMessageReveal({ index, advance }: { index: number; advance: (i: number) => void }) {
+  useEffect(() => { advance(index); }, [advance, index]);
+  return null;
+}
+
+// 尚待确认或回退展示（后续过程被移除）的意图确认消息：显示引导文案与等待态/回答记录。
+// 它不走 ChatMessageRow，渲染后也要自己推进逐条揭示指针，否则确认后追加的消息会被挡住。
+function IntentConfirmationMessage({ msg, index, className, advance }: { msg: Message; index: number; className: string; advance: (i: number) => void }) {
+  const { t } = useLocale();
+  const group = msg.intentConfirmation!;
+  useEffect(() => { advance(index); }, [advance, index]);
+  return (
+    <div data-message-index={index} data-intent-status={group.status} className={`flex w-full flex-col ${className}`}>
+      <div className="flex flex-col gap-[10px] text-[14px] leading-[22px] text-black/85">
+        <p className="whitespace-pre-wrap">{msg.text || t("好的，我先确认几个细节。")}</p>
+        {group.status === "pending" && <ExecutionProcess running={false} waitingConfirmation instant />}
+        {group.status === "completed" && <IntentAnsweredQuestions group={group} />}
+      </div>
+    </div>
+  );
+}
+
 function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
@@ -597,7 +621,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
     );
   }
   if (msg.role === "process") return (
-    <div className="w-full max-w-[768px]"><ExecutionProcess key={msg.runId} running={Boolean(msg.thinking)} stopped={Boolean(msg.stopped)} waitingApproval={Boolean(msg.waitingApproval)} processStatus={msg.processStatus} localDeletionStage={msg.localDeletionProcess?.stage} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} durationMs={msg.processDurationMs} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onGoalDone={() => { advance(index); if (msg.processDurationMs != null && msg.runId != null && !instant) onProcessClosed(msg.runId); }} /></div>
+    <div className="w-full max-w-[768px]"><ExecutionProcess key={msg.runId} running={Boolean(msg.thinking)} stopped={Boolean(msg.stopped)} waitingApproval={Boolean(msg.waitingApproval)} processStatus={msg.processStatus} localDeletionStage={msg.localDeletionProcess?.stage} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} durationMs={msg.processDurationMs} answeredIntro={msg.answeredIntent ? (msg.intentIntro || t("好的，我先确认几个细节。")) : undefined} answeredRow={msg.answeredIntent ? <IntentAnsweredQuestions group={msg.answeredIntent} variant="process" /> : undefined} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onGoalDone={() => { advance(index); if (msg.processDurationMs != null && msg.runId != null && !instant) onProcessClosed(msg.runId); }} /></div>
   );
   if (msg.role === "result") return (
     <div className="w-full max-w-[768px]"><PptResultMessage onOpen={() => onOpenPpt?.()} onRegenerate={onRegeneratePpt} /></div>
@@ -1260,10 +1284,18 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
       pendingPpt = [];
     }
   });
+  // 已归属到后续执行过程的意图确认不再单独渲染成消息（引导文案与回答记录都在过程详情里）；
+  // 若那一轮执行过程被移除（如发送失败），没有消息携带它，旧消息自动回退独立展示，回答记录不丢。
+  const absorbedIntentIds = new Set(messages.flatMap(message => message.answeredIntent ? [message.answeredIntent.id] : []));
+  // 折叠消息不参与相邻间距判定：隐藏的回答、已并入过程的确认记录跳过，跟上一条可见消息取间距。
+  const isCollapsedMessage = (message: Message): boolean => (message.hidden && !message.sendState)
+    || Boolean(message.intentConfirmation && message.intentConfirmation.status === "completed" && absorbedIntentIds.has(message.intentConfirmation.id));
   // 间距：执行过程/任务完成 → 回答 = 12px（Figma _AIMessage 内部 gap，紧凑贴合）；其余消息之间 = 32px
   const spacingBefore = (i: number): string => {
     if (i === 0) return "";
-    const prev = messages[i - 1]?.role;
+    const prevMsg = [...messages.slice(0, i)].reverse().find(message => !isCollapsedMessage(message));
+    if (!prevMsg) return "";
+    const prev = prevMsg.role;
     const cur = messages[i]?.role;
     if (prev === "process" && cur === "ai") return "mt-[12px]";
     return "mt-[32px]";
@@ -1327,13 +1359,19 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 stopTailFollow();
               }}>
               {messages.map((msg, i) => {
-                if (msg.intentConfirmation) return (
-                  <div key={`${conversationId ?? "draft"}-${i}-intent-waiting`} data-message-index={i} className={`flex w-full flex-col ${spacingBefore(i)}`}>
-                    <div className="flex flex-col gap-[10px] text-[14px] leading-[22px] text-black/85">
-                      <p className="whitespace-pre-wrap">{msg.text || t("好的，我先确认几个细节。")}</p>
-                      {msg.intentConfirmation.status === "pending" && <ExecutionProcess running={false} waitingConfirmation instant />}
-                    </div>
-                  </div>
+                if (msg.intentConfirmation) {
+                  // 确认完成后引导文案与回答记录都已并入后续 Agent 执行过程（过程详情里），这里只推进揭示指针。
+                  if (msg.intentConfirmation.status === "completed" && absorbedIntentIds.has(msg.intentConfirmation.id)) return (
+                    <HiddenMessageReveal key={`${conversationId ?? "draft"}-${i}-intent-absorbed`} index={i} advance={advance} />
+                  );
+                  return (
+                    <IntentConfirmationMessage key={`${conversationId ?? "draft"}-${i}-intent-waiting`} msg={msg} index={i} className={spacingBefore(i)} advance={advance} />
+                  );
+                }
+                // 隐藏消息（意图确认的自动回答）：照常进入请求与历史，但不铺成用户气泡；
+                // 发送失败时照常显示，保住失败提示与重试入口。
+                if (msg.hidden && !msg.sendState) return (
+                  <HiddenMessageReveal key={`${conversationId ?? "draft"}-${i}-hidden`} index={i} advance={advance} />
                 );
                 if ((msg.approval?.local || msg.approval?.demo) && msg.approval.status === "pending") return null;
                 const approvalNotice = msg.approval ? approvalNoticeText(msg.approval) : undefined;

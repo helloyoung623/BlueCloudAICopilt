@@ -24,11 +24,12 @@ export type UserRound = { messageIndex: number; label: string };
 
 // 从消息里抽出「用户提问」轮次：只取 role=user 的消息下标与文本。
 // 顺序即对话时间正序；过滤空文本，避免出现没有标签的刻度。
-export function collectUserRounds(messages: readonly { role: string; text?: string }[]): UserRound[] {
+// hidden 消息（意图确认后自动发出的回答）不是用户提问，不参与时间轴。
+export function collectUserRounds(messages: readonly { role: string; text?: string; hidden?: boolean }[]): UserRound[] {
   const rounds: UserRound[] = [];
   for (let i = 0; i < messages.length; i += 1) {
     const msg = messages[i];
-    if (msg.role !== "user") continue;
+    if (msg.role !== "user" || msg.hidden) continue;
     const label = questionLabel(msg.text ?? "");
     if (!label) continue;
     rounds.push({ messageIndex: i, label });
