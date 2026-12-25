@@ -152,7 +152,7 @@ function visibleStages(rounds: AgentRound[]) {
 
 function ToolRows({ stage, live, stopped }: { stage: AgentRound; live?: boolean; stopped?: boolean }) {
   const { t } = useLocale();
-  return <div className="flex flex-col gap-[10px]">
+  return <div className="flex flex-col gap-[12px]">
     {stage.actions.map((action, i) => {
       const pending = i >= stage.progress.batchStart;
       const loading = live && pending && !failed(action);
@@ -170,7 +170,7 @@ function StageRecord({ stage, stopped }: { stage: AgentRound; stopped: boolean }
   const [open, setOpen] = useState(false);
   const { actions } = stage;
   const selected = actions.find(failed) ?? actions.find(a => a.icon === "search" || a.icon === "generate" || a.icon === "react-generate") ?? actions[0];
-  return <div className="flex flex-col gap-[10px]">
+  return <div className="flex flex-col gap-[12px]">
     {stage.summary && <p>{t(stage.summary.replace(/^正在/, "我会"))}</p>}
     {actions.length <= 1 ? <ToolRows stage={stage} stopped={stopped} /> : <>
       <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)}
@@ -244,15 +244,15 @@ function StageTimeline({ rounds, running, instant, stopped, durationMs, onClosed
     {closed && <ProcessDisclosure label={label} expanded={open} onToggle={() => setOpen(v => !v)} />}
     {(!closed || open) && <motion.div initial={false} animate={{ height: finishing ? 22 : "auto", opacity: finishing ? 0 : 1 }}
       transition={{ duration: 0.2 }} onAnimationComplete={() => { if (finishing) setPhase("closed"); }}
-      className="flex flex-col gap-[16px] overflow-hidden">
+      className="flex flex-col gap-[12px] overflow-hidden">
       {history.map((record, i) => <StageRecord key={i} stage={record} stopped={stopped && i === stages.length - 1} />)}
-      {!closed && phase !== "pause" && <div key={`live-${current}`} className="flex flex-col gap-[10px]">
+      {!closed && phase !== "pause" && <div key={`live-${current}`} className="flex flex-col gap-[12px]">
         {stage.summary && <p><Typewriter instant={skip} text={t(stage.summary)} speed={24} onDone={() => setTyped(true)} /></p>}
         {ready && <motion.div initial={false} animate={{ height: folding ? 22 : "auto", opacity: folding ? 0 : 1 }}
           transition={{ duration: 0.2 }} onAnimationComplete={() => { if (folding) setPhase("pause"); }} className="overflow-hidden">
           <ToolRows stage={{ ...stage, actions: stage.actions.slice(0, skip ? count : shown) }} live={running && !next} />
           {running && !next && (skip || shown === count) && stage.progress.batchStart >= count &&
-            <div className={count ? "mt-[10px]" : ""}><ToolLoading text={t("正在思考")} /></div>}
+            <div className={count ? "mt-[12px]" : ""}><ToolLoading text={t("正在思考")} /></div>}
         </motion.div>}
       </div>}
     </motion.div>}
@@ -355,7 +355,7 @@ function LocalDeletionProcess({ stage, stopped, durationMs, summary }: { stage: 
       className="flex w-full max-w-[768px] flex-col gap-[12px]">
       {completed && <ProcessDisclosure label={durationLabel(durationMs, locale === "en", 1)} expanded={expanded} onToggle={() => setExpanded(value => !value)} />}
       {active ? (
-        <div className="flex flex-col gap-[10px] text-[14px] leading-[22px] text-black/85">
+        <div className="flex flex-col gap-[12px] text-[14px] leading-[22px] text-black/85">
           <p>{t(summary || "正在处理删除请求")}</p>
           <ToolRows live stage={{ summary: "", actions: [{ label: status, icon: "react-check" }], progress: { shown: 1, batchStart: 0 } }} />
         </div>
