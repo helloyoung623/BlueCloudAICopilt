@@ -608,3 +608,65 @@ test('调研报告轮次的草稿追问也走统一出口，不进报告生成',
   assert.deepEqual(ctxCalled.emit.map(e => e.event), ['run.end'])
   assert.equal(ctxCalled.emit[0].payload.questionRequired.questions[0].title, '希望重点分析哪些指标？')
 })
+
+test('复杂请求逐项验收，补做能计算但不能重复写入，最终保留完成状态', async () => {
+  const json = ['{"tasks":["计算总价","计算折扣"]}', '{"checks":[{"id":1,"done":true},{"id":2,"done":false}]}', '{"checks":[{"id":1,"done":true},{"id":2,"done":true}]}']
+  const drafts = ['总价为100元。', '', '总价为100元，折扣为20元。']
+  const { ctx, ctxCalled } = fakeCtx({
+    taskJson: async () => json.shift(),
+    activeTools: [{ function: { name: 'create_automation' } }, { function: { name: 'calculate' } }],
+    callModel: async ({ tools }) => {
+      const text = drafts.shift()
+      if (!text) assert.deepEqual(tools.map(t => t.function.name), ['calculate'])
+      return { text, textChunks: [text], toolCalls: text ? [] : [
+        { id: '1', function: { name: 'calculate', arguments: '{"expression":"100*0.2"}' } },
+        { id: '2', function: { name: 'create_automation', arguments: '{}' } },
+      ] }
+    },
+  })
+  const state = await buildChatGraph(ctx).invoke(initialChatState({
+    lastUserContent: '单价50元两件，先计算总价，然后计算八折优惠金额', activeToolNames: ['calculate', 'create_automation'],
+  }, [{ role: 'system', content: '' }]))
+  assert.deepEqual(state.tasks.map(t => t.status), ['done','done'])
+  assert.deepEqual(state.toolLog.map(t => t.name), ['calculate'])
+  assert.equal(ctxCalled.emit.filter(e => e.event === 'answer.start').length, 1)
+})
+
+test('验收持续缺项只补做一次，未证实的发送声明不能随回答交付', async () => {
+  let calls = 0
+  const { ctx, ctxCalled } = fakeCtx({
+    taskJson: async () => calls ? '{"checks":[{"id":1,"done":true},{"id":2,"done":false}]}' : '{"tasks":["起草","发送"]}',
+    callModel: async () => { calls++; return { text: '已发送邮件给团队。', textChunks: [], toolCalls: [] } },
+  })
+  await buildChatGraph(ctx).invoke(initialChatState({ lastUserContent: '先起草邮件，然后发送给团队', activeToolNames: [] }, []))
+  assert.equal(calls, 2)
+  const answer = ctxCalled.emit.at(-1).payload.text
+  assert.doesNotMatch(answer, /已发送/)
+  assert.match(answer, /未能确认完成/)
+})
+
+test('明确要求读网页时先执行真实工具，非公网地址失败时不能编造内容', async () => {
+  const { ctx, ctxCalled } = fakeCtx({
+    judgeClarification: async () => ({ needsInput: true, questions: [{ title: '需要补充吗？', type: 'text' }] }),
+  })
+  const state = await buildChatGraph(ctx).invoke(initialChatState({
+    lastUserContent: '总结 https://127.0.0.1/ 的内容', activeToolNames: [],
+  }, []))
+  assert.equal(state.toolLog[0].name, 'read_url')
+  assert.equal(state.toolLog[0].ok, false)
+  assert.equal(ctxCalled.callModel, 0)
+  assert.match(ctxCalled.emit.at(-1).payload.text, /未能读取/)
+})
+
+test('无关任务误调工作台时阻止写入并重新回答', async () => {
+  let calls = 0
+  const { ctx } = fakeCtx({
+    callModel: async () => calls++ ? { text: '目前无法发送邮件。', textChunks: [], toolCalls: [] }
+      : { text: '', textChunks: [], toolCalls: [{ id: 'unexpected', function: { name: 'create_workbench', arguments: '{}' } }] },
+  })
+  const state = await buildChatGraph(ctx).invoke(initialChatState({
+    lastUserContent: '请把本周销售总结发给团队', activeToolNames: ['create_workbench'],
+  }, []))
+  assert.equal(calls, 2)
+  assert.deepEqual(state.toolLog, [])
+})
