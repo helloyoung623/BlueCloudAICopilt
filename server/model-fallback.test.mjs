@@ -410,7 +410,7 @@ test('工作台：DeepSeek 空输出降级智谱，最终下发智谱结构', as
     tree: { component: 'Page', children: [{ component: 'Section', props: { title: '项目进度', sample: true }, children: [{ component: 'ListBlock', props: { entries: [{ title: 'A 项目', status: 'ok' }] } }] }] },
   }
   const result = await runChat({
-    prompt: '构建项目管理工作台',
+    prompt: '给项目经理构建项目管理工作台，重点盯延期风险',
     workbench: true,
     specDeepseek: Response.json({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] }),
     specZhipu: Response.json({ choices: [{ message: { content: JSON.stringify(SAMPLE_PAGE) }, finish_reason: 'stop' }] }),
@@ -423,7 +423,7 @@ test('工作台：DeepSeek 空输出降级智谱，最终下发智谱结构', as
 })
 
 test('工作台两模型都无输出时明确报告失败', async () => {
-  const result = await runChat({ prompt: '构建项目管理工作台', workbench: true })
+  const result = await runChat({ prompt: '给项目经理构建项目管理工作台，重点盯延期风险', workbench: true })
   assert.deepEqual(result.specCalls, ['deepseek', 'zhipu'])
   assert.equal(result.events.find(e => e.event === 'workbench.build')?.data.debug.failed, true)
   assert.match(result.events.find(e => e.event === 'run.end')?.data.text, /工作台生成失败/)

@@ -169,6 +169,7 @@ export async function generatePageSpec({
   config,
   configs,
   userText,
+  nowText = '',
   previousErrors = [],
   signal,
   timeoutMs = 45000,
@@ -205,7 +206,10 @@ export async function generatePageSpec({
       reason: '',
     }
   }
-  const messages = [{ role: 'system', content: pageSpecPrompt() }]
+  const systemPrompt = nowText
+    ? `${pageSpecPrompt()}\n\n【当前时间】${nowText}。页面中的里程碑、截止日期和近期动态必须以此为基准，不要使用过期年份。`
+    : pageSpecPrompt()
+  const messages = [{ role: 'system', content: systemPrompt }]
   if (previousErrors.length) messages.push({ role: 'user', content: specRepairNote(previousErrors) })
   messages.push({ role: 'user', content: `任务：${String(userText ?? '').trim() || '一个数据工作台'}\n现在只输出 JSON。` })
 

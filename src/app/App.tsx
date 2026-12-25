@@ -2864,9 +2864,15 @@ export default function App() {
         }
         // 服务端按用户原话判出的意图：判成工作台时，即便用户没点开关也要进流程。
         // 这条事件在 run.start 之后紧接着到达，早于任何工具调用与正文。
-        if (event.type === "intent.mode" && event.data?.mode === "workbench") {
-          workbenchRun = true;
-          workbenchOpening = true;
+        if (event.type === "intent.mode") {
+          if (event.data?.reason === "workbench:clarify") {
+            // 工作台请求模糊：先等用户在确认卡片里补充，不提前打开右侧面板
+            workbenchRun = false;
+            workbenchOpening = false;
+          } else if (event.data?.mode === "workbench") {
+            workbenchRun = true;
+            workbenchOpening = true;
+          }
         }
         // 工作台预览分栏：不是消息一发出就弹，而是 agent 真的开始构建工作台才出现。
         // 触发点：① 工作台相关的工具调用（tool.call 的 name/label 命中工作台）
@@ -3328,6 +3334,9 @@ export default function App() {
           });
         } else if (event.type === "run.end") {
           if (event.data.questionRequired) {
+            // 需要用户确认/追问时不开工作台分栏，等确认提交后再进入构建流程
+            workbenchOpening = false;
+            workbenchRun = false;
             const data = event.data.questionRequired as { id: string; questions: IntentQuestion[] };
             const intentConfirmation: IntentConfirmation = { id: data.id, questions: data.questions, answers: {}, current: 0, status: "pending" };
             applyToConversation(convId, prev => {

@@ -250,7 +250,7 @@ test('自动化执行轮只写本次结果，提示词禁止「重跑 / 补全�
 })
 
 test('工作台轮次用一次 JSON 生成页面结构，并把 spec 下发给右侧面板', async () => {
-  const events = await runChat({ prompt: '构建项目管理工作台', workbench: true })
+  const events = await runChat({ prompt: '给项目经理构建项目管理工作台，重点盯延期风险', workbench: true })
   const build = events.find(event => event.event === 'workbench.build')?.data
   assert.equal(build.workbench.name, '项目管理工作台')
   // 结构真的被解析成 nodes/slots：Page > Split > (left/right)
@@ -268,7 +268,7 @@ test('工作台轮次用一次 JSON 生成页面结构，并把 spec 下发给�
 })
 
 test('工作台轮次也要有执行过程：结构算完之前先下发计划与步骤', async () => {
-  const events = await runChat({ prompt: '构建项目管理工作台', workbench: true })
+  const events = await runChat({ prompt: '给项目经理构建项目管理工作台，重点盯延期风险', workbench: true })
   const buildIndex = events.findIndex(event => event.event === 'workbench.build')
   const planIndex = events.findIndex(event => event.event === 'plan.summary')
   const callIndex = events.findIndex(event => event.event === 'tool.call')
@@ -297,7 +297,7 @@ test('工作台轮次也要有执行过程：结构算完之前先下发计划�
 test('工作台结构第一次不合法时，带校验错误再要一次', async () => {
   // 第一次故意给一个缺少参数的图表，第二次才给合法结构
   const events = await runChat({
-    prompt: '构建运营数据报表工作台',
+    prompt: '给运营构建数据报表工作台，重点监控指标波动',
     workbench: true,
     specFailThen: { title: '坏的', intent: '坏的', tree: { component: 'ChartBlock', props: {} } },
   })
@@ -320,7 +320,7 @@ test('工作台结构第一次不合法时，带校验错误再要一次', async
 
 test('工作台结构两次都不合法时下发可解释的兜底页，不白屏', async () => {
   const badPage = { title: '坏的', intent: '坏的', tree: { component: 'ChartBlock', props: {} } }
-  const events = await runChat({ prompt: '构建客户管理工作台', workbench: true, spec: badPage, specFailThen: badPage })
+  const events = await runChat({ prompt: '给销售构建客户管理工作台，重点跟进商机转化', workbench: true, spec: badPage, specFailThen: badPage })
   const build = events.find(event => event.event === 'workbench.build')?.data
   assert.equal(build.debug.failed, true)
   assert.equal(build.debug.attempts, 2)
@@ -430,7 +430,7 @@ test('新闻摘要不可用时不伪造总结', async () => {
 test('用户原话是工作台意图时，不点开关也进工作台流程', async () => {
   const bodies = []
   const events = await runChat({
-    prompt: '帮我生成一个项目管理工作台',
+    prompt: '帮我给项目经理生成一个项目管理工作台，主要盯延期风险',
     capture: bodies,
   })
   const mode = events.find(event => event.event === 'intent.mode')?.data
@@ -456,4 +456,16 @@ test('纯名词提问不触发工作台轮次', async () => {
   assert.equal(events.find(event => event.event === 'intent.mode')?.data.mode, 'chat')
   assert.ok(bodies[0].tools.length > 1)
   assert.ok(!events.some(event => event.event === 'workbench.build'))
+})
+
+test('工作台描述模糊时先做意图确认，不直接生成页面也不开右侧面板', async () => {
+  const events = await runChat({ prompt: '帮我搭建一个项目管理工作台' })
+  const mode = events.find(event => event.event === 'intent.mode')?.data
+  assert.equal(mode.mode, 'chat')
+  assert.equal(mode.reason, 'workbench:clarify')
+  assert.ok(!events.some(event => event.event === 'workbench.build'))
+  const end = events.find(event => event.event === 'run.end')?.data
+  assert.match(end?.text ?? '', /好的，我先确认几个细节/)
+  assert.equal(end?.followUps?.length ?? 0, 0)
+  assert.ok(Array.isArray(end?.questionRequired?.questions) && end.questionRequired.questions.length === 3)
 })
