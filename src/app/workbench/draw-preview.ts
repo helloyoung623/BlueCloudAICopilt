@@ -5,24 +5,8 @@ const modules = "[data-workbench-chart], [data-workbench-section], [data-workben
 const chartSteps: Record<string, string> = {
   area: "绘制累计面积图", bars: "绘制分周柱状图", line: "连接每周数据点",
   trend: "叠加柱状图和趋势线", rings: "绘制目标进度环", donut: "按占比分配圆环",
-  radar: "绘制评分雷达图", funnel: "按阶段绘制转化漏斗", heatmap: "按交付量填充日历色阶",
+  radar: "绘制雷达图", funnel: "绘制漏斗图", heatmap: "按数值填充日历色阶",
 };
-function drawingSummary(title: string, kind?: string) {
-  const subject = `「${title}」`;
-  switch (kind) {
-    case "area": return `我会用面积图展示${subject}的变化。`;
-    case "bars": return `接下来，用柱状图对比${subject}。`;
-    case "line": return `我会用折线呈现${subject}的走势。`;
-    case "trend": return `我会把${subject}和移动平均线放在一起对照。`;
-    case "rings": return `我会分项展示${subject}。`;
-    case "donut": return `我会用占比说明${subject}。`;
-    case "radar": return `我会对比${subject}的各个维度。`;
-    case "funnel": return `我会在${subject}中标出各阶段的转化率。`;
-    case "heatmap": return `我会按日期展示${subject}的高低。`;
-    default: return `我会整理${subject}的内容。`;
-  }
-}
-
 const rows = "[data-chart-ink], [data-section-heading], li, tr";
 
 function overlay(name: string) {
@@ -66,8 +50,7 @@ export function drawPreview(root: HTMLElement, report?: (groups: DrawingGroup[])
     const append = last?.title === title && !last.done;
     if (append && last.actions.at(-1)?.label === label) return;
     const actions = [...(append ? last.actions : []), { label, icon }];
-    const summary = append ? last.summary : done ? "我会调整这个模块的展示方式。" : drawingSummary(title, active?.dataset.workbenchChart);
-    groups = [...(append ? groups.slice(0, -1) : groups), { title, summary, actions, done }];
+    groups = [...(append ? groups.slice(0, -1) : groups), { title, actions, done }];
     report(groups);
   }
   function complete() {
@@ -187,7 +170,7 @@ export function drawPreview(root: HTMLElement, report?: (groups: DrawingGroup[])
         active = module;
       }
       if (node === module) step(title, "设置模块位置和尺寸", "react-execute");
-      else if (node.matches(".wb-stat")) step(title, kind === "trend" ? "计算四期移动平均值" : kind === "heatmap" ? "汇总每日交付量" : "计算本周数值与环比", "react-analyze");
+      else if (node.matches(".wb-stat")) step(title, kind === "trend" ? "计算四期移动平均值" : kind === "heatmap" ? "展示每日数值" : "显示图表指标", "react-analyze");
       else if (node.matches("footer, button")) step(title, "配置图例与标注", "react-check");
       else if (!node.matches("header, [data-section-heading]")) {
         step(title, chartSteps[kind ?? ""] ?? "填入模块内容", "react-generate");

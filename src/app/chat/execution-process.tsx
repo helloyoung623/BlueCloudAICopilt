@@ -103,6 +103,12 @@ function stageTitle({ title, actions }: AgentRound) {
   const failure = actions.find(failed);
   if (failure) return failure.label;
   if (title?.startsWith("已")) return title.replace(/^已经?/, "");
+  // 常规自检不改变工具组的主题，展开时仍保留检查记录。
+  if (actions.length > 1 && actions.at(-1)?.label === "检查回答和工具状态") {
+    actions = actions.slice(0, -1);
+    if (actions.length === 1) return completedLabel(actions[0]);
+  }
+  if (actions.length > 1 && actions.every(a => /^计算/.test(a.label))) return `计算 ${actions.length} 个算式`;
   const result = [...actions].reverse().find(a => /^(创建|生成|导出|发送|构建|核对任务条件)/.test(a.label));
   if (result) return completedLabel(result);
   const cities = actions.map(a => /^获取(.+?)天气$/.exec(a.label)?.[1]).filter(Boolean);
@@ -140,11 +146,21 @@ function visibleStages(rounds: AgentRound[]) {
     }
     // 画布的每次操作与普通工具轮次共用同一套逐条展示、折叠和历史回放。
     for (const group of round.drawing ?? []) {
+      // 模块共用页面的编排说明。旧记录中的逐图旁白也不再重播。
       const shown = group.actions.length;
+      const subject = `「${group.title}」`;
+      const withdrawn = group.actions.at(-1)?.label.startsWith("撤回");
+      const actions = group.actions.map((action, index) => {
+        if (index || action.label.includes(subject)) return action;
+        const label = action.label === "设置模块位置和尺寸"
+          ? `设置${subject}的位置和尺寸`
+          : `在${subject}中${action.label}`;
+        return { ...action, label };
+      });
       stages.push({
-        summary: group.summary ?? `我会绘制「${group.title}」。`,
-        title: `已绘制「${group.title}」`,
-        actions: group.actions,
+        summary: "",
+        title: withdrawn ? `已撤回${subject}` : `已绘制${subject}`,
+        actions,
         progress: { shown, batchStart: group.done ? shown : Math.max(0, shown - 1) },
       });
     }
@@ -173,7 +189,7 @@ function StageRecord({ stage, stopped }: { stage: AgentRound; stopped: boolean }
   const { actions } = stage;
   const selected = actions.find(failed) ?? actions.find(a => a.icon === "search" || a.icon === "generate" || a.icon === "react-generate") ?? actions[0];
   return <div className="flex flex-col gap-[12px]">
-    {stage.summary && <p>{t(stage.summary.replace(/^正在/, "我会"))}</p>}
+    {stage.summary && <p>{t(stage.summary)}</p>}
     {actions.length <= 1 ? <ToolRows stage={stage} stopped={stopped} /> : <>
       <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)}
         className={`${DISCLOSURE_TRIGGER_CLASS} group/stage gap-[8px] max-w-full`}>
@@ -308,7 +324,7 @@ function Typewriter({ text, speed = 30, className, onDone, instant = false }: { 
 
 const PROCESS_PRESETS: Record<ProcessVariant, ProcessPreset> = {
   requirement: {
-    summary: "正在梳理演示场景与表达要求",
+    summary: "这份演示要讲给谁听、重点讲什么，会影响页数和风格。",
     running: "正在梳理制作需求",
     title: "需求梳理",
     actions: [
@@ -319,7 +335,7 @@ const PROCESS_PRESETS: Record<ProcessVariant, ProcessPreset> = {
     ],
   },
   outline: {
-    summary: "正在编排页面结构与叙事顺序",
+    summary: "按确认的需求排出大纲，看看每一页该讲什么。",
     running: "正在编排大纲结构",
     title: "大纲编排",
     actions: [
@@ -331,7 +347,7 @@ const PROCESS_PRESETS: Record<ProcessVariant, ProcessPreset> = {
     ],
   },
   ppt: {
-    summary: "正在撰写每页内容并渲染页面",
+    summary: "大纲已确认，接下来逐页补充正文、图表和配图。",
     running: "正在生成页面内容",
     title: "页面生成",
     actions: [

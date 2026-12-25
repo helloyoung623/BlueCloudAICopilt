@@ -184,9 +184,9 @@ export function demoRunProcess(taskId: string, failed: boolean, duration?: strin
   if (match) message.processDurationMs = (Number(match[1] ?? 0) * 60 + Number(match[2])) * 1000;
   if (!failed && taskId === "demo-automation-1") {
     message.rounds = [
-      { summary: "我会先查阅近 24 小时的行业新闻和竞品公告。", title: "已收集行业新闻与竞品动态",
+      { summary: "这份早报覆盖近 24 小时的行业新闻和竞品公告。", title: "已收集行业新闻与竞品动态",
         actions: preset.actions.slice(0, 3), progress: { shown: 3, batchStart: 3 } },
-      { summary: "资料已收集齐，我会合并重复报道，按主题整理早报。", title: "已整理并生成每日早报",
+      { summary: "同一事件的报道会合并到一起，再按主题整理。", title: "已整理并生成每日早报",
         actions: preset.actions.slice(3), progress: { shown: 2, batchStart: 2 } },
     ];
   }

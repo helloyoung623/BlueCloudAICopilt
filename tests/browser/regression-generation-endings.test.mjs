@@ -313,3 +313,30 @@ test("相同说明的独立轮次和真实校对分别保留，未执行的计�
     assert.deepEqual(errors, []);
   });
 });
+
+test("简单计算只显示算式，常规检查保留在展开记录中", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    mock.hold({});
+    assert.ok(await sendMessage(page, "计算 128×36"));
+    const session = await mock.waitForSession();
+    const emit = (type, data) => session.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+    const label = "计算 128×36";
+    emit("plan.summary", { round: 0, text: "", title: "算式计算", intents: [{ type: "execute", text: label }], slots: [0] });
+    const call = { round: 0, name: "calculate", callId: "calc", label, icon: "execute" };
+    emit("tool.call", call);
+    emit("tool.result", { ...call, ok: true });
+    emit("verify.start", { attempt: 1, label: "检查回答和工具状态" });
+    emit("verify.result", { ok: true });
+    session.beginAnswer("计算结果是 4608");
+    session.finish();
+    await waitForText(page, "计算结果是 4608", 10000);
+    const root = "[data-process-phase=closed]";
+    await page.click(root + " button");
+    const group = root + " button[aria-expanded=false]";
+    await page.waitForSelector(group, { timeout: 5000 });
+    assert.equal(await page.$eval(group, el => el.textContent.trim()), label);
+    assert.equal(await page.$$eval(root + " p", els => els.length), 0);
+    await page.click(group);
+    await waitForText(page, "检查回答和工具状态");
+  });
+});

@@ -641,7 +641,7 @@ test("工作台图表按真实数值绘制，图例和目标环联动", { timeou
     session.startWorkbench();
     session.workbenchPreview({ title, spec });
     await page.waitForSelector("[data-workbench-chart] [data-module-draw]");
-    await page.waitForFunction(() => document.querySelector("[data-process-phase]")?.innerText.includes("我会分项展示「目标完成度」"));
+    await page.waitForFunction(() => document.querySelector("[data-process-phase]")?.innerText.includes("设置「目标完成度」的位置和尺寸"));
     session.finishWorkbench(title);
     session.workbenchBuild({ name: title, modules: [] }, spec);
     session.beginAnswer("<p>交付看板已生成。</p>");
@@ -702,7 +702,10 @@ test("工作台指标先并排两张，再平滑让出第三列，卡片不重�
     await page.waitForFunction(selector => document.querySelectorAll(selector + " button[aria-expanded=false]").length === 3, {}, process);
     const history = () => page.$eval(process, el => el.innerText);
     assert.doesNotMatch(await history(), /绘制累计面积图|调整为三列布局/);
+    assert.doesNotMatch(await history(), /我会用|接下来，用|我会绘制|我会整理/);
     const groups = await page.$$(process + " button[aria-expanded=false]");
+    assert.deepEqual(await Promise.all(groups.map(group => group.evaluate(el => el.textContent.trim()))),
+      ["绘制「area」", "绘制「bars」", "绘制「line」"]);
     await groups[0].click();
     assert.match(await history(), /绘制累计面积图/);
     assert.doesNotMatch(await history(), /调整为三列布局/);
