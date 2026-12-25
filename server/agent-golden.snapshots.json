@@ -70,12 +70,30 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
             "role": "user",
             "content": "670d9743542c",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 800,
+        "messages": [
+          {
+            "role": "system",
+            "content": "4080994ad1c7",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "3e0350d15849",
             "toolCalls": null
           }
         ]
@@ -232,7 +250,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -259,7 +277,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -467,7 +485,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -494,7 +512,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -674,7 +692,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -701,7 +719,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -740,7 +758,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -787,7 +805,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -1005,7 +1023,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -1032,7 +1050,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -1062,7 +1080,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -1185,7 +1203,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -1212,7 +1230,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -1323,7 +1341,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -1350,7 +1368,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -1461,7 +1479,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "70a83169be3c",
+            "content": "55e35ffa4b37",
             "toolCalls": null
           },
           {
@@ -1488,7 +1506,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "70a83169be3c",
+            "content": "55e35ffa4b37",
             "toolCalls": null
           },
           {
@@ -2166,7 +2184,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -2193,7 +2211,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -2232,7 +2250,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -2283,7 +2301,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -2346,7 +2364,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -2421,7 +2439,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -2508,7 +2526,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -2607,7 +2625,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -2718,7 +2736,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -2841,7 +2859,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -2976,7 +2994,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -3123,7 +3141,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -3273,7 +3291,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -3594,7 +3612,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -3621,7 +3639,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -3651,7 +3669,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -4169,7 +4187,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -4196,7 +4214,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -4430,7 +4448,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6ec0af0104fa",
+            "content": "b90b11196791",
             "toolCalls": null
           },
           {
@@ -4457,7 +4475,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "6ec0af0104fa",
+            "content": "b90b11196791",
             "toolCalls": null
           },
           {
@@ -4596,7 +4614,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -4623,7 +4641,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -4716,7 +4734,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -4743,7 +4761,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -4826,7 +4844,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "844cd2d51501",
+            "content": "65b4e0cc8e1d",
             "toolCalls": null
           },
           {
@@ -4926,7 +4944,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "9b7ce6b5a7a0",
+            "content": "f2871d9bc553",
             "toolCalls": null
           },
           {
@@ -4952,7 +4970,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "9b7ce6b5a7a0",
+            "content": "f2871d9bc553",
             "toolCalls": null
           },
           {
@@ -5134,7 +5152,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "64275c9618a1",
+            "content": "1f193bf164f3",
             "toolCalls": null
           },
           {
@@ -5161,7 +5179,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "64275c9618a1",
+            "content": "1f193bf164f3",
             "toolCalls": null
           },
           {
@@ -5429,7 +5447,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -5456,7 +5474,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -5624,7 +5642,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -5651,7 +5669,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -5889,7 +5907,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -5916,7 +5934,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -6200,7 +6218,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -6227,7 +6245,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -6432,7 +6450,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -6459,7 +6477,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -6507,26 +6525,30 @@
         }
       },
       {
-        "event": "answer.start",
-        "data": {}
-      },
-      {
-        "event": "message.delta",
-        "data": {
-          "text": "<p>你要求不要 Word，但没说换成哪种格式。需要 PDF 还是 Markdown？回我「用 PDF」或「用 Markdown」就行，我再按你选的格式整理成报告。</p>"
-        }
-      },
-      {
-        "event": "answer.end",
-        "data": {}
-      },
-      {
         "event": "run.end",
         "data": {
-          "text": "<p>你要求不要 Word，但没说换成哪种格式。需要 PDF 还是 Markdown？回我「用 PDF」或「用 Markdown」就行，我再按你选的格式整理成报告。</p>",
-          "plainText": "你要求不要 Word，但没说换成哪种格式。需要 PDF 还是 Markdown？回我「用 PDF」或「用 Markdown」就行，我再按你选的格式整理成报告。",
+          "text": "<p>好的，我先确认几个细节。</p>",
+          "plainText": "好的，我先确认几个细节。",
           "sources": [],
-          "followUps": []
+          "followUps": [],
+          "questionRequired": {
+            "id": "<QUESTION_ID>",
+            "questions": [
+              {
+                "id": "0",
+                "title": "你要求不要 Word，但没说换成哪种格式。希望用哪种格式整理报告？",
+                "type": "single",
+                "options": [
+                  "PDF",
+                  "Markdown"
+                ],
+                "allowOther": false
+              }
+            ],
+            "continuation": {
+              "token": "<CONTINUATION_TOKEN>"
+            }
+          }
         }
       }
     ],
@@ -6758,7 +6780,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -6805,7 +6827,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -6891,26 +6913,27 @@
         }
       },
       {
-        "event": "answer.start",
-        "data": {}
-      },
-      {
-        "event": "message.delta",
-        "data": {
-          "text": "<p>你把 Word、PDF、Markdown 都排除了，这样没有可生成的报告格式。请告诉我要哪一种（Word / PDF / Markdown），我再整理。</p>"
-        }
-      },
-      {
-        "event": "answer.end",
-        "data": {}
-      },
-      {
         "event": "run.end",
         "data": {
-          "text": "<p>你把 Word、PDF、Markdown 都排除了，这样没有可生成的报告格式。请告诉我要哪一种（Word / PDF / Markdown），我再整理。</p>",
-          "plainText": "你把 Word、PDF、Markdown 都排除了，这样没有可生成的报告格式。请告诉我要哪一种（Word / PDF / Markdown），我再整理。",
+          "text": "<p>好的，我先确认几个细节。</p>",
+          "plainText": "好的，我先确认几个细节。",
           "sources": [],
-          "followUps": []
+          "followUps": [],
+          "questionRequired": {
+            "id": "<QUESTION_ID>",
+            "questions": [
+              {
+                "id": "0",
+                "title": "你把 Word、PDF、Markdown 都排除了，这样没有可生成的报告格式。请告诉我要哪一种（Word / PDF / Markdown），我再整理。",
+                "type": "text",
+                "options": [],
+                "allowOther": false
+              }
+            ],
+            "continuation": {
+              "token": "<CONTINUATION_TOKEN>"
+            }
+          }
         }
       }
     ],
@@ -7142,7 +7165,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -7189,7 +7212,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -7477,7 +7500,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -7524,7 +7547,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -7812,7 +7835,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -7859,7 +7882,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -8126,7 +8149,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -8153,7 +8176,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -8421,7 +8444,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -8448,7 +8471,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "bcf0c23ea4dd",
+            "content": "369ae5dadc35",
             "toolCalls": null
           },
           {
@@ -8716,7 +8739,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "fd54ea7a0e99",
+            "content": "2a382bba4b17",
             "toolCalls": null
           },
           {
@@ -8743,7 +8766,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "fd54ea7a0e99",
+            "content": "2a382bba4b17",
             "toolCalls": null
           },
           {
@@ -8918,7 +8941,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "ec3002fe7be2",
+            "content": "908e20ac2ab2",
             "toolCalls": null
           },
           {
@@ -8946,7 +8969,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "ec3002fe7be2",
+            "content": "908e20ac2ab2",
             "toolCalls": null
           },
           {
@@ -9119,7 +9142,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -9146,7 +9169,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -9259,7 +9282,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "0f9dea672f45",
+            "content": "5dbd2cc7513a",
             "toolCalls": null
           },
           {
@@ -9422,7 +9445,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "ec3002fe7be2",
+            "content": "908e20ac2ab2",
             "toolCalls": null
           },
           {
@@ -9450,7 +9473,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "ec3002fe7be2",
+            "content": "908e20ac2ab2",
             "toolCalls": null
           },
           {

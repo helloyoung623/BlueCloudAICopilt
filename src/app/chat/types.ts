@@ -69,6 +69,7 @@ export type IntentQuestion = {
   allowOther: boolean;
 };
 export type IntentAnswer = { values: string[]; other: string; otherSelected: boolean; text: string; skipped: boolean };
+export type IntentContinuation = { token: string; fields?: string[]; source?: string };
 export type IntentConfirmation = {
   id: string;
   demo?: true;
@@ -76,6 +77,8 @@ export type IntentConfirmation = {
   answers: Record<string, IntentAnswer>;
   current: number;
   status: "pending" | "completed" | "cancelled";
+  // 服务端签发的结构化续接凭证：提交卡片时回传，不再依赖上一条助手消息的文字判断意图。
+  continuation?: IntentContinuation;
 };
 // 一轮意图确认的回答记录：引导文案 + 用户回答的完整确认组，按轮次顺序挂在同一条执行过程上。
 export type IntentAnswerRound = { intro: string; group: IntentConfirmation };

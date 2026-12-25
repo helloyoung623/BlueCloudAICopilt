@@ -5,7 +5,7 @@ import { StateGraph, START, END, Command, MemorySaver } from '@langchain/langgra
 import { randomUUID } from 'node:crypto'
 import { getLocalCheckpointer } from './checkpointer.mjs'
 import { buildChatGraph, initialChatState, ChatState, RECURSION_LIMIT } from './agent-graph.mjs'
-import { parseQuestionGroup, prepareQuestionGroup, plainClarificationQuestion } from './ask-user-question.mjs'
+import { parseQuestionGroup, prepareQuestionGroup } from './ask-user-question.mjs'
 import { weatherLocationGrounded } from './tools.mjs'
 
 function fakeCtx(overrides = {}) {
@@ -142,15 +142,16 @@ test('正文形式的确认工具调用仍以问题卡片结束', async () => {
   assert.equal(ctxCalled.emit[0].payload.questionRequired.questions[0].title, '用途？')
 })
 
-test('模型只用文字追问必要信息时，下发文本确认卡片', async () => {
-  for (const [user, answer] of [
-    ['天气如何啊？', '请问您想查询哪个城市的天气呢？'],
-    ['天气如何啊？', '您要查询哪个城市的天气？'],
-    ['天气如何啊？', '请提供您要查询的城市。'],
-    ['帮我写一封邮件', '请问您希望发送给哪位收件人？'],
-  ]) {
+test('统一出口判定命中时，先发确认卡片，不先流式输出文字追问', async () => {
+  const verdicts = [
+    ['天气如何啊？', '请问您想查询哪个城市的天气呢？', { title: '请问您想查询哪个城市的天气？', type: 'single', options: ['北京', '上海', '广州', '深圳'], allowOther: true }],
+    ['帮我写一封邮件', '希望发给哪位收件人？给我一个具体邮箱。', { title: '这封邮件希望发给哪位收件人？', type: 'text' }],
+    ['创建一个自动化任务，每天早上汇总未读邮件', '希望每天几点执行？给我一个具体时刻，比如 09:00。', { title: '希望每天几点执行？', type: 'single', options: ['08:00', '09:00', '10:00'], allowOther: true }],
+  ]
+  for (const [user, answer, question] of verdicts) {
     const { ctx, ctxCalled } = fakeCtx({
       callModel: async () => ({ text: answer, textChunks: [answer], toolCalls: [] }),
+      judgeClarification: async () => ({ needsInput: true, questions: [question] }),
     })
     await buildChatGraph(ctx).invoke(initialChatState({
       messages: [{ role: 'user', content: user }],
@@ -158,22 +159,52 @@ test('模型只用文字追问必要信息时，下发文本确认卡片', async
       activeToolNames: ['ask_user_question'],
     }, []), { recursionLimit: RECURSION_LIMIT })
     assert.deepEqual(ctxCalled.emit.map(item => item.event), ['run.end'])
-    const weather = user.includes('天气')
-    assert.deepEqual(ctxCalled.emit[0].payload.questionRequired.questions, [{
-      id: '0', title: answer, type: weather ? 'single' : 'text',
-      options: weather ? ['北京', '上海', '广州', '深圳'] : [], allowOther: weather,
-    }])
+    const card = ctxCalled.emit[0].payload.questionRequired
+    assert.equal(card.questions[0].title, question.title)
+    assert.equal(typeof card.continuation?.token, 'string')
   }
 })
 
-test('纯文字追问兜底不截取完整回答、建议性反问或多句话', () => {
-  for (const text of [
-    '今天天气不错。请问您想查询哪个城市？',
-    '您还需要我帮您整理成表格吗？',
-    '请问您今天过得怎么样？',
-    '请问哪个城市？\n请问哪一天？',
-    '下面是访谈题目：请问您的目标是什么？',
-  ]) assert.equal(plainClarificationQuestion(text), null)
+test('不应弹卡的反例：顺带追问、反问句判定为无需输入，正常输出正文', async () => {
+  for (const answer of [
+    '<p>已为您整理好今日新闻。还需要别的吗？</p>',
+    '<p>您觉得这个方案合适吗？</p>',
+    '<p>报告里提到「何时启动？」但原文没有给出时间。</p>',
+  ]) {
+    const { ctx, ctxCalled } = fakeCtx({
+      callModel: async () => ({ text: answer, textChunks: [answer], toolCalls: [] }),
+      judgeClarification: async () => ({ needsInput: false, questions: [] }),
+      generateFollowUps: async () => [],
+    })
+    await buildChatGraph(ctx).invoke(initialChatState({
+      lastUserContent: '帮我整理一下', activeToolNames: ['ask_user_question'],
+    }, []), { recursionLimit: RECURSION_LIMIT })
+    assert.ok(ctxCalled.emit.some(item => item.event === 'answer.start'))
+    assert.equal(ctxCalled.emit.some(item => item.payload?.questionRequired), false)
+  }
+})
+
+test('判定失败或超时时保留原文并记日志，不影响正常回答', async () => {
+  const warnings = []
+  const original = console.warn
+  console.warn = (...args) => warnings.push(args.join(' '))
+  try {
+    const answer = '<p>请告诉我具体时刻？</p>'
+    const { ctx, ctxCalled } = fakeCtx({
+      callModel: async () => ({ text: answer, textChunks: [answer], toolCalls: [] }),
+      judgeClarification: async () => { throw new Error('判定超时') },
+      generateFollowUps: async () => [],
+    })
+    await buildChatGraph(ctx).invoke(initialChatState({
+      lastUserContent: '每天提醒我', activeToolNames: ['ask_user_question'],
+    }, []), { recursionLimit: RECURSION_LIMIT })
+    assert.ok(ctxCalled.emit.some(item => item.event === 'answer.start'))
+    assert.equal(ctxCalled.emit.some(item => item.payload?.questionRequired), false)
+    assert.equal(ctxCalled.emit.at(-1).payload.text, answer)
+    assert.ok(warnings.some(line => line.includes('判定超时')))
+  } finally {
+    console.warn = original
+  }
 })
 
 test('用户跳过确认后，普通追问不会自动变回确认卡片', async () => {
@@ -513,3 +544,67 @@ test('写前返回 created=false + started：工具零执行、不进下一模�
   assert.equal(events.filter(e => e.event === 'tool.result').length, 0, 'executeTool 调用次数必须为 0')
   assert.equal(modelCalls, 0, '不得进入下一轮模型')
 }))
+
+test('create_automation 缺参数时由服务端直接发卡，同批其他工具结果不丢失', async () => {
+  const user = '创建一个自动化任务，每天早上汇总未读邮件，顺便算一下 128*36'
+  const calls = [
+    { id: 'a1', function: { name: 'create_automation', arguments: JSON.stringify({ goal: '汇总未读邮件', cycle: '每天' }) } },
+    { id: 'c1', function: { name: 'calculate', arguments: JSON.stringify({ expression: '128*36' }) } },
+  ]
+  const { ctx, ctxCalled } = fakeCtx({ callModel: async () => ({ text: '', textChunks: [], toolCalls: calls }) })
+  await buildChatGraph(ctx).invoke(initialChatState({
+    messages: [{ role: 'user', content: user }],
+    lastUserContent: user,
+    activeToolNames: ['create_automation', 'calculate', 'ask_user_question'],
+  }, []), { recursionLimit: RECURSION_LIMIT })
+  const events = ctxCalled.emit
+  assert.equal(events.filter(e => e.event === 'tool.result').length, 2, '同批两个工具的结果都要执行并下发')
+  const end = events.at(-1)
+  assert.equal(end.event, 'run.end', '发卡后结束本轮，不再让模型转述')
+  assert.deepEqual(end.payload.questionRequired.questions, [{
+    id: '0', title: '希望每天几点执行？', type: 'single',
+    options: ['08:00', '09:00', '10:00'], allowOther: true,
+  }])
+  assert.equal(end.payload.questionRequired.continuation.source, 'automation')
+  assert.ok(typeof end.payload.questionRequired.continuation.token === 'string')
+})
+
+test('ask_user_question 不可用时，自动化缺参保留原文本转述逻辑', async () => {
+  const user = '创建一个自动化任务，每天早上汇总未读邮件'
+  const question = '希望每天几点执行？给我一个具体时刻，比如 09:00。'
+  let calls = 0
+  const { ctx, ctxCalled } = fakeCtx({
+    callModel: async () => {
+      calls++
+      return calls === 1
+        ? { text: '', textChunks: [], toolCalls: [{ id: 'a1', function: { name: 'create_automation', arguments: JSON.stringify({ goal: '汇总未读邮件', cycle: '每天' }) } }] }
+        : { text: `<p>${question}</p>`, textChunks: [`<p>${question}</p>`], toolCalls: [] }
+    },
+    generateFollowUps: async () => [],
+  })
+  await buildChatGraph(ctx).invoke(initialChatState({
+    messages: [{ role: 'user', content: user }],
+    lastUserContent: user,
+    activeToolNames: ['create_automation'],
+  }, []), { recursionLimit: RECURSION_LIMIT })
+  assert.equal(ctxCalled.emit.some(e => e.payload?.questionRequired), false)
+  assert.match(ctxCalled.emit.at(-1).payload.text, /希望每天几点执行/)
+})
+
+test('调研报告轮次的草稿追问也走统一出口，不进报告生成', async () => {
+  const answer = '<p>请告诉我您希望重点分析哪几项指标？</p>'
+  let reportCalls = 0
+  const { ctx, ctxCalled } = fakeCtx({
+    callModel: async () => ({ text: answer, textChunks: [answer], toolCalls: [] }),
+    judgeClarification: async () => ({ needsInput: true, questions: [{ title: '希望重点分析哪些指标？', type: 'text' }] }),
+    runReportTurn: async () => { reportCalls++ },
+  })
+  await buildChatGraph(ctx).invoke(initialChatState({
+    lastUserContent: '帮我调研一下新能源行业并生成报告',
+    reportFormats: ['docx'],
+    activeToolNames: ['ask_user_question'],
+  }, []), { recursionLimit: RECURSION_LIMIT })
+  assert.equal(reportCalls, 0)
+  assert.deepEqual(ctxCalled.emit.map(e => e.event), ['run.end'])
+  assert.equal(ctxCalled.emit[0].payload.questionRequired.questions[0].title, '希望重点分析哪些指标？')
+})

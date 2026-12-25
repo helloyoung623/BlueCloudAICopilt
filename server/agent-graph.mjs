@@ -8,7 +8,10 @@ import { TOOL_META, executeTool, isBroadTodayNewsRequest, weatherLocationGrounde
 import { requestsAutomationCreation, continuesAutomationCreation } from './intent.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { isAgentBudgetExhausted, isModelCallTimeout, reportSearchTimeoutMs, shouldForceSearchForReport, shouldStopAgentForReport } from './turn-budget.mjs'
-import { prepareQuestionGroup, plainClarificationQuestion } from './ask-user-question.mjs'
+import { prepareQuestionGroup } from './ask-user-question.mjs'
+import { AUTOMATION_QUESTION_INTRO, CLARIFY_INTRO, looksLikeClarification, stripHtml } from './clarification.mjs'
+import { buildAutomationQuestions } from './automation-question.mjs'
+import { signContinuationToken } from './continuation-token.mjs'
 
 // 所有字段都用「后写覆盖」：节点返回新值即替换，不做合并。
 // 节点必须返回新数组 / 新对象（[...old, x]），不许原地修改 state 里的数组。
@@ -28,7 +31,8 @@ export const ChatState = Annotation.Root({
   approvals: Annotation(),      // 服务端 checkpoint 中保存的逐工具决定
   conversationAllowed: Annotation(),
   final: Annotation(),          // { answer, text, textChunks, newsFailed } | null，交给 finalize 节点
-  next: Annotation(),           // 'agent' | 'tools' | 'finalize' | 'end'
+  clarifyChecked: Annotation(), // 统一出口已判定过哪一段正文，避免 verify 后重复判一次
+  next: Annotation(),           // 'agent' | 'tools' | 'clarify_check' | 'finalize' | 'report' | 'end'
 })
 
 export const RECURSION_LIMIT = 100
@@ -83,6 +87,7 @@ export function initialChatState(input, conversation) {
     approvals: {},
     conversationAllowed: input?.conversationAllowed === true,
     final: null,
+    clarifyChecked: null,
     next: 'agent',
   }
 }
@@ -92,6 +97,79 @@ export function initialChatState(input, conversation) {
  * @param {{ checkpointer?: any }} [options]
  */
 export function buildChatGraph(ctx, options = {}) {
+  // 统一发卡口：所有走意图确认的路径都从这里下发 run.end + questionRequired。
+  function emitQuestionCard({ text, intro, questions, source, extra = {} }) {
+    const id = randomUUID()
+    const plain = stripHtml(intro ?? text ?? CLARIFY_INTRO)
+    ctx.emit('run.end', {
+      text: plain,
+      plainText: plain,
+      usage: ctx.usage,
+      sources: extra.sources ?? [],
+      followUps: [],
+      questionRequired: {
+        id,
+        questions,
+        ...(extra.fields ? { fields: extra.fields } : {}),
+        ...(extra.continuation === false ? {} : {
+          continuation: {
+            source,
+            token: signContinuationToken({
+              id,
+              source,
+              ...(extra.fields ? { fields: extra.fields } : {}),
+              ...(extra.missing ? { missing: extra.missing } : {}),
+              ...(extra.known ? { known: extra.known } : {}),
+            }),
+          },
+        }),
+      },
+    })
+    return id
+  }
+
+  // 统一的「必须等用户回答」判定：初筛不命中零成本；判定失败保留原文并记日志。
+  async function resolveClarification({ userText, answerHtml, toolLog = [] }) {
+    if (typeof ctx.judgeClarification !== 'function') return null
+    if (!looksLikeClarification(answerHtml)) return null
+    try {
+      return await ctx.judgeClarification({ userText, answerHtml, toolLog }) ?? null
+    } catch (error) {
+      console.warn('意图确认判定失败，保留原文：', error?.message ?? 'unknown')
+      return null
+    }
+  }
+
+  // 发卡成功返回 true；否则本轮按原正文继续。
+  async function emitClarificationIfNeeded(state, answerHtml) {
+    if (state.clarifyChecked === answerHtml) return false
+    const verdict = await resolveClarification({
+      userText: state.input.lastUserContent,
+      answerHtml,
+      toolLog: state.toolLog,
+    })
+    if (verdict?.needsInput === true && Array.isArray(verdict.questions) && verdict.questions.length) {
+      emitQuestionCard({ intro: CLARIFY_INTRO, questions: verdict.questions, source: 'clarification' })
+      return true
+    }
+    return false
+  }
+
+  // create_automation 返回 created:false 时的确定性发卡：ask_user_question 不可用时回退原逻辑。
+  function emitAutomationQuestion(state, output, args, sources = []) {
+    if (!state.input.activeToolNames?.includes('ask_user_question')) return false
+    const { fields, questions } = buildAutomationQuestions(output)
+    if (!questions.length) return false
+    const known = { ...(output.known ?? {}), ...(args && typeof args === 'object' ? args : {}) }
+    emitQuestionCard({
+      intro: AUTOMATION_QUESTION_INTRO,
+      questions,
+      source: 'automation',
+      extra: { fields, missing: output.missing, known, sources },
+    })
+    return true
+  }
+
   // route：原 handleChat 里 `if (workbenchRound) { … return }` 的分叉
   // clarify：排除了 Word 又没说替代格式 —— 先问清楚，不检索也不默认 Word。
   const route = state => (state.input.workbenchNeedsClarify
@@ -140,7 +218,9 @@ export function buildChatGraph(ctx, options = {}) {
     const automationAvailable = state.input.activeToolNames.includes('create_automation')
     const automationRequested = automationAvailable
       && (Boolean(state.input.automationSeed) || requestsAutomationCreation(state.input.lastUserContent))
+    // 结构化卡片续接已由服务端验签 + 会话状态校验，不必再靠上一条助手消息的文字猜意图。
     const automationAllowed = automationRequested
+      || Boolean(state.input.continuation)
       || (automationAvailable && continuesAutomationCreation(state.input.messages ?? []))
     const todayNews = isBroadTodayNewsRequest(state.input.lastUserContent)
     const newsFailed = todayNews
@@ -340,7 +420,11 @@ export function buildChatGraph(ctx, options = {}) {
       else if (needsNewsSearch) fakeArgs = { query: '今日新闻头条', freshness: 'today' }
       if (fakeName && fakeArgs && typeof fakeArgs === 'object' && !flags.fakeToolTried) {
         if (fakeName === 'ask_user_question') {
-          ctx.emit('run.end', { questionRequired: { id: randomUUID(), questions: prepareQuestionGroup(fakeArgs, state.input.lastUserContent) } })
+          emitQuestionCard({
+            intro: CLARIFY_INTRO,
+            questions: prepareQuestionGroup(fakeArgs, state.input.lastUserContent),
+            source: 'clarification',
+          })
           return { next: 'end' }
         }
         const tcId = `fake_${Date.now()}`
@@ -352,17 +436,9 @@ export function buildChatGraph(ctx, options = {}) {
         }
       }
       const skippedConfirmation = /^[^\n]+\n已跳过$/.test(state.input.lastUserContent?.trim() ?? '')
-      const plainQuestion = !reportRound && state.toolLog.length === 0
-        && state.input.activeToolNames.includes('ask_user_question')
-        ? plainClarificationQuestion(plainNow) : null
-      if (plainQuestion) {
-        if (skippedConfirmation) {
-          const answer = '<p>您选择跳过，我暂时无法完成需要该信息的操作。您可以随时补充后继续。</p>'
-          return { conversation: nextConversation, capped, final: { answer, text: answer, textChunks: [answer], newsFailed }, next: 'finalize' }
-        }
-        const questions = prepareQuestionGroup({ questions: [{ title: plainQuestion, type: 'text' }] }, state.input.lastUserContent)
-        ctx.emit('run.end', { text: '好的，我先确认一下。', questionRequired: { id: randomUUID(), questions } })
-        return { next: 'end' }
+      if (skippedConfirmation) {
+        const answer = '<p>您选择跳过，我暂时无法完成需要该信息的操作。您可以随时补充后继续。</p>'
+        return { conversation: nextConversation, capped, final: { answer, text: answer, textChunks: [answer], newsFailed }, next: 'finalize' }
       }
       if (!flags.toolMentionRetried && !capped && /工具|需要[^，。；]{0,6}(查|搜索|检索|获取)|无法(提供|获取)[^，。；？！]{0,8}最新/.test(plainNow)) {
         return {
@@ -389,15 +465,15 @@ export function buildChatGraph(ctx, options = {}) {
         conversation: nextConversation,
         capped,
         final: { answer, text, textChunks, newsFailed },
-        // 调研报告轮次：正文先当草稿，交给 report 节点做结构化整理并生成可下载文件。
-        // 其他轮次行为不变（仍是 finalize）。
-        next: Array.isArray(state.input.reportFormats) && state.input.reportFormats.length ? 'report' : 'finalize',
+        // 统一出口：先判定是不是「必须等用户回答」，再决定进 report / finalize / 发卡。
+        next: 'clarify_check',
       }
     }
 
     // 工具已撤掉还要求调工具：模型没听话，不能再转圈。直接把已有结果收口。
     if (capped) {
       const fallback = '<p>这个问题要跑的步骤超过了单轮上限，我先按已经拿到的结果说：能查到的部分见上，没查到的先不动手，避免给你错的结论。</p>'
+      if (await emitClarificationIfNeeded(state, fallback)) return { next: 'end' }
       ctx.emit('answer.start', {})
       ctx.emit('message.delta', { text: fallback })
       ctx.emit('answer.end', { sources: state.collectedSources })
@@ -415,7 +491,7 @@ export function buildChatGraph(ctx, options = {}) {
       }
       const questions = prepareQuestionGroup(questionCalls[0].function.arguments || '{}', state.input.lastUserContent)
       const questionIntro = ctx.htmlToPlain(ctx.stripPlanJson(text || '')).trim()
-      ctx.emit('run.end', { ...(questionIntro ? { text: questionIntro } : {}), questionRequired: { id: randomUUID(), questions } })
+      emitQuestionCard({ intro: questionIntro || CLARIFY_INTRO, questions, source: 'clarification' })
       return { next: 'end' }
     }
 
@@ -503,7 +579,7 @@ export function buildChatGraph(ctx, options = {}) {
         throw new Error('无法确认天气查询地点，且确认问题工具未启用')
       }
       const questions = prepareQuestionGroup({ questions: [{ title: WEATHER_LOCATION_QUESTION, type: 'text' }] }, state.input.lastUserContent)
-      ctx.emit('run.end', { text: '好的，我先确认一下查询地点。', questionRequired: { id: randomUUID(), questions } })
+      emitQuestionCard({ intro: '好的，我先确认一下查询地点。', questions, source: 'clarification' })
       return { next: 'end' }
     }
     const augmented = calls.map(call => riskOf(call.function.name) === 'dangerous' ? { ...call, approvalId: randomUUID() } : call)
@@ -596,10 +672,14 @@ export function buildChatGraph(ctx, options = {}) {
       }
       conversation = [...conversation, { role: 'tool', tool_call_id: tc.id, content: JSON.stringify(result.output) }]
       toolLog.push({ name: tc.function.name, ok: Boolean(result.ok), output: result.output })
+      // created:false 时由服务端直接弹确认卡；ask_user_question 不可用时保留原文本转述逻辑。
+      if (tc.function.name === 'create_automation' && result.output?.created === false
+        && emitAutomationQuestion(state, result.output, fakeArgs, collectedSources)) return { next: 'end' }
       return { conversation, toolLog, collectedSources, clarifyQuestion, pending: null, step: step + 1, next: 'agent' }
     }
 
     // 展示的步骤只来自本轮实际工具调用，不采用模型自行生成的计划。
+    let automationMissing = null
     const plan = ctx.buildPlanRound(calls, state.input.lastUserContent, toolLog)
     // 意图随摘要一起下发：前端在摘要出现的同一刻就能渲染出执行中的意图，
     // 不必等 tool.call 才出现动作行，避免工具很快返回时「摘要 → 完成」之间没有任何执行反馈。
@@ -667,6 +747,7 @@ export function buildChatGraph(ctx, options = {}) {
       })
       if (tc.function.name === 'create_automation' && result.output?.created === false && result.output?.question) {
         clarifyQuestion = String(result.output.question)
+        automationMissing = { output: result.output, args }
       }
 
       // 工具可在 output.sources 里返回真实来源（如联网搜索 / 文件检索的结果引用）；
@@ -681,6 +762,10 @@ export function buildChatGraph(ctx, options = {}) {
       toolLog.push({ name: tc.function.name, ok: Boolean(result.ok), output: result.output, raw: tc.function.arguments })
       const cacheKey = tc.function.name === 'create_automation' ? '' : `${tc.function.name}:${JSON.stringify(args)}`
       if (cacheKey && result.ok) toolCache[cacheKey] = result.output
+    }
+    // 同批其他工具都已经执行完，事件、toolLog 与 collectedSources 都已收齐，才发卡结束本轮。
+    if (automationMissing && emitAutomationQuestion(state, automationMissing.output, automationMissing.args, collectedSources)) {
+      return { next: 'end' }
     }
     return { conversation, toolLog, collectedSources, toolCache, clarifyQuestion, pending: null, approvals: {}, conversationAllowed: state.conversationAllowed === true, step: step + 1, next: 'agent' }
   }
@@ -745,6 +830,12 @@ export function buildChatGraph(ctx, options = {}) {
       if (ctx.isClosed()) return { next: 'end' }
     }
 
+    // verify.mjs 的纠正回答可能改写成追问：在 answer.start 之前统一兜一次，避免先出文字再跳卡片。
+    if (finalAnswer !== state.clarifyChecked && await emitClarificationIfNeeded(state, finalAnswer)) {
+      return { next: 'end' }
+    }
+    if (ctx.isClosed()) return { next: 'end' }
+
     ctx.emit('answer.start', {})
     if (finalAnswer === text) {
       for (const chunk of textChunks) {
@@ -768,6 +859,26 @@ export function buildChatGraph(ctx, options = {}) {
     return { next: 'end' }
   }
 
+  // clarify_check：所有回答的统一出口。在 answer.start 之前判定「是否必须等用户回答」，
+  // 命中就发卡片结束本轮，不命中再按原路径进 report / finalize。
+  async function clarifyCheck(state) {
+    if (ctx.isClosed()) return { next: 'end' }
+    const answerHtml = state.final?.answer ?? ''
+    const verdict = await resolveClarification({
+      userText: state.input.lastUserContent,
+      answerHtml,
+      toolLog: state.toolLog,
+    })
+    if (verdict?.needsInput === true && Array.isArray(verdict.questions) && verdict.questions.length) {
+      emitQuestionCard({ intro: CLARIFY_INTRO, questions: verdict.questions, source: 'clarification' })
+      return { next: 'end' }
+    }
+    return {
+      clarifyChecked: answerHtml,
+      next: Array.isArray(state.input.reportFormats) && state.input.reportFormats.length ? 'report' : 'finalize',
+    }
+  }
+
   // report：需求是「实际调研 → 可下载报告」时，agent 收口后的草稿交给 index.mjs 的
   // runReportTurn 做结构化整理、来源对账、渲染文件并自己发 answer.* / report.file / run.end。
   // 这里不碰 conversation、不调工具，状态里仍然只有可序列化数据。
@@ -786,13 +897,15 @@ export function buildChatGraph(ctx, options = {}) {
     .addNode('agent', agent)
     .addNode('approval', approval)
     .addNode('tools', tools)
+    .addNode('clarify_check', clarifyCheck)
     .addNode('finalize', finalize)
     .addNode('report', report)
     .addConditionalEdges(START, route, ['workbench', 'workbench_clarify', 'clarify', 'agent'])
     .addEdge('workbench', END)
     .addEdge('workbench_clarify', END)
     .addEdge('clarify', END)
-    .addConditionalEdges('agent', pick, { agent: 'agent', approval: 'approval', tools: 'tools', finalize: 'finalize', report: 'report', end: END })
+    .addConditionalEdges('agent', pick, { agent: 'agent', approval: 'approval', tools: 'tools', clarify_check: 'clarify_check', finalize: 'finalize', report: 'report', end: END })
+    .addConditionalEdges('clarify_check', pick, { report: 'report', finalize: 'finalize', end: END })
     .addConditionalEdges('approval', pick, { approval: 'approval', tools: 'tools' })
     .addConditionalEdges('tools', pick, { agent: 'agent', end: END })
     .addEdge('finalize', END)

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { toast } from "../toast";
 import { ArtifactFileCard, SmallTip } from "../components/task-artifacts";
 import { Button } from "../components/ui/button";
@@ -21,7 +21,7 @@ import { TASK_OPERATIONS } from "../components/automation/constants";
 import { automationIconSrc, cardSubtitle, cardSubtitleFromSummary } from "../components/automation/utils";
 import { useDismissOnOutside } from "../components/automation/hooks";
 import type { AutomationIcon, AutomationCardStatus, ScheduleState } from "../components/automation/types";
-import { ExecutionProcess, MergedProcess, PROCESS_PRESETS } from "./execution-process";
+import { ExecutionProcess, MergedProcess, PROCESS_PRESETS, Typewriter } from "./execution-process";
 import { ChatInput } from "./ChatInput";
 import { useChatDomain } from "./chat-domain";
 import { canRetryUserMessage, getAnswerDoneKey } from "./conversation-state";
@@ -462,15 +462,16 @@ function HiddenMessageReveal({ index, advance }: { index: number; advance: (i: n
 
 // 尚待确认或回退展示（后续过程被移除）的意图确认消息：显示引导文案与等待态/回答记录。
 // 它不走 ChatMessageRow，渲染后也要自己推进逐条揭示指针，否则确认后追加的消息会被挡住。
-function IntentConfirmationMessage({ msg, index, className, advance }: { msg: Message; index: number; className: string; advance: (i: number) => void }) {
+function IntentConfirmationMessage({ msg, index, className, advance, instant = false }: { msg: Message; index: number; className: string; advance: (i: number) => void; instant?: boolean }) {
   const { t } = useLocale();
+  const reduced = useReducedMotion();
   const group = msg.intentConfirmation!;
   const introText = msg.plainText || (msg.text || "").replace(/<[^>]*>/g, "").trim() || t("好的，我先确认几个细节。");
   useEffect(() => { advance(index); }, [advance, index]);
   return (
     <div data-message-index={index} data-intent-status={group.status} className={`flex w-full flex-col ${className}`}>
       <div className="flex flex-col gap-[10px] text-[14px] leading-[22px] text-black/85">
-        <p className="whitespace-pre-wrap">{introText}</p>
+        <p className="whitespace-pre-wrap"><Typewriter instant={instant || !!reduced} text={introText} speed={24} /></p>
         {group.status === "pending" && <ExecutionProcess running={false} waitingConfirmation instant />}
         {group.status === "completed" && <IntentAnsweredQuestions group={group} />}
       </div>
@@ -756,6 +757,11 @@ function approvalNoticeText(approval: ApprovalMessage): string | undefined {
       return undefined;
   }
 }
+
+// 意图确认卡的错帧：引导文案按 24ms/字逐字打完、等待态行出现后，卡片再晚 120ms 挂出，
+// 让「回复 → 工具行 → 确认卡」有先后层次，而不是一起蹦出来。
+const INTENT_TYPEWRITER_MS = 24;
+const INTENT_CARD_APPEAR_GAP_MS = 120;
 
 function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation }: {
   input: string;
@@ -1350,7 +1356,23 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
     enterStateRef.current = { conv: conversationId, keys };
   });
   const pendingDeletionApproval = [...messages].reverse().find(message => message.approval?.status === "pending")?.approval;
-  const pendingIntentConfirmation = [...messages].reverse().find(message => message.intentConfirmation?.status === "pending")?.intentConfirmation;
+  const pendingIntentMessage = [...messages].reverse().find(message => message.intentConfirmation?.status === "pending");
+  const pendingIntentConfirmation = pendingIntentMessage?.intentConfirmation;
+  const pendingIntentIntro = pendingIntentMessage
+    ? (pendingIntentMessage.plainText || (pendingIntentMessage.text || "").replace(/<[^>]*>/g, "").trim() || t("好的，我先确认几个细节。"))
+    : "";
+  // 记录已经允许挂出卡片的意图 id：新卡片就绪前不渲染，避免先挂出卡片再隐身闪一下。
+  const prefersReducedMotion = useReducedMotion();
+  const [readyIntentCardId, setReadyIntentCardId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pendingIntentConfirmation) return;
+    if (pendingIntentMessage?.instant || prefersReducedMotion) { setReadyIntentCardId(pendingIntentConfirmation.id); return; }
+    const delay = pendingIntentIntro.length * INTENT_TYPEWRITER_MS + INTENT_CARD_APPEAR_GAP_MS;
+    const timer = window.setTimeout(() => setReadyIntentCardId(pendingIntentConfirmation.id), delay);
+    return () => window.clearTimeout(timer);
+  }, [pendingIntentConfirmation?.id, pendingIntentMessage?.instant, pendingIntentIntro, prefersReducedMotion]);
+  const intentCardReady = Boolean(pendingIntentConfirmation
+    && (readyIntentCardId === pendingIntentConfirmation.id || pendingIntentMessage?.instant || prefersReducedMotion));
   // 终态 / 核验说明只作为历史消息旁边的内联提示渲染（随消息流滚动），
   // 绝不占据底部输入区、不遮挡后续新消息；有它时输入框照常可用。
   // 允许继续聊天不等于允许重试原删除：只有 pending 才渲染审批按钮，其余状态一律不提供。
@@ -1383,7 +1405,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                     <HiddenMessageReveal key={`${conversationId ?? "draft"}-${i}-intent-absorbed`} index={i} advance={advance} />
                   );
                   return (
-                    <IntentConfirmationMessage key={`${conversationId ?? "draft"}-${i}-intent-waiting`} msg={msg} index={i} className={spacingBefore(i)} advance={advance} />
+                    <IntentConfirmationMessage key={`${conversationId ?? "draft"}-${i}-intent-waiting`} msg={msg} index={i} className={spacingBefore(i)} advance={advance} instant={Boolean(msg.instant)} />
                   );
                 }
                 // 隐藏消息（意图确认的自动回答）：照常进入请求与历史，但不铺成用户气泡；
@@ -1500,13 +1522,15 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
       ) : pendingIntentConfirmation && conversationId !== null ? (
         <div className="conversation-gutter shrink-0">
           <div className="conversation-content mx-auto w-full">
-            <IntentConfirmationCard
-              key={pendingIntentConfirmation.id}
-              group={pendingIntentConfirmation}
-              onChange={group => onChangeIntentConfirmation(conversationId, group)}
-              onSubmit={group => onSubmitIntentConfirmation(conversationId, group)}
-              onCancel={() => onChangeIntentConfirmation(conversationId, { ...pendingIntentConfirmation, status: "cancelled" })}
-            />
+            {intentCardReady && (
+              <IntentConfirmationCard
+                key={pendingIntentConfirmation.id}
+                group={pendingIntentConfirmation}
+                onChange={group => onChangeIntentConfirmation(conversationId, group)}
+                onSubmit={group => onSubmitIntentConfirmation(conversationId, group)}
+                onCancel={() => onChangeIntentConfirmation(conversationId, { ...pendingIntentConfirmation, status: "cancelled" })}
+              />
+            )}
           </div>
         </div>
       ) : (

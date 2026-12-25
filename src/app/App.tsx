@@ -2356,7 +2356,7 @@ export default function App() {
     };
     writeAttachments(inputDraftScopeKey(draftScopeRef.current), current => [...current, attachment]);
   };
-  const handleSend = async (suggestion?: string, sentAttachments: ChatAttachment[] = [], options?: { inputTokens?: Message["inputTokens"]; fromInput?: boolean; automationRun?: boolean; retryFrom?: number; launch?: LaunchAutomationPayload; conversationTitle?: string; forceNewConversation?: boolean; runningLabel?: string; conversationId?: number; intentConfirmationId?: string }) => {
+  const handleSend = async (suggestion?: string, sentAttachments: ChatAttachment[] = [], options?: { inputTokens?: Message["inputTokens"]; fromInput?: boolean; automationRun?: boolean; retryFrom?: number; launch?: LaunchAutomationPayload; conversationTitle?: string; forceNewConversation?: boolean; runningLabel?: string; conversationId?: number; intentConfirmationId?: string; continuation?: { token: string; answers: Record<string, unknown>; skipped?: boolean } }) => {
     // 发送目标与草稿清理都绑定「发起发送时」的落点：
     // 拿演示凭证要等一次网络请求，等待期间用户可能切到别的任务并开始输入。
     // 那时既不能清掉新落点的草稿，也不能把这条消息发到新落点去。
@@ -2460,7 +2460,7 @@ export default function App() {
       const deletionStarted = Date.now();
       const userMessage: Message = { role: "user", text, inputTokens, at: deletionStarted };
       const process: Message = {
-        role: "process", text: "", runId, instant: true, thinking: true,
+        role: "process", text: "", runId, thinking: true,
         localDeletionProcess: { id: processId, stage: "identify" },
       };
       applyToConversation(convId, prev => [...freezePreviousMessages(prev), userMessage, process]);
@@ -2781,6 +2781,9 @@ export default function App() {
           next[waitingIndex] = {
             ...waiting,
             ...initialProcess,
+            // freezePrevious 会把等待中的过程标成历史态（instant），但这条过程马上要接着跑新一轮，
+            // 退回实时态，新阶段的摘要和步骤才会继续播放打字 / 逐条展示动画。
+            instant: false,
             // 等待前的耗时先记着，最后收起时和本轮耗时合在一起显示
             intentElapsedMs: (waiting.intentElapsedMs ?? 0) + (waiting.processDurationMs ?? 0),
             answeredIntents: [...intentRoundsOf(waiting), answeredRound],
@@ -3427,8 +3430,8 @@ export default function App() {
             // 需要用户确认/追问时不开工作台分栏，等确认提交后再进入构建流程
             workbenchOpening = false;
             workbenchRun = false;
-            const data = event.data.questionRequired as { id: string; questions: IntentQuestion[] };
-            const intentConfirmation: IntentConfirmation = { id: data.id, questions: data.questions, answers: {}, current: 0, status: "pending" };
+            const data = event.data.questionRequired as { id: string; questions: IntentQuestion[]; continuation?: IntentConfirmation["continuation"] };
+            const intentConfirmation: IntentConfirmation = { id: data.id, questions: data.questions, answers: {}, current: 0, status: "pending", ...(data.continuation ? { continuation: data.continuation } : {}) };
             applyToConversation(convId, prev => {
               const intro = typeof event.data.text === "string" && event.data.text.trim() ? event.data.text : "好的，我先确认几个细节。";
               const thinkingIndex = findLastIndex(prev, message => message.role === "process" && message.thinking);
@@ -3439,13 +3442,15 @@ export default function App() {
                 const next = prev.map((message, i) => i === thinkingIndex
                   ? { ...message, thinking: false, processDurationMs: Date.now() - processStarted, waitingIntentId: data.id }
                   : message);
-                return [...next, { role: "ai", text: intro, runId, instant: true, intentConfirmation }];
+                return [...next, { role: "ai", text: intro, runId, intentConfirmation }];
               }
+              // 首轮就调过工具再弹卡（如 create_automation 缺参）：这条过程也要打上 waitingIntentId，
+              // 让提交回答时沿用同一条过程，而不是另起第二条「用时 X 秒」。
               const next = realToolMode.current.get(convId)
                 ? prev.map(message => message.role === "process" && message.runId === runId && message.thinking
-                  ? { ...message, thinking: false, processDurationMs: Date.now() - processStarted } : message)
+                  ? { ...message, thinking: false, processDurationMs: Date.now() - processStarted, waitingIntentId: data.id } : message)
                 : prev.filter(message => !(message.role === "process" && message.runId === runId && message.thinking));
-              return [...next, { role: "ai", text: intro, runId, instant: true, intentConfirmation }];
+              return [...next, { role: "ai", text: intro, runId, intentConfirmation }];
             });
             persistLocalApproval("确认问题");
             return;
@@ -3567,6 +3572,7 @@ export default function App() {
         // 本轮是工作台任务：服务端据此摘掉
         // create_automation 并换用工作台系统提示，不能再把「搭建工作台」答成定时任务。
         workbench: workbenchRun,
+        continuation: options?.continuation,
         conversationKey: conversationStore.getState().conversations.find(item => item.id === convId)?.conversationKey,
         // 演示模式也已真实调用模型（只允许智谱），统一走 /api/chat，不再有本地模拟流。
         stream: undefined,
@@ -4807,7 +4813,7 @@ export default function App() {
             if (!data.questionRequired) return next;
             const question = data.questionRequired as { id: string; questions: IntentQuestion[] };
             const intro = typeof data.text === "string" && data.text.trim() ? data.text : "好的，我先确认几个细节。";
-            return [...next, { role: "ai", text: intro, runId: targetRunId, instant: true, intentConfirmation: { id: question.id, questions: question.questions, answers: {}, current: 0, status: "pending" } }];
+            return [...next, { role: "ai", text: intro, runId: targetRunId, intentConfirmation: { id: question.id, questions: question.questions, answers: {}, current: 0, status: "pending" } }];
           });
           if (data.questionRequired) persistLocalApproval("确认问题");
         }
@@ -5069,6 +5075,14 @@ export default function App() {
                     ? { ...message, intentConfirmation: group }
                     : message));
                 persistLocalApproval("确认问题");
+                // 关闭带续接凭证的卡片等同跳过：说明无法创建/继续，不补默认值，也不重复弹卡。
+                if (group.status === "cancelled" && group.continuation) {
+                  void handleSend("已跳过", [], {
+                    conversationId,
+                    intentConfirmationId: group.id,
+                    continuation: { token: group.continuation.token, answers: {}, skipped: true },
+                  });
+                }
               }}
               onSubmitIntentConfirmation={async (conversationId, group) => {
                 applyToConversation(conversationId, prev => prev.map(message =>
@@ -5081,9 +5095,12 @@ export default function App() {
                   toast.error("回答总长度不能超过 8000 字，请精简后再提交。");
                   return;
                 }
-                // 演示任务提交回答后同样交给 Agent 继续完成任务（演示模式也真实调用模型），
-                // 不在这里用本地假回复停住：流转过程、正文都由真实模型接着往下跑。
-                await handleSend(answer, [], { conversationId, intentConfirmationId: group.id });
+                const skipped = group.questions.some(question => group.answers[question.id]?.skipped);
+                // 结构化标记随回答回传，服务端验签 + 会话校验后接续原任务，不再靠上一条消息的文字猜意图。
+                const continuation = group.continuation
+                  ? { token: group.continuation.token, answers: group.answers, skipped }
+                  : undefined;
+                await handleSend(answer, [], { conversationId, intentConfirmationId: group.id, continuation });
               }}
             />
             </ChatDomainProvider>

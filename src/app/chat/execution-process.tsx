@@ -40,7 +40,9 @@ export function TaskIcon({ type, expanded = false }: { type: ToolKind; expanded?
 }
 
 function ToolLoading({ text }: { text: string }) {
-  return <span className="tool-loading inline-block text-[14px] leading-[22px]">
+  // w-fit + self-start：作为 flex-col 子项时不能被拉伸到整行宽，
+  // 否则 background-size:100% 会跟着变成整行宽度，扫光要扫完整行才循环，看起来像静止灰字。
+  return <span className="tool-loading inline-block w-fit self-start text-[14px] leading-[22px]">
     <style>{`
       .tool-loading{
         color: transparent;
@@ -183,6 +185,26 @@ function StageRecord({ stage, stopped }: { stage: AgentRound; stopped: boolean }
       </button>
       {open && <div className="ml-[7px] border-l border-black/10 pl-[16px]"><ToolRows stage={stage} stopped={stopped} /></div>}
     </>}
+  </div>;
+}
+
+// 等待用户确认的过程态：引导文案先逐字打完，等待态行再出现；
+// 卡片由 ChatView 在更晚一点（错帧）挂出，形成「回复 → 工具行 → 确认卡」的先后层次。
+function WaitingIntentProcess({ intentBlocks, waitingIntent, instant = false }: {
+  intentBlocks?: ReactNode[];
+  waitingIntent: { intro: string; pending: boolean };
+  instant?: boolean;
+}) {
+  const reduced = useReducedMotion();
+  const skip = instant || !!reduced;
+  const [introDone, setIntroDone] = useState(skip);
+  useEffect(() => { if (skip) setIntroDone(true); }, [skip]);
+  return <div data-testid="process-waiting-intent" data-process-phase="waiting" className="flex w-full max-w-[768px] flex-col gap-[12px] text-[14px] leading-[22px] text-black/85 [overflow-wrap:anywhere]">
+    {intentBlocks}
+    <p className="whitespace-pre-wrap"><Typewriter instant={skip} text={waitingIntent.intro} speed={24} onDone={() => setIntroDone(true)} /></p>
+    {waitingIntent.pending && introDone && <div role="status">
+      <ToolRows live stage={{ summary: "", actions: [{ label: "正在等待确认", icon: "react-check" }], progress: { shown: 1, batchStart: 0 } }} />
+    </div>}
   </div>;
 }
 
@@ -332,8 +354,9 @@ function ProcessDisclosure({ label, expanded, onToggle }: { label: string; expan
   );
 }
 
-function LocalDeletionProcess({ stage, stopped, durationMs, summary }: { stage: LocalDeletionStage; stopped: boolean; durationMs?: number; summary?: string }) {
+function LocalDeletionProcess({ stage, stopped, durationMs, summary, instant = false }: { stage: LocalDeletionStage; stopped: boolean; durationMs?: number; summary?: string; instant?: boolean }) {
   const { t, locale } = useLocale();
+  const reduced = useReducedMotion();
   const [expanded, setExpanded] = useState(false);
   const completed = !stopped && (stage === "deleted" || stage === "kept" || stage === "simulated");
   const active = !stopped && (stage === "identify" || stage === "check" || stage === "waiting");
@@ -355,7 +378,7 @@ function LocalDeletionProcess({ stage, stopped, durationMs, summary }: { stage: 
       {completed && <ProcessDisclosure label={durationLabel(durationMs, locale === "en", 1)} expanded={expanded} onToggle={() => setExpanded(value => !value)} />}
       {active ? (
         <div className="flex flex-col gap-[12px] text-[14px] leading-[22px] text-black/85">
-          <p>{t(summary || "正在处理删除请求")}</p>
+          <p><Typewriter instant={instant || !!reduced} text={t(summary || "正在处理删除请求")} speed={24} /></p>
           <ToolRows live stage={{ summary: "", actions: [{ label: status, icon: "react-check" }], progress: { shown: 1, batchStart: 0 } }} />
         </div>
       ) : (!completed || expanded) && (
@@ -393,17 +416,11 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
     if (approval && !running) onDoneRef.current?.();
   }, [approval, running]);
 
-  if (localDeletionStage) return <LocalDeletionProcess stage={localDeletionStage} stopped={stopped} durationMs={durationMs} summary={summary} />;
+  if (localDeletionStage) return <LocalDeletionProcess stage={localDeletionStage} stopped={stopped} durationMs={durationMs} summary={summary} instant={instant} />;
   // 同一任务的 Agent 流程中途再发起一轮意图确认：前面已回答的记录、这轮引导文案与等待态
   // 全部收在过程里，不铺成过程外的独立消息；回答后继续沿用这条过程，最终收起成「用时 X 秒」。
   if (waitingIntent) {
-    return <div data-testid="process-waiting-intent" data-process-phase="waiting" className="flex w-full max-w-[768px] flex-col gap-[12px] text-[14px] leading-[22px] text-black/85 [overflow-wrap:anywhere]">
-      {intentBlocks}
-      <p className="whitespace-pre-wrap">{waitingIntent.intro}</p>
-      {waitingIntent.pending && <div role="status">
-        <ToolRows live stage={{ summary: "", actions: [{ label: "正在等待确认", icon: "react-check" }], progress: { shown: 1, batchStart: 0 } }} />
-      </div>}
-    </div>;
+    return <WaitingIntentProcess intentBlocks={intentBlocks} waitingIntent={waitingIntent} instant={instant} />;
   }
   if (waitingApproval || waitingConfirmation) {
     return <div role="status" className="text-[14px] leading-[22px]">
@@ -452,4 +469,4 @@ function MergedProcess({ presets, durationMs }: { presets: ProcessPreset[]; dura
   return <StageTimeline rounds={rounds} running={false} instant stopped={false} durationMs={durationMs} />;
 }
 
-export { ExecutionProcess, MergedProcess, PROCESS_PRESETS, intentIcon, toToolKind, runningActionText };
+export { ExecutionProcess, MergedProcess, PROCESS_PRESETS, Typewriter, intentIcon, toToolKind, runningActionText };

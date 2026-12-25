@@ -69,7 +69,7 @@ export function IntentAnsweredQuestions({ group, variant = "standalone" }: { gro
         onClick={() => setOpen(value => !value)}
         className={`group flex w-fit max-w-full items-center gap-[8px] rounded-[4px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e63f5] ${inProcess ? "text-black/55 transition-colors hover:text-[rgba(0,0,0,0.88)] [&_path]:transition-[fill-opacity] hover:[&_path]:[fill-opacity:0.88]" : ""}`}
       >
-        <img src="/assets/react-question.svg" alt="" className="size-[16px] shrink-0" />
+        <img src="/assets/react-question.svg" alt="" className={`size-[16px] shrink-0 opacity-[0.38] ${inProcess ? "transition-opacity group-hover:opacity-[0.88] group-focus-visible:opacity-[0.88]" : ""}`} />
         <span className={`whitespace-nowrap text-[14px] font-normal leading-[22px] ${inProcess ? "" : "text-[rgba(24,24,24,0.88)]"}`}>{t("用户已回答问题")}</span>
         <span aria-hidden className={`flex shrink-0 transition-[opacity,transform] ${open ? "rotate-90 opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"}`}>
           <TaskIcon type="chevron" expanded={false} />
