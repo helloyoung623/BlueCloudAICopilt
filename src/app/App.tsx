@@ -49,7 +49,7 @@ import { summarizeSchedule, describeSchedule, cardSubtitle, resolveAutomationIco
 import { useDismissOnOutside } from "./components/automation/hooks";
 import type { AutomationIcon, AutomationTask, AutomationCardStatus, ScheduleState, RunRecord } from "./components/automation/types";
 import type { AgentRound, HistoryItem, IntentConfirmation, IntentQuestion, LocalDeletionStage, Message, ProcessPreset, ProcessVariant, ToolKind, WorkbenchDoc } from "./chat/types";
-import { formatIntentAnswers } from "./chat/intent-confirmation";
+import { formatIntentAnswers, intentRoundsOf } from "./chat/intent-confirmation";
 import { canRetryUserMessage, derivePendingApprovalTaskIds, deriveRunningTaskIds, findLastIndex, freezePreviousMessages, getAnswerDoneKey, retryUserMessages, sameIdSet, sameSidebarTasks, toInstantMessages, toSidebarTasks } from "./chat/conversation-state";
 import {
   claimLocalConversationDeletionDecision,
@@ -2733,19 +2733,45 @@ export default function App() {
           ? [...(isRetry ? prev.slice(0, retryFrom) : prev)].reverse().find(m =>
               m.intentConfirmation && (options?.intentConfirmationId ? m.intentConfirmation.id === options.intentConfirmationId : m.intentConfirmation.status === "completed"))
           : undefined;
-        const processWithIntent: Message = intentSource?.intentConfirmation
+        const answeredRound = intentSource?.intentConfirmation
           ? {
-              ...initialProcess,
-              intentIntro: intentSource.plainText || intentSource.text,
-              answeredIntent: { ...intentSource.intentConfirmation, status: "completed" as const },
+              intro: intentSource.plainText || intentSource.text,
+              group: { ...intentSource.intentConfirmation, status: "completed" as const },
             }
+          : undefined;
+        const processWithIntent: Message = answeredRound
+          ? { ...initialProcess, answeredIntents: [answeredRound] }
           : initialProcess;
         // 重试：保留原用户消息本身，清掉失败标记后重新挂上执行过程，不追加一条重复提问
         if (isRetry) {
           const source = isNewConversation ? retryBase : prev;
           return retryUserMessages(source, retryFrom!, processWithIntent);
         }
-        return [...freezePrevious(prev), { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments, ...(isIntentAnswer ? { hidden: true } : {}) }, processWithIntent];
+        const hiddenAnswer: Message = { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments, ...(isIntentAnswer ? { hidden: true } : {}) };
+        // 多轮意图确认：上一轮的同一条执行过程正等着这次确认，回答后继续沿用它，
+        // 把本轮引导文案与回答记录追加到过程里（不再另起过程，记录也不会掉到过程外）。
+        const waitingIndex = answeredRound
+          ? findLastIndex(prev, m => m.role === "process" && m.waitingIntentId === answeredRound.group.id)
+          : -1;
+        if (waitingIndex !== -1 && answeredRound) {
+          const next = freezePrevious(prev);
+          const waiting = next[waitingIndex];
+          next[waitingIndex] = {
+            ...waiting,
+            ...initialProcess,
+            // 等待前的耗时先记着，最后收起时和本轮耗时合在一起显示
+            intentElapsedMs: (waiting.intentElapsedMs ?? 0) + (waiting.processDurationMs ?? 0),
+            answeredIntents: [...intentRoundsOf(waiting), answeredRound],
+            waitingIntentId: undefined,
+            // 新一轮重新从空白过程开始记步骤（服务端 round 从 0 重新编号，旧 rounds 留着会串轮）
+            rounds: undefined,
+            progress: undefined,
+            summary: undefined,
+            processDurationMs: undefined,
+          };
+          return [...next, hiddenAnswer];
+        }
+        return [...freezePrevious(prev), hiddenAnswer, processWithIntent];
       };
       applyToConversation(convId, appendRun);
       if (options?.intentConfirmationId) persistLocalApproval("确认问题");
@@ -2820,11 +2846,15 @@ export default function App() {
       // - 其余无工具轮 → 直接移除过程，不留下空壳。
       const settleThinkingProcesses = (list: Message[], hadRealTools: boolean, durationMs: number): Message[] => list.flatMap(m => {
         if (!(m.role === "process" && m.thinking)) return [m];
-        if (!hadRealTools && !m.answeredIntent && !m.intentIntro) return [];
+        const intentRounds = intentRoundsOf(m);
+        if (!hadRealTools && !intentRounds.length) return [];
         return [{
-          ...m, thinking: false, processDurationMs: durationMs,
+          ...m,
+          thinking: false,
+          waitingIntentId: undefined,
+          processDurationMs: (m.intentElapsedMs ?? 0) + durationMs,
           // 无工具轮没有 rounds，展开时别把 preset.goal（「任务目标：…」）当过程摘要露出来
-          ...(!m.rounds?.length && m.answeredIntent ? { summary: m.summary ?? "" } : {}),
+          ...(!m.rounds?.length && intentRounds.length ? { summary: m.summary ?? "" } : {}),
         }];
       });
 
@@ -3367,11 +3397,21 @@ export default function App() {
             const data = event.data.questionRequired as { id: string; questions: IntentQuestion[] };
             const intentConfirmation: IntentConfirmation = { id: data.id, questions: data.questions, answers: {}, current: 0, status: "pending" };
             applyToConversation(convId, prev => {
+              const intro = typeof event.data.text === "string" && event.data.text.trim() ? event.data.text : "好的，我先确认几个细节。";
+              const thinkingIndex = findLastIndex(prev, message => message.role === "process" && message.thinking);
+              const thinkingProcess = thinkingIndex >= 0 ? prev[thinkingIndex] : undefined;
+              // 同一任务的 Agent 流程中途再问一轮：这条已经带着回答记录的过程不删也不另起，
+              // 标记为等待这次确认（引导文案与等待态收进过程展示），下一轮回答继续挂回同一条过程。
+              if (thinkingProcess && intentRoundsOf(thinkingProcess).length) {
+                const next = prev.map((message, i) => i === thinkingIndex
+                  ? { ...message, thinking: false, processDurationMs: Date.now() - processStarted, waitingIntentId: data.id }
+                  : message);
+                return [...next, { role: "ai", text: intro, runId, instant: true, intentConfirmation }];
+              }
               const next = realToolMode.current.get(convId)
                 ? prev.map(message => message.role === "process" && message.runId === runId && message.thinking
                   ? { ...message, thinking: false, processDurationMs: Date.now() - processStarted } : message)
                 : prev.filter(message => !(message.role === "process" && message.runId === runId && message.thinking));
-              const intro = typeof event.data.text === "string" && event.data.text.trim() ? event.data.text : "好的，我先确认几个细节。";
               return [...next, { role: "ai", text: intro, runId, instant: true, intentConfirmation }];
             });
             persistLocalApproval("确认问题");

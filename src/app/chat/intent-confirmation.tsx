@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { IntentAnswer, IntentConfirmation, IntentQuestion } from "./types";
+import type { IntentAnswer, IntentAnswerRound, IntentConfirmation, IntentQuestion, Message } from "./types";
 import { isOtherOption } from "./intent-options.mjs";
 import { TaskIcon } from "./execution-process";
 import { useLocale } from "../i18n";
@@ -18,6 +18,14 @@ function isAnswered(group: IntentConfirmation, index: number): boolean {
   if (answer.skipped) return true;
   if (question.type === "text") return Boolean(answer.text.trim());
   return answer.values.some(value => !isOtherOption(value)) || (answer.otherSelected && Boolean(answer.other.trim()));
+}
+
+// 一条执行过程上归属的意图确认回答记录：新数据按轮次存在 answeredIntents，
+// 旧历史只存了单轮的 answeredIntent / intentIntro，这里统一成同一种结构。
+export function intentRoundsOf(message: Message): IntentAnswerRound[] {
+  if (message.answeredIntents?.length) return message.answeredIntents;
+  if (message.answeredIntent) return [{ intro: message.intentIntro || "", group: message.answeredIntent }];
+  return [];
 }
 
 export function formatIntentAnswers(group: IntentConfirmation): string {

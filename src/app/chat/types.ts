@@ -77,6 +77,8 @@ export type IntentConfirmation = {
   current: number;
   status: "pending" | "completed" | "cancelled";
 };
+// 一轮意图确认的回答记录：引导文案 + 用户回答的完整确认组，按轮次顺序挂在同一条执行过程上。
+export type IntentAnswerRound = { intro: string; group: IntentConfirmation };
 export type LocalDeletionStage = "identify" | "check" | "waiting" | "needs-target" | "deleted" | "kept" | "simulated" | "failed";
 
 export type ChatInputSend = (
@@ -99,8 +101,15 @@ export type Message = {
   hidden?: boolean;
   // 确认完成后归属到本轮执行过程的意图确认记录与引导文案：作为过程里的步骤展示，
   // 不再单独占一条消息（过程被移除时旧消息自动回退独立展示）。
+  // 多轮确认（Agent 收到回答后再次提问）继续沿用同一条过程，按轮次累积在 answeredIntents。
   answeredIntent?: IntentConfirmation;
   intentIntro?: string;
+  answeredIntents?: IntentAnswerRound[];
+  // 这条执行过程正在等待用户回答的下一轮意图确认 id：等待期间引导文案与等待态都收在过程里，
+  // 对应的确认消息不单独渲染；回答后继续沿用这条过程。
+  waitingIntentId?: string;
+  // 前面几轮「已回答但还没收尾」累积的过程耗时，最终收起时与最后一轮耗时相加。
+  intentElapsedMs?: number;
   // 用户发送或助手结束回复的毫秒时间戳；缺少时间的历史消息保留占位。
   at?: number;
   html?: string;
