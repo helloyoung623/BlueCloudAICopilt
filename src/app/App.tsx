@@ -2813,6 +2813,21 @@ export default function App() {
         });
       };
 
+      // 轮次收尾时如何处置仍在思考的执行过程：
+      // - 有真实工具调用 → 收起为已完成的执行过程（「用时 X 秒」，可展开看步骤）；
+      // - 没调工具但带着意图确认记录（引导文案 / 用户已回答问题）→ 同样收起保留；
+      //   直接删掉过程会让回答记录掉到过程外变成一块裸文本，不再是统一的完成态；
+      // - 其余无工具轮 → 直接移除过程，不留下空壳。
+      const settleThinkingProcesses = (list: Message[], hadRealTools: boolean, durationMs: number): Message[] => list.flatMap(m => {
+        if (!(m.role === "process" && m.thinking)) return [m];
+        if (!hadRealTools && !m.answeredIntent && !m.intentIntro) return [];
+        return [{
+          ...m, thinking: false, processDurationMs: durationMs,
+          // 无工具轮没有 rounds，展开时别把 preset.goal（「任务目标：…」）当过程摘要露出来
+          ...(!m.rounds?.length && m.answeredIntent ? { summary: m.summary ?? "" } : {}),
+        }];
+      });
+
       // 「立即执行」那条运行记录的两种收尾：拿到结果就换成结果预览、落点改到结果消息；
       // 没跑成就标失败并写明原因。绝不能让它停在「成功 + 任务指令」——
       // 那是一条从来没执行过的假记录，图钉点过去也没有结果可定位。
@@ -3278,9 +3293,7 @@ export default function App() {
           const hadRealTools = realToolMode.current.get(convId) === true;
           const processDurationMs = Date.now() - processStarted;
           applyToConversation(convId, prev => {
-            const next = hadRealTools
-              ? prev.map(m => (m.role === "process" && m.thinking ? { ...m, thinking: false, processDurationMs } : m))
-              : prev.filter(m => !(m.role === "process" && m.thinking));
+            const next = settleThinkingProcesses(prev, hadRealTools, processDurationMs);
             // 本轮工具已经建好任务时，卡片在这里就先挂上（不等 run.end），
             // 否则操作项会按「无卡片」的 120ms 先冒出来，卡片晚到再插到它上面把操作项顶下去。
             const pendingCard = pendingAutomation.current.get(`${convId}:${runId}`);
@@ -3429,9 +3442,7 @@ export default function App() {
           // 调研报告卡片：本机仓库里已有内容的文件才挂（格式、字节都在 storeReportFile 里校验过）。
           const reportCard: Partial<Message> = reportArtifacts.length ? { artifacts: reportArtifacts } : {};
           applyToConversation(convId, prev => {
-            const next = hadRealTools
-              ? prev.map(m => (m.role === "process" && m.thinking ? { ...m, thinking: false, processDurationMs } : m))
-              : prev.filter(m => !(m.role === "process" && m.thinking));
+            const next = settleThinkingProcesses(prev, hadRealTools, processDurationMs);
             const idx = findLastIndex(next, m => m.role === "ai" && m.streaming);
             const content = finalText || "（模型未返回内容）";
             const follow = automation ? AUTOMATION_FOLLOW_UPS : (followUps.length ? followUps : undefined);
@@ -4997,17 +5008,8 @@ export default function App() {
                   toast.error("回答总长度不能超过 8000 字，请精简后再提交。");
                   return;
                 }
-                if (group.demo && getDemoMode()) {
-                  applyToConversation(conversationId, prev => {
-                    if (!prev.some(message => message.intentConfirmation?.id === group.id && message.intentConfirmation.status === "pending")) return prev;
-                    return [...prev.map(message => message.intentConfirmation?.id === group.id
-                      ? { ...message, intentConfirmation: { ...group, status: "completed" as const } } : message),
-                      { role: "user", text: answer, at: Date.now(), instant: true },
-                      { role: "ai", text: "好的，我已记录你的回答。", at: Date.now(), instant: true }];
-                  });
-                  persistLocalApproval("确认问题");
-                  return;
-                }
+                // 演示任务提交回答后同样交给 Agent 继续完成任务（演示模式也真实调用模型），
+                // 不在这里用本地假回复停住：流转过程、正文都由真实模型接着往下跑。
                 await handleSend(answer, [], { conversationId, intentConfirmationId: group.id });
               }}
             />
