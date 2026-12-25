@@ -651,8 +651,8 @@ export default function App() {
   // 侧栏一打开就挂出的工作台卡片：记下本轮用户请求摘要，预览标题到了再顶掉。
   // 定稿后消息自带 workbench 卡片，这条派生会自动让位。
   const [workbenchCardSeed, setWorkbenchCardSeed] = useState<{ conversationId: number; runId: number; name: string; date: string } | null>(null);
-  // 本轮工作台生成失败（服务端 fallbackSpec + debug.failed）：面板保留失败说明页，
-  // 但对话里不挂工作台卡片，也不落 Artifact 进资料库。记下 runId 以便新一轮/关闭时复位。
+  // 本轮工作台生成失败（服务端 fallbackSpec + debug.failed）：自动收起右侧渲染区，
+  // 对话里不挂工作台卡片，也不落 Artifact 进资料库。记下 runId 以便新一轮/关闭时复位。
   const [workbenchFailedRun, setWorkbenchFailedRun] = useState<number | null>(null);
   const [workbenchSpec, setWorkbenchSpec] = useState<PageSpec | null>(null);
   // 当前已保存版本号（P2-0 编辑态显示「当前 v2」）；旧消息没有 Artifact 时为 null。

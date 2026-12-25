@@ -433,7 +433,8 @@ test("执行记录图钉把目标消息滚进视口，并带出该轮执行过�
         processText: (process?.textContent || "").replace(/\s+/g, " ").trim(),
       };
     }, seeded.failedIndex);
-    assert.ok(failure?.processText.includes("用时 1 分钟 5 秒 · 部分步骤失败"), "失败轮同样有执行过程");
+    assert.ok(failure?.processText.includes("用时 1 分钟 5 秒"), "失败轮同样有执行过程");
+    assert.equal(failure?.processText.includes("部分步骤失败"), false, "失败过程不再追加失败状态后缀");
     assert.ok(failure?.resultText.includes("失败原因"), "失败轮的结果是失败说明");
 
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
