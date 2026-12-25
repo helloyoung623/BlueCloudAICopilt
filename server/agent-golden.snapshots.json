@@ -3765,7 +3765,11 @@
           "ok": true,
           "round": 0,
           "output": {
-            "name": "项目管理工作台"
+            "name": "项目管理工作台",
+            "sections": [
+              "风险与待办",
+              "项目进度"
+            ]
           }
         }
       },
@@ -3909,12 +3913,12 @@
         "messages": [
           {
             "role": "system",
-            "content": "fce281d9d0a7",
+            "content": "d6d97c488046",
             "toolCalls": null
           },
           {
             "role": "user",
-            "content": "c2307a75f2a3",
+            "content": "c51959afe8ed",
             "toolCalls": null
           }
         ]
@@ -3932,7 +3936,7 @@
           },
           {
             "role": "user",
-            "content": "9dcfead24983",
+            "content": "d9b35a63b2f4",
             "toolCalls": null
           }
         ]

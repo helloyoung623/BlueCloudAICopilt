@@ -94,9 +94,18 @@ export function initialChatState(input, conversation) {
 export function buildChatGraph(ctx, options = {}) {
   // route：原 handleChat 里 `if (workbenchRound) { … return }` 的分叉
   // clarify：排除了 Word 又没说替代格式 —— 先问清楚，不检索也不默认 Word。
-  const route = state => (state.input.workbenchRound
-    ? 'workbench'
-    : state.input.reportNeedsFormatChoice ? 'clarify' : 'agent')
+  const route = state => (state.input.workbenchNeedsClarify
+    ? 'workbench_clarify'
+    : state.input.workbenchRound
+      ? 'workbench'
+      : state.input.reportNeedsFormatChoice ? 'clarify' : 'agent')
+
+  // workbench_clarify：工作台需求过于模糊时先向用户确认角色、目标与痛点，不开右侧空白面板。
+  async function workbenchClarify() {
+    if (ctx.isClosed()) return { next: 'end' }
+    await ctx.runWorkbenchClarify()
+    return { next: 'end' }
+  }
 
   // clarify：只发一句格式追问就结束本轮，不调用任何模型 / 工具。
   async function clarify() {
@@ -772,14 +781,16 @@ export function buildChatGraph(ctx, options = {}) {
 
   return new StateGraph(ChatState)
     .addNode('workbench', workbench)
+    .addNode('workbench_clarify', workbenchClarify)
     .addNode('clarify', clarify)
     .addNode('agent', agent)
     .addNode('approval', approval)
     .addNode('tools', tools)
     .addNode('finalize', finalize)
     .addNode('report', report)
-    .addConditionalEdges(START, route, ['workbench', 'clarify', 'agent'])
+    .addConditionalEdges(START, route, ['workbench', 'workbench_clarify', 'clarify', 'agent'])
     .addEdge('workbench', END)
+    .addEdge('workbench_clarify', END)
     .addEdge('clarify', END)
     .addConditionalEdges('agent', pick, { agent: 'agent', approval: 'approval', tools: 'tools', finalize: 'finalize', report: 'report', end: END })
     .addConditionalEdges('approval', pick, { approval: 'approval', tools: 'tools' })

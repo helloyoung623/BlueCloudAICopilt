@@ -24,6 +24,7 @@ import { detectIntent } from './intent.mjs'
 import { composeSpecAnswer } from './workbench.mjs'
 import { fallbackSpec } from './spec.mjs'
 import { generatePageSpec } from './page-generator.mjs'
+import { assessWorkbenchRequest, WORKBENCH_CLARIFY_MARK } from './workbench-clarify.mjs'
 import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
 import { getCheckpointer, getLocalCheckpointer, hasPersistentCheckpointConfig } from './checkpointer.mjs'
 import {
@@ -659,7 +660,7 @@ function readConversationToken(token) {
 // RunContext 的可复用构造：handleChat 与跨进程审批恢复共用同一套闭包，
 // 保证重建后的 ctx 与首轮行为一致（API Key / response / AbortController 只走 scope）。
 export function createRunContext(scope) {
-  const { res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, automationSeed,
+  const { res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, workbenchPlan = null, automationSeed,
     reportFormats, reportRound, skillToolOn, activeTools, lastUserContent, state } = scope
   /** 用指定模型配置调一次模型（流式），把这一轮的正文 chunk 收进 textChunks，把 tool_calls 按 index 拼完整。
    * messages / tools 必须显式传入（节点里传 state.conversation），不再读闭包里的 conversation / activeTools。 */
@@ -943,7 +944,10 @@ export function createRunContext(scope) {
         output,
       })
     }
-    startStep(0, '我会根据你的需求安排工作台的模块和页面布局。', '工作台构建', '编排页面结构')
+    const startText = workbenchPlan?.clarified
+      ? '已结合您补充的使用角色和目标，开始梳理工作台模块与页面布局。'
+      : '我会根据你的需求安排工作台的模块和页面布局。'
+    startStep(0, startText, '工作台构建', '编排页面结构')
     while (!spec && attempts < 2) {
       const remaining = SPEC_BUDGET_MS - (Date.now() - specStartedAt)
       // 剩得太少就别开了：开也大概率超时，还不如直接走兜底页
@@ -956,7 +960,8 @@ export function createRunContext(scope) {
       const result = await generatePageSpec({
         onPreview,
         configs: modelConfigs,
-        userText: lastUserContent,
+        userText: workbenchPlan?.contextText || lastUserContent,
+        nowText: nowContext(),
         previousErrors: attempts > 1 ? specErrors : [],
         signal: controller.signal,
         timeoutMs: Math.min(attempts > 1 ? 30000 : 42000, remaining),
@@ -981,8 +986,14 @@ export function createRunContext(scope) {
     const specFailed = !spec
     if (!spec) spec = fallbackSpec(specErrors[0] ?? '模型两次都没有给出合法的页面结构')
     // 收尾这一步：成功就说已生成，失败（两次都不行 / 超时）也要如实收口，不能留一条永远转圈的步骤。
+    const sectionTitles = (spec.nodes ?? [])
+      .filter(node => node.component === 'Section' && node.props?.title)
+      .map(node => node.props.title)
+      .slice(0, 4)
     endStep(lastRound, !specFailed, specFailed ? '页面结构未生成' : '已生成页面结构', {
       name: spec.title,
+      ...(sectionTitles.length ? { sections: sectionTitles } : {}),
+      ...(workbenchPlan?.clarified ? { clarified: true } : {}),
       ...(specFailed ? { errors: specErrors.slice(0, 4), reason } : {}),
     })
     if (state.closed) return
@@ -1032,6 +1043,19 @@ export function createRunContext(scope) {
    * 只排除了默认格式、没说替代格式时，先把问题问清楚：不检索、不生成、不默认 Word。
    * 用户回「用 PDF / 用 Markdown」后，由 resolveReportPlan 把格式记进状态（原话不动）再走正常流程。
    */
+  async function runWorkbenchClarify() {
+    const answer = workbenchPlan?.html || `<p>${WORKBENCH_CLARIFY_MARK}，请在下方卡片中选择。</p>`
+    const questions = Array.isArray(workbenchPlan?.questions) ? workbenchPlan.questions : []
+    sse(res, 'run.end', {
+      text: answer,
+      plainText: htmlToPlain(answer),
+      usage: null,
+      sources: [],
+      followUps: [],
+      ...(questions.length ? { questionRequired: { id: randomUUID(), questions } } : {}),
+    })
+  }
+
   async function runFormatQuestion() {
     const answer = buildFormatQuestion(reportPlan.excludedFormats, reportPlan.formatCandidates)
     sse(res, 'answer.start', {})
@@ -1249,6 +1273,7 @@ export function createRunContext(scope) {
     rewriteAnswer,
     checkNewsSummary,
     runWorkbenchRound,
+    runWorkbenchClarify,
     runReportTurn,
     runFormatQuestion,
     // 节点里要用到的纯函数，原样挂到 ctx 上（不进图状态）
@@ -1331,9 +1356,13 @@ export async function handleChat(req, res) {
   }
   const lastUserText = reportPlan.question
   const explicitWorkbench = body.workbench === true
-  const intent = explicitWorkbench
-    ? { mode: 'workbench', reason: 'explicit:workbench' }
-    : detectIntent(lastUserText)
+  const workbenchPlan = assessWorkbenchRequest(messages, { explicitWorkbench })
+  const workbenchNeedsClarify = workbenchPlan.mode === 'clarify'
+  const intent = workbenchNeedsClarify
+    ? { mode: 'chat', reason: 'workbench:clarify' }
+    : (explicitWorkbench || workbenchPlan.mode === 'build')
+      ? { mode: 'workbench', reason: workbenchPlan.clarified ? 'workbench:clarified' : (explicitWorkbench ? 'explicit:workbench' : 'workbench:noun+action') }
+      : detectIntent(lastUserText)
   // 自动化 seed 必须先清洗：只有合法 seed 才算复杂任务，原始请求字段存在不算。
   const automationSeed = sanitizeAutomationSeed(body.automationSeed)
 
@@ -1352,7 +1381,7 @@ export async function handleChat(req, res) {
 
   // 工作台轮次与报告轮次的判定：配额要按这一轮的类型定价（工作台/报告 5 分，普通问答 1 分），
   // 所以必须早于配额判定。报告轮次的整轮预算（55s + 22s 预留）在下面 guard 处使用。
-  const workbenchRound = explicitWorkbench || intent.mode === 'workbench'
+  const workbenchRound = workbenchPlan.mode === 'build'
   const reportRound = reportFormats.length > 0
   // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
   // resolveChatModels 只决定「哪些模型已解锁」；本阶段再按任务类型给这批模型排序。
@@ -1493,7 +1522,7 @@ export async function handleChat(req, res) {
   const lastUserContent = lastUserText
 
   const ctx = createRunContext({
-    res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, automationSeed,
+    res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, workbenchPlan, automationSeed,
     reportFormats, reportRound, skillToolOn, activeTools, lastUserContent,
     state: {
       get closed() { return closed }, set closed(value) { closed = value },
@@ -1506,6 +1535,7 @@ export async function handleChat(req, res) {
     lastUserContent,
     intentMode: intent.mode,
     workbenchRound,
+    workbenchNeedsClarify,
     demoMode,
     automationSeed,
     reportFormats,

@@ -285,7 +285,7 @@ const SCENARIOS = [
   },
   {
     name: 'workbench-round',
-    body: { model: 'deepseek', modelToken: FULL_TOKEN, workbench: true, messages: [{ role: 'user', content: '构建项目管理工作台' }] },
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, workbench: true, messages: [{ role: 'user', content: '给项目经理构建项目管理工作台，重点盯延期风险' }] },
     chat: () => stream({ content: '' }),
     spec: () => jsonAnswer(JSON.stringify(SAMPLE_PAGE)),
   },
