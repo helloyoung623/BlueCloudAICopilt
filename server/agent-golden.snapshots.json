@@ -4058,9 +4058,81 @@
       {
         "event": "plan.summary",
         "data": {
+          "text": "再补充一些关于「最近国产大模型 价格」的资料。",
+          "title": "资料检索",
+          "round": 1,
+          "intents": [
+            {
+              "type": "read",
+              "text": "搜索「最近国产大模型 价格」",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "research-1",
+          "name": "web_search",
+          "label": "搜索「最近国产大模型 价格」",
+          "icon": "search",
+          "running": "正在搜索「最近国产大模型 价格」",
+          "round": 1,
+          "args": {
+            "query": "最近国产大模型 价格",
+            "count": 4
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "research-1",
+          "name": "web_search",
+          "label": "搜索「最近国产大模型 价格」",
+          "ok": true,
+          "output": {
+            "query": "最近国产大模型 价格",
+            "results": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+              }
+            ],
+            "sources": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "kind": "web"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "kind": "web"
+              }
+            ]
+          },
+          "round": 1
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
           "text": "找到 2 条资料，接下来整理报告并标明来源。",
           "title": "调研报告",
-          "round": 1,
+          "round": 2,
           "intents": [
             {
               "type": "generate",
@@ -4076,12 +4148,12 @@
       {
         "event": "tool.call",
         "data": {
-          "callId": "report-1",
+          "callId": "report-2",
           "name": "report",
           "label": "整理调研报告",
           "icon": "react-generate",
           "running": "正在整理调研报告",
-          "round": 1,
+          "round": 2,
           "args": {
             "formats": [
               "docx"
@@ -4092,11 +4164,11 @@
       {
         "event": "tool.result",
         "data": {
-          "callId": "report-1",
+          "callId": "report-2",
           "name": "report",
           "label": "整理调研报告",
           "ok": true,
-          "round": 1,
+          "round": 2,
           "output": {
             "formats": [
               "docx"
@@ -4128,7 +4200,7 @@
       {
         "event": "message.delta",
         "data": {
-          "text": "<p>已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 Word 文件。</p><p>本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。</p><h3>结论摘要</h3><p>官员表示正在调查有关传闻，核实之后公布调查结果。</p><h3>价格变化</h3><ul><li>官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]</li><li>另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]</li></ul><h3>资料不足与不确定之处</h3><ul><li>没有拿到官方定价页面，具体价格以厂商公告为准</li></ul><h3>参考来源</h3><ol><li>某国官员回应相关传闻</li><li>另一则今日要闻摘要</li></ol><p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>"
+          "text": "<p>已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 Word 文件。</p><p>本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。</p><h3>结论摘要</h3><p>官员表示正在调查有关传闻，核实之后公布调查结果。</p><h3>价格变化</h3><ul><li>官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]</li><li>另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]</li></ul><h3>资料不足与不确定之处</h3><ul><li>没有拿到官方定价页面，具体价格以厂商公告为准</li><li>补充检索没有找到新的独立资料，部分问题仍缺少依据。</li></ul><h3>参考来源</h3><ol><li>某国官员回应相关传闻</li><li>另一则今日要闻摘要</li></ol><p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>"
         }
       },
       {
@@ -4151,8 +4223,8 @@
       {
         "event": "run.end",
         "data": {
-          "text": "<p>已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 Word 文件。</p><p>本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。</p><h3>结论摘要</h3><p>官员表示正在调查有关传闻，核实之后公布调查结果。</p><h3>价格变化</h3><ul><li>官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]</li><li>另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]</li></ul><h3>资料不足与不确定之处</h3><ul><li>没有拿到官方定价页面，具体价格以厂商公告为准</li></ul><h3>参考来源</h3><ol><li>某国官员回应相关传闻</li><li>另一则今日要闻摘要</li></ol><p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>",
-          "plainText": "已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 Word 文件。\n本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。\n结论摘要\n官员表示正在调查有关传闻，核实之后公布调查结果。\n价格变化\n官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]\n另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]\n资料不足与不确定之处\n没有拿到官方定价页面，具体价格以厂商公告为准\n参考来源\n某国官员回应相关传闻\n另一则今日要闻摘要\n来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。",
+          "text": "<p>已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 Word 文件。</p><p>本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。</p><h3>结论摘要</h3><p>官员表示正在调查有关传闻，核实之后公布调查结果。</p><h3>价格变化</h3><ul><li>官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]</li><li>另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]</li></ul><h3>资料不足与不确定之处</h3><ul><li>没有拿到官方定价页面，具体价格以厂商公告为准</li><li>补充检索没有找到新的独立资料，部分问题仍缺少依据。</li></ul><h3>参考来源</h3><ol><li>某国官员回应相关传闻</li><li>另一则今日要闻摘要</li></ol><p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>",
+          "plainText": "已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 Word 文件。\n本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。\n结论摘要\n官员表示正在调查有关传闻，核实之后公布调查结果。\n价格变化\n官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]\n另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]\n资料不足与不确定之处\n没有拿到官方定价页面，具体价格以厂商公告为准\n补充检索没有找到新的独立资料，部分问题仍缺少依据。\n参考来源\n某国官员回应相关传闻\n另一则今日要闻摘要\n来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。",
           "sources": [
             {
               "title": "某国官员回应相关传闻",
@@ -5499,6 +5571,24 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
+        "tool_choice": "auto",
+        "max_tokens": 160,
+        "messages": [
+          {
+            "role": "system",
+            "content": "0a96e6f690b1",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "bd5e7636505b",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
         "tool_choice": null,
         "max_tokens": 3000,
         "messages": [
@@ -5550,9 +5640,81 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "没有找到可引用的资料，这次无法生成调研报告。",
-          "title": "调研报告",
+          "text": "查一下「2026 年国内大模型价格战」的相关资料。",
+          "title": "资料检索",
           "round": 0,
+          "intents": [
+            {
+              "type": "read",
+              "text": "搜索「2026 年国内大模型价格战」",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "research-0",
+          "name": "web_search",
+          "label": "搜索「2026 年国内大模型价格战」",
+          "icon": "search",
+          "running": "正在搜索「2026 年国内大模型价格战」",
+          "round": 0,
+          "args": {
+            "query": "2026 年国内大模型价格战",
+            "count": 4
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "research-0",
+          "name": "web_search",
+          "label": "搜索「2026 年国内大模型价格战」",
+          "ok": true,
+          "output": {
+            "query": "2026 年国内大模型价格战",
+            "results": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+              }
+            ],
+            "sources": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "kind": "web"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "kind": "web"
+              }
+            ]
+          },
+          "round": 0
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "找到 2 条资料，接下来整理报告并标明来源。",
+          "title": "调研报告",
+          "round": 1,
           "intents": [
             {
               "type": "generate",
@@ -5568,12 +5730,12 @@
       {
         "event": "tool.call",
         "data": {
-          "callId": "report-0",
+          "callId": "report-1",
           "name": "report",
           "label": "整理调研报告",
           "icon": "react-generate",
           "running": "正在整理调研报告",
-          "round": 0,
+          "round": 1,
           "args": {
             "formats": [
               "docx"
@@ -5584,18 +5746,33 @@
       {
         "event": "tool.result",
         "data": {
-          "callId": "report-0",
+          "callId": "report-1",
           "name": "report",
-          "label": "整理调研报告未完成",
-          "ok": false,
-          "round": 0,
+          "label": "整理调研报告",
+          "ok": true,
+          "round": 1,
           "output": {
             "formats": [
               "docx"
             ],
-            "files": [],
+            "files": [
+              {
+                "name": "国产大模型价格调研报告.docx",
+                "format": "docx",
+                "size": "<binary>"
+              }
+            ],
             "failed": []
           }
+        }
+      },
+      {
+        "event": "report.file",
+        "data": {
+          "name": "国产大模型价格调研报告.docx",
+          "format": "docx",
+          "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "bytes": "<binary>"
         }
       },
       {
@@ -5605,21 +5782,43 @@
       {
         "event": "message.delta",
         "data": {
-          "text": "<p>这一轮没有真正执行检索，所以没有生成调研报告。可以稍后重试，我会先检索资料再整理。</p>"
+          "text": "<p>已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 Word 文件。</p><p>本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。</p><h3>结论摘要</h3><p>官员表示正在调查有关传闻，核实之后公布调查结果。</p><h3>价格变化</h3><ul><li>官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]</li><li>另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]</li></ul><h3>资料不足与不确定之处</h3><ul><li>没有拿到官方定价页面，具体价格以厂商公告为准</li></ul><h3>参考来源</h3><ol><li>某国官员回应相关传闻</li><li>另一则今日要闻摘要</li></ol><p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>"
         }
       },
       {
         "event": "answer.end",
         "data": {
-          "sources": []
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ]
         }
       },
       {
         "event": "run.end",
         "data": {
-          "text": "<p>这一轮没有真正执行检索，所以没有生成调研报告。可以稍后重试，我会先检索资料再整理。</p>",
-          "plainText": "这一轮没有真正执行检索，所以没有生成调研报告。可以稍后重试，我会先检索资料再整理。",
-          "sources": [],
+          "text": "<p>已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 Word 文件。</p><p>本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。</p><h3>结论摘要</h3><p>官员表示正在调查有关传闻，核实之后公布调查结果。</p><h3>价格变化</h3><ul><li>官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]</li><li>另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]</li></ul><h3>资料不足与不确定之处</h3><ul><li>没有拿到官方定价页面，具体价格以厂商公告为准</li></ul><h3>参考来源</h3><ol><li>某国官员回应相关传闻</li><li>另一则今日要闻摘要</li></ol><p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>",
+          "plainText": "已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 Word 文件。\n本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。\n结论摘要\n官员表示正在调查有关传闻，核实之后公布调查结果。\n价格变化\n官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]\n另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]\n资料不足与不确定之处\n没有拿到官方定价页面，具体价格以厂商公告为准\n参考来源\n某国官员回应相关传闻\n另一则今日要闻摘要\n来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。",
+          "sources": [
+            {
+              "title": "某国官员回应相关传闻",
+              "url": "https://example.com/story",
+              "kind": "web"
+            },
+            {
+              "title": "另一则今日要闻摘要",
+              "url": "https://example.com/brief",
+              "kind": "web"
+            }
+          ],
           "followUps": []
         }
       }
@@ -5675,6 +5874,42 @@
           {
             "role": "user",
             "content": "b605a165b479",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
+        "tool_choice": "auto",
+        "max_tokens": 160,
+        "messages": [
+          {
+            "role": "system",
+            "content": "0a96e6f690b1",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "48a545524c79",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
+        "tool_choice": null,
+        "max_tokens": 3000,
+        "messages": [
+          {
+            "role": "system",
+            "content": "8a882e0d1bfc",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "2bd981d03d6a",
             "toolCalls": null
           }
         ]
@@ -5952,6 +6187,24 @@
           {
             "role": "tool",
             "content": "386e81292688",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
+        "tool_choice": "auto",
+        "max_tokens": 160,
+        "messages": [
+          {
+            "role": "system",
+            "content": "0a96e6f690b1",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "a43e46574422",
             "toolCalls": null
           }
         ]
@@ -6270,6 +6523,24 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
+        "tool_choice": "auto",
+        "max_tokens": 160,
+        "messages": [
+          {
+            "role": "system",
+            "content": "0a96e6f690b1",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "92cb034191fc",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
         "tool_choice": null,
         "max_tokens": 3000,
         "messages": [
@@ -6358,9 +6629,101 @@
       {
         "event": "plan.summary",
         "data": {
+          "text": "上次检索没有成功，再查一次「国内咖啡市场的最新格局 官方公告 2026」。",
+          "title": "资料检索",
+          "round": 1,
+          "intents": [
+            {
+              "type": "read",
+              "text": "搜索「国内咖啡市场的最新格局 官方公告 2026」",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "research-1",
+          "name": "web_search",
+          "label": "搜索「国内咖啡市场的最新格局 官方公告 2026」",
+          "icon": "search",
+          "running": "正在搜索「国内咖啡市场的最新格局 官方公告 2026」",
+          "round": 1,
+          "args": {
+            "query": "国内咖啡市场的最新格局 官方公告 2026",
+            "count": 4
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "research-1",
+          "name": "web_search",
+          "label": "搜索「国内咖啡市场的最新格局 官方公告 2026」",
+          "ok": false,
+          "output": {
+            "error": "新闻搜索失败：Google 新闻：HTTP 500；Bing 新闻：Bing 搜索失败：HTTP 500"
+          },
+          "round": 1
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "上次检索没有成功，再查一次「国内咖啡市场的最新格局 原始数据 2026」。",
+          "title": "资料检索",
+          "round": 2,
+          "intents": [
+            {
+              "type": "read",
+              "text": "搜索「国内咖啡市场的最新格局 原始数据 2026」",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "research-2",
+          "name": "web_search",
+          "label": "搜索「国内咖啡市场的最新格局 原始数据 2026」",
+          "icon": "search",
+          "running": "正在搜索「国内咖啡市场的最新格局 原始数据 2026」",
+          "round": 2,
+          "args": {
+            "query": "国内咖啡市场的最新格局 原始数据 2026",
+            "count": 4
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "research-2",
+          "name": "web_search",
+          "label": "搜索「国内咖啡市场的最新格局 原始数据 2026」",
+          "ok": false,
+          "output": {
+            "error": "新闻搜索失败：Google 新闻：HTTP 500；Bing 新闻：Bing 搜索失败：HTTP 500"
+          },
+          "round": 2
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
           "text": "没有找到可引用的资料，这次无法生成调研报告。",
           "title": "调研报告",
-          "round": 1,
+          "round": 3,
           "intents": [
             {
               "type": "generate",
@@ -6376,12 +6739,12 @@
       {
         "event": "tool.call",
         "data": {
-          "callId": "report-1",
+          "callId": "report-3",
           "name": "report",
           "label": "整理调研报告",
           "icon": "react-generate",
           "running": "正在整理调研报告",
-          "round": 1,
+          "round": 3,
           "args": {
             "formats": [
               "docx"
@@ -6392,11 +6755,11 @@
       {
         "event": "tool.result",
         "data": {
-          "callId": "report-1",
+          "callId": "report-3",
           "name": "report",
           "label": "整理调研报告未完成",
           "ok": false,
-          "round": 1,
+          "round": 3,
           "output": {
             "formats": [
               "docx"
@@ -6872,6 +7235,24 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
+        "tool_choice": "auto",
+        "max_tokens": 160,
+        "messages": [
+          {
+            "role": "system",
+            "content": "0a96e6f690b1",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "163d0cb2f111",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
         "tool_choice": null,
         "max_tokens": 3000,
         "messages": [
@@ -7257,6 +7638,24 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
+        "tool_choice": "auto",
+        "max_tokens": 160,
+        "messages": [
+          {
+            "role": "system",
+            "content": "0a96e6f690b1",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "46426e8195ac",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
         "tool_choice": null,
         "max_tokens": 3000,
         "messages": [
@@ -7592,6 +7991,24 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
+        "tool_choice": "auto",
+        "max_tokens": 160,
+        "messages": [
+          {
+            "role": "system",
+            "content": "0a96e6f690b1",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "11216843b3e7",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
         "tool_choice": null,
         "max_tokens": 3000,
         "messages": [
@@ -7706,9 +8123,81 @@
       {
         "event": "plan.summary",
         "data": {
+          "text": "再补充一些关于「新能源 重点分析价格趋势」的资料。",
+          "title": "资料检索",
+          "round": 1,
+          "intents": [
+            {
+              "type": "read",
+              "text": "搜索「新能源 重点分析价格趋势」",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "research-1",
+          "name": "web_search",
+          "label": "搜索「新能源 重点分析价格趋势」",
+          "icon": "search",
+          "running": "正在搜索「新能源 重点分析价格趋势」",
+          "round": 1,
+          "args": {
+            "query": "新能源 重点分析价格趋势",
+            "count": 4
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "callId": "research-1",
+          "name": "web_search",
+          "label": "搜索「新能源 重点分析价格趋势」",
+          "ok": true,
+          "output": {
+            "query": "新能源 重点分析价格趋势",
+            "results": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+              }
+            ],
+            "sources": [
+              {
+                "title": "某国官员回应相关传闻",
+                "url": "https://example.com/story",
+                "kind": "web"
+              },
+              {
+                "title": "另一则今日要闻摘要",
+                "url": "https://example.com/brief",
+                "kind": "web"
+              }
+            ]
+          },
+          "round": 1
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
           "text": "找到 2 条资料，接下来整理报告并标明来源。",
           "title": "调研报告",
-          "round": 1,
+          "round": 2,
           "intents": [
             {
               "type": "generate",
@@ -7724,12 +8213,12 @@
       {
         "event": "tool.call",
         "data": {
-          "callId": "report-1",
+          "callId": "report-2",
           "name": "report",
           "label": "整理调研报告",
           "icon": "react-generate",
           "running": "正在整理调研报告",
-          "round": 1,
+          "round": 2,
           "args": {
             "formats": [
               "pdf"
@@ -7740,11 +8229,11 @@
       {
         "event": "tool.result",
         "data": {
-          "callId": "report-1",
+          "callId": "report-2",
           "name": "report",
           "label": "整理调研报告",
           "ok": true,
-          "round": 1,
+          "round": 2,
           "output": {
             "formats": [
               "pdf"
@@ -7776,7 +8265,7 @@
       {
         "event": "message.delta",
         "data": {
-          "text": "<p>已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 PDF 文件。</p><p>本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。</p><h3>结论摘要</h3><p>官员表示正在调查有关传闻，核实之后公布调查结果。</p><h3>价格变化</h3><ul><li>官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]</li><li>另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]</li></ul><h3>资料不足与不确定之处</h3><ul><li>没有拿到官方定价页面，具体价格以厂商公告为准</li></ul><h3>参考来源</h3><ol><li>某国官员回应相关传闻</li><li>另一则今日要闻摘要</li></ol><p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>"
+          "text": "<p>已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 PDF 文件。</p><p>本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。</p><h3>结论摘要</h3><p>官员表示正在调查有关传闻，核实之后公布调查结果。</p><h3>价格变化</h3><ul><li>官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]</li><li>另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]</li></ul><h3>资料不足与不确定之处</h3><ul><li>没有拿到官方定价页面，具体价格以厂商公告为准</li><li>补充检索没有找到新的独立资料，部分问题仍缺少依据。</li></ul><h3>参考来源</h3><ol><li>某国官员回应相关传闻</li><li>另一则今日要闻摘要</li></ol><p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>"
         }
       },
       {
@@ -7799,8 +8288,8 @@
       {
         "event": "run.end",
         "data": {
-          "text": "<p>已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 PDF 文件。</p><p>本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。</p><h3>结论摘要</h3><p>官员表示正在调查有关传闻，核实之后公布调查结果。</p><h3>价格变化</h3><ul><li>官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]</li><li>另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]</li></ul><h3>资料不足与不确定之处</h3><ul><li>没有拿到官方定价页面，具体价格以厂商公告为准</li></ul><h3>参考来源</h3><ol><li>某国官员回应相关传闻</li><li>另一则今日要闻摘要</li></ol><p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>",
-          "plainText": "已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 PDF 文件。\n本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。\n结论摘要\n官员表示正在调查有关传闻，核实之后公布调查结果。\n价格变化\n官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]\n另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]\n资料不足与不确定之处\n没有拿到官方定价页面，具体价格以厂商公告为准\n参考来源\n某国官员回应相关传闻\n另一则今日要闻摘要\n来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。",
+          "text": "<p>已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 PDF 文件。</p><p>本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。</p><h3>结论摘要</h3><p>官员表示正在调查有关传闻，核实之后公布调查结果。</p><h3>价格变化</h3><ul><li>官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]</li><li>另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]</li></ul><h3>资料不足与不确定之处</h3><ul><li>没有拿到官方定价页面，具体价格以厂商公告为准</li><li>补充检索没有找到新的独立资料，部分问题仍缺少依据。</li></ul><h3>参考来源</h3><ol><li>某国官员回应相关传闻</li><li>另一则今日要闻摘要</li></ol><p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>",
+          "plainText": "已根据本轮检索到的标题与摘要整理成《国产大模型价格调研报告》，可下载 PDF 文件。\n本报告只依据本轮检索结果的标题与摘要整理，没有读取网页正文；编号只表示该说法对应哪条检索结果，不代表已核实其真实性。\n结论摘要\n官员表示正在调查有关传闻，核实之后公布调查结果。\n价格变化\n官员表示正在调查有关传闻，并将在核实之后公布调查结果 [1]\n另一条报道是一条用于测试的今日新闻摘要，包含足够长的内容 [2]\n资料不足与不确定之处\n没有拿到官方定价页面，具体价格以厂商公告为准\n补充检索没有找到新的独立资料，部分问题仍缺少依据。\n参考来源\n某国官员回应相关传闻\n另一则今日要闻摘要\n来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。",
           "sources": [
             {
               "title": "某国官员回应相关传闻",
@@ -8201,6 +8690,24 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
+        "tool_choice": "auto",
+        "max_tokens": 160,
+        "messages": [
+          {
+            "role": "system",
+            "content": "0a96e6f690b1",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "fd882f1d476b",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
         "tool_choice": null,
         "max_tokens": 3000,
         "messages": [
@@ -8496,6 +9003,24 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
+        "tool_choice": "auto",
+        "max_tokens": 160,
+        "messages": [
+          {
+            "role": "system",
+            "content": "0a96e6f690b1",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "412c4afb6e8b",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "deepseek-v4.1-flash-1017",
+        "tools": null,
         "tool_choice": null,
         "max_tokens": 3000,
         "messages": [
@@ -8784,6 +9309,24 @@
           {
             "role": "tool",
             "content": "795c400314ca",
+            "toolCalls": null
+          }
+        ]
+      },
+      {
+        "model": "glm-4-flash",
+        "tools": null,
+        "tool_choice": "auto",
+        "max_tokens": 160,
+        "messages": [
+          {
+            "role": "system",
+            "content": "0a96e6f690b1",
+            "toolCalls": null
+          },
+          {
+            "role": "user",
+            "content": "c39772c02cb9",
             "toolCalls": null
           }
         ]
