@@ -335,6 +335,47 @@ test("结构缺失时给空态，不一直停在生成动效", { timeout: 120000
   });
 });
 
+test("工作台生成失败：面板保留失败说明，但对话里不挂工作台卡片、不落资料库", { timeout: 120000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await page.evaluate(() => localStorage.removeItem("bluecloud.artifacts.v1"));
+    const session = await startWorkbenchRound(page, mock);
+    await page.waitForSelector("[data-workbench-loading]", { timeout: 8000 });
+
+    // 服务端两次都没拿到合法结构：下发 fallbackSpec 并在 debug.failed 标记失败
+    const FAILED_SPEC = {
+      title: "生成失败",
+      purpose: "页面编排请求失败：fetch failed",
+      intent: "没有拿到合法结构，改成一页说明，避免出现空白页面",
+      root: "root",
+      nodes: [
+        { id: "root", component: "Page", props: { title: "生成失败" }, slots: { children: ["sec"] } },
+        { id: "sec", component: "Section", props: { title: "这次没有生成出可渲染的页面", description: "页面编排请求失败：fetch failed" }, slots: { children: ["hint"] } },
+        { id: "hint", component: "FieldsBlock", props: { items: ["模型没给出合法结构", "原始输出已记录，可在 playground-runs 查看"] }, slots: {} },
+      ],
+      depth: 3,
+    };
+    assert.equal(session.workbenchBuild(
+      { name: "生成失败", purpose: "页面编排请求失败：fetch failed", modules: [] },
+      FAILED_SPEC,
+      { debug: { failed: true, errors: ["页面编排请求失败：fetch failed"], attempts: 2 } },
+    ), true, "应能模拟失败的 workbench.build");
+    session.beginAnswer("<p>工作台生成失败，请稍后重试。</p>");
+    session.finish();
+    await waitForIdle(page);
+    await sleep(600);
+
+    const aside = await page.evaluate(() => document.querySelector("aside")?.innerText ?? "");
+    assert.ok(aside.includes("这次没有生成出可渲染的页面"), "右侧面板保留失败说明页");
+    assert.equal(await page.$("[data-workbench-card]"), null, "生成失败时对话里不能挂工作台卡片");
+    const artifacts = await page.evaluate(() => {
+      const raw = localStorage.getItem("bluecloud.artifacts.v1");
+      return raw ? JSON.parse(raw).artifacts : [];
+    });
+    assert.equal(artifacts.length, 0, "生成失败不落 Artifact 进资料库");
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
 test("不同会话的工作台结构和卡片互不覆盖", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     const first = await startWorkbenchRound(page, mock);

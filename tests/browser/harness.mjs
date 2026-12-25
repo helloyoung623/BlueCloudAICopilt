@@ -388,9 +388,9 @@ function createSession({ res, call, mock }) {
   // 模拟服务端在正文之前下发结构化工作台（真实服务端拿到 create_workbench 产出后、
   // 发 answer.start 之前发这个事件），右侧分栏据此把动效换成模块卡片。
   // 第二个参数是 PageSpec：给了就走「模型直接编排组件树」的新路径（G1）。
-  session.workbenchBuild = (doc, spec) => {
+  session.workbenchBuild = (doc, spec, options = {}) => {
     if (!session.open) return false;
-    res.write(sseFrame("workbench.build", { workbench: doc, ...(spec ? { spec } : {}) }));
+    res.write(sseFrame("workbench.build", { workbench: doc, ...(spec ? { spec } : {}), ...(options.debug ? { debug: options.debug } : {}) }));
     return true;
   };
 

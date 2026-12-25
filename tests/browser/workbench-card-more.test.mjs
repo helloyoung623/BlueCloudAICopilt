@@ -2,7 +2,7 @@
 // 菜单固定三项：编辑信息 / 添加到导航（已加入则取消导航） / 删除（Figma 10427:67458 / 10427:66147）。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clickAria, clickText, sendMessage, waitForHome, waitForIdle, waitForPause, withPage } from "./harness.mjs";
+import { clickAria, clickText, sendMessage, sleep, waitForHome, waitForIdle, waitForPause, withPage } from "./harness.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app;
@@ -884,15 +884,51 @@ test("窄屏汉堡菜单：添加到导航时 icon 飞向顶栏「展开导航�
   });
 });
 
-test("卡片更多 → 删除：确认后回答下方卡片移除", { timeout: 120000 }, async () => {
+test("卡片更多 → 删除：确认后卡片留在原位转成「已删除」状态，不再可点", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock }) => {
     await buildWorkbenchCard(page, mock);
+    const normalTitleWeight = await page.evaluate(() => {
+      const card = document.querySelector("[data-workbench-card]");
+      const title = [...card.querySelectorAll("span")].find(node => (node.textContent || "").trim() === "项目管理台");
+      return title ? getComputedStyle(title).fontWeight : "";
+    });
+    assert.equal(normalTitleWeight, "400", "工作台卡片名称不加粗");
     await openCardMore(page);
     await page.click('[data-workbench-card-more-item="delete"]');
     await page.waitForSelector('[role="dialog"]', { timeout: 4000 });
     assert.ok((await page.$eval('[role="dialog"]', node => node.textContent || "")).includes("确定删除？"));
     await page.click("[data-workbench-card-delete-confirm]");
-    await page.waitForFunction(() => !document.querySelector("[data-workbench-card]"), { timeout: 4000 });
+    await page.waitForFunction(() => Boolean(document.querySelector("[data-workbench-card][data-workbench-deleted]")), { timeout: 4000 });
+    const deletedState = await page.evaluate(() => {
+      const card = document.querySelector("[data-workbench-card]");
+      if (!card) return null;
+      const spans = card.querySelectorAll("span");
+      const title = [...spans].find(node => (node.textContent || "").trim() === "项目管理台");
+      const subtitle = [...spans].find(node => (node.textContent || "").trim() === "已删除");
+      return {
+        role: card.getAttribute("role") ?? "",
+        ariaDisabled: card.getAttribute("aria-disabled") ?? "",
+        tabIndex: card.tabIndex,
+        cursor: getComputedStyle(card).cursor,
+        titleColor: title ? getComputedStyle(title).color : "",
+        titleWeight: title ? getComputedStyle(title).fontWeight : "",
+        subtitle: subtitle?.textContent?.trim() ?? "",
+        hasMore: Boolean(card.querySelector("[data-workbench-card-more]")),
+      };
+    });
+    assert.ok(deletedState, "删除后卡片应保留在原位");
+    assert.equal(deletedState.role, "", "已删除卡片不再是可点击按钮");
+    assert.equal(deletedState.ariaDisabled, "true", "已删除卡片应标记 aria-disabled");
+    assert.equal(deletedState.tabIndex, -1, "已删除卡片不再参与键盘聚焦");
+    assert.equal(deletedState.cursor, "default", "已删除卡片显示默认光标");
+    assert.equal(deletedState.titleWeight, "400", "工作台卡片名称不加粗");
+    assert.equal(deletedState.titleColor, "rgba(0, 0, 0, 0.26)", "已删除卡片标题降到 26% 黑");
+    assert.equal(deletedState.subtitle, "已删除", "副标题换成「已删除」");
+    assert.equal(deletedState.hasMore, false, "已删除卡片不再显示「更多」");
+    // 点击已删除卡片不应重新打开面板
+    await page.click("[data-workbench-card]");
+    await sleep(300);
+    assert.equal(await page.$("[data-workbench-panel-fullscreen]"), null, "点击已删除卡片不应展开工作台");
     assert.deepEqual(mock.errors, [], "不该有 JS 报错");
   });
 });
