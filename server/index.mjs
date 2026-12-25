@@ -15,7 +15,7 @@ import {
 } from './quota-store.mjs'
 import { classifyTask, orderModels } from './model-router.mjs'
 import { reviewTasks } from './task-plan.mjs'
-import { enrichSources } from './web-reader.mjs'
+import { researchRounds } from './research-rounds.mjs'
 import { TOOL_SCHEMAS, TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { checkBodySize, readLimit, DEFAULT_MAX_BODY_BYTES } from './guards.mjs'
@@ -41,7 +41,7 @@ import { Command } from '@langchain/langgraph'
 import { testToolsEnabled } from './tool-policy.mjs'
 import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
 import { REPORT_FORMATS, REPORT_FORMAT_LABELS, formatAnswerHint, resolveReportPlan } from './report-intent.mjs'
-import { buildReportPrompt, collectReportSources, fallbackReport, normalizeReportDetailed, parseReportJson, renderReportHtml, reportSearchOutcome, reportSearchQuery, sourcesAreDemo } from './report-build.mjs'
+import { buildReportPrompt, fallbackReport, normalizeReportDetailed, parseReportJson, renderReportHtml, reportSearchOutcome, reportSearchQuery, sourcesAreDemo } from './report-build.mjs'
 import { renderReportFile, reportFileName } from './report-file.mjs'
 import { reportFreshnessNote, reportTrendCoverageNote } from './report-freshness.mjs'
 import {
@@ -1240,14 +1240,11 @@ export function createRunContext(scope) {
   async function runReportTurn(state) {
     const formats = (Array.isArray(state.input.reportFormats) ? state.input.reportFormats : [])
       .filter(format => REPORT_FORMATS.includes(format))
-    const step = state.step
     const question = state.input.lastUserContent
-    const draft = state.final?.answer ?? ''
-    // 本轮成功检索或直接读取的资料按编号合并，保留文件整理预算。
-    const sources = await enrichSources(collectReportSources(state.toolLog), {
-      signal: controller.signal, timeoutMs: Math.min(3500, turnRemainingMs() - REPORT_RESERVE_MS),
-    })
-    if (controller.signal.aborted) return
+    const { sources, step, log, changed, limitation } = await researchRounds(ctx, state)
+    if (controller.signal.aborted || ctx.isClosed()) return
+    // 增补后资料编号可能变化，结构化整理必须直接引用新的来源列表。
+    const draft = changed ? '' : state.final?.answer ?? ''
     const demo = sourcesAreDemo(sources)
 
     sse(res, 'plan.summary', {
@@ -1287,11 +1284,12 @@ export function createRunContext(scope) {
     // 没进报告的来源（被链接去重 / 上限截掉）不能拿来消除提示。
     // 趋势问法说明年份字样的局限，不能把发布时间或年份字样当成逐年数据。
     if (report) {
-      const reviewed = await reviewTasks(ctx, state, JSON.stringify({
+      const reviewed = await reviewTasks(ctx, { ...state, toolLog: log }, JSON.stringify({
         summary: report.summary, sections: report.sections, formats,
       }))
       if (reviewed.length) sse(res, 'task.progress', { tasks: reviewed })
       const notes = [
+        ...(limitation ? [limitation] : []),
         ...reviewed.filter(t => t.status === 'missing').map(t => '本轮资料未能充分覆盖：' + t.goal),
         ...reportFreshnessNote({ question, sources }),
         ...reportTrendCoverageNote({ question, sources }),
@@ -1353,7 +1351,7 @@ export function createRunContext(scope) {
       // 没有真实资料就不出报告：不编造来源，不拿模型记忆凑一份「看起来像报告」的文件。
       // 同时把「为什么没有资料」说清楚：检索没跑完 / 根本没检索 / 检索了但没结果，
       // 这三件事不能都用「没有检索到资料」盖过去。
-      const outcome = reportSearchOutcome(state.toolLog)
+      const outcome = reportSearchOutcome(log)
       answer = NO_SOURCE_ANSWER[outcome] ?? NO_SOURCE_ANSWER['no-results']
     } else {
       answer = renderReportHtml(report, { sources, demo, formats: files.map(file => file.format) })
@@ -1399,6 +1397,14 @@ export function createRunContext(scope) {
     activeTools,
     automationSeed,
     callModel,
+    reviewResearch: async messages => {
+      // 复用主模型降级链，所有候选模型共用一个检查窗口。
+      const deadline = Date.now() + 4000
+      return (await callModel({
+        messages, temperature: 0, maxTokens: 160,
+        budget: { remainingMs: () => deadline - Date.now(), reserveMs: 0, minAgentMs: 800, modelTimeoutMs: 4000 },
+      })).text
+    },
     taskJson: async messages => (await callModelOnce(modelConfigs[0], {
       messages, timeoutMs: 4000, maxTokens: 450, temperature: 0,
     })).text,

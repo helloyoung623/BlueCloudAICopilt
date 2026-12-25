@@ -454,6 +454,7 @@ export function buildReportPrompt({ question, sources, draft, demo = false, maxS
     '3d) 方向必须与资料一致：资料写「下降」就写下降，不要把涨写成跌（反之亦然）；同一数值在资料里是两个方向时，不要挑一个当结论；',
     '3e) 年份和数字一起出现时，逐条引用资料标题或摘要中已有的原句；不要把不同资料的数据拼成跨年结论。',
     sources.some(s => s.body) ? '3f) 不要断言整篇资料没有提及某事。' : '3f) 没有读取全文，不要因标题或摘要没有信息就断言整篇资料没有提及；不确定之处只说明本轮标题与摘要的局限。',
+    /市场规模|市场份额/.test(question) ? '单一产品的访问量、用户数不能代表行业市场规模或市场份额。金额、比例等证据缺失时明确写入 limitations。' : '',
     '4) 结论摘要里的每个事实也必须能对上资料，不要写资料里没有的说法；',
     '5) 不要写「已核实 / 已确认 / 已经证实」这类说法——编号只表示对应哪条资料；',
     '6) 不要输出链接或来源名称列表（界面和文件会单独列出）；',
@@ -598,6 +599,11 @@ export function normalizeReportDetailed(parsed, { question, sources }) {
         continue
       }
       const citedSources = unique.map(index => sources[index - 1]).filter(Boolean)
+      if (/市场规模|市场份额/.test(heading) && /(?:访问量|月活|日活|活跃用户|流量排名)/.test(text)
+          && !/(?:市场规模|市场份额|市占率)[^。]{0,40}\d[\d,.]*\s*(?:[%％]|[万亿]*(?:元|美元))/.test(text)) {
+        if (uncertain.length < MAX_LIMITATIONS) uncertain.push('访问量或活跃用户数不能直接说明行业市场规模或份额。')
+        continue
+      }
       const verdict = assessPointSupport(text, citedSources)
       if (!verdict.ok) {
         if (uncertain.length < MAX_LIMITATIONS) uncertain.push(unverifiedNote(text, unique, verdict.issues, citedSources.some(s => s.body)))

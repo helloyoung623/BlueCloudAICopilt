@@ -29,6 +29,7 @@ delete process.env.AGENT_SKILL_TOOL
 const { handleChat } = await import('./index.mjs')
 const { issueModelToken } = await import('./model-access.mjs')
 const { SPEC_PROMPT_MARK } = await import('./page-generator.mjs')
+const { REVIEW_MARK } = await import('./research-rounds.mjs')
 const { REPORT_PROMPT_MARK } = await import('./report-build.mjs')
 
 const SECRET = process.env.MODEL_SWITCH_SECRET
@@ -497,7 +498,7 @@ const SCENARIOS = [
       assert.ok(modelRequests.length >= 3, '检索 + 草稿 + 报告整理都应发生')
 
       // 发给模型的最后一条说明要保留主题，并且不能复述「不要 PDF」。
-      const chat = [...rawRequests].reverse().find(body => body.stream === true)
+      const chat = [...rawRequests].reverse().find(body => body.stream === true && !body.messages[0].content.startsWith(REVIEW_MARK))
       const lastUser = [...(chat?.messages ?? [])].reverse().find(message => message.role === 'user')
       assert.match(String(lastUser?.content ?? ''), /帮我调研新能源/)
       assert.doesNotMatch(String(lastUser?.content ?? ''), /不要Word/, '不能把旧排除条件抄给模型')
@@ -531,7 +532,7 @@ const SCENARIOS = [
       assert.equal(files[0].data.format, 'pdf')
       assert.ok(modelRequests.length >= 3, '检索 + 草稿 + 报告整理都应发生')
 
-      const chat = [...rawRequests].reverse().find(body => body.stream === true)
+      const chat = [...rawRequests].reverse().find(body => body.stream === true && !body.messages[0].content.startsWith(REVIEW_MARK))
       const lastUser = [...(chat?.messages ?? [])].reverse().find(message => message.role === 'user')
       const hint = String(lastUser?.content ?? '')
       assert.match(hint, /帮我调研新能源/)
@@ -684,6 +685,9 @@ async function runScenario(scenario) {
       if (String(body.messages?.[0]?.content ?? '').includes(SPEC_PROMPT_MARK)) {
         return (scenario.spec?.(specIndex++, url)) ?? jsonAnswer(JSON.stringify(SAMPLE_PAGE))
       }
+      if (String(body.messages?.[0]?.content ?? '').startsWith(REVIEW_MARK)) {
+        return stream({ content: '{"sufficient":true}' })
+      }
       if (body.stream === true) {
         const response = scenario.chat(chatIndex++, url, body)
         if (!response) throw new Error(`No scripted chat response #${chatIndex - 1} for ${scenario.name}`)
@@ -744,4 +748,32 @@ test('主聊天 Agent 循环黄金快照', async () => {
     )
     scenario.assert?.(results[scenario.name])
   }
+})
+
+test('报告补搜的新资料进入整理提示、引用和唯一一份文件，不沿用旧草稿编号', async () => {
+  const point = '企业版每月定价为30元'
+  const { events, rawRequests } = await runScenario({
+    body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研办公软件的定价，生成 Markdown 报告' }] },
+    chat: i => i === 0
+      ? stream(toolDelta([{ id: 'initial', name: 'web_search', args: { query: '办公软件' } }]), 'tool_calls')
+      : stream({ content: '<p>还没有定价依据。</p>' }),
+    external: url => url.hostname === 'news.google.com' && url.searchParams.get('q')?.includes('定价')
+      ? new Response(`<rss><channel><item><title>${point}</title><link>https://example.com/pricing</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>${point}</description></item></channel></rss>`)
+      : externalFetch(url),
+    report: () => jsonAnswer(JSON.stringify({
+      title: '办公软件定价', summary: point,
+      sections: [{ heading: '定价', points: [{ text: point, sources: [3] }] }],
+    })),
+  })
+  const searches = events.filter(e => e.event === 'tool.call' && e.data.name === 'web_search')
+  assert.equal(searches.length, 2)
+  assert.match(searches[1].data.args.query, /定价/)
+  const prompt = rawRequests.find(r => r.messages[0].content.includes(REPORT_PROMPT_MARK))
+  const payload = JSON.parse(prompt.messages[1].content)
+  assert.equal(payload.draft, '')
+  assert.match(payload.sources[2], /定价为30元/)
+  assert.equal(events.filter(e => e.event === 'report.file').length, 1)
+  const end = events.find(e => e.event === 'run.end').data
+  assert.equal(end.sources[2].url, 'https://example.com/pricing')
+  assert.match(end.text, /定价为30元 \[3\]/)
 })

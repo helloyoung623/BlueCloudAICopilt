@@ -17,6 +17,7 @@ import {
   fallbackReport,
   missingNumbers,
   normalizeReport,
+  normalizeReportDetailed,
   numericValues,
   parseReportJson,
   renderReportHtml,
@@ -585,4 +586,12 @@ test('reportSearchOutcome：没有来源时区分「没检索」「检索被打�
     { name: 'web_search', ok: false, output: { code: 'SEARCH_TIMEOUT' } },
     { name: 'web_search', ok: true, output: { results: [{ title: 'x' }] } },
   ]), 'ok')
+})
+
+test('单个产品月访问量不作为市场规模结论', () => {
+  const text = '甲产品月访问量近2亿'
+  const parsed = { sections: [{ heading: '市场规模', points: [{ text, sources: [1] }] }] }
+  const result = normalizeReportDetailed(parsed, { question: '行业市场规模', sources: [{ title: text, snippet: '' }] })
+  assert.equal(result.report, null)
+  assert.match(result.uncertain[0], /访问量/)
 })
