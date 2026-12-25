@@ -168,7 +168,7 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
           {/* 弹窗外框与「重命名」弹窗一致：480 宽、16px 标题、右上角唯一的关闭按钮，不带底部按钮 */}
           <div className="relative h-[24px] w-full">
             <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
-              {t("输入密码退出演示模式")}
+              {t("输入密码")}
             </DialogTitle>
             <DialogClose asChild>
               <button

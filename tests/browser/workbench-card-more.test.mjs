@@ -767,6 +767,15 @@ test("窄屏汉堡菜单：添加到导航时 icon 飞向顶栏「展开导航�
   await withPage(browser, app, async ({ page, mock }) => {
     await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
     await buildWorkbenchCard(page, mock);
+    // 窄屏（<640）生成工作台后先展示铺满页，点返回回到对话再操作回答里的卡片
+    await page.waitForSelector("[data-workbench-compact-back]", { timeout: 4000 });
+    await page.click("[data-workbench-compact-back]");
+    await page.waitForFunction(() => {
+      const chat = document.querySelector(".chat-pane");
+      return chat && getComputedStyle(chat).display !== "none"
+        && Math.round(chat.getBoundingClientRect().width) === window.innerWidth;
+    }, { timeout: 4000 });
+    await sleep(450);
     await openCardMore(page);
     await page.evaluate(() => {
       window.__sawSweep = false;

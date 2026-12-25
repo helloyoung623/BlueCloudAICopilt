@@ -132,7 +132,6 @@ const englishTranslations: Record<string, string> = {
   "模型": "Models",
   "智谱": "Zhipu",
   "输入密码": "Enter password",
-  "输入密码退出演示模式": "Enter password to exit demo mode",
   "输入 6 位密码以启用": "Enter the 6-character password to enable",
   "6 位密码": "6-character password",
   "密码错误，请重新输入": "Incorrect password. Try again.",

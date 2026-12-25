@@ -44,7 +44,7 @@ function UsageIndicator() {
   const { isDemoMode, demoUsageRemaining } = useDemoMode();
   const { locale, t } = useLocale();
   const [open, setOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const remaining = isDemoMode ? demoUsageRemaining : 90;
@@ -82,7 +82,6 @@ function UsageIndicator() {
       if (event.key !== "Escape") return;
       event.stopPropagation();
       cancelClose();
-      triggerRef.current?.focus();
       setOpen(false);
     };
     document.addEventListener("keydown", handleKeyDown, true);
@@ -91,31 +90,29 @@ function UsageIndicator() {
 
   return (
     <>
-      <button ref={triggerRef} type="button" aria-label={`${t("剩余用量")} ${remaining}%`} aria-haspopup="dialog" aria-expanded={open}
-        onMouseEnter={openPanel} onMouseLeave={scheduleClose} onFocus={openPanel} onBlur={scheduleClose} onClick={openPanel}
-        onKeyDown={event => {
-          if (event.key === "Tab" && !event.shiftKey && panelRef.current) {
-            event.preventDefault();
-            event.stopPropagation();
-            panelRef.current.querySelector("button")?.focus();
-          }
-        }}
-        className={`flex size-[32px] shrink-0 items-center justify-center rounded-full ${open ? "bg-[#f2f2f2]" : "hover:bg-[#f2f2f2]"}`}>
-        <span role="meter" aria-label={t("剩余用量")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={remaining}
-          className="flex size-[32px] items-center justify-center">
+      {/* 额度图标只有 hover 态：不是按钮、没有点击行为，指针悬停（或面板内交互）时才展开用量面板 */}
+      <div ref={triggerRef} role="meter" aria-label={t("剩余用量")}
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={remaining} data-usage-trigger=""
+        onMouseEnter={openPanel} onMouseLeave={scheduleClose}
+        className={`flex size-[32px] shrink-0 cursor-default items-center justify-center rounded-full ${open ? "bg-[#f2f2f2]" : ""}`}>
+        {remaining === 0 ? (
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true" data-usage-empty="">
+            <path d="M2.25605 16.327C1.05543 14.8575 0.297702 13.0767 0.0713784 11.1927C-0.154945 9.30861 0.159477 7.39903 0.97792 5.68699C1.79636 3.97494 3.08504 2.53111 4.69343 1.52413C6.30183 0.517149 8.16354 -0.0114107 10.0611 0.00018676C11.9587 0.0117842 13.8138 0.56306 15.4098 1.58963C17.0057 2.61619 18.2767 4.07567 19.0741 5.79759C19.8716 7.5195 20.1626 9.43278 19.9133 11.3139C19.664 13.1951 18.8845 14.9665 17.666 16.4212L16.1328 15.137C17.1076 13.9732 17.7312 12.5561 17.9306 11.0512C18.1301 9.54622 17.8973 8.0156 17.2593 6.63807C16.6213 5.26053 15.6046 4.09295 14.3278 3.2717C13.051 2.45045 11.567 2.00943 10.0489 2.00015C8.53083 1.99087 7.04146 2.41372 5.75475 3.2193C4.46803 4.02489 3.43709 5.17996 2.78234 6.54959C2.12758 7.91922 1.87604 9.44688 2.0571 10.9541C2.23816 12.4614 2.84434 13.886 3.80484 15.0616L2.25605 16.327Z" fill="#DCDCDC" />
+            <path d="M10.7505 13.9948C10.7502 13.9976 10.7478 13.9998 10.745 13.9998L9.255 13.9998C9.25217 13.9998 9.2498 13.9976 9.24953 13.9948L8.64001 7.49324C8.56489 6.692 9.19524 5.99979 10 5.99979C10.8048 5.99979 11.4351 6.692 11.36 7.49324L10.7505 13.9948Z" fill="#DCDCDC" />
+            <rect x="9" y="15.5" width="2" height="2" fill="#D9D9D9" />
+          </svg>
+        ) : (
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
             <circle cx="10" cy="10" r="9" stroke="#dcdcdc" strokeWidth="2" pathLength="100"
               strokeDasharray={`${sweepPercent} 100`} transform={`rotate(${startAngle} 10 10)`} />
-            {remaining > 0 && (
-              <circle data-usage-fill cx="10" cy="10" r="9" stroke={color} strokeWidth="2" pathLength="100"
-                strokeDasharray={`${progress} 100`} transform={`rotate(${startAngle} 10 10)`} />
-            )}
+            <circle data-usage-fill cx="10" cy="10" r="9" stroke={color} strokeWidth="2" pathLength="100"
+              strokeDasharray={`${progress} 100`} transform={`rotate(${startAngle} 10 10)`} />
             <path data-usage-needle d="M10 8.5 20 9.5 20 10.5 10 11.5Z" fill={needleColor}
               transform={`rotate(${startAngle + sweepAngle * remaining / 100} 10 10)`} />
             <circle cx="10" cy="10" r="2" fill={needleColor} />
           </svg>
-        </span>
-      </button>
+        )}
+      </div>
       {open && (
         <OperationMenu ref={panelRef} anchor={triggerRef.current} align="start" gap={8} role="dialog" aria-label={t("剩余用量")}
           portalContainer={triggerRef.current?.closest<HTMLElement>('[data-slot="sheet-content"]')}

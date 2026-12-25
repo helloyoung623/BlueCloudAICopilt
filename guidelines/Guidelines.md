@@ -34,9 +34,10 @@ separate, and unsupported external actions must not be presented as real.
 The sidebar usage indicator is a demonstration: it starts at 100% on page load,
 decreases by 10 percentage points per submitted question, and blocks further
 questions at 0%. Its needle and arc reflect the remaining percentage: the arc is
-gray above 30%, yellow above 10% through 30%, red above 0% through 10%, and
-empty at 0% with a gray needle. The 20px gauge is centered in a 32px circular
-container. Hover or focus opens a panel whose bottom-left corner aligns with the
+gray above 30%, yellow above 10% through 30%, red above 0% through 10%, and at 0% an empty gray arc with a centered
+exclamation mark (Figma 11237:71809). The 20px gauge is centered in a 32px
+circular container. The quota icon is hover-only and not clickable (a plain
+`[role="meter"]` element, not a button). Hover opens a panel whose bottom-left corner aligns with the
 gauge's top-left corner when space permits. It shows remaining and used
 percentages, a matching progress bar, and a mocked reset date of tomorrow.
 Demo usage still resets on page refresh; the displayed date does not control it.
@@ -167,6 +168,20 @@ filters to create the active icon.
 The pause button is 30px with a centered 12px blue (`#1e63f5`) square and 2px
 corner radius. Default and hover backgrounds are `#ebf4ff`; the pressed
 background is `#99c3ff`.
+
+## Workbench split layout
+
+The workbench splits the main area into conversation (default 25%) and preview,
+each at least 320px wide. When the sidebar width plus the 640px split minimum no
+longer fits the viewport, the sidebar auto-collapses (and re-expands when the
+viewport widens or the workbench closes, unless the user collapsed it manually).
+If the content area is still narrower than 640px (below 640px viewport without
+the sidebar, or the sidebar manually reopened while tight), the preview becomes
+a full-page panel (Figma 11301:77566): the conversation and its header are
+hidden, the panel header shows a back arrow, title, and the 更多 menu only. The
+fullscreen/exit-fullscreen and close buttons are hidden in this compact panel;
+the back arrow closes the panel and returns to the conversation. At exactly
+640px the 320 + 320 split still applies.
 
 ## Workbench card actions
 

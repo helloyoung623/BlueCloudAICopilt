@@ -17,7 +17,8 @@ import { useIsMobile } from "./components/ui/use-mobile";
 import { OperationMenu } from "./components/operation-menu";
 import { AddContentMenu } from "./components/add-content-menu";
 import { WorkbenchPanel, type WorkbenchPreview } from "./components/workbench-panel";
-import { WorkbenchResizeHandle, WORKBENCH_MIN_WIDTH, clampWorkbenchRatio, readWorkbenchRatio, saveWorkbenchRatio } from "./components/workbench-resize-handle";
+import { WorkbenchResizeHandle, WORKBENCH_MIN_WIDTH, WORKBENCH_SPLIT_MIN_WIDTH, clampWorkbenchRatio, readWorkbenchRatio, saveWorkbenchRatio } from "./components/workbench-resize-handle";
+import { useMediaQuery } from "./components/use-media-query";
 import { ProjectInstructionDialog, ProjectMembersDialog, ProjectMemberTag } from "./components/project-settings-dialogs";
 import type { ProjectMember } from "./components/project-settings-dialogs";
 import { UserAvatar } from "./components/user-avatar";
@@ -917,6 +918,17 @@ export default function App() {
   const [sidebarDragging, setSidebarDragging] = useState(false);
   // 侧边栏宽度：桌面端可拖右边缘调整，记住上次拖到的宽度
   const [sidebarWidth, setSidebarWidth] = useState(() => readStoredSidebarWidth());
+  // 工作台响应式：对话区与预览区各需 320px（合计 640）。
+  // 侧边栏占位时放不下 → 自动收起侧边栏；收起后仍放不下 → 切到窄屏铺满页（Figma 11301:77566）。
+  const workbenchNarrowViewport = useMediaQuery(`(width < ${WORKBENCH_SPLIT_MIN_WIDTH}px)`);
+  const workbenchTightWithSidebar = useMediaQuery(`(width < ${sidebarWidth + WORKBENCH_SPLIT_MIN_WIDTH}px)`);
+  const sidebarOccupiesSpace = !isMobile && sidebarOpen;
+  const workbenchCompact = workbenchPanelOpen && (sidebarOccupiesSpace ? workbenchTightWithSidebar : workbenchNarrowViewport);
+  // 窄屏铺满态本身就是整页工作台，不再有全屏/退出全屏；进入该态时退出全屏相位
+  const workbenchFullscreenActive = workbenchFsPhase === "on" && !workbenchCompact;
+  useEffect(() => {
+    if (workbenchCompact && workbenchFsPhase !== "off") setWorkbenchFsPhase("off");
+  }, [workbenchCompact, workbenchFsPhase]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [projectConfigurationOpen, setProjectConfigurationOpen] = useState(true);
   // 项目详情页宽度 < 800px 时进入紧凑布局：右侧「指令 / 成员」边栏收起，内容并入「配置」页签
@@ -2036,17 +2048,22 @@ export default function App() {
   // 详情栏是「内容 320 + 详情 320」的双栏：再加 240 导航共需 880。
   // 窗口窄于 880 时先自动收起左侧导航（腾出 240，两栏都保住 320），而不是把两栏压窄
   // —— 自动化任务页的列表详情按这条走；
-  // 窗口变宽或关掉详情栏时，把自己收起的那一次还原（用户手动收起的保持不动）。
+  // 工作台分栏同理：侧栏宽度 + 对话 320 + 预览 320 放不下时先收起侧栏，
+  // 收起后仍不足 640 由 workbenchCompact 切成窄屏铺满页。
+  // 窗口变宽或关掉详情栏 / 工作台时，把自己收起的那一次还原（用户手动收起的保持不动）。
   // 会话页里点开的自动化详情栏不参与这条：用户是从会话里的任务卡片点进来的，
   // 这时候左侧导航突然消失会让人以为切走了页面（导航留着，让内容区自己让位）。
   const sidebarOpenRef = useRef(sidebarOpen);
   sidebarOpenRef.current = sidebarOpen;
   const autoCollapsedNav = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (isMobile) return;
-    const narrow = window.matchMedia("(max-width: 879px)");
+    const workbenchNarrow = window.matchMedia(`(width < ${sidebarWidth + WORKBENCH_SPLIT_MIN_WIDTH}px)`);
+    const automationNarrow = window.matchMedia("(max-width: 879px)");
     const sync = () => {
-      if (automationOpen && narrow.matches) {
+      const needsCollapse = (automationOpen && automationNarrow.matches)
+        || (workbenchPanelOpen && workbenchNarrow.matches);
+      if (needsCollapse) {
         if (sidebarOpenRef.current) {
           autoCollapsedNav.current = true;
           setSidebarOpen(false);
@@ -2059,9 +2076,14 @@ export default function App() {
       }
     };
     sync();
-    narrow.addEventListener("change", sync);
-    return () => narrow.removeEventListener("change", sync);
-  }, [isMobile, automationOpen]);
+    const onChange = () => sync();
+    workbenchNarrow.addEventListener("change", onChange);
+    automationNarrow.addEventListener("change", onChange);
+    return () => {
+      workbenchNarrow.removeEventListener("change", onChange);
+      automationNarrow.removeEventListener("change", onChange);
+    };
+  }, [isMobile, automationOpen, workbenchPanelOpen, sidebarWidth]);
 
   const resetPptFlow = useCallback(() => setStage("idle"), []);
 
@@ -4889,7 +4911,7 @@ export default function App() {
             未打开时保持原来的单列结构，不影响其他页面。 */}
         <div className="flex min-h-0 flex-1 flex-row">
         <div
-          className="chat-pane relative flex min-h-0 min-w-[320px] flex-col"
+          className={`chat-pane relative min-h-0 min-w-[320px] flex-col ${workbenchCompact ? "hidden" : "flex"}`}
           style={{
             flex: "0 0 auto",
             width: workbenchPanelOpen ? `${workbenchRatio * 100}%` : "100%",
@@ -5127,7 +5149,7 @@ export default function App() {
               onOpenConnectors={handleOpenConnectors}
             />
         }
-        {workbenchPanelOpen && !workbenchFullscreen && (
+        {workbenchPanelOpen && !workbenchFullscreen && !workbenchCompact && (
           <WorkbenchResizeHandle
             ratio={workbenchRatio}
             onRatioChange={setWorkbenchRatio}
@@ -5144,12 +5166,22 @@ export default function App() {
           aria-hidden={!workbenchPanelOpen}
           data-workbench-panel-wrap
           data-workbench-panel-fs={workbenchFsPhase}
+          data-workbench-panel-compact={workbenchCompact ? "" : undefined}
           className={`flex min-h-0 min-w-0 flex-col overflow-hidden ${
-            workbenchFsPhase === "on"
-              ? workbenchFsEntry === "grow" ? "workbench-fs-grow" : ""
-              : workbenchFsPhase === "closing" ? "workbench-fs-shrink" : ""
+            workbenchCompact
+              ? ""
+              : workbenchFsPhase === "on"
+                ? workbenchFsEntry === "grow" ? "workbench-fs-grow" : ""
+                : workbenchFsPhase === "closing" ? "workbench-fs-shrink" : ""
           }`}
-          style={(workbenchFsPhase === "off" ? {
+          style={(workbenchCompact ? {
+            // 窄屏铺满页：对话区隐藏，工作台占满主内容区
+            flex: "1 1 auto",
+            width: "100%",
+            opacity: 1,
+            pointerEvents: "auto",
+            transition: "none",
+          } : workbenchFsPhase === "off" ? {
             flex: "0 0 auto",
             // 百分比是相对分栏容器算的，但对话区还有 320px 最小宽度：
             // 窗口不够宽时 25%/75% 会被左栏最小宽顶出容器，把面板右侧（更多/关闭）推出视口。
@@ -5198,7 +5230,8 @@ export default function App() {
               spec={workbenchSpec}
               artifactId={workbenchArtifactId}
               version={workbenchVersion}
-              fullscreen={workbenchFsPhase === "on"}
+              compact={workbenchCompact}
+              fullscreen={workbenchFullscreenActive}
               navCollapsed={!isMobile && !sidebarOpen}
               onSidebarToggle={() => setSidebarOpen(o => !o)}
               onToggleFullscreen={toggleWorkbenchFullscreen}

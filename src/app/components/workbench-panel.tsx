@@ -42,6 +42,7 @@ function WorkbenchPanel({
   version,
   loading = false,
   fullscreen = false,
+  compact = false,
   navCollapsed = false,
   onSidebarToggle,
   onClose,
@@ -64,6 +65,9 @@ function WorkbenchPanel({
   loading?: boolean;
   /** 全屏：面板铺满整个主区域（对话区被盖住），标题栏右侧的「全屏」换成「收起」 */
   fullscreen?: boolean;
+  /** 窄屏铺满页（Figma 11301:77566）：对话区与预览区放不下 640px 时，面板独占主区域，
+      标题栏左侧换成返回箭头，隐藏全屏/退出全屏与关闭按钮，只保留「更多」 */
+  compact?: boolean;
   /** 桌面端导航已收起：全屏层盖住了顶栏，由标题栏左侧补「展开侧边栏」入口 */
   navCollapsed?: boolean;
   onSidebarToggle?: () => void;
@@ -216,14 +220,29 @@ function WorkbenchPanel({
   const liveCount = doc ? doc.modules.reduce((sum, module) => sum + (module.metrics ?? []).filter(metric => metric.value).length, 0) : 0;
   return (
     <aside
-      className={`flex h-full min-h-0 w-full flex-col bg-white ${fullscreen ? "" : "border-l border-[#f2f2f2]"}`}
+      className={`flex h-full min-h-0 w-full flex-col bg-white ${fullscreen || compact ? "" : "border-l border-[#f2f2f2]"}`}
       data-workbench-panel-fullscreen={fullscreen ? "" : undefined}
+      data-workbench-panel-compact={compact ? "" : undefined}
     >
       <div className="flex h-[48px] shrink-0 items-center justify-between gap-[8px] border-b border-[#f2f2f2] px-[16px]">
         <div className="flex min-w-0 flex-1 items-center gap-[8px]">
+          {/* 窄屏铺满页：左侧返回箭头回到对话（Figma 11301:77566），等价于关闭面板 */}
+          {compact && (
+            <button
+              type="button"
+              data-workbench-compact-back
+              onClick={onClose}
+              aria-label={t("返回")}
+              className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]"
+            >
+              <span aria-hidden className="relative size-[16px] shrink-0">
+                <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/automation-back-left.svg" />
+              </span>
+            </button>
+          )}
           {/* 全屏时本层盖住了全局顶栏（展开侧边栏按钮长在那里），导航收起后
               由标题栏左侧补回同款入口，样式与 ChatHeader 收起态一致 */}
-          {fullscreen && navCollapsed && onSidebarToggle && (
+          {!compact && fullscreen && navCollapsed && onSidebarToggle && (
             <button
               type="button"
               data-sidebar-expand-trigger
@@ -280,8 +299,9 @@ function WorkbenchPanel({
             onRename={onRename}
             onDelete={onDelete}
           />
-          {/* 全屏 / 收起：和「更多」同一组，全屏时图标换成朝内的双箭头，不显示「关闭」 */}
-          {onToggleFullscreen && (
+          {/* 全屏 / 收起：和「更多」同一组，全屏时图标换成朝内的双箭头，不显示「关闭」。
+              窄屏铺满页没有全屏态，按钮隐藏（Figma 11301:77566） */}
+          {!compact && onToggleFullscreen && (
             <SmallTip label={t(fullscreen ? "退出全屏" : "全屏")}>
               <button
                 type="button"
@@ -301,7 +321,7 @@ function WorkbenchPanel({
               </button>
             </SmallTip>
           )}
-          {!fullscreen && (
+          {!fullscreen && !compact && (
             <SmallTip label={t("关闭")}>
               <button
                 ref={closeRef}
