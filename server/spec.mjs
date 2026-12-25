@@ -206,6 +206,61 @@ function normalizeBlockProps(component, props) {
   return props
 }
 
+function parseChartNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN
+  if (typeof value === 'string') {
+    const cleaned = value.trim().replace(/[,，\s%％]/g, '')
+    if (!cleaned) return NaN
+    const num = Number(cleaned)
+    return Number.isFinite(num) ? num : NaN
+  }
+  return NaN
+}
+
+function normalizeChart(props) {
+  const limits = { rings: 3, donut: 5, trend: 26, heatmap: 26, area: 26, bars: 26, line: 26, radar: 8, funnel: 6 }
+  const kind = typeof props.kind === 'string' ? props.kind.trim().toLowerCase() : ''
+  props.kind = kind
+  if (!Object.hasOwn(limits, kind)) return
+
+  let labels = asList(props.labels).map(label => text(String(label ?? ''), 24)).filter(Boolean)
+  let values = asList(props.values).map(parseChartNumber).filter(Number.isFinite).map(v => Math.max(0, v))
+  const maxLabels = limits[kind]
+
+  if (kind === 'heatmap') {
+    if (labels.length > maxLabels) labels = labels.slice(0, maxLabels)
+    const maxValues = labels.length * 7
+    if (values.length > maxValues) {
+      values = values.slice(0, maxValues)
+    } else if (values.length < maxValues) {
+      const fullWeeks = Math.floor(values.length / 7)
+      if (fullWeeks >= 2) {
+        labels = labels.slice(0, fullWeeks)
+        values = values.slice(0, fullWeeks * 7)
+      }
+    }
+  } else {
+    const minLabels = kind === 'radar' ? 3 : 2
+    const aligned = Math.min(labels.length, values.length, maxLabels)
+    if (aligned >= minLabels) {
+      labels = labels.slice(0, aligned)
+      values = values.slice(0, aligned)
+    }
+    if (kind === 'rings' || kind === 'radar') {
+      values = values.map(v => Math.min(100, v))
+    }
+    if (kind === 'funnel' && labels.length === values.length) {
+      const sorted = labels.map((label, index) => ({ label, value: values[index] }))
+        .sort((a, b) => b.value - a.value)
+      labels = sorted.map(item => item.label)
+      values = sorted.map(item => item.value)
+    }
+  }
+
+  props.labels = labels
+  props.values = values
+}
+
 function cleanProps(component, rawProps, errors, nodeId) {
   const spec = SPEC_COMPONENTS[component]
   const input = rawProps && typeof rawProps === 'object' && !Array.isArray(rawProps) ? rawProps : {}
@@ -257,6 +312,7 @@ function cleanProps(component, rawProps, errors, nodeId) {
     out[key] = typeof value === 'string' ? text(value, key === 'description' ? 160 : 60) : value
   }
   if (component === 'ChartBlock') {
+    normalizeChart(out)
     const limits = { rings: 3, donut: 5, trend: 26, heatmap: 26, area: 26, bars: 26, line: 26, radar: 8, funnel: 6 }
     const { kind, labels, values } = out
     if (!text(out.title) || typeof kind !== 'string' || !Object.hasOwn(limits, kind)
@@ -437,6 +493,91 @@ function mergeSlots(target, rawSlots, errors, warnings) {
   }
 }
 
+const LARGE_CHARTS = new Set(['heatmap', 'trend', 'radar', 'rings', 'donut', 'funnel'])
+
+/**
+ * 布局体检与自动修复（纯规则，不拒整页）：
+ * - Split 里放了 GridRow 或多张/大图表时，改成纵向 GridRow(cols=1)，防止第一排被挤成细条畸形。
+ * - GridRow 列数超过子节点数时收敛，避免右侧出现空白列。
+ * - GridRow 里包含大图表（rings/donut/radar/funnel/trend/heatmap）且列数 >= 3 时，
+ *   收敛到 cols=2（热力图/长趋势收敛到 cols=1），避免雷达图/环图缩成蚂蚁大小。
+ */
+function normalizeLayout(order, nodes, warnings) {
+  const countCharts = (id, seen = new Set()) => {
+    if (seen.has(id)) return []
+    seen.add(id)
+    const node = nodes.get(id)
+    if (!node) return []
+    if (node.component === 'ChartBlock') return [node.props.kind]
+    const out = []
+    for (const value of Object.values(node.slots ?? {})) {
+      for (const ref of Array.isArray(value) ? value : [value]) {
+        out.push(...countCharts(ref, seen))
+      }
+    }
+    return out
+  }
+  const hasMultiGrid = (id, seen = new Set()) => {
+    if (seen.has(id)) return false
+    seen.add(id)
+    const node = nodes.get(id)
+    if (!node) return false
+    if (node.component === 'GridRow') {
+      const count = Array.isArray(node.slots?.children) ? node.slots.children.length : 0
+      if (count >= 2) return true
+    }
+    for (const value of Object.values(node.slots ?? {})) {
+      for (const ref of Array.isArray(value) ? value : [value]) {
+        if (hasMultiGrid(ref, seen)) return true
+      }
+    }
+    return false
+  }
+
+  for (const id of order) {
+    const node = nodes.get(id)
+    if (!node) continue
+
+    if (node.component === 'Split') {
+      const leftId = node.slots?.left
+      const rightId = node.slots?.right
+      const sides = [leftId, rightId].filter(Boolean)
+      const shouldStack = sides.some(sideId => {
+        const charts = countCharts(sideId)
+        return hasMultiGrid(sideId) || charts.length >= 2 || charts.some(kind => LARGE_CHARTS.has(kind))
+      })
+      if (shouldStack) {
+        node.component = 'GridRow'
+        node.props = { cols: 1, gap: node.props?.gap ?? 16 }
+        node.slots = { children: sides }
+        warnings.push(`节点 ${id} 的 Split 内含多列或大图表，已自动改为纵向堆叠避免挤压变形`)
+      }
+      continue
+    }
+
+    if (node.component === 'GridRow') {
+      const children = Array.isArray(node.slots?.children) ? node.slots.children : []
+      if (!children.length) continue
+      const currentCols = Number.isFinite(node.props?.cols) ? node.props.cols : children.length
+      let nextCols = Math.max(1, Math.min(4, Math.round(currentCols), children.length))
+      const chartKinds = children.flatMap(childId => countCharts(childId))
+      const hasWideChart = chartKinds.some(kind => kind === 'heatmap' || kind === 'trend')
+      const hasLargeChart = chartKinds.some(kind => LARGE_CHARTS.has(kind))
+      if (hasWideChart && nextCols > 2) {
+        nextCols = 1
+        warnings.push(`节点 ${id} 含宽幅趋势/热力图，已自动收敛为 1 列`)
+      } else if (hasLargeChart && nextCols > 2) {
+        nextCols = 2
+        warnings.push(`节点 ${id} 含大图表，已自动收敛为 2 列避免畸变`)
+      }
+      node.props.cols = nextCols
+      if (Array.isArray(node.props.spans)) {
+        node.props.spans = node.props.spans.map(span => Math.max(1, Math.min(nextCols, span)))
+      }
+    }
+  }
+}
+
 /**
  * 校验并规范化 PageSpec。
  * 返回 { ok, spec, errors, warnings }：errors 非空即不合法（交给上层做一次修复）。
@@ -544,6 +685,8 @@ export function normalizeSpec(input) {
 
   const dropped = [...nodes.keys()].filter(id => !depth.has(id))
   if (dropped.length) warnings.push(`有 ${dropped.length} 个节点从根不可达，已丢弃：${dropped.slice(0, 4).join('、')}`)
+
+  normalizeLayout(order, nodes, warnings)
 
   const spec = {
     title: text(raw.title, 24) || '工作台',

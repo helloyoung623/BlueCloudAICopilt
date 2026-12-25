@@ -51,13 +51,35 @@ test("单题单选隐藏计数，hover 显示 Enter，选择后提交给 AI", { 
     assert.equal(mock.calls.length, 2);
     assert.match(mock.calls[1].userText, /活动用途？\n路演/);
     assert.ok(mock.calls[1].body.messages.some(message => message.role === "assistant" && message.content === "好的，我先确认活动用途。"));
+    // 提交后引导文案与回答记录全部收进「用时 X 秒」过程里：收起时看不到引导文案
+    await page.waitForSelector('[data-process-phase="closed"]');
+    assert.equal(await page.evaluate(() => document.body.textContent?.includes("好的，我先确认活动用途。")), false);
+    await page.click('[data-process-phase="closed"] button');
     await waitForText(page, "好的，我先确认活动用途。");
     assert.deepEqual(errors, []);
   });
 });
 
-test("演示任务提供单题、多题并在本地完成，不调用模型", { timeout: 90000 }, async () => {
+test("演示任务提交回答后交给 Agent 继续完成任务，回答并入执行过程", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
+    // 演示任务的模型继续执行：withTool=true 模拟带一次工具调用，false 模拟无工具直接结束。
+    const continueRun = async (answer, withTool = true) => {
+      const session = await mock.waitForSession();
+      const send = (event, data) => session.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      if (withTool) {
+        send("plan.summary", {
+          text: "正在按回答完善活动方案", title: "完善方案", round: 0,
+          intents: [{ type: "generate", text: "生成活动方案", status: "running" }], slots: [0],
+        });
+        send("tool.call", { callId: "call-1", name: "analyze_plan", label: "整理活动方案", icon: "react-analyze", round: 0, args: {} });
+        send("tool.result", { callId: "call-1", name: "analyze_plan", label: "整理活动方案", ok: true, round: 0, output: {} });
+      }
+      assert.equal(session.beginAnswer(answer), true);
+      assert.equal(session.finish(), true);
+      mock.normal();
+      return session;
+    };
+
     await page.evaluate(() => {
       const key = "bluecloud.demo.bluecloud.app.conversations";
       const tasks = JSON.parse(localStorage.getItem(key));
@@ -73,9 +95,37 @@ test("演示任务提供单题、多题并在本地完成，不调用模型", { 
     assert.equal(await page.$eval('input[aria-label="其他"]', node => node.placeholder), "其他…");
     await waitForText(page, "好的，我先确认几个细节。");
     assert.equal(await page.$('[aria-label="问题进度"]'), null);
+    mock.hold();
     await page.click('[data-question-option="0"]');
-    await waitForText(page, "好的，我已记录你的回答。");
-    assert.equal(mock.calls.length, 0);
+    // 这一轮模型没调工具、直接回正文：过程也不能消失，要收起成「用时 X 秒」的完成态
+    await continueRun("已按你的回答开始策划活动。", false);
+    assert.equal(mock.calls.length, 1);
+    assert.match(mock.calls[0].userText, /活动的主要用途是什么？\n路演/);
+    assert.ok(mock.calls[0].body.messages.some(message => message.role === "assistant" && message.content === "好的，我先确认几个细节。"));
+    await waitForText(page, "已按你的回答开始策划活动。");
+
+    // 演示回答同样收进执行过程：不再铺成用户气泡，过程收起为「用时 X 秒」，展开可见回答详情
+    assert.deepEqual(await page.$$eval(".user-message", nodes => nodes.map(node => node.textContent.trim())), ["帮我策划一次活动。"]);
+    assert.equal(await page.$('[data-intent-answered-variant="standalone"]'), null);
+    await page.waitForSelector('[data-process-phase="closed"]');
+    assert.match(await page.$eval('[data-process-phase="closed"]', node => node.textContent), /用时 \d+ 秒/);
+    assert.equal(await page.$('[data-testid="intent-answered"]'), null, "过程收起时回答记录随过程隐藏");
+    await page.click('[data-process-phase="closed"] button');
+    await page.waitForSelector('[data-testid="intent-answered"][data-intent-answered-variant="process"]');
+    const singleInProcess = await page.evaluate(() => {
+      const process = document.querySelector("[data-process-phase]");
+      const row = process?.querySelector('[data-testid="intent-answered"]');
+      const intro = [...(process?.querySelectorAll("p") ?? [])].find(node => node.textContent.includes("好的，我先确认几个细节。"));
+      const introBox = intro?.getBoundingClientRect();
+      const rowBox = row?.getBoundingClientRect();
+      return { rowInProcess: Boolean(row && process?.contains(row)), introInProcess: Boolean(intro && process?.contains(intro)), gap: introBox && rowBox ? Math.round(rowBox.top - introBox.bottom) : null };
+    });
+    assert.deepEqual(singleInProcess, { rowInProcess: true, introInProcess: true, gap: 12 });
+    assert.equal(await page.$eval('[data-process-phase]', node => node.textContent.includes("任务目标")), false, "无工具轮展开不露任务目标摘要");
+    await page.click('[data-testid="intent-answered"] > button');
+    await page.waitForSelector('[data-testid="intent-answer-detail"]');
+    assert.deepEqual(await page.$$eval('[data-testid="intent-answer-detail"] > div > p:first-child', nodes => nodes.map(node => node.textContent.trim())), ["活动的主要用途是什么？"]);
+    assert.deepEqual(await page.$$eval('[data-testid="intent-answer-detail"] > div > p:nth-child(2)', nodes => nodes.map(node => node.textContent.trim())), ["路演"]);
 
     assert.ok(await clickSidebarTask(page, "意图确认演示（多个问题）"));
     await page.waitForSelector('[data-testid="intent-confirmation"]');
@@ -89,9 +139,28 @@ test("演示任务提供单题、多题并在本地完成，不调用模型", { 
     assert.deepEqual(await page.$$eval('[data-testid="intent-confirmation"] > div:last-child > button', nodes => nodes.map(node => getComputedStyle(node).fontWeight)), ["400"]);
     assert.equal(await page.$$eval('[data-testid="intent-confirmation"] button', nodes => nodes.some(node => node.textContent.trim() === "跳过")), false);
     await page.type('textarea[aria-label="请输入回答"]', "无需补充");
+    mock.hold();
     await clickText(page, "提交");
-    await waitForText(page, "好的，我已记录你的回答。");
-    assert.equal(mock.calls.length, 0);
+    await continueRun("已按你的回答整理多题活动方案。");
+    assert.equal(mock.calls.length, 2);
+    assert.match(mock.calls[1].userText, /活动的主要用途是什么？\n路演/);
+    assert.match(mock.calls[1].userText, /活动面向哪些受众？\n客户/);
+    assert.match(mock.calls[1].userText, /还有什么需要补充的吗？\n无需补充/);
+    await waitForText(page, "已按你的回答整理多题活动方案。");
+
+    // 多个问题的演示回答同样并入过程，详情卡按题展示回答
+    assert.deepEqual(await page.$$eval(".user-message", nodes => nodes.map(node => node.textContent.trim())), ["帮我策划一次活动。"]);
+    assert.equal(await page.$('[data-intent-answered-variant="standalone"]'), null);
+    await page.waitForSelector('[data-process-phase="closed"]');
+    await page.click('[data-process-phase="closed"] button');
+    await page.waitForSelector('[data-testid="intent-answered"][data-intent-answered-variant="process"]');
+    await page.click('[data-testid="intent-answered"] > button');
+    await page.waitForSelector('[data-testid="intent-answer-detail"]');
+    assert.deepEqual(await page.$$eval('[data-testid="intent-answer-detail"] > div', nodes => nodes.map(pair => [...pair.children].map(node => node.textContent.trim()))), [
+      ["活动的主要用途是什么？", "路演"],
+      ["活动面向哪些受众？", "客户"],
+      ["还有什么需要补充的吗？", "无需补充"],
+    ]);
     assert.deepEqual(errors, []);
   });
 });
@@ -461,6 +530,59 @@ test("提交回答后并入执行过程，过程内可展开回答详情且刷�
     await page.click('[data-process-phase="closed"] button');
     await page.waitForSelector('[data-testid="intent-answered"][data-intent-answered-variant="process"]');
     await waitForText(page, "好的，我先确认活动用途。");
+    assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+test("回答后 Agent 无工具直接结束时仍收起为「用时」过程，回答记录留在过程内", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    await ask(mock, page, [
+      { id: "0", title: "活动用途", type: "single", options: ["路演", "汇报"], allowOther: false },
+    ], "好的，我先确认活动用途。");
+    mock.hold();
+    await page.click('[data-question-option="0"]');
+    const session = await mock.waitForSession();
+    // 模型这一轮不调任何工具，直接返回正文
+    assert.equal(session.beginAnswer("明白，下面直接给出活动方案。"), true);
+    assert.equal(session.finish(), true);
+    mock.normal();
+    await waitForText(page, "明白，下面直接给出活动方案。");
+
+    // 结束时仍是标准的「用时 X 秒 >」收起态，不再把引导文案和回答记录裸摆在消息里
+    await page.waitForSelector('[data-process-phase="closed"]');
+    assert.match(await page.$eval('[data-process-phase="closed"]', node => node.textContent), /用时 \d+ 秒/);
+    assert.equal(await page.$('[data-testid="intent-answered"][data-intent-answered-variant="standalone"]'), null);
+    assert.equal(await page.$('[data-testid="intent-answered"]'), null, "过程收起时回答记录随过程隐藏");
+    assert.deepEqual(await page.$$eval(".user-message", nodes => nodes.map(node => node.textContent.trim())), ["帮我规划一次活动"]);
+    // 引导文案不应以正文形式露在过程外
+    const beforeProcess = await page.evaluate(() => {
+      const process = document.querySelector("[data-process-phase]");
+      const messages = [...document.querySelectorAll("[data-message-index]")];
+      return messages.filter(node => !node.contains(process)).some(node => (node.textContent || "").includes("好的，我先确认活动用途。"));
+    });
+    assert.equal(beforeProcess, false);
+
+    await page.click('[data-process-phase="closed"] button');
+    await page.waitForSelector('[data-testid="intent-answered"][data-intent-answered-variant="process"]');
+    await waitForText(page, "好的，我先确认活动用途。");
+    assert.equal(await page.$eval('[data-process-phase]', node => node.textContent.includes("任务目标")), false);
+    const inside = await page.evaluate(() => {
+      const process = document.querySelector("[data-process-phase]");
+      const row = process?.querySelector('[data-testid="intent-answered"]');
+      const intro = [...(process?.querySelectorAll("p") ?? [])].find(node => node.textContent.includes("好的，我先确认活动用途。"));
+      return Boolean(row && process?.contains(row) && intro && process?.contains(intro));
+    });
+    assert.equal(inside, true);
+
+    // 刷新后同样保持「用时」收起态，展开仍在过程内
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(CHAT_TEXTAREA);
+    assert.ok(await clickSidebarTask(page, "帮我规划一次活动"));
+    await page.waitForSelector('[data-process-phase="closed"]');
+    assert.equal(await page.$('[data-testid="intent-answered"]'), null);
+    await page.click('[data-process-phase="closed"] button');
+    await page.waitForSelector('[data-testid="intent-answered"][data-intent-answered-variant="process"]');
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });

@@ -164,13 +164,17 @@ export function Split({
     <div data-workbench-split data-ratio={`${leftRatio}:${rightRatio}`} className="flex min-w-0 items-start" style={{ gap: `${gap}px` }}>
       <div
         data-workbench-split-side="left"
-        className="min-w-0"
+        className="@container min-w-0"
         style={{ flexGrow: right === undefined ? 1 : leftRatio, flexBasis: 0 }}
       >
         {left}
       </div>
       {right !== undefined && (
-        <div data-workbench-split-side="right" className="min-w-0" style={{ flexGrow: rightRatio, flexBasis: 0 }}>
+        <div
+          data-workbench-split-side="right"
+          className="@container min-w-0"
+          style={{ flexGrow: rightRatio, flexBasis: 0 }}
+        >
           {right}
         </div>
       )}

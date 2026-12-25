@@ -465,11 +465,12 @@ function HiddenMessageReveal({ index, advance }: { index: number; advance: (i: n
 function IntentConfirmationMessage({ msg, index, className, advance }: { msg: Message; index: number; className: string; advance: (i: number) => void }) {
   const { t } = useLocale();
   const group = msg.intentConfirmation!;
+  const introText = msg.plainText || (msg.text || "").replace(/<[^>]*>/g, "").trim() || t("好的，我先确认几个细节。");
   useEffect(() => { advance(index); }, [advance, index]);
   return (
     <div data-message-index={index} data-intent-status={group.status} className={`flex w-full flex-col ${className}`}>
       <div className="flex flex-col gap-[10px] text-[14px] leading-[22px] text-black/85">
-        <p className="whitespace-pre-wrap">{msg.text || t("好的，我先确认几个细节。")}</p>
+        <p className="whitespace-pre-wrap">{introText}</p>
         {group.status === "pending" && <ExecutionProcess running={false} waitingConfirmation instant />}
         {group.status === "completed" && <IntentAnsweredQuestions group={group} />}
       </div>
@@ -621,7 +622,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
     );
   }
   if (msg.role === "process") return (
-    <div className="w-full max-w-[768px]"><ExecutionProcess key={msg.runId} running={Boolean(msg.thinking)} stopped={Boolean(msg.stopped)} waitingApproval={Boolean(msg.waitingApproval)} processStatus={msg.processStatus} localDeletionStage={msg.localDeletionProcess?.stage} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} durationMs={msg.processDurationMs} answeredIntro={msg.answeredIntent ? (msg.intentIntro || t("好的，我先确认几个细节。")) : undefined} answeredRow={msg.answeredIntent ? <IntentAnsweredQuestions group={msg.answeredIntent} variant="process" /> : undefined} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onGoalDone={() => { advance(index); if (msg.processDurationMs != null && msg.runId != null && !instant) onProcessClosed(msg.runId); }} /></div>
+    <div className="w-full max-w-[768px]"><ExecutionProcess key={msg.runId} running={Boolean(msg.thinking)} stopped={Boolean(msg.stopped)} waitingApproval={Boolean(msg.waitingApproval)} processStatus={msg.processStatus} localDeletionStage={msg.localDeletionProcess?.stage} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} durationMs={msg.processDurationMs} answeredIntro={msg.answeredIntent ? ((msg.intentIntro || "").replace(/<[^>]*>/g, "").trim() || t("好的，我先确认几个细节。")) : undefined} answeredRow={msg.answeredIntent ? <IntentAnsweredQuestions group={msg.answeredIntent} variant="process" /> : undefined} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onGoalDone={() => { advance(index); if (msg.processDurationMs != null && msg.runId != null && !instant) onProcessClosed(msg.runId); }} /></div>
   );
   if (msg.role === "result") return (
     <div className="w-full max-w-[768px]"><PptResultMessage onOpen={() => onOpenPpt?.()} onRegenerate={onRegeneratePpt} /></div>

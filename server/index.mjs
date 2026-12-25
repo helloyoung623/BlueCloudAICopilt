@@ -24,7 +24,7 @@ import { detectIntent } from './intent.mjs'
 import { composeSpecAnswer } from './workbench.mjs'
 import { fallbackSpec } from './spec.mjs'
 import { generatePageSpec } from './page-generator.mjs'
-import { assessWorkbenchRequest, WORKBENCH_CLARIFY_MARK } from './workbench-clarify.mjs'
+import { assessWorkbenchRequest, buildClarifiedStartText, generateWorkbenchClarifyPlan, WORKBENCH_CLARIFY_MARK } from './workbench-clarify.mjs'
 import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
 import { getCheckpointer, getLocalCheckpointer, hasPersistentCheckpointConfig } from './checkpointer.mjs'
 import {
@@ -945,7 +945,7 @@ export function createRunContext(scope) {
       })
     }
     const startText = workbenchPlan?.clarified
-      ? '已结合您补充的使用角色和目标，开始梳理工作台模块与页面布局。'
+      ? buildClarifiedStartText(workbenchPlan?.answerText)
       : '我会根据你的需求安排工作台的模块和页面布局。'
     startStep(0, startText, '工作台构建', '编排页面结构')
     while (!spec && attempts < 2) {
@@ -964,7 +964,7 @@ export function createRunContext(scope) {
         nowText: nowContext(),
         previousErrors: attempts > 1 ? specErrors : [],
         signal: controller.signal,
-        timeoutMs: Math.min(attempts > 1 ? 30000 : 42000, remaining),
+        timeoutMs: Math.min(attempts > 1 ? 35000 : 60000, remaining),
       })
       specRaw.push(result.raw)
       specErrors.push(...result.errors)
@@ -1044,15 +1044,35 @@ export function createRunContext(scope) {
    * 用户回「用 PDF / 用 Markdown」后，由 resolveReportPlan 把格式记进状态（原话不动）再走正常流程。
    */
   async function runWorkbenchClarify() {
-    const answer = workbenchPlan?.html || `<p>${WORKBENCH_CLARIFY_MARK}，请在下方卡片中选择。</p>`
-    const questions = Array.isArray(workbenchPlan?.questions) ? workbenchPlan.questions : []
+    const fallbackQuestions = Array.isArray(workbenchPlan?.questions) ? workbenchPlan.questions : []
+    const dynamic = await generateWorkbenchClarifyPlan({
+      userText: workbenchPlan?.originalRequest || lastUserContent,
+      messages: scope.messages ?? [],
+      configs: modelConfigs,
+      signal: controller.signal,
+      timeoutMs: 8_000,
+    })
+    if (state.closed || controller.signal.aborted) return
+    if (dynamic.ok && !dynamic.needsClarify) {
+      // 模型判断用户提示词已经包含足够信息，跳过反问直接进入工作台生成。
+      sse(res, 'intent.mode', { mode: 'workbench', reason: 'workbench:clarified-skip' })
+      await runWorkbenchRound()
+      return
+    }
+    const questions = dynamic.ok && dynamic.needsClarify ? dynamic.questions : fallbackQuestions
+    if (!questions.length) {
+      sse(res, 'intent.mode', { mode: 'workbench', reason: 'workbench:clarified-skip' })
+      await runWorkbenchRound()
+      return
+    }
+    const plain = `${WORKBENCH_CLARIFY_MARK}。`
     sse(res, 'run.end', {
-      text: answer,
-      plainText: htmlToPlain(answer),
+      text: plain,
+      plainText: plain,
       usage: null,
       sources: [],
       followUps: [],
-      ...(questions.length ? { questionRequired: { id: randomUUID(), questions } } : {}),
+      questionRequired: { id: randomUUID(), questions },
     })
   }
 
@@ -1523,7 +1543,7 @@ export async function handleChat(req, res) {
 
   const ctx = createRunContext({
     res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, workbenchPlan, automationSeed,
-    reportFormats, reportRound, skillToolOn, activeTools, lastUserContent,
+    reportFormats, reportRound, skillToolOn, activeTools, lastUserContent, messages,
     state: {
       get closed() { return closed }, set closed(value) { closed = value },
       get paused() { return paused }, set paused(value) { paused = value },
