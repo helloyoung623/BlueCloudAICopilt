@@ -233,10 +233,8 @@ function StageTimeline({ rounds, running, instant, stopped, durationMs, intentBl
     }, 100);
     return () => window.clearTimeout(timer);
   }, [skip, phase]);
-  const error = stages.some(s => s.actions.some(failed));
   const steps = stages.reduce((sum, item) => sum + item.actions.length, 0);
-  const label = stopped ? t("已停止生成")
-    : durationLabel(durationMs, locale === "en", steps) + (error ? " · " + t("部分步骤失败") : "");
+  const label = stopped ? t("已停止生成") : durationLabel(durationMs, locale === "en", steps);
   const history = closed ? stages : stages.slice(0, current + (phase === "pause" ? 1 : 0));
   const finishing = phase === "finish";
   const folding = phase === "fold";

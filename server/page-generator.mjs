@@ -21,23 +21,27 @@ import {
 export const SPEC_PROMPT_MARK = '【页面编排器】'
 
 const RULES = [
-  '【怎么挑容器】要「列表里选一条、右边出详情」用 Split（left 放队列/列表，right 放详情）；'
+  '【怎么挑容器】要「列表里选一条、右边出详情」用 Split（left 放队列/列表，right 放详情）；绝对不要把 GridRow 或多个 ChartBlock 塞进 Split 的某一侧，否则会被挤变形；'
     + '几块要并列、或其中一块该比别的更宽用 GridRow（props.cols 写总列数，props.spans 与 children 顺序一一对应，写每块跨几列）；'
     + '只是「从上到下一件事」就直接在 Page 下排 Section。不要把所有东西都纵向堆成 Section。',
   '【怎么挑内容】按信息形态挑，不要一律用 FieldsBlock：多行同类数据用 TableBlock（示例数据也要给 columns 和 rows）；'
     + '按时间排的事件用 TimelineBlock；有完成度/占比用 ProgressBlock；有一批带状态的条目、队列用 ListBlock；'
     + '只有在「完全不知道要展示什么内容、只知道要盯哪些字段」时才用 FieldsBlock。',
-  '【先写 intent】intent 是设计理由：谁在看、第一眼要看到什么、为什么这样分区（40~80 字）。它不参与渲染，但决定后面的结构，所以先想清楚再排 tree。',
+  '【先写 intent】intent 是你在动手画之前的设计思考：谁在看、第一眼要看到什么、打算分成哪几个核心模块以及为什么这样排（50~100 字，口语自然，直接说结论，不要用「本页面旨在」等套话）。它会实时展示给用户看，所以先想清楚再排 tree。',
   '【数据纪律】没有真实数据时按信息形态给结构（表格给表头和示例行、队列给带状态的条目、占比给进度条、时间线给事件），'
     + '并把对应 Section 的 props.sample 设为 true（标题旁会显示「示例数据」）；绝对不要编造看起来像真的业务数字。',
   '【内容必须写全】选了内容组件就把它的数据一起写出来，缺字段这一块就画不出来：'
-    + 'TableBlock 要 columns + rows；ListBlock 要 entries（每条 {title, meta?, status?}）；'
+    + 'TableBlock 要 columns + rows，且单元格内容必须严格对应表头语义（日期列写日期如 12/28，不要写 ok/warn 等状态枚举）；'
+    + 'ListBlock 要 entries（每条 {title, meta?, status?}）；'
     + 'ProgressBlock 要 bars（{label, value}）；TimelineBlock 要 events（{time, title, detail?}）；FieldsBlock 要 items（字符串数组）。'
     + 'status 只写 ok / warn / risk / todo 四个值。',
-  '【多图看板】需要数据看板时，根据数据挑选不同的 ChartBlock。指标可用 GridRow 三列并排，长趋势独占一行，构成与进度两列。不要为了凑数编造指标。',
-  '【规模】节点总数控制在 6~10 个（普通页面最多 12，多图看板最多 16），嵌套不超过 4 层；表格 2~3 行、清单 2~3 条、时间线 2 条、'
-    + '进度 2 条、字段 3~5 个。文字要短：区块标题 4~10 字，单元格与条目不超过 8 字。'
-    + '宁少不炸：少写一块也比写超时/写坏括号好。一页只留一个视觉重心，不要给每个区块都套边框。',
+  '【多图看板与模块节奏】一个完整可用的工作台应有清晰的视觉层次：顶部用顶层 GridRow(cols=3) 并排迷你指标卡（area / bars / line）；'
+    + 'rings / donut / radar / funnel 最多 2 列并排（cols=2），trend / heatmap 独占一行；'
+    + '下方放明细表格（TableBlock）、带状态待办/风险清单（ListBlock）、进度条（ProgressBlock）或时间线（TimelineBlock），'
+    + '合适时用 Split 做「左列表、右详情」。不要为了凑数编造无关指标，但不要只给一两个空荡荡的模块。',
+  '【规模】节点总数控制在 14~24 个（普通工作台至少 3~5 个业务分区/模块，多图监控看板 4~6 个模块、含 3~6 个图表或数据块），'
+    + '嵌套不超过 4 层；表格 4~6 行、清单 4~5 条、时间线 3~5 条、进度 3~5 条、字段 4~6 个。'
+    + '文字精炼：区块标题 4~10 字，单元格与条目尽量不超过 12 字。每个模块都要有完整闭合括号，不要留半截字段。',
 ]
 
 /** 页面编排的 system 提示词（组件清单从 spec.mjs 的同一张表派生）。 */
@@ -118,13 +122,14 @@ function previewFromPrefix(content) {
     const page = parsed.page ?? parsed
     const title = typeof page.title === 'string' ? page.title.slice(0, 24) : ''
     const purpose = typeof page.purpose === 'string' ? page.purpose.slice(0, 120) : ''
+    const intent = typeof page.intent === 'string' ? page.intent.slice(0, 160) : ''
     const spec = page.tree ? normalizeSpec(page).spec : null
-    if (!title && !purpose && !spec) return null
+    if (!title && !purpose && !intent && !spec) return null
     if (spec) {
       delete spec.intent
       delete spec.data
     }
-    return { title, purpose, spec }
+    return { title, purpose, ...(intent ? { intent } : {}), spec }
   } catch {
     return null
   }
@@ -172,8 +177,8 @@ export async function generatePageSpec({
   nowText = '',
   previousErrors = [],
   signal,
-  timeoutMs = 45000,
-  maxTokens = 3600,
+  timeoutMs = 60000,
+  maxTokens = 4800,
   onPreview,
   previewIntervalMs = 900,
 } = {}) {
@@ -183,7 +188,8 @@ export async function generatePageSpec({
   // 确定性「项目看板」样例：线上与本地演示代理共用同一组 9 张图表，按节奏分阶段下发预览，
   // 稳定复现流式绘制过程；其它工作台请求仍走下面的真实模型生成。
   if (isProjectBoardRequest(userText)) {
-    onPreview?.({ title: PROJECT_BOARD_TITLE, purpose: PROJECT_BOARD_PURPOSE })
+    const board = buildProjectBoardTree()
+    onPreview?.({ title: PROJECT_BOARD_TITLE, purpose: PROJECT_BOARD_PURPOSE, intent: board.intent })
     for (let step = 1; step <= PROJECT_BOARD_CHARTS.length; step += 1) {
       if (signal?.aborted) break
       if (step > 1 && previewIntervalMs > 0) {
@@ -193,10 +199,10 @@ export async function generatePageSpec({
       onPreview?.({
         title: PROJECT_BOARD_TITLE,
         purpose: PROJECT_BOARD_PURPOSE,
+        intent: board.intent,
         spec: buildProjectBoardSpec(step),
       })
     }
-    const board = buildProjectBoardTree()
     return {
       ok: true,
       spec: buildProjectBoardSpec(),

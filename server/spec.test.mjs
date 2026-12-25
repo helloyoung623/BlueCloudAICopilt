@@ -356,10 +356,10 @@ test("表格用「列定义 + 按字段取值」写也能画出来", () => {
 });
 
 test("工作台图表校验类型、标签、周数据长度和目标范围", () => {
-  const chart = (kind, values) => normalizeSpec({
+  const chart = (kind, values, labels = ["一", "二"]) => normalizeSpec({
     title: "交付看板",
     tree: { component: "Page", children: [
-      { component: "ChartBlock", props: { title: "交付情况", labels: ["一", "二"], kind, values } },
+      { component: "ChartBlock", props: { title: "交付情况", labels, kind, values } },
     ] },
   });
   for (const kind of ["donut", "rings", "trend", "area", "line", "bars", "funnel"]) {
@@ -369,10 +369,59 @@ test("工作台图表校验类型、标签、周数据长度和目标范围", ()
   }
   assert.ok(chart("heatmap", Array(14).fill(1)).ok);
   assert.equal(chart("heatmap", [1, 2]).ok, false);
-  assert.equal(chart("donut", [5, -1]).ok, false);
-  assert.equal(chart("rings", [110, 20]).ok, false);
   assert.equal(chart("trend", [10]).ok, false);
   assert.equal(chart("unknown", [10, 20]).ok, false);
-  assert.equal(chart("funnel", [10, 20]).ok, false);
   assert.equal(chart("radar", [30, 60]).ok, false);
+
+  // 自动修复：负数归零、rings 超 100 截断、funnel 按值降序连同标签对齐、字符串数值与长度差归一
+  const neg = chart("donut", [5, -1]);
+  assert.equal(neg.ok, true);
+  assert.deepEqual(neg.spec.nodes[1].props.values, [5, 0]);
+
+  const over = chart("rings", [110, 20]);
+  assert.equal(over.ok, true);
+  assert.deepEqual(over.spec.nodes[1].props.values, [100, 20]);
+
+  const funnel = chart("funnel", [10, 20]);
+  assert.equal(funnel.ok, true);
+  assert.deepEqual(funnel.spec.nodes[1].props.labels, ["二", "一"]);
+  assert.deepEqual(funnel.spec.nodes[1].props.values, [20, 10]);
+
+  const strAligned = chart("bars", ["85%", "1,200", "30"], ["Amazon", "Shopee"]);
+  assert.equal(strAligned.ok, true);
+  assert.deepEqual(strAligned.spec.nodes[1].props.labels, ["Amazon", "Shopee"]);
+  assert.deepEqual(strAligned.spec.nodes[1].props.values, [85, 1200]);
+});
+
+test("布局体检：Split 内含多图表/GridRow 自动改为纵向堆叠，大图表列数收敛", () => {
+  const cramped = normalizeSpec({
+    title: "项目管理台",
+    tree: {
+      component: "Page",
+      children: [{
+        component: "Split",
+        props: { ratio: "1:2" },
+        left: {
+          component: "GridRow",
+          props: { cols: 3 },
+          children: [
+            { component: "ChartBlock", props: { title: "项目进度", kind: "area", labels: ["1月", "2月"], values: [60, 80] } },
+            { component: "ChartBlock", props: { title: "完成率", kind: "bars", labels: ["1月", "2月"], values: [50, 90] } },
+            { component: "ChartBlock", props: { title: "风险评估", kind: "radar", labels: ["进度", "成本", "质量"], values: [70, 80, 60] } },
+          ],
+        },
+        right: {
+          component: "Section",
+          props: { title: "项目详情" },
+          children: [{ component: "TableBlock", props: { columns: ["任务", "状态"], rows: [["需求", "进行中"]] } }],
+        },
+      }],
+    },
+  });
+  assert.equal(cramped.ok, true, cramped.errors.join("；"));
+  const top = cramped.spec.nodes.find(node => node.id === "n1");
+  assert.equal(top.component, "GridRow", "拥挤的 Split 应改为纵向 GridRow");
+  assert.equal(top.props.cols, 1);
+  const innerGrid = cramped.spec.nodes.find(node => node.id === "n2");
+  assert.equal(innerGrid.props.cols, 2, "含 radar 大图表的 3 列网格应收敛为 2 列");
 });

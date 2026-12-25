@@ -15,7 +15,7 @@
 const ACTION_BEFORE_NOUN = /(帮|给|做|搭|构建|创建|建|生成|设计|弄|搞|整|画|出|来|要|需要|想|准备|整理成)/
 // 疑问句不当作指令：「如何设计一个工作台」「PPT 怎么排版」都是在问方法，不是要让系统去做。
 const ASKING = /(怎么|如何|怎样|为什么|是什么|什么是)/
-const WORKBENCH_NOUN = /(工作台|看板|仪表盘|数据面板|监控面板|驾驶舱|dashboard)/i
+const WORKBENCH_NOUN = /(工作台|看板|仪表盘|数据面板|监控面板|监控台|分析台|管理台|运营台|驾驶舱|大屏|dashboard)/i
 const WORKBENCH_EN_VERB = /\b(build|make|create|design|generate|set\s*up)\b/i
 
 const PPT_NOUN = /(ppt|演示文稿|幻灯片|slides?|pitch\s*deck|汇报材料)/i

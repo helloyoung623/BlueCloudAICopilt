@@ -651,8 +651,8 @@ export default function App() {
   // 侧栏一打开就挂出的工作台卡片：记下本轮用户请求摘要，预览标题到了再顶掉。
   // 定稿后消息自带 workbench 卡片，这条派生会自动让位。
   const [workbenchCardSeed, setWorkbenchCardSeed] = useState<{ conversationId: number; runId: number; name: string; date: string } | null>(null);
-  // 本轮工作台生成失败（服务端 fallbackSpec + debug.failed）：面板保留失败说明页，
-  // 但对话里不挂工作台卡片，也不落 Artifact 进资料库。记下 runId 以便新一轮/关闭时复位。
+  // 本轮工作台生成失败（服务端 fallbackSpec + debug.failed）：自动收起右侧渲染区，
+  // 对话里不挂工作台卡片，也不落 Artifact 进资料库。记下 runId 以便新一轮/关闭时复位。
   const [workbenchFailedRun, setWorkbenchFailedRun] = useState<number | null>(null);
   const [workbenchSpec, setWorkbenchSpec] = useState<PageSpec | null>(null);
   // 当前已保存版本号（P2-0 编辑态显示「当前 v2」）；旧消息没有 Artifact 时为 null。
@@ -2969,7 +2969,20 @@ export default function App() {
         // 预览只属于当前轮次，不能触发消息卡片、导航或 Artifact 写入。
         if (event.type === "workbench.preview" && workbenchRun) {
           if (activeHistoryIdRef.current === convId) {
-            const { title, purpose, spec, retry } = event.data;
+            const { title, purpose, intent, spec, retry } = event.data;
+            const liveIntent = typeof intent === "string" ? intent.trim() : "";
+            if (liveIntent.length >= 8) {
+              // 把模型流式吐出的设计思考（intent）同步写入当前执行过程，实现「一边想、一边画」。
+              applyToConversation(convId, list => list.map(message => {
+                if (message.role !== "process" || message.runId !== runId || message.stopped || !message.rounds?.length) return message;
+                const rounds = [...message.rounds];
+                const idx = rounds.findIndex(round => round.round === 0);
+                const target = idx < 0 ? 0 : idx;
+                if (rounds[target].summary === liveIntent) return message;
+                rounds[target] = { ...rounds[target], summary: liveIntent };
+                return { ...message, rounds };
+              }));
+            }
             setWorkbenchPreview({
               runId,
               title: typeof title === "string" ? title : "",
@@ -2991,11 +3004,9 @@ export default function App() {
           const doc = readWorkbenchDoc(event.data.workbench);
           const specFailed = Boolean((event.data as { debug?: { failed?: unknown } } | undefined)?.debug?.failed);
           if (spec && workbenchRun && specFailed) {
-            // 生成失败：服务端下发的 fallbackSpec 只用来在面板里解释「为什么没有页面」，
-            // 不是可用产物 —— 对话里不挂工作台卡片，也不建 Artifact / 进导航。
+            // 生成失败：自动收起右侧工作台渲染区，不挂工作台卡片，也不建 Artifact / 进导航。
             if (activeHistoryIdRef.current === convId) {
-              applyWorkbenchSpec(spec);
-              setWorkbenchFailedRun(runId);
+              closeWorkbenchPanel();
             }
             recordPlaygroundRun(event.data, spec);
           } else if (spec && workbenchRun) {

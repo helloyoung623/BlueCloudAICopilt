@@ -18,7 +18,8 @@
   align-items: center;
   gap: 6px;
 }
-.wb-chart header { justify-content: space-between; font-size: 15px; font-weight: 500; }
+.wb-chart header { justify-content: space-between; font-size: 15px; font-weight: 500; min-width: 0; }
+.wb-chart header > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wb-chart i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; }
 .wb-chart .wb-line { width: 16px; height: 2px; background: #ff9d00; margin-left: 12px; }
 .wb-rings, .wb-series { min-height: 194px; }
@@ -56,6 +57,16 @@
 .wb-days span { border-radius: 3px; }
 .wb-days span:hover { outline: 1px solid #4841be; }
 .wb-chart footer span { flex: 1; }
+
+/* 统一内容分区与图表卡片的线框视觉：只给直接承载内容的 Section 套卡片，避免嵌套双层边框。 */
+[data-workbench-section]:not(:has(> [data-workbench-grid], > [data-workbench-split], > .wb-chart)) {
+  padding: 18px;
+  border: 1px solid #e9e9ed;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 2px 4px #14142b08;
+}
+
 @container (max-width: 318px) {
   .wb-rings { flex-direction: column; gap: 12px; }
   .wb-wheel { width: 140px; }
@@ -66,6 +77,8 @@
 @container (max-width: 599px) {
   [data-workbench-grid]:has(> [data-workbench-grid-col] > .wb-chart) { grid-template-columns: 1fr !important; }
   [data-workbench-grid-col]:has(> .wb-chart) { grid-column: auto !important; }
+  [data-workbench-split] { flex-direction: column; }
+  [data-workbench-split] > [data-workbench-split-side] { width: 100%; flex: none !important; }
 }
 .wb-metric { display: grid; gap: 14px; }
 .wb-metric svg { display: block; width: 100%; height: 52px; }

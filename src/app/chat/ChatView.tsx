@@ -465,11 +465,12 @@ function HiddenMessageReveal({ index, advance }: { index: number; advance: (i: n
 function IntentConfirmationMessage({ msg, index, className, advance }: { msg: Message; index: number; className: string; advance: (i: number) => void }) {
   const { t } = useLocale();
   const group = msg.intentConfirmation!;
+  const introText = msg.plainText || (msg.text || "").replace(/<[^>]*>/g, "").trim() || t("好的，我先确认几个细节。");
   useEffect(() => { advance(index); }, [advance, index]);
   return (
     <div data-message-index={index} data-intent-status={group.status} className={`flex w-full flex-col ${className}`}>
       <div className="flex flex-col gap-[10px] text-[14px] leading-[22px] text-black/85">
-        <p className="whitespace-pre-wrap">{msg.text || t("好的，我先确认几个细节。")}</p>
+        <p className="whitespace-pre-wrap">{introText}</p>
         {group.status === "pending" && <ExecutionProcess running={false} waitingConfirmation instant />}
         {group.status === "completed" && <IntentAnsweredQuestions group={group} />}
       </div>
@@ -1295,15 +1296,16 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
     || Boolean(message.intentConfirmation && (waitingIntentOwners.has(message.intentConfirmation.id)
       || (message.intentConfirmation.status === "completed" && absorbedIntentIds.has(message.intentConfirmation.id))));
   // 执行过程里展示的意图确认记录：每轮「引导文案 + 用户已回答问题」按顺序排进过程（gap 12px）。
+  const introTextOf = (intro: string | undefined): string => (intro || "").replace(/<[^>]*>/g, "").trim() || t("好的，我先确认几个细节。");
   const intentBlocksOf = (message: Message): ReactNode[] => intentRoundsOf(message).flatMap((round, i) => [
-    <p key={`intent-intro-${i}`} className="whitespace-pre-wrap">{round.intro || t("好的，我先确认几个细节。")}</p>,
+    <p key={`intent-intro-${i}`} className="whitespace-pre-wrap">{introTextOf(round.intro)}</p>,
     <IntentAnsweredQuestions key={`intent-answered-${i}`} group={round.group} variant="process" />,
   ]);
   // 过程正在等待下一轮确认：沿用对应确认消息的引导文案与等待状态，收进过程一起展示。
   const waitingIntentOf = (message: Message): { intro: string; pending: boolean } | undefined => {
     if (!message.waitingIntentId) return undefined;
     const owner = messages.find(item => item.intentConfirmation?.id === message.waitingIntentId);
-    return { intro: owner?.text || t("好的，我先确认几个细节。"), pending: owner?.intentConfirmation?.status === "pending" };
+    return { intro: introTextOf(owner?.text), pending: owner?.intentConfirmation?.status === "pending" };
   };
   // 间距：执行过程/任务完成 → 回答 = 12px（Figma _AIMessage 内部 gap，紧凑贴合）；其余消息之间 = 32px
   const spacingBefore = (i: number): string => {

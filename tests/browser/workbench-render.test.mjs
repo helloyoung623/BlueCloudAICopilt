@@ -335,7 +335,7 @@ test("结构缺失时给空态，不一直停在生成动效", { timeout: 120000
   });
 });
 
-test("工作台生成失败：面板保留失败说明，但对话里不挂工作台卡片、不落资料库", { timeout: 120000 }, async () => {
+test("工作台生成失败：自动收起右侧渲染区，对话里不挂工作台卡片、不落资料库", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     await page.evaluate(() => localStorage.removeItem("bluecloud.artifacts.v1"));
     const session = await startWorkbenchRound(page, mock);
@@ -364,8 +364,12 @@ test("工作台生成失败：面板保留失败说明，但对话里不挂工�
     await waitForIdle(page);
     await sleep(600);
 
-    const aside = await page.evaluate(() => document.querySelector("aside")?.innerText ?? "");
-    assert.ok(aside.includes("这次没有生成出可渲染的页面"), "右侧面板保留失败说明页");
+    const failureView = await page.evaluate(() => ({
+      panelHidden: document.querySelector("[data-workbench-panel-wrap]")?.getAttribute("aria-hidden") ?? null,
+      asideText: document.querySelector("aside")?.innerText ?? "",
+    }));
+    assert.equal(failureView.panelHidden, "true", "生成失败时自动收起右侧工作台渲染区");
+    assert.equal(failureView.asideText.includes("这次没有生成出可渲染的页面"), false, "不再展示失败说明页");
     assert.equal(await page.$("[data-workbench-card]"), null, "生成失败时对话里不能挂工作台卡片");
     const artifacts = await page.evaluate(() => {
       const raw = localStorage.getItem("bluecloud.artifacts.v1");
