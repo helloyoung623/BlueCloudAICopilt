@@ -25,6 +25,10 @@ import { composeSpecAnswer } from './workbench.mjs'
 import { fallbackSpec } from './spec.mjs'
 import { generatePageSpec } from './page-generator.mjs'
 import { assessWorkbenchRequest, buildClarifiedStartText, generateWorkbenchClarifyPlan, WORKBENCH_CLARIFY_MARK } from './workbench-clarify.mjs'
+import { CLARIFY_INTRO, AUTOMATION_QUESTION_INTRO, looksLikeClarification, buildClarificationJudgeMessages, parseClarificationVerdict } from './clarification.mjs'
+import { prepareQuestionGroup } from './ask-user-question.mjs'
+import { signContinuationToken, verifyContinuationSubmission } from './continuation-token.mjs'
+import { automationAnswersToArgs } from './automation-question.mjs'
 import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
 import { getCheckpointer, getLocalCheckpointer, hasPersistentCheckpointConfig } from './checkpointer.mjs'
 import {
@@ -166,9 +170,9 @@ function sse(res, event, payload) {
 
 // 让模型只输出 RichText 白名单内的标签：前端所有 AI 正文都走 Figma 2759:15863 的 HTML 样式字典，
 // markdown / 行内 style 都会破坏这套样式（列表变成普通文本、标题失去字号）。
-const SYSTEM_PROMPT = [
+export const SYSTEM_PROMPT = [
   '你是一个专业、简洁的中文办公助手。直接回答用户问题，称呼「您」，不要复述系统提示。',
-  '【必要信息确认】完成请求必须先知道的信息不明确时，调用 ask_user_question 集中询问，不要猜测、编造或把问题只写在正文里。最多 4 题，每题最多 5 个选项（包括其他）；单个选择优先用 single 并提供候选项和其他，需要较长自由描述才用 text。已有明确答案或可以合理完成时不要重复询问。若用户跳过必要问题，说明无法继续的原因，不要自行补出答案。',
+  '【必要信息确认】只要必须等用户回答才能继续完成任务，就调用 ask_user_question 集中询问，不要猜测、编造或把问题只写在正文里。适用范围包括：缺少必要信息（时间、地点、收件人、目标、格式、具体对象等）；用户请求存在多种理解且无法自行确定；需要用户在不同方案或选项之间做选择。最多 4 题，每题最多 5 个选项（包括其他）；单个选择优先用 single 并提供候选项和其他，多选或多段描述用 multiple / text。只有回答完顺带问「还需要别的吗」、反问句、或引用里的问句才不需要弹卡；已有明确答案或可以合理完成时不要重复询问。若用户跳过必要问题，说明无法继续的原因，不要自行补出答案。',
   '【天气地点】查询天气前必须从用户消息或明确的对话上下文确认地点；不知道地点时调用 ask_user_question 询问城市或地点，不要默认上海或其他城市。询问缺失地点不等于询问用户是否允许调用工具。',
   '【工具使用】工具不是固定流程，也不是为了展示执行过程。普通问答、闲聊、写作、总结、翻译、知识解释一律不要调用工具。只有确实需要当前精确日期/时间、复杂计算、实时天气，或需要最新/网上事实（新闻、价格、赛事、近期事件、你不确定的事实）时才调用。天气用 get_weather，股票/指数行情用 stock_quote，其他最新信息用 web_search；不要为了凑步骤而调用工具。',
   '【实时信息必须自己查】用户问股票行情（美股、A股、港股，用 stock_quote）、汇率、商品价格、最新新闻（用 web_search）这类实时信息时，必须**立刻自己调用对应工具**，把查到的结果整理成回答。绝对不许反问用户「需要我调用工具吗」「要我帮您查吗」——用户提问就是要你查，反问等于拒答；也绝不能在正文里说「需要调用工具才能获取」却什么都没做。',
@@ -180,7 +184,7 @@ const SYSTEM_PROMPT = [
   '【多问题必须逐项回答】用户一句话里有多个诉求时，必须逐项回答，不能只回答工具能查的那一项。例如「重庆天气如何、适合出游吗、推荐去哪」：天气用 get_weather 查，是否适合出游和地点推荐要结合天气结果继续分析并给出建议。工具只负责提供事实，不代替其余问题的判断、建议和推荐。',
   '【执行范围】只处理用户实际提出的需求，不要自行添加其他目的或声称做了没有执行的事。需要工具时直接发起 tool_calls，不要输出执行计划 JSON。',
   '【工作台】用户要求「搭建 / 构建 / 创建一个工作台、看板、仪表盘、数据面板」时，要的是这个工作台包含哪些模块、每个模块看什么数据，不是定时任务：不要调用 create_automation，不要自行脑补「定期汇总」「到点提醒」这类排期，也不要搜「XX 工具推荐」来回答。先调用 create_workbench 把名称、用途、3~5 个模块和每个模块要展示的字段交出去（右侧面板据此渲染），正文只写一小段说明用途与模块名，不要把字段再罗列一遍。',
-  '【自动化任务】用户表达「以后」「每次」「每天」「每周」「每月」「定时」「到点提醒我」「定期汇总」这类重复性安排时，属于创建自动化任务，交给 create_automation 处理。只要判断出是这类意图就立刻调用 create_automation，把用户已经说出的条件原样填进参数（说「每天」填 cycle=每天，说「九点」填 time=09:00），没说到的不要填、也不要自己猜（「早上」「上午」「定期」「有空的时候」绝不许默认成 09:00）。title 必须是这件事的概括：15 字以内最好、最多不超过 30 字（如「汇总未读邮件」「每日新闻简报」），不许照抄用户整段指令、不要带「帮我创建」「每天 9 点」这类外壳。工具返回 created:false 时说明还缺条件：把 question 原文转述给用户，不要改写、不要自己另编问题，也绝对不能说「已创建」。用户补齐后再次调用；只有 created:true 才能说创建成功，并说明周期与时刻。',
+  '【自动化任务】用户表达「以后」「每次」「每天」「每周」「每月」「定时」「到点提醒我」「定期汇总」这类重复性安排时，属于创建自动化任务，交给 create_automation 处理。只要判断出是这类意图就立刻调用 create_automation，把用户已经说出的条件原样填进参数（说「每天」填 cycle=每天，说「九点」填 time=09:00），没说到的不要填、也不要自己猜（「早上」「上午」「定期」「有空的时候」绝不许默认成 09:00）。title 必须是这件事的概括：15 字以内最好、最多不超过 30 字（如「汇总未读邮件」「每日新闻简报」），不许照抄用户整段指令、不要带「帮我创建」「每天 9 点」这类外壳。工具返回 created:false 时说明还缺条件，服务端会直接弹出意图确认卡片，不要在正文里转述 question、不要另编问题，也绝对不能说「已创建」。用户补齐后再次调用；只有 created:true 才能说创建成功，并说明周期与时刻。',
   '【输出格式】只输出 HTML 片段，不要 Markdown，不要用 ``` 包裹，不要在 HTML 外写任何解释文字。',
   '严格只用这些标签：<p> <h1>-<h6> <strong> <b> <del> <s> <br> <ul> <ol> <li> <hr> <blockquote>',
   '<table> <thead> <tbody> <tfoot> <tr> <th> <td> <code> <pre><code class="language-xx"> <a href="https://…">。',
@@ -1014,6 +1018,23 @@ export function createRunContext(scope) {
     if (state.closed) return
 
     const finalAnswer = specFailed ? '<p>工作台生成失败，请稍后重试。</p>' : composeSpecAnswer(spec)
+    // 统一出口检查：工作台 spec 路径不经过 agent 图，这里同样接入一次澄清判定，
+    // 保证「必须等用户回答」的回答不会以纯文本漏出。
+    if (looksLikeClarification(finalAnswer)) {
+      const verdict = await judgeClarification({ userText: lastUserContent, answerHtml: finalAnswer, toolLog: [] })
+      if (verdict) {
+        const id = randomUUID()
+        sse(res, 'run.end', {
+          text: CLARIFY_INTRO,
+          plainText: htmlToPlain(CLARIFY_INTRO),
+          usage: ctx.usage,
+          sources: [],
+          followUps: [],
+          questionRequired: { id, questions: verdict.questions, continuation: { token: signContinuationToken({ id, source: 'clarification' }) } },
+        })
+        return
+      }
+    }
     sse(res, 'answer.start', {})
     sse(res, 'message.delta', { text: finalAnswer })
     if (state.closed) return
@@ -1066,24 +1087,90 @@ export function createRunContext(scope) {
       return
     }
     const plain = `${WORKBENCH_CLARIFY_MARK}。`
+    const id = randomUUID()
     sse(res, 'run.end', {
       text: plain,
       plainText: plain,
       usage: null,
       sources: [],
       followUps: [],
-      questionRequired: { id: randomUUID(), questions },
+      questionRequired: { id, questions, continuation: { token: signContinuationToken({ id, source: 'workbench' }) } },
     })
   }
 
   async function runFormatQuestion() {
     const answer = buildFormatQuestion(reportPlan.excludedFormats, reportPlan.formatCandidates)
-    sse(res, 'answer.start', {})
-    sse(res, 'message.delta', { text: answer })
-    if (state.closed) return
-    sse(res, 'answer.end', {})
-    if (state.closed) return
-    sse(res, 'run.end', { text: answer, plainText: htmlToPlain(answer), usage: null, sources: [], followUps: [] })
+    const names = list => (Array.isArray(list) ? list : []).map(format => REPORT_FORMAT_LABELS[format] ?? format)
+    const excludedNames = names(reportPlan.excludedFormats)
+    const candidateNames = names(reportPlan.formatCandidates)
+    const title = candidateNames.length
+      ? `你要求不要 ${excludedNames.join('、')}，但没说换成哪种格式。希望用哪种格式整理报告？`
+      : htmlToPlain(answer)
+    const spec = candidateNames.length
+      ? { title, type: 'single', options: candidateNames.slice(0, 4), allowOther: false }
+      : { title, type: 'text' }
+    const questions = prepareQuestionGroup({ questions: [spec] }, '')
+    const id = randomUUID()
+    sse(res, 'run.end', {
+      text: CLARIFY_INTRO,
+      plainText: htmlToPlain(CLARIFY_INTRO),
+      usage: null,
+      sources: [],
+      followUps: [],
+      questionRequired: { id, questions, continuation: { token: signContinuationToken({ id, source: 'format-choice' }) } },
+    })
+  }
+
+  /**
+   * 统一的「必须等用户回答才能继续」判定。
+   * 先宽松初筛，命中后单独调一次模型只输出结构化题目，经 prepareQuestionGroup 校验；
+   * 超时或失败时保留原文并记日志，绝不影响正常回答。
+   * 返回 null 表示未初筛/失败；返回 { needsInput: false } 表示已明确判定不是追问。
+   */
+  async function judgeClarification({ userText, answerHtml, toolLog = [] }) {
+    const plain = htmlToPlain(answerHtml)
+    if (!looksLikeClarification(plain)) return null
+    const messages = buildClarificationJudgeMessages({ userText, answerHtml, toolLog })
+    const callController = new AbortController()
+    const timer = setTimeout(() => callController.abort(new Error('意图确认判定超时')), 4500)
+    const signal = typeof AbortSignal.any === 'function'
+      ? AbortSignal.any([controller.signal, callController.signal])
+      : controller.signal
+    try {
+      for (const modelConfig of modelConfigs) {
+        if (state.closed || controller.signal.aborted) return null
+        try {
+          const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${modelConfig.apiKey}`,
+            },
+            body: JSON.stringify({
+              model: modelConfig.model,
+              messages,
+              stream: false,
+              temperature: 0,
+              max_tokens: 800,
+            }),
+            signal,
+          })
+          if (!upstream.ok || !upstream.body) {
+            const detail = await upstream.text().catch(() => '')
+            throw Object.assign(new Error(describeUpstreamResponse(upstream.status, detail)), { code: upstream.status })
+          }
+          const data = await upstream.json()
+          const raw = data?.choices?.[0]?.message?.content
+          if (typeof raw === 'string' && raw.trim()) return parseClarificationVerdict(raw, userText)
+        } catch (error) {
+          if (state.closed || controller.signal.aborted) return null
+          console.warn('意图确认判定失败，保留原文：', error?.message ?? 'unknown')
+        }
+      }
+    } finally {
+      clearTimeout(timer)
+    }
+    return null
   }
 
   /**
@@ -1296,6 +1383,7 @@ export function createRunContext(scope) {
     runWorkbenchClarify,
     runReportTurn,
     runFormatQuestion,
+    judgeClarification,
     // 节点里要用到的纯函数，原样挂到 ctx 上（不进图状态）
     stripPlanJson,
     htmlToPlain,
@@ -1374,17 +1462,42 @@ export async function handleChat(req, res) {
       { role: 'user', content: formatAnswerHint(reportPlan.question, reportPlan.answer.format) },
     )
   }
+  // 意图确认卡片提交时回传结构化标记：验签 + 会话状态校验，
+  // 续接授权不再靠上一条助手消息的文字正则。
+  const continuation = verifyContinuationSubmission(body, messages)
+  let continuationSeed = null
+  let continuationSkipped = false
+  if (continuation?.source === 'automation') {
+    const { args, skipped } = automationAnswersToArgs(continuation.fields || [], continuation.answers)
+    if (continuation.skipped || skipped.length) {
+      continuationSkipped = true
+    } else {
+      const merged = { ...(continuation.known ?? {}), ...args }
+      continuationSeed = sanitizeAutomationSeed(merged)
+      const required = ['goal', 'cycle', 'time']
+      if (!continuationSeed || required.some(key => !continuationSeed[key])
+        || (continuationSeed.cycle === '每周' && !continuationSeed.weekdays?.length)
+        || (continuationSeed.cycle === '每月' && !continuationSeed.monthDays?.length)) {
+        continuationSkipped = true
+        continuationSeed = null
+      }
+    }
+  } else if (continuation?.skipped) {
+    continuationSkipped = true
+  }
+
   const lastUserText = reportPlan.question
   const explicitWorkbench = body.workbench === true
-  const workbenchPlan = assessWorkbenchRequest(messages, { explicitWorkbench })
+  const workbenchPlan = assessWorkbenchRequest(messages, { explicitWorkbench, continuation })
   const workbenchNeedsClarify = workbenchPlan.mode === 'clarify'
   const intent = workbenchNeedsClarify
     ? { mode: 'chat', reason: 'workbench:clarify' }
     : (explicitWorkbench || workbenchPlan.mode === 'build')
       ? { mode: 'workbench', reason: workbenchPlan.clarified ? 'workbench:clarified' : (explicitWorkbench ? 'explicit:workbench' : 'workbench:noun+action') }
-      : detectIntent(lastUserText)
-  // 自动化 seed 必须先清洗：只有合法 seed 才算复杂任务，原始请求字段存在不算。
-  const automationSeed = sanitizeAutomationSeed(body.automationSeed)
+      : continuationSeed ? { mode: 'automation', reason: 'automation:card-continued' } : detectIntent(lastUserText)
+  // 自动化 seed 必须先清洗：弹窗表单与卡片续接是两条独立来源，后者保证已知参数不丢。
+  const dialogSeed = sanitizeAutomationSeed(body.automationSeed)
+  const automationSeed = dialogSeed ?? continuationSeed
 
   // 调研报告：与意图正交的判定（普通新闻、解释「什么是调研」都不命中）。
   // 三个通道不吃报告：工作台轮次（页面结构另走 JSON 通道）、自动化「立即执行」、新建任务弹窗。
@@ -1481,6 +1594,15 @@ export async function handleChat(req, res) {
   sse(res, 'intent.mode', { mode: intent.mode, reason: intent.reason })
   // 本轮首选模型；只代表尝试顺序，不代表最终调用成功。
   sse(res, 'model.selected', { model: modelIds[0], tier: route.tier, reason: route.reason })
+  // 用户跳过必要信息：明确说明无法创建/继续，不补默认值，也不重复弹卡。
+  if (continuationSkipped) {
+    const answer = '<p>您跳过了必要信息，我无法继续完成这项任务，也没有替您补默认值。需要时把具体条件告诉我再试一次即可。</p>'
+    sse(res, 'answer.start', {})
+    sse(res, 'message.delta', { text: answer })
+    sse(res, 'answer.end', { sources: [] })
+    sse(res, 'run.end', { text: answer, plainText: htmlToPlain(answer), usage: null, sources: [], followUps: [] })
+    return
+  }
 
   const controller = new AbortController()
   // 模型请求硬超时：Vercel 函数机房（境外）连 open.bigmodel.cn 可能长期无响应，
@@ -1528,9 +1650,12 @@ export async function handleChat(req, res) {
     // 自动化任务的「立即执行」：这条消息本身就是任务的执行内容，不是新建任务的指令。
     // 不拦的话，模型看到「汇总未读邮件」这类文案很容易又调一次 create_automation。
     ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。\n【本次是任务执行】这是用户已有自动化任务的本次执行内容，请直接完成这件事并给出结果：不要调用 create_automation，不要追问执行周期或时刻，也不要声称「已创建 / 创建成功 / 已为您设置定时任务」—— 任务在用户创建时就已存在。缺少数据来源或工具时（例如读不到邮箱），如实说明做不到的部分，不要编造执行结果。\n【只写本次结果】正文只交付本次结果本身，不写过程或版本说明：不要出现「重跑 / 补全 / 补充 / 修订 / 上一版 / 几点那版 / 与上次相比改了什么」这类交代，也不要给标题加「（重跑补全）」之类的注解。历史消息里更早的执行结果只作参考，不要与它做对比或声明差异；只有用户明确问「和上次比改了什么」时才说明变化。`
-    : automationSeed
+    : dialogSeed
       // 弹窗已填齐任务名 / 周期 / 时刻 / 执行内容，模型只负责确认 + 补图标关键词，不要再追问。
-      ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。\n【本次来自「新建自动化任务」弹窗】用户已在表单里填齐条件（任务名：${automationSeed.title || '未填写，请你按执行内容概括一个 15 字以内的短标题（最多 30 字）'}；周期：${automationSeed.cycle ?? ''}；时刻：${automationSeed.time ?? ''}；执行内容：${automationSeed.goal ?? ''}）。这是确定的创建指令：不要再追问任何一项，直接调用 create_automation，参数沿用用户填写的内容；title 必须是这件事的概括（15 字以内最好，最多 30 字），不许照抄执行内容原文或「帮我创建…」这类外壳；同时给出 2~4 个描述任务语义的英文 iconKeywords（如 "mail inbox"）。工具返回 created:true 后用一两句话确认周期与时刻，不要说「已创建」以外的额外承诺。`
+      ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。\n【本次来自「新建自动化任务」弹窗】用户已在表单里填齐条件（任务名：${dialogSeed.title || '未填写，请你按执行内容概括一个 15 字以内的短标题（最多 30 字）'}；周期：${dialogSeed.cycle ?? ''}；时刻：${dialogSeed.time ?? ''}；执行内容：${dialogSeed.goal ?? ''}）。这是确定的创建指令：不要再追问任何一项，直接调用 create_automation，参数沿用用户填写的内容；title 必须是这件事的概括（15 字以内最好，最多 30 字），不许照抄执行内容原文或「帮我创建…」这类外壳；同时给出 2~4 个描述任务语义的英文 iconKeywords（如 "mail inbox"）。工具返回 created:true 后用一两句话确认周期与时刻，不要说「已创建」以外的额外承诺。`
+      : continuation
+        // 意图确认卡片续接：用户已通过结构化卡片补全必要信息，已知条件经服务端合并后随 seed 传给工具。
+        ? `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。\n【用户已回答意图确认卡片】用户已补全必要信息（结构化条件：${JSON.stringify(continuationSeed ?? {})}）。请据此继续完成原任务：不要重复询问已确认的信息，不要遗漏原有的标题、目标、周期等条件，也不要自行补出用户跳过的项。`
       // 调研 / 资讯类先联网再答、重复性安排直接建任务，两段都来自技能正文；
       // 没有技能命中本轮意图时 intentSkillText 为空，系统提示词与引入技能机制前完全一致。
       : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${intentSkillText}${reportSkillText}` }, ...messages]
@@ -1558,6 +1683,7 @@ export async function handleChat(req, res) {
     workbenchNeedsClarify,
     demoMode,
     automationSeed,
+    continuation,
     reportFormats,
     reportNeedsFormatChoice,
     // 报告轮次在「第一次模型调用就超时」时用这句关键词兜底检索一次（只用现有 web_search），

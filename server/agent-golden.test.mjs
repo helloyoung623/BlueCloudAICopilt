@@ -187,6 +187,17 @@ function normalizeEvents(rawEvents) {
     if (event === 'run.end' && data && typeof data === 'object') {
       const copy = { ...data }
       delete copy.usage
+      // 意图确认卡的 id 是 randomUUID、continuation.token 内含 UUID 与签发时间，
+      // 每次运行都不同；它们的有效性由 continuation-token.test.mjs / 各功能测试覆盖，
+      // 黄金快照只守卡片结构与其余字段。
+      if (copy.questionRequired && typeof copy.questionRequired === 'object') {
+        const qr = { ...copy.questionRequired }
+        if (typeof qr.id === 'string') qr.id = '<QUESTION_ID>'
+        if (qr.continuation && typeof qr.continuation === 'object') {
+          qr.continuation = { ...qr.continuation, token: '<CONTINUATION_TOKEN>' }
+        }
+        copy.questionRequired = qr
+      }
       return { event, data: walk(copy) }
     }
     // 报告文件的二进制内容不进快照（base64 与字节数会随渲染细节变化）；
@@ -390,9 +401,11 @@ const SCENARIOS = [
     body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研新能源，不要Word' }] },
     chat: () => stream({ content: '<p>不该被调用。</p>' }),
     assert: ({ events, modelRequests }) => {
-      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
-      assert.match(text, /你要求不要 Word/)
-      assert.match(text, /需要 PDF 还是 Markdown/)
+      const card = events.find(event => event.event === 'run.end')?.data?.questionRequired
+      assert.ok(card, '问格式应下发意图确认卡片')
+      assert.match(card.questions[0].title, /你要求不要 Word/)
+      assert.match(card.questions[0].title, /希望用哪种格式整理报告/)
+      assert.ok(!events.some(event => event.event === 'message.delta'), '不能先流文字追问再跳卡片')
       assert.ok(!events.some(event => event.event === 'report.file'), '问格式时不能生成任何文件')
       assert.equal(modelRequests.length, 0, '问格式不该调用模型')
     },
@@ -427,9 +440,11 @@ const SCENARIOS = [
     body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '帮我调研新能源，不要Word、PDF和Markdown' }] },
     chat: () => stream({ content: '<p>不该被调用。</p>' }),
     assert: ({ events, modelRequests }) => {
-      const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
-      assert.match(text, /都排除了/)
-      assert.match(text, /请告诉我要哪一种/)
+      const card = events.find(event => event.event === 'run.end')?.data?.questionRequired
+      assert.ok(card, '三种格式都排除时应下发意图确认卡片')
+      assert.match(card.questions[0].title, /都排除了/)
+      assert.match(card.questions[0].title, /请告诉我要哪一种/)
+      assert.ok(!events.some(event => event.event === 'message.delta'), '不能先流文字追问再跳卡片')
       assert.ok(!events.some(event => event.event === 'report.file'), '问格式时不能生成任何文件')
       assert.equal(modelRequests.length, 0, '问格式不该调用模型')
     },

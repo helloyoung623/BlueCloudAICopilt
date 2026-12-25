@@ -329,7 +329,7 @@ export async function generateWorkbenchClarifyPlan({
  * 判断本轮是不是在回答上一轮的工作台意图确认。
  * 严格限定「紧邻的上一条 assistant 就是我们的追问」，避免把无关的历史追问误接过来。
  */
-export function continuesWorkbenchClarification(messages, { explicitWorkbench = false } = {}) {
+export function continuesWorkbenchClarification(messages, { explicitWorkbench = false, continuation } = {}) {
   const list = Array.isArray(messages) ? messages : []
   const userIdx = lastUserIndex(list)
   if (userIdx < 2) return null
@@ -338,7 +338,9 @@ export function continuesWorkbenchClarification(messages, { explicitWorkbench = 
   const precedingUser = list[userIdx - 2]
   if (!answer || assistant?.role !== 'assistant' || precedingUser?.role !== 'user') return null
   const assistantText = stripHtml(assistant.content)
-  if (!assistantText.includes(WORKBENCH_CLARIFY_MARK) && !assistantText.includes('在开始搭建工作台前，先跟您确认几个关键点')) return null
+  const structured = continuation?.source === 'workbench'
+  if (!structured && !assistantText.includes(WORKBENCH_CLARIFY_MARK)
+    && !assistantText.includes('在开始搭建工作台前，先跟您确认几个关键点')) return null
   const originalRequest = String(precedingUser.content ?? '').trim()
   if (!originalRequest) return null
   if (!explicitWorkbench && detectIntent(originalRequest).mode !== 'workbench') return null
@@ -371,12 +373,12 @@ export function isWorkbenchRequestClear(text) {
  * - mode: 'clarify' 描述偏模糊，先追问确认
  * - mode: 'build'   信息已够（含多轮补齐），带 contextText 进入规划与生成
  */
-export function assessWorkbenchRequest(messages, { explicitWorkbench = false } = {}) {
+export function assessWorkbenchRequest(messages, { explicitWorkbench = false, continuation } = {}) {
   const list = Array.isArray(messages) ? messages : []
   const userIdx = lastUserIndex(list)
   const rawLastUser = userIdx >= 0 ? String(list[userIdx]?.content ?? '').trim() : ''
 
-  const continued = continuesWorkbenchClarification(list, { explicitWorkbench })
+  const continued = continuesWorkbenchClarification(list, { explicitWorkbench, continuation })
   if (continued) {
     const contextText = [
       `原始需求：${continued.originalRequest}`,

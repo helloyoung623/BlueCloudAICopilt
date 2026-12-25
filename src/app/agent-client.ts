@@ -36,7 +36,7 @@ export type AgentEvent =
   // 调研报告文件：正文之前下发，字节已经随事件带下来（base64），前端落到本机后再挂卡片。
   | { type: "report.file"; data: { id: string; name: string; format: "docx" | "pdf" | "md"; mime: string; size: number; base64: string; demo?: boolean } }
   | { type: "answer.end"; data: Record<string, never> }
-  | { type: "run.end"; data: { text?: string; plainText?: string; usage?: unknown; sources?: AgentSource[]; followUps?: string[]; questionRequired?: { id: string; questions: IntentQuestion[] } } }
+  | { type: "run.end"; data: { text?: string; plainText?: string; usage?: unknown; sources?: AgentSource[]; followUps?: string[]; questionRequired?: { id: string; questions: IntentQuestion[]; continuation?: { token: string; fields?: string[]; source?: string } } } }
   | { type: "run.error"; data: { code?: string | number; message?: string; outcome?: "not_executed" | "executed" | "unknown"; retryable?: boolean } }
   | { type: string; data: Record<string, unknown> };
 
@@ -55,6 +55,8 @@ export type StreamChatOptions = {
   // 本轮是「构建工作台」入口发起的：服务端据此摘掉 create_automation，并改用工作台专用的系统提示，
   // 避免把「帮我搭建一个项目管理工作台」答成「创建定时汇总任务」。
   workbench?: boolean;
+  // 意图确认卡片提交时回传的结构化标记（服务端签发 token + 用户的结构化回答）。
+  continuation?: { token: string; answers: Record<string, unknown>; skipped?: boolean };
   conversationKey?: string;
   onEvent: (event: AgentEvent) => void;
 };
@@ -92,12 +94,12 @@ async function consumeSseResponse(response: Response, signal: AbortSignal, onEve
   } finally { reader.releaseLock() }
 }
 export async function streamChat(options: StreamChatOptions): Promise<void> {
-  const { messages, runId, signal, model, modelToken, demoMode, automationRun, automationSeed, workbench, conversationKey, onEvent } = options
+  const { messages, runId, signal, model, modelToken, demoMode, automationRun, automationSeed, workbench, continuation, conversationKey, onEvent } = options
   const send = async (token?: string) => {
     try {
       return await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, runId, ...(model ? { model } : {}), ...(token ? { modelToken: token } : {}), ...(automationRun ? { automationRun: true } : {}), ...(automationSeed ? { automationSeed } : {}), ...(workbench ? { workbench: true } : {}), ...(conversationKey ? { conversationKey } : {}) }),
+        body: JSON.stringify({ messages, runId, ...(model ? { model } : {}), ...(token ? { modelToken: token } : {}), ...(automationRun ? { automationRun: true } : {}), ...(automationSeed ? { automationSeed } : {}), ...(workbench ? { workbench: true } : {}), ...(continuation ? { continuation } : {}), ...(conversationKey ? { conversationKey } : {}) }),
         signal,
       })
     } catch (error) {

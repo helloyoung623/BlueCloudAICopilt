@@ -87,7 +87,7 @@ const CREATE_AUTOMATION_TOOL = {
     description: [
       '创建一个定时自动化任务（到指定时间自动执行 goal 里的内容）。',
       '用户只要表达了「以后/每次/每天/每周/每月/定时/到点提醒」这类重复性安排，就调用本工具；用户已经说过的条件必须填进对应参数（他说「每天」就填 cycle=每天，说「九点」就填 time=09:00），没说到的留空即可，不要自己追问、也不要自己编问题。',
-      '本工具会检查条件是否齐全：返回 created:true 表示已创建；返回 created:false 表示还缺条件，此时把 question 原文转述给用户，绝对不能说任务已创建。',
+      '本工具会检查条件是否齐全：返回 created:true 表示已创建；返回 created:false 表示还缺条件，服务端会据此直接弹出意图确认卡片，不要在正文里复述 question 或自行编问题，绝对不能说任务已创建。',
       '不要替用户假设时刻，不要把「早上」「上午」「定期」默认成 09:00。',
     ].join(''),
     parameters: {
@@ -870,18 +870,28 @@ function buildAutomation(input, context = {}) {
   const monthDays = pickedMonthDays.length ? pickedMonthDays : guess.monthDays
   if (cycle === '每月' && monthDays.length === 0) missing.push('monthDays')
 
+  // 标题一律收敛成概括：模型给的优先，没有就用「就」的内容概括一句；
+  // 无论哪条，最终不超过 30 字（理想 15 字左右）。
+  const title = condenseAutomationTitle(input.title, goal) || condenseAutomationTitle(goal) || '自动化任务'
+  const known = {
+    title,
+    goal,
+    cycle,
+    time,
+    weekdays,
+    monthDays,
+    ...(typeof input.iconKeywords === 'string' && input.iconKeywords.trim()
+      ? { iconKeywords: input.iconKeywords.trim() } : {}),
+  }
   if (missing.length) {
     return {
       created: false,
       missing,
       question: missingQuestion(missing, cycle, weekdays),
+      known,
     }
   }
-
-  // 标题一律收敛成概括：模型给的优先，没有就用「就」的内容概括一句；
-  // 无论哪条，最终不超过 30 字（理想 15 字左右）。
-  const title = condenseAutomationTitle(input.title, goal) || condenseAutomationTitle(goal) || '自动化任务'
-  return { created: true, automation: { title, goal, cycle, time, weekdays, monthDays } }
+  return { created: true, automation: known }
 }
 
 /**
@@ -898,7 +908,7 @@ export async function executeTool(name, args, context = {}) {
       if (String(input.noteId ?? '').includes('__test_fail__')) return { ok: false, output: { error: '测试删除工具模拟失败' } }
       return { ok: true, output: { deleted: true, noteId: String(input.noteId ?? '') } }
     }
-    if (context.demo && !['get_current_time', 'calculate', 'get_weather', 'web_search', 'stock_quote', 'create_automation', 'create_workbench', 'load_skill'].includes(name)) {
+    if (context.demo && !['get_current_time', 'calculate', 'get_weather', 'web_search', 'stock_quote', 'create_automation', 'create_workbench', 'load_skill', 'ask_user_question'].includes(name)) {
       return { ok: false, output: { error: `演示模式不支持工具：${name}` } }
     }
     if (name === 'get_current_time') {

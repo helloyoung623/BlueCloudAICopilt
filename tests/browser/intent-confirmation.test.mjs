@@ -605,6 +605,7 @@ test("多轮意图确认沿用同一条执行过程，前几轮回答与等待�
     first.endStream();
     await page.waitForSelector('[data-testid="intent-confirmation"]');
     await waitForText(page, "目标受众");
+    await waitForText(page, "好的，再确认一下受众。");
 
     // 等待第二轮确认期间：第一轮的回答记录、第二轮引导文案与「正在等待确认」全部在同一条过程里，
     // 不再出现过程外的独立「用户已回答问题」或重复引导文案
@@ -657,6 +658,7 @@ test("多轮意图确认沿用同一条执行过程，前几轮回答与等待�
 
     // 结束后统一收进唯一一条「用时 X 秒」过程，过程外没有任何回答记录 / 引导文案
     assert.deepEqual(await page.$$eval(".user-message", nodes => nodes.map(node => node.textContent.trim())), ["帮我规划一次活动"]);
+    await page.waitForSelector('[data-process-phase="closed"]');
     assert.equal(await page.$('[data-testid="process-waiting-intent"]'), null);
     assert.equal(await page.$$eval('[data-process-phase="closed"]', nodes => nodes.length), 1, "整个多轮流程只留一条执行过程");
     assert.match(await page.$eval('[data-process-phase="closed"]', node => node.textContent), /用时 \d+ 秒/);
@@ -717,5 +719,183 @@ test("多轮意图确认沿用同一条执行过程，前几轮回答与等待�
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="intent-answered"][data-intent-answered-variant="process"]').length === 2);
     assert.equal(await page.$('[data-testid="intent-answered"][data-intent-answered-variant="standalone"]'), null);
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
+  });
+});
+
+test("首轮调过工具再弹卡时，等待态与提交后都只保留一条「用时」过程", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    mock.hold();
+    assert.ok(await sendMessage(page, "创建一个自动化任务，每天早上汇总未读邮件"));
+    const first = await mock.waitForSession();
+    const emit = (session, event, data) => session.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    emit(first, "plan.summary", {
+      text: "正在检查自动化执行条件", title: "检查执行条件", round: 0,
+      intents: [{ type: "execute", text: "创建自动化任务", status: "running" }], slots: [0],
+    });
+    emit(first, "tool.call", { callId: "auto-1", name: "create_automation", label: "检查自动化条件", icon: "react-check", round: 0, args: {} });
+    emit(first, "tool.result", { callId: "auto-1", name: "create_automation", label: "检查自动化条件", ok: true, round: 0, output: { created: false, missing: ["time"] } });
+    emit(first, "run.end", {
+      text: "好的，我先确认一下任务的执行条件。",
+      questionRequired: { id: "question-time", questions: [{ id: "0", title: "希望每天几点执行？", type: "single", options: ["08:00", "09:00", "10:00"], allowOther: true }] },
+    });
+    first.endStream();
+    await page.waitForSelector('[data-testid="intent-confirmation"]');
+    mock.normal();
+
+    // 等待确认期间：同一条过程进入等待态，而不是先收成一条「用时 4 秒」
+    await page.waitForSelector('[data-testid="process-waiting-intent"]');
+    await waitForText(page, "好的，我先确认一下任务的执行条件。");
+    assert.equal(await page.$$eval('[data-process-phase="closed"]', nodes => nodes.length), 0);
+    const waitingText = await page.$eval('[data-testid="process-waiting-intent"]', node => node.textContent);
+    assert.match(waitingText, /好的，我先确认一下任务的执行条件。/);
+    assert.match(waitingText, /正在等待确认/);
+
+    // 提交 08:00 后 Agent 继续执行：整条流程只留一条「用时 X 秒」过程
+    mock.hold();
+    await page.click('[data-question-option="0"]');
+    const second = await mock.waitForSession();
+    emit(second, "plan.summary", {
+      text: "正在创建自动化任务", title: "创建任务", round: 0,
+      intents: [{ type: "execute", text: "创建自动化任务", status: "running" }], slots: [0],
+    });
+    emit(second, "tool.call", { callId: "auto-2", name: "create_automation", label: "创建任务", icon: "react-check", round: 0, args: {} });
+    emit(second, "tool.result", { callId: "auto-2", name: "create_automation", label: "创建任务", ok: true, round: 0, output: {} });
+    assert.equal(second.beginAnswer("自动化任务已创建成功，每天早上8点会自动汇总未读邮件。"), true);
+    assert.equal(second.finish(), true);
+    mock.normal();
+    await waitForText(page, "自动化任务已创建成功");
+    await page.waitForFunction(() => !document.querySelector('[data-testid="intent-confirmation"]'));
+    assert.equal(mock.calls.length, 2);
+    assert.match(mock.calls[1].userText, /希望每天几点执行？\n08:00/);
+
+    await page.waitForSelector('[data-process-phase="closed"]');
+    assert.equal(await page.$$eval('[data-process-phase="closed"]', nodes => nodes.length), 1, "只留一条完成态执行过程");
+    assert.equal(await page.$$eval('[data-testid="process-waiting-intent"]', nodes => nodes.length), 0);
+    assert.equal(await page.$$eval('[data-testid="intent-answered"]', nodes => nodes.length), 0);
+    await page.click('[data-process-phase="closed"] button');
+    await page.waitForSelector('[data-testid="intent-answered"][data-intent-answered-variant="process"]');
+    assert.equal(await page.$$eval('[data-testid="intent-answered"][data-intent-answered-variant="process"]', nodes => nodes.length), 1);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("Agent 透明度文案逐字出现：等待确认引导语与续跑摘要不再整段蹦出", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    // 在页面里按帧采样过程区段落文本，确认是逐字揭示而不是一次性出现
+    const startSampling = () => page.evaluate(() => {
+      window.__agentTypeSamples = [];
+      const timer = window.setInterval(() => {
+        const nodes = [...document.querySelectorAll('[data-testid="process-waiting-intent"] p, [data-process-phase="live"] p')];
+        const texts = nodes.map(node => node.textContent ?? "").filter(Boolean);
+        if (texts.length) window.__agentTypeSamples.push(texts);
+      }, 12);
+      window.__agentTypeStop = () => window.clearInterval(timer);
+    });
+    const stopSampling = () => page.evaluate(() => {
+      window.__agentTypeStop?.();
+      return window.__agentTypeSamples ?? [];
+    });
+    const sawProgressiveTyping = (samples, full) => samples.some(texts =>
+      texts.some(text => text.length > 0 && text.length < full.length && full.startsWith(text)));
+
+    mock.hold();
+    assert.ok(await sendMessage(page, "创建一个自动化任务，每天早上汇总未读邮件"));
+    const first = await mock.waitForSession();
+    const emit = (session, event, data) => session.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    emit(first, "plan.summary", {
+      text: "正在检查自动化执行条件", title: "检查执行条件", round: 0,
+      intents: [{ type: "execute", text: "创建自动化任务", status: "running" }], slots: [0],
+    });
+    emit(first, "tool.call", { callId: "auto-typing-1", name: "create_automation", label: "检查自动化条件", icon: "react-check", round: 0, args: {} });
+    emit(first, "tool.result", { callId: "auto-typing-1", name: "create_automation", label: "检查自动化条件", ok: true, round: 0, output: { created: false, missing: ["time"] } });
+    await startSampling();
+    const waitingIntro = "好的，我先确认一下任务的执行条件。";
+    emit(first, "run.end", {
+      text: waitingIntro,
+      questionRequired: { id: "question-typing", questions: [{ id: "0", title: "希望每天几点执行？", type: "single", options: ["08:00", "09:00", "10:00"], allowOther: true }] },
+    });
+    first.endStream();
+    await page.waitForSelector('[data-testid="intent-confirmation"]');
+    mock.normal();
+    await waitForText(page, waitingIntro);
+    const waitingSamples = await stopSampling();
+    assert.ok(sawProgressiveTyping(waitingSamples, waitingIntro), "等待确认的引导文案应逐字出现");
+
+    mock.hold();
+    await page.click('[data-question-option="0"]');
+    const second = await mock.waitForSession();
+    await startSampling();
+    const liveSummary = "我会检查每日邮件汇总的定时任务设置是否齐全。";
+    emit(second, "plan.summary", {
+      text: liveSummary, title: "检查定时任务", round: 0,
+      intents: [{ type: "execute", text: "创建自动化任务", status: "running" }], slots: [0],
+    });
+    await waitForText(page, liveSummary);
+    const liveSamples = await stopSampling();
+    assert.ok(sawProgressiveTyping(liveSamples, liveSummary), "续跑后的阶段摘要应逐字出现，而不是整段蹦出");
+    assert.equal(await page.$$eval('[data-process-phase="closed"]', nodes => nodes.length), 0, "续跑过程仍在进行时不应提前收成用时");
+    emit(second, "tool.call", { callId: "auto-typing-2", name: "create_automation", label: "创建自动化任务", icon: "react-execute", round: 0, args: {} });
+    emit(second, "tool.result", { callId: "auto-typing-2", name: "create_automation", label: "创建自动化任务", ok: true, round: 0, output: {} });
+    assert.equal(second.beginAnswer("自动化任务已创建成功。"), true);
+    assert.equal(second.finish(), true);
+    mock.normal();
+    await waitForText(page, "自动化任务已创建成功。");
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("弹卡时序：引导文案打完、等待态行出现后，卡片再错帧挂出", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    mock.hold();
+    assert.ok(await sendMessage(page, "创建一个自动化任务，每天早上汇总未读邮件"));
+    const first = await mock.waitForSession();
+    const emit = (session, event, data) => session.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    emit(first, "plan.summary", {
+      text: "正在检查自动化执行条件", title: "检查执行条件", round: 0,
+      intents: [{ type: "execute", text: "创建自动化任务", status: "running" }], slots: [0],
+    });
+    emit(first, "tool.call", { callId: "auto-order-1", name: "create_automation", label: "检查自动化条件", icon: "react-check", round: 0, args: {} });
+    emit(first, "tool.result", { callId: "auto-order-1", name: "create_automation", label: "检查自动化条件", ok: true, round: 0, output: { created: false, missing: ["time"] } });
+    // 页面内用 MutationObserver 记录三件事首次出现的时刻：引导文案打完 → 等待态行 → 卡片
+    await page.evaluate(() => {
+      const intro = "好的，我先确认一下任务的执行条件。";
+      window.__intentOrder = { introAt: null, waitingAt: null, cardAt: null };
+      const check = () => {
+        const order = window.__intentOrder;
+        const now = performance.now();
+        const process = document.querySelector('[data-testid="process-waiting-intent"]');
+        const introEl = process?.querySelector("p");
+        if (order.introAt === null && introEl && introEl.textContent === intro) order.introAt = now;
+        if (order.waitingAt === null && process && process.textContent.includes("正在等待确认")) order.waitingAt = now;
+        if (order.cardAt === null && document.querySelector('[data-testid="intent-confirmation"]')) order.cardAt = now;
+      };
+      const observer = new MutationObserver(check);
+      observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+      window.__intentOrderStop = () => observer.disconnect();
+      window.__intentOrderCheck = check;
+    });
+    const waitingIntro = "好的，我先确认一下任务的执行条件。";
+    emit(first, "run.end", {
+      text: waitingIntro,
+      questionRequired: { id: "question-order", questions: [{ id: "0", title: "希望每天几点执行？", type: "single", options: ["08:00", "09:00", "10:00"], allowOther: true }] },
+    });
+    first.endStream();
+    await page.waitForSelector('[data-testid="intent-confirmation"]');
+    const order = await page.evaluate(() => {
+      window.__intentOrderCheck?.();
+      window.__intentOrderStop?.();
+      return window.__intentOrder;
+    });
+    assert.ok(order.introAt !== null, "引导文案应逐字打完");
+    assert.ok(order.waitingAt !== null, "等待态行应在引导文案打完后出现");
+    assert.ok(order.cardAt !== null, "卡片应已出现");
+    assert.ok(order.waitingAt >= order.introAt - 20, "等待态行不应早于引导文案打完");
+    assert.ok(order.cardAt >= order.waitingAt + 60, "卡片应比等待态行再晚一点（错帧）出现");
+    assert.ok(order.cardAt >= order.introAt + 80, "卡片应等引导文案打完后错帧出现");
+    mock.normal();
+    assert.deepEqual(errors, []);
   });
 });

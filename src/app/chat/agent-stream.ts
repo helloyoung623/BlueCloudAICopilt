@@ -29,6 +29,7 @@ export type StartAgentStreamOptions = {
   automationSeed?: StreamChatOptions["automationSeed"];
   // 「构建工作台」入口发起的一轮：透传给服务端，用于摘掉 create_automation 并换用工作台系统提示。
   workbench?: boolean;
+  continuation?: StreamChatOptions["continuation"];
   conversationKey?: string;
   callbacks: AgentStreamCallbacks;
   // 测试注入；生产默认走真实 /api/chat 的 SSE 客户端。
@@ -46,6 +47,7 @@ export function startAgentStream({
   automationRun,
   automationSeed,
   workbench,
+  continuation,
   conversationKey,
   callbacks,
   stream = streamChat,
@@ -90,6 +92,7 @@ export function startAgentStream({
     automationRun,
     automationSeed,
     workbench,
+    continuation,
     conversationKey,
     onEvent: handleEvent,
   }).then(() => {

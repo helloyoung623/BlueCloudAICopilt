@@ -64,6 +64,7 @@ function followupResponse() {
 
 function classify(init) {
   const body = JSON.parse(init.body)
+  if (String(body.messages?.[0]?.content ?? '').startsWith('你是「意图确认」判定器')) return 'clarify'
   if (String(body.messages?.[0]?.content ?? '').includes(SPEC_PROMPT_MARK)) return 'spec'
   if (body.stream === true) return 'chat'
   return 'followup'
@@ -81,6 +82,7 @@ async function runChat({
   automationRun,
   automationSeed,
   externalFetch,
+  clarifyResponse,
   res,
 }) {
   const originalFetch = globalThis.fetch
@@ -123,6 +125,11 @@ async function runChat({
         specCalls.push('zhipu')
         return specZhipu ?? Response.json({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] })
       }
+    }
+    if (kind === 'clarify') {
+      return Response.json({
+        choices: [{ message: { content: clarifyResponse ?? JSON.stringify({ needsInput: false, questions: [] }) }, finish_reason: 'stop' }],
+      })
     }
     if (kind === 'followup') {
       return followupResponse()
@@ -307,6 +314,10 @@ test('聊天入口将模型的天气地点追问下发为确认卡片', async ()
     prompt: '天气如何啊？',
     token: DEMO_TOKEN,
     zhipuChat: deltaStream({ content: '<p>请问您想查询哪个城市的天气呢？</p>' }),
+    clarifyResponse: JSON.stringify({
+      needsInput: true,
+      questions: [{ title: '请问您想查询哪个城市的天气呢？', type: 'single', options: ['北京', '上海', '广州', '深圳'], allowOther: true }],
+    }),
   })
   assert.equal(result.events.some(event => event.event === 'run.error' || event.event === 'tool.call'), false)
   const question = result.events.find(event => event.event === 'run.end')?.data.questionRequired.questions[0]

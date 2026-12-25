@@ -35,10 +35,12 @@ export function requestsAutomationCreation(text) {
 }
 
 // 只接紧邻、明确在补排期的对话；旧任务提过自动化，不代表当前问题也授权创建。
-export function continuesAutomationCreation(messages) {
+// 结构化卡片续接已由服务端验签 + 会话状态校验，不再依赖「上一条助手消息里有没有『几点』」。
+export function continuesAutomationCreation(messages, { continuation } = {}) {
   const answer = messages.at(-1)
-  if (answer?.role !== 'user' || ASKING.test(answer.content) || AUTOMATION_OPPOSED.test(answer.content)
-    || !AUTOMATION_SCHEDULE_DETAIL.test(answer.content)) return false
+  if (answer?.role !== 'user' || ASKING.test(answer.content) || AUTOMATION_OPPOSED.test(answer.content)) return false
+  if (continuation?.source === 'automation' && String(answer.content ?? '').trim()) return true
+  if (!AUTOMATION_SCHEDULE_DETAIL.test(answer.content)) return false
   for (let i = messages.length - 2; i >= 1; i -= 2) {
     const question = messages[i]
     const preceding = messages[i - 1]
