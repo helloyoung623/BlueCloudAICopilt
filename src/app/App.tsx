@@ -657,7 +657,7 @@ export default function App() {
   const [workbenchSpec, setWorkbenchSpec] = useState<PageSpec | null>(null);
   // 当前已保存版本号（P2-0 编辑态显示「当前 v2」）；旧消息没有 Artifact 时为 null。
   const [workbenchVersion, setWorkbenchVersion] = useState<number | null>(null);
-  // 首页的「最近工作台」入口：刷新页面后靠它重新打开 Artifact（聊天消息只在内存里）。
+  // 最近 Artifact 缓存：用于资料库展示，不依赖首页入口。
   const [recentArtifacts, setRecentArtifacts] = useState<Artifact[]>([]);
   const refreshRecentArtifacts = useCallback(() => {
     artifactStore.list().then(setRecentArtifacts).catch(() => setRecentArtifacts([]));
@@ -748,7 +748,7 @@ export default function App() {
   }, [applyWorkbenchSpec, applyWorkbenchDoc, conversationStore, enterWorkbenchFullscreen, openArtifactById]);
 
   // 本地预览入口：带 ?demo=workbench 打开时补一份示例工作台并展开右侧分栏。
-  // 不带参数完全不触发，聊天生成与首页最近工作台两条正常路径不受影响。
+  // 不带参数完全不触发，不影响正常聊天生成路径。
   useEffect(() => {
     if (!wantsDemoPreview()) return;
     let alive = true;
@@ -5051,8 +5051,6 @@ export default function App() {
                 }}
               />
           : <HomeView
-              artifacts={recentArtifacts}
-              onOpenArtifact={openArtifactById}
               input={input}
               inputTokens={inputTokens}
               onInputChange={handleInputChange}
