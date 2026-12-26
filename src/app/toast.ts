@@ -13,6 +13,8 @@ function singleToastOptions(options?: ExternalToast): ExternalToast {
   sequence += 1;
   const baseDuration = options?.duration ?? DEFAULT_DURATION;
   return {
+    // Sonner 会合并同 id 的选项，下一条状态不能保留上一条的操作按钮。
+    action: undefined,
     ...options,
     id: SINGLE_TOAST_ID,
     duration: baseDuration + (sequence % 1000) / 1000,
