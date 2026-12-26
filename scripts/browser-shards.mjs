@@ -191,6 +191,53 @@ function rebalanceOverBudget(bins, target) {
   }
 }
 
+// A very tightly packed suite can leave greedy exchanges at a local optimum.
+// Search exact integer-tenth bins in a bounded, deterministic fallback. It never
+// changes the measured weights, per-shard budget, count, or file coverage.
+function exactTenthPacking(items, target, count) {
+  const capacity = Math.round(target * 10);
+  if (Math.abs(target * 10 - capacity) > 1e-8 || items.some(item => Math.abs(item.weight * 10 - Math.round(item.weight * 10)) > 1e-8)) return null;
+  const positive = items.filter(item => item.weight > 0);
+  const zeros = items.filter(item => item.weight === 0);
+  const weights = positive.map(item => Math.round(item.weight * 10));
+  const slack = count * capacity - weights.reduce((sum, w) => sum + w, 0);
+  if (slack < 0 || slack > 50 || positive.length < count || positive.length > 80) return null;
+  let visited = 0, calls = 0;
+  const solution = [];
+  function search(left, remainingSlack, remainingBins) {
+    if (!left.length) return remainingBins === 0;
+    if (remainingBins <= 0 || left.length < remainingBins || ++calls > 10000 || visited > 500000) return false;
+    const [anchor, ...rest] = left;
+    const need = capacity - weights[anchor], candidates = [];
+    function enumerate(at, sum, chosen) {
+      if (++visited > 500000) return;
+      if (sum >= need - remainingSlack) {
+        candidates.push({ ids: [anchor, ...chosen], gap: need - sum });
+        if (sum === need) return;
+      }
+      for (let j = at; j < rest.length; j++) {
+        const id = rest[j];
+        if (sum + weights[id] > need) continue;
+        chosen.push(id); enumerate(j + 1, sum + weights[id], chosen); chosen.pop();
+      }
+    }
+    enumerate(0, 0, []);
+    candidates.sort((a, b) => a.gap - b.gap || b.ids.length - a.ids.length);
+    for (const group of candidates) {
+      if (visited > 500000) return false;
+      const used = new Set(group.ids);
+      solution.push(group.ids);
+      if (search(left.filter(i => !used.has(i)), remainingSlack - group.gap, remainingBins - 1)) return true;
+      solution.pop();
+    }
+    return false;
+  }
+  if (!search(positive.map((_, i) => i), slack, count)) return null;
+  const result = solution.map(ids => ({ files: ids.map(i => positive[i]) }));
+  result[0].files.push(...zeros);
+  return result.map(bin => ({ ...bin, weight: bin.files.reduce((sum, item) => sum + item.weight, 0) }));
+}
+
 /**
  * 最长优先 + 放进当前最轻的分片（LPT 贪心）。
  * 分片超出目标时，先尝试按目标容量依次填箱；仍放不下才增加分片。
@@ -229,6 +276,13 @@ export function packShards(items, options = {}) {
       } else if (total <= count * target && byHeaviest[0].weight <= target) {
         rebalanceOverBudget(bins, target);
         heaviest = Math.max(...bins.map((bin) => bin.weight));
+        if (heaviest > target + 1e-9) {
+          const exact = exactTenthPacking(byHeaviest, target, count);
+          if (exact) {
+            bins = exact;
+            heaviest = Math.max(...bins.map((bin) => bin.weight));
+          }
+        }
       }
     }
     if (heaviest <= target + 1e-9 || count >= maxShards || count >= items.length) {

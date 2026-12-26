@@ -68,6 +68,10 @@ function supabaseStore() {
 
 export function createCloudAutomationHandler({ secret = loadModelSwitch().secret, now = Date.now, store = supabaseStore() } = {}) {
   return async (req, res) => {
+    if (new URL(req.url || "/", "http://localhost").searchParams.get("scheduler") === "tick") {
+      const { createSchedulerHandler } = await import("./automation-scheduler.mjs");
+      return createSchedulerHandler()(req,res);
+    }
     const auth = req.headers.authorization
     const owner = authenticatedChatOwner(typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7) : null, secret, now())
     if (!owner) return response(res, 401, { ok: false, error: '请重新登录 Google 账号' })

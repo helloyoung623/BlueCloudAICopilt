@@ -1,0 +1,104 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {EventEmitter} from 'node:events'
+import {Readable} from 'node:stream'
+import {randomUUID} from 'node:crypto'
+process.env.ZHIPU_API_KEY='zhipu-scheduler-test-key-000000000000000'
+process.env.ZHIPU_BASE_URL='https://zhipu.test'
+process.env.DEEPSEEK_API_KEY='deepseek-scheduler-test-key-000000000000'
+process.env.DEEPSEEK_BASE_URL='https://deepseek.test'
+process.env.MODEL_SWITCH_PASSWORD='483927'
+process.env.MODEL_SWITCH_SECRET='test-secret-for-scheduled-execution-0123456789'
+const {executeScheduledTask,createSchedulerHandler,runScheduledTick,scheduledMessages}=await import('./automation-scheduler.mjs')
+const {handleChat}=await import('./index.mjs')
+const {schedulerPool}=await import('./automation-scheduler-store.mjs')
+const {issueModelToken}=await import('./model-access.mjs')
+const {authenticatedChatOwner}=await import('./cloud-conversations.mjs')
+const owner=randomUUID(), secret=process.env.MODEL_SWITCH_SECRET
+const job={id:randomUUID(),owner_id:owner,task:{prompt:'今天是星期几？'}}
+const request=async(handler,{method='POST',token,body}={})=>{
+ const req=Readable.from([Buffer.from(JSON.stringify(body??{}))]);req.method=method;req.headers=token?{authorization:'Bearer '+token}:{};req.url='/api/automation?scheduler=tick';req.socket={remoteAddress:'127.0.0.1'}
+ const res=Object.assign(new EventEmitter(),{status:0,data:'',headers:{},setHeader(k,v){this.headers[k]=v},writeHead(status,headers){this.status=status;Object.assign(this.headers,headers)},write(s){this.data+=s;return true},end(s=''){this.data+=s}})
+ await handler(req,res);return res
+}
+const event=(res,type,payload)=>res.write('event: '+type+'\ndata: '+JSON.stringify(payload)+'\n\n')
+
+test('private cron route authenticates scheduler secret, disabled default, method, no owner body',async()=>{
+ let discover=0,claim=0
+ const store={discover:async()=>{discover++},claim:async()=>{claim++;return null}}
+ const token='a'.repeat(48)
+ const enabled=createSchedulerHandler({env:{AUTOMATION_SCHEDULER:'1',AUTOMATION_SCHEDULER_SECRET:token},makeStore:()=>store})
+ assert.equal((await request(enabled)).status,401)
+ assert.equal((await request(enabled,{token:'x'})).status,401)
+ assert.equal((await request(enabled,{token,method:'GET'})).status,405)
+ assert.equal(discover,0)
+ const ok=await request(enabled,{token,body:{owner_id:randomUUID()}})
+ assert.equal(ok.status,200);assert.equal(claim,1)
+ assert.equal((await request(createSchedulerHandler({env:{}}),{token})).status,404)
+})
+test('result classifier requires real final answer; errors, approvals, questions, unsupported file and pending retry never success',async()=>{
+ const handle=(events)=>(req,res)=>{res.writeHead(200);for(const [type,d] of events)event(res,type,d);res.end()}
+ const finish=['run.end',{text:'<p>真实结果</p>',plainText:'真实结果',sources:[]}]
+ assert.equal((await executeScheduledTask(job,{secret,handle:handle([finish])})).code,'completed')
+ for(const [events,code] of [
+  [[['run.error',{code:'UPSTREAM_TIMEOUT'}],finish],'model_error'],
+  [[['run.paused',{}],finish],'approval_required'],
+  [[['run.end',{questionRequired:{id:'x'}}],finish],'question_required'],
+  [[['tool.result',{ok:false}],finish],'model_error'],
+  [[['message.delta',{text:'partial'}]],'model_error'],
+ ])assert.equal((await executeScheduledTask(job,{secret,handle:handle(events)})).code,code)
+ let calls=0
+ const unexpected=()=>{calls++;throw Error('must not call')}
+ assert.equal((await executeScheduledTask({...job,task:{prompt:'生成一份 PDF 调研报告'}},{secret,handle:unexpected})).code,'unsupported')
+ assert.equal((await executeScheduledTask({...job,task:{prompt:'读取附件',attachments:[{name:'file'}]}},{secret,handle:unexpected})).code,'unsupported')
+ assert.equal(calls,0)
+ const fake={discover:async()=>{},claim:async()=>job,retry:async()=>true,finish:async()=>{throw Error('unexpected finish')}}
+ assert.equal(await runScheduledTick(fake,async()=>({code:'timeout',retryable:true})),true)
+ const context=scheduledMessages({...job,conversation:{messages:[{role:'user',text:'上次内容'},{role:'ai',text:'回复',plainText:'答复'}, {role:'process',text:'secret process'}]}})
+ assert.deepEqual(context.map(m=>m.content),['上次内容','答复',job.task.prompt])
+})
+test('actual internal Agent runs using only read-only tools and temporary server-scoped credential; public chat rejects scope',async()=>{
+ const previous=globalThis.fetch
+ const calls=[]
+ let sawToolResult=false
+ globalThis.fetch=async(url,init)=>{
+   assert.match(String(url),/^https:\/\/(?:zhipu|deepseek)\.test/)
+   const body=JSON.parse(init.body);calls.push(body)
+   if(body.stream!==true) {
+     const prompt=String(body.messages?.[0]?.content??'')
+     const content=prompt.startsWith('你是「意图确认」判定器')?'{"needClarification":false}':'{"questions":[]}'
+     return Response.json({choices:[{message:{content},finish_reason:'stop'}]})
+   }
+   const toolMessage=body.messages?.find(m=>m.role==='tool'&&String(m.content).includes('42'))
+   if(!toolMessage&&!sawToolResult) {
+     const call={index:0,id:'scheduled-calc',type:'function',function:{name:'calculate',arguments:JSON.stringify({expression:'6*7'})}}
+     return new Response('data: '+JSON.stringify({choices:[{delta:{tool_calls:[call]},finish_reason:'tool_calls'}]})+'\n\ndata: [DONE]\n\n')
+   }
+   if(toolMessage)sawToolResult=true
+   return new Response('data: '+JSON.stringify({choices:[{delta:{content:'<p>定时任务实际完成：42</p>'},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n')
+ }
+ try{
+   const result=await executeScheduledTask({...job,task:{prompt:'精确计算 6*7'}},{secret})
+   assert.equal(result.code,'completed',JSON.stringify(result))
+   assert.match(result.plainText,/定时任务实际完成/)
+   assert.ok(calls.some(c=>c.stream===true));assert.ok(sawToolResult,'实际执行已有 calculate 工具，不是直接伪造答案')
+   for(const body of calls)if(Array.isArray(body.tools))for(const tool of body.tools)assert.ok(['get_current_time','calculate','get_weather','web_search','read_url','stock_quote'].includes(tool.function.name),tool.function.name)
+   const token=issueModelToken({secret,scope:'scheduled',userId:owner})
+   assert.equal(authenticatedChatOwner(token,secret),null)
+   assert.equal(authenticatedChatOwner(token,secret,Date.now(),'scheduled'),owner)
+   const publicCall=await request(handleChat,{body:{messages:[{role:'user',content:'你好'}],modelToken:token,automationRun:true}})
+   assert.equal(publicCall.status,403)
+ }finally{globalThis.fetch=previous}
+})
+
+test('explicit database CA verifies peer and rejects URL parameters which could override it',async()=>{
+ const url='postgresql://role:dummy@localhost:5432/local'
+ const ca='-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----'
+ const pool=schedulerPool({AUTOMATION_SCHEDULER:'1',DATABASE_URL:url,DATABASE_CA_CERT:ca})
+ assert.deepEqual(pool.options.ssl,{ca,rejectUnauthorized:true})
+ await pool.end()
+ const legacy=schedulerPool({AUTOMATION_SCHEDULER:'1',DATABASE_URL:url})
+ assert.equal(legacy.options.ssl,undefined)
+ await legacy.end()
+ assert.throws(()=>schedulerPool({AUTOMATION_SCHEDULER:'1',DATABASE_URL:url+'?sslmode=require',DATABASE_CA_CERT:ca}),/without SSL query/)
+})

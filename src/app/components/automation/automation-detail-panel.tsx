@@ -170,6 +170,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
       ref={panelRef}
       aria-label={t("自动化任务详情")}
       data-resizing={dragging ? "true" : undefined}
+      data-automation-dirty={dirty ? "true" : undefined}
       style={page ? pageStyle : panelStyle}
       className={`flex shrink-0 flex-col gap-[12px] bg-white data-[resizing=true]:select-none ${page
         ? "z-40"

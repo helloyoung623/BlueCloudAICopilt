@@ -8,9 +8,9 @@ const isId = n => Number.isSafeInteger(n) && n > 0
 const isRevision = n => Number.isSafeInteger(n) && n >= 0
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export function authenticatedChatOwner(token, secret, now = Date.now()) {
+export function authenticatedChatOwner(token, secret, now = Date.now(), scope = null) {
   const checked = decodeModelToken(token, { secret, now })
-  if (!checked.ok || checked.scope !== null) return null
+  if (!checked.ok || checked.scope !== scope) return null
   try {
     const { sub } = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8'))
     return typeof sub === 'string' && uuid.test(sub) ? sub : null

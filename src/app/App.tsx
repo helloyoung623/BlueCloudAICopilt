@@ -3,7 +3,7 @@ import type { TaskArtifact } from "./components/task-artifacts";
 import { AccountArtifactStore } from "./workbench/cloud-artifact-store";
 import { cloudWorkbenchReferences } from "./workbench/cloud-library-references";
 import { saveCloudProjectsNow } from "./projects/cloud-projects";
-import { notifyAutomationChange } from "./automation/cloud-automation";
+import { notifyAutomationChange, currentCloudSession as currentAutomationSession } from "./automation/cloud-automation";
 import { useChatSend } from "./chat/use-chat-send";
 import { loadModeSnapshot, type ModeSnapshot } from "./mode-snapshot";
 import { useAppPersistence } from "./use-app-persistence";
@@ -357,9 +357,50 @@ export default function App() {
     setProjects, modeSwitchSeq, projectsRef, persistProjects,
   });
 
-  const { activate, saveBeforeSwitch, flush: persistLocalApproval } = useAppPersistence({
+  const { activate, saveBeforeSwitch, flush: persistLocalApproval, hasUnsaved } = useAppPersistence({
     demo: isDemoMode, conversations: history, projects, automationTasks, conversationStore, persistProjects,
   });
+
+  // A scheduled worker writes both cloud snapshots while the browser may
+  // remain open. Refresh only an idle unchanged view; never overwrite a
+  // local draft, pending writes, another account, or an in-flight Agent.
+  useEffect(() => {
+    if (isDemoMode || !cloudConversationAccount()) return;
+    let disposed = false, checking = false;
+    const hasDetailDraft = () => Boolean(document.querySelector('[data-automation-dirty="true"]'));
+    const announceConflict = () => toast.info("云端自动化执行记录有更新；请先保存当前编辑，再刷新查看。", { id: "automation-cloud-refresh" });
+    const refresh = async () => {
+      if (disposed || checking || document.visibilityState === "hidden") return;
+      const tasksSession = currentAutomationSession(), chatsSession = currentCloudSession();
+      if (!tasksSession || !chatsSession || tasksSession.owner !== chatsSession.owner) return;
+      checking = true;
+      try {
+        const taskRevision = tasksSession.revisionNumber(), chatRevision = chatsSession.revisionNumber();
+        if (await tasksSession.remoteRevision() === taskRevision) return;
+        if (disposed) return;
+        if (hasUnsaved() || hasDetailDraft() || generationByConversation.size || !tasksSession.canAdopt(taskRevision) || !chatsSession.canAdopt(chatRevision)) { announceConflict(); return; }
+        const beforeChats = conversationStore.getState().conversations, beforeTasks = automationTasksRef.current, beforeProjects = projectsRef.current;
+        const [nextTasks, nextChats] = await Promise.all([tasksSession.freshSnapshot(), chatsSession.freshSnapshot()]);
+        // Snapshot pair must not straddle an automation commit.
+        if (await tasksSession.remoteRevision() !== nextTasks.revision) return;
+        if (disposed || getDemoMode() || currentAutomationSession() !== tasksSession || currentCloudSession() !== chatsSession) return;
+        if (hasUnsaved() || hasDetailDraft() || generationByConversation.size || !tasksSession.canAdopt(taskRevision) || !chatsSession.canAdopt(chatRevision)
+          || beforeChats !== conversationStore.getState().conversations || beforeTasks !== automationTasksRef.current || beforeProjects !== projectsRef.current) { announceConflict(); return; }
+        tasksSession.adopt(nextTasks); chatsSession.adopt(nextChats);
+        const updatedChats = chatsSession.initial(), updatedTasks = tasksSession.initial();
+        setHistory(updatedChats);
+        automationTasksRef.current = updatedTasks; setAutomationTasks(updatedTasks);
+        const maxId = updatedChats.reduce((max, item) => Math.max(max,item.id),0);
+        nextHistoryId.current = Math.max(nextHistoryId.current,maxId+1);
+        activate(false,{conversations:conversationStore.getState().conversations,projects:projectsRef.current,automationTasks:updatedTasks});
+        toast.success("云端自动化执行记录已更新", { id:"automation-cloud-refresh" });
+      } catch { /* next focus/tick retries; existing cloud history stays intact */ }
+      finally { checking = false; }
+    };
+    window.addEventListener("focus", refresh);
+    const interval = window.setInterval(refresh, 60000);
+    return () => { disposed = true; window.removeEventListener("focus", refresh); window.clearInterval(interval); };
+  }, [isDemoMode, generationByConversation, hasUnsaved, conversationStore, setHistory, activate]);
 
   const applyModeSnapshot = useCallback((demo: boolean, snapshot: ModeSnapshot) => {
     // 旧版本选「新建一个任务」时额外建过一条「xxx（自动化）」空落点会话：进入界面之前去掉，

@@ -70,6 +70,14 @@ export class CloudConversationSession {
   }
   initial(): HistoryItem[] { return [...this.base.values()].map(v => JSON.parse(v) as HistoryItem).sort((a,b) => b.id - a.id); }
   pending(): boolean { return this.desired !== null || this.running !== null; }
+  revisionNumber(): number { return this.revision; }
+  canAdopt(expected: number): boolean { return !this.pending() && !this.conflict && this.revision === expected; }
+  adopt(snapshot: Snapshot) {
+    this.revision = snapshot.revision;
+    this.base = new Map(snapshot.conversations.map(c => [c.id, JSON.stringify(c)]));
+  }
+  async freshSnapshot(): Promise<Snapshot> { return readCloudSnapshot(this.token, this.request); }
+
   queue(history: HistoryItem[], notify = true) {
     this.desired = history;
     if (this.conflict) {

@@ -72,6 +72,21 @@ export class CloudAutomationSession {
   }
   initial(): AutomationTask[] { return [...this.base.values()].map(v => JSON.parse(v) as AutomationTask).sort((a,b) => b.id.localeCompare(a.id)); }
   pending(): boolean { return this.desired !== null || this.running !== null; }
+  revisionNumber(): number { return this.revision; }
+  canAdopt(expected: number): boolean { return !this.pending() && !this.conflict && this.revision === expected; }
+  adopt(snapshot: Snapshot) {
+    this.revision = snapshot.revision;
+    this.base = new Map(snapshot.tasks.map(c => [c.id, JSON.stringify(c)]));
+  }
+  async remoteRevision(): Promise<number> {
+    const res = await this.request("/api/automation?after=" + "z".repeat(128), { headers: { Authorization: "Bearer " + this.token }, cache: "no-store" });
+    if (!res.ok) throw new Error("自动化任务读取失败");
+    const data = await res.json();
+    if (!data.ok || !Number.isSafeInteger(data.revision)) throw new Error("自动化任务响应无效");
+    return data.revision;
+  }
+  async freshSnapshot(): Promise<Snapshot> { return readCloudSnapshot(this.token, this.request); }
+
   queue(history: AutomationTask[], notify = true) {
     this.desired = history;
     if (this.conflict) {

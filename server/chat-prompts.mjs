@@ -68,7 +68,7 @@ export const NEWS_CHECK_SYSTEM_PROMPT = [
         ].join('\n')
 
 export function buildChatConversation({
-  body, dialogSeed, continuation, continuationSeed, intentSkillText, reportSkillText, messages, demoMode,
+  body, dialogSeed, continuation, continuationSeed, intentSkillText, reportSkillText, messages, demoMode, schedulerEnabled = false,
 }) {
   const conversation = [{ role: 'system', content: body.automationRun === true
     // 自动化任务的「立即执行」：这条消息本身就是任务的执行内容，不是新建任务的指令。
@@ -83,6 +83,10 @@ export function buildChatConversation({
       // 调研 / 资讯类先联网再答、重复性安排直接建任务，两段都来自技能正文；
       // 没有技能命中本轮意图时 intentSkillText 为空，系统提示词与引入技能机制前完全一致。
       : `${SYSTEM_PROMPT}\n【当前时间】${nowContext()}。涉及「今天」「明天」「下周」等相对时间时以此为准。${intentSkillText}${reportSkillText}` }, ...messages]
-  conversation[0].content += `\n${demoMode ? '【能力边界】' : '【真实模式·能力边界】'}当前没有接入真实邮件（Outlook / OneDrive / SharePoint）读取工具，也没有后台定时执行服务：create_automation 只把任务配置保存在本地，不会在设定时间真实运行。用户要求查找真实邮件、汇总未读邮件或建立自动执行任务时，必须明确说明这些真实能力尚未接入，并说明你能做的只是给出方法或保存本地配置；绝不能编造邮件列表、邮件正文、读取结果或声称任务已经真实执行过。`
+  if (schedulerEnabled && !demoMode) {
+    conversation[0].content += '\n【真实模式·能力边界】真实邮件（Outlook / OneDrive / SharePoint）读取、发送和其他外部写操作没有接入。后台定时服务允许已云端保存并启用的 Google 自动化任务执行只读查询、搜索与分析；任务必须落库并由实际调度触发，不得把创建配置说成已执行。附件输入、交互工作台和报告文件导出尚未支持后台运行；不要编造文件、邮件或执行记录。'
+  } else {
+    conversation[0].content += `\n${demoMode ? '【能力边界】' : '【真实模式·能力边界】'}当前没有接入真实邮件（Outlook / OneDrive / SharePoint）读取工具，也没有后台定时执行服务：create_automation 只把任务配置保存在本地，不会在设定时间真实运行。用户要求查找真实邮件、汇总未读邮件或建立自动执行任务时，必须明确说明这些真实能力尚未接入，并说明你能做的只是给出方法或保存本地配置；绝不能编造邮件列表、邮件正文、读取结果或声称任务已经真实执行过。`
+  }
   return conversation
 }

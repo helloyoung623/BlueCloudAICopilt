@@ -5,14 +5,14 @@ import { createAgentJobsHandler } from './agent-jobs.mjs'
 import { observeEvent, observeRun } from './agent-metrics.mjs'
 import { createCloudAutomationHandler } from './cloud-automation.mjs'
 import { createCloudGeneratedReportsHandler } from './cloud-generated-reports.mjs'
-import { createCloudConversationsHandler } from './cloud-conversations.mjs'
+import { createCloudConversationsHandler, authenticatedChatOwner } from './cloud-conversations.mjs'
 import { createServer } from 'node:http'
 import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { loadModelConfig, loadDeepSeekConfig, loadModelSwitch, loadModelRouteConfig, validateModelConfig, validateModelSwitch, checkEnvFileSafety } from './env.mjs'
-import { createModelAuthHandler, createDemoModelAuthHandler, resolveChatModels } from './model-access.mjs'
+import { createModelAuthHandler, createDemoModelAuthHandler, resolveChatModels, decodeModelToken } from './model-access.mjs'
 import {
   QUOTA_MODE,
   buildSubjectCookie,
@@ -868,7 +868,13 @@ export async function handleChat(req, res) {
   return observeRun('chat', res, () => runChat(req, res))
 }
 
-async function runChat(req, res) {
+// Only the trusted scheduler calls this exported internal entry; never a
+// request-body flag. A short scoped credential cannot be used in public chat.
+export async function handleScheduledChat(req,res,owner) {
+  return observeRun('automation-scheduled',res,()=>runChat(req,res,{scheduledOwner:owner}))
+}
+
+async function runChat(req, res, {scheduledOwner=null}={}) {
   if (process.env.AGENT_APPROVAL_PERSISTENCE === '1' && !hasApprovalPersistence()) {
     sendJson(res, 503, { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', error: '已启用审批持久化但 DATABASE_URL 缺失，普通聊天与危险操作均不可用' })
     return
@@ -978,6 +984,11 @@ async function runChat(req, res) {
   // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
   // resolveChatModels 只决定「哪些模型已解锁」；本阶段再按任务类型给这批模型排序。
   // 没有有效凭证一律拒绝 —— 不回退到默认模型，否则用户关掉开关后仍然能聊，密码就形同虚设。
+  const tokenScope = decodeModelToken(body.modelToken,{secret:loadModelSwitch().secret}).scope
+  const owner = authenticatedChatOwner(body.modelToken,loadModelSwitch().secret,Date.now(),scheduledOwner?'scheduled':null)
+  if ((scheduledOwner && (owner!==scheduledOwner || tokenScope!=='scheduled')) || (!scheduledOwner && tokenScope==='scheduled')) {
+    sendJson(res,403,{error:'invalid scheduled authorization'});return
+  }
   const selection = resolveChatModels({ requested: body.model, token: body.modelToken })
   if (selection.error) {
     sendJson(res, 403, { error: selection.error }); return
@@ -1011,7 +1022,7 @@ async function runChat(req, res) {
     // 纯格式追问这一轮不调用模型，不扣积分（但仍受短窗防抖约束）。
     formatQuestionOnly: reportNeedsFormatChoice,
   })
-  const quotaSubject = resolveQuotaSubject(req, { secret: resolveQuotaSubjectSecret() })
+  const quotaSubject = owner ? {key:`account:${owner}`,issued:false,ip:null} : resolveQuotaSubject(req, { secret: resolveQuotaSubjectSecret() })
   if (quotaSubject.issued && quotaSubject.cookieValue) {
     // 第一次来还没有匿名身份：发一个签过名的 HttpOnly Cookie，下次就按人计费。
     res.setHeader?.('Set-Cookie', buildSubjectCookie(quotaSubject.cookieValue))
@@ -1103,12 +1114,15 @@ async function runChat(req, res) {
   // 「立即执行」模式下直接把 create_automation 从工具表里摘掉：
   // 光靠 system 说不许建，弱模型仍会把执行文案当成新建任务去追问排期；工具不在，就无从误调。
   // 工作台轮次不进 Agent 循环（页面结构由 page-generator 单独生成），这里只保留 automationRun 的差异。
-  const baseTools = body.automationRun === true
-    ? TOOL_SCHEMAS.filter(tool => tool.function.name !== 'create_automation')
-    : TOOL_SCHEMAS
+  const scheduledReadOnly = new Set(['get_current_time','calculate','get_weather','web_search','read_url','stock_quote'])
+  const baseTools = scheduledOwner
+    ? TOOL_SCHEMAS.filter(tool => scheduledReadOnly.has(tool.function.name))
+    : body.automationRun === true
+      ? TOOL_SCHEMAS.filter(tool => tool.function.name !== 'create_automation')
+      : TOOL_SCHEMAS
   // load_skill 默认关闭：现在的 flash 模型偏弱，多一个工具容易乱调，只有 AGENT_SKILL_TOOL=1 才挂上。
   const skillToolOn = skillToolEnabled()
-  const activeTools = skillToolOn ? [...baseTools, LOAD_SKILL_TOOL] : baseTools
+  const activeTools = skillToolOn && !scheduledOwner ? [...baseTools, LOAD_SKILL_TOOL] : baseTools
   // 新建自动化任务弹窗发起的一轮：四项条件在弹窗里已经填齐。
   // 带着结构化 seed 进来，一是让模型不用再追问、直接调工具，二是参数以用户填的为准。
   // 前端 payload 不可信：上面已用 sanitizeAutomationSeed 清洗，这里直接用清洗后的结果。
@@ -1123,10 +1137,12 @@ async function runChat(req, res) {
   const reportSkillText = reportSkill?.ok ? `\n${reportSkill.output.instructions}` : ''
   const conversation = buildChatConversation({
     body, dialogSeed, continuation, continuationSeed, intentSkillText, reportSkillText, messages, demoMode,
+    schedulerEnabled: Boolean(scheduledOwner || (!demoMode && owner && process.env.AUTOMATION_SCHEDULER === '1' && process.env.DATABASE_URL)),
   })
   // 技能清单只在 load_skill 开启时才追加；关闭时系统提示词与引入技能机制前一个字都不差。
   const skillCatalog = skillToolOn ? renderSkillCatalog(PROJECT_SKILLS) : ''
   if (skillCatalog) conversation[0].content += `\n${skillCatalog}`
+  if (scheduledOwner) conversation[0].content += '\n这是后台定时执行，只允许读取和分析；不能发送、删除、修改、购买、创建文件或执行其他外部操作。没有执行的操作不得声称完成；如需要用户信息或不支持的操作，应明确指出。'
   // 本轮用户原话（供工作台轮次和图输入用）。原代码里同一个表达式算了好几次，统一在这里取一次，值完全一样。
   const lastUserContent = lastUserText
 
@@ -1464,6 +1480,9 @@ async function runChatResume(req, res) {
   try { const chunks = []; for await (const chunk of req) chunks.push(chunk); body = JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { sendJson(res, 400, { code: 'INVALID_REQUEST', error: 'invalid JSON body', outcome: 'not_executed', retryable: true }); return }
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
   if (!uuid.test(String(body.threadId ?? '')) || typeof body.approvalId !== 'string' || !['approve', 'reject'].includes(body.decision) || (body.scope !== undefined && !['once', 'conversation'].includes(body.scope))) { sendJson(res, 400, { code: 'INVALID_REQUEST', error: '请求格式错误', outcome: 'not_executed', retryable: true }); return }
+  if (decodeModelToken(body.modelToken,{secret:loadModelSwitch().secret}).scope==='scheduled') {
+    sendJson(res,403,{error:'invalid scheduled authorization'});return
+  }
   const selection = resolveChatModels({ requested: body.model, token: body.modelToken })
   if (selection.error) { sendJson(res, 403, { code: 'INVALID_CREDENTIAL', error: selection.error, outcome: 'not_executed', retryable: true }); return }
   // 审批恢复不是新的消费：只做短窗防抖（同一轮审批恢复不算新的一次消费），
