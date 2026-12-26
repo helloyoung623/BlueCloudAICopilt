@@ -40,7 +40,7 @@ type CalendarPlacement = { mode: "popover"; left: number; top: number } | { mode
 function RangeCalendarPopover({ value, placement, containerRef, onSelect }: {
   value: TimeFilter;
   placement: Extract<CalendarPlacement, { mode: "popover" }>;
-  containerRef: RefObject<HTMLDivElement | null>;
+  containerRef: RefObject<HTMLDivElement>;
   onSelect: (from: Date, to: Date) => void;
 }) {
   const { t, locale } = useLocale();

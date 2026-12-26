@@ -17,8 +17,8 @@ export function applyExecutionEvent(event: AgentEvent, {
   convId: number;
   text: string;
   applyToConversation: (id: number, update: (messages: Message[]) => Message[]) => void;
-  realToolMode: React.RefObject<Map<number, boolean>>;
-  confirmedByRound: React.RefObject<Map<string, number>>;
+  realToolMode: React.MutableRefObject<Map<number, boolean>>;
+  confirmedByRound: React.MutableRefObject<Map<string, number>>;
 }) {
   if (event.type === "plan.summary") {
     // 「正在思考」结束后，先落一行用户可见的行动说明 / 下一步计划 / 推理摘要，
