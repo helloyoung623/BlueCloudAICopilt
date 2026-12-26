@@ -48,7 +48,7 @@
 
 运行 `node scripts/agent-eval.mjs` 可离线复现 54 项办公组件检查，覆盖路由、报告格式、计算工具、动作声明和数字依据。CI 同步运行这些检查和 SSE 模拟回归。通过率仅反映固定输入的规则行为，不能推断模型理解、事实正确性或用户满意度。只有显式运行 `node --env-file=.env.local scripts/agent-eval.mjs --live [场景名]` 才会调用真实模型评测原有 6 个合成场景，可能产生费用，需要人工复核。
 
-服务端设置 `AGENT_METRICS=1` 后，每个启动的聊天或审批恢复 SSE 在处理结束时输出一行 `agent.run.v1` JSON。可按 route 分组，统计 outcome 各值占比、durationMs 和非空 firstDeltaMs 的 P95，以及 toolOk / (toolOk + toolFailed)，分母为零时留空。completed 只表示收到正常结束事件，paused 和 question 表示等待输入，interrupted 表示没有终止事件。进程硬退出可能没有记录。工具调用和结果独立计数，fallbacks 只数 model.fallback，reportFiles 是下发数，reportFormatsFailed 是失败格式数。sources 统计带链接的非演示来源，citationMarkers 只数纯文本中的 [数字] 标记，不校验引用。日志 UUID 独立生成，不记录输入输出正文、原始标识、链接或密钥。usage 可能只含最后一次调用，暂不计算费用。
+服务端设置 `AGENT_METRICS=1` 后，每个启动的聊天或审批恢复 SSE 在处理结束时输出一行 `agent.run.v1` JSON。可按 route 分组，统计 outcome 各值占比、durationMs 和非空 firstDeltaMs 的 P95，以及 toolOk / (toolOk + toolFailed)，分母为零时留空。completed 只表示收到正常结束事件，paused 和 question 表示等待输入，interrupted 表示没有终止事件。进程硬退出可能没有记录。工具调用和结果独立计数，toolOk / toolFailed 只按 tool.result 的 ok 布尔值计数，不等于业务实际完成或真实执行成功（例如创建条件不齐、审批拒绝或幂等结果）；fallbacks 只数 model.fallback，reportFiles 是文件事件下发数（不代表客户端已保存），reportFormatsFailed 仅统计报告工具结果中明确列出的渲染失败格式，不包含无来源导致未尝试生成的格式。审批恢复的合成空结束事件不会覆盖真实追问或暂停，明确的运行错误优先。sources 统计带链接的非演示来源，citationMarkers 只数纯文本中的 [数字] 标记，不校验引用。日志 UUID 独立生成，不记录输入输出正文、原始标识、链接或密钥。usage 可能只含最后一次调用，暂不计算费用。
 
 ## 异步报告导出（可选，默认关闭）
 

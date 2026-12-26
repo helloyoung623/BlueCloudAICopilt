@@ -38,9 +38,14 @@ export async function observeRun(route, res, run, {
       case 'report.file': row.reportFiles++; break
       case 'model.fallback': row.fallbacks++; break
       case 'run.error': row.outcome = 'error'; break
-      case 'run.paused': row.outcome = 'paused'; break
+      case 'run.paused': if (row.outcome !== 'error') row.outcome = 'paused'; break
       case 'run.end':
-        row.outcome = data?.questionRequired ? 'question' : 'completed'
+        // Resume may emit a second, synthetic empty run.end after the graph ends.
+        // Preserve a real question/pause, and never mask an explicit run.error.
+        if (row.outcome !== 'error') {
+          if (data?.questionRequired) row.outcome = 'question'
+          else if (row.outcome !== 'question' && row.outcome !== 'paused') row.outcome = 'completed'
+        }
         if (Array.isArray(data?.sources)) row.sources = data.sources.filter(s => s?.url && !s.demo).length
         if (typeof data?.plainText === 'string') row.citationMarkers = data.plainText.match(/\[\d+\]/g)?.length ?? 0
         break

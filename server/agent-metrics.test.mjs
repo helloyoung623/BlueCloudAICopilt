@@ -51,6 +51,24 @@ test('distinguish interrupted streams, approval pauses, questions and failures',
   }
 })
 
+test('resume synthetic end preserves the real terminal outcome; errors take precedence', async () => {
+  const question = ['run.end', { questionRequired: { id: 'private' } }]
+  const emptyEnd = ['run.end', { text: '', followUps: [] }]
+  const error = ['run.error', { message: 'private failure' }]
+  for (const [events, outcome] of [
+    [[question, emptyEnd], 'question'],
+    [[['run.paused'], emptyEnd], 'paused'],
+    [[question, error, emptyEnd], 'error'],
+    [[error, question, emptyEnd], 'error'],
+    [[error, ['run.paused']], 'error'],
+    [[emptyEnd, error], 'error'],
+  ]) {
+    const [row] = await replay([['run.resume'], ...events])
+    assert.equal(row.outcome, outcome)
+    assert.doesNotMatch(JSON.stringify(row), /private/)
+  }
+})
+
 test('a failing log sink cannot change response or swallow a thrown error', async () => {
   const res = {}
   const error = Error('upstream')
