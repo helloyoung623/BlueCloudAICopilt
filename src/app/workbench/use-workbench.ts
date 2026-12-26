@@ -123,7 +123,7 @@ export function useWorkbench({
   const recentArtifacts=recent.scope===scopeKey()?recent.items:[];
   const refreshRecentArtifacts = useCallback(() => {
     const key=scopeKey();
-    artifactStore.list().then(items=>{if(key===scopeKey())setRecentArtifacts({scope:key,items});}).catch(() => {if(key===scopeKey())setRecentArtifacts({scope:key,items:[]});});
+    artifactStore.list().then(items=>{if(key===scopeKey())setRecentArtifacts({scope:key,items});}).catch(() => {if(key===scopeKey()&&!getDemoMode()&&cloudConversationAccount())toast.error("工作台资料库加载失败，请重新打开或刷新重试",{id:"cloud-workbench-load"});});
   }, []);
   useEffect(() => {
     refreshRecentArtifacts();

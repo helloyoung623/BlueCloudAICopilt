@@ -1,4 +1,4 @@
-import { deleteCloudReport } from "./chat/report-file";
+import { deleteCloudReport,isCloudReportDeleted } from "./chat/report-file";
 import type { TaskArtifact } from "./components/task-artifacts";
 import { AccountArtifactStore } from "./workbench/cloud-artifact-store";
 import { cloudWorkbenchReferences } from "./workbench/cloud-library-references";
@@ -1568,13 +1568,14 @@ export default function App() {
   const workbenchSources = useWorkbenchSources();
   const navWorkbenchIcons = useNavWorkbenchIcons();
   const reportAccount = isDemoMode ? null : cloudConversationAccount();
+  useEffect(()=>{if(libraryOpen&&reportAccount)refreshRecentArtifacts();},[libraryOpen,reportAccount,refreshRecentArtifacts]);
   const ownedWorkbenchReferences = useMemo(() => reportAccount
     ? cloudWorkbenchReferences(history, activeHistoryId, messages)
     : new Map(), [reportAccount, history, activeHistoryId, messages]);
   useEffect(()=>{
     if(!reportAccount)return;
     const owner=reportAccount;
-    void artifactStore.adoptLegacy(owner,ownedWorkbenchReferences).then(()=>{if(cloudConversationAccount()===owner)refreshRecentArtifacts()}).catch(()=>{});
+    void artifactStore.adoptLegacy(owner,ownedWorkbenchReferences).then(()=>{if(cloudConversationAccount()===owner)refreshRecentArtifacts()}).catch(()=>{if(cloudConversationAccount()===owner&&!getDemoMode())toast.error("旧工作台同步失败，请刷新重试");});
   },[reportAccount,ownedWorkbenchReferences,refreshRecentArtifacts]);
   useEffect(()=>{
     if(!reportAccount)return;
@@ -1636,7 +1637,7 @@ export default function App() {
     for (const item of history) for (const message of item.messages) {
       if (message.role !== "ai" && message.role !== "result") continue;
       for (const artifact of message.artifacts ?? []) {
-        if (artifact.source !== "cloud-report" || seen.has(artifact.id) || deleted.has(artifact.id)) continue;
+        if (artifact.source !== "cloud-report" || seen.has(artifact.id) || deleted.has(artifact.id) || isCloudReportDeleted(reportAccount,artifact.id)) continue;
         seen.add(artifact.id);
         const project = projects.find(p => p.id === item.projectId);
         files.push({ id: artifact.id, name: artifact.name, size: artifact.size,
@@ -1648,7 +1649,7 @@ export default function App() {
       }
     }
     if (reportLibrary && reportLibrary.owner === reportAccount) for (const file of reportLibrary.files) {
-      if (seen.has(file.file_id) || file.deleted_at) continue;
+      if (seen.has(file.file_id) || file.deleted_at || isCloudReportDeleted(reportAccount,file.file_id)) continue;
       const conversation = history.find(item => item.id === Number(file.conversation_id));
       const project = projects.find(p => p.id === conversation?.projectId);
       const artifact = { id: file.file_id, name: file.name, size: formatFileSize(file.size_bytes), extension: file.format, source: "cloud-report" as const };

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { createClient } from '@supabase/supabase-js'
 import { authenticatedChatOwner } from './cloud-conversations.mjs'
 import { loadModelSwitch, parseEnvFile } from './env.mjs'
@@ -48,6 +49,7 @@ export function createCloudWorkbenchesHandler({secret=loadModelSwitch().secret,n
       let b;try{b=await body(req)}catch{return json(res,413,{ok:false})}
       if(!b||!validWorkbench(b.artifact)||!(b.revision===null||int(b.revision)))return json(res,400,{ok:false})
       const old=await store.get(owner,b.artifact.id);if(old?.deleted)return json(res,410,{ok:false})
+      if(old && isDeepStrictEqual(old.payload,b.artifact) && (b.revision===null || old.revision===b.revision+1))return json(res,200,{ok:true,revision:old.revision})
       // Source ownership is immutable; the row is independent of task deletion.
       if(old && (old.payload.source.conversationId!==b.artifact.source.conversationId || old.payload.source.taskTitle!==b.artifact.source.taskTitle))return json(res,409,{ok:false})
       const revision=await store.put(owner,b.artifact,b.revision);return revision===null?json(res,409,{ok:false}):json(res,200,{ok:true,revision})
