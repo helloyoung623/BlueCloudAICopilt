@@ -26,8 +26,8 @@ function stub(t) {
   let note
   t.mock.method(globalThis, 'fetch', async (_, init) => {
     if (!JSON.parse(init.body).stream) return Response.json({ choices: [{ message: { content: '{"questions":[]}' }, finish_reason: 'stop' }] })
-    const delta = note ? { tool_calls: [{ index: 0, id: randomUUID(), type: 'function',
-      function: { name: 'debug_delete_note', arguments: JSON.stringify({ noteId: note }) } }] } : { content: '<p>操作已处理。</p>' }
+    const delta = note ? { tool_calls: [note].flat().map((noteId, index) => ({ index, id: randomUUID(), type: 'function',
+      function: { name: 'debug_delete_note', arguments: JSON.stringify({ noteId }) } })) } : { content: '<p>操作已处理。</p>' }
     note = null
     return new Response('data: ' + JSON.stringify({ choices: [{ delta, finish_reason: delta.tool_calls ? 'tool_calls' : 'stop' }] }) + '\n\ndata: [DONE]\n\n')
   })
@@ -173,4 +173,54 @@ test('启用持久化的可审批轮次，无暂停时正常结束或断开都�
   assert.equal(ids.length, 2)
   assert.notEqual(ids[0], ids[1])
   for (const threadId of ids) assert.ok(!await saver.getTuple(config({ threadId })))
+})
+
+test('同批第二项过期，已提交的第一项收口为未执行，删除图后仍可核验', async t => {
+  const { saver, store } = persistent(t)
+  const a = await stub(t)(['alpha.txt', 'beta.txt'])
+  const response = await resume(a, 'approve')
+  const b = JSON.parse(/event: approval.required\ndata: ([^\n]+)/.exec(response.raw)[1])
+  assert.equal((await store.getApproval(a)).state, 'submitted')
+  const later = Date.now() + approvalExpiryMs + 1000
+  t.mock.method(Date, 'now', () => later)
+  await sweepExpiredCheckpoints(store, buildChatGraph({}, { checkpointer: saver }), saver)
+  const alpha = await store.getApproval(a)
+  const beta = await store.getApproval(b)
+  assert.deepEqual([alpha.state, alpha.outcome, beta.state, beta.outcome],
+    ['consumed', 'not_executed', 'expired', 'not_executed'])
+  assert.ok(!await saver.getTuple(config(a)))
+})
+
+test('过期删除失败保留候选，下一次重试成功，已清理项退出扫描', async t => {
+  const { saver, store } = persistent(t)
+  const card = await stub(t)('retry.txt')
+  const graph = buildChatGraph({}, { checkpointer: saver })
+  const later = Date.now() + approvalExpiryMs + 1000
+  t.mock.method(Date, 'now', () => later)
+  const remove = saver.deleteThread.bind(saver)
+  let attempts = 0
+  t.mock.method(saver, 'deleteThread', async id => {
+    if (++attempts === 1) throw new Error('暂时不可用')
+    return remove(id)
+  })
+  await sweepExpiredCheckpoints(store, graph, saver)
+  assert.equal((await store.getApproval(card)).state, 'expired')
+  assert.ok(await saver.getTuple(config(card)))
+  await sweepExpiredCheckpoints(store, graph, saver)
+  assert.equal(attempts, 2)
+  assert.ok(!await saver.getTuple(config(card)))
+  assert.deepEqual(await store.expiredCandidates(), [])
+})
+
+test('每次最多处理四项，过期后进程中断和删除后未回写都可继续收尾', async () => {
+  const store = createMemoryApprovalStore()
+  const saver = new MemorySaver()
+  for (let i = 0; i < 6; i++) {
+    const card = await store.createApproval({ approvalId: randomUUID(), threadId: randomUUID(), expiresAt: 1 })
+    await store.markExpired(card)
+  }
+  await sweepExpiredCheckpoints(store, {}, saver)
+  assert.equal((await store.expiredCandidates()).length, 2)
+  await sweepExpiredCheckpoints(store, {}, saver)
+  assert.deepEqual(await store.expiredCandidates(), [])
 })

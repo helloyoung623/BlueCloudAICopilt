@@ -92,7 +92,7 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
         try {
           const record = await store.getApproval({ threadId, approvalId: body.approvalId })
           const saver = await getCheckpointer()
-          await releaseExpiredCheckpoint(buildChatGraph({}, { checkpointer: saver }), saver, record)
+          await releaseExpiredCheckpoint(store, buildChatGraph({}, { checkpointer: saver }), saver, record)
         } catch { /* 无法确认当前暂停点时保持原样 */ }
       }
       claimFailureResponse(res, error)

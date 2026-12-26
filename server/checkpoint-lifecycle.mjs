@@ -12,8 +12,8 @@ export async function openCheckpoint(input, env = process.env) {
 
 // 只删图，不碰审批结果或工具幂等账本。存储清理异常不能把已执行改报失败。
 export async function releaseCheckpoint(saver, threadId) {
-  try { await saver.deleteThread(threadId) }
-  catch { console.warn('[checkpoint] deleteThread failed') }
+  try { await saver.deleteThread(threadId); return true }
+  catch { console.warn('[checkpoint] deleteThread failed'); return false }
 }
 
 // timer 只捕获 ID，不持有 graph、请求或凭证。用审批 ID 防止旧定时器误删下一张卡。
@@ -75,14 +75,18 @@ export function expireLocalApproval(threadId, approvalId, now = Date.now()) {
 
 // 持久化审批过期后只回收对应的暂停点。状态核验接口不触发清理。
 // 必须先由 store 原子终止 pending，再验证当前 interrupt，不能只凭 threadId 或旧卡删除。
-export async function releaseExpiredCheckpoint(graph, saver, record) {
-  if (record?.state !== 'expired') return
+export async function releaseExpiredCheckpoint(store, graph, saver, record) {
+  if (record?.state !== 'expired' || record.metadata?.checkpointReleased) return
   const { threadId, approvalId } = record
-  const snapshot = await graph.getState({ configurable: { thread_id: threadId } })
+  const config = { configurable: { thread_id: threadId } }
+  // 删除成功、回写前进程退出时，下一轮只需补记完成。
+  if (!await saver.getTuple(config)) return store.acknowledgeCleanup(record)
+  const snapshot = await graph.getState(config)
   const interrupts = snapshot.tasks?.flatMap(task => task.interrupts ?? []) ?? []
   const current = interrupts[0]?.value
   if (interrupts.length === 1 && current?.kind === 'approval' && current.approvalId === approvalId) {
-    await releaseCheckpoint(saver, threadId)
+    if (!await store.settleExpiredBatch(record)) return
+    if (await releaseCheckpoint(saver, threadId)) await store.acknowledgeCleanup(record)
   }
 }
 
@@ -90,8 +94,8 @@ export async function sweepExpiredCheckpoints(store, graph, saver) {
   try {
     for (const candidate of await store.expiredCandidates()) {
       try {
-        const expired = await store.markExpired(candidate)
-        await releaseExpiredCheckpoint(graph, saver, expired)
+        const expired = candidate.state === 'expired' ? candidate : await store.markExpired(candidate)
+        await releaseExpiredCheckpoint(store, graph, saver, expired)
       } catch { /* 并发认领或状态不确定时保留检查点 */ }
     }
   } catch { console.warn('[checkpoint] expiry scan failed') }

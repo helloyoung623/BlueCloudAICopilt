@@ -72,8 +72,30 @@ export function createMemoryApprovalStore(options = {}) {
     kind: 'memory',
     async expiredCandidates() {
       const at = now()
-      return [...records.values()].filter(r => r.state === 'pending' && r.expiresAt <= at)
-        .slice(0, 4).map(({ approvalId, threadId }) => ({ approvalId, threadId }))
+      const batch = [...records.values()].filter(r => (r.state === 'pending' && r.expiresAt <= at)
+        || (r.state === 'expired' && !r.metadata.checkpointReleased))
+        .sort((a, b) => (a.metadata.cleanupAttempt ?? 0) - (b.metadata.cleanupAttempt ?? 0) || a.expiresAt - b.expiresAt)
+        .slice(0, 4)
+      for (const r of batch) r.metadata.cleanupAttempt = (r.metadata.cleanupAttempt ?? 0) + 1
+      return batch.map(({ approvalId, threadId, state }) => ({ approvalId, threadId, state }))
+    },
+    async settleExpiredBatch({ approvalId, threadId }) {
+      const expired = assertThread(records.get(approvalId), threadId)
+      const rows = [...records.values()].filter(r => r.threadId === threadId)
+      if (expired.state !== 'expired' || expired.metadata.checkpointReleased
+          || rows.some(r => ['pending', 'in_progress'].includes(r.state))) return false
+      const at = now()
+      for (const r of rows) {
+        if (r.state !== 'submitted' || r.executionStartedAt !== null
+            || [...tools.values()].some(t => t.approvalId === r.approvalId)) continue
+        Object.assign(r, { state: 'consumed', outcome: 'not_executed', updatedAt: at, completedAt: at,
+          leaseOwner: null, leaseExpiresAt: null })
+      }
+      return true
+    },
+    async acknowledgeCleanup({ approvalId, threadId }) {
+      const r = assertThread(records.get(approvalId), threadId)
+      if (r.state === 'expired') r.metadata.checkpointReleased = true
     },
     async createApproval(input) {
       const approvalId = validateId(input.approvalId)
@@ -365,12 +387,41 @@ export async function createPostgresApprovalStore(options = {}) {
   return {
     kind: 'postgres',
     async expiredCandidates() {
+      // 通过现有 metadata 轮转，每轮最多四项。中断或删除失败不写完成标记。
       const { rows } = await pool.query(
-        `SELECT approval_id, thread_id FROM ${recordsTable}
-         WHERE state = 'pending' AND expires_at <= $1 ORDER BY expires_at LIMIT 4`, [now()])
-      return rows.map(row => ({ approvalId: row.approval_id, threadId: row.thread_id }))
+        `WITH candidates AS (
+           SELECT approval_id FROM ${recordsTable}
+           WHERE (state = 'pending' AND expires_at <= $1)
+              OR (state = 'expired' AND metadata->>'checkpointReleased' IS DISTINCT FROM 'true')
+           ORDER BY COALESCE((metadata->>'cleanupAttempt')::bigint, 0), expires_at
+           LIMIT 4 FOR UPDATE SKIP LOCKED
+         )
+         UPDATE ${recordsTable} r SET metadata = r.metadata ||
+           jsonb_build_object('cleanupAttempt', COALESCE((r.metadata->>'cleanupAttempt')::bigint, 0) + 1)
+         FROM candidates c WHERE r.approval_id = c.approval_id
+         RETURNING r.approval_id, r.thread_id, r.state`, [now()])
+      return rows.map(row => ({ approvalId: row.approval_id, threadId: row.thread_id, state: row.state }))
     },
-    pool,
+    async settleExpiredBatch({ approvalId, threadId }) {
+      return withClient(async client => {
+        const { rows } = await client.query(
+          `SELECT approval_id, state, metadata FROM ${recordsTable}
+           WHERE thread_id = $1 ORDER BY approval_id FOR UPDATE`, [threadId])
+        if (!rows.some(r => r.approval_id === approvalId && r.state === 'expired' && !r.metadata.checkpointReleased)
+            || rows.some(r => ['pending', 'in_progress'].includes(r.state))) return false
+        await client.query(
+          `UPDATE ${recordsTable} r SET state = 'consumed', outcome = 'not_executed',
+             completed_at = $2, updated_at = $2, lease_owner = NULL, lease_expires_at = NULL
+           WHERE r.thread_id = $1 AND r.state = 'submitted' AND r.execution_started_at IS NULL
+             AND NOT EXISTS (SELECT 1 FROM ${toolsTable} t WHERE t.approval_id = r.approval_id)`, [threadId, now()])
+        return true
+      })
+    },
+    async acknowledgeCleanup({ approvalId, threadId }) {
+      await pool.query(
+        `UPDATE ${recordsTable} SET metadata = metadata || '{"checkpointReleased":true}'::jsonb
+         WHERE approval_id = $1 AND thread_id = $2 AND state = 'expired'`, [approvalId, threadId])
+    },
     async createApproval(input) {
       const approvalId = validateId(input.approvalId)
       const at = Number(input.createdAt ?? now())
