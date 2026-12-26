@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   CHAT_TEXTAREA,
+  cloudTestToken,
   clickAria,
   clickText,
   sendMessage,
@@ -607,4 +608,51 @@ test("真实模式：项目下任务生成的工作台，资料库来源显示�
 
     assert.deepEqual(errors, []);
   }, opts);
+});
+
+test("Google 资料库只展示当前云端会话引用的工作台，隐藏两个本地遗留条目且不删除本体", {timeout:90000}, async () => {
+  await withPage(browser,app,async({page,mock})=>{
+    const A="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa", B="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
+    const owned="artifact-authorized", orphan1="artifact-test-old-one", orphan2="artifact-test-old-two";
+    const now=new Date().toISOString();
+    const makeArtifact=(id,title)=>({id,title,schemaVersion:1,mode:"dashboard",visibility:"private",createdAt:now,updatedAt:now,currentVersion:1,versions:[{id:"version-"+id,version:1,createdAt:now,ops:[]}]});
+    const artifacts=[makeArtifact(owned,"合法工作台"),makeArtifact(orphan1,"旧测试工作台一"),makeArtifact(orphan2,"旧测试工作台二")];
+    mock.cloudRows.set(A,{revision:1,conversations:[{id:7,title:"实际云端来源",messages:[{role:"ai",text:"当前账号生成",workbench:{name:"合法工作台",date:now,artifactId:owned}},{role:"ai",text:"删除测试",workbench:{name:"旧测试工作台二",date:now,artifactId:orphan2,deleted:true}}]}]});
+    // 另一账号恰好使用相同 numeric conversation id；旧浏览器关联仍不能成为所有权证据。
+    mock.cloudRows.set(B,{revision:1,conversations:[{id:7,title:"另一账号任务",messages:[{role:"ai",text:"不同工作台",workbench:{name:"合法工作台",date:now,artifactId:"different-id"}}]}]});
+    await page.evaluate(({artifacts,owned,orphan1,orphan2})=>{
+      localStorage.setItem("bluecloud.artifacts.v1",JSON.stringify({schemaVersion:1,artifacts}));
+      localStorage.setItem("bluecloud.workbench.sources.v1",JSON.stringify({
+        [owned]:{conversationId:999,taskTitle:"错误本地来源"},
+        [orphan1]:{conversationId:7,taskTitle:"实际云端来源"},
+        [orphan2]:{conversationId:7,taskTitle:"实际云端来源"},
+      }));
+    },{artifacts,owned,orphan1,orphan2});
+    const login=async owner=>{
+      await page.evaluate(({owner,token})=>{
+        localStorage.setItem("wb:login-session","google:"+owner);
+        localStorage.setItem("wb:demo-mode","off");
+        localStorage.setItem("wb:model-access",JSON.stringify({token,expiresAt:Date.now()+3600000}));
+      },{owner,token:cloudTestToken(owner)});
+      await page.reload({waitUntil:"domcontentloaded"});
+      await page.waitForSelector(CHAT_TEXTAREA,{timeout:15000});
+    };
+    await login(A);
+    await openLibrary(page);
+    await page.waitForSelector('[data-library-workbench="'+owned+'"]',{timeout:10000});
+    const rows=(await libraryRows(page)).filter(r=>r.workbenchId);
+    assert.deepEqual(rows.map(r=>r.workbenchId),[owned]);
+    assert.equal(rows[0].sourceTitle,"实际云端来源");
+    const before=await page.evaluate(()=>JSON.parse(localStorage.getItem("bluecloud.artifacts.v1")).artifacts.map(f=>f.id));
+    assert.deepEqual(before,artifacts.map(f=>f.id));
+    await login(B);
+    await openLibrary(page);
+    await sleep(200);
+    assert.deepEqual((await libraryRows(page)).filter(r=>r.workbenchId),[]);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem("bluecloud.artifacts.v1")).artifacts.map(f=>f.id)),before);
+    await login(A);
+    await openLibrary(page);
+    await page.waitForSelector('[data-library-workbench="'+owned+'"]',{timeout:10000});
+    assert.deepEqual((await libraryRows(page)).filter(r=>r.workbenchId).map(r=>r.workbenchId),[owned]);
+  },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
 });
