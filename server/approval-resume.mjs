@@ -8,7 +8,7 @@ import { QUOTA_MODE, getQuotaStore, resolveQuotaSubject, resolveQuotaSubjectSecr
 import { matchesApprovalScope } from './tool-authorization.mjs'
 import { selectToolSchemas } from './tools.mjs'
 import { buildChatGraph, RECURSION_LIMIT } from './agent-graph.mjs'
-import { pauseLocalApproval, finishLocalApproval, expireLocalApproval, releaseCheckpoint, releaseExpiredCheckpoint } from './checkpoint-lifecycle.mjs'
+import { pauseLocalApproval, finishLocalApproval, expireLocalApproval, releaseTerminalCheckpoint, releaseExpiredCheckpoint } from './checkpoint-lifecycle.mjs'
 import { getCheckpointer } from './checkpointer.mjs'
 import { idempotencyKeyFor, newLeaseOwner, OUTCOMES } from './approval-store.mjs'
 import { skillToolEnabled } from './skills.mjs'
@@ -205,7 +205,7 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
       } else {
         const outcome = finalOutcome()
         await store.markExecutionResult({ approvalId: body.approvalId, threadId, owner: leaseOwner, outcome })
-        await releaseCheckpoint(saver, threadId)
+        await releaseTerminalCheckpoint(store, graph, saver, { approvalId: body.approvalId, threadId })
         sse(res, 'run.end', { text: '', followUps: [] })
       }
     } catch (error) {

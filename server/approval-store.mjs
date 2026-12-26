@@ -73,7 +73,8 @@ export function createMemoryApprovalStore(options = {}) {
     async expiredCandidates() {
       const at = now()
       const batch = [...records.values()].filter(r => (r.state === 'pending' && r.expiresAt <= at)
-        || (r.state === 'expired' && !r.metadata.checkpointReleased))
+        || (r.state === 'expired' && !r.metadata.checkpointReleased)
+        || (r.state === 'consumed' && r.metadata.terminalCheckpoint && !r.metadata.checkpointReleased))
         .sort((a, b) => (a.metadata.cleanupAttempt ?? 0) - (b.metadata.cleanupAttempt ?? 0) || a.expiresAt - b.expiresAt)
         .slice(0, 4)
       for (const r of batch) r.metadata.cleanupAttempt = (r.metadata.cleanupAttempt ?? 0) + 1
@@ -93,9 +94,18 @@ export function createMemoryApprovalStore(options = {}) {
       }
       return true
     },
+    async reserveTerminalCleanup({ approvalId, threadId }, checkpointId, retry) {
+      const r = assertThread(records.get(approvalId), threadId)
+      if (r.state !== 'consumed' || r.metadata.checkpointReleased
+          || ((retry || r.metadata.terminalCheckpoint) && r.metadata.terminalCheckpoint !== checkpointId)
+          || [...records.values()].some(other => other.threadId === threadId && !['expired', 'consumed'].includes(other.state))
+          || [...tools.values()].some(tool => tool.threadId === threadId && tool.state === 'started')) return false
+      r.metadata.terminalCheckpoint = checkpointId
+      return true
+    },
     async acknowledgeCleanup({ approvalId, threadId }) {
       const r = assertThread(records.get(approvalId), threadId)
-      if (r.state === 'expired') r.metadata.checkpointReleased = true
+      if (r.state === 'expired' || (r.state === 'consumed' && r.metadata.terminalCheckpoint)) r.metadata.checkpointReleased = true
     },
     async createApproval(input) {
       const approvalId = validateId(input.approvalId)
@@ -393,6 +403,7 @@ export async function createPostgresApprovalStore(options = {}) {
            SELECT approval_id FROM ${recordsTable}
            WHERE (state = 'pending' AND expires_at <= $1)
               OR (state = 'expired' AND metadata->>'checkpointReleased' IS DISTINCT FROM 'true')
+              OR (state = 'consumed' AND metadata ? 'terminalCheckpoint' AND metadata->>'checkpointReleased' IS DISTINCT FROM 'true')
            ORDER BY COALESCE((metadata->>'cleanupAttempt')::bigint, 0), expires_at
            LIMIT 4 FOR UPDATE SKIP LOCKED
          )
@@ -417,10 +428,24 @@ export async function createPostgresApprovalStore(options = {}) {
         return true
       })
     },
+    async reserveTerminalCleanup({ approvalId, threadId }, checkpointId, retry) {
+      const { rowCount } = await pool.query(
+        `UPDATE ${recordsTable} r
+         SET metadata = r.metadata || jsonb_build_object('terminalCheckpoint', $3::text)
+         WHERE r.approval_id = $1 AND r.thread_id = $2 AND r.state = 'consumed'
+           AND r.metadata->>'checkpointReleased' IS DISTINCT FROM 'true'
+           AND (r.metadata->>'terminalCheckpoint' = $3 OR (NOT $4::boolean AND NOT (r.metadata ? 'terminalCheckpoint')))
+           AND NOT EXISTS (SELECT 1 FROM ${recordsTable} a
+                           WHERE a.thread_id = $2 AND a.state NOT IN ('expired','consumed'))
+           AND NOT EXISTS (SELECT 1 FROM ${toolsTable} t WHERE t.thread_id = $2 AND t.state = 'started')`,
+        [approvalId, threadId, checkpointId, retry])
+      return rowCount === 1
+    },
     async acknowledgeCleanup({ approvalId, threadId }) {
       await pool.query(
         `UPDATE ${recordsTable} SET metadata = metadata || '{"checkpointReleased":true}'::jsonb
-         WHERE approval_id = $1 AND thread_id = $2 AND state = 'expired'`, [approvalId, threadId])
+         WHERE approval_id = $1 AND thread_id = $2
+           AND (state = 'expired' OR (state = 'consumed' AND metadata ? 'terminalCheckpoint'))`, [approvalId, threadId])
     },
     async createApproval(input) {
       const approvalId = validateId(input.approvalId)

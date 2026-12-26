@@ -90,10 +90,33 @@ export async function releaseExpiredCheckpoint(store, graph, saver, record) {
   }
 }
 
+// consumed 只证明单个工具已有回执。仅在恢复完成且图没有后继时登记本次快照，
+// 重试时重新核对线程、快照版本和整批状态，不能误删同线程之后的暂停点。
+export async function releaseTerminalCheckpoint(store, graph, saver, record, retry = false) {
+  try {
+    const { threadId } = record
+    const snapshot = await graph.getState({ configurable: { thread_id: threadId } })
+    const config = snapshot.config?.configurable
+    if (!config?.checkpoint_id) {
+      if (retry && !await saver.getTuple({ configurable: { thread_id: threadId } })) {
+        await store.acknowledgeCleanup(record)
+      }
+      return
+    }
+    if (config.thread_id !== threadId || snapshot.next?.length !== 0 || snapshot.tasks?.length !== 0) return
+    if (!await store.reserveTerminalCleanup(record, config.checkpoint_id, retry)) return
+    if (await releaseCheckpoint(saver, threadId)) await store.acknowledgeCleanup(record)
+  } catch { console.warn('[checkpoint] terminal cleanup incomplete') }
+}
+
 export async function sweepExpiredCheckpoints(store, graph, saver) {
   try {
     for (const candidate of await store.expiredCandidates()) {
       try {
+        if (candidate.state === 'consumed') {
+          await releaseTerminalCheckpoint(store, graph, saver, candidate, true)
+          continue
+        }
         const expired = candidate.state === 'expired' ? candidate : await store.markExpired(candidate)
         await releaseExpiredCheckpoint(store, graph, saver, expired)
       } catch { /* 并发认领或状态不确定时保留检查点 */ }

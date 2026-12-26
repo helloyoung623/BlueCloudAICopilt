@@ -224,3 +224,63 @@ test('每次最多处理四项，过期后进程中断和删除后未回写都�
   await sweepExpiredCheckpoints(store, {}, saver)
   assert.deepEqual(await store.expiredCandidates(), [])
 })
+
+test('真实拒绝收口后删图短暂失败，下轮只重试终态快照并保留原回执', async t => {
+  const { saver, store } = persistent(t)
+  const card = await stub(t)('terminal-retry.txt')
+  const graph = buildChatGraph({}, { checkpointer: saver })
+  const remove = saver.deleteThread.bind(saver)
+  let attempts = 0
+  t.mock.method(saver, 'deleteThread', async id => {
+    if (++attempts === 1) throw new Error('暂时不可用')
+    return remove(id)
+  })
+  const response = await resume(card, 'reject')
+  assert.equal(response.statusCode, 200)
+  assert.doesNotMatch(response.raw, /event: run.error/)
+  assert.equal(attempts, 1)
+  const tuple = await saver.getTuple(config(card))
+  const before = await store.getApproval(card)
+  assert.equal(before.metadata.terminalCheckpoint, tuple.checkpoint.id)
+  assert.equal(before.state, 'consumed')
+  const later = Date.now() + approvalExpiryMs + 1000
+  t.mock.method(Date, 'now', () => later)
+  await sweepExpiredCheckpoints(store, graph, saver)
+  await sweepExpiredCheckpoints(store, graph, saver)
+  assert.equal(attempts, 2)
+  assert.ok(!await saver.getTuple(config(card)))
+  assert.equal((await store.getApproval(card)).outcome, 'not_executed')
+  assert.deepEqual(await store.expiredCandidates(), [])
+})
+
+test('重试前再次核对图版本和同线程活动审批，其他线程的普通 consumed 不加入清理', async t => {
+  const { saver, store } = persistent(t)
+  const card = await stub(t)('terminal-safe.txt')
+  const graph = buildChatGraph({}, { checkpointer: saver })
+  const deletion = t.mock.method(saver, 'deleteThread', async () => { throw new Error('暂时不可用') })
+  await resume(card)
+  assert.equal(deletion.mock.callCount(), 1)
+  const read = graph.getState.bind(graph)
+  const changed = t.mock.method(graph, 'getState', async cfg => {
+    const snapshot = await read(cfg)
+    return { ...snapshot, config: { configurable: { thread_id: card.threadId, checkpoint_id: randomUUID() } } }
+  })
+  await sweepExpiredCheckpoints(store, graph, saver)
+  changed.mock.restore()
+  assert.equal(deletion.mock.callCount(), 1)
+  const other = { approvalId: randomUUID(), threadId: randomUUID(), owner: randomUUID() }
+  await store.createApproval(other)
+  await store.claimApproval(other)
+  await store.markExecutionResult({ ...other, outcome: 'not_executed' })
+  const sibling = { approvalId: randomUUID(), threadId: card.threadId, owner: randomUUID() }
+  await store.createApproval(sibling)
+  for (const state of ['pending', 'in_progress', 'submitted']) {
+    if (state === 'in_progress') await store.claimApproval(sibling)
+    if (state === 'submitted') await store.markSubmitted(sibling)
+    assert.deepEqual((await store.expiredCandidates()).map(c => c.approvalId), [card.approvalId])
+    await sweepExpiredCheckpoints(store, graph, saver)
+    assert.equal(deletion.mock.callCount(), 1)
+    assert.ok(await saver.getTuple(config(card)))
+    assert.equal((await store.getApproval(sibling)).state, state)
+  }
+})
