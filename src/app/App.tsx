@@ -1683,7 +1683,7 @@ export default function App() {
   const reportFiles = useCloudReportCatalog(reportAccount);
   // One real ready-file projection serves the original message grid and the
   // original task artifact menu; no separate card data or duplicate queries.
-  const reportJobs = useReportJobs({ conversationId:activeHistoryId,agentRunning,reportKeys:messages.flatMap(message=>message.role==="user"&&message.reportExportKey?[message.reportExportKey]:[]) });
+  const reportJobs = useReportJobs({ conversationId:activeHistoryId,agentRunning,reportKeys:messages.flatMap(message=>message.role==="user"&&message.reportExportKey?[message.reportExportKey]:[]),confirmedKeys:messages.flatMap(message=>message.role==="ai"&&message.reportJobKey?[message.reportJobKey]:[]) });
   const reportProjection = projectReportMessages(messages,reportJobs);
   const activeTaskArtifacts: LocatedTaskArtifact[] = reportProjection.messages.flatMap((message,messageIndex)=>
     (message.artifacts??[]).filter(artifact=>!reportAccount||artifact.source!=="cloud-report"||!isCloudReportDeleted(reportAccount,artifact.id)).map(artifact=>({...artifact,messageIndex})));

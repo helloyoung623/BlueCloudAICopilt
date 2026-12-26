@@ -1,7 +1,7 @@
 // Background report metadata only; the original chat message owns all visible
 // artifact cards, no report-specific layout, success message or status panel.
 import { useEffect, useState, useRef } from "react";
-import { toast } from "../toast";
+import { currentToastDismissal, toast } from "../toast";
 import { getDemoMode } from "../mode-data";
 import { cloudConversationAccount } from "./cloud-conversations";
 import { isCloudReportDeleted, REPORT_EXTENSIONS } from "./report-file";
@@ -17,15 +17,15 @@ function cached(owner: string | null, conversationId: number | null) {
   if (cacheOwner !== owner) { cacheOwner = owner; cache.clear(); }
   return owner && conversationId ? cache.get(conversationId)?.jobs ?? [] : [];
 }
-export function useReportJobs({ conversationId, agentRunning, reportKeys }: {
-  conversationId: number | null; agentRunning: boolean; reportKeys: string[];
+export function useReportJobs({ conversationId, agentRunning, reportKeys, confirmedKeys }: {
+  conversationId: number | null; agentRunning: boolean; reportKeys: string[]; confirmedKeys: string[];
 }) {
   const owner = getDemoMode() ? null : cloudConversationAccount();
   const readyFiles = useCloudReportCatalog(owner);
   const [snapshot, setSnapshot] = useState<{ key: string; jobs: ReportJob[] } | null>(null);
   const [failureKey, setFailureKey] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const alert = useRef("");
+  const alert = useRef<{key:string;dismiss:()=>void}|null>(null);
   const anchor = reportKeys.join("|");
   const key = owner && conversationId && anchor ? owner + ":" + conversationId + ":" + anchor : "";
   const cachedJobs = cached(owner,conversationId);
@@ -73,19 +73,24 @@ export function useReportJobs({ conversationId, agentRunning, reportKeys }: {
   // Use the existing global error/retry toast only for actual errors. Normal
   // queue delivery and completion are silent; no new in-chat controls.
   const troubled=jobs.find(job=>job.state==="failed"||((job.state==="queued"||job.state==="running")&&!job.notified));
-  const errorKey=key && (failureKey===key?key+":query":troubled?key+":"+troubled.id+":"+troubled.state+":"+troubled.notified:"");
+  const queryFailed = failureKey===key && Boolean(confirmedKeys.length||jobs.length||readyByKey.size);
+  const errorKey=key && (queryFailed?key+":query":troubled?key+":"+troubled.id+":"+troubled.state+":"+troubled.notified:"");
   useEffect(()=>{
-    if (!owner || !errorKey || alert.current===errorKey) return;
-    alert.current=errorKey;
-    if (failureKey===key) {
-      toast.error("无法查询报告导出状态",{action:{label:"重试",onClick:()=>{alert.current="";setRefresh(v=>v+1);}}});
-      return;
+    if (alert.current?.key===errorKey) return;
+    alert.current?.dismiss();
+    alert.current=null;
+    if(!owner||!errorKey)return;
+    const requery=()=>{alert.current?.dismiss();alert.current=null;setRefresh(v=>v+1);};
+    if (queryFailed) {
+      toast.error("无法查询报告导出状态",{duration:Infinity,action:{label:"重试",onClick:requery}});
+    } else if(troubled){
+      const action=troubled.state==="failed"?"retry":"wake";
+      toast.error(troubled.state==="failed"?"部分或全部报告文件导出失败":"未能确认后台队列通知，请刷新后重试",{
+        duration:Infinity,
+        action:{label:"重试",onClick:()=>{void actOnReportJob(owner,troubled.id,action).catch(()=>{if(cloudConversationAccount()===owner&&!getDemoMode())toast.error("未能确认后台队列通知，请刷新后重试");}).finally(requery);}}
+      });
     }
-    if(!troubled)return;
-    const action=troubled.state==="failed"?"retry":"wake";
-    toast.error(troubled.state==="failed"?"部分或全部报告文件导出失败":"未能确认后台队列通知，请刷新后重试",{
-      action:{label:"重试",onClick:()=>{void actOnReportJob(owner,troubled.id,action).catch(()=>{if(cloudConversationAccount()===owner&&!getDemoMode())toast.error("未能确认后台队列通知，请刷新后重试");}).finally(()=>{alert.current="";setRefresh(v=>v+1);});}}
-    });
-  },[owner,key,errorKey,failureKey,troubled?.id,troubled?.state]);
+    alert.current={key:errorKey,dismiss:currentToastDismissal()};
+  },[owner,errorKey,queryFailed,troubled?.id,troubled?.state]);
   return { jobs,readyByKey, checked:snapshot?.key===key||failureKey===key, known: new Set([...jobs.map(j=>j.requestKey),...readyByKey.keys(),...readyFiles.flatMap(file=>file.conversation_id===conversationId&&file.report_request_key&&sourceKeys.has(file.report_request_key)?[file.report_request_key]:[])]), pending: new Set(jobs.filter(j=>j.state==="queued"||j.state==="running").map(j=>j.requestKey)) };
 }
