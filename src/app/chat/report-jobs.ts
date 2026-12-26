@@ -6,9 +6,9 @@ import type { TaskArtifact } from "../components/task-artifacts";
 import { isReportExtension, type ReportExtension } from "./report-file";
 
 export type ReportExportRequest = { conversationId: number; key: string };
-export function newReportExport(conversationId: number, demo: boolean): ReportExportRequest | undefined {
+export function newReportExport(conversationId: number, demo: boolean, priorKey?: string): ReportExportRequest | undefined {
   if (demo || !cloudConversationAccount() || typeof crypto.randomUUID !== "function") return;
-  return { conversationId, key: crypto.randomUUID() };
+  return { conversationId, key: uuid(priorKey) ? priorKey : crypto.randomUUID() };
 }
 
 export type ReportJob = {

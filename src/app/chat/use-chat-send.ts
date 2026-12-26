@@ -561,6 +561,7 @@ export function useChatSend({
     // 首页推荐问题「找出近一周的邮件」也走 Outlook 邮件卡片演示
     const cardDemo = cardSample;
     const useRealAgent = !shouldGeneratePpt && !cardDemo;
+    const reportExport = useRealAgent ? newReportExport(convId, demoMode, isRetry ? retryBase[retryFrom!]?.reportExportKey : undefined) : undefined;
     const processText = text || "处理上传的文件";
     // 同一会话里发起新一轮前，先把上一轮没收尾的残留收掉：断开旧请求、保留已收到的正文、
     // 把没跑完的执行过程标记为「已停止生成」。否则旧轮次会一直转圈，正文也永远打不完。
@@ -631,9 +632,11 @@ export function useChatSend({
         // 重试：保留原用户消息本身，清掉失败标记后重新挂上执行过程，不追加一条重复提问
         if (isRetry) {
           const source = isNewConversation ? retryBase : prev;
-          return retryUserMessages(source, retryFrom!, processWithIntent);
+          const next = retryUserMessages(source, retryFrom!, processWithIntent);
+          if (reportExport && next[retryFrom!]?.role === "user") next[retryFrom!] = { ...next[retryFrom!], reportExportKey: reportExport.key };
+          return next;
         }
-        const hiddenAnswer: Message = { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments, ...(isIntentAnswer ? { hidden: true } : {}) };
+        const hiddenAnswer: Message = { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments, ...(reportExport ? { reportExportKey: reportExport.key } : {}), ...(isIntentAnswer ? { hidden: true } : {}) };
         // 多轮意图确认：上一轮的同一条执行过程正等着这次确认，回答后继续沿用它，
         // 把本轮引导文案与回答记录追加到过程里（不再另起过程，记录也不会掉到过程外）。
         const waitingIndex = answeredRound
@@ -1255,7 +1258,7 @@ export function useChatSend({
         workbench: workbenchRun,
         continuation: options?.continuation,
         conversationKey: conversationStore.getState().conversations.find(item => item.id === convId)?.conversationKey,
-        reportExport: newReportExport(convId, demoMode),
+        reportExport,
         // 演示模式也已真实调用模型（只允许智谱），统一走 /api/chat，不再有本地模拟流。
         stream: undefined,
         callbacks: {

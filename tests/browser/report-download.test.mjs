@@ -457,6 +457,9 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     assert.ok(await clickText(page,"下载"));
     await page.waitForFunction(()=>window.__reportDownloads?.length===1,{timeout:8000});
     assert.equal((await downloadsWithDigest(page))[0].sha,DOCX_SHA);
+    await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');
+    assert.ok(await clickText(page,"定位到消息位置"));
+    await page.waitForSelector('[data-report-jobs] '+cardSelector(fileId),{visible:true,timeout:10000});
     // Other account cannot read the queue or published file.
     await login(other);
     assert.deepEqual(await page.evaluate(async conversationId=>(await (await fetch("/api/agent-jobs?conversationId="+conversationId,{headers:{Authorization:"Bearer "+JSON.parse(localStorage.getItem("wb:model-access")).token}})).json()).jobs,conversationId),[]);

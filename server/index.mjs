@@ -57,7 +57,7 @@ import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName,
 import { REPORT_FORMATS, REPORT_FORMAT_LABELS, formatAnswerHint, resolveReportPlan } from './report-intent.mjs'
 import { buildReportPrompt, fallbackReport, normalizeReportDetailed, parseReportJson, renderReportHtml, reportSearchOutcome, reportSearchQuery, sourcesAreDemo } from './report-build.mjs'
 import { renderReportFile, reportFileName } from './report-file.mjs'
-import { reportExportContext, enqueuePreparedReport } from './report-job-product.mjs'
+import { reportExportContext, findExistingPreparedReport, enqueuePreparedReport } from './report-job-product.mjs'
 import { reportFreshnessNote, reportTrendCoverageNote } from './report-freshness.mjs'
 import {
   REPORT_FORCED_SEARCH_MS,
@@ -983,6 +983,22 @@ async function runChat(req, res) {
     sendJson(res, 403, { error: selection.error }); return
   }
   const demoMode = selection.scope === 'demo'
+  const reportExport = reportRound && !demoMode ? reportExportContext(body) : null
+  // Retrying a lost SSE result must neither re-render nor re-run research
+  // when this user send already has a persisted export. Ownership is checked
+  // by the same signed account token before lookup.
+  const previousExport = reportExport ? await findExistingPreparedReport(reportExport) : null
+  if (previousExport) {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
+    const answer = '<p>这次报告已经提交过后台导出，请查看本会话下方的任务状态及文件，不会重复生成。</p>'
+    sse(res, 'run.start', { runId: body.runId ?? null })
+    sse(res, 'answer.start', {})
+    sse(res, 'message.delta', { text: answer })
+    sse(res, 'answer.end', { sources: [] })
+    sse(res, 'run.end', { text: answer, plainText: htmlToPlain(answer), usage: null, sources: [], followUps: [] })
+    return
+  }
   // 加权积分配额：短窗防抖（每分钟 N 次）+ 每日积分（按北京时间自然日重置）。
   // 计费主体是「人/凭证」而不是 IP：优先用服务端签名的匿名 Cookie（bc_uid），
   // 没有才回退到 IP，避免同一个 Wi-Fi / NAT 下的人互相挤占。
@@ -1117,7 +1133,7 @@ async function runChat(req, res) {
   const ctx = createRunContext({
     res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, workbenchPlan, automationSeed,
     reportFormats, reportRound, skillToolOn, activeTools, lastUserContent, messages,
-    reportExport: reportRound && !demoMode ? reportExportContext(body) : null,
+    reportExport,
     state: {
       get closed() { return closed }, set closed(value) { closed = value },
       get paused() { return paused }, set paused(value) { paused = value },

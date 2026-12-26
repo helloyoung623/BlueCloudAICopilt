@@ -41,6 +41,12 @@ function productStore() {
   return store ?? null
 }
 
+export async function findExistingPreparedReport(context, store = productStore()) {
+  if (!context || !store) return null
+  try { return await store.findProductByKey(context.owner,context.key,context.conversationId) ?? null }
+  catch { return null }
+}
+
 export async function enqueuePreparedReport(context, input, { store = productStore(), notify = store ? createJobNotifier(store) : null } = {}) {
   if (!context || !store || !notify) return { accepted: false }
   const payload = preparedReportPayload(context, input)

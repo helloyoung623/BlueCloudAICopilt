@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { Readable } from 'node:stream'
 import { issueModelToken } from './model-access.mjs'
 import { createAgentJobsHandler } from './agent-jobs.mjs'
-import { reportExportContext, reportJobProductEnabled, preparedReportPayload, enqueuePreparedReport } from './report-job-product.mjs'
+import { reportExportContext, reportJobProductEnabled, preparedReportPayload, enqueuePreparedReport, findExistingPreparedReport } from './report-job-product.mjs'
 import { renderReportFile } from './report-file.mjs'
 
 const secret='product-tests'
@@ -59,6 +59,14 @@ test('queue notification follows durable commit and uncertain outcome never crea
   assert.deepEqual(accepted,{accepted:true,jobId:id,delivery:'accepted'})
   assert.deepEqual(await enqueuePreparedReport(ctx,prepared,{store:{enqueue(){throw Error('unknown commit')}},notify:async()=>{throw Error('no')}}),{accepted:false,uncertain:true})
   assert.deepEqual(await enqueuePreparedReport(ctx,prepared,{store:{enqueue:()=>({status:429})},notify:async()=>{throw Error('no')}}),{accepted:false})
+})
+
+test('retry lookup binds the stable user send key and conversation to the same owner',async()=>{
+  const store={findProductByKey(account,requestKey,conversationId){
+    assert.equal(account,owner);assert.equal(requestKey,key);assert.equal(conversationId,9);return {id:key,state:'queued'}
+  }}
+  assert.deepEqual(await findExistingPreparedReport(ctx,store),{id:key,state:'queued'})
+  assert.equal(await findExistingPreparedReport(null,store),null)
 })
 
 test('account-scoped product list is closed by default and exposes only requested owner conversation',async()=>{

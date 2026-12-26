@@ -45,6 +45,10 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
         client.release(discard)
       }
     },
+    findProductByKey(owner,key,conversationId) {
+      return one("select id,state from bluecloud_jobs.runs where owner_id=$1 and request_key=$2 and product_context->>'conversationId'=$3",
+        [owner,key,String(conversationId)])
+    },
     async listProduct(owner, conversationId) {
       // Only actual, ready report rows owned by this account can be shown.
       // Deletion tombstones set ready=false. A stale job manifest never
@@ -125,7 +129,9 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
     purge() {
       return pool.query(`delete from bluecloud_jobs.runs r where state in ('failed','cancelled','succeeded')
         and updated_at < now()-interval '7 days'
-        and (state <> 'succeeded' or to_jsonb(r)->'product_context' is null or to_jsonb(r)->'product_context' = 'null'::jsonb)`)
+        and (state <> 'succeeded' or to_jsonb(r)->'product_context' is null or to_jsonb(r)->'product_context' = 'null'::jsonb
+          or not exists (select 1 from public.bluecloud_generated_reports f
+            where f.owner_id=r.owner_id and f.ready=true and r.files ? f.file_id::text))`)
     },
   }
 }

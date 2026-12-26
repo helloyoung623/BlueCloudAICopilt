@@ -9,6 +9,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
+import { randomUUID } from 'node:crypto'
 import { installAcceleratedClock } from './test-clock.mjs'
 
 installAcceleratedClock()
@@ -115,7 +116,7 @@ function parseSseBuffer(buffer) {
   }).filter(Boolean)
 }
 
-async function runTurn({ messages, searchOk = true, firstCallSlow = false, viaApi = false, reportDelay = '' }) {
+async function runTurn({ messages, searchOk = true, firstCallSlow = false, viaApi = false, reportDelay = '', modelToken = DEMO_TOKEN, reportExport }) {
   const originalFetch = globalThis.fetch
   const chats = []
   const reports = []
@@ -162,7 +163,7 @@ async function runTurn({ messages, searchOk = true, firstCallSlow = false, viaAp
     throw new Error(`Unexpected external request: ${url.hostname}`)
   }
 
-  const req = Readable.from([Buffer.from(JSON.stringify({ model: 'zhipu', modelToken: DEMO_TOKEN, messages }))])
+  const req = Readable.from([Buffer.from(JSON.stringify({ model: 'zhipu', modelToken, messages, ...(reportExport ? { reportExport, runId:1 } : {}) }))])
   req.method = 'POST'
   req.headers = {}
   req.socket = { remoteAddress: '127.0.0.1' }
@@ -284,3 +285,23 @@ for (const reportDelay of ['', 'headers', 'body']) {
     }
   })
 }
+
+test('已开启后台入口但未配置持久任务库：保留真实报告正文，不假装同步或后台文件成功；演示仍走原路径', async () => {
+  const names=['AGENT_REPORT_JOBS','AGENT_JOBS','AGENT_JOB_QUEUE','DATABASE_URL']
+  const old=Object.fromEntries(names.map(name=>[name,process.env[name]]))
+  try {
+    process.env.AGENT_REPORT_JOBS='1';process.env.AGENT_JOBS='1';process.env.AGENT_JOB_QUEUE='vercel';delete process.env.DATABASE_URL
+    const messages=[{role:'user',content:'帮我调研新能源行业现状，生成 Word 报告'}]
+    const reportExport={conversationId:9,key:randomUUID()}
+    const result=await runTurn({messages,reportExport,modelToken:issueModelToken({secret:SECRET,userId:randomUUID()})})
+    assert.equal(result.events.filter(event=>event.event==='run.end').length,1)
+    assert.equal(result.events.filter(event=>event.event==='report.file').length,0)
+    assert.match(textOf(result.events),/后台导出暂不可用/)
+    assert.match(textOf(result.events),/新能源/)
+    const demo=await runTurn({messages,reportExport})
+    assert.equal(demo.events.filter(event=>event.event==='report.file').length,1)
+    assert.doesNotMatch(textOf(demo.events),/后台导出/)
+  } finally {
+    for(const name of names)if(old[name]===undefined)delete process.env[name];else process.env[name]=old[name]
+  }
+})
