@@ -950,6 +950,10 @@ function buildAutomation(input, context = {}) {
   return { created: true, automation: known }
 }
 
+export function toolNotAllowed() {
+  return { ok: false, notExecuted: true, output: { error: '本轮未授权该工具', code: 'TOOL_NOT_ALLOWED' } }
+}
+
 /**
  * 执行一个工具调用。返回 { ok, output }，output 会作为 tool 消息 content 回灌给模型。
  * 工具失败不抛出中断循环，而是把错误回灌，让模型自己决定如何回答（重试 / 说明原因）。
@@ -964,7 +968,7 @@ export async function executeTool(name, args, context = {}) {
     // 直接调用仅保留独立只读工具；所有 Agent 路径都传入本轮授权。
     if (risk === 'interactive' || (context.access ? !context.access.allows(name, args) : risk !== 'read')
         || (risk === 'dangerous' && context.decision !== 'approve')) {
-      return { ok: false, output: { error: '本轮未授权该工具', code: 'TOOL_NOT_ALLOWED' } }
+      return toolNotAllowed()
     }
     if (!validToolArgs(name, args)) {
       const error = name === 'load_skill' ? '没有名为该名称的技能' : '工具参数无效'

@@ -421,8 +421,8 @@ test('执行中核验：恢复挂起在执行后→in_progress，结束后 consu
   assert.equal(late.outcome, 'executed')
 })
 
-test('未知结果：工具失败后收口 consumed+unknown，超期不得变成过期可重发', async () => {
-  const { approval } = await createPausedApproval('unknown-note.txt')
+test('暂停后关闭测试工具：执行前明确撤权，状态核验返回未执行', async () => {
+  const { approval } = await createPausedApproval({ noteId: 'revoked-note.txt' })
   let res
   process.env.AGENT_TEST_TOOLS = '0'
   try {
@@ -433,6 +433,21 @@ test('未知结果：工具失败后收口 consumed+unknown，超期不得变成
   assert.equal(res.status, 200)
   const toolResult = res.events.find(e => e.type === 'tool.result')
   assert.equal(toolResult?.data?.ok, false, '关闭测试工具后工具执行应失败')
+  assert.equal(toolResult.data.output.code, 'TOOL_NOT_ALLOWED')
+  assert.equal(executedDeletes(res.events), 0)
+  const after = await callStatus(approval.threadId, approval.approvalId)
+  assert.equal(after.body.status, 'consumed')
+  assert.equal(after.body.outcome, 'not_executed')
+})
+
+test('未知结果：工具失败后收口 consumed+unknown，超期不得变成过期可重发', async () => {
+  // 使用工具本身的失败目标，让审批已通过、写前记录已开始，再模拟执行失败。
+  const { approval } = await createPausedApproval({ noteId: 'unknown-__test_fail__.txt' })
+  const res = await callResume({ threadId: approval.threadId, approvalId: approval.approvalId, decision: 'approve', scope: 'once' })
+  assert.equal(res.status, 200)
+  const toolResult = res.events.find(e => e.type === 'tool.result')
+  assert.equal(toolResult?.data?.ok, false)
+  assert.equal(toolResult.data.output.error, '测试删除工具模拟失败')
   const after = await callStatus(approval.threadId, approval.approvalId)
   assert.equal(after.body.status, 'consumed')
   assert.equal(after.body.outcome, 'unknown', '工具失败且无成功证据时按 unknown，不猜 not_executed')
@@ -587,14 +602,12 @@ test('同批双目标 B：alpha 批准、beta 拒绝，alpha executed / beta not
   assert.equal(afterBeta.body.outcome, 'not_executed', '拒绝项记为未执行，不猜测')
 })
 
-test('同批双目标 C：工具执行失败时各自 outcome=unknown，不串写、不乐观认定', async () => {
+test('同批审批后关闭工具：两个目标都未执行，按各自审批记录收口', async () => {
   const { approval: alpha } = await createPausedBatch(['alpha-C.txt', 'beta-C.txt'])
   const first = await callResume({ threadId: alpha.threadId, approvalId: alpha.approvalId, decision: 'approve', scope: 'once' })
   assert.equal(first.status, 200)
   const beta = nextApprovalFrom(first.events)
   assert.ok(beta?.approvalId)
-  // 测试删除工具对任意合法目标都成功，且同批工具在同一次 tools 节点内执行，无法只让某一项失败；
-  // 这里关闭测试工具让整批失败，验证失败按 unknown 收口、各自独立、不猜 executed/not_executed。
   process.env.AGENT_TEST_TOOLS = '0'
   let second
   try {
@@ -602,6 +615,24 @@ test('同批双目标 C：工具执行失败时各自 outcome=unknown，不串�
   } finally {
     process.env.AGENT_TEST_TOOLS = '1'
   }
+  assert.equal(second.status, 200)
+  assert.equal(deleteResultFor(second.events, alpha.approvalId)?.data?.ok, false, 'alpha 工具执行失败')
+  assert.equal(deleteResultFor(second.events, beta.approvalId)?.data?.ok, false, 'beta 工具执行失败')
+  assert.equal(executedDeletes(second.events), 0)
+
+  const afterAlpha = await callStatus(alpha.threadId, alpha.approvalId)
+  const afterBeta = await callStatus(beta.threadId, beta.approvalId)
+  assert.equal(afterAlpha.body.outcome, 'not_executed')
+  assert.equal(afterBeta.body.outcome, 'not_executed')
+})
+
+test('同批双目标 C：工具执行失败时各自 outcome=unknown，不串写、不乐观认定', async () => {
+  const { approval: alpha } = await createPausedBatch(['alpha-C-__test_fail__.txt', 'beta-C-__test_fail__.txt'])
+  const first = await callResume({ threadId: alpha.threadId, approvalId: alpha.approvalId, decision: 'approve', scope: 'once' })
+  assert.equal(first.status, 200)
+  const beta = nextApprovalFrom(first.events)
+  assert.ok(beta?.approvalId)
+  const second = await callResume({ threadId: beta.threadId, approvalId: beta.approvalId, decision: 'approve', scope: 'once' })
   assert.equal(second.status, 200)
   assert.equal(deleteResultFor(second.events, alpha.approvalId)?.data?.ok, false, 'alpha 工具执行失败')
   assert.equal(deleteResultFor(second.events, beta.approvalId)?.data?.ok, false, 'beta 工具执行失败')

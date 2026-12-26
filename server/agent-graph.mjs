@@ -8,7 +8,7 @@ import { comparisonPlan, comparisonGaps, runSearchBatch } from './search-batch.m
 import { allowsResearch, researchFacets, researchRounds } from './research-rounds.mjs'
 import { requestedPages, userUrls } from './web-reader.mjs'
 import { needsPlan, planTasks, reviewTasks } from './task-plan.mjs'
-import { READ_URL_TOOL, TOOL_META, executeTool, validToolArgs, isBroadTodayNewsRequest, weatherLocationGrounded } from './tools.mjs'
+import { READ_URL_TOOL, TOOL_META, executeTool, toolNotAllowed, validToolArgs, isBroadTodayNewsRequest, weatherLocationGrounded } from './tools.mjs'
 import { toolAccess } from './tool-authorization.mjs'
 import { stripExtraDate, unsupportedAction, verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { isAgentBudgetExhausted, isModelCallTimeout, reportSearchTimeoutMs, shouldForceSearchForReport, shouldStopAgentForReport } from './turn-budget.mjs'
@@ -761,8 +761,9 @@ export function buildChatGraph(ctx, options = {}) {
       const dangerous = riskOf(tc.function.name) === 'dangerous'
       // 授权撤销后不再开始写入。写前 hook 失败立刻抛错，executeTool 绝不会先跑；
       // 拒绝不需要写前记录，created=false 的两种状态也不会再次触发副作用。
+      const denied = dangerous && !access.allows(tc.function.name, args)
       let startResult
-      if (dangerous && decision === 'approve' && access.allows(tc.function.name, args)) {
+      if (dangerous && decision === 'approve' && !denied) {
         startResult = normalizeWriteAhead(await ctx.markToolExecutionStart?.(tc.approvalId, tc.id, decision))
       }
       let result
@@ -770,6 +771,8 @@ export function buildChatGraph(ctx, options = {}) {
         result = { ok: false, output: { idempotent: true, outcome: startResult.outcome } }
       } else if (decision === 'reject') {
         result = { ok: false, output: { rejected: true, message: '用户拒绝了这个操作。不要重试，直接告诉用户已取消。' } }
+      } else if (denied) {
+        result = toolNotAllowed()
       } else {
         result = await executeTool(tc.function.name, args, {
           // 每个工具调用前重算检索额度：前一个 web_search 花掉的时间不能再留给后一个。
@@ -779,7 +782,10 @@ export function buildChatGraph(ctx, options = {}) {
         })
       }
       if (dangerous && startResult?.created !== false) {
-        await ctx.markToolExecutionResult?.(tc.approvalId, decision === 'reject' ? 'not_executed' : result.ok ? 'executed' : 'unknown', tc.id)
+        // 写前撤权直接拒绝。若在等待写前记录时撤权，执行入口的再次校验也能证明工具未运行。
+        const notExecuted = decision === 'reject' || result.notExecuted === true
+        const outcome = notExecuted ? 'not_executed' : result.ok ? 'executed' : 'unknown'
+        await ctx.markToolExecutionResult?.(tc.approvalId, outcome, tc.id)
       }
       // 条件不齐时任务并没有创建：动作文案改成「核对任务条件」，
       // 否则用户展开执行过程会看到「创建自动化任务」已完成，误以为已经建好。

@@ -146,9 +146,13 @@ test('审批暂停后运行时撤销工具，不产生写前记录或删除结�
     model(call(name, { noteId: '测试笔记' })), { markToolExecutionStart: () => assert.fail('不得开始写入') })
   const paused = await f.run()
   const { approvalId } = paused.__interrupt__[0].value
+  const outcomes = []
+  f.ctx.markToolExecutionResult = (...args) => outcomes.push(args)
   f.ctx.toolNames.clear()
   await f.graph.invoke(new Command({ resume: { approvalId, decision: 'approve' } }), f.config)
   const result = f.events.find(e => e.type === 'tool.result').data
   assert.equal(result.ok, false)
   assert.equal(result.output.deleted, undefined)
+  assert.equal(result.output.code, 'TOOL_NOT_ALLOWED')
+  assert.deepEqual(outcomes, [[approvalId, 'not_executed', 'one']])
 })
