@@ -13,7 +13,7 @@ import {
   resolveRoundQuota,
 } from './quota-store.mjs'
 import { classifyTask, orderModels } from './model-router.mjs'
-import { TOOL_SCHEMAS, executeTool } from './tools.mjs'
+import { selectToolSchemas } from './tools.mjs'
 import { verifyAnswer } from './verify.mjs'
 import { buildChatConversation } from './chat-prompts.mjs'
 import { htmlToPlain, plainToHtml, stripPlanJson } from './chat-text.mjs'
@@ -38,8 +38,7 @@ import {
   conversationToken, readConversationToken, createApprovalStatusHandler,
 } from './approval-http.mjs'
 import { createApprovalResumeHandlers } from './approval-resume.mjs'
-import { testToolsEnabled } from './tool-policy.mjs'
-import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
+import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
 import { REPORT_FORMATS, REPORT_FORMAT_LABELS, formatAnswerHint, resolveReportPlan } from './report-intent.mjs'
 import { reportSearchQuery, renderReportHtml } from './report-build.mjs'
 import { reportExportContext, findExistingPreparedReport } from './report-job-product.mjs'
@@ -143,6 +142,7 @@ export function createRunContext(scope) {
     signal: controller.signal,
     modelConfigs,
     activeTools,
+    toolNames: new Set(activeTools.map(tool => tool.function.name)),
     automationSeed,
     callModel,
     reviewResearch: async messages => {
@@ -441,18 +441,9 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
   // 正是线上「无限正在思考」且 45s 超时兜底看似没生效的根因。客户端断开必然伴随 res close。
   res.on('close', close)
 
-  // 「立即执行」模式下直接把 create_automation 从工具表里摘掉：
-  // 光靠 system 说不许建，弱模型仍会把执行文案当成新建任务去追问排期；工具不在，就无从误调。
-  // 工作台轮次不进 Agent 循环（页面结构由 page-generator 单独生成），这里只保留 automationRun 的差异。
-  const scheduledReadOnly = new Set(['get_current_time','calculate','get_weather','web_search','read_url','stock_quote'])
-  const baseTools = scheduledOwner
-    ? TOOL_SCHEMAS.filter(tool => scheduledReadOnly.has(tool.function.name))
-    : body.automationRun === true
-      ? TOOL_SCHEMAS.filter(tool => tool.function.name !== 'create_automation')
-      : TOOL_SCHEMAS
-  // load_skill 默认关闭：现在的 flash 模型偏弱，多一个工具容易乱调，只有 AGENT_SKILL_TOOL=1 才挂上。
-  const skillToolOn = skillToolEnabled()
-  const activeTools = skillToolOn && !scheduledOwner ? [...baseTools, LOAD_SKILL_TOOL] : baseTools
+  const toolMode = { scheduled: Boolean(scheduledOwner), automationRun: body.automationRun === true, demoMode }
+  const skillToolOn = !scheduledOwner && skillToolEnabled()
+  const activeTools = selectToolSchemas(toolMode, skillToolOn)
   // 新建自动化任务弹窗发起的一轮：四项条件在弹窗里已经填齐。
   // 带着结构化 seed 进来，一是让模型不用再追问、直接调工具，二是参数以用户填的为准。
   // 前端 payload 不可信：上面已用 sanitizeAutomationSeed 清洗，这里直接用清洗后的结果。
@@ -492,7 +483,8 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     intentMode: intent.mode,
     workbenchRound,
     workbenchNeedsClarify,
-    demoMode,
+    ...toolMode,
+    approvalOwner: owner,
     automationSeed,
     continuation,
     reportFormats,
@@ -501,6 +493,13 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     // 不新增数据源；空串时不会触发。
     reportQuery: reportRound ? reportSearchQuery(lastUserText) : '',
     activeToolNames: activeTools.map(tool => tool.function.name),
+  }
+
+  function sendApprovalUnavailable(persistentCheckpoint) {
+    const reason = persistentCheckpoint
+      ? '生产环境的跨进程审批恢复尚未完成初始化，本次删除未执行。'
+      : '删除审批持久化未配置（DATABASE_URL 缺失），本次删除未执行。'
+    sse(res, 'run.error', { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', message: `${reason}普通聊天仍可继续，请联系管理员完成持久化恢复配置后再试。`, outcome: 'not_executed', retryable: false })
   }
 
   try {
@@ -515,10 +514,7 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     const pendingInterrupt = Array.isArray(result?.__interrupt__) ? result.__interrupt__[0]?.value : null
     if (pendingInterrupt?.kind === 'approval') {
       if (process.env.VERCEL_ENV === 'production' && !hasApprovalPersistence()) {
-        const reason = persistentCheckpoint
-          ? '生产环境的跨进程审批恢复尚未完成初始化，本次删除未执行。'
-          : '删除审批持久化未配置（DATABASE_URL 缺失），本次删除未执行。'
-        sse(res, 'run.error', { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', message: `${reason}普通聊天仍可继续，请联系管理员完成持久化恢复配置后再试。`, outcome: 'not_executed', retryable: false })
+        sendApprovalUnavailable(persistentCheckpoint)
         return
       }
       const tokenPayload = verifiedConversation ?? { id: randomUUID(), allowDelete: false }
@@ -551,11 +547,15 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
         }
       }
       approvalRecords.set(detail.approvalId, record)
-      approvalRuntimes.set(threadId, { graph, ctx, config, detail, record, createdAt, used: false, running: false, executionStarted: false, executionOutcome: null, sourceRes: res })
+      approvalRuntimes.set(threadId, { demoMode, approvalOwner: owner, graph, ctx, config, detail, record, createdAt, used: false, running: false, executionStarted: false, executionOutcome: null, sourceRes: res })
       sse(res, 'approval.required', detail)
       sse(res, 'run.paused', { threadId, approvalId: pendingInterrupt.approvalId })
     }
   } catch (error) {
+    if (error?.code === 'APPROVAL_PERSISTENCE_UNAVAILABLE') {
+      sendApprovalUnavailable(hasPersistentCheckpointConfig())
+      return
+    }
     // 尽力把失败告诉前端：连接真断了写入会被 sse 内部吞掉，不会抛错。
     // diagnostic 只带阶段与耗时（不含模型名 / 地址 / 密钥），用来区分
     // 「上游没响应」「我们自己的截止时间掐断」「提前断流」这几种情况。

@@ -241,17 +241,4 @@ export function skillToolEnabled(env = process.env) {
   return String(env?.AGENT_SKILL_TOOL ?? '').trim() === '1'
 }
 
-export const LOAD_SKILL_TOOL = {
-  type: 'function',
-  function: {
-    name: 'load_skill',
-    description: '按名称加载一个技能的完整说明。只有当用户需求明显匹配下面某个技能时才调用。',
-    parameters: {
-      type: 'object',
-      properties: {
-        name: { type: 'string', description: '技能名，必须是技能清单里列出的名字' },
-      },
-      required: ['name'],
-    },
-  },
-}
+export { LOAD_SKILL_TOOL } from './tools.mjs'

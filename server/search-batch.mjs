@@ -1,4 +1,5 @@
-import { executeTool } from './tools.mjs'
+import { toolAccess } from './tool-authorization.mjs'
+import { executeTool, validToolArgs } from './tools.mjs'
 import { resolveSearchQueryTime } from './report-freshness.mjs'
 
 const MAX_BATCH = 6
@@ -26,12 +27,16 @@ export function comparisonPlan(question) {
 // 同一轮只发出一组进度事件，内部每个调用仍保留自己的 id、结果和错误。
 export async function runSearchBatch(ctx, state, calls, contextForCall, search = executeTool) {
   if ((!state.flags.followUpBatch && calls.length < 2) || calls.length > MAX_BATCH || !calls.every(c => c.function.name === 'web_search')) return null
+  const access = toolAccess(state, ctx)
+  // 独立批处理可由调用方显式提供检索器。使用默认执行器或带有运行权限时必须核对授权。
+  const scoped = search === executeTool || state.input.activeToolNames !== undefined || ctx.toolNames
+  if (scoped && !access.allows('web_search')) return null
   const remaining = contextForCall().searchTimeoutMs
   if (remaining != null && remaining < 6000) return null
   const inputs = calls.map(c => {
     try { return JSON.parse(c.function.arguments) } catch { return null }
   })
-  if (inputs.some(a => typeof a?.query !== 'string' || !a.query.trim())) return null
+  if (inputs.some(a => !validToolArgs('web_search', a))) return null
   const round = state.step
   const plan = state.flags.followUpBatch || state.flags.comparison
   const topics = plan?.subjects ?? inputs.map(a => a.query)
@@ -48,7 +53,7 @@ export async function runSearchBatch(ctx, state, calls, contextForCall, search =
     try {
       if (ctx.isClosed() || ctx.signal?.aborted) throw new Error()
       return await search('web_search', args, {
-        ...context, userText: state.input.lastUserContent,
+        ...context, access, userText: state.input.lastUserContent,
         searchTimeoutMs: Math.min(8000, context.searchTimeoutMs ?? 8000),
       })
     } catch {

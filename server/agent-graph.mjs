@@ -8,8 +8,8 @@ import { comparisonPlan, comparisonGaps, runSearchBatch } from './search-batch.m
 import { allowsResearch, researchFacets, researchRounds } from './research-rounds.mjs'
 import { requestedPages, userUrls } from './web-reader.mjs'
 import { needsPlan, planTasks, reviewTasks } from './task-plan.mjs'
-import { READ_URL_TOOL, TOOL_META, executeTool, isBroadTodayNewsRequest, weatherLocationGrounded } from './tools.mjs'
-import { detectIntent, requestsAutomationCreation, continuesAutomationCreation } from './intent.mjs'
+import { READ_URL_TOOL, TOOL_META, executeTool, toolNotAllowed, validToolArgs, isBroadTodayNewsRequest, weatherLocationGrounded } from './tools.mjs'
+import { toolAccess } from './tool-authorization.mjs'
 import { stripExtraDate, unsupportedAction, verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { isAgentBudgetExhausted, isModelCallTimeout, reportSearchTimeoutMs, shouldForceSearchForReport, shouldStopAgentForReport } from './turn-budget.mjs'
 import { prepareQuestionGroup } from './ask-user-question.mjs'
@@ -162,7 +162,7 @@ export function buildChatGraph(ctx, options = {}) {
 
   // create_automation 返回 created:false 时的确定性发卡：ask_user_question 不可用时回退原逻辑。
   function emitAutomationQuestion(state, output, args, sources = []) {
-    if (!state.input.activeToolNames?.includes('ask_user_question')) return false
+    if (!toolAccess(state, ctx).allows('ask_user_question')) return false
     const { fields, questions } = buildAutomationQuestions(output)
     if (!questions.length) return false
     const known = { ...(output.known ?? {}), ...(args && typeof args === 'object' ? args : {}) }
@@ -222,6 +222,34 @@ export function buildChatGraph(ctx, options = {}) {
     return { next: 'end' }
   }
 
+  // 模型、正文补调用和 checkpoint 恢复使用相同的参数，弹窗和已验证的续接条件优先。
+  function callArgs(call, input) {
+    const { name, arguments: raw } = call.function
+    let args
+    try { args = JSON.parse(raw) } catch { throw new Error('工具参数无效') }
+    if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('工具参数无效')
+    return name === 'create_automation' && input.automationSeed ? { ...args, ...input.automationSeed } : args
+  }
+
+  function validateBatch(state, calls, access) {
+    const ids = new Set()
+    const readsPage = calls.some(c => c.function.name === 'read_url')
+    return calls.map(call => {
+      const { name } = call.function
+      const risk = assertToolAllowed(name)
+      if (typeof call.id !== 'string' || !call.id.trim() || Object.hasOwn(Object.prototype, call.id) || ids.has(call.id)) {
+        throw new Error('工具调用标识无效')
+      }
+      ids.add(call.id)
+      const args = callArgs(call, state.input)
+      if (!validToolArgs(name, args) || (risk === 'dangerous' && !getApprovalTarget(name, args))) {
+        throw new Error('工具参数无效')
+      }
+      if (!access.accepts(name, args) || (readsPage && risk !== 'read')) throw new Error('本轮未授权该工具')
+      return args
+    })
+  }
+
   // agent：原 while(true) 循环体里「调模型」到「决定下一步」的全部逻辑：
   //   步数用尽 capped 提示 → newsFailed 判断 → callModel →
   //   toolCalls 为空时：漏项补做 / 只出 JSON 重试 / 纸面工具调用 / 提工具不调重试 / clarifyQuestion 纠正 →
@@ -255,23 +283,14 @@ export function buildChatGraph(ctx, options = {}) {
       const answer = '<p>未能读取指定网页正文，无法根据原文作答。请确认链接无需登录且可公开访问，或粘贴需要分析的内容。</p>'
       return { clarifyChecked: answer, final: { answer, text: answer, textChunks: [answer], newsFailed: false }, next: 'finalize' }
     }
-    const readOnly = flags.repair || state.toolLog.some(t => t.name === 'read_url' && t.ok)
-    const allowCall = name => !readOnly || riskOf(name) === 'read'
-    const permitted = name => allowCall(name) && (name !== 'create_workbench'
-      || detectIntent(state.input.lastUserContent).mode === 'workbench')
-    const automationAvailable = !readOnly && state.input.activeToolNames.includes('create_automation')
-    const available = ctx.activeTools.filter(t => allowCall(t.function.name) && (!flags.writeBlocked || permitted(t.function.name))
-      && !(flags.automationBlocked && t.function.name === 'create_automation'))
-    if (userUrls(state.input.lastUserContent).length ||
-        (!state.input.reportFormats?.length && state.collectedSources.some(s => s.kind === 'web') && !isBroadTodayNewsRequest(state.input.lastUserContent))) {
+    const access = toolAccess(state, ctx)
+    const { automationRequested, automationAllowed } = access
+    const available = ctx.activeTools.filter(({ function: { name } }) => access.enabled(name)
+      && (!flags.writeBlocked || access.allows(name)) && !(flags.automationBlocked && name === 'create_automation'))
+    if (access.allows('read_url') && (userUrls(state.input.lastUserContent).length ||
+        (!state.input.reportFormats?.length && !isBroadTodayNewsRequest(state.input.lastUserContent)))) {
       available.push(READ_URL_TOOL)
     }
-    const automationRequested = automationAvailable
-      && (Boolean(state.input.automationSeed) || requestsAutomationCreation(state.input.lastUserContent))
-    // 结构化卡片续接已由服务端验签 + 会话状态校验，不必再靠上一条助手消息的文字猜意图。
-    const automationAllowed = automationRequested
-      || Boolean(state.input.continuation)
-      || (automationAvailable && continuesAutomationCreation(state.input.messages ?? []))
     const todayNews = isBroadTodayNewsRequest(state.input.lastUserContent)
     const newsFailed = todayNews
       && state.toolLog.some(entry => entry.name === 'web_search')
@@ -306,7 +325,7 @@ export function buildChatGraph(ctx, options = {}) {
     // 没有草稿也是合法输入：报告阶段只依赖检索到的资料，不依赖这段草稿。
     const emptyDraft = () => ({ answer: '', text: '', textChunks: [], newsFailed: false, skipResearch: true })
 
-    if (reportRound && reportBudget && allowsResearch(state) && remaining >= reportBudget.reserveMs + 6500) {
+    if (reportRound && reportBudget && allowsResearch(state, ctx) && remaining >= reportBudget.reserveMs + 6500) {
       const initial = !step && comparisonPlan(state.input.lastUserContent)
       const followUpBatch = step === 1 && flags.comparison && comparisonGaps(flags.comparison, state.toolLog)
       const batch = initial || followUpBatch
@@ -329,7 +348,7 @@ export function buildChatGraph(ctx, options = {}) {
     }
 
     // 已经有检索结果且明确要求多个指标时，把草稿时间让给逐项补查。报告仍统一生成一次。
-    if (reportRound && allowsResearch(state) && researchFacets(state.input.lastUserContent).length >= 2
+    if (reportRound && allowsResearch(state, ctx) && researchFacets(state.input.lastUserContent).length >= 2
         && state.toolLog.some(t => t.name === 'web_search' && t.ok)) {
       return { conversation: nextConversation, capped, final: null, next: 'report' }
     }
@@ -381,7 +400,7 @@ export function buildChatGraph(ctx, options = {}) {
           // 强制补搜索也要看剩余预算：不够覆盖一次完整检索就别搜，否则会把报告预留吃掉。
           const canForceSearch = !searched
             && !flags.reportSearchForced
-            && state.input.activeToolNames.includes('web_search')
+            && access.allows('web_search')
             && typeof ctx.reportRemainingMs === 'function'
             && shouldForceSearchForReport({
               remainingMs: ctx.reportRemainingMs(),
@@ -416,7 +435,14 @@ export function buildChatGraph(ctx, options = {}) {
       }
     }
     if (ctx.isClosed()) return { next: 'end', conversation: nextConversation, capped }
-    const permittedCalls = modelResult.toolCalls.filter(c => permitted(c.function.name))
+    // 在候选工具过滤前阻断整批，避免生产环境的危险调用被当成普通误调后静默重试。
+    for (const call of modelResult.toolCalls) assertDangerousExecutionAvailable(call.function.name)
+    if (modelResult.toolCalls.length > 1 && modelResult.toolCalls.some(c => c.function.name === 'ask_user_question')) {
+      throw new Error('确认问题不能与其他工具同时调用，请重试')
+    }
+    // 未请求的自动化交给下方专用纠错提示，不允许进入执行节点。
+    const permittedCalls = modelResult.toolCalls.filter(c => access.accepts(c.function.name)
+      || (c.function.name === 'create_automation' && access.enabled(c.function.name)))
     if (permittedCalls.length !== modelResult.toolCalls.length && !permittedCalls.length && !flags.writeBlocked && !capped) {
       return {
         flags: { ...flags, writeBlocked: true }, step: step + 1, next: 'agent',
@@ -443,26 +469,6 @@ export function buildChatGraph(ctx, options = {}) {
       ? { text: fallback, textChunks: [fallback] } : modelResult
 
     if (toolCalls.length === 0) {
-      // ── 漏项补做：多诉求任务里模型常常做完前几项就收口，把「建一个自动化任务」
-      // 这类要求整段忘掉（正文里还说已经做了）。收口前补一次，不给它悄悄跳过的机会。
-      if (!capped && !flags.automationTried) {
-        const alreadyCalled = state.toolLog.some(entry => entry.name === 'create_automation')
-        if (automationRequested && !alreadyCalled) {
-          return {
-            conversation: [...nextConversation,
-              { role: 'assistant', content: '还有一项要求没执行，我补上。' },
-              {
-                role: 'user',
-                content: '（系统提示：用户还要求创建一个自动化任务，你还没有调用 create_automation。现在立刻调用它把任务建好（周期和时刻按用户原话）。这一轮只调用工具、不要写正文，完整回答等所有工具都执行完再一次性写。）',
-              }],
-            flags: { ...flags, automationTried: true },
-            capped,
-            step: step + 1,
-            next: 'agent',
-          }
-        }
-      }
-
       // 模型不再请求工具 → 这一轮就是最终回答。此时才发 answer.start 并回放正文，
       // 前端逐块收到 delta，仍有逐字渲染的观感，但绝不会跟工具阶段重叠。
       // 模型有时会只输出执行意图 JSON 却不真的调工具，这种 JSON 绝不能当正文给用户看。
@@ -493,12 +499,12 @@ export function buildChatGraph(ctx, options = {}) {
       const fakeMatch = /^([a-z_]+)\s*[:：]?\s*(\{[\s\S]*\})\s*$/.exec(fakeBody)
       // 只认本轮真正挂上的工具：automationRun / workbench 轮次已把 create_automation 摘掉，
       // 这里若仍按全量 TOOL_SCHEMAS 判断，模型把调用写成正文文本就会被替它真执行，等于绕过摘除。
-      const parsedName = fakeMatch && permitted(fakeMatch[1]) && (state.input.activeToolNames.includes(fakeMatch[1]) || fakeMatch[1] === 'read_url')
-        && (fakeMatch[1] !== 'create_automation' || automationAllowed) ? fakeMatch[1] : null
+      if (fakeMatch) assertDangerousExecutionAvailable(fakeMatch[1])
+      const parsedName = !capped && fakeMatch && access.allows(fakeMatch[1]) ? fakeMatch[1] : null
       // 明确要求今日新闻概览时，模型漏掉工具调用也要先执行真实搜索，不能直接凭记忆作答。
       const needsNewsSearch = !parsedName && !capped && isBroadTodayNewsRequest(state.input.lastUserContent)
         && !state.toolLog.some(entry => entry.name === 'web_search')
-        && state.input.activeToolNames.includes('web_search')
+        && access.allows('web_search')
       const fakeName = parsedName || (needsNewsSearch ? 'web_search' : null)
       let fakeArgs = null
       if (parsedName) { try { fakeArgs = JSON.parse(fakeMatch[2]) } catch { fakeArgs = null } }
@@ -525,6 +531,26 @@ export function buildChatGraph(ctx, options = {}) {
         const answer = '<p>您选择跳过，我暂时无法完成需要该信息的操作。您可以随时补充后继续。</p>'
         return { conversation: nextConversation, capped, final: { answer, text: answer, textChunks: [answer], newsFailed }, next: 'finalize' }
       }
+      // ── 漏项补做：多诉求任务里模型常常做完前几项就收口，把「建一个自动化任务」
+      // 这类要求整段忘掉（正文里还说已经做了）。收口前补一次，不给它悄悄跳过的机会。
+      if (!capped && !flags.automationTried) {
+        const alreadyCalled = state.toolLog.some(entry => entry.name === 'create_automation')
+        if (automationRequested && !alreadyCalled) {
+          return {
+            conversation: [...nextConversation,
+              { role: 'assistant', content: '还有一项要求没执行，我补上。' },
+              {
+                role: 'user',
+                content: '（系统提示：用户还要求创建一个自动化任务，你还没有调用 create_automation。现在立刻调用它把任务建好（周期和时刻按用户原话）。这一轮只调用工具、不要写正文，完整回答等所有工具都执行完再一次性写。）',
+              }],
+            flags: { ...flags, automationTried: true },
+            capped,
+            step: step + 1,
+            next: 'agent',
+          }
+        }
+      }
+
       if (!flags.toolMentionRetried && !capped && /工具|需要[^，。；]{0,6}(查|搜索|检索|获取)|无法(提供|获取)[^，。；？！]{0,8}最新/.test(plainNow)) {
         return {
           conversation: [...nextConversation,
@@ -568,12 +594,6 @@ export function buildChatGraph(ctx, options = {}) {
 
     const questionCalls = toolCalls.filter(tc => tc.function.name === 'ask_user_question')
     if (questionCalls.length) {
-      if (!state.input.activeToolNames?.includes('ask_user_question')) {
-        throw new Error('确认问题工具未启用')
-      }
-      if (toolCalls.length !== 1) {
-        throw new Error('确认问题不能与其他工具同时调用，请重试')
-      }
       const questions = prepareQuestionGroup(questionCalls[0].function.arguments || '{}', state.input.lastUserContent)
       const questionIntro = ctx.htmlToPlain(ctx.stripPlanJson(text || '')).trim()
       emitQuestionCard({ intro: questionIntro || CLARIFY_INTRO, questions, source: 'clarification' })
@@ -586,9 +606,11 @@ export function buildChatGraph(ctx, options = {}) {
     // 直接用上次结果回灌，不执行也不发事件——否则用户会看到「获取重庆天气」重复两遍，
     // 既浪费步数又显得笨。（写工具不去重，每次调用都可能有副作用。）
     const cacheKeyOf = (tc) => {
-      if (tc.function.name === 'create_automation') return ''
+      if (riskOf(tc.function.name) !== 'read') return ''
       try {
-        return `${tc.function.name}:${JSON.stringify(JSON.parse(tc.function.arguments || '{}'))}`
+        const args = callArgs(tc, state.input)
+        if (!access.allows(tc.function.name, args) || !validToolArgs(tc.function.name, args)) return ''
+        return `${tc.function.name}:${JSON.stringify(args)}`
       } catch { return '' }
     }
     if (toolCalls.length > 0 && toolCalls.every(tc => {
@@ -625,12 +647,12 @@ export function buildChatGraph(ctx, options = {}) {
   // 危险工具批次在任何 plan/tool 事件或工具副作用之前暂停。
   async function approval(state) {
     const calls = state.pending?.calls ?? []
+    const parsedArgs = validateBatch(state, calls, toolAccess(state, ctx))
     const approvals = state.approvals ?? {}
     const target = calls.find(call => riskOf(call.function.name) === 'dangerous' && approvals[call.id] === undefined && !state.conversationAllowed)
     if (!target) return { next: 'tools' }
-    assertToolAllowed(target.function.name)
     const approvalId = target.approvalId
-    const safeArgs = (() => { try { return JSON.parse(target.function.arguments || '{}') } catch { return {} } })()
+    const safeArgs = parsedArgs[calls.indexOf(target)]
     const targetName = getApprovalTarget(target.function.name, safeArgs)
     if (!targetName) throw new Error('无法安全识别删除目标，已阻止执行')
     const answer = interrupt({ kind: 'approval', approvalId, tool: target.function.name, targetName })
@@ -649,7 +671,7 @@ export function buildChatGraph(ctx, options = {}) {
       if (call.function.name !== 'get_weather') return false
       let args
       try { args = JSON.parse(call.function.arguments || '{}') } catch { return false }
-      return !weatherLocationGrounded(args.location, messages)
+      return !weatherLocationGrounded(args?.location, messages)
     })
     if (ungroundedWeather) {
       if (state.input.lastUserContent?.trim() === `${WEATHER_LOCATION_QUESTION}\n已跳过`) {
@@ -660,7 +682,7 @@ export function buildChatGraph(ctx, options = {}) {
         ctx.emit('run.end', { text: answer, plainText: ctx.htmlToPlain(answer), usage: ctx.usage, sources: [], followUps: [] })
         return { next: 'end' }
       }
-      if (!state.input.activeToolNames?.includes('ask_user_question')) {
+      if (!toolAccess(state, ctx).allows('ask_user_question')) {
         throw new Error('无法确认天气查询地点，且确认问题工具未启用')
       }
       const questions = prepareQuestionGroup({ questions: [{ title: WEATHER_LOCATION_QUESTION, type: 'text' }] }, state.input.lastUserContent)
@@ -670,13 +692,11 @@ export function buildChatGraph(ctx, options = {}) {
     const augmented = calls.map(call => riskOf(call.function.name) === 'dangerous' ? { ...call, approvalId: randomUUID() } : call)
     return { pending: { calls: augmented, source }, next: augmented.some(call => riskOf(call.function.name) === 'dangerous' && !(state.approvals ?? {})[call.id] && !state.conversationAllowed) ? 'approval' : 'tools' }
   }
-  // tools：原「const plan = buildPlanRound(toolCalls) …… for (const tc of toolCalls) {…} step++」整段，
-  //   以及原纸面工具调用分支里「plan.summary → tool.call → executeTool → tool.result」那段。
-  //   source === 'fake' 时保持原纸面分支的差异：不套 automationSeed、userText 用 lastUserContent、
-  //   toolLog 不写 raw、不写 toolCache、额外 push 那条空 content 的 assistant 消息（原代码在纸面分支里 push 的）。
-  //   结束后 pending=null, step+1, next='agent'。
+  // 恢复后重新校验整批，再发执行事件，任何工具都不能复用其他调用的批准。
   async function tools(state) {
     const { calls, source } = state.pending
+    const access = toolAccess(state, ctx)
+    const parsedArgs = validateBatch(state, calls, access)
     const step = state.step
     let conversation = state.conversation
     const toolLog = [...state.toolLog]
@@ -685,7 +705,7 @@ export function buildChatGraph(ctx, options = {}) {
     for (const call of calls) {
       const risk = assertToolAllowed(call.function.name)
       assertDangerousExecutionAvailable(call.function.name)
-      if (risk === 'dangerous' && state.approvals?.[call.id] === undefined && !state.conversationAllowed) throw new Error('危险工具尚未获得审批')
+      if (risk === 'dangerous' && !['approve', 'reject'].includes(state.approvals?.[call.id]) && !state.conversationAllowed) throw new Error('危险工具尚未获得审批')
     }
     const toolCache = { ...state.toolCache }
     let clarifyQuestion = state.clarifyQuestion
@@ -701,7 +721,7 @@ export function buildChatGraph(ctx, options = {}) {
         : null
       return {
         demo: state.input.demoMode,
-        readableUrls: [...userUrls(state.input.lastUserContent), ...collectedSources.filter(s => s.kind === 'web').map(s => s.url)],
+        access, readableUrls: access.readableUrls,
         canRead: toolLog.filter(t => t.name === 'read_url').length < 3,
         loadSkill: ctx.loadSkill,
         skillToolEnabled: ctx.skillToolEnabled === true,
@@ -711,63 +731,13 @@ export function buildChatGraph(ctx, options = {}) {
       }
     }
 
+    // 正文补调用只补齐 assistant 消息，后续校验、审批、执行和回执与结构化调用共用。
     if (source === 'fake') {
-      const tc = calls[0]
-      const fakeArgs = JSON.parse(tc.function.arguments || '{}')
-      const plan = ctx.buildPlanRound([tc], state.input.lastUserContent, toolLog)
-      ctx.emit('plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
+      const [tc] = calls
       conversation = [...conversation, { role: 'assistant', content: '', tool_calls: [{ id: tc.id, type: 'function', function: tc.function }] }]
-      const action = ctx.describeToolAction(tc.function.name, fakeArgs)
-      ctx.emit('tool.call', { callId: tc.id, name: tc.function.name, label: action, icon: TOOL_META[tc.function.name]?.icon ?? 'tool', running: `正在${action}`, round: step, args: fakeArgs })
-      const decision = state.approvals?.[tc.id] ?? (state.conversationAllowed ? 'approve' : undefined)
-      const dangerous = riskOf(tc.function.name) === 'dangerous'
-      // 拒绝不产生工具副作用，因此不创建写前记录；只把审批结果原子写成 not_executed。
-      let startResult
-      if (dangerous && decision !== 'reject') {
-        startResult = normalizeWriteAhead(await ctx.markToolExecutionStart?.(tc.approvalId, tc.id, decision))
-      }
-      let result
-      if (startResult?.created === false && startResult?.state === 'consumed') {
-        // 幂等：已收口的调用只能读既有 outcome，绝不再次触发副作用。
-        result = { ok: false, output: { idempotent: true, outcome: startResult.outcome } }
-      } else if (decision === 'reject') {
-        result = { ok: false, output: { rejected: true, message: '用户拒绝了这个操作。不要重试，直接告诉用户已取消。' } }
-      } else {
-        result = await executeTool(tc.function.name, fakeArgs, {
-          ...searchContextForCall(),
-          userText: state.input.lastUserContent,
-        })
-      }
-      if (dangerous && startResult?.created !== false) {
-        await ctx.markToolExecutionResult?.(tc.approvalId, decision === 'reject' ? 'not_executed' : result.ok ? 'executed' : 'unknown', tc.id)
-      }
-      if (tc.function.name === 'create_automation' && result.output?.created === false && result.output?.question) {
-        clarifyQuestion = String(result.output.question)
-      }
-      ctx.emit('tool.result', {
-        callId: tc.id, name: tc.function.name, label: action, ok: result.ok, round: step,
-        output: tc.function.name === 'read_url' && result.ok
-          ? { url: result.output.url, truncated: result.output.truncated, characters: result.output.text.length } : result.output,
-        ...(dangerous ? {
-          approvalId: tc.approvalId,
-          approvalDecision: decision,
-          approvalStatus: decision === 'reject' ? 'rejected'
-            : startResult?.created === false ? (startResult.outcome === 'executed' ? 'approved' : 'failed')
-              : result.ok ? 'approved' : 'failed',
-        } : {}),
-      })
-      if (result.ok && Array.isArray(result.output?.sources) && result.output.sources.length) {
-        collectedSources.push(...result.output.sources)
-      }
-      conversation = [...conversation, { role: 'tool', tool_call_id: tc.id, content: JSON.stringify(result.output) }]
-      toolLog.push({ name: tc.function.name, ok: Boolean(result.ok), output: result.output })
-      // created:false 时由服务端直接弹确认卡；ask_user_question 不可用时保留原文本转述逻辑。
-      if (tc.function.name === 'create_automation' && result.output?.created === false
-        && emitAutomationQuestion(state, result.output, fakeArgs, collectedSources)) return { next: 'end' }
-      return { conversation, toolLog, collectedSources, clarifyQuestion, pending: null, step: step + 1, next: 'agent' }
     }
 
-    if ((calls.length > 1 || state.flags.followUpBatch) && state.input.activeToolNames.includes('web_search')) {
+    if (source !== 'fake' && (calls.length > 1 || state.flags.followUpBatch) && access.allows('web_search')) {
       const batch = await runSearchBatch(ctx, state, calls, searchContextForCall)
       if (batch) return batch
     }
@@ -779,35 +749,21 @@ export function buildChatGraph(ctx, options = {}) {
     // 不必等 tool.call 才出现动作行，避免工具很快返回时「摘要 → 完成」之间没有任何执行反馈。
     ctx.emit('plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
 
-    for (const tc of calls) {
+    for (const [index, tc] of calls.entries()) {
       if (ctx.isClosed()) return { next: 'end' }
       const meta = TOOL_META[tc.function.name] ?? { label: tc.function.name, icon: 'tool', running: `正在执行 ${tc.function.name}` }
-      let args = {}
-      try { args = JSON.parse(tc.function.arguments || '{}') } catch { /* 参数不是 JSON，按空对象执行，工具会回灌错误 */ }
-      // 弹窗创建：用户填的条件是唯一事实来源，模型漏字段/改时刻都以 seed 为准，
-      // 避免它把「每天 15:49」写成 09:00 或反过来追问用户。
-      if (state.input.automationSeed && tc.function.name === 'create_automation') {
-        const seed = state.input.automationSeed
-        args = {
-          ...args,
-          title: seed.title || args.title,
-          goal: seed.goal || args.goal,
-          cycle: seed.cycle || args.cycle,
-          time: seed.time || args.time,
-          weekdays: seed.weekdays?.length ? seed.weekdays : args.weekdays,
-          monthDays: seed.monthDays?.length ? seed.monthDays : args.monthDays,
-        }
-      }
+      const args = parsedArgs[index]
       // UI 不显示工具名，显示带执行对象的动作：获取重庆天气 / 计算 (128*36+50)/2。
       const action = ctx.describeToolAction(tc.function.name, args)
       ctx.emit('tool.call', { callId: tc.id, name: tc.function.name, label: action, icon: meta.icon, running: `正在${action}`, round: step, args })
 
       const decision = state.approvals?.[tc.id] ?? (state.conversationAllowed ? 'approve' : undefined)
       const dangerous = riskOf(tc.function.name) === 'dangerous'
-      // 与纸面分支同一条写前规则：hook 失败立刻抛错，executeTool 绝不会先跑；
+      // 授权撤销后不再开始写入。写前 hook 失败立刻抛错，executeTool 绝不会先跑；
       // 拒绝不需要写前记录，created=false 的两种状态也不会再次触发副作用。
+      const denied = dangerous && !access.allows(tc.function.name, args)
       let startResult
-      if (dangerous && decision !== 'reject') {
+      if (dangerous && decision === 'approve' && !denied) {
         startResult = normalizeWriteAhead(await ctx.markToolExecutionStart?.(tc.approvalId, tc.id, decision))
       }
       let result
@@ -815,20 +771,25 @@ export function buildChatGraph(ctx, options = {}) {
         result = { ok: false, output: { idempotent: true, outcome: startResult.outcome } }
       } else if (decision === 'reject') {
         result = { ok: false, output: { rejected: true, message: '用户拒绝了这个操作。不要重试，直接告诉用户已取消。' } }
+      } else if (denied) {
+        result = toolNotAllowed()
       } else {
         result = await executeTool(tc.function.name, args, {
           // 每个工具调用前重算检索额度：前一个 web_search 花掉的时间不能再留给后一个。
-          ...searchContextForCall(),
+          ...searchContextForCall(), decision,
           // 弹窗创建以表单为准，不拿用户原话卡时刻
           userText: state.input.automationSeed ? '' : state.input.lastUserContent,
         })
       }
       if (dangerous && startResult?.created !== false) {
-        await ctx.markToolExecutionResult?.(tc.approvalId, decision === 'reject' ? 'not_executed' : result.ok ? 'executed' : 'unknown', tc.id)
+        // 写前撤权直接拒绝。若在等待写前记录时撤权，执行入口的再次校验也能证明工具未运行。
+        const notExecuted = decision === 'reject' || result.notExecuted === true
+        const outcome = notExecuted ? 'not_executed' : result.ok ? 'executed' : 'unknown'
+        await ctx.markToolExecutionResult?.(tc.approvalId, outcome, tc.id)
       }
       // 条件不齐时任务并没有创建：动作文案改成「核对任务条件」，
       // 否则用户展开执行过程会看到「创建自动化任务」已完成，误以为已经建好。
-      const resultLabel = tc.function.name === 'create_automation' && result.output?.created === false ? '核对任务条件' : action
+      const resultLabel = source !== 'fake' && tc.function.name === 'create_automation' && result.output?.created === false ? '核对任务条件' : action
       ctx.emit('tool.result', {
         callId: tc.id, name: tc.function.name, label: resultLabel, ok: result.ok, round: step,
         output: tc.function.name === 'read_url' && result.ok
@@ -855,8 +816,8 @@ export function buildChatGraph(ctx, options = {}) {
       conversation = [...conversation, { role: 'tool', tool_call_id: tc.id, content: JSON.stringify(result.output) }]
       // 自检依据：工具名、是否成功、真实产出。只记事实，不做解释。
       // raw 是模型的原始参数（跑批留档用，verify 不读它）。
-      toolLog.push({ name: tc.function.name, ok: Boolean(result.ok), output: result.output, raw: tc.function.arguments })
-      const cacheKey = tc.function.name === 'create_automation' ? '' : `${tc.function.name}:${JSON.stringify(args)}`
+      toolLog.push({ name: tc.function.name, ok: Boolean(result.ok), output: result.output, ...(source === 'fake' ? {} : { raw: tc.function.arguments }) })
+      const cacheKey = source === 'fake' || riskOf(tc.function.name) !== 'read' ? '' : `${tc.function.name}:${JSON.stringify(args)}`
       if (cacheKey && result.ok) toolCache[cacheKey] = result.output
     }
     // 同批其他工具都已经执行完，事件、toolLog 与 collectedSources 都已收齐，才发卡结束本轮。
@@ -981,7 +942,7 @@ export function buildChatGraph(ctx, options = {}) {
       return { next: 'end' }
     }
     const report = Boolean(state.input.reportFormats?.length)
-    if (!report && !state.flags.researchChecked && !state.flags.repair && allowsResearch(state) && ctx.reportRemainingMs) {
+    if (!report && !state.flags.researchChecked && !state.flags.repair && allowsResearch(state, ctx) && ctx.reportRemainingMs) {
       const result = await researchRounds(ctx, state)
       if (ctx.isClosed()) return { next: 'end' }
       if (result.changed || result.sources.some(s => s.body)) {
