@@ -8,6 +8,7 @@ import { QUOTA_MODE, getQuotaStore, resolveQuotaSubject, resolveQuotaSubjectSecr
 import { matchesApprovalScope } from './tool-authorization.mjs'
 import { selectToolSchemas } from './tools.mjs'
 import { buildChatGraph, RECURSION_LIMIT } from './agent-graph.mjs'
+import { pauseLocalApproval, finishLocalApproval, expireLocalApproval, releaseTerminalCheckpoint, releaseExpiredCheckpoint } from './checkpoint-lifecycle.mjs'
 import { getCheckpointer } from './checkpointer.mjs'
 import { idempotencyKeyFor, newLeaseOwner, OUTCOMES } from './approval-store.mjs'
 import { skillToolEnabled } from './skills.mjs'
@@ -87,6 +88,13 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
         decision: body.decision, now: Date.now(),
       })
     } catch (error) {
+      if (error?.code === 'APPROVAL_EXPIRED') {
+        try {
+          const record = await store.getApproval({ threadId, approvalId: body.approvalId })
+          const saver = await getCheckpointer()
+          await releaseExpiredCheckpoint(store, buildChatGraph({}, { checkpointer: saver }), saver, record)
+        } catch { /* 无法确认当前暂停点时保持原样 */ }
+      }
       claimFailureResponse(res, error)
       return
     }
@@ -197,6 +205,7 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
       } else {
         const outcome = finalOutcome()
         await store.markExecutionResult({ approvalId: body.approvalId, threadId, owner: leaseOwner, outcome })
+        await releaseTerminalCheckpoint(store, graph, saver, { approvalId: body.approvalId, threadId })
         sse(res, 'run.end', { text: '', followUps: [] })
       }
     } catch (error) {
@@ -217,7 +226,7 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
   async function runChatResume(req, res) {
     if (process.env.AGENT_APPROVAL_PERSISTENCE === '1' && !hasApprovalPersistence()) { sendJson(res, 503, { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', error: '已启用审批持久化但 DATABASE_URL 缺失，审批恢复不可用', outcome: 'unknown', retryable: false }); return }
     if (process.env.VERCEL_ENV === 'production' && !hasApprovalPersistence()) { sendJson(res, 503, { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', error: '生产审批恢复不可用：持久化未配置；该请求未执行任何工具', outcome: 'not_executed', retryable: false }); return }
-    // 本地无 DATABASE_URL 时允许使用 getLocalCheckpointer() 的 MemorySaver 在当前进程内恢复。
+    // 本地暂停图仅保留自己的 MemorySaver，在当前进程内恢复。
     // 它不支持进程重启恢复；生产环境始终在上方 fail-closed。
     let body
     try { const chunks = []; for await (const chunk of req) chunks.push(chunk); body = JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { sendJson(res, 400, { code: 'INVALID_REQUEST', error: 'invalid JSON body', outcome: 'not_executed', retryable: true }); return }
@@ -254,14 +263,18 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
     if (!runtime || runtime.detail.approvalId !== body.approvalId || !record || record.threadId !== body.threadId) {
       // 决定已提交但同批工具尚未执行的旧审批：明确拒绝重复确认，且绝不执行任何工具。
       // 不能把它当成"结果未知可重试"，也不能凭新审批的占位值给出 outcome。
-      if (record?.state === 'submitted') {
+      if (record?.threadId === body.threadId && record.state === 'expired') {
+        claimFailureResponse(res, { code: 'APPROVAL_EXPIRED' })
+        return
+      }
+      if (record?.threadId === body.threadId && record.state === 'submitted') {
         sendJson(res, 409, { code: 'APPROVAL_DECISION_SUBMITTED', error: '该审批的决定已提交，正在等待同批其他审批完成后统一执行；请勿重复确认，也不要重复发起删除', outcome: 'unknown', retryable: false })
         return
       }
       // 旧审批已被后续审批覆盖时，仍按它自己的生命周期记录给出真实 outcome，不拿新审批的占位值。
       const outcome = record?.threadId === body.threadId && record.outcome
         ? record.outcome
-        : runtime?.executionOutcome ?? 'unknown'
+        : 'unknown'
       sendJson(res, 409, { code: 'APPROVAL_ALREADY_CONSUMED', error: '这个操作已经处理过或结果无法确认，请勿重试', outcome, retryable: false })
       return
     }
@@ -272,11 +285,8 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
     // 生命周期优先于一切：正在恢复中的同一审批再次请求必须明确 in_progress，不能因为占位已登记说成已消费。
     if (runtime.running || record.state === 'in_progress') { sendJson(res, 409, { code: 'APPROVAL_IN_PROGRESS', error: '这个操作正在处理中，结果尚未确认，请勿重试', outcome: 'unknown', retryable: false }); return }
     if (runtime.used || record.state === 'consumed' || record.state === 'expired' || processedApprovals.has(body.approvalId)) { sendJson(res, 409, { code: 'APPROVAL_ALREADY_CONSUMED', error: '这个操作已经处理过或结果无法确认，请勿重试', outcome: runtime.executionOutcome ?? record.outcome ?? 'unknown', retryable: false }); return }
-    if (Date.now() - runtime.createdAt > approvalExpiryMs) {
-      runtime.used = true
-      runtime.executionOutcome = 'not_executed'
-      record.state = 'expired'
-      record.outcome = 'not_executed'
+    if (Date.now() >= runtime.createdAt + approvalExpiryMs) {
+      expireLocalApproval(body.threadId, body.approvalId)
       sendJson(res, 410, { code: 'APPROVAL_EXPIRED', error: '确认已过期，请重新发起', outcome: 'not_executed', retryable: false })
       return
     }
@@ -349,10 +359,10 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
         const nextCreatedAt = Date.now()
         const nextDetail = { ...runtime.detail, approvalId: nextInterrupt.approvalId, tool: nextInterrupt.tool, targetName, label: `删除「${targetName}」`, summary: `删除「${targetName}」前需要您确认`, createdAt: nextCreatedAt }
         const nextRecord = { threadId: body.threadId, approvalId: nextInterrupt.approvalId, detail: nextDetail, createdAt: nextCreatedAt, state: 'pending', outcome: null }
-        approvalRecords.set(nextRecord.approvalId, nextRecord)
         runtime.detail = nextDetail
         runtime.record = nextRecord
         runtime.createdAt = nextCreatedAt; runtime.running = false; runtime.used = false; runtime.executionStarted = false; runtime.executionOutcome = null
+        pauseLocalApproval(runtime)
         sse(res, 'approval.required', { ...runtime.detail, conversationKey: detail.conversationKey })
         sse(res, 'run.paused', { threadId: body.threadId, approvalId: nextInterrupt.approvalId })
       } else {
@@ -373,7 +383,11 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
       record.state = 'consumed'
       record.outcome = outcome
       sse(res, 'run.error', { code: error?.code ?? 'APPROVAL_RESUME_FAILED', message: error?.message ?? '审批恢复失败', outcome, retryable: false })
-    } finally { unbind(); try { res.end() } catch {} }
+    } finally {
+      unbind()
+      finishLocalApproval(runtime)
+      try { res.end() } catch {}
+    }
   }
 
   return { rebuildRunContext, handleChatResume }
