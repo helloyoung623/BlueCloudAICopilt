@@ -7,9 +7,9 @@ import { cn } from "./ui/utils";
 import { useLocale } from "../i18n";
 
 export type TaskArtifactExtension = "pdf" | "docx" | "xlsx" | "pptx" | "html" | "eml" | "md";
-// source="report" 表示这是本轮真实生成的调研报告，文件内容在本机 IndexedDB 里，
+// source="report" 指本机 IndexedDB；"cloud-report" 指 Google 账号私有云仓库。
 // 点下载要真的取出来存盘；没有 source 的是旧卡片（示例产物），保持原来的示例提示。
-export type TaskArtifact = { id: string; name: string; extension: TaskArtifactExtension; size: string; source?: "report" };
+export type TaskArtifact = { id: string; name: string; extension: TaskArtifactExtension; size: string; source?: "report" | "cloud-report" };
 export type LocatedTaskArtifact = TaskArtifact & { messageIndex: number };
 
 const ARTIFACT_ICONS: Record<TaskArtifactExtension, string> = {

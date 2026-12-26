@@ -7,6 +7,7 @@
 // 收尾或取消，全程不出网、不访问真实模型。
 import { createServer } from "node:http";
 import { createCloudAutomationHandler } from "../../server/cloud-automation.mjs";
+import { createCloudGeneratedReportsHandler } from "../../server/cloud-generated-reports.mjs";
 import { createCloudConversationsHandler } from "../../server/cloud-conversations.mjs";
 import { issueModelToken } from "../../server/model-access.mjs";
 const CLOUD_TEST_SECRET = "test-only-cloud-history-signing-secret";
@@ -151,6 +152,23 @@ function createMockApi() {
         return next.revision;
       },
     }
+  });
+  mock.cloudReports = new Map();
+  mock.handleCloudGeneratedReports = createCloudGeneratedReportsHandler({
+    secret: CLOUD_TEST_SECRET, store: {
+      async put(owner,file) {
+        if (mock.cloudReportFail) throw Error("mock upload failed");
+        const key = owner + "/" + file.id;
+        if (mock.cloudReports.has(key)) return mock.cloudReports.get(key).digest === file.digest;
+        mock.cloudReports.set(key,file); return true;
+      },
+      async get(owner,id) { return mock.cloudReports.get(owner + "/" + id); },
+      async list(owner) {
+        return { files:[...mock.cloudReports.entries()].filter(([k])=>k.startsWith(owner+"/")).map(([,f])=>({
+          file_id:f.id, conversation_id:f.conversationId,name:f.name,format:f.format,size_bytes:f.bytes.length,created_at:new Date().toISOString(),
+        })), next:null };
+      },
+    },
   });
   const pendingWaiters = [];
 
@@ -662,6 +680,11 @@ export async function startApp(options = {}) {
     if (pathname === "/api/automation") {
       if (!hub.mock) { res.writeHead(503).end(); return; }
       void hub.mock.handleCloudAutomation(req, res);
+      return;
+    }
+    if (pathname === "/api/generated-reports") {
+      if (!hub.mock) { res.writeHead(503).end(); return; }
+      void hub.mock.handleCloudGeneratedReports(req,res);
       return;
     }
     if (pathname === "/api/conversations") {

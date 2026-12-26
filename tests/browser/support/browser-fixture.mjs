@@ -40,7 +40,7 @@ export function createBrowserTimingRecorder() {
   };
 }
 
-export function setupBrowserFixture(setFixture, { probe = false } = {}) {
+export function setupBrowserFixture(setFixture, { probe = false, extraArgs = [] } = {}) {
   let app;
   let browser;
   const timing = createBrowserTimingRecorder();
@@ -50,7 +50,7 @@ export function setupBrowserFixture(setFixture, { probe = false } = {}) {
     browser = await puppeteer.launch({
       executablePath: resolveChrome(),
       headless: "new",
-      args: BROWSER_ARGS,
+      args: [...BROWSER_ARGS, ...extraArgs],
     });
     setFixture({ app, browser });
   }));

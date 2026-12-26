@@ -1,0 +1,123 @@
+import { createClient } from '@supabase/supabase-js'
+import { createHash } from 'node:crypto'
+import { authenticatedChatOwner } from './cloud-conversations.mjs'
+import { loadModelSwitch, parseEnvFile } from './env.mjs'
+
+export const MAX_GENERATED_FILE_BYTES = 2_500_000
+const MAX_JSON_BYTES = 3_400_000
+const BUCKET = 'bluecloud-generated-reports'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const MIMES = {docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pdf: 'application/pdf', md: 'text/markdown'}
+
+export function validatedReport(body) {
+  if (!body || typeof body.id !== 'string' || !UUID.test(body.id) || !Number.isSafeInteger(body.conversationId) || body.conversationId <= 0 || !Number.isSafeInteger(body.runId) || body.runId < 0) return null
+  const {id, name, format, conversationId, runId, base64} = body
+  if (!Object.hasOwn(MIMES, format) || typeof name !== 'string' || !name.endsWith('.' + format) || !name.trim() || name.length > 240 || /[\\/\x00-\x1f\x7f]/.test(name)) return null
+  if (typeof base64 !== 'string' || base64.length > Math.ceil(MAX_GENERATED_FILE_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return null
+  const bytes = Buffer.from(base64, 'base64')
+  if (!bytes.length || bytes.length > MAX_GENERATED_FILE_BYTES || bytes.toString('base64') !== base64) return null
+  if (format === 'pdf' && !bytes.subarray(0,5).equals(Buffer.from('%PDF-'))) return null
+  if (format === 'docx' && !bytes.subarray(0,4).equals(Buffer.from([80,75,3,4]))) return null
+  const digest = createHash('sha256').update(bytes).digest('hex')
+  return {id, name, format, conversationId, runId, bytes, digest, mime: MIMES[format]}
+}
+
+function json(res, status, body) {
+  res.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'})
+  res.end(JSON.stringify(body))
+}
+
+async function readBody(req) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    if (Buffer.byteLength(JSON.stringify(req.body)) > MAX_JSON_BYTES) throw new Error('large')
+    return req.body
+  }
+  let size = 0
+  const chunks = []
+  for await (const chunk of req) {
+    size += Buffer.byteLength(chunk)
+    if (size > MAX_JSON_BYTES) throw new Error('large')
+    chunks.push(Buffer.from(chunk))
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}
+
+function supabaseStore() {
+  const env = parseEnvFile()
+  const url = process.env.SUPABASE_URL || env.SUPABASE_URL
+  const key = process.env.SUPABASE_SERVER_SECRET_KEY || env.SUPABASE_SERVER_SECRET_KEY
+  if (!url || !key?.startsWith('sb_secret_')) return null
+  const client = createClient(url, key, { auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:(url,init)=>fetch(url,{...init,signal:AbortSignal.timeout(12000)})} })
+  const table = () => client.from('bluecloud_generated_reports')
+  const read = async (owner,id) => {
+    const {data,error} = await table().select('*').eq('owner_id',owner).eq('file_id',id).maybeSingle()
+    if (error) throw Error('metadata read failed')
+    return data
+  }
+  return {
+    async put(owner,file) {
+      const row = {owner_id:owner,file_id:file.id,conversation_id:file.conversationId,run_id:file.runId,name:file.name,format:file.format,sha256:file.digest,size_bytes:file.bytes.length}
+      // Reserve immutable metadata first. A retry can repair a pending upload without overwriting another file.
+      const {error} = await table().upsert(row,{onConflict:'owner_id,file_id',ignoreDuplicates:true})
+      if (error) throw Error('metadata reserve failed')
+      const old = await read(owner,file.id)
+      if (!old || Object.entries(row).some(([k,v]) => String(old[k]) !== String(v))) return false
+      if (old.ready) return true
+      const object = owner + '/' + file.id
+      const {error: uploadError} = await client.storage.from(BUCKET).upload(object,file.bytes,{contentType:file.mime,upsert:true})
+      if (uploadError) throw Error('storage unavailable')
+      const {error: updateError} = await table().update({ready:true}).eq('owner_id',owner).eq('file_id',file.id).eq('sha256',file.digest)
+      if (updateError) throw Error('metadata finalize failed')
+      return true
+    },
+    async list(owner, after) {
+      let query = table().select('file_id,conversation_id,name,format,size_bytes,created_at').eq('owner_id',owner).eq('ready',true).order('file_id').limit(101)
+      if (after) query = query.gt('file_id',after)
+      const {data,error}=await query
+      if (error) throw Error('metadata unavailable')
+      const files=data.slice(0,100)
+      return {files,next:data.length>100 ? files.at(-1).file_id : null}
+    },
+    async get(owner,id) {
+      const row = await read(owner,id)
+      if (!row?.ready || !Object.hasOwn(MIMES,row.format)) return null
+      const {data,error} = await client.storage.from(BUCKET).download(owner + '/' + id)
+      if (error || !data) throw Error('storage unavailable')
+      const bytes = Buffer.from(await data.arrayBuffer())
+      if (bytes.length !== Number(row.size_bytes) || bytes.length > MAX_GENERATED_FILE_BYTES || createHash('sha256').update(bytes).digest('hex') !== row.sha256) throw Error('storage integrity failure')
+      return {bytes,mime:MIMES[row.format]}
+    }
+  }
+}
+
+export function createCloudGeneratedReportsHandler({secret=loadModelSwitch().secret,now=Date.now,store=supabaseStore()}={}) {
+  return async (req,res) => {
+    const auth = req.headers.authorization
+    const owner = authenticatedChatOwner(typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7) : null,secret,now())
+    if (!owner) return json(res,401,{ok:false})
+    if (!store) return json(res,503,{ok:false})
+    try {
+      if (req.method === 'GET') {
+        const params = new URL(req.url || '/', 'http://localhost').searchParams
+        const id=params.get('id')
+        if (id === null) {
+          const after=params.get('after')
+          if (after && !UUID.test(after)) return json(res,400,{ok:false})
+          return json(res,200,{ok:true,...await store.list(owner,after)})
+        }
+        if (!UUID.test(id)) return json(res,400,{ok:false})
+        const file = await store.get(owner,id)
+        if (!file) return json(res,404,{ok:false})
+        res.writeHead(200,{'Content-Type':file.mime,'Content-Length':file.bytes.length,'Content-Disposition':'attachment','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
+        return res.end(file.bytes)
+      }
+      if (req.method !== 'PUT') return json(res,405,{ok:false})
+      let body
+      try { body=await readBody(req) } catch { return json(res,413,{ok:false}) }
+      const file=validatedReport(body)
+      if (!file) return json(res,400,{ok:false})
+      if (!await store.put(owner,file)) return json(res,409,{ok:false})
+      return json(res,200,{ok:true})
+    } catch { return json(res,503,{ok:false}) }
+  }
+}

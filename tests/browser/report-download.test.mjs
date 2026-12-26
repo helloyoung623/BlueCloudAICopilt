@@ -1,4 +1,4 @@
-import { switchFixtureMode } from "./harness.mjs";
+import { switchFixtureMode, cloudTestToken, clickSidebarTask, clickText } from "./harness.mjs";
 // 调研报告的可下载文件：聊天里的产物卡片、顶部「产物」面板都必须真的把文件交给浏览器，
 // 刷新后仍然能下载；本地存不下时不许留下点不开的卡片，要有明确提示。
 //
@@ -84,7 +84,7 @@ async function streamReportTurn(page, mock, files, { answer = "<p>已根据本�
   })), true);
   files.forEach((file, index) => {
     assert.equal(session.write(frame("report.file", {
-      id: `report-${index + 1}`,
+      id: file.id ?? `report-${index + 1}`,
       name: file.name,
       format: file.format,
       mime: file.rendered.mime,
@@ -339,4 +339,52 @@ test("切到演示模式：看不到真实模式生成的报告卡片，切回�
     await page.waitForSelector(cardSelector("report-1"), { timeout: 10000 });
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
+});
+
+test("Google 报告只存在云端，清理浏览器后会话及资料库下载同一字节，另一个账号无权读取", {timeout:90000}, async () => {
+  await withPage(browser,app,async ({page,mock}) => {
+    const owner="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+    const other="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
+    const id="cccccccc-cccc-4ccc-cccc-cccccccccccc";
+    const login = async who => {
+      await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
+      await page.evaluate(({who,token})=>{
+        localStorage.clear();
+        localStorage.setItem("wb:login-session","google:"+who);
+        localStorage.setItem("wb:demo-mode","off");
+        localStorage.setItem("wb:model-access",JSON.stringify({token,expiresAt:Date.now()+3600000}));
+      }, {who,token:cloudTestToken(who)});
+      await page.reload({waitUntil:"domcontentloaded"});
+      await page.waitForSelector(CHAT_TEXTAREA,{timeout:15000});
+    };
+    await login(owner);
+    await streamReportTurn(page,mock,[{id,name:DOCX_NAME,format:"docx",rendered:DOCX}]);
+    await page.waitForSelector(cardSelector(id),{timeout:10000});
+    assert.equal(mock.cloudReports.size,1);
+    for(let i=0;i<50 && !mock.cloudRows.get(owner)?.conversations.some(c=>c.messages.some(m=>m.artifacts?.some(a=>a.id===id)));i++) await sleep(200);
+    assert.ok(mock.cloudRows.get(owner)?.conversations.some(c=>c.messages.some(m=>m.artifacts?.some(a=>a.id===id && a.source==="cloud-report"))));
+    await page.evaluate(async ()=>{ for(const db of await indexedDB.databases()) if(db.name) indexedDB.deleteDatabase(db.name); });
+    await login(owner);
+    const task=mock.cloudRows.get(owner).conversations.find(c=>c.messages.some(m=>m.artifacts?.some(a=>a.id===id)));
+    await waitForText(page,task.title);
+    assert.ok(await clickSidebarTask(page,task.title), "source conversation should open");
+    await page.waitForSelector(cardSelector(id),{timeout:10000});
+    await installDownloadCapture(page);
+    await page.hover(cardSelector(id));
+    await page.click(cardSelector(id)+' button[aria-label="下载"]');
+    await page.waitForFunction(()=>window.__reportDownloads?.length===1,{timeout:8000});
+    assert.equal((await downloadsWithDigest(page))[0].sha,DOCX_SHA);
+    assert.ok(await clickText(page,"资料库"));
+    await page.waitForSelector('button[aria-label="文件操作 '+DOCX_NAME+'"]',{timeout:10000});
+    await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');
+    assert.ok(await clickText(page,"下载"));
+    await page.waitForFunction(()=>window.__reportDownloads?.length===1,{timeout:8000});
+    assert.equal((await downloadsWithDigest(page))[0].sha,DOCX_SHA);
+    assert.equal(mock.cloudReports.size,1);
+    await login(other);
+    assert.ok(await clickText(page,"资料库"));
+    await waitForText(page,"资料库");
+    assert.equal(await page.evaluate(name=>document.body.innerText.includes(name),DOCX_NAME),false);
+    assert.equal(await page.evaluate(async id=>(await fetch("/api/generated-reports?id="+id,{headers:{Authorization:"Bearer "+JSON.parse(localStorage.getItem("wb:model-access")).token}})).status,id),404);
+  }, {isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
 });

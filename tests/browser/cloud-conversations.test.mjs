@@ -5,11 +5,12 @@ import { createAutomation, openAutomationCardPage, TITLE } from "./support/regre
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app, browser;
-setupBrowserFixture(fixture => { ({ app, browser } = fixture); });
+setupBrowserFixture(fixture => { ({ app, browser } = fixture); }, { extraArgs: ["--enable-unsafe-swiftshader"] });
 const A = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 const B = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
 const legacyKey = "bluecloud.app.conversations";
 async function login(page, owner, clear = false) {
+  await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
   await page.evaluate(({ owner, token, clear }) => {
     if (clear) localStorage.clear();
     localStorage.setItem("wb:login-session", "google:" + owner);
@@ -116,7 +117,7 @@ test("Google 自动化云端保存，保留源对话与真实设置，换账号�
 });
 
 
-test("Google 载入只展示品牌动效，动画结束不提前打开空历史，失败可重试", async () => {
+test("Google 静态品牌兜底不强制等待动画，仍等待数据，失败可重试", async () => {
   await withPage(browser, app, async ({ page, mock }) => {
     // 让 WebGL 不可用，确认品牌静态 fallback。重启模拟冷启动，云端门控独立于旧 splash。
     await page.evaluateOnNewDocument(() => {
@@ -157,4 +158,39 @@ test("Google 载入只展示品牌动效，动画结束不提前打开空历史�
     await page.waitForSelector('textarea[placeholder="描述任务"]', {timeout: 5000});
     assert.equal(await page.$("[data-logo-splash]"), null);
   }, { isolated: true, skipSplash: true, login: false, modelAutostart: false, ready: async () => {} });
+});
+
+
+test("Google 快速加载仍播完一轮品牌翻转，慢请求播完后继续等待数据", {timeout:30000}, async () => {
+  await withPage(browser, app, async ({page,mock}) => {
+    await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"no-preference"}]);
+    const start = async (owner, delay) => {
+      mock.automationReadDelay = delay;
+      await page.evaluate(({ owner, token }) => {
+        localStorage.clear();
+        localStorage.setItem("wb:login-session", "google:" + owner);
+        localStorage.setItem("wb:demo-mode", "off");
+        localStorage.setItem("wb:model-access", JSON.stringify({ token, expiresAt: Date.now() + 3600000 }));
+      }, {owner,token:cloudTestToken(owner)});
+      await page.reload({waitUntil:"domcontentloaded"});
+      await page.waitForFunction(() => {
+        const canvas = document.querySelector("[data-logo-splash] canvas");
+        return canvas && getComputedStyle(canvas).visibility === "visible";
+      }, {timeout:5000});
+      return Date.now();
+    };
+    const fast = await start(A, 50);
+    await sleep(300);
+    assert.equal(await page.$('textarea[placeholder="描述任务"]'), null, "云端很快返回也不提前卸载动画");
+    await page.waitForSelector('textarea[placeholder="描述任务"]', {timeout:7000});
+    assert.ok(Date.now() - fast >= 3450, "真实 0.7s 停留与 3s 翻转需完整播放");
+    assert.equal(await page.$("[data-logo-splash]"), null);
+    const slow = await start(B, 5300);
+    await sleep(3900);
+    assert.ok(Date.now() - slow >= 3700);
+    assert.ok(await page.$("[data-logo-splash]"), "翻转播完而云端仍未就绪，保持品牌标志");
+    assert.equal(await page.$('textarea[placeholder="描述任务"]'), null);
+    await page.waitForSelector('textarea[placeholder="描述任务"]', {timeout:5000});
+    assert.equal(await page.$("[data-logo-splash]"), null);
+  }, {isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
 });
