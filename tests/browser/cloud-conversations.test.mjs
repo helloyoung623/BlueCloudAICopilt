@@ -145,7 +145,7 @@ test("Google 静态品牌兜底不强制等待动画，仍等待数据，失败�
       return r.width <= 1 && r.height <= 1;
     }));
     assert.equal(await page.$('textarea[placeholder="描述任务"]'), null);
-    await waitForText(page, "暂时无法读取云端聊天记录或自动化任务，请重试。");
+    await waitForText(page, "暂时无法读取云端聊天记录、自动化任务或项目，请重试。");
     assert.equal(await page.$("[data-logo-splash]"), null);
     assert.ok(await page.evaluate(() => document.body.innerText.includes("退出登录")));
     mock.automationFailRead = false;
@@ -165,7 +165,8 @@ test("Google 快速加载仍播完一轮品牌翻转，慢请求播完后继续�
   await withPage(browser, app, async ({page,mock}) => {
     await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"no-preference"}]);
     const start = async (owner, delay) => {
-      mock.automationReadDelay = delay;
+      mock.automationReadDelay = 50;
+      mock.cloudProjectsReadDelay = delay;
       await page.evaluate(({ owner, token }) => {
         localStorage.clear();
         localStorage.setItem("wb:login-session", "google:" + owner);

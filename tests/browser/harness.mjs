@@ -175,7 +175,7 @@ function createMockApi() {
   mock.cloudProjects=new Map();
   mock.cloudProjectFiles=new Map();
   mock.handleCloudProjects=createCloudProjectsHandler({secret:CLOUD_TEST_SECRET,store:{
-    async read(owner,after){ const row=mock.cloudProjects.get(owner)??{revision:0,projects:[]}; return {revision:row.revision,projects:row.projects.filter(p=>p.id>after),next:null}; },
+    async read(owner,after){ if(mock.cloudProjectsReadDelay) await sleep(mock.cloudProjectsReadDelay); if(mock.cloudProjectsFailRead) throw Error("mock project read failure"); const row=mock.cloudProjects.get(owner)??{revision:0,projects:[]}; return {revision:row.revision,projects:row.projects.filter(p=>p.id>after),next:null}; },
     async write(owner,{revision,upserts,deletes}){
       if(mock.cloudProjectFailWrite) throw Error("mock project failure");
       const row=mock.cloudProjects.get(owner)??{revision:0,projects:[]};
