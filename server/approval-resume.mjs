@@ -167,6 +167,7 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
 
     const finalOutcome = () => outcomes.get(body.approvalId)
       ?? (body.decision === 'reject' && !toolCallIds.has(body.approvalId) ? 'not_executed' : 'unknown')
+    const unbind = resumed.ctx.bindResumeCancellation(res)
     try {
       const result = await graph.invoke(new Command({ resume: { approvalId: body.approvalId, decision: body.decision, scope: body.scope ?? 'once' } }), resumed.config)
       const nextInterrupt = Array.isArray(result?.__interrupt__) ? result.__interrupt__[0]?.value : null
@@ -206,7 +207,7 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
       if (!started) await releaseUnstartedClaim(store, threadId, body.approvalId, leaseOwner)
       else try { await store.markExecutionResult({ approvalId: body.approvalId, threadId, owner: leaseOwner, outcome: 'unknown' }) } catch { /* 保留 in_progress，等租约兜底 */ }
       sse(res, 'run.error', { code: error?.code ?? 'APPROVAL_RESUME_FAILED', message: error?.message ?? '审批恢复失败', outcome, retryable: false })
-    } finally { try { res.end() } catch {} }
+    } finally { unbind(); try { res.end() } catch {} }
   }
 
   async function handleChatResume(req, res) {
@@ -313,6 +314,7 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
     runtime.ctx.rebindResponse(res)
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
     sse(res, 'run.resume', { threadId: body.threadId, approvalId: body.approvalId, decision: body.decision, ...(approvedConversation ? { conversationKey: detail.conversationKey } : {}) })
+    const unbind = runtime.ctx.bindResumeCancellation(res)
     try {
       const result = await runtime.graph.invoke(new Command({ resume: { approvalId: body.approvalId, decision: body.decision, scope: body.scope ?? 'once' } }), runtime.config)
       const nextInterrupt = Array.isArray(result?.__interrupt__) ? result.__interrupt__[0]?.value : null
@@ -371,7 +373,7 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
       record.state = 'consumed'
       record.outcome = outcome
       sse(res, 'run.error', { code: error?.code ?? 'APPROVAL_RESUME_FAILED', message: error?.message ?? '审批恢复失败', outcome, retryable: false })
-    } finally { try { res.end() } catch {} }
+    } finally { unbind(); try { res.end() } catch {} }
   }
 
   return { rebuildRunContext, handleChatResume }

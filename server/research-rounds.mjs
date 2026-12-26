@@ -1,3 +1,4 @@
+import { executionBudget } from './execution-budget.mjs'
 import { collectReportSources, MAX_SOURCES, reportSearchQuery } from './report-build.mjs'
 import { resolveSearchQueryTime } from './report-freshness.mjs'
 import { toolAccess } from './tool-authorization.mjs'
@@ -36,7 +37,7 @@ function missingFacets(facets, sources) {
 export function allowsResearch(state, ctx = {}) {
   const { lastUserContent: question, reportFormats, intentMode } = state.input
   const report = reportFormats?.length > 0
-  if (state.final?.skipResearch || !toolAccess(state, ctx).allows('web_search') || state.capped || state.flags?.reportSearchForced
+  if (!executionBudget(ctx, state).remaining() || state.final?.skipResearch || !toolAccess(state, ctx).allows('web_search') || state.capped || state.flags?.reportSearchForced
       || isBroadTodayNewsRequest(question) || /(?:不要|不必|禁止|无需|不用|别|不允许)(?:再|额外)?(?:联网|搜索|检索|上网)|仅(?:根据|依据|使用)|只(?:根据|依据|使用|看|读)|do not (?:search|browse)/i.test(question)) return false
   if (!report) {
     if (!state.toolLog.some(t => t.name === 'web_search')) return false
@@ -75,6 +76,7 @@ async function review(ctx, state, sources, queries) {
 // 初次检索由主图完成。如果模型漏调则补上首轮。每次追加前都重新核对已有资料。
 export async function researchRounds(ctx, state, { search = executeTool, reader = readPage } = {}) {
   const access = toolAccess(state, ctx)
+  const budget = executionBudget(ctx, state)
   const question = state.input.lastUserContent
   const report = Boolean(state.input.reportFormats?.length)
   const remaining = () => ctx.reportRemainingMs() - (report ? ctx.reportReserveMs : 16000)
@@ -91,11 +93,17 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
 
   async function read(batch, limit) {
     const timeoutMs = Math.min(3000, remaining())
-    if (stopped() || timeoutMs < 500) return
+    if (stopped() || !budget.remaining() || timeoutMs < 500) return
     const targets = batch.filter(s => access.canReadSource(s.url) && !s.demo && !s.body && !attempted.has(s.url))
-      .slice(0, Math.max(0, Math.min(limit, 3 - attempted.size)))
+      .slice(0, Math.max(0, Math.min(limit, 3 - attempted.size, budget.remaining())))
     for (const s of targets) attempted.add(s.url)
-    const enriched = await enrichSources(targets, { signal: ctx.signal, timeoutMs }, reader)
+    const enriched = await enrichSources(targets, { signal: ctx.signal, timeoutMs }, async url => {
+      const result = await budget.run('read_url', { url }, { searchTimeoutMs: Math.min(timeoutMs, remaining()) },
+        async (_, args, options) => ({
+          ok: true, output: await reader(args.url, { signal: options.toolSignal, timeoutMs: options.searchTimeoutMs }),
+        }))
+      return result.ok ? result.output : null
+    })
     enriched.forEach((s, i) => { if (s.body) targets[i].body = s.body })
   }
 
@@ -107,7 +115,7 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
   const max = initialMissing ? 3 : 2
   const known = new Set(sources.map(key))
   let kept = sources.length
-  for (let i = 0; enabled && !stopped() && i < max; i++) {
+  for (let i = 0; enabled && !stopped() && budget.remaining() && i < max; i++) {
     const first = initialMissing && i === 0
     if (remaining() < (first ? 2000 : 6000)) break
     const uncovered = missingFacets(facets, sources)
@@ -122,14 +130,14 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
     const args = { query, count: 4 }
     const callId = 'research-' + step
     const name = 'web_search'
-    if (!access.allows(name, args) || !validToolArgs(name, args)) break
+    if (!budget.canRun(name, args) || !access.allows(name, args) || !validToolArgs(name, args)) break
     const label = ctx.describeToolAction(name, args)
     const plan = ctx.buildPlanRound([{ id: callId, function: { name, arguments: JSON.stringify(args) } }], question, log)
     ctx.emit('plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
     ctx.emit('tool.call', { callId, name, label, icon: TOOL_META[name].icon, running: '正在' + label, round: step, args })
-    const result = await search(name, args, {
+    const result = await budget.run(name, args, {
       access, signal: ctx.signal, userText: question, demo: state.input.demoMode, searchTimeoutMs: Math.min(6500, Math.max(0, remaining())),
-    })
+    }, search)
     if (stopped()) break
     ctx.emit('tool.result', { callId, name, label, ok: result.ok, output: result.output, round: step++ })
     const entry = { name, raw: JSON.stringify(args), ...result }
@@ -159,5 +167,5 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
     const missing = missingFacets(facets, sources).filter(term => ['市场规模', '市场份额', '定价', '典型客户'].includes(term))
     if (missing.length) limitation += '现有资料不足以确认以下指标或案例：' + missing.join('、') + '。'
   }
-  return { sources, log, step, changed, limitation }
+  return { execution: budget.snapshot(), sources, log, step, changed, limitation }
 }

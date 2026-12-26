@@ -134,8 +134,19 @@ export function createRunContext(scope) {
   })
 
   // 运行时上下文：res / AbortController / 模型配置（含 API Key）/ 函数一律走 ctx，不进图状态。
+  let requestStartedAt = turnStartedAt
+  const guardMs = resolveTurnGuardMs({ reportRound })
   const ctx = {
     res,
+    toolRemainingMs: () => guardMs - (Date.now() - requestStartedAt),
+    bindResumeCancellation(target) {
+      // 等待人工审批不占用下一次 HTTP 请求时间。工具次数与重试额度仍从 checkpoint 延续。
+      requestStartedAt = Date.now()
+      const close = () => { state.closed = true; controller.abort() }
+      target.once?.('close', close)
+      const timer = setTimeout(() => controller.abort(), guardMs)
+      return () => { clearTimeout(timer); target.off?.('close', close) }
+    },
     emit: (event, payload) => sse(state.activeRes, event, payload),
     rebindResponse: target => { state.activeRes = target; state.closed = false; state.paused = false },
     isClosed: () => state.closed,
@@ -178,7 +189,7 @@ export function createRunContext(scope) {
     // 报告轮次的预算：图里据此决定「还能不能再来一轮检索/草稿」。
     // 非报告轮次调用方不会读它，节点完全走原路径（黄金快照不受影响）。
     reportRound,
-    reportRemainingMs: () => REPORT_TURN_BUDGET_MS - (Date.now() - turnStartedAt),
+    reportRemainingMs: () => REPORT_TURN_BUDGET_MS - (Date.now() - requestStartedAt),
     reportReserveMs: REPORT_RESERVE_MS,
     reportMinAgentMs: REPORT_MIN_AGENT_MS,
     reportForcedSearchMs: REPORT_FORCED_SEARCH_MS,
@@ -511,6 +522,7 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     const config = { recursionLimit: RECURSION_LIMIT, configurable: { thread_id: threadId } }
     const startInput = initialChatState({ ...input, conversationAllowed: Boolean(verifiedConversation?.allowDelete) }, conversation)
     const result = await graph.invoke(startInput, config)
+    if (upstreamTimedOut) throw controller.signal.reason
     const pendingInterrupt = Array.isArray(result?.__interrupt__) ? result.__interrupt__[0]?.value : null
     if (pendingInterrupt?.kind === 'approval') {
       if (process.env.VERCEL_ENV === 'production' && !hasApprovalPersistence()) {

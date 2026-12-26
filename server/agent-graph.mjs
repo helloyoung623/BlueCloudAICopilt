@@ -9,6 +9,7 @@ import { allowsResearch, researchFacets, researchRounds } from './research-round
 import { requestedPages, userUrls } from './web-reader.mjs'
 import { needsPlan, planTasks, reviewTasks } from './task-plan.mjs'
 import { READ_URL_TOOL, TOOL_META, executeTool, toolNotAllowed, validToolArgs, isBroadTodayNewsRequest, weatherLocationGrounded } from './tools.mjs'
+import { executionBudget } from './execution-budget.mjs'
 import { toolAccess } from './tool-authorization.mjs'
 import { stripExtraDate, unsupportedAction, verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { isAgentBudgetExhausted, isModelCallTimeout, reportSearchTimeoutMs, shouldForceSearchForReport, shouldStopAgentForReport } from './turn-budget.mjs'
@@ -28,6 +29,7 @@ export const ChatState = Annotation.Root({
   capped: Annotation(),
   dupStreak: Annotation(),
   flags: Annotation(),          // { automationTried, jsonRetried, toolMentionRetried, fakeToolTried }
+  execution: Annotation(),     // 只记录实际调用次数、重试和不可重放的动作摘要
   toolLog: Annotation(),
   toolCache: Annotation(),      // 普通对象 { [key]: output }。原来是 Map，Map 不能序列化，必须改成对象
   collectedSources: Annotation(),
@@ -262,15 +264,16 @@ export function buildChatGraph(ctx, options = {}) {
   // 原来的 `step++; continue` 一律改成「返回 step: state.step + 1, next: 'agent'」。
   // 原来的 `if (closed) return` 一律改成 `if (ctx.isClosed()) return { next: 'end' }`。
   async function agent(state) {
-    if (ctx.isClosed()) return { next: 'end' }
+    if (ctx.isClosed() || ctx.signal?.aborted) return { next: 'end' }
 
+    const budget = executionBudget(ctx, state)
     const conversation = state.conversation
     const step = state.step
     const flags = state.flags
     // 链接阅读是用户明确要求的只读步骤，不能靠模型猜测是否有联网能力。
     const pages = requestedPages(state.input.lastUserContent)
-    if (!step && pages.length && !state.input.automationSeed && !state.input.continuation) {
-      const calls = pages.map(url => ({
+    if (!step && !state.capped && budget.remaining() && pages.length && !state.input.automationSeed && !state.input.continuation) {
+      const calls = pages.slice(0, budget.remaining()).map(url => ({
         id: randomUUID(), type: 'function', function: { name: 'read_url', arguments: JSON.stringify({ url }) },
       }))
       return {
@@ -299,7 +302,7 @@ export function buildChatGraph(ctx, options = {}) {
 
     let capped = state.capped
     let nextConversation = conversation
-    if (step >= MAX_AGENT_STEPS) {
+    if (step >= MAX_AGENT_STEPS || (!state.capped && !budget.remaining())) {
       capped = true
       nextConversation = [...conversation, {
         role: 'user',
@@ -325,11 +328,11 @@ export function buildChatGraph(ctx, options = {}) {
     // 没有草稿也是合法输入：报告阶段只依赖检索到的资料，不依赖这段草稿。
     const emptyDraft = () => ({ answer: '', text: '', textChunks: [], newsFailed: false, skipResearch: true })
 
-    if (reportRound && reportBudget && allowsResearch(state, ctx) && remaining >= reportBudget.reserveMs + 6500) {
+    if (!capped && reportRound && reportBudget && allowsResearch(state, ctx) && remaining >= reportBudget.reserveMs + 6500) {
       const initial = !step && comparisonPlan(state.input.lastUserContent)
       const followUpBatch = step === 1 && flags.comparison && comparisonGaps(flags.comparison, state.toolLog)
       const batch = initial || followUpBatch
-      if (batch) {
+      if (batch && batch.queries.length <= budget.remaining()) {
         const calls = batch.queries.map((query, i) => ({
           id: 'comparison-' + step + '-' + i, type: 'function',
           function: { name: 'web_search', arguments: JSON.stringify({ query, count: 4 }) },
@@ -383,7 +386,7 @@ export function buildChatGraph(ctx, options = {}) {
         })
       } catch (error) {
         // 用户主动停止 / 连接已断开：不换模型，也不要把「停止」当成失败报给前端。
-        if (ctx.isClosed()) return { next: 'end', conversation: nextConversation, capped }
+        if (ctx.isClosed() || ctx.signal?.aborted) return { next: 'end', conversation: nextConversation, capped }
         // 预算已经不够再换一个模型：不再发起新的草稿调用。
         // 但预算拦住的是「再换一个模型」这件事，不是上一次尝试的失败原因 ——
         // 上一次是 401 / 500 / 断流这类真实错误时，必须把原错误抛出去（不出报告文件），
@@ -398,7 +401,7 @@ export function buildChatGraph(ctx, options = {}) {
         if (reportRound && isModelCallTimeout(error)) {
           const searched = state.toolLog.some(entry => entry.name === 'web_search')
           // 强制补搜索也要看剩余预算：不够覆盖一次完整检索就别搜，否则会把报告预留吃掉。
-          const canForceSearch = !searched
+          const canForceSearch = !capped && budget.remaining() > 0 && !searched
             && !flags.reportSearchForced
             && access.allows('web_search')
             && typeof ctx.reportRemainingMs === 'function'
@@ -434,9 +437,10 @@ export function buildChatGraph(ctx, options = {}) {
         throw error
       }
     }
-    if (ctx.isClosed()) return { next: 'end', conversation: nextConversation, capped }
+    if (ctx.isClosed() || ctx.signal?.aborted) return { next: 'end', conversation: nextConversation, capped }
     // 在候选工具过滤前阻断整批，避免生产环境的危险调用被当成普通误调后静默重试。
     for (const call of modelResult.toolCalls) assertDangerousExecutionAvailable(call.function.name)
+    if (!budget.remaining()) capped = true
     if (modelResult.toolCalls.length > 1 && modelResult.toolCalls.some(c => c.function.name === 'ask_user_question')) {
       throw new Error('确认问题不能与其他工具同时调用，请重试')
     }
@@ -468,6 +472,19 @@ export function buildChatGraph(ctx, options = {}) {
     const { text, textChunks } = unrequestedAutomation
       ? { text: fallback, textChunks: [fallback] } : modelResult
 
+    // 工具已撤掉还要求调工具：模型没听话，不能再转圈。直接把已有结果收口。
+    async function finishCapped() {
+      const fallback = '<p>这个问题要跑的步骤超过了单轮上限，我先按已经拿到的结果说：能查到的部分见上，没查到的先不动手，避免给你错的结论。</p>'
+      if (await emitClarificationIfNeeded(state, fallback)) return { next: 'end' }
+      ctx.emit('answer.start', {})
+      ctx.emit('message.delta', { text: fallback })
+      ctx.emit('answer.end', { sources: state.collectedSources })
+      ctx.emit('run.end', { text: fallback, plainText: ctx.htmlToPlain(fallback), usage: ctx.usage, sources: state.collectedSources, followUps: [] })
+      return { next: 'end' }
+    }
+
+    // 超额批次不部分执行，尤其不能先执行同批写入或挂起审批。
+    if (toolCalls.length > budget.remaining()) capped = true
     if (toolCalls.length === 0) {
       // 模型不再请求工具 → 这一轮就是最终回答。此时才发 answer.start 并回放正文，
       // 前端逐块收到 delta，仍有逐字渲染的观感，但绝不会跟工具阶段重叠。
@@ -500,7 +517,8 @@ export function buildChatGraph(ctx, options = {}) {
       // 只认本轮真正挂上的工具：automationRun / workbench 轮次已把 create_automation 摘掉，
       // 这里若仍按全量 TOOL_SCHEMAS 判断，模型把调用写成正文文本就会被替它真执行，等于绕过摘除。
       if (fakeMatch) assertDangerousExecutionAvailable(fakeMatch[1])
-      const parsedName = !capped && fakeMatch && access.allows(fakeMatch[1]) ? fakeMatch[1] : null
+      const parsedName = fakeMatch && access.allows(fakeMatch[1]) ? fakeMatch[1] : null
+      if (capped && parsedName) return finishCapped()
       // 明确要求今日新闻概览时，模型漏掉工具调用也要先执行真实搜索，不能直接凭记忆作答。
       const needsNewsSearch = !parsedName && !capped && isBroadTodayNewsRequest(state.input.lastUserContent)
         && !state.toolLog.some(entry => entry.name === 'web_search')
@@ -521,9 +539,9 @@ export function buildChatGraph(ctx, options = {}) {
         const tcId = `fake_${Date.now()}`
         return {
           conversation: nextConversation,
-          ...pendingWithApprovals([{ id: tcId, function: { name: fakeName, arguments: JSON.stringify(fakeArgs) } }], 'fake', state),
           flags: { ...flags, fakeToolTried: true },
           capped,
+          ...pendingWithApprovals([{ id: tcId, function: { name: fakeName, arguments: JSON.stringify(fakeArgs) } }], 'fake', state),
         }
       }
       const skippedConfirmation = /^[^\n]+\n已跳过$/.test(state.input.lastUserContent?.trim() ?? '')
@@ -581,16 +599,7 @@ export function buildChatGraph(ctx, options = {}) {
       }
     }
 
-    // 工具已撤掉还要求调工具：模型没听话，不能再转圈。直接把已有结果收口。
-    if (capped) {
-      const fallback = '<p>这个问题要跑的步骤超过了单轮上限，我先按已经拿到的结果说：能查到的部分见上，没查到的先不动手，避免给你错的结论。</p>'
-      if (await emitClarificationIfNeeded(state, fallback)) return { next: 'end' }
-      ctx.emit('answer.start', {})
-      ctx.emit('message.delta', { text: fallback })
-      ctx.emit('answer.end', { sources: state.collectedSources })
-      ctx.emit('run.end', { text: fallback, plainText: ctx.htmlToPlain(fallback), usage: ctx.usage, sources: state.collectedSources, followUps: [] })
-      return { next: 'end' }
-    }
+    if (capped) return finishCapped()
 
     const questionCalls = toolCalls.filter(tc => tc.function.name === 'ask_user_question')
     if (questionCalls.length) {
@@ -604,7 +613,7 @@ export function buildChatGraph(ctx, options = {}) {
 
     // 重复调用吸收：模型经常把「刚查过的天气」再查一遍。整轮都是同参数重复调用时，
     // 直接用上次结果回灌，不执行也不发事件——否则用户会看到「获取重庆天气」重复两遍，
-    // 既浪费步数又显得笨。（写工具不去重，每次调用都可能有副作用。）
+    // 既浪费步数又显得笨。写入不走缓存，重复动作由执行预算拦截。
     const cacheKeyOf = (tc) => {
       if (riskOf(tc.function.name) !== 'read') return ''
       try {
@@ -639,8 +648,8 @@ export function buildChatGraph(ctx, options = {}) {
 
     return {
       conversation: withAssistant,
-      ...pendingWithApprovals(toolCalls, 'model', state),
       capped,
+      ...pendingWithApprovals(toolCalls, 'model', state),
     }
   }
 
@@ -689,6 +698,17 @@ export function buildChatGraph(ctx, options = {}) {
       emitQuestionCard({ intro: '好的，我先确认一下查询地点。', questions, source: 'clarification' })
       return { next: 'end' }
     }
+    // 在发出审批前检查重复写入和重试次数。不同工具调用 ID 不能刷新额度。
+    const budget = executionBudget(ctx, state)
+    const args = validateBatch(state, calls, toolAccess(state, ctx))
+    for (const [index, call] of calls.entries()) {
+      const name = call.function.name
+      if (!budget.canRun(name, args[index])) {
+        return { capped: true, next: 'agent', pending: null, step: state.step + 1, conversation: state.conversation }
+      }
+      // 这里只做批内预检，不提交快照。拒绝重复写入的整批请求，避免重复审批。
+      if (riskOf(name) !== 'read') budget.blockWrite(name, args[index])
+    }
     const augmented = calls.map(call => riskOf(call.function.name) === 'dangerous' ? { ...call, approvalId: randomUUID() } : call)
     return { pending: { calls: augmented, source }, next: augmented.some(call => riskOf(call.function.name) === 'dangerous' && !(state.approvals ?? {})[call.id] && !state.conversationAllowed) ? 'approval' : 'tools' }
   }
@@ -697,6 +717,7 @@ export function buildChatGraph(ctx, options = {}) {
     const { calls, source } = state.pending
     const access = toolAccess(state, ctx)
     const parsedArgs = validateBatch(state, calls, access)
+    const budget = executionBudget(ctx, state)
     const step = state.step
     let conversation = state.conversation
     const toolLog = [...state.toolLog]
@@ -750,7 +771,12 @@ export function buildChatGraph(ctx, options = {}) {
     ctx.emit('plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
 
     for (const [index, tc] of calls.entries()) {
-      if (ctx.isClosed()) return { next: 'end' }
+      if (ctx.isClosed() || ctx.signal?.aborted) {
+        for (const skipped of calls.slice(index)) {
+          if (skipped.approvalId) await ctx.markToolExecutionResult?.(skipped.approvalId, 'not_executed', skipped.id)
+        }
+        return { next: 'end', execution: budget.snapshot() }
+      }
       const meta = TOOL_META[tc.function.name] ?? { label: tc.function.name, icon: 'tool', running: `正在执行 ${tc.function.name}` }
       const args = parsedArgs[index]
       // UI 不显示工具名，显示带执行对象的动作：获取重庆天气 / 计算 (128*36+50)/2。
@@ -763,23 +789,25 @@ export function buildChatGraph(ctx, options = {}) {
       // 拒绝不需要写前记录，created=false 的两种状态也不会再次触发副作用。
       const denied = dangerous && !access.allows(tc.function.name, args)
       let startResult
-      if (dangerous && decision === 'approve' && !denied) {
+      if (dangerous && decision === 'approve' && !denied && budget.canRun(tc.function.name, args)) {
         startResult = normalizeWriteAhead(await ctx.markToolExecutionStart?.(tc.approvalId, tc.id, decision))
       }
       let result
       if (startResult?.created === false && startResult?.state === 'consumed') {
+        budget.blockWrite(tc.function.name, args)
         result = { ok: false, output: { idempotent: true, outcome: startResult.outcome } }
       } else if (decision === 'reject') {
+        budget.blockWrite(tc.function.name, args)
         result = { ok: false, output: { rejected: true, message: '用户拒绝了这个操作。不要重试，直接告诉用户已取消。' } }
       } else if (denied) {
         result = toolNotAllowed()
       } else {
-        result = await executeTool(tc.function.name, args, {
+        result = await budget.run(tc.function.name, args, {
           // 每个工具调用前重算检索额度：前一个 web_search 花掉的时间不能再留给后一个。
           ...searchContextForCall(), decision,
           // 弹窗创建以表单为准，不拿用户原话卡时刻
           userText: state.input.automationSeed ? '' : state.input.lastUserContent,
-        })
+        }, executeTool)
       }
       if (dangerous && startResult?.created !== false) {
         // 写前撤权直接拒绝。若在等待写前记录时撤权，执行入口的再次校验也能证明工具未运行。
@@ -821,10 +849,10 @@ export function buildChatGraph(ctx, options = {}) {
       if (cacheKey && result.ok) toolCache[cacheKey] = result.output
     }
     // 同批其他工具都已经执行完，事件、toolLog 与 collectedSources 都已收齐，才发卡结束本轮。
-    if (automationMissing && emitAutomationQuestion(state, automationMissing.output, automationMissing.args, collectedSources)) {
-      return { next: 'end' }
+    if (!ctx.signal?.aborted && !ctx.isClosed() && automationMissing && emitAutomationQuestion(state, automationMissing.output, automationMissing.args, collectedSources)) {
+      return { next: 'end', execution: budget.snapshot() }
     }
-    return { conversation, toolLog, collectedSources, toolCache, clarifyQuestion, pending: null, approvals: {}, conversationAllowed: state.conversationAllowed === true, step: step + 1, next: 'agent' }
+    return { execution: budget.snapshot(), conversation, toolLog, collectedSources, toolCache, clarifyQuestion, pending: null, approvals: {}, conversationAllowed: state.conversationAllowed === true, step: step + 1, next: 'agent' }
   }
 
   // finalize：原「结果自检」到「run.end」整段（verify.* → answer.* → message.delta → 推荐追问 → run.end）
@@ -942,8 +970,10 @@ export function buildChatGraph(ctx, options = {}) {
       return { next: 'end' }
     }
     const report = Boolean(state.input.reportFormats?.length)
+    let execution = state.execution
     if (!report && !state.flags.researchChecked && !state.flags.repair && allowsResearch(state, ctx) && ctx.reportRemainingMs) {
       const result = await researchRounds(ctx, state)
+      execution = result.execution
       if (ctx.isClosed()) return { next: 'end' }
       if (result.changed || result.sources.some(s => s.body)) {
         // 补充资料作为不可信数据传递，收口轮撤下工具，不能再执行写入或递归检索。
@@ -953,7 +983,7 @@ export function buildChatGraph(ctx, options = {}) {
         const collectedSources = [...state.collectedSources.filter(s => s.kind !== 'web'),
           ...result.sources.map(s => ({ title: s.title, url: s.url, kind: 'web' }))]
         return {
-          conversation, collectedSources, toolLog: result.log, step: result.step,
+          execution: result.execution, conversation, collectedSources, toolLog: result.log, step: result.step,
           flags: { ...state.flags, researchChecked: true, repair: true }, capped: true, next: 'agent',
         }
       }
@@ -961,7 +991,7 @@ export function buildChatGraph(ctx, options = {}) {
         // 未取得新证据也记录实际尝试，避免普通验收再发起同一轮补搜。
         const answer = answerHtml + (result.limitation ? `<p>${result.limitation}</p>` : '')
         return {
-          toolLog: result.log, step: result.step, tasks: await reviewTasks(ctx, state, answer),
+          execution: result.execution, toolLog: result.log, step: result.step, tasks: await reviewTasks(ctx, state, answer),
           final: { ...state.final, answer }, clarifyChecked: answer, next: 'finalize',
         }
       }
@@ -973,18 +1003,18 @@ export function buildChatGraph(ctx, options = {}) {
       && !state.toolLog.some(other => other.ok && other.name === t.name))
     const needsRead = requestedPages(state.input.lastUserContent).length > 0
       && !state.toolLog.some(t => t.name === 'read_url')
-    if (!report && !state.capped && !state.flags.repair && !state.final.newsFailed
+    if (!report && !state.capped && executionBudget(ctx, { ...state, execution }).remaining() && !state.flags.repair && !state.final.newsFailed
         && (missing.length || needsRead || (tasks.length && failed.length)) && state.step < MAX_AGENT_STEPS - 1
         && (ctx.reportRemainingMs?.() ?? Infinity) > 12000) {
       const reason = JSON.stringify({ missing: missing.map(t => t.goal), failed: failed.map(t => t.name), needsRead: Boolean(needsRead) })
       return {
-        tasks, flags: { ...state.flags, repair: true }, next: 'agent', step: state.step + 1,
+        execution, tasks, flags: { ...state.flags, repair: true }, next: 'agent', step: state.step + 1,
         conversation: [...state.conversation, { role: 'assistant', content: answerHtml },
           { role: 'user', content: '验收缺项，请补做并合并完整回答。只允许只读查询，禁止重复写操作。无法补齐的逐项说明限制。' + reason }],
       }
     }
     return {
-      tasks: tasks ?? [],
+      execution, tasks: tasks ?? [],
       clarifyChecked: answerHtml,
       next: Array.isArray(state.input.reportFormats) && state.input.reportFormats.length ? 'report' : 'finalize',
     }

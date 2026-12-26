@@ -232,7 +232,7 @@ const WEATHER_CODES = {
 }
 
 async function fetchJson(url, options) {
-  // 调用方给了 signal（检索的时间上限 / 外部中止）就用它；没给才退回原来的 12s。
+  options?.signal?.throwIfAborted()
   const response = await fetch(url, { ...options, signal: options?.signal ?? AbortSignal.timeout(12000) })
   if (!response.ok) throw new Error(`联网服务返回 ${response.status}`)
   return response.json()
@@ -278,7 +278,7 @@ export function weatherLocationGrounded(location, messages) {
     }))
 }
 
-export async function getWeather(location, days = 1) {
+export async function getWeather(location, days = 1, signal) {
   const placeQuery = String(location ?? '').trim()
   if (!placeQuery) throw new Error('请告诉我要查询哪个地点')
   const resolvedQuery = LOCATION_ALIASES[placeQuery] ?? placeQuery
@@ -290,7 +290,7 @@ export async function getWeather(location, days = 1) {
   geoUrl.searchParams.set('count', '10')
   geoUrl.searchParams.set('language', 'zh')
   geoUrl.searchParams.set('format', 'json')
-  const geo = await fetchJson(geoUrl)
+  const geo = await fetchJson(geoUrl, { signal })
   const place = [...(geo?.results ?? [])].sort((a, b) => (b.population ?? 0) - (a.population ?? 0))[0]
   if (!place) throw new Error(`没有找到地点「${placeQuery}」`)
 
@@ -302,7 +302,7 @@ export async function getWeather(location, days = 1) {
   weatherUrl.searchParams.set('timezone', 'auto')
   const span = Math.min(Math.max(Number(days) || 1, 1), 7)
   weatherUrl.searchParams.set('forecast_days', String(span))
-  const data = await fetchJson(weatherUrl)
+  const data = await fetchJson(weatherUrl, { signal })
   const current = data?.current ?? {}
   const daily = data?.daily ?? {}
   // 多天时给一份逐日预报：模型据此判断「适不适合跑步」，不用再靠感觉编。
@@ -377,6 +377,7 @@ function searchBudgetError() {
 
 /** 一次检索请求的超时信号：到总上限、或外部中止（用户停止 / 整轮 guard）都立刻停。 */
 function searchSignal({ deadline = null, signal = null } = {}) {
+  if (signal?.aborted) throw Object.assign(new Error('检索已被用户停止'), { code: 'SEARCH_ABORTED' })
   const left = deadline ? deadline - Date.now() : SEARCH_SOURCE_TIMEOUT_MS
   // 已经没时间了：不要再发请求，直接让调用方知道「这次检索没有执行」。
   if (left <= 150) throw searchBudgetError()
@@ -430,7 +431,7 @@ async function webSearch(query, count = 5, options = {}) {
   const deadline = rawTimeout === undefined || rawTimeout === null || !Number.isFinite(Number(rawTimeout))
     ? null
     : Date.now() + Math.max(0, Number(rawTimeout))
-  const searchOptions = { deadline, signal: options.signal ?? null }
+  const searchOptions = { deadline, signal: options.signal ?? null, takeFallback: options.takeFallback }
   let summarySearch = null
   let results
   try {
@@ -532,6 +533,7 @@ async function newsSearch(searchQuery, limit, options) {
     // 预算/中止已经用完就不必再试 Bing：回退同样受同一个时间上限约束。
     if (googleError.code === 'SEARCH_BUDGET_EXHAUSTED' || googleError.code === 'SEARCH_ABORTED') throw googleError
     if (googleError.code === 'SEARCH_TIMEOUT' && options.deadline && Date.now() >= options.deadline - 150) throw googleError
+    if (options.signal?.aborted || (options.takeFallback && !options.takeFallback())) throw googleError
     try {
       return await bingSearch(searchQuery, limit, options.today, options)
     } catch (rawBingError) {
@@ -711,7 +713,7 @@ export function isStockToken(value) {
   return Boolean(STOCK_ALIAS[key] || STOCK_ALIAS[token] || /^(us|sh|sz|hk)[a-z0-9.]+$/i.test(key))
 }
 
-export async function fetchStockQuote(rawSymbols) {
+export async function fetchStockQuote(rawSymbols, signal = AbortSignal.timeout(12000)) {
   const tokens = String(rawSymbols ?? '').split(/[,，\s]+/).filter(Boolean)
   if (!tokens.length) throw new Error('行情代码为空')
   const codes = [...new Set(tokens.map(t => {
@@ -722,7 +724,8 @@ export async function fetchStockQuote(rawSymbols) {
   if (!codes.length) throw new Error(`无法识别行情代码：${tokens.join(', ')}`)
 
   const url = new URL('https://qt.gtimg.cn/q=' + codes.join(','))
-  const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } })
+  signal.throwIfAborted()
+  const response = await fetch(url, { signal, headers: { 'User-Agent': 'Mozilla/5.0' } })
   if (!response.ok) throw new Error(`行情接口失败：HTTP ${response.status}`)
   // 接口返回 GBK 编码
   const buffer = Buffer.from(await response.arrayBuffer())
@@ -879,7 +882,13 @@ export function condenseAutomationTitle(raw, fallback = '') {
   return text.trim()
 }
 
-function buildAutomation(input, context = {}) {
+// 预算预检和实际执行共用纯解析，不查图标，也不修改模型原参数。
+export function buildAutomation(input, context = {}) {
+  // 用户没有提供时刻时，丢掉模型擅自补的时间，保留原有追问。
+  const userText = String(context.fallbackText ?? '')
+  if (userText && !hasExplicitClock(userText) && hasExplicitClock(input.time)) {
+    input = { ...input, time: '' }
+  }
   const missing = []
   const goal = String(input.goal ?? '').replace(/\s+/g, ' ').trim()
   if (goal.length < 2) missing.push('goal')
@@ -974,6 +983,8 @@ export async function executeTool(name, args, context = {}) {
       const error = name === 'load_skill' ? '没有名为该名称的技能' : '工具参数无效'
       return { ok: false, output: { error, code: 'INVALID_TOOL_ARGUMENTS' } }
     }
+    const signal = context.toolSignal ?? context.signal
+    signal?.throwIfAborted()
     const input = { ...args }
     if (name === TEST_DANGEROUS_TOOL_NAME) {
       if (!testToolsEnabled() || context.demo) return { ok: false, output: { error: '测试删除工具不可用' } }
@@ -986,7 +997,7 @@ export async function executeTool(name, args, context = {}) {
         return { ok: false, output: { error: '只可读取本轮用户或搜索结果提供的网址，每轮最多三次' } }
       }
       try {
-        const page = await readPage(input.url, { signal: context.signal, timeoutMs: context.searchTimeoutMs })
+        const page = await readPage(input.url, { signal, timeoutMs: context.searchTimeoutMs })
         return { ok: true, output: { ...page, sources: [{ title: new URL(page.url).hostname, url: page.url, kind: 'web' }] } }
       } catch {
         return { ok: false, output: { error: '未能读取网页正文，请说明资料限制，不能声称已读。' } }
@@ -1000,7 +1011,7 @@ export async function executeTool(name, args, context = {}) {
       return { ok: true, output: { expression: String(input.expression), result: value } }
     }
     if (name === 'get_weather') {
-      return { ok: true, output: await getWeather(input.location, input.days) }
+      return { ok: true, output: await getWeather(input.location, input.days, signal) }
     }
     if (name === 'web_search') {
       // context.searchTimeoutMs：报告轮次下「这次检索总共能用多久」（剩余预算 - 报告预留）；
@@ -1011,26 +1022,20 @@ export async function executeTool(name, args, context = {}) {
           freshness: input.freshness,
           userText: context.userText,
           timeoutMs: context.searchTimeoutMs,
-          signal: context.signal,
+          signal, takeFallback: context.takeFallback,
         }),
       }
     }
     if (name === 'stock_quote') {
-      return { ok: true, output: await fetchStockQuote(input.symbols) }
+      return { ok: true, output: await fetchStockQuote(input.symbols, signal) }
     }
     if (name === 'create_automation') {
-      // 弱模型爱把没说的时刻默认成 09:00。用户这一轮的原话里根本没有时刻线索时，
-      // 丢掉模型给的时间，回到「希望每天几点执行？」的追问，不替用户定时间。
-      const userText = String(context.userText ?? '')
-      if (userText && !hasExplicitClock(userText) && hasExplicitClock(input.time)) {
-        input.time = ''
-      }
       // 条件不齐也算「执行成功」，只是没创建：走 ok:false 会被模型当成工具故障去道歉。
       const output = buildAutomation(input, { fallbackText: context.userText })
       if (output.created && !context.demo) {
         // 图标不是写死的：用模型给的英文关键词 + 任务名/内容，去 icons.kubai.design 真实检索。
         // 检索不到（站点不可达 / 关键词太泛）时不下发 icon，前端按任务语义退回本地图标。
-        const icon = await searchKubaiIcon([input.iconKeywords, output.automation.title, output.automation.goal])
+        const icon = await searchKubaiIcon([input.iconKeywords, output.automation.title, output.automation.goal], signal)
         if (icon) output.automation.icon = icon
       }
       return { ok: true, output }
@@ -1050,9 +1055,10 @@ export async function executeTool(name, args, context = {}) {
     return { ok: false, output: { error: `未知工具：${name}` } }
   } catch (error) {
     // code 保留「这次失败是哪一类」：检索被预算/中止打断与「搜了但没结果」要分开说明。
+    const code = error?.code ?? error?.cause?.code
     return {
       ok: false,
-      output: { error: error?.message ?? '工具执行失败', ...(typeof error?.code === 'string' ? { code: error.code } : {}) },
+      output: { error: error?.message ?? '工具执行失败', ...(typeof code === 'string' ? { code } : {}) },
     }
   }
 }
