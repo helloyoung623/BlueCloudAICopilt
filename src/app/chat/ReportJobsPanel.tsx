@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useLocale } from "../i18n";
 import { toast } from "../toast";
 import { getDemoMode } from "../mode-data";
+import { RichText } from "../components/rich-text";
+import { Button } from "../components/ui/button";
 import { ArtifactFileCard } from "../components/task-artifacts";
 import { cloudConversationAccount } from "./cloud-conversations";
 import { downloadWithToast, isCloudReportDeleted } from "./report-file";
@@ -19,7 +21,7 @@ function statusText(job: ReportJob): string {
 
 /** Job status and published files are a read-only projection of the server,
  * not stale artifacts copied into chat history by the browser. */
-export function ReportJobsPanel({ conversationId, agentRunning, reportKeys }: {
+export function useReportJobs({ conversationId, agentRunning, reportKeys }: {
   conversationId: number | null; agentRunning: boolean; reportKeys: string[];
 }) {
   const { t } = useLocale();
@@ -63,36 +65,39 @@ export function ReportJobsPanel({ conversationId, agentRunning, reportKeys }: {
     .map(job => ({ ...job, artifacts: job.artifacts.filter(artifact => !isCloudReportDeleted(owner,artifact.id)) }))
     .filter(job => job.state !== "succeeded" || job.artifacts.length) : [];
   const failed = !!key && failureKey === key;
-  if (!key || (!jobs.length && !failed)) return null;
+  const act = async (job: ReportJob, action: "retry" | "wake") => {
+    if (!owner) return;
+    setBusyId(job.id);
+    try { await actOnReportJob(owner, job.id, action); }
+    catch { if (cloudConversationAccount() === owner) toast.error(t("未能确认后台队列通知，请刷新后重试")); }
+    finally { setBusyId(null); setRefresh(v => v + 1); }
+  };
+  return { jobs, failed, busyId, act, refresh: () => setRefresh(v => v + 1) };
+}
+
+// Reuse original answer prose, original artifact grid/cards, and existing
+// inline retry action styling. Never create a separate report panel.
+export function ReportJobContent({ jobs, failed, busyId, act, refresh }: ReturnType<typeof useReportJobs>) {
+  const { t } = useLocale();
+  if (!jobs.length && !failed) return null;
+  const actionClass = "h-[24px] rounded-[4px] bg-transparent px-[4px] py-[2px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#1e63f5] transition-colors hover:bg-[#ebf4ff] hover:text-[#1e63f5] active:bg-[#99c3ff] focus-visible:ring-0 focus-visible:ring-offset-0";
   return (
-    <div className="mt-[12px] flex w-full max-w-[768px] flex-col gap-[12px]" data-report-jobs>
-      {failed && (
-        <div className="flex items-center gap-[8px] text-[14px] text-[rgba(0,0,0,0.6)]" role="status">
-          {t("无法查询报告导出状态")}
-          <button type="button" onClick={() => setRefresh(v => v + 1)} className="text-[#1e63f5]">{t("重新查询")}</button>
-        </div>
-      )}
+    <div className="contents" data-report-jobs>
+      {failed && <div role="status" className="flex items-center gap-[8px]">
+        <RichText html={`<p>${t("无法查询报告导出状态")}</p>`} />
+        <Button type="button" variant="ghost" size="sm" className={actionClass} onClick={refresh}>{t("重新查询")}</Button>
+      </div>}
       {jobs.map(job => {
         const action = job.state === "failed" ? "retry" : (job.state === "queued" || job.state === "running") && !job.notified ? "wake" : null;
-        return (
-          <section key={job.id} data-report-job-state={job.state} className="flex w-full flex-col gap-[8px]">
-            <div className="flex flex-wrap items-center gap-[8px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)]" role="status">
-              <span className="font-medium text-[rgba(0,0,0,0.88)]">{job.title}</span>
-              <span>{t(statusText(job))}</span>
-              {action && <button type="button" disabled={busyId === job.id}
-                className="text-[#1e63f5] disabled:opacity-50" onClick={async () => {
-                  if (!owner) return;
-                  setBusyId(job.id);
-                  try { await actOnReportJob(owner, job.id, action); }
-                  catch { if (cloudConversationAccount() === owner) toast.error(t("未能确认后台队列通知，请刷新后重试")); }
-                  finally { setBusyId(null); setRefresh(v => v + 1); }
-                }}>{t(action === "retry" ? "重试导出" : "恢复导出")}</button>}
-            </div>
-            {job.artifacts.length > 0 && <div className="artifact-grid grid w-full gap-[12px]">
-              {job.artifacts.map(artifact => <ArtifactFileCard key={artifact.id} artifact={artifact} onDownload={file => void downloadWithToast(file, t)} />)}
-            </div>}
-          </section>
-        );
+        return <div key={job.id} data-report-job-state={job.state} className="contents">
+          {job.state !== "succeeded" && <div role="status" className="flex flex-wrap items-center gap-[8px]">
+            <RichText html={`<p>${t(statusText(job))}</p>`} />
+            {action && <Button type="button" variant="ghost" size="sm" disabled={busyId === job.id} className={actionClass} onClick={() => void act(job, action)}>{t(action === "retry" ? "重试导出" : "恢复导出")}</Button>}
+          </div>}
+          {job.artifacts.length > 0 && <div className="artifact-grid grid w-full gap-[12px]">
+            {job.artifacts.map(artifact => <ArtifactFileCard key={artifact.id} artifact={artifact} onDownload={file => void downloadWithToast(file, t)} />)}
+          </div>}
+        </div>;
       })}
     </div>
   );

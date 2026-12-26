@@ -5,7 +5,7 @@ import { toast } from "../toast";
 import { ArtifactFileCard, SmallTip } from "../components/task-artifacts";
 import { Button } from "../components/ui/button";
 import { downloadWithToast } from "./report-file";
-import { ReportJobsPanel } from "./ReportJobsPanel";
+import { ReportJobContent, useReportJobs } from "./ReportJobsPanel";
 import type { TaskArtifact } from "../components/task-artifacts";
 import { flashLocatedMessageRow } from "../components/locate-animation";
 import { isLocateScrollLocked } from "../components/locate-scroll-lock";
@@ -481,7 +481,7 @@ function IntentConfirmationMessage({ msg, index, className, advance, instant = f
   );
 }
 
-function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent }: {
+function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportJobsContent }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
   intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean };
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
@@ -500,6 +500,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
   recommendationKey?: string | null;
   onRecommendationsShown?: (key: string) => void;
   retryable?: boolean;
+  reportJobsContent?: ReactNode;
 }) {
   const { t } = useLocale();
   // messages without a running typewriter advance the reveal pointer on mount;
@@ -669,6 +670,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
               {msg.artifacts.map(artifact => <ArtifactFileCard key={artifact.id} artifact={artifact} onDownload={onDownloadArtifact} />)}
             </div>
           )}
+          {bodyFinished && textDone && reportJobsContent}
           </div>
           {/* 回答下方的操作项（Figma MessageActions）：复制 / 来源 / 时间。
               所有 AI 回答都有复制/来源；最后一条消息常显，之后降为 hover 显示 */}
@@ -800,6 +802,31 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   const { usageNotice } = useDemoMode();
   // 会话与生成属于聊天域：从 Context 取，不再由 App 一层层传下来。
   const { conversationId, messages, running: agentRunning, actions } = useChatDomain();
+  const reportJobs = useReportJobs({ conversationId, agentRunning, reportKeys:messages.flatMap(message=>message.role==="user"&&message.reportExportKey?[message.reportExportKey]:[]) });
+  // Associate each job with the exact persisted user-send key and its answer.
+  // If the answer was interrupted before persistence, keep its output accessible
+  // under the final visible row of that same turn rather than a separate panel.
+  const reportAnchors = new Map<string, number>();
+  let reportAnchorKey: string | undefined;
+  let lastReportRow = -1;
+  let lastReportAnswer = -1;
+  const finishReportAnchor = () => {
+    if (reportAnchorKey) reportAnchors.set(reportAnchorKey, lastReportAnswer >= 0 ? lastReportAnswer : lastReportRow);
+  };
+  messages.forEach((message, index) => {
+    if (message.role === "user" && !message.hidden) {
+      finishReportAnchor();
+      reportAnchorKey = message.reportExportKey;
+      lastReportRow = index;
+      lastReportAnswer = -1;
+    } else if (reportAnchorKey) {
+      lastReportRow = index;
+      if (message.role === "ai" && !message.approval && !message.intentConfirmation) lastReportAnswer = index;
+    }
+  });
+  finishReportAnchor();
+  const latestReportAnchor = [...reportAnchors.values()].at(-1);
+
   const {
     editMessage: onEditMessage,
     deleteMessage: onDeleteMessage,
@@ -1428,6 +1455,8 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 // 否则无工具轮里 process 被移除、ai 补到同一 index，React 会复用 process 的 ChatMessageRow
                 // 实例（revealed 仍是 MAX_SAFE_INTEGER），正文就会整段蹦出来而不是逐字打字。
                 const rowKey = `${conversationId ?? "draft"}-${i}-${msg.role}`;
+                const jobs = reportJobs.jobs.filter(job=>reportAnchors.get(job.requestKey)===i);
+                const reportContent = (jobs.length || (reportJobs.failed && latestReportAnchor===i)) ? <ReportJobContent {...reportJobs} jobs={jobs} failed={reportJobs.failed&&latestReportAnchor===i}/> : null;
                 // 入场动画：这条消息第一次出现在页面上时播一次（300ms 上滑 32px + 渐显）。
                 // 挂载后正文继续流式变长只是重渲染，不会重播；动画放在行内层，
                 // 外层 data-message-index / data-round-start 的布局盒子不受 transform 影响，滚动定位照旧。
@@ -1446,8 +1475,9 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
                     <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
-                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={msg} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onRenameWorkbenchCard={onRenameWorkbenchCard} onDeleteWorkbenchCard={onDeleteWorkbenchCard} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
+                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={msg} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} reportJobsContent={msg.role==="ai"?reportContent:undefined} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onRenameWorkbenchCard={onRenameWorkbenchCard} onDeleteWorkbenchCard={onDeleteWorkbenchCard} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
                     </MessageEnter>
+                    {reportContent && msg.role!=="ai" && <div className="group/ai mt-[12px] w-full max-w-[768px]"><div className="flex w-full flex-col gap-[12px]">{reportContent}</div></div>}
                     {approval && approvalNotice ? (
                       <div
                         role="status"
@@ -1486,7 +1516,6 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                   />
                 </div>
               )}
-              <ReportJobsPanel conversationId={conversationId} agentRunning={agentRunning} reportKeys={messages.flatMap(message=>message.role==="user"&&message.reportExportKey?[message.reportExportKey]:[])} />
               {/* 本轮生成中补的空白：让这一轮能被顶到视口顶部；run.end 后撤掉，避免回答下方留一屏空白 */}
               <div ref={spacerRef} data-spacer aria-hidden style={{ height: spacerHeight }} />
             </div>

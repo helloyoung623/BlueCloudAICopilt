@@ -378,6 +378,9 @@ test("Google 报告只存在云端，清理浏览器后会话及资料库下载�
     assert.ok(await clickText(page,"资料库"));
     await page.waitForSelector('button[aria-label="文件操作 '+DOCX_NAME+'"]',{timeout:10000});
     await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');
+    assert.deepEqual(await page.$$eval('[role="menu"] [role="menuitem"]',items=>items.map(item=>({label:item.textContent.trim(),disabled:item.disabled}))),[
+      {label:"重命名",disabled:true},{label:"定位到消息位置",disabled:false},{label:"添加到任务",disabled:true},{label:"下载",disabled:false},{label:"上传到项目",disabled:true},{label:"删除",disabled:false}
+    ]);
     assert.ok(await clickText(page,"下载"));
     await page.waitForFunction(()=>window.__reportDownloads?.length===1,{timeout:8000});
     assert.equal((await downloadsWithDigest(page))[0].sha,DOCX_SHA);
@@ -495,7 +498,7 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     assert.equal((await page.$$(cardSelector(fileId2))).length,0);
     assert.ok(await clickText(page,"资料库"));
     await page.waitForSelector('button[aria-label="文件操作 '+secondName+'"]');
-    await waitForText(page,"来源任务已删除或未同步");
+    assert.equal(await page.$eval('button[aria-label="文件操作 '+secondName+'"]',button=>button.closest("tr").querySelector("td.library-col-source").textContent),"—");
     await page.click('button[aria-label="文件操作 '+secondName+'"]');
     assert.ok(await clickText(page,"删除"));await page.waitForSelector('[role="dialog"]');assert.ok(await clickText(page,"确定"));
     for(let i=0;i<50&&!mock.cloudReports.get(owner+'/'+fileId2)?.deleted_at;i++)await sleep(100);
