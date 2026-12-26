@@ -5,8 +5,7 @@ import { toast } from "../toast";
 import { ArtifactFileCard, SmallTip } from "../components/task-artifacts";
 import { Button } from "../components/ui/button";
 import { downloadWithToast } from "./report-file";
-import { useReportJobs } from "./ReportJobsPanel";
-import { projectReportMessage } from "./report-message-projection";
+import type { ReportMessageProjection } from "./report-message-projection";
 import type { TaskArtifact } from "../components/task-artifacts";
 import { flashLocatedMessageRow } from "../components/locate-animation";
 import { isLocateScrollLocked } from "../components/locate-scroll-lock";
@@ -767,7 +766,7 @@ function approvalNoticeText(approval: ApprovalMessage): string | undefined {
 const INTENT_TYPEWRITER_MS = 24;
 const INTENT_CARD_APPEAR_GAP_MS = 120;
 
-function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation }: {
+function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation, reportProjection }: {
   input: string;
   onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
   /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
@@ -797,35 +796,12 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   onRetryApprovalVerification?: (conversationId: number, approvalId: string) => void;
   onChangeIntentConfirmation: (conversationId: number, group: IntentConfirmation) => void;
   onSubmitIntentConfirmation: (conversationId: number, group: IntentConfirmation) => Promise<void>;
+  reportProjection: ReportMessageProjection;
 }) {
   const { t } = useLocale();
   const { usageNotice } = useDemoMode();
   // 会话与生成属于聊天域：从 Context 取，不再由 App 一层层传下来。
   const { conversationId, messages, running: agentRunning, actions } = useChatDomain();
-  const reportJobs = useReportJobs({ conversationId, agentRunning, reportKeys:messages.flatMap(message=>message.role==="user"&&message.reportExportKey?[message.reportExportKey]:[]) });
-  // Associate each job with the exact persisted user-send key and its answer.
-  // If the answer was interrupted before persistence, keep its output accessible
-  // under the final visible row of that same turn rather than a separate panel.
-  const reportAnchors = new Map<string, number>();
-  let reportAnchorKey: string | undefined;
-  let lastReportRow = -1;
-  let lastReportAnswer = -1;
-  const finishReportAnchor = () => {
-    if (reportAnchorKey) reportAnchors.set(reportAnchorKey, lastReportAnswer >= 0 ? lastReportAnswer : lastReportRow);
-  };
-  messages.forEach((message, index) => {
-    if (message.role === "user") {
-      finishReportAnchor();
-      reportAnchorKey = message.reportExportKey;
-      lastReportRow = index;
-      lastReportAnswer = -1;
-    } else if (reportAnchorKey) {
-      lastReportRow = index;
-      if (message.role === "ai" && !message.approval && !message.intentConfirmation && (lastReportAnswer<0 || messages[lastReportAnswer].reportJobKey!==reportAnchorKey || message.reportJobKey===reportAnchorKey)) lastReportAnswer = index;
-    }
-  });
-  finishReportAnchor();
-
   const {
     editMessage: onEditMessage,
     deleteMessage: onDeleteMessage,
@@ -1454,10 +1430,8 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 // 否则无工具轮里 process 被移除、ai 补到同一 index，React 会复用 process 的 ChatMessageRow
                 // 实例（revealed 仍是 MAX_SAFE_INTEGER），正文就会整段蹦出来而不是逐字打字。
                 const rowKey = `${conversationId ?? "draft"}-${i}-${msg.role}`;
-                const sourceKey = [...reportAnchors].find(([,index])=>index===i)?.[0];
-                const reportKnown = !!sourceKey&&(reportJobs.known.has(sourceKey)||msg.reportJobKey===sourceKey);
-                const displayMessage = sourceKey ? projectReportMessage(msg,reportJobs.readyByKey.get(sourceKey)??[],reportKnown) : msg;
-                const reportPending = !!sourceKey&&(reportJobs.pending.has(sourceKey)||!!msg.reportJobKey&&!reportJobs.checked&&!reportJobs.readyByKey.has(sourceKey));
+                const displayMessage = reportProjection.messages[i] ?? msg;
+                const reportPending = reportProjection.pendingRows.has(i);
                 // 入场动画：这条消息第一次出现在页面上时播一次（300ms 上滑 32px + 渐显）。
                 // 挂载后正文继续流式变长只是重渲染，不会重播；动画放在行内层，
                 // 外层 data-message-index / data-round-start 的布局盒子不受 transform 影响，滚动定位照旧。

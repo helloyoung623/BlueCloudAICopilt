@@ -89,6 +89,8 @@ import { formatDateTime } from "./chat/message-time";
 import { demoSentText } from "./automation/demo-source.ts";
 import { cloudConversationAccount,currentCloudSession } from "./chat/cloud-conversations";
 import { loadCloudReportCatalog, markCloudReportCatalogDeleted, useCloudReportCatalog } from "./chat/cloud-report-catalog";
+import { useReportJobs } from "./chat/ReportJobsPanel";
+import { projectReportMessages } from "./chat/report-message-projection";
 import { listReportJobs } from "./chat/report-jobs";
 import { formatFileSize } from "./components/attachment-tray";
 import { formatByExtension } from "./projects/file-filtering";
@@ -1587,9 +1589,6 @@ export default function App() {
     handleChatAutomationOperate(label, task);
   };
   const activeTaskProject = projects.find(project => project.id === activeTask?.projectId);
-  const activeTaskArtifacts: LocatedTaskArtifact[] = messages.flatMap((message, messageIndex) => (
-    (message.artifacts ?? []).map(artifact => ({ ...artifact, messageIndex }))
-  ));
   const handleLocateArtifact = (artifact: LocatedTaskArtifact) => {
     const row = document.querySelector<HTMLElement>(`[data-message-index="${artifact.messageIndex}"]`);
     // 和资料库定位保持同一套观感：滚到目标后让文件卡片自身闪烁，不用蓝色描边。
@@ -1597,7 +1596,7 @@ export default function App() {
     // 这里不切会话、布局变化更少，锁比资料库定位短一些，尽量不影响随后的正常跟随。
     lockLocateScroll(1500);
     const card = row?.querySelector<HTMLElement>(`[data-artifact-id="${artifact.id}"]`)
-      ?? row?.querySelector<HTMLElement>("[data-artifact-id]");
+      ?? (artifact.source === "cloud-report" ? null : row?.querySelector<HTMLElement>("[data-artifact-id]"));
     if (!card) { releaseLocateScroll(); return; }
     card.scrollIntoView({ behavior: "instant", block: "center" });
     flashLocatedFileCard(card);
@@ -1682,6 +1681,12 @@ export default function App() {
     };
   }), [recentArtifacts, workbenchSources, history, projects, navWorkbenchIcons, reportAccount, ownedWorkbenchReferences]);
   const reportFiles = useCloudReportCatalog(reportAccount);
+  // One real ready-file projection serves the original message grid and the
+  // original task artifact menu; no separate card data or duplicate queries.
+  const reportJobs = useReportJobs({ conversationId:activeHistoryId,agentRunning,reportKeys:messages.flatMap(message=>message.role==="user"&&message.reportExportKey?[message.reportExportKey]:[]) });
+  const reportProjection = projectReportMessages(messages,reportJobs);
+  const activeTaskArtifacts: LocatedTaskArtifact[] = reportProjection.messages.flatMap((message,messageIndex)=>
+    (message.artifacts??[]).filter(artifact=>!reportAccount||artifact.source!=="cloud-report"||!isCloudReportDeleted(reportAccount,artifact.id)).map(artifact=>({...artifact,messageIndex})));
   const reportLibrary = useMemo(()=>reportAccount?{owner:reportAccount,files:reportFiles}:null,[reportAccount,reportFiles]);
   const deleteReport = async (artifact:TaskArtifact) => {
     const owner=reportAccount;
@@ -2005,6 +2010,7 @@ export default function App() {
           : showConversationView
             ?             <ChatDomainProvider value={chatDomain}>
               <ChatView
+              reportProjection={reportProjection}
               input={input}
               inputTokens={inputTokens}
               onInputChange={handleInputChange}

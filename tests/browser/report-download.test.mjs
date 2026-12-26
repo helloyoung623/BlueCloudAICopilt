@@ -461,6 +461,17 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     job.fileIds.push(fileId,fileId2);job.state="succeeded";
     await page.waitForSelector(cardSelector(fileId),{visible:true,timeout:10000});
     assert.equal(mock.cloudReports.size,2);
+    // Same ready projection powers the original task artifact menu.
+    await clickAria(page,"产物");
+    assert.equal((await page.$$(cardSelector(fileId))).length,2);
+    assert.equal((await page.$$(cardSelector(fileId2))).length,2);
+    const menuRows=await page.$$(cardSelector(fileId));
+    await menuRows.at(-1).hover();
+    const more=await menuRows.at(-1).$('button[aria-label="更多"]');
+    await more.hover();
+    assert.ok(await clickText(page,"定位到消息位置"));
+    await page.waitForSelector(".ai-locate-body "+cardSelector(fileId));
+    await page.keyboard.press("Escape");
     // The browser never uploaded bytes; only server publication created the file.
     await installDownloadCapture(page);
     await page.hover(cardSelector(fileId));
