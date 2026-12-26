@@ -43,7 +43,7 @@ function FileIcon({ icon }: { icon: string }) {
   </span>;
 }
 
-export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFiles, onRenameWorkbench, onDeleteWorkbench, onDownloadWorkbench, projects, onUploadToProject, onCreateProject }: {
+export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFiles, onRenameWorkbench, onDeleteWorkbench, onDeleteReport, onDownloadWorkbench, onOpenWorkbench, projects, onUploadToProject, onCreateProject }: {
   active: boolean;
   onAddToTask?: (file: LibraryFile) => void;
   /** 「定位到消息位置」：交给上层打开来源任务并滚动到文件所在消息 */
@@ -52,7 +52,9 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
   workbenchFiles?: LibraryFile[];
   onRenameWorkbench?: (file: LibraryFile, name: string) => void;
   onDeleteWorkbench?: (file: LibraryFile) => void;
+  onDeleteReport?: (file: LibraryFile) => void;
   onDownloadWorkbench?: (file: LibraryFile) => void;
+  onOpenWorkbench?: (file:LibraryFile)=>void;
   /** 「上传到项目」二级菜单的目标项目（真实项目列表） */
   projects: { id: number; name: string }[];
   onUploadToProject: (file: LibraryFile, projectId: number) => void;
@@ -205,7 +207,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
             <colgroup><col /><col className="library-col-source" /><col className="library-col-time" /><col className="library-col-size" /></colgroup>
             <thead><tr><th>{t("文件名")}</th><th className="library-col-source">{t("来源")}</th><th className="library-col-time">{t("更新时间")}</th><th className="library-col-size">{t("大小")}</th></tr></thead>
             <tbody>{visible.map(file => <tr key={file.id} data-library-workbench={file.workbenchId || undefined} data-menu-open={menu?.file.id === file.id || undefined}>
-              <td><div className="library-filename"><FileIcon icon={file.icon} /><SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span tabIndex={0} className="min-w-0 max-w-full truncate">{file.name}</span></SmallTip></div>
+              <td><div className="library-filename"><FileIcon icon={file.icon} /><SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all">{file.workbenchId&&onOpenWorkbench?<button type="button" onClick={()=>onOpenWorkbench(file)} className="min-w-0 max-w-full truncate text-left hover:underline" aria-label={`打开工作台 ${file.name}`}>{file.name}</button>:<span tabIndex={0} className="min-w-0 max-w-full truncate">{file.name}</span>}</SmallTip></div>
                 <button type="button" aria-label={`${t("文件操作")} ${file.name}`} aria-haspopup="menu" aria-expanded={menu?.file.id === file.id} onClick={event => { setProjectAnchor(null); setMenu(current => current?.file.id === file.id ? null : { file, anchor: event.currentTarget }); }} className="library-row-action"><img src="/assets/64110.svg" alt="" /></button>
               </td>
               <td className="library-col-source truncate" title={file.source}>{formatSource(file.source)}</td>
@@ -221,7 +223,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
       </div>
 
       {active && menu && <OperationMenu ref={rowMenuRef} anchor={menu.anchor} align="end" gap={4} role="menu" onMouseEnter={() => { if (projectCloseTimer.current) clearTimeout(projectCloseTimer.current); }} className="library-surface w-[192px] rounded-[12px] border border-[#f2f2f2] bg-white p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
-        {actions.filter(action => !menu.file.cloudReport || ["定位到消息位置", "下载"].includes(action.label)).map(action => {
+        {actions.filter(action => !menu.file.cloudReport || ["定位到消息位置", "下载", "删除"].includes(action.label)).map(action => {
           const isProject = action.label === "上传到项目";
           return <button key={action.label} type="button" role="menuitem" aria-haspopup={isProject ? "menu" : undefined} aria-expanded={isProject ? Boolean(projectAnchor) : undefined}
             onMouseEnter={isProject ? event => openProjectMenu(event.currentTarget) : undefined}
@@ -278,6 +280,8 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
                 if (!dialog) return;
                 if (dialog.file.workbenchId) {
                   onDeleteWorkbench?.(dialog.file);
+                } else if(dialog.file.cloudReport) {
+                  onDeleteReport?.(dialog.file);
                 } else {
                   setFiles(current => current.filter(file => file.id !== dialog.file.id));
                 }

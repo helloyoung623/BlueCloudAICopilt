@@ -480,11 +480,12 @@ function IntentConfirmationMessage({ msg, index, className, advance, instant = f
   );
 }
 
-function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent }: {
+function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onDeleteReport, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
   intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean };
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
   onDownloadArtifact: (artifact: TaskArtifact) => void;
+  onDeleteReport?: (artifact: TaskArtifact) => void;
   onOpenAutomation?: (taskId: string) => void;
   onAutomationOperate?: (label: string, taskId: string) => void;
   onOpenWorkbench?: (card?: WorkbenchCardRef) => void;
@@ -665,7 +666,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
           )}
           {bodyFinished && textDone && msg.artifacts && msg.artifacts.length > 0 && (
             <div className="artifact-grid grid w-full gap-[12px]">
-              {msg.artifacts.map(artifact => <ArtifactFileCard key={artifact.id} artifact={artifact} onDownload={onDownloadArtifact} />)}
+              {msg.artifacts.map(artifact => <ArtifactFileCard key={artifact.id} artifact={artifact} onDownload={onDownloadArtifact} onDelete={onDeleteReport} />)}
             </div>
           )}
           </div>
@@ -764,7 +765,7 @@ function approvalNoticeText(approval: ApprovalMessage): string | undefined {
 const INTENT_TYPEWRITER_MS = 24;
 const INTENT_CARD_APPEAR_GAP_MS = 120;
 
-function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation }: {
+function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onDeleteReport, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation }: {
   input: string;
   onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
   /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
@@ -789,6 +790,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   onOpenWorkbench?: (card?: WorkbenchCardRef) => void;
   onRenameWorkbenchCard?: (card: NonNullable<Message["workbench"]>, name: string, icon: string) => void;
   onDeleteWorkbenchCard?: (card: NonNullable<Message["workbench"]>) => void;
+  onDeleteReport?: (artifact: TaskArtifact) => void;
   onOpenConnectors?: () => void;
   onResolveDeletionApproval?: (approval: ApprovalMessage, decision: "approve" | "reject", scope: "once" | "conversation") => void;
   onRetryApprovalVerification?: (conversationId: number, approvalId: string) => void;
@@ -1445,7 +1447,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
                     <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
-                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={msg} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onRenameWorkbenchCard={onRenameWorkbenchCard} onDeleteWorkbenchCard={onDeleteWorkbenchCard} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
+                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={msg} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onDeleteReport={onDeleteReport} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onRenameWorkbenchCard={onRenameWorkbenchCard} onDeleteWorkbenchCard={onDeleteWorkbenchCard} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
                     </MessageEnter>
                     {approval && approvalNotice ? (
                       <div

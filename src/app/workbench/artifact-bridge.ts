@@ -24,7 +24,7 @@ export type WorkbenchCardRef = {
 export function createArtifactFromDoc(
   store: ArtifactStore,
   doc: WorkbenchDoc,
-  options: { id?: string; ownerId?: string } = {},
+  options: { id?: string; ownerId?: string; source?: Artifact["source"]; cloudOwner?: string } = {},
 ): Promise<Artifact> {
   return store.create({
     title: doc.name,
@@ -32,13 +32,15 @@ export function createArtifactFromDoc(
     ops: workbenchOperations(doc) as ArtifactOperation[],
     ...(options.id ? { id: options.id } : {}),
     ...(options.ownerId ? { ownerId: options.ownerId } : {}),
+    ...(options.source ? { source: options.source } : {}),
+    ...(options.cloudOwner ? { cloudOwner: options.cloudOwner } : {}),
   });
 }
 
 export function createArtifactFromSpec(
   store: ArtifactStore,
   spec: PageSpec,
-  options: { id?: string; ownerId?: string } = {},
+  options: { id?: string; ownerId?: string; source?: Artifact["source"]; cloudOwner?: string } = {},
 ): Promise<Artifact> {
   return store.create({
     title: spec.title,
@@ -47,6 +49,8 @@ export function createArtifactFromSpec(
     spec,
     ...(options.id ? { id: options.id } : {}),
     ...(options.ownerId ? { ownerId: options.ownerId } : {}),
+    ...(options.source ? { source: options.source } : {}),
+    ...(options.cloudOwner ? { cloudOwner: options.cloudOwner } : {}),
   });
 }
 

@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  CHAT_TEXTAREA,
+  CHAT_TEXTAREA, cloudTestToken,
   clickAria,
   clickText,
   sendMessage,
@@ -607,4 +607,26 @@ test("真实模式：项目下任务生成的工作台，资料库来源显示�
 
     assert.deepEqual(errors, []);
   }, opts);
+});
+
+test("Google 工作台独立云存储：任务删除保留、资料库和任务内显式删除、跨设备隔离",{timeout:90000},async()=>{
+  await withPage(browser,app,async({page,mock})=>{
+    const A="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",B="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
+    page.on("dialog",dialog=>{if(dialog.type()==="beforeunload")void dialog.accept();});
+    await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
+    const login=async owner=>{await page.evaluate(({owner,token})=>{localStorage.clear();localStorage.setItem("wb:login-session","google:"+owner);localStorage.setItem("wb:demo-mode","off");localStorage.setItem("wb:model-access",JSON.stringify({token,expiresAt:Date.now()+3600000}));},{owner,token:cloudTestToken(owner)});await page.reload({waitUntil:"domcontentloaded"});await page.waitForSelector(CHAT_TEXTAREA,{timeout:15000});};
+    const wait=async pred=>{for(let i=0;i<60&&!pred();i++)await sleep(200);assert.ok(pred());};
+    async function create(title){
+      const doc={...DOC,name:title};await clickAria(page,"启用构建工作台");mock.hold({summary:"正在构建工作台",title:"构建工作台"});assert.ok(await sendMessage(page,"帮我搭建"+title));const session=await mock.waitForSession();await waitForPause(page);assert.equal(session.workbenchBuild(doc),true);session.beginAnswer(`<p>已搭好${title}</p>`);session.write('event: answer.end\ndata: {}\n\n');session.finish();await waitForIdle(page);
+      await wait(()=>[...mock.cloudWorkbenches.values()].some(row=>row.payload?.title===title));const row=[...mock.cloudWorkbenches.values()].find(row=>row.payload?.title===title);await wait(()=>mock.cloudRows.get(A)?.conversations.some(c=>c.messages.some(m=>m.workbench?.artifactId===row.artifact_id)));return {id:row.artifact_id,task:mock.cloudRows.get(A).conversations.find(c=>c.messages.some(m=>m.workbench?.artifactId===row.artifact_id))};
+    }
+    await login(A);const first=await create("云端工作台一");assert.equal(await page.evaluate(k=>localStorage.getItem(k),REAL_ARTIFACTS_KEY),null);
+    await clickAria(page,"任务操作");await clickMenu(page,"删除");await page.waitForSelector('[role="dialog"]');await clickDialogConfirm(page);await wait(()=>!mock.cloudRows.get(A)?.conversations.some(c=>c.id===first.task.id));
+    await openLibrary(page);await page.waitForSelector(`[data-library-workbench="${first.id}"]`);assert.match((await libraryRows(page)).find(r=>r.workbenchId===first.id).sourceTitle,/来源任务已删除/);
+    await page.click('button[aria-label="打开工作台 云端工作台一"]');await page.waitForSelector("[data-workbench-panel-fullscreen]");await page.waitForFunction(()=>document.querySelector("[data-workbench-panel-fullscreen]")?.textContent.includes("项目概览"));await openLibrary(page);
+    await login(B);await openLibrary(page);assert.equal((await libraryRows(page)).some(r=>r.workbenchId===first.id),false);
+    await login(A);await openLibrary(page);await page.waitForSelector(`[data-library-workbench="${first.id}"]`);await openRowMenu(page,{workbenchId:first.id});await clickMenu(page,"删除");await page.waitForSelector('[role="dialog"]');await clickDialogConfirm(page);await wait(()=>mock.cloudWorkbenches.get(A+'/'+first.id)?.deleted);await page.waitForFunction(id=>!document.querySelector(`[data-library-workbench="${id}"]`),{},first.id);
+    await clickText(page,"新任务");const second=await create("云端工作台二");await page.waitForSelector('[data-workbench-card-more]');await page.evaluate(()=>document.querySelector('[data-workbench-card-more]').click());await page.waitForSelector('[data-workbench-card-more-item]');await page.evaluate(()=>[...document.querySelectorAll('[data-workbench-card-more-item]')].find(x=>x.textContent.includes("删除")).click());await page.waitForSelector('[data-workbench-card-delete-confirm]');await page.click('[data-workbench-card-delete-confirm]');await wait(()=>mock.cloudWorkbenches.get(A+'/'+second.id)?.deleted);await waitForText(page,"已删除");await wait(()=>mock.cloudRows.get(A)?.conversations.some(c=>c.id===second.task.id&&c.messages.some(m=>m.workbench?.deleted)));await openLibrary(page);assert.equal((await libraryRows(page)).some(r=>r.workbenchId===second.id),false);
+    await login(A);await openLibrary(page);assert.equal((await libraryRows(page)).some(r=>[first.id,second.id].includes(r.workbenchId)),false);
+  },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
 });

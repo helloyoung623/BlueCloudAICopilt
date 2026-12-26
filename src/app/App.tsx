@@ -1,3 +1,6 @@
+import { deleteCloudReport } from "./chat/report-file";
+import type { TaskArtifact } from "./components/task-artifacts";
+import { AccountArtifactStore } from "./workbench/cloud-artifact-store";
 import { cloudWorkbenchReferences } from "./workbench/cloud-library-references";
 import { saveCloudProjectsNow } from "./projects/cloud-projects";
 import { notifyAutomationChange } from "./automation/cloud-automation";
@@ -111,7 +114,7 @@ const OutlinePanel = lazy(() => import("./ppt/flow-panels").then(m => ({ default
 const ImportTaskPanel = lazy(() => import("./components/import-task-panel").then(m => ({ default: m.ImportTaskPanel })));
 
 // 本地原型用的 ArtifactStore 单例；将来换服务端实现只改这一处。
-const artifactStore = new LocalArtifactStore(modeScopedStorage("bluecloud.artifacts.v1"));
+const artifactStore = new AccountArtifactStore(new LocalArtifactStore(modeScopedStorage("bluecloud.artifacts.v1")));
 
 // 未选中会话时消息区展示的空数组；保持引用稳定，避免无关更新触发 ChatView 重渲染。
 const EMPTY_MESSAGES: Message[] = [];
@@ -1088,10 +1091,10 @@ export default function App() {
       refreshRecentArtifacts();
     }).catch(() => toast.error("重命名失败，请稍后重试"));
   };
-  const deleteWorkbenchFromLibrary = (file: LibraryFile) => {
+  const deleteWorkbenchFromLibrary = async (file: LibraryFile) => {
     const id = file.workbenchId;
     if (!id) return;
-    artifactStore.remove(id).catch(() => {});
+    try { await artifactStore.remove(id); } catch { toast.error("工作台删除失败，请稍后重试"); return; }
     removeNavWorkbench(id);
     removeWorkbenchSource(id);
     if (workbenchArtifactId === id) {
@@ -1139,7 +1142,7 @@ export default function App() {
     // 工作台产物：关联表在 workbench-source，按「工作台标识」打开生成它的任务并定位到工作台卡片。
     if (file.workbenchId) {
       const key = file.workbenchId;
-      const link = reportAccount ? ownedWorkbenchReferences.get(key) : getWorkbenchSource(key);
+      const link = reportAccount ? recentArtifacts.find(artifact=>artifact.id===key)?.source : getWorkbenchSource(key);
       if (!link) {
         toast.error(libraryLocateFailureText("no-source"), { id: "library-locate" });
         return;
@@ -1149,7 +1152,7 @@ export default function App() {
         toast.error(libraryLocateFailureText("conversation-deleted"), { id: "library-locate" });
         return;
       }
-      const messageIndex = reportAccount ? ownedWorkbenchReferences.get(key)?.messageIndex ?? -1 : findWorkbenchMessageIndex(target.messages, key);
+      const messageIndex = findWorkbenchMessageIndex(target.messages, key);
       if (messageIndex < 0) {
         toast.error(libraryLocateFailureText("message-deleted"), { id: "library-locate" });
         return;
@@ -1568,10 +1571,21 @@ export default function App() {
   const ownedWorkbenchReferences = useMemo(() => reportAccount
     ? cloudWorkbenchReferences(history, activeHistoryId, messages)
     : new Map(), [reportAccount, history, activeHistoryId, messages]);
+  useEffect(()=>{
+    if(!reportAccount)return;
+    const owner=reportAccount;
+    void artifactStore.adoptLegacy(owner,ownedWorkbenchReferences).then(()=>{if(cloudConversationAccount()===owner)refreshRecentArtifacts()}).catch(()=>{});
+  },[reportAccount,ownedWorkbenchReferences,refreshRecentArtifacts]);
+  useEffect(()=>{
+    if(!reportAccount)return;
+    const deleted=artifactStore.deletedIds(reportAccount);
+    if(!history.some(item=>item.messages.some(m=>m.workbench?.artifactId&&deleted.has(m.workbench.artifactId)&&!m.workbench.deleted)))return;
+    setHistory(items=>items.map(item=>({...item,messages:item.messages.map(m=>m.workbench?.artifactId&&deleted.has(m.workbench.artifactId)?{...m,workbench:{name:m.workbench.name,date:m.workbench.date,deleted:true}}:m)})));
+  },[reportAccount,history,recentArtifacts,setHistory]);
   const workbenchLibraryFiles = useMemo<LibraryFile[]>(() => recentArtifacts
-    .filter(artifact => !reportAccount || ownedWorkbenchReferences.has(artifact.id))
+    .filter(artifact => !reportAccount || Boolean(artifact.source))
     .map(artifact => {
-    const link = reportAccount ? ownedWorkbenchReferences.get(artifact.id) : workbenchSources[artifact.id];
+    const link = reportAccount ? artifact.source : workbenchSources[artifact.id];
     const conversation = link ? history.find(item => item.id === link.conversationId) : undefined;
     const project = conversation?.projectId !== undefined
       ? projects.find(item => item.id === conversation.projectId)
@@ -1581,7 +1595,7 @@ export default function App() {
       id: `workbench:${artifact.id}`,
       workbenchId: artifact.id,
       name: artifact.title,
-      source: workbenchSourceLabel({ link, conversation, projectName: project?.name }),
+      source: reportAccount && !conversation ? "来源任务已删除或未同步" : workbenchSourceLabel({ link, conversation, projectName: project?.name }),
       modified: new Date(artifact.updatedAt),
       size: "—",
       format: "其他",
@@ -1589,22 +1603,40 @@ export default function App() {
     };
   }), [recentArtifacts, workbenchSources, history, projects, navWorkbenchIcons, reportAccount, ownedWorkbenchReferences]);
   const [reportLibrary, setReportLibrary] = useState<{owner: string; files: CloudReportEntry[]} | null>(null);
+  const deleteReport = async (artifact:TaskArtifact) => {
+    const owner=reportAccount;
+    if(!owner || !await deleteCloudReport(artifact)) { toast.error("文件删除失败，请稍后重试");return; }
+    if(cloudConversationAccount()!==owner||getDemoMode())return;
+    setReportLibrary(current=>current?.owner===owner?{owner,files:current.files.map(f=>f.file_id===artifact.id?{...f,deleted_at:new Date().toISOString()}:f)}:current);
+    setHistory(items=>items.map(item=>({...item,messages:item.messages.map(message=>message.artifacts?.some(a=>a.id===artifact.id)?{...message,artifacts:message.artifacts.filter(a=>a.id!==artifact.id)}:message)})));
+    toast.success("文件已删除");
+  };
   useEffect(() => {
-    if (!libraryOpen || !reportAccount) return;
+    if (!reportAccount) return;
     let cancelled = false;
     void listCloudReports(reportAccount).then(files => {
-      if (!cancelled) setReportLibrary({owner: reportAccount, files});
+      if (!cancelled) {
+        setReportLibrary({owner: reportAccount, files});
+        const deleted=new Set(files.filter(f=>f.deleted_at).map(f=>f.file_id));
+        if(deleted.size)setHistory(items=>items.map(item=>({...item,messages:item.messages.map(message=>message.artifacts?.some(a=>deleted.has(a.id))?{...message,artifacts:message.artifacts.filter(a=>!deleted.has(a.id))}:message)})));
+      }
     }).catch(() => { if (!cancelled) toast.error("云端资料库加载失败，请重新打开资料库重试"); });
     return () => { cancelled = true; };
   }, [libraryOpen, reportAccount]);
+  useEffect(()=>{
+    if(!reportAccount||reportLibrary?.owner!==reportAccount)return;
+    const deleted=new Set(reportLibrary.files.filter(f=>f.deleted_at).map(f=>f.file_id));
+    if(history.some(item=>item.messages.some(m=>m.artifacts?.some(a=>deleted.has(a.id)))))setHistory(items=>items.map(item=>({...item,messages:item.messages.map(m=>m.artifacts?.some(a=>deleted.has(a.id))?{...m,artifacts:m.artifacts.filter(a=>!deleted.has(a.id))}:m)})));
+  },[reportAccount,reportLibrary,history,setHistory]);
   const cloudReportLibraryFiles = useMemo<LibraryFile[]>(() => {
     if (isDemoMode || !reportAccount) return [];
     const seen = new Set<string>();
+    const deleted = new Set(reportLibrary?.owner===reportAccount?reportLibrary.files.filter(f=>f.deleted_at).map(f=>f.file_id):[]);
     const files: LibraryFile[] = [];
     for (const item of history) for (const message of item.messages) {
       if (message.role !== "ai" && message.role !== "result") continue;
       for (const artifact of message.artifacts ?? []) {
-        if (artifact.source !== "cloud-report" || seen.has(artifact.id)) continue;
+        if (artifact.source !== "cloud-report" || seen.has(artifact.id) || deleted.has(artifact.id)) continue;
         seen.add(artifact.id);
         const project = projects.find(p => p.id === item.projectId);
         files.push({ id: artifact.id, name: artifact.name, size: artifact.size,
@@ -1616,7 +1648,7 @@ export default function App() {
       }
     }
     if (reportLibrary && reportLibrary.owner === reportAccount) for (const file of reportLibrary.files) {
-      if (seen.has(file.file_id)) continue;
+      if (seen.has(file.file_id) || file.deleted_at) continue;
       const conversation = history.find(item => item.id === Number(file.conversation_id));
       const project = projects.find(p => p.id === conversation?.projectId);
       const artifact = { id: file.file_id, name: file.name, size: formatFileSize(file.size_bytes), extension: file.format, source: "cloud-report" as const };
@@ -1722,6 +1754,13 @@ export default function App() {
     ? workbenchArtifactId ?? (workbenchSpec ? specWorkbenchKey(workbenchSpec) : null)
     : null;
   // 侧栏的回调引用保持稳定，配合 Sidebar 的 memo：流式正文重渲染不会把整个侧栏带着重渲染。
+  const cloudWorkbenchSources=useMemo(()=>reportAccount?Object.fromEntries(recentArtifacts.filter(a=>a.source).map(a=>[a.id,a.source!])):undefined,[reportAccount,recentArtifacts]);
+  const openCloudWorkbench=(id:string)=>{
+    const source=recentArtifacts.find(a=>a.id===id)?.source;
+    if(source&&history.some(c=>c.id===source.conversationId))handleSelectHistory(source.conversationId);
+    else handleNewChat();
+    openArtifactById(id,{fullscreen:true});
+  };
   const sidebarHandlers = useLatestHandlers({
     onClose: () => { if (isMobile) setMobileNavigationOpen(false); else setSidebarOpen(false); },
     onNewChat: handleNewChat,
@@ -1737,7 +1776,7 @@ export default function App() {
     onRequestDeleteTask: handleRequestDeleteChatTask,
     onRequestTransfer: requestTransfer,
     onSearch: () => setSearchOpen(true),
-    onOpenWorkbench: openNavWorkbench,
+    onOpenWorkbench: reportAccount?openCloudWorkbench:openNavWorkbench,
   });
 
   return (
@@ -1766,6 +1805,7 @@ export default function App() {
         extensionsOpen={extensionsOpen}
         activeProjectId={activeProjectId}
         activeWorkbenchId={activeWorkbenchId}
+        cloudWorkbenchSources={cloudWorkbenchSources}
       />
       </ConversationDomainProvider>
       {/* main content: header always at App level so sidebar can never affect it */}
@@ -1858,7 +1898,7 @@ export default function App() {
         {libraryEverOpened && (
         <div className={libraryOpen ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           <Suspense fallback={null}>
-          <LibraryView active={libraryOpen} onAddToTask={handleAddLibraryFileToTask} onLocateMessage={handleLocateLibraryFile} workbenchFiles={[...cloudReportLibraryFiles, ...workbenchLibraryFiles]} onRenameWorkbench={renameWorkbenchFromLibrary} onDeleteWorkbench={deleteWorkbenchFromLibrary} onDownloadWorkbench={downloadWorkbenchFromLibrary} projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))} onUploadToProject={(file, projectId) => startFileImport([{ name: file.workbenchId ? `${file.name}.json` : file.name, size: parseFileSize(file.workbenchId ? "1KB" : file.size) }], "产物", projectId)} onCreateProject={() => setLibraryCreateProjectOpen(true)} />
+          <LibraryView active={libraryOpen} onAddToTask={handleAddLibraryFileToTask} onLocateMessage={handleLocateLibraryFile} workbenchFiles={[...cloudReportLibraryFiles, ...workbenchLibraryFiles]} onRenameWorkbench={renameWorkbenchFromLibrary} onDeleteWorkbench={deleteWorkbenchFromLibrary} onDeleteReport={file=>{if(file.cloudReport)void deleteReport(file.cloudReport.artifact);}} onDownloadWorkbench={downloadWorkbenchFromLibrary} onOpenWorkbench={reportAccount?file=>{if(file.workbenchId)openCloudWorkbench(file.workbenchId)}:undefined} projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))} onUploadToProject={(file, projectId) => startFileImport([{ name: file.workbenchId ? `${file.name}.json` : file.name, size: parseFileSize(file.workbenchId ? "1KB" : file.size) }], "产物", projectId)} onCreateProject={() => setLibraryCreateProjectOpen(true)} />
           </Suspense>
         </div>
         )}
@@ -1914,6 +1954,7 @@ export default function App() {
               onAutomationOperate={handleChatCardOperate}
               onRenameWorkbenchCard={renameWorkbenchCard}
               onDeleteWorkbenchCard={deleteWorkbenchCard}
+              onDeleteReport={deleteReport}
               onOpenWorkbench={card => {
                 if (!card) {
                   applyWorkbenchDoc(null);

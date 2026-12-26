@@ -15,11 +15,12 @@ function store() {
   rows,
   async put(owner,file) {
     const key=owner+'/'+file.id
-    if(rows.has(key)) return rows.get(key).digest===file.digest
+    if(rows.has(key)) return !rows.get(key).deleted_at && rows.get(key).digest===file.digest
     rows.set(key,file);return true
   },
-  async get(owner,id){return rows.get(owner+'/'+id)},
-  async list(owner){return {files:[...rows.entries()].filter(([k])=>k.startsWith(owner+"/")).map(([,v])=>({file_id:v.id,name:v.name})),next:null}}
+  async get(owner,id){const row=rows.get(owner+'/'+id);return row?.deleted_at?null:row},
+  async remove(owner,id){const row=rows.get(owner+'/'+id);if(!row)return false;row.deleted_at='deleted';return true},
+  async list(owner){return {files:[...rows.entries()].filter(([k])=>k.startsWith(owner+"/")).map(([,v])=>({file_id:v.id,name:v.name,deleted_at:v.deleted_at})),next:null}}
  }
 }
 async function call(handler,method,credential,body,url='/api/generated-reports?id='+id) {
@@ -63,3 +64,10 @@ test('Cloud failure is explicit and does not return successful empty files',asyn
  assert.equal((await call(h,'PUT',token(A),report)).status,503)
  assert.equal((await call(h,'GET',token(A))).status,503)
 })
+
+test('Explicit report delete is owner-scoped and delayed publication cannot revive tombstone',async()=>{
+const h=createCloudGeneratedReportsHandler({secret,now:()=>now,store:store()});
+assert.equal((await call(h,'PUT',token(A),report)).status,200);assert.equal((await call(h,'DELETE',token(B))).status,404);assert.equal((await call(h,'GET',token(A))).status,200);
+assert.equal((await call(h,'DELETE',token(A))).status,200);assert.equal((await call(h,'GET',token(A))).status,404);assert.equal((await call(h,'PUT',token(A),report)).status,409);
+assert.equal((await call(h,'DELETE',token(A))).status,200);assert.equal((await call(h,'PUT',token(B),report)).status,200);
+});

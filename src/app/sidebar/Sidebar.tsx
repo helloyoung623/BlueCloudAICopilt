@@ -631,7 +631,7 @@ function useStandaloneTaskMotion(
  * 列表滚动到底部自动加载，每批 10 条，「没有更多了」仅在发生一次加载后出现
  * ------------------------------------------------------------------ */
 
-function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenExtensions, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, extensionsOpen, activeProjectId, activeWorkbenchId, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, onOpenWorkbench, mobile = false, width, onWidthChange, onDraggingChange }: {
+function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenExtensions, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, extensionsOpen, activeProjectId, activeWorkbenchId, cloudWorkbenchSources, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, onOpenWorkbench, mobile = false, width, onWidthChange, onDraggingChange }: {
   onSearch: () => void;
   mobile?: boolean;
   // 侧边栏宽度：桌面端可拖右边缘调整，由 App 持有（窄屏自动收起的阈值要跟着实际宽度走）
@@ -664,6 +664,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   activeProjectId: number | null;
   /** 当前右侧打开的工作台 id（artifact id 或 spec key）；导航项命中它时高亮。 */
   activeWorkbenchId?: string | null;
+  cloudWorkbenchSources?: Record<string,{conversationId:number;taskTitle?:string}>;
   onSelect: (id: number) => void;
   onSelectProject: (id: number) => void;
 }) {
@@ -676,8 +677,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   const navWorkbenches = useNavWorkbenches();
   const workbenchSources = useWorkbenchSources();
   const hiddenTaskIds = useMemo(
-    () => hiddenConversationIds(navWorkbenches.map(item => item.id), workbenchSources),
-    [navWorkbenches, workbenchSources],
+    () => hiddenConversationIds(navWorkbenches.map(item => item.id), cloudWorkbenchSources??workbenchSources),
+    [navWorkbenches, workbenchSources,cloudWorkbenchSources],
   );
   const tasks = useMemo(
     () => (hiddenTaskIds.size ? domainTasks.filter(item => !hiddenTaskIds.has(item.id)) : domainTasks),
@@ -750,7 +751,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     if (moreNavTimer.current) clearTimeout(moreNavTimer.current);
     moreNavTimer.current = setTimeout(() => setMoreNavOpen(false), 140);
   };
-  const { displayed: navDisplayed, collapsed: navCollapsed } = useNavEntries();
+  const { displayed: navDisplayed, collapsed: navCollapsed } = useNavEntries(cloudWorkbenchSources);
   /**
    * 一个导航项当前是不是正在看的那一页。
    * 工作台项用 workbenchId 和右侧打开的工作台比对；内置项按各自的页面开关。
@@ -2211,7 +2212,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           }
         }}
       />
-      <NavEditorDialog open={navEditorOpen} onClose={() => setNavEditorOpen(false)} />
+      <NavEditorDialog cloudWorkbenchSources={cloudWorkbenchSources} open={navEditorOpen} onClose={() => setNavEditorOpen(false)} />
       {memoryOpen && <MemoryModal onClose={() => setMemoryOpen(false)} />}
       {/* 右边缘的拖拽手柄：只在桌面端出现，移动端是固定宽度的抽屉 */}
       {!mobile && onWidthChange && (

@@ -1,10 +1,12 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { type WorkbenchPreview } from "../components/workbench-panel";
 import { readWorkbenchRatio, saveWorkbenchRatio } from "../components/workbench-resize-handle";
+import { cloudConversationAccount } from "../chat/cloud-conversations";
+import { getDemoMode } from "../mode-data";
 import { useLocale } from "../i18n";
 import { toast } from "../toast";
 import type { Message, WorkbenchDoc } from "../chat/types";
-import { LocalArtifactStore, opsOf } from "./artifact";
+import { type ArtifactStore, opsOf } from "./artifact";
 import type { Artifact, ArtifactOperation } from "./artifact";
 import { readArtifactDoc, saveDocToArtifact } from "./artifact-bridge";
 import { seedDemoWorkbenches, wantsDemoPreview } from "./demo-seed";
@@ -17,7 +19,7 @@ export function useWorkbench({
     artifactStore, activeHistoryId, conversationStore, activeHistoryIdRef, setMessages,
     t
 }: {
-  artifactStore: LocalArtifactStore;
+  artifactStore: ArtifactStore;
   activeHistoryId: number | null;
   conversationStore: ConversationStore;
   activeHistoryIdRef: React.RefObject<number | null>;
@@ -116,13 +118,16 @@ export function useWorkbench({
   // 当前已保存版本号（P2-0 编辑态显示「当前 v2」）；旧消息没有 Artifact 时为 null。
   const [workbenchVersion, setWorkbenchVersion] = useState<number | null>(null);
   // 最近 Artifact 缓存：用于资料库展示，不依赖首页入口。
-  const [recentArtifacts, setRecentArtifacts] = useState<Artifact[]>([]);
+  const scopeKey=()=>getDemoMode()?"demo":cloudConversationAccount()??"local";
+  const [recent, setRecentArtifacts] = useState<{scope:string;items:Artifact[]}>({scope:"",items:[]});
+  const recentArtifacts=recent.scope===scopeKey()?recent.items:[];
   const refreshRecentArtifacts = useCallback(() => {
-    artifactStore.list().then(setRecentArtifacts).catch(() => setRecentArtifacts([]));
+    const key=scopeKey();
+    artifactStore.list().then(items=>{if(key===scopeKey())setRecentArtifacts({scope:key,items});}).catch(() => {if(key===scopeKey())setRecentArtifacts({scope:key,items:[]});});
   }, []);
   useEffect(() => {
     refreshRecentArtifacts();
-  }, [refreshRecentArtifacts]);
+  }, [refreshRecentArtifacts, scopeKey()]);
   const applyWorkbenchDoc = useCallback((
     doc: WorkbenchDoc | null,
     artifactId: string | null = null,
@@ -183,6 +188,7 @@ export function useWorkbench({
   // 从导航进入的工作台默认全屏展示（Figma 10482:86325），想看分栏再点标题栏「收起」。
   // 收起全屏后左侧要显示生成它的任务：先切到来源任务（任务被加入导航后仍留在会话里，只是不在列表显示）。
   const openNavWorkbench = useCallback((id: string) => {
+    if(!getDemoMode()&&cloudConversationAccount()){openArtifactById(id,{fullscreen:true});return;}
     const source = getWorkbenchSource(id);
     if (source) {
       const target = conversationStore.getState().conversations.find(item => item.id === source.conversationId);
@@ -250,10 +256,11 @@ export function useWorkbench({
 
   // 删除工作台：有 Artifact 就从 store 移除，spec 路径只有内存；两种都收起面板并清状态。
   // 导航面板的入口由面板层按 id 移除；这里同时清掉「工作台 ↔ 生成任务」关联。
-  const deleteArtifact = useCallback(() => {
+  const deleteArtifact = useCallback(async () => {
     const specKey = workbenchSpec ? specWorkbenchKey(workbenchSpec) : null;
+    if(!workbenchArtifactId&&!getDemoMode()&&cloudConversationAccount()){toast.error("工作台尚未保存，请稍后再试");return;}
     if (workbenchArtifactId) {
-      artifactStore.remove(workbenchArtifactId).catch(() => {});
+      try { await artifactStore.remove(workbenchArtifactId); } catch { toast.error("工作台删除失败，请重试"); return; }
       removeNavWorkbench(workbenchArtifactId);
       removeWorkbenchSource(workbenchArtifactId);
     }
@@ -312,11 +319,14 @@ export function useWorkbench({
 
   // 回答下方工作台卡片的「更多 → 删除」：移除卡片、Artifact、导航与来源关联；
   // 若正是当前打开的工作台则同步收起面板。
-  const deleteWorkbenchCard = useCallback((card: NonNullable<Message["workbench"]>) => {
+  const deleteWorkbenchCard = useCallback(async (card: NonNullable<Message["workbench"]>) => {
     const key = card.artifactId ?? (card.spec ? specWorkbenchKey(card.spec) : null);
+    if(!card.artifactId&&!getDemoMode()&&cloudConversationAccount()){toast.error("工作台尚未保存，请稍后再试");return;}
+    if (card.artifactId) {
+      try { await artifactStore.remove(card.artifactId); } catch { toast.error("工作台删除失败，请重试"); return; }
+    }
     if (key) removeNavWorkbench(key);
     if (card.artifactId) {
-      artifactStore.remove(card.artifactId).catch(() => {});
       removeWorkbenchSource(card.artifactId);
       if (workbenchArtifactId === card.artifactId) {
         closeWorkbenchPanel({ instant: true });

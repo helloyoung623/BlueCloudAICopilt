@@ -1,3 +1,4 @@
+import { createCloudWorkbenchesHandler } from './cloud-workbenches.mjs'
 import { createCloudProjectFilesHandler } from './cloud-project-files.mjs'
 import { createCloudProjectsHandler } from './cloud-projects.mjs'
 import { createAgentJobsHandler } from './agent-jobs.mjs'
@@ -1906,6 +1907,7 @@ if (isMainProcess) {
   const handleCloudProjectFiles = createCloudProjectFilesHandler()
   const handleCloudAutomation = createCloudAutomationHandler()
   const handleAgentJobs = createAgentJobsHandler()
+  const handleCloudWorkbenches = createCloudWorkbenchesHandler()
   const handleCloudGeneratedReports = createCloudGeneratedReportsHandler()
 
 // CopilotKit Runtime 懒加载：只有真的用到工作台页面时才把 runtime 依赖拉起来，
@@ -1934,6 +1936,10 @@ createServer((req, res) => {
   }
   if (url === '/api/agent-jobs' || url.startsWith('/api/agent-jobs?')) {
     void handleAgentJobs(req, res)
+    return
+  }
+  if (url === '/api/workbenches' || url.startsWith('/api/workbenches?')) {
+    void handleCloudWorkbenches(req,res)
     return
   }
   if (url === '/api/generated-reports' || url.startsWith('/api/generated-reports?')) {

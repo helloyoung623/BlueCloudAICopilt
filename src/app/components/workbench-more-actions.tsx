@@ -274,7 +274,6 @@ export function WorkbenchMoreActions({
               {...{ [confirmAttr]: "" }}
               onClick={() => {
                 setConfirmDelete(false);
-                if (workbenchKey) removeNavWorkbench(workbenchKey);
                 onDelete?.();
               }}
               className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1]"

@@ -1,3 +1,4 @@
+import { isCloudWorkbenchDeleted } from "../workbench/cloud-artifact-store";
 import {
   RICH_TEXT_SAMPLE_LEAD, RICH_TEXT_SAMPLE_HTML, RICH_TEXT_SAMPLE_PLAIN,
   RICH_TEXT_FOLLOW_UPS, buildQueryProcess, PPT_FOLLOW_UPS, OUTLOOK_SAMPLE,
@@ -38,11 +39,11 @@ import { type AutomationLaunch } from "../automation/launch";
 import { applyExecutionEvent } from "./execution-events";
 import { inputDraftScopeKey } from "./input-drafts";
 import { cloudConversationAccount } from "./cloud-conversations";
-import { storeReportFile } from "./report-file";
+import { storeReportFile,isCloudReportDeleted } from "./report-file";
 import type { ReportFileEvent } from "./report-file";
 import type { ProjectItem } from "../projects/types";
 import { readWorkbenchDoc } from "../workbench/doc";
-import { LocalArtifactStore, opsOf } from "../workbench/artifact";
+import { type ArtifactStore, opsOf } from "../workbench/artifact";
 import { createArtifactFromDoc, createArtifactFromSpec } from "../workbench/artifact-bridge";
 import { setWorkbenchSource } from "../workbench/workbench-source";
 import { useDemoMode } from "../demo-mode";
@@ -139,7 +140,7 @@ type SendOptions = {
 type SendContext = {
   drafts: ReturnType<typeof useChatDrafts>;
   workbench: ReturnType<typeof useWorkbench>;
-  artifactStore: LocalArtifactStore;
+  artifactStore: ArtifactStore;
   conversationStore: ConversationStore;
   generationRuns: ReturnType<typeof useGenerationRuns>["controller"];
   applyToConversation: (id: number, update: (messages: Message[]) => Message[]) => void;
@@ -708,7 +709,7 @@ export function useChatSend({
             name: workbenchDocForRun?.name || workbenchSpecForRun?.title || condenseWorkbenchName(workbenchRequest ?? text),
             date: formatDateTime(new Date()),
             ...(workbenchArtifactIdForRun
-              ? { artifactId: workbenchArtifactIdForRun }
+              ? reportOwner&&isCloudWorkbenchDeleted(reportOwner,workbenchArtifactIdForRun)?{deleted:true}:{artifactId:workbenchArtifactIdForRun}
               : workbenchSpecForRun
                 ? { spec: workbenchSpecForRun }
                 : { doc: workbenchDocForRun! }),
@@ -910,10 +911,11 @@ export function useChatSend({
             ));
             // 工作台是产物：spec 路径同样落一份 Artifact（结构随 Artifact 保存）进资料库，
             // 并记下「生成它的任务」；消息卡片回填 artifactId，后续改名 / 导航 / 定位都以它为准。
-            createArtifactFromSpec(artifactStore, spec).then(artifact => {
+            createArtifactFromSpec(artifactStore, spec, { ...(reportOwner ? { cloudOwner:reportOwner, source:{conversationId:convId,taskTitle:conversationStore.getState().conversations.find(item=>item.id===convId)?.title} } : {}) }).then(artifact => {
+              if(reportOwner && (getDemoMode() || cloudConversationAccount()!==reportOwner))return;
               workbenchArtifactIdForRun = artifact.id;
               const taskTitle = conversationStore.getState().conversations.find(item => item.id === convId)?.title;
-              setWorkbenchSource(artifact.id, { conversationId: convId, ...(taskTitle ? { taskTitle } : {}) });
+              if(!reportOwner) setWorkbenchSource(artifact.id, { conversationId: convId, ...(taskTitle ? { taskTitle } : {}) });
               if (activeHistoryIdRef.current === convId) {
                 applyWorkbenchSpec({ ...spec, title: artifact.title }, artifact.id, artifact.currentVersion);
               }
@@ -923,17 +925,18 @@ export function useChatSend({
                   : m,
               ));
               refreshRecentArtifacts();
-            }).catch(() => {});
+            }).catch(() => { if(reportOwner && !getDemoMode() && cloudConversationAccount()===reportOwner) toast.error("工作台云端保存失败，请重试生成"); });
           }
           if (doc && workbenchRun && !spec) {
             workbenchDocForRun = doc;
             if (activeHistoryIdRef.current === convId) applyWorkbenchDoc(doc);
             // 工作台成为独立 Artifact：消息只持 id，面板改为回放它的操作日志。
             // 存储失败时保留 doc-only 消息，旧渲染路径照常工作。
-            createArtifactFromDoc(artifactStore, doc).then(artifact => {
+            createArtifactFromDoc(artifactStore, doc, { ...(reportOwner ? { cloudOwner:reportOwner, source:{conversationId:convId,taskTitle:conversationStore.getState().conversations.find(item=>item.id===convId)?.title} } : {}) }).then(artifact => {
+              if(reportOwner && (getDemoMode() || cloudConversationAccount()!==reportOwner))return;
               workbenchArtifactIdForRun = artifact.id;
               const taskTitle = conversationStore.getState().conversations.find(item => item.id === convId)?.title;
-              setWorkbenchSource(artifact.id, { conversationId: convId, ...(taskTitle ? { taskTitle } : {}) });
+              if(!reportOwner) setWorkbenchSource(artifact.id, { conversationId: convId, ...(taskTitle ? { taskTitle } : {}) });
               if (activeHistoryIdRef.current === convId) applyWorkbenchDoc(doc, artifact.id, opsOf(artifact), artifact.currentVersion);
               // 卡片可能已先写入 doc-only 版本，这里回填 id 引用；两种到达顺序都要对。
               applyToConversation(convId, prev => prev.map(m =>
@@ -942,7 +945,7 @@ export function useChatSend({
                   : m,
               ));
               refreshRecentArtifacts();
-            }).catch(() => {});
+            }).catch(() => { if(reportOwner && !getDemoMode() && cloudConversationAccount()===reportOwner) toast.error("工作台云端保存失败，请重试生成"); });
             const workbench = getWorkbenchCard();
             applyToConversation(convId, prev => prev.map(m =>
               m.role === "ai" && m.streaming && m.runId === runId ? { ...m, workbench } : m,
@@ -1080,7 +1083,7 @@ export function useChatSend({
                 if (activeHistoryIdRef.current === convId) toast.error(t(reportOwner ? "报告已生成，但云端文件保存失败（文件最大 2.5MB），请重试生成" : "报告已生成，但文件没能保存到本地浏览器，请重新生成"));
                 return;
               }
-              if (reportOwner && (getDemoMode() || cloudConversationAccount() !== reportOwner)) return;
+              if (reportOwner && (getDemoMode() || cloudConversationAccount() !== reportOwner || isCloudReportDeleted(reportOwner,stored.artifact.id))) return;
               const list = readyReportFiles.current.get(key) ?? [];
               list.push(stored.artifact);
               readyReportFiles.current.set(key, list);
@@ -1135,7 +1138,7 @@ export function useChatSend({
           const finalText = typeof event.data.text === "string" && event.data.text ? event.data.text : fullText;
           // 本轮调研报告：只挂已经确认写进本地仓库的文件（还没结算的等它成功后自己补挂）。
           const reportKey = `${convId}:${runId}`;
-          const reportArtifacts = readyReportFiles.current.get(reportKey) ?? [];
+          const reportArtifacts = (readyReportFiles.current.get(reportKey) ?? []).filter(a=>!reportOwner||!isCloudReportDeleted(reportOwner,a.id));
           readyReportFiles.current.delete(reportKey);
           const plainText = typeof event.data.plainText === "string" && event.data.plainText ? event.data.plainText : undefined;
           // 来源只有服务端真实下发且非空时才落到消息；无来源的回答不带此字段，徽标不显示。

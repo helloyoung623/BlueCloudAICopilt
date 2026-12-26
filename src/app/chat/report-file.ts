@@ -54,6 +54,8 @@ const warnCloudUpload = (event: BeforeUnloadEvent) => {
 };
 // 内存里留一份刚生成的字节：写入失败后用户还能当场下载，刷新后才会真没了。
 const recent = new Map<string, Blob>();
+const deletedCloudReports = new Set<string>();
+export const isCloudReportDeleted = (owner:string,id:string)=>deletedCloudReports.has(owner+"/"+id);
 
 /**
  * 把事件里的文件落到本地，并给出要挂到消息上的卡片。
@@ -73,7 +75,7 @@ export function storeReportFile(event: ReportFileEvent, cloud?: { owner: string;
   const size = typeof event.size === "number" && Number.isFinite(event.size) && event.size > 0 ? event.size : blob.size;
   const pending = cloud
     ? (async () => {
-        if (event.demo || blob.size > 2_500_000 || cloudConversationAccount() !== cloud.owner) return false;
+        if (event.demo || blob.size > 2_500_000 || cloudConversationAccount() !== cloud.owner || isCloudReportDeleted(cloud.owner,id)) return false;
         const body = JSON.stringify({ id, name, format, base64, conversationId: cloud.conversationId, runId: cloud.runId });
         // 同一份不可变文件允许一次网络失败重试，避免另生成一份、浪费用户额度。
         for (let attempt = 0; attempt < 2; attempt++) {
@@ -83,7 +85,7 @@ export function storeReportFile(event: ReportFileEvent, cloud?: { owner: string;
               method: "PUT", headers: { Authorization: "Bearer " + cloud.token, "Content-Type": "application/json" },
               body, signal: AbortSignal.timeout(30_000),
             });
-            if (response.ok) return (await response.json()).ok === true;
+            if (response.ok) return (await response.json()).ok === true && !isCloudReportDeleted(cloud.owner,id);
             if (response.status < 500) return false;
           } catch { /* retry the same immutable object */ }
         }
@@ -168,7 +170,7 @@ export async function downloadWithToast(artifact: TaskArtifact, t: (text: string
   if (result === "missing") toast.error(t(artifact.source === "cloud-report" ? "云端文件暂不可用，请重新登录或重试" : "文件内容已丢失，请重新生成"));
 }
 
-export type CloudReportEntry = { file_id: string; conversation_id: number; name: string; format: ReportExtension; size_bytes: number; created_at: string };
+export type CloudReportEntry = { file_id: string; conversation_id: number; name: string; format: ReportExtension; size_bytes: number; created_at: string; deleted_at?: string | null };
 export async function listCloudReports(owner: string): Promise<CloudReportEntry[]> {
   const token = getModelToken();
   if (getDemoMode() || cloudConversationAccount() !== owner || !token) throw Error("账号已变更");
@@ -179,8 +181,14 @@ export async function listCloudReports(owner: string): Promise<CloudReportEntry[
     if (!res.ok || getDemoMode() || cloudConversationAccount() !== owner) throw Error("资料库加载失败");
     const page: {ok: boolean; files: CloudReportEntry[]; next: string | null} = await res.json();
     if (!page.ok || !Array.isArray(page.files) || (page.next !== null && (typeof page.next !== "string" || page.next === after))) throw Error("资料库响应无效");
+    for(const file of page.files)if(file.deleted_at)deletedCloudReports.add(owner+"/"+file.file_id);
     files.push(...page.files);
     after = page.next;
   } while (after);
   return files;
+}
+
+export async function deleteCloudReport(artifact: TaskArtifact): Promise<boolean> {
+  const owner=cloudConversationAccount(),token=getModelToken(); if(artifact.source!=="cloud-report"||!owner||!token||getDemoMode())return false;
+  try {const response=await fetch("/api/generated-reports?id="+encodeURIComponent(artifact.id),{method:"DELETE",headers:{Authorization:"Bearer "+token},cache:"no-store"});const ok=response.ok&&!getDemoMode()&&cloudConversationAccount()===owner&&(await response.json()).ok===true;if(ok)deletedCloudReports.add(owner+"/"+artifact.id);return ok;}catch{return false;}
 }
