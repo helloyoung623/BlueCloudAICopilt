@@ -52,7 +52,7 @@ import { clearConversationCaches } from "./chat/run-caches";
 import { createDeferredTimers } from "./chat/deferred-timers";
 import { finalizeBodyOnlyMessages, finalizeInterruptedMessages, isGenerating } from "./chat/generation-state";
 import { useGenerationRuns } from "./chat/use-generation-runs";
-import { pickRunResultIndex, type RunLocateRow } from "./chat/run-locate-target";
+import { locateRunResultMessage } from "./chat/run-locate-target";
 import type { PptPageCount, PptStage } from "./ppt/types";
 import { buildAutomationLaunch, type AutomationLaunchInput } from "./automation/launch";
 import { repairLegacyAutomationTargets } from "./automation/target-cleanup";
@@ -1031,6 +1031,12 @@ export default function App() {
       toast.error("该任务已删除", { id: "automation-locate" });
       return;
     }
+    const resultIndex = locateRunResultMessage(target.messages, {
+      messageIndex: record.messageIndex,
+      resultText: record.text,
+      sentText: demoSentText(task),
+    });
+    const expected = resultIndex === null ? undefined : target.messages[resultIndex];
     // 定位期间先上锁：聊天视图切会话时会「钉住当前一轮」，本轮回答超过一屏还会贴底跟随，
     // 它不知道这次滚动来自定位，会把视图拉回最后一轮提问（表现为「跳过去了，但没停在目标消息上」）。
     // 资料库 / 产物面板的定位走的也是这套锁。
@@ -1056,25 +1062,16 @@ export default function App() {
       && activeViewRef.current === "chat"
       && activeHistoryIdRef.current === target.id;
 
-    // 目标行永远选这次执行的 AI 结果消息：老数据的落点可能指到发出去的提问或执行过程，
-    // 索引也可能因为升级插入过程消息而漂移，交给纯函数按「结果正文 / 任务指令」顺延到结果。
+    // 先从完整会话确定目标，再只等待这一行挂载。切会话时 React
+    // 可能还显示旧会话或部分渲染历史，不能拿它的唯一结果猜落点。
     const rowFor = () => {
+      if (resultIndex === null || !expected) return undefined;
       const scroller = document.querySelector<HTMLElement>("[data-chat-scroll]");
-      if (!scroller) return undefined;
-      const elements = [...scroller.querySelectorAll<HTMLElement>("[data-message-index]")];
-      const descriptors: RunLocateRow[] = elements.map(el => ({
-        index: Number(el.dataset.messageIndex),
-        isUser: Boolean(el.querySelector(".user-message")),
-        isResult: Boolean(el.querySelector(".ai-locate-body")),
-        text: (el.innerText || "").replace(/\s+/g, " "),
-      }));
-      const target = pickRunResultIndex(descriptors, {
-        messageIndex: record.messageIndex,
-        resultText: record.text,
-        sentText: demoSentText(task),
-      });
-      if (target === null) return undefined;
-      return scroller.querySelector<HTMLElement>(`[data-message-index="${target}"]`) ?? undefined;
+      if (!scroller || scroller.dataset.conversationId !== String(target.id)) return undefined;
+      const current = conversationStore.getState().conversations.find(item => item.id === target.id)?.messages[resultIndex];
+      if (!current || current.role !== "ai" || current.text !== expected.text) return undefined;
+      const row = scroller.querySelector<HTMLElement>(`[data-message-index="${resultIndex}"]`);
+      return row?.querySelector(".ai-locate-body") ? row : undefined;
     };
     // 记下我们写进去的 scrollTop：中间只要有人滚动过（用户自己翻历史、或别的逻辑仍在抢），
     // 后续校正立刻停手，绝不和用户抢滚动条。

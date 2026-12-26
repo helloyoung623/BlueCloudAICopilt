@@ -113,7 +113,7 @@ export function schedulerStore(pool,{dailyLimit=50}={}) {
             if(!row || row.payload.archived)code='cancelled'
             else {
               const conv=row.payload
-              conversationId=conv.id;messageIndex=conv.messages.length
+              conversationId=conv.id;messageIndex=conv.messages.length+1
               conv.messages=[...conv.messages,...messages]
               if(Buffer.byteLength(JSON.stringify(conv))>700*1024) {code='storage_limit';conversationId=undefined;messageIndex=undefined}
               else {
@@ -126,7 +126,7 @@ export function schedulerStore(pool,{dailyLimit=50}={}) {
             // worker never scans unrelated conversations or inserts arbitrary IDs.
             const created=await one(client,'select bluecloud_scheduler.create_result_conversation($1,$2,$3::jsonb) as id',[job.id,job.lease,JSON.stringify(messages)])
             if(!created?.id)code='storage_limit'
-            else {conversationId=Number(created.id);messageIndex=0}
+            else {conversationId=Number(created.id);messageIndex=1}
           }
         }
         const zone=task.timezone?.startsWith('UTC-08:00')?'America/Los_Angeles':task.timezone?.startsWith('UTC+09:00')?'Asia/Tokyo':task.timezone?.startsWith('UTC+00:00')?'UTC':'Asia/Shanghai'

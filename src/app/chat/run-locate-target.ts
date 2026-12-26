@@ -1,8 +1,10 @@
 // 自动化「执行记录」图钉的落点选择：无论记录里存的是哪条消息，都只落到这次执行的
 // AI 结果消息，绝不停在发出去的那条提问上，也绝不落到别的运行轮次的结果上。
 //
-// 纯函数，不依赖 DOM / React，浏览器和 Node 单测都能直接跑。调用方把消息行整理成
-// RunLocateRow（index + 是不是用户气泡 + 是不是 AI 结果 + 可见文本）传进来即可。
+// 纯函数，不依赖 DOM / React，浏览器和 Node 单测都能直接跑。以完整会话模型为准，
+// 不用切换过程中尚未完整渲染的 DOM 猜测。
+import type { Message } from "./types";
+import { runResultPreview } from "../automation/run-preview.ts";
 
 export type RunLocateRow = {
   index: number;
@@ -23,7 +25,7 @@ export type RunLocateTargetOptions = {
 // 记录正文是压成单行的预览（列表符号统一成「·」），会话里是渲染后的原文（列表项没有符号）。
 // 比对前把空白、列表符号和常见标点去掉，免得「· / ：」这种渲染差异让正文对不上。
 const normalize = (text: string): string =>
-  text.replace(/[\s·•:：;；,，.。\-—–…()（）[\]【】"“”'‘’]/g, "");
+  text.replace(/<[^>]+>/g, "").replace(/[\s·•:：;；,，.。\-—–…()（）[\]【】"“”'‘’*#`]/g, "");
 
 // 取开头一小段就够定位：同一任务的多次执行正文往往只在前几句不同。
 const SNIPPET_LENGTH = 12;
@@ -46,6 +48,7 @@ export function pickRunResultIndex(rows: readonly RunLocateRow[], options: RunLo
   // 从某行之后的第一条 AI 结果（含该行本身之后）。
   const resultAfter = (position: number): number | null => {
     for (let i = position + 1; i < rows.length; i++) {
+      if (rows[i].isUser) return null; // 下一轮提问不是本轮
       if (rows[i].isResult) return rows[i].index;
     }
     return null;
@@ -54,8 +57,26 @@ export function pickRunResultIndex(rows: readonly RunLocateRow[], options: RunLo
   // 1) 落点就是这次执行的结果，且正文对得上：直接用。
   if (exact && hit(exact)) return exact.index;
 
+  // 旧后台记录常指向这次执行的 user 行。若同轮后续结果正文吻合，
+  // 优先选择同轮，不因创建回复/上一次运行有相同摘要而跳回前一轮。
+  const sameRound = exact && !exact.isResult ? resultAfter(exactPosition) : null;
+  if (sameRound !== null && rows.some(row => row.index === sameRound && hit(row))) return sameRound;
+  if (exact && !exact.isResult && sameRound === null) return null;
+
   // 2) 正文命中一条 AI 结果：就是它；同文多轮时取离落点最近的那条（索引漂移通常只偏几行）。
-  const candidates = needle ? rows.filter(hit) : [];
+  const sent = normalize(options.sentText ?? "");
+  const candidates = needle ? rows.filter((row,position) => {
+    if (!hit(row)) return false;
+    // An absent explicit anchor may be a stale cloud snapshot/deletion.
+    // Do not use an earlier creation instruction merely containing the task prompt.
+    if (!exact && options.messageIndex !== undefined && sent) {
+      for (let i=position-1;i>=0;i--) {
+        if (rows[i].isUser) return normalize(rows[i].text) === sent;
+      }
+      return false;
+    }
+    return true;
+  }) : [];
   if (candidates.length === 1) return candidates[0].index;
   if (candidates.length > 1) {
     if (options.messageIndex === undefined) return candidates[candidates.length - 1].index;
@@ -69,17 +90,17 @@ export function pickRunResultIndex(rows: readonly RunLocateRow[], options: RunLo
   if (exact?.isResult) return exact.index;
 
   // 4) 落点指到提问 / 执行过程：顺延到这一轮的结果。
-  if (exact) {
-    const following = resultAfter(exactPosition);
-    if (following !== null) return following;
-  }
+  if (sameRound !== null) return sameRound;
+  if (exact) return null;
 
   // 5) 老记录正文就是任务指令：找到发出去的那条提问，再取它后面的 AI 回复。
-  const sent = normalize(options.sentText ?? "").slice(0, SNIPPET_LENGTH);
+  // 有明确落点但完整会话没有这条记录，且正文也无法核对，
+  // 不应误用唯一可见创建轮。没有明确索引的老演示记录才按指令回退。
+  if (options.messageIndex !== undefined) return null;
   if (sent) {
     const asked = rows
       .map((row, position) => ({ row, position }))
-      .filter(item => item.row.isUser && normalize(item.row.text).includes(sent))
+      .filter(item => item.row.isUser && normalize(item.row.text) === sent)
       // 离落点最近的那一轮优先，全部没有落点时取最后一轮（最新的一次执行）。
       .sort((a, b) => options.messageIndex === undefined
         ? 0
@@ -93,4 +114,20 @@ export function pickRunResultIndex(rows: readonly RunLocateRow[], options: RunLo
   // 6) 会话里只有一条结果：没有别的可错，用它。
   const results = rows.filter(row => row.isResult);
   return results.length === 1 ? results[0].index : null;
+}
+
+/** Use original message indices, including gaps for hidden/intent/process rows. */
+export function locateRunResultMessage(messages: readonly Message[], options: RunLocateTargetOptions): number | null {
+  const rows: RunLocateRow[] = messages.flatMap((message,index) => {
+    if ((message.hidden && !message.sendState) || message.approval || message.intentConfirmation) return [];
+    return [{
+      index,
+      isUser: message.role === "user",
+      isResult: message.role === "ai" && !message.thinking && !message.automation,
+      text: message.role === "ai"
+        ? runResultPreview(message.plainText ?? message.html ?? message.text)
+        : message.text ?? "",
+    }];
+  });
+  return pickRunResultIndex(rows, options);
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pickRunResultIndex } from "./run-locate-target.ts";
+import { pickRunResultIndex, locateRunResultMessage } from "./run-locate-target.ts";
 
 const rows = [
   { index: 0, isUser: true, isResult: false, text: "每周五下午汇总本周经营数据并输出复盘报告。" },
@@ -80,4 +80,25 @@ test("记录正文与渲染后的列表符号 / 冒号不同也能对上", () =>
 
 test("正文一条都对不上时信任落点，绝不改投最后一条结果", () => {
   assert.equal(pickRunResultIndex(repeated, { messageIndex: 2, resultText: "本轮执行失败：上游超时" }), 2);
+});
+
+
+test("真实定时旧记录的 user 索引3：创建回复复述相同结果时也只定位本次 index4", () => {
+  const result="42。这是后台定时任务测试。";
+  const messages=[
+    {role:"user",text:"创建真实定时验收测试，计算6×7"},
+    {role:"process",text:"创建自动化任务"},
+    {role:"ai",text:"创建成功；执行结果应为："+result},
+    {role:"user",text:"计算6×7"},
+    {role:"ai",text:"<p>"+result+"</p>",plainText:result},
+  ];
+  assert.equal(locateRunResultMessage(messages,{messageIndex:3,resultText:result,sentText:"计算6×7"}),4);
+  assert.equal(locateRunResultMessage(messages,{messageIndex:4,resultText:result,sentText:"计算6×7"}),4);
+  assert.equal(locateRunResultMessage(messages.slice(0,3),{messageIndex:3,resultText:result,sentText:"计算6×7"}),null);
+  assert.equal(locateRunResultMessage(messages.slice(0,4),{messageIndex:3,resultText:result,sentText:"计算6×7"}),null);
+});
+
+test("新会话旧 user anchor 0 顺延到 AI1；无该轮结果不得跨入后续轮次", () => {
+  assert.equal(locateRunResultMessage([{role:"user",text:"计算"},{role:"ai",text:"<p>42</p>",plainText:"42"}],{messageIndex:0,resultText:"42"}),1);
+  assert.equal(locateRunResultMessage([{role:"user",text:"创建"},{role:"ai",text:"创建成功"},{role:"user",text:"计算"},{role:"user",text:"其他问题"},{role:"ai",text:"其他回答"}],{messageIndex:2,resultText:"42",sentText:"计算"}),null);
 });

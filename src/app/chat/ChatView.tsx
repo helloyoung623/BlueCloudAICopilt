@@ -1411,7 +1411,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
       <style>{`@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}@keyframes followUpIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}@keyframes msgEnter{0%{opacity:0;transform:translateY(32px)}100%{opacity:1;transform:translateY(0)}}.msg-enter{animation:msgEnter 300ms cubic-bezier(0.22,1,0.36,1) backwards}@media (prefers-reduced-motion: reduce){.msg-enter{animation:none}}${RICH_TEXT_CSS}${RESULT_CARD_CSS}${USER_BUBBLE_CSS}`}</style>
       {/* 时间轴定位层：relative 只包住对话滚动区（不含输入框），导航条 right-0 + top-1/2 贴右边缘垂直居中 */}
       <div className="relative min-h-0 flex-1">
-        <div ref={scrollRef} data-chat-scroll onScroll={handleScroll} className="h-full min-h-0 overflow-y-auto [overflow-anchor:none]">
+        <div ref={scrollRef} data-chat-scroll data-conversation-id={conversationId ?? "draft"} onScroll={handleScroll} className="h-full min-h-0 overflow-y-auto [overflow-anchor:none]">
           <div className="conversation-gutter min-h-full pt-[16px]">
           <div className="conversation-content mx-auto w-full">
             {/* 底部留白 80px：输入框是滚动区外面的兄弟节点（结构上不重叠），

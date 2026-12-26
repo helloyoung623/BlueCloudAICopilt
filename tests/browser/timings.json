@@ -6,7 +6,7 @@
   "artifact-workbench.test.mjs": 20.6,
   "automation-execution-lock.test.mjs": 9,
   "automation-locate-animation.test.mjs": 28.1,
-  "automation-run-locate-per-record.test.mjs": 19.2,
+  "automation-run-locate-per-record.test.mjs": 25.9,
   "automation-run-target.test.mjs": 16.7,
   "automation-save-validation.test.mjs": 35.2,
   "chat-auto-scroll-clamp.test.mjs": 12.3,
