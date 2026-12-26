@@ -88,7 +88,7 @@ import { getDemoMode, modeScopedStorage, modeStorage } from "./mode-data.ts";
 import { formatDateTime } from "./chat/message-time";
 import { demoSentText } from "./automation/demo-source.ts";
 import { cloudConversationAccount,currentCloudSession } from "./chat/cloud-conversations";
-import { listCloudReports, type CloudReportEntry } from "./chat/report-file";
+import { loadCloudReportCatalog, markCloudReportCatalogDeleted, useCloudReportCatalog } from "./chat/cloud-report-catalog";
 import { listReportJobs } from "./chat/report-jobs";
 import { formatFileSize } from "./components/attachment-tray";
 import { formatByExtension } from "./projects/file-filtering";
@@ -1276,7 +1276,7 @@ export default function App() {
             const scrollWhenReady = () => {
               if (token !== libraryLocateSeq.current || mode !== modeSwitchSeq.current || cloudConversationAccount() !== owner
                 || activeHistoryIdRef.current !== cloud.conversationId || activeViewRef.current !== "chat") { releaseLocateScroll(); return; }
-              const card = document.querySelector<HTMLElement>(`[data-report-jobs] [data-artifact-id="${CSS.escape(cloud.artifact.id)}"]`);
+              const card = document.querySelector<HTMLElement>(`[data-artifact-id="${CSS.escape(cloud.artifact.id)}"]`);
               if (!card && performance.now() < deadline) { requestAnimationFrame(scrollWhenReady); return; }
               if (card) { card.scrollIntoView({ block: "center", behavior: "instant" }); flashLocatedFileCard(card); }
               else releaseLocateScroll();
@@ -1681,25 +1681,20 @@ export default function App() {
       icon: `workbench-icon-${iconId}`,
     };
   }), [recentArtifacts, workbenchSources, history, projects, navWorkbenchIcons, reportAccount, ownedWorkbenchReferences]);
-  const [reportLibrary, setReportLibrary] = useState<{owner: string; files: CloudReportEntry[]} | null>(null);
+  const reportFiles = useCloudReportCatalog(reportAccount);
+  const reportLibrary = useMemo(()=>reportAccount?{owner:reportAccount,files:reportFiles}:null,[reportAccount,reportFiles]);
   const deleteReport = async (artifact:TaskArtifact) => {
     const owner=reportAccount;
     if(!owner || !await deleteCloudReport(artifact)) { toast.error("文件删除失败，请稍后重试");return; }
     if(cloudConversationAccount()!==owner||getDemoMode())return;
-    setReportLibrary(current=>current?.owner===owner?{owner,files:current.files.map(f=>f.file_id===artifact.id?{...f,deleted_at:new Date().toISOString()}:f)}:current);
+    markCloudReportCatalogDeleted(owner,artifact.id);
     setHistory(items=>items.map(item=>({...item,messages:item.messages.map(message=>message.artifacts?.some(a=>a.id===artifact.id)?{...message,artifacts:message.artifacts.filter(a=>a.id!==artifact.id)}:message)})));
   };
   useEffect(() => {
-    if (!reportAccount) return;
-    let cancelled = false;
-    void listCloudReports(reportAccount).then(files => {
-      if (!cancelled) {
-        setReportLibrary({owner: reportAccount, files});
-        const deleted=new Set(files.filter(f=>f.deleted_at).map(f=>f.file_id));
-        if(deleted.size)setHistory(items=>items.map(item=>({...item,messages:item.messages.map(message=>message.artifacts?.some(a=>deleted.has(a.id))?{...message,artifacts:message.artifacts.filter(a=>!deleted.has(a.id))}:message)})));
-      }
-    }).catch(() => { if (!cancelled) toast.error("云端资料库加载失败，请重新打开资料库重试"); });
-    return () => { cancelled = true; };
+    if (!reportAccount || !libraryOpen) return;
+    void loadCloudReportCatalog(reportAccount,true).catch(() => {
+      if (cloudConversationAccount()===reportAccount&&!getDemoMode()) toast.error("云端资料库加载失败，请重新打开资料库重试");
+    });
   }, [libraryOpen, reportAccount]);
   useEffect(()=>{
     if(!reportAccount||reportLibrary?.owner!==reportAccount)return;

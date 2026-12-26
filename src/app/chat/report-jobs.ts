@@ -3,7 +3,7 @@ import { getDemoMode } from "../mode-data";
 import { getModelToken } from "../model-store";
 import { formatFileSize } from "../components/attachment-tray";
 import type { TaskArtifact } from "../components/task-artifacts";
-import { isReportExtension, type ReportExtension } from "./report-file";
+import { REPORT_EXTENSIONS, isReportExtension, type ReportExtension } from "./report-file";
 
 export type ReportExportRequest = { conversationId: number; key: string };
 export function newReportExport(conversationId: number, demo: boolean, priorKey?: string): ReportExportRequest | undefined {
@@ -34,6 +34,7 @@ export function parseReportJobs(body: unknown): ReportJob[] {
         || typeof file.size_bytes !== "number" || !Number.isInteger(file.size_bytes) || file.size_bytes <= 0) throw Error("导出文件响应无效");
       return { id: file.file_id, name: file.name, extension: file.format, size: formatFileSize(file.size_bytes), source: "cloud-report" };
     });
+    artifacts.sort((a,b)=>REPORT_EXTENSIONS.indexOf(a.extension as ReportExtension)-REPORT_EXTENSIONS.indexOf(b.extension as ReportExtension));
     return { id: row.id, requestKey: row.request_key, title: row.title, state: row.state as ReportJob["state"], formats: row.formats, notified: row.notified, artifacts };
   });
 }

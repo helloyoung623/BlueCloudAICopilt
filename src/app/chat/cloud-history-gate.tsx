@@ -2,6 +2,7 @@ import { loadCloudProjects } from "../projects/cloud-projects";
 import { loadCloudAutomationTasks } from "../automation/cloud-automation";
 import { useEffect, useState, type ReactNode } from "react";
 import { cloudConversationAccount, loadCloudConversations } from "./cloud-conversations";
+import { loadCloudReportCatalog } from "./cloud-report-catalog";
 import LogoSplash from "../components/logo-splash";
 import { Button } from "../components/ui/button";
 import { logout } from "../login-session";
@@ -16,7 +17,7 @@ export function CloudHistoryGate({ children }: { children: ReactNode }) {
     if (!owner) return;
     let active = true;
     setError("");
-    Promise.all([loadCloudConversations(), loadCloudAutomationTasks(), loadCloudProjects()]).then(() => { if (active) setReady(owner); })
+    Promise.all([loadCloudConversations(), loadCloudAutomationTasks(), loadCloudProjects(), loadCloudReportCatalog(owner)]).then(() => { if (active) setReady(owner); })
       .catch(() => { if (active) setError("暂时无法读取云端聊天记录、自动化任务或项目，请重试。"); });
     return () => { active = false; };
   }, [owner, attempt]);

@@ -41,7 +41,7 @@ import { createApprovalResumeHandlers } from './approval-resume.mjs'
 import { testToolsEnabled } from './tool-policy.mjs'
 import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
 import { REPORT_FORMATS, REPORT_FORMAT_LABELS, formatAnswerHint, resolveReportPlan } from './report-intent.mjs'
-import { reportSearchQuery } from './report-build.mjs'
+import { reportSearchQuery, renderReportHtml } from './report-build.mjs'
 import { reportExportContext, findExistingPreparedReport } from './report-job-product.mjs'
 import {
   REPORT_FORCED_SEARCH_MS,
@@ -326,12 +326,18 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
   if (previousExport) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
-    const answer = '<p>这次报告已经提交过后台导出，请查看本会话下方的任务状态及文件，不会重复生成。</p>'
+    // Retry the same durable export without overwriting a recovered answer.
+    // If the original prepared payload is still available, use the original
+    // report renderer. Once the queue has cleared it, only the ready file is
+    // recoverable; do not invent report text or re-run research.
+    const payload = previousExport.payload
+    const answer = payload?.report ? renderReportHtml(payload.report,{sources:payload.sources,demo:false,formats:[]}) : ''
+    const sources = payload?.sources?.map(source => ({ title:source.title, ...(source.url?{url:source.url}:{}), kind:'web' })) ?? []
     sse(res, 'run.start', { runId: body.runId ?? null })
     sse(res, 'answer.start', {})
-    sse(res, 'message.delta', { text: answer })
-    sse(res, 'answer.end', { sources: [] })
-    sse(res, 'run.end', { text: answer, plainText: htmlToPlain(answer), usage: null, sources: [], followUps: [] })
+    if (answer) sse(res, 'message.delta', { text: answer })
+    sse(res, 'answer.end', { sources, reportJobKey:reportExport.key })
+    sse(res, 'run.end', { text:answer, plainText:htmlToPlain(answer), usage:null, sources, followUps:[], reportJobKey:reportExport.key, reportJobExisting:true })
     return
   }
   // 加权积分配额：短窗防抖（每分钟 N 次）+ 每日积分（按北京时间自然日重置）。

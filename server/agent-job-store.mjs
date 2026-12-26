@@ -54,7 +54,7 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
       }
     },
     findProductByKey(owner,key,conversationId) {
-      return one("select id,state from bluecloud_jobs.runs where owner_id=$1 and request_key=$2 and product_context->>'conversationId'=$3",
+      return one("select id,state,payload from bluecloud_jobs.runs where owner_id=$1 and request_key=$2 and product_context->>'conversationId'=$3",
         [owner,key,String(conversationId)])
     },
     async listProduct(owner, conversationId) {

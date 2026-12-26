@@ -35,8 +35,8 @@ export type AgentEvent =
   | { type: "message.delta"; data: { text: string } }
   // 调研报告文件：正文之前下发，字节已经随事件带下来（base64），前端落到本机后再挂卡片。
   | { type: "report.file"; data: { id: string; name: string; format: "docx" | "pdf" | "md"; mime: string; size: number; base64: string; demo?: boolean } }
-  | { type: "answer.end"; data: Record<string, never> }
-  | { type: "run.end"; data: { text?: string; plainText?: string; usage?: unknown; sources?: AgentSource[]; followUps?: string[]; questionRequired?: { id: string; questions: IntentQuestion[]; continuation?: { token: string; fields?: string[]; source?: string } } } }
+  | { type: "answer.end"; data: {sources?:AgentSource[];reportJobKey?:string} }
+  | { type: "run.end"; data: { text?: string; plainText?: string; usage?: unknown; sources?: AgentSource[]; followUps?: string[]; reportJobKey?:string; reportJobExisting?:boolean; questionRequired?: { id: string; questions: IntentQuestion[]; continuation?: { token: string; fields?: string[]; source?: string } } } }
   | { type: "run.error"; data: { code?: string | number; message?: string; outcome?: "not_executed" | "executed" | "unknown"; retryable?: boolean } }
   | { type: string; data: Record<string, unknown> };
 
