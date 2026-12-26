@@ -1,9 +1,10 @@
 import { useState } from "react";
 import svgPpt from "@/imports/Ppt/svg-51inp52nxe";
-import imgSlideCover from "@/imports/Ppt/04c6a7ef5a9380c6aec54ab5eed98e3167209a47.png";
-import imgSlideInner from "@/imports/Ppt/aeb0902ca3b2ba4c3454b148a331f35084076f2c.png";
 import { SLIDE_COUNT } from "./ppt-result";
 import { useLocale } from "../i18n";
+
+const imgSlideCover = "/assets/ppt-slide-cover.webp";
+const imgSlideInner = "/assets/ppt-slide-inner.webp";
 
 // slide thumbnails cycle through the two imported renders; page 4 onward is still blank
 const slideImage = (index: number) => (index === 0 ? imgSlideCover : index < 3 ? imgSlideInner : null);
