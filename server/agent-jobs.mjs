@@ -51,8 +51,10 @@ async function readPayload(req) {
 }
 
 function configuredStore() {
-  const pool = jobPool()
-  return pool && jobStore(pool, { queueDispatch: vercelQueueEnabled() })
+  try {
+    const pool = jobPool()
+    return pool && jobStore(pool, { queueDispatch: vercelQueueEnabled() })
+  } catch { return null }
 }
 
 export function createAgentJobsHandler({ secret = loadModelSwitch().secret, store = configuredStore(), notify = store && vercelQueueEnabled() ? createJobNotifier(store) : null, productEnabled = process.env.AGENT_REPORT_JOBS === '1' && vercelQueueEnabled() } = {}) {

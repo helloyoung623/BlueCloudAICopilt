@@ -36,9 +36,16 @@ export function preparedReportPayload(context, { report, sources, formats }) {
 let store
 function productStore() {
   if (!reportJobProductEnabled()) return null
-  const pool = store ? null : jobPool()
-  if (pool) store = jobStore(pool, { queueDispatch: true })
-  return store ?? null
+  try {
+    const pool = store ? null : jobPool()
+    if (pool) store = jobStore(pool, { queueDispatch: true })
+    return store ?? null
+  } catch {
+    // Invalid optional queue TLS configuration must not break ordinary chat.
+    // The prepared-report branch will explicitly report unavailable instead.
+    console.error('agent.jobs.configuration_invalid')
+    return null
+  }
 }
 
 export async function findExistingPreparedReport(context, store = productStore()) {
