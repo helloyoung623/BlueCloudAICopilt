@@ -89,7 +89,7 @@ test('真实 Postgres/Supabase 审批持久化集成（隔离 schema）', {
   async function pause(noteIds, extra = {}) {
     const result = await worker({ scenario: 'pause', noteIds, ...extra })
     assert.equal(result.status, 200)
-    assert.ok(result.approval?.approvalId, '应返回真实审批记录')
+    assert.ok(result.approval?.approvalId, '应返回真实审批记录: ' + JSON.stringify(result.events))
     return result.approval
   }
   async function resume(threadId, approvalId, decision, extra = {}) {
