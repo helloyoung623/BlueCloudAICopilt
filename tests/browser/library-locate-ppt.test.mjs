@@ -1,3 +1,4 @@
+import { startInRealMode } from "./harness.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sleep, waitForText, withPage } from "./harness.mjs";
@@ -177,18 +178,7 @@ test("模拟 PPT 生成流程不写真实模式来源关联", { timeout: 180000 
       localStorage.removeItem("wb:model-access");
     });
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector(".demo-mode-bar button", { timeout: 10000 });
-    await page.bringToFront();
-    await page.mouse.move(720, 5);
-    await page.waitForFunction(
-      () => Math.abs((document.querySelector(".demo-mode-bar button")?.getBoundingClientRect().top ?? 99)) < 0.1,
-      { timeout: 5000 },
-    );
-    await page.click(".demo-mode-bar button");
-    await page.waitForSelector(".mpd-input", { timeout: 5000 });
-    await page.click(".mpd-input");
-    await page.keyboard.type("123456", { delay: 30 });
-    await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") === "off", { timeout: 8000 });
+    await startInRealMode(page);
     await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     await page.evaluate(() => {

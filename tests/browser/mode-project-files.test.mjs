@@ -1,3 +1,4 @@
+import { switchFixtureMode } from "./harness.mjs";
 // 验收回归：真实模式的项目文件、两个文件选择面板、自动化执行记录，
 // 以及文件内容本身（>512KB 大文件、切换模式、刷新、真实产物导入、保存失败）。
 import assert from "node:assert/strict";
@@ -21,7 +22,6 @@ const DEMO_ARTIFACT = "项目方案初稿.DOCX";
 const DEMO_MAIL = "Q4 销售数据汇总及分析报告";
 const DEMO_CLOUD_FOLDER = "文件夹名称";
 const UNCONNECTED = /暂无(邮件|站点|文件)/;
-const BAR_BUTTON = ".demo-mode-bar button";
 const DIALOG = '[role="dialog"]';
 const UPLOAD_INPUT = 'input[aria-label="上传项目来源文件"]';
 
@@ -33,42 +33,9 @@ async function setMode(page, demo) {
   await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
 }
 
-async function revealBar(page) {
-  await page.bringToFront();
-  await page.mouse.move(720, 5);
-  await page.waitForFunction(
-    () => document.querySelector(".demo-mode-bar")?.classList.contains("demo-mode-bar--visible"),
-    { timeout: 5000 },
-  );
-  // 演示条刚出现时还在位移动画里，等按钮落到原位再点。
-  await page.waitForFunction(
-    () => Math.abs((document.querySelector(".demo-mode-bar button")?.getBoundingClientRect().top ?? 99)) < 0.1,
-    { timeout: 5000 },
-  );
-}
+const switchToDemo = page => switchFixtureMode(page, true);
+const switchToReal = page => switchFixtureMode(page, false);
 
-async function typePassword(page, code) {
-  await page.waitForSelector(DIALOG, { timeout: 5000 });
-  await page.waitForSelector(".mpd-input", { timeout: 5000 });
-  await page.click(".mpd-input");
-  await page.keyboard.type(code, { delay: 30 });
-}
-
-/** 在页内切到演示模式（不需要密码）。 */
-async function switchToDemo(page) {
-  await revealBar(page);
-  await page.click(BAR_BUTTON);
-  await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") !== "off", { timeout: 8000 });
-}
-
-/** 在页内切回真实模式（走密码校验）。 */
-async function switchToReal(page) {
-  await revealBar(page);
-  await page.click(BAR_BUTTON);
-  await typePassword(page, "123456");
-  await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") === "off", { timeout: 8000 });
-  await page.waitForSelector(DIALOG, { hidden: true, timeout: 8000 });
-}
 
 async function clickTextInDialog(page, text) {
   const clicked = await page.evaluate(needle => {
@@ -307,10 +274,9 @@ test("小文件上传后切换模式再刷新，内容不会被元信息覆盖",
 
     // 先刷新：此刻内存里只剩元信息（内容还在文件库），正是「切模式可能覆盖内容」的触发点。
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector(BAR_BUTTON, { timeout: 10000 });
+    await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
 
     await switchToDemo(page);
-    await waitForText(page, "退出演示模式", 8000);
     await switchToReal(page);
 
     await page.reload({ waitUntil: "domcontentloaded" });

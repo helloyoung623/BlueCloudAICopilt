@@ -164,15 +164,49 @@ test('validateModelSwitch: 弱密码（常见值 / 重复 / 连续）都被拒�
   assert.equal(validateModelSwitch({ password: 'aB3dE9', secret: SECRET }).ok, true)
 })
 
-test('createModelAuthHandler: 6 位字母数字密码可解锁，大小写不敏感', async () => {
+test('createModelAuthHandler: 密码只启动 Google，签名 cookie 与一次性授权码缺一不可', async () => {
   const config = { password: 'aB3dE9', secret: SECRET }
-  const handler = createModelAuthHandler({ switchConfig: config, now: () => NOW })
+  const origin = 'https://app.example.org'
+  const headers = { origin }
+  let time = NOW
+  let verifier
+  const handler = createModelAuthHandler({
+    switchConfig: config, now: () => time,
+    config: { site: origin, url: 'https://test.supabase.co', key: 'test' },
+    request: async (url, init) => {
+      if (String(url).endsWith('/settings')) return Response.json({ external: { google: true } })
+      const body = JSON.parse(init.body)
+      verifier = body.code_verifier
+      return Response.json({
+        access_token: 'test', refresh_token: 'refresh', expires_in: 3600,
+        user: { id: 'acct', app_metadata: { provider: 'google' }, identities: [{ provider: 'google' }] },
+      })
+    },
+  })
   const ok = mockRes()
-  await handler(mockReq({ body: JSON.stringify({ password: 'ab3de9' }) }), ok)
+  await handler(mockReq({ headers, body: JSON.stringify({ password: 'ab3de9' }) }), ok)
   assert.equal(ok.out.status, 200)
   const payload = JSON.parse(ok.out.body)
   assert.equal(payload.ok, true)
-  assert.equal(verifyModelToken(payload.token, { secret: SECRET, now: NOW + 1000 }), true)
+  assert.equal(payload.token, undefined)
+  const target = new URL(payload.redirect)
+  assert.equal(target.searchParams.get('provider'), 'google')
+  assert.equal(target.searchParams.get('redirect_to'), origin + '/login.html')
+  assert.ok(target.searchParams.get('code_challenge'))
+  const cookie = ok.out.headers['Set-Cookie'].split(';')[0]
+  const finish = async cookie => {
+    const res = mockRes()
+    await handler(mockReq({ headers: { origin, cookie }, body: JSON.stringify({ action: 'google-callback', code: 'test' }) }), res)
+    return res.out
+  }
+  assert.equal((await finish('')).status, 401)
+  assert.equal((await finish(cookie + 'x')).status, 401)
+  const result = await finish(cookie)
+  assert.equal(result.status, 200)
+  assert.ok(verifier)
+  assert.equal(verifyModelToken(JSON.parse(result.body).token, { secret: SECRET, now: NOW + 1000 }), true)
+  time += 601000
+  assert.equal((await finish(cookie)).status, 401)
 
   const bad = mockRes()
   await handler(mockReq({ body: JSON.stringify({ password: 'ab3de8' }) }), bad)

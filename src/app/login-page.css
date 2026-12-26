@@ -351,3 +351,53 @@
     animation: none;
   }
 }
+
+.login-alternatives {
+  position: absolute;
+  z-index: 2;
+  right: 24px;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  font-size: 14px;
+  line-height: 22px;
+  letter-spacing: 0.1px;
+  color: #181818e0;
+}
+.login-alternatives button {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.login-alternatives button:focus-visible {
+  outline: 2px solid #1e63f5;
+  outline-offset: 2px;
+}
+.login-alternatives__panel {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  padding-bottom: 12px;
+}
+.login-alternatives__items {
+  width: 160px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid #f2f2f2;
+  background: white;
+  box-shadow: 0 0 12px #00000014;
+  color: #000000e0;
+}
+.login-alternatives__items button {
+  width: 100%;
+  padding: 11px 8px;
+  gap: 8px;
+  border-radius: 8px;
+}
+.login-alternatives__items button:is(:hover, :focus-visible) {
+  background: #f5f5f5;
+}
+@media (max-width: 799px) {
+  .login-card { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .login-alternatives { bottom: calc(16px + env(safe-area-inset-bottom)); }
+}

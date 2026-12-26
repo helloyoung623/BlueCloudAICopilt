@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import ShapeWaves from "./components/shape-waves";
-import { resetUserProfile } from "./user-profile";
+import { enterApp } from "./login-session";
+import { startGoogleLogin, finishGoogleLogin } from "./model-store";
+import { LoginAlternatives } from "./components/login-alternatives";
+import { ModelPasswordDialog } from "./dialogs/model-password-dialog";
+import { toast } from "./toast";
 import { useLocale } from "./i18n";
 import "./login-page.css";
 
@@ -19,13 +23,32 @@ export default function LoginPage() {
     () => typeof window !== "undefined" && window.matchMedia("(max-width: 799px)").matches,
   );
   const [loading, setLoading] = useState(false);
-  const timerRef = useRef<number | null>(null);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const controller = useRef<AbortController | null>(null);
+  const redirect = useRef("");
 
   useEffect(() => {
     document.title = t("登录 · 世纪互联办公智能体");
-    return () => {
-      if (timerRef.current) window.clearTimeout(timerRef.current);
-    };
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get("code");
+    const failed = url.searchParams.has("error") || url.hash.startsWith("#error=");
+    if (code || failed) {
+      // 立即移除 URL 中的一次性授权码，也避免 StrictMode 重复交换。
+      history.replaceState(null, "", url.pathname);
+      if (failed || !code) {
+        window.setTimeout(() => toast.error(t("谷歌授权未完成，请重新登录")), 0);
+      } else {
+        setLoading(true);
+        void finishGoogleLogin(code).then(result => {
+          if (result.ok) enterApp(result.account);
+          else {
+            setLoading(false);
+            toast.error(t(result.error));
+          }
+        });
+      }
+    }
+    return () => controller.current?.abort();
   }, [t]);
 
   useEffect(() => {
@@ -38,21 +61,8 @@ export default function LoginPage() {
 
   const handleLogin = useCallback(() => {
     if (loading || !agreed) return;
-    setLoading(true);
-    // 演示用：真实环境这里跳转 Microsoft OAuth，成功回调后再进产品
-    timerRef.current = window.setTimeout(() => {
-      // 每次登录成功都换一个本地随机身份（名字 + 头像）。
-      // 接入真实微软登录后，这里改成 setAccountProfile({ displayName: account.name })。
-      resetUserProfile();
-      // 跳转后由 App 弹「登录成功」（页面已换，只能用 sessionStorage 传递）
-      try {
-        window.sessionStorage.setItem("wb:login-success", "1");
-      } catch {
-        // 隐私模式忽略
-      }
-      window.location.href = "/";
-    }, 1200);
-  }, [agreed, loading]);
+    toast.info(t("该登录方式在开发中"));
+  }, [agreed, loading, t]);
 
   // idle：可点击；loading：跳转中；locked：未同意协议（Figma 270:46 禁用态）
   const state = loading ? "loading" : agreed ? "idle" : "locked";
@@ -144,6 +154,29 @@ export default function LoginPage() {
           </div>
         </div>
       </div>
+      {!loading && <LoginAlternatives
+        onDemo={() => enterApp()}
+        onGoogle={() => {
+          redirect.current = "";
+          controller.current = new AbortController();
+          setPasswordOpen(true);
+        }}
+      />}
+      <ModelPasswordDialog
+        open={passwordOpen}
+        onOpenChange={open => {
+          if (!open) controller.current?.abort();
+          setPasswordOpen(open);
+        }}
+        onUnlock={async code => {
+          const signal = controller.current!.signal;
+          const result = await startGoogleLogin(code, signal);
+          if (!result.ok || !result.redirect || signal.aborted) return { ok: false, error: t(result.error || "网络异常，请重试") };
+          redirect.current = result.redirect;
+          return { ok: true };
+        }}
+        onUnlocked={() => { if (redirect.current) window.location.assign(redirect.current); }}
+      />
     </div>
   );
 }

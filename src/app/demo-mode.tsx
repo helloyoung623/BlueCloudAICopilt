@@ -3,8 +3,7 @@ import type { ReactNode } from "react";
 import { toast } from "./toast";
 import { useLocale } from "./i18n";
 import { setGlobalDemoMode } from "./mode-data.ts";
-import { ModelPasswordDialog } from "./dialogs/model-password-dialog";
-import { hasValidModelAccess, unlockRealMode } from "./model-store";
+import { hasValidModelAccess } from "./model-store";
 import "./demo-mode.css";
 
 const STORAGE_KEY = "wb:demo-mode";
@@ -134,78 +133,6 @@ export function DemoModePage({ children }: { children: ReactNode }) {
   return (
     <div className="demo-mode-stage">
       <div ref={pageRef} className="demo-mode-page">{children}</div>
-    </div>
-  );
-}
-
-export function DemoModeBar() {
-  const { isDemoMode, setDemoMode } = useDemoMode();
-  const { t } = useLocale();
-  const [visible, setVisible] = useState(false);
-  const [unlockOpen, setUnlockOpen] = useState(false);
-  const unlockControllerRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    const onPointerMove = (event: PointerEvent) => {
-      if (event.pointerType === "touch") return;
-      setVisible(event.clientY <= 60 && Math.abs(event.clientX - window.innerWidth / 2) <= 200);
-    };
-    const onWindowBlur = () => setVisible(false);
-    const onPointerLeave = (event: PointerEvent) => {
-      if (!event.relatedTarget) setVisible(false);
-    };
-    window.addEventListener("pointermove", onPointerMove);
-    document.addEventListener("pointerout", onPointerLeave);
-    window.addEventListener("blur", onWindowBlur);
-    return () => {
-      window.removeEventListener("pointermove", onPointerMove);
-      document.removeEventListener("pointerout", onPointerLeave);
-      window.removeEventListener("blur", onWindowBlur);
-    };
-  }, []);
-
-  const toggleDemoMode = () => {
-    // 进入演示模式不需要密码；退出演示模式需要先验证（验证成功才切换）。
-    if (!isDemoMode) {
-      setDemoMode(true);
-      return;
-    }
-    unlockControllerRef.current?.abort();
-    unlockControllerRef.current = new AbortController();
-    setUnlockOpen(true);
-  };
-
-  const closeUnlock = (open: boolean) => {
-    if (!open) {
-      // 取消 / 关闭弹窗：中断还在飞的验证请求，即使它随后返回成功也不落凭证、不切模式。
-      unlockControllerRef.current?.abort();
-      unlockControllerRef.current = null;
-      setUnlockOpen(false);
-    }
-  };
-
-  return (
-    <div className={`demo-mode-bar${visible ? " demo-mode-bar--visible" : ""}`}>
-      <img src="/assets/demo-mode-left.svg" alt="" width="16" height="16" />
-      <button type="button" onClick={toggleDemoMode}>
-        <img src="/assets/demo-mode-workbench.svg" alt="" width="20" height="20" />
-        {t(isDemoMode ? "退出演示模式" : "进入演示模式")}
-      </button>
-      <img src="/assets/demo-mode-right.svg" alt="" width="16" height="16" />
-      <ModelPasswordDialog
-        open={unlockOpen}
-        onOpenChange={closeUnlock}
-        onUnlock={async code => {
-          const controller = unlockControllerRef.current;
-          const result = await unlockRealMode(code, { signal: controller?.signal });
-          // 请求期间弹窗被关掉：丢弃结果，保持演示模式
-          if (controller?.signal.aborted) return { ok: false, error: "已取消" };
-          if (result.ok) return { ok: true };
-          return { ok: false, error: result.error };
-        }}
-        // 弹窗真正消失后再切模式：翻转动效从这一刻开始
-        onUnlocked={() => setDemoMode(false)}
-      />
     </div>
   );
 }
