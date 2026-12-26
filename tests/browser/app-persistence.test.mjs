@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clickText, sendMessage, startInRealMode, waitForText, withPage } from "./harness.mjs";
+import { clickText, sendMessage, startInRealMode, switchFixtureMode, waitForHome, waitForText, withPage } from "./harness.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app;
@@ -75,9 +75,9 @@ test("自动化保存失败，切到演示模式重试也只写真实任务", as
     session.beginAnswer("测试任务已创建");
     session.finish();
     await waitForText(page, "自动化任务数据保存失败");
-    await page.evaluate(() => document.querySelector(".demo-mode-bar button").click());
-    await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") === "on");
-    await waitForText(page, "退出演示模式");
+    await switchFixtureMode(page, true);
+    await waitForHome(page);
+    await page.waitForFunction(() => !document.body.innerText.includes("每天汇总邮件"));
     await page.evaluate(() => window.restoreStorage());
     assert.ok(await clickText(page, "重试保存"));
     await waitForText(page, "已重新保存");
