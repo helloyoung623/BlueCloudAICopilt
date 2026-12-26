@@ -8,7 +8,7 @@ import { RadarArcLoader } from "./components/radar-arc-loader";
 import { HomeBackground } from "./components/home-background";
 import { RichText, RICH_TEXT_CSS, normalizeAiHtml, visibleTextLength, truncateHtmlByVisibleText } from "./components/rich-text";
 import { OneDriveCard, OutlookCard, RESULT_CARD_CSS, type OneDriveFile, type OutlookMail, type QuotePayload } from "./components/result-cards";
-import { ArtifactFileCard, SmallTip, TaskArtifactsButton } from "./components/task-artifacts";
+import { preloadArtifactIcon, SmallTip, TaskArtifactsButton } from "./components/task-artifacts";
 import { KubaiIcon, kubaiNameFromUrl } from "./components/kubai-icon";
 import type { LocatedTaskArtifact, TaskArtifact } from "./components/task-artifacts";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./components/ui/dialog";
@@ -3401,6 +3401,7 @@ export default function App() {
             toast.error(t("报告文件接收失败，请重新生成"));
           } else {
             const key = `${convId}:${runId}`;
+            preloadArtifactIcon(stored.artifact.extension);
             void stored.saved.then(saved => {
               if (!saved) {
                 if (activeHistoryIdRef.current === convId) toast.error(t("报告已生成，但文件没能保存到本地浏览器，请重新生成"));

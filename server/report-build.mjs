@@ -49,10 +49,21 @@ export function collectReportSources(toolLog) {
   const log = Array.isArray(toolLog) ? toolLog : []
   const pages = new Map(log.filter(t => t?.ok && t.name === 'read_url' && t.output?.text)
     .map(t => [t.output.url, t.output.text.slice(0, 4000)]))
+  // 同批的多个对象轮流取一条，避免靠前的检索先占满全部来源编号。
+  let includedBatches = false
   for (const entry of log) {
     if (!entry?.ok || !['read_url', 'web_search'].includes(entry.name)) continue
-    const results = entry.name === 'read_url' ? (entry.output?.sources ?? [])
+    if (entry.batchId && includedBatches) continue
+    let results = entry.name === 'read_url' ? (entry.output?.sources ?? [])
       : Array.isArray(entry.output?.results) ? entry.output.results : []
+    if (entry.batchId) {
+      includedBatches = true
+      const groups = log.filter(t => t?.ok && t.batchId && t.name === 'web_search').map(t => t.output.results ?? [])
+      results = []
+      for (let i = 0; i < Math.max(...groups.map(g => g.length)); i++) {
+        for (const group of groups) if (group[i]) results.push(group[i])
+      }
+    }
     const demo = entry.output?.demo === true
     for (const item of results) {
       const title = clean(item?.title)

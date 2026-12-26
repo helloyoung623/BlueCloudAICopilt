@@ -22,6 +22,13 @@ const ARTIFACT_ICONS: Record<TaskArtifactExtension, string> = {
   md: "/assets/select-file-other.svg",
 };
 
+// 报告文件先于正文到达，趁写盘和打字时加载图标，避免卡片出现后才发请求。
+export function preloadArtifactIcon(extension: TaskArtifactExtension) {
+  const icon = new Image();
+  icon.src = ARTIFACT_ICONS[extension];
+  void icon.decode().catch(() => {}); // 预加载失败时仍由卡片正常请求
+}
+
 const ARTIFACT_LABELS: Record<TaskArtifactExtension, string> = {
   pdf: "PDF",
   docx: "Word",
@@ -145,11 +152,11 @@ function ArtifactMoreButton({ open, onOpen, onLeave }: { open: boolean; onOpen: 
   );
 }
 
-function ArtifactFileInfo({ artifact }: { artifact: TaskArtifact }) {
+function ArtifactFileInfo({ artifact, onIconSettled }: { artifact: TaskArtifact; onIconSettled?: () => void }) {
   return (
     <>
       <span aria-hidden className="relative size-[32px] shrink-0">
-        <img alt="" className="absolute inset-0 block size-full max-w-none" src={ARTIFACT_ICONS[artifact.extension]} />
+        <img alt="" className="absolute inset-0 block size-full max-w-none" src={ARTIFACT_ICONS[artifact.extension]} onLoad={onIconSettled} onError={onIconSettled} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col items-start whitespace-nowrap font-normal">
         <span className="w-full truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{artifact.name}</span>
@@ -163,9 +170,10 @@ function ArtifactFileInfo({ artifact }: { artifact: TaskArtifact }) {
 
 export function ArtifactFileCard({ artifact, onDownload }: { artifact: TaskArtifact; onDownload: (artifact: TaskArtifact) => void }) {
   const { t } = useLocale();
+  const [iconSettled, setIconSettled] = useState(false);
   return (
-    <div data-artifact-id={artifact.id} className="group flex h-[50px] min-w-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] transition-colors">
-      <ArtifactFileInfo artifact={artifact} />
+    <div style={{ visibility: iconSettled ? undefined : "hidden" }} data-artifact-id={artifact.id} className="group flex h-[50px] min-w-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] transition-colors">
+      <ArtifactFileInfo artifact={artifact} onIconSettled={() => setIconSettled(true)} />
       <span className="hidden group-hover:flex group-focus-within:flex">
         <ArtifactIconButton label={t("下载")} icon="/assets/2aa92.svg" onClick={() => onDownload(artifact)} />
       </span>
