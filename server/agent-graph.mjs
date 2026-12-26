@@ -4,6 +4,7 @@
 import { Annotation, StateGraph, START, END, interrupt } from '@langchain/langgraph'
 import { randomUUID } from 'node:crypto'
 import { assertToolAllowed, assertDangerousExecutionAvailable, riskOf, getApprovalTarget } from './tool-policy.mjs'
+import { comparisonPlan, comparisonGaps, runSearchBatch } from './search-batch.mjs'
 import { allowsResearch, researchFacets, researchRounds } from './research-rounds.mjs'
 import { requestedPages, userUrls } from './web-reader.mjs'
 import { needsPlan, planTasks, reviewTasks } from './task-plan.mjs'
@@ -304,6 +305,28 @@ export function buildChatGraph(ctx, options = {}) {
     const remaining = reportBudget ? reportBudget.remainingMs() : null
     // 没有草稿也是合法输入：报告阶段只依赖检索到的资料，不依赖这段草稿。
     const emptyDraft = () => ({ answer: '', text: '', textChunks: [], newsFailed: false, skipResearch: true })
+
+    if (reportRound && reportBudget && allowsResearch(state) && remaining >= reportBudget.reserveMs + 6500) {
+      const initial = !step && comparisonPlan(state.input.lastUserContent)
+      const followUpBatch = step === 1 && flags.comparison && comparisonGaps(flags.comparison, state.toolLog)
+      const batch = initial || followUpBatch
+      if (batch) {
+        const calls = batch.queries.map((query, i) => ({
+          id: 'comparison-' + step + '-' + i, type: 'function',
+          function: { name: 'web_search', arguments: JSON.stringify({ query, count: 4 }) },
+        }))
+        return {
+          flags: initial ? { ...flags, comparison: initial } : { ...flags, followUpBatch },
+          conversation: [...conversation, { role: 'assistant', content: '', tool_calls: calls }],
+          ...pendingWithApprovals(calls, 'model', state),
+        }
+      }
+    }
+
+    if (reportRound && flags.comparison) {
+      // 批量调研已经按对象查过缺口，禁止拿用户的项目背景另起通用补搜。
+      return { conversation, capped, final: emptyDraft(), next: 'report' }
+    }
 
     // 已经有检索结果且明确要求多个指标时，把草稿时间让给逐项补查。报告仍统一生成一次。
     if (reportRound && allowsResearch(state) && researchFacets(state.input.lastUserContent).length >= 2
@@ -742,6 +765,11 @@ export function buildChatGraph(ctx, options = {}) {
       if (tc.function.name === 'create_automation' && result.output?.created === false
         && emitAutomationQuestion(state, result.output, fakeArgs, collectedSources)) return { next: 'end' }
       return { conversation, toolLog, collectedSources, clarifyQuestion, pending: null, step: step + 1, next: 'agent' }
+    }
+
+    if ((calls.length > 1 || state.flags.followUpBatch) && state.input.activeToolNames.includes('web_search')) {
+      const batch = await runSearchBatch(ctx, state, calls, searchContextForCall)
+      if (batch) return batch
     }
 
     // 展示的步骤只来自本轮实际工具调用，不采用模型自行生成的计划。
