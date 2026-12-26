@@ -131,7 +131,7 @@ export function buildItems(dir, timings) {
   });
 }
 
-// When both greedy strategies miss the budget, try bounded single-file moves/swaps.
+// When both greedy strategies miss the budget, try bounded moves/swaps of up to two files.
 // The penalty strictly decreases on every step. No file is dropped, no timing or
 // target is altered, and traversal order makes the result deterministic.
 function rebalanceOverBudget(bins, target) {
@@ -153,13 +153,40 @@ function rebalanceOverBudget(bins, target) {
         if (gain > 1e-9 && (!best || gain > best.gain)) best = { i, j, p, q, gain };
       }
     }
-    if (!best) break;
-    const { i, j, p, q } = best;
-    const a = bins[i], b = bins[j];
-    const x = p < 0 ? null : a.files.splice(p, 1)[0];
-    const y = q < 0 ? null : b.files.splice(q, 1)[0];
-    if (x) b.files.push(x);
-    if (y) a.files.push(y);
+    if (best) {
+      const { i, j, p, q } = best;
+      const a = bins[i], b = bins[j];
+      const x = p < 0 ? null : a.files.splice(p, 1)[0];
+      const y = q < 0 ? null : b.files.splice(q, 1)[0];
+      if (x) b.files.push(x);
+      if (y) a.files.push(y);
+      a.weight = weight(a.files); b.weight = weight(b.files);
+      continue;
+    }
+    // A single swap can reach a local optimum near a packed budget. Try two-file
+    // groups as a whole, preserving strict improvement and deterministic order.
+    const bundles = files => {
+      const groups = [[]];
+      for (let i = 0; i < files.length; i++) {
+        groups.push([files[i]]);
+        for (let j = i + 1; j < files.length; j++) groups.push([files[i], files[j]]);
+      }
+      return groups;
+    };
+    let compound = null;
+    for (let i = 0; i < bins.length; i++) for (let j = i + 1; j < bins.length; j++) {
+      const a = bins[i], b = bins[j], before = penalty(a.weight) + penalty(b.weight);
+      if (!before) continue;
+      for (const x of bundles(a.files)) for (const y of bundles(b.files)) {
+        if (x.length < 2 && y.length < 2) continue;
+        const gain = before - penalty(a.weight - weight(x) + weight(y)) - penalty(b.weight - weight(y) + weight(x));
+        if (gain > 1e-9 && (!compound || gain > compound.gain)) compound = { a, b, x, y, gain };
+      }
+    }
+    if (!compound) break;
+    const { a, b, x, y } = compound;
+    a.files = [...a.files.filter(item => !x.includes(item)), ...y];
+    b.files = [...b.files.filter(item => !y.includes(item)), ...x];
     a.weight = weight(a.files); b.weight = weight(b.files);
   }
 }

@@ -6,6 +6,7 @@
 // /api/chat 由 res.write 分批下发 SSE，测试拿到 session 句柄后可以显式追加 chunk、
 // 收尾或取消，全程不出网、不访问真实模型。
 import { createServer } from "node:http";
+import { createCloudAutomationHandler } from "../../server/cloud-automation.mjs";
 import { createCloudConversationsHandler } from "../../server/cloud-conversations.mjs";
 import { issueModelToken } from "../../server/model-access.mjs";
 const CLOUD_TEST_SECRET = "test-only-cloud-history-signing-secret";
@@ -123,6 +124,30 @@ function createMockApi() {
         upserts.forEach(c => rows.set(c.id, c));
         const next = { revision: revision + 1, conversations: [...rows.values()] };
         cloudRows.set(owner, next);
+        return next.revision;
+      },
+    }
+  });
+  const automationRows = new Map();
+  mock.automationRows = automationRows;
+  mock.handleCloudAutomation = createCloudAutomationHandler({
+    secret: CLOUD_TEST_SECRET,
+    store: {
+      async read(owner, after) {
+        if (mock.automationReadDelay) await sleep(mock.automationReadDelay);
+        if (mock.automationFailRead) throw new Error("test automation read failure");
+        const row = automationRows.get(owner) ?? { revision: 0, tasks: [] };
+        return { revision: row.revision, tasks: row.tasks.filter(c => c.id > after), next: null };
+      },
+      async write(owner, { revision, upserts, deletes }) {
+        if (mock.automationFailWrite) throw new Error("test automation write failure");
+        const row = automationRows.get(owner) ?? { revision: 0, tasks: [] };
+        if (row.revision !== revision) return null;
+        const rows = new Map(row.tasks.map(c => [c.id, c]));
+        deletes.forEach(id => rows.delete(id));
+        upserts.forEach(c => rows.set(c.id, c));
+        const next = { revision: revision + 1, tasks: [...rows.values()] };
+        automationRows.set(owner, next);
         return next.revision;
       },
     }
@@ -634,6 +659,11 @@ export async function startApp(options = {}) {
       return;
     }
 
+    if (pathname === "/api/automation") {
+      if (!hub.mock) { res.writeHead(503).end(); return; }
+      void hub.mock.handleCloudAutomation(req, res);
+      return;
+    }
     if (pathname === "/api/conversations") {
       if (!hub.mock) { res.writeHead(503).end(); return; }
       void hub.mock.handleCloudConversations(req, res);

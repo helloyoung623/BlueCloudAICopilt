@@ -1,3 +1,4 @@
+import { notifyAutomationChange } from "./automation/cloud-automation";
 import { useChatSend } from "./chat/use-chat-send";
 import { loadModeSnapshot, type ModeSnapshot } from "./mode-snapshot";
 import { useAppPersistence } from "./use-app-persistence";
@@ -1427,7 +1428,7 @@ export default function App() {
     setDeleteAutomationTaskId(null);
     applyTasks(current => current.filter(item => item.id !== id));
     setChatAutomationId(null);
-    toast.success("自动化任务已删除", { id: "automation-task-status" });
+    notifyAutomationChange("自动化任务已删除", { id: "automation-task-status" });
   };
 
   const handleChatAutomationOperate = (label: string, task: AutomationTask) => {
@@ -1438,12 +1439,12 @@ export default function App() {
     }
     if (label === "暂停") {
       applyTasks(current => current.map(item => item.id === task.id ? { ...item, status: "已暂停" } : item));
-      toast.success("任务已暂停", { id: "automation-task-status" });
+      notifyAutomationChange("任务已暂停", { id: "automation-task-status" });
       return;
     }
     if (label === "启用") {
       applyTasks(current => current.map(item => item.id === task.id ? { ...item, status: "已启用" } : item));
-      toast.success("任务已开启", { id: "automation-task-status" });
+      notifyAutomationChange("任务已开启", { id: "automation-task-status" });
       return;
     }
     // 立即执行：与自动化页同一套——插运行记录 + 执行结果写进落点会话（创建会话 or 新开会话）
