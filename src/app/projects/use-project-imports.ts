@@ -1,0 +1,239 @@
+import { useState, useRef, useEffect } from "react";
+import { resolveProjectFiles, createCloudSourceFiles } from "../components/project-files";
+import type { CloudSourceTab } from "../components/select-file-dialog";
+import type { ImportTask } from "../components/import-task-panel";
+import { toast } from "../toast";
+import { addSourcesToProject, buildImportTasks } from "./project-files";
+import type { PickedFile, ProjectFile, ProjectItem } from "./types";
+import { getDemoMode } from "../mode-data.ts";
+import { commitFileContents } from "./project-file-persistence.ts";
+
+export function useProjectImports({
+    setProjects, modeSwitchSeq, projectsRef, persistProjects
+}: {
+  setProjects: React.Dispatch<React.SetStateAction<ProjectItem[]>>;
+  modeSwitchSeq: React.RefObject<number>;
+  projectsRef: React.RefObject<ProjectItem[]>;
+  persistProjects: (demo: boolean, list: ProjectItem[]) => boolean;
+}) {
+  // TaskPanel（文件导入悬浮面板，9753:63653）：状态提到根组件，切换页面不中断；
+  // 记录累加不清空，仅在「项目」「资料库」两个导航内展示
+  const [importTasks, setImportTasks] = useState<ImportTask[] | null>(null);
+  const [importCollapsed, setImportCollapsed] = useState(false);
+  const importTimersRef = useRef<number[]>([]);
+
+  // 导入完成的文件写入该任务的目标项目「来源」；经 ref 转发保证读到最新状态
+  const appendImportSources = (files: PickedFile[], projectId: number) => {
+    setProjects(current => addSourcesToProject(
+      current,
+      files,
+      projectId,
+      resolveProjectFiles(current.find(project => project.id === projectId)?.files, getDemoMode()),
+      { demo: getDemoMode() },
+    ));
+  };
+  const appendSourcesRef = useRef(appendImportSources);
+  appendSourcesRef.current = appendImportSources;
+
+  // 每个导入任务对应的真实内容（blob / url）。重试时不能只剩名字和大小。
+  const importContentRef = useRef(new Map<string, PickedFile>());
+  const hasContent = (file: PickedFile | undefined) => Boolean(file?.blob || file?.url);
+
+  // 把「已经确认提交」的文件追加到项目来源（不改动其它项目）。
+  // 项目在此期间被删掉时返回 null，由调用方如实报失败，而不是假装导入成功。
+  // 基底必须按操作开始时的模式取：预置演示项目本身不带 files，演示模式的底稿就是示例文件；
+  // 早先这里硬编码成 false（真实模式），上传一个文件就会把原有示例来源整批覆盖掉。
+  // 新建项目在 createProject 里已经显式写了空 files，因此不会因为这条兜底被塞进示例数据。
+  const appendCommittedSources = (projects: ProjectItem[], projectId: number, files: ProjectFile[], demo: boolean): ProjectItem[] | null => {
+    if (!projects.some(project => project.id === projectId)) return null;
+    return projects.map(project => {
+      if (project.id !== projectId) return project;
+      const base = resolveProjectFiles(project.files, demo);
+      return { ...project, files: { ...base, sources: [...base.sources, ...files] } };
+    });
+  };
+
+  const markImportFailed = (task: ImportTask) => {
+    setImportTasks(current => current?.map(item => item.id === task.id ? { ...item, status: "failed" as const, failKind: "upload" as const } : item) ?? null);
+  };
+
+  // 一批导入的进度：等这一批每个文件都「真的提交并写进来源」后，才提示已添加几个。
+  // 之前用固定延时直接提示「已添加 N 个」，内容提交失败时也会跳出来，属于谎报成功。
+  const importBatchesRef = useRef(new Map<string, { pending: number; ok: number }>());
+  const settleImportBatch = (batchId: string | undefined, ok: boolean) => {
+    if (!batchId) return;
+    const batch = importBatchesRef.current.get(batchId);
+    if (!batch) return;
+    batch.pending -= 1;
+    if (ok) batch.ok += 1;
+    if (batch.pending > 0) return;
+    importBatchesRef.current.delete(batchId);
+    if (batch.ok) toast.success(`已添加 ${batch.ok} 个文件到来源`);
+  };
+
+  // 串行化「提交内容 → 追加来源 → 落盘」整段：并发导入若各自读同一份 projectsRef 快照，
+  // 再用 setProjects(具体值) 写回，后完成的会覆盖先完成的，导致丢文件。用 Promise 链保证
+  // 每次追加都基于上一次刚写入的最新状态，且写入期间不会插入另一批的落盘。
+  type DirectUploadResult = { added: ProjectFile[]; failed: string[]; stale: boolean; saveFailed?: boolean };
+  const importCommitChain = useRef<Promise<unknown>>(Promise.resolve());
+
+  // 单个文件延时后写入来源。
+  // 真实模式的关键顺序：先把内容真正提交进浏览器文件库/内联（等事务 oncomplete 或内联读取完成），
+  // 提交 + 项目数据同步落盘都成功，才算成功并提示 —— 这样「上传后马上刷新」也读得到内容；
+  // 任何一步失败就如实标成失败，绝不先显示成「已添加」。
+  const finishImportedFile = async (task: ImportTask, file: PickedFile, batchId?: string) => {
+    const demo = getDemoMode();
+    const switchSeq = modeSwitchSeq.current;
+    if (demo) {
+      setImportTasks(current => current?.map(item => item.id === task.id ? { ...item, status: "done" } : item) ?? null);
+      appendSourcesRef.current([file], task.projectId);
+      settleImportBatch(batchId, true);
+      return;
+    }
+    if (!hasContent(file)) {
+      markImportFailed(task);
+      toast.error(`${task.name} 没有可保存的内容，未加入来源`, { id: "import-content-missing" });
+      settleImportBatch(batchId, false);
+      return;
+    }
+    // 内容提交本身也进串行链：并发的多次提交不会同时改写同一份项目数据。
+    // 整条链返回 false 表示这一次没有真正写入（切模式 / 失败），由调用方决定提示。
+    const commitOne = async (): Promise<boolean> => {
+      const { saved, failures } = await commitFileContents(createCloudSourceFiles([file], { demo: false }));
+      // 等待提交期间切走了模式 / 又切回来：这次写入针对的已是旧模式，直接作废。
+      if (getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) return false;
+      if (failures.length || !saved.length) return false;
+
+      // 串行链保证此刻没有别的导入在写。基于 ref 的最新快照追加，并立刻把 ref 推进到
+      // 新快照 —— 这样下一个排队的导入读到的就是「已包含本次文件」的状态，不会互相覆盖。
+      const next = appendCommittedSources(projectsRef.current, task.projectId, saved, demo);
+      if (!next) return false;
+      // 先把「元信息 + 内容引用/内联内容」真正落盘，成功才更新界面状态：
+      // 写失败就不加入来源、也不算成功，刷新后更不会冒出读不到内容的条目。
+      if (!persistProjects(demo, next)) return false;
+      projectsRef.current = next;
+      setProjects(next);
+      return true;
+    };
+    const committed = await (importCommitChain.current = importCommitChain.current.then(commitOne, commitOne));
+
+    // 等待期间切过模式：不碰任何状态、也不提示成功（导入面板已被切模式流程清空）。
+    if (getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) {
+      settleImportBatch(batchId, false);
+      return;
+    }
+    if (!committed) {
+      markImportFailed(task);
+      toast.error(`${task.name} 未能保存，请重试`, { id: "import-content-missing" });
+      settleImportBatch(batchId, false);
+      return;
+    }
+    setImportTasks(current => current?.map(item => item.id === task.id ? { ...item, status: "done" } : item) ?? null);
+    settleImportBatch(batchId, true);
+  };
+
+  // 项目详情「上传文件」入口的原子提交。和导入面板共用同一条串行链：
+  // 记录开始时的模式/序号，await 内容提交后校验，串行追加到最新状态并同步落盘。
+  // 返回真正写入的来源文件列表（空数组 = 失败/切模式），由调用方决定提示成功还是失败。
+  const commitDirectUpload = async (
+    projectId: number,
+    files: ProjectFile[],
+  ): Promise<DirectUploadResult> => {
+    const demo = getDemoMode();
+    const switchSeq = modeSwitchSeq.current;
+    const run = async (): Promise<DirectUploadResult> => {
+      const { saved, failures } = await commitFileContents(files);
+      if (getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) {
+        return { added: [], failed: [], stale: true };
+      }
+      if (!saved.length) return { added: [], failed: failures, stale: false };
+      const next = appendCommittedSources(projectsRef.current, projectId, saved, demo);
+      if (!next) return { added: [], failed: [...failures, ...saved.map(file => file.name)], stale: false };
+      // 先真正落盘，成功才把文件加入界面：写失败就不加入来源、明确告知失败。
+      if (!persistProjects(demo, next)) {
+        // persistProjects 已提示「项目数据保存失败」：标出来，让调用方不要再用
+        // 「内容未能保存」把这条更具体的失败原因顶掉（全局同时只保留一条 toast）。
+        return { added: [], failed: [...failures, ...saved.map(file => file.name)], stale: false, saveFailed: true };
+      }
+      projectsRef.current = next;
+      setProjects(next);
+      return { added: saved, failed: failures, stale: false };
+    };
+    const result = await (importCommitChain.current = importCommitChain.current.then(run, run));
+    return result as DirectUploadResult;
+  };
+
+  const scheduleImport = (task: ImportTask, file: PickedFile, delay: number, batchId?: string) => {
+    const timer = window.setTimeout(() => {
+      importTimersRef.current = importTimersRef.current.filter(item => item !== timer);
+      void finishImportedFile(task, file, batchId);
+    }, delay);
+    importTimersRef.current.push(timer);
+  };
+
+  const retryImportTask = (id: string) => {
+    const task = importTasks?.find(item => item.id === id);
+    if (!task) return;
+    const content = importContentRef.current.get(id) ?? { name: task.name, size: task.size };
+    // 真实模式没有内容就不重试：重试成功只会往来源里塞一个读不出内容的条目。
+    if (!getDemoMode() && !hasContent(content)) {
+      toast.error(`${task.name} 没有可保存的内容，未加入来源`, { id: "import-content-missing" });
+      return;
+    }
+    setImportTasks(current => current?.map(item => item.id === id ? { ...item, status: "uploading", failKind: undefined } : item) ?? null);
+    scheduleImport(task, content, 1500);
+  };
+
+  const retryFailedImports = () => {
+    const failed = (importTasks ?? []).filter(item => item.status === "failed");
+    if (!failed.length) return;
+    const demo = getDemoMode();
+    const retryable = failed.filter(task => demo || hasContent(importContentRef.current.get(task.id) ?? { name: task.name, size: task.size }));
+    if (!retryable.length) {
+      toast.error("这些文件没有可保存的内容，未加入来源", { id: "import-content-missing" });
+      return;
+    }
+    setImportTasks(current => current?.map(item => retryable.some(task => task.id === item.id) ? { ...item, status: "uploading", failKind: undefined } : item) ?? null);
+    retryable.forEach((task, index) => scheduleImport(
+      task,
+      importContentRef.current.get(task.id) ?? { name: task.name, size: task.size },
+      1200 + index * 500,
+    ));
+  };
+
+  const startFileImport = (files: PickedFile[], source: CloudSourceTab, projectId: number) => {
+    // 演示两种失败态（9544:34251）的规则已抽到 projects/project-files.ts
+    const demo = getDemoMode();
+    // 真实模式没有内容（既没有 blob 也没有 url）的文件不算导入成功：
+    // 只复制名称和大小后提示「已添加」属于谎报，这里直接标成失败并明确提示。
+    const contentless = demo ? [] : files.filter(file => !hasContent(file)).map(file => file.name);
+    const tasks: ImportTask[] = buildImportTasks(files, source, projectId).map(task =>
+      contentless.includes(task.name) ? { ...task, status: "failed" as const, failKind: "upload" as const } : task);
+    setImportCollapsed(false);
+    // 记录累加：新批次追加在已有记录之后，不覆盖上一批（面板关闭时为 null，等同新建列表）
+    setImportTasks(current => [...(current ?? []), ...tasks]);
+    const scheduled = tasks.filter(task => task.status === "uploading");
+    const batchId = `import-batch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    if (scheduled.length) importBatchesRef.current.set(batchId, { pending: scheduled.length, ok: 0 });
+    tasks.forEach((task, index) => {
+      importContentRef.current.set(task.id, files[index]);
+      if (task.status !== "uploading") return;
+      scheduleImport(task, files[index], 1200 + index * 600, batchId);
+    });
+    // 没有内容的文件立刻说清楚，不等本批其它文件跑完。
+    if (contentless.length) {
+      toast.error(`${contentless.slice(0, 2).join("、")}${contentless.length > 2 ? ` 等 ${contentless.length} 个文件` : ""}没有可保存的内容，未加入来源`, { id: "import-content-missing" });
+    }
+  };
+
+  useEffect(() => () => {
+    importTimersRef.current.forEach(timer => window.clearTimeout(timer));
+    importTimersRef.current = [];
+    importContentRef.current.clear();
+  }, []);
+
+  return {
+    importTimersRef, importContentRef, setImportTasks, startFileImport, commitDirectUpload,
+    importTasks, importCollapsed, setImportCollapsed, retryImportTask, retryFailedImports,
+  };
+}

@@ -155,3 +155,17 @@ test("迁移标记写下后，新版写入的种子基线不会被再次清理",
   assert.equal(storage.getItem(key), JSON.stringify([{ id: 1, title: "初始 mock" }]), "种子基线保留");
   assert.deepEqual(reloaded.loadJSON(key), [{ id: 1, title: "初始 mock" }]);
 });
+
+test("列表读失败或损坏时阻止空快照覆盖原记录，不影响其他分区", async () => {
+  for (const raw of ["[", "{}", "null", "[]"]) {
+    const storage = makeStorage();
+    const m = await loadModeData(storage);
+    const key = "bluecloud.app.conversations";
+    storage.setItem(key, raw);
+    if (raw === "[]") storage.getItem = () => { throw new Error("无法读取"); };
+    assert.equal(m.loadStoredList(key), null);
+    assert.equal(m.saveJSON(key, []), false);
+    assert.equal(storage.map.get(key), raw);
+    assert.equal(m.saveJSON("bluecloud.app.projects", []), true);
+  }
+});

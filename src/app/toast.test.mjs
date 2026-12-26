@@ -16,3 +16,11 @@ test("连续触发状态提示时共用同一个 id，只保留最后一条", ()
   assert.equal(active[0].title, "模型调用超时");
   assert.equal(active[0].type, "error");
 });
+
+test("保存恢复提示不保留上一条错误的重试操作", () => {
+  toast.error("保存失败", { action: { label: "重试保存", onClick() {} } });
+  toast.success("已重新保存");
+  const current = sonnerToast.getToasts().find(item => item.id === SINGLE_TOAST_ID);
+  assert.equal(current.title, "已重新保存");
+  assert.equal(current.action, undefined);
+});

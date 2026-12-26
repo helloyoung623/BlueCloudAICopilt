@@ -150,8 +150,31 @@ export function loadJSON<T>(key: string): T | null {
   }
 }
 
+// 真实模式读取失败时，空列表只是页面兜底，不能让自动保存用它覆盖原始数据。
+// 保护持续到重新加载页面，避免重试时把未合并的本地历史整批替换掉。
+const unreadableLists = new Set<string>();
+
+export function isListUnreadable(key: string): boolean {
+  return unreadableLists.has(key);
+}
+
+export function loadStoredList<T>(key: string): T[] | null {
+  if (isDemoKey(key)) return loadJSON<T[]>(key);
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === null) return null;
+    const list: unknown = JSON.parse(raw);
+    if (Array.isArray(list)) return list;
+  } catch {
+    // 存储不可访问和 JSON 损坏都需要保护原值。
+  }
+  unreadableLists.add(key);
+  return null;
+}
+
 /** 写入 JSON；返回是否真的写成功（配额满 / 隐私模式返回 false，由调用方决定是否提示）。 */
 export function saveJSON(key: string, value: unknown): boolean {
+  if (isListUnreadable(key)) return false;
   try {
     const raw = JSON.stringify(value);
     if (isDemoKey(key)) {
