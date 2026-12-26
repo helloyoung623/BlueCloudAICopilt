@@ -82,6 +82,10 @@ import { useDemoMode } from "./demo-mode";
 import { getDemoMode, modeScopedStorage, modeStorage } from "./mode-data.ts";
 import { formatDateTime } from "./chat/message-time";
 import { demoSentText } from "./automation/demo-source.ts";
+import { cloudConversationAccount } from "./chat/cloud-conversations";
+import { listCloudReports, type CloudReportEntry } from "./chat/report-file";
+import { formatFileSize } from "./components/attachment-tray";
+import { formatByExtension } from "./projects/file-filtering";
 import type { LibraryFile } from "./components/library-example-files";
 import { loadSourceLinks, resolveLibraryFileLocation, libraryLocateFailureText, sourceLinkErrorText } from "./components/library-locate";
 import { flashLocatedFileCard, flashLocatedRunMessage } from "./components/locate-animation";
@@ -1196,7 +1200,9 @@ export default function App() {
       window.requestAnimationFrame(scrollWhenReady);
       return;
     }
-    const read = loadSourceLinks(getDemoMode(), modeStorage);
+    const read = file.cloudReport
+      ? { ok: true as const, links: { [file.id]: { conversationId: file.cloudReport.conversationId, fileRef: file.cloudReport.artifact.id, messageIndex: 0 } } }
+      : loadSourceLinks(getDemoMode(), modeStorage);
     if (!read.ok) {
       toast.error(sourceLinkErrorText(read.error), { id: "library-locate" });
       return;
@@ -1571,6 +1577,48 @@ export default function App() {
       icon: `workbench-icon-${iconId}`,
     };
   }), [recentArtifacts, workbenchSources, history, projects, navWorkbenchIcons]);
+  const reportAccount = isDemoMode ? null : cloudConversationAccount();
+  const [reportLibrary, setReportLibrary] = useState<{owner: string; files: CloudReportEntry[]} | null>(null);
+  useEffect(() => {
+    if (!libraryOpen || !reportAccount) return;
+    let cancelled = false;
+    void listCloudReports(reportAccount).then(files => {
+      if (!cancelled) setReportLibrary({owner: reportAccount, files});
+    }).catch(() => { if (!cancelled) toast.error("云端资料库加载失败，请重新打开资料库重试"); });
+    return () => { cancelled = true; };
+  }, [libraryOpen, reportAccount]);
+  const cloudReportLibraryFiles = useMemo<LibraryFile[]>(() => {
+    if (isDemoMode || !reportAccount) return [];
+    const seen = new Set<string>();
+    const files: LibraryFile[] = [];
+    for (const item of history) for (const message of item.messages) {
+      if (message.role !== "ai" && message.role !== "result") continue;
+      for (const artifact of message.artifacts ?? []) {
+        if (artifact.source !== "cloud-report" || seen.has(artifact.id)) continue;
+        seen.add(artifact.id);
+        const project = projects.find(p => p.id === item.projectId);
+        files.push({ id: artifact.id, name: artifact.name, size: artifact.size,
+          source: project ? project.name + "/" + item.title : item.title,
+          modified: new Date(message.at ?? item.createdAt ?? item.id),
+          format: formatByExtension(artifact.name), icon: artifact.extension === "pdf" ? "18532" : artifact.extension === "docx" ? "7957f" : "select-file-other",
+          cloudReport: { conversationId: item.id, artifact },
+        });
+      }
+    }
+    if (reportLibrary && reportLibrary.owner === reportAccount) for (const file of reportLibrary.files) {
+      if (seen.has(file.file_id)) continue;
+      const conversation = history.find(item => item.id === Number(file.conversation_id));
+      const project = projects.find(p => p.id === conversation?.projectId);
+      const artifact = { id: file.file_id, name: file.name, size: formatFileSize(file.size_bytes), extension: file.format, source: "cloud-report" as const };
+      files.push({ id: artifact.id, name: artifact.name, size: artifact.size,
+        source: conversation ? (project ? project.name + "/" + conversation.title : conversation.title) : "来源任务已删除或未同步",
+        modified: new Date(file.created_at), format: formatByExtension(artifact.name),
+        icon: artifact.extension === "pdf" ? "18532" : artifact.extension === "docx" ? "7957f" : "select-file-other",
+        cloudReport: { conversationId: Number(file.conversation_id), artifact },
+      });
+    }
+    return files.sort((a,b) => Number(b.modified) - Number(a.modified));
+  }, [isDemoMode, history, projects, reportAccount, reportLibrary]);
   // 侧栏只拿任务投影（不含 messages）：流式正文每来一个 token，投影内容不变、引用也不变，
   // Context 就不会把整个侧栏带着重渲染。
   const sidebarTasks = useStableValue(useMemo(() => toSidebarTasks(history), [history]), sameSidebarTasks);
@@ -1800,7 +1848,7 @@ export default function App() {
         {libraryEverOpened && (
         <div className={libraryOpen ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           <Suspense fallback={null}>
-          <LibraryView active={libraryOpen} onAddToTask={handleAddLibraryFileToTask} onLocateMessage={handleLocateLibraryFile} workbenchFiles={workbenchLibraryFiles} onRenameWorkbench={renameWorkbenchFromLibrary} onDeleteWorkbench={deleteWorkbenchFromLibrary} onDownloadWorkbench={downloadWorkbenchFromLibrary} projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))} onUploadToProject={(file, projectId) => startFileImport([{ name: file.workbenchId ? `${file.name}.json` : file.name, size: parseFileSize(file.workbenchId ? "1KB" : file.size) }], "产物", projectId)} onCreateProject={() => setLibraryCreateProjectOpen(true)} />
+          <LibraryView active={libraryOpen} onAddToTask={handleAddLibraryFileToTask} onLocateMessage={handleLocateLibraryFile} workbenchFiles={[...cloudReportLibraryFiles, ...workbenchLibraryFiles]} onRenameWorkbench={renameWorkbenchFromLibrary} onDeleteWorkbench={deleteWorkbenchFromLibrary} onDownloadWorkbench={downloadWorkbenchFromLibrary} projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))} onUploadToProject={(file, projectId) => startFileImport([{ name: file.workbenchId ? `${file.name}.json` : file.name, size: parseFileSize(file.workbenchId ? "1KB" : file.size) }], "产物", projectId)} onCreateProject={() => setLibraryCreateProjectOpen(true)} />
           </Suspense>
         </div>
         )}

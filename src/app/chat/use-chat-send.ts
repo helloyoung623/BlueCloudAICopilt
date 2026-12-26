@@ -37,6 +37,7 @@ import type { PptStage } from "../ppt/types";
 import { type AutomationLaunch } from "../automation/launch";
 import { applyExecutionEvent } from "./execution-events";
 import { inputDraftScopeKey } from "./input-drafts";
+import { cloudConversationAccount } from "./cloud-conversations";
 import { storeReportFile } from "./report-file";
 import type { ReportFileEvent } from "./report-file";
 import type { ProjectItem } from "../projects/types";
@@ -385,6 +386,7 @@ export function useChatSend({
     // 演示模式真实调用智谱：/api/model/demo 换「只允许智谱」的演示凭证（即使浏览器持有完整凭证也不用）；
     // 非演示模式默认 DeepSeek（服务端降级智谱），需已解锁（退出演示模式时验证过）。
     const demoMode = getDemoMode();
+    const reportOwner = demoMode ? null : cloudConversationAccount();
     // 快捷入口的示例卡片只在演示模式命中；真实模式这些消息必须走 /api/chat。
     const cardSample = isIntentAnswer ? null : resolveCardSample(text, demoMode);
     // 「立即执行」和普通提问一样真实走模型（演示模式用智谱演示凭证），不发本地模拟流。
@@ -1063,9 +1065,11 @@ export function useChatSend({
             return next;
           });
         } else if (event.type === "report.file") {
-          // 报告文件：字节以 base64 下发，落本机 IndexedDB（复用项目的文件仓库），刷新后仍可下载。
+          // 报告文件：Google 账号上传私有云端，演示模式仍存 IndexedDB。
           // 写入是异步的：成功才把卡片挂到这条回答下方；失败就明确提示「没能保存」，不挂卡片。
-          const stored = storeReportFile(event.data as ReportFileEvent);
+          const stored = storeReportFile(event.data as ReportFileEvent, reportOwner
+            ? { owner: reportOwner, token: modelRequest?.token ?? "", conversationId: convId, runId }
+            : undefined);
           if (!stored) {
             toast.error(t("报告文件接收失败，请重新生成"));
           } else {
@@ -1073,9 +1077,10 @@ export function useChatSend({
             preloadArtifactIcon(stored.artifact.extension);
             void stored.saved.then(saved => {
               if (!saved) {
-                if (activeHistoryIdRef.current === convId) toast.error(t("报告已生成，但文件没能保存到本地浏览器，请重新生成"));
+                if (activeHistoryIdRef.current === convId) toast.error(t(reportOwner ? "报告已生成，但云端文件保存失败（文件最大 2.5MB），请重试生成" : "报告已生成，但文件没能保存到本地浏览器，请重新生成"));
                 return;
               }
+              if (reportOwner && (getDemoMode() || cloudConversationAccount() !== reportOwner)) return;
               const list = readyReportFiles.current.get(key) ?? [];
               list.push(stored.artifact);
               readyReportFiles.current.set(key, list);

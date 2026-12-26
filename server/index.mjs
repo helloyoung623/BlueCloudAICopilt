@@ -1,4 +1,5 @@
 import { createCloudAutomationHandler } from './cloud-automation.mjs'
+import { createCloudGeneratedReportsHandler } from './cloud-generated-reports.mjs'
 import { createCloudConversationsHandler } from './cloud-conversations.mjs'
 import { createServer } from 'node:http'
 import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto'
@@ -2182,6 +2183,7 @@ if (isMainProcess) {
   const handleDemoModelAuth = createDemoModelAuthHandler()
   const handleCloudConversations = createCloudConversationsHandler()
   const handleCloudAutomation = createCloudAutomationHandler()
+  const handleCloudGeneratedReports = createCloudGeneratedReportsHandler()
 
 // CopilotKit Runtime 懒加载：只有真的用到工作台页面时才把 runtime 依赖拉起来，
 // serverless 里也不会因为它拖慢冷启动。
@@ -2205,6 +2207,10 @@ createServer((req, res) => {
   }
   if (url === '/api/automation' || url.startsWith('/api/automation?')) {
     handleCloudAutomation(req, res).catch(() => { if (!res.headersSent) sendJson(res, 503, { ok: false, error: '云端自动化任务暂不可用' }); else res.end() })
+    return
+  }
+  if (url === '/api/generated-reports' || url.startsWith('/api/generated-reports?')) {
+    void handleCloudGeneratedReports(req, res)
     return
   }
   if (url === '/api/conversations' || url.startsWith('/api/conversations?')) {

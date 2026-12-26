@@ -1,10 +1,13 @@
-// 调研报告文件：服务端把字节以 base64 经 SSE 发下来，这里落到本机的 IndexedDB，
-// 下载时再取回来写成磁盘文件。刷新后仍然能下载，但只在当前浏览器里有效（不承诺跨设备）。
+// 调研报告文件：演示/旧模式保留 IndexedDB；Google 登录报告存入私有云端文件仓库。
+// 卡片和资料库共用一个文件 ID，下载时按服务端校验过的账号获取。
 //
 // 三条约定：
 // ・写盘成功（事务真的提交）才把卡片挂到回答下方；失败就不挂卡片，由调用方明确提示；
 // ・点下载时内容不在本地（用户清了站点数据 / 换了浏览器），提示重新生成，不给出空文件；
 // ・旧卡片（示例产物）没有 source="report"，保持原来的示例提示，不假装能下载。
+import { cloudConversationAccount } from "./cloud-conversations";
+import { getDemoMode } from "../mode-data";
+import { getModelToken } from "../model-store";
 import { toast } from "../toast";
 import { formatFileSize } from "../components/attachment-tray";
 import type { TaskArtifact } from "../components/task-artifacts";
@@ -45,6 +48,10 @@ export function base64ToBlob(base64: string, mime: string): Blob | null {
 
 // 正在写盘的 Promise：用户点得比事务提交还快时，下载要等这一步，不能误报「文件内容已丢失」。
 const saving = new Map<string, Promise<boolean>>();
+const pendingCloudUploads = new Set<Promise<boolean>>();
+const warnCloudUpload = (event: BeforeUnloadEvent) => {
+  if (pendingCloudUploads.size) { event.preventDefault(); event.returnValue = ""; }
+};
 // 内存里留一份刚生成的字节：写入失败后用户还能当场下载，刷新后才会真没了。
 const recent = new Map<string, Blob>();
 
@@ -52,7 +59,7 @@ const recent = new Map<string, Blob>();
  * 把事件里的文件落到本地，并给出要挂到消息上的卡片。
  * 返回 null 表示事件不完整（没有 id / base64 / 不认识的格式），调用方据此提示失败。
  */
-export function storeReportFile(event: ReportFileEvent): { artifact: TaskArtifact; saved: Promise<boolean> } | null {
+export function storeReportFile(event: ReportFileEvent, cloud?: { owner: string; token: string; conversationId: number; runId: number }): { artifact: TaskArtifact; saved: Promise<boolean> } | null {
   const id = typeof event.id === "string" ? event.id.trim() : "";
   const name = typeof event.name === "string" ? event.name.trim() : "";
   const format = event.format;
@@ -64,9 +71,35 @@ export function storeReportFile(event: ReportFileEvent): { artifact: TaskArtifac
   if (!blob || !blob.size) return null;
 
   const size = typeof event.size === "number" && Number.isFinite(event.size) && event.size > 0 ? event.size : blob.size;
-  const pending = putFileContent(id, blob).catch(() => false);
+  const pending = cloud
+    ? (async () => {
+        if (event.demo || blob.size > 2_500_000 || cloudConversationAccount() !== cloud.owner) return false;
+        const body = JSON.stringify({ id, name, format, base64, conversationId: cloud.conversationId, runId: cloud.runId });
+        // 同一份不可变文件允许一次网络失败重试，避免另生成一份、浪费用户额度。
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (getDemoMode() || cloudConversationAccount() !== cloud.owner) return false;
+          try {
+            const response = await fetch("/api/generated-reports", {
+              method: "PUT", headers: { Authorization: "Bearer " + cloud.token, "Content-Type": "application/json" },
+              body, signal: AbortSignal.timeout(30_000),
+            });
+            if (response.ok) return (await response.json()).ok === true;
+            if (response.status < 500) return false;
+          } catch { /* retry the same immutable object */ }
+        }
+        return false;
+      })().catch(() => false)
+    : putFileContent(id, blob).catch(() => false);
   saving.set(id, pending);
-  recent.set(id, blob);
+  if (cloud) {
+    pendingCloudUploads.add(pending);
+    window.addEventListener("beforeunload", warnCloudUpload);
+    void pending.finally(() => {
+      pendingCloudUploads.delete(pending);
+      if (!pendingCloudUploads.size) window.removeEventListener("beforeunload", warnCloudUpload);
+    });
+  }
+  if (!cloud) recent.set(id, blob);
   pending.finally(() => {
     if (saving.get(id) === pending) saving.delete(id);
   });
@@ -77,7 +110,7 @@ export function storeReportFile(event: ReportFileEvent): { artifact: TaskArtifac
       name,
       extension: format,
       size: formatFileSize(size),
-      source: "report",
+      source: cloud ? "cloud-report" : "report",
     },
     saved: pending,
   };
@@ -101,6 +134,21 @@ function triggerDownload(blob: Blob, name: string): void {
  * "ok" 已触发浏览器下载；"example" 旧示例卡片（保持原提示）；"missing" 内容不在本地，需要重新生成。
  */
 export async function downloadTaskArtifact(artifact: TaskArtifact): Promise<"ok" | "example" | "missing"> {
+  if (artifact.source === "cloud-report") {
+    const owner = cloudConversationAccount();
+    const token = getModelToken();
+    if (!owner || !token || getDemoMode()) return "missing";
+    try {
+      const response = await fetch("/api/generated-reports?id=" + encodeURIComponent(artifact.id), {
+        headers: { Authorization: "Bearer " + token }, cache: "no-store",
+      });
+      if (!response.ok) return "missing";
+      const blob = await response.blob();
+      if (!blob.size || getDemoMode() || cloudConversationAccount() !== owner) return "missing";
+      triggerDownload(blob, artifact.name);
+      return "ok";
+    } catch { return "missing"; }
+  }
   if (artifact.source !== "report") return "example";
   const pending = saving.get(artifact.id);
   if (pending) await pending;
@@ -117,5 +165,22 @@ export async function downloadTaskArtifact(artifact: TaskArtifact): Promise<"ok"
 export async function downloadWithToast(artifact: TaskArtifact, t: (text: string) => string): Promise<void> {
   const result = await downloadTaskArtifact(artifact);
   if (result === "example") toast.success(`${t("本地示例：开始下载")}${artifact.name}`);
-  if (result === "missing") toast.error(t("文件内容已丢失，请重新生成"));
+  if (result === "missing") toast.error(t(artifact.source === "cloud-report" ? "云端文件暂不可用，请重新登录或重试" : "文件内容已丢失，请重新生成"));
+}
+
+export type CloudReportEntry = { file_id: string; conversation_id: number; name: string; format: ReportExtension; size_bytes: number; created_at: string };
+export async function listCloudReports(owner: string): Promise<CloudReportEntry[]> {
+  const token = getModelToken();
+  if (getDemoMode() || cloudConversationAccount() !== owner || !token) throw Error("账号已变更");
+  const files: CloudReportEntry[] = [];
+  let after: string | null = null;
+  do {
+    const res: Response = await fetch("/api/generated-reports" + (after ? "?after=" + encodeURIComponent(after) : ""), { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
+    if (!res.ok || getDemoMode() || cloudConversationAccount() !== owner) throw Error("资料库加载失败");
+    const page: {ok: boolean; files: CloudReportEntry[]; next: string | null} = await res.json();
+    if (!page.ok || !Array.isArray(page.files) || (page.next !== null && (typeof page.next !== "string" || page.next === after))) throw Error("资料库响应无效");
+    files.push(...page.files);
+    after = page.next;
+  } while (after);
+  return files;
 }

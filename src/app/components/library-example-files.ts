@@ -2,7 +2,7 @@ import { startOfDay, subDays } from "date-fns";
 import { formatByExtension } from "./file-filter";
 import type { FileFormat } from "./file-filter";
 
-// 资料库示例文件：只有演示模式用，真实模式没有资料库数据源（列表为空）。
+// 资料库示例文件：只有演示模式用，真实模式单独接入真实文件，不混用示例。
 // 单独成模块，供 library-view（列表）与 App（演示种子）共用，避免两份列表漂移。
 
 export type LibraryFile = {
@@ -15,6 +15,7 @@ export type LibraryFile = {
   icon: string;
   /** 工作台产物行：值为 Artifact id；普通文件没有这个字段。 */
   workbenchId?: string;
+  cloudReport?: { conversationId: number; artifact: import("./task-artifacts").TaskArtifact };
 };
 
 const iconByExtension: Record<string, string> = {

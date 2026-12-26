@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
 import { toast } from "../toast";
 import { OperationMenu } from "./operation-menu";
+import { downloadWithToast } from "../chat/report-file";
 import { SmallTip } from "./task-artifacts";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { ListPageHeader } from "./list-page-header";
@@ -60,7 +61,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
 }) {
   const { t, locale } = useLocale();
   const { isDemoMode } = useDemoMode();
-  // 示例文件只属于演示模式；真实模式没有资料库数据源，保留空列表。
+  // 示例文件只属于演示模式；真实模式基础列表为空，由上层传入真实云端报告及工作台条目。
   // 两种模式的文件各自保存在内存快照里：切换不丢改动，不写 localStorage、不动真实数据。
   const scope = isDemoMode ? "demo" : "real";
   const [filesByMode, setFilesByMode] = useState<{ demo: LibraryFile[]; real: LibraryFile[] }>(() => ({ demo: makeExampleFiles(), real: [] }));
@@ -171,6 +172,8 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
       else toast.info(t("无法定位来源消息"));
     } else if (action === "下载" && file.workbenchId) {
       onDownloadWorkbench?.(file);
+    } else if (action === "下载" && file.cloudReport) {
+      void downloadWithToast(file.cloudReport.artifact, t);
     } else {
       toast.info(`${t(action)} ${t("为交互示例，未连接真实文件或任务")}`);
     }
@@ -218,7 +221,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
       </div>
 
       {active && menu && <OperationMenu ref={rowMenuRef} anchor={menu.anchor} align="end" gap={4} role="menu" onMouseEnter={() => { if (projectCloseTimer.current) clearTimeout(projectCloseTimer.current); }} className="library-surface w-[192px] rounded-[12px] border border-[#f2f2f2] bg-white p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
-        {actions.map(action => {
+        {actions.filter(action => !menu.file.cloudReport || ["定位到消息位置", "下载"].includes(action.label)).map(action => {
           const isProject = action.label === "上传到项目";
           return <button key={action.label} type="button" role="menuitem" aria-haspopup={isProject ? "menu" : undefined} aria-expanded={isProject ? Boolean(projectAnchor) : undefined}
             onMouseEnter={isProject ? event => openProjectMenu(event.currentTarget) : undefined}
