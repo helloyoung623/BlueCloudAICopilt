@@ -10,6 +10,7 @@ import { createCloudProjectFilesHandler } from "../../server/cloud-project-files
 // 收尾或取消，全程不出网、不访问真实模型。
 import { createServer } from "node:http";
 import { createCloudAutomationHandler } from "../../server/cloud-automation.mjs";
+import { createAgentJobsHandler } from "../../server/agent-jobs.mjs";
 import { createCloudGeneratedReportsHandler } from "../../server/cloud-generated-reports.mjs";
 import { createCloudConversationsHandler } from "../../server/cloud-conversations.mjs";
 import { issueModelToken } from "../../server/model-access.mjs";
@@ -156,6 +157,36 @@ function createMockApi() {
       },
     }
   });
+  mock.reportJobs = new Map();
+  mock.handleReportJobs = (req,res) => createAgentJobsHandler({
+    secret: CLOUD_TEST_SECRET,
+    productEnabled: mock.reportJobsEnabled === true,
+    store: {
+      async listProduct(owner,conversationId) {
+        return [...mock.reportJobs.values()].filter(job=>job.owner===owner&&job.conversationId===conversationId).map(job=>({
+          id:job.id,request_key:job.requestKey,state:job.state,title:job.title,formats:job.formats,notified:job.notified,
+          files:job.fileIds.flatMap(id=>{
+            const file=mock.cloudReports.get(owner+"/"+id);
+            return file&&!file.deleted_at ? [{file_id:id,name:file.name,format:file.format,size_bytes:file.bytes.length}] : [];
+          }),
+        })).filter(job=>job.state!=="succeeded"||job.files.length);
+      },
+      async get(owner,id) {
+        const job=mock.reportJobs.get(id);
+        return job?.owner===owner?{id,state:job.state}:undefined;
+      },
+      async retry(owner,id) {
+        const job=mock.reportJobs.get(id);
+        if(job?.owner!==owner||job.state!=="failed")return;
+        job.state="queued";job.notified=true;return {id,state:job.state};
+      },
+    },
+    async notify(owner,job) {
+      const row=mock.reportJobs.get(job.id);
+      if(row?.owner!==owner)throw Error("wrong owner");
+      row.notified=true;return "accepted";
+    },
+  })(req,res);
   mock.cloudReports = new Map();
   mock.handleCloudGeneratedReports = createCloudGeneratedReportsHandler({
     secret: CLOUD_TEST_SECRET, store: {
@@ -169,7 +200,7 @@ function createMockApi() {
       async remove(owner,id){const row=mock.cloudReports.get(owner+"/"+id);if(!row)return false;row.deleted_at=new Date().toISOString();return true;},
       async list(owner) {
         return { files:[...mock.cloudReports.entries()].filter(([k])=>k.startsWith(owner+"/")).map(([,f])=>({
-          file_id:f.id, conversation_id:f.conversationId,name:f.name,format:f.format,size_bytes:f.bytes.length,created_at:new Date().toISOString(),deleted_at:f.deleted_at??null,
+          file_id:f.id, conversation_id:f.conversationId,name:f.name,format:f.format,size_bytes:f.bytes.length,created_at:new Date().toISOString(),deleted_at:f.deleted_at??null,report_request_key:f.reportRequestKey??null,
         })), next:null };
       },
     },
@@ -723,6 +754,11 @@ export async function startApp(options = {}) {
       return;
     }
     if(pathname==="/api/workbenches") {if(!hub.mock){res.writeHead(503).end();return;}void hub.mock.handleCloudWorkbenches(req,res);return;}
+    if (pathname === "/api/agent-jobs") {
+      if (!hub.mock) { res.writeHead(503).end(); return; }
+      void hub.mock.handleReportJobs(req,res);
+      return;
+    }
     if (pathname === "/api/generated-reports") {
       if (!hub.mock) { res.writeHead(503).end(); return; }
       void hub.mock.handleCloudGeneratedReports(req,res);

@@ -96,6 +96,8 @@ export type Message = {
   role: "user" | "ai" | "process" | "result";
   text: string;
   inputTokens?: InputToken[];
+  // Stable per user send, retained only to recover the same background export on network retry.
+  reportExportKey?: string;
   approval?: ApprovalMessage;
   intentConfirmation?: IntentConfirmation;
   // 意图确认提交后自动发出的回答消息：仍进入请求上下文与历史，但不渲染成用户气泡——

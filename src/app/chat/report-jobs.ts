@@ -1,0 +1,63 @@
+import { cloudConversationAccount } from "./cloud-conversations";
+import { getDemoMode } from "../mode-data";
+import { getModelToken } from "../model-store";
+import { formatFileSize } from "../components/attachment-tray";
+import type { TaskArtifact } from "../components/task-artifacts";
+import { isReportExtension, type ReportExtension } from "./report-file";
+
+export type ReportExportRequest = { conversationId: number; key: string };
+export function newReportExport(conversationId: number, demo: boolean, priorKey?: string): ReportExportRequest | undefined {
+  if (demo || !cloudConversationAccount() || typeof crypto.randomUUID !== "function") return;
+  return { conversationId, key: uuid(priorKey) ? priorKey : crypto.randomUUID() };
+}
+
+export type ReportJob = {
+  id: string;
+  requestKey: string;
+  title: string;
+  state: "queued" | "running" | "failed" | "cancelled" | "succeeded";
+  formats: ReportExtension[];
+  notified: boolean;
+  artifacts: TaskArtifact[];
+};
+const uuid = (x: unknown): x is string => typeof x === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(x);
+const states = new Set(["queued", "running", "failed", "cancelled", "succeeded"]);
+function object(value: unknown): value is Record<string, unknown> { return !!value && typeof value === "object" && !Array.isArray(value); }
+export function parseReportJobs(body: unknown): ReportJob[] {
+  if (!object(body) || body.ok !== true || !Array.isArray(body.jobs)) throw Error("导出状态响应无效");
+  return body.jobs.map((row: unknown): ReportJob => {
+    if (!object(row) || !uuid(row.id) || !uuid(row.request_key) || typeof row.title !== "string" || typeof row.state !== "string" || !states.has(row.state)
+      || typeof row.notified !== "boolean" || !Array.isArray(row.formats) || !row.formats.every(isReportExtension)
+      || !Array.isArray(row.files)) throw Error("导出任务无效");
+    const artifacts = row.files.map((file: unknown): TaskArtifact => {
+      if (!object(file) || !uuid(file.file_id) || typeof file.name !== "string" || !isReportExtension(file.format)
+        || typeof file.size_bytes !== "number" || !Number.isInteger(file.size_bytes) || file.size_bytes <= 0) throw Error("导出文件响应无效");
+      return { id: file.file_id, name: file.name, extension: file.format, size: formatFileSize(file.size_bytes), source: "cloud-report" };
+    });
+    return { id: row.id, requestKey: row.request_key, title: row.title, state: row.state as ReportJob["state"], formats: row.formats, notified: row.notified, artifacts };
+  });
+}
+function credentials(owner: string): HeadersInit {
+  const token = getModelToken();
+  if (getDemoMode() || cloudConversationAccount() !== owner || !token) throw Error("账号已变更");
+  return { Authorization: "Bearer " + token };
+}
+export async function listReportJobs(owner: string, conversationId: number, signal?: AbortSignal): Promise<{enabled: boolean; jobs: ReportJob[]}> {
+  const response = await fetch("/api/agent-jobs?conversationId=" + conversationId, { headers: credentials(owner), cache: "no-store", signal });
+  if (!response.ok) throw Error("无法查询报告导出状态");
+  const body: unknown = await response.json();
+  const jobs = parseReportJobs(body);
+  if (!object(body) || typeof body.enabled !== "boolean") throw Error("导出状态响应无效");
+  // Account can change while the request is in flight.
+  credentials(owner);
+  return { enabled: body.enabled, jobs };
+}
+export async function actOnReportJob(owner: string, jobId: string, action: "retry" | "wake"): Promise<void> {
+  if (!uuid(jobId)) throw Error("无效导出任务");
+  const response = await fetch("/api/agent-jobs?id=" + encodeURIComponent(jobId) + "&action=" + action,
+    { method: "POST", headers: credentials(owner), cache: "no-store" });
+  credentials(owner);
+  // 503 can mean the operation was persisted but dispatch is uncertain. The
+  // refreshed status, not an optimistic success, determines the next action.
+  if (!response.ok) throw Error("未能确认后台队列通知，请刷新后重试");
+}

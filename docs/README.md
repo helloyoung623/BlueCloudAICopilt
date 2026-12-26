@@ -57,7 +57,7 @@
 ### 如何启用
 
 1. 先在隔离环境验证。Node 22 环境执行 `node scripts/check-agent-jobs.mjs`，需要 PATH 中有 PostgreSQL 的 initdb、pg_ctl，使用普通用户运行。脚本创建临时 Unix socket 数据库，模拟 auth.users 和本机 Storage 接口，启动两个独立 worker 进程，退出后清理。现有审批验证另见 `pnpm test:approval-postgres`。
-2. 经审核后，目标 Supabase 需要已有的 generated reports 迁移及新增的 `supabase/migrations/20261226132524_agent_jobs.sql`。私有 schema `bluecloud_jobs` 不加入 Data API 暴露列表，表开启 RLS，anon 和 authenticated 没有访问权。数据库服务端连接需有表所有者权限，建议独立受限角色拥有此表，API 与 worker 连接同一数据库。使用受信的 TLS 连接，Serverless 端优先使用[事务连接池](https://supabase.com/docs/guides/database/connecting-to-postgres)，每实例最多两个连接。上线前在测试项目核对[权限和 RLS](https://supabase.com/docs/guides/database/postgres/row-level-security)。
+2. 经审核后，目标 Supabase 需要已有的 generated reports 迁移及新增的 `supabase/migrations/20261226141651_agent_jobs.sql`。私有 schema `bluecloud_jobs` 不加入 Data API 暴露列表，表开启 RLS，anon 和 authenticated 没有访问权。数据库服务端连接需有表所有者权限，建议独立受限角色拥有此表，API 与 worker 连接同一数据库。使用受信的 TLS 连接，若系统根证书无法验证数据库证书，则服务端设置官方 `DATABASE_CA_CERT`（完整 PEM），连接串不要携带 sslmode/sslrootcert 等参数，程序启用证书校验而非关闭验证。Serverless 端优先使用[事务连接池](https://supabase.com/docs/guides/database/connecting-to-postgres)，每实例最多两个连接。上线前在测试项目核对[权限和 RLS](https://supabase.com/docs/guides/database/postgres/row-level-security)。
 3. API 和 worker 的进程环境都设置 `AGENT_JOBS=1` 和 `DATABASE_URL`。API 沿用 `MODEL_SWITCH_SECRET`，worker 沿用同一项目的 `SUPABASE_URL` 和 `SUPABASE_SERVER_SECRET_KEY`。密钥仅放服务端。先准备 worker，再开放接口。单独启用 API 会积压任务。
 4. 在受信任的 Node 主机上运行 `node scripts/agent-worker.mjs --watch`，空闲时每 3 秒查询，进程退出由主机负责重启。也可由外部调度执行 `node scripts/agent-worker.mjs --once`，每次最多执行一步，一个格式至少两步。没有创建常驻服务或定时配置。停用时先停止入队，处理完剩余任务，再关闭 worker 和开关。关闭开关不删除数据库记录。
 
@@ -65,13 +65,20 @@ Vercel 项目中的 chat 和 chat-resume 仍限制为 60 秒。Hobby 启用 Flui
 
 ### 可选：Vercel Queues（原独立 Worker 方式仍可用）
 
-- 默认保持关闭：只有同时配置 `AGENT_JOBS=1`、`AGENT_JOB_QUEUE=vercel` 且处于 Vercel 运行环境，才会提交 Vercel 队列通知。需要先应用原 jobs 迁移及附加的 `supabase/migrations/20261226134456_agent_job_queue_dispatch.sql`，数据库连接仍只在服务端；文件发布沿用原 Supabase 服务端配置。不再需要常驻 worker，但保留原 `--once` / `--watch` 恢复方式。不要在没有审核迁移与环境配置时启用。
+- 默认保持关闭：只有同时配置 `AGENT_JOBS=1`、`AGENT_JOB_QUEUE=vercel` 且处于 Vercel 运行环境，才会提交 Vercel 队列通知。需要先应用原 jobs 迁移及附加的 `supabase/migrations/20261226141701_agent_job_queue_dispatch.sql`，数据库连接仍只在服务端；文件发布沿用原 Supabase 服务端配置。不再需要常驻 worker，但保留原 `--once` / `--watch` 恢复方式。不要在没有审核迁移与环境配置时启用。
 - SDK 锁定 `@vercel/queue@0.12.1`。普通 Node/Vite 项目使用 `QueueClient.handleNodeCallback(req,res)`；`vercel.json` 的 queue/v2beta 触发器把 `api/agent-job-consumer.mjs` 变成 Vercel 私有函数，普通本地服务不公开该路径。并发上限为 1，函数最大 60 秒；PDF 字体仍随函数打包。由于 [Hobby 函数数目限制](https://vercel.com/docs/functions/runtimes) 是 12 个，无框架项目的 `/api/agent-jobs` 在 Vercel 经 rewrite 进入现有 automation function，两个 handler 保持独立鉴权和原 API 契约，本地 Node 路由不变；私有 consumer 始终独立。Vercel SDK 在部署中使用平台 OIDC，不需将 Token 放进客户端或源码。
 - 数据库先提交 job 和持久化通知标识，再发布消息；消息只包含 job UUID（没有报告原文、凭证、帐号信息）。收到通知的消费者只领取对应 job 的一步，保留原 120 秒数据库租约、版本屏障和文件字节检查。已经终态/被删除的 job 不重复执行，旧租约不能提交。非终态通过 SDK 的重投递推进（至少 5 秒延迟，退避时按数据库时间），正常中途 checkpoint 也会产生预期重投递，不能直接把平台重投递计数视为任务错误。
 - 发送失败或回执不明：API 返回 503 和已持久化的 job.id、`delivery: "pending"`；不能以新幂等键重新创建。用原 idempotency key 重试初始 POST，或所属账号发送 `POST /api/agent-jobs?id=<UUID>&action=wake` 恢复通知，消息使用相同发布幂等键。确认接受之前不标记已通知。确认后 24 小时内同 job 重复 wake 不需要重复发布；超过消息 TTL 后，wake 会生成新的通知标识。失败业务任务仍应使用原 retry 接口，retry 创建新的通知世代、保留已发布文件及未发布 checkpoint。队列接收成功不等于报告生成成功，以 GET job 状态为准。
 - **恢复边界**：数据库 job 是持久事实，即使 Vercel 通知发布失败、过期或旧部署被删除，也不删除未完成工作。但是 commit 后、尚未发送通知时进程硬退出，如果没有同键重试、人工 wake 或原独立 worker，就不会自动唤醒；本实现没有部署恢复定时器，不能承诺无人触发时自动清空积压。运维应监控未完成 job 和 dispatch_sent_at 并使用上述恢复方式。Vercel 消息默认和这里配置的 TTL 都为 24 小时；旧部署的已入队消息可能继续触发旧代码，停用前先处理积压并核对部署范围，必要时人工停止相应旧部署。
 - 费用以 Vercel [Queues 计价与限制](https://vercel.com/docs/queues/pricing) 为准：Hobby 当前包含首 100 万次 Queue API 操作；发布幂等键、消费者并发限制使对应操作按 2 倍计量；私有 push 函数的 CPU / 内存 / 调用仍独立计量，不是 100 万个免费完整任务。参考[官方 JS SDK](https://vercel.com/docs/queues/sdk)、[队列触发与安全](https://vercel.com/docs/queues/concepts)。
-- 本地验收使用 `node scripts/check-agent-jobs.mjs`，真实临时 Unix socket Postgres、模拟 Queue/Storage 传输和 Node worker；不链接 Vercel 或发真实消息。正式启用前仍需测试项目验证构建产物的私有触发、OIDC 权限和真实回调；本代码不自动将普通聊天请求替换为异步队列，也不创建真实后台计划。
+- 本地验收使用 `node scripts/check-agent-jobs.mjs`，真实临时 Unix socket Postgres、模拟 Queue/Storage 传输和 Node worker；不链接 Vercel 或发真实消息。正式启用前仍需测试项目验证构建产物的私有触发、OIDC 权限和真实回调；本代码不将普通聊天或研究检索替换为后台执行，也不创建真实后台计划。
+
+### 可选：真实产品的后台报告导出入口
+
+- 已完成检索、证据核对及结构化整理的 Google 报告，只有服务端 `AGENT_REPORT_JOBS=1`、`AGENT_JOBS=1`、`AGENT_JOB_QUEUE=vercel` 同时打开，才提交后台文件导出。还必须应用 `20261226143911_report_job_product.sql`，确认私有数据库、真实 Vercel 队列回调和 Supabase 存储均可用。默认关闭，演示和其他问答不变。
+- 原报告的摘要、来源编号、依据范围、不确定项和局限原样保留到文件；请求只携带会话编号和 UUID，所有者从服务端验签凭证取得。后台步骤不再调用模型。队列只接收 job ID，不接收报告内容或密钥。
+- 关闭网页后，已接受的后台导出仍能继续；尚未完成检索、整理时关闭网页仍可能中断研究。会话从服务器读取已排队任务、失败状态和确认发布的文件，不依赖 SSE 收齐或浏览器保存字节。资料库仍读取原私有报告仓库。通知丢失、过期或失败可以在会话重试恢复。已成功任务只保留轻量状态和路由信息，报告字节只存原私有文件仓库；已删文件不再显示。
+- 先用独立测试确认各环节，不要未配置即启用。若关停入口，先确保所有正在导出的任务完成。
 
 ### API 示例
 

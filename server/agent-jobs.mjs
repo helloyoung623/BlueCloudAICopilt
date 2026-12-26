@@ -51,11 +51,13 @@ async function readPayload(req) {
 }
 
 function configuredStore() {
-  const pool = jobPool()
-  return pool && jobStore(pool, { queueDispatch: vercelQueueEnabled() })
+  try {
+    const pool = jobPool()
+    return pool && jobStore(pool, { queueDispatch: vercelQueueEnabled() })
+  } catch { return null }
 }
 
-export function createAgentJobsHandler({ secret = loadModelSwitch().secret, store = configuredStore(), notify = store && vercelQueueEnabled() ? createJobNotifier(store) : null } = {}) {
+export function createAgentJobsHandler({ secret = loadModelSwitch().secret, store = configuredStore(), notify = store && vercelQueueEnabled() ? createJobNotifier(store) : null, productEnabled = process.env.AGENT_REPORT_JOBS === '1' && vercelQueueEnabled() } = {}) {
   return async (req,res) => {
     function reply(status,job,delivery) {
       res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
@@ -74,9 +76,17 @@ export function createAgentJobsHandler({ secret = loadModelSwitch().secret, stor
       const auth = req.headers.authorization
       const owner = authenticatedChatOwner(typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7) : null, secret)
       if (!owner) return reply(401)
-      if (!store) return reply(503)
       const params = new URL(req.url, 'http://localhost').searchParams
       const id = params.get('id')
+      if (req.method === 'GET' && id === null && params.has('conversationId')) {
+        const conversationId = Number(params.get('conversationId'))
+        if (!Number.isSafeInteger(conversationId) || conversationId <= 0) return reply(400)
+        if (productEnabled && !store?.listProduct) return reply(503)
+        const jobs = productEnabled ? await store.listProduct(owner.toLowerCase(),conversationId) : []
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+        return res.end(JSON.stringify({ ok: true, enabled: productEnabled, jobs }))
+      }
+      if (!store) return reply(503)
       if (req.method === 'POST' && id === null && !params.has('action')) {
         const key = req.headers['idempotency-key']
         if (!uuid(key)) return reply(400)

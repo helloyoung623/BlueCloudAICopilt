@@ -11,6 +11,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import pg from 'pg'
 import { jobStore } from '../server/agent-job-store.mjs'
 import { runStep } from '../server/agent-job-runner.mjs'
+import { enqueuePreparedReport } from '../server/report-job-product.mjs'
 import { createJobNotifier, consumeJobMessage, queueRetry, JOB_TOPIC } from '../server/agent-job-queue.mjs'
 
 const dir = mkdtempSync('/tmp/agent-jobs-')
@@ -23,8 +24,12 @@ try {
   execFileSync('pg_ctl',['-D',db,'-l',dir+'/log','-o',"-h '' -k "+dir+' -p '+port,'-w','start'])
   started = true
   await pool.query('create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key)')
-  await pool.query(readFileSync(new URL('../supabase/migrations/20261226132524_agent_jobs.sql',import.meta.url),'utf8'))
-  await pool.query(readFileSync(new URL('../supabase/migrations/20261226134456_agent_job_queue_dispatch.sql',import.meta.url),'utf8'))
+  await pool.query(readFileSync(new URL('../supabase/migrations/20261226141651_agent_jobs.sql',import.meta.url),'utf8'))
+  await pool.query(readFileSync(new URL('../supabase/migrations/20261226141701_agent_job_queue_dispatch.sql',import.meta.url),'utf8'))
+  await pool.query('create role service_role; create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit int,allowed_mime_types text[]); create table storage.objects(bucket_id text)')
+  await pool.query(readFileSync(new URL('../supabase/migrations/20261226124859_cloud_generated_reports.sql',import.meta.url),'utf8'))
+  await pool.query('alter table public.bluecloud_generated_reports add column deleted_at timestamptz')
+  await pool.query(readFileSync(new URL('../supabase/migrations/20261226143911_report_job_product.sql',import.meta.url),'utf8'))
   const a = randomUUID(), b = randomUUID(), key = randomUUID()
   await pool.query('insert into auth.users values ($1),($2)',[a,b])
   for (const role of ['anon','authenticated']) {
@@ -113,7 +118,7 @@ try {
     if (req.url.startsWith('/rest/v1/bluecloud_generated_reports?')) {
       if (req.method === 'POST') metadata = JSON.parse(bytes)
       if (req.method === 'PATCH') metadata.ready = JSON.parse(bytes).ready
-      return res.end(JSON.stringify(req.method === 'GET' ? [metadata] : {}))
+      return res.end(JSON.stringify(req.method === 'GET' ? [metadata] : req.method === 'PATCH' ? {file_id:metadata.file_id} : {}))
     }
     if (req.url === '/storage/v1/object/bluecloud-generated-reports/'+b+'/'+metadata?.file_id) {
       upload = bytes
@@ -212,6 +217,67 @@ try {
   await consumeJobMessage({jobId:unrelated.id},queueStore,reportDouble)
   assert.equal((await queueStore.get(b,unrelated.id)).state,'cancelled')
   console.log('Queue outbox, acknowledgement loss, TTL wake, fenced duplicate consumer and retry passed')
+
+  const context={owner:a,key:randomUUID(),conversationId:99,runId:8}
+  const prepared={report:{...payload.report,summary:'summary',uncertain:['uncertain'],limitations:['limited']},
+    sources:[{...payload.sources[0],body:'source excerpt'}],formats:['md']}
+  const delivered=new Set()
+  const notifier=createJobNotifier(queueStore,{send(topic,message){assert.equal(topic,JOB_TOPIC);delivered.add(message.jobId);return {messageId:'ok'}}})
+  const begin=()=>enqueuePreparedReport(context,prepared,{store:queueStore,notify:notifier})
+  const first=await begin(), duplicate=await begin()
+  assert.equal(first.accepted,true)
+  assert.equal(first.jobId,duplicate.jobId)
+  assert.equal(delivered.size,1)
+  assert.equal((await queueStore.findProductByKey(a,context.key,99)).id,first.jobId)
+  assert.equal(await queueStore.findProductByKey(b,context.key,99),undefined)
+  const pendingProduct=await queueStore.listProduct(a,99)
+  assert.equal(pendingProduct.length,1)
+  assert.equal(pendingProduct[0].state,'queued')
+  assert.equal(pendingProduct[0].request_key,context.key)
+  assert.equal(pendingProduct[0].notified,true)
+  assert.deepEqual(await queueStore.listProduct(b,99),[])
+  assert.deepEqual(await queueStore.listProduct(a,100),[])
+  let output
+  const productReports={ async put(account,file){
+    assert.equal(account,a);output=file
+    assert.equal(file.reportRequestKey,context.key)
+    await pool.query(`insert into public.bluecloud_generated_reports(owner_id,file_id,conversation_id,run_id,name,format,sha256,size_bytes,ready,report_request_key)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,true,$9) on conflict do nothing`,[account,file.id,file.conversationId,file.runId,file.name,file.format,file.digest,file.bytes.length,file.reportRequestKey])
+    return true
+  }}
+  await pending(()=>consumeJobMessage({jobId:first.jobId},queueStore,productReports))
+  await consumeJobMessage({jobId:first.jobId},queueStore,productReports)
+  assert.match(output.bytes.toString(),/summary/)
+  assert.match(output.bytes.toString(),/uncertain/)
+  assert.match(output.bytes.toString(),/limited/)
+  const completed=(await queueStore.listProduct(a,99))[0]
+  assert.equal(completed.state,'succeeded')
+  assert.equal(completed.files.length,1)
+  assert.equal(completed.files[0].file_id,output.id)
+  assert.equal((await pool.query('select report_request_key from public.bluecloud_generated_reports where file_id=$1',[output.id])).rows[0].report_request_key,context.key)
+  // The production background SQL role needs only the metadata projection,
+  // not the report hash or Storage bytes. Exercise actual RLS + column grants.
+  await pool.query(`create role local_background; grant usage on schema bluecloud_jobs to local_background;
+    grant select on bluecloud_jobs.runs to local_background;
+    create policy local_background_runs_read on bluecloud_jobs.runs for select to local_background using (true);
+    grant select (owner_id,file_id,ready,name,format,size_bytes,created_at) on public.bluecloud_generated_reports to local_background;
+    create policy local_background_reports_read on public.bluecloud_generated_reports for select to local_background using (ready is true)`)
+  const restricted=await pool.connect()
+  try {
+    await restricted.query('set role local_background')
+    const projection=jobStore({query:restricted.query.bind(restricted)})
+    assert.equal((await projection.listProduct(a,99))[0].files[0].file_id,output.id)
+    assert.deepEqual(await projection.listProduct(b,99),[])
+    await assert.rejects(restricted.query('select report_request_key from public.bluecloud_generated_reports'),{code:'42501'})
+    await assert.rejects(restricted.query('select sha256 from public.bluecloud_generated_reports'),{code:'42501'})
+    await assert.rejects(restricted.query('update public.bluecloud_generated_reports set ready=false'),{code:'42501'})
+  } finally { restricted.release(true) }
+  await pool.query("update bluecloud_jobs.runs set updated_at=now()-interval '8 days' where id=$1",[first.jobId])
+  await queueStore.purge()
+  assert.equal((await queueStore.listProduct(a,99))[0].files[0].file_id,output.id)
+  await pool.query('update public.bluecloud_generated_reports set ready=false where owner_id=$1 and file_id=$2',[a,output.id])
+  assert.deepEqual(await queueStore.listProduct(a,99),[])
+  console.log('Product entry admission, independent consumer, account-isolated durable file routing, expiry and deletion projection passed')
   await pool.query('delete from auth.users')
   assert.equal((await pool.query('select * from bluecloud_jobs.runs')).rowCount,0)
   console.log('Postgres job isolation, fencing, retries, recovery, quota and cleanup passed')

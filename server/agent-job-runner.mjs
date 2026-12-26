@@ -8,8 +8,13 @@ export async function runStep(store, reports) {
   if (!job) return 'idle'
   try {
     if (job.pending) {
-      const file = validatedReport(job.pending)
-      if (!file || !await reports.put(job.owner_id,file)) throw Error('publish')
+      const file = validatedReport(job.pending, { reportRequestKey: job.product_context ? job.request_key : null })
+      if (!file) throw Error('invalid publish')
+      const saved = await reports.put(job.owner_id,file)
+      // If a user explicitly deleted an already-uploaded file before this
+      // checkpoint was acknowledged, settle only that deleted format. Do not
+      // resurrect it or block the still-pending formats of the same job.
+      if (!saved && !await reports.isDeleted?.(job.owner_id,file.id)) throw Error('publish')
       return await store.published(job) ? 'published' : 'stale'
     }
     const { report, sources, formats, conversationId, runId } = job.payload

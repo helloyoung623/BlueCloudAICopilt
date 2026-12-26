@@ -5,6 +5,7 @@ import { toast } from "../toast";
 import { ArtifactFileCard, SmallTip } from "../components/task-artifacts";
 import { Button } from "../components/ui/button";
 import { downloadWithToast } from "./report-file";
+import { ReportJobsPanel } from "./ReportJobsPanel";
 import type { TaskArtifact } from "../components/task-artifacts";
 import { flashLocatedMessageRow } from "../components/locate-animation";
 import { isLocateScrollLocked } from "../components/locate-scroll-lock";
@@ -1487,6 +1488,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                   />
                 </div>
               )}
+              <ReportJobsPanel conversationId={conversationId} agentRunning={agentRunning} reportKeys={messages.flatMap(message=>message.role==="user"&&message.reportExportKey?[message.reportExportKey]:[])} onDeleteReport={onDeleteReport} />
               {/* 本轮生成中补的空白：让这一轮能被顶到视口顶部；run.end 后撤掉，避免回答下方留一屏空白 */}
               <div ref={spacerRef} data-spacer aria-hidden style={{ height: spacerHeight }} />
             </div>
