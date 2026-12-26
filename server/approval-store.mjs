@@ -70,6 +70,11 @@ export function createMemoryApprovalStore(options = {}) {
 
   const store = {
     kind: 'memory',
+    async expiredCandidates() {
+      const at = now()
+      return [...records.values()].filter(r => r.state === 'pending' && r.expiresAt <= at)
+        .slice(0, 4).map(({ approvalId, threadId }) => ({ approvalId, threadId }))
+    },
     async createApproval(input) {
       const approvalId = validateId(input.approvalId)
       validateId(input.threadId, 'threadId')
@@ -359,6 +364,12 @@ export async function createPostgresApprovalStore(options = {}) {
 
   return {
     kind: 'postgres',
+    async expiredCandidates() {
+      const { rows } = await pool.query(
+        `SELECT approval_id, thread_id FROM ${recordsTable}
+         WHERE state = 'pending' AND expires_at <= $1 ORDER BY expires_at LIMIT 4`, [now()])
+      return rows.map(row => ({ approvalId: row.approval_id, threadId: row.thread_id }))
+    },
     pool,
     async createApproval(input) {
       const approvalId = validateId(input.approvalId)

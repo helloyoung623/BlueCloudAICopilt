@@ -32,9 +32,10 @@ import { AUTOMATION_QUESTION_INTRO } from './clarification.mjs'
 import { verifyContinuationSubmission } from './continuation-token.mjs'
 import { automationAnswersToArgs } from './automation-question.mjs'
 import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
-import { getCheckpointer, getLocalCheckpointer, hasPersistentCheckpointConfig } from './checkpointer.mjs'
+import { hasPersistentCheckpointConfig } from './checkpointer.mjs'
+import { openCheckpoint, pauseLocalApproval, releaseCheckpoint, sweepExpiredCheckpoints } from './checkpoint-lifecycle.mjs'
 import {
-  approvalRuntimes, approvalRecords, approvalExpiryMs, hasApprovalPersistence, getApprovalStore,
+  approvalExpiryMs, hasApprovalPersistence, getApprovalStore,
   conversationToken, readConversationToken, createApprovalStatusHandler,
 } from './approval-http.mjs'
 import { createApprovalResumeHandlers } from './approval-resume.mjs'
@@ -513,11 +514,11 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     sse(res, 'run.error', { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', message: `${reason}普通聊天仍可继续，请联系管理员完成持久化恢复配置后再试。`, outcome: 'not_executed', retryable: false })
   }
 
+  const threadId = randomUUID()
+  let checkpoint
   try {
-    const threadId = randomUUID()
-    const persistentCheckpoint = hasPersistentCheckpointConfig()
-    // 缺数据库时仍允许普通聊天运行，但只能用临时内存 saver；如模型提出删除，后面会 fail closed。
-    const saver = persistentCheckpoint ? await getCheckpointer() : await getLocalCheckpointer()
+    checkpoint = await openCheckpoint(input)
+    const { saver, persistent: persistentCheckpoint } = checkpoint
     const graph = buildChatGraph(ctx, { checkpointer: saver })
     const config = { recursionLimit: RECURSION_LIMIT, configurable: { thread_id: threadId } }
     const startInput = initialChatState({ ...input, conversationAllowed: Boolean(verifiedConversation?.allowDelete) }, conversation)
@@ -525,19 +526,21 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     if (upstreamTimedOut) throw controller.signal.reason
     const pendingInterrupt = Array.isArray(result?.__interrupt__) ? result.__interrupt__[0]?.value : null
     if (pendingInterrupt?.kind === 'approval') {
+      if (closed || controller.signal.aborted) return
       if (process.env.VERCEL_ENV === 'production' && !hasApprovalPersistence()) {
         sendApprovalUnavailable(persistentCheckpoint)
         return
       }
       const tokenPayload = verifiedConversation ?? { id: randomUUID(), allowDelete: false }
       const conversationKey = conversationToken(tokenPayload)
-      paused = true
       const createdAt = Date.now()
       const detail = { threadId, approvalId: pendingInterrupt.approvalId, tool: pendingInterrupt.tool, targetName: pendingInterrupt.targetName, label: `删除「${pendingInterrupt.targetName}」`, summary: `删除「${pendingInterrupt.targetName}」前需要您确认`, risk: 'dangerous', conversationKey, createdAt }
       const record = { threadId, approvalId: pendingInterrupt.approvalId, detail, createdAt, state: 'pending', outcome: null }
-      if (hasApprovalPersistence()) {
+      if (persistentCheckpoint) {
         try {
           const store = await getApprovalStore()
+          await sweepExpiredCheckpoints(store, graph, saver)
+          if (closed || controller.signal.aborted) return
           await store.createApproval({
             approvalId: detail.approvalId,
             threadId,
@@ -557,9 +560,10 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
           sse(res, 'run.error', { code: 'APPROVAL_STORE_UNAVAILABLE', message: '审批记录持久化失败，本次删除未执行；请勿重复发起', outcome: 'not_executed', retryable: false })
           return
         }
+      } else {
+        pauseLocalApproval({ demoMode, approvalOwner: owner, graph, ctx, config, detail, record, createdAt, used: false, running: false, executionStarted: false, executionOutcome: null })
       }
-      approvalRecords.set(detail.approvalId, record)
-      approvalRuntimes.set(threadId, { demoMode, approvalOwner: owner, graph, ctx, config, detail, record, createdAt, used: false, running: false, executionStarted: false, executionOutcome: null, sourceRes: res })
+      paused = true
       sse(res, 'approval.required', detail)
       sse(res, 'run.paused', { threadId, approvalId: pendingInterrupt.approvalId })
     }
@@ -578,6 +582,7 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     })
   } finally {
     clearTimeout(upstreamGuard)
+    if (checkpoint?.persistent && !paused) await releaseCheckpoint(checkpoint.saver, threadId)
     try { res.end() } catch { /* 已断开 */ }
   }
 }
