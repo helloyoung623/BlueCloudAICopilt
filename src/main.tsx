@@ -33,7 +33,7 @@ function AppPage() {
 }
 
 // 冷启动 logo 动画：本次会话首次进入时播放一次，结束后进入正常页面。
-// 已认证 Google 页面由云端数据门控负责展示同一启动标志，不重复等待冷启动动画。
+// 已认证 Google 页面由云端数据门控负责展示同一启动标志，在云端门控内完整播放一次，不重复播放冷启动动画。
 let splashDone = hasSplashPlayed() || (!isLoginRoute() && Boolean(cloudConversationAccount()))
 const onSplashDone = () => {
   markSplashPlayed()

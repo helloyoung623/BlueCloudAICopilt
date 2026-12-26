@@ -347,6 +347,7 @@ test("Google 报告只存在云端，清理浏览器后会话及资料库下载�
     const other="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
     const id="cccccccc-cccc-4ccc-cccc-cccccccccccc";
     const login = async who => {
+      await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
       await page.evaluate(({who,token})=>{
         localStorage.clear();
         localStorage.setItem("wb:login-session","google:"+who);

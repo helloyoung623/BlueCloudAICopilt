@@ -280,13 +280,6 @@ export default function LogoSplash({ onDone, loadingLabel }: { onDone?: () => vo
 
         draw(0);
         setDrawn(true);
-        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-          draw(SPLASH_END);
-          const id = window.setTimeout(finish, 160);
-          const dispose = cleanup;
-          cleanup = () => { window.clearTimeout(id); dispose?.(); };
-          return;
-        }
 
         const t0 = performance.now();
         const frame = (now: number) => {
@@ -303,6 +296,11 @@ export default function LogoSplash({ onDone, loadingLabel }: { onDone?: () => vo
       }
     };
 
+    // 减少动态时保留现有静态品牌图，避免初始化 WebGL 或强制等待完整翻转。
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const id = window.setTimeout(finish, 160);
+      return () => { disposed = true; window.clearTimeout(id); };
+    }
     void start();
     return () => {
       disposed = true;
