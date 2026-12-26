@@ -22,28 +22,23 @@ import {
   resolveRoundQuota,
 } from './quota-store.mjs'
 import { classifyTask, orderModels } from './model-router.mjs'
-import { reviewTasks } from './task-plan.mjs'
-import { researchRounds } from './research-rounds.mjs'
-import TOOL_ICONS from './tool-icons.json' with { type: 'json' }
-import { TOOL_SCHEMAS, TOOL_META, executeTool } from './tools.mjs'
+import { TOOL_SCHEMAS, executeTool } from './tools.mjs'
 import { verifyAnswer } from './verify.mjs'
-import { nowContext, buildChatConversation } from './chat-prompts.mjs'
+import { buildChatConversation } from './chat-prompts.mjs'
 import { htmlToPlain, plainToHtml, stripPlanJson } from './chat-text.mjs'
 import { describeToolAction, buildPlanRound } from './chat-plan-labels.mjs'
 import { createModelClient, describeUpstreamError } from './model-client.mjs'
 import { generateFollowUps } from './follow-ups.mjs'
+import { createWorkbenchRoundHandlers } from './workbench-round.mjs'
+import { createReportTurnHandlers } from './report-turn.mjs'
+import { createClarificationJudge } from './clarification-judge.mjs'
 import { checkBodySize, readLimit, DEFAULT_MAX_BODY_BYTES } from './guards.mjs'
 import { readIconSvg, readKubaiAsset } from './icons.mjs'
 import { sanitizeAutomationSeed } from './automation-seed.mjs'
-import { fetchUpstream, describeUpstreamResponse } from './upstream.mjs'
 import { detectIntent } from './intent.mjs'
-import { composeSpecAnswer } from './workbench.mjs'
-import { fallbackSpec } from './spec.mjs'
-import { generatePageSpec } from './page-generator.mjs'
-import { assessWorkbenchRequest, buildClarifiedStartText, generateWorkbenchClarifyPlan, WORKBENCH_CLARIFY_MARK } from './workbench-clarify.mjs'
-import { CLARIFY_INTRO, AUTOMATION_QUESTION_INTRO, looksLikeClarification, buildClarificationJudgeMessages, parseClarificationVerdict } from './clarification.mjs'
-import { prepareQuestionGroup } from './ask-user-question.mjs'
-import { signContinuationToken, verifyContinuationSubmission } from './continuation-token.mjs'
+import { assessWorkbenchRequest } from './workbench-clarify.mjs'
+import { AUTOMATION_QUESTION_INTRO } from './clarification.mjs'
+import { verifyContinuationSubmission } from './continuation-token.mjs'
 import { automationAnswersToArgs } from './automation-question.mjs'
 import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
 import { getCheckpointer, getLocalCheckpointer, hasPersistentCheckpointConfig } from './checkpointer.mjs'
@@ -55,10 +50,8 @@ import { createApprovalResumeHandlers } from './approval-resume.mjs'
 import { testToolsEnabled } from './tool-policy.mjs'
 import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, LOAD_SKILL_TOOL, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
 import { REPORT_FORMATS, REPORT_FORMAT_LABELS, formatAnswerHint, resolveReportPlan } from './report-intent.mjs'
-import { buildReportPrompt, fallbackReport, normalizeReportDetailed, parseReportJson, renderReportHtml, reportSearchOutcome, reportSearchQuery, sourcesAreDemo } from './report-build.mjs'
-import { renderReportFile, reportFileName } from './report-file.mjs'
-import { reportExportContext, findExistingPreparedReport, enqueuePreparedReport } from './report-job-product.mjs'
-import { reportFreshnessNote, reportTrendCoverageNote } from './report-freshness.mjs'
+import { reportSearchQuery } from './report-build.mjs'
+import { reportExportContext, findExistingPreparedReport } from './report-job-product.mjs'
 import {
   REPORT_FORCED_SEARCH_MS,
   REPORT_MIN_AGENT_MS,
@@ -68,6 +61,7 @@ import {
 } from './turn-budget.mjs'
 
 export { SYSTEM_PROMPT } from './chat-prompts.mjs'
+export { buildFormatQuestion } from './report-turn.mjs'
 export {
   hasApprovalPersistence, setApprovalStoreForTests, resetApprovalStoreForTests, getApprovalStore,
   statusFromRecord, inspectApprovalStatus,
@@ -92,41 +86,12 @@ const MODEL_CALL_TIMEOUT_MS = readLimit(process.env.CHAT_MODEL_CALL_TIMEOUT_MS, 
 // 报告轮次的技能：正文在报告轮次显式追加（when 留空），因为「资讯」和「调研」同属 research 意图，
 // 写进 when 会让「今天有什么新闻」也吃这段「整理成报告」的说明。
 const REPORT_SKILL_NAME = 'research-report'
-const REPORT_STEP_LABEL = '整理调研报告'
 // 整轮预算与兜底 guard 的策略放在 turn-budget.mjs（纯函数，有单测）；
 // 这里只取常量，避免把「预算怎么分」散落在流程代码里。
 // 报告轮次：草稿 + 检索 只能用掉「总预算 - 报告阶段预留」，见 REPORT_RESERVE_MS。
 // 两个值允许用环境变量等比缩小 —— 集成测试要用可控时间跑完整条链路，线上仍用默认值。
 const REPORT_MODEL_MAX_MS = readLimit(process.env.REPORT_MODEL_MAX_MS, 25_000)
 const REPORT_MIN_MODEL_MS = readLimit(process.env.REPORT_MIN_MODEL_MS, 9_000)
-// 单份文件上限：超过就不下发（base64 会撑爆 SSE），由正文如实说明这种格式没生成成功。
-const MAX_REPORT_FILE_BYTES = 1_500_000
-// 没有来源时的正文：按「检索实际发生了什么」分开说，见 report-build.mjs 的 reportSearchOutcome。
-// ・interrupted：检索发起了，但剩余时间不够跑完（不是搜索没有结果）
-// ・skipped：这一轮根本没有执行检索
-// ・no-results：检索跑完了，但没有可确认的结果
-const NO_SOURCE_ANSWER = {
-  interrupted: '<p>这一轮检索没有在剩余时间内跑完（不是搜索没有结果），所以没有生成调研报告。可以稍后重试，或把问题问得更短更具体一点。</p>',
-  skipped: '<p>这一轮没有真正执行检索，所以没有生成调研报告。可以稍后重试，我会先检索资料再整理。</p>',
-  'no-results': '<p>本轮没有检索到可确认的资料，所以没有生成调研报告。可以换一个更具体的关键词，或稍后重试；我不会凭记忆补一份没有来源的报告。</p>',
-}
-
-/**
- * 排除了默认格式、又没指定替代格式时，把问题问清楚 —— 不替用户猜，也不悄悄回落到 Word。
- * 候选只剩一种时不会走到这里（只剩一种不算猜）。
- */
-export function buildFormatQuestion(excluded, candidates) {
-  const names = list => (Array.isArray(list) ? list : []).map(format => REPORT_FORMAT_LABELS[format] ?? format)
-  const excludedNames = names(excluded)
-  const candidateNames = names(candidates)
-  if (!candidateNames.length) {
-    return `<p>你把 ${excludedNames.join('、')} 都排除了，这样没有可生成的报告格式。请告诉我要哪一种（Word / PDF / Markdown），我再整理。</p>`
-  }
-  const choices = candidateNames.join(' 还是 ')
-  const examples = candidateNames.map(name => `「用 ${name}」`).join('或')
-  return `<p>你要求不要 ${excludedNames.join('、')}，但没说换成哪种格式。需要 ${choices}？回我${examples}就行，我再按你选的格式整理成报告。</p>`
-}
-
 const config = loadModelConfig()
 const validation = validateModelConfig(config)
 const safety = checkEnvFileSafety()
@@ -228,492 +193,17 @@ export function createRunContext(scope) {
     get ctx() { return ctx },
   })
 
-    // ── 工作台轮次：页面结构走独立的 JSON 通道，不进 Agent 循环 ──
-    // 弱模型在带 page 的工具 schema 下经常「completion_tokens 有值、content 却是空」，
-    // 同一个 schema 换个形状成功率就在 0%~100% 之间乱跳；而被要求「只输出 JSON」时稳定得多。
-    // 所以这一轮不挂工具、不写正文，由服务端拿结构 + 收口正文（细节都在右侧面板）。
-    // 首次不合法可以带错误再要一次，两次都不行就下发一页可解释的兜底页，不再第三次。
-  async function runWorkbenchRound() {
-    const specStartedAt = Date.now()
-    // 整轮预算：这个模型只有 ~27 token/s，一次结构化生成就要 20~35s；
-    // 只有「结构不合法」才值得再来一次（超时重试只会再超时）。
-    const SPEC_BUDGET_MS = 150000
-    const specRaw = []
-    const specErrors = []
-    let spec = null
-    let attempts = 0
-    let reason = ''
-    // 执行过程不能因为「本轮不进工具循环」就消失：这一轮真的在做的事是
-    // 「编排页面结构 →（结构不合法时）修正结构 → 定稿」，按真实里程碑下发步骤。
-    // 前端另靠 plan.summary 里的「工作台」二字打开右侧分栏，并在拿到结构前显示「正在生成工作台」动效，
-    // 所以这两组事件必须在第一次请求之前就发出去，否则面板要等结构算完才弹、跳过整个加载态。
-    let lastRound = 0
-    const startStep = (round, text, title, label) => {
-      lastRound = round
-      sse(res, 'plan.summary', {
-        text,
-        title,
-        round,
-        intents: [{ type: 'generate', text: label, status: 'running' }],
-        slots: [0],
-      })
-      sse(res, 'tool.call', {
-        callId: `workbench-${round}`,
-        name: 'create_workbench',
-        label,
-        icon: TOOL_META.create_workbench.icon,
-        running: `正在${label}`,
-        round,
-        args: {},
-      })
-    }
-    const endStep = (round, ok, label, output) => {
-      sse(res, 'tool.result', {
-        callId: `workbench-${round}`,
-        name: 'create_workbench',
-        label,
-        ok,
-        round,
-        output,
-      })
-    }
-    const startText = workbenchPlan?.clarified
-      ? buildClarifiedStartText(workbenchPlan?.answerText)
-      : '先确定工作台需要哪些模块，以及它们在页面上的位置。'
-    startStep(0, startText, '工作台构建', '编排页面结构')
-    while (!spec && attempts < 2) {
-      const remaining = SPEC_BUDGET_MS - (Date.now() - specStartedAt)
-      // 剩得太少就别开了：开也大概率超时，还不如直接走兜底页
-      if (attempts > 0 && remaining < 12000) break
-      attempts += 1
-      const onPreview = preview => {
-        if (!state.closed) sse(res, 'workbench.preview', preview)
-      }
-      if (attempts > 1) onPreview({ retry: true })
-      const result = await generatePageSpec({
-        onPreview,
-        configs: modelConfigs,
-        userText: workbenchPlan?.contextText || lastUserContent,
-        nowText: nowContext(),
-        previousErrors: attempts > 1 ? specErrors : [],
-        signal: controller.signal,
-        timeoutMs: Math.min(attempts > 1 ? 35000 : 60000, remaining),
-      })
-      specRaw.push(result.raw)
-      specErrors.push(...result.errors)
-      reason = result.reason
-      if (result.ok) spec = result.spec
-      if (state.closed) return
-      // 超时 / 没内容 / 网络错误：再来一次基本还是同样的结果，不浪费第二次
-      if (!spec && !['invalid_spec', 'invalid_json'].includes(reason)) break
-      // 结构不合法且还打算再试：先把这一步收成「未通过校验」，再开一条修正步骤，
-      // 让执行过程如实反映「试了一次、没通过、正在改」，而不是一直转圈。
-      if (!spec && attempts < 2) {
-        const left = SPEC_BUDGET_MS - (Date.now() - specStartedAt)
-        if (left >= 12000) {
-          endStep(lastRound, false, '页面结构未通过校验', { errors: result.errors.slice(0, 4) })
-          startStep(attempts, '页面结构没有通过校验，正在根据报错调整布局。', '结构修正', '修正页面结构')
-        }
-      }
-    }
-    const specFailed = !spec
-    if (!spec) spec = fallbackSpec(specErrors[0] ?? '模型两次都没有给出合法的页面结构')
-    // 收尾这一步：成功就说已生成，失败（两次都不行 / 超时）也要如实收口，不能留一条永远转圈的步骤。
-    const sectionTitles = (spec.nodes ?? [])
-      .filter(node => node.component === 'Section' && node.props?.title)
-      .map(node => node.props.title)
-      .slice(0, 4)
-    endStep(lastRound, !specFailed, specFailed ? '页面结构未生成' : '已生成页面结构', {
-      name: spec.title,
-      ...(sectionTitles.length ? { sections: sectionTitles } : {}),
-      ...(workbenchPlan?.clarified ? { clarified: true } : {}),
-      ...(specFailed ? { errors: specErrors.slice(0, 4), reason } : {}),
-    })
-    if (state.closed) return
-    // 结构先交给右侧分栏，再发正文：用完整校验结果替换临时预览。
-    // debug 里的 raw 是模型这次的原话（跑批留档用，界面上不显示）。
-    sse(res, 'workbench.build', {
-      workbench: { name: spec.title, ...(spec.purpose ? { purpose: spec.purpose } : {}), modules: [] },
-      spec,
-      debug: {
-        attempts,
-        errors: specErrors.slice(0, 8),
-        raw: specRaw.filter(Boolean).join('\n\n──────\n\n'),
-        elapsedMs: Date.now() - specStartedAt,
-        reason,
-        failed: specFailed,
-      },
-    })
-    if (state.closed) return
-
-    const finalAnswer = specFailed ? '<p>工作台生成失败，请稍后重试。</p>' : composeSpecAnswer(spec)
-    // 统一出口检查：工作台 spec 路径不经过 agent 图，这里同样接入一次澄清判定，
-    // 保证「必须等用户回答」的回答不会以纯文本漏出。
-    if (looksLikeClarification(finalAnswer)) {
-      const verdict = await judgeClarification({ userText: lastUserContent, answerHtml: finalAnswer, toolLog: [] })
-      if (verdict) {
-        const id = randomUUID()
-        sse(res, 'run.end', {
-          text: CLARIFY_INTRO,
-          plainText: htmlToPlain(CLARIFY_INTRO),
-          usage: ctx.usage,
-          sources: [],
-          followUps: [],
-          questionRequired: { id, questions: verdict.questions, continuation: { token: signContinuationToken({ id, source: 'clarification' }) } },
-        })
-        return
-      }
-    }
-    sse(res, 'answer.start', {})
-    sse(res, 'message.delta', { text: finalAnswer })
-    if (state.closed) return
-    sse(res, 'answer.end', {})
-    if (state.closed) return
-    // 这一轮已经花了不少时间（多半是修过一次结构）：推荐追问是锦上添花，
-    // 优先保证 run.end 能在这轮超时前发出去，别为了三条追问把整轮拖断。
-    const specElapsed = Date.now() - specStartedAt
-    const specFollowUps = specElapsed > 30000
-      ? []
-      : await generateFollowUps(config, {
-        userText: lastUserContent,
-        answerHtml: finalAnswer,
-        modelConfigs,
-        signal: controller.signal,
-      })
-    if (state.closed) return
-    sse(res, 'run.end', { text: finalAnswer, plainText: htmlToPlain(finalAnswer), usage: ctx.usage, sources: [], followUps: specFollowUps })
-    return
-  }
-
-  // ── 调研报告轮次：草稿 → 结构化报告 → 渲染文件 → 正文 ──────────────────────
-  // 与工作台轮次同一套写法：重活留在闭包里，图状态里只有可序列化数据。
-  const turnRemainingMs = () => REPORT_TURN_BUDGET_MS - (Date.now() - turnStartedAt)
-
-  /**
-   * 只排除了默认格式、没说替代格式时，先把问题问清楚：不检索、不生成、不默认 Word。
-   * 用户回「用 PDF / 用 Markdown」后，由 resolveReportPlan 把格式记进状态（原话不动）再走正常流程。
-   */
-  async function runWorkbenchClarify() {
-    const fallbackQuestions = Array.isArray(workbenchPlan?.questions) ? workbenchPlan.questions : []
-    const dynamic = await generateWorkbenchClarifyPlan({
-      userText: workbenchPlan?.originalRequest || lastUserContent,
-      messages: scope.messages ?? [],
-      configs: modelConfigs,
-      signal: controller.signal,
-      timeoutMs: 8_000,
-    })
-    if (state.closed || controller.signal.aborted) return
-    if (dynamic.ok && !dynamic.needsClarify) {
-      // 模型判断用户提示词已经包含足够信息，跳过反问直接进入工作台生成。
-      sse(res, 'intent.mode', { mode: 'workbench', reason: 'workbench:clarified-skip' })
-      await runWorkbenchRound()
-      return
-    }
-    const questions = dynamic.ok && dynamic.needsClarify ? dynamic.questions : fallbackQuestions
-    if (!questions.length) {
-      sse(res, 'intent.mode', { mode: 'workbench', reason: 'workbench:clarified-skip' })
-      await runWorkbenchRound()
-      return
-    }
-    const plain = `${WORKBENCH_CLARIFY_MARK}。`
-    const id = randomUUID()
-    sse(res, 'run.end', {
-      text: plain,
-      plainText: plain,
-      usage: null,
-      sources: [],
-      followUps: [],
-      questionRequired: { id, questions, continuation: { token: signContinuationToken({ id, source: 'workbench' }) } },
-    })
-  }
-
-  async function runFormatQuestion() {
-    const answer = buildFormatQuestion(reportPlan.excludedFormats, reportPlan.formatCandidates)
-    const names = list => (Array.isArray(list) ? list : []).map(format => REPORT_FORMAT_LABELS[format] ?? format)
-    const excludedNames = names(reportPlan.excludedFormats)
-    const candidateNames = names(reportPlan.formatCandidates)
-    const title = candidateNames.length
-      ? `你要求不要 ${excludedNames.join('、')}，但没说换成哪种格式。希望用哪种格式整理报告？`
-      : htmlToPlain(answer)
-    const spec = candidateNames.length
-      ? { title, type: 'single', options: candidateNames.slice(0, 4), allowOther: false }
-      : { title, type: 'text' }
-    const questions = prepareQuestionGroup({ questions: [spec] }, '')
-    const id = randomUUID()
-    sse(res, 'run.end', {
-      text: CLARIFY_INTRO,
-      plainText: htmlToPlain(CLARIFY_INTRO),
-      usage: null,
-      sources: [],
-      followUps: [],
-      questionRequired: { id, questions, continuation: { token: signContinuationToken({ id, source: 'format-choice' }) } },
-    })
-  }
-
-  /**
-   * 统一的「必须等用户回答才能继续」判定。
-   * 先宽松初筛，命中后单独调一次模型只输出结构化题目，经 prepareQuestionGroup 校验；
-   * 超时或失败时保留原文并记日志，绝不影响正常回答。
-   * 返回 null 表示未初筛/失败；返回 { needsInput: false } 表示已明确判定不是追问。
-   */
-  async function judgeClarification({ userText, answerHtml, toolLog = [] }) {
-    const plain = htmlToPlain(answerHtml)
-    if (!looksLikeClarification(plain)) return null
-    const messages = buildClarificationJudgeMessages({ userText, answerHtml, toolLog })
-    const callController = new AbortController()
-    const timer = setTimeout(() => callController.abort(new Error('意图确认判定超时')), 4500)
-    const signal = typeof AbortSignal.any === 'function'
-      ? AbortSignal.any([controller.signal, callController.signal])
-      : controller.signal
-    try {
-      for (const modelConfig of modelConfigs) {
-        if (state.closed || controller.signal.aborted) return null
-        try {
-          const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${modelConfig.apiKey}`,
-            },
-            body: JSON.stringify({
-              model: modelConfig.model,
-              messages,
-              stream: false,
-              temperature: 0,
-              max_tokens: 800,
-            }),
-            signal,
-          })
-          if (!upstream.ok || !upstream.body) {
-            const detail = await upstream.text().catch(() => '')
-            throw Object.assign(new Error(describeUpstreamResponse(upstream.status, detail)), { code: upstream.status })
-          }
-          const data = await upstream.json()
-          const raw = data?.choices?.[0]?.message?.content
-          if (typeof raw === 'string' && raw.trim()) return parseClarificationVerdict(raw, userText)
-        } catch (error) {
-          if (state.closed || controller.signal.aborted) return null
-          console.warn('意图确认判定失败，保留原文：', error?.message ?? 'unknown')
-        }
-      }
-    } finally {
-      clearTimeout(timer)
-    }
-    return null
-  }
-
-  /**
-   * 用一次独立的「只输出 JSON」调用整理报告。失败（超时 / 上游错误 / 空内容）返回空串，
-   * 由调用方退回 fallbackReport —— 绝不把半截内容当报告。
-   * 迭代 modelConfigs 只是沿用现有降级顺序，不新增模型；请求里只有当前模型的配置。
-   */
-  async function requestReportJson({ question, sources, draft, demo }) {
-    const messagesForReport = buildReportPrompt({ question, sources, draft, demo })
-    for (const modelConfig of modelConfigs) {
-      const remaining = turnRemainingMs()
-      if (remaining < REPORT_MIN_MODEL_MS) break
-      const callController = new AbortController()
-      const timeout = Math.max(3_000, Math.min(REPORT_MODEL_MAX_MS, remaining - 4_000))
-      const timer = setTimeout(() => callController.abort(new Error('报告整理超时')), timeout)
-      const signal = typeof AbortSignal.any === 'function'
-        ? AbortSignal.any([controller.signal, callController.signal])
-        : controller.signal
-      try {
-        const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${modelConfig.apiKey}`,
-          },
-          body: JSON.stringify({
-            model: modelConfig.model,
-            messages: messagesForReport,
-            stream: false,
-            temperature: 0.3,
-            max_tokens: 3000,
-          }),
-          signal,
-        })
-        if (!upstream.ok || !upstream.body) {
-          const detail = await upstream.text().catch(() => '')
-          throw Object.assign(new Error(describeUpstreamResponse(upstream.status, detail)), { code: upstream.status })
-        }
-        const data = await upstream.json()
-        const raw = data?.choices?.[0]?.message?.content
-        if (typeof raw === 'string' && raw.trim()) return raw
-      } catch (error) {
-        if (state.closed || controller.signal.aborted) return ''
-        // 只记录原因，不带 key / URL 原文进事件
-        console.error('报告整理失败：', error?.message ?? 'unknown')
-      } finally {
-        clearTimeout(timer)
-      }
-    }
-    return ''
-  }
-
-  async function runReportTurn(state) {
-    const formats = (Array.isArray(state.input.reportFormats) ? state.input.reportFormats : [])
-      .filter(format => REPORT_FORMATS.includes(format))
-    const question = state.input.lastUserContent
-    const { sources, step, log, changed, limitation } = await researchRounds(ctx, state)
-    if (controller.signal.aborted || ctx.isClosed()) return
-    // 增补后资料编号可能变化，结构化整理必须直接引用新的来源列表。
-    const draft = changed ? '' : state.final?.answer ?? ''
-    const demo = sourcesAreDemo(sources)
-
-    sse(res, 'plan.summary', {
-      text: sources.length ? `找到 ${sources.length} 条资料，接下来整理报告并标明来源。` : '没有找到可引用的资料，这次无法生成调研报告。',
-      title: '调研报告',
-      round: step,
-      intents: [{ type: 'generate', text: REPORT_STEP_LABEL, status: 'running' }],
-      slots: [0],
-    })
-    sse(res, 'tool.call', {
-      callId: `report-${step}`,
-      name: 'report',
-      label: REPORT_STEP_LABEL,
-      icon: TOOL_ICONS.report,
-      running: `正在${REPORT_STEP_LABEL}`,
-      round: step,
-      args: { formats },
-    })
-
-    let report = null
-    if (sources.length) {
-      const raw = await requestReportJson({ question, sources, draft, demo })
-      if (state.closed) return
-      let blocked = []
-      if (raw) {
-        const normalized = normalizeReportDetailed(parseReportJson(raw), { question, sources })
-        report = normalized.report
-        blocked = normalized.uncertain
-      }
-      // 结构化整理没成（超时 / 格式不对 / 来源编号全对不上）：退回「只列真实来源」的兜底报告，
-      // 正文会说明没完成归纳，绝不编造结论；被证据核对拦下的说法（例如「与资料原文相反」）
-      // 连同原因一起列进「资料不足与不确定之处」，不要因为退回兜底就把原因丢掉。
-      if (!report) report = fallbackReport({ question, sources, draft, notes: blocked })
-    }
-    // 时效性：只按**真正进入报告的来源**说清时间局限。这一步在确定性的服务端收口做，
-    // 不依赖整理模型「自愿」写进 limitations —— 聊天正文和下载文件共用同一份 report。
-    // 没进报告的来源（被链接去重 / 上限截掉）不能拿来消除提示。
-    // 趋势问法说明年份字样的局限，不能把发布时间或年份字样当成逐年数据。
-    if (report) {
-      const reviewed = await reviewTasks(ctx, { ...state, toolLog: log }, JSON.stringify({
-        summary: report.summary, sections: report.sections, formats,
-      }))
-      if (reviewed.length) sse(res, 'task.progress', { tasks: reviewed })
-      const notes = [
-        ...(limitation ? [limitation] : []),
-        ...reviewed.filter(t => t.status === 'missing').map(t => '本轮资料未能充分覆盖：' + t.goal),
-        ...reportFreshnessNote({ question, sources }),
-        ...reportTrendCoverageNote({ question, sources }),
-      ]
-      const added = notes.filter(note => !(report.limitations ?? []).includes(note))
-      if (added.length) report.limitations = [...(report.limitations ?? []), ...added]
-    }
-    if (state.closed) return
-
-    const files = []
-    const failed = []
-    // Only the file-render/publish phase moves to the durable queue. Research,
-    // citation validation and report content preparation are unchanged.
-    const background = report && formats.length && !demo && scope.reportExport
-      ? await enqueuePreparedReport(scope.reportExport, { report, sources, formats })
-      : null
-    if (report && formats.length && !background) {
-      const generatedAt = new Date()
-      for (const format of formats) {
-        try {
-          const rendered = await renderReportFile(report, { format, sources, demo, generatedAt })
-          if (!rendered.bytes.length || rendered.bytes.length > MAX_REPORT_FILE_BYTES) {
-            throw new Error(`文件大小 ${rendered.bytes.length} 超出限制`)
-          }
-          files.push({
-            id: randomUUID(),
-            name: reportFileName(report.title, format, { demo }),
-            format,
-            mime: rendered.mime,
-            size: rendered.bytes.length,
-            base64: rendered.bytes.toString('base64'),
-            ...(demo ? { demo: true } : {}),
-          })
-        } catch (error) {
-          failed.push(format)
-          console.error(`报告文件渲染失败（${format}）：`, error?.message ?? 'unknown')
-        }
-      }
-    }
-    if (state.closed) return
-
-    sse(res, 'tool.result', {
-      callId: `report-${step}`,
-      name: 'report',
-      label: background?.accepted ? '报告内容已整理，等待后台导出' : files.length ? REPORT_STEP_LABEL : `${REPORT_STEP_LABEL}未完成`,
-      ok: background?.accepted === true || files.length > 0,
-      round: step,
-      output: {
-        formats,
-        files: files.map(file => ({ name: file.name, format: file.format, size: file.size })),
-        failed,
-        ...(background ? { background } : {}),
-      },
-    })
-    if (state.closed) return
-
-    // 文件先发给前端落盘（base64 → IndexedDB），正文随后到：卡片出现在回答下方时内容已经在本地。
-    for (const file of files) {
-      sse(res, 'report.file', file)
-      if (state.closed) return
-    }
-
-    let answer
-    if (!sources.length) {
-      // 没有真实资料就不出报告：不编造来源，不拿模型记忆凑一份「看起来像报告」的文件。
-      // 同时把「为什么没有资料」说清楚：检索没跑完 / 根本没检索 / 检索了但没结果，
-      // 这三件事不能都用「没有检索到资料」盖过去。
-      const outcome = reportSearchOutcome(log)
-      answer = NO_SOURCE_ANSWER[outcome] ?? NO_SOURCE_ANSWER['no-results']
-    } else {
-      answer = renderReportHtml(report, { sources, demo, formats: files.map(file => file.format) })
-      if (background) {
-        answer += background.accepted
-          ? '<p>报告内容已整理，文件会在后台导出。关闭网页不影响已经启动的导出；状态、文件及重试入口在本会话下方。</p>'
-          : background.uncertain
-            ? '<p>后台导出提交结果暂无法确认，请重新打开本会话检查状态；不要重复生成同一份文件。</p>'
-            : '<p>后台导出暂不可用；以上报告正文仍可使用，本次未确认生成文件。</p>'
-        if (background.delivery === 'pending') answer += '<p>任务已保存，但队列通知尚未确认；请在状态卡中恢复导出。</p>'
-      }
-      if (failed.length) {
-        const names = failed.map(format => REPORT_FORMAT_LABELS[format] ?? format).join('、')
-        answer += files.length
-          ? `<p>${names} 格式这次没有生成成功，其他格式和上面的内容照常可用。</p>`
-          : `<p>${names} 格式这次都没有生成成功，报告内容以上面的正文为准。</p>`
-      }
-    }
-
-    // 报告来源规范化后随 answer.end 一起下发，前端挂上后与操作项同时显示；
-    // run.end 仍带同一份，兼容旧消费方。
-    const reportSources = sources.map(source => ({
-      title: source.title,
-      ...(source.url ? { url: source.url } : {}),
-      kind: 'web',
-      ...(source.demo ? { demo: true } : {}),
-    }))
-    sse(res, 'answer.start', {})
-    sse(res, 'message.delta', { text: answer })
-    if (state.closed) return
-    sse(res, 'answer.end', { sources: reportSources })
-    if (state.closed) return
-    sse(res, 'run.end', {
-      text: answer,
-      plainText: htmlToPlain(answer),
-      usage: ctx.usage,
-      sources: reportSources,
-      // 报告轮次不生成推荐追问：把剩余时间留给报告本身，保证 run.end 能在函数时限内发出。
-      followUps: [],
-    })
-  }
+  const judgeClarification = createClarificationJudge({ controller, modelConfigs, state })
+  const { runWorkbenchRound, runWorkbenchClarify } = createWorkbenchRoundHandlers({
+    res, controller, modelConfigs, workbenchPlan, lastUserContent, state, sse, config, judgeClarification,
+    get messages() { return scope.messages },
+    get ctx() { return ctx },
+  })
+  const { runReportTurn, runFormatQuestion } = createReportTurnHandlers({
+    res, controller, modelConfigs, state, sse, reportPlan, turnStartedAt, REPORT_MODEL_MAX_MS, REPORT_MIN_MODEL_MS,
+    get reportExport() { return scope.reportExport },
+    get ctx() { return ctx },
+  })
 
   // 运行时上下文：res / AbortController / 模型配置（含 API Key）/ 函数一律走 ctx，不进图状态。
   const ctx = {
