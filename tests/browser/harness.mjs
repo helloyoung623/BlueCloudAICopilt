@@ -163,6 +163,7 @@ function createMockApi() {
     productEnabled: mock.reportJobsEnabled === true,
     store: {
       async listProduct(owner,conversationId) {
+        if(mock.reportJobsReadDelay) await new Promise(resolve=>setTimeout(resolve,mock.reportJobsReadDelay));
         return [...mock.reportJobs.values()].filter(job=>job.owner===owner&&job.conversationId===conversationId).map(job=>({
           id:job.id,request_key:job.requestKey,state:job.state,title:job.title,formats:job.formats,notified:job.notified,
           files:job.fileIds.flatMap(id=>{

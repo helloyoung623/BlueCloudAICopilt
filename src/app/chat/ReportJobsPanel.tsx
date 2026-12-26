@@ -87,5 +87,5 @@ export function useReportJobs({ conversationId, agentRunning, reportKeys }: {
       action:{label:"重试",onClick:()=>{void actOnReportJob(owner,troubled.id,action).catch(()=>{if(cloudConversationAccount()===owner&&!getDemoMode())toast.error("未能确认后台队列通知，请刷新后重试");}).finally(()=>{alert.current="";setRefresh(v=>v+1);});}}
     });
   },[owner,key,errorKey,failureKey,troubled?.id,troubled?.state]);
-  return { jobs,readyByKey, checked:snapshot?.key===key||failureKey===key, known: new Set([...jobs.map(j=>j.requestKey),...readyByKey.keys()]), pending: new Set(jobs.filter(j=>j.state==="queued"||j.state==="running").map(j=>j.requestKey)) };
+  return { jobs,readyByKey, checked:snapshot?.key===key||failureKey===key, known: new Set([...jobs.map(j=>j.requestKey),...readyByKey.keys(),...readyFiles.flatMap(file=>file.conversation_id===conversationId&&file.report_request_key&&sourceKeys.has(file.report_request_key)?[file.report_request_key]:[])]), pending: new Set(jobs.filter(j=>j.state==="queued"||j.state==="running").map(j=>j.requestKey)) };
 }

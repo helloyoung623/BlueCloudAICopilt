@@ -799,6 +799,7 @@ export function useChatSend({
         }
         if (event.type === "tool.result") {
           const result = event.data as Record<string, unknown>;
+          if(result.name==="report"&&result.output&&typeof result.output==="object"&&(result.output as {background?:{uncertain?:boolean}}).background?.uncertain&&activeHistoryIdRef.current===convId) toast.error("未能确认后台队列通知，请刷新后重试");
           if (typeof result.approvalId === "string") applyToConversation(convId, prev => prev.map(message => {
             const current = message.approval;
             if (!current || current.approvalId !== result.approvalId || !current.threadId || !current.label || !current.summary) return message;
@@ -1205,7 +1206,7 @@ export function useChatSend({
           // 调研报告卡片：本机仓库里已有内容的文件才挂（格式、字节都在 storeReportFile 里校验过）。
           const confirmedReport = reportExport && event.data.reportJobKey===reportExport.key ? {reportJobKey:reportExport.key} : {};
           const recovered = Boolean(confirmedReport.reportJobKey && event.data.reportJobExisting);
-          const priorReport = recovered && isRetry ? retryBase.slice(retryFrom! + 1).find(message=>message.role==="ai"&&message.bodyDone&&message.reportJobKey===confirmedReport.reportJobKey) : undefined;
+          const priorReport = recovered && isRetry ? retryBase.slice(retryFrom! + 1).find(message=>message.role==="ai"&&(message.bodyDone||!message.streaming)&&(message.reportJobKey===confirmedReport.reportJobKey||/^<p>已根据本轮检索到的(?:资料|标题与摘要)整理成《/.test(message.text))) : undefined;
           const reportCard: Partial<Message> = {...(reportArtifacts.length ? {artifacts:reportArtifacts} : {}),...confirmedReport};
           applyToConversation(convId, prev => {
             const next = settleThinkingProcesses(prev, hadRealTools, processDurationMs);

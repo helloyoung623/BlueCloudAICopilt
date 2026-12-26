@@ -814,14 +814,14 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
     if (reportAnchorKey) reportAnchors.set(reportAnchorKey, lastReportAnswer >= 0 ? lastReportAnswer : lastReportRow);
   };
   messages.forEach((message, index) => {
-    if (message.role === "user" && !message.hidden) {
+    if (message.role === "user") {
       finishReportAnchor();
       reportAnchorKey = message.reportExportKey;
       lastReportRow = index;
       lastReportAnswer = -1;
     } else if (reportAnchorKey) {
       lastReportRow = index;
-      if (message.role === "ai" && !message.approval && !message.intentConfirmation) lastReportAnswer = index;
+      if (message.role === "ai" && !message.approval && !message.intentConfirmation && (lastReportAnswer<0 || messages[lastReportAnswer].reportJobKey!==reportAnchorKey || message.reportJobKey===reportAnchorKey)) lastReportAnswer = index;
     }
   });
   finishReportAnchor();

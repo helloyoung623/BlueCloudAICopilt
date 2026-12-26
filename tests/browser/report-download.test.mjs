@@ -431,7 +431,7 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     const conversationId=session.body.reportExport.conversationId;
     const job={owner,conversationId,id:jobId,requestKey:session.body.reportExport.key,title:REPORT.title,formats:["docx","md"],state:"queued",notified:false,fileIds:[]};
     mock.reportJobs.set(jobId,job);
-    assert.equal(session.beginAnswer(`<p>已根据本轮检索到的资料整理成《${REPORT.title}》。</p><p>正文原样保留。</p><p>报告内容已整理，文件会在后台导出。关闭网页不影响已经启动的导出；状态、文件及重试入口在本会话下方。</p>`),true);
+    assert.equal(session.beginAnswer(`<p>已根据本轮检索到的资料整理成《${REPORT.title}》。</p><p>正文原样保留。</p>`),true);
     assert.equal(session.finish(),true);
     await waitForIdle(page);
     await waitForText(page,"未能确认后台队列通知，请刷新后重试");
@@ -444,6 +444,10 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     assert.ok(task,"origin conversation persisted");
     assert.equal(task.messages.find(message=>message.role==="user")?.reportExportKey,session.body.reportExport.key,"network retry key also survives browser clearing");
     // Clear the browser session while the job remains in the server fixture.
+    // Emulate persisted #181 text exactly; no rewrite of normal user text.
+    const oldAnswer=mock.cloudRows.get(owner)?.conversations.find(c=>c.id===conversationId)?.messages.find(m=>m.role==="ai");
+    assert.ok(oldAnswer);
+    oldAnswer.text += "<p>报告内容已整理，文件会在后台导出。关闭网页不影响已经启动的导出；状态、文件及重试入口在本会话下方。</p>";
     await login(owner);
     job.state="failed";
     await waitForText(page,task.title);
@@ -482,18 +486,23 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     // Ready metadata is hydrated at the existing login boundary, before opening
     // the history. Even a stalled per-conversation job request must not pop in
     // cards after rendering the existing body. Hold job requests indefinitely.
+    mock.reportJobsReadDelay=6000;
     await login(owner);
-    await page.setRequestInterception(true);
-    const stallJobs=request=>{if(request.url().includes("/api/agent-jobs?conversationId="))return;void request.continue();};
-    page.on("request",stallJobs);
-    await waitForText(page,task.title);assert.ok(await clickSidebarTask(page,task.title));
+    await waitForText(page,task.title);
+    await page.evaluate(id=>{
+      window.__bcrMissingCardFrames=[];
+      const check=()=>{const row=[...document.querySelectorAll("[data-message-index]")].find(node=>node.textContent.includes("正文原样保留。"));
+        if(row&&!row.querySelector(`[data-artifact-id="${id}"]`))window.__bcrMissingCardFrames.push(row.textContent);};
+      window.__bcrCardObserver=new MutationObserver(check);window.__bcrCardObserver.observe(document.body,{childList:true,subtree:true});check();
+    },fileId);
+    assert.ok(await clickSidebarTask(page,task.title));
     await page.waitForSelector(cardSelector(fileId),{timeout:2000});
     await page.waitForSelector(cardSelector(fileId2),{timeout:2000});
     assert.ok(await clickText(page,"新任务"));
     assert.ok(await clickSidebarTask(page,task.title));
     await page.waitForSelector(cardSelector(fileId),{timeout:2000});
-    page.off("request",stallJobs);
-    await page.setRequestInterception(false);
+    assert.deepEqual(await page.evaluate(()=>{window.__bcrCardObserver.disconnect();return window.__bcrMissingCardFrames;}),[]);
+    mock.reportJobsReadDelay=0;
     // Explicit deletion still tombstones the real, hydrated file.
     await page.waitForSelector(cardSelector(fileId));
     await page.hover(cardSelector(fileId));
