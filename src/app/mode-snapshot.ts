@@ -1,3 +1,4 @@
+import { cloudAutomationForLoad } from "./automation/cloud-automation";
 import { cloudConversationAccount, cloudHistoryForLoad } from "./chat/cloud-conversations";
 import type { ChatAttachment } from "./components/attachment-tray";
 import { toast } from "./toast";
@@ -185,7 +186,9 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
     : loadStoredList<HistoryItem>(scopedKeyFor(demo, APP_CONVERSATIONS_KEY));
   const storedProjects = loadStoredList<StoredProjectItem>(scopedKeyFor(demo, APP_PROJECTS_KEY));
   let projects: ProjectItem[] | null = storedProjects ? fromStoredProjects(storedProjects) : null;
-  let automationTasks = loadStoredList<AutomationTask>(scopedKeyFor(demo, APP_AUTOMATION_KEY));
+  let automationTasks = !demo && cloudConversationAccount()
+    ? cloudAutomationForLoad() ?? []
+    : loadStoredList<AutomationTask>(scopedKeyFor(demo, APP_AUTOMATION_KEY));
   // 演示模式没有历史数据时注入种子并立即落盘；之后一律以用户操作结果为准，不重复注入。
   let seedOk = true;
   if (demo && conversations === null) {

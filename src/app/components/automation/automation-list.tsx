@@ -1,5 +1,5 @@
+import { notifyAutomationChange } from "../../automation/cloud-automation";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "../../toast";
 import { ListPageHeader } from "../list-page-header";
 import type { ChatAttachment } from "../attachment-tray";
 import type { AutomationEndConfig, AutomationRunTarget, AutomationTab, AutomationTask, RunRecord, ScheduleState } from "./types";
@@ -86,12 +86,12 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
     if (label === "暂停") {
       onTasksChange(current => current.map(item => item.id === task.id ? { ...item, status: "已暂停" } : item));
       // 同一 id 覆盖前一条提示，避免连续切换时 toast 堆叠
-      toast.success(t("任务已暂停"), { id: "automation-task-status" });
+      notifyAutomationChange(t("任务已暂停"), { id: "automation-task-status" });
       return;
     }
     if (label === "启用") {
       onTasksChange(current => current.map(item => item.id === task.id ? { ...item, status: "已启用" } : item));
-      toast.success(t("任务已开启"), { id: "automation-task-status" });
+      notifyAutomationChange(t("任务已开启"), { id: "automation-task-status" });
       return;
     }
     // 「立即执行」整体交给 App：除了插运行记录，还要把执行结果写进落点会话

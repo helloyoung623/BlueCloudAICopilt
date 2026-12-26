@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { withPage, sendMessage, waitForText, clickSidebarTask, clickText, cloudTestToken, sleep } from "./harness.mjs";
+import { createAutomation, openAutomationCardPage, TITLE } from "./support/regression-helpers.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app, browser;
@@ -64,5 +65,52 @@ test("云端写失败不回落浏览器，阻止无提示离开并允许重试",
     await waitForText(page, "聊天记录已保存到云端");
     assert.ok(mock.cloudRows.get(A)?.conversations.some(c => c.messages.some(m => m.text.includes("已收到：云端保存失败验收"))));
     assert.equal(await page.evaluate(key => localStorage.getItem(key), legacyKey), null);
+  }, { isolated: true, skipSplash: true, login: false, modelAutostart: false, ready: async () => {} });
+});
+
+test("Google 自动化云端保存，保留源对话与真实设置，换账号不串，失败可重试", async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    const key = "bluecloud.app.automation";
+    await login(page, A, true);
+    await page.evaluate(key => localStorage.setItem(key, JSON.stringify([{id: "old", title: "旧本地自动化"}])), key);
+    await createAutomation(page, mock);
+    for (let i = 0; i < 50 && !mock.automationRows.get(A)?.tasks.length; i++) await sleep(200);
+    const first = mock.automationRows.get(A)?.tasks[0];
+    assert.ok(first, "新建应写到云端");
+    assert.equal(first.records.length, 0);
+    assert.ok(mock.cloudRows.get(A)?.conversations.some(c => c.id === first.sourceConversationId));
+    assert.match(await page.evaluate(key => localStorage.getItem(key), key), /旧本地自动化/);
+    // 模拟已持久化的真实执行回执，完整恢复 records 和源会话图钉。
+    mock.automationRows.get(A).tasks[0].records = [{ id: "run-test", time: "09:30", status: "成功", text: "云端已保存回执", conversationId: first.sourceConversationId, messageIndex: 0 }];
+    await login(page, A, true);
+    await openAutomationCardPage(page);
+    await waitForText(page, TITLE);
+    assert.ok(await page.evaluate(title => {
+      const card = [...document.querySelectorAll('div[role="button"][data-kubai-trigger]')].find(n => n.textContent.includes(title));
+      if (!card) return false; card.click(); return true;
+    }, TITLE));
+    await waitForText(page, "执行记录");
+    assert.ok(await clickText(page, "执行记录"));
+    await waitForText(page, "云端已保存回执");
+    // 暂停改动失败时不可冒充已保存，也不可写到浏览器。
+    mock.automationFailWrite = true;
+    assert.ok(await page.evaluate(() => {
+      const button = document.querySelector('button[aria-label="关闭详情"]');
+      if (!button) return false; button.click(); return true;
+    }));
+    await page.waitForSelector('button[aria-label^="暂停 "]');
+    await page.click('button[aria-label^="暂停 "]');
+    await waitForText(page, "自动化任务未保存到云端，请重试。", 8000);
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), key), null);
+    assert.equal(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), false);
+    mock.automationFailWrite = false;
+    assert.ok(await clickText(page, "重试保存"));
+    await waitForText(page, "自动化任务已保存到云端");
+    assert.equal(mock.automationRows.get(A).tasks[0].status, "已暂停");
+    assert.equal(mock.automationRows.get(A).tasks[0].records[0].text, "云端已保存回执");
+    await login(page, B, true);
+    assert.ok(await clickText(page, "自动化任务"));
+    assert.equal(await page.evaluate(() => document.body.innerText.includes("汇总未读邮件")), false);
+    assert.equal(mock.automationRows.has(B), false);
   }, { isolated: true, skipSplash: true, login: false, modelAutostart: false, ready: async () => {} });
 });

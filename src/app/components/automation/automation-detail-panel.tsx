@@ -1,3 +1,4 @@
+import { notifyAutomationChange } from "../../automation/cloud-automation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "../../toast";
 import { AddContentMenu } from "../add-content-menu";
@@ -140,7 +141,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
     });
     setSavedSignature(signature);
     setSavedStatusSignature(statusSignature(draft));
-    toast.success(t("保存成功"), { id: "automation-task-save" });
+    notifyAutomationChange(t("保存成功"), { id: "automation-task-save" });
     // 保存后收起详情栏（任务页收起右侧详情、会话页收起固定侧栏），
     // toast 是全局的，收起面板不影响提示
     onClose();
