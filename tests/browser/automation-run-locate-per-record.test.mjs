@@ -3,7 +3,7 @@
 // 旧实现按「记录序号」套轮次，于是每条图钉都挪到别人的结果上，全部跳到同一条消息。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clickText, sleep, waitForText, withPage } from "./harness.mjs";
+import { clickText, sleep, waitForText, withPage, cloudTestToken } from "./harness.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app;
@@ -131,4 +131,47 @@ test("立即执行追加的轮次不会挤走种子记录的落点，每条图�
 
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
+});
+
+test("Google 后台定时图钉定位真正的 AI 结果，兼容旧 user 索引及新建会话", async () => {
+  await withPage(browser,app,async({page,mock})=>{
+    const owner="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+    const text="42。这是后台定时任务测试。";
+    const schedule={cycle:"仅一次",weekdays:[],monthDays:[],yearMonth:12,yearDay:"26号",time:"23:37",customInterval:1,customUnit:"天",customMonthDays:[]};
+    const task=(id,title,source,record,newSessionEachRun=false)=>({id,title,cycle:"仅一次",description:"验收",status:"已结束",schedule,prompt:"计算6×7",icon:"clock",sourceConversationId:source,newSessionEachRun,records:[record]});
+    const record=(id,conversationId,messageIndex)=>({id,time:"23:37",status:"成功",text,duration:"3 秒",conversationId,messageIndex});
+    // Production shape: creation user/process/AI, then scheduled user/AI.
+    // The creation confirmation quotes the result too: a global text match
+    // or equal-distance tie must never select that earlier creation response.
+    const createMessages=[{role:"user",text:"帮我创建真实定时验收测试：计算6×7",instant:true},{role:"process",instant:true,preset:{summary:"创建任务",actions:[{icon:"ok",text:"设置时间"}]}},{role:"ai",text:"创建成功，执行时输出："+text,instant:true}];
+    mock.cloudRows.set(owner,{revision:1,conversations:[
+      {id:5,title:"真实定时验收测试",messages:[...createMessages,{role:"user",text:"计算6×7",instant:true},{role:"ai",text:"<p>"+text+"</p>",plainText:text,instant:true,bodyDone:true}]},
+      {id:6,title:"新会话定时设置",messages:createMessages},
+      {id:7,title:"定时结果新会话",messages:[{role:"user",text:"计算6×7",instant:true},{role:"ai",text:"<p>"+text+"</p>",plainText:text,instant:true,bodyDone:true}]},
+    ]});
+    mock.automationRows.set(owner,{revision:1,tasks:[task("scheduled-existing","真实定时验收测试",5,record("old-existing",5,3)),task("scheduled-new","新会话定时验收",6,record("old-new",7,0),true)]});
+    await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
+    await page.evaluate(({owner,token})=>{
+      localStorage.clear();localStorage.setItem("wb:login-session","google:"+owner);localStorage.setItem("wb:demo-mode","off");
+      localStorage.setItem("wb:model-access",JSON.stringify({token,expiresAt:Date.now()+3600000}));
+    },{owner,token:cloudTestToken(owner)});
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector('textarea[placeholder="描述任务"]',{timeout:15000});
+    for(const [title,conversationId,index] of [["真实定时验收测试",5,4],["新会话定时验收",7,1]]){
+      assert.ok(await clickText(page,"自动化任务"));
+      assert.ok(await clickText(page,"已结束"));
+      await waitForText(page,title);
+      assert.equal(await openSeedAutomationDetail(page,title),true);
+      assert.ok(await clickText(page,"执行记录"));
+      await page.waitForSelector('button[aria-label="定位到消息位置"]');
+      await page.click('button[aria-label="定位到消息位置"]');
+      await page.waitForFunction(({conversationId,index})=>{
+        const root=document.querySelector('[data-chat-scroll][data-conversation-id="'+conversationId+'"]');
+        const body=root?.querySelector('[data-message-index="'+index+'"] .ai-locate-body');
+        return Boolean(body)&&((body.getAnimations?.().length??0)>0||body.style.backgroundColor==="rgb(235, 244, 255)");
+      },{timeout:8000},{conversationId,index});
+      const lit=await page.evaluate(()=>[...document.querySelectorAll('[data-chat-scroll] [data-message-index]')].filter(row=>{const body=row.querySelector(".ai-locate-body");return body&&((body.getAnimations?.().length??0)>0||body.style.backgroundColor==="rgb(235, 244, 255)");}).map(row=>Number(row.getAttribute("data-message-index"))));
+      assert.deepEqual(lit,[index],"只高亮真实后台执行结果，不高亮创建回复");
+    }
+  },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
 });

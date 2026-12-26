@@ -128,6 +128,8 @@ try{
  const history=(await row('select payload from public.bluecloud_conversations where owner_id=$1',[a])).payload
  assert.equal(history.messages[1].plainText,complete.plainText)
  assert.equal(t.records[0].conversationId,history.id)
+ assert.equal(t.records[0].messageIndex,1)
+ assert.equal(history.messages[t.records[0].messageIndex].role,"ai")
  assert.equal((await row('select count(*)::int n from public.bluecloud_conversations where owner_id=$1',[b])).n,0)
  assert.equal((await row('select revision from public.bluecloud_chat_revisions where owner_id=$1',[a])).revision,'1')
  // Conversation scope and allocation: the worker may read task context or a
@@ -157,6 +159,7 @@ try{
  assert.equal(await store.finish(targetJob,complete),true)
  const appended=(await row('select payload from public.bluecloud_conversations where owner_id=$1 and conversation_id=$2',[a,targetId])).payload
  assert.equal(appended.messages.length,3);assert.equal(appended.messages[2].plainText,complete.plainText)
+ assert.equal((await row("select payload from public.bluecloud_automation_tasks where owner_id=$1 and task_id='existing-target'",[a])).payload.records[0].messageIndex,2)
  assert.equal((await row('select payload from public.bluecloud_conversations where owner_id=$1 and conversation_id=$2',[b,targetId])).payload.messages.length,1)
 
  // Paused/edited target during the run must not publish stale result.
