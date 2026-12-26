@@ -9,6 +9,10 @@ React + Vite + Tailwind 前端，配一个 Node 服务端（`server/`），最�
 2. [guidelines/Guidelines.md](guidelines/Guidelines.md)：设计与交互规范（改 UI 前必读）
 3. [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md)：完整开发流程、CI、已知坑
 
+## Agent 执行过程（过程透明度）
+
+新增功能显示 Agent 思考、工具调用、用时或执行记录时，统一复用 [AgentProcess](src/app/components/agent-process.tsx)。业务只提供数据，不单独实现间距、图标、动画和展开收起。接入示例和验收规则见 [设计规范](guidelines/Guidelines.md#agent-process)。
+
 ## 目录地图
 
 | 路径 | 内容 |

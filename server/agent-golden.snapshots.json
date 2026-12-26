@@ -9398,7 +9398,7 @@
           "callId": "sk-1",
           "name": "load_skill",
           "label": "加载技能「research」",
-          "icon": "react-read",
+          "icon": "skill",
           "running": "正在加载技能「research」",
           "round": 0,
           "args": {
@@ -9601,7 +9601,7 @@
           "callId": "sk-forged",
           "name": "load_skill",
           "label": "加载技能「research」",
-          "icon": "react-read",
+          "icon": "skill",
           "running": "正在加载技能「research」",
           "round": 0,
           "args": {
@@ -9902,7 +9902,7 @@
           "callId": "fake_1",
           "name": "load_skill",
           "label": "加载技能「research」",
-          "icon": "react-read",
+          "icon": "skill",
           "running": "正在加载技能「research」",
           "round": 0,
           "args": {

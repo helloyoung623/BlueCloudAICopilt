@@ -6,7 +6,19 @@ import { randomUUID } from 'node:crypto'
 import { getLocalCheckpointer } from './checkpointer.mjs'
 import { buildChatGraph, initialChatState, ChatState, RECURSION_LIMIT } from './agent-graph.mjs'
 import { parseQuestionGroup, prepareQuestionGroup } from './ask-user-question.mjs'
-import { weatherLocationGrounded } from './tools.mjs'
+import { weatherLocationGrounded, TOOL_META, TOOL_SCHEMAS, READ_URL_TOOL } from './tools.mjs'
+import { LOAD_SKILL_TOOL } from './skills.mjs'
+import { TEST_DANGEROUS_TOOL_NAME } from './tool-policy.mjs'
+import TOOL_ICONS from './tool-icons.json' with { type: 'json' }
+
+test('每个正式工具都登记展示图标，调用事件与前端共用映射', () => {
+  for (const tool of [...TOOL_SCHEMAS, READ_URL_TOOL, LOAD_SKILL_TOOL]) {
+    const { name } = tool.function
+    if (name === TEST_DANGEROUS_TOOL_NAME) continue
+    assert.ok(TOOL_ICONS[name], name)
+    if (name !== 'ask_user_question') assert.equal(TOOL_META[name].icon, TOOL_ICONS[name], name)
+  }
+})
 
 function fakeCtx(overrides = {}) {
   const called = { workbench: 0, callModel: 0, emit: [] }

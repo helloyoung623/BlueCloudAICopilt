@@ -87,7 +87,8 @@ import type { OutlinePage, PptPageCount, PptStage } from "./ppt/types";
 import { buildAutomationLaunch, type AutomationLaunch, type AutomationLaunchInput } from "./automation/launch";
 import { repairLegacyAutomationTargets } from "./automation/target-cleanup";
 import { addSourcesToProject, buildImportTasks, parseFileSize } from "./projects/project-files";
-import { intentIcon, runningActionText, toToolKind } from "./chat/execution-process";
+import { toolIcon } from "./components/agent-process";
+import { intentIcon, runningActionText } from "./chat/execution-process";
 import { ChatInput } from "./chat/ChatInput";
 import { requestInputFocus } from "./chat/input-focus";
 import { buildInputTokenPrefill, requestInputPrefill } from "./chat/input-prefill";
@@ -297,7 +298,7 @@ const buildQueryProcess = (query: string, kind: "outlook" | "onedrive" = "outloo
       running: "正在检索文件并整理结果",
       title: "文件检索与整理",
       actions: [
-        { label: "检索 OneDrive 中的相关文件", icon: "react-read" },
+        { label: "检索 OneDrive 中的相关文件", icon: "search" },
         { label: "加载文件摘要与更新时间", icon: "react-read" },
         { label: "归纳文件的用途与差异", icon: "react-analyze" },
         { label: "整理成可直接引用的文件清单", icon: "react-summarize" },
@@ -309,7 +310,7 @@ const buildQueryProcess = (query: string, kind: "outlook" | "onedrive" = "outloo
     running: "正在检索邮件并整理结果",
     title: "邮件检索与整理",
     actions: [
-      { label: "检索近一周收到的邮件", icon: "react-read" },
+      { label: "检索近一周收到的邮件", icon: "search" },
       { label: "加载邮件正文与附件信息", icon: "react-read" },
       { label: "归纳邮件中的关键事项", icon: "react-analyze" },
       { label: "整理成可直接查看的邮件清单", icon: "react-summarize" },
@@ -3138,7 +3139,7 @@ export default function App() {
                 if (idx !== -1) {
                   next[idx] = {
                     ...next[idx],
-                    preset: { goal: next[idx].preset?.goal ?? `任务目标：${text}`, running: next[idx].preset?.running ?? `围绕「${text}」检索并整理信息`, actions: steps.map(s => ({ label: s.label, icon: s.icon as ToolKind })) },
+                    preset: { goal: next[idx].preset?.goal ?? `任务目标：${text}`, running: next[idx].preset?.running ?? `围绕「${text}」检索并整理信息`, actions: steps.map(s => ({ label: s.label, icon: toolIcon("", s.icon) })) },
                   };
                 }
                 return next;
@@ -3162,7 +3163,7 @@ export default function App() {
           // plan.summary 已经按服务端下发的 intents 预置好整组意图，服务端的 slots 记录
           // 「第 i 个 tool_call 对应第几条意图」，这里精确认领，避免靠文案相等匹配而重复追加
           // （模型给的意图文案与工具的动作文案本来就不一致）。
-          const icon = toToolKind(typeof event.data.icon === "string" ? event.data.icon : "");
+          const icon = toolIcon(event.data.name, event.data.icon);
           const label = typeof event.data.label === "string" ? event.data.label : "";
           const roundIndex = Number.isInteger(event.data.round) ? (event.data.round as number) : undefined;
           applyToConversation(convId, prev => {
@@ -3183,8 +3184,9 @@ export default function App() {
             const slot = targetRound.slots?.[confirmed];
             const claim = Number.isInteger(slot) && (slot as number) < targetRound.actions.length ? (slot as number) : -1;
             const roundActions = claim >= 0 ? [...targetRound.actions] : [...targetRound.actions, { label, icon }];
-            if (claim >= 0 && event.data.name === "web_search") {
-              roundActions[claim] = { ...roundActions[claim], icon: "search" };
+            // 计划只提供占位文案，认领后以实际调用工具的图标为准。
+            if (claim >= 0) {
+              roundActions[claim] = { ...roundActions[claim], icon };
             }
             const activeIndex = claim >= 0 ? claim : roundActions.length - 1;
             confirmedByRound.current.set(confirmKey, confirmed + 1);

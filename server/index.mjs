@@ -16,6 +16,7 @@ import {
 import { classifyTask, orderModels } from './model-router.mjs'
 import { reviewTasks } from './task-plan.mjs'
 import { researchRounds } from './research-rounds.mjs'
+import TOOL_ICONS from './tool-icons.json' with { type: 'json' }
 import { TOOL_SCHEMAS, TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { verifyAnswer, buildRewritePrompt } from './verify.mjs'
 import { checkBodySize, readLimit, DEFAULT_MAX_BODY_BYTES } from './guards.mjs'
@@ -1258,7 +1259,7 @@ export function createRunContext(scope) {
       callId: `report-${step}`,
       name: 'report',
       label: REPORT_STEP_LABEL,
-      icon: 'react-generate',
+      icon: TOOL_ICONS.report,
       running: `正在${REPORT_STEP_LABEL}`,
       round: step,
       args: { formats },

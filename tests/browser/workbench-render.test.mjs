@@ -700,16 +700,35 @@ test("工作台指标先并排两张，再平滑让出第三列，卡片不重�
     await page.click("[data-process-phase=closed] button");
     const process = "[data-process-phase=closed]";
     await page.waitForFunction(selector => document.querySelectorAll(selector + " button[aria-expanded=false]").length === 3, {}, process);
+    assert.equal(await page.$eval(process, el => getComputedStyle(el).rowGap), "12px");
     const history = () => page.$eval(process, el => el.innerText);
     assert.doesNotMatch(await history(), /绘制累计面积图|调整为三列布局/);
     assert.doesNotMatch(await history(), /我会用|接下来，用|我会绘制|我会整理/);
     const groups = await page.$$(process + " button[aria-expanded=false]");
     assert.deepEqual(await Promise.all(groups.map(group => group.evaluate(el => el.textContent.trim()))),
       ["绘制「area」", "绘制「bars」", "绘制「line」"]);
+    const arrowOpacity = () => groups[0].evaluate(el => getComputedStyle(el.lastElementChild).opacity);
+    await page.mouse.move(0, 0);
+    assert.equal(await arrowOpacity(), "0");
+    await groups[0].hover();
+    assert.equal(await arrowOpacity(), "1");
     await groups[0].click();
+    await page.mouse.move(0, 0);
+    assert.equal(await arrowOpacity(), "1");
+    assert.ok(await groups[0].evaluate(el => {
+      const rows = el.nextElementSibling;
+      return getComputedStyle(rows).borderLeftWidth === "0px" &&
+        rows.firstElementChild.getBoundingClientRect().left === el.getBoundingClientRect().left;
+    }), "工具明细与组标题左对齐，不显示竖线");
     assert.match(await history(), /绘制累计面积图/);
     assert.doesNotMatch(await history(), /调整为三列布局/);
     await groups[2].click();
     assert.match(await history(), /调整为三列布局/);
+    assert.equal(await groups[0].evaluate(el => getComputedStyle(el).columnGap), "8px");
+    await groups[0].click();
+    assert.doesNotMatch(await history(), /绘制累计面积图/);
+    assert.match(await history(), /调整为三列布局/);
+    await page.click(process + " > button");
+    assert.equal(await page.$$eval(process + " button", nodes => nodes.length), 1);
   });
 });
