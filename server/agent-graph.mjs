@@ -435,6 +435,8 @@ export function buildChatGraph(ctx, options = {}) {
       }
     }
     if (ctx.isClosed()) return { next: 'end', conversation: nextConversation, capped }
+    // 在候选工具过滤前阻断整批，避免生产环境的危险调用被当成普通误调后静默重试。
+    for (const call of modelResult.toolCalls) assertDangerousExecutionAvailable(call.function.name)
     if (modelResult.toolCalls.length > 1 && modelResult.toolCalls.some(c => c.function.name === 'ask_user_question')) {
       throw new Error('确认问题不能与其他工具同时调用，请重试')
     }
@@ -497,6 +499,7 @@ export function buildChatGraph(ctx, options = {}) {
       const fakeMatch = /^([a-z_]+)\s*[:：]?\s*(\{[\s\S]*\})\s*$/.exec(fakeBody)
       // 只认本轮真正挂上的工具：automationRun / workbench 轮次已把 create_automation 摘掉，
       // 这里若仍按全量 TOOL_SCHEMAS 判断，模型把调用写成正文文本就会被替它真执行，等于绕过摘除。
+      if (fakeMatch) assertDangerousExecutionAvailable(fakeMatch[1])
       const parsedName = !capped && fakeMatch && access.allows(fakeMatch[1]) ? fakeMatch[1] : null
       // 明确要求今日新闻概览时，模型漏掉工具调用也要先执行真实搜索，不能直接凭记忆作答。
       const needsNewsSearch = !parsedName && !capped && isBroadTodayNewsRequest(state.input.lastUserContent)

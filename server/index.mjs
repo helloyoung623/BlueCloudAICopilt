@@ -495,6 +495,13 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     activeToolNames: activeTools.map(tool => tool.function.name),
   }
 
+  function sendApprovalUnavailable(persistentCheckpoint) {
+    const reason = persistentCheckpoint
+      ? '生产环境的跨进程审批恢复尚未完成初始化，本次删除未执行。'
+      : '删除审批持久化未配置（DATABASE_URL 缺失），本次删除未执行。'
+    sse(res, 'run.error', { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', message: `${reason}普通聊天仍可继续，请联系管理员完成持久化恢复配置后再试。`, outcome: 'not_executed', retryable: false })
+  }
+
   try {
     const threadId = randomUUID()
     const persistentCheckpoint = hasPersistentCheckpointConfig()
@@ -507,10 +514,7 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     const pendingInterrupt = Array.isArray(result?.__interrupt__) ? result.__interrupt__[0]?.value : null
     if (pendingInterrupt?.kind === 'approval') {
       if (process.env.VERCEL_ENV === 'production' && !hasApprovalPersistence()) {
-        const reason = persistentCheckpoint
-          ? '生产环境的跨进程审批恢复尚未完成初始化，本次删除未执行。'
-          : '删除审批持久化未配置（DATABASE_URL 缺失），本次删除未执行。'
-        sse(res, 'run.error', { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', message: `${reason}普通聊天仍可继续，请联系管理员完成持久化恢复配置后再试。`, outcome: 'not_executed', retryable: false })
+        sendApprovalUnavailable(persistentCheckpoint)
         return
       }
       const tokenPayload = verifiedConversation ?? { id: randomUUID(), allowDelete: false }
@@ -548,6 +552,10 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
       sse(res, 'run.paused', { threadId, approvalId: pendingInterrupt.approvalId })
     }
   } catch (error) {
+    if (error?.code === 'APPROVAL_PERSISTENCE_UNAVAILABLE') {
+      sendApprovalUnavailable(hasPersistentCheckpointConfig())
+      return
+    }
     // 尽力把失败告诉前端：连接真断了写入会被 sse 内部吞掉，不会抛错。
     // diagnostic 只带阶段与耗时（不含模型名 / 地址 / 密钥），用来区分
     // 「上游没响应」「我们自己的截止时间掐断」「提前断流」这几种情况。
