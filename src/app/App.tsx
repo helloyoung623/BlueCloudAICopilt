@@ -88,7 +88,9 @@ import { getDemoMode, modeScopedStorage, modeStorage } from "./mode-data.ts";
 import { formatDateTime } from "./chat/message-time";
 import { demoSentText } from "./automation/demo-source.ts";
 import { cloudConversationAccount,currentCloudSession } from "./chat/cloud-conversations";
-import { listCloudReports, type CloudReportEntry } from "./chat/report-file";
+import { loadCloudReportCatalog, markCloudReportCatalogDeleted, useCloudReportCatalog } from "./chat/cloud-report-catalog";
+import { useReportJobs } from "./chat/ReportJobsPanel";
+import { projectReportMessages } from "./chat/report-message-projection";
 import { listReportJobs } from "./chat/report-jobs";
 import { formatFileSize } from "./components/attachment-tray";
 import { formatByExtension } from "./projects/file-filtering";
@@ -1276,7 +1278,7 @@ export default function App() {
             const scrollWhenReady = () => {
               if (token !== libraryLocateSeq.current || mode !== modeSwitchSeq.current || cloudConversationAccount() !== owner
                 || activeHistoryIdRef.current !== cloud.conversationId || activeViewRef.current !== "chat") { releaseLocateScroll(); return; }
-              const card = document.querySelector<HTMLElement>(`[data-report-jobs] [data-artifact-id="${CSS.escape(cloud.artifact.id)}"]`);
+              const card = document.querySelector<HTMLElement>(`[data-artifact-id="${CSS.escape(cloud.artifact.id)}"]`);
               if (!card && performance.now() < deadline) { requestAnimationFrame(scrollWhenReady); return; }
               if (card) { card.scrollIntoView({ block: "center", behavior: "instant" }); flashLocatedFileCard(card); }
               else releaseLocateScroll();
@@ -1587,9 +1589,6 @@ export default function App() {
     handleChatAutomationOperate(label, task);
   };
   const activeTaskProject = projects.find(project => project.id === activeTask?.projectId);
-  const activeTaskArtifacts: LocatedTaskArtifact[] = messages.flatMap((message, messageIndex) => (
-    (message.artifacts ?? []).map(artifact => ({ ...artifact, messageIndex }))
-  ));
   const handleLocateArtifact = (artifact: LocatedTaskArtifact) => {
     const row = document.querySelector<HTMLElement>(`[data-message-index="${artifact.messageIndex}"]`);
     // 和资料库定位保持同一套观感：滚到目标后让文件卡片自身闪烁，不用蓝色描边。
@@ -1597,7 +1596,7 @@ export default function App() {
     // 这里不切会话、布局变化更少，锁比资料库定位短一些，尽量不影响随后的正常跟随。
     lockLocateScroll(1500);
     const card = row?.querySelector<HTMLElement>(`[data-artifact-id="${artifact.id}"]`)
-      ?? row?.querySelector<HTMLElement>("[data-artifact-id]");
+      ?? (artifact.source === "cloud-report" ? null : row?.querySelector<HTMLElement>("[data-artifact-id]"));
     if (!card) { releaseLocateScroll(); return; }
     card.scrollIntoView({ behavior: "instant", block: "center" });
     flashLocatedFileCard(card);
@@ -1681,25 +1680,26 @@ export default function App() {
       icon: `workbench-icon-${iconId}`,
     };
   }), [recentArtifacts, workbenchSources, history, projects, navWorkbenchIcons, reportAccount, ownedWorkbenchReferences]);
-  const [reportLibrary, setReportLibrary] = useState<{owner: string; files: CloudReportEntry[]} | null>(null);
+  const reportFiles = useCloudReportCatalog(reportAccount);
+  // One real ready-file projection serves the original message grid and the
+  // original task artifact menu; no separate card data or duplicate queries.
+  const reportJobs = useReportJobs({ conversationId:activeHistoryId,agentRunning,reportKeys:messages.flatMap(message=>message.role==="user"&&message.reportExportKey?[message.reportExportKey]:[]),confirmedKeys:messages.flatMap(message=>message.role==="ai"&&message.reportJobKey?[message.reportJobKey]:[]) });
+  const reportProjection = projectReportMessages(messages,reportJobs);
+  const activeTaskArtifacts: LocatedTaskArtifact[] = reportProjection.messages.flatMap((message,messageIndex)=>
+    (message.artifacts??[]).filter(artifact=>!reportAccount||artifact.source!=="cloud-report"||!isCloudReportDeleted(reportAccount,artifact.id)).map(artifact=>({...artifact,messageIndex})));
+  const reportLibrary = useMemo(()=>reportAccount?{owner:reportAccount,files:reportFiles}:null,[reportAccount,reportFiles]);
   const deleteReport = async (artifact:TaskArtifact) => {
     const owner=reportAccount;
     if(!owner || !await deleteCloudReport(artifact)) { toast.error("文件删除失败，请稍后重试");return; }
     if(cloudConversationAccount()!==owner||getDemoMode())return;
-    setReportLibrary(current=>current?.owner===owner?{owner,files:current.files.map(f=>f.file_id===artifact.id?{...f,deleted_at:new Date().toISOString()}:f)}:current);
+    markCloudReportCatalogDeleted(owner,artifact.id);
     setHistory(items=>items.map(item=>({...item,messages:item.messages.map(message=>message.artifacts?.some(a=>a.id===artifact.id)?{...message,artifacts:message.artifacts.filter(a=>a.id!==artifact.id)}:message)})));
   };
   useEffect(() => {
-    if (!reportAccount) return;
-    let cancelled = false;
-    void listCloudReports(reportAccount).then(files => {
-      if (!cancelled) {
-        setReportLibrary({owner: reportAccount, files});
-        const deleted=new Set(files.filter(f=>f.deleted_at).map(f=>f.file_id));
-        if(deleted.size)setHistory(items=>items.map(item=>({...item,messages:item.messages.map(message=>message.artifacts?.some(a=>deleted.has(a.id))?{...message,artifacts:message.artifacts.filter(a=>!deleted.has(a.id))}:message)})));
-      }
-    }).catch(() => { if (!cancelled) toast.error("云端资料库加载失败，请重新打开资料库重试"); });
-    return () => { cancelled = true; };
+    if (!reportAccount || !libraryOpen) return;
+    void loadCloudReportCatalog(reportAccount,true).catch(() => {
+      if (cloudConversationAccount()===reportAccount&&!getDemoMode()) toast.error("云端资料库加载失败，请重新打开资料库重试");
+    });
   }, [libraryOpen, reportAccount]);
   useEffect(()=>{
     if(!reportAccount||reportLibrary?.owner!==reportAccount)return;
@@ -2010,6 +2010,7 @@ export default function App() {
           : showConversationView
             ?             <ChatDomainProvider value={chatDomain}>
               <ChatView
+              reportProjection={reportProjection}
               input={input}
               inputTokens={inputTokens}
               onInputChange={handleInputChange}

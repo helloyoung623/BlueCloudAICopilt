@@ -799,6 +799,7 @@ export function useChatSend({
         }
         if (event.type === "tool.result") {
           const result = event.data as Record<string, unknown>;
+          if(result.name==="report"&&result.output&&typeof result.output==="object"&&(result.output as {background?:{uncertain?:boolean}}).background?.uncertain&&activeHistoryIdRef.current===convId) toast.error("未能确认后台队列通知，请刷新后重试");
           if (typeof result.approvalId === "string") applyToConversation(convId, prev => prev.map(message => {
             const current = message.approval;
             if (!current || current.approvalId !== result.approvalId || !current.threadId || !current.label || !current.summary) return message;
@@ -1103,10 +1104,11 @@ export function useChatSend({
           // 让来源徽标和操作项同时出现，不再等到 run.end（要等推荐追问）才冒出来。
           const sources = Array.isArray(event.data.sources) && event.data.sources.length ? event.data.sources : undefined;
           const answeredAt = Date.now();
+          const confirmedReport = reportExport && event.data.reportJobKey===reportExport.key ? {reportJobKey:reportExport.key} : {};
           applyToConversation(convId, prev => {
             const next = [...prev];
             const idx = findLastIndex(next, m => m.role === "ai" && m.streaming);
-            if (idx !== -1) next[idx] = { ...next[idx], bodyDone: true, at: next[idx].at ?? answeredAt, ...(sources ? { sources } : {}) };
+            if (idx !== -1) next[idx] = { ...next[idx], bodyDone: true, at: next[idx].at ?? answeredAt, ...(sources ? { sources } : {}), ...confirmedReport };
             return next;
           });
         } else if (event.type === "run.end") {
@@ -1202,18 +1204,21 @@ export function useChatSend({
           // 工作台任务：构建完成后把卡片挂到回答下方（名称取本轮请求，日期取当天）
           const workbenchCard = getWorkbenchCard();
           // 调研报告卡片：本机仓库里已有内容的文件才挂（格式、字节都在 storeReportFile 里校验过）。
-          const reportCard: Partial<Message> = reportArtifacts.length ? { artifacts: reportArtifacts } : {};
+          const confirmedReport = reportExport && event.data.reportJobKey===reportExport.key ? {reportJobKey:reportExport.key} : {};
+          const recovered = Boolean(confirmedReport.reportJobKey && event.data.reportJobExisting);
+          const priorReport = recovered && isRetry ? retryBase.slice(retryFrom! + 1).find(message=>message.role==="ai"&&(message.bodyDone||!message.streaming)&&(message.reportJobKey===confirmedReport.reportJobKey||/^<p>已根据本轮检索到的(?:资料|标题与摘要)整理成《/.test(message.text))) : undefined;
+          const reportCard: Partial<Message> = {...(reportArtifacts.length ? {artifacts:reportArtifacts} : {}),...confirmedReport};
           applyToConversation(convId, prev => {
             const next = settleThinkingProcesses(prev, hadRealTools, processDurationMs);
             const idx = findLastIndex(next, m => m.role === "ai" && m.streaming);
-            const content = finalText || "（模型未返回内容）";
+            const content = (recovered && priorReport?.text) || finalText || (recovered ? "" : "（模型未返回内容）");
             const follow = automation ? AUTOMATION_FOLLOW_UPS : (followUps.length ? followUps : undefined);
             // AI 回复的完成时间：操作栏「来源」右侧显示（Figma 160:191757）。老历史没有就不补。
             const answeredAt = Date.now();
             if (idx !== -1) {
-              next[idx] = { ...next[idx], text: content, plainText: plainText, streaming: false, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, at: next[idx].at ?? answeredAt, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) };
+              next[idx] = { ...next[idx], text: content, plainText: priorReport?.plainText??plainText, streaming: false, followUps: follow, followUpsReady: true, instant: true, sources:priorReport?.sources??sources, needsTypewriter: !recovered, runId, automationPending: false, at: priorReport?.at??next[idx].at??answeredAt, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) };
             } else {
-              next.push({ role: "ai", text: content, plainText: plainText, followUps: follow, followUpsReady: true, instant: true, sources, needsTypewriter: true, runId, automationPending: false, at: answeredAt, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) });
+              next.push({ role: "ai", text: content, plainText: priorReport?.plainText??plainText, followUps: follow, followUpsReady: true, instant: true, sources:priorReport?.sources??sources, needsTypewriter: !recovered, runId, automationPending: false, at: priorReport?.at??answeredAt, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) });
             }
             return next;
           });

@@ -5,7 +5,7 @@ import { toast } from "../toast";
 import { ArtifactFileCard, SmallTip } from "../components/task-artifacts";
 import { Button } from "../components/ui/button";
 import { downloadWithToast } from "./report-file";
-import { ReportJobContent, useReportJobs } from "./ReportJobsPanel";
+import type { ReportMessageProjection } from "./report-message-projection";
 import type { TaskArtifact } from "../components/task-artifacts";
 import { flashLocatedMessageRow } from "../components/locate-animation";
 import { isLocateScrollLocked } from "../components/locate-scroll-lock";
@@ -481,7 +481,7 @@ function IntentConfirmationMessage({ msg, index, className, advance, instant = f
   );
 }
 
-function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportJobsContent }: {
+function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportPending }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
   intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean };
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
@@ -500,7 +500,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
   recommendationKey?: string | null;
   onRecommendationsShown?: (key: string) => void;
   retryable?: boolean;
-  reportJobsContent?: ReactNode;
+  reportPending?: boolean;
 }) {
   const { t } = useLocale();
   // messages without a running typewriter advance the reveal pointer on mount;
@@ -556,7 +556,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
   // 操作项永远最后出现：正文打完不够，还要等所有产物都渲染出来。
   // 目前只有自动化卡片是异步到达的（从弹窗发起时卡片要等 run.end 兜底生成），
   // 它没到位就先压住操作项，否则卡片晚到会插到操作项上方把它顶下去。
-  const productsPending = Boolean(msg.automationPending && !msg.automation);
+  const productsPending = Boolean(msg.automationPending && !msg.automation) || Boolean(reportPending);
   useEffect(() => {
     // 真实流式输出期间不显示操作项，等正文收束且打字完成后统一出现
     if (!bodyFinished || !textDone) { setActionsShown(false); return; }
@@ -646,7 +646,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
           {/* 所有 AI 回复正文统一走 Figma 2759:15863 HTML 标签样式：模型给 HTML 就用 HTML，
               给 markdown 就归一化成白名单标签（如 1. 2. 3. → <ol><li>）。
               打字期间按可见字符数截断 HTML 逐字揭示，标签结构始终完整，富文本样式不退化。 */}
-          <RichText html={truncateHtmlByVisibleText(fullHtml, revealed)} animate={Boolean(msg.animateRich && !localInstant)} />
+          <RichText html={textDone ? fullHtml : truncateHtmlByVisibleText(fullHtml, revealed)} animate={Boolean(msg.animateRich && !localInstant)} />
           {/* 结果自检属于工具执行步骤，统一只出现在上方执行过程里（verify.start 已追加到最后一轮），
               绝不能再在正文与产物之间插一行，否则会打断「正文 → 产物 → 操作项」的顺序。
               没通过时服务端已把没对上的地方写在正文开头，这里不重复。 */}
@@ -670,7 +670,6 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
               {msg.artifacts.map(artifact => <ArtifactFileCard key={artifact.id} artifact={artifact} onDownload={onDownloadArtifact} />)}
             </div>
           )}
-          {bodyFinished && textDone && reportJobsContent}
           </div>
           {/* 回答下方的操作项（Figma MessageActions）：复制 / 来源 / 时间。
               所有 AI 回答都有复制/来源；最后一条消息常显，之后降为 hover 显示 */}
@@ -767,7 +766,7 @@ function approvalNoticeText(approval: ApprovalMessage): string | undefined {
 const INTENT_TYPEWRITER_MS = 24;
 const INTENT_CARD_APPEAR_GAP_MS = 120;
 
-function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation }: {
+function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation, reportProjection }: {
   input: string;
   onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
   /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
@@ -797,36 +796,12 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   onRetryApprovalVerification?: (conversationId: number, approvalId: string) => void;
   onChangeIntentConfirmation: (conversationId: number, group: IntentConfirmation) => void;
   onSubmitIntentConfirmation: (conversationId: number, group: IntentConfirmation) => Promise<void>;
+  reportProjection: ReportMessageProjection;
 }) {
   const { t } = useLocale();
   const { usageNotice } = useDemoMode();
   // 会话与生成属于聊天域：从 Context 取，不再由 App 一层层传下来。
   const { conversationId, messages, running: agentRunning, actions } = useChatDomain();
-  const reportJobs = useReportJobs({ conversationId, agentRunning, reportKeys:messages.flatMap(message=>message.role==="user"&&message.reportExportKey?[message.reportExportKey]:[]) });
-  // Associate each job with the exact persisted user-send key and its answer.
-  // If the answer was interrupted before persistence, keep its output accessible
-  // under the final visible row of that same turn rather than a separate panel.
-  const reportAnchors = new Map<string, number>();
-  let reportAnchorKey: string | undefined;
-  let lastReportRow = -1;
-  let lastReportAnswer = -1;
-  const finishReportAnchor = () => {
-    if (reportAnchorKey) reportAnchors.set(reportAnchorKey, lastReportAnswer >= 0 ? lastReportAnswer : lastReportRow);
-  };
-  messages.forEach((message, index) => {
-    if (message.role === "user" && !message.hidden) {
-      finishReportAnchor();
-      reportAnchorKey = message.reportExportKey;
-      lastReportRow = index;
-      lastReportAnswer = -1;
-    } else if (reportAnchorKey) {
-      lastReportRow = index;
-      if (message.role === "ai" && !message.approval && !message.intentConfirmation) lastReportAnswer = index;
-    }
-  });
-  finishReportAnchor();
-  const latestReportAnchor = [...reportAnchors.values()].at(-1);
-
   const {
     editMessage: onEditMessage,
     deleteMessage: onDeleteMessage,
@@ -1455,8 +1430,8 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 // 否则无工具轮里 process 被移除、ai 补到同一 index，React 会复用 process 的 ChatMessageRow
                 // 实例（revealed 仍是 MAX_SAFE_INTEGER），正文就会整段蹦出来而不是逐字打字。
                 const rowKey = `${conversationId ?? "draft"}-${i}-${msg.role}`;
-                const jobs = reportJobs.jobs.filter(job=>reportAnchors.get(job.requestKey)===i);
-                const reportContent = (jobs.length || (reportJobs.failed && latestReportAnchor===i)) ? <ReportJobContent {...reportJobs} jobs={jobs} failed={reportJobs.failed&&latestReportAnchor===i}/> : null;
+                const displayMessage = reportProjection.messages[i] ?? msg;
+                const reportPending = reportProjection.pendingRows.has(i);
                 // 入场动画：这条消息第一次出现在页面上时播一次（300ms 上滑 32px + 渐显）。
                 // 挂载后正文继续流式变长只是重渲染，不会重播；动画放在行内层，
                 // 外层 data-message-index / data-round-start 的布局盒子不受 transform 影响，滚动定位照旧。
@@ -1475,9 +1450,8 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
                     <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
-                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={msg} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} reportJobsContent={msg.role==="ai"?reportContent:undefined} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onRenameWorkbenchCard={onRenameWorkbenchCard} onDeleteWorkbenchCard={onDeleteWorkbenchCard} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
+                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={displayMessage} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} reportPending={reportPending} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onRenameWorkbenchCard={onRenameWorkbenchCard} onDeleteWorkbenchCard={onDeleteWorkbenchCard} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
                     </MessageEnter>
-                    {reportContent && msg.role!=="ai" && <div className="group/ai mt-[12px] w-full max-w-[768px]"><div className="flex w-full flex-col gap-[12px]">{reportContent}</div></div>}
                     {approval && approvalNotice ? (
                       <div
                         role="status"

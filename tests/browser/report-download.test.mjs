@@ -431,31 +431,47 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     const conversationId=session.body.reportExport.conversationId;
     const job={owner,conversationId,id:jobId,requestKey:session.body.reportExport.key,title:REPORT.title,formats:["docx","md"],state:"queued",notified:false,fileIds:[]};
     mock.reportJobs.set(jobId,job);
-    assert.equal(session.beginAnswer("<p>报告内容已整理，文件会在后台导出。</p>"),true);
+    assert.equal(session.beginAnswer(`<p>已根据本轮检索到的资料整理成《${REPORT.title}》。</p><p>正文原样保留。</p>`),true);
     assert.equal(session.finish(),true);
     await waitForIdle(page);
-    await page.waitForSelector('[data-report-job-state="queued"]',{timeout:10000});
-    assert.ok(await clickText(page,"恢复导出"));
-    await page.waitForFunction(()=>document.querySelector('[data-report-job-state="queued"]')?.textContent.includes("后台导出排队中"),{timeout:10000});
+    await waitForText(page,"未能确认后台队列通知，请刷新后重试");
+    assert.ok(await clickText(page,"重试"));
+    for(let i=0;i<50&&!job.notified;i++)await sleep(100);
     assert.equal(job.notified,true);
+    assert.equal(await page.evaluate(()=>document.body.innerText.includes("后台导出排队中")),false);
     for(let i=0;i<50&&!mock.cloudRows.get(owner)?.conversations.some(c=>c.id===conversationId);i++)await sleep(200);
     const task=mock.cloudRows.get(owner)?.conversations.find(c=>c.id===conversationId);
     assert.ok(task,"origin conversation persisted");
     assert.equal(task.messages.find(message=>message.role==="user")?.reportExportKey,session.body.reportExport.key,"network retry key also survives browser clearing");
     // Clear the browser session while the job remains in the server fixture.
+    // Emulate persisted #181 text exactly; no rewrite of normal user text.
+    const oldAnswer=mock.cloudRows.get(owner)?.conversations.find(c=>c.id===conversationId)?.messages.find(m=>m.role==="ai");
+    assert.ok(oldAnswer);
+    oldAnswer.text += "<p>报告内容已整理，文件会在后台导出。关闭网页不影响已经启动的导出；状态、文件及重试入口在本会话下方。</p>";
     await login(owner);
     job.state="failed";
     await waitForText(page,task.title);
     assert.ok(await clickSidebarTask(page,task.title));
-    await page.waitForSelector('[data-report-job-state="failed"]',{timeout:10000});
-    assert.ok(await clickText(page,"重试导出"));
-    await page.waitForSelector('[data-report-job-state="queued"]',{timeout:10000});
+    await waitForText(page,"部分或全部报告文件导出失败");
+    assert.ok(await clickText(page,"重试"));
+    for(let i=0;i<50&&job.state!=="queued";i++)await sleep(100);
     assert.equal(job.state,"queued");
     mock.cloudReports.set(owner+"/"+fileId,{id:fileId,conversationId,runId:session.body.runId,name:DOCX_NAME,format:"docx",mime:DOCX.mime,bytes:DOCX.bytes,reportRequestKey:job.requestKey});
     mock.cloudReports.set(owner+"/"+fileId2,{id:fileId2,conversationId,runId:session.body.runId,name:secondName,format:"md",mime:"text/markdown",bytes:Buffer.from("# retained"),reportRequestKey:job.requestKey});
     job.fileIds.push(fileId,fileId2);job.state="succeeded";
     await page.waitForSelector(cardSelector(fileId),{visible:true,timeout:10000});
     assert.equal(mock.cloudReports.size,2);
+    // Same ready projection powers the original task artifact menu.
+    await clickAria(page,"产物");
+    assert.equal((await page.$$(cardSelector(fileId))).length,2);
+    assert.equal((await page.$$(cardSelector(fileId2))).length,2);
+    const menuRows=await page.$$(cardSelector(fileId));
+    await menuRows.at(-1).hover();
+    const more=await menuRows.at(-1).$('button[aria-label="更多"]');
+    await more.hover();
+    assert.ok(await clickText(page,"定位到消息位置"));
+    await page.waitForSelector(".ai-locate-body "+cardSelector(fileId));
+    await page.keyboard.press("Escape");
     // The browser never uploaded bytes; only server publication created the file.
     await installDownloadCapture(page);
     await page.hover(cardSelector(fileId));
@@ -470,13 +486,35 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     assert.equal((await downloadsWithDigest(page))[0].sha,DOCX_SHA);
     await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');
     assert.ok(await clickText(page,"定位到消息位置"));
-    await page.waitForSelector('[data-report-jobs] '+cardSelector(fileId),{visible:true,timeout:10000});
+    await page.waitForSelector('.ai-locate-body .artifact-grid '+cardSelector(fileId),{visible:true,timeout:10000});
+    await page.waitForFunction(id=>{const c=document.querySelector(`[data-artifact-id="${id}"]`);const row=c?.closest("[data-message-index]"); const actions=row?.querySelector(".ac-actions");return c&&actions&&c.compareDocumentPosition(actions)&Node.DOCUMENT_POSITION_FOLLOWING;},{timeout:10000},fileId);
+    assert.equal(await page.evaluate(()=>document.body.innerText.includes("报告内容已整理，文件会在后台导出")),false);
+    await waitForText(page,"可下载 Word / Markdown 文件");
     // Other account cannot read the queue or published file.
     await login(other);
     assert.deepEqual(await page.evaluate(async conversationId=>(await (await fetch("/api/agent-jobs?conversationId="+conversationId,{headers:{Authorization:"Bearer "+JSON.parse(localStorage.getItem("wb:model-access")).token}})).json()).jobs,conversationId),[]);
     assert.equal(await page.evaluate(async id=>(await fetch("/api/generated-reports?id="+id,{headers:{Authorization:"Bearer "+JSON.parse(localStorage.getItem("wb:model-access")).token}})).status,fileId),404);
-    // Explicit file deletion, not task deletion, tombstones a published job file.
-    await login(owner);await waitForText(page,task.title);assert.ok(await clickSidebarTask(page,task.title));
+    // Ready metadata is hydrated at the existing login boundary, before opening
+    // the history. Even a stalled per-conversation job request must not pop in
+    // cards after rendering the existing body. Hold job requests indefinitely.
+    mock.reportJobsReadDelay=6000;
+    await login(owner);
+    await waitForText(page,task.title);
+    await page.evaluate(id=>{
+      window.__bcrMissingCardFrames=[];
+      const check=()=>{const row=[...document.querySelectorAll("[data-message-index]")].find(node=>node.textContent.includes("正文原样保留。"));
+        if(row&&!row.querySelector(`[data-artifact-id="${id}"]`))window.__bcrMissingCardFrames.push(row.textContent);};
+      window.__bcrCardObserver=new MutationObserver(check);window.__bcrCardObserver.observe(document.body,{childList:true,subtree:true});check();
+    },fileId);
+    assert.ok(await clickSidebarTask(page,task.title));
+    await page.waitForSelector(cardSelector(fileId),{timeout:2000});
+    await page.waitForSelector(cardSelector(fileId2),{timeout:2000});
+    assert.ok(await clickText(page,"新任务"));
+    assert.ok(await clickSidebarTask(page,task.title));
+    await page.waitForSelector(cardSelector(fileId),{timeout:2000});
+    assert.deepEqual(await page.evaluate(()=>{window.__bcrCardObserver.disconnect();return window.__bcrMissingCardFrames;}),[]);
+    mock.reportJobsReadDelay=0;
+    // Explicit deletion still tombstones the real, hydrated file.
     await page.waitForSelector(cardSelector(fileId));
     await page.hover(cardSelector(fileId));
     assert.deepEqual(await page.$$eval(cardSelector(fileId)+" button",buttons=>buttons.map(b=>b.getAttribute("aria-label"))),["下载"],"后台报告沿用原始报告卡片：仅显示下载");

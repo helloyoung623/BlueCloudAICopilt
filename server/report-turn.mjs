@@ -220,7 +220,7 @@ export function createReportTurnHandlers(scope) {
     sse(res, 'tool.result', {
       callId: `report-${step}`,
       name: 'report',
-      label: background?.accepted ? '报告内容已整理，等待后台导出' : files.length ? REPORT_STEP_LABEL : `${REPORT_STEP_LABEL}未完成`,
+      label: background?.accepted || files.length ? REPORT_STEP_LABEL : `${REPORT_STEP_LABEL}未完成`,
       ok: background?.accepted === true || files.length > 0,
       round: step,
       output: {
@@ -247,14 +247,10 @@ export function createReportTurnHandlers(scope) {
       answer = NO_SOURCE_ANSWER[outcome] ?? NO_SOURCE_ANSWER['no-results']
     } else {
       answer = renderReportHtml(report, { sources, demo, formats: files.map(file => file.format) })
-      if (background) {
-        answer += background.accepted
-          ? '<p>报告内容已整理，文件会在后台导出。关闭网页不影响已经启动的导出；状态、文件及重试入口在本会话下方。</p>'
-          : background.uncertain
-            ? '<p>后台导出提交结果暂无法确认，请重新打开本会话检查状态；不要重复生成同一份文件。</p>'
-            : '<p>后台导出暂不可用；以上报告正文仍可使用，本次未确认生成文件。</p>'
-        if (background.delivery === 'pending') answer += '<p>任务已保存，但队列通知尚未确认；请在状态卡中恢复导出。</p>'
-      }
+      // The queue is not a user-facing feature. The original answer is
+      // unchanged; the original downloadable format sentence is projected
+      // from actual ready-file metadata by the client.
+      if (background && !background.accepted && !background.uncertain) failed.push(...formats);
       if (failed.length) {
         const names = failed.map(format => REPORT_FORMAT_LABELS[format] ?? format).join('、')
         answer += files.length
@@ -274,11 +270,12 @@ export function createReportTurnHandlers(scope) {
     sse(res, 'answer.start', {})
     sse(res, 'message.delta', { text: answer })
     if (state.closed) return
-    sse(res, 'answer.end', { sources: reportSources })
+    sse(res, 'answer.end', { sources: reportSources, ...(background?.accepted ? { reportJobKey: scope.reportExport.key } : {}) })
     if (state.closed) return
     sse(res, 'run.end', {
       text: answer,
       plainText: htmlToPlain(answer),
+      ...(background?.accepted ? { reportJobKey: scope.reportExport.key } : {}),
       usage: scope.ctx.usage,
       sources: reportSources,
       // 报告轮次不生成推荐追问：把剩余时间留给报告本身，保证 run.end 能在函数时限内发出。
