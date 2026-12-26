@@ -6,6 +6,10 @@
 // /api/chat 由 res.write 分批下发 SSE，测试拿到 session 句柄后可以显式追加 chunk、
 // 收尾或取消，全程不出网、不访问真实模型。
 import { createServer } from "node:http";
+import { createCloudConversationsHandler } from "../../server/cloud-conversations.mjs";
+import { issueModelToken } from "../../server/model-access.mjs";
+const CLOUD_TEST_SECRET = "test-only-cloud-history-signing-secret";
+export const cloudTestToken = (userId) => issueModelToken({ secret: CLOUD_TEST_SECRET, userId });
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, extname, join, resolve, sep } from "node:path";
@@ -100,6 +104,29 @@ function createMockApi() {
     // 演示凭证接口直接失败：回归「发送失败时草稿要留着」时用它模拟拿不到凭证。
     demoModelFail: false,
   };
+  const cloudRows = new Map();
+  mock.cloudRows = cloudRows;
+  mock.handleCloudConversations = createCloudConversationsHandler({
+    secret: CLOUD_TEST_SECRET,
+    store: {
+      async read(owner, after) {
+        if (mock.cloudFailRead) throw new Error("test cloud read failure");
+        const row = cloudRows.get(owner) ?? { revision: 0, conversations: [] };
+        return { revision: row.revision, conversations: row.conversations.filter(c => c.id > after), next: null };
+      },
+      async write(owner, { revision, upserts, deletes }) {
+        if (mock.cloudFailWrite) throw new Error("test cloud write failure");
+        const row = cloudRows.get(owner) ?? { revision: 0, conversations: [] };
+        if (row.revision !== revision) return null;
+        const rows = new Map(row.conversations.map(c => [c.id, c]));
+        deletes.forEach(id => rows.delete(id));
+        upserts.forEach(c => rows.set(c.id, c));
+        const next = { revision: revision + 1, conversations: [...rows.values()] };
+        cloudRows.set(owner, next);
+        return next.revision;
+      },
+    }
+  });
   const pendingWaiters = [];
 
   mock.recordError = (message) => {
@@ -607,6 +634,11 @@ export async function startApp(options = {}) {
       return;
     }
 
+    if (pathname === "/api/conversations") {
+      if (!hub.mock) { res.writeHead(503).end(); return; }
+      void hub.mock.handleCloudConversations(req, res);
+      return;
+    }
     if (pathname === "/api/chat") {
       if (!hub.mock) {
         res.writeHead(503, { "Content-Type": "application/json" }).end('{"error":"mock 未就绪"}');

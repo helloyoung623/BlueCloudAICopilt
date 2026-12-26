@@ -1,3 +1,4 @@
+import { cloudConversationAccount, cloudHistoryPending, flushCloudHistory, queueCloudHistory } from "./chat/cloud-conversations";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { ConversationStore } from "./chat/conversation-store";
 import { isListUnreadable, saveJSON, scopedKeyFor } from "./mode-data";
@@ -16,6 +17,9 @@ type Options = ModeSnapshot & {
 // 每次只处理变更的分区。切模式后仍保留真实模式的失败快照，重试时绝不读演示数据。
 export function useAppPersistence({ demo, conversations, projects, automationTasks, conversationStore, persistProjects }: Options) {
   const active = useRef<boolean | null>(null);
+  // Once a Google account opens this App instance, logout/account changes must never
+  // fall back to writing its conversation history to an unscoped browser key.
+  const cloudReal = useRef(Boolean(cloudConversationAccount()));
   const latest = useRef<ModeSnapshot | null>(null);
   const real = useRef<ModeSnapshot | null>(null);
   const failed = useRef(new Set<Section>());
@@ -23,7 +27,7 @@ export function useAppPersistence({ demo, conversations, projects, automationTas
   const pending = useRef(false);
 
   useEffect(() => {
-    if (demo || !Object.values(keys).some(isListUnreadable)) return;
+    if (demo || !Object.entries(keys).some(([section, key]) => !(section === "conversations" && cloudConversationAccount()) && isListUnreadable(key))) return;
     // 首次读取发生在 layout effect，等全局 Toaster 订阅完成再告知用户。
     const notice = window.setTimeout(() => {
       if (!failed.current.size) {
@@ -71,6 +75,10 @@ export function useAppPersistence({ demo, conversations, projects, automationTas
 
   const save = useCallback((mode: boolean, section: Section, snapshot: ModeSnapshot) => {
     if (!mode) real.current = snapshot;
+    if (!mode && section === "conversations" && cloudReal.current) {
+      queueCloudHistory(sanitizeConversationsForPersist(snapshot.conversations));
+      return;
+    }
     if (write(mode, section, snapshot)) {
       if (!mode && failed.current.delete(section)) {
         if (failed.current.size) notify();
@@ -130,19 +138,26 @@ export function useAppPersistence({ demo, conversations, projects, automationTas
   }, [demo, conversations, projects, automationTasks, conversationStore, flush, save]);
 
   useLayoutEffect(() => {
-    const hide = () => { if (document.visibilityState === "hidden") flush(); };
+    const hide = () => { if (document.visibilityState === "hidden") { flush(); void flushCloudHistory(); } };
     const beforeUnload = (event: BeforeUnloadEvent) => {
       flush();
+      if (cloudHistoryPending()) {
+        void flushCloudHistory();
+        event.preventDefault();
+        event.returnValue = true;
+      }
       if (!failed.current.size) return;
       notify();
       event.preventDefault();
       event.returnValue = true;
     };
+    window.addEventListener("bluecloud:flush-conversations", flush);
     window.addEventListener("beforeunload", beforeUnload);
     window.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", hide);
     return () => {
       window.clearTimeout(timer.current);
+      window.removeEventListener("bluecloud:flush-conversations", flush);
       window.removeEventListener("beforeunload", beforeUnload);
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", hide);

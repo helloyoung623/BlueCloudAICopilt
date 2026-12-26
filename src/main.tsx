@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from "./app/App"
+import { CloudHistoryGate } from "./app/chat/cloud-history-gate"
 import { loggedIn } from "./app/login-session"
 import LoginPage from "./app/login-page"
 import { LocaleProvider } from "./app/i18n"
@@ -25,7 +26,7 @@ const root = ReactDOM.createRoot(document.getElementById('root')!)
 function AppPage() {
   return (
     <DemoModePage>
-      {isLoginRoute() ? <><LoginPage /><Toaster position="top-center" /></> : <App />}
+      {isLoginRoute() ? <><LoginPage /><Toaster position="top-center" /></> : <CloudHistoryGate><App /></CloudHistoryGate>}
     </DemoModePage>
   )
 }

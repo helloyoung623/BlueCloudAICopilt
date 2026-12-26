@@ -1,3 +1,4 @@
+import { cloudConversationAccount } from "../chat/cloud-conversations";
 import { logout } from "../login-session";
 import { forwardRef, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "../toast";
@@ -771,7 +772,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   // 「更多 → 自定义导航」的编辑器（Figma 10427:65864）。
   // 状态放全局 store：工作台面板「添加到导航」后的 toast 也能拉起同一个弹窗。
   const navEditorOpen = useNavEditorOpen();
-  const standaloneTasks = tasks.filter(item => item.projectId === undefined && !item.archived && !item.pinned);
+  const standaloneTasks = tasks.filter(item => (item.projectId === undefined || (cloudConversationAccount() && !projects.some(project => project.id === item.projectId))) && !item.archived && !item.pinned);
   const { enteringIds: enteringTaskIds, ghosts: taskExitGhosts } = useStandaloneTaskMotion(standaloneTasks, hiddenTaskIds, domainTasks);
   // 把退出中的 ghost 行插回它原来在列表里的位置：同一时刻删掉多条时，后面的 ghost 依次前移一位
   const taskListEntries: Array<{ kind: "task"; task: SidebarTask } | { kind: "ghost"; ghost: TaskExitGhost }> = [];
