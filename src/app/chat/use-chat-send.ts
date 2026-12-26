@@ -145,14 +145,14 @@ type SendContext = {
   applyToConversation: (id: number, update: (messages: Message[]) => Message[]) => void;
   setHistory: React.Dispatch<React.SetStateAction<HistoryItem[]>>;
   activeHistoryIdRef: React.RefObject<number | null>;
-  nextHistoryId: React.RefObject<number>;
+  nextHistoryId: React.MutableRefObject<number>;
   setActiveHistoryId: (id: number | null) => void;
   activeProjectId: number | null;
   selectedProjectId: number | null;
   setSelectedProjectId: (id: number | null) => void;
   setActiveProjectId: (id: number | null) => void;
-  projectsRef: React.RefObject<ProjectItem[]>;
-  modeSwitchSeq: React.RefObject<number>;
+  projectsRef: React.MutableRefObject<ProjectItem[]>;
+  modeSwitchSeq: React.MutableRefObject<number>;
   persistLocalApproval: () => void;
   applyTasks: React.Dispatch<React.SetStateAction<AutomationTask[]>>;
   detailContentRef: React.RefObject<HTMLDivElement | null>;

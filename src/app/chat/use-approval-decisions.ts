@@ -26,7 +26,7 @@ export function useApprovalDecisions({
   conversationStore: ConversationStore;
   applyToConversation: (id: number, update: (messages: Message[]) => Message[]) => void;
   persistLocalApproval: () => void;
-  projectsRef: React.RefObject<ProjectItem[]>;
+  projectsRef: React.MutableRefObject<ProjectItem[]>;
   persistProjects: (demo: boolean, list: ProjectItem[]) => boolean;
   setProjects: React.Dispatch<React.SetStateAction<ProjectItem[]>>;
   performDeleteChatTask: (id: number) => void;

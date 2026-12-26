@@ -15,8 +15,8 @@ export function useProjectImports({
     setProjects, modeSwitchSeq, projectsRef, persistProjects
 }: {
   setProjects: React.Dispatch<React.SetStateAction<ProjectItem[]>>;
-  modeSwitchSeq: React.RefObject<number>;
-  projectsRef: React.RefObject<ProjectItem[]>;
+  modeSwitchSeq: React.MutableRefObject<number>;
+  projectsRef: React.MutableRefObject<ProjectItem[]>;
   persistProjects: (demo: boolean, list: ProjectItem[]) => boolean;
 }) {
   // TaskPanel（文件导入悬浮面板，9753:63653）：状态提到根组件，切换页面不中断；
