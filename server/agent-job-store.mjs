@@ -3,7 +3,15 @@ import pg from 'pg'
 
 export function jobPool(env = process.env) {
   if (env.AGENT_JOBS !== '1' || !env.DATABASE_URL?.trim()) return null
-  const pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 2, connectionTimeoutMillis: 5000, query_timeout: 10000 })
+  const ca = env.DATABASE_CA_CERT?.trim()
+  // pg's URI parser can replace an explicit SSL object when the URI carries
+  // SSL query parameters. Never let one bypass official CA verification.
+  if (ca) {
+    const url = new URL(env.DATABASE_URL)
+    for (const name of url.searchParams.keys()) if (/^(ssl|uselibpqcompat)/i.test(name)) throw Error('DATABASE_URL must omit SSL parameters when DATABASE_CA_CERT is set')
+  }
+  const pool = new pg.Pool({ connectionString: env.DATABASE_URL, max: 2, connectionTimeoutMillis: 5000, query_timeout: 10000,
+    ...(ca ? { ssl: { ca, rejectUnauthorized: true } } : {}) })
   pool.on('error', () => console.error('agent.jobs.connection_failed'))
   return pool
 }

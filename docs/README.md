@@ -57,7 +57,7 @@
 ### 如何启用
 
 1. 先在隔离环境验证。Node 22 环境执行 `node scripts/check-agent-jobs.mjs`，需要 PATH 中有 PostgreSQL 的 initdb、pg_ctl，使用普通用户运行。脚本创建临时 Unix socket 数据库，模拟 auth.users 和本机 Storage 接口，启动两个独立 worker 进程，退出后清理。现有审批验证另见 `pnpm test:approval-postgres`。
-2. 经审核后，目标 Supabase 需要已有的 generated reports 迁移及新增的 `supabase/migrations/20261226141651_agent_jobs.sql`。私有 schema `bluecloud_jobs` 不加入 Data API 暴露列表，表开启 RLS，anon 和 authenticated 没有访问权。数据库服务端连接需有表所有者权限，建议独立受限角色拥有此表，API 与 worker 连接同一数据库。使用受信的 TLS 连接，Serverless 端优先使用[事务连接池](https://supabase.com/docs/guides/database/connecting-to-postgres)，每实例最多两个连接。上线前在测试项目核对[权限和 RLS](https://supabase.com/docs/guides/database/postgres/row-level-security)。
+2. 经审核后，目标 Supabase 需要已有的 generated reports 迁移及新增的 `supabase/migrations/20261226141651_agent_jobs.sql`。私有 schema `bluecloud_jobs` 不加入 Data API 暴露列表，表开启 RLS，anon 和 authenticated 没有访问权。数据库服务端连接需有表所有者权限，建议独立受限角色拥有此表，API 与 worker 连接同一数据库。使用受信的 TLS 连接，若系统根证书无法验证数据库证书，则服务端设置官方 `DATABASE_CA_CERT`（完整 PEM），连接串不要携带 sslmode/sslrootcert 等参数，程序启用证书校验而非关闭验证。Serverless 端优先使用[事务连接池](https://supabase.com/docs/guides/database/connecting-to-postgres)，每实例最多两个连接。上线前在测试项目核对[权限和 RLS](https://supabase.com/docs/guides/database/postgres/row-level-security)。
 3. API 和 worker 的进程环境都设置 `AGENT_JOBS=1` 和 `DATABASE_URL`。API 沿用 `MODEL_SWITCH_SECRET`，worker 沿用同一项目的 `SUPABASE_URL` 和 `SUPABASE_SERVER_SECRET_KEY`。密钥仅放服务端。先准备 worker，再开放接口。单独启用 API 会积压任务。
 4. 在受信任的 Node 主机上运行 `node scripts/agent-worker.mjs --watch`，空闲时每 3 秒查询，进程退出由主机负责重启。也可由外部调度执行 `node scripts/agent-worker.mjs --once`，每次最多执行一步，一个格式至少两步。没有创建常驻服务或定时配置。停用时先停止入队，处理完剩余任务，再关闭 worker 和开关。关闭开关不删除数据库记录。
 

@@ -116,3 +116,17 @@ test('queue failure returns committed job and explicit pending delivery; same-ke
   assert.equal(calls,3)
   assert.equal((await call(store,{...wake,notify:null})).status,405)
 })
+
+test('optional official database CA enforces certificate verification without URI SSL overrides',async()=>{
+  const url='postgresql://background@localhost/db'
+  const legacy=jobPool({AGENT_JOBS:'1',DATABASE_URL:url})
+  assert.equal(legacy.options.ssl,undefined)
+  await legacy.end()
+  const ca='-----BEGIN CERTIFICATE-----\nexample\n-----END CERTIFICATE-----'
+  const verified=jobPool({AGENT_JOBS:'1',DATABASE_URL:url,DATABASE_CA_CERT:ca})
+  assert.deepEqual(verified.options.ssl,{ca,rejectUnauthorized:true})
+  await verified.end()
+  for(const option of ['sslmode=disable','sslrootcert=anything','ssl=true','uselibpqcompat=true']){
+    assert.throws(()=>jobPool({AGENT_JOBS:'1',DATABASE_URL:url+'?'+option,DATABASE_CA_CERT:ca}),/omit SSL parameters/)
+  }
+})
