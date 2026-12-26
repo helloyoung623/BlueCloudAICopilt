@@ -1,3 +1,5 @@
+import { bindTaskAdapter, observeEvent, taskOutcomeOf } from './agent-metrics.mjs'
+import { createTaskOutcome } from './task-outcome.mjs'
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 import { issueModelToken, safeEqual } from './model-access.mjs'
@@ -26,7 +28,8 @@ export function unsupportedScheduledTask(job,messages) {
 }
 
 class Capture extends EventEmitter {
-  headers={}; statusCode=200; headersSent=false; writableEnded=false; buffer=''; answer=null; error=null; question=false; paused=false; toolFailures=0; unsupported=false
+  headers={}; statusCode=200; headersSent=false; writableEnded=false; buffer=''; answer=null; error=null; task=createTaskOutcome({scheduled:true})
+  constructor(){super();this.once('close',()=>this.task.event('close'))}
   setHeader(k,v){this.headers[k]=v}
   writeHead(status,headers={}){this.statusCode=status;Object.assign(this.headers,headers);this.headersSent=true}
   write(chunk){this.buffer+=String(chunk);this.drain();return true}
@@ -41,18 +44,18 @@ class Capture extends EventEmitter {
       try {
         const d=JSON.parse(data)
         if(event==='run.error')this.error=d.code??'MODEL_ERROR'
-        if(event==='run.paused'||event==='approval.required')this.paused=true
-        if(event==='tool.result'&&d.ok===false)this.toolFailures++
-        if(event==='report.file'||event==='workbench.spec'||event==='workbench.ready')this.unsupported=true
+        this.task.event(event,d)
         if(event==='run.end'){
-          if(d.questionRequired)this.question=true
           if(typeof d.plainText==='string'&&d.plainText.trim()&&typeof d.text==='string')this.answer=d
         }
-      } catch {this.error='INVALID_EVENT'}
+      } catch {this.error='INVALID_EVENT';this.task.event('run.error')}
     }
     if(this.buffer.length>4*1024*1024){this.error='EVENT_LIMIT';this.buffer='';this.emit('close')}
   }
 }
+
+// 已经写入或无法确认写入结果时，任何传输错误都不得重放任务。
+const unsafeToRetry = outcome => outcome?.status === 'unknown' || outcome?.reason === 'effect_executed'
 
 export async function executeScheduledTask(job,{
   handle=async(req,res,owner)=>(await import('./index.mjs')).handleScheduledChat(req,res,owner),
@@ -60,26 +63,48 @@ export async function executeScheduledTask(job,{
   timeoutMs=75000,
 }={}) {
   const start=Date.now()
-  const result=(code,detail={})=>({code,durationMs:Date.now()-start,...detail})
+  const res=new Capture()
+  const currentOutcome=()=>{
+    const captured=res.task.finish(res.statusCode)
+    const observed=taskOutcomeOf(res)
+    if(captured.reason==='unconfirmed_effect'||observed?.reason==='unconfirmed_effect')
+      return observed?.reason==='unconfirmed_effect'?observed:captured
+    return observed??captured
+  }
+  const result=(code,detail={})=>{
+    const taskOutcome=currentOutcome()
+    return {code,durationMs:Date.now()-start,...detail,taskOutcome,
+      ...(unsafeToRetry(taskOutcome)?{retryable:false}:{})}
+  }
   const messages=scheduledMessages(job)
-  if(unsupportedScheduledTask(job,messages))return result('unsupported')
-  if(!secret)return result('model_error')
+  if(unsupportedScheduledTask(job,messages)){res.task.event('task.signal','unsupported');return result('unsupported')}
+  if(!secret){res.task.event('run.error');return result('model_error')}
   const modelToken=issueModelToken({secret,scope:'scheduled',userId:job.owner_id,ttlMs:120000})
   const req=Readable.from([Buffer.from(JSON.stringify({messages,modelToken,automationRun:true,runId:Date.now()}))])
   req.headers={};req.socket={remoteAddress:'127.0.0.1'};req.method='POST';req.url='/api/chat'
-  const res=new Capture()
+  const unbind=bindTaskAdapter(res,res.task)
   let timedOut=false
-  const timer=setTimeout(()=>{timedOut=true;res.emit('close')},timeoutMs)
+  const timer=setTimeout(()=>{
+    timedOut=true
+    observeEvent(res,'task.signal','timeout')
+    res.emit('close')
+  },timeoutMs)
   try {await handle(req,res,job.owner_id)}
-  catch {return result('model_error',{retryable:true})}
-  finally{clearTimeout(timer)}
+  catch {
+    res.task.event('run.error')
+    if(!timedOut)return result('model_error',{retryable:true})
+  }
+  finally{clearTimeout(timer);unbind()}
   if(timedOut)return result('timeout',{retryable:true})
   if(res.statusCode===429)return result('quota')
   if(res.statusCode>=400)return result('model_error',{retryable:res.statusCode>=500})
-  if(res.paused)return result('approval_required')
-  if(res.question)return result('question_required')
-  if(res.unsupported)return result('unsupported')
-  if(res.error||res.toolFailures||!res.answer)return result('model_error',{retryable:Boolean(res.error)})
+  // 真正的 handler 还知道未上屏的能力/预算信号。独立 SSE 适配器走同一判定。
+  const taskOutcome=currentOutcome()
+  const code={waiting_approval:'approval_required',waiting_input:'question_required',
+    unsupported:'unsupported',cancelled:'cancelled'}[taskOutcome.status]
+  if(code)return result(code)
+  if(res.error||taskOutcome.status!=='completed'||!res.answer)
+    return result('model_error',{retryable:Boolean(res.error)})
   const {text,plainText,sources,followUps}=res.answer
   return result('completed',{text,plainText,sources:Array.isArray(sources)?sources:[],followUps:Array.isArray(followUps)?followUps:[]})
 }
@@ -90,7 +115,8 @@ export async function runScheduledTick(store,execute=executeScheduledTask) {
   if(!job)return false
   let result
   try {result=job.blocked?{code:job.blocked,durationMs:0}:await execute(job)}
-  catch {result={code:'model_error',retryable:true,durationMs:0}}
+  catch(error) {result={code:'model_error',retryable:true,durationMs:0,taskOutcome:error?.taskOutcome}}
+  if(unsafeToRetry(result.taskOutcome))result={...result,retryable:false}
   if(result.retryable&&await store.retry(job))return true
   return await store.finish(job,result)
 }

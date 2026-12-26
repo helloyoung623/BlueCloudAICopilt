@@ -52,6 +52,9 @@ const MIME = {
 }
 
 export function sendJson(res, status, payload) {
+  if (status >= 400 && ['unknown', 'executed', 'not_executed'].includes(payload?.outcome)) {
+    observeEvent(res, 'task.http', { outcome: payload.outcome })
+  }
   const body = JSON.stringify(payload)
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body) })
   res.end(body)

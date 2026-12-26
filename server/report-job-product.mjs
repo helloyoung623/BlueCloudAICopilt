@@ -54,6 +54,20 @@ export async function findExistingPreparedReport(context, store = productStore()
   catch { return null }
 }
 
+// 任务完成后 payload 可能已清空。只信任同一所有者、会话和请求的 ready 文件映射，
+// 删除墓碑或查询失败时不推断已交付，也不重新发起研究或导出。
+export async function verifiedExportState(context, previous, store = productStore()) {
+  if (previous.state !== 'succeeded') return previous.state ?? 'unknown'
+  try {
+    const rows = await store.listProduct(context.owner, context.conversationId)
+    const ready = rows.find(r => r.id === previous.id && r.request_key === context.key && r.state === 'succeeded')
+    if (!ready?.formats?.length || !ready.files?.length) return 'unknown'
+    const delivered = new Set(ready.files.filter(f => f.file_id && Number(f.size_bytes) > 0).map(f => f.format))
+    if (!ready.formats.some(format => delivered.has(format))) return 'unknown'
+    return ready.formats.every(format => delivered.has(format)) ? 'succeeded' : 'partial'
+  } catch { return 'unknown' }
+}
+
 export async function enqueuePreparedReport(context, input, { store = productStore(), notify = store ? createJobNotifier(store) : null } = {}) {
   if (!context || !store || !notify) return { accepted: false }
   const payload = preparedReportPayload(context, input)

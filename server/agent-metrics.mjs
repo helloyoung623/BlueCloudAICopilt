@@ -1,18 +1,37 @@
 import { randomUUID } from 'node:crypto'
+import { createTaskOutcome } from './task-outcome.mjs'
 
 const observers = new WeakMap()
+const adapters = new WeakMap()
+// 轻量调度适配器没有独立 observeAgentRun 时也接收服务端内部信号。
+export function bindTaskAdapter(res, task) {
+  adapters.set(res, task)
+  return () => adapters.delete(res)
+}
+const outcomes = new WeakMap()
+export const taskOutcomeOf = res => outcomes.get(res)
+
+// 真实请求即使未开启日志也记录业务结果。离线 v1 流指标调用仍保持原字段。
+export function observeAgentRun(route, res, run, options) {
+  return observeRun(route, res, run, { ...options, business: true })
+}
 
 // Never merge an event into the log. Even runId and tool labels can be user controlled.
 export function observeEvent(res, event, data) {
-  observers.get(res)?.(event, data)
+  const observer = observers.get(res)
+  if (observer) observer(event, data)
+  else if (event === 'task.signal' || event === 'task.http') adapters.get(res)?.event(event, data)
 }
 
 export async function observeRun(route, res, run, {
+  business = false,
   enabled = process.env.AGENT_METRICS === '1',
   now = () => performance.now(),
   emit = line => console.log(line),
 } = {}) {
-  if (!enabled) return run()
+  if (!enabled && !business) return run()
+  const task = business ? createTaskOutcome({ scheduled: route === 'automation-scheduled' }) : null
+  outcomes.delete(res)
   const start = now()
   const elapsed = () => Math.round(now() - start)
   const row = {
@@ -22,11 +41,18 @@ export async function observeRun(route, res, run, {
   }
   let started = false
   let closed = false
-  const close = () => { closed = true }
+  const close = () => { closed = true; task?.event('close') }
   res.once?.('close', close)
   observers.set(res, (name, data) => {
-    if (closed) return
+    // 断开后不再计入流事件，仍接收写入结果，不能把已发生或未确认的效果当作取消。
+    if (closed) {
+      if (['task.signal', 'task.http', 'tool.result', 'run.error'].includes(name)) task?.event(name, data)
+      return
+    }
+    task?.event(name, data)
+    if (!enabled) return
     switch (name) {
+      case 'task.http': started = true; row.outcome = 'error'; break
       case 'run.start': case 'run.resume': started = true; break
       case 'message.delta': if (data?.text) row.firstDeltaMs ??= elapsed(); break
       case 'tool.call': row.toolCalls++; break
@@ -54,12 +80,20 @@ export async function observeRun(route, res, run, {
   try {
     return await run()
   } catch (error) {
-    if (!closed) row.outcome = 'error'
+    if (!closed) {
+      row.outcome = 'error'
+      task?.event('run.error')
+    }
     throw error
   } finally {
     observers.delete(res)
     res.off?.('close', close)
-    if (started) {
+    if (task) {
+      const outcome = task.finish(res.statusCode)
+      outcomes.set(res, outcome)
+      row.taskOutcome = outcome
+    }
+    if (enabled && started) {
       try { emit(JSON.stringify({ ...row, durationMs: elapsed() })) } catch { /* telemetry is best effort */ }
     }
   }

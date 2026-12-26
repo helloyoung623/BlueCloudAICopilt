@@ -170,6 +170,7 @@ export function createReportTurnHandlers(scope) {
     // 没进报告的来源（被链接去重 / 上限截掉）不能拿来消除提示。
     // 趋势问法说明年份字样的局限，不能把发布时间或年份字样当成逐年数据。
     if (report) {
+      if (report.complete === false) scope.ctx.taskSignal?.('report_incomplete')
       const reviewed = await reviewTasks(scope.ctx, { ...state, toolLog: log }, JSON.stringify({
         summary: report.summary, sections: report.sections, formats,
       }))
