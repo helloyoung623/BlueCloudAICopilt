@@ -27,5 +27,7 @@ test("PPT 需求确认弹层的确认按钮用真实点击能推进到下一阶�
     assert.ok(state, "应进入大纲阶段并弹出大纲弹层");
     assertInsideChat(state, "大纲弹层");
     assert.equal(state.panel.width, state.chat.width - 32, "大纲弹层宽度应随对话区收缩");
-  });
+  // This fixture asserts real hit testing and layout, not demo waiting duration. Only the
+  // existing demo 15/24s timers and unrelated startup logo are accelerated by the harness.
+  }, {skipSplash:true,fastPptTimers:true});
 });
