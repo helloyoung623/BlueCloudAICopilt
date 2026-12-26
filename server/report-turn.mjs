@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { observeEvent } from './agent-metrics.mjs'
 import { reviewTasks } from './task-plan.mjs'
 import { researchRounds } from './research-rounds.mjs'
 import TOOL_ICONS from './tool-icons.json' with { type: 'json' }
@@ -43,8 +44,25 @@ export function buildFormatQuestion(excluded, candidates) {
   return `<p>你要求不要 ${excludedNames.join('、')}，但没说换成哪种格式。需要 ${choices}？回我${examples}就行，我再按你选的格式整理成报告。</p>`
 }
 
+// 入口重试和并发入队冲突只回放原任务。队列已清空 payload 时不拼接后到请求的正文或来源。
+export function emitExistingReport(res, sse, key, { payload, state }, usage = null) {
+  const report = Array.isArray(payload?.report?.sections) && Array.isArray(payload.sources) ? payload.report : null
+  const answer = report ? renderReportHtml({ uncertain: [], limitations: [], ...report },
+    { sources: payload.sources, demo: false, formats: [] }) : ''
+  const sources = report ? payload.sources.map(source => ({
+    title: source.title, ...(source.url ? { url: source.url } : {}), kind: 'web',
+  })) : []
+  sse(res, 'answer.start', {})
+  observeEvent(res, 'task.export', state)
+  if (report?.complete === false) observeEvent(res, 'task.signal', 'report_incomplete')
+  if (answer) sse(res, 'message.delta', { text: answer })
+  sse(res, 'answer.end', { sources, reportJobKey: key })
+  sse(res, 'run.end', { text: answer, plainText: htmlToPlain(answer), usage, sources, followUps: [],
+    reportJobKey: key, reportJobExisting: true })
+}
+
 // ctx / reportExport 由调用方实时提供，预算、响应和状态延续同一轮原值。
-export function createReportTurnHandlers(scope) {
+export function createReportTurnHandlers(scope, { store, notify } = {}) {
   const { res, controller, modelConfigs, state, sse, reportPlan, turnStartedAt, REPORT_MODEL_MAX_MS, REPORT_MIN_MODEL_MS } = scope
   // ── 调研报告轮次：草稿 → 结构化报告 → 渲染文件 → 正文 ──────────────────────
   // 与工作台轮次同一套写法：重活留在闭包里，图状态里只有可序列化数据。
@@ -170,7 +188,6 @@ export function createReportTurnHandlers(scope) {
     // 没进报告的来源（被链接去重 / 上限截掉）不能拿来消除提示。
     // 趋势问法说明年份字样的局限，不能把发布时间或年份字样当成逐年数据。
     if (report) {
-      if (report.complete === false) scope.ctx.taskSignal?.('report_incomplete')
       const reviewed = await reviewTasks(scope.ctx, { ...state, toolLog: log }, JSON.stringify({
         summary: report.summary, sections: report.sections, formats,
       }))
@@ -190,8 +207,11 @@ export function createReportTurnHandlers(scope) {
     const failed = []
     // Only the file-render/publish phase moves to the durable queue. Research,
     // citation validation and report content preparation are unchanged.
+    let existing
     const background = report && formats.length && !demo && scope.reportExport
-      ? await enqueuePreparedReport(scope.reportExport, { report, sources, formats })
+      ? await enqueuePreparedReport(scope.reportExport, { report, sources, formats }, {
+          store, notify, onExisting: original => { existing = original },
+        })
       : null
     if (report && formats.length && !background) {
       const generatedAt = new Date()
@@ -232,6 +252,9 @@ export function createReportTurnHandlers(scope) {
       },
     })
     if (state.closed) return
+
+    if (existing) return emitExistingReport(res, sse, scope.reportExport.key, existing, scope.ctx.usage)
+    if (report?.complete === false) scope.ctx.taskSignal?.('report_incomplete')
 
     // 文件先发给前端落盘（base64 → IndexedDB），正文随后到：卡片出现在回答下方时内容已经在本地。
     for (const file of files) {

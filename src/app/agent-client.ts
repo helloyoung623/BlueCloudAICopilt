@@ -58,6 +58,7 @@ export type StreamChatOptions = {
   // 意图确认卡片提交时回传的结构化标记（服务端签发 token + 用户的结构化回答）。
   continuation?: { token: string; answers: Record<string, unknown>; skipped?: boolean };
   conversationKey?: string;
+  operationUnconfirmed?: boolean;
   reportExport?: { conversationId: number; key: string };
   onEvent: (event: AgentEvent) => void;
 };
@@ -100,7 +101,7 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
     try {
       return await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, runId, ...(model ? { model } : {}), ...(token ? { modelToken: token } : {}), ...(automationRun ? { automationRun: true } : {}), ...(automationSeed ? { automationSeed } : {}), ...(workbench ? { workbench: true } : {}), ...(continuation ? { continuation } : {}), ...(conversationKey ? { conversationKey } : {}), ...(reportExport ? { reportExport } : {}) }),
+        body: JSON.stringify({ messages, runId, ...(options.operationUnconfirmed ? { operationUnconfirmed: true } : {}), ...(model ? { model } : {}), ...(token ? { modelToken: token } : {}), ...(automationRun ? { automationRun: true } : {}), ...(automationSeed ? { automationSeed } : {}), ...(workbench ? { workbench: true } : {}), ...(continuation ? { continuation } : {}), ...(conversationKey ? { conversationKey } : {}), ...(reportExport ? { reportExport } : {}) }),
         signal,
       })
     } catch (error) {

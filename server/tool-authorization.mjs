@@ -6,11 +6,18 @@ import { userUrls } from './web-reader.mjs'
 const scheduledReads = new Set(['get_current_time', 'calculate', 'get_weather', 'web_search', 'read_url', 'stock_quote'])
 export function modeAllows(name, input) {
   const risk = riskOf(name)
-  if (risk === 'unclassified') return false
+  if (risk === 'unclassified' || (input.operationUnconfirmed && risk !== 'read')) return false
   if (input.scheduled) return risk === 'read' && scheduledReads.has(name)
   if (name === 'create_automation' && input.automationRun) return false
   if (risk === 'dangerous') return !input.demoMode && testToolsEnabled()
   return true
+}
+
+// 前置保存失败只允许无副作用的问答。报告和工作台有独立执行路径，不能仅依赖工具表。
+export function needsSavedOperation({ reportRound, workbenchRound, workbenchNeedsClarify, intentMode, automationSeed, messages, continuation, lastUserText }) {
+  // 澄清判定可能直接转入构建，必须在调用判定模型之前拦截。
+  return Boolean(reportRound || workbenchRound || workbenchNeedsClarify || intentMode === 'workbench' || automationSeed
+    || requestsAutomationCreation(lastUserText) || continuesAutomationCreation(messages, { continuation }))
 }
 
 // 两种恢复存储都必须核对原先的模式和账号。owner 来自服务端验签，不能由恢复请求指定。

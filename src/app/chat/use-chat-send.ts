@@ -14,7 +14,7 @@ import { useLocale } from "../i18n";
 import { currentModelRequest, ensureDemoModelResult } from "../model-store";
 import type { ChatAttachment } from "../components/attachment-tray";
 import { toast } from "../toast";
-import { type AgentEvent } from "../agent-client";
+import { streamChat, type AgentEvent } from "../agent-client";
 import { condenseAutomationTitle } from "../automation-title";
 import { resolveCardSample } from "./shortcut-routing.ts";
 import { detectIntent } from "../../../server/intent.mjs";
@@ -34,12 +34,13 @@ import {
 import { finalizeBodyOnlyMessages, finalizeInterruptedMessages, isGenerating } from "./generation-state";
 import type { useGenerationRuns } from "./use-generation-runs";
 import { startAgentStream } from "./agent-stream";
+import { automationSlots, insertAutomation, readOnlyChat, sendOperation } from "./send-operation.ts";
 import { newReportExport } from "./report-jobs";
 import type { PptStage } from "../ppt/types";
 import { type AutomationLaunch } from "../automation/launch";
 import { applyExecutionEvent } from "./execution-events";
 import { inputDraftScopeKey } from "./input-drafts";
-import { cloudConversationAccount } from "./cloud-conversations";
+import { cloudConversationAccount, currentCloudSession, flushCloudHistory } from "./cloud-conversations";
 import { storeReportFile,isCloudReportDeleted } from "./report-file";
 import type { ReportFileEvent } from "./report-file";
 import type { ProjectItem } from "../projects/types";
@@ -389,6 +390,9 @@ export function useChatSend({
     // 非演示模式默认 DeepSeek（服务端降级智谱），需已解锁（退出演示模式时验证过）。
     const demoMode = getDemoMode();
     const reportOwner = demoMode ? null : cloudConversationAccount();
+    const modeSequence = modeSwitchSeq.current;
+    const sameOwner = () => modeSequence === modeSwitchSeq.current && demoMode === getDemoMode()
+      && (demoMode || reportOwner === cloudConversationAccount());
     // 快捷入口的示例卡片只在演示模式命中；真实模式这些消息必须走 /api/chat。
     const cardSample = isIntentAnswer ? null : resolveCardSample(text, demoMode);
     // 「立即执行」和普通提问一样真实走模型（演示模式用智谱演示凭证），不发本地模拟流。
@@ -430,7 +434,7 @@ export function useChatSend({
         modelRequest = currentModelRequest();
       }
     }
-    if (demoMode !== getDemoMode()) {
+    if (!sameOwner()) {
       // 没发出去：草稿原样留着，凭证请求的结果也不作数。
       dropSentDraft();
       toast.error(t("模式已切换，请重新发送"));
@@ -531,7 +535,12 @@ export function useChatSend({
     generationRuns.claimRun(convId, runId);
     // 弹窗创建自动化任务：这一轮的结构化条件按「会话+轮次」登记，
     // 服务端据此补齐工具参数（模型不用再追问），前端据此保证任务与卡片跟弹窗一致
-    if (options?.launch) launchAutomation.current.set(`${convId}:${runId}`, options.launch);
+    const priorSend = isRetry ? retryBase[retryFrom!] : undefined;
+    const savedLaunch = priorSend?.automationLaunch;
+    const launchRequest = options?.launch ?? (savedLaunch ? {
+      seed: savedLaunch.seed, meta: { ...savedLaunch.meta, attachments: priorSend?.attachments },
+    } : undefined);
+    if (launchRequest) launchAutomation.current.set(`${convId}:${runId}`, launchRequest);
     // 项目选择器属于「用户当前所在落点」：等待期间用户已经切走时，这里复位的是别人的项目。
     if (atSendScope) setSelectedProjectId(null);
     // 演示入口（Figma 9369:50206 用户消息变体）：
@@ -561,7 +570,21 @@ export function useChatSend({
     // 首页推荐问题「找出近一周的邮件」也走 Outlook 邮件卡片演示
     const cardDemo = cardSample;
     const useRealAgent = !shouldGeneratePpt && !cardDemo;
-    const reportExport = useRealAgent ? newReportExport(convId, demoMode, isRetry ? retryBase[retryFrom!]?.reportExportKey : undefined) : undefined;
+    const operation = sendOperation(priorSend);
+    const automationActions = Array.isArray(priorSend?.automationActions) ? [...priorSend.automationActions] : [];
+    const replayAutomation = automationActions.length > 0;
+    const receipts = { ...priorSend?.automationReceipts };
+    const nextAutomationId = automationSlots(operation, convId, demoMode, automationActions);
+    const automationRun = options?.automationRun === true || priorSend?.automationRun === true;
+    const reportExport = useRealAgent ? newReportExport(convId, demoMode, operation.operationId) : undefined;
+    const sendMetadata = {
+      ...(useRealAgent ? operation : {}),
+      ...(automationRun ? { automationRun: true } : {}),
+      ...(reportExport ? { reportExportKey: reportExport.key } : {}),
+      ...(launchRequest ? { automationLaunch: {
+        seed: launchRequest.seed, meta: { ...launchRequest.meta, attachments: undefined },
+      } } : {}),
+    };
     const processText = text || "处理上传的文件";
     // 同一会话里发起新一轮前，先把上一轮没收尾的残留收掉：断开旧请求、保留已收到的正文、
     // 把没跑完的执行过程标记为「已停止生成」。否则旧轮次会一直转圈，正文也永远打不完。
@@ -633,10 +656,10 @@ export function useChatSend({
         if (isRetry) {
           const source = isNewConversation ? retryBase : prev;
           const next = retryUserMessages(source, retryFrom!, processWithIntent);
-          if (reportExport && next[retryFrom!]?.role === "user") next[retryFrom!] = { ...next[retryFrom!], reportExportKey: reportExport.key };
+          if (next[retryFrom!]?.role === "user") next[retryFrom!] = { ...next[retryFrom!], ...sendMetadata };
           return next;
         }
-        const hiddenAnswer: Message = { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments, ...(reportExport ? { reportExportKey: reportExport.key } : {}), ...(isIntentAnswer ? { hidden: true } : {}) };
+        const hiddenAnswer: Message = { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments, ...sendMetadata, ...(isIntentAnswer ? { hidden: true } : {}) };
         // 多轮意图确认：上一轮的同一条执行过程正等着这次确认，回答后继续沿用它，
         // 把本轮引导文案与回答记录追加到过程里（不再另起过程，记录也不会掉到过程外）。
         const waitingIndex = answeredRound
@@ -666,7 +689,7 @@ export function useChatSend({
         return [...freezePrevious(prev), hiddenAnswer, processWithIntent];
       };
       applyToConversation(convId, appendRun);
-      if (options?.intentConfirmationId) persistLocalApproval();
+      if (useRealAgent || options?.intentConfirmationId) persistLocalApproval();
     }
     // 这一轮进入「生成中」：请求开始 → 正文结束（answer.end）之间，发送按钮是「暂停生成」。
     generationRuns.begin(convId, runId);
@@ -786,7 +809,42 @@ export function useChatSend({
       };
 
       // 会话 + runId 守卫和结束事件判定由 agent-stream 服务负责；这里只把事件映射成消息。
+      // applyTasks 在同步任务快照上执行更新。已有任务（含暂停、编辑和历史记录）永远优先。
+      let automationRejected = false;
+      const rejectAutomation = () => {
+        automationRejected = true;
+        pendingAutomation.current.delete(`${convId}:${runId}`);
+        launchAutomation.current.delete(`${convId}:${runId}`);
+        // 与已有发送失败一致，不展示模型声称创建成功的后续正文或卡片。
+        clearProcessAndFail();
+        persistLocalApproval();
+      };
+      const saveAutomation = (candidate: AutomationTask) => {
+        let card: Message["automation"];
+        applyTasks(current => {
+          const saved = insertAutomation(current, candidate, receipts, replayAutomation);
+          card = saved.card;
+          return saved.tasks;
+        });
+        if (card) {
+          receipts[candidate.id] = "applied";
+          const actions = [...automationActions];
+          applyToConversation(convId, messages => messages.map(message =>
+            message.role === "user" && message.operationId === operation.operationId
+              ? { ...message, automationActions: actions, automationReceipts: { ...receipts, ...message.automationReceipts } } : message));
+          persistLocalApproval();
+        }
+        return card;
+      };
+      let operationConfirmed = false;
+      const saveAnswer = () => {
+        if (!operationConfirmed || !sameOwner()) return;
+        // 同步 store 先于 React 提交，不能等待下一次防抖才写入完成的正文。
+        persistLocalApproval();
+        void flushCloudHistory();
+      };
       const handleEvent = (event: AgentEvent) => {
+        if (!sameOwner() || automationRejected) return;
         if (event.type === "approval.required") {
           const data = event.data as Record<string, unknown>;
           const approval = { threadId: String(data.threadId), approvalId: String(data.approvalId), label: String(data.label), summary: String(data.summary), status: "pending" as const, targetName: typeof data.targetName === "string" ? data.targetName : undefined, conversationKey: typeof data.conversationKey === "string" ? data.conversationKey : undefined };
@@ -988,7 +1046,8 @@ export function useChatSend({
               // 最后才是「就」的内容；到这里再过一次收敛，保证 15 字左右、最多 30 字。
               const goal = launch?.meta.goal ?? created.goal;
               const title = condenseAutomationTitle(created.title, launch?.meta.title || goal);
-              const taskId = `automation-${Date.now()}`;
+              const taskId = nextAutomationId(goal, schedule, Boolean(launch));
+              if (!taskId) return rejectAutomation();
               // 图标优先用服务端到 icons.kubai.design 检索到的那个（/api/icon 代理，统一主色）；
               // 检索失败时按任务语义退回本地图标。
               const icon = resolveAutomationIcon(`${title} ${goal} ${created.icon?.name ?? ""}`);
@@ -996,7 +1055,7 @@ export function useChatSend({
               const targetFields = launch
                 ? automationTargetFields(launch.meta.runTarget, launch.meta.newSessionEachRun)
                 : {};
-              applyTasks(current => [{
+              const card = saveAutomation({
                 id: taskId,
                 title,
                 cycle: summary.cycle,
@@ -1017,18 +1076,9 @@ export function useChatSend({
                 sourceConversationId: convId,
                 ...targetFields,
                 ...(launch?.meta.attachments?.length ? { attachments: launch.meta.attachments } : {}),
-              }, ...current]);
-              pendingAutomation.current.set(`${convId}:${runId}`, {
-                taskId,
-                title,
-                cycle: summary.cycle,
-                description: summary.description,
-                icon,
-                ...(iconUrl ? { iconUrl } : {}),
-                status: "已启用",
-                schedule,
-                prompt: goal,
               });
+              if (!card) return rejectAutomation();
+              pendingAutomation.current.set(`${convId}:${runId}`, card);
             }
           }
         } else if (event.type === "answer.start") {
@@ -1111,6 +1161,7 @@ export function useChatSend({
             if (idx !== -1) next[idx] = { ...next[idx], bodyDone: true, at: next[idx].at ?? answeredAt, ...(sources ? { sources } : {}), ...confirmedReport };
             return next;
           });
+          saveAnswer();
         } else if (event.type === "run.end") {
           if (event.data.questionRequired) {
             // 需要用户确认/追问时不开工作台分栏，等确认提交后再进入构建流程
@@ -1166,11 +1217,11 @@ export function useChatSend({
           // 这时按弹窗里的条件把任务补上，避免「点了创建却没生成任务」。
           if (!automation && launch) {
             const summary = summarizeSchedule(launch.meta.schedule);
-            const taskId = `automation-${Date.now()}`;
+            const taskId = nextAutomationId(launch.meta.goal, launch.meta.schedule, true);
             const seedTitle = condenseAutomationTitle(launch.meta.title, launch.meta.goal);
             const icon = resolveAutomationIcon(`${seedTitle} ${launch.meta.goal}`);
             const targetFields = automationTargetFields(launch.meta.runTarget, launch.meta.newSessionEachRun);
-            applyTasks(current => [{
+            if (taskId) automation = saveAutomation({
               id: taskId,
               title: seedTitle,
               cycle: summary.cycle,
@@ -1189,24 +1240,15 @@ export function useChatSend({
               sourceConversationId: convId,
               ...targetFields,
               ...(launch.meta.attachments?.length ? { attachments: launch.meta.attachments } : {}),
-            }, ...current]);
-            automation = {
-              taskId,
-              title: seedTitle,
-              cycle: summary.cycle,
-              description: summary.description,
-              icon,
-              status: "已启用",
-              schedule: launch.meta.schedule,
-              prompt: launch.meta.goal,
-            };
+            });
           }
+          if (!automation && launch) return rejectAutomation();
           // 工作台任务：构建完成后把卡片挂到回答下方（名称取本轮请求，日期取当天）
           const workbenchCard = getWorkbenchCard();
           // 调研报告卡片：本机仓库里已有内容的文件才挂（格式、字节都在 storeReportFile 里校验过）。
           const confirmedReport = reportExport && event.data.reportJobKey===reportExport.key ? {reportJobKey:reportExport.key} : {};
           const recovered = Boolean(confirmedReport.reportJobKey && event.data.reportJobExisting);
-          const priorReport = recovered && isRetry ? retryBase.slice(retryFrom! + 1).find(message=>message.role==="ai"&&(message.bodyDone||!message.streaming)&&(message.reportJobKey===confirmedReport.reportJobKey||/^<p>已根据本轮检索到的(?:资料|标题与摘要)整理成《/.test(message.text))) : undefined;
+          const priorReport = recovered && !finalText && isRetry ? retryBase.slice(retryFrom! + 1).find(message=>message.role==="ai"&&(message.bodyDone||!message.streaming)&&message.reportJobKey===confirmedReport.reportJobKey) : undefined;
           const reportCard: Partial<Message> = {...(reportArtifacts.length ? {artifacts:reportArtifacts} : {}),...confirmedReport};
           applyToConversation(convId, prev => {
             const next = settleThinkingProcesses(prev, hadRealTools, processDurationMs);
@@ -1226,6 +1268,7 @@ export function useChatSend({
           // 落点换成刚写进会话的这条结果消息 —— 图钉跳回来正好停在结果上。
           // store 是同步算完再推给 React 的，这里读到的就是上面刚写回去的那一份。
           settleRunRecord();
+          saveAnswer();
         } else if (event.type === "run.error") {
           const message = typeof event.data.message === "string" ? event.data.message : "模型调用失败";
           const automationKey = `${convId}:${runId}`;
@@ -1256,8 +1299,8 @@ export function useChatSend({
         model: modelRequest?.model,
         modelToken: modelRequest?.token,
         demoMode,
-        automationRun: options?.automationRun === true,
-        automationSeed: options?.launch?.seed,
+        automationRun,
+        automationSeed: launchRequest?.seed,
         // 本轮是工作台任务：服务端据此摘掉
         // create_automation 并换用工作台系统提示，不能再把「搭建工作台」答成定时任务。
         workbench: workbenchRun,
@@ -1265,15 +1308,24 @@ export function useChatSend({
         conversationKey: conversationStore.getState().conversations.find(item => item.id === convId)?.conversationKey,
         reportExport,
         // 演示模式也已真实调用模型（只允许智谱），统一走 /api/chat，不再有本地模拟流。
-        stream: undefined,
+        stream: reportOwner ? async request => {
+          // Google 历史先确认发送标识，避免刷新后只剩下没有归属的任务或导出。
+          const session = currentCloudSession();
+          const saved = await session?.flush();
+          if (request.signal.aborted || !sameOwner() || !generationRuns.isCurrent(convId, runId)) return;
+          operationConfirmed = Boolean(saved && session === currentCloudSession() && session?.hasOperation(convId, operation.operationId));
+          return streamChat(operationConfirmed ? request : readOnlyChat(request));
+        } : undefined,
         callbacks: {
           onEvent: handleEvent,
           onBodyOnly: () => {
+            if (automationRejected || !sameOwner()) return;
             // 正文写完、追问没来：正文保留并收尾，不按失败处理。
             const card = takePendingCard();
             applyToConversation(convId, prev => finalizeBodyOnlyMessages(prev, { runId, automation: card }));
             // 正文是真的：记录也换成这段真实结果，别停在任务指令上。
             settleRunRecord();
+            saveAnswer();
           },
           onFailed: () => {
             takePendingCard();

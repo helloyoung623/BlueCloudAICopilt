@@ -48,10 +48,15 @@ function productStore() {
   }
 }
 
-export async function findExistingPreparedReport(context, store = productStore()) {
-  if (!context || !store) return null
-  try { return await store.findProductByKey(context.owner,context.key,context.conversationId) ?? null }
-  catch { return null }
+export async function findExistingPreparedReport(context, store) {
+  if (!context) return null
+  // 明确未配置任务库时没有可回放的任务，仍可生成正文。配置存在却无法查询时禁止重放。
+  if (store === undefined) {
+    if (!process.env.DATABASE_URL?.trim()) return null
+    store = productStore()
+  }
+  if (!store) throw new Error('无法查询报告导出状态')
+  return await store.findProductByKey(context.owner,context.key,context.conversationId) ?? null
 }
 
 // 任务完成后 payload 可能已清空。只信任同一所有者、会话和请求的 ready 文件映射，
@@ -68,7 +73,23 @@ export async function verifiedExportState(context, previous, store = productStor
   } catch { return 'unknown' }
 }
 
-export async function enqueuePreparedReport(context, input, { store = productStore(), notify = store ? createJobNotifier(store) : null } = {}) {
+// 同一发送的并发研究可能产生不同正文或 runId，入队冲突后只能认领同账号、同会话的原任务。
+// 不能重新入队、再次派发通知，或将另一会话的任务当作本次成果。
+async function recoverExport(context, store, uncertain, onExisting) {
+  try {
+    const previous = await findExistingPreparedReport(context, store)
+    if (previous?.id && ['queued', 'running', 'succeeded'].includes(previous.state)) {
+      const state = await verifiedExportState(context, previous, store)
+      // 原始 payload 仅在服务端用于回放，不得进入 tool.result。
+      onExisting?.({ payload: previous.payload, state })
+      if (state === 'unknown') return { accepted: false, uncertain: true }
+      return { accepted: true, jobId: previous.id, delivery: 'pending' }
+    }
+  } catch { return { accepted: false, uncertain: true } }
+  return uncertain ? { accepted: false, uncertain: true } : { accepted: false }
+}
+
+export async function enqueuePreparedReport(context, input, { onExisting, store = productStore(), notify = store ? createJobNotifier(store) : null } = {}) {
   if (!context || !store || !notify) return { accepted: false }
   const payload = preparedReportPayload(context, input)
   if (!payload) return { accepted: false }
@@ -78,9 +99,9 @@ export async function enqueuePreparedReport(context, input, { store = productSto
       conversationId: context.conversationId, title: payload.report.title, formats: payload.formats,
     })
   } catch {
-    // Commit outcome may be unknown. NEVER render a duplicate synchronously.
-    return { accepted: false, uncertain: true }
+    return recoverExport(context, store, true, onExisting)
   }
+  if (queued?.reused || queued?.status === 409) return recoverExport(context, store, false, onExisting)
   if (!queued?.job || queued.status) return { accepted: false }
   const { job } = queued
   try {

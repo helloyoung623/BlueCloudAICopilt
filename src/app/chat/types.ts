@@ -1,3 +1,4 @@
+import type { AutomationLaunch } from "../automation/launch";
 import type { InputToken } from "./input-tokens";
 import type { OneDriveFile, OutlookMail } from "../components/result-cards";
 import type { ChatAttachment } from "../components/attachment-tray";
@@ -96,6 +97,12 @@ export type Message = {
   role: "user" | "ai" | "process" | "result";
   text: string;
   inputTokens?: InputToken[];
+  // 同一次发送跨断流和刷新复用；附件仅保留在原消息，避免重复持久化 Blob。
+  operationId?: string;
+  automationRun?: boolean;
+  automationActions?: string[];
+  automationReceipts?: Record<string, "applied" | "deleted">;
+  automationLaunch?: { seed: AutomationLaunch["seed"]; meta: Omit<AutomationLaunch["meta"], "attachments"> };
   // Stable per user send, retained only to recover the same background export on network retry.
   reportExportKey?: string;
   // Server-confirmed product entry, kept with its actual AI answer.

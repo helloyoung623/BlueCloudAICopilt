@@ -1,4 +1,4 @@
-import { cloudConversationAccount } from "./cloud-conversations";
+import { cloudConversationAccount, flushCloudHistory } from "./cloud-conversations";
 import { getDemoMode } from "../mode-data";
 import { getModelToken } from "../model-store";
 import { formatFileSize } from "../components/attachment-tray";
@@ -55,6 +55,9 @@ export async function listReportJobs(owner: string, conversationId: number, sign
 }
 export async function actOnReportJob(owner: string, jobId: string, action: "retry" | "wake"): Promise<void> {
   if (!uuid(jobId)) throw Error("无效导出任务");
+  credentials(owner);
+  // 先等待正在保存的正文和回执，再唤醒已有任务。账号可能在等待期间切换。
+  if (!await flushCloudHistory()) throw Error("聊天记录未保存到云端，请重试。");
   const response = await fetch("/api/agent-jobs?id=" + encodeURIComponent(jobId) + "&action=" + action,
     { method: "POST", headers: credentials(owner), cache: "no-store" });
   credentials(owner);
