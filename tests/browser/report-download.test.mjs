@@ -378,6 +378,9 @@ test("Google 报告只存在云端，清理浏览器后会话及资料库下载�
     assert.ok(await clickText(page,"资料库"));
     await page.waitForSelector('button[aria-label="文件操作 '+DOCX_NAME+'"]',{timeout:10000});
     await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');
+    assert.deepEqual(await page.$$eval('[role="menu"] [role="menuitem"]',items=>items.map(item=>({label:item.textContent.trim(),disabled:item.disabled}))),[
+      {label:"重命名",disabled:true},{label:"定位到消息位置",disabled:false},{label:"添加到任务",disabled:true},{label:"下载",disabled:false},{label:"上传到项目",disabled:true},{label:"删除",disabled:false}
+    ]);
     assert.ok(await clickText(page,"下载"));
     await page.waitForFunction(()=>window.__reportDownloads?.length===1,{timeout:8000});
     assert.equal((await downloadsWithDigest(page))[0].sha,DOCX_SHA);
@@ -391,7 +394,11 @@ test("Google 报告只存在云端，清理浏览器后会话及资料库下载�
     await clickAria(page,"任务操作");assert.ok(await clickText(page,"删除"));await page.waitForSelector('[role="dialog"]');assert.ok(await clickText(page,"确定"));
     for(let i=0;i<50&&mock.cloudRows.get(owner)?.conversations.some(c=>c.id===task.id);i++)await sleep(200);assert.ok(!mock.cloudRows.get(owner)?.conversations.some(c=>c.id===task.id));
     assert.ok(await clickText(page,"资料库"));await page.waitForSelector('button[aria-label="文件操作 '+DOCX_NAME+'"]');await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');assert.ok(await clickText(page,"删除"));await page.waitForSelector('[role="dialog"]');assert.ok(await clickText(page,"确定"));for(let i=0;i<50&&!mock.cloudReports.get(owner+'/'+id)?.deleted_at;i++)await sleep(100);assert.ok(mock.cloudReports.get(owner+'/'+id)?.deleted_at);
-    const secondId="dddddddd-dddd-4ddd-addd-dddddddddddd";assert.ok(await clickText(page,"新任务"));await streamReportTurn(page,mock,[{id:secondId,name:DOCX_NAME,format:"docx",rendered:DOCX}]);await page.waitForSelector(cardSelector(secondId));await page.hover(cardSelector(secondId));page.once('dialog',dialog=>void dialog.accept());await page.click(cardSelector(secondId)+' button[aria-label="删除"]');for(let i=0;i<50&&!mock.cloudReports.get(owner+'/'+secondId)?.deleted_at;i++)await sleep(100);assert.ok(mock.cloudReports.get(owner+'/'+secondId)?.deleted_at);await page.waitForFunction(selector=>!document.querySelector(selector),{},cardSelector(secondId));
+    const secondId="dddddddd-dddd-4ddd-addd-dddddddddddd";assert.ok(await clickText(page,"新任务"));await streamReportTurn(page,mock,[{id:secondId,name:DOCX_NAME,format:"docx",rendered:DOCX}]);await page.waitForSelector(cardSelector(secondId));await page.hover(cardSelector(secondId));
+    assert.deepEqual(await page.$$eval(cardSelector(secondId)+" button",buttons=>buttons.map(b=>b.getAttribute("aria-label"))),["下载"],"恢复原始报告卡片：仅显示下载");
+    for(let i=0;i<50&&!mock.cloudRows.get(owner)?.conversations.some(c=>c.messages.some(m=>m.artifacts?.some(a=>a.id===secondId)));i++)await sleep(100);
+    const secondTask=mock.cloudRows.get(owner).conversations.find(c=>c.messages.some(m=>m.artifacts?.some(a=>a.id===secondId)));
+    assert.ok(await clickText(page,"资料库"));await page.waitForSelector('button[aria-label="文件操作 '+DOCX_NAME+'"]');await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');assert.ok(await clickText(page,"删除"));await page.waitForSelector('[role="dialog"]');assert.ok(await clickText(page,"确定"));for(let i=0;i<50&&!mock.cloudReports.get(owner+'/'+secondId)?.deleted_at;i++)await sleep(100);assert.ok(mock.cloudReports.get(owner+'/'+secondId)?.deleted_at);assert.ok(await clickSidebarTask(page,secondTask.title));await page.waitForFunction(selector=>!document.querySelector(selector),{},cardSelector(secondId));
     for(let i=0;i<50&&mock.cloudRows.get(owner)?.conversations.some(c=>c.messages.some(m=>m.artifacts?.some(a=>a.id===secondId)));i++)await sleep(100);
     await login(owner);assert.ok(await clickText(page,"资料库"));assert.equal(await page.evaluate(name=>document.body.innerText.includes(name),DOCX_NAME),false);
 
@@ -472,10 +479,14 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     await login(owner);await waitForText(page,task.title);assert.ok(await clickSidebarTask(page,task.title));
     await page.waitForSelector(cardSelector(fileId));
     await page.hover(cardSelector(fileId));
-    page.once('dialog',dialog=>void dialog.accept());
-    await page.click(cardSelector(fileId)+' button[aria-label="删除"]');
+    assert.deepEqual(await page.$$eval(cardSelector(fileId)+" button",buttons=>buttons.map(b=>b.getAttribute("aria-label"))),["下载"],"后台报告沿用原始报告卡片：仅显示下载");
+    assert.ok(await clickText(page,"资料库"));
+    await page.waitForSelector('button[aria-label="文件操作 '+DOCX_NAME+'"]');
+    await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');
+    assert.ok(await clickText(page,"删除"));await page.waitForSelector('[role="dialog"]');assert.ok(await clickText(page,"确定"));
     for(let i=0;i<50&&!mock.cloudReports.get(owner+'/'+fileId)?.deleted_at;i++)await sleep(100);
     assert.ok(mock.cloudReports.get(owner+'/'+fileId)?.deleted_at);
+    assert.ok(await clickSidebarTask(page,task.title));
     await page.waitForFunction(selector=>!document.querySelector(selector),{},cardSelector(fileId));
     await page.waitForSelector(cardSelector(fileId2));
     // Simulate deleting the source and recreating a task with its recycled numeric ID.
@@ -487,7 +498,7 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     assert.equal((await page.$$(cardSelector(fileId2))).length,0);
     assert.ok(await clickText(page,"资料库"));
     await page.waitForSelector('button[aria-label="文件操作 '+secondName+'"]');
-    await waitForText(page,"来源任务已删除或未同步");
+    assert.equal(await page.$eval('button[aria-label="文件操作 '+secondName+'"]',button=>button.closest("tr").querySelector("td.library-col-source").textContent),"—");
     await page.click('button[aria-label="文件操作 '+secondName+'"]');
     assert.ok(await clickText(page,"删除"));await page.waitForSelector('[role="dialog"]');assert.ok(await clickText(page,"确定"));
     for(let i=0;i<50&&!mock.cloudReports.get(owner+'/'+fileId2)?.deleted_at;i++)await sleep(100);

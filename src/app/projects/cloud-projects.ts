@@ -2,7 +2,7 @@ import type { ProjectItem } from "./types";
 import { type StoredProjectItem, fromStoredProjects, toCloudStoredProjects } from "./project-file-persistence";
 import { cloudConversationAccount } from "../chat/cloud-conversations";
 import { getModelToken } from "../model-store";
-import { toast } from "../toast";
+import { currentToastDismissal, toast } from "../toast";
 
 type Page = { ok: true; revision: number; projects: StoredProjectItem[]; next: number | null };
 type Snapshot = { revision: number; projects: StoredProjectItem[] };
@@ -52,6 +52,7 @@ export class CloudProjectSession {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<boolean> | null = null;
   private conflict = false;
+  private dismissSaveError?: () => void;
   private request: typeof fetch;
 
   constructor(owner: string, token: string, snapshot: Snapshot, request = fetch) {
@@ -81,8 +82,9 @@ export class CloudProjectSession {
   private notify(message: string, retryable = true) {
     toast.error(message, {
       id: "cloud-project-save", duration: Infinity,
-      ...(retryable ? { action: { label: "重试保存", onClick: (e: React.MouseEvent<HTMLButtonElement>) => { e.preventDefault(); void this.flush().then(ok => { if (ok) toast.success("项目数据已保存到云端"); }); } } } : {}),
+      ...(retryable ? { action: { label: "重试保存", onClick: (e: React.MouseEvent<HTMLButtonElement>) => { e.preventDefault(); void this.flush(); } } } : {}),
     });
+    this.dismissSaveError = currentToastDismissal();
   }
   async flush(notify = true): Promise<boolean> {
     if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
@@ -130,6 +132,8 @@ export class CloudProjectSession {
         return false;
       }
     }
+    this.dismissSaveError?.();
+    this.dismissSaveError = undefined;
     return true;
   }
 }

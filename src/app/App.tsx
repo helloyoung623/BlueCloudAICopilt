@@ -393,7 +393,6 @@ export default function App() {
         const maxId = updatedChats.reduce((max, item) => Math.max(max,item.id),0);
         nextHistoryId.current = Math.max(nextHistoryId.current,maxId+1);
         activate(false,{conversations:conversationStore.getState().conversations,projects:projectsRef.current,automationTasks:updatedTasks});
-        toast.success("云端自动化执行记录已更新", { id:"automation-cloud-refresh" });
       } catch { /* next focus/tick retries; existing cloud history stays intact */ }
       finally { checking = false; }
     };
@@ -1669,7 +1668,7 @@ export default function App() {
     .filter(artifact => !reportAccount || Boolean(artifact.source))
     .map(artifact => {
     const link = reportAccount ? artifact.source : workbenchSources[artifact.id];
-    const conversation = link ? history.find(item => item.id === link.conversationId) : undefined;
+    const conversation = link ? history.find(item => item.id === link.conversationId && (!reportAccount || findWorkbenchMessageIndex(item.messages, artifact.id) >= 0)) : undefined;
     const project = conversation?.projectId !== undefined
       ? projects.find(item => item.id === conversation.projectId)
       : undefined;
@@ -1678,7 +1677,7 @@ export default function App() {
       id: `workbench:${artifact.id}`,
       workbenchId: artifact.id,
       name: artifact.title,
-      source: reportAccount && !conversation ? "来源任务已删除或未同步" : workbenchSourceLabel({ link, conversation, projectName: project?.name }),
+      source: workbenchSourceLabel({ link: reportAccount && !conversation ? undefined : link, conversation, projectName: project?.name }),
       modified: new Date(artifact.updatedAt),
       size: "—",
       format: "其他",
@@ -1692,7 +1691,6 @@ export default function App() {
     if(cloudConversationAccount()!==owner||getDemoMode())return;
     setReportLibrary(current=>current?.owner===owner?{owner,files:current.files.map(f=>f.file_id===artifact.id?{...f,deleted_at:new Date().toISOString()}:f)}:current);
     setHistory(items=>items.map(item=>({...item,messages:item.messages.map(message=>message.artifacts?.some(a=>a.id===artifact.id)?{...message,artifacts:message.artifacts.filter(a=>a.id!==artifact.id)}:message)})));
-    toast.success("文件已删除");
   };
   useEffect(() => {
     if (!reportAccount) return;
@@ -1739,7 +1737,7 @@ export default function App() {
       const project = projects.find(p => p.id === conversation?.projectId);
       const artifact = { id: file.file_id, name: file.name, size: formatFileSize(file.size_bytes), extension: file.format, source: "cloud-report" as const };
       files.push({ id: artifact.id, name: artifact.name, size: artifact.size,
-        source: conversation ? (project ? project.name + "/" + conversation.title : conversation.title) : "来源任务已删除或未同步",
+        source: conversation ? (project ? project.name + "/" + conversation.title : conversation.title) : "—",
         modified: new Date(file.created_at), format: formatByExtension(artifact.name),
         icon: artifact.extension === "pdf" ? "18532" : artifact.extension === "docx" ? "7957f" : "select-file-other",
         cloudReport: { conversationId: Number(file.conversation_id), ...(file.report_request_key?{reportRequestKey:file.report_request_key}:{}), artifact },
@@ -1843,7 +1841,7 @@ export default function App() {
   const cloudWorkbenchSources=useMemo(()=>reportAccount?Object.fromEntries(recentArtifacts.filter(a=>a.source).map(a=>[a.id,a.source!])):undefined,[reportAccount,recentArtifacts]);
   const openCloudWorkbench=(id:string)=>{
     const source=recentArtifacts.find(a=>a.id===id)?.source;
-    if(source&&history.some(c=>c.id===source.conversationId))handleSelectHistory(source.conversationId);
+    if(source&&history.some(c=>c.id===source.conversationId&&findWorkbenchMessageIndex(c.messages,id)>=0))handleSelectHistory(source.conversationId);
     else handleNewChat();
     openArtifactById(id,{fullscreen:true});
   };
@@ -2040,7 +2038,6 @@ export default function App() {
               onAutomationOperate={handleChatCardOperate}
               onRenameWorkbenchCard={renameWorkbenchCard}
               onDeleteWorkbenchCard={deleteWorkbenchCard}
-              onDeleteReport={deleteReport}
               onOpenWorkbench={card => {
                 if (!card) {
                   applyWorkbenchDoc(null);

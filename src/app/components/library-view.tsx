@@ -207,7 +207,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
             <colgroup><col /><col className="library-col-source" /><col className="library-col-time" /><col className="library-col-size" /></colgroup>
             <thead><tr><th>{t("文件名")}</th><th className="library-col-source">{t("来源")}</th><th className="library-col-time">{t("更新时间")}</th><th className="library-col-size">{t("大小")}</th></tr></thead>
             <tbody>{visible.map(file => <tr key={file.id} data-library-workbench={file.workbenchId || undefined} data-menu-open={menu?.file.id === file.id || undefined}>
-              <td><div className="library-filename"><FileIcon icon={file.icon} /><SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all">{file.workbenchId&&onOpenWorkbench?<button type="button" onClick={()=>onOpenWorkbench(file)} className="min-w-0 max-w-full truncate text-left hover:underline" aria-label={`打开工作台 ${file.name}`}>{file.name}</button>:<span tabIndex={0} className="min-w-0 max-w-full truncate">{file.name}</span>}</SmallTip></div>
+              <td><div className="library-filename"><FileIcon icon={file.icon} /><SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span tabIndex={0} className="min-w-0 max-w-full truncate" {...(file.workbenchId && onOpenWorkbench ? { role: "button", "aria-label": `打开工作台 ${file.name}`, onClick: () => onOpenWorkbench(file), onKeyDown: (event: React.KeyboardEvent) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpenWorkbench(file); } } } : {})}>{file.name}</span></SmallTip></div>
                 <button type="button" aria-label={`${t("文件操作")} ${file.name}`} aria-haspopup="menu" aria-expanded={menu?.file.id === file.id} onClick={event => { setProjectAnchor(null); setMenu(current => current?.file.id === file.id ? null : { file, anchor: event.currentTarget }); }} className="library-row-action"><img src="/assets/64110.svg" alt="" /></button>
               </td>
               <td className="library-col-source truncate" title={file.source}>{formatSource(file.source)}</td>
@@ -223,15 +223,17 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
       </div>
 
       {active && menu && <OperationMenu ref={rowMenuRef} anchor={menu.anchor} align="end" gap={4} role="menu" onMouseEnter={() => { if (projectCloseTimer.current) clearTimeout(projectCloseTimer.current); }} className="library-surface w-[192px] rounded-[12px] border border-[#f2f2f2] bg-white p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
-        {actions.filter(action => !menu.file.cloudReport || ["定位到消息位置", "下载", "删除"].includes(action.label)).map(action => {
+        {actions.map(action => {
+          const disabled = Boolean(menu.file.cloudReport && !["定位到消息位置", "下载", "删除"].includes(action.label));
           const isProject = action.label === "上传到项目";
-          return <button key={action.label} type="button" role="menuitem" aria-haspopup={isProject ? "menu" : undefined} aria-expanded={isProject ? Boolean(projectAnchor) : undefined}
-            onMouseEnter={isProject ? event => openProjectMenu(event.currentTarget) : undefined}
-            onMouseLeave={isProject ? deferCloseProjectMenu : undefined}
+          return <button key={action.label} type="button" role="menuitem" disabled={disabled} aria-haspopup={isProject ? "menu" : undefined} aria-expanded={isProject ? Boolean(projectAnchor) : undefined}
+            onMouseEnter={isProject && !disabled ? event => openProjectMenu(event.currentTarget) : undefined}
+            onMouseLeave={isProject && !disabled ? deferCloseProjectMenu : undefined}
             onClick={event => {
+              if (disabled) return;
               if (isProject) { openProjectMenu(event.currentTarget); return; }
               chooseAction(action.label, menu.file);
-            }} className={`flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] text-left ${isProject && projectAnchor ? "bg-[#f2f2f2]" : "hover:bg-[#f2f2f2]"}`}>
+            }} className={`flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] text-left disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent ${isProject && projectAnchor ? "bg-[#f2f2f2]" : "hover:bg-[#f2f2f2]"}`}>
             <img src={`/assets/${action.icon}.svg`} alt="" /><span className="flex-1">{t(action.label)}</span>{isProject && <img src="/assets/chevron-right-line.svg" alt="" aria-hidden />}
           </button>;
         })}
