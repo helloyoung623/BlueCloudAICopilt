@@ -882,7 +882,13 @@ export function condenseAutomationTitle(raw, fallback = '') {
   return text.trim()
 }
 
-function buildAutomation(input, context = {}) {
+// 预算预检和实际执行共用纯解析，不查图标，也不修改模型原参数。
+export function buildAutomation(input, context = {}) {
+  // 用户没有提供时刻时，丢掉模型擅自补的时间，保留原有追问。
+  const userText = String(context.fallbackText ?? '')
+  if (userText && !hasExplicitClock(userText) && hasExplicitClock(input.time)) {
+    input = { ...input, time: '' }
+  }
   const missing = []
   const goal = String(input.goal ?? '').replace(/\s+/g, ' ').trim()
   if (goal.length < 2) missing.push('goal')
@@ -1024,12 +1030,6 @@ export async function executeTool(name, args, context = {}) {
       return { ok: true, output: await fetchStockQuote(input.symbols, signal) }
     }
     if (name === 'create_automation') {
-      // 弱模型爱把没说的时刻默认成 09:00。用户这一轮的原话里根本没有时刻线索时，
-      // 丢掉模型给的时间，回到「希望每天几点执行？」的追问，不替用户定时间。
-      const userText = String(context.userText ?? '')
-      if (userText && !hasExplicitClock(userText) && hasExplicitClock(input.time)) {
-        input.time = ''
-      }
       // 条件不齐也算「执行成功」，只是没创建：走 ok:false 会被模型当成工具故障去道歉。
       const output = buildAutomation(input, { fallbackText: context.userText })
       if (output.created && !context.demo) {

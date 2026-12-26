@@ -214,3 +214,24 @@ test('初搜和两轮不同补搜均可换源，不能重复换源、重放失�
   assert.equal(switched.length, 5)
   assert.equal(switched.at(-1), false)
 })
+
+test('真实图按生成后的排期识别同批重复写入，保留不同排期和目标', async () => {
+  const task = args => call('create_automation', { goal: '喝水提醒', cycle: '每天', time: '09:00', ...args })
+  const input = { demoMode: true, activeToolNames: ['create_automation'], lastUserContent: '创建自动化任务，每天9点提醒我喝水' }
+  for (const [a, b] of [
+    [{ time: '9:00' }, { time: '09:00' }],
+    [{ cycle: '每周', weekdays: ['周五', '周一', '周五'] }, { cycle: '每周', weekdays: ['周一', '周五'] }],
+    [{ cycle: '每月', monthDays: ['1', '15'] }, { cycle: '每月', monthDays: ['15号', '1号'] }],
+  ]) {
+    const f = fixture([model(task(a), task(b)), answer('已停止。')], input)
+    const state = await f.run()
+    assert.equal(state.capped, true)
+    assert.equal(state.execution?.used ?? 0, 0)
+    assert.equal(f.events.some(e => e.type === 'tool.call'), false)
+  }
+  const f = fixture([model(task({}), task({ time: '10:00' }), task({ goal: '散步提醒' })), answer('已创建。')], input)
+  const state = await f.run()
+  assert.equal(state.execution.used, 3)
+  assert.equal(state.execution.writes.length, 3)
+  assert.deepEqual(state.toolLog.map(t => t.output.automation.time), ['09:00', '10:00', '09:00'])
+})
