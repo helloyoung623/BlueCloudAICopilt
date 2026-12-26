@@ -251,6 +251,22 @@ try {
   assert.equal(completed.state,'succeeded')
   assert.equal(completed.files.length,1)
   assert.equal(completed.files[0].file_id,output.id)
+  // The production background SQL role needs only the metadata projection,
+  // not the report hash or Storage bytes. Exercise actual RLS + column grants.
+  await pool.query(`create role local_background; grant usage on schema bluecloud_jobs to local_background;
+    grant select on bluecloud_jobs.runs to local_background;
+    create policy local_background_runs_read on bluecloud_jobs.runs for select to local_background using (true);
+    grant select (owner_id,file_id,ready,name,format,size_bytes,created_at) on public.bluecloud_generated_reports to local_background;
+    create policy local_background_reports_read on public.bluecloud_generated_reports for select to local_background using (ready is true)`)
+  const restricted=await pool.connect()
+  try {
+    await restricted.query('set role local_background')
+    const projection=jobStore({query:restricted.query.bind(restricted)})
+    assert.equal((await projection.listProduct(a,99))[0].files[0].file_id,output.id)
+    assert.deepEqual(await projection.listProduct(b,99),[])
+    await assert.rejects(restricted.query('select sha256 from public.bluecloud_generated_reports'),{code:'42501'})
+    await assert.rejects(restricted.query('update public.bluecloud_generated_reports set ready=false'),{code:'42501'})
+  } finally { restricted.release(true) }
   await pool.query("update bluecloud_jobs.runs set updated_at=now()-interval '8 days' where id=$1",[first.jobId])
   await queueStore.purge()
   assert.equal((await queueStore.listProduct(a,99))[0].files[0].file_id,output.id)
