@@ -31,6 +31,7 @@ export type StartAgentStreamOptions = {
   workbench?: boolean;
   continuation?: StreamChatOptions["continuation"];
   conversationKey?: string;
+  reportExport?: StreamChatOptions["reportExport"];
   callbacks: AgentStreamCallbacks;
   // 测试注入；生产默认走真实 /api/chat 的 SSE 客户端。
   stream?: StreamRunner;
@@ -49,6 +50,7 @@ export function startAgentStream({
   workbench,
   continuation,
   conversationKey,
+  reportExport,
   callbacks,
   stream = streamChat,
 }: StartAgentStreamOptions): void {
@@ -94,6 +96,7 @@ export function startAgentStream({
     workbench,
     continuation,
     conversationKey,
+    ...(reportExport ? { reportExport } : {}),
     onEvent: handleEvent,
   }).then(() => {
     // 连接已经结束，无论事件齐不齐都先摘掉「本轮」的连接登记；带 runId 保证

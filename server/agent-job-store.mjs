@@ -16,7 +16,7 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
     return (await pool.query(sql, args)).rows[0]
   }
   return {
-    async enqueue(owner, key, payload) {
+    async enqueue(owner, key, payload, product = null) {
       const fingerprint = createHash('sha256').update(JSON.stringify(payload)).digest('hex')
       const client = await pool.connect()
       let discard = false
@@ -32,10 +32,10 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
           return stored === fingerprint ? { job } : { status: 409 }
         }
         const { rows: [job] } = await client.query(
-          `insert into bluecloud_jobs.runs(owner_id,request_key,fingerprint,payload)
-           select $1,$2,$3,$4 where (select count(*) from bluecloud_jobs.runs
+          `insert into bluecloud_jobs.runs(owner_id,request_key,fingerprint,payload${product ? ',product_context' : ''})
+           select $1,$2,$3,$4${product ? ',$5' : ''} where (select count(*) from bluecloud_jobs.runs
            where owner_id=$1 and (payload is not null or created_at > now()-interval '1 day')) < 20
-           returning ` + fields, [owner,key,fingerprint,payload])
+           returning ` + fields, product ? [owner,key,fingerprint,payload,product] : [owner,key,fingerprint,payload])
         await client.query('commit')
         return job ? { job } : { status: 429 }
       } catch (error) {
@@ -44,6 +44,22 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
       } finally {
         client.release(discard)
       }
+    },
+    async listProduct(owner, conversationId) {
+      // Only actual, ready report rows owned by this account can be shown.
+      // Deletion tombstones set ready=false. A stale job manifest never
+      // resurrects a deleted artifact, including after browser refresh.
+      const { rows } = await pool.query(`
+        select r.id,r.state,r.created_at,r.updated_at,r.product_context->>'title' as title,
+          r.product_context->'formats' as formats,
+          (r.dispatch_sent_at is not null and r.dispatch_sent_at > clock_timestamp()-interval '1 day') as notified,
+          coalesce((select jsonb_agg(jsonb_build_object('file_id',f.file_id,'name',f.name,'format',f.format,'size_bytes',f.size_bytes)
+            order by f.created_at,f.file_id)
+            from public.bluecloud_generated_reports f
+            where f.owner_id=r.owner_id and f.ready=true and r.files ? f.file_id::text), '[]'::jsonb) as files
+        from bluecloud_jobs.runs r where r.owner_id=$1 and r.product_context->>'conversationId'=$2
+        order by r.created_at,r.id`,[owner,String(conversationId)])
+      return rows.filter(row => row.state !== 'succeeded' || row.files.length)
     },
     get(owner,id) {
       return one('select ' + fields + ' from bluecloud_jobs.runs where owner_id=$1 and id=$2', [owner,id])
@@ -107,8 +123,9 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
         where ` + fenced + ' returning id', [job.id,job.lease])
     },
     purge() {
-      return pool.query(`delete from bluecloud_jobs.runs where state in ('failed','cancelled','succeeded')
-        and updated_at < now()-interval '7 days'`)
+      return pool.query(`delete from bluecloud_jobs.runs r where state in ('failed','cancelled','succeeded')
+        and updated_at < now()-interval '7 days'
+        and (state <> 'succeeded' or to_jsonb(r)->'product_context' is null or to_jsonb(r)->'product_context' = 'null'::jsonb)`)
     },
   }
 }

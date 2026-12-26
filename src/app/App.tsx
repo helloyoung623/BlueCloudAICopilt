@@ -89,6 +89,7 @@ import { formatDateTime } from "./chat/message-time";
 import { demoSentText } from "./automation/demo-source.ts";
 import { cloudConversationAccount,currentCloudSession } from "./chat/cloud-conversations";
 import { listCloudReports, type CloudReportEntry } from "./chat/report-file";
+import { listReportJobs } from "./chat/report-jobs";
 import { formatFileSize } from "./components/attachment-tray";
 import { formatByExtension } from "./projects/file-filtering";
 import type { LibraryFile } from "./components/library-example-files";
@@ -1138,7 +1139,7 @@ export default function App() {
 
   // 资料库文件「定位到消息位置」：按当前模式读关联，打开来源任务并滚到文件所在消息。
   // 关联读写失败、来源任务/消息被删都明确 toast，绝不跳到相邻消息或别的任务。
-  const handleLocateLibraryFile = (file: LibraryFile) => {
+  const handleLocateLibraryFile = async (file: LibraryFile) => {
     // 工作台产物：关联表在 workbench-source，按「工作台标识」打开生成它的任务并定位到工作台卡片。
     if (file.workbenchId) {
       const key = file.workbenchId;
@@ -1218,6 +1219,35 @@ export default function App() {
       conversations: history.map(item => ({ id: item.id, messages: item.messages })),
     });
     if (result.kind === "missing") {
+      // Background reports are read directly from the job and private file
+      // metadata, not written back to a possibly conflicting chat snapshot.
+      // Locate their actual downloadable card, never an unrelated message.
+      const cloud = file.cloudReport;
+      const owner = cloudConversationAccount();
+      if (cloud && owner && history.some(item => item.id === cloud.conversationId)) {
+        const token = ++libraryLocateSeq.current;
+        const mode = modeSwitchSeq.current;
+        try {
+          const { jobs } = await listReportJobs(owner, cloud.conversationId);
+          if (token !== libraryLocateSeq.current || mode !== modeSwitchSeq.current || cloudConversationAccount() !== owner || activeViewRef.current !== "library") return;
+          if (jobs.some(job => job.artifacts.some(artifact => artifact.id === cloud.artifact.id))) {
+            lockLocateScroll();
+            handleSelectHistory(cloud.conversationId);
+            dispatchView({ type: "chat" });
+            const deadline = performance.now() + 5000;
+            const scrollWhenReady = () => {
+              if (token !== libraryLocateSeq.current || mode !== modeSwitchSeq.current || cloudConversationAccount() !== owner
+                || activeHistoryIdRef.current !== cloud.conversationId || activeViewRef.current !== "chat") { releaseLocateScroll(); return; }
+              const card = document.querySelector<HTMLElement>(`[data-report-jobs] [data-artifact-id="${CSS.escape(cloud.artifact.id)}"]`);
+              if (!card && performance.now() < deadline) { requestAnimationFrame(scrollWhenReady); return; }
+              if (card) { card.scrollIntoView({ block: "center", behavior: "instant" }); flashLocatedFileCard(card); }
+              else releaseLocateScroll();
+            };
+            requestAnimationFrame(scrollWhenReady);
+            return;
+          }
+        } catch { /* use the established missing-source feedback below */ }
+      }
       toast.error(libraryLocateFailureText(result.reason), { id: "library-locate" });
       return;
     }

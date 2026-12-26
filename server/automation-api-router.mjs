@@ -18,7 +18,7 @@ export function createAutomationApiRouter({
     if (!isJobs) return automation(req,res)
     // Vercel Node exposes parsed query fields on req.query as well as the
     // request URL; restore missing fields if rewrite gave one shape only.
-    for (const key of ['id','action']) {
+    for (const key of ['id','action','conversationId']) {
       const value = req.query?.[key]
       if (!url.searchParams.has(key) && typeof value === 'string') url.searchParams.set(key,value)
     }

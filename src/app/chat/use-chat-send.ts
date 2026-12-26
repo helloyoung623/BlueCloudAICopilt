@@ -34,6 +34,7 @@ import {
 import { finalizeBodyOnlyMessages, finalizeInterruptedMessages, isGenerating } from "./generation-state";
 import type { useGenerationRuns } from "./use-generation-runs";
 import { startAgentStream } from "./agent-stream";
+import { newReportExport } from "./report-jobs";
 import type { PptStage } from "../ppt/types";
 import { type AutomationLaunch } from "../automation/launch";
 import { applyExecutionEvent } from "./execution-events";
@@ -1254,6 +1255,7 @@ export function useChatSend({
         workbench: workbenchRun,
         continuation: options?.continuation,
         conversationKey: conversationStore.getState().conversations.find(item => item.id === convId)?.conversationKey,
+        reportExport: newReportExport(convId, demoMode),
         // 演示模式也已真实调用模型（只允许智谱），统一走 /api/chat，不再有本地模拟流。
         stream: undefined,
         callbacks: {

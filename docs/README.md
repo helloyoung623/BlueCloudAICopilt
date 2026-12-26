@@ -71,7 +71,14 @@ Vercel 项目中的 chat 和 chat-resume 仍限制为 60 秒。Hobby 启用 Flui
 - 发送失败或回执不明：API 返回 503 和已持久化的 job.id、`delivery: "pending"`；不能以新幂等键重新创建。用原 idempotency key 重试初始 POST，或所属账号发送 `POST /api/agent-jobs?id=<UUID>&action=wake` 恢复通知，消息使用相同发布幂等键。确认接受之前不标记已通知。确认后 24 小时内同 job 重复 wake 不需要重复发布；超过消息 TTL 后，wake 会生成新的通知标识。失败业务任务仍应使用原 retry 接口，retry 创建新的通知世代、保留已发布文件及未发布 checkpoint。队列接收成功不等于报告生成成功，以 GET job 状态为准。
 - **恢复边界**：数据库 job 是持久事实，即使 Vercel 通知发布失败、过期或旧部署被删除，也不删除未完成工作。但是 commit 后、尚未发送通知时进程硬退出，如果没有同键重试、人工 wake 或原独立 worker，就不会自动唤醒；本实现没有部署恢复定时器，不能承诺无人触发时自动清空积压。运维应监控未完成 job 和 dispatch_sent_at 并使用上述恢复方式。Vercel 消息默认和这里配置的 TTL 都为 24 小时；旧部署的已入队消息可能继续触发旧代码，停用前先处理积压并核对部署范围，必要时人工停止相应旧部署。
 - 费用以 Vercel [Queues 计价与限制](https://vercel.com/docs/queues/pricing) 为准：Hobby 当前包含首 100 万次 Queue API 操作；发布幂等键、消费者并发限制使对应操作按 2 倍计量；私有 push 函数的 CPU / 内存 / 调用仍独立计量，不是 100 万个免费完整任务。参考[官方 JS SDK](https://vercel.com/docs/queues/sdk)、[队列触发与安全](https://vercel.com/docs/queues/concepts)。
-- 本地验收使用 `node scripts/check-agent-jobs.mjs`，真实临时 Unix socket Postgres、模拟 Queue/Storage 传输和 Node worker；不链接 Vercel 或发真实消息。正式启用前仍需测试项目验证构建产物的私有触发、OIDC 权限和真实回调；本代码不自动将普通聊天请求替换为异步队列，也不创建真实后台计划。
+- 本地验收使用 `node scripts/check-agent-jobs.mjs`，真实临时 Unix socket Postgres、模拟 Queue/Storage 传输和 Node worker；不链接 Vercel 或发真实消息。正式启用前仍需测试项目验证构建产物的私有触发、OIDC 权限和真实回调；本代码不将普通聊天或研究检索替换为后台执行，也不创建真实后台计划。
+
+### 可选：真实产品的后台报告导出入口
+
+- 已完成检索、证据核对及结构化整理的 Google 报告，只有服务端 `AGENT_REPORT_JOBS=1`、`AGENT_JOBS=1`、`AGENT_JOB_QUEUE=vercel` 同时打开，才提交后台文件导出。还必须应用 `20261226143000_report_job_product.sql`，确认私有数据库、真实 Vercel 队列回调和 Supabase 存储均可用。默认关闭，演示和其他问答不变。
+- 原报告的摘要、来源编号、依据范围、不确定项和局限原样保留到文件；请求只携带会话编号和 UUID，所有者从服务端验签凭证取得。后台步骤不再调用模型。队列只接收 job ID，不接收报告内容或密钥。
+- 关闭网页后，已接受的后台导出仍能继续；尚未完成检索、整理时关闭网页仍可能中断研究。会话从服务器读取已排队任务、失败状态和确认发布的文件，不依赖 SSE 收齐或浏览器保存字节。资料库仍读取原私有报告仓库。通知丢失、过期或失败可以在会话重试恢复。已成功任务只保留轻量状态和路由信息，报告字节只存原私有文件仓库；已删文件不再显示。
+- 先用独立测试确认各环节，不要未配置即启用。若关停入口，先确保所有正在导出的任务完成。
 
 ### API 示例
 
