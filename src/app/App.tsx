@@ -1224,13 +1224,14 @@ export default function App() {
       // Locate their actual downloadable card, never an unrelated message.
       const cloud = file.cloudReport;
       const owner = cloudConversationAccount();
-      if (cloud && owner && history.some(item => item.id === cloud.conversationId)) {
+      if (cloud?.reportRequestKey && owner && history.some(item => item.id === cloud.conversationId &&
+        item.messages.some(message=>message.role==="user"&&message.reportExportKey===cloud.reportRequestKey))) {
         const token = ++libraryLocateSeq.current;
         const mode = modeSwitchSeq.current;
         try {
           const { jobs } = await listReportJobs(owner, cloud.conversationId);
           if (token !== libraryLocateSeq.current || mode !== modeSwitchSeq.current || cloudConversationAccount() !== owner || activeViewRef.current !== "library") return;
-          if (jobs.some(job => job.artifacts.some(artifact => artifact.id === cloud.artifact.id))) {
+          if (jobs.some(job => job.requestKey===cloud.reportRequestKey&&job.artifacts.some(artifact => artifact.id === cloud.artifact.id))) {
             lockLocateScroll();
             handleSelectHistory(cloud.conversationId);
             dispatchView({ type: "chat" });
@@ -1690,14 +1691,17 @@ export default function App() {
     }
     if (reportLibrary && reportLibrary.owner === reportAccount) for (const file of reportLibrary.files) {
       if (seen.has(file.file_id) || file.deleted_at || isCloudReportDeleted(reportAccount,file.file_id)) continue;
-      const conversation = history.find(item => item.id === Number(file.conversation_id));
+      // A missing exact artifact reference may be a deleted/reused numeric
+      // task ID. Only the stable export key proves this background source.
+      const conversation = file.report_request_key ? history.find(item => item.id === Number(file.conversation_id) &&
+        item.messages.some(message=>message.role==="user"&&message.reportExportKey===file.report_request_key)) : undefined;
       const project = projects.find(p => p.id === conversation?.projectId);
       const artifact = { id: file.file_id, name: file.name, size: formatFileSize(file.size_bytes), extension: file.format, source: "cloud-report" as const };
       files.push({ id: artifact.id, name: artifact.name, size: artifact.size,
         source: conversation ? (project ? project.name + "/" + conversation.title : conversation.title) : "来源任务已删除或未同步",
         modified: new Date(file.created_at), format: formatByExtension(artifact.name),
         icon: artifact.extension === "pdf" ? "18532" : artifact.extension === "docx" ? "7957f" : "select-file-other",
-        cloudReport: { conversationId: Number(file.conversation_id), artifact },
+        cloudReport: { conversationId: Number(file.conversation_id), ...(file.report_request_key?{reportRequestKey:file.report_request_key}:{}), artifact },
       });
     }
     return files.sort((a,b) => Number(b.modified) - Number(a.modified));

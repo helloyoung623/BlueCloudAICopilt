@@ -1488,7 +1488,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                   />
                 </div>
               )}
-              <ReportJobsPanel conversationId={conversationId} agentRunning={agentRunning} />
+              <ReportJobsPanel conversationId={conversationId} agentRunning={agentRunning} reportKeys={messages.flatMap(message=>message.role==="user"&&message.reportExportKey?[message.reportExportKey]:[])} onDeleteReport={onDeleteReport} />
               {/* 本轮生成中补的空白：让这一轮能被顶到视口顶部；run.end 后撤掉，避免回答下方留一屏空白 */}
               <div ref={spacerRef} data-spacer aria-hidden style={{ height: spacerHeight }} />
             </div>

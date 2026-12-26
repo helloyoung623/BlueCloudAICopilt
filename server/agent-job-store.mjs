@@ -62,7 +62,7 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
       // Deletion tombstones set ready=false. A stale job manifest never
       // resurrects a deleted artifact, including after browser refresh.
       const { rows } = await pool.query(`
-        select r.id,r.state,r.created_at,r.updated_at,r.product_context->>'title' as title,
+        select r.id,r.request_key,r.state,r.created_at,r.updated_at,r.product_context->>'title' as title,
           r.product_context->'formats' as formats,
           (r.dispatch_sent_at is not null and r.dispatch_sent_at > clock_timestamp()-interval '1 day') as notified,
           coalesce((select jsonb_agg(jsonb_build_object('file_id',f.file_id,'name',f.name,'format',f.format,'size_bytes',f.size_bytes)

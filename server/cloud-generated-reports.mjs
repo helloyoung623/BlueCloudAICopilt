@@ -9,7 +9,8 @@ const BUCKET = 'bluecloud-generated-reports'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MIMES = {docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pdf: 'application/pdf', md: 'text/markdown'}
 
-export function validatedReport(body) {
+export function validatedReport(body, { reportRequestKey = null } = {}) {
+  if (reportRequestKey !== null && (typeof reportRequestKey !== 'string' || !UUID.test(reportRequestKey))) return null
   if (!body || typeof body.id !== 'string' || !UUID.test(body.id) || !Number.isSafeInteger(body.conversationId) || body.conversationId <= 0 || !Number.isSafeInteger(body.runId) || body.runId < 0) return null
   const {id, name, format, conversationId, runId, base64} = body
   if (!Object.hasOwn(MIMES, format) || typeof name !== 'string' || !name.endsWith('.' + format) || !name.trim() || name.length > 240 || /[\\/\x00-\x1f\x7f]/.test(name)) return null
@@ -19,7 +20,7 @@ export function validatedReport(body) {
   if (format === 'pdf' && !bytes.subarray(0,5).equals(Buffer.from('%PDF-'))) return null
   if (format === 'docx' && !bytes.subarray(0,4).equals(Buffer.from([80,75,3,4]))) return null
   const digest = createHash('sha256').update(bytes).digest('hex')
-  return {id, name, format, conversationId, runId, bytes, digest, mime: MIMES[format]}
+  return {id, name, format, conversationId, runId, bytes, digest, mime: MIMES[format], ...(reportRequestKey ? {reportRequestKey} : {})}
 }
 
 function json(res, status, body) {
@@ -56,7 +57,7 @@ function supabaseStore() {
   }
   return {
     async put(owner,file) {
-      const row = {owner_id:owner,file_id:file.id,conversation_id:file.conversationId,run_id:file.runId,name:file.name,format:file.format,sha256:file.digest,size_bytes:file.bytes.length}
+      const row = {owner_id:owner,file_id:file.id,conversation_id:file.conversationId,run_id:file.runId,name:file.name,format:file.format,sha256:file.digest,size_bytes:file.bytes.length,...(file.reportRequestKey?{report_request_key:file.reportRequestKey}:{})}
       // Reserve immutable metadata first. A retry can repair a pending upload without overwriting another file.
       const {error} = await table().upsert(row,{onConflict:'owner_id,file_id',ignoreDuplicates:true})
       if (error) throw Error('metadata reserve failed')
@@ -72,13 +73,21 @@ function supabaseStore() {
       return true
     },
     async list(owner, after) {
-      let query = table().select('file_id,conversation_id,name,format,size_bytes,created_at,deleted_at').eq('owner_id',owner).or('ready.eq.true,deleted_at.not.is.null').order('file_id').limit(101)
-      if (after) query = query.gt('file_id',after)
-      const {data,error}=await query
+      const readList = async includeRequestKey => {
+        let query = table().select('file_id,conversation_id,name,format,size_bytes,created_at,deleted_at' +
+          (includeRequestKey ? ',report_request_key' : '')).eq('owner_id',owner).or('ready.eq.true,deleted_at.not.is.null').order('file_id').limit(101)
+        if (after) query = query.gt('file_id',after)
+        return await query
+      }
+      let {data,error}=await readList(true)
+      // Before this optional product migration is applied, preserve existing
+      // synchronous files. Never guess a background source on an enabled system.
+      if (error?.code === '42703' && process.env.AGENT_REPORT_JOBS !== '1') ({data,error}=await readList(false))
       if (error) throw Error('metadata unavailable')
       const files=data.slice(0,100)
       return {files,next:data.length>100 ? files.at(-1).file_id : null}
     },
+    async isDeleted(owner,id) { return Boolean((await read(owner,id))?.deleted_at) },
     async get(owner,id) {
       const row = await read(owner,id)
       if (!row?.ready || row.deleted_at || !Object.hasOwn(MIMES,row.format)) return null

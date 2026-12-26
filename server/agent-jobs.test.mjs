@@ -130,3 +130,18 @@ test('optional official database CA enforces certificate verification without UR
     assert.throws(()=>jobPool({AGENT_JOBS:'1',DATABASE_URL:url+'?'+option,DATABASE_CA_CERT:ca}),/omit SSL parameters/)
   }
 })
+
+test('explicit report tombstone prevents publication and advances the queue without resurrecting the bytes', async () => {
+  const job={owner_id:owner,payload:reportPayload(body),files:[],created_at:new Date(),product_context:{conversationId:1},request_key:key};
+  let failures=0;
+  const store={claim:()=>job,checkpoint(_,file){job.pending=file;return true},published(){job.files.push(job.pending.id);job.pending=null;return true},fail(){failures++;return true}};
+  let deleted=false;
+  const reports={put(account,file){assert.equal(account,owner);assert.equal(file.reportRequestKey,key);return false},isDeleted(account,id){assert.equal(account,owner);assert.equal(id,job.pending.id);return deleted}};
+  assert.equal(await runStep(store,reports),'rendered');
+  assert.equal(await runStep(store,reports),'attempt_failed');
+  assert.equal(failures,1);
+  deleted=true;
+  assert.equal(await runStep(store,reports),'published');
+  assert.equal(job.files.length,1);
+  assert.equal(failures,1);
+});

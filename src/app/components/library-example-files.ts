@@ -15,7 +15,7 @@ export type LibraryFile = {
   icon: string;
   /** 工作台产物行：值为 Artifact id；普通文件没有这个字段。 */
   workbenchId?: string;
-  cloudReport?: { conversationId: number; artifact: import("./task-artifacts").TaskArtifact };
+  cloudReport?: { conversationId: number; reportRequestKey?: string; artifact: import("./task-artifacts").TaskArtifact };
 };
 
 const iconByExtension: Record<string, string> = {

@@ -164,10 +164,10 @@ function createMockApi() {
     store: {
       async listProduct(owner,conversationId) {
         return [...mock.reportJobs.values()].filter(job=>job.owner===owner&&job.conversationId===conversationId).map(job=>({
-          id:job.id,state:job.state,title:job.title,formats:job.formats,notified:job.notified,
+          id:job.id,request_key:job.requestKey,state:job.state,title:job.title,formats:job.formats,notified:job.notified,
           files:job.fileIds.flatMap(id=>{
             const file=mock.cloudReports.get(owner+"/"+id);
-            return file ? [{file_id:id,name:file.name,format:file.format,size_bytes:file.bytes.length}] : [];
+            return file&&!file.deleted_at ? [{file_id:id,name:file.name,format:file.format,size_bytes:file.bytes.length}] : [];
           }),
         })).filter(job=>job.state!=="succeeded"||job.files.length);
       },
@@ -200,7 +200,7 @@ function createMockApi() {
       async remove(owner,id){const row=mock.cloudReports.get(owner+"/"+id);if(!row)return false;row.deleted_at=new Date().toISOString();return true;},
       async list(owner) {
         return { files:[...mock.cloudReports.entries()].filter(([k])=>k.startsWith(owner+"/")).map(([,f])=>({
-          file_id:f.id, conversation_id:f.conversationId,name:f.name,format:f.format,size_bytes:f.bytes.length,created_at:new Date().toISOString(),deleted_at:f.deleted_at??null,
+          file_id:f.id, conversation_id:f.conversationId,name:f.name,format:f.format,size_bytes:f.bytes.length,created_at:new Date().toISOString(),deleted_at:f.deleted_at??null,report_request_key:f.reportRequestKey??null,
         })), next:null };
       },
     },

@@ -401,8 +401,10 @@ test("Google 报告只存在云端，清理浏览器后会话及资料库下载�
 test("Google 后台报告：离开页面后恢复队列，失败重试，私有文件在会话和资料库可下载且删除不复活", {timeout:90000}, async () => {
   await withPage(browser, app, async ({page,mock}) => {
     const owner="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa", other="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
-    const jobId="dddddddd-dddd-4ddd-addd-dddddddddddd", fileId="cccccccc-cccc-4ccc-accc-cccccccccccc";
+    const jobId="dddddddd-dddd-4ddd-addd-dddddddddddd", fileId="cccccccc-cccc-4ccc-accc-cccccccccccc", fileId2="eeeeeeee-eeee-4eee-aeee-eeeeeeeeeeee";
+    const secondName="后台补充报告.md";
     mock.reportJobsEnabled=true;
+    page.on("dialog",dialog=>{if(dialog.type()==="beforeunload")void dialog.accept();});
     const login=async who=>{
       await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
       await page.evaluate(({who,token})=>{
@@ -420,7 +422,7 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     const session=await mock.waitForSession();
     assert.ok(session.body.reportExport?.key.match(/^[0-9a-f-]{36}$/i));
     const conversationId=session.body.reportExport.conversationId;
-    const job={owner,conversationId,id:jobId,title:REPORT.title,formats:["docx"],state:"queued",notified:false,fileIds:[]};
+    const job={owner,conversationId,id:jobId,requestKey:session.body.reportExport.key,title:REPORT.title,formats:["docx","md"],state:"queued",notified:false,fileIds:[]};
     mock.reportJobs.set(jobId,job);
     assert.equal(session.beginAnswer("<p>报告内容已整理，文件会在后台导出。</p>"),true);
     assert.equal(session.finish(),true);
@@ -442,10 +444,11 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     assert.ok(await clickText(page,"重试导出"));
     await page.waitForSelector('[data-report-job-state="queued"]',{timeout:10000});
     assert.equal(job.state,"queued");
-    mock.cloudReports.set(owner+"/"+fileId,{id:fileId,conversationId,runId:session.body.runId,name:DOCX_NAME,format:"docx",mime:DOCX.mime,bytes:DOCX.bytes});
-    job.fileIds.push(fileId);job.state="succeeded";
+    mock.cloudReports.set(owner+"/"+fileId,{id:fileId,conversationId,runId:session.body.runId,name:DOCX_NAME,format:"docx",mime:DOCX.mime,bytes:DOCX.bytes,reportRequestKey:job.requestKey});
+    mock.cloudReports.set(owner+"/"+fileId2,{id:fileId2,conversationId,runId:session.body.runId,name:secondName,format:"md",mime:"text/markdown",bytes:Buffer.from("# retained"),reportRequestKey:job.requestKey});
+    job.fileIds.push(fileId,fileId2);job.state="succeeded";
     await page.waitForSelector(cardSelector(fileId),{visible:true,timeout:10000});
-    assert.equal(mock.cloudReports.size,1);
+    assert.equal(mock.cloudReports.size,2);
     // The browser never uploaded bytes; only server publication created the file.
     await installDownloadCapture(page);
     await page.hover(cardSelector(fileId));
@@ -465,10 +468,29 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     await login(other);
     assert.deepEqual(await page.evaluate(async conversationId=>(await (await fetch("/api/agent-jobs?conversationId="+conversationId,{headers:{Authorization:"Bearer "+JSON.parse(localStorage.getItem("wb:model-access")).token}})).json()).jobs,conversationId),[]);
     assert.equal(await page.evaluate(async id=>(await fetch("/api/generated-reports?id="+id,{headers:{Authorization:"Bearer "+JSON.parse(localStorage.getItem("wb:model-access")).token}})).status,fileId),404);
-    // Server-side deletion must not reattach the stale job's file ID.
-    mock.cloudReports.delete(owner+"/"+fileId);
+    // Explicit file deletion, not task deletion, tombstones a published job file.
     await login(owner);await waitForText(page,task.title);assert.ok(await clickSidebarTask(page,task.title));
+    await page.waitForSelector(cardSelector(fileId));
+    await page.hover(cardSelector(fileId));
+    page.once('dialog',dialog=>void dialog.accept());
+    await page.click(cardSelector(fileId)+' button[aria-label="删除"]');
+    for(let i=0;i<50&&!mock.cloudReports.get(owner+'/'+fileId)?.deleted_at;i++)await sleep(100);
+    assert.ok(mock.cloudReports.get(owner+'/'+fileId)?.deleted_at);
+    await page.waitForFunction(selector=>!document.querySelector(selector),{},cardSelector(fileId));
+    await page.waitForSelector(cardSelector(fileId2));
+    // Simulate deleting the source and recreating a task with its recycled numeric ID.
+    const old=mock.cloudRows.get(owner);
+    mock.cloudRows.set(owner,{...old,revision:old.revision+1,conversations:[{...task,title:"新任务不应关联旧报告",messages:task.messages.map(m=>({...m,reportExportKey:"aaaaaaaa-bbbb-4ccc-addd-eeeeeeeeeeee"}))}]});
+    await login(owner);await waitForText(page,"新任务不应关联旧报告");
+    assert.ok(await clickSidebarTask(page,"新任务不应关联旧报告"));
     await sleep(600);
-    assert.equal((await page.$$(cardSelector(fileId))).length,0);
+    assert.equal((await page.$$(cardSelector(fileId2))).length,0);
+    assert.ok(await clickText(page,"资料库"));
+    await page.waitForSelector('button[aria-label="文件操作 '+secondName+'"]');
+    await waitForText(page,"来源任务已删除或未同步");
+    await page.click('button[aria-label="文件操作 '+secondName+'"]');
+    assert.ok(await clickText(page,"删除"));await page.waitForSelector('[role="dialog"]');assert.ok(await clickText(page,"确定"));
+    for(let i=0;i<50&&!mock.cloudReports.get(owner+'/'+fileId2)?.deleted_at;i++)await sleep(100);
+    assert.ok(mock.cloudReports.get(owner+'/'+fileId2)?.deleted_at);
   },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
 });

@@ -13,6 +13,7 @@ export function newReportExport(conversationId: number, demo: boolean, priorKey?
 
 export type ReportJob = {
   id: string;
+  requestKey: string;
   title: string;
   state: "queued" | "running" | "failed" | "cancelled" | "succeeded";
   formats: ReportExtension[];
@@ -25,7 +26,7 @@ function object(value: unknown): value is Record<string, unknown> { return !!val
 export function parseReportJobs(body: unknown): ReportJob[] {
   if (!object(body) || body.ok !== true || !Array.isArray(body.jobs)) throw Error("导出状态响应无效");
   return body.jobs.map((row: unknown): ReportJob => {
-    if (!object(row) || !uuid(row.id) || typeof row.title !== "string" || typeof row.state !== "string" || !states.has(row.state)
+    if (!object(row) || !uuid(row.id) || !uuid(row.request_key) || typeof row.title !== "string" || typeof row.state !== "string" || !states.has(row.state)
       || typeof row.notified !== "boolean" || !Array.isArray(row.formats) || !row.formats.every(isReportExtension)
       || !Array.isArray(row.files)) throw Error("导出任务无效");
     const artifacts = row.files.map((file: unknown): TaskArtifact => {
@@ -33,7 +34,7 @@ export function parseReportJobs(body: unknown): ReportJob[] {
         || typeof file.size_bytes !== "number" || !Number.isInteger(file.size_bytes) || file.size_bytes <= 0) throw Error("导出文件响应无效");
       return { id: file.file_id, name: file.name, extension: file.format, size: formatFileSize(file.size_bytes), source: "cloud-report" };
     });
-    return { id: row.id, title: row.title, state: row.state as ReportJob["state"], formats: row.formats, notified: row.notified, artifacts };
+    return { id: row.id, requestKey: row.request_key, title: row.title, state: row.state as ReportJob["state"], formats: row.formats, notified: row.notified, artifacts };
   });
 }
 function credentials(owner: string): HeadersInit {

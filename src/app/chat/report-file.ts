@@ -170,7 +170,7 @@ export async function downloadWithToast(artifact: TaskArtifact, t: (text: string
   if (result === "missing") toast.error(t(artifact.source === "cloud-report" ? "云端文件暂不可用，请重新登录或重试" : "文件内容已丢失，请重新生成"));
 }
 
-export type CloudReportEntry = { file_id: string; conversation_id: number; name: string; format: ReportExtension; size_bytes: number; created_at: string; deleted_at?: string | null };
+export type CloudReportEntry = { report_request_key?: string | null; file_id: string; conversation_id: number; name: string; format: ReportExtension; size_bytes: number; created_at: string; deleted_at?: string | null };
 export async function listCloudReports(owner: string): Promise<CloudReportEntry[]> {
   const token = getModelToken();
   if (getDemoMode() || cloudConversationAccount() !== owner || !token) throw Error("账号已变更");

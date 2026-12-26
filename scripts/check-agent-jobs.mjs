@@ -28,6 +28,7 @@ try {
   await pool.query(readFileSync(new URL('../supabase/migrations/20261226141701_agent_job_queue_dispatch.sql',import.meta.url),'utf8'))
   await pool.query('create role service_role; create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit int,allowed_mime_types text[]); create table storage.objects(bucket_id text)')
   await pool.query(readFileSync(new URL('../supabase/migrations/20261226124859_cloud_generated_reports.sql',import.meta.url),'utf8'))
+  await pool.query('alter table public.bluecloud_generated_reports add column deleted_at timestamptz')
   await pool.query(readFileSync(new URL('../supabase/migrations/20261226143000_report_job_product.sql',import.meta.url),'utf8'))
   const a = randomUUID(), b = randomUUID(), key = randomUUID()
   await pool.query('insert into auth.users values ($1),($2)',[a,b])
@@ -117,7 +118,7 @@ try {
     if (req.url.startsWith('/rest/v1/bluecloud_generated_reports?')) {
       if (req.method === 'POST') metadata = JSON.parse(bytes)
       if (req.method === 'PATCH') metadata.ready = JSON.parse(bytes).ready
-      return res.end(JSON.stringify(req.method === 'GET' ? [metadata] : {}))
+      return res.end(JSON.stringify(req.method === 'GET' ? [metadata] : req.method === 'PATCH' ? {file_id:metadata.file_id} : {}))
     }
     if (req.url === '/storage/v1/object/bluecloud-generated-reports/'+b+'/'+metadata?.file_id) {
       upload = bytes
@@ -232,14 +233,16 @@ try {
   const pendingProduct=await queueStore.listProduct(a,99)
   assert.equal(pendingProduct.length,1)
   assert.equal(pendingProduct[0].state,'queued')
+  assert.equal(pendingProduct[0].request_key,context.key)
   assert.equal(pendingProduct[0].notified,true)
   assert.deepEqual(await queueStore.listProduct(b,99),[])
   assert.deepEqual(await queueStore.listProduct(a,100),[])
   let output
   const productReports={ async put(account,file){
     assert.equal(account,a);output=file
-    await pool.query(`insert into public.bluecloud_generated_reports(owner_id,file_id,conversation_id,run_id,name,format,sha256,size_bytes,ready)
-      values ($1,$2,$3,$4,$5,$6,$7,$8,true) on conflict do nothing`,[account,file.id,file.conversationId,file.runId,file.name,file.format,file.digest,file.bytes.length])
+    assert.equal(file.reportRequestKey,context.key)
+    await pool.query(`insert into public.bluecloud_generated_reports(owner_id,file_id,conversation_id,run_id,name,format,sha256,size_bytes,ready,report_request_key)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,true,$9) on conflict do nothing`,[account,file.id,file.conversationId,file.runId,file.name,file.format,file.digest,file.bytes.length,file.reportRequestKey])
     return true
   }}
   await pending(()=>consumeJobMessage({jobId:first.jobId},queueStore,productReports))
@@ -251,6 +254,7 @@ try {
   assert.equal(completed.state,'succeeded')
   assert.equal(completed.files.length,1)
   assert.equal(completed.files[0].file_id,output.id)
+  assert.equal((await pool.query('select report_request_key from public.bluecloud_generated_reports where file_id=$1',[output.id])).rows[0].report_request_key,context.key)
   // The production background SQL role needs only the metadata projection,
   // not the report hash or Storage bytes. Exercise actual RLS + column grants.
   await pool.query(`create role local_background; grant usage on schema bluecloud_jobs to local_background;
@@ -264,6 +268,7 @@ try {
     const projection=jobStore({query:restricted.query.bind(restricted)})
     assert.equal((await projection.listProduct(a,99))[0].files[0].file_id,output.id)
     assert.deepEqual(await projection.listProduct(b,99),[])
+    await assert.rejects(restricted.query('select report_request_key from public.bluecloud_generated_reports'),{code:'42501'})
     await assert.rejects(restricted.query('select sha256 from public.bluecloud_generated_reports'),{code:'42501'})
     await assert.rejects(restricted.query('update public.bluecloud_generated_reports set ready=false'),{code:'42501'})
   } finally { restricted.release(true) }
