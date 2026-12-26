@@ -496,18 +496,57 @@ test("并发上传两个文件：串行落盘后两个都在，不互相覆盖",
   }, opts);
 });
 
-test("Google 项目配置及来源文件云端持久化，清空浏览器后可读，跨账号隔离与删除", {timeout:120000},async()=>{
+test("Google 项目配置、文件字节与资料库归属：清空项目缓存、跨账号隔离、删除来源、保留旧工作台", {timeout:120000},async()=>{
   await withPage(browser,app,async({page,mock})=>{
+    // 数据隔离用例不重复计时品牌动画；完整动效在 cloud-conversations 专项测试。
+    await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
     const A="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",B="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
     const name="Google项目验收", filename="bluecloud-cloud-project-file.txt", content="云端项目源文件测试";
     const filePath=path.join(os.tmpdir(),filename); fs.writeFileSync(filePath,content);
+    const owned="artifact-authorized", orphan1="artifact-test-old-one", orphan2="artifact-test-old-two";
+    const now=new Date().toISOString();
+    const makeArtifact=(id,title)=>({id,title,schemaVersion:1,mode:"dashboard",visibility:"private",createdAt:now,updatedAt:now,currentVersion:1,versions:[{id:"version-"+id,version:1,createdAt:now,ops:[]}]});
+    const artifacts=[makeArtifact(owned,"合法工作台"),makeArtifact(orphan1,"旧测试工作台一"),makeArtifact(orphan2,"旧测试工作台二")];
+    const sources={
+      [owned]:{conversationId:999,taskTitle:"错误本地来源"},
+      [orphan1]:{conversationId:7,taskTitle:"实际云端来源"},
+      [orphan2]:{conversationId:7,taskTitle:"实际云端来源"},
+    };
+    mock.cloudRows.set(A,{revision:1,conversations:[{id:7,title:"实际云端来源",messages:[{role:"ai",text:"当前账号生成",workbench:{name:"合法工作台",date:now,artifactId:owned}},{role:"ai",text:"删除测试",workbench:{name:"旧测试工作台二",date:now,artifactId:orphan2,deleted:true}}]}]});
+    mock.cloudRows.set(B,{revision:1,conversations:[{id:7,title:"另一账号任务",messages:[{role:"ai",text:"不同工作台",workbench:{name:"合法工作台",date:now,artifactId:"different-id"}}]}]});
+    const projectTab=async label=>{
+      assert.ok(await page.evaluate(label=>{
+        const button=[...document.querySelectorAll('[role="tablist"][aria-label="项目内容"] [role="tab"]')].find(t=>t.textContent.trim()===label);
+        if(!button)return false;button.click();return true;
+      },label));
+      await page.waitForFunction(label=>[...document.querySelectorAll('[role="tablist"][aria-label="项目内容"] [role="tab"]')].some(t=>t.textContent.trim()===label && t.getAttribute("aria-selected")==="true"),{},label);
+    };
+    const checkLibrary=async owner=>{
+      assert.ok(await page.evaluate(()=>{
+        const target=document.querySelector('[data-sidebar-nav-item="library"]');
+        if(!(target instanceof HTMLElement))return false;
+        target.click();return true;
+      }));
+      await page.waitForSelector(".library-view");
+      if(owner===A) await page.waitForSelector('[data-library-workbench="'+owned+'"]',{timeout:10000});
+      const rows=await page.evaluate(()=>[...document.querySelectorAll("[data-library-workbench]")].map(row=>({id:row.getAttribute("data-library-workbench"),source:row.querySelectorAll("td")[1]?.getAttribute("title")})));
+      assert.deepEqual(rows,owner===A?[{id:owned,source:"实际云端来源"}]:[]);
+      assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem("bluecloud.artifacts.v1")).artifacts),artifacts);
+    };
     page.on("dialog",dialog=>{if(dialog.type()==="beforeunload") void dialog.accept();});
-    const login=async owner=>{
-      await page.evaluate(({owner,token})=>{
-        localStorage.clear(); localStorage.setItem("wb:login-session","google:"+owner);
+    const login=async (owner,clear=true)=>{
+      await page.evaluate(({owner,token,clear,artifacts,sources})=>{
+        if(clear) {
+          // 清空项目/对话数据以模拟新设备；同一台设备的历史本地工作台缓存是另一条隔离断言，原样保留。
+          const oldArtifacts=localStorage.getItem("bluecloud.artifacts.v1"), oldSources=localStorage.getItem("bluecloud.workbench.sources.v1");
+          localStorage.clear();
+          localStorage.setItem("bluecloud.artifacts.v1",oldArtifacts??JSON.stringify({schemaVersion:1,artifacts}));
+          localStorage.setItem("bluecloud.workbench.sources.v1",oldSources??JSON.stringify(sources));
+        }
+        localStorage.setItem("wb:login-session","google:"+owner);
         localStorage.setItem("wb:demo-mode","off");
         localStorage.setItem("wb:model-access",JSON.stringify({token,expiresAt:Date.now()+3600000}));
-      },{owner,token:cloudTestToken(owner)});
+      },{owner,token:cloudTestToken(owner),clear,artifacts,sources});
       await page.reload({waitUntil:"domcontentloaded"});
       await page.waitForSelector(CHAT_TEXTAREA,{timeout:15000});
     };
@@ -515,15 +554,15 @@ test("Google 项目配置及来源文件云端持久化，清空浏览器后可�
     const wait=async predicate=>{for(let i=0;i<60 && !predicate();i++)await sleep(200);assert.ok(predicate());};
     try{
       await login(A);
+      await checkLibrary(A);
       await page.evaluate(()=>localStorage.setItem("bluecloud.app.projects",JSON.stringify([{id:1,name:"无归属旧项目",instruction:""}])));
       await createProject(page,name);
-      await wait(()=>project());
-      assert.equal(mock.cloudProjects.get(A).projects.some(p=>p.name==="无归属旧项目"),false);
       await page.evaluate(()=>{document.querySelector('button[aria-label="编辑指令"]')?.click()});
       await page.waitForSelector('textarea[aria-label="项目指令"]');
       await page.type('textarea[aria-label="项目指令"]',"云端配置指令");
       await clickTextInDialog(page,"确定");
       await wait(()=>project()?.instruction==="云端配置指令");
+      assert.equal(mock.cloudProjects.get(A).projects.some(p=>p.name==="无归属旧项目"),false);
       await uploadSource(page,filePath);
       await waitForText(page,filename,15000);
       await wait(()=>project()?.files.sources.some(f=>f.name===filename && f.kind==="cloud"));
@@ -536,7 +575,7 @@ test("Google 项目配置及来源文件云端持久化，清空浏览器后可�
       await waitForText(page,name);
       await openProject(page,name);
       await waitForText(page,"云端配置指令");
-      await clickText(page,"来源");
+      await projectTab("来源");
       await page.waitForSelector('[data-project-file="'+entry.id+'"]');
       await page.evaluate(()=>{
         window.__downloaded=[];
@@ -547,7 +586,7 @@ test("Google 项目配置及来源文件云端持久化，清空浏览器后可�
       assert.ok(await clickText(page,"下载"));
       await page.waitForFunction(()=>window.__downloaded?.length===1,{timeout:10000});
       assert.deepEqual(await page.evaluate(()=>Promise.all(window.__downloaded)),[content]);
-      await clickText(page,"任务");
+      await projectTab("任务");
       const input='textarea[placeholder="在“'+name+'”中开始对话"]';
       await page.waitForSelector(input,{timeout:10000});
       await page.type(input,"项目关联任务验收");
@@ -555,10 +594,12 @@ test("Google 项目配置及来源文件云端持久化，清空浏览器后可�
       await waitForText(page,"已收到：项目关联任务验收");
       await wait(()=>mock.cloudRows.get(A)?.conversations.some(c=>c.projectId===project().id && c.messages.some(m=>m.text.includes("项目关联任务验收"))));
       // Another authenticated account must not see project metadata or fetch the bytes.
-      await login(B);
+      await login(B,false);
+      await checkLibrary(B);
       assert.equal(await page.evaluate(text=>document.body.innerText.includes(text),name),false);
       assert.equal(await page.evaluate(async id=>(await fetch("/api/project-files?id="+id,{headers:{Authorization:"Bearer "+JSON.parse(localStorage.getItem("wb:model-access")).token}})).status,entry.id),404);
-      await login(A);
+      await login(A,false);
+      await checkLibrary(A);
       await waitForText(page,name);
       assert.ok(await clickText(page,"项目"));
       await waitForText(page,"新建项目");
@@ -567,7 +608,7 @@ test("Google 项目配置及来源文件云端持久化，清空浏览器后可�
         if(!card)return false;card.click();return true;
       },name));
       await waitForText(page,"来源");
-      await clickText(page,"来源");
+      await projectTab("来源");
       await page.waitForSelector('[data-project-file="'+entry.id+'"]');
       await page.evaluate(id=>document.querySelector('[data-project-file="'+id+'"] button[aria-label^="文件操作"]')?.click(),entry.id);
       assert.ok(await clickText(page,"删除"));
