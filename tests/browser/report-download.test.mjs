@@ -1,3 +1,4 @@
+import { switchFixtureMode } from "./harness.mjs";
 // 调研报告的可下载文件：聊天里的产物卡片、顶部「产物」面板都必须真的把文件交给浏览器，
 // 刷新后仍然能下载；本地存不下时不许留下点不开的卡片，要有明确提示。
 //
@@ -134,18 +135,7 @@ const cardSelector = id => `[data-artifact-id="${id}"]`;
 
 // 模式条是鼠标移到页面顶部才出现的，而且刚出现时还在位移动画中：
 // 不等它落位，Puppeteer 会判定按钮「不可点击」。
-async function revealModeBar(page) {
-  await page.bringToFront();
-  await page.mouse.move(720, 5);
-  await page.waitForFunction(
-    () => document.querySelector(".demo-mode-bar")?.classList.contains("demo-mode-bar--visible"),
-    { timeout: 8000 },
-  );
-  await page.waitForFunction(
-    () => Math.abs((document.querySelector(".demo-mode-bar button")?.getBoundingClientRect().top ?? 99)) < 0.1,
-    { timeout: 8000 },
-  );
-}
+
 
 test("报告正文逐字显示完才挂文件卡片，双位数序号不折行也不挤正文", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock }) => {
@@ -330,9 +320,7 @@ test("切到演示模式：看不到真实模式生成的报告卡片，切回�
     await streamReportTurn(page, mock, [{ name: DOCX_NAME, format: "docx", rendered: DOCX }]);
     await page.waitForSelector(cardSelector("report-1"), { timeout: 10000 });
 
-    // 真实 → 演示：鼠标移到页面顶部唤出模式条再点按钮
-    await revealModeBar(page);
-    await page.click(".demo-mode-bar button");
+    await switchFixtureMode(page, true);
     await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") !== "off", { timeout: 10000 });
     await waitForDemoFlipDone(page);
     await sleep(600);
@@ -340,14 +328,7 @@ test("切到演示模式：看不到真实模式生成的报告卡片，切回�
     const demoText = await page.evaluate(() => document.body.innerText);
     assert.ok(!demoText.includes(DOCX_NAME), "演示模式不该出现真实报告的文件名");
 
-    // 演示 → 真实：切回去后这条会话与卡片都还在（进真实模式要过密码校验）
-    await revealModeBar(page);
-    await page.click(".demo-mode-bar button");
-    await sleep(700);
-    if (await page.$(".mpd-input")) {
-      await page.click(".mpd-input");
-      await page.keyboard.type("123456", { delay: 30 });
-    }
+    await switchFixtureMode(page, false);
     await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") === "off", { timeout: 10000 });
     await waitForDemoFlipDone(page);
     await page.evaluate(() => {

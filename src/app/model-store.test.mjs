@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clearModelAccess, clearDemoModelAccess, currentModelRequest, currentDemoModelRequest, hasValidModelAccess, hasDemoModelAccess, ensureDemoModelRequest, ensureDemoModelResult, unlockRealMode } from "./model-store.ts";
+import { clearModelAccess, clearDemoModelAccess, currentModelRequest, currentDemoModelRequest, hasValidModelAccess, hasDemoModelAccess, ensureDemoModelRequest, ensureDemoModelResult, finishGoogleLogin } from "./model-store.ts";
 
 // Node 里没有 window / localStorage：持久化读取回退为空，凭证只在内存里流转。
 // 覆盖点：无凭证不发请求、失败不冒充成功、成功会写入内存凭证并默认 DeepSeek、
@@ -8,7 +8,7 @@ import { clearModelAccess, clearDemoModelAccess, currentModelRequest, currentDem
 
 function mockFetchOnce(body, status = 200) {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify(body), {
+  globalThis.fetch = async () => new Response(JSON.stringify({ account: { id: "test" }, ...body }), {
     status,
     headers: { "Content-Type": "application/json" },
   });
@@ -22,16 +22,16 @@ test("无凭证时不允许发请求", () => {
 });
 
 test("解锁走真实请求：没有服务端时明确报网络异常，不冒充成功", async () => {
-  const result = await unlockRealMode("123456");
+  const result = await finishGoogleLogin("123456");
   assert.equal(result.ok, false);
-  assert.equal(result.error, "网络异常，请重试");
+  assert.equal(result.error, "谷歌授权失败或已过期，请重新登录");
   assert.equal(hasValidModelAccess(), false);
 });
 
 test("解锁成功会写入内存凭证，currentModelRequest 默认 DeepSeek", async () => {
   const restore = mockFetchOnce({ token: "t", expiresAt: Date.now() + 60_000 });
   try {
-    const result = await unlockRealMode("123456");
+    const result = await finishGoogleLogin("123456");
     assert.equal(result.ok, true);
     assert.equal(hasValidModelAccess(), true);
     assert.deepEqual(currentModelRequest(), { model: "deepseek", token: "t" });
@@ -46,7 +46,7 @@ test("expiresAt 缺失 / 损坏 / 过期都拒绝，不落凭证", async () => {
     clearModelAccess();
     const restore = mockFetchOnce({ token: "t", expiresAt: bad });
     try {
-      const result = await unlockRealMode("123456");
+      const result = await finishGoogleLogin("123456");
       assert.equal(result.ok, false, `expiresAt=${String(bad)} 应被拒绝`);
       assert.equal(hasValidModelAccess(), false);
     } finally {
@@ -59,7 +59,7 @@ test("验证中取消（abort）：不返回成功、不落凭证", async () => 
   clearModelAccess();
   const controller = new AbortController();
   controller.abort();
-  const result = await unlockRealMode("123456", { signal: controller.signal });
+  const result = await finishGoogleLogin("123456", { signal: controller.signal });
   assert.equal(result.ok, false);
   assert.equal(result.error, "已取消");
   assert.equal(hasValidModelAccess(), false);
@@ -72,7 +72,7 @@ test("验证取消后即使服务端迟到成功，也不保存凭证", async ()
   const originalFetch = globalThis.fetch;
   globalThis.fetch = () => new Promise(resolve => { respond = resolve; });
   try {
-    const pending = unlockRealMode("123456", { signal: controller.signal });
+    const pending = finishGoogleLogin("123456", { signal: controller.signal });
     controller.abort();
     respond(new Response(JSON.stringify({ token: "late", expiresAt: Date.now() + 60_000 })));
     assert.equal((await pending).ok, false);
@@ -130,7 +130,7 @@ test("演示凭证：服务端失败 / 未配置 / 过期都返回 null，不落
   for (const { body, status } of cases) {
     const restore = mockFetchOnce(body, status);
     try {
-      assert.equal(await ensureDemoModelRequest(), null, JSON.stringify(body));
+      assert.equal(await ensureDemoModelRequest(), null, JSON.stringify({ account: { id: "test" }, ...body }));
       assert.equal(hasDemoModelAccess(), false);
     } finally {
       restore();
@@ -195,7 +195,7 @@ test("演示凭证与完整凭证互不影响、互不混用", async () => {
   clearDemoModelAccess();
   const restoreFull = mockFetchOnce({ token: "full-t", expiresAt: Date.now() + 60_000 });
   try {
-    await unlockRealMode("123456");
+    await finishGoogleLogin("123456");
   } finally {
     restoreFull();
   }

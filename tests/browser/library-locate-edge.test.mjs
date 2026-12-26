@@ -1,3 +1,4 @@
+import { startInRealMode } from "./harness.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sleep, waitForText, withPage } from "./harness.mjs";
@@ -165,18 +166,7 @@ test("真实模式：资料库默认为空，不混入演示示例文件", { tim
       localStorage.removeItem("wb:model-access");
     });
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector(".demo-mode-bar button", { timeout: 10000 });
-    await page.bringToFront();
-    await page.mouse.move(720, 5);
-    await page.waitForFunction(
-      () => Math.abs((document.querySelector(".demo-mode-bar button")?.getBoundingClientRect().top ?? 99)) < 0.1,
-      { timeout: 5000 },
-    );
-    await page.click(".demo-mode-bar button");
-    await page.waitForSelector(".mpd-input", { timeout: 5000 });
-    await page.click(".mpd-input");
-    await page.keyboard.type("123456", { delay: 30 });
-    await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") === "off", { timeout: 8000 });
+    await startInRealMode(page);
     await page.waitForSelector('textarea[placeholder="描述任务"]', { timeout: 10000 });
 
     await openLibrary(page);
@@ -187,4 +177,3 @@ test("真实模式：资料库默认为空，不混入演示示例文件", { tim
       "真实模式不应写入来源关联（当前没有资料库真实数据源）");
   }, opts);
 });
-

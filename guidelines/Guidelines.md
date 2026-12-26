@@ -23,11 +23,12 @@ font-file aliases or increase the size.
 
 ## Demo mode
 
-The app's top-edge demo-mode control persists its selection in localStorage.
-Components under `DemoModeProvider` can read `isDemoMode` with `useDemoMode`
-from `src/app/demo-mode.tsx`. Demo and real data are stored separately.
-Exiting demo mode requires the existing model password; a valid access token
-persists across refreshes. Demo requests use a separate, restricted token and
+First visits show the login page. The bottom-right menu opens on hover or tap.
+Demo opens directly. Google sign-in requires the existing six-character password
+followed by Google authorization through Supabase. The Microsoft button shows
+“该登录方式在开发中”. To change modes, log out and choose again.
+Demo and real data are stored separately. A valid access token persists across
+refreshes. Demo requests use a separate, restricted token and
 only Zhipu; real requests prefer DeepSeek and fall back to Zhipu. Weather,
 search, and market tools use real sources in both modes. Demo seed data remains
 separate, and unsupported external actions must not be presented as real.

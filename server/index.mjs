@@ -531,7 +531,7 @@ function buildPlanRound(toolCalls, question, toolLog) {
 
 async function serveStatic(req, res, urlPath) {
   const decoded = decodeURIComponent(urlPath.split('?')[0])
-  const relative = decoded === '/' ? '/index.html' : decoded
+  const relative = ['/', '/login', '/login/', '/login.html'].includes(decoded) ? '/index.html' : decoded
   const filePath = path.resolve(STATIC_DIR, `.${relative}`)
   if (!filePath.startsWith(STATIC_DIR + path.sep) && filePath !== STATIC_DIR) {
     res.writeHead(403); res.end('Forbidden'); return

@@ -1,3 +1,4 @@
+import { switchFixtureMode } from "./harness.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -20,64 +21,15 @@ setupBrowserFixture(fixture => {
   ({ app, browser } = fixture);
 });
 
-const BAR_BUTTON = ".demo-mode-bar button";
 const DIALOG = '[role="dialog"]';
 const EMAIL_SHORTCUT = "找出近一周的邮件";
 const AUTOMATION_SHORTCUT = "创建一个自动化任务，每天早上汇总未读邮件";
 
 const opts = { modelAutostart: false, skipSplash: true };
 
-async function revealBar(page) {
-  await page.bringToFront();
-  await page.mouse.move(720, 5);
-  await page.waitForFunction(
-    () => document.querySelector(".demo-mode-bar")?.classList.contains("demo-mode-bar--visible"),
-    { timeout: 5000 },
-  );
-  // 等按钮落到原位再点：演示条刚显示时还在位移动画中，Puppeteer 会判为不可点击。
-  await page.waitForFunction(
-    () => Math.abs((document.querySelector(".demo-mode-bar button")?.getBoundingClientRect().top ?? 99)) < 0.1,
-    { timeout: 5000 },
-  );
-}
+const enterRealMode = page => switchFixtureMode(page, false);
+const enterDemoMode = page => switchFixtureMode(page, true);
 
-async function typePassword(page, code) {
-  await page.waitForSelector(DIALOG, { timeout: 5000 });
-  await page.waitForSelector(".mpd-input", { timeout: 5000 });
-  await page.click(".mpd-input");
-  await page.keyboard.type(code, { delay: 30 });
-}
-
-/** 从演示模式解锁到真实模式（正常走密码校验）。 */
-async function enterRealMode(page) {
-  await page.evaluate(() => {
-    localStorage.removeItem("wb:demo-mode");
-    localStorage.removeItem("wb:model-access");
-  });
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector(BAR_BUTTON, { timeout: 10000 });
-  await revealBar(page);
-  await page.click(BAR_BUTTON);
-  await typePassword(page, "123456");
-  await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") === "off", { timeout: 8000 });
-  await waitForText(page, "进入演示模式");
-  await page.waitForSelector(DIALOG, { hidden: true, timeout: 8000 });
-  await waitForDemoFlipDone(page);
-}
-
-/** 不校验密码地退回演示模式（进入演示模式本来就不需要密码）。 */
-async function enterDemoMode(page) {
-  await revealBar(page);
-  await page.click(BAR_BUTTON);
-  await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") !== "off", { timeout: 8000 });
-  await waitForDemoFlipDone(page);
-}
-
-/**
- * 确认真实模式真的生效了，而不是「以为在真实模式、其实回落成演示模式」。
- * 产品行为：wb:demo-mode=off 但拿不到有效凭证时，readDemoMode 会把开关写回 on。
- * 所以必须同时核对开关、凭证、界面文案三件事；只改 localStorage 开关是不够的。
- */
 async function assertRealMode(page) {
   const state = await page.evaluate(() => {
     let access = null;
@@ -89,12 +41,10 @@ async function assertRealMode(page) {
         && typeof access.token === "string" && access.token
         && typeof access.expiresAt === "number" && access.expiresAt > Date.now(),
       ),
-      barText: (document.querySelector(".demo-mode-bar button")?.textContent || "").trim(),
     };
   });
   assert.equal(state.flag, "off", "真实模式开关必须是 off（被写回 on 就说明回落成演示模式了）");
   assert.ok(state.hasAccess, "真实模式必须有未过期的模型凭证，否则产品会回落演示模式");
-  assert.match(state.barText, /进入演示模式/, "演示条文案应显示「进入演示模式」才是真实模式");
 }
 
 /** 回到新任务首页并点某条推荐问题。 */
@@ -128,7 +78,7 @@ test("真实模式资料库不显示示例文件，切回演示模式恢复示�
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector(BAR_BUTTON, { timeout: 10000 });
+    await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
 
     // 演示模式：项目来源/资料库仍有示例文件，示例行为不受真实模式修复影响。
     await page.click('[data-sidebar-nav-item="projects"]');
@@ -158,7 +108,7 @@ test("真实模式资料库不显示示例文件，切回演示模式恢复示�
 
     // 刷新后真实模式仍是空状态
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector(BAR_BUTTON, { timeout: 10000 });
+    await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
     await openLibrary(page);
     assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /项目方案\.pdf/);
 
@@ -173,7 +123,7 @@ test("真实数据不丢失：真实模式会话在模式切换与刷新后仍�
   await withPage(browser, app, async ({ page }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector(BAR_BUTTON, { timeout: 10000 });
+    await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
 
     await enterRealMode(page);
     await sendMessage(page, "真实数据保留验证消息");
@@ -246,7 +196,7 @@ test("演示模式仍保留新任务页示例卡片链路不受影响", { timeou
   await withPage(browser, app, async ({ page, mock }) => {
     await page.evaluate(() => localStorage.clear());
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForSelector(BAR_BUTTON, { timeout: 10000 });
+    await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
     await page.waitForSelector(CHAT_TEXTAREA, { timeout: 10000 });
 
     // 演示模式种子工作台仍存在（数据不删），但新任务页不展示「最近工作台」入口。
@@ -341,9 +291,7 @@ test("删除审批演示使用普通任务入口，审批不调用 API，真实�
       page.on("request", request => {
         if (new URL(request.url()).pathname.startsWith("/api/")) apiRequests.push(request.method());
       });
-      await revealBar(page);
-      assert.deepEqual(await page.$$eval(".demo-mode-bar button, .demo-mode-bar a",
-        controls => controls.map(control => control.textContent.trim())), ["退出演示模式"]);
+      assert.equal(await page.$(".demo-mode-bar"), null);
       assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null);
 
       // 待确认徽标样式（Figma 101:1826）：浅蓝底蓝字、4px 圆角，菜单行 40 高 / 8px 间距 / 内边距一致

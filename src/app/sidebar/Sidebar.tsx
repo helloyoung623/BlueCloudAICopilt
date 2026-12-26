@@ -1,3 +1,4 @@
+import { logout } from "../login-session";
 import { forwardRef, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "../toast";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../components/ui/dialog";
@@ -2187,12 +2188,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         onOpenChange={setLogoutConfirmOpen}
         onConfirm={() => {
           setLogoutConfirmOpen(false);
-          try {
-            window.sessionStorage.removeItem("wb:login-success");
-          } catch {
-            // 无痕模式忽略
-          }
-          window.location.href = "/login.html";
+          logout();
         }}
       />
       <CreateProjectDialog

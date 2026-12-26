@@ -1,9 +1,10 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from "./app/App"
+import { loggedIn } from "./app/login-session"
 import LoginPage from "./app/login-page"
 import { LocaleProvider } from "./app/i18n"
-import { DemoModeBar, DemoModePage, DemoModeProvider } from "./app/demo-mode"
+import { DemoModePage, DemoModeProvider } from "./app/demo-mode"
 import { Toaster } from "./app/components/ui/sonner"
 import { applyOsMarker } from "./app/platform/os"
 import LogoSplash, { hasSplashPlayed, markSplashPlayed } from "./app/components/logo-splash"
@@ -16,8 +17,7 @@ applyOsMarker()
 const isLoginRoute = () => {
   const { pathname, hash } = window.location
   if (pathname === '/login.html') return true
-  if (pathname === '/login.html') return true
-  return /^\/login\/?$/.test(pathname) || hash.startsWith('#/login')
+  return !loggedIn() || /^\/login\/?$/.test(pathname) || hash.startsWith('#/login')
 }
 
 const root = ReactDOM.createRoot(document.getElementById('root')!)
@@ -25,7 +25,6 @@ const root = ReactDOM.createRoot(document.getElementById('root')!)
 function AppPage() {
   return (
     <DemoModePage>
-      <DemoModeBar />
       {isLoginRoute() ? <><LoginPage /><Toaster position="top-center" /></> : <App />}
     </DemoModePage>
   )
