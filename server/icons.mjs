@@ -25,10 +25,12 @@ export function kubaiIconPageUrl(name) {
 const previewUrl = name => `${SITE}/icons/${encodeURIComponent(name)}/preview.svg`
 
 /** 站点清单：sitemap 里 /icons/<name>/ 就是全部图标详情页，一次请求拿全量。 */
-export async function loadIconCatalog() {
+export async function loadIconCatalog(signal) {
   if (catalog.names.length && Date.now() - catalog.at < CATALOG_TTL) return catalog.names
   try {
-    const response = await fetch(`${SITE}/sitemap.xml`, { signal: AbortSignal.timeout(15000) })
+    signal?.throwIfAborted()
+    const timeout = AbortSignal.timeout(15000)
+    const response = await fetch(`${SITE}/sitemap.xml`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout })
     if (!response.ok) throw new Error(`sitemap ${response.status}`)
     const xml = await response.text()
     const names = new Set()
@@ -145,10 +147,10 @@ function scoreIcon(name, tokens) {
  * 在真实图标库里检索最匹配的一个图标。
  * 返回 { name, url, page, matched } —— url 指向本服务的 /api/icon（已统一成主色）。
  */
-export async function searchKubaiIcon(sources) {
+export async function searchKubaiIcon(sources, signal) {
   const tokens = collectIconTokens(sources)
   if (!tokens.length) return null
-  const names = await loadIconCatalog()
+  const names = await loadIconCatalog(signal)
   if (!names.length) return null
 
   let best = null

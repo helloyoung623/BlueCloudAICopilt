@@ -1,3 +1,4 @@
+import { executionBudget } from './execution-budget.mjs'
 import { toolAccess } from './tool-authorization.mjs'
 import { executeTool, validToolArgs } from './tools.mjs'
 import { resolveSearchQueryTime } from './report-freshness.mjs'
@@ -37,6 +38,8 @@ export async function runSearchBatch(ctx, state, calls, contextForCall, search =
     try { return JSON.parse(c.function.arguments) } catch { return null }
   })
   if (inputs.some(a => !validToolArgs('web_search', a))) return null
+  const budget = executionBudget(ctx, state)
+  if (ctx.signal?.aborted || ctx.isClosed()) return { next: 'end' }
   const round = state.step
   const plan = state.flags.followUpBatch || state.flags.comparison
   const topics = plan?.subjects ?? inputs.map(a => a.query)
@@ -52,10 +55,10 @@ export async function runSearchBatch(ctx, state, calls, contextForCall, search =
     const context = contextForCall()
     try {
       if (ctx.isClosed() || ctx.signal?.aborted) throw new Error()
-      return await search('web_search', args, {
+      return await budget.run('web_search', args, {
         ...context, access, userText: state.input.lastUserContent,
         searchTimeoutMs: Math.min(8000, context.searchTimeoutMs ?? 8000),
-      })
+      }, search)
     } catch {
       return { ok: false, output: { error: '本次检索未完成' } }
     }
@@ -80,7 +83,7 @@ export async function runSearchBatch(ctx, state, calls, contextForCall, search =
       toolCache['web_search:' + JSON.stringify(inputs[i])] = output
     }
   })
-  return { toolLog, conversation, collectedSources, toolCache, step: round + 1, pending: null, approvals: {}, next: 'agent' }
+  return { execution: budget.snapshot(), toolLog, conversation, collectedSources, toolCache, step: round + 1, pending: null, approvals: {}, next: 'agent' }
 }
 
 // 根据首批各自的证据选一个仍缺失的维度。只补缺资料的对象，不生成对象 × 维度的串行任务。
