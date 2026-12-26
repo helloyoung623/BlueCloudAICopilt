@@ -147,6 +147,47 @@ async function revealModeBar(page) {
   );
 }
 
+test("报告正文逐字显示完才挂文件卡片，双位数序号不折行也不挤正文", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    await startInRealMode(page);
+    await page.setCacheEnabled(false);
+    const items = Array.from({ length: 12 }, (_, i) => `<li>参考资料第${i + 1}篇</li>`).join("");
+    const answer = `<ol>${items}</ol><p>完整链接见下载文件的「参考来源」。</p>`;
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        const body = document.querySelector(".artifact-grid")?.closest(".ai-locate-body");
+        if (!body) return;
+        window.firstCardText = body.querySelector(".acrt")?.textContent;
+        const icon = body.querySelector(".artifact-grid img");
+        window.iconPreloaded = performance.getEntriesByName(icon.src).length > 0;
+        observer.disconnect();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+    await streamReportTurn(page, mock, [{ name: DOCX_NAME, format: "docx", rendered: DOCX }], { answer });
+    await page.waitForSelector(cardSelector("report-1"), { timeout: 10000 });
+    assert.ok(await page.evaluate(() => window.firstCardText?.endsWith("「参考来源」。")), "卡片首次出现时应已显示正文末尾");
+    assert.ok(await page.evaluate(() => window.iconPreloaded), "挂载卡片之前应已加载图标");
+    await page.waitForSelector(cardSelector("report-1"), { visible: true, timeout: 10000 });
+    assert.ok(await page.$eval(".artifact-grid img", img => img.complete && img.naturalWidth > 0));
+    const rows = await page.$$eval(".ai-locate-body .acrt-ol > li", nodes => nodes.map(node => {
+      const marker = getComputedStyle(node, "::before");
+      return {
+        height: parseFloat(marker.height),
+        line: parseFloat(marker.lineHeight),
+        gap: -parseFloat(marker.left) - parseFloat(marker.width),
+        x: node.getBoundingClientRect().left,
+      };
+    }));
+    assert.equal(rows.length, 12);
+    for (const row of rows.slice(9)) {
+      assert.equal(row.height, row.line);
+      assert.ok(row.gap > 0);
+      assert.equal(row.x, rows[0].x);
+    }
+  });
+});
+
 test("产物卡片：下载的是真实 Word 文件，字节与文件名都对得上", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     await startInRealMode(page);

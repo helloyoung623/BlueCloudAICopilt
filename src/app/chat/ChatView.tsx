@@ -662,7 +662,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
           {msg.workbench && textDone && (
             <WorkbenchCard workbench={msg.workbench} onOpen={onOpenWorkbench} onRename={onRenameWorkbenchCard} onDelete={onDeleteWorkbenchCard} instant={localInstant} />
           )}
-          {msg.artifacts && msg.artifacts.length > 0 && (
+          {bodyFinished && textDone && msg.artifacts && msg.artifacts.length > 0 && (
             <div className="artifact-grid grid w-full gap-[12px]">
               {msg.artifacts.map(artifact => <ArtifactFileCard key={artifact.id} artifact={artifact} onDownload={onDownloadArtifact} />)}
             </div>

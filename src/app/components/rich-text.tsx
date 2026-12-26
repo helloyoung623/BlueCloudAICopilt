@@ -569,7 +569,7 @@ export const RICH_TEXT_CSS = `
 .acrt p{margin:16px 0 0}
 .acrt strong,.acrt b{font-weight:600}
 .acrt del,.acrt s{text-decoration:line-through;text-decoration-thickness:1px;color:inherit}
-.acrt a{color:#1C61F1;text-decoration:underline;cursor:pointer}
+.acrt a{color:#1C61F1;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .acrt a:hover{color:#0E52D6}
 .acrt hr{height:1px;border:0;background:#E6E6E6;margin:24px 0 0}
 .acrt blockquote{border-left:3px solid #E6E6E6;padding:4px 24px;margin:16px 0 0}
@@ -579,9 +579,10 @@ export const RICH_TEXT_CSS = `
 .acrt li:first-child{margin-top:0}
 .acrt li::before{position:absolute;left:-16px;width:16px;text-align:left;color:inherit}
 .acrt .acrt-ul>li::before{content:"•"}
-.acrt .acrt-ol{counter-reset:acrt1}
+.acrt .acrt-ol{counter-reset:acrt1;padding-inline-start:2em}
 .acrt .acrt-ol>li{counter-increment:acrt1}
-.acrt .acrt-ol>li::before{content:counter(acrt1) "."}
+.acrt .acrt-ol>li::before{content:counter(acrt1) ".";white-space:nowrap;left:auto;right:calc(100% + .2em);width:max-content}
+.acrt .acrt-ol:has(>li:nth-child(100)){padding-inline-start:2.6em}
 .acrt .acrt-ol .acrt-ol{counter-reset:acrt2}
 .acrt .acrt-ol .acrt-ol>li{counter-increment:acrt2}
 .acrt .acrt-ol .acrt-ol>li::before{content:counter(acrt2,lower-alpha) "."}
