@@ -11,7 +11,7 @@ export function jobPool(env = process.env) {
 const fields = "id,state,files,attempts,created_at,updated_at,case when pending is not null then 'publish' when payload is not null then 'render' end as step"
 const fenced = "id=$1 and lease=$2 and state='running' and available_at > clock_timestamp()"
 
-export function jobStore(pool) {
+export function jobStore(pool, { queueDispatch = false } = {}) {
   async function one(sql, args) {
     return (await pool.query(sql, args)).rows[0]
   }
@@ -56,19 +56,39 @@ export function jobStore(pool) {
     },
     retry(owner,id) {
       return one(`update bluecloud_jobs.runs set state='queued',attempts=0,available_at=now(),updated_at=now()
+        ${queueDispatch ? ',dispatch_id=gen_random_uuid(),dispatch_sent_at=null' : ''}
         where owner_id=$1 and id=$2 and state='failed' returning ` + fields, [owner,id])
     },
-    async claim() {
+    async dispatch(owner,id) {
+      // An accepted message has a finite 24-hour TTL. A new explicit wake
+      // after that period may safely create another notification generation.
+      const rotated = await one(`update bluecloud_jobs.runs set dispatch_id=gen_random_uuid(),dispatch_sent_at=null
+        where owner_id=$1 and id=$2 and state in ('queued','running')
+          and dispatch_sent_at<=clock_timestamp()-interval '1 day'
+        returning id,dispatch_id,dispatch_sent_at`, [owner,id])
+      return rotated ?? one(`select id,dispatch_id,dispatch_sent_at from bluecloud_jobs.runs
+        where owner_id=$1 and id=$2 and state in ('queued','running')`, [owner,id])
+    },
+    markDispatched(owner,id,dispatchId) {
+      return one(`update bluecloud_jobs.runs set dispatch_sent_at=coalesce(dispatch_sent_at,clock_timestamp())
+        where owner_id=$1 and id=$2 and dispatch_id=$3 returning id`, [owner,id,dispatchId])
+    },
+    deliveryState(id) {
+      // Private consumer only; no raw payload or owner escapes.
+      return one(`select state, greatest(0,ceil(extract(epoch from (available_at-clock_timestamp()))))::int as wait_seconds
+        from bluecloud_jobs.runs where id=$1`,[id])
+    },
+    async claim(id = null) {
       // available_at doubles as the lease deadline while running. Crashes count as attempts.
       await pool.query(`update bluecloud_jobs.runs set state='failed',lease=null,updated_at=now()
-        where state='running' and attempts=3 and available_at<=now()`)
+        where state='running' and attempts=3 and available_at<=now() and ($1::uuid is null or id=$1)`, [id])
       return one(`with candidate as (
         select id from bluecloud_jobs.runs where state in ('queued','running') and available_at<=now()
-          and attempts<3 order by available_at,id for update skip locked limit 1
+          and attempts<3 and ($1::uuid is null or id=$1) order by available_at,id for update skip locked limit 1
         )
         update bluecloud_jobs.runs r set state='running',attempts=attempts+1,lease=gen_random_uuid(),
           available_at=now()+interval '120 seconds',updated_at=now()
-        from candidate where r.id=candidate.id returning r.*`)
+        from candidate where r.id=candidate.id returning r.*`, [id])
     },
     checkpoint(job,file) {
       return one(`update bluecloud_jobs.runs set pending=$3,state='queued',lease=null,attempts=0,

@@ -17,12 +17,12 @@ const body = {
   sources: [{ title: '交付记录', url: 'https://example.org/' }],
 }
 
-async function call(store, { credential = token, data = body, url = '/', method = 'POST', requestKey = key } = {}) {
+async function call(store, { credential = token, data = body, url = '/', method = 'POST', requestKey = key, notify = null } = {}) {
   const req = Object.assign(Readable.from([JSON.stringify(data)]), {
     headers: { authorization: 'Bearer ' + credential, 'idempotency-key': requestKey }, url, method,
   })
   let status, result
-  await createAgentJobsHandler({ secret, store })(req, {
+  await createAgentJobsHandler({ secret, store, notify })(req, {
     writeHead(code,headers) { status = code; assert.equal(headers['Cache-Control'],'no-store') },
     end(json) { result = JSON.parse(json) },
   })
@@ -87,4 +87,32 @@ test('real MD, DOCX and PDF renderers checkpoint before publication, reusing the
     assert.equal(await runStep(store,reports),'published')
   }
   assert.equal(seen.size,3)
+})
+
+
+test('queue failure returns committed job and explicit pending delivery; same-key retry and owner wake recover', async () => {
+  const job = {id:key,state:'queued'}
+  let committed = false, calls = 0
+  const store = {
+    async enqueue(account, requestKey) {
+      assert.equal(account,owner); assert.equal(requestKey,key)
+      committed=true
+      return {job}
+    },
+    get(account,id) { return account===owner && id===key ? job : undefined },
+  }
+  const notify = async (account,target) => {
+    assert.ok(committed, 'notify must follow commit')
+    assert.deepEqual([account,target],[owner,job])
+    if (++calls===1) throw Error('response lost')
+    return 'accepted'
+  }
+  assert.deepEqual(await call(store,{notify}),{status:503,result:{ok:false,job,delivery:'pending'}})
+  assert.deepEqual(await call(store,{notify}),{status:202,result:{ok:true,job,delivery:'accepted'}})
+  const wake={url:'/?id='+key+'&action=wake',notify}
+  assert.equal((await call(store,{...wake,credential:issueModelToken({secret,userId:randomUUID()})})).status,404)
+  assert.equal(calls,2)
+  assert.equal((await call(store,wake)).status,202)
+  assert.equal(calls,3)
+  assert.equal((await call(store,{...wake,notify:null})).status,405)
 })

@@ -11,6 +11,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import pg from 'pg'
 import { jobStore } from '../server/agent-job-store.mjs'
 import { runStep } from '../server/agent-job-runner.mjs'
+import { createJobNotifier, consumeJobMessage, queueRetry, JOB_TOPIC } from '../server/agent-job-queue.mjs'
 
 const dir = mkdtempSync('/tmp/agent-jobs-')
 const db = dir + '/db'
@@ -23,6 +24,7 @@ try {
   started = true
   await pool.query('create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key)')
   await pool.query(readFileSync(new URL('../supabase/migrations/20261226132524_agent_jobs.sql',import.meta.url),'utf8'))
+  await pool.query(readFileSync(new URL('../supabase/migrations/20261226134456_agent_job_queue_dispatch.sql',import.meta.url),'utf8'))
   const a = randomUUID(), b = randomUUID(), key = randomUUID()
   await pool.query('insert into auth.users values ($1),($2)',[a,b])
   for (const role of ['anon','authenticated']) {
@@ -144,6 +146,72 @@ try {
     server.close()
     server.closeAllConnections()
   }
+  // Simulated queue transport with real Postgres outbox and worker steps.
+  const queueStore = jobStore(pool,{queueDispatch:true})
+  const queued = (await queueStore.enqueue(a,randomUUID(),payload)).job
+  const unrelated = (await queueStore.enqueue(b,randomUUID(),payload)).job
+  const sent = new Set(), publishAttempts = []
+  const notify = createJobNotifier(queueStore,{send(topic,message,options) {
+    assert.equal(topic,JOB_TOPIC)
+    assert.deepEqual(message,{jobId:queued.id})
+    assert.ok(!JSON.stringify(message).includes('private'))
+    publishAttempts.push(options.idempotencyKey)
+    sent.add(options.idempotencyKey)
+    if(publishAttempts.length===1) throw Error('lost acknowledgement')
+    return { messageId:'mock' }
+  }})
+  await assert.rejects(notify(a,queued))
+  assert.equal((await queueStore.dispatch(a,queued.id)).dispatch_sent_at,null)
+  assert.equal(await queueStore.dispatch(b,queued.id),undefined)
+  assert.equal(await notify(a,queued),'accepted')
+  assert.equal(await notify(a,queued),'accepted')
+  assert.equal(sent.size,1)
+  assert.equal(publishAttempts.length,2)
+  assert.equal(publishAttempts[0],publishAttempts[1])
+  await pool.query("update bluecloud_jobs.runs set dispatch_sent_at=now()-interval '25 hours' where id=$1",[queued.id])
+  assert.equal(await notify(a,queued),'accepted')
+  assert.equal(sent.size,2)
+  const message={jobId:queued.id}
+  const consumerUploads=new Map()
+  const reportDouble={async put(owner,file) {
+    assert.equal(owner,a)
+    if(consumerUploads.has(file.id)) assert.equal(consumerUploads.get(file.id),file.digest)
+    consumerUploads.set(file.id,file.digest)
+    return true
+  }}
+  const pending = (fn) => assert.rejects(fn,error => queueRetry(error).afterSeconds>=5)
+  // Duplicate while an old lease is held makes no progress; later recovery
+  // uses the original job id, while the unrelated job is untouched.
+  const oldLease=await queueStore.claim(queued.id)
+  await pending(()=>consumeJobMessage(message,queueStore,reportDouble))
+  await pool.query("update bluecloud_jobs.runs set available_at=now()-interval '1 second' where id=$1",[queued.id])
+  await pending(()=>consumeJobMessage(message,queueStore,reportDouble))
+  assert.equal(await queueStore.checkpoint(oldLease,{}),undefined)
+  assert.equal((await queueStore.get(b,unrelated.id)).state,'queued')
+  // Publish the first file, then render the second. Fail publication three
+  // times, verifying retry backoff/terminal state, then opt-in retry reuses
+  // the pending byte checkpoint but creates a fresh notification generation.
+  await pending(()=>consumeJobMessage(message,queueStore,reportDouble))
+  await pending(()=>consumeJobMessage(message,queueStore,reportDouble))
+  for(let i=0;i<3;i++){
+    const action=()=>consumeJobMessage(message,queueStore,{put(){throw Error('offline')}})
+    if(i<2) await pending(action); else await action()
+    await pool.query("update bluecloud_jobs.runs set available_at=now()-interval '1 second' where id=$1",[queued.id])
+  }
+  assert.equal((await queueStore.get(a,queued.id)).state,'failed')
+  const retried=await queueStore.retry(a,queued.id)
+  assert.equal(await notify(a,retried),'accepted')
+  assert.equal(sent.size,3)
+  await consumeJobMessage(message,queueStore,reportDouble)
+  await consumeJobMessage(message,queueStore,reportDouble)
+  const done=await queueStore.get(a,queued.id)
+  assert.equal(done.state,'succeeded')
+  assert.deepEqual(done.files,[...consumerUploads.keys()])
+  assert.equal(consumerUploads.size,2)
+  await queueStore.cancel(b,unrelated.id)
+  await consumeJobMessage({jobId:unrelated.id},queueStore,reportDouble)
+  assert.equal((await queueStore.get(b,unrelated.id)).state,'cancelled')
+  console.log('Queue outbox, acknowledgement loss, TTL wake, fenced duplicate consumer and retry passed')
   await pool.query('delete from auth.users')
   assert.equal((await pool.query('select * from bluecloud_jobs.runs')).rowCount,0)
   console.log('Postgres job isolation, fencing, retries, recovery, quota and cleanup passed')
