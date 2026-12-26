@@ -447,6 +447,7 @@ export function buildChatGraph(ctx, options = {}) {
     // 未请求的自动化交给下方专用纠错提示，不允许进入执行节点。
     const permittedCalls = modelResult.toolCalls.filter(c => access.accepts(c.function.name)
       || (c.function.name === 'create_automation' && access.enabled(c.function.name)))
+    if (permittedCalls.length !== modelResult.toolCalls.length) ctx.taskSignal?.('unsupported')
     if (permittedCalls.length !== modelResult.toolCalls.length && !permittedCalls.length && !flags.writeBlocked && !capped) {
       return {
         flags: { ...flags, writeBlocked: true }, step: step + 1, next: 'agent',
@@ -474,6 +475,7 @@ export function buildChatGraph(ctx, options = {}) {
 
     // 工具已撤掉还要求调工具：模型没听话，不能再转圈。直接把已有结果收口。
     async function finishCapped() {
+      ctx.taskSignal?.('incomplete')
       const fallback = '<p>这个问题要跑的步骤超过了单轮上限，我先按已经拿到的结果说：能查到的部分见上，没查到的先不动手，避免给你错的结论。</p>'
       if (await emitClarificationIfNeeded(state, fallback)) return { next: 'end' }
       ctx.emit('answer.start', {})
@@ -546,6 +548,7 @@ export function buildChatGraph(ctx, options = {}) {
       }
       const skippedConfirmation = /^[^\n]+\n已跳过$/.test(state.input.lastUserContent?.trim() ?? '')
       if (skippedConfirmation) {
+        ctx.taskSignal?.('cancelled')
         const answer = '<p>您选择跳过，我暂时无法完成需要该信息的操作。您可以随时补充后继续。</p>'
         return { conversation: nextConversation, capped, final: { answer, text: answer, textChunks: [answer], newsFailed }, next: 'finalize' }
       }
@@ -583,7 +586,10 @@ export function buildChatGraph(ctx, options = {}) {
           next: 'agent',
         }
       }
-      if (!rawAnswer.trim()) rawAnswer = '（暂时没有生成可展示的内容，请重试一次）'
+      if (!rawAnswer.trim()) {
+        ctx.taskSignal?.('missing_answer')
+        rawAnswer = '（暂时没有生成可展示的内容，请重试一次）'
+      }
       // 条件不齐（created:false）时，模型喜欢写「已创建…，但需要您提供…」：
       // 只保留服务端生成的那句追问，别让用户以为任务已经建好了。
       const answer = state.clarifyQuestion && /已(为您)?创建|创建成功|已设置|已经创建|创建好了/.test(ctx.htmlToPlain(rawAnswer))
@@ -813,6 +819,7 @@ export function buildChatGraph(ctx, options = {}) {
         // 写前撤权直接拒绝。若在等待写前记录时撤权，执行入口的再次校验也能证明工具未运行。
         const notExecuted = decision === 'reject' || result.notExecuted === true
         const outcome = notExecuted ? 'not_executed' : result.ok ? 'executed' : 'unknown'
+        if (outcome === 'unknown') ctx.taskSignal?.('unknown')
         await ctx.markToolExecutionResult?.(tc.approvalId, outcome, tc.id)
       }
       // 条件不齐时任务并没有创建：动作文案改成「核对任务条件」，
@@ -917,6 +924,7 @@ export function buildChatGraph(ctx, options = {}) {
 
     // 修订仍无证据时，不能把虚假完成的正文随警告一起发出去。
     if (unsupportedAction(finalAnswer, state.toolLog)) {
+      ctx.taskSignal?.('unsupported')
       finalAnswer = '<p>没有找到对应的成功执行记录，无法确认该操作已完成。</p>'
     }
     if (state.tasks?.length) finalAnswer = stripExtraDate(finalAnswer, state.input.lastUserContent) || finalAnswer

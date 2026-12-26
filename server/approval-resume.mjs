@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Command } from '@langchain/langgraph'
 import { authenticatedChatOwner } from './cloud-conversations.mjs'
-import { observeRun } from './agent-metrics.mjs'
+import { observeAgentRun } from './agent-metrics.mjs'
 import { resolveChatModels, decodeModelToken } from './model-access.mjs'
 import { loadModelSwitch } from './env.mjs'
 import { QUOTA_MODE, getQuotaStore, resolveQuotaSubject, resolveQuotaSubjectSecret } from './quota-store.mjs'
@@ -220,7 +220,7 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
   }
 
   async function handleChatResume(req, res) {
-    return observeRun('resume', res, () => runChatResume(req, res))
+    return observeAgentRun('resume', res, () => runChatResume(req, res))
   }
 
   async function runChatResume(req, res) {

@@ -1,4 +1,4 @@
-import { observeRun } from './agent-metrics.mjs'
+import { observeAgentRun, observeEvent } from './agent-metrics.mjs'
 import { authenticatedChatOwner } from './cloud-conversations.mjs'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
@@ -149,6 +149,7 @@ export function createRunContext(scope) {
       return () => { clearTimeout(timer); target.off?.('close', close) }
     },
     emit: (event, payload) => sse(state.activeRes, event, payload),
+    taskSignal: signal => observeEvent(state.activeRes, 'task.signal', signal),
     rebindResponse: target => { state.activeRes = target; state.closed = false; state.paused = false },
     isClosed: () => state.closed,
     signal: controller.signal,
@@ -201,13 +202,13 @@ export function createRunContext(scope) {
 }
 
 export async function handleChat(req, res) {
-  return observeRun('chat', res, () => runChat(req, res))
+  return observeAgentRun('chat', res, () => runChat(req, res))
 }
 
 // Only the trusted scheduler calls this exported internal entry; never a
 // request-body flag. A short scoped credential cannot be used in public chat.
 export async function handleScheduledChat(req,res,owner) {
-  return observeRun('automation-scheduled',res,()=>runChat(req,res,{scheduledOwner:owner}))
+  return observeAgentRun('automation-scheduled',res,()=>runChat(req,res,{scheduledOwner:owner}))
 }
 
 async function runChat(req, res, {scheduledOwner=null}={}) {
@@ -347,6 +348,7 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     const sources = payload?.sources?.map(source => ({ title:source.title, ...(source.url?{url:source.url}:{}), kind:'web' })) ?? []
     sse(res, 'run.start', { runId: body.runId ?? null })
     sse(res, 'answer.start', {})
+    observeEvent(res, 'task.export', previousExport.state ?? 'unknown')
     if (answer) sse(res, 'message.delta', { text: answer })
     sse(res, 'answer.end', { sources, reportJobKey:reportExport.key })
     sse(res, 'run.end', { text:answer, plainText:htmlToPlain(answer), usage:null, sources, followUps:[], reportJobKey:reportExport.key, reportJobExisting:true })
@@ -424,6 +426,7 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
   sse(res, 'model.selected', { model: modelIds[0], tier: route.tier, reason: route.reason })
   // 用户跳过必要信息：明确说明无法创建/继续，不补默认值，也不重复弹卡。
   if (continuationSkipped) {
+    observeEvent(res, 'task.signal', 'cancelled')
     const answer = '<p>您跳过了必要信息，我无法继续完成这项任务，也没有替您补默认值。需要时把具体条件告诉我再试一次即可。</p>'
     sse(res, 'answer.start', {})
     sse(res, 'message.delta', { text: answer })
