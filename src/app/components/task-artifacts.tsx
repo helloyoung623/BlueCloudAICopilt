@@ -168,7 +168,7 @@ function ArtifactFileInfo({ artifact, onIconSettled }: { artifact: TaskArtifact;
   );
 }
 
-export function ArtifactFileCard({ artifact, onDownload }: { artifact: TaskArtifact; onDownload: (artifact: TaskArtifact) => void }) {
+export function ArtifactFileCard({ artifact, onDownload, onDelete }: { artifact: TaskArtifact; onDownload: (artifact: TaskArtifact) => void; onDelete?: (artifact:TaskArtifact)=>void }) {
   const { t } = useLocale();
   const [iconSettled, setIconSettled] = useState(false);
   return (
@@ -176,6 +176,7 @@ export function ArtifactFileCard({ artifact, onDownload }: { artifact: TaskArtif
       <ArtifactFileInfo artifact={artifact} onIconSettled={() => setIconSettled(true)} />
       <span className="hidden group-hover:flex group-focus-within:flex">
         <ArtifactIconButton label={t("下载")} icon="/assets/2aa92.svg" onClick={() => onDownload(artifact)} />
+        {artifact.source==="cloud-report"&&onDelete&&<ArtifactIconButton label={t("删除")} icon="/assets/workbench-menu-delete.svg" onClick={()=>{if(window.confirm(`确认删除“${artifact.name}”吗？删除后将不可恢复。`))onDelete(artifact);}}/>}
       </span>
     </div>
   );

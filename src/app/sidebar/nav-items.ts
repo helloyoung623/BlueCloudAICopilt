@@ -31,7 +31,7 @@ const BUILTIN_ICONS: Record<string, string> = {
   extensions: "/assets/extensions-nav.svg",
 };
 
-export function useNavEntries() {
+export function useNavEntries(cloudWorkbenchSources?:Record<string,unknown>) {
   const { t } = useLocale();
   const layout = useNavLayout();
   const workbenches = useNavWorkbenches();
@@ -49,6 +49,7 @@ export function useNavEntries() {
     layout.order.forEach(id => {
       if (id.startsWith(NAV_WORKBENCH_PREFIX)) {
         const workbenchId = id.slice(NAV_WORKBENCH_PREFIX.length);
+        if(cloudWorkbenchSources&&!Object.prototype.hasOwnProperty.call(cloudWorkbenchSources,workbenchId))return;
         const workbench = workbenches.find(item => item.id === workbenchId);
         if (!workbench) return;
         const entry: NavEntry = { id, label: workbench.name, icon: workbenchIconSrc(workbench.icon), workbenchId };
@@ -64,7 +65,7 @@ export function useNavEntries() {
     });
     const count = Math.min(layout.displayed, NAV_MAX_DISPLAYED, entries.length);
     return { entries, byId, layout, count, displayed: entries.slice(0, count), collapsed: entries.slice(count) };
-  }, [layout, t, workbenches]);
+  }, [layout, t, workbenches,cloudWorkbenchSources]);
 }
 
 /** 按编辑器里的临时顺序（拖动中）计算两段：显示区 / 折叠区。 */

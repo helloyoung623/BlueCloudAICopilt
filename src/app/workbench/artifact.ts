@@ -60,6 +60,7 @@ export type Artifact = {
   visibility: ArtifactVisibility;
   /** 服务端化后的所有者；本地阶段为空。 */
   ownerId?: string;
+  source?: { conversationId: number; taskTitle?: string };
   createdAt: string;
   updatedAt: string;
   currentVersion: number;
@@ -84,6 +85,8 @@ export type CreateArtifactInput = {
   snapshot?: ArtifactSnapshot;
   visibility?: ArtifactVisibility;
   ownerId?: string;
+  source?: Artifact["source"];
+  cloudOwner?: string;
   catalogId?: string;
   /** 可指定 id（服务端同步用）；不指定就本地生成。 */
   id?: string;
@@ -192,6 +195,7 @@ export class LocalArtifactStore implements ArtifactStore {
       catalogId: input.catalogId ?? DEFAULT_CATALOG_ID,
       visibility: input.visibility ?? "private",
       ...(input.ownerId ? { ownerId: input.ownerId } : {}),
+      ...(input.source ? { source: clone(input.source) } : {}),
       createdAt: now,
       updatedAt: now,
       currentVersion: 1,

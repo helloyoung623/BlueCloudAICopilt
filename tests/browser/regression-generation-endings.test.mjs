@@ -1,9 +1,12 @@
 // 流的收尾与异常：answer.end / run.end 的各种到达顺序、连接中途断开、请求失败。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatText, clickAria, sendMessage, sleep, waitForIdle, waitForPause, waitForText, waitForActions, waitForCalls, withPage, hasVisibleActions, hasVisibleButton } from "./harness.mjs";
+import { chatText, clickAria, sendMessage, sleep, waitForIdle, waitForPause, waitForText, waitForActions, waitForCalls, withPage as withBrowserPage, hasVisibleActions, hasVisibleButton } from "./harness.mjs";
 import { STREAM_PROMPT, CHUNK_1, RUNNING_TEXT, RUNNING_SUMMARY, AUTOMATION_BODY, LATE_OLD_TEXT, startAutomationCreation } from "./support/regression-helpers.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
+
+// These cases test SSE completion/error order, not startup. The dedicated full-logo browser regression remains unchanged.
+const withPage = (browser, app, fn, options={})=>withBrowserPage(browser,app,fn,{...options,skipSplash:true});
 
 let app;
 let browser;

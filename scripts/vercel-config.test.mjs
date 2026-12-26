@@ -46,3 +46,5 @@ test('Hobby function count stays within 12; agent-jobs public URL is rewritten t
   assert.ok(!functions.includes('agent-jobs.mjs'))
   assert.deepEqual(config.rewrites.find(r=>r.source==='/api/agent-jobs'),{source:'/api/agent-jobs',destination:'/api/automation?__bluecloud_agent_jobs=1'})
 })
+
+test('Workbench API multiplexes into one existing function and respects Hobby limit',()=>{assert.ok(config.rewrites.some(r=>r.source==='/api/workbenches'&&r.destination==='/api/generated-reports?__bluecloud_workbenches=1'));const files=readdirSync(path.join(root,'api'),{recursive:true}).filter(f=>typeof f==='string'&&/\.[cm]?[jt]s$/.test(f));assert.ok(files.length<=12);assert.ok(!files.includes('workbenches.mjs'));});

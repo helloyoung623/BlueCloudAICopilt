@@ -60,9 +60,9 @@ type DragGeom = {
   height: number;
 };
 
-export function NavEditorDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open: boolean; onClose: () => void;cloudWorkbenchSources?:Record<string,unknown> }) {
   const { t, locale } = useLocale();
-  const { byId, layout } = useNavEntries();
+  const { byId, layout } = useNavEntries(cloudWorkbenchSources);
   const layoutRef = useRef<NavLayout>(layout);
   layoutRef.current = layout;
   const [drag, setDrag] = useState<DragState | null>(null);

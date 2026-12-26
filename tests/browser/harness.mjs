@@ -1,3 +1,4 @@
+import { createCloudWorkbenchesHandler } from "../../server/cloud-workbenches.mjs";
 import { createCloudProjectsHandler } from "../../server/cloud-projects.mjs";
 import { createCloudProjectFilesHandler } from "../../server/cloud-project-files.mjs";
 // 浏览器回归公共设施：本地 Chrome + puppeteer-core + 本地可控 SSE mock 服务。
@@ -161,17 +162,25 @@ function createMockApi() {
       async put(owner,file) {
         if (mock.cloudReportFail) throw Error("mock upload failed");
         const key = owner + "/" + file.id;
-        if (mock.cloudReports.has(key)) return mock.cloudReports.get(key).digest === file.digest;
+        if (mock.cloudReports.has(key)) return !mock.cloudReports.get(key).deleted_at && mock.cloudReports.get(key).digest === file.digest;
         mock.cloudReports.set(key,file); return true;
       },
-      async get(owner,id) { return mock.cloudReports.get(owner + "/" + id); },
+      async get(owner,id) { const row=mock.cloudReports.get(owner + "/" + id);return row?.deleted_at?null:row; },
+      async remove(owner,id){const row=mock.cloudReports.get(owner+"/"+id);if(!row)return false;row.deleted_at=new Date().toISOString();return true;},
       async list(owner) {
         return { files:[...mock.cloudReports.entries()].filter(([k])=>k.startsWith(owner+"/")).map(([,f])=>({
-          file_id:f.id, conversation_id:f.conversationId,name:f.name,format:f.format,size_bytes:f.bytes.length,created_at:new Date().toISOString(),
+          file_id:f.id, conversation_id:f.conversationId,name:f.name,format:f.format,size_bytes:f.bytes.length,created_at:new Date().toISOString(),deleted_at:f.deleted_at??null,
         })), next:null };
       },
     },
   });
+  mock.cloudWorkbenches=new Map();
+  mock.handleCloudWorkbenches=createCloudWorkbenchesHandler({secret:CLOUD_TEST_SECRET,store:{
+    async get(owner,id){return mock.cloudWorkbenches.get(owner+"/"+id)},
+    async list(owner,after){return {rows:[...mock.cloudWorkbenches.entries()].filter(([key,row])=>key.startsWith(owner+"/")&&(!after||row.artifact_id>after)).map(([,row])=>row),next:null}},
+    async put(owner,artifact,revision){const key=owner+"/"+artifact.id,old=mock.cloudWorkbenches.get(key);if(old?.deleted||(old?old.revision!==revision:revision!==null))return null;const rev=old?revision+1:0;mock.cloudWorkbenches.set(key,{artifact_id:artifact.id,revision:rev,payload:artifact,deleted:false});return rev},
+    async remove(owner,id){const row=mock.cloudWorkbenches.get(owner+"/"+id);if(!row)return false;row.deleted=true;row.payload=null;return true}
+  }});
   mock.cloudProjects=new Map();
   mock.cloudProjectFiles=new Map();
   mock.handleCloudProjects=createCloudProjectsHandler({secret:CLOUD_TEST_SECRET,store:{
@@ -713,6 +722,7 @@ export async function startApp(options = {}) {
       void hub.mock.handleCloudAutomation(req, res);
       return;
     }
+    if(pathname==="/api/workbenches") {if(!hub.mock){res.writeHead(503).end();return;}void hub.mock.handleCloudWorkbenches(req,res);return;}
     if (pathname === "/api/generated-reports") {
       if (!hub.mock) { res.writeHead(503).end(); return; }
       void hub.mock.handleCloudGeneratedReports(req,res);

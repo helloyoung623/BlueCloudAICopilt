@@ -61,17 +61,18 @@ function supabaseStore() {
       const {error} = await table().upsert(row,{onConflict:'owner_id,file_id',ignoreDuplicates:true})
       if (error) throw Error('metadata reserve failed')
       const old = await read(owner,file.id)
-      if (!old || Object.entries(row).some(([k,v]) => String(old[k]) !== String(v))) return false
+      if (!old || old.deleted_at || Object.entries(row).some(([k,v]) => String(old[k]) !== String(v))) return false
       if (old.ready) return true
       const object = owner + '/' + file.id
       const {error: uploadError} = await client.storage.from(BUCKET).upload(object,file.bytes,{contentType:file.mime,upsert:true})
       if (uploadError) throw Error('storage unavailable')
-      const {error: updateError} = await table().update({ready:true}).eq('owner_id',owner).eq('file_id',file.id).eq('sha256',file.digest)
+      const {data: finalized,error: updateError} = await table().update({ready:true}).eq('owner_id',owner).eq('file_id',file.id).eq('sha256',file.digest).is('deleted_at',null).select('file_id').maybeSingle()
       if (updateError) throw Error('metadata finalize failed')
+      if (!finalized) { await client.storage.from(BUCKET).remove([object]); return false }
       return true
     },
     async list(owner, after) {
-      let query = table().select('file_id,conversation_id,name,format,size_bytes,created_at').eq('owner_id',owner).eq('ready',true).order('file_id').limit(101)
+      let query = table().select('file_id,conversation_id,name,format,size_bytes,created_at,deleted_at').eq('owner_id',owner).or('ready.eq.true,deleted_at.not.is.null').order('file_id').limit(101)
       if (after) query = query.gt('file_id',after)
       const {data,error}=await query
       if (error) throw Error('metadata unavailable')
@@ -80,12 +81,19 @@ function supabaseStore() {
     },
     async get(owner,id) {
       const row = await read(owner,id)
-      if (!row?.ready || !Object.hasOwn(MIMES,row.format)) return null
+      if (!row?.ready || row.deleted_at || !Object.hasOwn(MIMES,row.format)) return null
       const {data,error} = await client.storage.from(BUCKET).download(owner + '/' + id)
       if (error || !data) throw Error('storage unavailable')
       const bytes = Buffer.from(await data.arrayBuffer())
       if (bytes.length !== Number(row.size_bytes) || bytes.length > MAX_GENERATED_FILE_BYTES || createHash('sha256').update(bytes).digest('hex') !== row.sha256) throw Error('storage integrity failure')
       return {bytes,mime:MIMES[row.format]}
+    },
+    async remove(owner,id) {
+      const row=await read(owner,id); if(!row)return false
+      // Keep tombstone even if cleanup fails or delayed publisher retries.
+      const {error}=await table().update({deleted_at:row.deleted_at??new Date().toISOString(),ready:false}).eq('owner_id',owner).eq('file_id',id)
+      if(error)throw Error('delete metadata failed')
+      const {error:cleanup}=await client.storage.from(BUCKET).remove([owner+'/'+id]);if(cleanup)throw Error('file cleanup failed');return true
     }
   }
 }
@@ -110,6 +118,11 @@ export function createCloudGeneratedReportsHandler({secret=loadModelSwitch().sec
         if (!file) return json(res,404,{ok:false})
         res.writeHead(200,{'Content-Type':file.mime,'Content-Length':file.bytes.length,'Content-Disposition':'attachment','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
         return res.end(file.bytes)
+      }
+      if (req.method === 'DELETE') {
+        const id=new URL(req.url||'/', 'http://localhost').searchParams.get('id');
+        if(!id||!UUID.test(id))return json(res,400,{ok:false})
+        return await store.remove(owner,id)?json(res,200,{ok:true}):json(res,404,{ok:false})
       }
       if (req.method !== 'PUT') return json(res,405,{ok:false})
       let body

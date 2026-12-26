@@ -22,6 +22,7 @@
     }
   },
   "rewrites": [
+    { "source": "/api/workbenches", "destination": "/api/generated-reports?__bluecloud_workbenches=1" },
     { "source": "/api/agent-jobs", "destination": "/api/automation?__bluecloud_agent_jobs=1" },
     { "source": "/login", "destination": "/index.html" },
     { "source": "/login.html", "destination": "/index.html" }

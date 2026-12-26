@@ -346,6 +346,7 @@ test("Google 报告只存在云端，清理浏览器后会话及资料库下载�
     const owner="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
     const other="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
     const id="cccccccc-cccc-4ccc-cccc-cccccccccccc";
+    page.on("dialog",dialog=>{if(dialog.type()==="beforeunload")void dialog.accept();});
     const login = async who => {
       await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
       await page.evaluate(({who,token})=>{
@@ -386,5 +387,13 @@ test("Google 报告只存在云端，清理浏览器后会话及资料库下载�
     await waitForText(page,"资料库");
     assert.equal(await page.evaluate(name=>document.body.innerText.includes(name),DOCX_NAME),false);
     assert.equal(await page.evaluate(async id=>(await fetch("/api/generated-reports?id="+id,{headers:{Authorization:"Bearer "+JSON.parse(localStorage.getItem("wb:model-access")).token}})).status,id),404);
+    await login(owner);await clickSidebarTask(page,task.title);await page.waitForSelector(cardSelector(id));
+    await clickAria(page,"任务操作");assert.ok(await clickText(page,"删除"));await page.waitForSelector('[role="dialog"]');assert.ok(await clickText(page,"确定"));
+    for(let i=0;i<50&&mock.cloudRows.get(owner)?.conversations.some(c=>c.id===task.id);i++)await sleep(200);assert.ok(!mock.cloudRows.get(owner)?.conversations.some(c=>c.id===task.id));
+    assert.ok(await clickText(page,"资料库"));await page.waitForSelector('button[aria-label="文件操作 '+DOCX_NAME+'"]');await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');assert.ok(await clickText(page,"删除"));await page.waitForSelector('[role="dialog"]');assert.ok(await clickText(page,"确定"));for(let i=0;i<50&&!mock.cloudReports.get(owner+'/'+id)?.deleted_at;i++)await sleep(100);assert.ok(mock.cloudReports.get(owner+'/'+id)?.deleted_at);
+    const secondId="dddddddd-dddd-4ddd-addd-dddddddddddd";assert.ok(await clickText(page,"新任务"));await streamReportTurn(page,mock,[{id:secondId,name:DOCX_NAME,format:"docx",rendered:DOCX}]);await page.waitForSelector(cardSelector(secondId));await page.hover(cardSelector(secondId));page.once('dialog',dialog=>void dialog.accept());await page.click(cardSelector(secondId)+' button[aria-label="删除"]');for(let i=0;i<50&&!mock.cloudReports.get(owner+'/'+secondId)?.deleted_at;i++)await sleep(100);assert.ok(mock.cloudReports.get(owner+'/'+secondId)?.deleted_at);await page.waitForFunction(selector=>!document.querySelector(selector),{},cardSelector(secondId));
+    for(let i=0;i<50&&mock.cloudRows.get(owner)?.conversations.some(c=>c.messages.some(m=>m.artifacts?.some(a=>a.id===secondId)));i++)await sleep(100);
+    await login(owner);assert.ok(await clickText(page,"资料库"));assert.equal(await page.evaluate(name=>document.body.innerText.includes(name),DOCX_NAME),false);
+
   }, {isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
 });
