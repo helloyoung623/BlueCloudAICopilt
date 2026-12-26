@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocale } from "../i18n";
 import { toast } from "../toast";
 import { getDemoMode } from "../mode-data";
-import { ArtifactFileCard, type TaskArtifact } from "../components/task-artifacts";
+import { ArtifactFileCard } from "../components/task-artifacts";
 import { cloudConversationAccount } from "./cloud-conversations";
 import { downloadWithToast, isCloudReportDeleted } from "./report-file";
 import { actOnReportJob, listReportJobs, type ReportJob } from "./report-jobs";
@@ -19,9 +19,8 @@ function statusText(job: ReportJob): string {
 
 /** Job status and published files are a read-only projection of the server,
  * not stale artifacts copied into chat history by the browser. */
-export function ReportJobsPanel({ conversationId, agentRunning, reportKeys, onDeleteReport }: {
+export function ReportJobsPanel({ conversationId, agentRunning, reportKeys }: {
   conversationId: number | null; agentRunning: boolean; reportKeys: string[];
-  onDeleteReport?: (artifact: TaskArtifact) => void | Promise<void>;
 }) {
   const { t } = useLocale();
   const owner = getDemoMode() ? null : cloudConversationAccount();
@@ -90,7 +89,7 @@ export function ReportJobsPanel({ conversationId, agentRunning, reportKeys, onDe
                 }}>{t(action === "retry" ? "重试导出" : "恢复导出")}</button>}
             </div>
             {job.artifacts.length > 0 && <div className="artifact-grid grid w-full gap-[12px]">
-              {job.artifacts.map(artifact => <ArtifactFileCard key={artifact.id} artifact={artifact} onDownload={file => void downloadWithToast(file, t)} onDelete={onDeleteReport ? file => { void Promise.resolve(onDeleteReport(file)).finally(()=>setRefresh(v=>v+1)); } : undefined} />)}
+              {job.artifacts.map(artifact => <ArtifactFileCard key={artifact.id} artifact={artifact} onDownload={file => void downloadWithToast(file, t)} />)}
             </div>}
           </section>
         );

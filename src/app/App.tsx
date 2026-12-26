@@ -2040,7 +2040,6 @@ export default function App() {
               onAutomationOperate={handleChatCardOperate}
               onRenameWorkbenchCard={renameWorkbenchCard}
               onDeleteWorkbenchCard={deleteWorkbenchCard}
-              onDeleteReport={deleteReport}
               onOpenWorkbench={card => {
                 if (!card) {
                   applyWorkbenchDoc(null);
