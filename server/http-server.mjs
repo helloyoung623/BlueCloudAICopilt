@@ -65,7 +65,15 @@ export function sse(res, event, payload) {
 // 只有 index 的直接运行路径调用；作为 Serverless 模块 import 时不会 listen。
 export function startHttpServer({ STATIC_DIR, PORT, HOST, MAX_BODY_BYTES, config, startupErrors, handleApprovalStatus, handleChatResume, handleChat }) {
   async function serveStatic(req, res, urlPath) {
-    const decoded = decodeURIComponent(urlPath.split('?')[0])
+    let decoded
+    try {
+      decoded = decodeURIComponent(urlPath.split('?')[0])
+    } catch {
+      // 畸形百分号编码不能让独立 HTTP 服务的异步路由产生未处理的拒绝。
+      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' })
+      res.end('Bad Request')
+      return
+    }
     const relative = ['/', '/login', '/login/', '/login.html'].includes(decoded) ? '/index.html' : decoded
     const filePath = path.resolve(STATIC_DIR, `.${relative}`)
     if (!filePath.startsWith(STATIC_DIR + path.sep) && filePath !== STATIC_DIR) {
@@ -199,8 +207,12 @@ createServer((req, res) => {
     })()
     return
   }
-  // CopilotKit Runtime：工作台页面的生成式 UI 与将来的 agent 通路
+  // CopilotKit Runtime 的预留 agent 通路没有鉴权，只允许显式启用的本机调试。
   if (url.startsWith('/api/copilotkit')) {
+    if (process.env.COPILOTKIT_ENABLED !== '1') {
+      sendJson(res, 404, { error: 'not found' })
+      return
+    }
     getCopilotListener().then(listener => listener(req, res)).catch(error => {
       sendJson(res, 500, { error: error?.message ?? 'copilot runtime failed' })
     })
