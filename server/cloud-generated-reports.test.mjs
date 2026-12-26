@@ -71,3 +71,13 @@ assert.equal((await call(h,'PUT',token(A),report)).status,200);assert.equal((awa
 assert.equal((await call(h,'DELETE',token(A))).status,200);assert.equal((await call(h,'GET',token(A))).status,404);assert.equal((await call(h,'PUT',token(A),report)).status,409);
 assert.equal((await call(h,'DELETE',token(A))).status,200);assert.equal((await call(h,'PUT',token(B),report)).status,200);
 });
+
+test('Queue retry after explicit artifact deletion does not publish deleted file again',async()=>{
+ const {runStep}=await import('./agent-job-runner.mjs');
+ const data=store(),h=createCloudGeneratedReportsHandler({secret,now:()=>now,store:data});
+ assert.equal((await call(h,'PUT',token(A),report)).status,200);
+ assert.equal((await call(h,'DELETE',token(A))).status,200);
+ let failed=0,published=0;
+ const result=await runStep({claim:async()=>({owner_id:A,pending:report}),published:async()=>{published++;return true;},fail:async()=>{failed++;return true;}},data);
+ assert.equal(result,'attempt_failed');assert.equal(failed,1);assert.equal(published,0);assert.equal((await call(h,'GET',token(A))).status,404);
+});

@@ -1,3 +1,6 @@
+import { cloudConversationAccount } from "../chat/cloud-conversations";
+import { getDemoMode } from "../mode-data";
+import { toast } from "../toast";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "../i18n";
 import { OperationMenu } from "./operation-menu";
@@ -121,6 +124,8 @@ export function WorkbenchMoreActions({
   /** 加入 / 取消导航：spec 路径把结构快照一起存进导航项，点条目时才能重新打开。 */
   const toggleNavigation = () => {
     if (!workbenchKey) return;
+    const cloud=Boolean(!getDemoMode()&&cloudConversationAccount());
+    if(cloud&&!workbenchKey.startsWith("artifact-")){toast.error("工作台尚未保存，请稍后再试");return;}
     if (hasNavWorkbench(workbenchKey)) {
       removeNavWorkbench(workbenchKey);
       return;
@@ -133,7 +138,7 @@ export function WorkbenchMoreActions({
       id: workbenchKey,
       name,
       icon,
-      ...(spec ? { spec } : {}),
+      ...(!cloud && spec ? { spec } : {}),
     });
     // 动效（滚动回顶 → 图标飞入替换 → 回弹同时换成工作台名称并描边扫光）期间压住选中灰底，
     // 全部结束后再选中「更多」并记住新工作台；不自动展开浮层，等 hover「更多」时再高亮这条工作台
