@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
@@ -29,4 +29,20 @@ test('vercel.json: 独立 Node 函数显式获得报告所需的 60 秒时限', 
   // 独立 Node 函数不读取 Next.js 的顶层 maxDuration 导出，不能依赖平台默认时限。
   assert.equal(fn.maxDuration, 60, '报告需要在 vercel.json 中显式配置 60 秒，不能省略')
   assert.deepEqual(config.regions, ['hkg1'])
+})
+
+test('Vercel report queue consumer is a private Node trigger with bounded concurrency and PDF assets', () => {
+  const fn=config.functions['api/agent-job-consumer.mjs']
+  assert.equal(fn.maxDuration,60)
+  assert.equal(fn.includeFiles,'server/**')
+  assert.deepEqual(fn.experimentalTriggers,[{type:'queue/v2beta',topic:'bluecloud-report-job-v1',maxConcurrency:1,retryAfterSeconds:60}])
+  assert.ok(!config.rewrites.some(r=>r.destination.includes('agent-job-consumer')))
+})
+
+
+test('Hobby function count stays within 12; agent-jobs public URL is rewritten to shared authenticated API only', () => {
+  const functions = readdirSync(path.join(root,'api'),{recursive:true}).filter(file=>/\.(mjs|cjs|js|ts)$/.test(file))
+  assert.ok(functions.length <= 12, `Vercel Hobby maximum: 12, actual: ${functions.length}`)
+  assert.ok(!functions.includes('agent-jobs.mjs'))
+  assert.deepEqual(config.rewrites.find(r=>r.source==='/api/agent-jobs'),{source:'/api/agent-jobs',destination:'/api/automation?__bluecloud_agent_jobs=1'})
 })

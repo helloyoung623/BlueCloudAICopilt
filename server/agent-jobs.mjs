@@ -1,6 +1,7 @@
 import { authenticatedChatOwner } from './cloud-conversations.mjs'
 import { loadModelSwitch } from './env.mjs'
 import { jobPool, jobStore } from './agent-job-store.mjs'
+import { createJobNotifier, vercelQueueEnabled } from './agent-job-queue.mjs'
 
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value)
 const text = (s, max) => typeof s === 'string' && s.trim() && s.length <= max && s.isWellFormed() && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(s)
@@ -51,14 +52,23 @@ async function readPayload(req) {
 
 function configuredStore() {
   const pool = jobPool()
-  return pool && jobStore(pool)
+  return pool && jobStore(pool, { queueDispatch: vercelQueueEnabled() })
 }
 
-export function createAgentJobsHandler({ secret = loadModelSwitch().secret, store = configuredStore() } = {}) {
+export function createAgentJobsHandler({ secret = loadModelSwitch().secret, store = configuredStore(), notify = store && vercelQueueEnabled() ? createJobNotifier(store) : null } = {}) {
   return async (req,res) => {
-    function reply(status,job) {
+    function reply(status,job,delivery) {
       res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-      res.end(JSON.stringify({ ok: status < 400, job }))
+      res.end(JSON.stringify({ ok: status < 400, job, ...(delivery ? {delivery} : {}) }))
+    }
+    async function notifyAndReply(status,owner,job) {
+      if (!notify || !job) return reply(status,job)
+      try { return reply(status,job,await notify(owner,job)) }
+      catch {
+        // The job was already committed. Return its ID for a safe, explicit
+        // recovery instead of reporting a successful background dispatch.
+        return reply(503,job,'pending')
+      }
     }
     try {
       const auth = req.headers.authorization
@@ -74,7 +84,7 @@ export function createAgentJobsHandler({ secret = loadModelSwitch().secret, stor
         try { payload = await readPayload(req) } catch { return reply(400) }
         if (!payload) return reply(400)
         const { status, job } = await store.enqueue(owner.toLowerCase(),key,payload)
-        return reply(status ?? 202,job)
+        return status ? reply(status,job) : await notifyAndReply(202,owner,job)
       }
       if (!uuid(id)) return reply(400)
       if (req.method === 'GET') {
@@ -82,9 +92,16 @@ export function createAgentJobsHandler({ secret = loadModelSwitch().secret, stor
         return reply(job ? 200 : 404,job)
       }
       const action = params.get('action')
-      if (req.method !== 'POST' || !['cancel','retry'].includes(action)) return reply(405)
+      if (req.method !== 'POST' || !['cancel','retry','wake'].includes(action)) return reply(405)
+      if (action === 'wake') {
+        if (!notify) return reply(405)
+        const job = await store.get(owner,id)
+        if (!job) return reply(404)
+        if (!['queued','running'].includes(job.state)) return reply(409,job)
+        return await notifyAndReply(202,owner,job)
+      }
       const job = await store[action](owner,id)
-      if (job) return reply(200,job)
+      if (job) return action === 'retry' ? await notifyAndReply(200,owner,job) : reply(200,job)
       return reply(await store.get(owner,id) ? 409 : 404)
     } catch {
       return reply(503)

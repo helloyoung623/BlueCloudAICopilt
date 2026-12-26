@@ -9,9 +9,20 @@
     "api/chat-resume.mjs": {
       "maxDuration": 60,
       "includeFiles": "server/**"
+    },
+    "api/agent-job-consumer.mjs": {
+      "maxDuration": 60,
+      "includeFiles": "server/**",
+      "experimentalTriggers": [{
+        "type": "queue/v2beta",
+        "topic": "bluecloud-report-job-v1",
+        "maxConcurrency": 1,
+        "retryAfterSeconds": 60
+      }]
     }
   },
   "rewrites": [
+    { "source": "/api/agent-jobs", "destination": "/api/automation?__bluecloud_agent_jobs=1" },
     { "source": "/login", "destination": "/index.html" },
     { "source": "/login.html", "destination": "/index.html" }
   ]
