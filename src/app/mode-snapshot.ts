@@ -1,3 +1,4 @@
+import { cloudConversationAccount, cloudHistoryForLoad } from "./chat/cloud-conversations";
 import type { ChatAttachment } from "./components/attachment-tray";
 import { toast } from "./toast";
 import type { AutomationTask } from "./components/automation/types";
@@ -179,7 +180,9 @@ const APP_DEMO_SEED_VERSION_KEY = "bluecloud.app.demoSeedVersion";
 export type ModeSnapshot = { conversations: HistoryItem[]; projects: ProjectItem[]; automationTasks: AutomationTask[] };
 
 export function loadModeSnapshot(demo: boolean): ModeSnapshot {
-  let conversations = loadStoredList<HistoryItem>(scopedKeyFor(demo, APP_CONVERSATIONS_KEY));
+  let conversations = !demo && cloudConversationAccount()
+    ? cloudHistoryForLoad() ?? []
+    : loadStoredList<HistoryItem>(scopedKeyFor(demo, APP_CONVERSATIONS_KEY));
   const storedProjects = loadStoredList<StoredProjectItem>(scopedKeyFor(demo, APP_PROJECTS_KEY));
   let projects: ProjectItem[] | null = storedProjects ? fromStoredProjects(storedProjects) : null;
   let automationTasks = loadStoredList<AutomationTask>(scopedKeyFor(demo, APP_AUTOMATION_KEY));

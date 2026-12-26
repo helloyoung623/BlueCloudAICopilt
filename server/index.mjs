@@ -1,3 +1,4 @@
+import { createCloudConversationsHandler } from './cloud-conversations.mjs'
 import { createServer } from 'node:http'
 import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
@@ -2178,6 +2179,7 @@ if (isMainProcess) {
 
   const handleModelAuth = createModelAuthHandler()
   const handleDemoModelAuth = createDemoModelAuthHandler()
+  const handleCloudConversations = createCloudConversationsHandler()
 
 // CopilotKit Runtime 懒加载：只有真的用到工作台页面时才把 runtime 依赖拉起来，
 // serverless 里也不会因为它拖慢冷启动。
@@ -2197,6 +2199,10 @@ createServer((req, res) => {
       models: { zhipu: config.model, deepseek: deepseek.model },
       modelSwitchConfigured: validateModelSwitch(loadModelSwitch()).ok,
     })
+    return
+  }
+  if (url === '/api/conversations' || url.startsWith('/api/conversations?')) {
+    handleCloudConversations(req, res).catch(() => { if (!res.headersSent) sendJson(res, 503, { ok: false, error: '云端聊天暂不可用' }); else res.end() })
     return
   }
   if (req.method === 'POST' && url === '/api/model') {

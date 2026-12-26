@@ -1,3 +1,4 @@
+import { cloudConversationAccount, saveCloudHistoryNow } from "./cloud-conversations";
 import { useRef } from "react";
 import { currentModelRequest, ensureDemoModelResult } from "../model-store";
 import { toast } from "../toast";
@@ -36,12 +37,13 @@ export function useApprovalDecisions({
   // 会发出两次 /api/chat-resume。用 ref 在发起请求的同一刻同步占位，保证每个 approvalId 只发一次。
   // 发出后不移除（与服务端 processedApprovals 一致）：结果未知时重试可能重复删除，绝不重发。
   const resumeStartedApprovals = useRef(new Set<string>());
+  const cloudReal = useRef(Boolean(cloudConversationAccount()));
   // 浏览器本地会话删除的同步防重：审批决定与删除都在当前前端完成，同一 approvalId 只处理一次。
   const localDeletionLocks = useRef(new Set<string>());
 
   // 浏览器本地删除的决定与执行均在当前模式下完成。
   // 第一版只接受单次批准；拒绝/成功/失效都是当前浏览器内的终态，刷新后不会再次删除。
-  const resolveLocalDeletion = (approval: import("./types").ApprovalMessage, decision: "approve" | "reject") => {
+  const resolveLocalDeletion = async (approval: import("./types").ApprovalMessage, decision: "approve" | "reject") => {
     if (!approval.local || !approval.approvalId) return;
     const convId = activeHistoryIdRef.current;
     if (convId === null) return;
@@ -113,13 +115,26 @@ export function useApprovalDecisions({
     }
     // 先确认删除结果已落盘，立即刷新不会把已删除的会话恢复回来。
     const remaining = live.conversations.filter(item => item.id !== validation.target.id);
-    if (!saveJSON(scopedKey(APP_CONVERSATIONS_KEY), sanitizeConversationsForPersist(remaining))) {
-      updateApprovalMessage("浏览器保存失败，会话未删除。请重新发起删除请求。", {
-        status: "failed", outcome: "not_executed",
-      });
-      return;
+    const sanitized = sanitizeConversationsForPersist(remaining);
+    if (cloudReal.current && !getDemoMode()) {
+      // Remove from the live store first so a concurrent streaming update cannot reinsert
+      // this conversation into the save queue. Only report success after a server acknowledgement.
+      performDeleteChatTask(validation.target.id);
+      if (!(await saveCloudHistoryNow(sanitizeConversationsForPersist(conversationStore.getState().conversations)))) {
+        updateApprovalMessage("云端删除结果未确认，请重试同步并核对记录。", {
+          status: "unknown", outcome: "unknown",
+        });
+        return;
+      }
+    } else {
+      if (!saveJSON(scopedKey(APP_CONVERSATIONS_KEY), sanitized)) {
+        updateApprovalMessage("浏览器保存失败，会话未删除。请重新发起删除请求。", {
+          status: "failed", outcome: "not_executed",
+        });
+        return;
+      }
+      performDeleteChatTask(validation.target.id);
     }
-    performDeleteChatTask(validation.target.id);
     const success = `已删除会话「${validation.target.title}」。`;
     if (validation.target.id === convId) {
       toast.success(success);
@@ -156,7 +171,7 @@ export function useApprovalDecisions({
       return;
     }
     if (approval.local) {
-      resolveLocalDeletion(approval, decision);
+      void resolveLocalDeletion(approval, decision);
       return;
     }
     if (activeHistoryId === null || approval.status !== "pending" || approval.submitting) return;

@@ -131,6 +131,39 @@ export function buildItems(dir, timings) {
   });
 }
 
+// When both greedy strategies miss the budget, try bounded single-file moves/swaps.
+// The penalty strictly decreases on every step. No file is dropped, no timing or
+// target is altered, and traversal order makes the result deterministic.
+function rebalanceOverBudget(bins, target) {
+  const penalty = w => Math.max(0, w - target) ** 2;
+  const weight = files => files.reduce((sum, item) => sum + item.weight, 0);
+  for (const bin of bins) {
+    bin.files.sort((a, b) => a.name.localeCompare(b.name));
+    bin.weight = weight(bin.files);
+  }
+  for (let attempt = 0; attempt < 200; attempt++) {
+    let best = null;
+    for (let i = 0; i < bins.length; i++) for (let j = i + 1; j < bins.length; j++) {
+      const a = bins[i], b = bins[j], before = penalty(a.weight) + penalty(b.weight);
+      if (!before) continue;
+      for (let p = -1; p < a.files.length; p++) for (let q = -1; q < b.files.length; q++) {
+        if (p < 0 && q < 0) continue;
+        const x = a.files[p]?.weight ?? 0, y = b.files[q]?.weight ?? 0;
+        const gain = before - penalty(a.weight - x + y) - penalty(b.weight - y + x);
+        if (gain > 1e-9 && (!best || gain > best.gain)) best = { i, j, p, q, gain };
+      }
+    }
+    if (!best) break;
+    const { i, j, p, q } = best;
+    const a = bins[i], b = bins[j];
+    const x = p < 0 ? null : a.files.splice(p, 1)[0];
+    const y = q < 0 ? null : b.files.splice(q, 1)[0];
+    if (x) b.files.push(x);
+    if (y) a.files.push(y);
+    a.weight = weight(a.files); b.weight = weight(b.files);
+  }
+}
+
 /**
  * 最长优先 + 放进当前最轻的分片（LPT 贪心）。
  * 分片超出目标时，先尝试按目标容量依次填箱；仍放不下才增加分片。
@@ -166,9 +199,12 @@ export function packShards(items, options = {}) {
       if (fits) {
         bins = fitted;
         heaviest = Math.max(...bins.map((bin) => bin.weight));
+      } else if (total <= count * target && byHeaviest[0].weight <= target) {
+        rebalanceOverBudget(bins, target);
+        heaviest = Math.max(...bins.map((bin) => bin.weight));
       }
     }
-    if (heaviest <= target || count >= maxShards || count >= items.length) {
+    if (heaviest <= target + 1e-9 || count >= maxShards || count >= items.length) {
       // 空分片会让 CI 那个任务无文件可跑（直接失败），所以永远不输出空分片；
       // 序号按「非空分片」重新连续编号。
       return bins

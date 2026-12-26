@@ -1,3 +1,4 @@
+import { cloudHistoryPending, flushCloudHistory } from "./chat/cloud-conversations";
 import { clearDemoModelAccess, clearModelAccess, hasValidModelAccess } from "./model-store";
 import { resetUserProfile, setAccountProfile } from "./user-profile";
 
@@ -27,7 +28,9 @@ export function enterApp(account?: { id: string; displayName: string }) {
   window.location.replace("/");
 }
 
-export function logout() {
+export async function logout() {
+  window.dispatchEvent(new Event("bluecloud:flush-conversations"));
+  if (cloudHistoryPending() && !(await flushCloudHistory())) return;
   localStorage.removeItem(LOGIN);
   clearModelAccess();
   clearDemoModelAccess();
