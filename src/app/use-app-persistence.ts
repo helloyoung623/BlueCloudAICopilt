@@ -1,3 +1,4 @@
+import { cloudProjectsPending, flushCloudProjects } from "./projects/cloud-projects";
 import { cloudAutomationPending, flushCloudAutomation, queueCloudAutomation } from "./automation/cloud-automation";
 import { cloudConversationAccount, cloudHistoryPending, flushCloudHistory, queueCloudHistory } from "./chat/cloud-conversations";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
@@ -28,7 +29,7 @@ export function useAppPersistence({ demo, conversations, projects, automationTas
   const pending = useRef(false);
 
   useEffect(() => {
-    if (demo || !Object.entries(keys).some(([section, key]) => !((section === "conversations" || section === "automationTasks") && cloudConversationAccount()) && isListUnreadable(key))) return;
+    if (demo || !Object.entries(keys).some(([section, key]) => !cloudConversationAccount() && isListUnreadable(key))) return;
     // 首次读取发生在 layout effect，等全局 Toaster 订阅完成再告知用户。
     const notice = window.setTimeout(() => {
       if (!failed.current.size) {
@@ -143,11 +144,11 @@ export function useAppPersistence({ demo, conversations, projects, automationTas
   }, [demo, conversations, projects, automationTasks, conversationStore, flush, save]);
 
   useLayoutEffect(() => {
-    const hide = () => { if (document.visibilityState === "hidden") { flush(); void flushCloudHistory(); void flushCloudAutomation(); } };
+    const hide = () => { if (document.visibilityState === "hidden") { flush(); void flushCloudHistory(); void flushCloudAutomation(); void flushCloudProjects(); } };
     const beforeUnload = (event: BeforeUnloadEvent) => {
       flush();
-      if (cloudHistoryPending() || cloudAutomationPending()) {
-        void flushCloudHistory(); void flushCloudAutomation();
+      if (cloudHistoryPending() || cloudAutomationPending() || cloudProjectsPending()) {
+        void flushCloudHistory(); void flushCloudAutomation(); void flushCloudProjects();
         event.preventDefault();
         event.returnValue = true;
       }

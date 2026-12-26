@@ -1,3 +1,5 @@
+import { createCloudProjectFilesHandler } from './cloud-project-files.mjs'
+import { createCloudProjectsHandler } from './cloud-projects.mjs'
 import { createCloudAutomationHandler } from './cloud-automation.mjs'
 import { createCloudGeneratedReportsHandler } from './cloud-generated-reports.mjs'
 import { createCloudConversationsHandler } from './cloud-conversations.mjs'
@@ -2182,6 +2184,8 @@ if (isMainProcess) {
   const handleModelAuth = createModelAuthHandler()
   const handleDemoModelAuth = createDemoModelAuthHandler()
   const handleCloudConversations = createCloudConversationsHandler()
+  const handleCloudProjects = createCloudProjectsHandler()
+  const handleCloudProjectFiles = createCloudProjectFilesHandler()
   const handleCloudAutomation = createCloudAutomationHandler()
   const handleCloudGeneratedReports = createCloudGeneratedReportsHandler()
 
@@ -2211,6 +2215,14 @@ createServer((req, res) => {
   }
   if (url === '/api/generated-reports' || url.startsWith('/api/generated-reports?')) {
     void handleCloudGeneratedReports(req, res)
+    return
+  }
+  if (url === '/api/project-files' || url.startsWith('/api/project-files?')) {
+    void handleCloudProjectFiles(req,res)
+    return
+  }
+  if (url === '/api/projects' || url.startsWith('/api/projects?')) {
+    void handleCloudProjects(req,res)
     return
   }
   if (url === '/api/conversations' || url.startsWith('/api/conversations?')) {

@@ -1,3 +1,4 @@
+import { downloadCloudProjectFile } from "../projects/cloud-project-files";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "../toast";
 import { MAX_ATTACHMENTS, formatFileSize, getAttachmentIcon, makeVirtualFile, stampFileMeta } from "./attachment-tray";
@@ -48,7 +49,7 @@ function examplePdf(title: string) {
 }
 
 type FileKind = "image" | "document" | "email";
-type ExampleFile = { name: string; kind: FileKind; extension: string; metaLabel?: string } & (
+type ExampleFile = { name: string; kind: FileKind; extension: string; metaLabel?: string; cloudId?: string } & (
   { url: string; size: number; blob?: never } | { blob: Blob; url?: never; size?: never }
 );
 
@@ -214,7 +215,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
     const kind = ["jpg", "jpeg", "png"].includes(extension) ? "image" : ["eml", "msg"].includes(extension) ? "email" : "document";
     return file.blob
       ? { name: file.name, kind, extension, blob: file.blob }
-      : { name: file.name, kind, extension, url: file.url, size: file.size };
+      : { name: file.name, kind, extension, url: file.url, size: file.size, ...(file.cloudContent ? {cloudId:file.id}: {}) };
   }) : (isDemoMode ? EXAMPLE_FILES : []);
   // 所有页签共用资料库/项目同一套筛选判定：格式（含文件夹 / 邮件无此维度）+ 更新时间 + 搜索词，
   // 邮件额外多一组「发件人 / 收件人」。
@@ -251,6 +252,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
     setPendingName(name);
     try {
       let blob = item.blob;
+      if (!blob && item.cloudId) { blob=await downloadCloudProjectFile(item.cloudId) ?? undefined; if(!blob) throw Error("云端文件暂不可用，请重试"); }
       if (item.url) {
         const response = await fetch(item.url);
         if (!response.ok) throw new Error(`示例文件读取失败 (${response.status})`);
@@ -320,7 +322,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
         modified: file.createdAt,
         real: file.blob
           ? { name: file.name, kind: "document" as const, extension: file.name.split(".").pop()?.toLowerCase() ?? "", blob: file.blob }
-          : { name: file.name, kind: "document" as const, extension: file.name.split(".").pop()?.toLowerCase() ?? "", url: file.url, size: file.size },
+          : { name: file.name, kind: "document" as const, extension: file.name.split(".").pop()?.toLowerCase() ?? "", url: file.url, size: file.size, ...(file.cloudContent ? {cloudId:file.id}: {}) },
       }))
     : (isDemoMode ? DEMO_ARTIFACT_ENTRIES : []);
   const projectEntries: CloudEntry[] = availableFiles.map((file, index) => ({

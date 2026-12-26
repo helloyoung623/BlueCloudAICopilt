@@ -1,4 +1,4 @@
-import { switchFixtureMode } from "./harness.mjs";
+import { switchFixtureMode, cloudTestToken, clickAria } from "./harness.mjs";
 // 验收回归（第二轮）：文件内容的「提交后才算保存」、回填不覆盖并发修改，
 // 以及真实邮件 / 后台定时执行未接入时由界面自己说清楚。
 //
@@ -494,4 +494,86 @@ test("并发上传两个文件：串行落盘后两个都在，不互相覆盖",
     assert.match(after, /并行文件B\.txt/, "刷新后 B 必须还在");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   }, opts);
+});
+
+test("Google 项目配置及来源文件云端持久化，清空浏览器后可读，跨账号隔离与删除", {timeout:120000},async()=>{
+  await withPage(browser,app,async({page,mock})=>{
+    const A="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",B="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
+    const name="Google项目验收", filename="bluecloud-cloud-project-file.txt", content="云端项目源文件测试";
+    const filePath=path.join(os.tmpdir(),filename); fs.writeFileSync(filePath,content);
+    page.on("dialog",dialog=>{if(dialog.type()==="beforeunload") void dialog.accept();});
+    const login=async owner=>{
+      await page.evaluate(({owner,token})=>{
+        localStorage.clear(); localStorage.setItem("wb:login-session","google:"+owner);
+        localStorage.setItem("wb:demo-mode","off");
+        localStorage.setItem("wb:model-access",JSON.stringify({token,expiresAt:Date.now()+3600000}));
+      },{owner,token:cloudTestToken(owner)});
+      await page.reload({waitUntil:"domcontentloaded"});
+      await page.waitForSelector(CHAT_TEXTAREA,{timeout:15000});
+    };
+    const project=()=>mock.cloudProjects.get(A)?.projects.find(p=>p.name===name);
+    const wait=async predicate=>{for(let i=0;i<60 && !predicate();i++)await sleep(200);assert.ok(predicate());};
+    try{
+      await login(A);
+      await page.evaluate(()=>localStorage.setItem("bluecloud.app.projects",JSON.stringify([{id:1,name:"无归属旧项目",instruction:""}])));
+      await createProject(page,name);
+      await wait(()=>project());
+      assert.equal(mock.cloudProjects.get(A).projects.some(p=>p.name==="无归属旧项目"),false);
+      await page.evaluate(()=>{document.querySelector('button[aria-label="编辑指令"]')?.click()});
+      await page.waitForSelector('textarea[aria-label="项目指令"]');
+      await page.type('textarea[aria-label="项目指令"]',"云端配置指令");
+      await clickTextInDialog(page,"确定");
+      await wait(()=>project()?.instruction==="云端配置指令");
+      await uploadSource(page,filePath);
+      await waitForText(page,filename,15000);
+      await wait(()=>project()?.files.sources.some(f=>f.name===filename && f.kind==="cloud"));
+      const entry=project().files.sources.find(f=>f.name===filename);
+      assert.equal(mock.cloudProjectFiles.size,1);
+      assert.deepEqual(mock.cloudProjectFiles.get(A+"/"+entry.id).bytes,Buffer.from(content));
+      assert.equal(await blobSum(page,entry.id),null);
+      assert.doesNotMatch(await page.evaluate(()=>localStorage.getItem("bluecloud.app.projects")??""),new RegExp(name));
+      await login(A);
+      await waitForText(page,name);
+      await openProject(page,name);
+      await waitForText(page,"云端配置指令");
+      await clickText(page,"来源");
+      await page.waitForSelector('[data-project-file="'+entry.id+'"]');
+      await page.evaluate(()=>{
+        window.__downloaded=[];
+        const native=HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click=function(){if(!this.download)return native.call(this);window.__downloaded.push(fetch(this.href).then(r=>r.text()));};
+      });
+      await page.evaluate(id=>document.querySelector('[data-project-file="'+id+'"] button[aria-label^="文件操作"]')?.click(),entry.id);
+      assert.ok(await clickText(page,"下载"));
+      await page.waitForFunction(()=>window.__downloaded?.length===1,{timeout:10000});
+      assert.deepEqual(await page.evaluate(()=>Promise.all(window.__downloaded)),[content]);
+      await clickText(page,"任务");
+      const input='textarea[placeholder="在“'+name+'”中开始对话"]';
+      await page.waitForSelector(input,{timeout:10000});
+      await page.type(input,"项目关联任务验收");
+      assert.ok(await clickAria(page,"发送消息"));
+      await waitForText(page,"已收到：项目关联任务验收");
+      await wait(()=>mock.cloudRows.get(A)?.conversations.some(c=>c.projectId===project().id && c.messages.some(m=>m.text.includes("项目关联任务验收"))));
+      // Another authenticated account must not see project metadata or fetch the bytes.
+      await login(B);
+      assert.equal(await page.evaluate(text=>document.body.innerText.includes(text),name),false);
+      assert.equal(await page.evaluate(async id=>(await fetch("/api/project-files?id="+id,{headers:{Authorization:"Bearer "+JSON.parse(localStorage.getItem("wb:model-access")).token}})).status,entry.id),404);
+      await login(A);
+      await waitForText(page,name);
+      assert.ok(await clickText(page,"项目"));
+      await waitForText(page,"新建项目");
+      assert.ok(await page.evaluate(title=>{
+        const card=[...document.querySelectorAll('[role="button"]')].find(node=>!node.closest("[data-sidebar-drop-zone]") && (node.textContent||"").includes(title));
+        if(!card)return false;card.click();return true;
+      },name));
+      await waitForText(page,"来源");
+      await clickText(page,"来源");
+      await page.waitForSelector('[data-project-file="'+entry.id+'"]');
+      await page.evaluate(id=>document.querySelector('[data-project-file="'+id+'"] button[aria-label^="文件操作"]')?.click(),entry.id);
+      assert.ok(await clickText(page,"删除"));
+      if(await page.$(DIALOG)) await clickTextInDialog(page,"确定");
+      await wait(()=>project()?.files.sources.length===0);
+      assert.equal(await page.evaluate(async id=>(await fetch("/api/project-files?id="+id,{headers:{Authorization:"Bearer "+JSON.parse(localStorage.getItem("wb:model-access")).token}})).status,entry.id),404);
+    } finally { fs.unlinkSync(filePath); }
+  },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
 });

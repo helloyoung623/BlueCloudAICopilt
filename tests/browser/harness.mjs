@@ -1,3 +1,5 @@
+import { createCloudProjectsHandler } from "../../server/cloud-projects.mjs";
+import { createCloudProjectFilesHandler } from "../../server/cloud-project-files.mjs";
 // 浏览器回归公共设施：本地 Chrome + puppeteer-core + 本地可控 SSE mock 服务。
 //
 // 为什么不用 page.setRequestInterception + req.respond(ReadableStream)：
@@ -170,6 +172,35 @@ function createMockApi() {
       },
     },
   });
+  mock.cloudProjects=new Map();
+  mock.cloudProjectFiles=new Map();
+  mock.handleCloudProjects=createCloudProjectsHandler({secret:CLOUD_TEST_SECRET,store:{
+    async read(owner,after){ const row=mock.cloudProjects.get(owner)??{revision:0,projects:[]}; return {revision:row.revision,projects:row.projects.filter(p=>p.id>after),next:null}; },
+    async write(owner,{revision,upserts,deletes}){
+      if(mock.cloudProjectFailWrite) throw Error("mock project failure");
+      const row=mock.cloudProjects.get(owner)??{revision:0,projects:[]};
+      if(row.revision!==revision)return null;
+      const projects=new Map(row.projects.map(p=>[p.id,p]));
+      for(const p of upserts)for(const f of [...(p.files?.sources??[]),...(p.files?.artifacts??[])]) if(f.kind==="cloud" && mock.cloudProjectFiles.get(owner+"/"+f.id)?.projectId!==p.id)throw Error("missing project file");
+      deletes.forEach(id=>projects.delete(id));upserts.forEach(p=>projects.set(p.id,p));
+      mock.cloudProjects.set(owner,{revision:revision+1,projects:[...projects.values()]});return revision+1;
+    }
+  }});
+  mock.handleCloudProjectFiles=createCloudProjectFilesHandler({secret:CLOUD_TEST_SECRET,store:{
+    async put(owner,file){
+      if(mock.cloudProjectFileFail)throw Error("mock project file failure");
+      if(!mock.cloudProjects.get(owner)?.projects.some(p=>p.id===file.projectId))return false;
+      const key=owner+"/"+file.id;
+      if(mock.cloudProjectFiles.has(key))return mock.cloudProjectFiles.get(key).digest===file.digest;
+      mock.cloudProjectFiles.set(key,file);return true;
+    },
+    async get(owner,id){
+      const f=mock.cloudProjectFiles.get(owner+"/"+id);
+      if(!f)return null;
+      const p=mock.cloudProjects.get(owner)?.projects.find(p=>p.id===f.projectId);
+      return p && [...(p.files?.sources??[]),...(p.files?.artifacts??[])].some(f=>f.id===id && f.kind==="cloud") ? f:null;
+    }
+  }});
   const pendingWaiters = [];
 
   mock.recordError = (message) => {
@@ -685,6 +716,11 @@ export async function startApp(options = {}) {
     if (pathname === "/api/generated-reports") {
       if (!hub.mock) { res.writeHead(503).end(); return; }
       void hub.mock.handleCloudGeneratedReports(req,res);
+      return;
+    }
+    if (pathname === "/api/projects" || pathname === "/api/project-files") {
+      if (!hub.mock) {res.writeHead(503).end();return;}
+      void (pathname==="/api/projects"?hub.mock.handleCloudProjects:hub.mock.handleCloudProjectFiles)(req,res);
       return;
     }
     if (pathname === "/api/conversations") {

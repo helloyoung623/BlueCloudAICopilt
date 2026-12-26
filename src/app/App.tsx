@@ -1,3 +1,4 @@
+import { saveCloudProjectsNow } from "./projects/cloud-projects";
 import { notifyAutomationChange } from "./automation/cloud-automation";
 import { useChatSend } from "./chat/use-chat-send";
 import { loadModeSnapshot, type ModeSnapshot } from "./mode-snapshot";
@@ -1387,10 +1388,13 @@ export default function App() {
   // 删除项目：所有入口（侧栏「···」、项目列表卡片、项目详情、归档页）先弹确认窗，
   // 点「确定」才真正删除项目与项目内任务，并 toast「删除成功」
   const handleRequestDeleteProject = (id: number) => setDeleteProjectId(id);
-  const handleConfirmDeleteProject = () => {
+  const handleConfirmDeleteProject = async () => {
     if (deleteProjectId === null) return;
     const id = deleteProjectId;
     setDeleteProjectId(null);
+    const realOwner=getDemoMode()?null:cloudConversationAccount();
+    if(realOwner && !(await saveCloudProjectsNow(projectsRef.current.filter(project=>project.id!==id)))) return;
+    if(realOwner && (getDemoMode() || cloudConversationAccount()!==realOwner)) return;
     setProjects(current => current.filter(project => project.id !== id));
     // 项目里的任务也是会话：删项目等于批量删会话，生成请求/计时器/缓存一并回收。
     forgetConversations(

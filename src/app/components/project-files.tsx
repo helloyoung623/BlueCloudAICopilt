@@ -1,3 +1,4 @@
+import { downloadCloudProjectFile } from "../projects/cloud-project-files";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "../toast";
@@ -253,6 +254,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
     setDownloading(true);
     try {
       let blob = file.blob;
+      if (!blob && file.cloudContent) { blob=await downloadCloudProjectFile(file.id) ?? undefined; if(!blob) throw Error("云端文件暂不可用，请重试"); }
       // 内容存在浏览器文件库里、还没回填到内存：直接按 id 读回来，别误报「内容不存在」。
       if (!blob && file.contentPending) blob = await getFileContent(file.id) ?? undefined;
       if (!blob && file.contentMissing) throw new Error("文件内容未保存到浏览器，无法下载");
