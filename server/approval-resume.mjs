@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { Command } from '@langchain/langgraph'
+import { authenticatedChatOwner } from './cloud-conversations.mjs'
 import { observeRun } from './agent-metrics.mjs'
 import { resolveChatModels, decodeModelToken } from './model-access.mjs'
 import { loadModelSwitch } from './env.mjs'
 import { QUOTA_MODE, getQuotaStore, resolveQuotaSubject, resolveQuotaSubjectSecret } from './quota-store.mjs'
-import { TOOL_SCHEMAS } from './tools.mjs'
+import { matchesApprovalScope } from './tool-authorization.mjs'
+import { selectToolSchemas } from './tools.mjs'
 import { buildChatGraph, RECURSION_LIMIT } from './agent-graph.mjs'
 import { getCheckpointer } from './checkpointer.mjs'
 import { idempotencyKeyFor, newLeaseOwner, OUTCOMES } from './approval-store.mjs'
@@ -29,11 +31,8 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
     const modelConfigs = orderedModels.map(model => model.config)
     const modelIds = orderedModels.map(model => model.model)
     const input = checkpointInput ?? {}
-    const skillToolOn = skillToolEnabled()
-    const activeToolNames = Array.isArray(input.activeToolNames) ? input.activeToolNames : null
-    const activeTools = activeToolNames
-      ? TOOL_SCHEMAS.filter(tool => activeToolNames.includes(tool.function.name))
-      : TOOL_SCHEMAS
+    const skillToolOn = skillToolEnabled() && Array.isArray(input.activeToolNames) && input.activeToolNames.includes('load_skill')
+    const activeTools = selectToolSchemas({ ...input, activeToolNames: input.activeToolNames ?? [] }, skillToolOn)
     const ctx = createRunContext({
       res, controller, modelConfigs, modelIds, turnStartedAt: Date.now(),
       reportPlan: { excludedFormats: [], formatCandidates: [] },
@@ -77,7 +76,7 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
   }
 
   // 持久化恢复：claim → 重建 graph/ctx → 恢复 → 按各自 approvalId 写真实终态。
-  async function handlePersistentResume({ body, selection, res }) {
+  async function handlePersistentResume({ body, selection, owner, res }) {
     const leaseOwner = newLeaseOwner()
     const threadId = body.threadId
     let store
@@ -115,6 +114,11 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
     } catch {
       await releaseUnstartedClaim(store, threadId, body.approvalId, leaseOwner)
       sendJson(res, 503, { code: 'APPROVAL_STORE_UNAVAILABLE', error: '无法从 checkpoint 重建恢复上下文，本次未执行任何工具', outcome: 'unknown', retryable: false })
+      return
+    }
+    if (!matchesApprovalScope(checkpointInput, selection.scope, owner)) {
+      await releaseUnstartedClaim(store, threadId, body.approvalId, leaseOwner)
+      sendJson(res, 403, { code: 'INVALID_CREDENTIAL', error: '审批凭证无效', outcome: 'not_executed' })
       return
     }
     if (resumeFailureStage === 'rebuild') {
@@ -238,8 +242,9 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
       sendJson(res, 429, { code: 'QUOTA_BURST', error: resumeQuota.error, outcome: 'not_executed', retryable: true })
       return
     }
+    const owner = authenticatedChatOwner(body.modelToken, loadModelSwitch().secret)
     if (hasApprovalPersistence()) {
-      try { await handlePersistentResume({ body, selection, res }) }
+      try { await handlePersistentResume({ body, selection, owner, res }) }
       catch { if (!res.headersSent) sendJson(res, 503, { code: 'APPROVAL_STORE_UNAVAILABLE', error: '审批存储不可用，本次未执行任何工具', outcome: 'unknown', retryable: false }); else try { res.end() } catch {} }
       return
     }
@@ -257,6 +262,10 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
         ? record.outcome
         : runtime?.executionOutcome ?? 'unknown'
       sendJson(res, 409, { code: 'APPROVAL_ALREADY_CONSUMED', error: '这个操作已经处理过或结果无法确认，请勿重试', outcome, retryable: false })
+      return
+    }
+    if (!matchesApprovalScope(runtime, selection.scope, owner)) {
+      sendJson(res, 403, { code: 'INVALID_CREDENTIAL', error: '审批凭证无效', outcome: 'not_executed' })
       return
     }
     // 生命周期优先于一切：正在恢复中的同一审批再次请求必须明确 in_progress，不能因为占位已登记说成已消费。
@@ -300,6 +309,7 @@ export function createApprovalResumeHandlers({ createRunContext, sendJson, sse }
     }
     const approvedConversation = body.decision === 'approve' && body.scope === 'conversation'
     const detail = { ...runtime.detail, ...(approvedConversation ? { conversationKey: conversationToken({ ...(readConversationToken(runtime.detail.conversationKey) ?? { id: randomUUID() }), allowDelete: true }) } : {}) }
+    if (!skillToolEnabled()) runtime.ctx.skillToolEnabled = false
     runtime.ctx.rebindResponse(res)
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
     sse(res, 'run.resume', { threadId: body.threadId, approvalId: body.approvalId, decision: body.decision, ...(approvedConversation ? { conversationKey: detail.conversationKey } : {}) })

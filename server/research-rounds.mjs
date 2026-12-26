@@ -1,6 +1,7 @@
 import { collectReportSources, MAX_SOURCES, reportSearchQuery } from './report-build.mjs'
 import { resolveSearchQueryTime } from './report-freshness.mjs'
-import { TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
+import { toolAccess } from './tool-authorization.mjs'
+import { TOOL_META, executeTool, validToolArgs, isBroadTodayNewsRequest } from './tools.mjs'
 import { enrichSources, readPage } from './web-reader.mjs'
 
 export const REVIEW_MARK = '【检索覆盖检查】'
@@ -32,10 +33,10 @@ function missingFacets(facets, sources) {
   }))
 }
 
-export function allowsResearch(state) {
-  const { lastUserContent: question, activeToolNames, reportFormats, intentMode } = state.input
+export function allowsResearch(state, ctx = {}) {
+  const { lastUserContent: question, reportFormats, intentMode } = state.input
   const report = reportFormats?.length > 0
-  if (state.final?.skipResearch || !activeToolNames?.includes('web_search') || state.capped || state.flags?.reportSearchForced
+  if (state.final?.skipResearch || !toolAccess(state, ctx).allows('web_search') || state.capped || state.flags?.reportSearchForced
       || isBroadTodayNewsRequest(question) || /(?:不要|不必|禁止|无需|不用|别|不允许)(?:再|额外)?(?:联网|搜索|检索|上网)|仅(?:根据|依据|使用)|只(?:根据|依据|使用|看|读)|do not (?:search|browse)/i.test(question)) return false
   if (!report) {
     if (!state.toolLog.some(t => t.name === 'web_search')) return false
@@ -73,6 +74,7 @@ async function review(ctx, state, sources, queries) {
 
 // 初次检索由主图完成。如果模型漏调则补上首轮。每次追加前都重新核对已有资料。
 export async function researchRounds(ctx, state, { search = executeTool, reader = readPage } = {}) {
+  const access = toolAccess(state, ctx)
   const question = state.input.lastUserContent
   const report = Boolean(state.input.reportFormats?.length)
   const remaining = () => ctx.reportRemainingMs() - (report ? ctx.reportReserveMs : 16000)
@@ -90,14 +92,14 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
   async function read(batch, limit) {
     const timeoutMs = Math.min(3000, remaining())
     if (stopped() || timeoutMs < 500) return
-    const targets = batch.filter(s => s.url && !s.demo && !s.body && !attempted.has(s.url))
+    const targets = batch.filter(s => access.canReadSource(s.url) && !s.demo && !s.body && !attempted.has(s.url))
       .slice(0, Math.max(0, Math.min(limit, 3 - attempted.size)))
     for (const s of targets) attempted.add(s.url)
     const enriched = await enrichSources(targets, { signal: ctx.signal, timeoutMs }, reader)
     enriched.forEach((s, i) => { if (s.body) targets[i].body = s.body })
   }
 
-  const enabled = allowsResearch(state) && Boolean(base) && Boolean(ctx.reviewResearch)
+  const enabled = allowsResearch(state, ctx) && Boolean(base) && Boolean(ctx.reviewResearch)
   const facets = researchFacets(question)
   const subject = base.replace(/^(?:调研|研究|分析)(?:一下)?/u, '').split(/的(?=.{0,6}(?:定价|市场|客户|价格|案例|风险))|[、，,]/)[0].trim() || base
   if (report || enabled) await read(sources, enabled ? 1 : 3)
@@ -120,12 +122,13 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
     const args = { query, count: 4 }
     const callId = 'research-' + step
     const name = 'web_search'
+    if (!access.allows(name, args) || !validToolArgs(name, args)) break
     const label = ctx.describeToolAction(name, args)
     const plan = ctx.buildPlanRound([{ id: callId, function: { name, arguments: JSON.stringify(args) } }], question, log)
     ctx.emit('plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
     ctx.emit('tool.call', { callId, name, label, icon: TOOL_META[name].icon, running: '正在' + label, round: step, args })
     const result = await search(name, args, {
-      signal: ctx.signal, userText: question, demo: state.input.demoMode, searchTimeoutMs: Math.min(6500, Math.max(0, remaining())),
+      access, signal: ctx.signal, userText: question, demo: state.input.demoMode, searchTimeoutMs: Math.min(6500, Math.max(0, remaining())),
     })
     if (stopped()) break
     ctx.emit('tool.result', { callId, name, label, ok: result.ok, output: result.output, round: step++ })

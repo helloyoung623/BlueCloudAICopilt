@@ -3,6 +3,7 @@
 import { writeFile } from 'node:fs/promises'
 import { loadModelConfig } from '../server/env.mjs'
 import { SYSTEM_PROMPT } from '../server/index.mjs'
+import { toolAccess } from '../server/tool-authorization.mjs'
 import { TOOL_SCHEMAS, executeTool } from '../server/tools.mjs'
 import { plainClarificationQuestion } from '../server/ask-user-question.mjs'
 import { buildClarificationJudgeMessages, looksLikeClarification, parseClarificationVerdict, stripHtml } from '../server/clarification.mjs'
@@ -44,7 +45,8 @@ async function callModel(messages, { tools, temperature = 0.3, maxTokens = 700 }
 async function automationWillAskCard(raw, userText) {
   let args
   try { args = JSON.parse(raw || '{}') } catch { return true }
-  const result = await executeTool('create_automation', args, { userText, demo: true })
+  const access = toolAccess({ input: { demoMode: true, lastUserContent: userText, activeToolNames: ['create_automation'] } })
+  const result = await executeTool('create_automation', args, { access, userText, demo: true })
   return result.output?.created === false && Array.isArray(result.output?.missing) && result.output.missing.length > 0
 }
 

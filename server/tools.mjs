@@ -9,7 +9,8 @@ import { parseEnvFile } from './env.mjs'
 import { searchKubaiIcon } from './icons.mjs'
 import { WORKBENCH_TOOL, buildWorkbench } from './workbench.mjs'
 import { resolveSearchQueryTime } from './report-freshness.mjs'
-import { assertDangerousExecutionAvailable, testToolsEnabled, TEST_DANGEROUS_TOOL_NAME } from './tool-policy.mjs'
+import { modeAllows } from './tool-authorization.mjs'
+import { TOOL_RISK, assertToolAllowed, assertDangerousExecutionAvailable, testToolsEnabled, TEST_DANGEROUS_TOOL_NAME } from './tool-policy.mjs'
 import { ASK_USER_QUESTION_TOOL } from './ask-user-question.mjs'
 
 const ENV = { ...parseEnvFile(), ...process.env }
@@ -644,17 +645,63 @@ export const READ_URL_TOOL = { type: 'function', function: {
   parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] },
 } }
 
-export const TOOL_SCHEMAS = [
-  ASK_USER_QUESTION_TOOL,
-  TIME_TOOL,
-  CALC_TOOL,
-  WEATHER_TOOL,
-  STOCK_TOOL,
-  WEB_SEARCH_TOOL,
-  CREATE_AUTOMATION_TOOL,
-  WORKBENCH_TOOL,
-  ...(testToolsEnabled() ? [TEST_DELETE_TOOL] : []),
+export const LOAD_SKILL_TOOL = {
+  type: 'function',
+  function: {
+    name: 'load_skill',
+    description: '按名称加载一个技能的完整说明。只有当用户需求明显匹配下面某个技能时才调用。',
+    parameters: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: '技能名，必须是技能清单里列出的名字' },
+      },
+      required: ['name'],
+    },
+  },
+}
+
+// 注册时校验风险和 schema 一一对应；保持原模型工具顺序。
+const schemas = [
+  ASK_USER_QUESTION_TOOL, TIME_TOOL, CALC_TOOL, WEATHER_TOOL, STOCK_TOOL, WEB_SEARCH_TOOL,
+  CREATE_AUTOMATION_TOOL, WORKBENCH_TOOL, TEST_DELETE_TOOL, LOAD_SKILL_TOOL, READ_URL_TOOL,
 ]
+const registry = new Map(schemas.map(schema => [schema.function.name, {
+  schema, risk: assertToolAllowed(schema.function.name),
+}]))
+if (registry.size !== schemas.length || registry.size !== Object.keys(TOOL_RISK).length) {
+  throw new Error('工具注册重复或缺少 schema')
+}
+
+export function selectToolSchemas(input, skillToolOn) {
+  return schemas.filter(({ function: { name } }) => name !== 'read_url' && modeAllows(name, input)
+    && (name !== 'load_skill' || skillToolOn === true)
+    && (input.activeToolNames === undefined || (Array.isArray(input.activeToolNames) && input.activeToolNames.includes(name))))
+}
+export const TOOL_SCHEMAS = selectToolSchemas({}, false)
+
+// 仅支持注册表用到的 schema 子集。确认卡片由 prepareQuestionGroup 独立解析和校验。
+function validValue(value, schema) {
+  if (schema.enum && !schema.enum.includes(value)) return false
+  if (schema.type === 'object') {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+    return (schema.required ?? []).every(key => Object.hasOwn(value, key)
+      && (typeof value[key] !== 'string' || value[key].trim()))
+      && Object.entries(value).every(([key, field]) => Object.hasOwn(schema.properties, key)
+        && validValue(field, schema.properties[key]))
+  }
+  if (schema.type === 'array') return Array.isArray(value) && value.every(item => validValue(item, schema.items))
+  if (schema.type === 'number') return Number.isFinite(value)
+  return (schema.type === 'string' || schema.type === 'boolean') && typeof value === schema.type
+}
+
+export function validToolArgs(name, args) {
+  const entry = registry.get(name)
+  if (!entry || !validValue(args, entry.schema.function.parameters)) return false
+  if (name === 'get_weather' && args.days !== undefined) return Number.isInteger(args.days) && args.days >= 1 && args.days <= 7
+  if (name === 'web_search' && args.count !== undefined) return Number.isInteger(args.count) && args.count >= 1 && args.count <= 8
+  return true
+}
+
 
 /** 一个字段名能不能直接当行情代码用（工作台自动补数值时判断「上证指数」这类字段）。 */
 export function isStockToken(value) {
@@ -910,7 +957,20 @@ function buildAutomation(input, context = {}) {
 export async function executeTool(name, args, context = {}) {
   try {
     assertDangerousExecutionAvailable(name)
-    const input = args && typeof args === 'object' ? args : {}
+    const risk = registry.get(name)?.risk ?? assertToolAllowed(name)
+    if (name === 'load_skill' && context.skillToolEnabled !== true) {
+      return { ok: false, output: { error: '技能工具当前未启用，服务端拒绝执行 load_skill。' } }
+    }
+    // 直接调用仅保留独立只读工具；所有 Agent 路径都传入本轮授权。
+    if (risk === 'interactive' || (context.access ? !context.access.allows(name, args) : risk !== 'read')
+        || (risk === 'dangerous' && context.decision !== 'approve')) {
+      return { ok: false, output: { error: '本轮未授权该工具', code: 'TOOL_NOT_ALLOWED' } }
+    }
+    if (!validToolArgs(name, args)) {
+      const error = name === 'load_skill' ? '没有名为该名称的技能' : '工具参数无效'
+      return { ok: false, output: { error, code: 'INVALID_TOOL_ARGUMENTS' } }
+    }
+    const input = { ...args }
     if (name === TEST_DANGEROUS_TOOL_NAME) {
       if (!testToolsEnabled() || context.demo) return { ok: false, output: { error: '测试删除工具不可用' } }
       // 仅集成测试用的确定性失败目标（无副作用；生产环境该测试工具本身被禁用）。
@@ -927,9 +987,6 @@ export async function executeTool(name, args, context = {}) {
       } catch {
         return { ok: false, output: { error: '未能读取网页正文，请说明资料限制，不能声称已读。' } }
       }
-    }
-    if (context.demo && !['get_current_time', 'calculate', 'get_weather', 'web_search', 'stock_quote', 'create_automation', 'create_workbench', 'load_skill', 'ask_user_question'].includes(name)) {
-      return { ok: false, output: { error: `演示模式不支持工具：${name}` } }
     }
     if (name === 'get_current_time') {
       return { ok: true, output: formatTimeInZone(input.timezone) }
@@ -980,12 +1037,6 @@ export async function executeTool(name, args, context = {}) {
       return { ok: true, output }
     }
     if (name === 'load_skill') {
-      // 默认关闭时在服务端拒绝执行：从工具表里摘掉只挡住「正常调用」，
-      // 模型仍可能凭历史消息、把调用写成正文、或上游直接返回一个 tool_calls 硬发过来。
-      // 只有执行侧拦住，才算这个工具真的关着。
-      if (context.skillToolEnabled !== true) {
-        return { ok: false, output: { error: '技能工具当前未启用，服务端拒绝执行 load_skill。' } }
-      }
       // 实现放在 server/skills.mjs（只按已加载的技能名查，不读文件、不接受路径），
       // 由 RunContext 传进来，避免 tools.mjs 与 skills.mjs 互相 import。
       const resolve = context.loadSkill
