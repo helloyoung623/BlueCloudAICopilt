@@ -112,6 +112,49 @@ test("多个工具步骤只在真实调用后显示，不提前标记完成", { 
   });
 });
 
+test("实际工具覆盖计划与旧图标，折叠组跟随结果，失败优先", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    mock.hold();
+    assert.ok(await sendMessage(page, "检查工具图标"));
+    const session = await mock.waitForSession();
+    const send = (event, data) => session.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    const steps = [
+      ["stock_quote", "查询科技股实时行情", "search"],
+      ["get_weather", "获取上海天气", "search"],
+      ["web_search", "检索市场动态", "search"],
+      ["read_url", "读取网页正文", "react-read"],
+      ["get_current_time", "获取当前时间", "clock"],
+      ["load_skill", "加载调研技能", "skill"],
+      ["calculate", "计算涨跌幅", "react-analyze"],
+      ["create_automation", "创建定时任务", "react-execute"],
+      ["create_workbench", "构建晨报工作台", "react-generate"],
+    ];
+    const run = (round, actions, ok) => {
+      send("plan.summary", {
+        text: "整理市场信息", round, slots: actions.map((_, i) => i),
+        intents: actions.map(([, text]) => ({ type: "think", text, status: "running" })),
+      });
+      for (const [name, label] of actions) {
+        const data = { name, label, callId: round + name, round };
+        send("tool.call", { ...data, icon: "react-read", args: {} });
+        send("tool.result", { ...data, ok, output: {} });
+      }
+    };
+    run(0, steps, true);
+    run(1, [steps[0]], false);
+    session.beginAnswer("处理结束。");
+    session.finish();
+    const root = '[data-process-phase="closed"]';
+    await page.waitForSelector(root + " > button");
+    await page.click(root + " > button");
+    const icons = () => page.$$eval(root + " [data-tool-icon]", nodes => nodes.map(node => node.dataset.toolIcon));
+    assert.deepEqual(await icons(), ["react-generate", "react-fail"]);
+    await page.click(root + " button[aria-expanded=false]");
+    assert.deepEqual(await icons(), ["react-generate", ...steps.map(step => step[2]), "react-fail"]);
+    assert.deepEqual(errors, []);
+  });
+});
+
 test("生成中切换会话再返回：流式内容落在原会话，新会话不串台也不重复请求", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     mock.hold();

@@ -288,3 +288,33 @@ show the same sidebar badge and waiting state as other confirmation requests.
 Show the assistant's introduction before the waiting state, and keep it in the
 conversation after the group is answered or closed. Demo mode includes one
 single-question task and one multi-question task, both completed locally.
+
+## Agent process
+
+聊天、工作台、自动化等功能显示 Agent 执行过程时，在应用的 `LocaleProvider` 内使用同一个 [AgentProcess](../src/app/components/agent-process.tsx)。聊天的 `ExecutionProcess` 负责将消息、审批和演示数据转换为组件输入。新功能可以直接传阶段数据，无需构造聊天消息。
+
+```tsx
+import { AgentProcess } from "@/app/components/agent-process";
+
+<AgentProcess
+  key={runId}
+  running={running}
+  durationMs={durationMs}
+  stages={[{
+    summary: "核对产品资料。",
+    actions: [
+      { icon: "search", label: "搜索产品文档" },
+      { icon: "read", label: "读取定价说明" },
+    ],
+    pendingFrom: running ? 1 : undefined,
+  }]}
+/>
+```
+
+- 工具图标统一登记在 [tool-icons.json](../server/tool-icons.json)。通过 `toolIcon(name, fallback)` 解析真实调用，计划意图仅作占位。行情、天气、联网检索用搜索图标，网页正文用读取图标。分组标题对应具体操作时沿用该操作的图标，失败时优先显示失败图标。新增工具同步补充映射和回归用例。
+- 每次任务使用新的 key，同一任务持续追加阶段和动作。只传已发生的动作。最后一阶段从 `pendingFrom` 开始的动作正在执行，索引从 0 开始。省略时表示已有动作都已结束。失败动作使用 `fail` 或 `react-fail` 图标并写明原因。
+- 执行时先显示阶段说明，再逐条展示动作。完成后整段收起，点击用时回看。没有计时数据时公共组件显示「执行过程」。停止时传 `stopped`，保留已经发生的记录。历史回放传 `instant`。正文需要等动画结束时用 `onClosed` 控制显示。
+- 单个动作直接展示。多个动作默认收成一组，每组可独立展开。展开的操作行与工具组左对齐，无缩进、无竖线。展开时向上箭头常显，收起时仅悬停或键盘聚焦显示箭头。保留按钮的键盘操作和 `aria-expanded`。
+- 已停止且没有引导内容、说明或动作时，仅显示「已停止生成」文本，不显示箭头，不提供空的展开按钮。
+- 组件内部使用 14px 字号、22px 行高、16px 图标、8px 图文间距、12px 纵向间距。用时与箭头间距为 4px。紧随过程的回答使用 `PROCESS_ANSWER_SPACING`，不要叠加父级间距。
+- 调整这些规则时改公共组件，并回归聊天、工作台多组折叠、等待确认和停止生成场景。

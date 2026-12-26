@@ -1,0 +1,13 @@
+{
+  "ask_user_question": "clarify",
+  "load_skill": "skill",
+  "get_current_time": "clock",
+  "get_weather": "search",
+  "web_search": "search",
+  "read_url": "react-read",
+  "stock_quote": "search",
+  "calculate": "react-analyze",
+  "create_workbench": "react-generate",
+  "create_automation": "react-execute",
+  "report": "react-generate"
+}

@@ -1,6 +1,6 @@
 import { collectReportSources, MAX_SOURCES, reportSearchQuery } from './report-build.mjs'
 import { resolveSearchQueryTime } from './report-freshness.mjs'
-import { executeTool, isBroadTodayNewsRequest } from './tools.mjs'
+import { TOOL_META, executeTool, isBroadTodayNewsRequest } from './tools.mjs'
 import { enrichSources, readPage } from './web-reader.mjs'
 
 export const REVIEW_MARK = '【检索覆盖检查】'
@@ -123,7 +123,7 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
     const label = ctx.describeToolAction(name, args)
     const plan = ctx.buildPlanRound([{ id: callId, function: { name, arguments: JSON.stringify(args) } }], question, log)
     ctx.emit('plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
-    ctx.emit('tool.call', { callId, name, label, icon: 'search', running: '正在' + label, round: step, args })
+    ctx.emit('tool.call', { callId, name, label, icon: TOOL_META[name].icon, running: '正在' + label, round: step, args })
     const result = await search(name, args, {
       signal: ctx.signal, userText: question, demo: state.input.demoMode, searchTimeoutMs: Math.min(6500, Math.max(0, remaining())),
     })

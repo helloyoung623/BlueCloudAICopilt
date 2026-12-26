@@ -1,3 +1,4 @@
+import TOOL_ICONS from './tool-icons.json' with { type: 'json' }
 import { readPage } from './web-reader.mjs'
 // Agent 工具注册表：模型自主选择工具，服务端负责执行。
 // 每个工具 = OpenAI-compatible function schema（给模型）+ 执行函数（在服务端跑）+ UI 元信息（图标/文案）。
@@ -123,16 +124,16 @@ const CREATE_AUTOMATION_TOOL = {
 // label 只作为没有参数时的兜底，不再带「查询；」这类工具分类前缀；
 // 真实动作文案由 server/index.mjs 的 describeToolAction 结合参数生成。
 export const TOOL_META = {
-  read_url: { label: '读取网页正文', icon: 'search', running: '正在读取网页正文' },
-  get_current_time: { label: '获取当前日期与时间', icon: 'terminal', running: '正在获取日期与时间' },
-  calculate: { label: '计算数学表达式', icon: 'react-analyze', running: '正在计算表达式' },
-  get_weather: { label: '获取指定地点天气', icon: 'react-read', running: '正在查询天气' },
-  web_search: { label: '搜索最新信息', icon: 'search', running: '正在联网检索信息' },
-  stock_quote: { label: '查询股票行情', icon: 'react-read', running: '正在查询实时行情' },
-  create_automation: { label: '创建自动化任务', icon: 'react-execute', running: '正在创建自动化任务' },
-  create_workbench: { label: '构建工作台', icon: 'react-generate', running: '正在构建工作台' },
+  read_url: { label: '读取网页正文', icon: TOOL_ICONS.read_url, running: '正在读取网页正文' },
+  get_current_time: { label: '获取当前日期与时间', icon: TOOL_ICONS.get_current_time, running: '正在获取日期与时间' },
+  calculate: { label: '计算数学表达式', icon: TOOL_ICONS.calculate, running: '正在计算表达式' },
+  get_weather: { label: '获取指定地点天气', icon: TOOL_ICONS.get_weather, running: '正在查询天气' },
+  web_search: { label: '搜索最新信息', icon: TOOL_ICONS.web_search, running: '正在联网检索信息' },
+  stock_quote: { label: '查询股票行情', icon: TOOL_ICONS.stock_quote, running: '正在查询实时行情' },
+  create_automation: { label: '创建自动化任务', icon: TOOL_ICONS.create_automation, running: '正在创建自动化任务' },
+  create_workbench: { label: '构建工作台', icon: TOOL_ICONS.create_workbench, running: '正在构建工作台' },
   // 只有 AGENT_SKILL_TOOL=1 时才会出现在工具表里（见 server/skills.mjs）。
-  load_skill: { label: '加载技能', icon: 'react-read', running: '正在加载技能' },
+  load_skill: { label: '加载技能', icon: TOOL_ICONS.load_skill, running: '正在加载技能' },
   ...(testToolsEnabled() ? { [TEST_DANGEROUS_TOOL_NAME]: { label: '删除测试笔记', icon: 'tool', running: '正在删除测试笔记' } } : {}),
 }
 

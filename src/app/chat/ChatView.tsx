@@ -21,6 +21,7 @@ import { TASK_OPERATIONS } from "../components/automation/constants";
 import { automationIconSrc, cardSubtitle, cardSubtitleFromSummary } from "../components/automation/utils";
 import { useDismissOnOutside } from "../components/automation/hooks";
 import type { AutomationIcon, AutomationCardStatus, ScheduleState } from "../components/automation/types";
+import { PROCESS_ANSWER_SPACING } from "../components/agent-process";
 import { ExecutionProcess, MergedProcess, PROCESS_PRESETS, Typewriter } from "./execution-process";
 import { ChatInput } from "./ChatInput";
 import { useChatDomain } from "./chat-domain";
@@ -1320,7 +1321,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
     if (!prevMsg) return "";
     const prev = prevMsg.role;
     const cur = messages[i]?.role;
-    if (prev === "process" && cur === "ai") return "mt-[12px]";
+    if (prev === "process" && cur === "ai") return PROCESS_ANSWER_SPACING;
     return "mt-[32px]";
   };
   // 操作项常显、推荐问题都只看「最后一条消息」：

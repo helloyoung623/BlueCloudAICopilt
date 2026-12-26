@@ -6,9 +6,8 @@ import type { AgentSource } from "../agent-client";
 import type { AutomationIcon, AutomationCardStatus, ScheduleState } from "../components/automation/types";
 import type { PageSpec } from "../workbench/spec";
 
-// 执行过程里一种步骤图标的语义键；界面只用它选图标，不显示 type 文字。
-export type ToolKind = "search" | "read" | "extract" | "analyze" | "generate" | "check" | "summarize" | "execute" | "fail" | "chevron"
-  | "memory" | "clarify" | "terminal" | "think" | "skill" | "react-read" | "react-analyze" | "react-generate" | "react-check" | "react-summarize" | "react-execute" | "react-fail";
+import type { ToolKind } from "../components/agent-process";
+export type { ToolKind } from "../components/agent-process";
 
 export type ProcessVariant = "requirement" | "outline" | "ppt";
 
