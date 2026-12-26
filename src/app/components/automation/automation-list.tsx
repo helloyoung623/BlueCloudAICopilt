@@ -1,3 +1,4 @@
+import { automationDeletion } from "../../chat/send-operation";
 import { notifyAutomationChange } from "../../automation/cloud-automation";
 import { useEffect, useRef, useState } from "react";
 import { ListPageHeader } from "../list-page-header";
@@ -74,7 +75,7 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
     if (deleteTaskId === null) return;
     const id = deleteTaskId;
     setDeleteTaskId(null);
-    onTasksChange(current => current.filter(item => item.id !== id));
+    onTasksChange(automationDeletion(id));
     if (detailId === id) setDetailId(null);
   };
 

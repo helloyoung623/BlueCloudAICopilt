@@ -4,6 +4,7 @@ import { AccountArtifactStore } from "./workbench/cloud-artifact-store";
 import { cloudWorkbenchReferences } from "./workbench/cloud-library-references";
 import { saveCloudProjectsNow } from "./projects/cloud-projects";
 import { notifyAutomationChange, currentCloudSession as currentAutomationSession } from "./automation/cloud-automation";
+import { automationDeletion, recordAutomationDeletion } from "./chat/send-operation";
 import { useChatSend } from "./chat/use-chat-send";
 import { loadModeSnapshot, type ModeSnapshot } from "./mode-snapshot";
 import { useAppPersistence } from "./use-app-persistence";
@@ -276,6 +277,10 @@ export default function App() {
   };
   const applyTasks = (updater: AutomationTask[] | ((current: AutomationTask[]) => AutomationTask[])) => {
     const next = typeof updater === "function" ? updater(automationTasksRef.current) : updater;
+    if (typeof updater === "function" && "deletedTaskId" in updater && typeof updater.deletedTaskId === "string") {
+      const id = updater.deletedTaskId;
+      setHistory(current => recordAutomationDeletion(current, id));
+    }
     automationTasksRef.current = next;
     setAutomationTasks(next);
     // 卡片可能挂在当前会话（messages）里，也可能躺在其它历史会话（history[].messages）里
@@ -1510,7 +1515,7 @@ export default function App() {
     if (deleteAutomationTaskId === null) return;
     const id = deleteAutomationTaskId;
     setDeleteAutomationTaskId(null);
-    applyTasks(current => current.filter(item => item.id !== id));
+    applyTasks(automationDeletion(id));
     setChatAutomationId(null);
     notifyAutomationChange("自动化任务已删除", { id: "automation-task-status" });
   };

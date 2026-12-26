@@ -37,7 +37,7 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
         if (prior) {
           const { fingerprint: stored, ...job } = prior
           await client.query('commit')
-          return stored === fingerprint ? { job } : { status: 409 }
+          return stored === fingerprint ? { job, ...(product ? { reused: true } : {}) } : { status: 409 }
         }
         const { rows: [job] } = await client.query(
           `insert into bluecloud_jobs.runs(owner_id,request_key,fingerprint,payload${product ? ',product_context' : ''})

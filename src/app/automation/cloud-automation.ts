@@ -1,3 +1,4 @@
+import { RevisionReceipt } from "../chat/revision-receipt.ts";
 import type { AutomationTask } from "../components/automation/types";
 import { cloudConversationAccount, flushCloudHistory } from "../chat/cloud-conversations";
 import { getDemoMode } from "../mode-data";
@@ -62,6 +63,7 @@ export class CloudAutomationSession {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<boolean> | null = null;
   private conflict = false;
+  private receipt = new RevisionReceipt<string>();
   private dismissSaveError?: () => void;
   private request: typeof fetch;
 
@@ -111,12 +113,26 @@ export class CloudAutomationSession {
     this.running = this.drain(notify);
     try { return await this.running; } finally { this.running = null; }
   }
+  private async reconcileWrite() {
+    const outcome = await this.receipt.reconcile(this.base, async () => {
+      const snapshot = await this.freshSnapshot();
+      return { revision: snapshot.revision, rows: snapshot.tasks };
+    });
+    if (outcome === "conflict") {
+      this.conflict = true;
+      throw new Error("另一设备已更新自动化任务，当前更改未同步；请先复制重要内容再刷新。");
+    }
+    if (typeof outcome !== "number") return false;
+    this.revision = outcome;
+    return true;
+  }
   private async drain(notify: boolean): Promise<boolean> {
     while (this.desired) {
       const desired = this.desired;
       this.desired = null;
       try {
         if (!(await flushCloudHistory())) throw new Error("关联对话尚未同步，自动化任务未保存，请重试。");
+        await this.reconcileWrite();
         const changes = diffAutomationTasks(this.base, desired);
         // Never silently truncate a long automation history; a clear error leaves the in-memory copy intact.
         for (const item of changes.upserts) if (bytes(JSON.stringify(item)) > MAX_ROW_BYTES) throw new Error("单个自动化任务记录过大，未同步。请先复制重要内容。");
@@ -132,17 +148,21 @@ export class CloudAutomationSession {
             batch.push(value); size += n; upserts = upserts.slice(1);
           }
           const removed = deletes.slice(0, 1000); deletes = deletes.slice(1000);
-          const response = await this.request("/api/automation", {
-            method: "PUT", headers: { Authorization: "Bearer " + this.token, "Content-Type": "application/json" },
-            body: JSON.stringify({ revision: this.revision, upserts: batch, deletes: removed }),
-          });
-          if (response.status === 409) { this.conflict = true; throw new Error("另一设备已更新自动化任务，当前更改未同步；请先复制重要内容再刷新。"); }
-          if (!response.ok) throw new Error("自动化任务未保存到云端，请重试。");
-          const result = await response.json();
-          if (result.ok !== true || result.revision !== this.revision + 1) throw new Error("自动化任务保存结果不明确，请先复制重要内容。");
-          this.revision = result.revision;
-          batch.forEach(c => this.base.set(c.id, JSON.stringify(c)));
-          removed.forEach(id => this.base.delete(id));
+          this.receipt.begin(this.revision, batch, removed);
+          try {
+            const response = await this.request("/api/automation", {
+              method: "PUT", headers: { Authorization: "Bearer " + this.token, "Content-Type": "application/json" },
+              body: JSON.stringify({ revision: this.revision, upserts: batch, deletes: removed }),
+            });
+            if (response.status === 409) this.receipt.rejectConflict();
+            if (!response.ok) throw new Error("自动化任务未保存到云端，请重试。");
+            const result = await response.json();
+            if (result.ok !== true || result.revision !== this.revision + 1) throw new Error("自动化任务保存结果不明确，请先复制重要内容。");
+            this.revision = this.receipt.confirm(this.base);
+          } catch (error) {
+            // 读回失败时保留未决批次。后续 flush 必须先核验，不直接重放。
+            if (!await this.reconcileWrite()) throw error;
+          }
         }
       } catch (error) {
         this.desired ??= desired;

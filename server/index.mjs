@@ -21,11 +21,12 @@ import { describeToolAction, buildPlanRound } from './chat-plan-labels.mjs'
 import { createModelClient, describeUpstreamError } from './model-client.mjs'
 import { generateFollowUps } from './follow-ups.mjs'
 import { createWorkbenchRoundHandlers } from './workbench-round.mjs'
-import { createReportTurnHandlers } from './report-turn.mjs'
+import { createReportTurnHandlers, emitExistingReport } from './report-turn.mjs'
 import { createClarificationJudge } from './clarification-judge.mjs'
 import { readHttpServerConfig, startHttpServer, sendJson, sse } from './http-server.mjs'
 import { readLimit } from './guards.mjs'
 import { sanitizeAutomationSeed } from './automation-seed.mjs'
+import { needsSavedOperation } from './tool-authorization.mjs'
 import { detectIntent } from './intent.mjs'
 import { assessWorkbenchRequest } from './workbench-clarify.mjs'
 import { AUTOMATION_QUESTION_INTRO } from './clarification.mjs'
@@ -41,7 +42,7 @@ import {
 import { createApprovalResumeHandlers } from './approval-resume.mjs'
 import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
 import { REPORT_FORMATS, REPORT_FORMAT_LABELS, formatAnswerHint, resolveReportPlan } from './report-intent.mjs'
-import { reportSearchQuery, renderReportHtml } from './report-build.mjs'
+import { reportSearchQuery } from './report-build.mjs'
 import { reportExportContext, findExistingPreparedReport, verifiedExportState } from './report-job-product.mjs'
 import {
   REPORT_FORCED_SEARCH_MS,
@@ -331,28 +332,30 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     sendJson(res, 403, { error: selection.error }); return
   }
   const demoMode = selection.scope === 'demo'
+  const operationUnconfirmed = body.operationUnconfirmed === true
+  if (operationUnconfirmed && needsSavedOperation({
+    reportRound, workbenchRound, workbenchNeedsClarify, intentMode: intent.mode, automationSeed, messages, continuation, lastUserText,
+  })) {
+    sendJson(res, 409, { error: '聊天记录未保存到云端，请重试。', outcome: 'not_executed', retryable: true })
+    return
+  }
   const reportExport = reportRound && !demoMode ? reportExportContext(body) : null
   // Retrying a lost SSE result must neither re-render nor re-run research
   // when this user send already has a persisted export. Ownership is checked
   // by the same signed account token before lookup.
-  const previousExport = reportExport ? await findExistingPreparedReport(reportExport) : null
+  let previousExport
+  try { previousExport = reportExport ? await findExistingPreparedReport(reportExport) : null }
+  catch {
+    sendJson(res, 503, { error: '无法查询报告导出状态', outcome: 'unknown', retryable: false })
+    return
+  }
   if (previousExport) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive', 'X-Accel-Buffering': 'no' })
-    // Retry the same durable export without overwriting a recovered answer.
-    // If the original prepared payload is still available, use the original
-    // report renderer. Once the queue has cleared it, only the ready file is
-    // recoverable; do not invent report text or re-run research.
-    const payload = previousExport.payload
-    const answer = payload?.report ? renderReportHtml(payload.report,{sources:payload.sources,demo:false,formats:[]}) : ''
-    const sources = payload?.sources?.map(source => ({ title:source.title, ...(source.url?{url:source.url}:{}), kind:'web' })) ?? []
     sse(res, 'run.start', { runId: body.runId ?? null })
-    sse(res, 'answer.start', {})
-    observeEvent(res, 'task.export', await verifiedExportState(reportExport, previousExport))
-    if (payload?.report?.complete === false) observeEvent(res, 'task.signal', 'report_incomplete')
-    if (answer) sse(res, 'message.delta', { text: answer })
-    sse(res, 'answer.end', { sources, reportJobKey:reportExport.key })
-    sse(res, 'run.end', { text:answer, plainText:htmlToPlain(answer), usage:null, sources, followUps:[], reportJobKey:reportExport.key, reportJobExisting:true })
+    emitExistingReport(res, sse, reportExport.key, {
+      payload: previousExport.payload, state: await verifiedExportState(reportExport, previousExport),
+    })
     return
   }
   // 加权积分配额：短窗防抖（每分钟 N 次）+ 每日积分（按北京时间自然日重置）。
@@ -457,7 +460,7 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
   // 正是线上「无限正在思考」且 45s 超时兜底看似没生效的根因。客户端断开必然伴随 res close。
   res.on('close', close)
 
-  const toolMode = { scheduled: Boolean(scheduledOwner), automationRun: body.automationRun === true, demoMode }
+  const toolMode = { ...(operationUnconfirmed ? { operationUnconfirmed } : {}), scheduled: Boolean(scheduledOwner), automationRun: body.automationRun === true, demoMode }
   const skillToolOn = !scheduledOwner && skillToolEnabled()
   const activeTools = selectToolSchemas(toolMode, skillToolOn)
   // 新建自动化任务弹窗发起的一轮：四项条件在弹窗里已经填齐。
