@@ -63,7 +63,8 @@ test("云端写失败不回落浏览器，阻止无提示离开并允许重试",
     assert.equal(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), false);
     mock.cloudFailWrite = false;
     assert.ok(await clickText(page, "重试保存"));
-    await waitForText(page, "聊天记录已保存到云端");
+    await page.waitForFunction(()=>!document.body.innerText.includes("聊天记录未保存到云端，请重试。"));
+    assert.equal(await page.evaluate(()=>document.body.innerText.includes("聊天记录已保存到云端")),false);
     assert.ok(mock.cloudRows.get(A)?.conversations.some(c => c.messages.some(m => m.text.includes("已收到：云端保存失败验收"))));
     assert.equal(await page.evaluate(key => localStorage.getItem(key), legacyKey), null);
   }, { isolated: true, skipSplash: true, login: false, modelAutostart: false, ready: async () => {} });
@@ -78,6 +79,7 @@ test("Google 自动化云端保存，保留源对话与真实设置，换账号�
     for (let i = 0; i < 50 && !mock.automationRows.get(A)?.tasks.length; i++) await sleep(200);
     const first = mock.automationRows.get(A)?.tasks[0];
     assert.ok(first, "新建应写到云端");
+    assert.equal(await page.evaluate(()=>/自动化任务(?:正在同步到云端|已保存到云端)/.test(document.body.innerText)),false,"正常同步不弹出状态 Toast");
     assert.equal(first.records.length, 0);
     assert.ok(mock.cloudRows.get(A)?.conversations.some(c => c.id === first.sourceConversationId));
     assert.match(await page.evaluate(key => localStorage.getItem(key), key), /旧本地自动化/);
@@ -106,7 +108,8 @@ test("Google 自动化云端保存，保留源对话与真实设置，换账号�
     assert.equal(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), false);
     mock.automationFailWrite = false;
     assert.ok(await clickText(page, "重试保存"));
-    await waitForText(page, "自动化任务已保存到云端");
+    await page.waitForFunction(()=>!document.body.innerText.includes("自动化任务未保存到云端，请重试。"));
+    assert.equal(await page.evaluate(()=>document.body.innerText.includes("自动化任务已保存到云端")),false);
     assert.equal(mock.automationRows.get(A).tasks[0].status, "已暂停");
     assert.equal(mock.automationRows.get(A).tasks[0].records[0].text, "云端已保存回执");
     await login(page, B, true);

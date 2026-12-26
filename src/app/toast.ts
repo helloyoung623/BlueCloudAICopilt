@@ -21,6 +21,13 @@ function singleToastOptions(options?: ExternalToast): ExternalToast {
   };
 }
 
+// Capture the currently displayed status; a completed asynchronous retry
+// may clear its own old error but must not clear a newer unrelated status.
+export function currentToastDismissal(): () => void {
+  const captured = sequence;
+  return () => { if (captured === sequence) sonner.dismiss(SINGLE_TOAST_ID); };
+}
+
 type Message = Parameters<typeof sonner>[0];
 
 export const toast = Object.assign(

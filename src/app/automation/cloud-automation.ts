@@ -2,7 +2,7 @@ import type { AutomationTask } from "../components/automation/types";
 import { cloudConversationAccount, flushCloudHistory } from "../chat/cloud-conversations";
 import { getDemoMode } from "../mode-data";
 import { getModelToken } from "../model-store";
-import { toast } from "../toast";
+import { currentToastDismissal, toast } from "../toast";
 
 type Page = { ok: true; revision: number; tasks: AutomationTask[]; next: string | null };
 type Snapshot = { revision: number; tasks: AutomationTask[] };
@@ -17,8 +17,7 @@ export function sanitizeAutomationTasks(tasks: AutomationTask[]): AutomationTask
   }));
 }
 export function notifyAutomationChange(message: string, options?: Parameters<typeof toast.success>[1]) {
-  if (cloudConversationAccount() && !getDemoMode()) toast.info("自动化任务正在同步到云端…", options);
-  else toast.success(message, options);
+  if (!cloudConversationAccount() || getDemoMode()) toast.success(message, options);
 }
 
 export function diffAutomationTasks(base: Map<string, string>, desired: AutomationTask[]) {
@@ -63,6 +62,7 @@ export class CloudAutomationSession {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<boolean> | null = null;
   private conflict = false;
+  private dismissSaveError?: () => void;
   private request: typeof fetch;
 
   constructor(owner: string, token: string, snapshot: Snapshot, request = fetch) {
@@ -99,8 +99,9 @@ export class CloudAutomationSession {
   private notify(message: string, retryable = true) {
     toast.error(message, {
       id: "cloud-automation-save", duration: Infinity,
-      ...(retryable ? { action: { label: "重试保存", onClick: (e: React.MouseEvent<HTMLButtonElement>) => { e.preventDefault(); void this.flush().then(ok => { if (ok) toast.success("自动化任务已保存到云端"); }); } } } : {}),
+      ...(retryable ? { action: { label: "重试保存", onClick: (e: React.MouseEvent<HTMLButtonElement>) => { e.preventDefault(); void this.flush(); } } } : {}),
     });
+    this.dismissSaveError = currentToastDismissal();
   }
   async flush(notify = true): Promise<boolean> {
     if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
@@ -111,7 +112,6 @@ export class CloudAutomationSession {
     try { return await this.running; } finally { this.running = null; }
   }
   private async drain(notify: boolean): Promise<boolean> {
-    let wrote = false;
     while (this.desired) {
       const desired = this.desired;
       this.desired = null;
@@ -140,7 +140,7 @@ export class CloudAutomationSession {
           if (!response.ok) throw new Error("自动化任务未保存到云端，请重试。");
           const result = await response.json();
           if (result.ok !== true || result.revision !== this.revision + 1) throw new Error("自动化任务保存结果不明确，请先复制重要内容。");
-          this.revision = result.revision; wrote = true;
+          this.revision = result.revision;
           batch.forEach(c => this.base.set(c.id, JSON.stringify(c)));
           removed.forEach(id => this.base.delete(id));
         }
@@ -150,7 +150,8 @@ export class CloudAutomationSession {
         return false;
       }
     }
-    if (wrote && notify) toast.success("自动化任务已保存到云端");
+    this.dismissSaveError?.();
+    this.dismissSaveError = undefined;
     return true;
   }
 }

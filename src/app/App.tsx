@@ -393,7 +393,6 @@ export default function App() {
         const maxId = updatedChats.reduce((max, item) => Math.max(max,item.id),0);
         nextHistoryId.current = Math.max(nextHistoryId.current,maxId+1);
         activate(false,{conversations:conversationStore.getState().conversations,projects:projectsRef.current,automationTasks:updatedTasks});
-        toast.success("云端自动化执行记录已更新", { id:"automation-cloud-refresh" });
       } catch { /* next focus/tick retries; existing cloud history stays intact */ }
       finally { checking = false; }
     };
