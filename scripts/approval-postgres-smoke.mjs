@@ -125,8 +125,18 @@ function installScriptedUpstream(task) {
     const body = init?.body ? JSON.parse(init.body) : {}
     if (!url.pathname.endsWith('/chat/completions')) return new Response('')
     if (Number(task.delayMs) > 0) await new Promise(resolve => setTimeout(resolve, Number(task.delayMs)))
-    const idx = calls++
     if (body.stream === true) {
+      // The task planner/reviewer also uses callModelOnce with stream:true. Route
+      // these by their specific instructions, not by stream flag, or multi-file
+      // approval fixtures accidentally consume the first main tool-call round.
+      const instruction = body.messages?.[0]?.content ?? ''
+      if (instruction.startsWith('只提取用户原话中需要交付的2至6项')) {
+        return stream({ content: JSON.stringify({ tasks: noteIds.map(id => '删除' + id) }) }, 'stop')
+      }
+      if (instruction.startsWith('按原始要求逐项检查最终答复')) {
+        return stream({ content: JSON.stringify({ checks: noteIds.map((_, i) => ({ id: i + 1, done: false })) }) }, 'stop')
+      }
+      const idx = calls++
       if (idx === 0) return stream(toolDelta(noteIds.map((id, i) => delCall(`call-integration-${i + 1}`, id))), 'tool_calls')
       return stream({ content: '<p>处理完成。</p>' })
     }

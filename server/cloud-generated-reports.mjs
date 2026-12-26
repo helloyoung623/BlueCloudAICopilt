@@ -121,3 +121,5 @@ export function createCloudGeneratedReportsHandler({secret=loadModelSwitch().sec
     } catch { return json(res,503,{ok:false}) }
   }
 }
+
+export { supabaseStore as generatedReportStore }

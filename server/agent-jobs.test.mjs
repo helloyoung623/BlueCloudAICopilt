@@ -1,0 +1,90 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { Readable } from 'node:stream'
+import { issueModelToken } from './model-access.mjs'
+import { createAgentJobsHandler, reportPayload } from './agent-jobs.mjs'
+import { runStep } from './agent-job-runner.mjs'
+import { jobPool } from './agent-job-store.mjs'
+
+const secret = 'local-job-tests-only'
+const owner = randomUUID()
+const key = randomUUID()
+const token = issueModelToken({ secret, userId: owner })
+const body = {
+  conversationId: 1, runId: 0, title: '行业调研', formats: ['md','docx','pdf'],
+  sections: [{ heading: '主要发现', points: [{ text: '交付周期缩短', sources: [1] }] }],
+  sources: [{ title: '交付记录', url: 'https://example.org/' }],
+}
+
+async function call(store, { credential = token, data = body, url = '/', method = 'POST', requestKey = key } = {}) {
+  const req = Object.assign(Readable.from([JSON.stringify(data)]), {
+    headers: { authorization: 'Bearer ' + credential, 'idempotency-key': requestKey }, url, method,
+  })
+  let status, result
+  await createAgentJobsHandler({ secret, store })(req, {
+    writeHead(code,headers) { status = code; assert.equal(headers['Cache-Control'],'no-store') },
+    end(json) { result = JSON.parse(json) },
+  })
+  return { status, result }
+}
+
+test('job API requires full account, fails closed without persistence, never accepts owner or extra fields', async () => {
+  assert.equal(jobPool({ DATABASE_URL: 'unused' }), null)
+  assert.equal(jobPool({ AGENT_JOBS: '1' }), null)
+  for (const credential of ['bad', issueModelToken({ secret }), issueModelToken({ secret, scope:'demo', userId:owner }),
+    issueModelToken({ secret, userId:owner, ttlMs:-1 })]) {
+    assert.equal((await call(null,{credential})).status,401)
+  }
+  assert.equal((await call(null)).status,503)
+  let args
+  const store = { enqueue(...values) { args = values; return { job:{ id:key } } } }
+  assert.equal((await call(store,{data:{ ...body,owner:randomUUID(),token }})).status,202)
+  assert.deepEqual(args,[owner,key,reportPayload(body)])
+  assert.doesNotMatch(JSON.stringify(args),/token|owner/)
+  assert.equal((await call(store,{requestKey:'bad'})).status,400)
+  for (const override of [{ formats:['md','md'] }, { title:'a'.repeat(100000) }, { sources:[] },
+    { sources:[{ title:'x',url:'javascript:alert(1)' }] }, { sections:[{heading:'x', points:[{text:'x',sources:[2]}]}] }]) {
+    assert.equal((await call(store,{data:{...body,...override}})).status,400)
+  }
+  const failed = await call({ enqueue() { throw Error('secret') } })
+  assert.deepEqual(failed,{status:503,result:{ok:false}})
+})
+
+test('status, cancellation and retry use authenticated owner and hide foreign jobs', async () => {
+  const url = '/?id=' + key
+  const missing = (account,id) => { assert.deepEqual([account,id],[owner,key]) }
+  const store = { get: missing, retry: missing, cancel: missing }
+  assert.equal((await call(store,{url,method:'GET'})).status,404)
+  for (const action of ['retry','cancel']) {
+    const request = { url: url+'&action='+action }
+    assert.equal((await call(store,request)).status,404)
+    assert.equal((await call({...store,get:()=>({})},request)).status,409)
+    assert.equal((await call({...store,[action]:()=>({})},request)).status,200)
+  }
+})
+
+test('real MD, DOCX and PDF renderers checkpoint before publication, reusing the same digest on retry', async () => {
+  const job = { owner_id:owner, payload:reportPayload(body), files:[], created_at:new Date() }
+  const store = {
+    claim: () => job,
+    checkpoint(_,file) { job.pending = file; return true },
+    published() { job.files.push(job.pending.id); job.pending = null; return true },
+    fail: () => true,
+  }
+  const seen = new Map()
+  const reports = { put(account,file) {
+    assert.equal(account,owner)
+    assert.equal(file.format,body.formats[job.files.length])
+    if (!seen.has(file.id)) { seen.set(file.id,file.digest); throw Error('lost response') }
+    assert.equal(seen.get(file.id),file.digest)
+    return true
+  } }
+  for (const format of body.formats) {
+    assert.equal(await runStep(store,reports),'rendered')
+    assert.equal(job.pending.format,format)
+    assert.equal(await runStep(store,reports),'attempt_failed')
+    assert.equal(await runStep(store,reports),'published')
+  }
+  assert.equal(seen.size,3)
+})

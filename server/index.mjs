@@ -1,5 +1,6 @@
 import { createCloudProjectFilesHandler } from './cloud-project-files.mjs'
 import { createCloudProjectsHandler } from './cloud-projects.mjs'
+import { createAgentJobsHandler } from './agent-jobs.mjs'
 import { observeEvent, observeRun } from './agent-metrics.mjs'
 import { createCloudAutomationHandler } from './cloud-automation.mjs'
 import { createCloudGeneratedReportsHandler } from './cloud-generated-reports.mjs'
@@ -2197,6 +2198,7 @@ if (isMainProcess) {
   const handleCloudProjects = createCloudProjectsHandler()
   const handleCloudProjectFiles = createCloudProjectFilesHandler()
   const handleCloudAutomation = createCloudAutomationHandler()
+  const handleAgentJobs = createAgentJobsHandler()
   const handleCloudGeneratedReports = createCloudGeneratedReportsHandler()
 
 // CopilotKit Runtime 懒加载：只有真的用到工作台页面时才把 runtime 依赖拉起来，
@@ -2221,6 +2223,10 @@ createServer((req, res) => {
   }
   if (url === '/api/automation' || url.startsWith('/api/automation?')) {
     handleCloudAutomation(req, res).catch(() => { if (!res.headersSent) sendJson(res, 503, { ok: false, error: '云端自动化任务暂不可用' }); else res.end() })
+    return
+  }
+  if (url === '/api/agent-jobs' || url.startsWith('/api/agent-jobs?')) {
+    void handleAgentJobs(req, res)
     return
   }
   if (url === '/api/generated-reports' || url.startsWith('/api/generated-reports?')) {

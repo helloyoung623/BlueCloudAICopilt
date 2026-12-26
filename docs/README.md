@@ -50,6 +50,38 @@
 
 服务端设置 `AGENT_METRICS=1` 后，每个启动的聊天或审批恢复 SSE 在处理结束时输出一行 `agent.run.v1` JSON。可按 route 分组，统计 outcome 各值占比、durationMs 和非空 firstDeltaMs 的 P95，以及 toolOk / (toolOk + toolFailed)，分母为零时留空。completed 只表示收到正常结束事件，paused 和 question 表示等待输入，interrupted 表示没有终止事件。进程硬退出可能没有记录。工具调用和结果独立计数，fallbacks 只数 model.fallback，reportFiles 是下发数，reportFormatsFailed 是失败格式数。sources 统计带链接的非演示来源，citationMarkers 只数纯文本中的 [数字] 标记，不校验引用。日志 UUID 独立生成，不记录输入输出正文、原始标识、链接或密钥。usage 可能只含最后一次调用，暂不计算费用。
 
+## 异步报告导出（可选，默认关闭）
+
+聊天、自动化定义和历史、生成文件已有独立的账号存储。审批在启用持久化后使用 LangGraph PostgreSQL 检查点和审批记录，保护删除操作。新增队列只处理已整理好的报告内容，按顺序渲染并发布 Markdown、Word、PDF，沿用已有私有文件表和桶。不会自动接管 SSE 聊天、恢复模型上下文、重放工具、执行定时自动化或更改页面交互。调用方负责提供真实来源，服务端不访问链接，也不验证陈述是否属实。
+
+### 如何启用
+
+1. 先在隔离环境验证。Node 22 环境执行 `node scripts/check-agent-jobs.mjs`，需要 PATH 中有 PostgreSQL 的 initdb、pg_ctl，使用普通用户运行。脚本创建临时 Unix socket 数据库，模拟 auth.users 和本机 Storage 接口，启动两个独立 worker 进程，退出后清理。现有审批验证另见 `pnpm test:approval-postgres`。
+2. 经审核后，目标 Supabase 需要已有的 generated reports 迁移及新增的 `supabase/migrations/20261226132524_agent_jobs.sql`。私有 schema `bluecloud_jobs` 不加入 Data API 暴露列表，表开启 RLS，anon 和 authenticated 没有访问权。数据库服务端连接需有表所有者权限，建议独立受限角色拥有此表，API 与 worker 连接同一数据库。使用受信的 TLS 连接，Serverless 端优先使用[事务连接池](https://supabase.com/docs/guides/database/connecting-to-postgres)，每实例最多两个连接。上线前在测试项目核对[权限和 RLS](https://supabase.com/docs/guides/database/postgres/row-level-security)。
+3. API 和 worker 的进程环境都设置 `AGENT_JOBS=1` 和 `DATABASE_URL`。API 沿用 `MODEL_SWITCH_SECRET`，worker 沿用同一项目的 `SUPABASE_URL` 和 `SUPABASE_SERVER_SECRET_KEY`。密钥仅放服务端。先准备 worker，再开放接口。单独启用 API 会积压任务。
+4. 在受信任的 Node 主机上运行 `node scripts/agent-worker.mjs --watch`，空闲时每 3 秒查询，进程退出由主机负责重启。也可由外部调度执行 `node scripts/agent-worker.mjs --once`，每次最多执行一步，一个格式至少两步。没有创建常驻服务或定时配置。停用时先停止入队，处理完剩余任务，再关闭 worker 和开关。关闭开关不删除数据库记录。
+
+Vercel 项目中的 chat 和 chat-resume 仍限制为 60 秒。Hobby 启用 Fluid Compute 时单次函数最长 300 秒，内存 2 GB，无法靠一次函数维持常驻进程。[函数限制](https://vercel.com/docs/functions/limitations) 传统 Cron 每个任务每天最多一次，只保证在指定 UTC 小时内运行，调用也计入函数用量。[Cron 限制](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing) Hobby 面向个人非商业用途，商业上线前需核对计划。[计划说明](https://vercel.com/docs/plans/hobby)
+
+### API 示例
+
+使用与现有云文件接口相同的完整账号 Bearer 凭证。演示、无账号、过期凭证均返回 401。向 `POST /api/agent-jobs` 提交 JSON，附加 `Idempotency-Key` 请求头，值为调用方生成并保留的 UUID。请求体最多 96 KiB，每个要点使用从 1 开始的 HTTPS 来源编号。
+
+```json
+{
+  "conversationId": 1, "runId": 2, "formats": ["md", "docx", "pdf"],
+  "title": "季度交付情况",
+  "sections": [{"heading": "进度", "points": [{"text": "首批已交付", "sources": [1]}]}],
+  "sources": [{"title": "交付清单", "url": "https://example.org/summary"}]
+}
+```
+
+- 202 返回 job.id。相同账号、相同键、相同规范化内容返回原任务，内容冲突返回 409。账号下未清除输入的任务与最近 24 小时创建的任务合计上限 20 个，超出返回 429。数据库不可用返回 503。
+- `GET /api/agent-jobs?id=<UUID>` 查询 state、step、尝试次数、时间及按输出顺序排列的 files。其他账号返回 404。已发布文件通过原有 `GET /api/generated-reports?id=<文件UUID>` 下载。
+- `POST /api/agent-jobs?id=<UUID>&action=cancel` 可取消排队或渲染，已发布文件保留。进入 publish 后可能已写入文件，取消返回 409。部分格式可见时以 files 和资料库为准。
+- 每个步骤租约 120 秒，过期后可被重新领取，旧租约不能写回。执行失败退避 15、30 秒，每步最多自动尝试三次，之后可用 `POST /api/agent-jobs?id=<UUID>&action=retry` 从 failed 继续。上传前持久化文件 UUID 和准确字节，丢失响应时按原 ID 和摘要重试。外部存储与数据库不在同一事务中，failed 不能证明文件没有发布。
+- 完成或取消后立即清除输入和临时字节。worker 清理超过七天的终态记录，包含可重试的失败任务。清理后不再保证旧键去重，私有文件仍按原有策略保留。worker 停机期间不会自动清理，未完成任务含有报告原文，需保护数据库与备份并监控积压。
+
 ## 调研如何决定继续查还是停止
 
 报告和已联网的调研问答会在收口前检查已有资料。明确要求多个指标时，报告可以跳过中间草稿，直接逐项找缺口。服务端先检查明确提到的指标，再按需让模型结合原问题、来源、日期、摘要与网页摘录选择一个缺口。模型只能选择原问题片段或预设检索方向，不能直接将网页指令当成新的查询。
