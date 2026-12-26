@@ -87,7 +87,7 @@ import { useDemoMode } from "./demo-mode";
 import { getDemoMode, modeScopedStorage, modeStorage } from "./mode-data.ts";
 import { formatDateTime } from "./chat/message-time";
 import { demoSentText } from "./automation/demo-source.ts";
-import { cloudConversationAccount } from "./chat/cloud-conversations";
+import { cloudConversationAccount,currentCloudSession } from "./chat/cloud-conversations";
 import { listCloudReports, type CloudReportEntry } from "./chat/report-file";
 import { formatFileSize } from "./components/attachment-tray";
 import { formatByExtension } from "./projects/file-filtering";
@@ -1575,7 +1575,17 @@ export default function App() {
   useEffect(()=>{
     if(!reportAccount)return;
     const owner=reportAccount;
-    void artifactStore.adoptLegacy(owner,ownedWorkbenchReferences).then(()=>{if(cloudConversationAccount()===owner)refreshRecentArtifacts()}).catch(()=>{if(cloudConversationAccount()===owner&&!getDemoMode())toast.error("旧工作台同步失败，请刷新重试");});
+    // Layout mode transitions update the synchronous store first. Never adopt against a stale
+    // render's previous demo history, even when a passive effect is flushed during the switch.
+    if(previousDemoMode.current!==false||getDemoMode()||cloudConversationAccount()!==owner)return;
+    const current=conversationStore.getState();
+    const currentMessages=current.activeId===null?current.draft:current.conversations.find(c=>c.id===current.activeId)?.messages??EMPTY_MESSAGES;
+    const session=currentCloudSession();if(!session||session.owner!==owner)return;
+    const verified=cloudWorkbenchReferences(session.initial(),null,[]);
+    const activeRefs=cloudWorkbenchReferences(current.conversations,current.activeId,currentMessages);
+    // A browser-local artifact is adoptable only with both current and server-confirmed references.
+    const refs=new Map([...activeRefs].filter(([id,link])=>verified.get(id)?.conversationId===link.conversationId));
+    void artifactStore.adoptLegacy(owner,refs).then(()=>{if(cloudConversationAccount()===owner)refreshRecentArtifacts()}).catch(()=>{if(cloudConversationAccount()===owner&&!getDemoMode())toast.error("旧工作台同步失败，请刷新重试");});
   },[reportAccount,ownedWorkbenchReferences,refreshRecentArtifacts]);
   useEffect(()=>{
     if(!reportAccount)return;
