@@ -270,12 +270,16 @@ test("多轮工具先收起再显示进度，正文等待整个过程收起，�
     await second.hover();
     await iconOpacity(second, "0.88");
     await second.click();
-    assert.equal(await arrowOpacity(), "0", "展开后移开鼠标也隐藏箭头");
+    assert.equal(await arrowOpacity(), "1", "展开后移开鼠标仍显示向上箭头");
     await waitForText(page, "搜索官网公告");
     await page.mouse.move(1, 1);
     await iconOpacity(second, "0.38");
     await waitForText(page, "读取行业周报");
     assert.ok(!(await chatText(page)).includes("已读取行业周报"));
+    await first.click();
+    await page.mouse.move(1, 1);
+    assert.equal(await arrowOpacity(), "0", "重新收起后移开鼠标隐藏箭头");
+    assert.equal(await second.evaluate(button => button.getAttribute("aria-expanded")), "true", "另一组保持展开");
     assert.deepEqual(errors, []);
   });
 });
