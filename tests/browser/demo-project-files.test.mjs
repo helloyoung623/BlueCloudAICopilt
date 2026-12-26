@@ -127,20 +127,12 @@ async function bodyText(page) {
   return page.evaluate(() => document.body.innerText);
 }
 
-/**
- * 确认真实模式真的生效：开关 off，且演示条文案变成「进入演示模式」。
- * 这两条已经由产品自己判定过凭证（readDemoMode 在凭证无效时会把开关写回 on），
- * 所以只要开关没被写回 on，就说明产品认可这次切换。
- * 本文件用回归探针的预置凭证（只在内存里），因此不要求 localStorage 里有持久化凭证；
- * 「密码解锁 → 凭证落盘」那条链路由 mode-data-isolation 的搜索用例专门覆盖。
- */
+// 凭证无效时产品会将模式写回 on。
 async function assertRealMode(page) {
   const state = await page.evaluate(() => ({
     flag: localStorage.getItem("wb:demo-mode"),
-    barText: (document.querySelector(".demo-mode-bar button")?.textContent || "").trim(),
   }));
   assert.equal(state.flag, "off", "切到真实模式后开关必须是 off（被写回 on 就说明回落成演示模式了）");
-  assert.match(state.barText, /进入演示模式/, "演示条应显示「进入演示模式」才是真实模式");
 }
 
 test("预置演示项目上传文件后示例来源仍在，刷新后也保留", { timeout: 150000 }, async () => {

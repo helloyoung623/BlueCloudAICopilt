@@ -1,19 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-// 非演示模式的访问凭证（原来「用户菜单「模型」开关」的密码换来的凭证）。
-//
-// 规则（2026-12-11 用户明确）：
-// ・「模型」入口已从头像菜单移除；密码验证挪到「退出演示模式」上
-// ・退出演示模式必须先用现有 6 位字母数字密码弹窗验证，验证成功才切换；取消 / 失败保持演示模式
-// ・验证成功后服务端签发短期 HMAC 凭证，前端把它连同过期时间持久化到 localStorage，
-//   这样「有效期内刷新页面」无需重新输密码；凭证过期即清除，回到演示模式
-// ・凭证缺少 / 损坏 / 过期的 expiresAt 一律视为无效并清除，绝不当作永久有效
-// ・验证过程中关闭弹窗（取消）时，即使请求随后成功也不能切换模式或保存凭证
-//
-// 密码和签名密钥只存在服务端，前端永远拿不到明文，也拿不到「已解锁」的开关状态：
-// 校验通过后签发的凭证不透明、有时效，/api/chat 必须带着它才允许调用模型。
-// 非演示模式默认走 DeepSeek 优先、失败降级智谱（由服务端 resolveChatModels 决定）。
-
+// 密码只启动授权。Google 授权完成后才持久化短期模型凭证。
 export type ModelAccess = {
   token: string | null;
   expiresAt: number | null;
@@ -211,40 +198,50 @@ export function clearDemoModelAccess() {
   emit();
 }
 
-export type UnlockResult = { ok: true } | { ok: false; error: string };
+type Account = { id: string; displayName: string };
+type UnlockResult = { ok: true; account: Account } | { ok: false; error: string };
 
-/**
- * 校验 6 位字母数字密码并解锁非演示模式。
- * 校验成功才返回 ok 并把服务端凭证持久化（刷新后有效期内免输密码）；
- * 失败保持现状，把服务端文案带回去给弹窗展示。
- * 传入 signal 后，验证中途取消（弹窗关闭）就不会再落凭证 / 返回成功。
- */
-export async function unlockRealMode(password: string, options?: { signal?: AbortSignal }): Promise<UnlockResult> {
-  const signal = options?.signal;
-  let response: Response;
+async function authRequest(body: object, signal?: AbortSignal) {
+  const response = await fetch("/api/model", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) throw new Error(data?.error || "谷歌登录暂不可用，请稍后重试");
+  return data;
+}
+
+export async function startGoogleLogin(password: string, signal: AbortSignal) {
   try {
-    response = await fetch("/api/model", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
-      signal,
-    });
-  } catch {
+    const data = await authRequest({ password }, signal);
+    const target = new URL(data.redirect);
+    if (signal.aborted || target.protocol !== "https:" || target.pathname !== "/auth/v1/authorize") {
+      return { ok: false, error: "谷歌登录暂不可用，请稍后重试" };
+    }
+    return { ok: true, redirect: target.href };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "网络异常，请重试" };
+  }
+}
+
+// 仅 Google 回调的一次性授权码能换得真实凭证。
+export async function finishGoogleLogin(code: string, options?: { signal?: AbortSignal }): Promise<UnlockResult> {
+  const signal = options?.signal;
+  try {
+    const data = await authRequest({ action: "google-callback", code }, signal);
     if (signal?.aborted) return { ok: false, error: "已取消" };
-    return { ok: false, error: "网络异常，请重试" };
+    if (!data.account?.id || !data.token || !isValidExpiresAt(data.expiresAt)) {
+      return { ok: false, error: "谷歌授权失败或已过期，请重新登录" };
+    }
+    state = { token: data.token, expiresAt: data.expiresAt };
+    writePersisted(state);
+    emit();
+    return { ok: true, account: data.account };
+  } catch {
+    return { ok: false, error: signal?.aborted ? "已取消" : "谷歌授权失败或已过期，请重新登录" };
   }
-
-  const data = await response.json().catch(() => ({} as { ok?: boolean; token?: string; expiresAt?: unknown; error?: string }));
-  // 中途取消：不落凭证、不返回成功
-  if (signal?.aborted) return { ok: false, error: "已取消" };
-  if (!response.ok || !data?.token || !isValidExpiresAt(data?.expiresAt)) {
-    return { ok: false, error: data?.error ?? `服务返回 ${response.status}` };
-  }
-
-  state = { token: data.token, expiresAt: data.expiresAt };
-  writePersisted(state);
-  emit();
-  return { ok: true };
 }
 
 // 多标签页同步：另一个标签页验证成功后写入凭证，本标签页的模块级 state 也要跟着刷新，

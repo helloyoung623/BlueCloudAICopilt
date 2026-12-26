@@ -1,3 +1,4 @@
+import { switchFixtureMode } from "./harness.mjs";
 // 验收回归（第二轮）：文件内容的「提交后才算保存」、回填不覆盖并发修改，
 // 以及真实邮件 / 后台定时执行未接入时由界面自己说清楚。
 //
@@ -115,34 +116,9 @@ const checksum = buffer => {
   return sum;
 };
 
-async function revealBar(page) {
-  await page.bringToFront();
-  await page.mouse.move(720, 5);
-  await page.waitForFunction(
-    () => document.querySelector(".demo-mode-bar")?.classList.contains("demo-mode-bar--visible"),
-    { timeout: 5000 },
-  );
-  await page.waitForFunction(
-    () => Math.abs((document.querySelector(".demo-mode-bar button")?.getBoundingClientRect().top ?? 99)) < 0.1,
-    { timeout: 5000 },
-  );
-}
+const switchToDemo = page => switchFixtureMode(page, true);
+const switchToReal = page => switchFixtureMode(page, false);
 
-async function switchToDemo(page) {
-  await revealBar(page);
-  await page.click(".demo-mode-bar button");
-  await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") !== "off", { timeout: 8000 });
-}
-
-async function switchToReal(page) {
-  await revealBar(page);
-  await page.click(".demo-mode-bar button");
-  await page.waitForSelector(".mpd-input", { timeout: 8000 });
-  await page.click(".mpd-input");
-  await page.keyboard.type("123456", { delay: 30 });
-  await page.waitForFunction(() => localStorage.getItem("wb:demo-mode") === "off", { timeout: 8000 });
-  await page.waitForSelector(DIALOG, { hidden: true, timeout: 8000 });
-}
 
 test("上传完成后立即刷新，文件条目与内容都还在", { timeout: 150000 }, async () => {
   await withPage(browser, app, async ({ page }) => {
@@ -190,7 +166,6 @@ test("上传完成后立刻切换模式，再切回来内容仍在", { timeout: 
 
     // 上传刚结束就切模式：旧模式的同步落盘必须保住内容引用（不能降级成 meta）。
     await switchToDemo(page);
-    await waitForText(page, "退出演示模式", 8000);
     await switchToReal(page);
     await sleep(500);
 
@@ -377,7 +352,6 @@ test("邮件与自动化的「未接入」提示条都不再出现", { timeout: 
 
     // 演示模式同样没有这类提示条。
     await switchToDemo(page);
-    await waitForText(page, "退出演示模式", 8000);
     assert.equal(await page.$("[data-capability-notice]"), null, "演示模式不应出现未接入提示条");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   }, opts);

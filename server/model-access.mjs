@@ -1,12 +1,6 @@
-// 模型开关与访问凭证。
-//
-// 产品规则（2026-12-04）：用户菜单「模型」里智谱 / DeepSeek 两个开关默认都关闭，
-// 打开任意一个都要先输入 6 位字母或数字密码（不区分大小写），关闭不需要密码。
-//
-// 密码只存在服务端环境变量里，前端永远拿不到明文，也拿不到「已解锁」的开关状态：
-// 校验通过后签发一个 HMAC 凭证，/api/chat 必须带着它才允许调用模型。
-// 签名密钥是独立的 MODEL_SWITCH_SECRET（≥32 字符），不复用密码 —— 否则凭证泄露即可离线穷举密码。
-// 凭证放内存不落库 —— 用户每次打开开关都要重新输入密码，刷新页面即回到全部关闭。
+// 模型访问凭证。演示登录只签发受限凭证，非演示登录需要密码和 Google 授权。
+// MODEL_SWITCH_SECRET 独立于密码，所有模型请求都在服务端校验签名和有效期。
+import { googleConfig, googleLogin } from './google-login.mjs'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { createRateLimiter, getClientIp } from './guards.mjs'
 import {
@@ -65,10 +59,11 @@ function sign(secret, payload) {
 }
 
 /** 签发「模型已解锁」凭证；payload 不透明，带版本、过期时间与可选 scope。 */
-export function issueModelToken({ secret, ttlMs = DEFAULT_TOKEN_TTL_MS, now = Date.now(), scope } = {}) {
+export function issueModelToken({ secret, ttlMs = DEFAULT_TOKEN_TTL_MS, now = Date.now(), scope, userId } = {}) {
   if (!secret) return null
-  const data = { v: 1, exp: now + ttlMs }
+  const data = { v: 2, exp: now + ttlMs }
   if (scope) data.scope = scope
+  if (userId) data.sub = userId
   const payload = Buffer.from(JSON.stringify(data)).toString('base64url')
   return `${payload}.${sign(secret, payload)}`
 }
@@ -82,7 +77,7 @@ export function decodeModelToken(token, { secret, now = Date.now() } = {}) {
   if (!safeEqual(signature, sign(secret, payload))) return { ok: false, scope: null }
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'))
-    if (data?.v !== 1 || !(Number(data.exp) > now)) return { ok: false, scope: null }
+    if (data?.v !== 2 || !(Number(data.exp) > now)) return { ok: false, scope: null }
     return { ok: true, scope: typeof data.scope === 'string' ? data.scope : null }
   } catch {
     return { ok: false, scope: null }
@@ -203,11 +198,9 @@ export function resolveChatModels({
   return { models, error: null, scope: decoded.scope }
 }
 
-/**
- * POST /api/model —— 校验 6 位字母数字密码（不区分大小写），通过后返回凭证。
- * body: { password: string }  →  200 { ok: true, token, expiresAt } / 401 { ok: false, error }
- */
+// 密码仅启动 Google 授权。完成一次性 PKCE 交换后才签发模型凭证。
 export function createModelAuthHandler({
+  config = googleConfig(), request = fetch,
   switchConfig = loadModelSwitch(),
   now = Date.now,
   limiter = createRateLimiter({ max: VERIFY_PER_MIN, windowMs: 60_000 }),
@@ -239,16 +232,28 @@ export function createModelAuthHandler({
       return
     }
 
-    const password = String(body?.password ?? '').trim()
-    // 圆点掩码下用户看不到自己输入的大小写，密码比对统一不区分大小写
-    if (!isSwitchCode(password) || !safeEqual(password.toLowerCase(), String(switchConfig.password ?? '').toLowerCase())) {
-      jsonResponse(res, 401, { ok: false, error: '密码错误，请重新输入' })
-      return
+    const completing = body?.action === 'google-callback'
+    if (!completing) {
+      const password = String(body?.password ?? '').trim()
+      if (!isSwitchCode(password) || !safeEqual(password.toLowerCase(), switchConfig.password.toLowerCase())) {
+        jsonResponse(res, 401, { ok: false, error: '密码错误，请重新输入' })
+        return
+      }
     }
-
     const issuedAt = now()
-    const token = issueModelToken({ secret: switchConfig.secret, now: issuedAt })
-    jsonResponse(res, 200, { ok: true, token, expiresAt: issuedAt + DEFAULT_TOKEN_TTL_MS })
+    res.setHeader('Cache-Control', 'no-store')
+    try {
+      const result = await googleLogin({
+        config, secret: switchConfig.secret, req, res, request, now: issuedAt,
+        code: completing ? body.code ?? null : undefined,
+      })
+      if (result.redirect) return jsonResponse(res, 200, { ok: true, redirect: result.redirect })
+      const token = issueModelToken({ secret: switchConfig.secret, now: issuedAt, userId: result.account.id })
+      jsonResponse(res, 200, { ok: true, account: result.account, token, expiresAt: issuedAt + DEFAULT_TOKEN_TTL_MS })
+    } catch {
+      jsonResponse(res, completing ? 401 : 503, { ok: false, error: completing
+        ? '谷歌授权失败或已过期，请重新登录' : '谷歌登录暂不可用，请稍后重试' })
+    }
   }
 }
 
