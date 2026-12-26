@@ -2,6 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { createTaskOutcome } from './task-outcome.mjs'
 
 const observers = new WeakMap()
+const adapters = new WeakMap()
+// 轻量调度适配器没有独立 observeAgentRun 时也接收服务端内部信号。
+export function bindTaskAdapter(res, task) {
+  adapters.set(res, task)
+  return () => adapters.delete(res)
+}
 const outcomes = new WeakMap()
 export const taskOutcomeOf = res => outcomes.get(res)
 
@@ -12,7 +18,9 @@ export function observeAgentRun(route, res, run, options) {
 
 // Never merge an event into the log. Even runId and tool labels can be user controlled.
 export function observeEvent(res, event, data) {
-  observers.get(res)?.(event, data)
+  const observer = observers.get(res)
+  if (observer) observer(event, data)
+  else if (event === 'task.signal' || event === 'task.http') adapters.get(res)?.event(event, data)
 }
 
 export async function observeRun(route, res, run, {
@@ -36,10 +44,15 @@ export async function observeRun(route, res, run, {
   const close = () => { closed = true; task?.event('close') }
   res.once?.('close', close)
   observers.set(res, (name, data) => {
-    if (closed) return
+    // 断开后不再计入流事件，仍接收写入结果，不能把已发生或未确认的效果当作取消。
+    if (closed) {
+      if (['task.signal', 'task.http', 'tool.result', 'run.error'].includes(name)) task?.event(name, data)
+      return
+    }
     task?.event(name, data)
     if (!enabled) return
     switch (name) {
+      case 'task.http': started = true; row.outcome = 'error'; break
       case 'run.start': case 'run.resume': started = true; break
       case 'message.delta': if (data?.text) row.firstDeltaMs ??= elapsed(); break
       case 'tool.call': row.toolCalls++; break

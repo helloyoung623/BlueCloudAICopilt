@@ -4,7 +4,14 @@ import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { createTaskOutcome } from './task-outcome.mjs'
 import { observeAgentRun, observeEvent, taskOutcomeOf } from './agent-metrics.mjs'
-import { executeScheduledTask } from './automation-scheduler.mjs'
+import { Command, MemorySaver } from '@langchain/langgraph'
+import { buildChatGraph, initialChatState } from './agent-graph.mjs'
+import { selectToolSchemas } from './tools.mjs'
+import { reviewTasks } from './task-plan.mjs'
+import { sendJson } from './http-server.mjs'
+import { createReportTurnHandlers } from './report-turn.mjs'
+import { verifiedExportState } from './report-job-product.mjs'
+import { executeScheduledTask, runScheduledTick } from './automation-scheduler.mjs'
 
 const end = ['run.end', { text: '<p>本次处理结果</p>', plainText: '本次处理结果' }]
 const empty = ['run.end', { text: '', followUps: [] }]
@@ -128,4 +135,125 @@ test('定时执行使用真实处理器的内部判定，未支持动作不会�
   assert.equal(output.code, 'unsupported')
   assert.equal(output.taskOutcome.status, 'unsupported')
   assert.equal(output.text, undefined)
+})
+
+test('真实图写前记录开始后断开且结果不明，审批恢复不能算用户取消', async t => {
+  for (const [key, value] of Object.entries({ AGENT_TEST_TOOLS: '1', VERCEL_ENV: 'test' })) {
+    const before = process.env[key]
+    t.after(() => { if (before === undefined) delete process.env[key]; else process.env[key] = before })
+    process.env[key] = value
+  }
+  const res = new EventEmitter()
+  const input = { activeToolNames: ['debug_delete_note'], lastUserContent: '删除alpha.txt' }
+  const ctx = {
+    activeTools: selectToolSchemas(input, false), isClosed: () => false,
+    emit: (name, data) => observeEvent(res, name, data),
+    callModel: async () => ({ text: '', textChunks: [], toolCalls: [{ id: 'alpha', function: {
+      name: 'debug_delete_note', arguments: JSON.stringify({ noteId: 'alpha.txt' }),
+    } }] }),
+    describeToolAction: () => '', buildPlanRound: () => ({}),
+    stripPlanJson: s => s, htmlToPlain: s => s, plainToHtml: s => s,
+    markToolExecutionStart() { res.emit('close'); throw new Error('lost receipt') },
+  }
+  const graph = buildChatGraph(ctx, { checkpointer: new MemorySaver() })
+  const config = { configurable: { thread_id: randomUUID() } }
+  const paused = await graph.invoke(initialChatState(input, []), config)
+  const { approvalId } = paused.__interrupt__[0].value
+  await observeAgentRun('resume', res, async () => {
+    observeEvent(res, 'run.resume')
+    await assert.rejects(graph.invoke(new Command({ resume: { approvalId, decision: 'approve' } }), config), /lost receipt/)
+    observeEvent(res, 'run.error', { outcome: 'unknown' })
+  }, { enabled: false })
+  assert.equal(taskOutcomeOf(res).status, 'unknown')
+})
+
+test('断开后只读停止、未确认写入和已执行后失败分别保留可信结果', async () => {
+  for (const [name, signal, expected] of [
+    ['web_search', null, 'cancelled'],
+    ['debug_delete_note', null, 'unknown'],
+    ['web_search', 'unknown', 'unknown'],
+    ['debug_delete_note', 'executed', 'partial'],
+  ]) {
+    const res = new EventEmitter()
+    await observeAgentRun('resume', res, () => {
+      observeEvent(res, 'tool.call', { callId: 'one', name })
+      res.emit('close')
+      if (signal) observeEvent(res, 'run.error', { outcome: signal })
+    }, { enabled: false })
+    assert.equal(taskOutcomeOf(res).status, expected)
+  }
+  assert.deepEqual(replay([['run.error', { outcome: 'executed' }]]), { status: 'partial', reason: 'effect_executed' })
+})
+
+test('审批 HTTP 结果使用白名单，错误码不能覆盖未知或已执行状态', async () => {
+  for (const [status, outcome, expected] of [[409, 'executed', 'partial'], [503, 'unknown', 'unknown'], [409, 'not_executed', 'failed']]) {
+    const res = Object.assign(new EventEmitter(), { writeHead(code) { this.statusCode = code }, end() {} })
+    const logs = []
+    await observeAgentRun('resume', res, () => sendJson(res, status, { outcome, error: 'private' }),
+      { enabled: true, emit: line => logs.push(line) })
+    assert.equal(taskOutcomeOf(res).status, expected)
+    assert.equal(JSON.parse(logs[0]).taskOutcome.status, expected)
+    assert.doesNotMatch(logs[0], /private/)
+  }
+})
+
+test('调度异常、超时、HTTP 失败和 tick 均禁止重试结果不明或已生效的动作', async () => {
+  for (const mode of ['throw', 'timeout', 'http']) {
+    const output = await executeScheduledTask(job, {
+      secret: 'unit-test-scheduled-task-outcome-0123456789', timeoutMs: 15,
+      async handle(req, res) {
+        observeEvent(res, 'task.signal', 'unknown')
+        if (mode === 'throw') throw Error('lost')
+        if (mode === 'timeout') await new Promise(resolve => res.once('close', resolve))
+        if (mode === 'http') res.writeHead(503)
+      },
+    })
+    assert.equal(output.taskOutcome.status, 'unknown')
+    assert.equal(output.retryable, false)
+  }
+  for (const taskOutcome of [{ status: 'unknown' }, { status: 'partial', reason: 'effect_executed' }]) {
+    let retries = 0
+    const store = { discover() {}, claim: () => job, retry() { retries++; return true }, finish: (_, output) => output }
+    const final = await runScheduledTick(store, () => ({ code: 'model_error', retryable: true, taskOutcome }))
+    assert.equal(retries, 0)
+    assert.equal(final.retryable, false)
+  }
+})
+
+test('真实任务校验无法解析时，没有证据证明全部完成', async () => {
+  const tasks = await reviewTasks({ isClosed: () => false, taskJson: async () => 'invalid' },
+    { tasks: [{ id: 1, goal: '核对' }], input: { lastUserContent: '核对' }, toolLog: [] }, '已完成核对')
+  assert.equal(tasks[0].status, 'unchecked')
+  assert.equal(replay([['task.progress', { tasks }], end]).status, 'partial')
+})
+
+test('真实报告结构化失败，虽有 Markdown 文件和正文仍为部分完成', async () => {
+  const events = []
+  const ctx = { isClosed: () => false, reportRemainingMs: () => 0, reportReserveMs: 0,
+    taskSignal: signal => events.push(['task.signal', signal]) }
+  const { runReportTurn } = createReportTurnHandlers({
+    ctx, controller: new AbortController(), modelConfigs: [], state: { closed: false },
+    sse: (_, type, data) => events.push([type, data]),
+  })
+  const state = initialChatState({ activeToolNames: [], lastUserContent: '调研市场', reportFormats: ['md'] }, [])
+  state.toolLog = [{ name: 'web_search', ok: true, output: { results: [{ title: '行业资料', url: 'https://example.org/market' }] } }]
+  await runReportTurn(state)
+  assert.ok(events.some(([type]) => type === 'report.file'))
+  assert.ok(events.some(([type, data]) => type === 'run.end' && data.plainText))
+  assert.deepEqual(replay(events), { status: 'partial', reason: 'report_incomplete' })
+})
+
+test('幂等恢复须核对同一会话请求的 ready 文件，已验真时允许无正文', async () => {
+  const context = { owner: randomUUID(), key: randomUUID(), conversationId: 11 }
+  const previous = { id: randomUUID(), state: 'succeeded' }
+  const row = { ...previous, request_key: context.key, formats: ['pdf'],
+    files: [{ file_id: randomUUID(), format: 'pdf', size_bytes: 125 }] }
+  for (const [patch, expected] of [[{}, 'completed'], [{ files: [] }, 'unknown'],
+    [{ request_key: randomUUID() }, 'unknown'], [{ formats: ['pdf', 'md'] }, 'partial']]) {
+    const state = await verifiedExportState(context, previous, {
+      listProduct: (owner, id) => owner === context.owner && id === 11 ? [{ ...row, ...patch }] : [],
+    })
+    const outcome = replay([['task.export', state], ['run.end', { text: '', reportJobExisting: true, reportJobKey: context.key }]])
+    assert.equal(outcome.status, expected)
+  }
 })

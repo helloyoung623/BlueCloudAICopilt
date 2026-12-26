@@ -819,7 +819,7 @@ export function buildChatGraph(ctx, options = {}) {
         // 写前撤权直接拒绝。若在等待写前记录时撤权，执行入口的再次校验也能证明工具未运行。
         const notExecuted = decision === 'reject' || result.notExecuted === true
         const outcome = notExecuted ? 'not_executed' : result.ok ? 'executed' : 'unknown'
-        if (outcome === 'unknown') ctx.taskSignal?.('unknown')
+        if (outcome === 'unknown' || outcome === 'executed') ctx.taskSignal?.(outcome)
         await ctx.markToolExecutionResult?.(tc.approvalId, outcome, tc.id)
       }
       // 条件不齐时任务并没有创建：动作文案改成「核对任务条件」，
@@ -929,6 +929,7 @@ export function buildChatGraph(ctx, options = {}) {
     }
     if (state.tasks?.length) finalAnswer = stripExtraDate(finalAnswer, state.input.lastUserContent) || finalAnswer
     const gaps = state.tasks?.filter(t => t.status === 'missing') ?? []
+    if (state.tasks?.some(t => t.status === 'unchecked')) ctx.taskSignal?.('unverified')
     if (gaps.length) {
       const labels = gaps.map(t => t.goal.replace(/[。；]+$/, '')).join('、').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       finalAnswer += `<p>以下要求未能确认完成：${labels}。</p>`

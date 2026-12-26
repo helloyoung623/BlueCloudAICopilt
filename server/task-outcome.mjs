@@ -1,3 +1,5 @@
+import { riskOf } from './tool-policy.mjs'
+
 // 仅在本次请求内汇总事实。对外只返回固定枚举，不输出参数、正文或模型提供的标签。
 const result = (status, reason) => Object.freeze({ status, reason })
 const text = value => typeof value === 'string' && Boolean(value.trim())
@@ -7,6 +9,8 @@ export function createTaskOutcome({ scheduled = false } = {}) {
   const calls = new Map()
   const results = new Map()
   const files = new Set()
+  const writes = new Set()
+  let executed = false, fallback = false
   let ended = false, answer = false, missingAnswer = false, question = false, approval = false
   let cancelled = false, error = false, uncertain = false, unsupported = false
   let missing = false, unverified = false, incomplete = false, artifact = false
@@ -25,6 +29,12 @@ export function createTaskOutcome({ scheduled = false } = {}) {
         break
       case 'task.signal':
         if (data === 'unknown') uncertain = true
+        if (data === 'executed') {
+          executed = true
+          if (writes.size === 1) writes.clear()
+        }
+        if (data === 'unverified') unverified = true
+        if (data === 'report_incomplete') fallback = true
         if (data === 'missing_answer') missingAnswer = true
         if (data === 'timeout') timedOut = true
         if (data === 'unsupported') unsupported = true
@@ -32,15 +42,21 @@ export function createTaskOutcome({ scheduled = false } = {}) {
         if (data === 'incomplete') incomplete = true
         break
       case 'task.export': exportState = data; artifact = true; break
-      case 'task.progress': missing = Array.isArray(data.tasks) && data.tasks.some(t => t.status === 'missing') === true; break
+      case 'task.progress': missing = Array.isArray(data.tasks) && data.tasks.some(t => t?.status !== 'done'); break
       case 'verify.check': unverified ||= data.reviewed === false; break
       case 'verify.result': unverified ||= data.ok === false; break
       case 'approval.required': case 'run.paused': approval = true; break
-      case 'run.error':
+      case 'task.http': case 'run.error':
         error = true
+        executed ||= data.outcome === 'executed'
+        if (data.outcome === 'not_executed' || data.outcome === 'executed') {
+          if (data.callId) writes.delete(data.callId)
+          else if (writes.size === 1) writes.clear()
+        }
         uncertain ||= data.outcome === 'unknown'
         break
       case 'tool.call':
+        if (riskOf(data.name) === 'dangerous') writes.add(data.callId)
         if (data.callId) calls.set(data.callId, { name: data.name, args: data.args })
         break
       case 'tool.result': {
@@ -48,9 +64,14 @@ export function createTaskOutcome({ scheduled = false } = {}) {
         calls.delete(data.callId)
         const name = data.name ?? call?.name
         const output = data.output ?? {}
+        if (riskOf(name) === 'dangerous') {
+          writes.delete(data.callId)
+          executed ||= data.ok === true || output.outcome === 'executed'
+        }
         if (name === 'report') {
           artifact = true
           report = output
+          fallback ||= output.complete === false
           uncertain ||= output.background?.uncertain === true
           if (output.background?.accepted) exportState = 'queued'
           break
@@ -80,7 +101,10 @@ export function createTaskOutcome({ scheduled = false } = {}) {
     }
   }
   function finish(statusCode = 200) {
-    if (uncertain) return result('unknown', 'unconfirmed_effect')
+    if (uncertain || writes.size) return result('unknown', 'unconfirmed_effect')
+    if (executed && (error || cancelled || timedOut || statusCode >= 400 || (!approval && !question && (!ended || !answer)))) {
+      return result('partial', 'effect_executed')
+    }
     if (timedOut) return result('failed', 'timeout')
     if (statusCode >= 400) return result('failed', statusCode === 429 ? 'quota' : 'request_error')
     if (error) return result('failed', 'run_error')
@@ -92,6 +116,8 @@ export function createTaskOutcome({ scheduled = false } = {}) {
     if (exportState === 'queued' || exportState === 'running') return result('partial', 'export_pending')
     if (exportState === 'cancelled') return result('cancelled', 'export_cancelled')
     if (exportState === 'failed') return result('failed', 'export_failed')
+    if (exportState === 'partial') return result('partial', 'missing_format')
+    if (exportState === 'succeeded') return fallback ? result('partial', 'report_incomplete') : result('completed', 'export_delivered')
     if (exportState) return result('unknown', 'export_unconfirmed')
     if (missingAnswer || !answer) return result('failed', 'missing_answer')
     const ok = [...results.values()].filter(Boolean).length
@@ -100,6 +126,7 @@ export function createTaskOutcome({ scheduled = false } = {}) {
     if (ok < results.size || calls.size || incomplete) {
       return result(ok || files.size ? 'partial' : 'failed', 'unfinished_tool')
     }
+    if (fallback) return result('partial', 'report_incomplete')
     if (missing || unverified) return result('partial', 'unverified')
     return result('completed', 'delivered')
   }

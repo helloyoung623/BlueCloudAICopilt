@@ -42,7 +42,7 @@ import { createApprovalResumeHandlers } from './approval-resume.mjs'
 import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
 import { REPORT_FORMATS, REPORT_FORMAT_LABELS, formatAnswerHint, resolveReportPlan } from './report-intent.mjs'
 import { reportSearchQuery, renderReportHtml } from './report-build.mjs'
-import { reportExportContext, findExistingPreparedReport } from './report-job-product.mjs'
+import { reportExportContext, findExistingPreparedReport, verifiedExportState } from './report-job-product.mjs'
 import {
   REPORT_FORCED_SEARCH_MS,
   REPORT_MIN_AGENT_MS,
@@ -348,7 +348,8 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     const sources = payload?.sources?.map(source => ({ title:source.title, ...(source.url?{url:source.url}:{}), kind:'web' })) ?? []
     sse(res, 'run.start', { runId: body.runId ?? null })
     sse(res, 'answer.start', {})
-    observeEvent(res, 'task.export', previousExport.state ?? 'unknown')
+    observeEvent(res, 'task.export', await verifiedExportState(reportExport, previousExport))
+    if (payload?.report?.complete === false) observeEvent(res, 'task.signal', 'report_incomplete')
     if (answer) sse(res, 'message.delta', { text: answer })
     sse(res, 'answer.end', { sources, reportJobKey:reportExport.key })
     sse(res, 'run.end', { text:answer, plainText:htmlToPlain(answer), usage:null, sources, followUps:[], reportJobKey:reportExport.key, reportJobExisting:true })
