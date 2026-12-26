@@ -1,5 +1,6 @@
 import { createCloudProjectFilesHandler } from './cloud-project-files.mjs'
 import { createCloudProjectsHandler } from './cloud-projects.mjs'
+import { observeEvent, observeRun } from './agent-metrics.mjs'
 import { createCloudAutomationHandler } from './cloud-automation.mjs'
 import { createCloudGeneratedReportsHandler } from './cloud-generated-reports.mjs'
 import { createCloudConversationsHandler } from './cloud-conversations.mjs'
@@ -173,6 +174,7 @@ function sendJson(res, status, payload) {
 }
 
 function sse(res, event, payload) {
+  observeEvent(res, event, payload)
   try { res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`) } catch { /* 连接已断开，忽略 */ }
 }
 
@@ -1447,6 +1449,10 @@ export function createRunContext(scope) {
 }
 
 export async function handleChat(req, res) {
+  return observeRun('chat', res, () => runChat(req, res))
+}
+
+async function runChat(req, res) {
   if (process.env.AGENT_APPROVAL_PERSISTENCE === '1' && !hasApprovalPersistence()) {
     sendJson(res, 503, { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', error: '已启用审批持久化但 DATABASE_URL 缺失，普通聊天与危险操作均不可用' })
     return
@@ -2024,6 +2030,10 @@ async function handlePersistentResume({ body, selection, res }) {
 }
 
 export async function handleChatResume(req, res) {
+  return observeRun('resume', res, () => runChatResume(req, res))
+}
+
+async function runChatResume(req, res) {
   if (process.env.AGENT_APPROVAL_PERSISTENCE === '1' && !hasApprovalPersistence()) { sendJson(res, 503, { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', error: '已启用审批持久化但 DATABASE_URL 缺失，审批恢复不可用', outcome: 'unknown', retryable: false }); return }
   if (process.env.VERCEL_ENV === 'production' && !hasApprovalPersistence()) { sendJson(res, 503, { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', error: '生产审批恢复不可用：持久化未配置；该请求未执行任何工具', outcome: 'not_executed', retryable: false }); return }
   // 本地无 DATABASE_URL 时允许使用 getLocalCheckpointer() 的 MemorySaver 在当前进程内恢复。

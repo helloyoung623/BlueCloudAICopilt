@@ -46,7 +46,9 @@
 
 `read_url` 只读本轮用户消息或搜索结果中的公开 HTTP(S) 页面。仅支持公网 IPv4、默认端口、静态 HTML 和纯文本。每次最多 1 MiB、3 次重定向、5 秒，聊天最多读取 3 次，每次保留前 12000 字符。读取后后续模型调用仅开放只读工具。报告在预算允许时分轮尝试最多 3 个来源，每篇取前 4000 字符作为证据。需要登录、脚本渲染、图片或 PDF 的内容不在此范围内。
 
-在有模型配置的本地环境运行 `node --env-file=.env.local scripts/agent-eval.mjs` 可评测 6 个合成办公场景，也可在末尾指定单个场景名。会消耗模型额度。输出包含检查结果、耗时、工具、验收状态和回答节选，请人工复核建议质量和遗漏。CI 使用离线模拟，不调用真实模型。
+运行 `node scripts/agent-eval.mjs` 可离线复现 54 项办公组件检查，覆盖路由、报告格式、计算工具、动作声明和数字依据。CI 同步运行这些检查和 SSE 模拟回归。通过率仅反映固定输入的规则行为，不能推断模型理解、事实正确性或用户满意度。只有显式运行 `node --env-file=.env.local scripts/agent-eval.mjs --live [场景名]` 才会调用真实模型评测原有 6 个合成场景，可能产生费用，需要人工复核。
+
+服务端设置 `AGENT_METRICS=1` 后，每个启动的聊天或审批恢复 SSE 在处理结束时输出一行 `agent.run.v1` JSON。可按 route 分组，统计 outcome 各值占比、durationMs 和非空 firstDeltaMs 的 P95，以及 toolOk / (toolOk + toolFailed)，分母为零时留空。completed 只表示收到正常结束事件，paused 和 question 表示等待输入，interrupted 表示没有终止事件。进程硬退出可能没有记录。工具调用和结果独立计数，fallbacks 只数 model.fallback，reportFiles 是下发数，reportFormatsFailed 是失败格式数。sources 统计带链接的非演示来源，citationMarkers 只数纯文本中的 [数字] 标记，不校验引用。日志 UUID 独立生成，不记录输入输出正文、原始标识、链接或密钥。usage 可能只含最后一次调用，暂不计算费用。
 
 ## 调研如何决定继续查还是停止
 
