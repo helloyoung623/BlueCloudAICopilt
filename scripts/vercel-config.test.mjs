@@ -48,3 +48,8 @@ test('Hobby function count stays within 12; agent-jobs public URL is rewritten t
 })
 
 test('Workbench API multiplexes into one existing function and respects Hobby limit',()=>{assert.ok(config.rewrites.some(r=>r.source==='/api/workbenches'&&r.destination==='/api/generated-reports?__bluecloud_workbenches=1'));const files=readdirSync(path.join(root,'api'),{recursive:true}).filter(f=>typeof f==='string'&&/\.[cm]?[jt]s$/.test(f));assert.ok(files.length<=12);assert.ok(!files.includes('workbenches.mjs'));});
+test('automation scheduler reuses authenticated automation function without adding Hobby slots',()=>{
+  assert.equal(config.functions['api/automation.mjs'].maxDuration,120)
+  assert.equal(config.functions['api/automation.mjs'].includeFiles,'server/**')
+  assert.ok(!readdirSync(path.join(root,'api'),{recursive:true}).some(f=>/automation-scheduler/.test(f)))
+})

@@ -10,6 +10,10 @@
       "maxDuration": 60,
       "includeFiles": "server/**"
     },
+    "api/automation.mjs": {
+      "maxDuration": 120,
+      "includeFiles": "server/**"
+    },
     "api/agent-job-consumer.mjs": {
       "maxDuration": 60,
       "includeFiles": "server/**",

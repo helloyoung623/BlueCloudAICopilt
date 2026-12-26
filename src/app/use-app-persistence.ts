@@ -170,5 +170,6 @@ export function useAppPersistence({ demo, conversations, projects, automationTas
     };
   }, [flush, notify]);
 
-  return { activate, saveBeforeSwitch, flush };
+  const hasUnsaved = useCallback(() => pending.current || failed.current.size > 0 || cloudHistoryPending() || cloudAutomationPending() || cloudProjectsPending(), []);
+  return { activate, saveBeforeSwitch, flush, hasUnsaved };
 }

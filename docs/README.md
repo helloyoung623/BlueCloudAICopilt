@@ -157,3 +157,50 @@ Vercel 的聊天入口必须返回 `handleChat()` 的 Promise，让函数等待�
 - 项目名称、说明、指令、置顶、归档、成员显示配置、所有者显示信息及来源/产物描述按当前 Google 账号保存在 Supabase，项目下的任务继续通过已云端化的会话 `projectId` 关联。成员配置不是跨账号共享授权。
 - 真实 Google 新上传项目文件先写入私有 Storage，然后成功保存项目文件元数据才提示成功；每个文件最多 2.5 MB，原文件不会写入 IndexedDB。下载及选入任务按需鉴权取回文件，演示及非 Google 测试路径仍保留原本地行为。旧本地项目及文件不自动迁入 Google 账户。
 - 删除项目或来源条目后该文件不再通过 API 下载；暂不物理清理 Storage 里的已失去引用对象（避免错误回收并发数据），后续需有审计和清理策略以控制额度。上传成功但项目元数据失败时亦可能留有不可下载的孤立对象。
+
+## 真实后台定时自动化（可选，默认关闭）
+
+Google 登录用户的已云端保存、启用的任务可由数据库时钟触发，即使浏览器完全关闭。演示模式不运行。迁移与部署均保留全部旧任务状态、设置和记录，不自行启动调度。正式注册 Cron 时管理员显式激活，现有已启用任务从激活时刻的下一个未来槽位开始；旧历史时间不补跑，原本暂停/结束的任务保持不变。打开的空闲页面每分钟或重新取得焦点时安全刷新；有进行中的 Agent、待保存更改或账号切换就不覆盖。一个任务的真实执行结果追加到选定云端会话（或按“每次新建任务”创建会话），相应成功/失败/未执行记录和会话版本在一个 PostgreSQL 事务写回。已暂停、已归档、已删除或设置已修改的任务不继续发布旧执行结果；一次任务或重复次数已达到上限则结束。
+
+- 支持现有 UI 的仅一次、每天、每周、每月、每年以及自定义分钟/小时/天/周/月。时区使用中国、日本、UTC、美国太平洋当地时间，夏令时重复墙钟分钟仅执行一次，跳过不存在的分钟；分钟/小时按实际经过时间。日历无效日期（例如 2 月 31 日）不执行。指定结束时间、重复次数限制和归档状态参与排期。暂不实现未在现有界面提供的事件触发。
+- 当前真实后台 Agent 支持现有只读搜索、网页、天气、计算、行情和一般分析工具。没有外部邮件/日历/删除等操作连接，禁止自动授权危险操作；需要补充问题/人工审批、附件、生成式工作台、报告文件导出等此阶段无法独立完成的需求记为失败，不冒充已经交付。普通聊天和报告队列保持原有路径；后续可独立扩展自动化产物。
+- 一个计划分钟一个持久槽位，同一任务并发最多一个执行。租约 150 秒，传输错误最多再试一次，旧租约不能提交结果；每账号每日最多 50 次后台尝试（北京时间），超过记失败。重试仍可能再次产生模型调用/消耗额度，任何外部写操作均不执行。每次 worker 至多领取一个任务，Cron 每分钟最多唤醒两个 worker，超量等待下一分钟；不是精确到秒的 SLA。短时触发中断补查最近五分钟，长时间平台不可用不重放无限积压，激活后错过的一次任务会结束并记录未执行；若一次任务的日期在激活前已过，则只结束，不新增历史执行记录。不宣称成功。终态作业队列只保留最小调度元数据 8 天，用户运行记录与会话正文不删除。
+- Vercel Hobby 的 legacy Cron 最快每天一次，不能按分钟满足现有界面。使用 Supabase 已托管 [Cron](https://supabase.com/docs/guides/cron) / [pg_net](https://supabase.com/docs/guides/database/extensions/pg_net)，仅有待执行任务时唤醒现有 Vercel automation function，不多占 Hobby 函数数量。Supabase 免费项目仍可能暂停，免费配额和服务上游额度都可能导致运行失败；不是无限免费或全年无故障保证。
+- 部署前先应用迁移 `20261226145708_automation_scheduler.sql`，配置 Vercel 服务端 `AUTOMATION_SCHEDULER=1`、`AUTOMATION_SCHEDULER_SECRET`（独立随机至少 32 字符，禁止明文出现在源码或浏览器）及 `DATABASE_URL`。已有 Google 登录及模型服务端配置继续使用；后台任务内部短期 scope 凭证不通过网络发送给浏览器，复用账号签名与账号配额。默认不开通，不自动创建真实 Cron。
+- 数据库登录使用专用最小权限角色，见 [可选角色授权 SQL](background-role.sql)。这是管理员部署步骤而非迁移：已有报告 worker 的角色不要重复创建/重复执行报告权限段，只审阅并执行 scheduler/public 权限段。新角色先创建为 NOLOGIN/NOINHERIT/NOBYPASSRLS，不授 schema CREATE、auth/storage/vault/net/cron 或审批/checkpoint 表权限；管理员单独安全设置随机密码并允许 LOGIN。用 Supabase Connect 面板的实际 shared transaction pooler 连接信息（非自行推断主机），用户名为专用角色加项目标识，密码 URL 编码。配置官方 Supabase CA PEM 到服务端 `DATABASE_CA_CERT` 时，`DATABASE_URL` 不带 `sslmode`/`sslrootcert` 等 SSL 查询参数，连接强制证书验证；无 CA 设置则保持原兼容行为。用 `has_schema_privilege('bluecloud_background',oid,'CREATE')` 检查没有继承 PUBLIC 的持久 schema 创建权限，若有则停止审阅，不擅自扩大或全局撤销其他角色权限。会话直接读取仅限自动化 source/target 及相关结果，其他会话由 RLS 过滤。不能直接插入任意会话：新结果的 owner、ID、任务定义和租约由私有固定 search_path 的 definer 函数核对并分配，在同一事务插入完整结果，不给 worker 任意 ID 冲突探测能力。现有源/目标会话才允许追加完整关联运行的新两条消息；后台角色不能覆盖旧消息或其他会话元数据。worker 仅可更新运行记录、触发标记和暂停/结束状态；角色专用触发器禁止修改任务定义或目标参考，也禁止通过伪造不相关运行记录获取其他会话。正常用户云端设置编辑保持原服务端路径。不向用户界面暴露数据库角色凭证。项目只读权限限于私有 security-barrier 归档投影（账号标识、项目 ID、归档布尔值），不授项目底表、名称、附件或 payload 的读取权限。此角色没有审批数据库权限，不得同时开启 `AGENT_APPROVAL_PERSISTENCE=1`（LangGraph 会执行自己的持久化迁移）；后台只读 Agent 使用临时 MemorySaver，未支持的危险操作仍 fail closed。
+- 运维在 **确认用户同意启用** 后，使用 Supabase Dashboard 的 Cron 集成启用 `pg_cron`、`pg_net`，按 [Vault 指南](https://supabase.com/docs/guides/functions/schedule-functions) 创建两个命名 secret：`bluecloud_scheduler_url`（生产域名加 `/api/automation?scheduler=tick`）和 `bluecloud_scheduler_secret`（与 Vercel 服务端独立 secret 相同，勿将实际值粘贴到日志或代码）。限制 Vault 与 net schema 的数据库角色访问。然后在管理员确认启用时，用同一事务显式激活并创建以下一个 Cron 作业；先在独立验证项目确认真实 HTTPS 请求和 2xx 状态，再启用正式项目：
+
+```sql
+begin;
+select bluecloud_scheduler.activate();
+select cron.schedule('bluecloud-automation-tick','* * * * *',$job$
+do $tick$
+declare pending integer;
+begin
+  perform bluecloud_scheduler.discover();
+  select count(*) into pending from (
+    select 1 from bluecloud_scheduler.runs
+    where state in ('queued','running') and available_at<=clock_timestamp()
+    limit 2
+  ) q;
+  for i in 1..pending loop
+    perform net.http_post(
+      url := (select decrypted_secret from vault.decrypted_secrets where name='bluecloud_scheduler_url'),
+      headers := jsonb_build_object('Content-Type','application/json','Authorization',
+        'Bearer '||(select decrypted_secret from vault.decrypted_secrets where name='bluecloud_scheduler_secret')),
+      body := '{}'::jsonb,
+      timeout_milliseconds := 120000
+    );
+  end loop;
+  -- Keep only one week of this specific heartbeat's operational logs.
+  if extract(hour from now() at time zone 'UTC')=0 and extract(minute from now() at time zone 'UTC')=0 then
+    delete from bluecloud_scheduler.runs where state in ('succeeded','failed','cancelled') and finished_at < now()-interval '8 days';
+    delete from cron.job_run_details where jobid=(select jobid from cron.job where jobname='bluecloud-automation-tick') and start_time < now()-interval '7 days';
+  end if;
+end $tick$;
+$job$);
+commit;
+```
+
+Pause the service by calling `bluecloud_scheduler.deactivate()`, unscheduling this specific job and disabling `AUTOMATION_SCHEDULER`; do not delete user automation tasks or their completed records. Never set a private scheduler secret as a public `VITE_` environment variable.
+Local verification: `node --test server/automation-scheduler.test.mjs` exercises the real Agent entry with mocked upstream; `node scripts/check-automation-scheduler.mjs` creates a disposable Unix-socket PostgreSQL database and checks actual SQL schedules, ownership, deduplication, lease recovery, results and cancellation. Neither contacts real models or Supabase.

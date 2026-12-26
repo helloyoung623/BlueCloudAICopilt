@@ -195,3 +195,47 @@ test("Google 快速加载仍播完一轮品牌翻转，慢请求播完后继续�
     assert.equal(await page.$("[data-logo-splash]"), null);
   }, {isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
 });
+
+test("打开的 Google 页面空闲时接收后台执行和新会话；有未保存修改时保护本地内容", async () => {
+  await withPage(browser,app,async({page,mock})=>{
+    const task = {id:"scheduled",title:"后台验证",cycle:"每天",description:"每天 09:00",status:"已启用",schedule:{cycle:"每天",weekdays:[],monthDays:[],yearMonth:1,yearDay:"1号",time:"09:00",customInterval:1,customUnit:"天",customMonthDays:[]},prompt:"后台验证",icon:"clock",records:[]};
+    mock.automationRows.set(A,{revision:1,tasks:[task]});
+    mock.cloudRows.set(A,{revision:1,conversations:[]});
+    await login(page,A,true);
+    await openAutomationCardPage(page);
+    await waitForText(page,"后台验证");
+    const id=Date.now();
+    const record={id:"scheduled-run",time:"09:00",status:"成功",text:"真实后台结果",conversationId:id,messageIndex:0};
+    mock.automationRows.set(A,{revision:2,tasks:[{...task,records:[record]}]});
+    mock.cloudRows.set(A,{revision:2,conversations:[{id,title:"后台执行新会话",messages:[{role:"user",text:"后台验证"},{role:"ai",text:"<p>真实后台结果</p>",plainText:"真实后台结果",instant:true}]}]});
+    await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+    await waitForText(page,"后台执行新会话");
+    assert.ok(await page.evaluate(()=>{const card=[...document.querySelectorAll('div[role="button"][data-kubai-trigger]')].find(n=>n.textContent.includes("后台验证"));if(!card)return false;card.click();return true;}));
+    await waitForText(page,"执行记录");
+    assert.ok(await clickText(page,"执行记录"));
+    await waitForText(page,"真实后台结果");
+    // An unsaved detail edit has not reached the cloud-session queue yet.
+    assert.ok(await clickText(page,"详情"));
+    const titleInput='aside[aria-label="自动化任务详情"] input';
+    await page.waitForSelector(titleInput);
+    await page.click(titleInput);
+    await page.type(titleInput,"未保存草稿");
+    await page.waitForSelector('[data-automation-dirty="true"]');
+    mock.automationRows.set(A,{revision:3,tasks:[{...task,records:[{...record,text:"新云端结果"}]}]});
+    await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+    await waitForText(page,"云端自动化执行记录有更新；请先保存当前编辑，再刷新查看。");
+    assert.match(await page.$eval(titleInput,input=>input.value),/未保存草稿/);
+    // A failed local save must never be discarded by the scheduler refresh.
+    assert.ok(await page.evaluate(()=>{const button=document.querySelector('button[aria-label="关闭详情"]');if(!button)return false;button.click();return true;}));
+    mock.automationRows.set(A,{revision:2,tasks:[{...task,records:[record]}]});
+    mock.automationFailWrite=true;
+    await page.click('button[aria-label^="暂停 "]');
+    await waitForText(page,"自动化任务未保存到云端，请重试。",8000);
+    mock.automationRows.set(A,{revision:3,tasks:[{...task,records:[{...record,text:"更新后的云端记录"}]}]});
+    await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+    await waitForText(page,"云端自动化执行记录有更新；请先保存当前编辑，再刷新查看。");
+    assert.ok(await clickText(page,"已暂停"));
+    await page.waitForSelector('button[aria-label^="启用 "]');
+    assert.equal(mock.automationRows.get(A).revision,3);
+  },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
+});
