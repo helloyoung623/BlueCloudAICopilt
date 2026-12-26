@@ -4,10 +4,11 @@ import svgPanel from "@/imports/需求确认-1/svg-1yxmq1shfb";
 import svgOutline from "@/imports/大纲/svg-fzbroqn38q";
 import svgPresentation from "@/imports/Ppt-1/svg-b6redky6le";
 import imgStyle1 from "@/imports/需求确认-1/29d4a489057188d7298a9a9f8b923d2d9c630925.png";
-import imgStyle2 from "@/imports/需求确认-1/f49f63a62b02589f759f36fc0961c6709a8e1bdf.png";
 import imgStyle3 from "@/imports/需求确认-1/9b2936619dc23e46dde47ce229cadb09c1b911ab.png";
 import type { OutlinePage, PptPageCount } from "./types";
 import { useLocale } from "../i18n";
+
+const imgStyle2 = "/assets/ppt-style-business.webp";
 
 function mockOutlinePages(): OutlinePage[] {
   return [
