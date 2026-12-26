@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // 启动页 logo 3D 翻转动画：三个构件（上蓝臂、下蓝臂、青色菱形）原地翻转归位成品牌 logo。
 // 移植自独立预览页 logo-3d-flip-v3.html；Three.js 作为本地静态资源按需加载，不依赖外网。
@@ -77,26 +77,23 @@ declare global {
 const CX = 49.73;
 const CY = 51.9;
 
+let threeLoading: Promise<TThree> | null = null;
 function loadThree(): Promise<TThree> {
   if (window.THREE) return Promise.resolve(window.THREE);
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(`script[data-logo-three]`);
-    const script = existing ?? document.createElement("script");
-    const done = () => {
-      if (window.THREE) resolve(window.THREE);
-      else reject(new Error("Three.js 加载失败"));
-    };
-    if (existing) {
-      done();
-      return;
-    }
+  if (threeLoading) return threeLoading;
+  threeLoading = new Promise<TThree>((resolve, reject) => {
+    const script = document.createElement("script");
     script.src = THREE_SRC;
     script.async = true;
     script.dataset.logoThree = "1";
-    script.onload = done;
-    script.onerror = () => reject(new Error("Three.js 加载失败"));
+    script.onload = () => {
+      if (window.THREE) resolve(window.THREE);
+      else { script.remove(); reject(new Error("Three.js 加载失败")); }
+    };
+    script.onerror = () => { script.remove(); reject(new Error("Three.js 加载失败")); };
     document.head.appendChild(script);
-  });
+  }).catch(error => { threeLoading = null; throw error; });
+  return threeLoading;
 }
 
 type Cmd = [string, ...number[]];
@@ -236,7 +233,8 @@ function renderScene(parts: Parts, renderer: TRenderer, scene: TObject3D, camera
   renderer.render(scene, camera);
 }
 
-export default function LogoSplash({ onDone }: { onDone: () => void }) {
+export default function LogoSplash({ onDone, loadingLabel }: { onDone?: () => void; loadingLabel?: string }) {
+  const [drawn, setDrawn] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const doneRef = useRef(false);
   const onDoneRef = useRef(onDone);
@@ -250,7 +248,7 @@ export default function LogoSplash({ onDone }: { onDone: () => void }) {
     const finish = () => {
       if (doneRef.current) return;
       doneRef.current = true;
-      onDoneRef.current();
+      onDoneRef.current?.();
     };
 
     const start = async () => {
@@ -280,10 +278,13 @@ export default function LogoSplash({ onDone }: { onDone: () => void }) {
           });
         };
 
+        draw(0);
+        setDrawn(true);
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
           draw(SPLASH_END);
           const id = window.setTimeout(finish, 160);
-          cleanup = () => { window.clearTimeout(id); renderer.dispose(); };
+          const dispose = cleanup;
+          cleanup = () => { window.clearTimeout(id); dispose?.(); };
           return;
         }
 
@@ -297,8 +298,8 @@ export default function LogoSplash({ onDone }: { onDone: () => void }) {
         };
         raf = requestAnimationFrame(frame);
       } catch {
-        // WebGL 不可用 / Three.js 加载失败：跳过动画直接进入产品，不阻塞使用
-        finish();
+        // WebGL / Three.js 失败时保留静态标志；普通启动回调仍可进入产品。
+        if (!disposed) { setDrawn(false); finish(); }
       }
     };
 
@@ -313,6 +314,8 @@ export default function LogoSplash({ onDone }: { onDone: () => void }) {
   return (
     <div
       data-logo-splash
+      role={loadingLabel ? "status" : undefined}
+      aria-live={loadingLabel ? "polite" : undefined}
       style={{
         position: "fixed",
         inset: 0,
@@ -323,12 +326,20 @@ export default function LogoSplash({ onDone }: { onDone: () => void }) {
         background: "#ffffff",
       }}
     >
+      {loadingLabel && <span className="sr-only">{loadingLabel}</span>}
+      {!drawn && <img
+        data-logo-splash-fallback
+        src="/assets/login/login-logo.svg" alt=""
+        style={{ width: "min(100px, 24vw)", height: "min(100px, 24vw)", transform: "translateY(-100px)", position: "absolute" }}
+      />}
       <canvas
+        aria-hidden="true"
         ref={canvasRef}
         style={{
           width: "min(420px, 100vw)",
           height: "min(420px, 100vw)",
           display: "block",
+          visibility: drawn ? "visible" : "hidden",
           transform: "translateY(-100px)",
         }}
       />

@@ -134,6 +134,7 @@ function createMockApi() {
     secret: CLOUD_TEST_SECRET,
     store: {
       async read(owner, after) {
+        if (mock.automationReadDelay) await sleep(mock.automationReadDelay);
         if (mock.automationFailRead) throw new Error("test automation read failure");
         const row = automationRows.get(owner) ?? { revision: 0, tasks: [] };
         return { revision: row.revision, tasks: row.tasks.filter(c => c.id > after), next: null };

@@ -114,3 +114,47 @@ test("Google 自动化云端保存，保留源对话与真实设置，换账号�
     assert.equal(mock.automationRows.has(B), false);
   }, { isolated: true, skipSplash: true, login: false, modelAutostart: false, ready: async () => {} });
 });
+
+
+test("Google 载入只展示品牌动效，动画结束不提前打开空历史，失败可重试", async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    // 让 WebGL 不可用，确认品牌静态 fallback。重启模拟冷启动，云端门控独立于旧 splash。
+    await page.evaluateOnNewDocument(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+        return /webgl/.test(type) ? null : original.call(this, type, ...args);
+      };
+    });
+    await page.evaluate(({ owner, token }) => {
+      localStorage.clear();
+      sessionStorage.removeItem("wb:logo-splash-done");
+      localStorage.setItem("wb:login-session", "google:" + owner);
+      localStorage.setItem("wb:demo-mode", "off");
+      localStorage.setItem("wb:model-access", JSON.stringify({ token, expiresAt: Date.now() + 3600000 }));
+    }, { owner: A, token: cloudTestToken(A) });
+    mock.automationReadDelay = 650;
+    mock.automationFailRead = true;
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector("[data-logo-splash]");
+    await page.waitForSelector("[data-logo-splash-fallback]");
+    assert.ok(await page.evaluate(() => document.querySelector('[data-logo-splash] [class="sr-only"]')?.textContent.includes("正在加载")));
+    // 屏幕阅读器仍可读加载说明；肉眼看不到文字。
+    assert.ok(await page.evaluate(() => {
+      const r = document.querySelector('[data-logo-splash] [class="sr-only"]').getBoundingClientRect();
+      return r.width <= 1 && r.height <= 1;
+    }));
+    assert.equal(await page.$('textarea[placeholder="描述任务"]'), null);
+    await waitForText(page, "暂时无法读取云端聊天记录或自动化任务，请重试。");
+    assert.equal(await page.$("[data-logo-splash]"), null);
+    assert.ok(await page.evaluate(() => document.body.innerText.includes("退出登录")));
+    mock.automationFailRead = false;
+    mock.automationReadDelay = 1100;
+    assert.ok(await clickText(page, "重试"));
+    await page.waitForSelector("[data-logo-splash]");
+    // 即使静态 fallback/动画已经完成，仍等云端读取完成。
+    await sleep(250);
+    assert.equal(await page.$('textarea[placeholder="描述任务"]'), null);
+    await page.waitForSelector('textarea[placeholder="描述任务"]', {timeout: 5000});
+    assert.equal(await page.$("[data-logo-splash]"), null);
+  }, { isolated: true, skipSplash: true, login: false, modelAutostart: false, ready: async () => {} });
+});

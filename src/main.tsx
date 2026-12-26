@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from "./app/App"
+import { cloudConversationAccount } from "./app/chat/cloud-conversations"
 import { CloudHistoryGate } from "./app/chat/cloud-history-gate"
 import { loggedIn } from "./app/login-session"
 import LoginPage from "./app/login-page"
@@ -32,7 +33,8 @@ function AppPage() {
 }
 
 // 冷启动 logo 动画：本次会话首次进入时播放一次，结束后进入正常页面。
-let splashDone = hasSplashPlayed()
+// 已认证 Google 页面由云端数据门控负责展示同一启动标志，不重复等待冷启动动画。
+let splashDone = hasSplashPlayed() || (!isLoginRoute() && Boolean(cloudConversationAccount()))
 const onSplashDone = () => {
   markSplashPlayed()
   splashDone = true

@@ -1,5 +1,6 @@
 {
   "add-content-menu.test.mjs": 16.8,
+  "app-persistence.test.mjs": 7.4,
   "approval-resume.test.mjs": 49.2,
   "artifact-edit.test.mjs": 0,
   "artifact-workbench.test.mjs": 20.6,
@@ -11,7 +12,7 @@
   "chat-auto-scroll-clamp.test.mjs": 12.3,
   "chat-auto-scroll.test.mjs": 34.7,
   "chat-timeline-navigator.test.mjs": 37.1,
-  "cloud-conversations.test.mjs": 9.0,
+  "cloud-conversations.test.mjs": 11.3,
   "connector-menu.test.mjs": 2.3,
   "demo-mode.test.mjs": 43.6,
   "demo-project-files.test.mjs": 15.5,
