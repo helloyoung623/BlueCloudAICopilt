@@ -135,7 +135,8 @@ cp .env.example .env
 3. `pnpm install --frozen-lockfile`
 4. `pnpm check` —— test → typecheck → build 三合一
 
-浏览器回归会自动发现 `tests/browser/*.test.mjs`，为每个测试文件单独运行一个任务；
+浏览器回归会自动发现 `tests/browser/*.test.mjs`，根据 `tests/browser/timings.json` 的耗时分组并行运行。
+各组只构建一次应用，组内逐文件串行执行。用 `node scripts/browser-shards.mjs --report` 查看分组和耗时估算。
 新增符合命名规则的测试文件无需修改 CI 配置。找不到测试文件时，发现任务会失败。
 同一分支多次推送会自动取消旧运行。
 

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
+  DEFAULT_TARGET_SECONDS,
   MAX_SHARDS,
   assertValidFileName,
   buildItems,
@@ -196,7 +197,7 @@ test("端到端：真实仓库的分片结果满足任务数上限且覆盖全�
   );
   // CI 任务还要付约 55 秒固定开销。
   const heaviest = Math.max(...shards.map((shard) => shard.weight));
-  assert.ok(heaviest <= 215, `最重分片 ${heaviest} 秒超过校准后的 215 秒测试预算`);
+  assert.ok(heaviest <= DEFAULT_TARGET_SECONDS, `最重分片 ${heaviest} 秒超过校准后的 ${DEFAULT_TARGET_SECONDS} 秒测试预算`);
 
   // 单文件分片的时间就是它自己的测试时间，多文件分片是加总
   for (const shard of shards) {
