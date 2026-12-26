@@ -13,6 +13,8 @@ export type ProjectFile = {
   status: SourceStatus;
   /** 持久化后只剩元信息（文件内容确实拿不到了）时为真，不能冒充可下载文件。 */
   contentMissing?: boolean;
+  /** 真实 Google 模式已确认保存至账号私有 Storage；不是 IndexedDB 引用。 */
+  cloudContent?: boolean;
   /** 演示用文件夹：图标显示为黄色文件夹，hover 时显示跳转按钮（不再出现展开三角、不下钻）。 */
   isFolder?: boolean;
   /** 文件夹内的子文件（演示数据）。 */

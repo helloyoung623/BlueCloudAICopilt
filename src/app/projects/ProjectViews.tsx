@@ -1,3 +1,4 @@
+import { downloadCloudProjectFile } from "./cloud-project-files";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "../toast";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "../components/ui/dialog";
@@ -1266,9 +1267,9 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                 </div>
               </div>
             ) : tab !== "任务" ? (
-              <ProjectFilesPanel key={tab} kind={tab === "来源" ? "sources" : "artifacts"} files={projectFiles} query={filesQuery} formats={tab === "来源" ? sourceFormats : artifactFormats} timeFilter={tab === "来源" ? sourceTimeFilter : artifactTimeFilter} statuses={tab === "来源" ? sourceStatuses : undefined} uploader={tab === "来源" ? sourceUploader : undefined} onChange={files => onUpdateProject({ files })} onUploadToProject={file => onStartImport([file.blob
-                ? { name: file.name, size: file.blob.size, blob: file.blob }
-                : { name: file.name, size: file.size, ...(file.url ? { url: file.url } : {}) }], "产物", project.id)} />
+              <ProjectFilesPanel key={tab} kind={tab === "来源" ? "sources" : "artifacts"} files={projectFiles} query={filesQuery} formats={tab === "来源" ? sourceFormats : artifactFormats} timeFilter={tab === "来源" ? sourceTimeFilter : artifactTimeFilter} statuses={tab === "来源" ? sourceStatuses : undefined} uploader={tab === "来源" ? sourceUploader : undefined} onChange={files => onUpdateProject({ files })} onUploadToProject={async file => { const blob=file.blob ?? (file.cloudContent ? await downloadCloudProjectFile(file.id) : null); onStartImport([blob
+                ? { name: file.name, size: blob.size, blob }
+                : { name: file.name, size: file.size ?? 0, ...(file.url ? { url: file.url } : {}) }], "产物", project.id); }} />
             ) : orderedTasks.length > 0 ? (
               <div className="mx-auto flex w-full max-w-[800px] flex-col gap-[8px]">
                 {orderedTasks.map(task => (

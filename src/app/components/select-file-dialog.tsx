@@ -1,3 +1,4 @@
+import { downloadCloudProjectFile } from "../projects/cloud-project-files";
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "./ui/dialog";
 import { OperationMenu } from "./operation-menu";
@@ -159,7 +160,7 @@ export function SelectFileDialog({ initialTab, projectFiles, onClose, onConfirm 
         }, 0)
       : visibleArtifacts.filter(entry => selected.has(entry.id)).length;
 
-  const confirm = () => {
+  const confirm = async () => {
     // 提交的是「文件 + 内容」：邮件带真实 .eml Blob，真实产物带原 Blob 或有效 URL。
     // 只有拿不到内容的条目才退化成 name + size（真实模式下由上层明确提示，不谎报成功）。
     const files: PickedFile[] = isOutlook
@@ -173,12 +174,13 @@ export function SelectFileDialog({ initialTab, projectFiles, onClose, onConfirm 
             if (!entry || entry.disabled) return [];
             return collectCloudFiles(entry).filter(file => !file.disabled).map(file => ({ name: file.name, size: file.size ?? 0 }));
           })
-        : visibleArtifacts.filter(entry => selected.has(entry.id)).map(entry => {
+        : await Promise.all(visibleArtifacts.filter(entry => selected.has(entry.id)).map(async entry => {
             const real = realArtifactById.get(entry.id);
             if (real?.blob) return { name: real.name, size: real.blob.size, blob: real.blob };
+            if (real?.cloudContent) { const blob=await downloadCloudProjectFile(real.id); if(blob) return {name:real.name,size:blob.size,blob}; }
             if (real?.url) return { name: real.name, size: real.size, url: real.url };
             return { name: entry.name, size: entry.size ?? 0 };
-          });
+          }));
     if (!files.length) return;
     onConfirm(files, tab);
     onClose();

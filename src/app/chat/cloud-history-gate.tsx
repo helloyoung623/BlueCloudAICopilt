@@ -1,3 +1,4 @@
+import { loadCloudProjects } from "../projects/cloud-projects";
 import { loadCloudAutomationTasks } from "../automation/cloud-automation";
 import { useEffect, useState, type ReactNode } from "react";
 import { cloudConversationAccount, loadCloudConversations } from "./cloud-conversations";
@@ -15,15 +16,15 @@ export function CloudHistoryGate({ children }: { children: ReactNode }) {
     if (!owner) return;
     let active = true;
     setError("");
-    Promise.all([loadCloudConversations(), loadCloudAutomationTasks()]).then(() => { if (active) setReady(owner); })
-      .catch(() => { if (active) setError("暂时无法读取云端聊天记录或自动化任务，请重试。"); });
+    Promise.all([loadCloudConversations(), loadCloudAutomationTasks(), loadCloudProjects()]).then(() => { if (active) setReady(owner); })
+      .catch(() => { if (active) setError("暂时无法读取云端聊天记录、自动化任务或项目，请重试。"); });
     return () => { active = false; };
   }, [owner, attempt]);
   // 等待真实数据和完整一次品牌动效，哪一个更慢就以哪一个为准。
   // WebGL / 减少动态由 LogoSplash 的 onDone 自然提前完成；加载失败不等待动画。
   if (!owner) return <>{children}</>;
   if (!error && ready === owner && animatedOwner === owner) return <>{children}</>;
-  if (!error) return <LogoSplash key={owner + ":" + attempt} loadingLabel="正在加载云端聊天记录和自动化任务…" onDone={() => setAnimatedOwner(owner)} />;
+  if (!error) return <LogoSplash key={owner + ":" + attempt} loadingLabel="正在加载云端数据…" onDone={() => setAnimatedOwner(owner)} />;
   return <main className="flex h-screen w-full flex-col items-center justify-center gap-3 bg-background text-foreground" aria-live="polite">
     <p className="text-sm">{error}</p>
     {error && <div className="flex gap-2">

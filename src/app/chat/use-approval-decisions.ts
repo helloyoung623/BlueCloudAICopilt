@@ -1,3 +1,4 @@
+import { saveCloudProjectsNow } from "../projects/cloud-projects";
 import { cloudConversationAccount, saveCloudHistoryNow } from "./cloud-conversations";
 import { useRef } from "react";
 import { currentModelRequest, ensureDemoModelResult } from "../model-store";
@@ -87,7 +88,10 @@ export function useApprovalDecisions({
         return;
       }
       const demo = getDemoMode();
-      if (!persistProjects(demo, result.projects)) {
+      const owner=demo ? null : cloudConversationAccount();
+      const saved=!demo && cloudReal.current ? await saveCloudProjectsNow(result.projects) : persistProjects(demo,result.projects);
+      if (getDemoMode()!==demo || (owner && cloudConversationAccount()!==owner)) return;
+      if (!saved) {
         updateApprovalMessage("项目保存失败，文件未删除。请重新发起删除请求。", {
           status: "failed", outcome: "not_executed",
         });
@@ -100,7 +104,7 @@ export function useApprovalDecisions({
       const referenced = [...result.projects, ...otherProjects].some(project =>
         project.files?.sources.some(file => file.id === result.file.id)
         || project.files?.artifacts.some(file => file.id === result.file.id));
-      if (!referenced) void deleteFileContent(result.file.id);
+      if (!referenced && (demo || !cloudReal.current)) void deleteFileContent(result.file.id);
       updateApprovalMessage(`已从项目来源删除文件「${result.file.name}」。`, {
         status: "consumed", outcome: "executed",
       });

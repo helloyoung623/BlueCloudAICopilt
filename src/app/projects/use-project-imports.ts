@@ -1,3 +1,6 @@
+import { cloudConversationAccount } from "../chat/cloud-conversations";
+import { flushCloudProjects, saveCloudProjectsNow } from "./cloud-projects";
+import { uploadCloudProjectFile } from "./cloud-project-files";
 import { useState, useRef, useEffect } from "react";
 import { resolveProjectFiles, createCloudSourceFiles } from "../components/project-files";
 import type { CloudSourceTab } from "../components/select-file-dialog";
@@ -77,6 +80,26 @@ export function useProjectImports({
   type DirectUploadResult = { added: ProjectFile[]; failed: string[]; stale: boolean; saveFailed?: boolean };
   const importCommitChain = useRef<Promise<unknown>>(Promise.resolve());
 
+  const commitProjectContents = async (files: ProjectFile[], projectId:number, demo:boolean) => {
+    const owner=demo ? null : cloudConversationAccount();
+    if (!owner) return commitFileContents(files);
+    // Ensure the project already exists in the cloud, then stage bytes and only publish metadata after confirmation.
+    if (!(await flushCloudProjects()) || cloudConversationAccount()!==owner) return {saved:[],failures:files.map(f=>f.name)};
+    const saved: ProjectFile[] = [], failures:string[]=[];
+    for(const file of files) {
+      if (cloudConversationAccount()!==owner || getDemoMode()) { failures.push(file.name); continue; }
+      if (file.blob) {
+        if (!(await uploadCloudProjectFile(projectId,file))) { failures.push(file.name); continue; }
+        saved.push({...file,cloudContent:true});
+      } else if (file.url && /^https?:\/\//i.test(file.url)) saved.push(file);
+      else failures.push(file.name);
+    }
+    if(failures.length) toast.error("项目文件未能保存到云端（单个文件最大 2.5 MB），请重试",{id:"project-cloud-upload-failed"});
+    return {saved,failures};
+  };
+  const commitProjectsNow = (demo:boolean,list:ProjectItem[]) =>
+    !demo && cloudConversationAccount() ? saveCloudProjectsNow(list) : Promise.resolve(persistProjects(demo,list));
+
   // 单个文件延时后写入来源。
   // 真实模式的关键顺序：先把内容真正提交进浏览器文件库/内联（等事务 oncomplete 或内联读取完成），
   // 提交 + 项目数据同步落盘都成功，才算成功并提示 —— 这样「上传后马上刷新」也读得到内容；
@@ -99,7 +122,7 @@ export function useProjectImports({
     // 内容提交本身也进串行链：并发的多次提交不会同时改写同一份项目数据。
     // 整条链返回 false 表示这一次没有真正写入（切模式 / 失败），由调用方决定提示。
     const commitOne = async (): Promise<boolean> => {
-      const { saved, failures } = await commitFileContents(createCloudSourceFiles([file], { demo: false }));
+      const { saved, failures } = await commitProjectContents(createCloudSourceFiles([file], { demo: false }),task.projectId,demo);
       // 等待提交期间切走了模式 / 又切回来：这次写入针对的已是旧模式，直接作废。
       if (getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) return false;
       if (failures.length || !saved.length) return false;
@@ -110,9 +133,13 @@ export function useProjectImports({
       if (!next) return false;
       // 先把「元信息 + 内容引用/内联内容」真正落盘，成功才更新界面状态：
       // 写失败就不加入来源、也不算成功，刷新后更不会冒出读不到内容的条目。
-      if (!persistProjects(demo, next)) return false;
-      projectsRef.current = next;
-      setProjects(next);
+      const base=projectsRef.current;
+      if (!await commitProjectsNow(demo,next)) return false;
+      if (getDemoMode()!==demo || modeSwitchSeq.current!==switchSeq) return false;
+      const current=projectsRef.current===base?next:appendCommittedSources(projectsRef.current,task.projectId,saved,demo);
+      if(!current) return false;
+      projectsRef.current=current;
+      setProjects(current);
       return true;
     };
     const committed = await (importCommitChain.current = importCommitChain.current.then(commitOne, commitOne));
@@ -142,7 +169,7 @@ export function useProjectImports({
     const demo = getDemoMode();
     const switchSeq = modeSwitchSeq.current;
     const run = async (): Promise<DirectUploadResult> => {
-      const { saved, failures } = await commitFileContents(files);
+      const { saved, failures } = await commitProjectContents(files,projectId,demo);
       if (getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) {
         return { added: [], failed: [], stale: true };
       }
@@ -150,13 +177,17 @@ export function useProjectImports({
       const next = appendCommittedSources(projectsRef.current, projectId, saved, demo);
       if (!next) return { added: [], failed: [...failures, ...saved.map(file => file.name)], stale: false };
       // 先真正落盘，成功才把文件加入界面：写失败就不加入来源、明确告知失败。
-      if (!persistProjects(demo, next)) {
+      const base=projectsRef.current;
+      if (!await commitProjectsNow(demo, next)) {
         // persistProjects 已提示「项目数据保存失败」：标出来，让调用方不要再用
         // 「内容未能保存」把这条更具体的失败原因顶掉（全局同时只保留一条 toast）。
         return { added: [], failed: [...failures, ...saved.map(file => file.name)], stale: false, saveFailed: true };
       }
-      projectsRef.current = next;
-      setProjects(next);
+      if(getDemoMode()!==demo || modeSwitchSeq.current!==switchSeq) return {added:[],failed:[],stale:true};
+      const current=projectsRef.current===base?next:appendCommittedSources(projectsRef.current,projectId,saved,demo);
+      if(!current) return {added:[],failed:[...failures,...saved.map(f=>f.name)],stale:false};
+      projectsRef.current=current;
+      setProjects(current);
       return { added: saved, failed: failures, stale: false };
     };
     const result = await (importCommitChain.current = importCommitChain.current.then(run, run));

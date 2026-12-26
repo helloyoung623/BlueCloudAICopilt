@@ -34,6 +34,7 @@ type StoredFile =
   | (StoredFileBase & { kind: "url"; url: string })
   | (StoredFileBase & { kind: "idb"; mime: string })
   | (StoredFileBase & { kind: "data"; dataUrl: string })
+  | (StoredFileBase & { kind: "cloud" })
   | (StoredFileBase & { kind: "meta" });
 export type StoredProjectFiles = { sources: StoredFile[]; artifacts: StoredFile[] };
 export type StoredProjectItem = Omit<ProjectItem, "files"> & { files?: StoredProjectFiles };
@@ -279,6 +280,7 @@ function fromStoredFile(file: StoredFile): ProjectFile {
     }
   }
   // 内容在 IndexedDB 里：先标 pending，异步回填，不冒充已就绪、也不算丢失。
+  if (file.kind === "cloud") return { ...base, url: "", size: file.size, cloudContent: true };
   if (file.kind === "idb") return { ...base, url: "", size: file.size, contentPending: true };
   return { ...base, url: "", size: file.size, contentMissing: true };
 }
@@ -362,4 +364,24 @@ export function applyFileContents(
   return projects.map(project => project.files
     ? { ...project, files: { sources: project.files.sources.map(merge), artifacts: project.files.artifacts.map(merge) } }
     : project);
+}
+
+// Google 快照绝不复制本地 IndexedDB / data URL / 内存 Blob。仅保存已确认的云端内容引用、真实远端 URL 或明确缺失元信息。
+export function toCloudStoredProjects(projects: readonly ProjectItem[]): StoredProjectItem[] {
+  const convert = (file: ProjectFile): StoredFile => {
+    const base: StoredFileBase = {
+      id:file.id,name:file.name,owner:file.owner,createdAt:file.createdAt,status:file.status,size:sizeOf(file),
+      ...(file.isFolder ? {isFolder:true} : {}),
+      ...(file.children ? {children:file.children.map(convert)} : {}),
+      ...(file.cloudSource ? {cloudSource:file.cloudSource} : {}),
+      ...(file.webUrl && /^https?:\/\//i.test(file.webUrl) ? {webUrl:file.webUrl} : {}),
+    };
+    if (file.cloudContent) return {...base,kind:"cloud"};
+    if (file.url && /^https?:\/\//i.test(file.url)) return {...base,kind:"url",url:file.url};
+    return {...base,kind:"meta"};
+  };
+  return projects.map(project => {
+    const { files, ...rest } = project;
+    return files ? {...rest,files:{sources:files.sources.map(convert),artifacts:files.artifacts.map(convert)}} : rest;
+  });
 }

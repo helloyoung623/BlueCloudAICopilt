@@ -1,3 +1,4 @@
+import { cloudProjectsPending, flushCloudProjects } from "./projects/cloud-projects";
 import { cloudAutomationPending, flushCloudAutomation } from "./automation/cloud-automation";
 import { cloudHistoryPending, flushCloudHistory } from "./chat/cloud-conversations";
 import { clearDemoModelAccess, clearModelAccess, hasValidModelAccess } from "./model-store";
@@ -33,6 +34,7 @@ export async function logout() {
   window.dispatchEvent(new Event("bluecloud:flush-conversations"));
   if (cloudHistoryPending() && !(await flushCloudHistory())) return;
   if (cloudAutomationPending() && !(await flushCloudAutomation())) return;
+  if (cloudProjectsPending() && !(await flushCloudProjects())) return;
   localStorage.removeItem(LOGIN);
   clearModelAccess();
   clearDemoModelAccess();

@@ -197,7 +197,10 @@ test("端到端：真实仓库的分片结果满足任务数上限且覆盖全�
   );
   // CI 任务还要付约 55 秒固定开销。
   const heaviest = Math.max(...shards.map((shard) => shard.weight));
-  assert.ok(heaviest <= DEFAULT_TARGET_SECONDS, `最重分片 ${heaviest} 秒超过校准后的 ${DEFAULT_TARGET_SECONDS} 秒测试预算`);
+  // Decimal measured weights are stored in binary floats (95.0 can sum to 95.00000000000001).
+  // Allow only one floating-point rounding unit, not any additional real test budget.
+  const machineRounding = Number.EPSILON * DEFAULT_TARGET_SECONDS;
+  assert.ok(heaviest - DEFAULT_TARGET_SECONDS <= machineRounding, `最重分片 ${heaviest} 秒超过校准后的 ${DEFAULT_TARGET_SECONDS} 秒测试预算`);
 
   // 单文件分片的时间就是它自己的测试时间，多文件分片是加总
   for (const shard of shards) {

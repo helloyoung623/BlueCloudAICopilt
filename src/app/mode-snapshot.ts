@@ -1,3 +1,4 @@
+import { cloudProjectsForLoad } from "./projects/cloud-projects";
 import { cloudAutomationForLoad } from "./automation/cloud-automation";
 import { cloudConversationAccount, cloudHistoryForLoad } from "./chat/cloud-conversations";
 import type { ChatAttachment } from "./components/attachment-tray";
@@ -184,8 +185,8 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
   let conversations = !demo && cloudConversationAccount()
     ? cloudHistoryForLoad() ?? []
     : loadStoredList<HistoryItem>(scopedKeyFor(demo, APP_CONVERSATIONS_KEY));
-  const storedProjects = loadStoredList<StoredProjectItem>(scopedKeyFor(demo, APP_PROJECTS_KEY));
-  let projects: ProjectItem[] | null = storedProjects ? fromStoredProjects(storedProjects) : null;
+  const storedProjects = !demo && cloudConversationAccount() ? null : loadStoredList<StoredProjectItem>(scopedKeyFor(demo, APP_PROJECTS_KEY));
+  let projects: ProjectItem[] | null = !demo && cloudConversationAccount() ? cloudProjectsForLoad() ?? [] : storedProjects ? fromStoredProjects(storedProjects) : null;
   let automationTasks = !demo && cloudConversationAccount()
     ? cloudAutomationForLoad() ?? []
     : loadStoredList<AutomationTask>(scopedKeyFor(demo, APP_AUTOMATION_KEY));

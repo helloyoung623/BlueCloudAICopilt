@@ -1,3 +1,5 @@
+import { cloudWorkbenchReferences } from "./workbench/cloud-library-references";
+import { saveCloudProjectsNow } from "./projects/cloud-projects";
 import { notifyAutomationChange } from "./automation/cloud-automation";
 import { useChatSend } from "./chat/use-chat-send";
 import { loadModeSnapshot, type ModeSnapshot } from "./mode-snapshot";
@@ -1137,7 +1139,7 @@ export default function App() {
     // 工作台产物：关联表在 workbench-source，按「工作台标识」打开生成它的任务并定位到工作台卡片。
     if (file.workbenchId) {
       const key = file.workbenchId;
-      const link = getWorkbenchSource(key);
+      const link = reportAccount ? ownedWorkbenchReferences.get(key) : getWorkbenchSource(key);
       if (!link) {
         toast.error(libraryLocateFailureText("no-source"), { id: "library-locate" });
         return;
@@ -1147,7 +1149,7 @@ export default function App() {
         toast.error(libraryLocateFailureText("conversation-deleted"), { id: "library-locate" });
         return;
       }
-      const messageIndex = findWorkbenchMessageIndex(target.messages, key);
+      const messageIndex = reportAccount ? ownedWorkbenchReferences.get(key)?.messageIndex ?? -1 : findWorkbenchMessageIndex(target.messages, key);
       if (messageIndex < 0) {
         toast.error(libraryLocateFailureText("message-deleted"), { id: "library-locate" });
         return;
@@ -1387,10 +1389,13 @@ export default function App() {
   // 删除项目：所有入口（侧栏「···」、项目列表卡片、项目详情、归档页）先弹确认窗，
   // 点「确定」才真正删除项目与项目内任务，并 toast「删除成功」
   const handleRequestDeleteProject = (id: number) => setDeleteProjectId(id);
-  const handleConfirmDeleteProject = () => {
+  const handleConfirmDeleteProject = async () => {
     if (deleteProjectId === null) return;
     const id = deleteProjectId;
     setDeleteProjectId(null);
+    const realOwner=getDemoMode()?null:cloudConversationAccount();
+    if(realOwner && !(await saveCloudProjectsNow(projectsRef.current.filter(project=>project.id!==id)))) return;
+    if(realOwner && (getDemoMode() || cloudConversationAccount()!==realOwner)) return;
     setProjects(current => current.filter(project => project.id !== id));
     // 项目里的任务也是会话：删项目等于批量删会话，生成请求/计时器/缓存一并回收。
     forgetConversations(
@@ -1559,8 +1564,14 @@ export default function App() {
   // （任务在项目下显示「项目名/任务名」），更新时间取 Artifact.updatedAt。
   const workbenchSources = useWorkbenchSources();
   const navWorkbenchIcons = useNavWorkbenchIcons();
-  const workbenchLibraryFiles = useMemo<LibraryFile[]>(() => recentArtifacts.map(artifact => {
-    const link = workbenchSources[artifact.id];
+  const reportAccount = isDemoMode ? null : cloudConversationAccount();
+  const ownedWorkbenchReferences = useMemo(() => reportAccount
+    ? cloudWorkbenchReferences(history, activeHistoryId, messages)
+    : new Map(), [reportAccount, history, activeHistoryId, messages]);
+  const workbenchLibraryFiles = useMemo<LibraryFile[]>(() => recentArtifacts
+    .filter(artifact => !reportAccount || ownedWorkbenchReferences.has(artifact.id))
+    .map(artifact => {
+    const link = reportAccount ? ownedWorkbenchReferences.get(artifact.id) : workbenchSources[artifact.id];
     const conversation = link ? history.find(item => item.id === link.conversationId) : undefined;
     const project = conversation?.projectId !== undefined
       ? projects.find(item => item.id === conversation.projectId)
@@ -1576,8 +1587,7 @@ export default function App() {
       format: "其他",
       icon: `workbench-icon-${iconId}`,
     };
-  }), [recentArtifacts, workbenchSources, history, projects, navWorkbenchIcons]);
-  const reportAccount = isDemoMode ? null : cloudConversationAccount();
+  }), [recentArtifacts, workbenchSources, history, projects, navWorkbenchIcons, reportAccount, ownedWorkbenchReferences]);
   const [reportLibrary, setReportLibrary] = useState<{owner: string; files: CloudReportEntry[]} | null>(null);
   useEffect(() => {
     if (!libraryOpen || !reportAccount) return;
