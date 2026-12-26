@@ -1,8 +1,8 @@
 {
   "title": "21V",
-  "description": "Transforms design files into accurate, editable web layouts to streamline development and ensure design fidelity for designers and developers.",
+  "description": "21V 智能办公助手：对话、调研报告、自动化任务与工作台。",
   "robots": {
-    "index": true
+    "index": false
   },
   "icons": {
     "icon": "/.figma/make/favicon.png"
