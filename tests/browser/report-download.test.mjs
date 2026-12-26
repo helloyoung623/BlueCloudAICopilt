@@ -432,6 +432,7 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     for(let i=0;i<50&&!mock.cloudRows.get(owner)?.conversations.some(c=>c.id===conversationId);i++)await sleep(200);
     const task=mock.cloudRows.get(owner)?.conversations.find(c=>c.id===conversationId);
     assert.ok(task,"origin conversation persisted");
+    assert.equal(task.messages.find(message=>message.role==="user")?.reportExportKey,session.body.reportExport.key,"network retry key also survives browser clearing");
     // Clear the browser session while the job remains in the server fixture.
     await login(owner);
     job.state="failed";

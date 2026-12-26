@@ -33,13 +33,13 @@ export function ReportJobsPanel({ conversationId, agentRunning }: { conversation
     let timer: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
     const read = async () => {
-      let shouldPoll = agentRunning;
+      let shouldPoll = false;
       try {
         const { enabled, jobs } = await listReportJobs(owner, conversationId, controller.signal);
         if (disposed) return;
         setSnapshot({ key, jobs });
         setFailureKey(null);
-        shouldPoll = enabled && (shouldPoll || jobs.some(job => job.state === "queued" || job.state === "running"));
+        shouldPoll = enabled && jobs.some(job => job.notified && (job.state === "queued" || job.state === "running"));
       } catch {
         if (disposed) return;
         setFailureKey(key); shouldPoll = false;
