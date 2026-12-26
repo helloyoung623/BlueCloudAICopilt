@@ -6,7 +6,7 @@ import type { ProjectItem } from "./projects/types";
 import { DEMO_WORKBENCH_TASKS } from "./workbench/demo-workbench-data.ts";
 import { SIDEBAR_DEMO_PROJECTS } from "./sidebar/demo-seed";
 import {
-  loadJSON, loadStoredList, saveDemoSeed, scopedKeyFor, modeStorage, modeSeedStorage,
+  getDemoMode, loadJSON, loadStoredList, saveDemoSeed, scopedKeyFor, modeStorage, modeSeedStorage,
   createDemoApprovalTask, createDemoIntentTasks, DEMO_AUTOMATION_TASKS,
   DEMO_SEED_VERSION, DEMO_TASKS,
 } from "./mode-data.ts";
@@ -19,6 +19,14 @@ import {
 } from "./components/library-locate";
 import { toStoredProjects, fromStoredProjects } from "./projects/project-file-persistence.ts";
 import type { StoredProjectItem } from "./projects/project-file-persistence.ts";
+
+// 首屏在布局阶段读取快照，此时 Toaster 还没有订阅消息。仅推迟错误提示，
+// 存储写入和失败回滚仍同步完成，避免切换模式时读到中间状态。
+function reportDemoLoadError(message: string, options: { id: string }) {
+  window.setTimeout(() => {
+    if (getDemoMode()) toast.error(message, options);
+  }, 0);
+}
 
 // 持久化前把不可序列化的 Blob / File / 临时 URL 剥掉：刷新恢复后附件仍按元信息展示，
 // 不会把 File 对象序列化成 {} 污染历史数据。真实上传的文件只在内存里，本就不跨刷新。
@@ -71,7 +79,7 @@ function markStoredApprovalsVerifying(conversations: HistoryItem[]): HistoryItem
 function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
   const read = loadSourceLinks(true, modeStorage);
   if (!read.ok) {
-    toast.error(sourceLinkErrorText(read.error), { id: "library-source-link" });
+    reportDemoLoadError(sourceLinkErrorText(read.error), { id: "library-source-link" });
     return conversations;
   }
 
@@ -126,7 +134,7 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
     originalRaw = modeStorage.getItem(conversationsKey);
   } catch {
     // 读不到原值就不能安全回滚：两处都不要写。
-    toast.error("读取演示任务失败，资料库来源未初始化", { id: "library-source-link" });
+    reportDemoLoadError("读取演示任务失败，资料库来源未初始化", { id: "library-source-link" });
     return conversations;
   }
 
@@ -134,7 +142,7 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
   // 这里跑的是种子注入/升级，属于初始 mock 基线，写进 localStorage 供刷新回退读；
   // 用户后续上传文件等来源关联走 saveSourceLinks(true, modeStorage, ...)，只写内存。
   if (tasksChanged && !saveDemoSeed(conversationsKey, nextConversations)) {
-    toast.error("演示任务保存失败，资料库来源未初始化", { id: "library-source-link" });
+    reportDemoLoadError("演示任务保存失败，资料库来源未初始化", { id: "library-source-link" });
     return conversations;
   }
   const written = saveSourceLinks(true, modeSeedStorage, nextLinks);
@@ -152,7 +160,7 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
     } catch {
       restored = false;
     }
-    toast.error(restored
+    reportDemoLoadError(restored
       ? `${sourceLinkErrorText(written.error)}，资料库来源未初始化`
       : "保存来源关联失败，且演示任务回滚失败，请刷新后重试", { id: "library-source-link" });
     return conversations;
@@ -185,15 +193,15 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
     automationTasks = DEMO_AUTOMATION_TASKS;
     if (!saveDemoSeed(scopedKeyFor(demo, APP_CONVERSATIONS_KEY), conversations)) {
       seedOk = false;
-      toast.error("演示任务保存失败，资料库来源未初始化", { id: "library-source-link" });
+      reportDemoLoadError("演示任务保存失败，资料库来源未初始化", { id: "library-source-link" });
     }
     if (!saveDemoSeed(scopedKeyFor(demo, APP_PROJECTS_KEY), toStoredProjects(projects))) {
       seedOk = false;
-      toast.error("演示项目保存失败，请稍后重试", { id: "demo-seed-save" });
+      reportDemoLoadError("演示项目保存失败，请稍后重试", { id: "demo-seed-save" });
     }
     if (!saveDemoSeed(scopedKeyFor(demo, APP_AUTOMATION_KEY), automationTasks)) {
       seedOk = false;
-      toast.error("演示自动化任务保存失败，请稍后重试", { id: "demo-seed-save" });
+      reportDemoLoadError("演示自动化任务保存失败，请稍后重试", { id: "demo-seed-save" });
     }
     // 刚注入的就是当前版本，记下版本号，避免下面的迁移逻辑再重建一遍。
     if (seedOk) saveDemoSeed(scopedKeyFor(demo, APP_DEMO_SEED_VERSION_KEY), DEMO_SEED_VERSION);
@@ -214,7 +222,7 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
       if (!saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)
         || !saveDemoSeed(scopedKeyFor(true, APP_AUTOMATION_KEY), automationTasks)) {
         seedOk = false;
-        toast.error("演示自动化任务升级失败，请刷新后重试", { id: "demo-automation-seed" });
+        reportDemoLoadError("演示自动化任务升级失败，请刷新后重试", { id: "demo-automation-seed" });
       }
     }
     // 旧版演示数据没有两个 mock 工作台的生成任务：按种子版本一次性补齐（用户删过的不复活）；
@@ -232,7 +240,7 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
         conversations = [...refreshed, ...additions];
         if (!saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
           seedOk = false;
-          toast.error("演示工作台任务升级失败，请刷新后重试", { id: "demo-workbench-seed" });
+          reportDemoLoadError("演示工作台任务升级失败，请刷新后重试", { id: "demo-workbench-seed" });
         }
       }
     }
@@ -266,7 +274,7 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
       conversations = updated;
       if (!saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
         seedOk = false;
-        toast.error("演示任务保存失败，请刷新后重试", { id: "demo-approval-seed" });
+        reportDemoLoadError("演示任务保存失败，请刷新后重试", { id: "demo-approval-seed" });
       }
     }
   }
@@ -278,7 +286,7 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
     const additions = createDemoIntentTasks(nextId).filter(item => item.messages.some(message => message.intentConfirmation && !existing.has(message.intentConfirmation.id)));
     conversations = [...additions, ...current];
     if (saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) saveDemoSeed(intentSeedKey, true);
-    else toast.error("意图确认演示任务保存失败，请刷新后重试", { id: "demo-intent-seed" });
+    else reportDemoLoadError("意图确认演示任务保存失败，请刷新后重试", { id: "demo-intent-seed" });
   }
   if (demo && seedOk) {
     const current = conversations ?? [];
@@ -300,7 +308,7 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
     if (updated.some((item, index) => item !== current[index])) {
       conversations = updated;
       if (!saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
-        toast.error("意图确认演示任务更新失败，请刷新后重试", { id: "demo-intent-seed" });
+        reportDemoLoadError("意图确认演示任务更新失败，请刷新后重试", { id: "demo-intent-seed" });
       }
     }
   }
