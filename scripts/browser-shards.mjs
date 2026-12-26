@@ -24,8 +24,9 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // 分片名会被塞进 matrix、再拼进任务名；文件名会被拼进命令行。只放行最保守的字符集。
 export const FILE_NAME_PATTERN = /^[A-Za-z0-9._-]+\.test\.mjs$/;
 
-// 加入草稿保留回归后，14 片方案的最重分片约 215 秒；CI 任务另有约 55 秒固定开销。
-export const DEFAULT_TARGET_SECONDS = 215;
+// 按 main 的三次 CI（51801765373、51803475011、51879787338）校准。
+// 按文件汇总 TAP 用例耗时后取中位数，拆分文件按新分组统计，安装与构建另计。
+export const DEFAULT_TARGET_SECONDS = 95;
 // 限制 CI 矩阵的任务数，减少重复固定开销和排队。
 export const MAX_SHARDS = 14;
 // 未知文件的默认权重：构建/启动之外的余量（15 秒）+ 每个用例 8 秒。
@@ -234,7 +235,7 @@ function main() {
       const names = shard.files ? shard.files.split(" ") : [];
       const extra = Math.max(0, names.length - 1);
       lines.push(
-        `${shard.name}: ${names.length} 个文件，测试 ${shard.weight} 秒，估算 ${shard.weight + 55}～${shard.weight + 55 + extra * 3} 秒` +
+        `${shard.name}: ${names.length} 个文件，测试 ${shard.weight.toFixed(1)} 秒，估算 ${(shard.weight + 55).toFixed(1)}～${(shard.weight + 55 + extra * 3).toFixed(1)} 秒` +
           (extra ? `（含 ${extra} 个额外启动）` : "（单文件分片，没有额外启动）") +
           (shard.probe ? "；另含 probe 构建（本机约 1 秒，CI 未知）" : ""),
       );
