@@ -29,7 +29,7 @@ try {
   await pool.query('create role service_role; create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit int,allowed_mime_types text[]); create table storage.objects(bucket_id text)')
   await pool.query(readFileSync(new URL('../supabase/migrations/20261226124859_cloud_generated_reports.sql',import.meta.url),'utf8'))
   await pool.query('alter table public.bluecloud_generated_reports add column deleted_at timestamptz')
-  await pool.query(readFileSync(new URL('../supabase/migrations/20261226143000_report_job_product.sql',import.meta.url),'utf8'))
+  await pool.query(readFileSync(new URL('../supabase/migrations/20261226143911_report_job_product.sql',import.meta.url),'utf8'))
   const a = randomUUID(), b = randomUUID(), key = randomUUID()
   await pool.query('insert into auth.users values ($1),($2)',[a,b])
   for (const role of ['anon','authenticated']) {
