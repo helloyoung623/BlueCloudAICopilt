@@ -188,3 +188,29 @@ test('底层操作超时仍未退出时不复用其并发位', async () => {
   assert.deepEqual(starts, ['A'])
   assert.deepEqual(results.map(r => r.output.code), ['SEARCH_TIMEOUT', 'SEARCH_BUDGET_EXHAUSTED'])
 })
+
+test('初搜和两轮不同补搜均可换源，不能重复换源、重放失败查询或在停止后换源', async () => {
+  const controller = new AbortController()
+  const ctx = { signal: controller.signal }
+  const state = stateFor({})
+  const switched = []
+  for (const query of ['初搜', '初搜', '官方公告', '原始数据', '第四条']) {
+    const budget = executionBudget(ctx, state)
+    await budget.run('web_search', { query }, {}, async (_, args, options) => {
+      switched.push([options.takeFallback(), options.takeFallback()])
+      return { ok: false, output: { error: 'HTTP 500' } }
+    })
+    state.execution = budget.snapshot()
+  }
+  assert.deepEqual(switched, [[true, false], [true, false], [true, false], [false, false]])
+  assert.equal(state.execution.used, 4)
+  assert.equal(state.execution.retried.length, 0)
+  assert.equal(state.execution.fallbacks.length, 3)
+  await executionBudget(ctx, stateFor({})).run('web_search', { query: '停止' }, {}, async (_, args, options) => {
+    controller.abort()
+    switched.push(options.takeFallback())
+    return transient
+  })
+  assert.equal(switched.length, 5)
+  assert.equal(switched.at(-1), false)
+})

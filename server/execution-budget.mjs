@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { riskOf } from './tool-policy.mjs'
 
 // 与模型步数分开计数。每次真正派发（包括批内子调用、补读及重试）各占一次。
-export const EXECUTION_LIMITS = Object.freeze({ calls: 12, parallel: 5, retries: 2, pages: 3, timeoutMs: 16000 })
+export const EXECUTION_LIMITS = Object.freeze({ calls: 12, parallel: 5, retries: 2, fallbacks: 3, pages: 3, timeoutMs: 16000 })
 
 function actionKey(name, args) {
   // 标题与图标不改变任务；不同 callId、字段顺序、前后空格也不能让同一写入重跑。
@@ -37,15 +37,24 @@ export function executionBudget(ctx, state) {
   const writes = new Set(prior.writes)
   const failures = new Set(prior.failures)
   const retried = new Set(prior.retried)
-  const snapshot = () => ({ used, pages, retired, writes: [...writes], failures: [...failures], retried: [...retried] })
+  const fallbacks = new Set(prior.fallbacks)
+  const snapshot = () => ({ used, pages, retired, fallbacks: [...fallbacks], writes: [...writes], failures: [...failures], retried: [...retried] })
   const stopped = () => ctx.isClosed?.() || ctx.signal?.aborted
   const remainingMs = () => Math.min(ctx.toolRemainingMs?.() ?? Infinity,
     state.input.reportFormats?.length && ctx.reportRemainingMs ? ctx.reportRemainingMs() - (ctx.reportReserveMs ?? 0) : Infinity)
   const remaining = () => state.capped || retired >= limits.parallel || stopped() || remainingMs() <= 0 ? 0 : Math.max(0, limits.calls - used)
-  const canRetry = key => !stopped() && remainingMs() > 0 && retried.size < limits.retries && !retried.has(key)
+  const canRetry = key => !stopped() && remainingMs() > 0 && retried.size < limits.retries && !retried.has(key) && !fallbacks.has(key)
   function takeRetry(key) {
     if (!canRetry(key)) return false
     retried.add(key)
+    return true
+  }
+  // 同次检索切换来源并非重放工具。初搜和两轮不同的补搜各可换源一次，
+  // 换源与同参数重试互斥，仍受本次调用的截止时间和取消信号约束。
+  function takeFallback(key) {
+    if (stopped() || remainingMs() <= 0 || fallbacks.size >= limits.fallbacks
+        || fallbacks.has(key) || retried.has(key)) return false
+    fallbacks.add(key)
     return true
   }
   function canRun(name, args) {
@@ -87,7 +96,7 @@ export function executionBudget(ctx, state) {
         try {
           result = await Promise.race([interrupted, invoke(name, args, {
             ...options, toolSignal: signal, searchTimeoutMs: timeoutMs,
-            takeFallback: () => read && !signal.aborted && takeRetry(key),
+            takeFallback: () => name === 'web_search' && !signal.aborted && Date.now() < deadline && takeFallback(key),
           })])
         } catch (error) {
           result = { ok: false, output: { error: '工具执行失败', code: error?.code } }
