@@ -347,3 +347,31 @@ test("简单计算只显示算式，常规检查保留在展开记录中", { tim
     await waitForText(page, "检查回答和工具状态");
   });
 });
+
+
+test("正文与来源已经送达后服务器异常掐断：保留完成回答及已送达文件，不报失败或重执行", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    mock.hold({ summary: RUNNING_SUMMARY, title: "资料检索" });
+    assert.ok(await sendMessage(page, "整理一份测试资料"));
+    const session = await mock.waitForSession();
+    await waitForPause(page);
+    const data = Buffer.from("# 已生成资料\n");
+    assert.equal(session.write(`event: report.file\ndata: ${JSON.stringify({ id: "eof-report-1", name: "断流前报告.md", format: "md", mime: "text/markdown", size: data.length, base64: data.toString("base64") })}\n\n`), true);
+    const body = "已完成资料正文";
+    assert.equal(session.beginAnswer(body), true);
+    await waitForText(page, body, 10000);
+    assert.equal(session.write(`event: answer.end\ndata: ${JSON.stringify({ sources: [{ title: "本轮验证来源", kind: "file" }] })}\n\n`), true);
+    await waitForIdle(page);
+    assert.equal(session.cancel(), true, "真正的异常断流，而不是正常 EOF");
+    await waitForActions(page);
+    await page.waitForSelector('[data-artifact-id="eof-report-1"]', { visible: true, timeout: 10000 });
+    await sleep(300);
+    assert.ok((await chatText(page)).includes(body));
+    await page.waitForSelector('[aria-label="1个来源"]', { visible: true, timeout: 10000 });
+    assert.ok(!(await hasVisibleButton(page, "发送失败")));
+    assert.ok(!(await chatText(page)).includes("响应连接中断"));
+    assert.ok(await hasVisibleButton(page, "发送消息"));
+    assert.equal(mock.calls.length, 1, "不能重新执行未确认的业务动作");
+    assert.deepEqual(errors, []);
+  });
+});
