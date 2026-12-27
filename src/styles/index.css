@@ -77,17 +77,13 @@
   }
 }
 
-/* 三类内联标签跟随现有 AI 正文的 chat-layout 断点。
-   只在真实对话区小于 560px 时缩小图标和名称；镜像/textarea、普通正文、
-   行高与间距保持原样，因此光标/选择仍按镜像实际 DOM 量取。 */
+/* 已发送的用户正文跟随 chat-layout 断点；输入框、行高及间距保持原样。 */
 @container chat-layout (width < 560px) {
-  :is([data-input-token="skill"], [data-input-token="expert"], [data-input-token="connector"]) > [data-token-name],
-  :is([data-message-token="skill"], [data-message-token="expert"], [data-message-token="connector"]) {
+  .user-message > p {
     font-size: 14px;
   }
 
-  :is([data-input-token="skill"], [data-input-token="expert"], [data-input-token="connector"]) > [data-token-close],
-  :is([data-message-token="skill"], [data-message-token="expert"], [data-message-token="connector"]) > img {
+  .user-message > p :is([data-message-token="skill"], [data-message-token="expert"], [data-message-token="connector"]) > img {
     width: 16px;
     height: 16px;
   }

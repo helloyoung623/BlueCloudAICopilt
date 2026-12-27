@@ -45,7 +45,7 @@ async function metrics(page) {
       textarea: style("[data-chat-input-editor] textarea"),
       mirror: style("[data-input-mirror]"),
       placeholder: style("[data-input-placeholder]"),
-      bubble: style(".user-message p"),
+      bubbles: [...document.querySelectorAll(".user-message > p")].map(el => ({ size: getComputedStyle(el).fontSize, line: getComputedStyle(el).lineHeight, text: el.textContent })),
       ai: style(".acrt"),
       input: rows("[data-input-token]", true),
       sent: rows("[data-message-token]", false),
@@ -62,16 +62,21 @@ async function checkWidths(page, demo, stage) {
     assert.equal(m.mirror, "16px");
     const narrow = pane < 560;
     const rows = m[stage];
+    const shrink = stage === "sent" && narrow;
     assert.deepEqual(rows.map(r => r.kind), ["skill", "expert", "connector"]);
     for (const row of rows) {
-      assert.equal(row.name, narrow ? "14px" : "16px");
-      assert.deepEqual(row.img, narrow ? [16, 16] : [18, 18]);
+      assert.equal(row.name, shrink ? "14px" : "16px");
+      assert.deepEqual(row.img, shrink ? [16, 16] : [18, 18]);
       assert.deepEqual(row.button, row.img);
       assert.equal(row.gap, "4px");
       assert.equal(row.centered, true);
     }
     if (stage === "sent") {
-      assert.equal(m.bubble, "16px");
+      assert.ok(m.bubbles.some(bubble => bubble.text.includes("独立测试")));
+      for (const bubble of m.bubbles) {
+        assert.equal(bubble.size, narrow ? "14px" : "16px");
+        assert.equal(bubble.line, "26px");
+      }
       assert.equal(m.ai, narrow ? "14px" : "16px");
       assert.equal(m.placeholder, "16px");
     }
@@ -83,7 +88,7 @@ async function checkWidths(page, demo, stage) {
 }
 
 for (const demo of [true, false]) {
-  test(`真实对话区小于560px才缩小三类内联标签，输入和已发送消息均一致（demo=${demo}）`, { timeout: 90000 }, async () => {
+  test(`仅真实对话区小于560px的已发用户正文和三类标签缩小，输入不变（demo=${demo}）`, { timeout: 90000 }, async () => {
     await withPage(browser, app, async ({ page, mock }) => {
       if (!demo) await startInRealMode(page);
       await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
