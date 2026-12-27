@@ -984,7 +984,7 @@ export async function attachGuard(page, mock) {
       return;
     }
     // Offline synthetic research source favicon, not a network request.
-    if (mock.offlineCompanyFavicon === true && request.url() === "https://example.org/favicon.ico"
+    if (mock.offlineCompanyFavicon === true && ["https://example.org/favicon.ico", "https://example.net/favicon.ico"].includes(request.url())
         && request.resourceType() === "image") {
       void request.respond({ status: 204 });
       return;

@@ -8,7 +8,7 @@ let app,browser
 setupBrowserFixture(fixture=>({app,browser}=fixture))
 const owner='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',secret='test-only-cloud-history-signing-secret'
 const sentence='星桐科技主营合成设备销售业务，提供面向企业客户的模拟设备与售后支持'
-const rss=`<rss><channel><item><title>离线合成样本</title><link>https://example.org/company</link><description>${sentence}</description></item></channel></rss>`
+const rss=`<rss><channel><item><title>离线合成样本</title><link>https://example.org/company</link><description>${sentence}</description></item><item><title>离线合成财务甲</title><link>https://example.org/finance-a</link><description>星桐科技2025年营收为50亿元。星桐科技主营合成设备销售业务以及模拟客户的售后支持。</description></item><item><title>离线合成财务乙</title><link>https://example.net/finance-b</link><description>星桐科技2025年营收为60亿元。星桐科技主营合成设备销售业务以及模拟产品的配套支持。</description></item></channel></rss>`
 const sample={title:'星桐科技调研',summary:sentence,sections:[{heading:'业务',points:[{text:sentence,sources:[1]}]}],limitations:[]}
 const opts={isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}}
 async function google(page){
@@ -43,6 +43,8 @@ for(const demo of [true,false])test(`真实Chrome ${demo?'演示':'Google'}：�
   assert.ok(await sendMessage(page,'调研一下星桐科技这家公司，生成 Markdown 报告'))
   await waitForText(page,'本轮企业调研覆盖',15000)
   await waitForText(page,'资料未覆盖',15000)
+  await waitForText(page,'资料数据不一致：2025年营收',15000)
+  await waitForText(page,'尚未核实，不选择单一数值作为结论',15000)
   await waitForIdle(page)
   await page.waitForSelector('[data-artifact-id]',{timeout:10000})
   assert.equal(queries.length,3);assert.equal(new Set(queries).size,3);assert.equal(model.length,1)

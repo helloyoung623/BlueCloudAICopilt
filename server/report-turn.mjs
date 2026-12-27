@@ -101,7 +101,7 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
     const messagesForReport = buildReportPrompt({ question, sources, draft, demo })
     if(companyCoverage)messagesForReport.push({
       role:'user',
-      content:'【本轮企业调研维度提示】请逐项整理下列固定维度，但必须以此前提供的本轮来源原文/摘要为准。编号仅是候选依据，不代表独立性、真实性或充分性。没有依据的维度只列入限制，不得编造正文要点。'+JSON.stringify(companyCoverage.dimensions.map(d=>({dimension:d.label,coverage:d.status,candidateSourceIds:d.sources}))),
+      content:'【本轮企业调研维度提示】请逐项整理下列固定维度，但必须以此前提供的本轮来源原文/摘要为准。编号仅是候选依据，不代表独立性、真实性或充分性。没有依据的维度只列入限制，不得编造正文要点。遇到已列明的冲突，只如实保留不同来源的差异及未核实状态，不选定单一数值。'+JSON.stringify(companyCoverage.dimensions.map(d=>({dimension:d.label,coverage:d.status,candidateSourceIds:d.sources,...(d.conflicts?{conflicts:d.conflicts}:{})}))),
     })
     for (const modelConfig of modelConfigs) {
       const remaining = turnRemainingMs()

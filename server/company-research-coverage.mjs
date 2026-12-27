@@ -33,6 +33,46 @@ function matchingClause(text,subject,claim){
   }
   return ''
 }
+// Only an explicitly named period, identical metric and identical monetary
+// unit are comparable. No date inference, FX/unit conversion, growth rates,
+// ranges/estimates, or interpretation of different accounting metrics.
+function explicitFinanceClaims(text,subject) {
+  const literal=subject.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+  const prefix=new RegExp('^\\s*'+literal+'(?:的)?\\s*','iu')
+  const pattern=/^(20\d{2}年(?:第[一二三四1234]季度|上半年|下半年|全年)?)(?:的)?\s*(营业收入|营收|净利润|利润|收入|毛利|经营现金流)\s*(?:为|达到|达|是|共计|合计|[:：=])?\s*(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*((?:万亿|亿|万|千)?(?:美元|人民币|元|欧元|港元))\s*$/u
+  const claims=[]
+  for(const clause of split(text)){
+    if(clause.length<10||clause.length>300||rejectClause.test(clause)||!prefix.test(clause))continue
+    const match=pattern.exec(clause.replace(prefix,''))
+    if(!match)continue
+    const [,period,metric,raw,unit]=match
+    // Exact decimal-string normalization, without floating point rounding.
+    const [whole,frac='']=raw.replace(/,/g,'').split('.')
+    const negative=whole.startsWith('-'),digits=whole.replace(/^-?0+(?=\d)/,'').replace(/^-/,'')
+    const fraction=frac.replace(/0+$/,'')
+    const amount=(negative&&(Number(digits)!==0||fraction)?'-':'')+digits+(fraction?'.'+fraction:'')
+    claims.push({period,metric,unit,amount})
+  }
+  return claims
+}
+function financeConflicts(matches) {
+  const groups=new Map()
+  for(const source of matches)for(const claim of source.claims){
+    const key=JSON.stringify([claim.period,claim.metric,claim.unit])
+    if(!groups.has(key))groups.set(key,{period:claim.period,metric:claim.metric,unit:claim.unit,values:new Map()})
+    const group=groups.get(key)
+    if(!group.values.has(claim.amount))group.values.set(claim.amount,new Set())
+    group.values.get(claim.amount).add(source.index)
+  }
+  const conflicts=[]
+  for(const {period,metric,unit,values} of groups.values()){
+    if(values.size<2)continue
+    const ids=[...new Set([...values.values()].flatMap(set=>[...set]))]
+    if(ids.length<2)continue
+    conflicts.push({period,metric,unit,sourceIds:ids.sort((a,b)=>a-b)})
+  }
+  return conflicts
+}
 function hostOf(value) {
   try {
     const u=new URL(value)
@@ -51,15 +91,16 @@ export function companyCoverage(plan,sources) {
       const bodyText=matchingClause(s.body,plan.subject,rule.claim),snippetText=matchingClause(s.snippet,plan.subject,rule.claim)
       const body=Boolean(bodyText),snippet=Boolean(snippetText)
       if(!body&&!snippet)continue
-      matches.push({index:s.index,host,body,passage:bodyText||snippetText,originalHint:/(年度报告|官方公告|原始数据|监管公告)/u.test(String(s.body??'')+' '+String(s.snippet??''))})
+      matches.push({index:s.index,host,body,passage:bodyText||snippetText,claims:d.id==='finance'?[...explicitFinanceClaims(s.body,plan.subject),...explicitFinanceClaims(s.snippet,plan.subject)]:[],originalHint:/(年度报告|官方公告|原始数据|监管公告)/u.test(String(s.body??'')+' '+String(s.snippet??''))})
     }
     // Different host names are only a weak hint: sources may syndicate the
     // same content. At least one actual excerpt and another host are required
     // for stronger coverage, not a claim of correctness/independence.
     const hosts=new Set(matches.map(m=>m.host))
     const stronger=matches.some(a=>a.body&&matches.some(b=>a.host!==b.host&&a.passage!==b.passage&&!a.passage.includes(b.passage)&&!b.passage.includes(a.passage)))
-    const status=stronger?'supported':matches.length?'limited':'missing'
-    return {id:d.id,label:d.label,status,sources:matches.map(m=>m.index),hostCount:hosts.size,body:matches.some(m=>m.body),originalHint:matches.some(m=>m.originalHint)}
+    const conflicts=d.id==='finance'?financeConflicts(matches):[]
+    const status=stronger&&!conflicts.length?'supported':matches.length?'limited':'missing'
+    return {id:d.id,label:d.label,status,sources:matches.map(m=>m.index),hostCount:hosts.size,body:matches.some(m=>m.body),originalHint:matches.some(m=>m.originalHint),...(conflicts.length?{conflicts}:{})}
   })
   return {dimensions,complete:dimensions.every(d=>d.status==='supported')}
 }
@@ -77,7 +118,8 @@ export function companyCoverageNote(coverage,reason){
   const found=coverage.dimensions.filter(d=>d.status==='supported').map(d=>d.label)
   const limited=coverage.dimensions.filter(d=>d.status==='limited').map(d=>d.label)
   const missing=coverage.dimensions.filter(d=>d.status==='missing').map(d=>d.label)
-  return ['本轮企业调研覆盖：'+(found.length?'取得多来源候选依据：'+found.join('、')+'。':'没有满足本轮较强覆盖条件的维度。'),limited.length?'依据有限：'+limited.join('、')+'。':'',missing.length?'资料未覆盖：'+missing.join('、')+'。':'','收口原因：'+(STOP[reason]??STOP.attempts)+'。不同网址仅是来源线索，不代表独立性、官方身份或事实已经核实。'].filter(Boolean).join('')
+  const conflicts=coverage.dimensions.flatMap(d=>d.conflicts??[]).map(c=>c.period+c.metric+'（'+c.unit+'，来源 '+c.sourceIds.map(id=>'['+id+']').join('、')+'）')
+  return ['本轮企业调研覆盖：'+(found.length?'取得多来源候选依据：'+found.join('、')+'。':'没有满足本轮较强覆盖条件的维度。'),limited.length?'依据有限：'+limited.join('、')+'。':'',missing.length?'资料未覆盖：'+missing.join('、')+'。':'',conflicts.length?'资料数据不一致：'+conflicts.join('；')+'，尚未核实，不选择单一数值作为结论。':'','收口原因：'+(STOP[reason]??STOP.attempts)+'。不同网址仅是来源线索，不代表独立性、官方身份或事实已经核实。'].filter(Boolean).join('')
 }
 
 // Source coverage is not the same as coverage in the delivered narrative.

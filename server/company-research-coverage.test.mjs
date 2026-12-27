@@ -106,3 +106,30 @@ test('cancellation during actual first search does not send later targets or lat
  assert.equal(f.events.filter(e=>e.event==='tool.result').length,0)
  assert.equal(r.companyCoverage.complete,false);assert.match(r.limitation,/已停止/)
 })
+test('same exact financial period, metric and monetary unit with differing amounts remains conflicted and cannot complete',()=>{
+ const clausesA=['特斯拉主营合成设备销售业务','特斯拉2025年营收为50亿元','特斯拉市场份额达到10%','特斯拉监管调查涉及模拟设备安全问题']
+ const clausesB=['特斯拉生产合成设备及零件','特斯拉2025年营收达到60亿元','特斯拉市占率达到12%','特斯拉召回合成样品设备']
+ const coverage=companyCoverage(plan,[source(1,'example.org','',clausesA.join('。')),source(2,'other.net',clausesB.join('。'))])
+ assert.deepEqual(labels(coverage),['supported','limited','supported','supported'])
+ assert.equal(coverage.complete,false)
+ assert.deepEqual(coverage.dimensions[1].sources,[1,2])
+ assert.deepEqual(coverage.dimensions[1].conflicts,[{period:'2025年',metric:'营收',unit:'亿元',sourceIds:[1,2]}])
+ const note=companyCoverageNote(coverage,'attempts')
+ assert.match(note,/资料数据不一致：2025年营收（亿元，来源 \[1\]、\[2\]），尚未核实，不选择单一数值作为结论/)
+ assert.doesNotMatch(note,/50亿元|60亿元/,'the mechanism does not resolve or present an inferred winning value')
+})
+test('conflict hint does not compare different periods, metrics, units, qualifiers, estimates or numerically identical decimal values',()=>{
+ const a=source(1,'example.org','','特斯拉2025年营收为1,000.00亿元')
+ for(const alternative of [
+   '特斯拉2024年营收为2000亿元','特斯拉2025年第四季度营收为2000亿元',
+   '特斯拉2025年净利润为2000亿元','特斯拉2025年营收为2000亿美元',
+   '特斯拉2025年营收为1000亿元','特斯拉2025年营收为2000亿元，属于地区口径',
+   '特斯拉2025年营收约为2000亿元','特斯拉2025年营收预计达到2000亿元',
+   '其他公司2025年营收为2000亿元。特斯拉主营合成设备销售业务',
+ ]){
+  const coverage=companyCoverage(plan,[a,source(2,'other.net',alternative)])
+  assert.equal(coverage.dimensions[1].conflicts,undefined,alternative)
+ }
+ const quarterly=companyCoverage(plan,[source(1,'example.org','','特斯拉2025年第四季度营收为30亿元'),source(2,'other.net','特斯拉2025年第四季度营收为40亿元')])
+ assert.deepEqual(quarterly.dimensions[1].conflicts,[{period:'2025年第四季度',metric:'营收',unit:'亿元',sourceIds:[1,2]}])
+})

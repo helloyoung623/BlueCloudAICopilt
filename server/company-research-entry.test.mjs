@@ -9,7 +9,7 @@ const {handleChat}=await import('./index.mjs')
 const {issueModelToken}=await import('./model-access.mjs')
 const sentence='星桐科技主营合成设备销售业务，提供面向企业客户的模拟设备与售后支持'
 const syntheticReport={title:'星桐科技调研',summary:sentence,sections:[{heading:'业务',points:[{text:sentence,sources:[1]}]}],limitations:[]}
-const response=()=>new Response(`<rss><channel><item><title>离线合成样本</title><link>https://example.org/company</link><description>${sentence}</description></item></channel></rss>`)
+const response=()=>new Response(`<rss><channel><item><title>离线合成样本</title><link>https://example.org/company</link><description>${sentence}</description></item><item><title>离线合成财务甲</title><link>https://example.org/finance-a</link><description>星桐科技2025年营收为50亿元。星桐科技主营合成设备销售业务以及模拟客户的售后支持。</description></item><item><title>离线合成财务乙</title><link>https://example.net/finance-b</link><description>星桐科技2025年营收为60亿元。星桐科技主营合成设备销售业务以及模拟产品的配套支持。</description></item></channel></rss>`)
 function parseSse(chunks){return chunks.join('').split('\n\n').map(x=>{const event=x.match(/^event: (.+)$/m)?.[1],data=x.match(/^data: (.+)$/m)?.[1];return event&&data?{event,data:JSON.parse(data)}:null}).filter(Boolean)}
 test('real report route does targeted breadth before one report model, file and answer explicitly partial',async t=>{
  const queries=[],model=[]
@@ -23,6 +23,7 @@ test('real report route does targeted breadth before one report model, file and 
   assert.match(guidance,/本轮企业调研维度提示.*业务与产品.*candidateSourceIds/)
   assert.match(guidance,/财务与经营.*竞争与行业位置.*风险与近期进展/)
   assert.match(guidance,/不代表独立性、真实性或充分性/)
+  assert.match(guidance,/conflicts.*2025年.*营收.*sourceIds.*2,3/)
 
   return Response.json({choices:[{message:{content:JSON.stringify(syntheticReport)}}]})
  })
@@ -41,6 +42,8 @@ test('real report route does targeted breadth before one report model, file and 
  const text=events.find(e=>e.event==='run.end')?.data.text
  assert.match(text,/本轮企业调研覆盖/);assert.match(text,/资料未覆盖/);assert.match(text,/收口原因/)
  assert.match(Buffer.from(file.base64,'base64').toString(),/资料未覆盖/)
+ assert.match(text,/资料数据不一致：2025年营收.*尚未核实/)
+ assert.match(Buffer.from(file.base64,'base64').toString(),/资料数据不一致：2025年营收.*尚未核实/)
 })
 
 test('ordinary explicit corporate research uses one bounded search cycle and one final model, no review call',async t=>{
@@ -68,4 +71,5 @@ test('ordinary explicit corporate research uses one bounded search cycle and one
  assert.equal(events.some(e=>e.event==='report.file'),false)
  const answer=events.find(e=>e.event==='run.end')?.data.text
  assert.match(answer,/本轮企业调研覆盖/);assert.match(answer,/资料未覆盖/);assert.match(answer,/收口原因/)
+ assert.match(answer,/资料数据不一致：2025年营收.*尚未核实/)
 })
