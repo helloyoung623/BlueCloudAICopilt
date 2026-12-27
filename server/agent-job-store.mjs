@@ -23,29 +23,30 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
   async function one(sql, args) {
     return (await pool.query(sql, args)).rows[0]
   }
+  async function enqueueInTransaction(client,owner,key,payload,product=null) {
+    const fingerprint=createHash('sha256').update(JSON.stringify(payload)).digest('hex')
+    await client.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[owner])
+    const {rows:[prior]}=await client.query('select '+fields+',fingerprint from bluecloud_jobs.runs where owner_id=$1 and request_key=$2',[owner,key])
+    if(prior){
+      const {fingerprint:stored,...job}=prior
+      return stored===fingerprint?{job,...(product?{reused:true}:{})}:{status:409}
+    }
+    const {rows:[job]}=await client.query(
+      `insert into bluecloud_jobs.runs(owner_id,request_key,fingerprint,payload${product?',product_context':''})
+       select $1,$2,$3,$4${product?',$5':''} where (select count(*) from bluecloud_jobs.runs
+       where owner_id=$1 and (payload is not null or created_at > now()-interval '1 day')) < 20
+       returning `+fields,product?[owner,key,fingerprint,payload,product]:[owner,key,fingerprint,payload])
+    return job?{job}:{status:429}
+  }
   return {
     async enqueue(owner, key, payload, product = null) {
-      const fingerprint = createHash('sha256').update(JSON.stringify(payload)).digest('hex')
       const client = await pool.connect()
       let discard = false
       try {
         await client.query('begin')
-        // Serialize per-account admission, including concurrent duplicates and quota checks.
-        await client.query('select pg_advisory_xact_lock(hashtextextended($1,0))', [owner])
-        const { rows: [prior] } = await client.query(
-          'select ' + fields + ',fingerprint from bluecloud_jobs.runs where owner_id=$1 and request_key=$2', [owner,key])
-        if (prior) {
-          const { fingerprint: stored, ...job } = prior
-          await client.query('commit')
-          return stored === fingerprint ? { job, ...(product ? { reused: true } : {}) } : { status: 409 }
-        }
-        const { rows: [job] } = await client.query(
-          `insert into bluecloud_jobs.runs(owner_id,request_key,fingerprint,payload${product ? ',product_context' : ''})
-           select $1,$2,$3,$4${product ? ',$5' : ''} where (select count(*) from bluecloud_jobs.runs
-           where owner_id=$1 and (payload is not null or created_at > now()-interval '1 day')) < 20
-           returning ` + fields, product ? [owner,key,fingerprint,payload,product] : [owner,key,fingerprint,payload])
+        const result=await enqueueInTransaction(client,owner,key,payload,product)
         await client.query('commit')
-        return job ? { job } : { status: 429 }
+        return result
       } catch (error) {
         await client.query('rollback').catch(() => { discard = true })
         throw error
@@ -53,6 +54,9 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
         client.release(discard)
       }
     },
+    // Internal scheduler uses its existing transaction so scope, queue row
+    // and binding commit together. No other admission rules are changed.
+    enqueueInTransaction,
     findProductByKey(owner,key,conversationId) {
       return one("select id,state,payload from bluecloud_jobs.runs where owner_id=$1 and request_key=$2 and product_context->>'conversationId'=$3",
         [owner,key,String(conversationId)])
@@ -95,7 +99,17 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
     retry(owner,id) {
       return one(`update bluecloud_jobs.runs set state='queued',attempts=0,available_at=now(),updated_at=now()
         ${queueDispatch ? ',dispatch_id=gen_random_uuid(),dispatch_sent_at=null' : ''}
-        where owner_id=$1 and id=$2 and state='failed' returning ` + fields, [owner,id])
+        where owner_id=$1 and id=$2 and state='failed' and to_jsonb(runs)->'product_context'->>'scheduledRunId' is null returning ` + fields, [owner,id])
+    },
+    async cancelScheduledPending(job) {
+      return one(`update bluecloud_jobs.runs set state='cancelled',payload=null,pending=null,lease=null,updated_at=now()
+        where `+fenced+` and product_context->>'scheduledRunId' is not null
+        and pending->>'id'=$3 and not bluecloud_scheduler.can_render_report_job(id)
+        and not exists(select 1 from public.bluecloud_generated_reports f where f.owner_id=runs.owner_id and f.ready
+          and f.file_id::text=runs.pending->>'id') returning id`,[job.id,job.lease,job.pending.id])
+    },
+    async canRenderScheduled(job) {
+      return (await one('select bluecloud_scheduler.can_render_report_job($1) as ok',[job.id]))?.ok===true
     },
     async dispatch(owner,id) {
       // An accepted message has a finite 24-hour TTL. A new explicit wake

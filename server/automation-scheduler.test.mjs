@@ -136,3 +136,25 @@ test('口语定时报告明确未支持，与已执行但未通过验证分别�
  assert.deepEqual(failure.taskOutcome,{status:'partial',reason:'unverified'})
  assert.equal(failure.code,'unverified');assert.equal(failure.retryable,undefined);assert.equal(failure.text,undefined)
 })
+
+test('trusted scheduled report lane returns private prepared receipt, never completed, and default disabled is unchanged',async()=>{
+ const prompt='今天发生了什么大事，分析研究形成报告'
+ const input={...job,task:{prompt}}
+ let invoked=0
+ const handle=(req,res,ownerId,options)=>{
+   invoked++;assert.equal(ownerId,owner)
+   assert.equal(typeof options?.prepareReport,'function')
+   const report={title:'报告',summary:'依据资料',sections:[{heading:'测试',points:[{text:'依据资料',sources:[1]}]}],uncertain:[],limitations:[],complete:true}
+   assert.equal(options.prepareReport({report,sources:[{index:1,title:'source',url:'https://example.test',snippet:'private raw body'}],formats:['docx']}),true)
+   res.writeHead(200);event(res,'run.end',{text:'<p>已整理</p>',plainText:'已整理',sources:[]});res.end()
+ }
+ assert.equal((await executeScheduledTask(input,{secret,handle})).code,'unsupported')
+ assert.equal(invoked,0)
+ const result=await executeScheduledTask(input,{secret,handle,prepareScheduledReport:true})
+ assert.equal(result.code,'prepared_report');assert.equal(result.retryable,false)
+ assert.equal(result.prepared.conversationId,undefined)
+ assert.equal(result.prepared.sources[0].snippet,undefined)
+ assert.equal(invoked,1)
+ const unsupported=await executeScheduledTask({...job,task:{prompt:prompt+'并发送邮件'}},{secret,handle,prepareScheduledReport:true})
+ assert.equal(unsupported.code,'unsupported');assert.equal(invoked,1)
+})

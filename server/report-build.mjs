@@ -693,7 +693,7 @@ export function fallbackReport({ question, sources, draft, notes = [] }) {
 }
 
 /** 聊天正文（结构化 HTML）：依据范围 → 结论摘要 → 分节要点（带 [n]）→ 资料不足 → 参考来源。 */
-export function renderReportHtml(report, { sources, demo = false, formats = [] } = {}) {
+export function renderReportHtml(report, { sources, demo = false, formats = [], pendingExport = false } = {}) {
   const list = Array.isArray(sources) ? sources : []
   const parts = []
   if (demo) {
@@ -727,7 +727,7 @@ export function renderReportHtml(report, { sources, demo = false, formats = [] }
     parts.push('<ol>')
     for (const source of list) parts.push(`<li>${escapeHtml(source.title)}</li>`)
     parts.push('</ol>')
-    parts.push('<p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>')
+    parts.push(pendingExport?'<p>来源编号与上文 [n] 一一对应。</p>':'<p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>')
   }
   return parts.join('')
 }

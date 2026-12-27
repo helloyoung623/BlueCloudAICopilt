@@ -11,9 +11,9 @@ import { detectIntent } from '../intent.mjs'
 
 /**
  * @param {{ body: any, messages: {role: string, content: string}[], lastUserMessageIndex: number, rawLastUserText: string }} turn
- * @param {{ scheduledOwner?: string | null }} [options]
+ * @param {{ scheduledOwner?: string | null, scheduledReport?: boolean }} [options]
  */
-export function planTurn({ body, messages, lastUserMessageIndex, rawLastUserText }, { scheduledOwner = null } = {}) {
+export function planTurn({ body, messages, lastUserMessageIndex, rawLastUserText }, { scheduledOwner = null, scheduledReport = false } = {}) {
   const pasted = body.materials === undefined && !scheduledOwner && !body.automationRun && !body.workbench
     && !body.automationSeed && !body.continuation ? pastedTableQuery(rawLastUserText) : null
   // 「排除了默认格式、还没定替代格式」的调研请求，用户往往只回一句「用 PDF / Markdown」。
@@ -74,7 +74,7 @@ export function planTurn({ body, messages, lastUserMessageIndex, rawLastUserText
 
   // 调研报告：与意图正交的判定（普通新闻、解释「什么是调研」都不命中）。
   // 三个通道不吃报告：工作台轮次（页面结构另走 JSON 通道）、自动化「立即执行」、新建任务弹窗。
-  const reportAllowed = !reading && !pasted && body.automationRun !== true
+  const reportAllowed = !reading && !pasted && (body.automationRun !== true || (scheduledOwner && scheduledReport))
     && !automationSeed
     && intent.mode !== 'workbench'
     && intent.mode !== 'ppt'

@@ -196,10 +196,12 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
     // 不依赖整理模型「自愿」写进 limitations —— 聊天正文和下载文件共用同一份 report。
     // 没进报告的来源（被链接去重 / 上限截掉）不能拿来消除提示。
     // 趋势问法说明年份字样的局限，不能把发布时间或年份字样当成逐年数据。
+    let fullyReviewed = false
     if (report) {
       const reviewed = await reviewTasks(scope.ctx, { ...state, toolLog: log }, JSON.stringify({
         summary: report.summary, sections: report.sections, formats,
       }))
+      fullyReviewed = reviewed.every(t=>t.status==='done')
       if (reviewed.length) sse(res, 'task.progress', { tasks: reviewed })
       const notes = [
         ...(limitation ? [limitation] : []),
@@ -219,15 +221,23 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
 
     const files = []
     const failed = []
+    // Trusted scheduler captures only a verified normalized report for its
+    // durable prepare transaction. No local SSE file, ordinary product queue,
+    // or successful delivery event may escape before actual publication.
+    const scheduledPreparation=typeof scope.scheduledReportPrepare==='function'
+    const preparedForExport=scheduledPreparation&&report?.complete===true&&fullyReviewed&&
+      !report.uncertain?.length&&sources.length>0&&sources.every(source=>!source.demo&&source.url)&&
+      formats.length>0&&scope.scheduledReportPrepare({report,sources,formats})===true
+    if(scheduledPreparation&&!preparedForExport)scope.ctx.taskSignal?.('report_incomplete')
     // Only the file-render/publish phase moves to the durable queue. Research,
     // citation validation and report content preparation are unchanged.
     let existing
-    const background = report && formats.length && !demo && scope.reportExport
+    const background = !scheduledPreparation && report && formats.length && !demo && scope.reportExport
       ? await enqueuePreparedReport(scope.reportExport, { report, sources, formats }, {
           store, notify, onExisting: original => { existing = original },
         })
       : null
-    if (report && formats.length && !background) {
+    if (report && formats.length && !background && !scheduledPreparation) {
       const generatedAt = new Date()
       for (const format of formats) {
         try {
@@ -255,14 +265,15 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
     sse(res, 'tool.result', {
       callId: `report-${step}`,
       name: 'report',
-      label: background?.accepted || files.length ? REPORT_STEP_LABEL : `${REPORT_STEP_LABEL}未完成`,
-      ok: background?.accepted === true || files.length > 0,
+      label: background?.accepted || files.length || preparedForExport ? REPORT_STEP_LABEL : `${REPORT_STEP_LABEL}未完成`,
+      ok: background?.accepted === true || files.length > 0 || preparedForExport,
       round: step,
       output: {
         formats,
         files: files.map(file => ({ name: file.name, format: file.format, size: file.size })),
         failed,
         ...(background ? { background } : {}),
+        ...(preparedForExport ? { preparedForExport:true } : {}),
       },
     })
     if (state.closed) return
@@ -285,7 +296,7 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
       answer = NO_SOURCE_ANSWER[outcome] ?? NO_SOURCE_ANSWER['no-results']
       if(companyCoverage&&limitation)answer+='<p>'+String(limitation).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>'
     } else {
-      answer = renderReportHtml(report, { sources, demo, formats: files.map(file => file.format) })
+      answer = renderReportHtml(report, { sources, demo, formats: files.map(file => file.format), pendingExport:scheduledPreparation })
       // The queue is not a user-facing feature. The original answer is
       // unchanged; the original downloadable format sentence is projected
       // from actual ready-file metadata by the client.

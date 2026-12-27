@@ -97,7 +97,7 @@ function isolatedReportClient() {
           if(!rows.has(key)) rows.set(key,{...value,ready:false,deleted_at:null})
           return {data:null,error:null}
         }
-        if(op==='update'&&beforeUpdate) {const hook=beforeUpdate;beforeUpdate=null;hook()}
+        if(op==='update'&&beforeUpdate) {const hook=beforeUpdate;beforeUpdate=null;const result=hook();if(result&&Object.hasOwn(result,'error'))return result}
         const row=[...rows.values()].find(row=>predicates.every(fn=>fn(row)))
         if(op==='update'&&row) Object.assign(row,value)
         return {data:row?{...row}:null,error:null}
@@ -156,4 +156,27 @@ test('rename refuses pending and absent files and cannot win against a tombstone
   assert.equal(mock.rows.get(key).name,report.name)
   assert.equal(await data.put(A,file),false)
   assert.equal((await call(h,'GET',token(A))).status,404)
+})
+
+test('scheduled publication marker is internal only; transient ready conflict cannot erase same uploaded object',async()=>{
+ const mock=isolatedReportClient(),data=generatedReportStore(mock.client)
+ const h=createCloudGeneratedReportsHandler({secret,now:()=>now,store:data})
+ const marker='dddddddd-dddd-4ddd-addd-dddddddddddd', key=A+'/'+id
+ const marked=validatedReport(report,{reportRequestKey:marker,scheduledRunId:marker})
+ assert.equal(validatedReport({...report,scheduledRunId:marker}).scheduledRunId,undefined)
+ assert.equal(validatedReport(report,{reportRequestKey:marker,scheduledRunId:id}),null)
+ mock.interleaveUpdate(()=>({data:null,error:{code:'55P03'}}))
+ await assert.rejects(data.put(A,marked),/metadata finalize failed/)
+ assert.equal(mock.rows.get(key).ready,false)
+ assert.ok(mock.objects.has(key),'transient conflict must not remove pending bytes')
+ assert.equal((await call(h,'PUT',token(A),{...report,scheduledRunId:marker})).status,409)
+ assert.equal((await call(h,'GET',token(A))).status,404)
+ assert.equal(await data.put(A,marked),true)
+ assert.equal(mock.rows.get(key).scheduled_run_id,marker)
+ assert.deepEqual((await call(h,'GET',token(A))).result,Buffer.from(report.base64,'base64'))
+ const stale={...report,id:'eeeeeeee-eeee-4eee-aeee-eeeeeeeeeeee'}
+ mock.interleaveUpdate(()=>({data:null,error:null}))
+ assert.equal(await data.put(A,validatedReport(stale,{reportRequestKey:marker,scheduledRunId:marker})),false)
+ assert.equal(mock.objects.has(A+'/'+stale.id),false,'permanent guard rejection removes only unpublished object')
+ assert.ok(mock.objects.has(key),'other finalized file remains')
 })

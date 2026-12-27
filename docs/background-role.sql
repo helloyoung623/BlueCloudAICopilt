@@ -72,3 +72,15 @@ grant execute on function bluecloud_scheduler.definition(jsonb),
 
 -- No privileges on auth/storage/vault/net/cron, activation/deactivation,
 -- schema creation or approval/checkpoint tables are granted here.
+
+-- Optional scheduled-report extension, only when its migration exists.
+do $$
+begin
+ if to_regprocedure('bluecloud_scheduler.prepare_report(uuid,uuid,jsonb,text,text,jsonb,bigint,bigint,bigint)') is not null then
+  grant execute on function bluecloud_scheduler.prepare_report(uuid,uuid,jsonb,text,text,jsonb,bigint,bigint,bigint),
+   bluecloud_scheduler.bind_report_job(uuid,uuid,uuid),bluecloud_scheduler.report_delivery(uuid,uuid) to bluecloud_background;
+  grant execute on function bluecloud_scheduler.start_report_research(uuid,uuid) to bluecloud_background;
+  grant execute on function bluecloud_scheduler.can_render_report_job(uuid) to bluecloud_background;
+ end if;
+end
+$$;

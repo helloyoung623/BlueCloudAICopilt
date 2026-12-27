@@ -127,6 +127,7 @@ export function createRunContext(scope) {
   const { runReportTurn, runFormatQuestion } = createReportTurnHandlers({
     res, controller, modelConfigs, state, sse, reportPlan, turnStartedAt, REPORT_MODEL_MAX_MS, REPORT_MIN_MODEL_MS,
     get reportExport() { return scope.reportExport },
+    get scheduledReportPrepare() { return scope.scheduledReportPrepare },
     get ctx() { return ctx },
   })
 
@@ -203,11 +204,11 @@ export async function handleChat(req, res) {
 
 // Only the trusted scheduler calls this exported internal entry; never a
 // request-body flag. A short scoped credential cannot be used in public chat.
-export async function handleScheduledChat(req,res,owner) {
-  return observeAgentRun('automation-scheduled',res,()=>runChat(req,res,{scheduledOwner:owner}))
+export async function handleScheduledChat(req,res,owner,{prepareReport}={}) {
+  return observeAgentRun('automation-scheduled',res,()=>runChat(req,res,{scheduledOwner:owner,scheduledReportPrepare:prepareReport}))
 }
 
-async function runChat(req, res, {scheduledOwner=null}={}) {
+async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=null}={}) {
   if (process.env.AGENT_APPROVAL_PERSISTENCE === '1' && !hasApprovalPersistence()) {
     sendJson(res, 503, { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', error: '已启用审批持久化但 DATABASE_URL 缺失，普通聊天与危险操作均不可用' })
     return
@@ -223,7 +224,7 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     pasted, reportPlan, continuation, continuationSeed, continuationSkipped, lastUserText, workbenchPlan, reading,
     workbenchNeedsClarify, intent, dialogSeed, automationSeed, reportFormats, reportNeedsFormatChoice,
     workbenchRound, reportRound,
-  } = planTurn(turn, { scheduledOwner })
+  } = planTurn(turn, { scheduledOwner,scheduledReport:Boolean(scheduledOwner&&typeof scheduledReportPrepare==='function') })
 
   // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
   // resolveChatModels 只决定「哪些模型已解锁」；本阶段再按任务类型给这批模型排序。
@@ -256,7 +257,7 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     sendJson(res, 409, { error: '聊天记录未保存到云端，请重试。', outcome: 'not_executed', retryable: true })
     return
   }
-  const reportExport = reportRound && !demoMode ? reportExportContext(body) : null
+  const reportExport = reportRound && !demoMode && !scheduledOwner ? reportExportContext(body) : null
   // Retrying a lost SSE result must neither re-render nor re-run research
   // when this user send already has a persisted export. Ownership is checked
   // by the same signed account token before lookup.
@@ -425,6 +426,7 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, workbenchPlan, automationSeed,
     reportFormats, reportRound, skillToolOn, activeTools, lastUserContent, messages,
     reportExport,
+    scheduledReportPrepare: scheduledOwner&&reportRound&&typeof scheduledReportPrepare==='function' ? scheduledReportPrepare : null,
     state: {
       get closed() { return closed }, set closed(value) { closed = value },
       get paused() { return paused }, set paused(value) { paused = value },

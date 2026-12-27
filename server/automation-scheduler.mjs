@@ -5,7 +5,11 @@ import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 import { issueModelToken, safeEqual } from './model-access.mjs'
 import { loadModelSwitch } from './env.mjs'
-import { resolveReportPlan } from './report-intent.mjs'
+import { detectReportRequest,resolveReportPlan } from './report-intent.mjs'
+import { preparedReportPayload,reportJobProductEnabled } from './report-job-product.mjs'
+import { jobStore } from './agent-job-store.mjs'
+import { createJobNotifier } from './agent-job-queue.mjs'
+import { recoverScheduledReport } from './scheduled-report-orchestration.mjs'
 import { assessWorkbenchRequest } from './workbench-clarify.mjs'
 import { schedulerPool,schedulerStore } from './automation-scheduler-store.mjs'
 
@@ -24,6 +28,15 @@ export function scheduledContext(job) {
 }
 export function scheduledMessages(job) {
   return scheduledContext(job).messages
+}
+// Stronger entry discipline for the new explicit report lane. Historical
+// format replies cannot silently turn an unattended task into a report.
+export function explicitScheduledReport(job,messages) {
+  const text=String(job.task.prompt??'')
+  const plan=detectReportRequest(text)
+  if(!text.trim()||text.length>20000||job.task.attachments?.length||!plan.wants||!plan.formats?.length||
+    plan.formatChoice==='needs-choice'||assessWorkbenchRequest(messages,{explicitWorkbench:false}).mode!=='none')return false
+  return !/(?:发送|发给|发出|转发|回复|删除|修改|上传|预订|购买|创建).{0,15}(?:邮件|短信|消息|订单|会议|日历)|(?:删除|修改|上传).{0,15}(?:文件|文档)|\b(?:send|delete|purchase|book|upload)\b.{0,20}\b(?:email|file|message|meeting|ticket)\b/i.test(text)
 }
 export function unsupportedScheduledTask(job,messages) {
   const text=String(job.task.prompt??'')
@@ -66,7 +79,8 @@ class Capture extends EventEmitter {
 const unsafeToRetry = outcome => outcome?.status === 'unknown' || outcome?.reason === 'effect_executed'
 
 export async function executeScheduledTask(job,{
-  handle=async(req,res,owner)=>(await import('./index.mjs')).handleScheduledChat(req,res,owner),
+  handle=async(req,res,owner,options)=>(await import('./index.mjs')).handleScheduledChat(req,res,owner,options),
+  prepareScheduledReport=false,
   secret=loadModelSwitch().secret,
   timeoutMs=75000,
 }={}) {
@@ -86,14 +100,25 @@ export async function executeScheduledTask(job,{
   }
   const context=scheduledContext(job)
   const {messages}=context
-  if(unsupportedScheduledTask(job,messages)){
+  const reportLane=prepareScheduledReport===true&&explicitScheduledReport(job,messages)
+  if(!reportLane&&unsupportedScheduledTask(job,messages)){
     res.task.event('task.signal','unsupported')
     const reportPlan=resolveReportPlan(String(job.task.prompt??''),messages)
     return result('unsupported',{...((reportPlan.wants||reportPlan.needsFormatChoice)?{reportUnsupported:true}:{})})
   }
   if(!secret){res.task.event('run.error');return result('model_error')}
   const modelToken=issueModelToken({secret,scope:'scheduled',userId:job.owner_id,ttlMs:120000})
-  const req=Readable.from([Buffer.from(JSON.stringify({...context,modelToken,automationRun:true,runId:Date.now()}))])
+  const runId=Date.now()
+  const req=Readable.from([Buffer.from(JSON.stringify({...context,modelToken,automationRun:true,runId}))])
+  let prepared=null
+  const prepareReport=reportLane?(value)=>{
+    if(prepared||value.report?.complete!==true||JSON.stringify(value.formats)!==JSON.stringify(detectReportRequest(job.task.prompt).formats))return false
+    const payload=preparedReportPayload({conversationId:1,runId},value)
+    if(!payload)return false
+    // Real conversation id is bound only by the fenced store prepare transaction.
+    const {conversationId:_,...safe}=payload
+    prepared=safe;return true
+  }:undefined
   req.headers={};req.socket={remoteAddress:'127.0.0.1'};req.method='POST';req.url='/api/chat'
   const unbind=bindTaskAdapter(res,res.task)
   let timedOut=false
@@ -102,7 +127,7 @@ export async function executeScheduledTask(job,{
     observeEvent(res,'task.signal','timeout')
     res.emit('close')
   },timeoutMs)
-  try {await handle(req,res,job.owner_id)}
+  try {await handle(req,res,job.owner_id,prepareReport?{prepareReport}:undefined)}
   catch {
     res.task.event('run.error')
     if(!timedOut)return result('model_error',{retryable:true})
@@ -113,6 +138,15 @@ export async function executeScheduledTask(job,{
   if(res.statusCode>=400)return result('model_error',{retryable:res.statusCode>=500})
   // 真正的 handler 还知道未上屏的能力/预算信号。独立 SSE 适配器走同一判定。
   const taskOutcome=currentOutcome()
+  if(reportLane){
+    const blocked={waiting_approval:'approval_required',waiting_input:'question_required',cancelled:'cancelled'}[taskOutcome.status]
+    if(blocked)return result(blocked)
+    if(res.error||!res.answer||!prepared)return result('unverified',{retryable:false})
+    // A normalized report is merely a private preparation receipt. The
+    // scheduler may persist/enqueue it; public task success remains false.
+    const {text,plainText,sources}=res.answer
+    return result('prepared_report',{prepared,text,plainText,sources:Array.isArray(sources)?sources:[],retryable:false})
+  }
   const code={waiting_approval:'approval_required',waiting_input:'question_required',
     unsupported:'unsupported',cancelled:'cancelled'}[taskOutcome.status]
   if(code)return result(code)
@@ -128,9 +162,25 @@ export async function runScheduledTick(store,execute=executeScheduledTask) {
   await store.discover()
   const job=await store.claim()
   if(!job)return false
+  if(job.blocked)return await store.finish(job,{code:job.blocked,durationMs:0})
+  if(job.report_phase==='export_pending'){
+    if(!store.scheduledReports)return await store.finish(job,{code:'cancelled',durationMs:0})
+    return await recoverScheduledReport(store,job)
+  }
+  if(job.report_research_started===true)return await store.finish(job,{code:'report_preparation_unknown',durationMs:0})
+  const reportLane=store.scheduledReports===true&&Object.hasOwn(job,'report_phase')&&explicitScheduledReport(job,scheduledMessages(job))
+  if(reportLane&&!await store.markReportResearch(job))return false
   let result
-  try {result=job.blocked?{code:job.blocked,durationMs:0}:await execute(job)}
+  try {result=await execute(job,reportLane?{prepareScheduledReport:true}:undefined)}
   catch(error) {result={code:'model_error',retryable:true,durationMs:0,taskOutcome:error?.taskOutcome}}
+  if(reportLane){
+    if(result.code==='prepared_report'){
+      try {if(await store.prepareReport(job,result))return true} catch {}
+      return await store.finish(job,{code:'report_preparation_unknown',durationMs:result.durationMs??0})
+    }
+    // A report's research attempt is never replayed after uncertain failure.
+    return await store.finish(job,{...result,retryable:false})
+  }
   if(unsafeToRetry(result.taskOutcome))result={...result,retryable:false}
   if(result.retryable&&await store.retry(job))return true
   return await store.finish(job,result)
@@ -141,7 +191,9 @@ export function createSchedulerHandler({env=process.env,makeStore=()=>{
   if(store)return store
   const pool=schedulerPool(env)
   if(!pool)return null
-  store=schedulerStore(pool);return store
+  const scheduledReports=env.AUTOMATION_REPORTS==='1'&&env.AGENT_JOBS==='1'&&reportJobProductEnabled(env)
+  const reports=scheduledReports?jobStore(pool,{queueDispatch:true}):null
+  store=schedulerStore(pool,{scheduledReports,reportJobs:reports,notifyReport:reports?createJobNotifier(reports):null});return store
 },execute=executeScheduledTask}={}) {
   const respond=(res,status,payload)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(payload))}
   return async(req,res)=>{

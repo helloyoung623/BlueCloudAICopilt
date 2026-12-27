@@ -36,7 +36,7 @@ process.env.REPORT_MIN_MODEL_MS = '800'
 // 决定「能不能再强制补一次搜索」时，搜索至少要占到的时间。
 process.env.REPORT_FORCED_SEARCH_MS = '1500'
 
-const { handleChat } = await import('./index.mjs')
+const { handleChat, handleScheduledChat } = await import('./index.mjs')
 const { issueModelToken } = await import('./model-access.mjs')
 const { REPORT_PROMPT_MARK } = await import('./report-build.mjs')
 
@@ -199,6 +199,7 @@ async function runTurn({
   rssFor = null,
   report = SAMPLE_REPORT,
   headlineRss = null, // 专门测试既有今日概览 RSS 接口，默认保持原 mock 行为。
+  scheduled = null,
 }) {
   const originalFetch = globalThis.fetch
   const startedAt = Date.now()
@@ -308,7 +309,7 @@ async function runTurn({
     throw new Error(`Unexpected external request: ${url.hostname}`)
   }
 
-  const req = Readable.from([Buffer.from(JSON.stringify({ model: 'deepseek', modelToken: token, messages }))])
+  const req = Readable.from([Buffer.from(JSON.stringify({ model: 'deepseek', modelToken: token, messages, ...(scheduled?{automationRun:true}:{}) }))])
   const res = new EventEmitter()
   const chunks = []
   res.writeHead = () => {}
@@ -318,7 +319,8 @@ async function runTurn({
   if (closeAfterMs > 0) closeTimer = setTimeout(() => res.emit('close'), closeAfterMs)
 
   try {
-    await handleChat(req, res)
+    if(scheduled)await handleScheduledChat(req,res,scheduled.owner,{prepareReport:scheduled.capture})
+    else await handleChat(req, res)
   } finally {
     if (closeTimer) clearTimeout(closeTimer)
     globalThis.fetch = originalFetch
@@ -1245,4 +1247,26 @@ test('口语今日大事形成报告：真实普通聊天入口检索当日资�
   assert.equal(files.length,1)
   assert.ok(Buffer.from(files[0].data.base64,'base64').length>0)
   assert.equal(events.filter(event=>event.event==='run.error').length,0)
+})
+
+test('内部定时报告真实入口，仅完整非演示研究可以返回待持久化的报告内容，绝不直接出文件',async()=>{
+ const owner='11111111-1111-4111-8111-111111111111',token=issueModelToken({secret:SECRET,userId:owner,scope:'scheduled',ttlMs:120000})
+ // The fixed short budget of this fixture cannot run multi-goal review.
+ // A single uninterrupted goal can prepare; unchecked multi-goal is rejected.
+ const messages=[{role:'user',content:'今天发生了什么大事分析研究形成Markdown报告'}]
+ const rss=RSS.replaceAll('Mon, 01 Jan 2024 00:00:00 GMT',new Date().toUTCString())
+ const captured=[]
+ const run=await runTurn({messages,token,headlineRss:rss,decide:()=> 'text',searchDelay:0,scheduled:{owner,capture(value){captured.push(value);return true}}})
+ assert.ok(run.searchCalls.length)
+ assert.equal(captured.length,1,JSON.stringify(run.events.filter(e=>e.event==='task.progress'||e.event==='run.end')))
+ const {report,sources,formats}=captured[0]
+ assert.equal(report.complete,true);assert.ok(sources.every(s=>!s.demo&&s.url));assert.deepEqual(formats,['md'])
+ assert.equal(run.events.filter(e=>e.event==='report.file').length,0)
+ assert.equal(run.events.some(e=>e.event==='tool.result'&&e.data.output?.preparedForExport===true),true)
+ assert.doesNotMatch(run.events.find(e=>e.event==='run.end').data.text,/完整链接见下载文件|可下载/)
+ const unchecked=await runTurn({messages:[{role:'user',content:'今天发生了什么大事，分析研究形成Markdown报告'}],token,headlineRss:rss,decide:()=> 'text',scheduled:{owner,capture(){throw Error('unchecked review must not prepare')}}})
+ assert.equal(unchecked.events.some(e=>e.event==='tool.result'&&e.data.output?.preparedForExport===true),false)
+ const none=await runTurn({messages,token,decide:()=> 'text',searchDelay:0,scheduled:{owner,capture(){throw Error('cannot prepare without source')}}})
+ assert.equal(none.events.filter(e=>e.event==='report.file').length,0)
+ assert.equal(none.events.some(e=>e.event==='tool.result'&&e.data.output?.preparedForExport===true),false)
 })
