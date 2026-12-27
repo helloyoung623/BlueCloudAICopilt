@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { toast } from "../toast";
 import { SheetTrigger } from "../components/ui/sheet";
 import { TaskArtifactsButton } from "../components/task-artifacts";
 import { downloadWithToast } from "./report-file";
@@ -10,11 +9,12 @@ import type { HistoryItem } from "../chat/types";
 import type { ProjectItem } from "../projects/types";
 import { useLocale } from "../i18n";
 
-function ChatHeader({ title, projectBreadcrumb, projectOverview, actions, sidebarOpen, onSidebarToggle, onNewChat, mobile = false }: {
+function ChatHeader({ title, projectBreadcrumb, projectOverview, menuAction, actions, sidebarOpen, onSidebarToggle, onNewChat, mobile = false }: {
   mobile?: boolean;
   title?: string;
   projectBreadcrumb?: { projectName: string; taskName: string; onSelectProject: () => void };
   projectOverview?: { name: string; onOpenProjects: () => void };
+  menuAction?: React.ReactNode;
   actions?: React.ReactNode;
   sidebarOpen?: boolean;
   onSidebarToggle?: () => void;
@@ -22,70 +22,93 @@ function ChatHeader({ title, projectBreadcrumb, projectOverview, actions, sideba
 }) {
   const { t } = useLocale();
   return (
-    <div className="relative z-30 flex h-[48px] min-h-[48px] w-full shrink-0 items-center gap-[8px] bg-transparent px-[16px] py-0">
-      {mobile ? (
-        <>
-          <SheetTrigger asChild>
-            <button type="button" data-sidebar-expand-trigger aria-label={t("展开导航")} className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] p-[4px] hover:bg-[#f7f7f7]">
-              <img alt="" src="/assets/81b0c.svg" />
-            </button>
-          </SheetTrigger>
-          <button type="button" onClick={onNewChat} aria-label={t("新建对话")} className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] p-[4px] hover:bg-[#f7f7f7]">
-            <img alt="" src="/assets/200cc.svg" />
-          </button>
-        </>
-      ) : !sidebarOpen && (
-        <>
-          <button data-sidebar-expand-trigger className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]" onClick={onSidebarToggle} aria-label={t("展开侧边栏")}>
-            <span aria-hidden className="relative size-[16px] shrink-0">
-              <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/0c886.svg" />
-            </span>
-          </button>
-          <button className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]" onClick={onNewChat} aria-label={t("新建对话")}>
-            <span aria-hidden className="relative size-[16px] shrink-0">
-              <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/a4798.svg" />
-            </span>
-          </button>
-        </>
+    <div data-chat-header className={`relative z-30 flex h-[48px] min-h-[48px] w-full shrink-0 items-center bg-transparent px-[16px] py-[8px] ${projectOverview ? "gap-[8px]" : "gap-[12px]"}`}>
+      {(mobile || !sidebarOpen) && (
+        <div className="flex shrink-0 items-center gap-[8px]">
+          {mobile ? (
+            <>
+              <SheetTrigger asChild>
+                <button type="button" data-sidebar-expand-trigger aria-label={t("展开导航")} className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] p-[4px] hover:bg-[#f7f7f7]">
+                  <img alt="" src="/assets/81b0c.svg" />
+                </button>
+              </SheetTrigger>
+              <button type="button" onClick={onNewChat} aria-label={t("新建对话")} className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] p-[4px] hover:bg-[#f7f7f7]">
+                <img alt="" src="/assets/200cc.svg" />
+              </button>
+            </>
+          ) : (
+            <>
+              <button data-sidebar-expand-trigger className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]" onClick={onSidebarToggle} aria-label={t("展开侧边栏")}>
+                <span aria-hidden className="relative size-[16px] shrink-0">
+                  <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/0c886.svg" />
+                </span>
+              </button>
+              <button className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]" onClick={onNewChat} aria-label={t("新建对话")}>
+                <span aria-hidden className="relative size-[16px] shrink-0">
+                  <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/a4798.svg" />
+                </span>
+              </button>
+            </>
+          )}
+        </div>
       )}
-      {projectOverview ? (
-        <div className={`absolute top-1/2 right-[88px] flex -translate-y-1/2 items-center gap-[8px] overflow-hidden ${sidebarOpen ? "left-[16px]" : "left-[96px]"}`}>
-          <button type="button" onClick={projectOverview.onOpenProjects} className="shrink-0 cursor-pointer bg-transparent p-0 text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)] hover:text-[rgba(0,0,0,0.88)]">{t("项目")}</button>
-          <span className="text-[12px] text-[rgba(0,0,0,0.26)]">/</span>
-          <span className="truncate text-[14px] font-normal leading-[22px]">{projectOverview.name}</span>
+      {(projectOverview || projectBreadcrumb || title || menuAction) && (
+        <div data-header-title-group className="flex min-w-0 shrink items-center gap-[8px]">
+          {projectOverview ? (
+            <div data-header-breadcrumb className="flex min-w-0 shrink items-center gap-[8px] px-[4px]">
+              <button type="button" onClick={projectOverview.onOpenProjects} className="shrink-0 cursor-pointer bg-transparent p-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[#18181861] hover:text-[#181818e0]">{t("项目")}</button>
+              <span aria-hidden className="shrink-0 text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#18181842]">/</span>
+              <span data-header-title className="min-w-0 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[#181818e0]">{projectOverview.name}</span>
+            </div>
+          ) : projectBreadcrumb ? (
+            <div data-header-breadcrumb className="flex min-w-0 shrink items-center gap-[8px] px-[4px]">
+              <button type="button" onClick={projectBreadcrumb.onSelectProject} className="min-w-0 shrink cursor-pointer truncate rounded-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[#18181861] hover:text-[#181818e0] focus-visible:outline-2 focus-visible:outline-[#1e63f5]">
+                {projectBreadcrumb.projectName}
+              </button>
+              <span aria-hidden className="shrink-0 text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#18181842]">/</span>
+              <span data-header-title className="min-w-0 shrink truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[#181818e0]">
+                {projectBreadcrumb.taskName}
+              </span>
+            </div>
+          ) : title ? (
+            <p data-header-title className="min-w-0 truncate text-[14px] font-medium leading-[22px] text-[#181818e0]">{title}</p>
+          ) : null}
+          {menuAction}
         </div>
-      ) : projectBreadcrumb ? (
-        <div className={`absolute top-1/2 right-[88px] flex -translate-y-1/2 items-center gap-[8px] overflow-hidden ${sidebarOpen ? "left-[16px]" : "left-[96px]"}`}>
-          <button type="button" onClick={projectBreadcrumb.onSelectProject} className="max-w-[240px] min-w-0 shrink cursor-pointer truncate rounded-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)] hover:text-[rgba(0,0,0,0.88)] focus-visible:outline-2 focus-visible:outline-[#1e63f5]">
-            {projectBreadcrumb.projectName}
-          </button>
-          <span className="shrink-0 text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.26)]">/</span>
-          <span className="max-w-[320px] min-w-0 shrink truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
-            {projectBreadcrumb.taskName}
-          </span>
-        </div>
-      ) : title ? (
-        <p className="pointer-events-none absolute left-0 right-0 truncate px-[80px] text-center text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{title}</p>
-      ) : null}
-      <div className="flex-1" />
+      )}
+      <div className="min-w-0 flex-1" />
       {actions}
     </div>
   );
 }
 
-function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects, onLocateArtifact, onRequestDeleteTask, onUploadArtifactToProject, onCreateProjectForUpload }: {
-  task: HistoryItem;
+function TaskHeaderArtifacts({ projects, artifacts, onLocateArtifact, onUploadArtifactToProject, onCreateProjectForUpload }: {
   projects: ProjectItem[];
   artifacts: LocatedTaskArtifact[];
+  onLocateArtifact: (artifact: LocatedTaskArtifact) => void;
+  onUploadArtifactToProject?: (artifact: LocatedTaskArtifact, projectId: number) => void;
+  onCreateProjectForUpload?: () => void;
+}) {
+  const { t } = useLocale();
+  return (
+    <TaskArtifactsButton
+      artifacts={artifacts}
+      onLocate={onLocateArtifact}
+      onDownload={artifact => void downloadWithToast(artifact, t)}
+      projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))}
+      onUploadToProject={onUploadArtifactToProject}
+      onCreateProject={onCreateProjectForUpload}
+    />
+  );
+}
+
+function TaskHeaderMenu({ task, projects, setHistory, setProjects, onRequestDeleteTask }: {
+  task: HistoryItem;
+  projects: ProjectItem[];
   setHistory: React.Dispatch<React.SetStateAction<HistoryItem[]>>;
   setProjects: React.Dispatch<React.SetStateAction<ProjectItem[]>>;
-  onLocateArtifact: (artifact: LocatedTaskArtifact) => void;
   // 删除任务先弹确认（Figma 459:38570），由 App 层执行真正的删除
   onRequestDeleteTask: (id: number) => void;
-  // 产物「上传到项目」：与资料库同一条导入链路，由 App 层执行
-  onUploadArtifactToProject?: (artifact: LocatedTaskArtifact, projectId: number) => void;
-  // 「上传到项目 → 新建项目」：交给 App 层唤起创建项目弹窗
-  onCreateProjectForUpload?: () => void;
 }) {
   const { t } = useLocale();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -112,14 +135,6 @@ function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects,
 
   return (
     <div className="relative z-10 flex shrink-0 items-center gap-[8px]">
-      <TaskArtifactsButton
-        artifacts={artifacts}
-        onLocate={onLocateArtifact}
-        onDownload={artifact => void downloadWithToast(artifact, t)}
-        projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))}
-        onUploadToProject={onUploadArtifactToProject}
-        onCreateProject={onCreateProjectForUpload}
-      />
       <button
         ref={triggerRef}
         type="button"
@@ -137,7 +152,7 @@ function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects,
         <TaskOperationsMenu
           ref={menuRef}
           anchor={triggerRef.current}
-          align="end"
+          align="start"
           gap={4}
           task={task}
           projects={projects}
@@ -175,4 +190,4 @@ function TaskHeaderActions({ task, projects, artifacts, setHistory, setProjects,
 // ── views ─────────────────────────────────────────────────────────────────────
 
 
-export { ChatHeader, TaskHeaderActions };
+export { ChatHeader, TaskHeaderMenu, TaskHeaderArtifacts };

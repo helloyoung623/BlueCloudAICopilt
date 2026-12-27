@@ -139,11 +139,20 @@ so it sits 8px from the row's right edge.
 
 ## Task header actions
 
-Active conversations show the 24px Artifacts (`2e4bf.svg`, tooltip "产物") and
-More (`bbe3b.svg`) buttons at the header's right edge with an 8px gap. The More
-menu uses the shared `TaskOperationsMenu`, so its pin, rename, move-to-project,
-and delete actions stay identical to the sidebar task menu. Header menus and the
-Artifacts panel align their right edge with the trigger.
+The task and project detail headers are 48px high with 16px horizontal and
+8px vertical padding. Keep the collapsed-sidebar navigation buttons in their
+existing 24px slots, 8px apart. For independent tasks (Figma 218:8387) put
+the 14px/22px medium title and 24px More button next to each other on the left,
+8px apart. Project tasks (9328:37128) and project details (9397:83567) instead
+use the regular 14px/22px breadcrumb with 4px horizontal padding, 8px gaps,
+a 12px slash, and the 24px More immediately after it. The parent is tertiary,
+the slash quaternary, and the active name primary. Preserve clickable parent
+navigation and keep More visible when names truncate in tight space.
+For task headers only the Artifacts (`2e4bf.svg`, tooltip "产物") button stays
+on the right; project details only keep the existing right configuration
+toggle. More retains the shared task or project menu and opens left-aligned to
+its moved trigger, constrained to the viewport. The Artifacts panel still
+aligns its right edge with the trigger.
 
 The Artifacts panel is 256px wide with 12px padding and a 2px trigger gap. It
 lists files produced by AI messages (`Message.artifacts`) in 56px rows; hovering

@@ -3,7 +3,7 @@ import { toast } from "../toast";
 import type { HistoryItem } from "../chat/types";
 import {
   ArchiveView,
-  ProjectHeaderActions,
+  ProjectHeaderMenu,
   ProjectHomeView,
   ProjectListView,
   showArchiveToast,
@@ -161,14 +161,11 @@ export function ProjectHomePage({
   );
 }
 
-// 项目详情页顶栏的操作区（编辑 / 移交 / 归档 / 删除 / 右侧配置开关）也从 App 挪到这里。
-export function ProjectHeaderActionsHost({
+// 项目详情页左侧标题旁的菜单保留编辑 / 移交 / 归档 / 删除。
+export function ProjectHeaderMenuHost({
   project,
   setProjects,
   setHistory,
-  panelOpen,
-  showPanelToggle,
-  onTogglePanel,
   onOpenProjects,
   onRequestDeleteProject,
   onRequestTransfer,
@@ -176,21 +173,15 @@ export function ProjectHeaderActionsHost({
   project: ProjectItem;
   setProjects: Setter<ProjectItem[]>;
   setHistory: Setter<HistoryItem[]>;
-  panelOpen: boolean;
-  showPanelToggle: boolean;
-  onTogglePanel: () => void;
   onOpenProjects: () => void;
   onRequestDeleteProject: (id: number) => void;
   onRequestTransfer: (projectId: number, member: string) => void;
 }) {
   const { t } = useLocale();
   return (
-    <ProjectHeaderActions
+    <ProjectHeaderMenu
       key={project.id}
       project={project}
-      panelOpen={panelOpen}
-      showPanelToggle={showPanelToggle}
-      onTogglePanel={onTogglePanel}
       onEdit={updates => setProjects(current => current.map(item => item.id === project.id ? { ...item, name: updates.name, description: updates.description } : item))}
       onTransfer={owner => onRequestTransfer(project.id, owner)}
       onArchive={() => {

@@ -466,7 +466,7 @@ function ProjectCard({ project, onOpen, onRename, onArchive, onDelete, onTransfe
         <button type="button" aria-label={t("项目操作")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={event => {
           setMenuAnchor(event.currentTarget);
           setMenuOpen(open => !open);
-        }} className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
+        }} className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] p-[4px] hover:bg-[#f7f7f7]">
           <img src="/assets/f8bb9.svg" alt="" />
         </button>
       ) : <div
@@ -530,24 +530,18 @@ function ProjectCard({ project, onOpen, onRename, onArchive, onDelete, onTransfe
   );
 }
 
-function ProjectHeaderActions({ project, onEdit, onTransfer, onArchive, onDelete, panelOpen, showPanelToggle, onTogglePanel }: {
+function ProjectHeaderMenu({ project, onEdit, onTransfer, onArchive, onDelete }: {
   project: ProjectItem;
   onEdit: (updates: { name: string; description: string }) => void;
   onTransfer: (member: string) => void;
   onArchive: () => void;
   onDelete: () => void;
-  panelOpen: boolean;
-  showPanelToggle: boolean;
-  onTogglePanel: () => void;
 }) {
   const { t } = useLocale();
   const [editOpen, setEditOpen] = useState(false);
   return (
     <div className="relative flex shrink-0 items-center gap-[8px]">
       <ProjectCard project={project} menuOnly onOpen={() => {}} onRename={() => setEditOpen(true)} onTransfer={onTransfer} onArchive={onArchive} onDelete={onDelete} />
-      {showPanelToggle && <button type="button" aria-label={t(panelOpen ? "收起右侧边栏" : "展开右侧边栏")} aria-expanded={panelOpen} aria-controls="project-configuration" onClick={onTogglePanel} className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
-        <img src="/assets/a8ef3.svg" alt="" />
-      </button>}
       <CreateProjectDialog
         open={editOpen}
         onOpenChange={setEditOpen}
@@ -556,6 +550,15 @@ function ProjectHeaderActions({ project, onEdit, onTransfer, onArchive, onDelete
         onEdit={updates => { onEdit(updates); toast.success(t("项目信息已更新")); }}
       />
     </div>
+  );
+}
+
+function ProjectConfigurationToggle({ panelOpen, onTogglePanel }: { panelOpen: boolean; onTogglePanel: () => void }) {
+  const { t } = useLocale();
+  return (
+    <button type="button" aria-label={t(panelOpen ? "收起右侧边栏" : "展开右侧边栏")} aria-expanded={panelOpen} aria-controls="project-configuration" onClick={onTogglePanel} className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
+      <img src="/assets/a8ef3.svg" alt="" />
+    </button>
   );
 }
 
@@ -1383,4 +1386,4 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
   );
 }
 
-export { TaskProjectMoveMenu, CreateProjectDialog, TransferConfirmDialog, ProjectActionsMenu, ProjectHeaderActions, ProjectListView, ArchiveView, ProjectHomeView, showArchiveToast };
+export { TaskProjectMoveMenu, CreateProjectDialog, TransferConfirmDialog, ProjectActionsMenu, ProjectHeaderMenu, ProjectConfigurationToggle, ProjectListView, ArchiveView, ProjectHomeView, showArchiveToast };

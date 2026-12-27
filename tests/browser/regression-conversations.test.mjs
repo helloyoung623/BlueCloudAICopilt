@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatText, clickAria, clickSidebarTask, clickText, sendMessage, sleep, waitForIdle, waitForPause, waitForText, waitForActions, waitForCalls, withPage, waitForHome } from "./harness.mjs";
+import { cloudTestToken, CHAT_TEXTAREA, chatText, clickAria, clickSidebarTask, clickText, sendMessage, sleep, waitForIdle, waitForPause, waitForText, waitForActions, waitForCalls, withPage, waitForHome } from "./harness.mjs";
 import { OTHER_TITLE, STREAM_PROMPT, CHUNK_1, RUNNING_SUMMARY, LATE_CHUNK, armTimerCapture, disarmTimerCapture, fireCapturedTimers, openRetryTip, clickRetryButton, clickRetryButtonDirect, makeFailedMessage } from "./support/regression-helpers.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
@@ -274,3 +274,155 @@ test("AI 回答操作项不含重新生成入口，仅保留复制、来源与�
   });
 });
 
+
+for (const demo of [true, false]) {
+  test(`${demo ? "演示" : "Google"}：三种顶栏标题旁的 More、右侧原操作、窄屏和项目导航`, { timeout: 90000 }, async () => {
+    await withPage(browser, app, async ({ page, mock }) => {
+      const title = "独立任务：竞品分析";
+      const project = "品牌升级专项";
+      const child = "品牌视觉稿整理";
+      const owner = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+      const longTitle = "这是一个用于验证长标题截断和更多按钮位置的独立任务名称";
+      await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+      if (!demo) {
+        const messages = text => [{ role: "user", text }, { role: "ai", text: "已收到：" + text, instant: true }];
+        mock.cloudRows.set(owner, { revision: 1, conversations: [
+          { id: 1, title, messages: messages(title) },
+          { id: 2, title: child, projectId: 10, messages: messages(child) },
+        ] });
+        mock.cloudProjects.set(owner, { revision: 1, projects: [{ id: 10, name: project, description: "", owner: "我", pinned: true, files: { sources: [], artifacts: [] } }] });
+        await page.evaluate(({ owner, token }) => {
+          localStorage.clear();
+          localStorage.setItem("wb:login-session", "google:" + owner);
+          localStorage.setItem("wb:demo-mode", "off");
+          localStorage.setItem("wb:model-access", JSON.stringify({ token, expiresAt: Date.now() + 3600000 }));
+        }, { owner, token: cloudTestToken(owner) });
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.waitForSelector(CHAT_TEXTAREA, { timeout: 15000 });
+      }
+      const root = "[data-chat-header]";
+      const readLayout = () => page.$eval(root, header => {
+        const rect = el => el ? { left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right, top: el.getBoundingClientRect().top, width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height } : null;
+        const group = header.querySelector("[data-header-title-group]");
+        const name = header.querySelector("[data-header-title]");
+        const breadcrumb = header.querySelector("[data-header-breadcrumb]");
+        const more = group.querySelector('button[aria-label="任务操作"],button[aria-label="项目操作"]');
+        const right = header.querySelector('button[aria-label="产物"],button[aria-controls="project-configuration"]');
+        const style = getComputedStyle(name);
+        return { header: rect(header), group: rect(group), name: rect(name), crumb: rect(breadcrumb), more: rect(more), right: rect(right),
+          label: name.textContent.trim(), fontWeight: style.fontWeight, lineHeight: style.lineHeight, fontSize: style.fontSize,
+          clipped: name.scrollWidth > name.clientWidth, moreCount: header.querySelectorAll('button[aria-label="任务操作"],button[aria-label="项目操作"]').length,
+          controls: [...header.querySelectorAll('button[data-sidebar-expand-trigger],button[aria-label="新建对话"]')].map(rect),
+          rightLabel: right?.getAttribute("aria-label"),
+        };
+      });
+      const near = (actual, expected, label) => assert.ok(Math.abs(actual - expected) <= 1, `${label}: ${actual} != ${expected}`);
+      const check = async (label, kind, collapsed = false) => {
+        await page.waitForFunction(({ root, label }) => document.querySelector(root + " [data-header-title]")?.textContent.trim() === label, { timeout: 10000 }, { root, label });
+        const layout = await readLayout();
+        assert.equal(layout.label, label);
+        assert.equal(layout.moreCount, 1, "仅一个 More");
+        assert.equal(layout.header.height, 48); assert.equal(layout.more.width, 24); assert.equal(layout.more.height, 24);
+        assert.equal(layout.fontSize, "14px"); assert.equal(layout.lineHeight, "22px");
+        assert.equal(layout.fontWeight, kind === "independent" ? "500" : "400");
+        near(layout.group.left, collapsed ? layout.controls.at(-1).right + (kind === "project" ? 8 : 12) : layout.header.left + 16, "左侧标题组位置");
+        near(layout.more.left, (layout.crumb ?? layout.name).right + 8, "More 与标题组固定间距");
+        assert.ok(layout.more.right <= layout.header.right - 16, "More 不得越界");
+        if (kind !== "project" || layout.right) {
+          assert.ok(layout.right); near(layout.right.right, layout.header.right - 16, "右侧按钮位置");
+          assert.ok(layout.more.right < layout.right.left);
+          if (kind !== "project") assert.equal(layout.rightLabel, "产物");
+        }
+        if (collapsed) {
+          assert.equal(layout.controls.length, 2); near(layout.controls[1].left, layout.controls[0].right + 8, "导航按钮间距");
+        } else assert.equal(layout.controls.length, 0);
+        return layout;
+      };
+      const openMenu = async kind => {
+        const label = kind === "project" ? "项目操作" : "任务操作";
+        const trigger = root + ` button[aria-label="${label}"]`;
+        // 视口切换及弹窗退场中，真实点击目标还可能暂时被上层覆盖。
+        await page.waitForFunction(trigger => {
+          const button = document.querySelector(trigger);
+          if (!button) return false;
+          const rect = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        }, { timeout: 10000 }, trigger);
+        await page.click(trigger);
+        const selector = `[data-operation-menu][role="menu"][aria-label="${label}"]`;
+        await page.waitForSelector(selector, { visible: true });
+        const menu = await page.$eval(selector, el => ({
+          left: el.getBoundingClientRect().left,
+          labels: [...el.querySelectorAll('[role="menuitem"]')].map(node => node.textContent.trim()),
+          right: el.getBoundingClientRect().right
+        }));
+        const layout = await readLayout();
+        const viewportWidth = await page.evaluate(() => window.innerWidth);
+        near(menu.left, Math.min(layout.more.left, viewportWidth - 192 - 8), "More 菜单左对齐或视口内收");
+        assert.ok(menu.left >= 8 && menu.right <= viewportWidth - 8);
+        for (const item of kind === "project" ? ["编辑项目信息", "移交项目", "归档", "删除"] : ["重命名", "归档", "删除"]) assert.ok(menu.labels.includes(item));
+        return selector;
+      };
+      const closeMenu = async selector => {
+        await page.click(root + ' [aria-expanded="true"][aria-haspopup="menu"]');
+        await page.waitForFunction(selector => !document.querySelector(selector), {}, selector);
+      };
+      await waitForText(page, title);
+      assert.ok(await clickSidebarTask(page, title));
+      await check(title, "independent");
+      const menu = await openMenu("independent");
+      await page.$eval(menu, el => [...el.querySelectorAll('[role="menuitem"]')].find(item => item.textContent.trim() === "重命名").click());
+      await page.waitForSelector('input[aria-label="任务名称"]');
+      await page.$eval('input[aria-label="任务名称"]', el => { el.select(); });
+      await page.type('input[aria-label="任务名称"]', longTitle);
+      await page.$eval('[role="dialog"] button[type="submit"]', el => el.click());
+      await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
+      await check(longTitle, "independent");
+      assert.ok(await clickAria(page, "收起侧边栏"));
+      await page.waitForSelector(root + ' button[data-sidebar-expand-trigger]');
+      await check(longTitle, "independent", true);
+      assert.ok(await clickAria(page, "展开侧边栏"));
+      await page.waitForFunction(() => !document.querySelector('[data-chat-header] button[data-sidebar-expand-trigger]'));
+      await page.setViewport({ width: 375, height: 900, deviceScaleFactor: 1 });
+      await page.waitForSelector(root + ' button[data-sidebar-expand-trigger]');
+      const narrow = await check(longTitle, "independent", true);
+      assert.ok(narrow.clipped, "窄屏长标题截断，不遮 More");
+      await closeMenu(await openMenu("independent"));
+      await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+      await page.waitForFunction(() => !document.querySelector('[data-chat-header] button[data-sidebar-expand-trigger]'));
+      if (!await clickSidebarTask(page, child)) {
+        assert.ok(await clickText(page, project)); assert.ok(await clickSidebarTask(page, child));
+      }
+      await check(child, "project-task");
+      const childMenu = await openMenu("project-task");
+      await page.$eval(childMenu, el => [...el.querySelectorAll('[role="menuitem"]')].find(item => item.textContent.trim() === "重命名").click());
+      await page.waitForSelector('input[aria-label="任务名称"]');
+      await page.$eval('input[aria-label="任务名称"]', el => { el.select(); });
+      const longChild = "这是一个很长的项目内任务名称用来验证小屏幕下保留操作入口";
+      await page.type('input[aria-label="任务名称"]', longChild);
+      await page.$eval('[role="dialog"] button[type="submit"]', el => el.click());
+      await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
+      await check(longChild, "project-task");
+      await page.setViewport({ width: 375, height: 900, deviceScaleFactor: 1 });
+      await page.waitForSelector(root + ' button[data-sidebar-expand-trigger]');
+      assert.ok((await check(longChild, "project-task", true)).clipped);
+      await closeMenu(await openMenu("project-task"));
+      await page.$eval(root + ' [data-header-breadcrumb] button', el => el.click());
+      await check(project, "project", true);
+      await closeMenu(await openMenu("project"));
+      await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+      await page.waitForFunction(() => !document.querySelector('[data-chat-header] button[data-sidebar-expand-trigger]'));
+      await check(project, "project");
+      const projectMenu = await openMenu("project");
+      await closeMenu(projectMenu);
+      const toggleSelector = root + ' button[aria-controls="project-configuration"]';
+      const wasOpen = await page.$eval(toggleSelector, el => el.getAttribute("aria-expanded"));
+      await page.click(toggleSelector);
+      assert.notEqual(await page.$eval(toggleSelector, el => el.getAttribute("aria-expanded")), wasOpen, "配置开关仍生效");
+      await page.click(toggleSelector);
+      await page.$eval(root + ' [data-header-breadcrumb] button', el => el.click());
+      await waitForText(page, "新建项目");
+      assert.equal(await page.$(root + ' button[aria-label="项目操作"]'), null, "点击上级返回项目列表");
+    }, demo ? { isolated: true, skipSplash: true } : { isolated: true, skipSplash: true, login: false, modelAutostart: false, ready: async () => {} });
+  });
+}
