@@ -13,6 +13,8 @@ export type AgentStreamCallbacks = {
   onFailed: () => void;
   onError: (message: string) => void;
   onPaused?: () => void;
+  // 释放本轮临时缓存；收齐、失败、暂停与取消均只通知一次。
+  onSettled?: () => void;
 };
 
 type StreamRunner = (options: StreamChatOptions) => Promise<void>;
@@ -60,6 +62,14 @@ export function startAgentStream({
   const abortController = new AbortController();
   // 按 runId 登记：answer.end 后连接未关又开新一轮时，两条连接都要留着可中止。
   controller.registerController(conversationId, runId, abortController);
+  let settled = false;
+  const settle = () => {
+    if (settled) return;
+    settled = true;
+    abortController.signal.removeEventListener("abort", settle);
+    callbacks.onSettled?.();
+  };
+  abortController.signal.addEventListener("abort", settle, { once: true });
   let sawAnswerEnd = false;
   let sawRunEnd = false;
   let sawRunPaused = false;
@@ -87,6 +97,7 @@ export function startAgentStream({
     if (event.type === "run.paused") { sawRunPaused = true; controller.phaseEnd(conversationId, runId); callbacks.onPaused?.(); }
     if (event.type === "run.error") sawRunError = true;
     callbacks.onEvent(event);
+    if (event.type === "run.end" || event.type === "run.error" || event.type === "run.paused") settle();
     // 整轮收齐或明确报错时立刻清理本轮；正文结束（answer.end）不在这里清理，
     // 因为推荐追问还在路上，连接可能仍然开着。
     if (event.type === "run.end" || event.type === "run.error") {
@@ -145,5 +156,5 @@ export function startAgentStream({
     controller.clearState(conversationId, runId);
     callbacks.onFailed();
     callbacks.onError(error?.message ?? "模型调用失败");
-  });
+  }).finally(settle);
 }
