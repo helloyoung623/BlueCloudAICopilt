@@ -73,6 +73,8 @@ import { ProjectArchivePage, ProjectHeaderMenuHost, ProjectHomePage, ProjectList
 import { SidebarHost } from "./sidebar/SidebarHost";
 import { readStoredSidebarWidth, storeSidebarWidth } from "./sidebar/sidebar-width";
 import { DeleteChatTaskDialog, DeleteProjectDialog, SearchDialog } from "./dialogs/AppDialogs";
+import type { SuggestMode } from "./home/suggestion-catalog";
+import { initialRotation, nextTask } from "./home/suggestion-selection";
 import { HomeView } from "./home/HomeView";
 import { ChatHeader, TaskHeaderMenu, TaskHeaderArtifacts } from "./chat/ChatHeader";
 import { appViewReducer, getViewFlags } from "./view-state";
@@ -859,6 +861,15 @@ export default function App() {
     setStage("idle");
   };
 
+  const suggestionScope = isDemoMode ? "demo" : `real:${cloudConversationAccount() ?? ""}`;
+  const [rotation, setRotation] = useState(() => initialRotation(suggestionScope));
+  if (rotation.scope !== suggestionScope) setRotation(initialRotation(suggestionScope));
+  const markSuggestionsSeen = useCallback((mode: SuggestMode) => {
+    setRotation(current => current.scope !== suggestionScope || current.seen[mode] ? current : {
+      ...current, seen: { ...current.seen, [mode]: true },
+    });
+  }, [suggestionScope]);
+
   const handleNewChat = () => {
     setMobileNavigationOpen(false);
     generationRuns.invalidateGlobal();
@@ -876,6 +887,11 @@ export default function App() {
     // 新建任务后直接把光标放进输入框：延后一个宏任务，等「旧对话 → 新首页」
     // 的重渲染结束、新挂载的 ChatInput 订阅上焦点请求后再发（三处输入框统一生效）。
     setTimeout(requestInputFocus, 0);
+  };
+  // 打开资料库等内部导航也会重置输入区，只有明确新建任务才轮换。
+  const startNewTask = () => {
+    setRotation(nextTask);
+    handleNewChat();
   };
   // 技能 / 专家页点「创建技能 / 创建专家」（Figma 11195:211056）：
   // 不弹表单，回到新任务首页，把提示词与「创建技能助手 / 创建专家助手」内联 token
@@ -1469,7 +1485,7 @@ export default function App() {
     dispatchView({ type: "open", view: "library" });
   };
   const handleNewProjectTask = (projectId: number) => {
-    handleNewChat();
+    startNewTask();
     setSelectedProjectId(projectId);
   };
   // 有任务名时顶部就用任务名，和侧栏保持一致；只有尚未命名的新对话才退回首条消息摘要。
@@ -1930,7 +1946,7 @@ export default function App() {
   };
   const sidebarHandlers = useLatestHandlers({
     onClose: () => { if (isMobile) setMobileNavigationOpen(false); else setSidebarOpen(false); },
-    onNewChat: handleNewChat,
+    onNewChat: startNewTask,
     onOpenProjects: handleOpenProjects,
     onOpenAutomation: handleOpenAutomation,
     onOpenArchive: handleOpenArchive,
@@ -2067,7 +2083,7 @@ export default function App() {
           mobile={isMobile}
           sidebarOpen={!isMobile && (sidebarOpen || workbenchFullscreen)}
           onSidebarToggle={() => setSidebarOpen(o => !o)}
-          onNewChat={handleNewChat}
+          onNewChat={startNewTask}
         />
         )}
         {libraryEverOpened && (
@@ -2078,7 +2094,7 @@ export default function App() {
         </div>
         )}
         {libraryOpen ? null : automationOpen
-          ? <Suspense fallback={null}><AutomationView tasks={automationTasks} onTasksChange={applyTasks} onLaunchChat={handleLaunchAutomationChat} onRunTask={handleRunAutomationTask} onLocateRun={handleLocateRunRecord} navCollapsed={!isMobile && !sidebarOpen} onSidebarToggle={() => setSidebarOpen(o => !o)} onNewChat={handleNewChat} conversations={history.map(item => ({ id: item.id, title: item.title }))} projects={projects.filter(project => !project.archived)} onCreateProject={createProject} /></Suspense>
+          ? <Suspense fallback={null}><AutomationView tasks={automationTasks} onTasksChange={applyTasks} onLaunchChat={handleLaunchAutomationChat} onRunTask={handleRunAutomationTask} onLocateRun={handleLocateRunRecord} navCollapsed={!isMobile && !sidebarOpen} onSidebarToggle={() => setSidebarOpen(o => !o)} onNewChat={startNewTask} conversations={history.map(item => ({ id: item.id, title: item.title }))} projects={projects.filter(project => !project.archived)} onCreateProject={createProject} /></Suspense>
           : archiveOpen
           ? <ProjectArchivePage
               projects={projects}
@@ -2242,6 +2258,8 @@ export default function App() {
                 }}
               />
           : <HomeView
+              suggestionRounds={rotation.rounds}
+              onSuggestionsSeen={markSuggestionsSeen}
               input={input}
               inputTokens={inputTokens}
               onInputChange={handleInputChange}

@@ -167,12 +167,17 @@ test("演示模式追问演示数据时走真实对话，不进入 PPT 流程", 
   }, opts);
 });
 
-test("非演示模式的两个快捷入口交给真实模型，不返回固定示例回复", { timeout: 120000 }, async () => {
+test("非演示模式不推荐未接入的邮件能力，两条原快捷文案仍交给真实模型", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock }) => {
     await enterRealMode(page);
 
-    // 邮件快捷入口：应产生 /api/chat 请求，而不是写死的 Outlook 卡片示例。
-    await clickShortcut(page, EMAIL_SHORTCUT);
+    await waitForHome(page);
+    const recommendations = await page.$$eval("[data-suggest-in]", nodes => nodes.map(n => n.textContent.trim()));
+    assert.equal(recommendations.length, 3);
+    assert.ok(!recommendations.includes(EMAIL_SHORTCUT));
+    assert.ok(!recommendations.includes(AUTOMATION_SHORTCUT));
+    // 即使从历史记录复制旧快捷文案，也必须请求 /api/chat，不能命中演示卡片。
+    assert.ok(await sendMessage(page, EMAIL_SHORTCUT));
     await waitForCalls(mock, 1);
     await waitForText(page, `已收到：${EMAIL_SHORTCUT}`);
     await waitForIdle(page);
@@ -182,7 +187,9 @@ test("非演示模式的两个快捷入口交给真实模型，不返回固定�
     assert.ok(mock.calls[0].body.modelToken, "真实模式应携带已解锁的模型凭证");
 
     // 自动化快捷入口：同样交给真实模型，不返回写死的「已创建自动化任务」示例。
-    await clickShortcut(page, AUTOMATION_SHORTCUT);
+    assert.ok(await clickText(page, "新任务"));
+    await waitForHome(page);
+    assert.ok(await sendMessage(page, AUTOMATION_SHORTCUT));
     await waitForCalls(mock, 2);
     await waitForText(page, `已收到：${AUTOMATION_SHORTCUT.slice(0, 30)}`);
     await waitForIdle(page);
