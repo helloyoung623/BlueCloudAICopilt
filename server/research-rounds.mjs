@@ -111,7 +111,7 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
   }
 
   const enabled = allowsResearch(state, ctx) && Boolean(base) && (Boolean(company) || Boolean(ctx.reviewResearch))
-  if(company && !enabled)stopReason='unavailable'
+  if(company && !enabled)stopReason=stopped()?'stopped':!budget.remaining()||remaining()<1500?'budget':'unavailable'
   const facets = researchFacets(question)
   const subject = base.replace(/^(?:调研|研究|分析)(?:一下)?/u, '').split(/的(?=.{0,6}(?:定价|市场|客户|价格|案例|风险))|[、，,]/)[0].trim() || base
   if (report || enabled) await read(sources, enabled ? 1 : 3)
