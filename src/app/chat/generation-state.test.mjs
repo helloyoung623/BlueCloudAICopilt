@@ -197,3 +197,13 @@ test("finalizeInterruptedMessages 这一轮已有正文消息时卡片挂在原�
   assert.equal(next[0].automation, card);
   assert.equal(next[0].text, "已经建好了");
 });
+
+test("无工具正文主动取消仍记录停止，真正正文收尾不加停止状态", () => {
+  const messages = [msg("user", { text: "问题" }), msg("ai", { text: "半截", streaming: true, runId: 7 })];
+  const stopped = finalizeInterruptedMessages(messages, { runId: 7, interrupted: true });
+  assert.equal(stopped[1].stopped, true);
+  assert.equal(stopped[1].streaming, false);
+  assert.equal(stopped[1].text, "半截");
+  const completed = finalizeBodyOnlyMessages(messages, { runId: 7 });
+  assert.equal(completed[1].stopped, undefined);
+});

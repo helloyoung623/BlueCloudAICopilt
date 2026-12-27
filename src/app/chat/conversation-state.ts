@@ -1,3 +1,4 @@
+import { conversationActivity } from "./generation-state.ts";
 import type { HistoryItem, Message } from "./types.ts";
 
 // ES2020 lib 没有 Array.prototype.findLastIndex；本地实现避免改 target/lib 引起运行时兼容变化。
@@ -77,12 +78,12 @@ export function deriveUnreadState(
   const nextThinking = new Map<number, boolean>();
 
   history.forEach(item => {
-    const thinking = item.messages.some(message => message.role === "process" && Boolean(message.thinking));
+    const activity = conversationActivity(item.messages);
+    const thinking = activity.running;
     nextThinking.set(item.id, thinking);
     if (thinking) thinkingIds.add(item.id);
     const wasThinking = previousThinking.get(item.id) ?? false;
-    const hasAnswer = item.messages.some(message => message.role === "ai" || message.role === "result");
-    if (wasThinking && !thinking && hasAnswer) finishedIds.push(item.id);
+    if (wasThinking && activity.completed) finishedIds.push(item.id);
   });
 
   let unread: Set<number> | null = null;
@@ -143,9 +144,9 @@ export function deriveRunningTaskIds(
 ): Set<number> {
   const running = new Set<number>();
   conversations.forEach(item => {
-    if (item.messages.some(message => message.role === "process" && message.thinking)) running.add(item.id);
+    if (conversationActivity(item.messages).running) running.add(item.id);
   });
-  if (activeId !== null && activeIsRunning) running.add(activeId);
+  if (activeId !== null && activeIsRunning && !conversationActivity(conversations.find(item => item.id === activeId)?.messages ?? []).pending) running.add(activeId);
   return running;
 }
 

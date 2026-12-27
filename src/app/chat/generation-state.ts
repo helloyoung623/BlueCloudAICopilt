@@ -44,6 +44,36 @@ export const waitForConfirmation = (state: GenerationState): GenerationState => 
 
 export const isGenerating = (state: GenerationState | undefined): boolean => Boolean(state?.generating);
 
+// 会话状态由同一份消息派生：工具阶段退出不代表正文流结束；待确认不是运行或完成。
+export function conversationActivity(messages: readonly Message[]) {
+  const pending = messages.some(message =>
+    message.approval?.status === "pending" || message.intentConfirmation?.status === "pending");
+  // 完成只能认最后一次提问对应的回答；失败或取消不能拿旧历史的回答冒充本轮已完成。
+  let userIndex = -1;
+  let turnStart = -1;
+  let answer: Message | undefined;
+  for (let i = 0; i < messages.length; i++) {
+    const message = messages[i];
+    if (message.role === "user") {
+      userIndex = i;
+      if (!message.hidden) turnStart = i;
+      answer = undefined;
+    }
+    else if (message.role === "ai" || message.role === "result") answer = message;
+  }
+  // 多轮确认复用的 process 可能位于隐藏答复前面，因此从最近可见的提问起看本轮。
+  const running = !pending && messages.some((message, index) => index > turnStart && !message.stopped && (
+    (message.role === "process" && message.thinking && !message.waitingApproval && !message.waitingIntentId)
+    || (message.role === "ai" && (message.streaming || message.automationPending))
+  ));
+  // 刷新后 runId 可能重用，不能把更早可见轮次的 stopped 误关联到新一轮。
+  const stopped = answer && messages.some((message, index) =>
+    index > turnStart && message.stopped && (answer.runId === undefined || message.runId === answer.runId));
+  const completed = Boolean(!pending && !running && answer && !answer.stopped && !stopped
+    && !answer.approval && !answer.intentConfirmation && messages[userIndex]?.sendState !== "failed");
+  return { pending, running, completed };
+}
+
 // 连接层面结束时这一轮属于哪种结局。
 //
 // 服务端可能只发一半就把连接关掉（EOF），既没有 answer.end 也没有 run.end。
@@ -133,7 +163,11 @@ function finalizeRound(
     if (message.role === "ai" && message.streaming) {
       changed = true;
       if (!(message.text ?? "").trim()) continue;
-      result.push(finalizeBodyMessage(message, runId, card));
+      const finalized = finalizeBodyMessage(message, runId, card);
+      // 无工具轮没有 process 可承载 stopped；用同一字段记录本轮半截正文的取消，防止后台误报完成。
+      result.push(interrupted && options?.interrupted && !message.bodyDone
+        && (runId === undefined || message.runId === runId)
+        ? { ...finalized, stopped: true } : finalized);
       if (message.runId === runId) keptBody = true;
       continue;
     }

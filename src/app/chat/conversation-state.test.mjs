@@ -485,3 +485,68 @@ test("retryUserMessages：沿用原用户消息重新挂执行过程，不追加
   assert.equal(next[2], process, "执行过程接在原用户消息之后");
   assert.equal(failed.sendState, "failed", "不修改原消息对象");
 });
+
+test("后台任务正文流式与 answer.end 后等待收尾均保持运行，真正结束才未读", () => {
+  let state = withConversations([{ id: 1, title: "A", messages: [] }, { id: 2, title: "B", messages: [] }], null);
+  const prompt = msg("user", { text: "当前请求" });
+  const update = (id, messages) => {
+    state = conversationReducer(state, { type: "updateMessages", id, updater: messages });
+  };
+  const running = () => [...deriveRunningTaskIds(state.conversations, state.activeId, false)];
+  update(1, [prompt, msg("process", { thinking: true, runId: 1 })]);
+  update(2, [prompt, msg("process", { thinking: true, runId: 2 })]);
+  assert.deepEqual(running(), [1, 2]);
+  update(1, [prompt, msg("ai", { streaming: true, text: "正文一半", runId: 1 })]);
+  assert.deepEqual(running(), [1, 2]);
+  assert.deepEqual([...state.unread], []);
+  update(1, [prompt, msg("ai", { streaming: true, bodyDone: true, text: "正文已完等待收尾", runId: 1 })]);
+  assert.deepEqual(running(), [1, 2]);
+  assert.deepEqual([...state.unread], []);
+  update(1, [prompt, msg("ai", { streaming: false, bodyDone: true, text: "正文已完", runId: 1 })]);
+  assert.deepEqual(running(), [2]);
+  assert.deepEqual([...state.unread], [1]);
+  state = conversationReducer(state, { type: "select", id: 1 });
+  assert.deepEqual([...state.unread], []);
+});
+
+test("待确认、停止、失败及仅有旧历史不能冒充新一轮完成未读", () => {
+  const old = [msg("user"), msg("ai", { text: "旧回答", runId: 1 })];
+  const prompt = msg("user", { text: "新请求" });
+  const process = msg("process", { thinking: true, runId: 2 });
+  const cases = [
+    [prompt, { ...process, thinking: false, waitingApproval: true }, msg("ai", { approval: { status: "pending" } })],
+    [prompt, { ...process, thinking: false, waitingIntentId: "question" }, msg("ai", { intentConfirmation: { status: "pending" } })],
+    [{ ...prompt, sendState: "failed" }, msg("ai", { streaming: false, text: "半截失败", runId: 2 })],
+    [{ ...prompt, sendState: "failed" }],
+    [prompt, msg("ai", { streaming: false, bodyDone: true, stopped: true, text: "主动停止", runId: 2 })],
+    [prompt, { ...process, thinking: false, stopped: true }, msg("ai", { streaming: false, text: "半截", runId: 2 })],
+    [prompt],
+  ];
+  for (const terminal of cases) {
+    const active = [{ id: 1, title: "A", messages: [...old, prompt, process] }];
+    const previous = deriveUnreadState(active, new Map(), null, new Set());
+    const history = [{ ...active[0], messages: [...old, ...terminal] }];
+    assert.deepEqual([...deriveUnreadState(history, previous.thinking, null, previous.unread).unread], []);
+    assert.deepEqual([...deriveRunningTaskIds(history, null, false)], []);
+  }
+  const historical = [{ id: 1, title: "旧任务", messages: old }];
+  assert.equal(deriveUnreadState(historical, new Map(), null, new Set()).unread.size, 0);
+});
+
+test("审批/意图待确认时即使旧进程仍有thinking也不同时显示执行中", () => {
+  for (const waiting of [msg("ai", { approval: { status: "pending" } }), msg("ai", { intentConfirmation: { status: "pending" } })]) {
+    const history = [{ id: 1, title: "等待", messages: [msg("process", { thinking: true }), waiting] }];
+    assert.deepEqual([...deriveRunningTaskIds(history, 1, true)], []);
+    assert.deepEqual([...deriveUnreadState(history, new Map([[1, true]]), null, new Set()).unread], []);
+    assert.deepEqual([...derivePendingApprovalTaskIds(history)], [1]);
+  }
+});
+
+test("刷新后复用旧runId时不继承历史停止状态，多轮确认仍识别隐藏答复前的运行过程", () => {
+  const old = [msg("user"), msg("process", { runId: 1, stopped: true }), msg("ai", { runId: 1, stopped: true, text: "旧取消" })];
+  const next = [...old, msg("user", { text: "新请求" }), msg("process", { runId: 1, thinking: true }), msg("user", { hidden: true, text: "确认" })];
+  const history = [{ id: 1, title: "任务", messages: next }];
+  assert.deepEqual([...deriveRunningTaskIds(history, null, false)], [1]);
+  const finished = [{ ...history[0], messages: [...next.map(message => message.thinking ? {...message, thinking:false} : message), msg("ai", { runId: 1, text: "新回答" })] }];
+  assert.deepEqual([...deriveUnreadState(finished, new Map([[1,true]]), null, new Set()).unread], [1]);
+});
