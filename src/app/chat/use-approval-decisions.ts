@@ -20,7 +20,7 @@ import { APP_PROJECTS_KEY, APP_CONVERSATIONS_KEY, sanitizeConversationsForPersis
 export function useApprovalDecisions({
     activeHistoryIdRef, conversationStore, applyToConversation, persistLocalApproval,
     projectsRef, persistProjects, setProjects, performDeleteChatTask, activeHistoryId,
-    isDemoMode, setHistory
+    isDemoMode, modeSwitchSeq, setHistory
 }: {
   activeHistoryIdRef: React.RefObject<number | null>;
   conversationStore: ConversationStore;
@@ -32,6 +32,7 @@ export function useApprovalDecisions({
   performDeleteChatTask: (id: number) => void;
   activeHistoryId: number | null;
   isDemoMode: boolean;
+  modeSwitchSeq: React.RefObject<number>;
   setHistory: React.Dispatch<React.SetStateAction<HistoryItem[]>>;
 }) {
   // 审批恢复的同步防重：submitting 是 React state（异步），同一 tick 双击时两次读到的都是 false，
@@ -201,8 +202,22 @@ export function useApprovalDecisions({
       return { outcome, retryable, status, processStatus };
     };
     const convId = activeHistoryId;
+    // 恢复流没有首轮闭包，沿用审批卡自身的来源，不按最后一条用户消息猜测归属。
+    const source = conversationStore.getState().conversations.find(item => item.id === convId)
+      ?.messages.find(item => item.approval?.approvalId === approval.approvalId);
+    const replyOrigin = { contextScope: source?.contextScope, replyToOperationId: source?.replyToOperationId,
+      materialTurn: source?.materialTurn, contextDetached: source?.contextDetached };
+    const stillInProject = conversationStore.captureScope(convId);
+    const modeAtStart = modeSwitchSeq.current;
+    const owner = cloudConversationAccount();
+    const sameScope = () => isDemoMode === getDemoMode() && owner === cloudConversationAccount()
+      && modeAtStart === modeSwitchSeq.current && stillInProject();
     const demoOutcome = isDemoMode ? await ensureDemoModelResult() : null;
     const request = isDemoMode ? (demoOutcome && "request" in demoOutcome ? demoOutcome.request : null) : currentModelRequest();
+    if (!sameScope()) {
+      resumeStartedApprovals.current.delete(approval.approvalId);
+      return;
+    }
     if (!request) {
       // 还没真正发出请求就放弃：释放占位，避免演示模式下一次偶发失败把审批永久锁死。
       resumeStartedApprovals.current.delete(approval.approvalId);
@@ -214,6 +229,7 @@ export function useApprovalDecisions({
     // 只累计执行时间，排除等待用户决定的时间。
     const resumeStarted = Date.now();
     void resumeChat({ threadId: approval.threadId, approvalId: approval.approvalId, decision, scope, model: request.model, modelToken: request.token, signal: controller.signal, onEvent: event => {
+      if (!sameScope()) return;
       if (event.type === "run.resume" || event.type === "approval.required" || event.type === "answer.start" || event.type === "message.delta" || event.type === "run.end" || event.type === "run.paused" || event.type === "run.error" || event.type === "tool.result") {
         // 交给与首轮相同的 reducer/事件映射：这里在刷新恢复时不依赖旧闭包，按消息的 runId 回填。
         const data = event.data as Record<string, unknown>;
@@ -227,7 +243,7 @@ export function useApprovalDecisions({
           }));
           if (typeof data.conversationKey === "string") setHistory(items => items.map(item => item.id === convId ? { ...item, conversationKey: data.conversationKey as string } : item));
         } else if (event.type === "approval.required") {
-          applyToConversation(convId, prev => [...prev, { role: "ai", text: "", runId: prev.slice().reverse().find(message => message.runId !== undefined)?.runId, instant: true, approval: { threadId: String(data.threadId), approvalId: String(data.approvalId), label: String(data.label), summary: String(data.summary), targetName: typeof data.targetName === "string" ? data.targetName : undefined, status: "pending", conversationKey: typeof data.conversationKey === "string" ? data.conversationKey : undefined } }]);
+          applyToConversation(convId, prev => [...prev, { role: "ai", ...replyOrigin, text: "", runId: prev.slice().reverse().find(message => message.runId !== undefined)?.runId, instant: true, approval: { threadId: String(data.threadId), approvalId: String(data.approvalId), label: String(data.label), summary: String(data.summary), targetName: typeof data.targetName === "string" ? data.targetName : undefined, status: "pending", conversationKey: typeof data.conversationKey === "string" ? data.conversationKey : undefined } }]);
         } else if (event.type === "tool.result" && typeof data.approvalId === "string") {
           applyToConversation(convId, prev => prev.map(message => {
             const current = message.approval;
@@ -257,23 +273,24 @@ export function useApprovalDecisions({
           });
           toast.error(String(data.message ?? "审批恢复失败"));
         } else if (event.type === "answer.start") {
-          applyToConversation(convId, prev => [...prev, { role: "ai", text: "", streaming: true, needsTypewriter: true, runId: prev.find(message => message.approval?.approvalId === approval.approvalId)?.runId }]);
+          applyToConversation(convId, prev => [...prev, { role: "ai", ...replyOrigin, text: "", streaming: true, needsTypewriter: true, runId: prev.find(message => message.approval?.approvalId === approval.approvalId)?.runId }]);
         } else if (event.type === "message.delta") {
-          applyToConversation(convId, prev => { const i = findLastIndex(prev, message => message.role === "ai" && message.streaming); return i < 0 ? prev : prev.map((message, index) => index === i ? { ...message, text: message.text + String(data.text ?? "") } : message); });
+          applyToConversation(convId, prev => { const i = findLastIndex(prev, message => message.role === "ai" && message.streaming && message.runId === source?.runId); return i < 0 ? prev : prev.map((message, index) => index === i ? { ...message, text: message.text + String(data.text ?? "") } : message); });
         } else if (event.type === "run.end") {
           applyToConversation(convId, prev => {
             const targetRunId = prev.find(item => item.approval?.approvalId === approval.approvalId)?.runId;
-            const next = prev.map(message => message.role === "ai" && message.streaming ? { ...message, streaming: false, bodyDone: true, followUps: Array.isArray(data.followUps) ? data.followUps as string[] : [], followUpsReady: true, at: Date.now(), instant: true } : message)
+            const next = prev.map(message => message.role === "ai" && message.streaming && message.runId === targetRunId ? { ...message, streaming: false, bodyDone: true, followUps: Array.isArray(data.followUps) ? data.followUps as string[] : [], followUpsReady: true, at: Date.now(), instant: true } : message)
               .map(message => message.role === "process" && message.runId === targetRunId ? { ...message, thinking: false, waitingApproval: false, processDurationMs: (message.processDurationMs ?? 0) + Date.now() - resumeStarted, processStatus: undefined } : message);
             if (!data.questionRequired) return next;
             const question = data.questionRequired as { id: string; questions: IntentQuestion[] };
             const intro = typeof data.text === "string" && data.text.trim() ? data.text : "好的，我先确认几个细节。";
-            return [...next, { role: "ai", text: intro, runId: targetRunId, intentConfirmation: { id: question.id, questions: question.questions, answers: {}, current: 0, status: "pending" } }];
+            return [...next, { role: "ai", ...replyOrigin, text: intro, runId: targetRunId, intentConfirmation: { id: question.id, questions: question.questions, answers: {}, current: 0, status: "pending" } }];
           });
           if (data.questionRequired) persistLocalApproval();
         }
       }
     }     }).catch(error => {
+      if (!sameScope()) return;
       const text = String(error?.message ?? "审批恢复失败");
       const failure = error as Error & { status?: number; code?: string; outcome?: "not_executed" | "executed" | "unknown"; retryable?: boolean };
       const expired = Number(failure.status) === 410 || failure.code === "APPROVAL_EXPIRED";

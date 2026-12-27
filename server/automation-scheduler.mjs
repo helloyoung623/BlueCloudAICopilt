@@ -1,3 +1,4 @@
+import { historyTurns, packTurns } from '../src/app/chat/turn-context.mjs'
 import { bindTaskAdapter, observeEvent, taskOutcomeOf } from './agent-metrics.mjs'
 import { createTaskOutcome } from './task-outcome.mjs'
 import { EventEmitter } from 'node:events'
@@ -11,11 +12,18 @@ import { schedulerPool,schedulerStore } from './automation-scheduler-store.mjs'
 // Existing tool execution is real; unattended mode is intentionally restricted
 // to read-only tools. Files, interactive workbenches and external side effects
 // do not currently have autonomous contracts and must never report fake success.
-const sourceText=message=>typeof message.plainText==='string'?message.plainText:typeof message.text==='string'?message.text:''
+export function scheduledContext(job) {
+  const { task, conversation } = job
+  const scope = { owner: job.owner_id, demo: false, projectId: conversation?.projectId ?? null, conversationId: conversation?.id ?? null }
+  const ids = [task.targetConversationId, task.sourceConversationId].filter(Number.isSafeInteger)
+  const usable = !task.newSessionEachRun && (!ids.length || ids.includes(scope.conversationId))
+    && (task.projectId == null || task.projectId === scope.projectId)
+  const turns = historyTurns(usable ? conversation?.messages ?? [] : [], scope, true)
+  const { messages, summary } = packTurns(turns, String(task.prompt ?? ''))
+  return { messages, ...(summary ? { turnContext: { ...scope, summary } } : {}) }
+}
 export function scheduledMessages(job) {
-  const context=(job.conversation?.messages??[]).filter(m=>['user','ai'].includes(m.role)&&!m.hidden&&!m.sendState&&!m.streaming)
-    .map(m=>({role:m.role==='ai'?'assistant':'user',content:sourceText(m).slice(0,20000)})).filter(m=>m.content.trim()).slice(-19)
-  return [...context,{role:'user',content:String(job.task.prompt??'').slice(0,20000)}]
+  return scheduledContext(job).messages
 }
 export function unsupportedScheduledTask(job,messages) {
   const text=String(job.task.prompt??'')
@@ -76,11 +84,12 @@ export async function executeScheduledTask(job,{
     return {code,durationMs:Date.now()-start,...detail,taskOutcome,
       ...(unsafeToRetry(taskOutcome)?{retryable:false}:{})}
   }
-  const messages=scheduledMessages(job)
+  const context=scheduledContext(job)
+  const {messages}=context
   if(unsupportedScheduledTask(job,messages)){res.task.event('task.signal','unsupported');return result('unsupported')}
   if(!secret){res.task.event('run.error');return result('model_error')}
   const modelToken=issueModelToken({secret,scope:'scheduled',userId:job.owner_id,ttlMs:120000})
-  const req=Readable.from([Buffer.from(JSON.stringify({messages,modelToken,automationRun:true,runId:Date.now()}))])
+  const req=Readable.from([Buffer.from(JSON.stringify({...context,modelToken,automationRun:true,runId:Date.now()}))])
   req.headers={};req.socket={remoteAddress:'127.0.0.1'};req.method='POST';req.url='/api/chat'
   const unbind=bindTaskAdapter(res,res.task)
   let timedOut=false

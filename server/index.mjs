@@ -1,3 +1,4 @@
+import { inboundTurns, validContext, historyNote } from './turn-context.mjs'
 import { observeAgentRun, observeEvent } from './agent-metrics.mjs'
 import { authenticatedChatOwner } from './cloud-conversations.mjs'
 import { randomUUID } from 'node:crypto'
@@ -231,12 +232,10 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
 
   const verifiedConversation = body.conversationKey ? readConversationToken(body.conversationKey) : null
   if (body.conversationKey && !verifiedConversation) { sendJson(res, 400, { error: 'conversationKey 格式无效' }); return }
-  const messages = Array.isArray(body.messages)
-    ? body.messages
-      .filter(m => m && typeof m.content === 'string' && m.content.trim())
-      .map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content.slice(0, 20000) }))
-      .slice(-20)
-    : []
+  const { messages, summary, tooLong } = inboundTurns(body.messages)
+  if (tooLong) {
+    sendJson(res, 413, { error: '消息超过长度限制', outcome: 'not_executed', retryable: false }); return
+  }
   if (!messages.length) {
     sendJson(res, 400, { error: 'messages is empty' }); return
   }
@@ -334,6 +333,9 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     sendJson(res, 403, { error: selection.error }); return
   }
   const demoMode = selection.scope === 'demo'
+  if (body.turnContext !== undefined && !validContext(body.turnContext, owner, demoMode, body.reportExport)) {
+    sendJson(res, 400, { error: '上下文不可用', outcome: 'not_executed', retryable: false }); return
+  }
   const materials = reading ? validateMaterials(body.materials, { owner, demoMode, scheduledOwner }) : null
   if (reading && (!materials || !rawLastUserText || body.workbench || body.automationSeed || body.continuation)) {
     sendJson(res, 400, { error: '附件不可用', outcome: 'not_executed', retryable: false })
@@ -505,6 +507,9 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
       get activeRes() { return activeRes }, set activeRes(value) { activeRes = value },
     },
   })
+  // 仅保留在请求闭包中，不写审批检查点，不参与工具、历史确认及幂等判断。
+  ctx.historyNote = historyNote(body.turnContext?.summary ?? summary)
+  ctx.recentCount = lastUserMessageIndex
   const input = {
     messages,
     lastUserContent,

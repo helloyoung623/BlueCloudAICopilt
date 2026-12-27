@@ -58,7 +58,9 @@ type RunEventInput = {
   runId: number;
   text: string;
   processStarted: number;
-  sameOwner: () => boolean;
+  sameScope: () => boolean;
+  // 保留发送时的同一个对象，材料读取完成后才会确定 materialTurn。
+  replyOrigin: Readonly<Required<Pick<Message, "contextScope" | "replyToOperationId" | "materialTurn">>>;
   isOperationConfirmed: () => boolean;
   persistLocalApproval: () => void;
   applyToConversation: ApplyToConversation;
@@ -80,7 +82,7 @@ type RunEventInput = {
 
 // 每次真实发送独立创建回调，仍由原请求控制器负责连接和轮次守卫。
 export function createChatRunCallbacks({
-  convId, runId, text, processStarted, sameOwner, isOperationConfirmed, persistLocalApproval,
+  convId, runId, text, processStarted, sameScope, replyOrigin, isOperationConfirmed, persistLocalApproval,
   applyToConversation, setHistory, activeHistoryIdRef, realToolMode, confirmedByRound, readyReportFiles,
   reportOwner, reportExport, modelRequest, t, isRetry, retryBase, retryFrom, clearProcessAndFail,
   getWorkbenchCard, clearWorkbenchIntent, handleWorkbenchEvent,
@@ -94,20 +96,20 @@ export function createChatRunCallbacks({
   let verifyState: Message["verify"];
 
   const saveAnswer = () => {
-    if (!isOperationConfirmed() || !sameOwner()) return;
+    if (!isOperationConfirmed() || !sameScope()) return;
     // 同步 store 先于 React 提交，不能等待下一次防抖才写入完成的正文。
     persistLocalApproval();
     void flushCloudHistory();
   };
   const handleEvent = (event: AgentEvent) => {
-    if (!sameOwner() || isAutomationRejected()) return;
+    if (!sameScope() || isAutomationRejected()) return;
     if (event.type === "approval.required") {
       const data = event.data as Record<string, unknown>;
       const approval = { threadId: String(data.threadId), approvalId: String(data.approvalId), label: String(data.label), summary: String(data.summary), status: "pending" as const, targetName: typeof data.targetName === "string" ? data.targetName : undefined, conversationKey: typeof data.conversationKey === "string" ? data.conversationKey : undefined };
       applyToConversation(convId, prev => {
         const existing = findLastIndex(prev, message => message.role === "ai" && message.runId === runId);
         if (existing >= 0) return prev.map((message, index) => index === existing ? { ...message, approval } : message);
-        return [...prev, { role: "ai", text: "", approval, runId, instant: true }];
+        return [...prev, { role: "ai", ...replyOrigin, text: "", approval, runId, instant: true }];
       });
       if (typeof data.conversationKey === "string") setHistory(items => items.map(item => item.id === convId ? { ...item, conversationKey: data.conversationKey as string } : item));
     }
@@ -156,7 +158,7 @@ export function createChatRunCallbacks({
         // 从弹窗发起创建时卡片要等 run.end 兜底生成，这期间也别先出操作项。
         const { pendingCard, cardPending } = readPendingCard();
         const workbench = getWorkbenchCard();
-        if (!next.some(m => m.role === "ai" && m.streaming)) next.push({ role: "ai", text: "", instant: true, streaming: true, needsTypewriter: true, runId, ...(workbench ? { workbench } : {}), ...(pendingCard ? { automation: pendingCard } : {}), ...(cardPending ? { automationPending: true } : {}), ...(verifyState ? { verify: verifyState } : {}) });
+        if (!next.some(m => m.role === "ai" && m.streaming)) next.push({ role: "ai", ...replyOrigin, text: "", instant: true, streaming: true, needsTypewriter: true, runId, ...(workbench ? { workbench } : {}), ...(pendingCard ? { automation: pendingCard } : {}), ...(cardPending ? { automationPending: true } : {}), ...(verifyState ? { verify: verifyState } : {}) });
         return next;
       });
       // 指针推进由 ChatView 内部的 ChatMessageRow（打字完成回调 advance）负责，
@@ -176,12 +178,12 @@ export function createChatRunCallbacks({
           aiAppended = true;
           const { pendingCard, cardPending } = readPendingCard();
           const workbench = getWorkbenchCard();
-          next.push({ role: "ai", text: fullText, instant: true, streaming: true, needsTypewriter: true, runId, ...(workbench ? { workbench } : {}), ...(pendingCard ? { automation: pendingCard } : {}), ...(cardPending ? { automationPending: true } : {}), ...(verifyState ? { verify: verifyState } : {}) });
+          next.push({ role: "ai", ...replyOrigin, text: fullText, instant: true, streaming: true, needsTypewriter: true, runId, ...(workbench ? { workbench } : {}), ...(pendingCard ? { automation: pendingCard } : {}), ...(cardPending ? { automationPending: true } : {}), ...(verifyState ? { verify: verifyState } : {}) });
         }
         return next;
       });
     } else if (event.type === "report.file") {
-      receiveReportFile({ data: event.data as ReportFileEvent, reportOwner, modelRequest, convId, runId,
+      receiveReportFile({ data: event.data as ReportFileEvent, reportOwner, sameScope, modelRequest, convId, runId,
         readyReportFiles, activeHistoryIdRef, applyToConversation, t });
     } else if (event.type === "answer.end") {
       // 正文已发完，推荐追问还在服务端生成：先标记 bodyDone，
@@ -215,7 +217,7 @@ export function createChatRunCallbacks({
             const next = prev.map((message, i) => i === thinkingIndex
               ? { ...message, thinking: false, processDurationMs: Date.now() - processStarted, waitingIntentId: data.id }
               : message);
-            return [...next, { role: "ai", text: intro, runId, intentConfirmation }];
+            return [...next, { role: "ai", ...replyOrigin, text: intro, runId, intentConfirmation }];
           }
           // 首轮就调过工具再弹卡（如 create_automation 缺参）：这条过程也要打上 waitingIntentId，
           // 让提交回答时沿用同一条过程，而不是另起第二条「用时 X 秒」。
@@ -223,7 +225,7 @@ export function createChatRunCallbacks({
             ? prev.map(message => message.role === "process" && message.runId === runId && message.thinking
               ? { ...message, thinking: false, processDurationMs: Date.now() - processStarted, waitingIntentId: data.id } : message)
             : prev.filter(message => !(message.role === "process" && message.runId === runId && message.thinking));
-          return [...next, { role: "ai", text: intro, runId, intentConfirmation }];
+          return [...next, { role: "ai", ...replyOrigin, text: intro, runId, intentConfirmation }];
         });
         persistLocalApproval();
         return;
@@ -260,7 +262,7 @@ export function createChatRunCallbacks({
         if (idx !== -1) {
           next[idx] = { ...next[idx], text: content, plainText: priorReport?.plainText??plainText, streaming: false, followUps: follow, followUpsReady: true, instant: true, sources:priorReport?.sources??sources, needsTypewriter: !recovered, runId, automationPending: false, at: priorReport?.at??next[idx].at??answeredAt, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) };
         } else {
-          next.push({ role: "ai", text: content, plainText: priorReport?.plainText??plainText, followUps: follow, followUpsReady: true, instant: true, sources:priorReport?.sources??sources, needsTypewriter: !recovered, runId, automationPending: false, at: priorReport?.at??answeredAt, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) });
+          next.push({ role: "ai", ...replyOrigin, text: content, plainText: priorReport?.plainText??plainText, followUps: follow, followUpsReady: true, instant: true, sources:priorReport?.sources??sources, needsTypewriter: !recovered, runId, automationPending: false, at: priorReport?.at??answeredAt, ...(automation ? { automation } : {}), ...(workbenchCard ? { workbench: workbenchCard } : {}), ...(reportCard) });
         }
         return next;
       });
@@ -283,7 +285,7 @@ export function createChatRunCallbacks({
   return {
     onEvent: handleEvent,
     onBodyOnly: () => {
-      if (isAutomationRejected() || !sameOwner()) return;
+      if (isAutomationRejected() || !sameScope()) return;
       // 正文写完、追问没来：正文保留并收尾，不按失败处理。
       const card = takePendingCard();
       applyToConversation(convId, prev => finalizeBodyOnlyMessages(prev, { runId, automation: card }));
@@ -292,12 +294,14 @@ export function createChatRunCallbacks({
       saveAnswer();
     },
     onFailed: () => {
+      if (!sameScope()) return;
       takePendingCard();
       clearProcessAndFail(true);
     },
     // 连接在事件到达前就失败了（凭证失效 / 服务端报错）：这时没有 run.error，
     // 运行记录还挂着「成功」，必须在这里改成失败并写明原因。
     onError: message => {
+      if (!sameScope()) return;
       failRunRecord(message);
       if (activeHistoryIdRef.current === convId) toast.error(message);
     },

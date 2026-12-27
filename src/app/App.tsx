@@ -1,3 +1,4 @@
+import { removeContextMessage } from "./chat/turn-context.mjs";
 import { deleteCloudReport,isCloudReportDeleted } from "./chat/report-file";
 import type { TaskArtifact } from "./components/task-artifacts";
 import { AccountArtifactStore } from "./workbench/cloud-artifact-store";
@@ -649,7 +650,7 @@ export default function App() {
   };
   const handleDeleteMessage = (index: number) => {
     const target = messages[index];
-    setMessages(prev => prev.filter((_, i) => i !== index));
+    setMessages(prev => removeContextMessage(prev, index));
     if (target?.role === "process" || target?.role === "result") {
       generationRuns.invalidateGlobal();
       // 删掉正在执行的步骤：作废该会话的后台流程，避免回调又把消息补回来
@@ -1769,14 +1770,40 @@ export default function App() {
   const conversationActions = useMemo<ConversationActions>(() => ({
     togglePinned: (id, pinned) => setHistory(items => items.map(item => (item.id === id ? { ...item, pinned } : item))),
     renameTask: (id, title) => setHistory(items => items.map(item => (item.id === id ? { ...item, title } : item))),
-    moveTask: (id, projectId) => setHistory(items => items.map(item => (item.id === id ? { ...item, projectId } : item))),
+    moveTask: (id, projectId) => {
+      const item = conversationStore.getState().conversations.find(entry => entry.id === id);
+      if (!item || item.projectId === projectId) return;
+      const runId = generationRuns.runIdOf(id);
+      const running = runId !== undefined && !!generationRuns.controllerFor(id, runId);
+      // 移动归属会改变上下文。即使立即移回原项目，也不能恢复此前在途的旧流。
+      if (running) {
+        generationRuns.forget(id);
+        pendingRunRecord.current.delete(id);
+      }
+      const key = id + ":" + runId;
+      const automation = pendingAutomation.current.get(key);
+      pendingAutomation.current.delete(key);
+      launchAutomation.current.delete(key);
+      setHistory(items => items.map(entry => {
+        if (entry.id !== id) return entry;
+        const resuming = entry.messages.some(m => m.approval?.submitting && !m.approval.local);
+        const kept = running || resuming ? finalizeInterruptedMessages(entry.messages, { runId, interrupted: true, automation }) : entry.messages;
+        const messages = kept.map(m => {
+          const stored = !m.contextScope && (m.role === "user" || m.role === "ai") ? { ...m, contextDetached: true } : m;
+          // 旧流不能把审批结果写回新项目。仅核验已经提交的决定，绝不重放执行。
+          return m.approval?.submitting && !m.approval.local
+            ? { ...stored, approval: { ...m.approval, submitting: false, status: "verifying" as const } } : stored;
+        });
+        return { ...entry, projectId, messages };
+      }));
+    },
     archiveTask: (id, archived) => setHistory(items => items.map(item => (item.id === id ? { ...item, archived } : item))),
     archiveProjectTasks: (projectId, archived) => setHistory(items => items.map(item => (item.projectId === projectId ? { ...item, archived } : item))),
     // 删项目内任务同样走「删会话」这一条路径，否则会漏掉生成请求/缓存/会话域状态的回收。
     removeProjectTasks: projectId => forgetConversations(
       conversationStore.getState().conversations.filter(item => item.projectId === projectId).map(item => item.id),
     ),
-  }), [setHistory, forgetConversations, conversationStore]);
+  }), [setHistory, forgetConversations, conversationStore, generationRuns, pendingAutomation, launchAutomation, pendingRunRecord]);
   const conversationDomain = useMemo(() => ({
     tasks: sidebarTasks,
     activeId: activeHistoryId,
@@ -1831,7 +1858,7 @@ export default function App() {
   } = useApprovalDecisions({
     activeHistoryIdRef, conversationStore, applyToConversation, persistLocalApproval,
     projectsRef, persistProjects, setProjects, performDeleteChatTask, activeHistoryId,
-    isDemoMode, setHistory,
+    isDemoMode, modeSwitchSeq, setHistory,
   });
   // 侧栏工作台导航项的选中态：以右侧当前打开的工作台为准。
   // Artifact 工作台用 artifactId，spec 工作台（走导航里的结构快照）用稳定的 spec key，

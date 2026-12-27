@@ -1,4 +1,5 @@
 import type { HistoryItem } from "./chat/types";
+import { sendOperation } from "./chat/send-operation.ts";
 import type { ProjectItem } from "./projects/types";
 import type { AutomationTask, AutomationIcon, ScheduleState } from "./components/automation/types";
 import { SIDEBAR_DEMO_PROJECTS, SIDEBAR_DEMO_TASKS } from "./sidebar/demo-seed.ts";
@@ -491,8 +492,7 @@ export function createDemoApprovalTask(id: number): HistoryItem {
   };
 }
 
-export function createDemoIntentTasks(firstId: number): HistoryItem[] {
-  const examples = [
+const DEMO_INTENT_EXAMPLES = [
     {
       title: "意图确认演示（单个问题）",
       id: "demo-intent-single",
@@ -508,16 +508,43 @@ export function createDemoIntentTasks(firstId: number): HistoryItem[] {
       ],
     },
   ];
-  return examples.map((example, index) => ({
+
+function demoIntentPair(example: typeof DEMO_INTENT_EXAMPLES[number], id: number, owner: string | null): HistoryItem["messages"] {
+  const { operationId } = sendOperation();
+  const contextScope = { owner, demo: true, projectId: null, conversationId: id };
+  return [
+    { role: "user", text: "帮我策划一次活动。", instant: true, contextScope, operationId },
+    { role: "ai", text: "好的，我先确认几个细节。", instant: true, contextScope, replyToOperationId: operationId,
+      intentConfirmation: { id: example.id, demo: true, questions: example.questions.map(question => ({ ...question, options: [...question.options] })), answers: {}, current: 0, status: "pending" } },
+  ];
+}
+
+export function createDemoIntentTasks(firstId: number, owner: string | null = null): HistoryItem[] {
+  return DEMO_INTENT_EXAMPLES.map((example, index) => ({
     id: firstId + index,
     title: example.title,
-    messages: [
-      { role: "user", text: "帮我策划一次活动。", instant: true },
-      { role: "ai", text: "好的，我先确认几个细节。", instant: true, intentConfirmation: {
-        id: example.id, demo: true, questions: example.questions, answers: {}, current: 0, status: "pending",
-      } },
-    ],
+    messages: demoIntentPair(example, firstId + index, owner),
   }));
+}
+
+// 仅对已登记的内置演示种子恢复其固定原话和卡片来源；不推断任何一般旧回答。
+// 项目移动、修改正文、已有来源标识、材料或删除残留等都不得重新获得来源。
+export function restoreLegacyDemoIntentSeed(item: HistoryItem, owner: string | null): HistoryItem {
+  if (item.projectId != null || !Number.isSafeInteger(item.id) || item.messages.length !== 2) return item;
+  const [prompt, answer] = item.messages;
+  const example = DEMO_INTENT_EXAMPLES.find(e => e.title === item.title && e.id === answer.intentConfirmation?.id);
+  if (!example || prompt.role !== "user" || prompt.text !== "帮我策划一次活动。" || prompt.instant !== true
+    || answer.role !== "ai" || answer.text !== "好的，我先确认几个细节。" || answer.instant !== true
+    || Object.keys(prompt).some(key => !["role", "text", "instant", "at"].includes(key))
+    || Object.keys(answer).some(key => !["role", "text", "instant", "at", "intentConfirmation"].includes(key))
+    || JSON.stringify(answer.intentConfirmation) !== JSON.stringify({
+      id: example.id, demo: true, questions: example.questions, answers: {}, current: 0, status: "pending",
+    })) return item;
+  const [canonicalPrompt, canonicalAnswer] = demoIntentPair(example, item.id, owner);
+  return { ...item, messages: [
+    { ...canonicalPrompt, ...(prompt.at === undefined ? {} : { at: prompt.at }) },
+    { ...canonicalAnswer, ...(answer.at === undefined ? {} : { at: answer.at }) },
+  ] };
 }
 
 export const DEMO_TASKS: HistoryItem[] = [...demoAutomationSeed.conversations, ...DEMO_WORKBENCH_TASKS];

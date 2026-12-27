@@ -30,6 +30,7 @@ function attachReportArtifacts(applyToConversation: ApplyToConversation, convers
 type ReceiveReportFileInput = {
   data: ReportFileEvent;
   reportOwner: string | null;
+  sameScope: () => boolean;
   modelRequest: { token: string } | null;
   convId: number;
   runId: number;
@@ -41,7 +42,7 @@ type ReceiveReportFileInput = {
 
 // 同步发起原存储操作并登记原 Promise：不等待、不增加微任务，Map 仍由发送 Hook 持有。
 export function receiveReportFile({
-  data, reportOwner, modelRequest, convId, runId, readyReportFiles, activeHistoryIdRef, applyToConversation, t,
+  data, reportOwner, sameScope, modelRequest, convId, runId, readyReportFiles, activeHistoryIdRef, applyToConversation, t,
 }: ReceiveReportFileInput): void {
   // 报告文件：Google 账号上传私有云端，演示模式仍存 IndexedDB。
   // 写入是异步的：成功才把卡片挂到这条回答下方；失败就明确提示「没能保存」，不挂卡片。
@@ -54,6 +55,7 @@ export function receiveReportFile({
     const key = `${convId}:${runId}`;
     preloadArtifactIcon(stored.artifact.extension);
     void stored.saved.then(saved => {
+      if (!sameScope()) return;
       if (!saved) {
         if (activeHistoryIdRef.current === convId) toast.error(t(reportOwner ? "报告已生成，但云端文件保存失败（文件最大 2.5MB），请重试生成" : "报告已生成，但文件没能保存到本地浏览器，请重新生成"));
         return;
