@@ -32,6 +32,10 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
   const [status, setStatus] = useState<Status>("idle");
   const [invalid, setInvalid] = useState(false);
   const [message, setMessage] = useState("");
+  // IME 组字中间值只供真实输入框维持原生组合，不写入密码、更不抢走焦点。
+  const [compositionDraft, setCompositionDraft] = useState<{ index: number; value: string } | null>(null);
+  const composingIndex = useRef<number | null>(null);
+  const endedComposition = useRef<{ index: number; value: string } | null>(null);
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
   // 输入 / 校验是异步的，回调里拿 state 会读到旧值，统一走 ref 镜像
   const digitsRef = useRef<string[]>(emptyDigits());
@@ -50,6 +54,9 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
   // 用 setTimeout 补一次会在用户已经开始打字时把焦点抢回第 1 格）。
   useEffect(() => {
     submissionRef.current += 1;
+    composingIndex.current = null;
+    endedComposition.current = null;
+    setCompositionDraft(null);
     if (!open) return;
     unlockedRef.current = false;
     digitsRef.current = emptyDigits();
@@ -199,18 +206,53 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
                     inputMode="text"
                     autoComplete={index === 0 ? "one-time-code" : "off"}
                     maxLength={1}
-                    value={digit}
+                    value={compositionDraft?.index === index ? compositionDraft.value : digit}
                     aria-label={locale === "en" ? `Character ${index + 1}` : `第 ${index + 1} 位`}
-                    onChange={event => typeInto(index, event.target.value)}
-                    onFocus={event => event.target.select()}
+                    onCompositionStart={event => {
+                      if (statusRef.current !== "idle") return;
+                      composingIndex.current = index;
+                      endedComposition.current = null;
+                      setCompositionDraft({ index, value: event.currentTarget.value });
+                    }}
+                    onCompositionEnd={event => {
+                      if (composingIndex.current !== index) return;
+                      composingIndex.current = null;
+                      endedComposition.current = { index, value: event.currentTarget.value };
+                      setCompositionDraft(null);
+                      // 取消组合或确认非 ASCII 字符不清空原格，也不跳到下一格。
+                      if (/^[A-Za-z0-9]+$/.test(event.data)) typeInto(index, event.data);
+                    }}
+                    onChange={event => {
+                      if (statusRef.current !== "idle") return;
+                      if (composingIndex.current === index || (event.nativeEvent as InputEvent).isComposing) {
+                        setCompositionDraft({ index, value: event.currentTarget.value });
+                        return;
+                      }
+                      // 某些浏览器在 compositionend 后还会派发同一最终 input。
+                      // 只忽略这次组合的重复通知，不影响非焦点格的其他输入（如自动填充）。
+                      if (endedComposition.current?.index === index) {
+                        const duplicate = endedComposition.current.value === event.currentTarget.value;
+                        endedComposition.current = null;
+                        if (duplicate) return;
+                      }
+                      typeInto(index, event.currentTarget.value);
+                    }}
+                    onFocus={event => {
+                      if (endedComposition.current?.index === index) endedComposition.current = null;
+                      event.target.select();
+                    }}
                     onPaste={event => {
                       const text = event.clipboardData?.getData("text");
                       if (!text) return;
                       event.preventDefault();
+                      composingIndex.current = null;
+                      endedComposition.current = null;
+                      setCompositionDraft(null);
                       fillFrom(index, text);
                     }}
                     onKeyDown={event => {
-                      if (statusRef.current !== "idle") return;
+                      if (statusRef.current !== "idle" || composingIndex.current === index || event.nativeEvent.isComposing) return;
+                      if (endedComposition.current?.index === index) endedComposition.current = null;
                       if (event.key === "Backspace") {
                         event.preventDefault();
                         const next = [...digitsRef.current];
