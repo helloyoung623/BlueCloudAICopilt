@@ -46,6 +46,7 @@
 .wb-series { display: flex; flex-direction: column; gap: 10px; }
 .wb-stat, .wb-chart footer, .wb-axis { font-size: 12px; color: #71717a; }
 .wb-stat strong { color: #27272a; font-size: 24px; line-height: 28px; }
+.wb-stat-value { display: flex; align-items: baseline; gap: 6px; }
 .wb-stat span { margin-left: auto; }
 .wb-stat b { color: #303035; font-weight: 500; }
 .wb-plot { flex: 1; }
