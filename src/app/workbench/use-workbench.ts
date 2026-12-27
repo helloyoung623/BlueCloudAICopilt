@@ -32,7 +32,11 @@ export function useWorkbench({
   // 不能再覆盖用户正在查看的内容。它不随 run.end 清除，也不依赖 React 提交时机。
   const workbenchPresentationRef = useRef(0);
   const setWorkbenchPanelOpen = useCallback((open: boolean) => {
-    if (!open) workbenchPresentationRef.current++;
+    if (!open) {
+      workbenchPresentationRef.current++;
+      confirmedWorkbenchRef.current = null;
+      setWorkbenchCardSeed(current=>current?.confirmed?null:current);
+    }
     setWorkbenchPanelOpenState(open);
   }, []);
   // 展开/收起是宽度过渡（不是硬切）；拖拽手柄时关掉过渡保证跟手。
@@ -117,9 +121,17 @@ export function useWorkbench({
   const [workbenchPreview, setWorkbenchPreview] = useState<(WorkbenchPreview & { runId: number }) | null>(null);
   // 侧栏一打开就挂出的工作台卡片：记下本轮用户请求摘要，预览标题到了再顶掉。
   // 定稿后消息自带 workbench 卡片，这条派生会自动让位。
-  const [workbenchCardSeed, setWorkbenchCardSeed] = useState<{ conversationId: number; runId: number; name: string; date: string } | null>(null);
+  const [workbenchCardSeed, setWorkbenchCardSeed] = useState<{ conversationId: number; runId: number; name: string; date: string; confirmed?: boolean; cardVisible?: boolean } | null>(null);
   // 本轮工作台生成失败（服务端 fallbackSpec + debug.failed）：自动收起右侧渲染区，
   // 对话里不挂工作台卡片，也不落 Artifact 进资料库。记下 runId 以便新一轮/关闭时复位。
+  // 确认续跑的展示回调仅存在内存：收到真实工具后注册，实际工具行呈现才挂卡。
+  const confirmedWorkbenchRef = useRef<{runId:number; showCard:()=>void; openPanel:()=>void} | null>(null);
+  const showConfirmedWorkbenchCard = useCallback((runId: number) => {
+    if (confirmedWorkbenchRef.current?.runId === runId) confirmedWorkbenchRef.current.showCard();
+  }, []);
+  const openConfirmedWorkbenchPanel = useCallback((runId: number) => {
+    if (confirmedWorkbenchRef.current?.runId === runId) confirmedWorkbenchRef.current.openPanel();
+  }, []);
   const [workbenchFailedRun, setWorkbenchFailedRun] = useState<number | null>(null);
   const [workbenchSpec, setWorkbenchSpec] = useState<PageSpec | null>(null);
   // 当前已保存版本号（P2-0 编辑态显示「当前 v2」）；旧消息没有 Artifact 时为 null。
@@ -394,7 +406,7 @@ export function useWorkbench({
     workbenchPanelOpen, workbenchFsPhase, setWorkbenchFsPhase, applyWorkbenchDoc,
     closeWorkbenchPanel, refreshRecentArtifacts, handleSelectHistoryRef, setWorkbenchRatio,
     workbenchRatioRef, setWorkbenchPanelOpen, workbenchPresentationRef, setWorkbenchCardSeed, setWorkbenchFailedRun,
-    setWorkbenchPreview, applyWorkbenchSpec, workbenchArtifactId, setWorkbenchDoc,
+    setWorkbenchPreview, confirmedWorkbenchRef, showConfirmedWorkbenchCard, openConfirmedWorkbenchPanel, applyWorkbenchSpec, workbenchArtifactId, setWorkbenchDoc,
     setWorkbenchSpec, recentArtifacts, workbenchPreview, workbenchFailedRun, workbenchCardSeed,
     workbenchDoc, workbenchSpec, openNavWorkbench, workbenchRatio, workbenchResizing,
     workbenchInstantClose, workbenchFullscreen, renameWorkbenchCard, deleteWorkbenchCard,

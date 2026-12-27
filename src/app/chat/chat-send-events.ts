@@ -78,7 +78,7 @@ type RunEventInput = {
   retryBase: Message[];
   retryFrom: number | undefined;
   clearProcessAndFail: (keepPartial?: boolean) => void;
-} & Pick<ReturnType<typeof createWorkbenchRun>, "getWorkbenchCard" | "clearWorkbenchIntent" | "handleWorkbenchEvent">
+} & Pick<ReturnType<typeof createWorkbenchRun>, "getWorkbenchCard" | "clearWorkbenchIntent" | "handleWorkbenchEvent" | "closeConfirmedFailure">
   & ReturnType<typeof createAutomationRun>;
 
 // 每次真实发送独立创建回调，仍由原请求控制器负责连接和轮次守卫。
@@ -86,7 +86,7 @@ export function createChatRunCallbacks({
   convId, runId, text, processStarted, sameScope, replyOrigin, finalizeSaveEvidence, isOperationConfirmed, persistLocalApproval,
   applyToConversation, setHistory, activeHistoryIdRef, realToolMode, confirmedByRound, readyReportFiles,
   reportOwner, reportExport, modelRequest, t, isRetry, retryBase, retryFrom, clearProcessAndFail,
-  getWorkbenchCard, clearWorkbenchIntent, handleWorkbenchEvent,
+  getWorkbenchCard, clearWorkbenchIntent, handleWorkbenchEvent, closeConfirmedFailure,
   settleRunRecord, failRunRecord, isAutomationRejected, handleAutomationToolResult,
   completeAutomation, readPendingCard, clearPendingCards, takePendingCard,
 }: RunEventInput): AgentStreamCallbacks {
@@ -317,6 +317,7 @@ export function createChatRunCallbacks({
     },
     onFailed: () => {
       if (!sameScope()) return;
+      closeConfirmedFailure();
       takePendingCard();
       clearProcessAndFail(true);
     },

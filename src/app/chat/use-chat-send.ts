@@ -93,7 +93,7 @@ export function useChatSend({
   } = drafts;
   const {
     applyWorkbenchDoc, setWorkbenchRatio, workbenchRatioRef, setWorkbenchPanelOpen, workbenchPresentationRef,
-    setWorkbenchCardSeed, setWorkbenchFailedRun, setWorkbenchPreview, closeWorkbenchPanel,
+    setWorkbenchCardSeed, setWorkbenchFailedRun, setWorkbenchPreview, closeWorkbenchPanel, confirmedWorkbenchRef,
     applyWorkbenchSpec, refreshRecentArtifacts,
   } = workbench;
   // 模型调 create_automation 成功时，任务先落库、卡片先缓存；
@@ -496,11 +496,11 @@ export function useChatSend({
         update: update => applyToConversation(convId, update),
         persist: persistLocalApproval,
       });
-      const { getWorkbenchCard, isWorkbenchRun, clearWorkbenchIntent, handleWorkbenchEvent } = createWorkbenchRun({
+      const { getWorkbenchCard, isWorkbenchRun, clearWorkbenchIntent, handleWorkbenchEvent, closeConfirmedFailure } = createWorkbenchRun({
         convId, runId, text, workbenchRequest, reportOwner, sameScope, markSave: saveEvidence.mark, artifactStore, conversationStore,
         activeHistoryIdRef, detailContentRef, applyToConversation,
         applyWorkbenchDoc, setWorkbenchRatio, workbenchRatioRef, setWorkbenchPanelOpen, workbenchPresentationRef,
-        setWorkbenchCardSeed, setWorkbenchFailedRun, setWorkbenchPreview, closeWorkbenchPanel,
+        setWorkbenchCardSeed, setWorkbenchFailedRun, setWorkbenchPreview, closeWorkbenchPanel, confirmedWorkbenchRef,
         applyWorkbenchSpec, refreshRecentArtifacts,
       });
       const clearProcessAndFail = createFailedRunCleanup(convId, applyToConversation);
@@ -522,7 +522,7 @@ export function useChatSend({
         isOperationConfirmed: () => operationConfirmed, persistLocalApproval,
         applyToConversation, setHistory, activeHistoryIdRef, realToolMode, confirmedByRound, readyReportFiles,
         reportOwner, reportExport, modelRequest, t, isRetry, retryBase, retryFrom, clearProcessAndFail,
-        getWorkbenchCard, clearWorkbenchIntent, handleWorkbenchEvent,
+        getWorkbenchCard, clearWorkbenchIntent, handleWorkbenchEvent, closeConfirmedFailure,
         settleRunRecord, failRunRecord, isAutomationRejected, handleAutomationToolResult,
         completeAutomation, readPendingCard, clearPendingCards, takePendingCard,
       });
