@@ -77,6 +77,18 @@
   }
 }
 
+/* 已发送的用户正文跟随 chat-layout 断点；输入框、行高及间距保持原样。 */
+@container chat-layout (width < 560px) {
+  .user-message > p {
+    font-size: 14px;
+  }
+
+  .user-message > p :is([data-message-token="skill"], [data-message-token="expert"], [data-message-token="connector"]) > img {
+    width: 16px;
+    height: 16px;
+  }
+}
+
 /* 操作菜单文案统一为 Regular（400），与「移动到项目」保持一致。
    全局 button 规则为 500，未显式声明字重的菜单项会被加粗。 */
 [data-operation-menu] [role="menuitem"],
