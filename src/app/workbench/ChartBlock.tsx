@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import "./chart-block.css";
 
 type ChartProps = {
@@ -66,6 +66,29 @@ function Rings({ kind, values, labels, unit = "" }: ChartProps) {
   );
 }
 
+// The plot fills its CSS-sized box, but ink is drawn in CSS pixel coordinates.
+// Measuring layout (not getBoundingClientRect) also excludes card drag transforms.
+function usePlotSize(initialWidth: number, initialHeight: number) {
+  const ref = useRef<SVGSVGElement>(null);
+  const [size, setSize] = useState({ width: initialWidth, height: initialHeight });
+  useLayoutEffect(() => {
+    const svg = ref.current;
+    if (!svg) return;
+    const update = () => {
+      const style = getComputedStyle(svg);
+      const width = parseFloat(style.width), height = parseFloat(style.height);
+      if (width > 0 && height > 0) {
+        setSize(previous => previous.width === width && previous.height === height ? previous : { width, height });
+      }
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(svg.parentElement!);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, ...size };
+}
+
 function Trend({ values, labels, unit }: ChartProps) {
   const [hover, setHover] = useState<number | null>(null);
   const index = hover ?? values.length - 1;
@@ -74,21 +97,25 @@ function Trend({ values, labels, unit }: ChartProps) {
     return sum(window) / window.length;
   });
   const max = Math.max(1, ...values);
-  const step = 320 / values.length;
-  const y = (n: number) => 116 - 110 * n / max;
+  const { ref, width, height } = usePlotSize(320, 120);
+  const step = width / values.length;
+  const inset = 1.5 * width / 320;
+  const plotY = (n: number) => n * height / 120;
+  const y = (n: number) => plotY(116 - 110 * n / max);
   return (
     <div className="wb-series">
-      <div className="wb-stat" data-chart-ink><strong>{fmt(values[index])}</strong>{unit} · {labels[index]}
+      <div className="wb-stat" data-chart-ink>
+        <div className="wb-stat-value"><strong>{fmt(values[index])}</strong>{unit} · {labels[index]}</div>
         <span>近四期均值 <b>{fmt(avg[index])}</b></span>
       </div>
       <div data-chart-ink className="wb-plot">
-        <svg viewBox="0 0 320 120" preserveAspectRatio="none" onMouseLeave={() => setHover(null)}>
-          {[6, 61, 116].map(h => <path key={h} d={`M0 ${h} H320`} stroke="#dddde2" strokeDasharray="3 4" />)}
-          {values.map((v, i) => <rect key={i} x={step * i + 1.5} y={y(v)} width={step - 3} height={116 - y(v)}
+        <svg ref={ref} onMouseLeave={() => setHover(null)}>
+          {[6, 61, 116].map(h => <path key={h} d={`M0 ${plotY(h)} H${width}`} stroke="#dddde2" strokeDasharray="3 4" />)}
+          {values.map((v, i) => <rect key={i} x={step * i + inset} y={y(v)} width={step - 2 * inset} height={plotY(116) - y(v)}
             rx="2.5" fill={palette[0]} opacity={hover === null || hover === i ? 1 : 0.4} />)}
           <polyline fill="none" stroke="#ff9d00" strokeWidth="2.3" strokeLinejoin="round"
             points={avg.map((v, i) => `${step * (i + 0.5)},${y(v)}`).join(" ")} />
-          {labels.map((label, i) => <rect key={i} x={step * i} width={step} height="120" fill="transparent"
+          {labels.map((label, i) => <rect key={i} x={step * i} width={step} height={height} fill="transparent"
             onPointerEnter={() => setHover(i)} onClick={() => setHover(i)}>
             <title>{label} · {fmt(values[i])}{unit}</title>
           </rect>)}
@@ -107,7 +134,7 @@ function Heatmap({ labels, values, unit }: ChartProps) {
   return (
     <div className="wb-series">
       <div className="wb-stat" data-chart-ink>
-        <strong>{fmt(active === null ? sum(values) : values[active])}</strong>{unit}
+        <div className="wb-stat-value"><strong>{fmt(active === null ? sum(values) : values[active])}</strong>{unit}</div>
         <span>{active === null ? `近 ${labels.length} 周` : label(active)}</span>
       </div>
       <div className="wb-calendar" data-chart-ink>
@@ -130,19 +157,21 @@ function Metric({ kind, labels, values, unit }: ChartProps) {
   const high = Math.max(...values);
   const low = kind === "bars" ? 0 : Math.min(...values);
   const y = (value: number) => high === low ? 25 : 48 - 42 * (value - low) / (high - low);
-  const step = 240 / values.length;
-  const x = (i: number) => kind === "bars" ? step * (i + 0.5) : 4 + 232 * i / (values.length - 1);
+  const { ref, width } = usePlotSize(240, 52);
+  const step = width / values.length;
+  const inset = Math.min(width / 2, Math.max(4, 4 * width / 240));
+  const x = (i: number) => kind === "bars" ? step * (i + 0.5) : inset + (width - 2 * inset) * i / (values.length - 1);
   const path = values.map((n, i) => `${i ? "L" : "M"}${x(i)} ${y(n)}`).join(" ");
   const color = kind === "area" ? "#00b781" : kind === "bars" ? palette[0] : "#0ba7dc";
   const change = index && values[index - 1] ? 100 * (values[index] / values[index - 1] - 1) : null;
   return (
     <div className="wb-metric">
       <div className="wb-stat" data-chart-ink>
-        <strong>{fmt(values[index])}</strong>{unit}
+        <div className="wb-stat-value"><strong>{fmt(values[index])}</strong>{unit}</div>
         <span>{labels[index]}{change !== null && <b style={{ color }}> {change > 0 ? "+" : ""}{fmt(change)}%</b>}</span>
       </div>
       <div data-chart-ink>
-        <svg viewBox="0 0 240 52" preserveAspectRatio="none" onMouseLeave={() => setHover(null)}>
+        <svg ref={ref} onMouseLeave={() => setHover(null)}>
           <defs>
             <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
               <stop stopColor={color} stopOpacity=".28" /><stop offset="1" stopColor={color} stopOpacity=".02" />
@@ -152,7 +181,7 @@ function Metric({ kind, labels, values, unit }: ChartProps) {
             <rect key={i} x={x(i) - step * .39} y={y(v)} width={step * .78} height={48 - y(v)}
               rx="2" fill={color} opacity={hover === null || index === i ? 1 : .35} />
           )) : <>
-            {kind === "area" && <path d={path + " L236 51 H4 Z"} fill={`url(#${id})`} />}
+            {kind === "area" && <path d={path + ` L${width - inset} 51 H${inset} Z`} fill={`url(#${id})`} />}
             <path d={path} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             <circle cx={x(index)} cy={y(values[index])} r="3.5" fill={color} stroke="white" />
           </>}
