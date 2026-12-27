@@ -57,7 +57,7 @@ export function createModelClient(scope) {
     // 不含模型名 / 地址 / 密钥，也不进正常事件的正文。
     let firstByteAt = 0
     let receivedBytes = 0
-    const meter = startModelAttempt(options.phase === 'draft' ? 'draft' : 'chat')
+    const meter = startModelAttempt(options.phase === 'draft' ? 'draft' : 'chat', modelConfig.baseUrl, modelConfig.model)
     try {
       // 连不上（跨境丢包）时自动再试一次：握手阶段失败还没消费任何流，重试是安全的。
       const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
@@ -76,7 +76,7 @@ export function createModelClient(scope) {
           ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
         }),
         signal,
-      })
+      }, meter.transportOptions)
 
       if (!upstream.ok || !upstream.body) {
         const detail = await upstream.text().catch(() => '')
@@ -103,10 +103,11 @@ export function createModelClient(scope) {
           const line = raw.trim()
           if (!line.startsWith('data:')) continue
           const data = line.slice(5).trim()
-          if (data === '[DONE]') { sawDone = true; continue }
+          if (data === '[DONE]') { sawDone = true; meter.streamDone(); continue }
           if (!data) continue
           let parsed
-          try { parsed = JSON.parse(data) } catch { continue }
+          try { parsed = JSON.parse(data) } catch { meter.streamMalformed(); continue }
+          meter.streamFrame(parsed)
           if (parsed?.usage) {
             scope.ctx.usage = parsed.usage
             meter.usage(parsed.usage)
@@ -141,6 +142,7 @@ export function createModelClient(scope) {
         throw error
       }
 
+      if (sawDone && !state.closed && !signal.aborted) meter.endStream()
       const text = textChunks.join('')
       const calls = [...toolCalls.values()].filter(tc => tc.function.name)
       if (!text.trim() && calls.length === 0 && !controller.signal.aborted) {

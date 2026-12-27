@@ -31,7 +31,11 @@ export async function fetchUpstream(url, init = {}, options = {}) {
   let lastError
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      return await fetch(url, init)
+      // Optional local observation only; callback failures cannot affect transport or retry.
+      try { options.onAttempt?.() } catch {}
+      const response = await fetch(url, init)
+      try { options.onResponse?.(response) } catch {}
+      return response
     } catch (error) {
       lastError = error
       if (init?.signal?.aborted) break

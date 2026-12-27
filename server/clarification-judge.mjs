@@ -22,7 +22,7 @@ export function createClarificationJudge({ controller, modelConfigs, state }) {
     try {
       for (const modelConfig of modelConfigs) {
         if (state.closed || controller.signal.aborted) return null
-        const meter = startModelAttempt('clarification')
+        const meter = startModelAttempt('clarification',modelConfig.baseUrl,modelConfig.model)
         try {
           const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
             method: 'POST',
@@ -38,13 +38,14 @@ export function createClarificationJudge({ controller, modelConfigs, state }) {
               max_tokens: 800,
             }),
             signal,
-          })
+          }, meter.transportOptions)
           if (!upstream.ok || !upstream.body) {
             const detail = await upstream.text().catch(() => '')
             throw Object.assign(new Error(describeUpstreamResponse(upstream.status, detail)), { code: upstream.status })
           }
           const data = await upstream.json()
           meter.usage(data?.usage)
+          if (!signal.aborted && !data?.error && Array.isArray(data?.choices)) meter.jsonUsage(data?.usage)
           const raw = data?.choices?.[0]?.message?.content
           if (typeof raw === 'string' && raw.trim()) return parseClarificationVerdict(raw, userText)
         } catch (error) {

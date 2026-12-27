@@ -31,7 +31,7 @@ export async function generateFollowUps(config, { userText, answerHtml, modelCon
   let best = []
   for (const modelConfig of modelConfigs) {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const meter = startModelAttempt('followup')
+      const meter = startModelAttempt('followup',modelConfig.baseUrl,modelConfig.model)
       try {
         const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
         method: 'POST',
@@ -47,10 +47,11 @@ export async function generateFollowUps(config, { userText, answerHtml, modelCon
           max_tokens: 220,
         }),
         signal,
-      })
+      }, meter.transportOptions)
       if (!upstream.ok) continue
       const data = await upstream.json()
       meter.usage(data?.usage)
+      if (!signal?.aborted && !data?.error && Array.isArray(data?.choices)) meter.jsonUsage(data?.usage)
       const raw = data?.choices?.[0]?.message?.content ?? ''
       const jsonText = String(raw).match(/\{[\s\S]*\}/)?.[0] ?? ''
       if (!jsonText) continue

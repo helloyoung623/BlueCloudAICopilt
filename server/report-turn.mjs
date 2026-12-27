@@ -107,7 +107,7 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
       const signal = typeof AbortSignal.any === 'function'
         ? AbortSignal.any([controller.signal, callController.signal])
         : controller.signal
-      const meter = startModelAttempt('report')
+      const meter = startModelAttempt('report',modelConfig.baseUrl,modelConfig.model)
       try {
         const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
           method: 'POST',
@@ -123,13 +123,14 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
             max_tokens: 3000,
           }),
           signal,
-        })
+        }, meter.transportOptions)
         if (!upstream.ok || !upstream.body) {
           const detail = await upstream.text().catch(() => '')
           throw Object.assign(new Error(describeUpstreamResponse(upstream.status, detail)), { code: upstream.status })
         }
         const data = await upstream.json()
         meter.usage(data?.usage)
+        if (!signal.aborted && !data?.error && Array.isArray(data?.choices)) meter.jsonUsage(data?.usage)
         const raw = data?.choices?.[0]?.message?.content
         if (typeof raw === 'string' && raw.trim()) return raw
       } catch (error) {
