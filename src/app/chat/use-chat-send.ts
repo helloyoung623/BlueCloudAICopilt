@@ -453,9 +453,13 @@ export function useChatSend({
             instant: false,
             // 等待前的耗时先记着，最后收起时和本轮耗时合在一起显示
             intentElapsedMs: (waiting.intentElapsedMs ?? 0) + (waiting.processDurationMs ?? 0),
-            answeredIntents: [...intentRoundsOf(waiting), answeredRound],
+            answeredIntents: [...intentRoundsOf(waiting), {
+              ...answeredRound,
+              // 旧工具轮组与这次确认绑定，不再混进新请求的轮号/slots。
+              ...(waiting.rounds?.length ? { precedingRounds: waiting.rounds } : {}),
+            }],
             waitingIntentId: undefined,
-            // 新一轮重新从空白过程开始记步骤（服务端 round 从 0 重新编号，旧 rounds 留着会串轮）
+            // 当前请求从空白过程记步骤；之前的工具组已归档到对应确认记录。
             rounds: undefined,
             progress: undefined,
             summary: undefined,

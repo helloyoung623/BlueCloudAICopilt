@@ -867,7 +867,7 @@ test("弹卡时序：引导文案打完、等待态行出现后，卡片再错�
         const order = window.__intentOrder;
         const now = performance.now();
         const process = document.querySelector('[data-testid="process-waiting-intent"]');
-        const introEl = process?.querySelector("p");
+        const introEl = process?.querySelector('[data-testid="process-waiting-intro"]');
         if (order.introAt === null && introEl && introEl.textContent === intro) order.introAt = now;
         if (order.waitingAt === null && process && process.textContent.includes("正在等待确认")) order.waitingAt = now;
         if (order.cardAt === null && document.querySelector('[data-testid="intent-confirmation"]')) order.cardAt = now;
@@ -896,6 +896,152 @@ test("弹卡时序：引导文案打完、等待态行出现后，卡片再错�
     assert.ok(order.cardAt >= order.waitingAt + 60, "卡片应比等待态行再晚一点（错帧）出现");
     assert.ok(order.cardAt >= order.introAt + 80, "卡片应等引导文案打完后错帧出现");
     mock.normal();
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("两次意图确认跨三个请求保留真实工具轮组，按发生顺序回看且刷新不丢", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    const emit = (session, event, data) => session.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    const phases = ["确认前核对资料", "第一次确认后整理", "第二次确认后完成"];
+    const labels = [
+      ["搜索原始资料甲", "读取原始资料乙"],
+      ["搜索受众资料甲", "读取受众资料乙"],
+      ["搜索执行依据甲", "读取执行依据乙"],
+    ];
+    const intros = ["好的，先确认会场。", "好的，再确认人数。"];
+    const runTools = (session, stage) => {
+      // 每次请求都从 round=0、slot=0、callId=相同值开始：不能更新上一请求的历史。
+      emit(session, "plan.summary", { text: phases[stage], title: `阶段 ${stage + 1} 工具`, round: 0,
+        intents: labels[stage].map(text => ({ type: "read", text, status: "running" })), slots: [0, 1] });
+      labels[stage].forEach((label, slot) => {
+        const call = { callId: `call-${slot}`, name: "web_search", label, icon: "search", round: 0, args: {} };
+        emit(session, "tool.call", call);
+        emit(session, "tool.result", { ...call, ok: true, output: {} });
+      });
+    };
+    const requestConfirmation = (session, index) => {
+      emit(session, "run.end", { text: intros[index], questionRequired: { id: `phase-question-${index}`,
+        questions: [{ id: "0", title: index ? "参与人数" : "活动会场", type: "single", options: index ? ["十人", "二十人"] : ["大会议室", "小会议室"], allowOther: false }] } });
+      session.endStream();
+    };
+    const ordered = (text, tokens) => {
+      let end = -1;
+      for (const token of tokens) {
+        const next = text.indexOf(token, end + 1);
+        assert.ok(next > end, `执行过程顺序/内容缺失：${token}，实际=${text}`);
+        assert.equal(text.split(token).length - 1, 1, `重复记录：${token}`);
+        end = next;
+      }
+    };
+    const expandToolGroups = async selector => {
+      const groups = await page.$$(selector + ' button[aria-expanded="false"]');
+      for (const group of groups) {
+        if (await group.evaluate(node => !node.closest('[data-testid="intent-answered"]') && !node.textContent.includes("用时"))) await group.click();
+      }
+    };
+    mock.hold();
+    assert.ok(await sendMessage(page, "多阶段会场方案验收"));
+    const first = await mock.waitForSession();
+    runTools(first, 0);
+    // 仅发生 tool.call 没有回执的步骤也保留，但不能标成已完成。
+    emit(first, "plan.summary", { text: "确认前补充检索", round: 1 });
+    emit(first, "tool.call", { callId: "unfinished", name: "web_search", label: "搜索待核实资料", icon: "search", round: 1, args: {} });
+    requestConfirmation(first, 0);
+    await page.waitForSelector('[data-testid="intent-confirmation"]');
+    await waitForText(page, intros[0]);
+    await expandToolGroups('[data-testid="process-waiting-intent"]');
+    ordered(await page.$eval('[data-testid="process-waiting-intent"]', node => node.textContent), [phases[0], ...labels[0], "未确认工具结果：搜索待核实资料", intros[0]]);
+    mock.hold();
+    await page.click('[data-question-option="0"]');
+    const middle = await mock.waitForSession();
+    runTools(middle, 1);
+    requestConfirmation(middle, 1);
+    await page.waitForSelector('[data-testid="intent-confirmation"]');
+    await waitForText(page, intros[1]);
+    await expandToolGroups('[data-testid="process-waiting-intent"]');
+    const waiting = await page.$eval('[data-testid="process-waiting-intent"]', node => node.textContent);
+    ordered(waiting, [phases[0], ...labels[0], "未确认工具结果：搜索待核实资料", intros[0], phases[1], ...labels[1], intros[1]]);
+    assert.equal(await page.$$eval('[data-testid="process-waiting-intent"]', nodes => nodes.length), 1);
+    mock.hold();
+    await page.click('[data-question-option="0"]');
+    const last = await mock.waitForSession();
+    runTools(last, 2);
+    last.beginAnswer("已按两次确认完成会场方案。");
+    last.finish();
+    await waitForText(page, "已按两次确认完成会场方案。");
+    await page.waitForSelector('[data-process-phase="closed"]');
+    const closed = '[data-process-phase="closed"]';
+    const checkExpanded = async () => {
+      assert.equal(await page.$$eval(closed, nodes => nodes.length), 1, "只有一条用时过程");
+      assert.match(await page.$eval(closed, node => node.textContent), /用时 \d+ 秒/);
+      assert.ok(!(await page.$eval(closed, node => node.textContent)).includes(phases[0]), "收起时隐藏旧步骤");
+      await page.click(closed + " button");
+      await expandToolGroups(closed);
+      ordered(await page.$eval(closed, node => node.textContent), [phases[0], ...labels[0], "未确认工具结果：搜索待核实资料", intros[0], phases[1], ...labels[1], intros[1], phases[2], ...labels[2]]);
+      assert.equal(await page.$$eval(closed + ' [data-testid="intent-answered"]', nodes => nodes.length), 2);
+      const rowButtons = await page.$$(closed + ' [data-testid="intent-answered"] > button');
+      await rowButtons[0].click();
+      await rowButtons[1].click();
+      assert.deepEqual(await page.$$eval(closed + ' [data-testid="intent-answer-detail"]', nodes => nodes.map(node => [...node.querySelectorAll("p")].map(p => p.textContent.trim()))), [["活动会场", "大会议室"], ["参与人数", "十人"]]);
+      await page.click(closed + " button");
+      assert.equal(await page.$$eval(closed + ' [data-testid="intent-answered"]', nodes => nodes.length), 0);
+    };
+    await checkExpanded();
+    assert.equal(mock.calls.length, 3);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(CHAT_TEXTAREA);
+    assert.ok(await clickSidebarTask(page, "多阶段会场方案验收"));
+    await page.waitForSelector(closed);
+    await checkExpanded();
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("意图续跑失败仍按原语义允许重试：确认答案保留，旧工具不冒充新请求结果", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    const emit = (session, event, data) => session.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    mock.hold();
+    assert.ok(await sendMessage(page, "确认后重试验收"));
+    const first = await mock.waitForSession();
+    emit(first, "plan.summary", { text: "预先检索", title: "预先整理", round: 0 });
+    const call = { callId: "call-1", name: "web_search", label: "搜索历史资料", icon: "search", round: 0, args: {} };
+    emit(first, "tool.call", call);
+    emit(first, "tool.result", { ...call, ok: true, output: {} });
+    emit(first, "run.end", { text: "好的，请确认范围。", questionRequired: { id: "retry-clarification",
+      questions: [{ id: "0", title: "确认范围", type: "single", options: ["内部", "外部"], allowOther: false }] } });
+    first.endStream();
+    await page.waitForSelector('[data-testid="intent-confirmation"]');
+    await waitForText(page, "搜索历史资料");
+    mock.hold();
+    await page.click('[data-question-option="0"]');
+    const failed = await mock.waitForSession();
+    emit(failed, "run.error", { message: "续跑失败，服务暂时不可用" });
+    failed.endStream();
+    await waitForText(page, "续跑失败，服务暂时不可用");
+    await waitForText(page, "确认范围");
+    const retry = await openRetryTip(page);
+    assert.ok(retry);
+    mock.hold();
+    await retry.click();
+    const resumed = await mock.waitForSession();
+    assert.match(mock.calls[2].userText, /确认范围\n内部/);
+    emit(resumed, "plan.summary", { text: "重新核对结果", title: "结果核对", round: 0 });
+    const nextCall = { ...call, label: "搜索重试资料" };
+    emit(resumed, "tool.call", nextCall);
+    emit(resumed, "tool.result", { ...nextCall, ok: true, output: {} });
+    resumed.beginAnswer("重试后已完成。");
+    resumed.finish();
+    await waitForText(page, "重试后已完成。");
+    await page.waitForSelector('[data-process-phase="closed"]');
+    assert.equal(await page.$$eval('[data-process-phase="closed"]', nodes => nodes.length), 1);
+    await page.click('[data-process-phase="closed"] button');
+    await waitForText(page, "搜索重试资料");
+    assert.equal(await page.$$eval('[data-testid="intent-answered"]', nodes => nodes.length), 1);
+    assert.ok(!(await page.$eval('[data-process-phase="closed"]', node => node.textContent)).includes("搜索历史资料"), "既有失败语义清除本轮过程，不把旧工具回填到重试新过程");
+    assert.equal(mock.calls.length, 3);
     assert.deepEqual(errors, []);
   });
 });

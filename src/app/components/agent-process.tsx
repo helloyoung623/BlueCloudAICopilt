@@ -165,7 +165,7 @@ export function ToolRows({ stage, live, stopped }: { stage: AgentStage; live?: b
   </div>;
 }
 
-function StageRecord({ stage, stopped }: { stage: AgentStage; stopped: boolean }) {
+export function StageRecord({ stage, stopped }: { stage: AgentStage; stopped: boolean }) {
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const { actions } = stage;
