@@ -682,3 +682,73 @@ test('无关任务误调工作台时阻止写入并重新回答', async () => {
   assert.equal(calls, 2)
   assert.deepEqual(state.toolLog, [])
 })
+
+test('明确绝对会议日期确定性换算，不虚构时间工具，正常保留推荐追问出口', async()=>{
+  let follow=0
+  const {ctx,ctxCalled}=fakeCtx({generateFollowUps:async()=>{follow++;return ['参考追问']}})
+  const q='北京时间2026-07-15 09:00，里斯本和纽约几点'
+  await buildChatGraph(ctx).invoke(initialChatState({lastUserContent:q,activeToolNames:['get_current_time','ask_user_question'],messages:[{role:'user',content:q}]},[{role:'user',content:q}]),{recursionLimit:RECURSION_LIMIT})
+  assert.equal(ctxCalled.callModel,0)
+  assert.equal(follow,1)
+  assert.deepEqual(ctxCalled.emit.map(e=>e.event),['answer.start','message.delta','answer.end','run.end'])
+  assert.match(ctxCalled.emit.at(-1).payload.text,/里斯本 2026-07-15 02:00.*纽约 2026-07-14 21:00/)
+  assert.deepEqual(ctxCalled.emit.at(-1).payload.followUps,['参考追问'])
+})
+
+test('明确当前多城对时实际派发一次合法工具，回执与执行过程对应，不能用其他区时间冒充',async()=>{
+  const {ctx,ctxCalled}=fakeCtx()
+  const q='现在北京、伦敦和纽约分别几点'
+  const input={lastUserContent:q,activeToolNames:['get_current_time'],messages:[{role:'user',content:q}]}
+  const result=await buildChatGraph(ctx).invoke(initialChatState(input,[{role:'user',content:q}]),{recursionLimit:RECURSION_LIMIT})
+  assert.equal(ctxCalled.callModel,0)
+  const calls=ctxCalled.emit.filter(e=>e.event==='tool.call'), receipts=ctxCalled.emit.filter(e=>e.event==='tool.result')
+  assert.equal(calls.length,1)
+  assert.deepEqual(calls[0].payload.args,{timezone:'Asia/Shanghai'})
+  assert.equal(receipts[0].payload.callId,calls[0].payload.callId)
+  assert.equal(result.toolLog[0].callId,calls[0].payload.callId)
+  assert.match(ctxCalled.emit.at(-1).payload.text,/北京 .*UTC\+08:00.*伦敦 .*纽约 /)
+  assert.equal(ctxCalled.emit.find(e=>e.event==='verify.result').payload.ok,true)
+  // A fabricated/mismatched internal receipt does not trigger an automatic repeat.
+  const bad=fakeCtx()
+  const saved={...initialChatState(input,[]),timeCallId:'expected',toolLog:[{callId:'expected',name:'get_current_time',ok:true,raw:'{"timezone":"Asia/Shanghai"}',output:{timezone:'UTC',iso:'2026-07-15T00:00:00.000Z'}}]}
+  await buildChatGraph(bad.ctx).invoke(saved,{recursionLimit:RECURSION_LIMIT})
+  assert.equal(bad.ctxCalled.emit.filter(e=>e.event==='tool.call').length,0)
+  assert.match(bad.ctxCalled.emit.at(-1).payload.text,/未能确认/)
+  assert.doesNotMatch(bad.ctxCalled.emit.at(-1).payload.text,/纽约 2026/)
+  assert.equal(bad.ctxCalled.emit.find(e=>e.event==='verify.result').payload.ok,false)
+})
+
+test('缺日期/早晚及DST重叠走原签名卡，完整重述后确定性续接，不自动猜测',async()=>{
+  const {verifyContinuationSubmission}=await import('./continuation-token.mjs')
+  for(const q of ['北京时间9点，伦敦几点','北京时间今天9点，伦敦几点','纽约时间2026-11-01 01:30，东京几点']){
+    const {ctx,ctxCalled}=fakeCtx()
+    await buildChatGraph(ctx).invoke(initialChatState({lastUserContent:q,activeToolNames:['ask_user_question','get_current_time']},[]),{recursionLimit:RECURSION_LIMIT})
+    assert.equal(ctxCalled.callModel,0,q)
+    assert.deepEqual(ctxCalled.emit.map(e=>e.event),['run.end'],q)
+    const card=ctxCalled.emit[0].payload
+    assert.equal(card.questionRequired.questions[0].type,'text')
+    const filled='纽约时间2026-11-01 01:30（第二次）对应东京几点'
+    const history=[{role:'user',content:q},{role:'assistant',content:card.text},{role:'user',content:filled}]
+    const continuation=verifyContinuationSubmission({continuation:{token:card.questionRequired.continuation.token,answers:{'0':{text:filled}}}},history)
+    assert.equal(continuation.known.deterministicMeeting,true)
+    const resumed=fakeCtx()
+    await buildChatGraph(resumed.ctx).invoke(initialChatState({lastUserContent:filled,activeToolNames:['ask_user_question','get_current_time'],continuation},history),{recursionLimit:RECURSION_LIMIT})
+    assert.equal(resumed.ctxCalled.callModel,0)
+    assert.equal(resumed.ctxCalled.emit.filter(e=>e.event==='tool.call').length,0)
+    assert.match(resumed.ctxCalled.emit.at(-1).payload.text,/纽约 2026-11-01 01:30（UTC-05:00）/)
+  }
+})
+
+test('当前时间权限失效或已停止时不派发，普通复合请求不被确定性分支吞掉',async()=>{
+  const q='北京和伦敦现在几点'
+  const denied=fakeCtx({activeTools:[]})
+  await buildChatGraph(denied.ctx).invoke(initialChatState({lastUserContent:q,activeToolNames:[]},[]),{recursionLimit:RECURSION_LIMIT})
+  assert.equal(denied.ctxCalled.emit.filter(e=>e.event==='tool.call').length,0)
+  assert.match(denied.ctxCalled.emit.at(-1).payload.text,/无法取得已授权/)
+  const stopped=fakeCtx({isClosed:()=>true})
+  await buildChatGraph(stopped.ctx).invoke(initialChatState({lastUserContent:q,activeToolNames:['get_current_time']},[]),{recursionLimit:RECURSION_LIMIT})
+  assert.deepEqual(stopped.ctxCalled.emit,[])
+  const compound=fakeCtx({callModel:async()=>({text:'正常回答',textChunks:['正常回答'],toolCalls:[]})})
+  await buildChatGraph(compound.ctx).invoke(initialChatState({lastUserContent:'北京和伦敦现在几点？然后解释时区原理',activeToolNames:[]},[]),{recursionLimit:RECURSION_LIMIT})
+  assert.match(compound.ctxCalled.emit.at(-1).payload.text,/正常回答/)
+})

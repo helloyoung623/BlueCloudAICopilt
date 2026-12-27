@@ -20,6 +20,7 @@ import { prepareQuestionGroup } from './ask-user-question.mjs'
 import { AUTOMATION_QUESTION_INTRO, CLARIFY_INTRO, looksLikeClarification, stripHtml } from './clarification.mjs'
 import { buildAutomationQuestions } from './automation-question.mjs'
 import { signContinuationToken } from './continuation-token.mjs'
+import { meetingTimeAnswer, meetingTimeTurn } from './meeting-time.mjs'
 
 // 所有字段都用「后写覆盖」：节点返回新值即替换，不做合并。
 // 节点必须返回新数组 / 新对象（[...old, x]），不许原地修改 state 里的数组。
@@ -35,6 +36,7 @@ export const ChatState = Annotation.Root({
   flags: Annotation(),          // { automationTried, jsonRetried, toolMentionRetried, fakeToolTried }
   execution: Annotation(),     // 只记录实际调用次数、重试和不可重放的动作摘要
   toolLog: Annotation(),
+  timeCallId: Annotation(),       // sole current-time receipt expected by the narrow conversion turn
   toolCache: Annotation(),      // 普通对象 { [key]: output }。原来是 Map，Map 不能序列化，必须改成对象
   collectedSources: Annotation(),
   clarifyQuestion: Annotation(),
@@ -196,6 +198,7 @@ export function buildChatGraph(ctx, options = {}) {
 
   async function prepare(state) {
     const question = state.input.lastUserContent
+    if (meetingTimeTurn(state.input)) return { tasks: [], planSteps: [] }
     const urls = userUrls(question)
     const report = Boolean(state.input.reportFormats?.length)
     const complex = !state.input.automationSeed && (needsPlan(question) || (!report && conditionalWrite(question)))
@@ -266,6 +269,65 @@ export function buildChatGraph(ctx, options = {}) {
     })
   }
 
+  function deterministicReadFinal(text, checked) {
+    const answer = '<p>' + String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, '<br>') + '</p>'
+    return { final: { answer, text: answer, textChunks: [answer], newsFailed: false, deterministicRead: { checked } }, next: 'finalize' }
+  }
+  function timeClarification(state, detail) {
+    if (toolAccess(state, ctx).allows('ask_user_question')) {
+      emitQuestionCard({
+        intro: "为准确换算，请补充确认：" + detail,
+        questions: prepareQuestionGroup({ questions: [{ title: '请完整重述来源城市、日期、时刻和目标城市（若时钟重复，说明第几次）。', type: 'text' }] }),
+        source: 'clarification',
+        extra: { known: { deterministicMeeting: true } },
+      })
+      return { next: 'end' }
+    }
+    ctx.taskSignal?.('incomplete')
+    return deterministicReadFinal(detail)
+  }
+  function handleMeetingTime(state, request, access, budget) {
+    if (request.skipped) {
+      ctx.taskSignal?.('cancelled')
+      return deterministicReadFinal('已跳过时间确认，本轮未换算或安排任何会议。')
+    }
+    if (request.clarification) return timeClarification(state, request.clarification)
+    if (request.result) return deterministicReadFinal(request.result.text)
+    if (!state.timeCallId) {
+      if (state.toolLog.length || !access.allows('get_current_time', { timezone: request.timezone })) {
+        ctx.taskSignal?.('unsupported')
+        return deterministicReadFinal('本轮无法取得已授权的当前时间，未进行换算。')
+      }
+      if (!budget.canRun('get_current_time', { timezone: request.timezone })) {
+        ctx.taskSignal?.('delivery_failed')
+        return deterministicReadFinal('本轮时间预算不足，无法确认当前时间。')
+      }
+      const call = { id: randomUUID(), type: 'function', function: { name: 'get_current_time', arguments: JSON.stringify({ timezone: request.timezone }) } }
+      return {
+        timeCallId: call.id,
+        conversation: [...state.conversation, { role: 'assistant', content: '', tool_calls: [call] }],
+        ...pendingWithApprovals([call], 'model', state),
+      }
+    }
+    // This read is finished exactly once. A generic tool event, buffered answer,
+    // mismatched timezone or malformed ISO does not establish a time reference.
+    const receipts = state.toolLog.filter(item => item.callId === state.timeCallId && item.name === 'get_current_time')
+    const receipt = receipts.length === 1 && state.toolLog.length === 1 ? receipts[0] : null
+    let args
+    try { args = JSON.parse(receipt?.raw ?? '') } catch { /* unknown receipt */ }
+    if (!receipt?.ok || args?.timezone !== request.timezone || receipt.output?.timezone !== request.timezone) {
+      ctx.taskSignal?.('delivery_failed')
+      return deterministicReadFinal('未能确认来源时区的真实时间，无法完成换算。', false)
+    }
+    const result = meetingTimeAnswer(request.question, receipt.output.iso)
+    if (!result || result.incomplete) {
+      if (result?.incomplete && /不存在这个当地时间|出现两次|没有两次重复/.test(result.text)) return timeClarification(state, result.text)
+      ctx.taskSignal?.('delivery_failed')
+      return deterministicReadFinal(result?.text ?? '未能确认当前时间，无法完成换算。', false)
+    }
+    return deterministicReadFinal(result.text, true)
+  }
+
   // agent：原 while(true) 循环体里「调模型」到「决定下一步」的全部逻辑：
   //   步数用尽 capped 提示 → newsFailed 判断 → callModel →
   //   toolCalls 为空时：漏项补做 / 只出 JSON 重试 / 纸面工具调用 / 提工具不调重试 / clarifyQuestion 纠正 →
@@ -285,6 +347,8 @@ export function buildChatGraph(ctx, options = {}) {
     const step = state.step
     const flags = state.flags
     const access = toolAccess(state, ctx)
+    const meeting = meetingTimeTurn(state.input)
+    if (meeting) return handleMeetingTime(state, meeting, access, budget)
     const planned = Boolean(state.planSteps?.length)
     const current = state.planSteps?.find(s => !s.ok)
     const goal = current && state.tasks[current.id - 1].goal
@@ -942,7 +1006,7 @@ export function buildChatGraph(ctx, options = {}) {
       conversation = [...conversation, { role: 'tool', tool_call_id: tc.id, content: JSON.stringify(result.output) }]
       // 自检依据：工具名、是否成功、真实产出。只记事实，不做解释。
       // raw 是模型的原始参数（跑批留档用，verify 不读它）。
-      toolLog.push({ ...(current ? { callId: tc.id } : {}), name: tc.function.name, ok: Boolean(result.ok), output: result.output, ...(source === 'fake' ? {} : { raw: tc.function.arguments }) })
+      toolLog.push({ ...(current || state.timeCallId === tc.id ? { callId: tc.id } : {}), name: tc.function.name, ok: Boolean(result.ok), output: result.output, ...(source === 'fake' ? {} : { raw: tc.function.arguments }) })
       if (current && !ctx.isClosed() && !ctx.signal?.aborted) {
         const planSteps = recordStep(state.planSteps, state.planSteps.indexOf(current), tc.id, toolLog.length - 1, result)
         const tasks = state.tasks.map(t => {
@@ -974,11 +1038,17 @@ export function buildChatGraph(ctx, options = {}) {
     let finalAnswer = normalized === answer ? answer : normalized
     // This gate only inspects current-turn receipts. It does not dispatch tools
     // or authorize a replay. A verified arithmetic value can be corrected directly.
-    let delivery = unsupportedAction(finalAnswer,state.toolLog) ? null : verifyDelivery(state, finalAnswer)
+    const deterministicRead = state.final.deterministicRead
+    let delivery = deterministicRead || unsupportedAction(finalAnswer,state.toolLog) ? null : verifyDelivery(state, finalAnswer)
     if (delivery) finalAnswer = delivery.text
     let verdict = null
     let retried = false
-    if ((state.toolLog.length || unsupportedAction(finalAnswer)) && !newsFailed && !state.final.planStopped) {
+    if (deterministicRead?.checked !== undefined) {
+      ctx.emit('verify.start', { attempt: 1, label: '检查回答和工具状态' })
+      await new Promise(resolve => setTimeout(resolve, 520))
+      if (ctx.isClosed() || ctx.signal?.aborted) return { next: 'end' }
+      ctx.emit('verify.result', { ok: deterministicRead.checked, retried: false, note: deterministicRead.checked ? '已核对本轮真实时间回执与来源时区。' : '未确认本轮真实时间回执。' })
+    } else if (!deterministicRead && (state.toolLog.length || unsupportedAction(finalAnswer)) && !newsFailed && !state.final.planStopped) {
       const newsSummary = isBroadTodayNewsRequest(state.input.lastUserContent)
         && state.toolLog.some(entry => entry.name === 'web_search' && entry.ok)
         && state.toolLog.every(entry => entry.name === 'web_search')
@@ -1045,7 +1115,7 @@ export function buildChatGraph(ctx, options = {}) {
     }
 
     // verify.mjs 的纠正回答可能改写成追问：在 answer.start 之前统一兜一次，避免先出文字再跳卡片。
-    if (finalAnswer !== state.clarifyChecked && await emitClarificationIfNeeded(state, finalAnswer)) {
+    if (!deterministicRead && finalAnswer !== state.clarifyChecked && await emitClarificationIfNeeded(state, finalAnswer)) {
       return { next: 'end' }
     }
     if (ctx.isClosed()) return { next: 'end' }

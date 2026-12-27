@@ -106,6 +106,11 @@ export function meetingTimeClarification(question) {
   if (parsed?.local && !parsed.local.day) {
     return { incomplete: true, text: '请说明来源城市的具体日期（含年份，或当地今天/明天），以及明确的 24 小时时刻或上午/下午，再换算。' }
   }
+  // Format check only. The epoch is not used as an answer or to determine
+  // today's real date; the current-time tool supplies relative dates.
+  if (parsed?.local && !Number.isFinite(requestedClock(parsed.local, 0, zones.get(parsed.cities[0])))) {
+    return { incomplete: true, text: '请核对日期并明确上午/下午，或使用 24 小时格式 HH:mm，例如 09:00。' }
+  }
   return null
 }
 
@@ -122,6 +127,11 @@ export function meetingTimeAnswer(question, instant) {
   const exact = Number.isFinite(parsedTime) && new Date(parsedTime).toISOString() === iso[1] + '.' + (iso[2] ?? '').padEnd(3,'0') + 'Z'
   let at = exact ? Math.floor(parsedTime / 60_000) * 60_000 : NaN
   if (!Number.isFinite(at)) return { incomplete: true, text: '未能获取当前时间，请稍后重试。' }
+  return convertMeetingTime(parsed, at)
+}
+
+function convertMeetingTime({ cities, local }, at) {
+  const timezone = zones.get(cities[0])
   if (local) {
     const wall = requestedClock(local, at, timezone)
     if (!Number.isFinite(wall)) return { incomplete: true, text: '请检查日期（1970–9998 年）与时间，明确上午/下午或使用两位小时的 24 小时制 HH:mm，例如 09:00。' }
@@ -138,4 +148,37 @@ export function meetingTimeAnswer(question, instant) {
     }
   }
   return { text: cities.map(name => render(name, at)).join('\n') }
+}
+
+// Only explicit full user requests or the authenticated clarification response
+// itself can become a deterministic time turn. A signed token is not authority
+// to call tools: the caller still must check the current run's tool permissions.
+export function meetingTimeTurn(input) {
+  if (!input || input.scheduled || input.automationRun || input.automationSeed || input.workbenchRound
+    || input.workbenchNeedsClarify || input.reportFormats?.length || input.reportNeedsFormatChoice) return null
+  let question = input.lastUserContent
+  if (input.continuation) {
+    if (input.continuation.source !== 'clarification' || input.continuation.known?.deterministicMeeting !== true) return null
+    if (input.continuation.skipped) return { skipped: true }
+    const answer = input.continuation.answers?.['0']?.text
+    // The full replacement request must actually occur in the user's current
+    // submission. Never reconstruct a time or city from a model/history.
+    if (typeof answer !== 'string' || !answer.trim() || !String(question ?? '').includes(answer.trim())) {
+      return { clarification: '请完整重述来源城市、日期、时刻和目标城市。' }
+    }
+    question = answer.trim()
+  }
+  const clarification = meetingTimeClarification(question)
+  if (clarification) return { clarification: clarification.text }
+  const parsed = parse(question)
+  if (parsed?.cities) {
+    // With a complete date the wall-clock conversion does not depend on now;
+    // do not manufacture a time-tool event or perform a needless read.
+    if (parsed.local?.day && /^\d{4}/.test(parsed.local.day)) {
+      const result = convertMeetingTime(parsed, undefined)
+      return result.incomplete ? { clarification: result.text } : { result }
+    }
+    return { question, timezone: zones.get(parsed.cities[0]) }
+  }
+  return input.continuation ? { clarification: '请完整重述来源城市、日期、时刻和目标城市。' } : null
 }

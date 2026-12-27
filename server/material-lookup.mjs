@@ -86,7 +86,7 @@ export function materialLookupAnswer(question, {documents, skipped = []}) {
   const result = materialLookup(question, documents)
   if (!result) return { incomplete: true, text: '本轮指定范围内缺少可读 TXT/Markdown 原文，无法确认检索结果。请重新选择资料。' }
   if (skipped.some(item => !request.source || !item?.source || item.source === request.source)) {
-    return { ...result, incomplete: true, text: result.text + '\n另有未读取材料，以上仅为实际已读文本的匹配，不能确认整个指定范围。' }
+    return { ...result, partial: true, incomplete: true, text: result.text + '\n另有未读取材料，以上仅为实际已读文本的匹配，不能确认整个指定范围。' }
   }
   return result
 }
