@@ -3,41 +3,9 @@ import { OperationMenu } from "../components/operation-menu";
 import svgPanel from "@/imports/需求确认-1/svg-1yxmq1shfb";
 import svgOutline from "@/imports/大纲/svg-fzbroqn38q";
 import svgPresentation from "@/imports/Ppt-1/svg-b6redky6le";
-import imgStyle1 from "@/imports/需求确认-1/29d4a489057188d7298a9a9f8b923d2d9c630925.png";
-import imgStyle3 from "@/imports/需求确认-1/9b2936619dc23e46dde47ce229cadb09c1b911ab.png";
-import type { OutlinePage, PptPageCount } from "./types";
+import type { OutlinePage, PptPageCount, PptRequirementSelection } from "./types";
 import { useLocale } from "../i18n";
-
-const imgStyle2 = "/assets/ppt-style-business.webp";
-
-function mockOutlinePages(): OutlinePage[] {
-  return [
-    {
-      id: 1, pageLabel: "第1页", title: "交互设计简史：从命令行到空间计算",
-      content: { type: "text", text: "以一张科技感 hero image 奠定深色未来主义基调，交代主题—交互设计从命令行到空间计算的六十年演进历程。" },
-    },
-    {
-      id: 2, pageLabel: "第2页", title: "六大范式跃迁",
-      content: { type: "text", text: "以水平时间线形式呈现交互设计六大范式跃迁（CLI > GUI > Web > Mobile > Voice > Spatial），标注关键年份与代表产品，锚定观众对全局演进框架的认知。" },
-    },
-    {
-      id: 3, pageLabel: "第3页", title: "AI 对交互设计的影响",
-      content: { type: "list", items: ["AI Chat", "Agent", "Prompt", "Knowledge Base", "文件解析", "Office 集成"] },
-    },
-    {
-      id: 4, pageLabel: "第4页", title: "空间计算时代的交互范式",
-      content: { type: "text", text: "探讨 Apple Vision Pro 等设备带来的新交互维度：眼动追踪、手势识别、空间音频，以及设计师如何在三维空间中重构信息架构。" },
-    },
-    {
-      id: 5, pageLabel: "第5页", title: "设计师的新角色与技能图谱",
-      content: { type: "list", items: ["系统思维", "AI 协作能力", "多模态设计", "伦理与可解释性", "跨学科协作"] },
-    },
-    {
-      id: 6, pageLabel: "第6页", title: "总结与展望",
-      content: { type: "text", text: "回顾六十年演进脉络，提炼不变的设计本质——以人为中心，并对下一个十年的交互形态作出预判与倡导。" },
-    },
-  ];
-}
+import { mockOutlinePages } from "./mock-outline";
 
 // ── slide-up panel shell ──────────────────────────────────────────────────────
 
@@ -88,31 +56,6 @@ function SlidePanel({ visible, onClose, children }: {
   );
 }
 
-// ── countdown hook (cancels on interaction) ───────────────────────────────────
-
-function useCountdown(active: boolean, seconds: number, onDone: () => void) {
-  const [count, setCount] = useState(seconds);
-  const [cancelled, setCancelled] = useState(false);
-
-  useEffect(() => {
-    if (!active) return;
-    setCount(seconds);
-    setCancelled(false);
-  }, [active, seconds]);
-
-  useEffect(() => {
-    if (!active || cancelled || count <= 0) {
-      if (active && !cancelled && count <= 0) onDone();
-      return;
-    }
-    const t = setTimeout(() => setCount(c => c - 1), 1000);
-    return () => clearTimeout(t);
-  }, [active, cancelled, count, onDone]);
-
-  const cancel = useCallback(() => setCancelled(true), []);
-  return { count, cancelled, cancel };
-}
-
 // ── panel close button ────────────────────────────────────────────────────────
 
 function CloseBtn({ onClick, label }: { onClick: () => void; label: string }) {
@@ -126,21 +69,15 @@ function CloseBtn({ onClick, label }: { onClick: () => void; label: string }) {
   );
 }
 
-// ── panel footer with countdown ───────────────────────────────────────────────
+// ── panel footer with manual confirmation ───────────────────────────────────────────────
 
-function PanelFooter({ count, cancelled, onConfirm }: {
-  count: number;
-  cancelled: boolean;
+function PanelFooter({ onConfirm }: {
   onConfirm: () => void;
 }) {
   const { t } = useLocale();
   return (
     <div className="shrink-0 px-[16px] py-[16px] flex flex-wrap items-center gap-[16px] bg-[rgba(255,255,255,0.92)] border-t border-[#f2f2f2]">
-      <p className="min-w-[140px] flex-1 text-[14px] leading-[22px]">
-        {!cancelled && (
-          <><span className="text-[#1e63f5] font-medium">{count}S</span><span className="text-[rgba(0,0,0,0.38)]">{t("后自动确认")}</span></>
-        )}
-      </p>
+      <div aria-hidden className="min-w-[140px] flex-1" />
       <button onClick={onConfirm} className="bg-[#1e63f5] text-white text-[14px] leading-[22px] font-normal px-[16px] py-[5px] rounded-[8px] cursor-pointer hover:opacity-90 transition-opacity">
         {t("确认")}
       </button>
@@ -150,14 +87,13 @@ function PanelFooter({ count, cancelled, onConfirm }: {
 
 // ── requirement panel ─────────────────────────────────────────────────────────
 
-function OptionItem({ label, selected, onClick, image }: { label: string; selected: boolean; onClick: () => void; image?: string }) {
+function OptionItem({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
   const { t } = useLocale();
   return (
     <div onClick={onClick} className="relative rounded-[8px] cursor-pointer min-w-0">
       <div aria-hidden className={`absolute inset-0 rounded-[8px] border pointer-events-none ${selected ? "border-[#1e63f5]" : "border-[#e6e6e6]"}`} />
       <div className="flex items-center px-[12px] py-[8px] gap-[10px]">
         <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] whitespace-nowrap">{t(label)}</span>
-        {image && <div className="absolute h-[22px] right-[8px] top-[8px] w-[39px] rounded-[4px] overflow-hidden"><img src={image} alt="" className="w-full h-full object-cover" /></div>}
       </div>
     </div>
   );
@@ -175,25 +111,29 @@ function GridItem({ label, selected, onClick }: { label: string; selected: boole
   );
 }
 
-function RequirementPanel({ visible, onClose, onConfirm, initialPages }: {
+function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection, onSelectionChange }: {
   visible: boolean;
   onClose: () => void;
   onConfirm: () => void;
   initialPages: PptPageCount;
+  selection?: PptRequirementSelection;
+  onSelectionChange: (patch: Partial<PptRequirementSelection>) => void;
 }) {
   const { t } = useLocale();
-  const [style, setStyle] = useState("科技现代");
-  const [scenes, setScenes] = useState<string[]>(["商业路演"]);
-  const [audience, setAudience] = useState<string[]>(["投资人"]);
-  const [pages, setPages] = useState(initialPages === "智能匹配" ? "8～12页" : initialPages);
+  // 表单保存在当前会话的待确认记录中；退出动画保留最后一帧，不闪回默认值。
+  const lastSelection = useRef<PptRequirementSelection>({ style: "科技现代", scenes: ["商业路演"], audience: ["投资人"], pages: initialPages === "智能匹配" ? "8～12页" : initialPages, notes: "" });
+  if (selection) lastSelection.current = selection;
+  const { style, scenes, audience, pages, notes } = lastSelection.current;
+  const setStyle = (v: string) => onSelectionChange({ style: v });
+  const setScenes = (v: string[]) => onSelectionChange({ scenes: v });
+  const setAudience = (v: string[]) => onSelectionChange({ audience: v });
+  const setPages = (v: PptRequirementSelection["pages"]) => onSelectionChange({ pages: v });
   const [moreStylesOpen, setMoreStylesOpen] = useState(false);
   const closeMoreStylesTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const moreStylesTriggerRef = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (visible) setPages(initialPages === "智能匹配" ? "8～12页" : initialPages);
-  }, [initialPages, visible]);
+  useEffect(() => { if (!visible) setMoreStylesOpen(false); }, [visible]);
 
   const openMoreStyles = () => {
     if (closeMoreStylesTimer.current) clearTimeout(closeMoreStylesTimer.current);
@@ -205,12 +145,9 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages }: {
   };
 
   const handleConfirm = useCallback(() => { onConfirm(); }, [onConfirm]);
-  const { count, cancelled, cancel } = useCountdown(visible, 30, handleConfirm);
 
   const toggle = (set: string[], val: string, setter: (v: string[]) => void) =>
     setter(set.includes(val) ? set.filter(x => x !== val) : [...set, val]);
-
-  const handleInteract = () => cancel();
 
   return (
     <SlidePanel visible={visible} onClose={onClose}>
@@ -224,14 +161,14 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages }: {
       </div>
 
       {/* body */}
-      <div ref={scrollRef} onScroll={handleInteract} onClick={handleInteract} className="flex-1 overflow-y-auto min-h-0 px-[16px] pb-[16px] flex flex-col gap-[16px]">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto min-h-0 px-[16px] pb-[16px] flex flex-col gap-[16px]">
         {/* 视觉风格 */}
         <div className="flex flex-col gap-[12px]">
           <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{t("视觉风格")}</span>
           <div className="grid grid-cols-2 gap-[12px] @min-[520px]:grid-cols-3">
-            <OptionItem label="科技现代" image={imgStyle1} selected={style === "科技现代"} onClick={() => setStyle("科技现代")} />
-            <OptionItem label="商务风"   image={imgStyle2} selected={style === "商务风"}   onClick={() => setStyle("商务风")} />
-            <OptionItem label="XXX"      image={imgStyle3} selected={style === "XXX"}      onClick={() => setStyle("XXX")} />
+            <OptionItem label="科技现代" selected={style === "科技现代"} onClick={() => setStyle("科技现代")} />
+            <OptionItem label="商务风"   selected={style === "商务风"}   onClick={() => setStyle("商务风")} />
+            <OptionItem label="XXX"      selected={style === "XXX"}      onClick={() => setStyle("XXX")} />
             <div
               className="relative col-span-1"
               onMouseEnter={openMoreStyles}
@@ -306,12 +243,12 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages }: {
           <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{t("其他需求")}</span>
           <div className="relative rounded-[8px] h-[40px]">
             <div aria-hidden className="absolute inset-0 rounded-[8px] border border-[#e6e6e6] pointer-events-none" />
-            <input className="w-full h-full px-[12px] text-[14px] leading-[22px] placeholder:text-[rgba(0,0,0,0.26)] bg-transparent outline-none" placeholder={t("请输入您想强调的关键数据、特定观点或特殊要求…")} onFocus={handleInteract} />
+            <input className="w-full h-full px-[12px] text-[14px] leading-[22px] placeholder:text-[rgba(0,0,0,0.26)] bg-transparent outline-none" placeholder={t("请输入您想强调的关键数据、特定观点或特殊要求…")} value={notes} onChange={event => onSelectionChange({ notes: event.target.value })} />
           </div>
         </div>
       </div>
 
-      <PanelFooter count={count} cancelled={cancelled} onConfirm={handleConfirm} />
+      <PanelFooter onConfirm={handleConfirm} />
     </SlidePanel>
   );
 }
@@ -473,17 +410,14 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
   }, [visible]);
 
   const handleConfirm = useCallback(() => onConfirm(), [onConfirm]);
-  const { count, cancelled, cancel } = useCountdown(visible && pages.length > 0, 30, handleConfirm);
 
   const handleAiEditClick = () => {
-    cancel();
     setShowAiEdit(true);
     setTimeout(() => aiInputRef.current?.focus(), 50);
   };
 
   const handleAiSubmit = () => {
     if (!aiEditText.trim()) return;
-    cancel();
     setIsRegenerating(true);
     setAiEditText("");
     setShowAiEdit(false);
@@ -510,7 +444,7 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
       </div>
 
       {/* body — scrollable page cards, matches Frame7 */}
-      <div ref={scrollRef} onScroll={cancel} onClick={cancel} className="flex-1 overflow-y-auto min-h-0 px-[16px] py-[12px] flex flex-col gap-[12px]">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto min-h-0 px-[16px] py-[12px] flex flex-col gap-[12px]">
         {isRegenerating ? (
           <div className="flex items-center justify-center py-[40px] gap-[8px] text-[14px] text-[rgba(0,0,0,0.38)]">
             <span className="animate-spin w-[16px] h-[16px] border-2 border-[#1e63f5] border-t-transparent rounded-full inline-block" />
@@ -548,12 +482,10 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
         </div>
       )}
 
-      {/* footer — matches Frame6: countdown | AI编辑 | 确认 */}
+      {/* footer — AI编辑 | 确认 */}
       <div className="shrink-0 bg-[rgba(255,255,255,0.5)] border-t border-[#f2f2f2]">
         <div className="flex flex-wrap items-center gap-[12px] px-[16px] py-[16px]">
-          <p className="min-w-[140px] flex-1 text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] tracking-[0.014px]">
-            {!cancelled && <><span className="text-[#1e63f5] font-normal">{count}S</span><span className="text-[rgba(0,0,0,0.88)]">{t("后自动确认")}</span></>}
-          </p>
+          <div aria-hidden className="min-w-[140px] flex-1" />
           {/* AI编辑 button */}
           <button onClick={handleAiEditClick}
             className="relative flex items-center gap-[8px] px-[16px] py-[5px] rounded-[8px] cursor-pointer hover:bg-[#f7f7f7] transition-colors">

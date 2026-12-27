@@ -6,3 +6,11 @@ export type OutlinePageContent =
   | { type: "list"; items: string[] };
 
 export type OutlinePage = { id: number; pageLabel: string; title: string; content: OutlinePageContent };
+
+export type PptRequirementSelection = {
+  style: string;
+  scenes: string[];
+  audience: string[];
+  pages: Exclude<PptPageCount, "智能匹配">;
+  notes: string;
+};

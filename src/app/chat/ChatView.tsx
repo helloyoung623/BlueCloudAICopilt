@@ -1370,7 +1370,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   const prefersReducedMotion = useReducedMotion();
   const [readyIntentCardId, setReadyIntentCardId] = useState<string | null>(null);
   useEffect(() => {
-    if (!pendingIntentConfirmation) return;
+    if (!pendingIntentConfirmation || pendingIntentConfirmation.pptRequirement) return;
     if (pendingIntentMessage?.instant || prefersReducedMotion) { setReadyIntentCardId(pendingIntentConfirmation.id); return; }
     const delay = pendingIntentIntro.length * INTENT_TYPEWRITER_MS + INTENT_CARD_APPEAR_GAP_MS;
     const timer = window.setTimeout(() => setReadyIntentCardId(pendingIntentConfirmation.id), delay);
@@ -1409,7 +1409,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                   if (waitingIntentOwners.has(intentId) || (msg.intentConfirmation.status === "completed" && absorbedIntentIds.has(intentId))) return (
                     <HiddenMessageReveal key={`${conversationId ?? "draft"}-${i}-intent-absorbed`} index={i} advance={advance} />
                   );
-                  return (
+                  if (!msg.intentConfirmation.pptRequirement) return (
                     <IntentConfirmationMessage key={`${conversationId ?? "draft"}-${i}-intent-waiting`} msg={msg} index={i} className={spacingBefore(i)} advance={advance} instant={Boolean(msg.instant)} />
                   );
                 }
@@ -1445,7 +1445,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                   const presets = group.map(m => m.preset ?? PROCESS_PRESETS[m.variant ?? "requirement"]);
                   const durationMs = group.every(m => m.processDurationMs != null)
                     ? group.reduce((total, m) => total + (m.processDurationMs ?? 0), 0) : undefined;
-                  return <div key={rowKey} className={`w-full ${spacingBefore(i)}`}><MergedProcess presets={presets} durationMs={durationMs} /></div>;
+                  return <div key={rowKey} className={`w-full ${spacingBefore(i)}`}><MergedProcess presets={presets} durationMs={durationMs} intro={group.flatMap(intentBlocksOf)} /></div>;
                 }
                 const approval = msg.approval;
                 return (
@@ -1526,7 +1526,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
             )}
           </div>
         </div>
-      ) : pendingIntentConfirmation && conversationId !== null ? (
+      ) : pendingIntentConfirmation && !pendingIntentConfirmation.pptRequirement && conversationId !== null ? (
         <div className="conversation-gutter shrink-0">
           <div className="conversation-content mx-auto w-full">
             {intentCardReady && (

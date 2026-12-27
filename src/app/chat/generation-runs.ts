@@ -1,4 +1,4 @@
-import { beginBody, endGeneration, startGeneration, type GenerationState } from "./generation-state.ts";
+import { beginBody, endGeneration, startGeneration, waitForConfirmation, type GenerationState } from "./generation-state.ts";
 
 // 按会话隔离的生成轮次登记。
 // 纯状态部分（phase 状态机）复用 generation-state.ts；这里只负责「哪个 runId 还有效」、
@@ -40,6 +40,12 @@ export class GenerationRunController {
     this.emit();
   };
 
+  // 专用确认表单可能在切任务或刷新后继续：保留原轮次号，并预留该编号避免后续编号碰撞。
+  resume = (conversationId: number, runId: number): void => {
+    this.nextId = Math.max(this.nextId, runId);
+    this.begin(conversationId, runId);
+  };
+
   // phase 更新只看「这条消息属于哪一轮」；事件本身是否迟到由调用方用 isCurrent 守卫。
   private transition = (conversationId: number, runId: number, update: (state: GenerationState) => GenerationState): void => {
     // 状态更新本身也要核对 runId：即使调用方的事件守卫漏了，旧轮次也推不动当前状态。
@@ -54,6 +60,10 @@ export class GenerationRunController {
 
   phaseBody = (conversationId: number, runId: number): void => {
     this.transition(conversationId, runId, beginBody);
+  };
+
+  phaseWaiting = (conversationId: number, runId: number): void => {
+    this.transition(conversationId, runId, waitForConfirmation);
   };
 
   phaseEnd = (conversationId: number, runId: number): void => {

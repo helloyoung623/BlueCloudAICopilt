@@ -106,15 +106,15 @@ const PROCESS_PRESETS: Record<ProcessVariant, ProcessPreset> = {
       { label: "拆解叙事层级与重点", icon: "react-analyze" },
       { label: "编排页面顺序与标题", icon: "react-generate" },
       { label: "核对大纲的完整与均衡", icon: "react-check" },
-      { label: "输出可确认的大纲", icon: "react-summarize" },
+      { label: "输出内部生成的大纲", icon: "react-summarize" },
     ],
   },
   ppt: {
-    summary: "大纲已确认，接下来逐页补充正文、图表和配图。",
+    summary: "大纲已生成，接下来逐页补充正文、图表和配图。",
     running: "正在生成页面内容",
     title: "页面生成",
     actions: [
-      { label: "载入已确认的大纲", icon: "react-read" },
+      { label: "载入已生成的大纲", icon: "react-read" },
       { label: "撰写每页正文内容", icon: "react-generate" },
       { label: "匹配版式与配图方案", icon: "react-analyze" },
       { label: "渲染页面与图表", icon: "react-execute" },
@@ -229,14 +229,14 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
     durationMs={durationMs} intro={intentBlocks} onClosed={onGoalDone} />;
 }
 
-function MergedProcess({ presets, durationMs }: { presets: ProcessPreset[]; durationMs?: number }) {
+function MergedProcess({ presets, durationMs, intro }: { presets: ProcessPreset[]; durationMs?: number; intro?: ReactNode }) {
   const rounds = presets.map(preset => ({
     summary: preset.summary ?? preset.running,
     title: preset.title,
     actions: preset.actions,
     progress: { shown: preset.actions.length, batchStart: preset.actions.length },
   }));
-  return <ChatTimeline rounds={rounds} running={false} instant stopped={false} durationMs={durationMs} />;
+  return <ChatTimeline rounds={rounds} running={false} instant stopped={false} durationMs={durationMs} intro={intro} />;
 }
 
 export { TaskIcon, ExecutionProcess, MergedProcess, PROCESS_PRESETS, Typewriter, intentIcon, runningActionText };

@@ -192,7 +192,7 @@ test("模拟 PPT 生成流程不写真实模式来源关联", { timeout: 180000 
       };
     });
 
-    // 走产品自带的模拟 PPT 链路：消息 → 需求确认 → 大纲确认。
+    // 走产品自带的模拟 PPT 链路：消息 → 需求确认 → 内部大纲 → 自动生成 PPT（取消人工大纲确认）。
     const { sendMessage } = await import("./harness.mjs");
     await sendMessage(page, "帮我生成一份PPT");
     await page.waitForFunction(() => document.body.innerText.includes("确认制作需求"), { timeout: 45000 });
@@ -206,10 +206,17 @@ test("模拟 PPT 生成流程不写真实模式来源关联", { timeout: 180000 
       }, title, text);
       assert.equal(clicked, true, `应能点击「${title}」里的「${text}」`);
     };
+    await page.evaluate(() => {
+      window.__unexpectedPptOutline = false;
+      new MutationObserver(() => {
+        if ([...document.querySelectorAll("div.fixed")].some(node => node.innerText.includes("PPT大纲"))) window.__unexpectedPptOutline = true;
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
     await clickPanelButton("确认制作需求", "确认");
-    await page.waitForFunction(() => document.body.innerText.includes("PPT大纲"), { timeout: 60000 });
-    await page.waitForFunction(() => document.body.innerText.includes("后自动确认"), { timeout: 8000 });
-    await clickPanelButton("PPT大纲", "确认");
+    // 旧人工大纲确认已明确取消；保持等待内部大纲及最终三阶段流程的实测。
+    await page.waitForFunction(() => document.body.innerText.includes("PPT 已经为您制作完成"), { timeout: 70000 });
+    assert.equal(await page.evaluate(() => window.__unexpectedPptOutline), false, "整个生成期间不应出现人工大纲确认");
+    assert.equal(await page.evaluate(() => document.body.innerText.includes("PPT大纲") || document.body.innerText.includes("后自动确认")), false);
     // 三个阶段实际共约 59 秒，最终合并成一个用时入口，展开后仍有三组操作。
     const timeline = '[data-chat-scroll] [data-process-phase="closed"]';
     await page.waitForFunction(selector => {
@@ -217,7 +224,8 @@ test("模拟 PPT 生成流程不写真实模式来源关联", { timeout: 180000 
       return rows.length === 1 && rows[0].innerText.startsWith("用时 ") && document.body.innerText.includes("PPT 已经为您制作完成");
     }, { timeout: 45000 }, timeline);
     await page.$eval(timeline + " button", button => button.click());
-    await page.waitForFunction(selector => document.querySelectorAll(selector + " button").length === 4, {}, timeline);
+    await page.waitForFunction(selector => document.querySelectorAll(selector + " button").length === 5, {}, timeline);
+    assert.equal(await page.$$(timeline + ' [data-testid="intent-answered"]').then(rows => rows.length), 1, "只保留实际需求确认记录；原三组阶段和新的 Q/A 回显同时存在");
 
     assert.deepEqual(await page.evaluate(() => window.__realLinkWrites), [],
       "模拟 PPT 是演示流程，不应写真实模式来源关联");

@@ -55,7 +55,9 @@ import { createDeferredTimers } from "./chat/deferred-timers";
 import { finalizeBodyOnlyMessages, finalizeInterruptedMessages, isGenerating } from "./chat/generation-state";
 import { useGenerationRuns } from "./chat/use-generation-runs";
 import { locateRunResultMessage } from "./chat/run-locate-target";
-import type { PptPageCount, PptStage } from "./ppt/types";
+import type { PptPageCount, PptStage, PptRequirementSelection, OutlinePage } from "./ppt/types";
+import { pendingPptRequirement, completePptRequirement } from "./ppt/requirement-intent";
+import { mockOutlinePages } from "./ppt/mock-outline";
 import { buildAutomationLaunch, type AutomationLaunchInput } from "./automation/launch";
 import { repairLegacyAutomationTargets } from "./automation/target-cleanup";
 import { parseFileSize } from "./projects/project-files";
@@ -115,7 +117,6 @@ const ExtensionsView = lazy(() => import("./extensions/ExtensionsView").then(m =
 const LibraryView = lazy(() => import("./components/library-view").then(m => ({ default: m.LibraryView })));
 const PptPanel = lazy(() => import("./components/ppt-panel").then(m => ({ default: m.PptPanel })));
 const RequirementPanel = lazy(() => import("./ppt/flow-panels").then(m => ({ default: m.RequirementPanel })));
-const OutlinePanel = lazy(() => import("./ppt/flow-panels").then(m => ({ default: m.OutlinePanel })));
 const ImportTaskPanel = lazy(() => import("./components/import-task-panel").then(m => ({ default: m.ImportTaskPanel })));
 
 // 本地原型用的 ArtifactStore 单例；将来换服务端实现只改这一处。
@@ -208,6 +209,7 @@ export default function App() {
   } = workbench;
   const [pptPages, setPptPages] = useState<PptPageCount>("智能匹配");
   const [stage, setStage] = useState<PptStage>("idle");
+  const pendingPpt = pendingPptRequirement(messages);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   // 拖动中禁用宽度过渡：拖动要实时跟手，只有展开/收起才走 200ms 动画
   const [sidebarDragging, setSidebarDragging] = useState(false);
@@ -557,7 +559,6 @@ export default function App() {
     };
   }, [isMobile, automationOpen, workbenchPanelOpen, sidebarWidth]);
 
-  const resetPptFlow = useCallback(() => setStage("idle"), []);
 
   // deleting the open conversation returns to the home view
   useEffect(() => {
@@ -573,6 +574,11 @@ export default function App() {
       setSelectedProjectId(null);
     }
   }, [projects, selectedProjectId]);
+
+  // 切回或恢复已持久化的待确认会话；不把一个任务的弹层带到其它任务。
+  useEffect(() => {
+    if (activeHistoryId !== null && pendingPpt) setStage("requirement");
+  }, [activeHistoryId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activeTaskProjectId = history.find(item => item.id === activeHistoryId)?.projectId;
   useEffect(() => {
@@ -599,14 +605,14 @@ export default function App() {
     setHistory, activeHistoryIdRef, nextHistoryId, setActiveHistoryId, activeProjectId,
     selectedProjectId, setSelectedProjectId, setActiveProjectId, projectsRef,
     modeSwitchSeq, persistLocalApproval, applyTasks, detailContentRef, workbenchMode,
-    setWorkbenchMode, pptGeneration, setPptGeneration, setStage,
+    setWorkbenchMode, pptGeneration, pptPages, setPptGeneration, setStage,
   });
 
   const handleSelectHistory = (id: number) => {
     const item = history.find(i => i.id === id);
     if (!item) return;
     setMobileNavigationOpen(false);
-    setStage("idle");
+    setStage(pendingPptRequirement(item.messages) ? "requirement" : "idle");
     dispatchView({ type: "chatKeepArchive" });
     // 输入框内容（文字 + 附件）跟着任务走：切到哪个任务就显示那个任务自己的草稿，
     // 离开的任务那份草稿留在原处，切回来还能接着写。
@@ -733,49 +739,97 @@ export default function App() {
     writeAttachments(inputDraftScopeKey(draftScopeRef.current), current => [...current, attachment]);
   };
 
-  const handleRequirementConfirm = () => {
-    const processStarted = Date.now();
-    const runId = generationRuns.nextRunId();
+  // PPT 要求确认使用原会话里同一条意图确认记录，表单编辑与提交都读同步 store，防止切任务串写。
+  const changePptRequirement = (patch: Partial<PptRequirementSelection>) => {
     const convId = activeHistoryIdRef.current;
-    setStage("outline_generating");
-    setMessages(prev => [...prev, { role: "process", text: "", thinking: true, variant: "outline", runId }]);
-    if (convId !== null) generationRuns.begin(convId, runId);
-    generationRuns.scheduleGlobal(runId, () => {
-      if (convId === null) return;
-      applyToConversation(convId, prev => {
-        const next = [...prev];
-        const idx = findLastIndex(next, m => m.role === "process" && m.thinking);
-        if (idx !== -1) next[idx] = { ...next[idx], thinking: false, processDurationMs: Date.now() - processStarted };
-        next.push({ role: "ai", needsTypewriter: true, at: Date.now(), text: "需求已确认，大纲生成完成，请确认以下结构。", followUps: PPT_FOLLOW_UPS });
-        return next;
-      });
-      generationRuns.clearState(convId, runId);
-      generationRuns.scheduleGlobal(runId, () => setStage("outline"), 400);
-    }, 24000);
+    if (convId === null) return;
+    const owner = pendingPptRequirement(conversationStore.getState().conversations.find(item => item.id === convId)?.messages ?? []);
+    if (!owner?.intentConfirmation?.pptRequirement || owner.intentConfirmation.id !== pendingPpt?.intentConfirmation?.id) return;
+    const id = owner.intentConfirmation.id;
+    applyToConversation(convId, prev => prev.map(message => message.intentConfirmation?.id === id && message.intentConfirmation.status === "pending"
+      ? { ...message, intentConfirmation: { ...message.intentConfirmation, pptRequirement: { ...message.intentConfirmation.pptRequirement!, ...patch } } }
+      : message));
+    persistLocalApproval();
   };
 
-  const handleOutlineConfirm = () => {
-    const processStarted = Date.now();
-    const runId = generationRuns.nextRunId();
+  const handleCancelRequirement = () => {
     const convId = activeHistoryIdRef.current;
-    setStage("ppt_generating");
-    setMessages(prev => [...prev, { role: "process", text: "", thinking: true, variant: "ppt", runId }]);
-    if (convId !== null) generationRuns.begin(convId, runId);
-    generationRuns.scheduleGlobal(runId, () => {
-      if (convId === null) return;
-      // 这里的 PPT 是产品自带的模拟演示流程，不调用模型，不是真实 AI 产物。
-      // 不写任何真实模式的来源关联：真实资料库数据源尚未接入，不能用模拟产物冒充真实文件。
+    if (convId === null) return;
+    const owner = pendingPptRequirement(conversationStore.getState().conversations.find(item => item.id === convId)?.messages ?? []);
+    if (!owner?.intentConfirmation || owner.intentConfirmation.id !== pendingPpt?.intentConfirmation?.id) return;
+    const id = owner.intentConfirmation.id;
+    generationRuns.stop(convId);
+    applyToConversation(convId, prev => prev.map(message => message.intentConfirmation?.id === id
+      ? { ...message, intentConfirmation: { ...message.intentConfirmation, status: "cancelled" as const } }
+      : message.waitingIntentId === id ? { ...message, waitingIntentId: undefined, stopped: true } : message));
+    persistLocalApproval();
+    setStage("idle");
+  };
+
+  const startPptGeneration = (convId: number, runId: number, outline: OutlinePage[]) => {
+    if (!outline.length || !generationRuns.isCurrent(convId, runId)) return;
+    const processStarted = Date.now();
+    if (activeHistoryIdRef.current === convId) setStage("ppt_generating");
+    applyToConversation(convId, prev => [...prev, { role: "process", text: "", thinking: true, variant: "ppt", runId }]);
+    generationRuns.schedule(convId, runId, () => {
+      // PPT 原有模拟演示流程仍不调用模型、不伪造真实文件。内部大纲为原 mock 内容，无人工确认。
       const artifact = { id: `${Date.now()}-pptx`, name: PPT_ARTIFACT_NAME, extension: "pptx" as const, size: "12.6M" };
       applyToConversation(convId, prev => {
         const next = [...prev];
-        const idx = findLastIndex(next, m => m.role === "process" && m.thinking);
+        const idx = findLastIndex(next, m => m.role === "process" && m.thinking && m.runId === runId);
         if (idx !== -1) next[idx] = { ...next[idx], thinking: false, processDurationMs: Date.now() - processStarted };
-        next.push({ role: "result", text: "", artifacts: [artifact] });
+        next.push({ role: "result", text: "", artifacts: [artifact], runId });
         return next;
       });
       generationRuns.clearState(convId, runId);
-      generationRuns.scheduleGlobal(runId, () => setStage("preview"), 400);
+      generationRuns.schedule(convId, runId, () => { if (activeHistoryIdRef.current === convId) setStage("preview"); }, 400);
     }, 20000);
+  };
+
+  const handleRequirementConfirm = () => {
+    const convId = activeHistoryIdRef.current;
+    if (convId === null) return;
+    const owner = pendingPptRequirement(conversationStore.getState().conversations.find(item => item.id === convId)?.messages ?? []);
+    if (!owner?.intentConfirmation?.pptRequirement || typeof owner.runId !== "number" ||
+        owner.intentConfirmation.id !== pendingPpt?.intentConfirmation?.id) return;
+    const runId = owner.runId;
+    const group = completePptRequirement(owner.intentConfirmation);
+    const processStarted = Date.now();
+    setStage("outline_generating");
+    // 首次确认后恢复原 runId，而非另起一轮。确认记录归到原 Agent 过程，可按现有 Q/A 样式展开。
+    generationRuns.resume(convId, runId);
+    applyToConversation(convId, prev => [
+      ...prev.map(message => message.intentConfirmation?.id === group.id
+        ? { ...message, intentConfirmation: group }
+        : message.waitingIntentId === group.id
+          ? { ...message, waitingIntentId: undefined, answeredIntents: [...(message.answeredIntents ?? []), { intro: owner.text, group }] }
+          : message),
+      { role: "process", text: "", thinking: true, variant: "outline", runId },
+    ]);
+    persistLocalApproval();
+    generationRuns.schedule(convId, runId, () => {
+      // 保留内部大纲阶段与实际的 mock 大纲数据，直接沿用进入 PPT 生成，不再弹人工大纲确认。
+      const outline = mockOutlinePages();
+      applyToConversation(convId, prev => {
+        const next = [...prev];
+        const idx = findLastIndex(next, m => m.role === "process" && m.thinking && m.runId === runId);
+        if (idx !== -1) next[idx] = { ...next[idx], thinking: false, processDurationMs: Date.now() - processStarted };
+        next.push({ role: "ai", needsTypewriter: true, at: Date.now(), text: "需求已确认，大纲生成完成，正在生成PPT。", followUps: PPT_FOLLOW_UPS, runId, pptOutline: outline });
+        return next;
+      });
+      generationRuns.schedule(convId, runId, () => startPptGeneration(convId, runId, outline), 400);
+    }, 24000);
+  };
+
+  // 原结果卡的主动重新生成入口仍是新一轮，不强制重新做需求确认。
+  const handleOutlineConfirm = () => {
+    const convId = activeHistoryIdRef.current;
+    if (convId === null) return;
+    const source = conversationStore.getState().conversations.find(item => item.id === convId)?.messages ?? [];
+    const outline = [...source].reverse().find(message => message.pptOutline)?.pptOutline ?? mockOutlinePages();
+    const runId = generationRuns.nextRunId();
+    generationRuns.begin(convId, runId);
+    startPptGeneration(convId, runId, outline);
   };
 
   // 「暂停生成」：中断当前会话这一轮的请求。
@@ -2379,17 +2433,12 @@ export default function App() {
 
       <Suspense fallback={null}>
       <RequirementPanel
-        visible={stage === "requirement"}
-        onClose={resetPptFlow}
+        visible={stage === "requirement" && Boolean(pendingPpt)}
+        onClose={handleCancelRequirement}
         onConfirm={handleRequirementConfirm}
         initialPages={pptPages}
-      />
-      </Suspense>
-      <Suspense fallback={null}>
-      <OutlinePanel
-        visible={stage === "outline"}
-        onClose={resetPptFlow}
-        onConfirm={handleOutlineConfirm}
+        selection={pendingPpt?.intentConfirmation?.pptRequirement}
+        onSelectionChange={changePptRequirement}
       />
       </Suspense>
     </div>
