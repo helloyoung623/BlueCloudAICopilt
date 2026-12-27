@@ -21,6 +21,7 @@ export type ChatAttachment = {
   badge?: string;
   // 云盘条目的唯一来源（来源 + 层级条目 id）：不同站点的同名文件互不冲突，勾选状态按它判定
   origin?: string;
+  projectScope?: import("../chat/materials").ProjectScope;
 };
 
 export const MAX_ATTACHMENTS = 10;
@@ -56,6 +57,7 @@ export type AttachmentMeta = {
   subtitle?: string;
   badge?: string;
   origin?: string;
+  projectScope?: import("../chat/materials").ProjectScope;
 };
 export function stampFileMeta(file: File, meta: AttachmentMeta) {
   Object.defineProperty(file, META_MARK, { value: meta, configurable: true });

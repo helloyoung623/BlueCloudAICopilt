@@ -1,3 +1,4 @@
+import type { ChatMaterials } from "./chat/materials";
 import { parseSseBuffer } from "./chat/agent-events.ts";
 import { clearDemoModelAccess, currentDemoModelRequest, ensureDemoModelRequest } from "./model-store.ts";
 import type { IntentQuestion } from "./chat/types.ts";
@@ -58,6 +59,8 @@ export type StreamChatOptions = {
   // 意图确认卡片提交时回传的结构化标记（服务端签发 token + 用户的结构化回答）。
   continuation?: { token: string; answers: Record<string, unknown>; skipped?: boolean };
   conversationKey?: string;
+  materials?: ChatMaterials;
+  canSendMaterials?: () => boolean;
   operationUnconfirmed?: boolean;
   reportExport?: { conversationId: number; key: string };
   onEvent: (event: AgentEvent) => void;
@@ -98,10 +101,11 @@ async function consumeSseResponse(response: Response, signal: AbortSignal, onEve
 export async function streamChat(options: StreamChatOptions): Promise<void> {
   const { messages, runId, signal, model, modelToken, demoMode, automationRun, automationSeed, workbench, continuation, conversationKey, reportExport, onEvent } = options
   const send = async (token?: string) => {
+    if (options.materials && !options.canSendMaterials?.()) throw new DOMException("Aborted", "AbortError");
     try {
       return await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, runId, ...(options.operationUnconfirmed ? { operationUnconfirmed: true } : {}), ...(model ? { model } : {}), ...(token ? { modelToken: token } : {}), ...(automationRun ? { automationRun: true } : {}), ...(automationSeed ? { automationSeed } : {}), ...(workbench ? { workbench: true } : {}), ...(continuation ? { continuation } : {}), ...(conversationKey ? { conversationKey } : {}), ...(reportExport ? { reportExport } : {}) }),
+        body: JSON.stringify({ messages, runId, ...(options.materials ? { materials: options.materials } : {}), ...(options.operationUnconfirmed ? { operationUnconfirmed: true } : {}), ...(model ? { model } : {}), ...(token ? { modelToken: token } : {}), ...(automationRun ? { automationRun: true } : {}), ...(automationSeed ? { automationSeed } : {}), ...(workbench ? { workbench: true } : {}), ...(continuation ? { continuation } : {}), ...(conversationKey ? { conversationKey } : {}), ...(reportExport ? { reportExport } : {}) }),
         signal,
       })
     } catch (error) {

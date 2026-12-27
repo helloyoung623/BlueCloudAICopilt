@@ -1,3 +1,6 @@
+import { bindAttachment } from "../chat/materials.ts";
+import { cloudConversationAccount } from "../chat/cloud-conversations";
+import { getDemoMode } from "../mode-data";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "../toast";
 import {
@@ -76,13 +79,15 @@ export function useDraftAttachments(options: { initial?: ChatAttachment[]; onCha
       const meta = readFileMeta(file);
       return {
         id: `${Date.now()}-${index}-${Math.random().toString(36).slice(2)}`,
-        file,
+        file: bindAttachment(file, getDemoMode(), cloudConversationAccount()),
         name: file.name,
         size: file.size,
         extension,
         image,
         ...(image ? { previewUrl: URL.createObjectURL(file) } : {}),
         status: "uploading",
+        ...(meta?.origin ? { origin: meta.origin } : {}),
+        ...(meta?.projectScope ? { projectScope: meta.projectScope } : {}),
         ...(meta?.badge ? { badge: meta.badge } : {}),
         ...(meta?.subtitle ? { subtitle: meta.subtitle } : {}),
       };

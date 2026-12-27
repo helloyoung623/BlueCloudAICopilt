@@ -1,3 +1,6 @@
+import { bindAttachment } from "./materials.ts";
+import { cloudConversationAccount } from "./cloud-conversations";
+import { getDemoMode } from "../mode-data";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { MAX_ATTACHMENTS, getAttachmentExtension, getAttachmentValidationError, readFileMeta, readVirtualFile } from "../components/attachment-tray";
 import type { ChatAttachment } from "../components/attachment-tray";
@@ -397,7 +400,7 @@ export function useChatDrafts({
       const meta = readFileMeta(file);
       return {
         id: `${Date.now()}-${index}-${Math.random().toString(36).slice(2)}`,
-        file,
+        file: bindAttachment(file, getDemoMode(), cloudConversationAccount()),
         name: file.name,
         size: file.size,
         extension,
@@ -408,6 +411,7 @@ export function useChatDrafts({
         ...(meta?.badge ? { badge: meta.badge } : {}),
         ...(meta?.subtitle ? { subtitle: meta.subtitle } : {}),
         ...(meta?.origin ? { origin: meta.origin } : {}),
+        ...(meta?.projectScope ? { projectScope: meta.projectScope } : {}),
       };
     });
 

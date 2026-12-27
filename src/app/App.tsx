@@ -2026,6 +2026,7 @@ export default function App() {
               onRemoveAttachment={handleRemoveAttachment}
               showInput={stage !== "requirement" && stage !== "outline"}
               hasProject={Boolean(activeTaskProject)}
+              projectId={activeTaskProject?.id}
               projectFiles={activeTaskProject ? resolveProjectFiles(activeTaskProject.files, isDemoMode) : undefined}
               onOpenPpt={() => setStage("preview")}
               onRegeneratePpt={handleOutlineConfirm}

@@ -26,6 +26,7 @@ import { createClarificationJudge } from './clarification-judge.mjs'
 import { readHttpServerConfig, startHttpServer, sendJson, sse } from './http-server.mjs'
 import { readLimit } from './guards.mjs'
 import { sanitizeAutomationSeed } from './automation-seed.mjs'
+import { validateMaterials, runMaterialTurn } from './chat-materials.mjs'
 import { needsSavedOperation } from './tool-authorization.mjs'
 import { detectIntent } from './intent.mjs'
 import { assessWorkbenchRequest } from './workbench-clarify.mjs'
@@ -292,8 +293,9 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
   const lastUserText = reportPlan.question
   const explicitWorkbench = body.workbench === true
   const workbenchPlan = assessWorkbenchRequest(messages, { explicitWorkbench, continuation })
-  const workbenchNeedsClarify = workbenchPlan.mode === 'clarify'
-  const intent = workbenchNeedsClarify
+  const reading = body.materials !== undefined
+  const workbenchNeedsClarify = !reading && workbenchPlan.mode === 'clarify'
+  const intent = reading ? { mode: 'chat', reason: 'chat:materials' } : workbenchNeedsClarify
     ? { mode: 'chat', reason: 'workbench:clarify' }
     : (explicitWorkbench || workbenchPlan.mode === 'build')
       ? { mode: 'workbench', reason: workbenchPlan.clarified ? 'workbench:clarified' : (explicitWorkbench ? 'explicit:workbench' : 'workbench:noun+action') }
@@ -304,7 +306,7 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
 
   // 调研报告：与意图正交的判定（普通新闻、解释「什么是调研」都不命中）。
   // 三个通道不吃报告：工作台轮次（页面结构另走 JSON 通道）、自动化「立即执行」、新建任务弹窗。
-  const reportAllowed = body.automationRun !== true
+  const reportAllowed = !reading && body.automationRun !== true
     && !automationSeed
     && intent.mode !== 'workbench'
     && intent.mode !== 'ppt'
@@ -317,7 +319,7 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
 
   // 工作台轮次与报告轮次的判定：配额要按这一轮的类型定价（工作台/报告 5 分，普通问答 1 分），
   // 所以必须早于配额判定。报告轮次的整轮预算（55s + 22s 预留）在下面 guard 处使用。
-  const workbenchRound = workbenchPlan.mode === 'build'
+  const workbenchRound = !reading && workbenchPlan.mode === 'build'
   const reportRound = reportFormats.length > 0
   // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
   // resolveChatModels 只决定「哪些模型已解锁」；本阶段再按任务类型给这批模型排序。
@@ -332,6 +334,13 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     sendJson(res, 403, { error: selection.error }); return
   }
   const demoMode = selection.scope === 'demo'
+  const materials = reading ? validateMaterials(body.materials, { owner, demoMode, scheduledOwner }) : null
+  if (reading && (!materials || !rawLastUserText || body.workbench || body.automationSeed || body.continuation)) {
+    sendJson(res, 400, { error: '附件不可用', outcome: 'not_executed', retryable: false })
+    return
+  }
+  const unsupportedDelivery = reading && (reportPlan.wants || workbenchPlan.mode !== 'none'
+    || /(?:生成|导出|制作|创建|下载|输出).{0,16}(?:报告|工作台|PDF|Word|docx)/i.test(rawLastUserText))
   const operationUnconfirmed = body.operationUnconfirmed === true
   if (operationUnconfirmed && needsSavedOperation({
     reportRound, workbenchRound, workbenchNeedsClarify, intentMode: intent.mode, automationSeed, messages, continuation, lastUserText,
@@ -367,8 +376,8 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
   const roundQuota = resolveRoundQuota({
     reportRound,
     workbenchRound,
-    // 纯格式追问这一轮不调用模型，不扣积分（但仍受短窗防抖约束）。
-    formatQuestionOnly: reportNeedsFormatChoice,
+    // 纯格式追问和完全缺少可读资料时不调用模型，不扣积分，仍受短窗防抖约束。
+    formatQuestionOnly: reportNeedsFormatChoice || unsupportedDelivery || materials?.documents.length === 0,
   })
   const quotaSubject = owner ? {key:`account:${owner}`,issued:false,ip:null} : resolveQuotaSubject(req, { secret: resolveQuotaSubjectSecret() })
   if (quotaSubject.issued && quotaSubject.cookieValue) {
@@ -524,6 +533,10 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
   const threadId = randomUUID()
   let checkpoint
   try {
+    if (materials) {
+      await runMaterialTurn(ctx, rawLastUserText, materials, unsupportedDelivery)
+      return
+    }
     checkpoint = await openCheckpoint(input)
     const { saver, persistent: persistentCheckpoint } = checkpoint
     const graph = buildChatGraph(ctx, { checkpointer: saver })
