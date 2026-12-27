@@ -1,0 +1,10 @@
+export type MemoryKey = 'answerLanguage'|'answerLength'|'answerFormat'|'measurementUnits'|'dateFormat';
+export type MemoryScope = { mode:'account'|'demo'; subjectId:string; kind:'personal' } | { mode:'account'|'demo'; subjectId:string; kind:'project'; projectInstanceId:string };
+export type MemoryEntry = { id:string; key:MemoryKey; value:string };
+export type MemorySnapshot = { enabled:boolean; revision:number; entries:MemoryEntry[] };
+export type MemoryState = { scope:MemoryScope; enabled:boolean; revision:number; records:Array<MemoryEntry & {source:{kind:'explicit_user'; confirmationId:string};revision:number}>; retiredIds:string[] };
+export type MemoryResult = { ok:true; state:MemoryState } | {ok:false; code:string};
+export function createMemoryState(scope:MemoryScope):MemoryResult;
+export function applyMemoryCommand(state:MemoryState,scope:MemoryScope,command:{command:string;expectedRevision:number;confirmationId:string;newId:string}):MemoryResult;
+export function memorySettingsSnapshot(state:MemoryState,scope:MemoryScope):MemorySnapshot|null;
+export function personalMemoryQuery(raw:unknown):{purpose:'text_only';requestedKeys:MemoryKey[];currentOverrideKeys:MemoryKey[]}|null;

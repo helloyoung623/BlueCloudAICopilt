@@ -1,4 +1,5 @@
 import { modelContext, canUseHistory } from './turn-context.mjs'
+import { withPersonalMemory } from './memory-use.mjs'
 // 主聊天 Agent 的 LangGraph 图。
 // 只放可序列化的数据进状态；res / AbortController / 模型配置（含 API Key）/ 函数
 // 一律走 ctx（每次请求新建的 RunContext），绝不能进状态，否则接 Postgres 后会被持久化。
@@ -204,6 +205,9 @@ export function buildChatGraph(ctx, options = {}) {
       : state.input.reportNeedsFormatChoice ? 'clarify' : 'prepare')
 
   async function prepare(state) {
+    // Server already proved an explicitly requested, standalone text-only turn.
+    // Never let punctuation in that exact grammar cause a new plan/tool path.
+    if (ctx.personalMemory?.length) return { tasks: [], planSteps: [] }
     const question = state.input.lastUserContent
     if (meetingTimeTurn(state.input) || weatherComparisonTurn(state.input) || stockReadGoalTurn(state.input)) return { tasks: [], planSteps: [] }
     const urls = userUrls(question)
@@ -563,6 +567,10 @@ export function buildChatGraph(ctx, options = {}) {
 
     const background = ctx.historyNote && !current && !automationAllowed
       && canUseHistory(state.input, planned) ? ctx.historyNote : undefined
+    // Only the explicit, server-verified standalone text request may consume preferences.
+    // Never use them for a plan, tool action, automation or later recovery steps.
+    const personalMemory = ctx.personalMemory?.length && !planned && !current && !state.toolLog.length
+      && !automationAllowed && !reportRound && state.input.intentMode === 'chat' ? ctx.personalMemory : undefined
     let modelResult
     if (newsFailed) {
       modelResult = { text: failureAnswer, textChunks: [failureAnswer], toolCalls: [] }
@@ -571,11 +579,14 @@ export function buildChatGraph(ctx, options = {}) {
         const prompt = planned ? [...nextConversation, { role: 'user', content: current
           ? '仅调用当前步骤所需工具，参数以用户原话和已有结果为准，缺少输入则询问。' + JSON.stringify({ goal, tool: current.name })
           : '依据工具回执完成原问题的全部文字要求，直接给出最终答复。' }] : nextConversation
-        const tools = background || capped || (planned && !current) ? undefined : current
+        const tools = background || personalMemory || capped || (planned && !current) ? undefined : current
           ? available.filter(t => [current.name, 'ask_user_question'].includes(t.function.name))
           : available
+        const baseMessages = modelContext(prompt, tools, ctx.recentCount ?? 0, background)
+        const promptMessages = withPersonalMemory(baseMessages, personalMemory)
+        if (personalMemory && promptMessages === baseMessages) throw new Error('本轮上下文过长，个人记忆未使用，请缩短内容后重试。')
         modelResult = await ctx.callModel({
-          messages: modelContext(prompt, tools, ctx.recentCount ?? 0, background),
+          messages: promptMessages,
           tools,
           phase: reportRound ? 'draft' : 'chat',
           // 报告轮次把预算策略交给 callModel：每次尝试前重算「剩余 - 预留」，
@@ -637,7 +648,7 @@ export function buildChatGraph(ctx, options = {}) {
     }
     if (ctx.isClosed() || ctx.signal?.aborted) return { next: 'end', conversation: nextConversation, capped }
     // 使用摘要的调用只能写正文，连模型伪造的结构化工具请求也不能进入审批或重试。
-    if (background && modelResult.toolCalls.length) throw new Error('本轮未授权该工具')
+    if ((background || personalMemory) && modelResult.toolCalls.length) throw new Error('本轮未授权该工具')
     // 在候选工具过滤前阻断整批，避免生产环境的危险调用被当成普通误调后静默重试。
     for (const call of modelResult.toolCalls) assertDangerousExecutionAvailable(call.function.name)
     if (!budget.remaining()) capped = true
@@ -727,12 +738,12 @@ export function buildChatGraph(ctx, options = {}) {
       const fakeMatch = /^([a-z_]+)\s*[:：]?\s*(\{[\s\S]*\})\s*$/.exec(fakeBody)
       // 只认本轮真正挂上的工具：automationRun / workbench 轮次已把 create_automation 摘掉，
       // 这里若仍按全量 TOOL_SCHEMAS 判断，模型把调用写成正文文本就会被替它真执行，等于绕过摘除。
-      if (background && fakeMatch) throw new Error('本轮未授权该工具')
+      if ((background || personalMemory) && fakeMatch) throw new Error('本轮未授权该工具')
       if (fakeMatch) assertDangerousExecutionAvailable(fakeMatch[1])
       const parsedName = fakeMatch && access.allows(fakeMatch[1]) ? fakeMatch[1] : null
       if (capped && parsedName) return finishCapped()
       // 明确要求今日新闻概览时，模型漏掉工具调用也要先执行真实搜索，不能直接凭记忆作答。
-      const needsNewsSearch = !background && !parsedName && !capped && isBroadTodayNewsRequest(state.input.lastUserContent)
+      const needsNewsSearch = !background && !personalMemory && !parsedName && !capped && isBroadTodayNewsRequest(state.input.lastUserContent)
         && !state.toolLog.some(entry => entry.name === 'web_search')
         && access.allows('web_search')
       const fakeName = parsedName || (needsNewsSearch ? 'web_search' : null)
@@ -765,7 +776,7 @@ export function buildChatGraph(ctx, options = {}) {
         }
       }
       // 只补一次本轮原话里的完整算式。仍走正常工具授权、预算、执行和事件通路。
-      if (!planned && !reportRound && !capped && !background && access.allows('calculate')) {
+      if (!planned && !reportRound && !capped && !background && !personalMemory && access.allows('calculate')) {
         const expression = missingCalculation(state)
         if (expression && budget.canRun('calculate', { expression })) {
           const calls = [{ id: randomUUID(), type: 'function', function: { name: 'calculate', arguments: JSON.stringify({ expression }) } }]
@@ -784,7 +795,7 @@ export function buildChatGraph(ctx, options = {}) {
       }
       // ── 漏项补做：多诉求任务里模型常常做完前几项就收口，把「建一个自动化任务」
       // 这类要求整段忘掉（正文里还说已经做了）。收口前补一次，不给它悄悄跳过的机会。
-      if (!planned && !capped && !flags.automationTried) {
+      if (!planned && !capped && !personalMemory && !flags.automationTried) {
         const alreadyCalled = state.toolLog.some(entry => entry.name === 'create_automation')
         if (automationRequested && !alreadyCalled) {
           return {
@@ -802,7 +813,7 @@ export function buildChatGraph(ctx, options = {}) {
         }
       }
 
-      if (!flags.toolMentionRetried && !capped && /工具|需要[^，。；]{0,6}(查|搜索|检索|获取)|无法(提供|获取)[^，。；？！]{0,8}最新/.test(plainNow)) {
+      if (!flags.toolMentionRetried && !capped && !personalMemory && /工具|需要[^，。；]{0,6}(查|搜索|检索|获取)|无法(提供|获取)[^，。；？！]{0,8}最新/.test(plainNow)) {
         return {
           conversation: [...nextConversation,
             { role: 'assistant', content: rawAnswer },

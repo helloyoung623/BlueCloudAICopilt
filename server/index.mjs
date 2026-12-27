@@ -1,4 +1,5 @@
 import { validContext, historyNote } from './turn-context.mjs'
+import { explicitMemoryTextTurn, memoryForTurn, PERSONAL_MEMORY_UNAVAILABLE_ANSWER } from './memory-use.mjs'
 import { observeAgentRun, observeEvent } from './agent-metrics.mjs'
 import { authenticatedChatOwner } from './cloud-conversations.mjs'
 import { randomUUID } from 'node:crypto'
@@ -274,6 +275,24 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     })
     return
   }
+  // Explicit, tool-free memory use only. If no verified preferred data is
+  // available, give the user a deterministic truthful answer before any model
+  // or quota request. Never let an ordinary model reply invent a memory hit.
+  const memoryTurn = { body, owner, demoMode, scheduledOwner, rawText: rawLastUserText,
+    intentMode: intent.mode, reportRound, workbenchRound, reading, pasted, continuation }
+  const explicitMemory = explicitMemoryTextTurn(memoryTurn)
+  const personalMemory = explicitMemory ? await memoryForTurn(memoryTurn) : []
+  if (explicitMemory && !personalMemory.length) {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive' })
+    sse(res, 'run.start', { runId: body.runId ?? null })
+    sse(res, 'intent.mode', { mode: intent.mode, reason: intent.reason })
+    observeEvent(res, 'task.signal', 'unsupported')
+    sse(res, 'answer.start', {})
+    sse(res, 'message.delta', { text: PERSONAL_MEMORY_UNAVAILABLE_ANSWER })
+    sse(res, 'answer.end', { sources: [] })
+    sse(res, 'run.end', { text: PERSONAL_MEMORY_UNAVAILABLE_ANSWER, plainText: htmlToPlain(PERSONAL_MEMORY_UNAVAILABLE_ANSWER), usage: null, sources: [], followUps: [] })
+    return
+  }
   // 加权积分配额：短窗防抖（每分钟 N 次）+ 每日积分（按北京时间自然日重置）。
   // 计费主体是「人/凭证」而不是 IP：优先用服务端签名的匿名 Cookie（bc_uid），
   // 没有才回退到 IP，避免同一个 Wi-Fi / NAT 下的人互相挤占。
@@ -414,6 +433,8 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
   })
   // 仅保留在请求闭包中，不写审批检查点，不参与工具、历史确认及幂等判断。
   ctx.historyNote = historyNote(body.turnContext?.summary ?? summary)
+  // Optional explicit personal text preference: request closure only, never checkpointed.
+  if (personalMemory.length) ctx.personalMemory = personalMemory
   ctx.recentCount = lastUserMessageIndex
   const input = {
     messages,

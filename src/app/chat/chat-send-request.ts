@@ -1,5 +1,6 @@
 import type { MutableRefObject } from "react";
 import { streamChat } from "../agent-client";
+import { personalMemoryQuery } from "../../../server/memory-contract.mjs";
 import type { ChatAttachment } from "../components/attachment-tray";
 import type { useLocale } from "../i18n";
 import { downloadCloudProjectFile } from "../projects/cloud-project-files";
@@ -102,7 +103,9 @@ export function startChatRequest({
         if (!operationConfirmed) request = readOnlyChat(request);
       }
       if (!current()) return;
-      if (apiMessages.length > 1 || summary) {
+      const memoryRequested = !!reportOwner && !request.operationUnconfirmed && projectId === undefined && !demoMode && !automationRun
+        && !request.workbench && !request.continuation && !launchRequest && !sentAttachments.length && !!personalMemoryQuery(text);
+      if (apiMessages.length > 1 || summary || memoryRequested) {
         request = { ...request, contextCurrent: current, turnContext: { ...contextScope, owner: reportOwner, summary } };
       }
       if (!launchRequest && !request.workbench && !request.continuation) {
@@ -121,6 +124,7 @@ export function startChatRequest({
           request = { ...request, materials, canSendMaterials: inScope, reportExport: undefined };
         }
       }
+      if (memoryRequested && !request.materials && current()) request = { ...request, personalMemoryRequest: { conversationId: convId, operationId: operation.operationId } };
       return streamChat(request);
     },
     callbacks,

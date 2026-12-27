@@ -12,6 +12,7 @@ import { createServer } from "node:http";
 import { createCloudAutomationHandler } from "../../server/cloud-automation.mjs";
 import { createAgentJobsHandler } from "../../server/agent-jobs.mjs";
 import { createCloudGeneratedReportsHandler } from "../../server/cloud-generated-reports.mjs";
+import { createCloudMemoryHandler } from '../../server/cloud-memory.mjs';
 import { createCloudConversationsHandler } from "../../server/cloud-conversations.mjs";
 import { issueModelToken } from "../../server/model-access.mjs";
 const CLOUD_TEST_SECRET = "test-only-cloud-history-signing-secret";
@@ -133,6 +134,12 @@ function createMockApi() {
       },
     }
   });
+  const memoryRows = new Map();
+  mock.memoryRows = memoryRows;
+  mock.handleCloudMemory = createCloudMemoryHandler({ enabled:true, secret:CLOUD_TEST_SECRET, store:{
+    async read(owner) { if(mock.memoryFailRead)throw Error('test memory read');return memoryRows.get(owner)??null; },
+    async write(owner,revision,state) { if(mock.memoryFailWrite)throw Error('test memory write');if((memoryRows.get(owner)?.revision??0)!==revision)return false;memoryRows.set(owner,structuredClone(state));return true; }
+  }});
   const automationRows = new Map();
   mock.automationRows = automationRows;
   mock.handleCloudAutomation = createCloudAutomationHandler({
@@ -780,7 +787,8 @@ export async function startApp(options = {}) {
     }
     if (pathname === "/api/conversations") {
       if (!hub.mock) { res.writeHead(503).end(); return; }
-      void hub.mock.handleCloudConversations(req, res);
+      const isMemory=new URL(req.url||'/', 'http://127.0.0.1').searchParams.get('__bluecloud_memory')==='1';
+      void (isMemory?hub.mock.handleCloudMemory:hub.mock.handleCloudConversations)(req, res);
       return;
     }
     if (pathname === "/api/chat") {
