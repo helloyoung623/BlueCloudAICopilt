@@ -85,3 +85,21 @@ test('permission, time and stop remain authoritative; no calls without budget or
  const stopped=mock({signal:ctl.signal,input:{reportFormats:['md']}})
  r=await stopped.run();assert.equal(stopped.queries.length,0);assert.match(r.limitation,/已停止/)
 })
+test('four dimensions with actual different passages and matching cited report points positively satisfy bounded coverage, not truth',()=>{
+ const clausesA=['特斯拉主营合成设备销售业务','特斯拉2025年营收达到50亿元','特斯拉市场份额达到10%','特斯拉监管调查涉及模拟设备安全问题']
+ const clausesB=['特斯拉生产合成设备及零件','特斯拉2025年净利润为3亿元','特斯拉市占率达到12%','特斯拉召回合成样品设备']
+ const coverage=companyCoverage(plan,[source(1,'example.org','',clausesA.join('。')),source(2,'other.net',clausesB.join('。'))])
+ assert.deepEqual(labels(coverage),['supported','supported','supported','supported'])
+ assert.equal(coverage.complete,true)
+ assert.deepEqual(companyReportGaps(plan,coverage,{sections:[{points:clausesA.map(text=>({text,sources:[1]}))}]}),[])
+ assert.deepEqual(companyAnswerGaps(plan,coverage,clausesA.join('。')),[])
+ assert.match(companyCoverageNote(coverage,'covered'),/不代表独立性、官方身份或事实已经核实/)
+})
+test('cancellation during actual first search does not send later targets or late result events',async()=>{
+ const ctl=new AbortController()
+ const f=mock({signal:ctl.signal,input:{reportFormats:['md']},search:()=>{ctl.abort();return {ok:true,output:{results:[source(1,'example.org','特斯拉主营合成设备销售业务')]}}}})
+ const r=await f.run()
+ assert.equal(f.queries.length,1)
+ assert.equal(f.events.filter(e=>e.event==='tool.result').length,0)
+ assert.equal(r.companyCoverage.complete,false);assert.match(r.limitation,/已停止/)
+})
