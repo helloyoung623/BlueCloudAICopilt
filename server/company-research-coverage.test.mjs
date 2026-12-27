@@ -133,3 +133,14 @@ test('conflict hint does not compare different periods, metrics, units, qualifie
  const quarterly=companyCoverage(plan,[source(1,'example.org','','特斯拉2025年第四季度营收为30亿元'),source(2,'other.net','特斯拉2025年第四季度营收为40亿元')])
  assert.deepEqual(quarterly.dimensions[1].conflicts,[{period:'2025年第四季度',metric:'营收',unit:'亿元',sourceIds:[1,2]}])
 })
+test('conflict hint length is bounded without treating omitted conflicts as complete',()=>{
+ const periods=Array.from({length:7},(_,i)=>2018+i)
+ const coverage=companyCoverage(plan,[
+  source(1,'example.org','',periods.map(year=>`特斯拉${year}年营收为50亿元`).join('。')),
+  source(2,'other.net',periods.map(year=>`特斯拉${year}年营收为60亿元`).join('。')),
+ ])
+ const finance=coverage.dimensions[1]
+ assert.equal(finance.status,'limited');assert.equal(coverage.complete,false)
+ assert.equal(finance.conflicts.length,6);assert.equal(finance.additionalConflicts,1)
+ assert.match(companyCoverageNote(coverage,'attempts'),/另有 1 组相同口径的冲突未逐列，同样未核实/)
+})

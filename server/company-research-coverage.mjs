@@ -55,6 +55,7 @@ function explicitFinanceClaims(text,subject) {
   }
   return claims
 }
+const MAX_CONFLICT_HINTS=6
 function financeConflicts(matches) {
   const groups=new Map()
   for(const source of matches)for(const claim of source.claims){
@@ -100,7 +101,7 @@ export function companyCoverage(plan,sources) {
     const stronger=matches.some(a=>a.body&&matches.some(b=>a.host!==b.host&&a.passage!==b.passage&&!a.passage.includes(b.passage)&&!b.passage.includes(a.passage)))
     const conflicts=d.id==='finance'?financeConflicts(matches):[]
     const status=stronger&&!conflicts.length?'supported':matches.length?'limited':'missing'
-    return {id:d.id,label:d.label,status,sources:matches.map(m=>m.index),hostCount:hosts.size,body:matches.some(m=>m.body),originalHint:matches.some(m=>m.originalHint),...(conflicts.length?{conflicts}:{})}
+    return {id:d.id,label:d.label,status,sources:matches.map(m=>m.index),hostCount:hosts.size,body:matches.some(m=>m.body),originalHint:matches.some(m=>m.originalHint),...(conflicts.length?{conflicts:conflicts.slice(0,MAX_CONFLICT_HINTS),...(conflicts.length>MAX_CONFLICT_HINTS?{additionalConflicts:conflicts.length-MAX_CONFLICT_HINTS}:{})}:{})}
   })
   return {dimensions,complete:dimensions.every(d=>d.status==='supported')}
 }
@@ -119,7 +120,8 @@ export function companyCoverageNote(coverage,reason){
   const limited=coverage.dimensions.filter(d=>d.status==='limited').map(d=>d.label)
   const missing=coverage.dimensions.filter(d=>d.status==='missing').map(d=>d.label)
   const conflicts=coverage.dimensions.flatMap(d=>d.conflicts??[]).map(c=>c.period+c.metric+'（'+c.unit+'，来源 '+c.sourceIds.map(id=>'['+id+']').join('、')+'）')
-  return ['本轮企业调研覆盖：'+(found.length?'取得多来源候选依据：'+found.join('、')+'。':'没有满足本轮较强覆盖条件的维度。'),limited.length?'依据有限：'+limited.join('、')+'。':'',missing.length?'资料未覆盖：'+missing.join('、')+'。':'',conflicts.length?'资料数据不一致：'+conflicts.join('；')+'，尚未核实，不选择单一数值作为结论。':'','收口原因：'+(STOP[reason]??STOP.attempts)+'。不同网址仅是来源线索，不代表独立性、官方身份或事实已经核实。'].filter(Boolean).join('')
+  const additionalConflicts=coverage.dimensions.reduce((n,d)=>n+(d.additionalConflicts??0),0)
+  return ['本轮企业调研覆盖：'+(found.length?'取得多来源候选依据：'+found.join('、')+'。':'没有满足本轮较强覆盖条件的维度。'),limited.length?'依据有限：'+limited.join('、')+'。':'',missing.length?'资料未覆盖：'+missing.join('、')+'。':'',conflicts.length?'资料数据不一致：'+conflicts.join('；')+'，尚未核实，不选择单一数值作为结论。':'',additionalConflicts?'另有 '+additionalConflicts+' 组相同口径的冲突未逐列，同样未核实。':'','收口原因：'+(STOP[reason]??STOP.attempts)+'。不同网址仅是来源线索，不代表独立性、官方身份或事实已经核实。'].filter(Boolean).join('')
 }
 
 // Source coverage is not the same as coverage in the delivered narrative.
