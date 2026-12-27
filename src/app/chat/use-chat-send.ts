@@ -90,7 +90,7 @@ export function useChatSend({
     attachmentSlotsRef, pendingSentDraftsRef, releaseSentDraft, moveDraftToScope,
   } = drafts;
   const {
-    applyWorkbenchDoc, setWorkbenchRatio, workbenchRatioRef, setWorkbenchPanelOpen,
+    applyWorkbenchDoc, setWorkbenchRatio, workbenchRatioRef, setWorkbenchPanelOpen, workbenchPresentationRef,
     setWorkbenchCardSeed, setWorkbenchFailedRun, setWorkbenchPreview, closeWorkbenchPanel,
     applyWorkbenchSpec, refreshRecentArtifacts,
   } = workbench;
@@ -488,7 +488,7 @@ export function useChatSend({
       const { getWorkbenchCard, isWorkbenchRun, clearWorkbenchIntent, handleWorkbenchEvent } = createWorkbenchRun({
         convId, runId, text, workbenchRequest, reportOwner, sameScope, artifactStore, conversationStore,
         activeHistoryIdRef, detailContentRef, applyToConversation,
-        applyWorkbenchDoc, setWorkbenchRatio, workbenchRatioRef, setWorkbenchPanelOpen,
+        applyWorkbenchDoc, setWorkbenchRatio, workbenchRatioRef, setWorkbenchPanelOpen, workbenchPresentationRef,
         setWorkbenchCardSeed, setWorkbenchFailedRun, setWorkbenchPreview, closeWorkbenchPanel,
         applyWorkbenchSpec, refreshRecentArtifacts,
       });

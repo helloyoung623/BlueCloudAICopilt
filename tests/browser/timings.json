@@ -54,6 +54,7 @@
   "workbench-card-more.test.mjs": 19.9,
   "workbench-card-sync.test.mjs": 2.5,
   "workbench-fullscreen-input.test.mjs": 4.7,
+  "workbench-late-save-panel.test.mjs": 12.6,
   "workbench-library.test.mjs": 25.8,
   "workbench-loading-ripple.test.mjs": 5.6,
   "workbench-render.test.mjs": 41.7,
