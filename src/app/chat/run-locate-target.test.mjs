@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pickRunResultIndex, locateRunResultMessage } from "./run-locate-target.ts";
+import { pickRunResultIndex, locateRunResultMessage, resolveRunRecordTarget } from "./run-locate-target.ts";
 
 const rows = [
   { index: 0, isUser: true, isResult: false, text: "每周五下午汇总本周经营数据并输出复盘报告。" },
@@ -101,4 +101,38 @@ test("真实定时旧记录的 user 索引3：创建回复复述相同结果时�
 test("新会话旧 user anchor 0 顺延到 AI1；无该轮结果不得跨入后续轮次", () => {
   assert.equal(locateRunResultMessage([{role:"user",text:"计算"},{role:"ai",text:"<p>42</p>",plainText:"42"}],{messageIndex:0,resultText:"42"}),1);
   assert.equal(locateRunResultMessage([{role:"user",text:"创建"},{role:"ai",text:"创建成功"},{role:"user",text:"计算"},{role:"user",text:"其他问题"},{role:"ai",text:"其他回答"}],{messageIndex:2,resultText:"42",sentText:"计算"}),null);
+});
+
+test("运行记录图钉只认可独立明确落点与本轮有内容的真实结果", () => {
+  const prompt = "计算6×7";
+  const body = "本轮真实结果42";
+  const messages = [
+    {role:"user",text:"创建任务"},
+    {role:"ai",text:"创建任务成功，预计"+body},
+    {role:"user",text:prompt},
+    {role:"ai",text:body,plainText:body},
+    {role:"user",text:prompt,sendState:"failed"},
+    {role:"ai",text:"",thinking:true},
+    {role:"user",text:prompt},
+    {role:"ai",text:"本轮失败：读取失败"},
+  ];
+  const history = [{id:13,title:"任务",messages}];
+  const record = {id:"record",time:"12:00",duration:"2秒",status:"成功",text:body,conversationId:13,messageIndex:3};
+  const resolve = changes => resolveRunRecordTarget(history,{...record,...changes},prompt)?.resultIndex ?? null;
+  assert.equal(resolve({}),3);
+  assert.equal(resolve({messageIndex:2}),3,"旧 user 索引仍可定位自己那轮");
+  assert.equal(resolve({messageIndex:2,text:prompt}),3,"旧记录存指令且同轮已有真实结果");
+  assert.equal(resolve({messageIndex:7,status:"失败",text:"本轮失败：读取失败"}),7,"有真实失败结果仍定位");
+  assert.equal(resolve({conversationId:undefined}),null);
+  assert.equal(resolve({conversationId:12}),null);
+  assert.equal(resolve({messageIndex:undefined}),null);
+  assert.equal(resolve({messageIndex:4,status:"失败",text:"服务异常"}),null,"失败轮没有结果，不能顺到下一轮");
+  assert.equal(resolve({messageIndex:1}),null,"创建回复虽包含相同正文仍不可冒充此次运行");
+  assert.equal(resolve({messageIndex:99}),null,"明示落点失效，不通过模糊全文找另一轮");
+  assert.equal(resolve({messageIndex:7,text:body}),null,"错轮不定位");
+  assert.equal(resolve({status:"未执行"}),null);
+  assert.equal(resolveRunRecordTarget([{...history[0],messages:[{role:"user",text:prompt,sendState:"failed"},{role:"ai",text:"实际收到的部分结果"}]}],
+    {...record,status:"失败",text:"本轮执行失败：连接中断",messageIndex:0},prompt)?.resultIndex,1,"真实同轮部分结果有失败记录时保留");
+  assert.equal(resolveRunRecordTarget([{...history[0],messages:[{role:"user",text:"其他问题",sendState:"failed"},{role:"ai",text:"不相关回答"}]}],
+    {...record,status:"失败",text:"本轮执行失败：连接中断",messageIndex:0},prompt),null);
 });

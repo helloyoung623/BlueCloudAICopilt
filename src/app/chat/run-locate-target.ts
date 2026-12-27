@@ -131,3 +131,55 @@ export function locateRunResultMessage(messages: readonly Message[], options: Ru
   });
   return pickRunResultIndex(rows, options);
 }
+
+/**
+ * Eligibility for a visible run-record pin: a saved per-record anchor in the
+ * current account's conversation, with an actual answer in that same round.
+ * Never fall back to the automation's creation conversation or an answer
+ * found elsewhere by similarity. Legacy user/process anchors remain valid
+ * only when their own round has a verifiable answer.
+ */
+export function resolveRunRecordTarget(
+  conversations: readonly import("./types").HistoryItem[],
+  record: import("../components/automation/types").RunRecord,
+  sentText: string,
+): { conversation: import("./types").HistoryItem; resultIndex: number; expected: Message } | null {
+  if (record.status === "未执行" || record.conversationId === undefined
+    || typeof record.messageIndex !== "number" || !Number.isSafeInteger(record.messageIndex) || record.messageIndex < 0) return null;
+  const conversation = conversations.find(item => item.id === record.conversationId);
+  const messages = conversation?.messages;
+  if (!conversation || !messages) return null;
+  const anchor = messages[record.messageIndex];
+  if (!anchor || (anchor.hidden && !anchor.sendState) || anchor.approval || anchor.intentConfirmation) return null;
+  const isResult = (message: Message) => message.role === "ai" && !message.thinking && !message.automation
+    && !message.streaming && !message.hidden && !message.approval && !message.intentConfirmation
+    && Boolean(normalize(runResultPreview(message.plainText ?? message.html ?? message.text)));
+  let resultIndex = record.messageIndex;
+  if (!isResult(anchor)) {
+    if (anchor.role !== "user" && anchor.role !== "process") return null;
+    resultIndex = -1;
+    for (let i = record.messageIndex + 1; i < messages.length; i++) {
+      const message = messages[i];
+      if (message.role === "user") break;
+      if (isResult(message)) { resultIndex = i; break; }
+    }
+    if (resultIndex < 0) return null;
+  }
+  const expected = messages[resultIndex];
+  const preview = normalize(runResultPreview(expected.plainText ?? expected.html ?? expected.text));
+  const recorded = normalize(record.text);
+  // Full stored prefix, not a short search across the conversation. The
+  // scheduler caps the stored text at 500 characters.
+  if (recorded && preview.startsWith(recorded)) return { conversation, resultIndex, expected };
+  // A legacy user anchor sometimes stored the instruction rather than the
+  // result. A real terminal failed send may also leave a saved partial answer
+  // with a separate failure reason in the record. Both require this exact
+  // anchored user turn and an actual completed/non-streaming answer.
+  if (anchor.role === "user" && resultIndex > record.messageIndex) {
+    const instruction = normalize(anchor.text);
+    if (instruction && (instruction === recorded || (
+      record.status === "失败" && anchor.sendState === "failed" && instruction === normalize(sentText)
+    ))) return { conversation, resultIndex, expected };
+  }
+  return null;
+}

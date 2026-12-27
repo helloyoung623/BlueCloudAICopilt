@@ -148,7 +148,7 @@ function AutomationEmpty() {
 // 只展示记录里真实存在的字段（时间 / 状态 / 正文 / 耗时），不额外加「AI 执行结果」
 // 「未执行说明」这类标签。图钉仍按原设计只在 hover 记录行时出现，不做常显。
 // ============================================================================
-function RunRecordList({ records, onLocate }: { records: RunRecord[]; onLocate?: (record: RunRecord) => void }) {
+function RunRecordList({ records, onLocate, canLocate }: { records: RunRecord[]; onLocate?: (record: RunRecord) => void; canLocate?: (record: RunRecord) => boolean }) {
   const { t } = useLocale();
   return (
     <div className="flex flex-col gap-[16px] px-[12px]">
@@ -176,7 +176,7 @@ function RunRecordList({ records, onLocate }: { records: RunRecord[]; onLocate?:
                   {t("耗时")}：{record.duration}
                 </span>
                 {/* 图钉：hover 记录行才出现（键盘聚焦也出现）+ hover 浅灰底；tips「定位到消息位置」 */}
-                <Tooltip>
+                {onLocate && canLocate?.(record) && <Tooltip>
                   <TooltipTrigger asChild>
                     <button
                       type="button"
@@ -194,7 +194,7 @@ function RunRecordList({ records, onLocate }: { records: RunRecord[]; onLocate?:
                   >
                     {t("定位到消息位置")}
                   </TooltipContent>
-                </Tooltip>
+                </Tooltip>}
               </div>
             )}
           </div>

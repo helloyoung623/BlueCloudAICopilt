@@ -56,7 +56,7 @@ import { clearConversationCaches } from "./chat/run-caches";
 import { createDeferredTimers } from "./chat/deferred-timers";
 import { conversationActivity, finalizeBodyOnlyMessages, finalizeInterruptedMessages, isGenerating } from "./chat/generation-state";
 import { useGenerationRuns } from "./chat/use-generation-runs";
-import { locateRunResultMessage } from "./chat/run-locate-target";
+import { resolveRunRecordTarget } from "./chat/run-locate-target";
 import type { PptPageCount, PptStage, PptRequirementSelection, OutlinePage } from "./ppt/types";
 import { pendingPptRequirement, completePptRequirement } from "./ppt/requirement-intent";
 import { mockOutlinePages } from "./ppt/mock-outline";
@@ -1146,21 +1146,30 @@ export default function App() {
     }, 80);
   };
 
-  // 运行记录右侧图钉：定位到这次执行所在的对话消息。
-  // 边界情况：所属对话（任务）已被删除 → 不跳转，toast 提示该任务已删除。
+  // Show and act on exactly the same scoped, saved run evidence. No source
+  // conversation fallback; a failed scheduler record can have a duration but
+  // no stored execution message.
+  const getRunRecordLocation = (task: AutomationTask, record: RunRecord, conversations: readonly HistoryItem[] = history) => {
+    if (isDemoMode !== getDemoMode()) return null;
+    const current = resolveRunRecordTarget(conversations, record, demoSentText(task));
+    if (!current || isDemoMode) return current;
+    const owner = cloudConversationAccount();
+    const chats = currentCloudSession(), runs = currentAutomationSession();
+    if (!owner || !chats || !runs || chats.owner !== owner || runs.owner !== owner) return null;
+    const savedRecord = runs.confirmedRunRecord(task.id, record.id);
+    const savedConversation = chats.confirmedConversation(current.conversation.id);
+    if (!savedRecord || !savedConversation || savedRecord.conversationId !== record.conversationId
+      || savedRecord.messageIndex !== record.messageIndex || savedRecord.status !== record.status || savedRecord.text !== record.text) return null;
+    const saved = resolveRunRecordTarget([savedConversation], savedRecord, demoSentText(task));
+    if (!saved || saved.resultIndex !== current.resultIndex || saved.expected.text !== current.expected.text
+      || saved.expected.plainText !== current.expected.plainText || saved.expected.html !== current.expected.html) return null;
+    return current;
+  };
+  const canLocateRunRecord = (task: AutomationTask, record: RunRecord) => Boolean(getRunRecordLocation(task, record));
   const handleLocateRunRecord = (task: AutomationTask, record: RunRecord) => {
-    const conversationId = record.conversationId ?? task.sourceConversationId;
-    const target = conversationId !== undefined ? history.find(item => item.id === conversationId) : undefined;
-    if (!target) {
-      toast.error("该任务已删除", { id: "automation-locate" });
-      return;
-    }
-    const resultIndex = locateRunResultMessage(target.messages, {
-      messageIndex: record.messageIndex,
-      resultText: record.text,
-      sentText: demoSentText(task),
-    });
-    const expected = resultIndex === null ? undefined : target.messages[resultIndex];
+    const location = getRunRecordLocation(task, record, conversationStore.getState().conversations);
+    if (!location) return; // A stale click cannot navigate to a different or deleted result.
+    const { conversation: target, resultIndex, expected } = location;
     // 定位期间先上锁：聊天视图切会话时会「钉住当前一轮」，本轮回答超过一屏还会贴底跟随，
     // 它不知道这次滚动来自定位，会把视图拉回最后一轮提问（表现为「跳过去了，但没停在目标消息上」）。
     // 资料库 / 产物面板的定位走的也是这套锁。
@@ -1179,9 +1188,12 @@ export default function App() {
 
     const token = ++runLocateSeq.current;
     const modeAtLocate = modeSwitchSeq.current;
+    const ownerAtLocate = isDemoMode ? null : cloudConversationAccount();
     applyToConversation(target.id, toInstantMessages);
 
     const stillCurrent = () => token === runLocateSeq.current
+      && getDemoMode() === isDemoMode
+      && (isDemoMode || cloudConversationAccount() === ownerAtLocate)
       && modeSwitchSeq.current === modeAtLocate
       && activeViewRef.current === "chat"
       && activeHistoryIdRef.current === target.id;
@@ -1189,11 +1201,10 @@ export default function App() {
     // 先从完整会话确定目标，再只等待这一行挂载。切会话时 React
     // 可能还显示旧会话或部分渲染历史，不能拿它的唯一结果猜落点。
     const rowFor = () => {
-      if (resultIndex === null || !expected) return undefined;
       const scroller = document.querySelector<HTMLElement>("[data-chat-scroll]");
       if (!scroller || scroller.dataset.conversationId !== String(target.id)) return undefined;
-      const current = conversationStore.getState().conversations.find(item => item.id === target.id)?.messages[resultIndex];
-      if (!current || current.role !== "ai" || current.text !== expected.text) return undefined;
+      const current = getRunRecordLocation(task, record, conversationStore.getState().conversations);
+      if (!current || current.resultIndex !== resultIndex || current.expected.text !== expected.text) return undefined;
       const row = scroller.querySelector<HTMLElement>(`[data-message-index="${resultIndex}"]`);
       return row?.querySelector(".ai-locate-body") ? row : undefined;
     };
@@ -2177,7 +2188,7 @@ export default function App() {
         </div>
         )}
         {libraryOpen ? null : automationOpen
-          ? <Suspense fallback={null}><AutomationView tasks={automationTasks} onTasksChange={applyTasks} onLaunchChat={handleLaunchAutomationChat} onRunTask={handleRunAutomationTask} onLocateRun={handleLocateRunRecord} navCollapsed={!isMobile && !sidebarOpen} onSidebarToggle={() => setSidebarOpen(o => !o)} onNewChat={startNewTask} conversations={history.map(item => ({ id: item.id, title: item.title }))} projects={projects.filter(project => !project.archived)} onCreateProject={createProject} /></Suspense>
+          ? <Suspense fallback={null}><AutomationView tasks={automationTasks} onTasksChange={applyTasks} onLaunchChat={handleLaunchAutomationChat} onRunTask={handleRunAutomationTask} onLocateRun={handleLocateRunRecord} canLocateRun={canLocateRunRecord} navCollapsed={!isMobile && !sidebarOpen} onSidebarToggle={() => setSidebarOpen(o => !o)} onNewChat={startNewTask} conversations={history.map(item => ({ id: item.id, title: item.title }))} projects={projects.filter(project => !project.archived)} onCreateProject={createProject} /></Suspense>
           : archiveOpen
           ? <ProjectArchivePage
               projects={projects}
@@ -2515,6 +2526,7 @@ export default function App() {
           onClose={() => setChatAutomationId(null)}
           onOperate={handleChatAutomationOperate}
           onLocateRun={record => handleLocateRunRecord(chatAutomationTask, record)}
+          canLocateRun={record => canLocateRunRecord(chatAutomationTask, record)}
           conversations={history.map(item => ({ id: item.id, title: item.title }))}
           projects={projects.filter(project => !project.archived)}
           onCreateProject={createProject}

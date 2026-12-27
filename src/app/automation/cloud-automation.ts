@@ -1,5 +1,5 @@
 import { RevisionReceipt } from "../chat/revision-receipt.ts";
-import type { AutomationTask } from "../components/automation/types";
+import type { AutomationTask, RunRecord } from "../components/automation/types";
 import { cloudConversationAccount, flushCloudHistory } from "../chat/cloud-conversations";
 import { getDemoMode } from "../mode-data";
 import { getModelToken } from "../model-store";
@@ -73,6 +73,10 @@ export class CloudAutomationSession {
     this.request = (...args) => request(...args);
   }
   initial(): AutomationTask[] { return [...this.base.values()].map(v => JSON.parse(v) as AutomationTask).sort((a,b) => b.id.localeCompare(a.id)); }
+  confirmedRunRecord(taskId: string, recordId: string): RunRecord | undefined {
+    const json = this.base.get(taskId);
+    return json === undefined ? undefined : (JSON.parse(json) as AutomationTask).records?.find(record => record.id === recordId);
+  }
   pending(): boolean { return this.desired !== null || this.running !== null; }
   revisionNumber(): number { return this.revision; }
   hasConfirmedTask(task: AutomationTask): boolean {
