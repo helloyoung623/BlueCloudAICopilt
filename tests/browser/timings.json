@@ -27,6 +27,7 @@
   "library-locate.test.mjs": 24.4,
   "local-conversation-deletion.test.mjs": 25.6,
   "message-enter-animation.test.mjs": 15.1,
+  "mention-responsive.test.mjs": 3.8,
   "mode-data-isolation.test.mjs": 42.4,
   "mode-project-files.test.mjs": 35.7,
   "nav-editor-drag.test.mjs": 9.2,
