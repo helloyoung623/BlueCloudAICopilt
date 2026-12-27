@@ -1,3 +1,5 @@
+import type { SuggestMode } from "./suggestion-catalog";
+import { selectSuggestions, type Rotation } from "./suggestion-selection";
 import type { ChatInputSend } from "../chat/types";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
@@ -158,14 +160,6 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
 // ── header ────────────────────────────────────────────────────────────────────
 
 
-// 推荐问题按输入框当前功能切换：默认 / PPT 生成 / 构建工作台（Figma 10319:60095 / 10322:62796）
-type SuggestMode = "default" | "ppt" | "workbench";
-const SUGGESTION_SETS: Record<SuggestMode, string[]> = {
-  default: ["找出近一周的邮件", "创建一个自动化任务，每天早上汇总未读邮件", "生成一份智能助手项目汇报PPT"],
-  ppt: ["生成一份智能助手项目汇报PPT", "把这份会议纪要整理成 PPT", "做一份产品介绍 PPT 大纲"],
-  workbench: ["构建一个什么样的工作台", "帮我搭建一个项目管理工作台", "创建一个数据分析工作台"],
-};
-
 // 推荐问题入场：淡入 + 上浮，位移逐颗加大形成视差层次（只走 transform/opacity，不占布局）
 function suggestInStyle(shift: number, delay: number): CSSProperties {
   return {
@@ -174,7 +168,9 @@ function suggestInStyle(shift: number, delay: number): CSSProperties {
   } as unknown as CSSProperties;
 }
 
-function HomeView({ input, onInputChange, inputTokens, onSend, attachments, onAddFiles, onRemoveAttachment, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors }: {
+function HomeView({ suggestionRounds, onSuggestionsSeen, input, onInputChange, inputTokens, onSend, attachments, onAddFiles, onRemoveAttachment, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors }: {
+  suggestionRounds: Rotation["rounds"];
+  onSuggestionsSeen: (mode: SuggestMode) => void;
   input: string;
   onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
   /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
@@ -192,15 +188,19 @@ function HomeView({ input, onInputChange, inputTokens, onSend, attachments, onAd
   onCreateProject: (project: Omit<ProjectItem, "id">) => void;
   onOpenConnectors?: () => void;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { isDemoMode, usageNotice } = useDemoMode();
   const selectedProject = projects.find(project => project.id === selectedProjectId);
   // 推荐问题跟随功能切换：PPT 生成 / 构建工作台互斥，三个问题集各自独立。
   // activeMode 变化即换一组问题，容器 key 变化触发重挂载 → 逐条错峰淡入，提示用户问题已刷新。
   const activeMode: SuggestMode = workbenchMode ? "workbench" : pptGeneration ? "ppt" : "default";
-  const suggestions = SUGGESTION_SETS[activeMode];
+  const round = suggestionRounds[activeMode];
+  const suggestions = selectSuggestions(activeMode, round, isDemoMode);
   // 用户开始输入文字或添加附件后，推荐问题让位给输入内容
   const showSuggestions = input.trim().length === 0 && attachments.length === 0;
+  useEffect(() => {
+    if (showSuggestions && usageNotice === null) onSuggestionsSeen(activeMode);
+  }, [activeMode, round, showSuggestions, usageNotice, onSuggestionsSeen]);
   return (
     // 背景层（点阵 + 开场 shader）已上移到主内容区最外层的 HomeBackground（含顶栏整块），
     // 这里保持透明让背景透出，自身不再画任何背景。
@@ -222,10 +222,10 @@ function HomeView({ input, onInputChange, inputTokens, onSend, attachments, onAd
               输入文字/加附件时用 invisible 隐藏而非卸载，保留占位，避免欢迎区 flex-1 变高导致欢迎语下移。 */}
           {usageNotice === null && (
             <div key={activeMode} className={`flex w-full flex-col items-start gap-[8px] px-[24px] pb-[12px] ${showSuggestions ? "" : "invisible"}`}>
-              {suggestions.map((s, i) => (
-                <button key={s} onClick={() => onSend(t(s))} data-suggest-in style={suggestInStyle(12 + i * 6, 0.06 + i * 0.09)} className="flex w-full items-center gap-[10px] rounded-[8px] bg-transparent px-[8px] py-[8px] text-left transition-colors cursor-pointer hover:bg-[#f7f7f7]">
+              {suggestions.map(({ id, zh, en }, i) => (
+                <button key={id} data-suggestion-id={id} onClick={() => onSend(locale === "en" ? en : zh)} data-suggest-in style={suggestInStyle(12 + i * 6, 0.06 + i * 0.09)} className="flex w-full items-center gap-[10px] rounded-[8px] bg-transparent px-[8px] py-[8px] text-left transition-colors cursor-pointer hover:bg-[#f7f7f7]">
                   <AIIcon uid={`s-${activeMode}-${i}`} />
-                  <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] whitespace-nowrap font-normal">{t(s)}</span>
+                  <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] whitespace-nowrap font-normal">{locale === "en" ? en : zh}</span>
                 </button>
               ))}
             </div>
