@@ -4,6 +4,7 @@ import { resolveSearchQueryTime } from './report-freshness.mjs'
 import { toolAccess } from './tool-authorization.mjs'
 import { TOOL_META, executeTool, validToolArgs, isBroadTodayNewsRequest } from './tools.mjs'
 import { enrichSources, readPage } from './web-reader.mjs'
+import { companyResearchPlan, companyCoverage, companyQuery, companyCoverageNote } from './company-research-coverage.mjs'
 
 export const REVIEW_MARK = '【检索覆盖检查】'
 const FOCUSES = ['官方公告', '原始数据', '统计公报', '年度报告', '市场规模', '市场份额', '典型客户', '价格', '定价', '竞品对比', '案例', '风险', '最新进展', '政策原文', '独立研究']
@@ -40,7 +41,7 @@ export function allowsResearch(state, ctx = {}) {
   if (!executionBudget(ctx, state).remaining() || state.final?.skipResearch || !toolAccess(state, ctx).allows('web_search') || state.capped || state.flags?.reportSearchForced
       || isBroadTodayNewsRequest(question) || /(?:不要|不必|禁止|无需|不用|别|不允许)(?:再|额外)?(?:联网|搜索|检索|上网)|仅(?:根据|依据|使用)|只(?:根据|依据|使用|看|读)|do not (?:search|browse)/i.test(question)) return false
   if (!report) {
-    if (!state.toolLog.some(t => t.name === 'web_search')) return false
+    if (!state.toolLog.some(t => t.name === 'web_search') && !companyResearchPlan(state.input)) return false
     if (intentMode !== 'research' && !/联网搜索|多轮搜索|补充检索|查证|交叉验证|对比|比较/.test(question)) return false
   }
   return !/https?:\/\//i.test(question) || /联网|搜索|检索|其他来源/.test(question)
@@ -84,7 +85,9 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
   const log = [...state.toolLog]
   const queries = log.filter(t => t.name === 'web_search').map(previousQuery).filter(q => typeof q === 'string' && q.trim())
   const seen = new Set(queries.map(normalize))
-  const base = state.input.reportQuery || reportSearchQuery(question)
+  const company = companyResearchPlan(state.input)
+  let stopReason = 'attempts'
+  const base = company?.subject || state.input.reportQuery || reportSearchQuery(question)
   const attempted = new Set(log.filter(t => t.name === 'read_url' && t.ok).map(t => t.output.url))
   let sources = collectReportSources(log)
   let step = state.step
@@ -107,7 +110,8 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
     enriched.forEach((s, i) => { if (s.body) targets[i].body = s.body })
   }
 
-  const enabled = allowsResearch(state, ctx) && Boolean(base) && Boolean(ctx.reviewResearch)
+  const enabled = allowsResearch(state, ctx) && Boolean(base) && (Boolean(company) || Boolean(ctx.reviewResearch))
+  if(company && !enabled)stopReason='unavailable'
   const facets = researchFacets(question)
   const subject = base.replace(/^(?:调研|研究|分析)(?:一下)?/u, '').split(/的(?=.{0,6}(?:定价|市场|客户|价格|案例|风险))|[、，,]/)[0].trim() || base
   if (report || enabled) await read(sources, enabled ? 1 : 3)
@@ -117,20 +121,28 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
   let kept = sources.length
   for (let i = 0; enabled && !stopped() && budget.remaining() && i < max; i++) {
     const first = initialMissing && i === 0
-    if (remaining() < (first ? 2000 : 6000)) break
+    if (remaining() < (first ? 2000 : 6000)) { stopReason='budget'; break }
     const uncovered = missingFacets(facets, sources)
       .find(term => !seen.has(normalize(resolveSearchQueryTime(subject + ' ' + term, question))))
-    const decision = uncovered ? { focus: uncovered } : sources.length ? await review(ctx, state, sources, queries) : null
-    if (stopped() || decision?.sufficient) break
-    if (!decision && sources.length >= 2) break
-    const query = first ? resolveSearchQueryTime(base, question) : nextQuery(decision, question, subject, seen)
-    if (!query || remaining() < 1500) break
+    let query
+    if(company){
+      const coverage=companyCoverage(company,sources)
+      if(coverage.complete){stopReason='covered';break}
+      query=companyQuery(company,coverage,seen,normalize,resolveSearchQueryTime,question)
+      if(!query){stopReason='duplicate';break}
+    }else{
+      const decision = uncovered ? { focus: uncovered } : sources.length ? await review(ctx, state, sources, queries) : null
+      if (stopped() || decision?.sufficient) break
+      if (!decision && sources.length >= 2) break
+      query = first ? resolveSearchQueryTime(base, question) : nextQuery(decision, question, subject, seen)
+    }
+    if (!query || remaining() < 1500) {stopReason='budget';break}
     seen.add(normalize(query))
     queries.push(query)
     const args = { query, count: 4 }
     const callId = 'research-' + step
     const name = 'web_search'
-    if (!budget.canRun(name, args) || !access.allows(name, args) || !validToolArgs(name, args)) break
+    if (!budget.canRun(name, args) || !access.allows(name, args) || !validToolArgs(name, args)) {stopReason='budget';break}
     const label = ctx.describeToolAction(name, args)
     const plan = ctx.buildPlanRound([{ id: callId, function: { name, arguments: JSON.stringify(args) } }], question, log)
     ctx.emit('plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
@@ -149,10 +161,16 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
     })
     if (!fresh.length) {
       limitation = result.ok ? '补充检索没有找到新的独立资料，部分问题仍缺少依据。' : '补充检索未能取得资料，部分问题仍缺少依据。'
+      if(company){
+        stopReason='noEvidence'
+        if(result.output?.code==='SEARCH_BUDGET_EXHAUSTED'){stopReason='budget';break}
+        continue
+      }
       if (sources.length || result.output?.code === 'SEARCH_BUDGET_EXHAUSTED') break
       continue
     }
     limitation = ''
+    stopReason = 'attempts'
     changed = true
     // 先前的草稿可能已有编号。保留前缀，给新证据留位置，后续整理不再沿用旧草稿。
     const added = fresh.slice(0, Math.max(2, MAX_SOURCES - sources.length))
@@ -166,6 +184,15 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
   if (enabled && sources.length) {
     const missing = missingFacets(facets, sources).filter(term => ['市场规模', '市场份额', '定价', '典型客户'].includes(term))
     if (missing.length) limitation += '现有资料不足以确认以下指标或案例：' + missing.join('、') + '。'
+  }
+  if(company){
+    const coverage=companyCoverage(company,sources)
+    if(stopped())stopReason='stopped'
+    else if(coverage.complete)stopReason='covered'
+    else if(enabled&&(!budget.remaining()||remaining()<1500))stopReason='budget'
+    // Compute only from sources retained for the final answer/report.
+    limitation += companyCoverageNote(coverage,stopReason)
+    return {execution:budget.snapshot(),sources,log,step,changed,limitation,companyCoverage:coverage}
   }
   return { execution: budget.snapshot(), sources, log, step, changed, limitation }
 }
