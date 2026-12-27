@@ -656,3 +656,54 @@ test("Google 资料库三项真实操作：改名刷新一致、Markdown 添加�
     await switchFixtureMode(page,true);await openLibrary();assert.equal(await page.evaluate(name=>document.body.innerText.includes(name),renamed),false);
   },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
 });
+
+test("服务端定时报告：既有卡片仅在真实导出后出现，刷新可下载同字节且资料库独立保存", {timeout:90000}, async()=>{
+  await withPage(browser,app,async({page,mock})=>{
+    const owner="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa", cid=987654, key="dddddddd-dddd-4ddd-addd-dddddddddddd",
+      jobId="eeeeeeee-eeee-4eee-aeee-eeeeeeeeeeee", fid="cccccccc-cccc-4ccc-accc-cccccccccccc", title="定时调研报告测试", at=Date.now();
+    const scope={owner,demo:false,projectId:null,conversationId:cid};
+    mock.offlineCompanyFavicon=true; // existing explicit synthetic source fixture, no external access
+    page.on("dialog",dialog=>{if(dialog.type()==="beforeunload")void dialog.accept();});
+    // Exactly the server-owned prepare message shape; no client send/stream.
+    mock.cloudRows.set(owner,{revision:1,conversations:[{id:cid,title,createdAt:at,messages:[
+      {role:"user",text:"今天发生了什么大事，分析研究形成报告",at,instant:true,operationId:key,reportExportKey:key,contextScope:scope},
+      {role:"ai",text:`<p>已根据本轮检索到的资料整理成《${REPORT.title}》。</p><p>真实定时合成正文。</p>`,plainText:"真实定时合成正文。",at,instant:true,bodyDone:true,runId:at,replyToOperationId:key,reportJobKey:key,contextScope:scope,materialTurn:false,sources:[{title:SOURCES[0].title,url:"https://example.org/scheduled-source",kind:"web"}]}
+    ]}]});
+    mock.reportJobsEnabled=true;
+    const job={owner,conversationId:cid,id:jobId,requestKey:key,title:REPORT.title,formats:["docx"],state:"queued",notified:true,fileIds:[]};
+    mock.reportJobs.set(jobId,job);
+    const login=async()=>{
+      await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
+      await page.evaluate(({owner,token})=>{localStorage.clear();localStorage.setItem("wb:login-session","google:"+owner);
+        localStorage.setItem("wb:demo-mode","off");localStorage.setItem("wb:model-access",JSON.stringify({token,expiresAt:Date.now()+3600000}));},
+        {owner,token:cloudTestToken(owner)});
+      await page.reload({waitUntil:"domcontentloaded"});
+      await page.waitForSelector(CHAT_TEXTAREA,{timeout:15000});
+    };
+    await login();await waitForText(page,title);assert.ok(await clickSidebarTask(page,title));
+    await waitForText(page,"真实定时合成正文。");
+    assert.equal((await page.$$(cardSelector(fid))).length,0);
+    assert.equal(await page.$eval("[data-chat-scroll]",node=>node.innerText.includes("可下载 Word")),false);
+    mock.cloudReports.set(owner+"/"+fid,{id:fid,conversationId:cid,runId:at,name:DOCX_NAME,format:"docx",mime:DOCX.mime,bytes:DOCX.bytes,reportRequestKey:key});
+    job.fileIds.push(fid);job.state="succeeded";
+    // Simulate a completely different browser session receiving the same
+    // already-persisted report, not an SSE-triggered client-side save.
+    await login();await waitForText(page,title);assert.ok(await clickSidebarTask(page,title));
+    await page.waitForSelector(cardSelector(fid),{visible:true,timeout:10000});
+    await waitForText(page,"可下载 Word 文件");
+    await installDownloadCapture(page);await page.hover(cardSelector(fid));
+    await page.click(cardSelector(fid)+' button[aria-label="下载"]');
+    await page.waitForFunction(()=>window.__reportDownloads?.length===1,{timeout:8000});
+    assert.equal((await downloadsWithDigest(page))[0].sha,DOCX_SHA);
+    assert.ok(await clickText(page,"资料库"));
+    await page.waitForSelector('button[aria-label="文件操作 '+DOCX_NAME+'"]');
+    assert.equal(await page.$eval('button[aria-label="文件操作 '+DOCX_NAME+'"]',button=>button.closest("tr").querySelector("td.library-col-source").textContent),title);
+    await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');assert.ok(await clickText(page,"下载"));
+    await page.waitForFunction(()=>window.__reportDownloads?.length===1,{timeout:8000});
+    assert.equal((await downloadsWithDigest(page))[0].sha,DOCX_SHA);
+    mock.cloudRows.set(owner,{revision:2,conversations:[]});
+    await login();assert.ok(await clickText(page,"资料库"));
+    await page.waitForSelector('button[aria-label="文件操作 '+DOCX_NAME+'"]');
+    assert.equal(await page.$eval('button[aria-label="文件操作 '+DOCX_NAME+'"]',button=>button.closest("tr").querySelector("td.library-col-source").textContent),"—");
+  },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
+});

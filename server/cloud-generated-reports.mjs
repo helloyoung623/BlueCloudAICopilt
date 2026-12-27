@@ -14,7 +14,8 @@ function validReportName(name, format) {
     Boolean(name.slice(0, -(format.length+1)).trim()) && name.length <= 240 && !/[\\/\x00-\x1f\x7f]/.test(name)
 }
 
-export function validatedReport(body, { reportRequestKey = null } = {}) {
+export function validatedReport(body, { reportRequestKey = null, scheduledRunId = null } = {}) {
+  if (scheduledRunId !== null && (typeof scheduledRunId !== 'string' || !UUID.test(scheduledRunId) || scheduledRunId !== reportRequestKey)) return null
   if (reportRequestKey !== null && (typeof reportRequestKey !== 'string' || !UUID.test(reportRequestKey))) return null
   if (!body || typeof body.id !== 'string' || !UUID.test(body.id) || !Number.isSafeInteger(body.conversationId) || body.conversationId <= 0 || !Number.isSafeInteger(body.runId) || body.runId < 0) return null
   const {id, name, format, conversationId, runId, base64} = body
@@ -25,7 +26,7 @@ export function validatedReport(body, { reportRequestKey = null } = {}) {
   if (format === 'pdf' && !bytes.subarray(0,5).equals(Buffer.from('%PDF-'))) return null
   if (format === 'docx' && !bytes.subarray(0,4).equals(Buffer.from([80,75,3,4]))) return null
   const digest = createHash('sha256').update(bytes).digest('hex')
-  return {id, name, format, conversationId, runId, bytes, digest, mime: MIMES[format], ...(reportRequestKey ? {reportRequestKey} : {})}
+  return {id, name, format, conversationId, runId, bytes, digest, mime: MIMES[format], ...(reportRequestKey ? {reportRequestKey} : {}), ...(scheduledRunId ? {scheduledRunId} : {})}
 }
 
 function json(res, status, body) {
@@ -64,21 +65,25 @@ function supabaseStore(client) {
   }
   return {
     async put(owner,file) {
-      const row = {owner_id:owner,file_id:file.id,conversation_id:file.conversationId,run_id:file.runId,name:file.name,format:file.format,sha256:file.digest,size_bytes:file.bytes.length,...(file.reportRequestKey?{report_request_key:file.reportRequestKey}:{})}
+      const row = {owner_id:owner,file_id:file.id,conversation_id:file.conversationId,run_id:file.runId,name:file.name,format:file.format,sha256:file.digest,size_bytes:file.bytes.length,...(file.reportRequestKey?{report_request_key:file.reportRequestKey}:{}),...(file.scheduledRunId?{scheduled_run_id:file.scheduledRunId}:{})}
       // Reserve immutable metadata first. A retry can repair a pending upload without overwriting another file.
       const {error} = await table().upsert(row,{onConflict:'owner_id,file_id',ignoreDuplicates:true})
       if (error) throw Error('metadata reserve failed')
       const old = await read(owner,file.id)
       // A published filename is mutable metadata. A retry must still match all
       // immutable fields and cannot change the current name, bytes or source.
-      if (!old || old.deleted_at || Object.entries(row).some(([k,v]) => (k !== 'name' || !old.ready) && String(old[k]) !== String(v))) return false
+      if (!old || old.deleted_at || (old.scheduled_run_id??null)!==(file.scheduledRunId??null) || Object.entries(row).some(([k,v]) => (k !== 'name' || !old.ready) && String(old[k]) !== String(v))) return false
       if (old.ready) return true
       const object = owner + '/' + file.id
       const {error: uploadError} = await client.storage.from(BUCKET).upload(object,file.bytes,{contentType:file.mime,upsert:true})
       if (uploadError) throw Error('storage unavailable')
       const {data: finalized,error: updateError} = await table().update({ready:true}).eq('owner_id',owner).eq('file_id',file.id).eq('sha256',file.digest).is('deleted_at',null).select('file_id').maybeSingle()
       if (updateError) throw Error('metadata finalize failed')
-      if (!finalized) { await client.storage.from(BUCKET).remove([object]); return false }
+      if (!finalized) {
+        const {error:cleanup} = await client.storage.from(BUCKET).remove([object])
+        if(file.scheduledRunId&&cleanup)throw Error('scheduled upload cleanup failed')
+        return false
+      }
       return true
     },
     async list(owner, after) {
