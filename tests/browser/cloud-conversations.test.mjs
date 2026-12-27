@@ -242,3 +242,32 @@ test("打开的 Google 页面空闲时接收后台执行和新会话；有未保
     assert.equal(mock.automationRows.get(A).revision,3);
   },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
 });
+
+test("Google 材料轮次在请求构造后标记，云端回答关联原操作，后续普通问答不回放材料", async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    await login(page, A, true);
+    const question = "请阅读隔离样本.md";
+    await sendMessage(page, question);
+    await waitForText(page, "已收到：" + question);
+    assert.equal(mock.calls.at(-1).body.materials.entries[0].error, "missing");
+    const saved = () => mock.cloudRows.get(A)?.conversations.find(c =>
+      c.messages.some(m => m.role === "ai" && m.plainText === "已收到：" + question));
+    for (let i = 0; i < 50 && !saved(); i++) await sleep(200);
+    const conversation = saved();
+    assert.ok(conversation);
+    const prompt = conversation.messages.find(m => m.role === "user" && m.text === question);
+    const answer = conversation.messages.find(m => m.role === "ai" && m.plainText === "已收到：" + question);
+    assert.ok(prompt.operationId);
+    assert.equal(answer.replyToOperationId, prompt.operationId);
+    assert.deepEqual(answer.contextScope, { owner: A, demo: false, conversationId: conversation.id, projectId: null });
+    assert.equal(prompt.materialTurn, true);
+    assert.equal(answer.materialTurn, true);
+
+    await sendMessage(page, "普通提问");
+    await waitForText(page, "已收到：普通提问");
+    const next = mock.calls.at(-1).body;
+    assert.deepEqual(next.messages, [{ role: "user", content: "普通提问" }]);
+    assert.equal(next.materials, undefined);
+    assert.doesNotMatch(JSON.stringify(next.turnContext ?? {}), /隔离样本/);
+  }, { isolated: true, skipSplash: true, login: false, modelAutostart: false, ready: async () => {} });
+});

@@ -1,4 +1,5 @@
 import { buildChatRequestSnapshot, startChatRequest } from "./chat-send-request";
+import { sameContext } from "./turn-context.mjs";
 import { createWorkbenchRun } from "./chat-send-workbench";
 import { buildQueryProcess } from "./demo-responses";
 import { tryHandleDemoImmediate, scheduleDemoResponse } from "./chat-send-demo";
@@ -31,7 +32,7 @@ import type { ProjectItem } from "../projects/types";
 import type { ArtifactStore } from "../workbench/artifact";
 import { useDemoMode } from "../demo-mode";
 import { getDemoMode } from "../mode-data.ts";
-import type { ConversationStore } from "./conversation-store";
+import { captureSendTarget, type ConversationStore } from "./conversation-store";
 
 type SendOptions = {
   inputTokens?: Message["inputTokens"];
@@ -118,7 +119,10 @@ export function useChatSend({
     // 拿演示凭证要等一次网络请求，等待期间用户可能切到别的任务并开始输入。
     // 那时既不能清掉新落点的草稿，也不能把这条消息发到新落点去。
     const sendScope = draftScopeRef.current;
-    const sendSnapshot = conversationStore.getState();
+    const target = captureSendTarget(conversationStore, options, activeProjectId ?? selectedProjectId, projectsRef);
+    const explicitConversationId = options?.conversationId;
+    const isNewConversation = target.id === null;
+    const { projectId, project, conversation: retryConversation } = target;
     const rawText = suggestion ?? input;
     const text = rawText.trim();
     // 发送时移除开头空白，消息中标签的位置也要相应前移。模型仍只接收正文。
@@ -131,7 +135,6 @@ export function useChatSend({
     // 重试：沿用原用户消息重新跑任务，不追加新消息，也不碰输入框
     const retryFrom = typeof options?.retryFrom === "number" ? options.retryFrom : undefined;
     const isRetry = retryFrom !== undefined;
-    const retryConversation = sendSnapshot.conversations.find(item => item.id === (options?.conversationId ?? sendSnapshot.activeId));
     const isIntentAnswer = Boolean(options?.intentConfirmationId) || (retryFrom !== undefined
       && retryConversation?.messages[retryFrom - 1]?.intentConfirmation?.status === "completed");
     const usesDemoUsage = () => getDemoMode() && !isRetry && !options?.automationRun && !options?.launch;
@@ -163,11 +166,7 @@ export function useChatSend({
     })) return;
 
     const workbenchRequest = !isIntentAnswer && !isRetry && workbenchMode ? text : null;
-    // 弹窗创建自动化任务时强制开新会话：不能落到用户上一次看的那条任务里
-    const forceNew = options?.forceNewConversation === true;
-    const targetProjectId = forceNew ? null : (activeProjectId ?? selectedProjectId);
     const shouldGeneratePpt = !isIntentAnswer && !isRetry && (pptGeneration || detectIntent(text).mode === "ppt");
-    const runId = generationRuns.nextRunId();
     // 演示入口（模拟失败/模拟提示）、富文本示例、卡片示例都不打真实模型；
     // 其余路径都必须先拿到可用模型 —— 这道拦截放在清空草稿之前，用户输入的内容要原样留在输入框里。
     const sendState: Message["sendState"] = !isIntentAnswer && text.includes("模拟失败") ? "failed" : !isIntentAnswer && text.includes("模拟提示") ? "info" : undefined;
@@ -227,6 +226,11 @@ export function useChatSend({
       toast.error(t("模式已切换，请重新发送"));
       return;
     }
+    if (!target.current()) {
+      // 落点已失效。只注销待发送快照，不释放草稿、扣用量或创建操作。
+      dropSentDraft();
+      return;
+    }
     if (needsRealModel && !modelRequest) {
       // 没发出去：草稿原样留着，用户改一改还能重试。
       dropSentDraft();
@@ -236,7 +240,15 @@ export function useChatSend({
       return;
     }
     const snapshot = conversationStore.getState();
-    const explicitConversationId = options?.conversationId;
+    const retryScope = retryFrom === undefined ? undefined : retryConversation?.messages[retryFrom]?.contextScope;
+    if (retryScope && retryConversation && !sameContext(retryScope, {
+      demo: demoMode, owner: accountAtSend, conversationId: retryConversation.id,
+      projectId: snapshot.conversations.find(item => item.id === retryConversation.id)?.projectId ?? null,
+    })) {
+      dropSentDraft();
+      toast.error(t("模式已切换，请重新发送"));
+      return;
+    }
     if (explicitConversationId !== undefined && !snapshot.conversations.some(item => item.id === explicitConversationId)) {
       dropSentDraft();
       return;
@@ -250,6 +262,7 @@ export function useChatSend({
       dropSentDraft();
       return;
     }
+    const runId = generationRuns.nextRunId();
     // 真实模式下这两条快捷入口涉及尚未接入的能力：交给真实模型说明，不再弹 toast 打断。
     // 重试不应清空用户正在编辑的草稿
     // 等待演示凭证期间用户可能已经切到别的任务并开始输入：
@@ -285,19 +298,20 @@ export function useChatSend({
     // create a history entry when starting a brand-new conversation
     // 目标会话取「发起发送时」的那一个：等待期间用户切到别的任务，
     // 这条消息也必须回到发起时的落点，不能落到用户后来所在的任务里。
-    const isNewConversation = explicitConversationId === undefined && (sendSnapshot.activeId === null || forceNew);
-    let conversationId = explicitConversationId ?? (isNewConversation ? null : sendSnapshot.activeId);
+    let conversationId = target.id;
     if (conversationId === null) {
       conversationId = nextHistoryId.current++;
-      setHistory(h => [{ id: conversationId as number, title: historyTitle.slice(0, 20), createdAt: Date.now(), messages: [], ...(targetProjectId !== null ? { projectId: targetProjectId } : {}) }, ...h]);
+      setHistory(h => [{ id: conversationId as number, title: historyTitle.slice(0, 20), createdAt: Date.now(), messages: [], ...(projectId !== undefined ? { projectId } : {}) }, ...h]);
       // 用户还在原来的落点：照旧切到新会话。等待期间已经切走就别抢他的界面，
       // 新会话照样建好、消息照样写进去，他在侧栏里点得到。
       if (stillAtSendScope) {
         setActiveHistoryId(conversationId);
-        setActiveProjectId(targetProjectId);
+        setActiveProjectId(projectId ?? null);
       }
     }
     const convId = conversationId;
+    const stillInProject = target.stillBound ?? conversationStore.captureScope(convId);
+    if (!stillInProject()) return;
     if (options?.intentConfirmationId) {
       applyToConversation(convId, prev => prev.map(message => message.intentConfirmation && message.intentConfirmation.id === options.intentConfirmationId
         ? { ...message, intentConfirmation: { ...message.intentConfirmation, status: "completed" as const } }
@@ -345,8 +359,9 @@ export function useChatSend({
     const automationReplay = prepareAutomationReplay({ priorSend, operation, convId, demoMode });
     const automationRun = options?.automationRun === true || priorSend?.automationRun === true;
     const reportExport = useRealAgent ? newReportExport(convId, demoMode, operation.operationId) : undefined;
+    const contextScope = { demo: demoMode, owner: accountAtSend, projectId: projectId ?? null, conversationId: convId };
     const sendMetadata = {
-      ...(useRealAgent ? operation : {}),
+      ...(useRealAgent ? { ...operation, contextScope } : {}),
       ...(automationRun ? { automationRun: true } : {}),
       ...(reportExport ? { reportExportKey: reportExport.key } : {}),
       ...(launchRequest ? { automationLaunch: {
@@ -466,12 +481,14 @@ export function useChatSend({
         if (key.startsWith(`${convId}:`)) confirmedByRound.current.delete(key);
       }
 
-      const { apiMessages, projectId, project } = buildChatRequestSnapshot({
-        isRetry, retryBase, retryFrom, ownerMessages, text, live, convId, projectsRef,
+      const { messages: apiMessages, summary } = buildChatRequestSnapshot({
+        isRetry, retryBase, retryFrom, ownerMessages, text, contextScope,
       });
+      const sameScope = () => sameOwner() && stillInProject();
+      const replyOrigin = { contextScope, replyToOperationId: operation.operationId, materialTurn: !!priorSend?.materialTurn };
 
       const { getWorkbenchCard, isWorkbenchRun, clearWorkbenchIntent, handleWorkbenchEvent } = createWorkbenchRun({
-        convId, runId, text, workbenchRequest, reportOwner, artifactStore, conversationStore,
+        convId, runId, text, workbenchRequest, reportOwner, sameScope, artifactStore, conversationStore,
         activeHistoryIdRef, detailContentRef, applyToConversation,
         applyWorkbenchDoc, setWorkbenchRatio, workbenchRatioRef, setWorkbenchPanelOpen,
         setWorkbenchCardSeed, setWorkbenchFailedRun, setWorkbenchPreview, closeWorkbenchPanel,
@@ -489,7 +506,7 @@ export function useChatSend({
       });
       let operationConfirmed = false;
       const callbacks = createChatRunCallbacks({
-        convId, runId, text, processStarted, sameOwner,
+        convId, runId, text, processStarted, sameScope, replyOrigin,
         isOperationConfirmed: () => operationConfirmed, persistLocalApproval,
         applyToConversation, setHistory, activeHistoryIdRef, realToolMode, confirmedByRound, readyReportFiles,
         reportOwner, reportExport, modelRequest, t, isRetry, retryBase, retryFrom, clearProcessAndFail,
@@ -502,9 +519,16 @@ export function useChatSend({
       // 这里只负责把收尾结果写回消息和自动化卡片缓存。
       startChatRequest({
         generationRuns, convId, runId, apiMessages, modelRequest, demoMode, automationRun,
-        launchRequest, workbenchRun: isWorkbenchRun(), options, conversationStore, reportExport, sameOwner,
+        launchRequest, workbenchRun: isWorkbenchRun(), options, conversationStore, reportExport, sameScope,
         reportOwner, operation, setOperationConfirmed: confirmed => { operationConfirmed = confirmed; },
         projectId, project, projectsRef, text, sentAttachments, accountAtSend, t,
+        contextScope, summary,
+        markMaterialTurn: () => {
+          replyOrigin.materialTurn = true;
+          // 先标记原消息再开始流式回答，刷新、重试和定时执行均不得回放文件分析正文。
+          applyToConversation(convId, messages => messages.map(message =>
+            message.role === "user" && message.operationId === operation.operationId ? { ...message, materialTurn: true } : message));
+        },
         callbacks,
       });
       return;

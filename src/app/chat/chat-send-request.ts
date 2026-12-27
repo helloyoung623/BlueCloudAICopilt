@@ -9,6 +9,7 @@ import { currentCloudSession } from "./cloud-conversations";
 import type { ConversationStore } from "./conversation-store";
 import { collectMaterials } from "./materials.ts";
 import { readOnlyChat, type sendOperation } from "./send-operation.ts";
+import { historyTurns, packTurns, type ContextScope, type HistoryNote } from "./turn-context.mjs";
 import type { Message } from "./types";
 
 type RequestSnapshotInput = {
@@ -17,13 +18,11 @@ type RequestSnapshotInput = {
   retryFrom: number | undefined;
   ownerMessages: Message[];
   text: string;
-  live: ReturnType<ConversationStore["getState"]>;
-  convId: number;
-  projectsRef: Readonly<MutableRefObject<ProjectItem[]>>;
+  contextScope: ContextScope;
 };
 
 export function buildChatRequestSnapshot({
-  isRetry, retryBase, retryFrom, ownerMessages, text, live, convId, projectsRef,
+  isRetry, retryBase, retryFrom, ownerMessages, text, contextScope,
 }: RequestSnapshotInput) {
   // 上下文要带上这一会话里已经说出口的内容。
   // 正文已结束（answer.end 到了）但这一轮还没收尾（run.end 没到）时，这条回答的状态
@@ -33,16 +32,7 @@ export function buildChatRequestSnapshot({
   const priorSource = isRetry
     ? retryBase.slice(0, retryFrom!)
     : ownerMessages;
-  const prior = priorSource
-    .filter(m => (m.role === "user" || m.role === "ai") && !(m.streaming && !m.bodyDone) && !m.sendState)
-    // 空白的 assistant 轮次不发给服务端：模型会当成自己说过一句空话。
-    .filter(m => m.role === "user" || Boolean((m.plainText || m.text).trim()))
-    .map(m => ({ role: (m.role === "ai" ? "assistant" : "user") as "user" | "assistant", content: (m.plainText || m.text).slice(0, 8000) }));
-  // 文件名与正文均不参与意图路由、工具授权、检索词或历史消息拼接。
-  const apiMessages = [...prior, { role: "user" as const, content: text.slice(0, 8000) }];
-  const projectId = live.conversations.find(item => item.id === convId)?.projectId;
-  const project = projectsRef.current.find(item => item.id === projectId);
-  return { apiMessages, projectId, project };
+  return packTurns(historyTurns(priorSource, contextScope), text);
 }
 
 type ChatRequestInput = {
@@ -58,7 +48,10 @@ type ChatRequestInput = {
   options?: { continuation?: StartAgentStreamOptions["continuation"] };
   conversationStore: Pick<ConversationStore, "getState">;
   reportExport?: StartAgentStreamOptions["reportExport"];
-  sameOwner: () => boolean;
+  contextScope: ContextScope;
+  summary?: HistoryNote[];
+  markMaterialTurn: () => void;
+  sameScope: () => boolean;
   reportOwner: string | null;
   operation: ReturnType<typeof sendOperation>;
   setOperationConfirmed: (confirmed: boolean) => void;
@@ -75,12 +68,13 @@ type ChatRequestInput = {
 // 同步登记 SSE；仅原 stream 回调内保留云端确认、材料读取的两个异步等待。
 export function startChatRequest({
   generationRuns, convId, runId, apiMessages, modelRequest, demoMode, automationRun,
-  launchRequest, workbenchRun, options, conversationStore, reportExport, sameOwner,
+  launchRequest, workbenchRun, options, conversationStore, reportExport, sameScope,
   reportOwner, operation, setOperationConfirmed, projectId, project, projectsRef,
-  text, sentAttachments, accountAtSend, t, callbacks,
+  text, sentAttachments, accountAtSend, t, contextScope, summary, markMaterialTurn, callbacks,
 }: ChatRequestInput): void {
   startAgentStream({
     controller: generationRuns,
+    scopeCurrent: sameScope,
     conversationId: convId,
     runId,
     messages: apiMessages,
@@ -97,7 +91,7 @@ export function startChatRequest({
     reportExport,
     // 演示模式也已真实调用模型（只允许智谱），统一走 /api/chat，不再有本地模拟流。
     stream: async request => {
-      const current = () => !request.signal.aborted && sameOwner() && generationRuns.isCurrent(convId, runId);
+      const current = () => !request.signal.aborted && sameScope() && generationRuns.isCurrent(convId, runId);
       if (reportOwner) {
         // Google 历史先确认发送标识，避免刷新后只剩下没有归属的任务或导出。
         const session = currentCloudSession();
@@ -108,6 +102,9 @@ export function startChatRequest({
         if (!operationConfirmed) request = readOnlyChat(request);
       }
       if (!current()) return;
+      if (apiMessages.length > 1 || summary) {
+        request = { ...request, contextCurrent: current, turnContext: { ...contextScope, owner: reportOwner, summary } };
+      }
       if (!launchRequest && !request.workbench && !request.continuation) {
         const inScope = () => current()
           && conversationStore.getState().conversations.some(item => item.id === convId && item.projectId === projectId)
@@ -120,6 +117,7 @@ export function startChatRequest({
         if (!current()) return;
         if (materials) {
           if (!inScope()) throw new Error(t("模式已切换，请重新发送"));
+          markMaterialTurn();
           request = { ...request, materials, canSendMaterials: inScope, reportExport: undefined };
         }
       }

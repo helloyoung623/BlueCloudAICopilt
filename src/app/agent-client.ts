@@ -59,6 +59,8 @@ export type StreamChatOptions = {
   // 意图确认卡片提交时回传的结构化标记（服务端签发 token + 用户的结构化回答）。
   continuation?: { token: string; answers: Record<string, unknown>; skipped?: boolean };
   conversationKey?: string;
+  turnContext?: import("./chat/turn-context.mjs").ContextScope & { summary?: import("./chat/turn-context.mjs").HistoryNote[] };
+  contextCurrent?: () => boolean;
   materials?: ChatMaterials;
   canSendMaterials?: () => boolean;
   operationUnconfirmed?: boolean;
@@ -101,11 +103,11 @@ async function consumeSseResponse(response: Response, signal: AbortSignal, onEve
 export async function streamChat(options: StreamChatOptions): Promise<void> {
   const { messages, runId, signal, model, modelToken, demoMode, automationRun, automationSeed, workbench, continuation, conversationKey, reportExport, onEvent } = options
   const send = async (token?: string) => {
-    if (options.materials && !options.canSendMaterials?.()) throw new DOMException("Aborted", "AbortError");
+    if ((options.turnContext && !options.contextCurrent?.()) || (options.materials && !options.canSendMaterials?.())) throw new DOMException("Aborted", "AbortError");
     try {
       return await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, runId, ...(options.materials ? { materials: options.materials } : {}), ...(options.operationUnconfirmed ? { operationUnconfirmed: true } : {}), ...(model ? { model } : {}), ...(token ? { modelToken: token } : {}), ...(automationRun ? { automationRun: true } : {}), ...(automationSeed ? { automationSeed } : {}), ...(workbench ? { workbench: true } : {}), ...(continuation ? { continuation } : {}), ...(conversationKey ? { conversationKey } : {}), ...(reportExport ? { reportExport } : {}) }),
+        body: JSON.stringify({ messages, runId, ...(options.turnContext ? { turnContext: options.turnContext } : {}), ...(options.materials ? { materials: options.materials } : {}), ...(options.operationUnconfirmed ? { operationUnconfirmed: true } : {}), ...(model ? { model } : {}), ...(token ? { modelToken: token } : {}), ...(automationRun ? { automationRun: true } : {}), ...(automationSeed ? { automationSeed } : {}), ...(workbench ? { workbench: true } : {}), ...(continuation ? { continuation } : {}), ...(conversationKey ? { conversationKey } : {}), ...(reportExport ? { reportExport } : {}) }),
         signal,
       })
     } catch (error) {

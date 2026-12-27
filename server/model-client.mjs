@@ -1,3 +1,4 @@
+import { modelContext } from './turn-context.mjs'
 import { withModelFallback } from './model-access.mjs'
 import { fetchUpstream, describeUpstreamResponse } from './upstream.mjs'
 import { agentCallTimeoutMs, shouldStopAgentForReport } from './turn-budget.mjs'
@@ -36,8 +37,8 @@ export function createModelClient(scope) {
   /** 用指定模型配置调一次模型（流式），把这一轮的正文 chunk 收进 textChunks，把 tool_calls 按 index 拼完整。
    * messages / tools 必须显式传入（节点里传 state.conversation），不再读闭包里的 conversation / activeTools。 */
   async function callModelOnce(modelConfig, options = {}) {
-    const messages = options.messages
     const tools = options.tools
+    const messages = modelContext(options.messages, tools)
     // 单模型超时用独立的 AbortController：到点只 abort 这一次调用，让 withModelFallback 换模型重试；
     // 整轮超时 / 用户停止走外层 controller.signal，二者不能混成一个信号。
     const callController = new AbortController()

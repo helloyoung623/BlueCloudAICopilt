@@ -33,6 +33,8 @@ export type StartAgentStreamOptions = {
   conversationKey?: string;
   reportExport?: StreamChatOptions["reportExport"];
   callbacks: AgentStreamCallbacks;
+  // 归属与活动页无关，后台运行只在所属会话真正换项目、账号或模式时失效。
+  scopeCurrent?: () => boolean;
   // 测试注入；生产默认走真实 /api/chat 的 SSE 客户端。
   stream?: StreamRunner;
 };
@@ -52,6 +54,7 @@ export function startAgentStream({
   conversationKey,
   reportExport,
   callbacks,
+  scopeCurrent,
   stream = streamChat,
 }: StartAgentStreamOptions): void {
   const abortController = new AbortController();
@@ -62,7 +65,15 @@ export function startAgentStream({
   let sawRunPaused = false;
   // 服务端已通过 run.error 报过失败：调用方已提示并收尾，连接结束时不再补兜底的「模型调用失败」。
   let sawRunError = false;
-  const isCurrent = () => controller.isCurrent(conversationId, runId) && !abortController.signal.aborted;
+  const isCurrent = () => {
+    if (!controller.isCurrent(conversationId, runId) || abortController.signal.aborted) return false;
+    if (!scopeCurrent || scopeCurrent()) return true;
+    controller.invalidateRun(conversationId);
+    controller.dropController(conversationId, runId);
+    controller.clearState(conversationId, runId);
+    abortController.abort();
+    return false;
+  };
 
   const handleEvent = (event: AgentEvent) => {
     // 每个事件都重新核对会话 + runId：切会话不打断后台流，但同会话新一轮/停止后旧事件不再落地。

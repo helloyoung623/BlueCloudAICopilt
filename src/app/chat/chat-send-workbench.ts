@@ -1,7 +1,6 @@
 import type { RefObject } from "react";
 import type { AgentEvent } from "../agent-client";
 import { clampWorkbenchRatio } from "../components/workbench-resize-handle";
-import { getDemoMode } from "../mode-data.ts";
 import { toast } from "../toast";
 import { type ArtifactStore, opsOf } from "../workbench/artifact";
 import { createArtifactFromDoc, createArtifactFromSpec } from "../workbench/artifact-bridge";
@@ -10,7 +9,6 @@ import { readWorkbenchDoc } from "../workbench/doc";
 import { readPageSpec, type PageSpec } from "../workbench/spec";
 import type { useWorkbench } from "../workbench/use-workbench";
 import { setWorkbenchSource } from "../workbench/workbench-source";
-import { cloudConversationAccount } from "./cloud-conversations";
 import type { ConversationStore } from "./conversation-store";
 import { formatDateTime } from "./message-time";
 import type { Message, WorkbenchDoc } from "./types";
@@ -54,6 +52,7 @@ type WorkbenchRunInput = Pick<ReturnType<typeof useWorkbench>,
   text: string;
   workbenchRequest: string | null;
   reportOwner: string | null;
+  sameScope: () => boolean;
   artifactStore: ArtifactStore;
   conversationStore: Pick<ConversationStore, "getState">;
   activeHistoryIdRef: RefObject<number | null>;
@@ -63,7 +62,7 @@ type WorkbenchRunInput = Pick<ReturnType<typeof useWorkbench>,
 
 // 每次真实发送独立拥有这一个工作台状态闭包，事件和异步产物回填都共享它。
 export function createWorkbenchRun({
-  convId, runId, text, workbenchRequest, reportOwner, artifactStore, conversationStore,
+  convId, runId, text, workbenchRequest, reportOwner, sameScope, artifactStore, conversationStore,
   activeHistoryIdRef, detailContentRef, applyToConversation,
   applyWorkbenchDoc, setWorkbenchRatio, workbenchRatioRef, setWorkbenchPanelOpen,
   setWorkbenchCardSeed, setWorkbenchFailedRun, setWorkbenchPreview, closeWorkbenchPanel,
@@ -196,7 +195,7 @@ export function createWorkbenchRun({
         // 工作台是产物：spec 路径同样落一份 Artifact（结构随 Artifact 保存）进资料库，
         // 并记下「生成它的任务」；消息卡片回填 artifactId，后续改名 / 导航 / 定位都以它为准。
         createArtifactFromSpec(artifactStore, spec, { ...(reportOwner ? { cloudOwner:reportOwner, source:{conversationId:convId,taskTitle:conversationStore.getState().conversations.find(item=>item.id===convId)?.title} } : {}) }).then(artifact => {
-          if(reportOwner && (getDemoMode() || cloudConversationAccount()!==reportOwner))return;
+          if (!sameScope()) return;
           workbenchArtifactIdForRun = artifact.id;
           const taskTitle = conversationStore.getState().conversations.find(item => item.id === convId)?.title;
           if(!reportOwner) setWorkbenchSource(artifact.id, { conversationId: convId, ...(taskTitle ? { taskTitle } : {}) });
@@ -209,7 +208,7 @@ export function createWorkbenchRun({
               : m,
           ));
           refreshRecentArtifacts();
-        }).catch(() => { if(reportOwner && !getDemoMode() && cloudConversationAccount()===reportOwner) toast.error("工作台云端保存失败，请重试生成"); });
+        }).catch(() => { if(reportOwner && sameScope()) toast.error("工作台云端保存失败，请重试生成"); });
       }
       if (doc && workbenchRun && !spec) {
         workbenchDocForRun = doc;
@@ -217,7 +216,7 @@ export function createWorkbenchRun({
         // 工作台成为独立 Artifact：消息只持 id，面板改为回放它的操作日志。
         // 存储失败时保留 doc-only 消息，旧渲染路径照常工作。
         createArtifactFromDoc(artifactStore, doc, { ...(reportOwner ? { cloudOwner:reportOwner, source:{conversationId:convId,taskTitle:conversationStore.getState().conversations.find(item=>item.id===convId)?.title} } : {}) }).then(artifact => {
-          if(reportOwner && (getDemoMode() || cloudConversationAccount()!==reportOwner))return;
+          if (!sameScope()) return;
           workbenchArtifactIdForRun = artifact.id;
           const taskTitle = conversationStore.getState().conversations.find(item => item.id === convId)?.title;
           if(!reportOwner) setWorkbenchSource(artifact.id, { conversationId: convId, ...(taskTitle ? { taskTitle } : {}) });
@@ -229,7 +228,7 @@ export function createWorkbenchRun({
               : m,
           ));
           refreshRecentArtifacts();
-        }).catch(() => { if(reportOwner && !getDemoMode() && cloudConversationAccount()===reportOwner) toast.error("工作台云端保存失败，请重试生成"); });
+        }).catch(() => { if(reportOwner && sameScope()) toast.error("工作台云端保存失败，请重试生成"); });
         const workbench = getWorkbenchCard();
         applyToConversation(convId, prev => prev.map(m =>
           m.role === "ai" && m.streaming && m.runId === runId ? { ...m, workbench } : m,

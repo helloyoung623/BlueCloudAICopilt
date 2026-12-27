@@ -97,6 +97,10 @@ export type Message = {
   role: "user" | "ai" | "process" | "result";
   text: string;
   inputTokens?: InputToken[];
+  contextScope?: import("./turn-context.mjs").ContextScope;
+  materialTurn?: boolean;
+  replyToOperationId?: string;
+  contextDetached?: boolean;
   // 同一次发送跨断流和刷新复用；附件仅保留在原消息，避免重复持久化 Blob。
   operationId?: string;
   automationRun?: boolean;

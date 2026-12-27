@@ -54,7 +54,13 @@ test('result classifier requires real final answer; errors, approvals, questions
  assert.equal(calls,0)
  const fake={discover:async()=>{},claim:async()=>job,retry:async()=>true,finish:async()=>{throw Error('unexpected finish')}}
  assert.equal(await runScheduledTick(fake,async()=>({code:'timeout',retryable:true})),true)
- const context=scheduledMessages({...job,conversation:{messages:[{role:'user',text:'上次内容'},{role:'ai',text:'回复',plainText:'答复'}, {role:'process',text:'secret process'}]}})
+ // 正常回放需要真实的提问与回答关联。无来源的存量数据另测，不能推断是普通回答。
+ const contextScope={owner,demo:false,conversationId:9,projectId:null}
+ const operationId=randomUUID()
+ const context=scheduledMessages({...job,conversation:{id:9,messages:[
+   {role:'user',text:'上次内容',contextScope,operationId},
+   {role:'ai',text:'回复',plainText:'答复',contextScope,replyToOperationId:operationId},
+   {role:'process',text:'secret process'}]}})
  assert.deepEqual(context.map(m=>m.content),['上次内容','答复',job.task.prompt])
 })
 test('actual internal Agent runs using only read-only tools and temporary server-scoped credential; public chat rejects scope',async()=>{
