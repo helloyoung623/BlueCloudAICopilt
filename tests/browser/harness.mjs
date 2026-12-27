@@ -198,7 +198,14 @@ function createMockApi() {
         if (mock.cloudReports.has(key)) return !mock.cloudReports.get(key).deleted_at && mock.cloudReports.get(key).digest === file.digest;
         mock.cloudReports.set(key,file); return true;
       },
-      async get(owner,id) { const row=mock.cloudReports.get(owner + "/" + id);return row?.deleted_at?null:row; },
+      async get(owner,id) { if(mock.cloudReportReadDelay) await sleep(mock.cloudReportReadDelay); if(mock.cloudReportReadFail) throw Error("mock download failed"); const row=mock.cloudReports.get(owner + "/" + id);return row?.deleted_at?null:row; },
+      async rename(owner,id,name) {
+        if(mock.cloudReportRenameFail) throw Error("mock rename failed");
+        const row=mock.cloudReports.get(owner+"/"+id);
+        if(!row||row.deleted_at)return {status:404};
+        if(!name.endsWith("."+row.format))return {status:400};
+        row.name=name;return {status:200,name};
+      },
       async remove(owner,id){const row=mock.cloudReports.get(owner+"/"+id);if(!row)return false;row.deleted_at=new Date().toISOString();return true;},
       async list(owner) {
         return { files:[...mock.cloudReports.entries()].filter(([k])=>k.startsWith(owner+"/")).map(([,f])=>({

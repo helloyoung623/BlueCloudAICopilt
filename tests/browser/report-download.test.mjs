@@ -379,7 +379,7 @@ test("Google 报告只存在云端，清理浏览器后会话及资料库下载�
     await page.waitForSelector('button[aria-label="文件操作 '+DOCX_NAME+'"]',{timeout:10000});
     await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');
     assert.deepEqual(await page.$$eval('[role="menu"] [role="menuitem"]',items=>items.map(item=>({label:item.textContent.trim(),disabled:item.disabled}))),[
-      {label:"重命名",disabled:true},{label:"定位到消息位置",disabled:false},{label:"添加到任务",disabled:true},{label:"下载",disabled:false},{label:"上传到项目",disabled:true},{label:"删除",disabled:false}
+      {label:"重命名",disabled:false},{label:"定位到消息位置",disabled:false},{label:"添加到任务",disabled:false},{label:"下载",disabled:false},{label:"上传到项目",disabled:false},{label:"删除",disabled:false}
     ]);
     assert.ok(await clickText(page,"下载"));
     await page.waitForFunction(()=>window.__reportDownloads?.length===1,{timeout:8000});
@@ -591,4 +591,68 @@ test("同步报告已生成但实际保存失败：正文绝不宣称可下载",
     assert.equal(await page.$eval("[data-chat-scroll]",node=>node.innerText.includes("可下载 Word")),false);
     assert.equal(await page.$$(cardSelector("report-1")).then(values=>values.length),0);
   },{isolated:true,skipSplash:true});
+});
+
+
+test("Google 资料库三项真实操作：改名刷新一致、Markdown 添加任务读取原文、Word 导入指定项目原字节、失败和账号隔离", {timeout:180000}, async () => {
+  await withPage(browser,app,async ({page,mock}) => {
+    const owner="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa", other="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
+    const docId="cccccccc-cccc-4ccc-cccc-cccccccccccc", mdId="dddddddd-dddd-4ddd-addd-dddddddddddd";
+    const projectId=7001, projectName="资料库真实导入目标", renamed="已改名调研报告.docx";
+    mock.cloudProjects.set(owner,{revision:1,projects:[{id:projectId,name:projectName,description:"",instruction:"",owner:"测试",pinned:false,files:{sources:[],artifacts:[]}}]});
+    const login = async who => {
+      await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
+      await page.evaluate(({who,token})=>{localStorage.clear();localStorage.setItem("wb:login-session","google:"+who);localStorage.setItem("wb:demo-mode","off");localStorage.setItem("wb:model-access",JSON.stringify({token,expiresAt:Date.now()+3600000}));},{who,token:cloudTestToken(who)});
+      await page.reload({waitUntil:"domcontentloaded"});await page.waitForSelector(CHAT_TEXTAREA,{timeout:15000});
+    };
+    const openLibrary = async () => {assert.ok(await clickText(page,"资料库"));await page.waitForSelector(".library-view");};
+    const openMenu = async name => {const selector='button[aria-label="文件操作 '+name+'"]';await page.waitForSelector(selector,{timeout:10000});await page.click(selector);};
+    const rename = async (original,name) => {
+      await openMenu(original);assert.ok(await clickText(page,"重命名"));
+      const input='input[aria-label="文件名称"]';await page.waitForSelector(input);await page.focus(input);await page.keyboard.press("Home");await page.keyboard.down("Shift");await page.keyboard.press("End");await page.keyboard.up("Shift");await page.type(input,name);assert.equal(await page.$eval(input,node=>node.value),name);assert.ok(await clickText(page,"确定"));
+    };
+    await login(owner);
+    await streamReportTurn(page,mock,[{id:docId,name:DOCX_NAME,format:"docx",rendered:DOCX},{id:mdId,name:MD_NAME,format:"md",rendered:MD}]);
+    for(let i=0;i<60&&!mock.cloudRows.get(owner)?.conversations.some(c=>c.messages.some(m=>m.artifacts?.some(a=>a.id===docId)));i++)await sleep(150);
+    const source=mock.cloudRows.get(owner).conversations.find(c=>c.messages.some(m=>m.artifacts?.some(a=>a.id===docId)));
+    await openLibrary();const patchResponse=page.waitForResponse(response=>response.request().method()==="PATCH"&&response.url().includes("/api/generated-reports"),{timeout:8000});await rename(DOCX_NAME,renamed);
+    const patch=await patchResponse;assert.equal(patch.status(),200,await patch.text());
+    await page.waitForSelector('button[aria-label="文件操作 '+renamed+'"]',{timeout:10000});
+    assert.equal(mock.cloudReports.get(owner+"/"+docId).name,renamed);
+    assert.deepEqual(mock.cloudReports.get(owner+"/"+docId).bytes,DOCX.bytes);
+    assert.equal(mock.cloudReports.size,2);
+    // A failed rename must retain the actual name, never just alter the UI.
+    mock.cloudReportRenameFail=true;await rename(renamed,"不应生效.docx");await waitForText(page,"重命名失败，请稍后重试");mock.cloudReportRenameFail=false;
+    assert.equal(mock.cloudReports.get(owner+"/"+docId).name,renamed);
+    await login(owner);await clickSidebarTask(page,source.title);await page.waitForSelector(cardSelector(docId));
+    assert.match(await page.$eval(cardSelector(docId),node=>node.textContent),/已改名调研报告/);
+    await installDownloadCapture(page);await page.hover(cardSelector(docId));await page.click(cardSelector(docId)+' button[aria-label="下载"]');
+    await page.waitForFunction(()=>window.__reportDownloads?.length===1,{timeout:8000});
+    const [download]=await downloadsWithDigest(page);assert.equal(download.name,renamed);assert.equal(download.sha,DOCX_SHA);
+    await openLibrary();await openMenu(renamed);assert.ok(await clickText(page,"上传到项目"));
+    await page.waitForSelector('[role="menu"][aria-label="选择项目"]');
+    assert.equal(await page.evaluate(name=>{const item=[...document.querySelectorAll('[role="menu"][aria-label="选择项目"] [role="menuitem"]')].find(node=>node.textContent.trim()===name);if(!item)return false;item.click();return true;},projectName),true);
+    await page.waitForSelector('section[aria-label="文件导入面板"]',{timeout:8000});
+    const project=()=>mock.cloudProjects.get(owner).projects.find(item=>item.id===projectId);
+    for(let i=0;i<60&&!project().files.sources.some(f=>f.name===renamed&&f.kind==="cloud");i++)await sleep(200);
+    const imported=project().files.sources.find(f=>f.name===renamed&&f.kind==="cloud");assert.ok(imported,await page.evaluate(()=>document.body.innerText));
+    assert.deepEqual(mock.cloudProjectFiles.get(owner+"/"+imported.id).bytes,DOCX.bytes);
+    assert.equal(mock.cloudReports.size,2,"import does not replace original artifact");
+    // Failed reads must not create a fake ready attachment or navigate away.
+    mock.cloudReportReadFail=true;await openMenu(MD_NAME);assert.ok(await clickText(page,"添加到任务"));await waitForText(page,"文件读取失败，请稍后重试");mock.cloudReportReadFail=false;
+    assert.ok(await page.$('button[aria-label="文件操作 '+MD_NAME+'"]'));
+    await openMenu(MD_NAME);assert.ok(await clickText(page,"添加到任务"));await page.waitForSelector("[data-home-view]");await waitForText(page,MD_NAME);
+    mock.hold({summary:"正在读取资料",title:"阅读资料"});assert.ok(await sendMessage(page,"帮我总结这份附件"));const next=await mock.waitForSession();
+    const material=next.body.materials.entries.find(item=>item.name===MD_NAME);
+    assert.ok(material?.text);assert.equal(material.text.trim(),MD.bytes.toString("utf8").trim());
+    next.beginAnswer("<p>附件内容已读取。</p>");next.finish();await waitForIdle(page);
+    await login(other);await openLibrary();assert.equal(await page.evaluate(name=>document.body.innerText.includes(name),renamed),false);
+    assert.equal(await page.evaluate(async id=>(await fetch("/api/generated-reports?id="+id,{method:"PATCH",headers:{Authorization:"Bearer "+JSON.parse(localStorage.getItem("wb:model-access")).token,"Content-Type":"application/json"},body:JSON.stringify({name:"越权.docx"})})).status,docId),404);
+    assert.equal(mock.cloudReports.get(owner+"/"+docId).name,renamed);
+    await login(owner);await openLibrary();await page.waitForSelector('button[aria-label="文件操作 '+renamed+'"]');
+    // Delay a private read, leave the Library and return: stale operation is discarded.
+    mock.cloudReportReadDelay=1200;await openMenu(MD_NAME);assert.ok(await clickText(page,"添加到任务"));assert.ok(await clickText(page,"新任务"));await openLibrary();await sleep(1500);mock.cloudReportReadDelay=0;
+    assert.ok(await page.$('button[aria-label="文件操作 '+MD_NAME+'"]'));
+    await switchFixtureMode(page,true);await openLibrary();assert.equal(await page.evaluate(name=>document.body.innerText.includes(name),renamed),false);
+  },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
 });

@@ -35,6 +35,16 @@ export function markCloudReportCatalogDeleted(owner: string, id: string) {
   catalog = { owner, files: catalog.files.map(file=>file.file_id===id?{...file,deleted_at:new Date().toISOString()}:file) };
   emit();
 }
+export function markCloudReportCatalogRenamed(owner: string, id: string, name: string) {
+  if (getDemoMode() || cloudConversationAccount() !== owner) return;
+  // Discard a pre-rename in-flight listing so it cannot restore the old name.
+  generation++; loading = null;
+  if (catalog?.owner === owner) {
+    catalog = { owner, files: catalog.files.map(file => file.file_id === id && !file.deleted_at ? {...file, name} : file) };
+    emit();
+  }
+  void loadCloudReportCatalog(owner, true).catch(() => {});
+}
 export function forgetCloudReportCatalog() {
   if (catalog || loading) { generation++; catalog = null; loading = null; emit(); }
 }

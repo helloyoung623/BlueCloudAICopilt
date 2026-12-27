@@ -1,5 +1,5 @@
 import { removeContextMessage } from "./chat/turn-context.mjs";
-import { deleteCloudReport,isCloudReportDeleted } from "./chat/report-file";
+import { deleteCloudReport,isCloudReportDeleted,readCloudReportBlob,renameCloudReport } from "./chat/report-file";
 import type { TaskArtifact } from "./components/task-artifacts";
 import { AccountArtifactStore } from "./workbench/cloud-artifact-store";
 import { cloudWorkbenchReferences } from "./workbench/cloud-library-references";
@@ -28,8 +28,9 @@ import { WorkbenchResizeHandle, WORKBENCH_MIN_WIDTH, WORKBENCH_SPLIT_MIN_WIDTH }
 import { useMediaQuery } from "./components/use-media-query";
 import { useLocale } from "./i18n";
 import { ensureDemoModelResult } from "./model-store";
-import { MAX_ATTACHMENTS, getAttachmentExtension, getAttachmentIcon, makeVirtualFile } from "./components/attachment-tray";
+import { MAX_ATTACHMENTS, getAttachmentExtension, getAttachmentIcon, getAttachmentValidationError, makeVirtualFile } from "./components/attachment-tray";
 import type { ChatAttachment } from "./components/attachment-tray";
+import { bindAttachment } from "./chat/materials";
 import { resolveProjectFiles } from "./components/project-files";
 import { toast } from "./toast";
 import { Toaster } from "./components/ui/sonner";
@@ -94,7 +95,7 @@ import { getDemoMode, modeScopedStorage, modeStorage } from "./mode-data.ts";
 import { formatDateTime } from "./chat/message-time";
 import { demoSentText } from "./automation/demo-source.ts";
 import { cloudConversationAccount,currentCloudSession } from "./chat/cloud-conversations";
-import { loadCloudReportCatalog, markCloudReportCatalogDeleted, useCloudReportCatalog } from "./chat/cloud-report-catalog";
+import { loadCloudReportCatalog, markCloudReportCatalogDeleted, markCloudReportCatalogRenamed, useCloudReportCatalog } from "./chat/cloud-report-catalog";
 import { useReportJobs } from "./chat/ReportJobsPanel";
 import { projectReportMessages } from "./chat/report-message-projection";
 import { listReportJobs } from "./chat/report-jobs";
@@ -912,7 +913,36 @@ export default function App() {
     setInput(prefill.value, ROOT_NEW_TASK_SCOPE);
     requestInputPrefill(prefill);
   };
-  const handleAddLibraryFileToTask = (file: { id: string; name: string; size: string; extension?: string; workbenchId?: string }) => {
+  // An in-flight library action belongs to its original view/account/mode;
+  // leaving and returning to the view invalidates its delayed navigation.
+  const libraryReportActionSeq = useRef(0);
+  const libraryActionOwner = cloudConversationAccount();
+  useLayoutEffect(() => () => { libraryReportActionSeq.current++; }, [activeView, isDemoMode, libraryActionOwner]);
+  const readLibraryReport = async (file: Pick<LibraryFile,"cloudReport">) => {
+    const owner = cloudConversationAccount();
+    if (!file.cloudReport || !owner || getDemoMode()) return;
+    const seq = ++libraryReportActionSeq.current;
+    const mode = modeSwitchSeq.current;
+    const blob = await readCloudReportBlob(file.cloudReport.artifact, owner);
+    if (seq !== libraryReportActionSeq.current || mode !== modeSwitchSeq.current || getDemoMode() ||
+        cloudConversationAccount() !== owner || activeViewRef.current !== "library") return;
+    if (!blob) { toast.error("文件读取失败，请稍后重试"); return; }
+    return {blob, owner};
+  };
+  const handleAddLibraryFileToTask = async (file: { id: string; name: string; size: string; extension?: string; workbenchId?: string; cloudReport?: LibraryFile["cloudReport"] }) => {
+    if (file.cloudReport) {
+      const result = await readLibraryReport(file);
+      if (!result) return;
+      const realFile = new File([result.blob], file.name, {type:result.blob.type});
+      if (getAttachmentValidationError(realFile)) { toast.error("文件格式或大小不支持"); return; }
+      const attachment: ChatAttachment = {
+        id: `cloud-report-${crypto.randomUUID()}`, file: bindAttachment(realFile, false, result.owner),
+        name: realFile.name, size: realFile.size, extension: getAttachmentExtension(realFile.name), image: false, status: "ready",
+      };
+      handleNewChat();
+      replaceAttachments([attachment], ROOT_NEW_TASK_SCOPE);
+      return;
+    }
     // 工作台产物没有真实文件：按同名 JSON 附件添加进新任务（与普通文件走同一条链路）。
     if (file.workbenchId) {
       handleAddLibraryFileToTask({ id: file.id, name: `${file.name}.json`, size: "100KB", extension: "json" });
@@ -1760,8 +1790,20 @@ export default function App() {
   // One real ready-file projection serves the original message grid and the
   // original task artifact menu; no separate card data or duplicate queries.
   const reportJobs = useReportJobs({ conversationId:activeHistoryId,agentRunning,reportKeys:messages.flatMap(message=>message.role==="user"&&message.reportExportKey?[message.reportExportKey]:[]),confirmedKeys:messages.flatMap(message=>message.role==="ai"&&message.reportJobKey?[message.reportJobKey]:[]) });
+  const reportNames = useMemo(() => new Map(reportFiles.filter(file=>!file.deleted_at).map(file=>[file.file_id,file.name])),[reportFiles]);
   const reportProjection = projectReportMessages(messages,reportJobs);
-  const activeTaskArtifacts: LocatedTaskArtifact[] = reportProjection.messages.flatMap((message,messageIndex)=>
+  // The catalog is authoritative for the filename; old message snapshots and
+  // delayed report-job receipts cannot undo an explicit metadata rename.
+  const namedReportArtifact = (artifact: TaskArtifact) => {
+    const name = artifact.source === "cloud-report" ? reportNames.get(artifact.id) : undefined;
+    return name && name !== artifact.name ? {...artifact,name} : artifact;
+  };
+  const projectedMessages = reportProjection.messages.map(message => {
+    if (!message.artifacts?.some(artifact=>namedReportArtifact(artifact)!==artifact)) return message;
+    return {...message,artifacts:message.artifacts.map(namedReportArtifact)};
+  });
+  const namedReportProjection = {...reportProjection,messages:projectedMessages};
+  const activeTaskArtifacts: LocatedTaskArtifact[] = namedReportProjection.messages.flatMap((message,messageIndex)=>
     (message.artifacts??[]).filter(artifact=>!reportAccount||artifact.source!=="cloud-report"||!isCloudReportDeleted(reportAccount,artifact.id)).map(artifact=>({...artifact,messageIndex})));
   const reportLibrary = useMemo(()=>reportAccount?{owner:reportAccount,files:reportFiles}:null,[reportAccount,reportFiles]);
   const deleteReport = async (artifact:TaskArtifact) => {
@@ -1782,6 +1824,28 @@ export default function App() {
     const deleted=new Set(reportLibrary.files.filter(f=>f.deleted_at).map(f=>f.file_id));
     if(history.some(item=>item.messages.some(m=>m.artifacts?.some(a=>deleted.has(a.id)))))setHistory(items=>items.map(item=>({...item,messages:item.messages.map(m=>m.artifacts?.some(a=>deleted.has(a.id))?{...m,artifacts:m.artifacts.filter(a=>!deleted.has(a.id))}:m)})));
   },[reportAccount,reportLibrary,history,setHistory]);
+  const renameReportFromLibrary = async (file: LibraryFile, name: string) => {
+    const owner = reportAccount;
+    if (!file.cloudReport || !owner) return;
+    const extension = file.cloudReport.artifact.extension;
+    if (!name.endsWith("."+extension)) { toast.error("文件扩展名不能修改"); return; }
+    const epoch = modeSwitchSeq.current;
+    const action = libraryReportActionSeq.current;
+    const renamed = await renameCloudReport(file.cloudReport.artifact, owner, name);
+    if (epoch !== modeSwitchSeq.current || action !== libraryReportActionSeq.current || getDemoMode() || cloudConversationAccount() !== owner) return;
+    if (!renamed) { toast.error("重命名失败，请稍后重试"); return; }
+    markCloudReportCatalogRenamed(owner,file.id,renamed);
+  };
+  const uploadLibraryFileToProject = async (file: LibraryFile, projectId: number) => {
+    if (file.cloudReport) {
+      const result = await readLibraryReport(file);
+      if (!result) return;
+      if (!projectsRef.current.some(project=>project.id===projectId && !project.archived)) {toast.error("目标项目不存在或已归档");return;}
+      startFileImport([{name:file.name,size:result.blob.size,blob:result.blob}],"产物",projectId);
+      return;
+    }
+    startFileImport([{name:file.workbenchId?`${file.name}.json`:file.name,size:parseFileSize(file.workbenchId?"1KB":file.size)}],"产物",projectId);
+  };
   const cloudReportLibraryFiles = useMemo<LibraryFile[]>(() => {
     if (isDemoMode || !reportAccount) return [];
     const seen = new Set<string>();
@@ -1789,7 +1853,8 @@ export default function App() {
     const files: LibraryFile[] = [];
     for (const item of history) for (const message of item.messages) {
       if (message.role !== "ai" && message.role !== "result") continue;
-      for (const artifact of message.artifacts ?? []) {
+      for (const original of message.artifacts ?? []) {
+        const artifact = namedReportArtifact(original);
         if (artifact.source !== "cloud-report" || seen.has(artifact.id) || deleted.has(artifact.id) || isCloudReportDeleted(reportAccount,artifact.id)) continue;
         seen.add(artifact.id);
         const project = projects.find(p => p.id === item.projectId);
@@ -1817,7 +1882,7 @@ export default function App() {
       });
     }
     return files.sort((a,b) => Number(b.modified) - Number(a.modified));
-  }, [isDemoMode, history, projects, reportAccount, reportLibrary]);
+  }, [isDemoMode, history, projects, reportAccount, reportLibrary, reportNames]);
   // 侧栏只拿任务投影（不含 messages）：流式正文每来一个 token，投影内容不变、引用也不变，
   // Context 就不会把整个侧栏带着重渲染。
   const sidebarTasks = useStableValue(useMemo(() => toSidebarTasks(history), [history]), sameSidebarTasks);
@@ -2088,7 +2153,7 @@ export default function App() {
         {libraryEverOpened && (
         <div className={libraryOpen ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           <Suspense fallback={null}>
-          <LibraryView active={libraryOpen} onAddToTask={handleAddLibraryFileToTask} onLocateMessage={handleLocateLibraryFile} workbenchFiles={[...cloudReportLibraryFiles, ...workbenchLibraryFiles]} onRenameWorkbench={renameWorkbenchFromLibrary} onDeleteWorkbench={deleteWorkbenchFromLibrary} onDeleteReport={file=>{if(file.cloudReport)void deleteReport(file.cloudReport.artifact);}} onDownloadWorkbench={downloadWorkbenchFromLibrary} onOpenWorkbench={reportAccount?file=>{if(file.workbenchId)openCloudWorkbench(file.workbenchId)}:undefined} projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))} onUploadToProject={(file, projectId) => startFileImport([{ name: file.workbenchId ? `${file.name}.json` : file.name, size: parseFileSize(file.workbenchId ? "1KB" : file.size) }], "产物", projectId)} onCreateProject={() => setLibraryCreateProjectOpen(true)} />
+          <LibraryView active={libraryOpen} onAddToTask={handleAddLibraryFileToTask} onLocateMessage={handleLocateLibraryFile} workbenchFiles={[...cloudReportLibraryFiles, ...workbenchLibraryFiles]} onRenameWorkbench={renameWorkbenchFromLibrary} onRenameReport={renameReportFromLibrary} onDeleteWorkbench={deleteWorkbenchFromLibrary} onDeleteReport={file=>{if(file.cloudReport)void deleteReport(file.cloudReport.artifact);}} onDownloadWorkbench={downloadWorkbenchFromLibrary} onOpenWorkbench={reportAccount?file=>{if(file.workbenchId)openCloudWorkbench(file.workbenchId)}:undefined} projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))} onUploadToProject={uploadLibraryFileToProject} onCreateProject={() => setLibraryCreateProjectOpen(true)} />
           </Suspense>
         </div>
         )}
@@ -2119,7 +2184,7 @@ export default function App() {
           : showConversationView
             ?             <ChatDomainProvider value={chatDomain}>
               <ChatView
-              reportProjection={reportProjection}
+              reportProjection={namedReportProjection}
               input={input}
               inputTokens={inputTokens}
               onInputChange={handleInputChange}

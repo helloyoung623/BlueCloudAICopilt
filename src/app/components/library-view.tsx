@@ -43,7 +43,7 @@ function FileIcon({ icon }: { icon: string }) {
   </span>;
 }
 
-export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFiles, onRenameWorkbench, onDeleteWorkbench, onDeleteReport, onDownloadWorkbench, onOpenWorkbench, projects, onUploadToProject, onCreateProject }: {
+export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFiles, onRenameWorkbench, onRenameReport, onDeleteWorkbench, onDeleteReport, onDownloadWorkbench, onOpenWorkbench, projects, onUploadToProject, onCreateProject }: {
   active: boolean;
   onAddToTask?: (file: LibraryFile) => void;
   /** 「定位到消息位置」：交给上层打开来源任务并滚动到文件所在消息 */
@@ -51,6 +51,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
   /** 工作台产物行（由 App 从 Artifact + 生成任务派生，显示在列表最上面） */
   workbenchFiles?: LibraryFile[];
   onRenameWorkbench?: (file: LibraryFile, name: string) => void;
+  onRenameReport?: (file: LibraryFile, name: string) => void;
   onDeleteWorkbench?: (file: LibraryFile) => void;
   onDeleteReport?: (file: LibraryFile) => void;
   onDownloadWorkbench?: (file: LibraryFile) => void;
@@ -224,7 +225,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
 
       {active && menu && <OperationMenu ref={rowMenuRef} anchor={menu.anchor} align="end" gap={4} role="menu" onMouseEnter={() => { if (projectCloseTimer.current) clearTimeout(projectCloseTimer.current); }} className="library-surface w-[192px] rounded-[12px] border border-[#f2f2f2] bg-white p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
         {actions.map(action => {
-          const disabled = Boolean(menu.file.cloudReport && !["定位到消息位置", "下载", "删除"].includes(action.label));
+          const disabled = Boolean(menu.file.cloudReport && action.label === "重命名" && !onRenameReport);
           const isProject = action.label === "上传到项目";
           return <button key={action.label} type="button" role="menuitem" disabled={disabled} aria-haspopup={isProject ? "menu" : undefined} aria-expanded={isProject ? Boolean(projectAnchor) : undefined}
             onMouseEnter={isProject && !disabled ? event => openProjectMenu(event.currentTarget) : undefined}
@@ -312,6 +313,8 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
                 if (!draftName.trim()) { toast.error(t("文件名称不能为空")); return; }
                 if (dialog.file.workbenchId) {
                   onRenameWorkbench?.(dialog.file, draftName.trim());
+                } else if (dialog.file.cloudReport) {
+                  onRenameReport?.(dialog.file, draftName.trim());
                 } else {
                   setFiles(current => current.map(file => file.id === dialog.file.id ? { ...file, name: draftName.trim() } : file));
                 }
