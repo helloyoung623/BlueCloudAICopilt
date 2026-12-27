@@ -12,6 +12,7 @@
   "automation-save-validation.test.mjs": 35.2,
   "chat-auto-scroll-clamp.test.mjs": 12.3,
   "chat-auto-scroll.test.mjs": 34.7,
+  "chat-long-history-render.test.mjs": 7.5,
   "chat-timeline-navigator.test.mjs": 37.1,
   "cloud-conversations.test.mjs": 26.8,
   "company-research.test.mjs": 20.9,
