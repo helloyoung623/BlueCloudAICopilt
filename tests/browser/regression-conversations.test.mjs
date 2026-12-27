@@ -426,3 +426,76 @@ for (const demo of [true, false]) {
     }, demo ? { isolated: true, skipSplash: true } : { isolated: true, skipSplash: true, login: false, modelAutostart: false, ready: async () => {} });
   });
 }
+
+test("后台流正文未完不提前未读，其他会话并行、失败及真正完成各自独立", {timeout:90000}, async () => {
+  await withPage(browser, app, async ({page,mock}) => {
+    const A = "后台流状态甲", B = "后台流状态乙";
+    const status = title => page.evaluate(needle => {
+      const row = [...document.querySelectorAll("[data-sidebar-task-row]")].find(r => r.querySelector("p")?.textContent.trim() === needle);
+      return {running:!!row?.querySelector('span[aria-label="AI 执行中"]'),unread:!!row?.querySelector('img[aria-label="未查看"]')};
+    },title);
+    const expect = async (title,running,unread) => {
+      await sleep(400);
+      assert.deepEqual(await status(title),{running,unread});
+    };
+    mock.hold(); assert.ok(await sendMessage(page,A));
+    const first=await mock.waitForSession(); await waitForPause(page);
+    assert.ok(await clickText(page,"新任务")); await waitForHome(page);
+    mock.hold(); assert.ok(await sendMessage(page,B));
+    await waitForCalls(mock,2);
+    const second=await mock.waitForSession(); await waitForPause(page);
+    assert.notEqual(second,first,"并行任务必须有独立连接");
+    assert.equal(first.beginAnswer("甲正文仍在流"),true);
+    assert.equal(second.beginAnswer("乙正文仍在流"),true);
+    await waitForText(page,"乙正文仍在流");
+    assert.ok(await clickText(page,"新任务")); await waitForHome(page);
+    await expect(A,true,false); await expect(B,true,false);
+    assert.equal(first.answerEnd(),true);
+    await expect(A,true,false);
+    assert.equal(first.runEnd(),true);
+    await expect(A,false,true); await expect(B,true,false);
+    assert.equal(second.endStream(),true);
+    await expect(B,false,false); await expect(A,false,true);
+    assert.ok(await clickSidebarTask(page,A));
+    await expect(A,false,false);
+    await waitForText(page,"甲正文仍在流");
+  });
+});
+
+test("无工具正文主动停止及刷新旧流均不残留执行中或未读", {timeout:90000}, async () => {
+  await withPage(browser, app, async ({page,mock}) => {
+    await page.evaluate(() => {
+      localStorage.setItem("wb:login-session","demo");
+      localStorage.setItem("wb:demo-mode","on");
+    });
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector(CHAT_TEXTAREA);
+    const prompt="主动停止正文状态";
+    mock.hold(); assert.ok(await sendMessage(page,prompt));
+    const session=await mock.waitForSession(); await waitForPause(page);
+    assert.equal(session.beginAnswer("这段正文不完整"),true);
+    await waitForText(page,"这段正文不完整");
+    assert.ok(await clickAria(page,"暂停生成"));
+    await waitForIdle(page);
+    assert.equal(await session.waitForClientClose(10000),true);
+    assert.ok(await clickText(page,"新任务")); await waitForHome(page);
+    const status = title => page.evaluate(needle=>{
+      const row=[...document.querySelectorAll("[data-sidebar-task-row]")].find(r=>r.querySelector("p")?.textContent.trim()===needle);
+      return {running:!!row?.querySelector('span[aria-label="AI 执行中"]'),unread:!!row?.querySelector('img[aria-label="未查看"]')};
+    },title);
+    assert.deepEqual(await status(prompt),{running:false,unread:false});
+    const owner="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+    mock.cloudRows.set(owner,{revision:1,conversations:[{id:501,title:"刷新前残留旧流",messages:[{role:"user",text:"旧提问"},{role:"ai",text:"未完成旧正文",streaming:true,runId:1}]}]});
+    await page.evaluate(({owner,token})=>{
+      localStorage.setItem("wb:login-session","google:"+owner);
+      localStorage.setItem("wb:demo-mode","off");
+      localStorage.setItem("wb:model-access",JSON.stringify({token,expiresAt:Date.now()+3600000}));
+    },{owner,token:cloudTestToken(owner)});
+    await page.reload({waitUntil:"domcontentloaded"});
+    await waitForText(page,"刷新前残留旧流");
+    assert.deepEqual(await status("刷新前残留旧流"),{running:false,unread:false});
+    assert.ok(await clickSidebarTask(page,"刷新前残留旧流"));
+    await waitForText(page,"未完成旧正文");
+    assert.deepEqual(await status("刷新前残留旧流"),{running:false,unread:false});
+  },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
+});

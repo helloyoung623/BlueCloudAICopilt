@@ -52,7 +52,7 @@ import { ChatDomainProvider } from "./chat/chat-domain";
 import { useConversationStore } from "./chat/use-conversation-store";
 import { clearConversationCaches } from "./chat/run-caches";
 import { createDeferredTimers } from "./chat/deferred-timers";
-import { finalizeBodyOnlyMessages, finalizeInterruptedMessages, isGenerating } from "./chat/generation-state";
+import { conversationActivity, finalizeBodyOnlyMessages, finalizeInterruptedMessages, isGenerating } from "./chat/generation-state";
 import { useGenerationRuns } from "./chat/use-generation-runs";
 import { locateRunResultMessage } from "./chat/run-locate-target";
 import type { PptPageCount, PptStage, PptRequirementSelection, OutlinePage } from "./ppt/types";
@@ -1822,17 +1822,16 @@ export default function App() {
   // Context 就不会把整个侧栏带着重渲染。
   const sidebarTasks = useStableValue(useMemo(() => toSidebarTasks(history), [history]), sameSidebarTasks);
   // 当前会话的 messages 可能比 history 回写早一帧，活动会话的生成态单独补进来。
-  const activeHasThinking = messages.some(message => message.role === "process" && message.thinking);
+  const activeActivity = conversationActivity(messages);
   const activeAnswerDoneKey = getAnswerDoneKey(activeHistoryId, messages);
   const activeAnswerPending = activeHistoryId !== null
     && activeAnswerDoneKey !== null
-    && !activeHasThinking
-    && !messages.some(message => (message.approval?.local || message.approval?.demo) && message.approval.status === "pending")
+    && activeActivity.completed
     && !shownRecommendationKeys.has(activeAnswerDoneKey);
   const runningTaskIds = useStableValue(
     useMemo(
-      () => deriveRunningTaskIds(history, activeHistoryId, activeHasThinking || activeAnswerPending),
-      [history, activeHistoryId, activeHasThinking, activeAnswerPending],
+      () => deriveRunningTaskIds(history, activeHistoryId, activeActivity.running || activeAnswerPending),
+      [history, activeHistoryId, activeActivity.running, activeAnswerPending],
     ),
     sameIdSet,
   );
