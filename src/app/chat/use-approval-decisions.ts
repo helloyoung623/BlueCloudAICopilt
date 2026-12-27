@@ -164,7 +164,9 @@ export function useApprovalDecisions({
           && message.approval.status === "pending")) return prev;
         return prev.map(message => {
           if (message.localDeletionProcess?.id === approval.approvalId) {
-            return { ...message, waitingApproval: false, localDeletionProcess: { id: approval.approvalId, stage: approved ? "simulated" : "kept" } };
+            // 明确的本地审批演示保留原 5 秒样例预设；真实审批绝不走此分支。
+            return { ...message, waitingApproval: false, processDurationMs: message.processDurationMs ?? 5000,
+              localDeletionProcess: { id: approval.approvalId, stage: approved ? "simulated" : "kept" } };
           }
           if (message.approval?.demo && message.approval.approvalId === approval.approvalId) {
             return { ...message, text, needsTypewriter: true, at: answeredAt, approval: { ...message.approval, status: approved ? "approved" : "rejected", outcome: "not_executed" } };

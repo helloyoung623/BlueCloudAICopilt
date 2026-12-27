@@ -484,6 +484,11 @@ test("真实历史没有可信耗时只显示执行过程，已有真实计时�
       { id: 201, title: "旧记录缺时长", messages: messages("旧记录缺时长") },
       { id: 202, title: "旧记录无效时长", messages: messages("旧记录无效时长", -1000) },
       { id: 203, title: "旧记录真实时长", messages: messages("旧记录真实时长", 4200) },
+      { id: 204, title: "旧真实审批缺时长", messages: [
+        { role: "user", text: "旧真实审批缺时长" },
+        { role: "process", text: "", thinking: false, localDeletionProcess: { id: "local-old", stage: "kept" } },
+        { role: "ai", text: "旧真实审批已保留" },
+      ] },
     ] });
     await page.evaluate(({ owner, token }) => {
       localStorage.clear();
@@ -503,6 +508,13 @@ test("真实历史没有可信耗时只显示执行过程，已有真实计时�
       await waitForText(page, "读取历史资料");
       assert.ok((await chatText(page)).includes(title + "答复"));
     }
+    await clickSidebarTask(page, "旧真实审批缺时长");
+    await waitForText(page, "旧真实审批已保留");
+    const approvalProcess = '[data-testid="local-deletion-process"]';
+    await page.waitForSelector(approvalProcess + " button");
+    assert.equal(await page.$eval(approvalProcess + " button", node => node.textContent.trim()), "执行过程");
+    await page.click(approvalProcess + " button");
+    await waitForText(page, "拒绝删除");
     assert.deepEqual(errors, []);
   }, { isolated: true, login: false, modelAutostart: false, ready: async () => {} });
 });
