@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from "react";
 import type { ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { toast } from "../toast";
@@ -26,7 +26,10 @@ import { PROCESS_ANSWER_SPACING, hasMeasuredProcessDuration } from "../component
 import { ExecutionProcess, PptRunProcess, MergedProcess, PriorIntentStages, PROCESS_PRESETS, Typewriter } from "./execution-process";
 import { ChatInput } from "./ChatInput";
 import { useChatDomain } from "./chat-domain";
-import { canRetryUserMessage, getAnswerDoneKey } from "./conversation-state";
+import { buildMessageTimeline } from "./message-timeline";
+import { useScopedRowHandlers } from "./use-scoped-row-handlers";
+import { cloudConversationAccount } from "./cloud-conversations";
+import { getAnswerDoneKey } from "./conversation-state";
 import { formatMessageTime } from "./message-time";
 import { ANCHOR_GAP, FOLLOW_THRESHOLD, USER_SCROLL_INTENT_MS, findLastUserIndex, resolveFollowMode } from "./follow-mode";
 import type { FollowMode } from "./follow-mode";
@@ -85,6 +88,7 @@ const USER_BUBBLE_CSS = `
 const MESSAGE_BOTTOM_GUTTER = 80;
 // 真实内容被视口下沿遮住超过这个距离，才显示「回到底部」按钮。
 const BACK_TO_BOTTOM_THRESHOLD = 80;
+const EMPTY_INTENT_BLOCKS: ReactNode[] = [];
 
 // 时间轴跳转落位后，目标提问气泡闪烁。
 // 与资料库 / 产物面板的定位共用同一套观感（浅蓝 → 灰 → 浅蓝 → 灰），
@@ -518,7 +522,7 @@ function AiMessageActions({ copied, onCopy, sources, timeLabel, isLastAi, should
   );
 }
 
-function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportPending, onConfirmedWorkbenchToolVisible, onWorkbenchResultVisible }: {
+const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportPending, onConfirmedWorkbenchToolVisible, onWorkbenchResultVisible }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
   intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean };
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
@@ -561,10 +565,12 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
   };
   // 富文本打字机：按可见字符数逐字揭示 HTML，既保留 Figma 2759:15863 标签样式（列表圆点/加粗/标题），
   // 又恢复「打完字才算完成」的链路 —— 卡片、操作项、推荐问题、侧栏 loading 都依赖 textDone。
-  const fullHtml = msg.role === "ai" ? (msg.html ?? normalizeAiHtml(msg.text ?? "")) : "";
-  const targetLen = msg.role === "result" ? PPT_RESULT_TEXT_LENGTH : visibleTextLength(fullHtml);
-  // 本轮新产生的正文逐字显示，历史消息直接显示全文。
+  const fullHtml = useMemo(() => msg.role === "ai" ? (msg.html ?? normalizeAiHtml(msg.text ?? "")) : "", [msg.role, msg.html, msg.text]);
+  // 历史消息直接展示全文。只有当前逐字展示的消息需要计算可见字数，
+  // 且相同正文不因定时器、审批或资料库状态更新被重复解析。
   const shouldType = Boolean(msg.needsTypewriter);
+  const targetLen = useMemo(() => msg.role === "result" ? PPT_RESULT_TEXT_LENGTH
+    : shouldType ? visibleTextLength(fullHtml) : 0, [msg.role, shouldType, fullHtml]);
   const [revealed, setRevealed] = useState(() => shouldType ? 0 : Number.MAX_SAFE_INTEGER);
   const [textDone, setTextDone] = useState(!shouldType);
   // 流式正文会不断增长；定时器读取最新长度，不随每个分片重建。
@@ -736,7 +742,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
       )}
     </div>
   );
-}
+});
 
 // 入场动画用来判断「这条消息是不是第一次出现」的身份 key：
 // 会话 + 下标 + 角色，再带上本轮 runId（新一轮回答才算新的一条）。
@@ -817,7 +823,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   reportProjection: ReportMessageProjection;
 }) {
   const { t } = useLocale();
-  const { usageNotice } = useDemoMode();
+  const { usageNotice, isDemoMode } = useDemoMode();
   // 会话与生成属于聊天域：从 Context 取，不再由 App 一层层传下来。
   const { conversationId, messages, running: agentRunning, actions } = useChatDomain();
   const {
@@ -827,6 +833,15 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
     processProgress: onProcessProgress,
     recommendationsShown: onRecommendationsShown,
   } = actions;
+  // Keep historical row action references stable without freezing captured App
+  // state. Optional actions retain their original availability.
+  const rowHandlers = useScopedRowHandlers({
+    onOpenPpt, onRegeneratePpt,
+    onDownloadArtifact: (artifact: TaskArtifact) => void downloadWithToast(artifact, t),
+    onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard,
+    onDeleteWorkbenchCard, onFollowUp: onSend, onQuote, onEditMessage,
+    onDeleteMessage, onRetryMessage, onProcessProgress, onRecommendationsShown,
+  }, conversationId, isDemoMode ? "demo" : `real:${cloudConversationAccount() ?? ""}`);
   const scrollRef = useRef<HTMLDivElement>(null);
   // 消息容器（含底部 80px 留白）：定位到「真实内容底部」要用它的下边缘。
   const contentRef = useRef<HTMLDivElement>(null);
@@ -1363,30 +1378,30 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
       || (message.intentConfirmation.status === "completed" && absorbedIntentIds.has(message.intentConfirmation.id))));
   // 执行过程里展示的意图确认记录：每轮「引导文案 + 用户已回答问题」按顺序排进过程（gap 12px）。
   const introTextOf = (intro: string | undefined): string => (intro || "").replace(/<[^>]*>/g, "").trim() || t("好的，我先确认几个细节。");
-  const intentBlocksOf = (message: Message): ReactNode[] => intentRoundsOf(message).flatMap((round, i) => [
+  const intentBlocksOf = (message: Message): ReactNode[] => {
+    const rounds = intentRoundsOf(message);
+    if (!rounds.length) return EMPTY_INTENT_BLOCKS;
+    return rounds.flatMap((round, i) => [
     ...(round.precedingRounds?.length ? [<PriorIntentStages key={`intent-stages-${round.group.id}`} rounds={round.precedingRounds} />] : []),
     ...(round.group.pptRequirement ? [] : [<p key={`intent-intro-${i}`} className="whitespace-pre-wrap">{introTextOf(round.intro)}</p>]),
     <IntentAnsweredQuestions key={`intent-answered-${i}`} group={round.group} variant="process" />,
-  ]);
+    ]);
+  };
   // 过程正在等待下一轮确认：沿用对应确认消息的引导文案与等待状态，收进过程一起展示。
+  const intentOwners = new Map<string, Message>();
+  for (const message of messages) {
+    const id = message.intentConfirmation?.id;
+    if (id !== undefined && !intentOwners.has(id)) intentOwners.set(id, message);
+  }
   const waitingIntentOf = (message: Message): { intro: string; pending: boolean } | undefined => {
     if (!message.waitingIntentId) return undefined;
-    const owner = messages.find(item => item.intentConfirmation?.id === message.waitingIntentId);
+    const owner = intentOwners.get(message.waitingIntentId);
     return { intro: introTextOf(owner?.text), pending: owner?.intentConfirmation?.status === "pending" };
   };
   // 间距：执行过程/任务完成 → 回答 = 12px（Figma _AIMessage 内部 gap，紧凑贴合）；其余消息之间 = 32px
-  const spacingBefore = (i: number): string => {
-    if (i === 0) return "";
-    // 同一 PPT 执行过程的完成回复沿用普通 Agent「用时 → 回答」的 12px 间距，
-    // 不能因为结果存储为 role=result 而落到相邻独立消息的 32px。
-    if (livePptResults.has(i)) return PROCESS_ANSWER_SPACING;
-    const prevMsg = [...messages.slice(0, i)].reverse().find(message => !isCollapsedMessage(message));
-    if (!prevMsg) return "";
-    const prev = prevMsg.role;
-    const cur = messages[i]?.role;
-    if (prev === "process" && cur === "ai") return PROCESS_ANSWER_SPACING;
-    return "mt-[32px]";
-  };
+  const timeline = buildMessageTimeline(messages, isCollapsedMessage, livePptResults);
+  const spacingBefore = (i: number): string => timeline.spacing[i] === "process-answer"
+    ? PROCESS_ANSWER_SPACING : timeline.spacing[i] === "separate" ? "mt-[32px]" : "";
   // 操作项常显、推荐问题都只看「最后一条消息」：
   // 用户一发新消息，旧回答立即降为 hover 显示、推荐问题也消失。
   const lastAiIndex = messages.length - 1;
@@ -1526,7 +1541,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
                     <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
-                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={displayMessage} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} reportPending={reportPending} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onRenameWorkbenchCard={onRenameWorkbenchCard} onDeleteWorkbenchCard={onDeleteWorkbenchCard} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onProcessProgress={onProcessProgress} onConfirmedWorkbenchToolVisible={msg.runId!==undefined&&msg.runId===pendingConfirmedWorkbenchRun ? onConfirmedWorkbenchToolVisible : undefined} onWorkbenchResultVisible={msg.runId===confirmedCardRun ? setVisibleWorkbenchResult : undefined} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
+                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={displayMessage} index={i} isLastAi={i === lastAiIndex} retryable={timeline.retryableIndex === i} instant={Boolean(msg.instant)} reportPending={reportPending} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt ? rowHandlers.onOpenPpt : undefined} onRegeneratePpt={onRegeneratePpt ? rowHandlers.onRegeneratePpt : undefined} onDownloadArtifact={rowHandlers.onDownloadArtifact} onOpenAutomation={onOpenAutomation ? rowHandlers.onOpenAutomation : undefined} onAutomationOperate={onAutomationOperate ? rowHandlers.onAutomationOperate : undefined} onOpenWorkbench={onOpenWorkbench ? rowHandlers.onOpenWorkbench : undefined} onRenameWorkbenchCard={onRenameWorkbenchCard ? rowHandlers.onRenameWorkbenchCard : undefined} onDeleteWorkbenchCard={onDeleteWorkbenchCard ? rowHandlers.onDeleteWorkbenchCard : undefined} onFollowUp={rowHandlers.onFollowUp} onQuote={onQuote ? rowHandlers.onQuote : undefined} onEditMessage={rowHandlers.onEditMessage} onDeleteMessage={rowHandlers.onDeleteMessage} onRetryMessage={rowHandlers.onRetryMessage} onProcessProgress={rowHandlers.onProcessProgress} onConfirmedWorkbenchToolVisible={msg.runId!==undefined&&msg.runId===pendingConfirmedWorkbenchRun ? onConfirmedWorkbenchToolVisible : undefined} onWorkbenchResultVisible={msg.runId===confirmedCardRun ? setVisibleWorkbenchResult : undefined} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={rowHandlers.onRecommendationsShown} />
                     </MessageEnter>
                     {approval && approvalNotice ? (
                       <div
