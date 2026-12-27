@@ -68,3 +68,50 @@ export function weatherComparisonTargets(question) {
     ...(suffix[2]?{comparison:suffix[2].includes('冷')||suffix[2].includes('低')?'lowest':'highest'}:{}),
   }
 }
+
+// Only the current, complete manual user turn may enter the exact comparison.
+// A signed clarification must carry a full replacement explicitly present in
+// that submission, never inferred from history or a prior model answer.
+export function weatherComparisonTurn(input) {
+  if (!input || input.scheduled || input.automationRun || input.automationSeed || input.workbenchRound
+      || input.workbenchNeedsClarify || input.reportFormats?.length || input.reportNeedsFormatChoice) return null
+  let question=input.lastUserContent
+  if (input.continuation) {
+    if (input.continuation.source!=='clarification' || input.continuation.known?.deterministicWeather!==true) return null
+    if (input.continuation.skipped) return {skipped:true}
+    const answer=input.continuation.answers?.['0']?.text
+    if (typeof answer!=='string' || !answer.trim() || !String(question??'').includes(answer.trim()))
+      return {incomplete:true,text:'请完整重述要比较的城市、时间范围及气温指标。'}
+    question=answer.trim()
+  }
+  return weatherComparisonTargets(question) ?? (input.continuation ? {incomplete:true,text:'请完整重述要比较的城市、时间范围及气温指标。'} : null)
+}
+
+// Read-only presentation consumes only the previously verified projection.
+// A missing city never participates in ranking; do not assert an overall
+// comparison unless every requested object has a proved comparable metric.
+export function weatherComparisonAnswer(request, ledger) {
+  const completed=[], lines=[]
+  for (const target of request.targets) {
+    const goal=ledger.goals.find(g=>g.id===target.id)
+    const result=goal?.status==='done'?goal.evidence.output:null
+    if (!result) {
+      lines.push(`${target.location}：${goal?.status==='unknown'?'本轮回执未能确认':'本轮未取得有效结果'}。`)
+      continue
+    }
+    completed.push({target,result})
+    lines.push(`${target.location}（${result.timezone}，当地观测时间 ${result.observedAt.replace('T',' ')}）`)
+    if (result.forecast) for (const item of result.forecast) lines.push(`${item.date}：${item.condition}，${item.low}～${item.high}${item.rainChance?'，降雨概率 '+item.rainChance:''}`)
+    else if (target.metric) lines.push(`${{temperature:'当前气温',todayHigh:'当天最高气温',todayLow:'当天最低气温'}[target.metric]}：${result[target.metric]}`)
+    else lines.push(`${result.condition}，最低 ${result.todayLow}，最高 ${result.todayHigh}${result.temperature?'，当前 '+result.temperature:''}。`)
+  }
+  const complete=completed.length===request.targets.length
+  if (!complete) lines.push('结果不完整，无法确认所有指定城市的比较结论。')
+  else if (request.comparison) {
+    const values=completed.map(({target,result})=>({location:target.location,temp:Number.parseFloat(result[target.metric])}))
+    const best=(request.comparison==='highest'?Math.max:Math.min)(...values.map(value=>value.temp))
+    lines.push(`${values.filter(value=>value.temp===best).map(value=>value.location).join('、')}的所选气温${request.comparison==='highest'?'最高':'最低'}（${best}°C${values.filter(value=>value.temp===best).length>1?'，并列':''}）。`)
+  }
+  if (completed.length) lines.push('各城市按当地日期与观测时间显示，非统一观测时刻。')
+  return {text:lines.join('\n'),complete,completed:completed.length,unknown:ledger.goals.some(goal=>goal.status==='unknown')}
+}

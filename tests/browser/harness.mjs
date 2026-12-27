@@ -969,6 +969,14 @@ export async function attachGuard(page, mock) {
       void request.respond({ status: 302, headers: { location: mock.googleCallback } });
       return;
     }
+    // A test using the real offline weather tool can display the genuine
+    // source's favicon. Return a local empty fixture for this exact image;
+    // every other external request still fails and is blocked as before.
+    if (mock.offlineWeatherFavicon === true && request.url() === "https://open-meteo.com/favicon.ico"
+        && request.resourceType() === "image") {
+      void request.respond({ status: 204 });
+      return;
+    }
     let host = "";
     try {
       host = new URL(request.url()).hostname;

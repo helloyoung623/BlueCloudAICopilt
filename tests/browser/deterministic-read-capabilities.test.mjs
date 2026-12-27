@@ -18,8 +18,21 @@ async function actualChat(t,mock) {
   Object.assign(process.env,env);
   t.after(()=>{for(const [key,value] of Object.entries(previous))value===undefined?delete process.env[key]:process.env[key]=value;});
   const upstream=[];
+  const weatherRequests=[];
+  let badWeather=false;
   t.mock.method(globalThis,"fetch",async(url,init)=>{
-    assert.equal(new URL(url).hostname,"zhipu.test","no live model/network");
+    const uri=new URL(url);
+    if(uri.hostname==="geocoding-api.open-meteo.com"){
+      const name=uri.searchParams.get("name");assert.ok(name==="Beijing, China"||name==="Shanghai, China");
+      weatherRequests.push({name});
+      return Response.json({results:[{name:name==="Shanghai, China"&&!badWeather?"上海":"北京",country:"中国",latitude:name==="Beijing, China"?40:31,longitude:name==="Beijing, China"?116:121,population:100}]});
+    }
+    if(uri.hostname==="api.open-meteo.com"){
+      const temp=uri.searchParams.get("latitude")==="40"?10:20;
+      weatherRequests.push({days:uri.searchParams.get("forecast_days")});
+      return Response.json({timezone:"Asia/Shanghai",current:{time:"2026-12-27T12:00",temperature_2m:temp,weather_code:0},daily:{time:["2026-12-27","2026-12-28","2026-12-29"],temperature_2m_max:[temp+5,temp+6,temp+7],temperature_2m_min:[temp-5,temp-4,temp-3],weather_code:[0,1,2],precipitation_probability_max:[0,10,20]}});
+    }
+    assert.equal(uri.hostname,"zhipu.test","no live model/network");
     const body=JSON.parse(init.body);
     upstream.push(body);
     assert.equal(body.stream,false,"only existing follow-up is allowed");
@@ -44,7 +57,7 @@ async function actualChat(t,mock) {
       res.end();
     }
   };
-  return {sink,upstream};
+  return {sink,upstream,weatherRequests,wrongWeather:()=>{badWeather=true;}};
 }
 async function google(page) {
   await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
@@ -127,6 +140,30 @@ for(const demo of [true,false])test(`真实Chrome ${demo?"演示":"Google"}：�
     await waitForIdle(page);
     await sleep(200);
     assert.equal(upstream.length,3,"时间查询一次真实工具，额外模型仅原推荐");
+    assert.deepEqual(errors,[]);
+  },demo?{isolated:true,skipSplash:true}:googleOpts);
+});
+
+for(const demo of [true,false])test(`真实Chrome ${demo?"演示":"Google"}：两城天气独立回执，错地时保留真实部分且不虚构排名`,{timeout:90000},async t=>{
+  await withPage(browser,app,async({page,mock,errors})=>{
+    if(!demo)await google(page);
+    await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
+    mock.offlineWeatherFavicon=true;
+    const {upstream,weatherRequests,wrongWeather}=await actualChat(t,mock);
+    const question="对比当前北京和上海的气温，哪个城市更热";
+    assert.ok(await sendMessage(page,question));
+    await waitForText(page,"上海的所选气温最高（20°C）",15000);
+    await waitForIdle(page);
+    assert.deepEqual(weatherRequests,[{name:"Beijing, China"},{days:"1"},{name:"Shanghai, China"},{days:"1"}]);
+    assert.equal(upstream.length,1);
+    wrongWeather();
+    assert.ok(await sendMessage(page,question));
+    await waitForText(page,"上海：本轮回执未能确认",15000);
+    await waitForIdle(page);
+    await waitForText(page,"结果不完整，无法确认所有指定城市的比较结论",15000);
+    assert.deepEqual(weatherRequests.slice(4),[{name:"Beijing, China"},{days:"1"},{name:"Shanghai, China"},{days:"1"}]);
+    assert.equal((await page.$eval("[data-chat-scroll]",el=>el.innerText)).split("上海的所选气温最高（20°C）").length,2,"第二次不重复声称最高");
+    assert.equal(upstream.length,2,"仅保留原推荐追问");
     assert.deepEqual(errors,[]);
   },demo?{isolated:true,skipSplash:true}:googleOpts);
 });
