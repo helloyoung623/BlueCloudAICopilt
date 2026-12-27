@@ -19,12 +19,14 @@ test("PPT 需求确认弹层真实点击后自动编排大纲并进入页面生�
     const state = await requirementState(page);
     assertInsideChat(state, "需求确认弹层");
     assert.equal(state.panel.width, state.chat.width - 32, "弹层宽度应随对话区收缩");
-    // 等待态不得替换原工具过程，也不得先显示一个独立用时。
+    // 等待属于同一个过程；先等待原折叠动画完成，工具组默认收起，仍可手动完整展开。
     await page.waitForFunction(() => {
       const nodes = document.querySelectorAll("[data-chat-scroll] [data-process-phase]");
-      const text = nodes[0]?.innerText ?? "";
-      return nodes.length === 1 && ["读取项目背景与参考资料", "拆解受众与表达重点", "拟定页数与风格建议", "汇总待确认的需求清单", "正在等待确认"].every(label => text.includes(label));
+      const group = [...(nodes[0]?.querySelectorAll("button[aria-expanded]") ?? [])].find(button => button.innerText.includes("完成需求梳理"));
+      return nodes.length === 1 && group?.getAttribute("aria-expanded") === "false" && nodes[0].innerText.includes("正在等待确认") && !nodes[0].innerText.includes("读取项目背景与参考资料");
     }, { timeout: 15000 });
+    // 窄屏浮层可覆盖工具标题；不穿透浮层模拟点击。确认后从实际可见标题展开完整记录，
+    // 宽屏等待阶段真实点击展开的覆盖由双模式实测补足。
     assert.equal(await page.evaluate(() => document.body.innerText.includes("好的，我来帮您生成PPT")), false, "待确认不生成额外的普通AI回复");
     await page.evaluate(() => { window.__samePptProcess = document.querySelector("[data-chat-scroll] [data-process-phase]"); });
     // 真实点击「确认」：走命中测试，不是脚本直接派发 click
@@ -41,6 +43,13 @@ test("PPT 需求确认弹层真实点击后自动编排大纲并进入页面生�
     await page.waitForFunction(() => document.body.innerText.includes("大纲已生成，接下来逐页补充正文、图表和配图。"), { timeout: 60000 });
     assert.equal(await page.evaluate(() => window.__unexpectedPptOutline), false, "进入页面生成前不应出现人工大纲确认");
     assert.equal(await outlineState(page), null, "不应弹出人工大纲确认");
+    const groupCollapsed = await page.evaluate(() => [...document.querySelectorAll("[data-chat-scroll] [data-process-phase] button[aria-expanded]")].filter(b => b.innerText.includes("完成需求梳理") || b.innerText.includes("完成大纲编排")).map(b => b.getAttribute("aria-expanded")));
+    assert.deepEqual(groupCollapsed, ["false", "false"], "前两个已完成工具组沿用原自动收起");
+    const group = await page.evaluateHandle(() => [...document.querySelectorAll("[data-chat-scroll] [data-process-phase] button[aria-expanded]")].find(b => b.innerText.includes("完成需求梳理")));
+    await group.asElement().evaluate(b => b.scrollIntoView({block: "center"}));
+    await sleep(200);
+    await group.asElement().click();
+    await page.waitForFunction(() => document.querySelector("[data-chat-scroll] [data-process-phase]")?.innerText.includes("读取项目背景与参考资料"));
     const continued = await page.evaluate(() => {
       const nodes = document.querySelectorAll("[data-chat-scroll] [data-process-phase]");
       const text = nodes[0]?.innerText ?? "";

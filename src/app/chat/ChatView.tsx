@@ -14,7 +14,7 @@ import type { ChatAttachment } from "../components/attachment-tray";
 import { KubaiIcon, kubaiNameFromUrl } from "../components/kubai-icon";
 import { OneDriveCard, OutlookCard, RESULT_CARD_CSS } from "../components/result-cards";
 import type { QuotePayload } from "../components/result-cards";
-import { PptResultMessage } from "../components/ppt-result";
+import { PptResultMessage, PPT_RESULT_TEXT, PPT_RESULT_TEXT_LENGTH } from "../components/ppt-result";
 import type { ProjectFiles } from "../components/project-files";
 import { OperationMenu } from "../components/operation-menu";
 import { RichText, RICH_TEXT_CSS, normalizeAiHtml, visibleTextLength, truncateHtmlByVisibleText } from "../components/rich-text";
@@ -481,6 +481,43 @@ function IntentConfirmationMessage({ msg, index, className, advance, instant = f
   );
 }
 
+// 成功 AI 回复（含 PPT 产物）的同一操作栏：复制、实际来源、消息时间；失败重试仍由原失败消息入口负责。
+function AiMessageActions({ copied, onCopy, sources, timeLabel, isLastAi, shouldType, testId }: {
+  copied: boolean; onCopy: () => void; sources: Message["sources"]; timeLabel: string;
+  isLastAi?: boolean; shouldType: boolean; testId?: string;
+}) {
+  const { t } = useLocale();
+  return (
+            <div
+              // 历史消息（重新进入/切换对话）不播入场动画：仅保留 hover 的 opacity 过渡
+              data-testid={testId}
+              style={{ animation: shouldType ? undefined : "none" }}
+              // 操作项距回答统一 12px（容器 gap），卡片回答与其它回答一致
+              className={`ac-actions flex items-center gap-[8px] transition-opacity ${isLastAi ? "" : "opacity-0 group-hover/ai:opacity-100"}`}
+            >
+              <SmallTip label={t(copied ? "已复制" : "复制")} side="top">
+                <button
+                  type="button"
+                  aria-label={t("复制")}
+                  onClick={onCopy}
+                  className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#f2f2f2] hover:opacity-100"
+                >
+                  <img src={copied ? "/assets/msg-copy-success.svg" : "/assets/msg-copy.svg"} alt="" className={copied ? "size-[16px]" : "size-[24px]"} />
+                </button>
+              </SmallTip>
+              {/* 来源：每条来源 20px 徽标（16px logo / favicon / 文件 icon），最多 3 个重叠 -8px +「N个来源」。
+                  只有消息带真实来源（检索工具 / 搜索卡片）时才显示；纯模型回答不显示。 */}
+              {Boolean(sources?.length) && <SourceBadges sources={sources!} />}
+              {/* 回答时间：来源右侧，统一格式 YYYY-MM-DD HH:mm，空值显示 -- 占位；与来源同排、随操作项一起出现。 */}
+              {timeLabel && (
+                <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.001em] text-[rgba(0,0,0,0.38)] tabular-nums">
+                  {timeLabel}
+                </span>
+              )}
+            </div>
+  );
+}
+
 function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportPending }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
   intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean };
@@ -512,18 +549,18 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
   const [copied, setCopied] = useState(false);
   // 操作栏时间：用户消息（Figma 9369:50206）与 AI 回复（Figma 160:191757 来源右侧）都显示。
   // 老历史没有 at 就不显示，绝不拿「现在」冒充。
-  const timeLabel = msg.role === "user" || msg.role === "ai" ? formatMessageTime(msg.at) : "";
+  const timeLabel = msg.role === "user" || msg.role === "ai" || msg.role === "result" ? formatMessageTime(msg.at) : "";
   // 复制：Figma 2459:8219 .copy Icon 有 Default（copy-line）与 success（勾）两态，
   // 点击后先切勾并保持 1.5s 再复位；写入剪贴板失败则立刻收回，不假装成功。
   const handleCopy = () => {
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1500);
-    copyMessage(msg.plainText ?? msg.text ?? "", msg.inputTokens).catch(() => setCopied(false));
+    copyMessage(msg.role === "result" ? PPT_RESULT_TEXT : msg.plainText ?? msg.text ?? "", msg.inputTokens).catch(() => setCopied(false));
   };
   // 富文本打字机：按可见字符数逐字揭示 HTML，既保留 Figma 2759:15863 标签样式（列表圆点/加粗/标题），
   // 又恢复「打完字才算完成」的链路 —— 卡片、操作项、推荐问题、侧栏 loading 都依赖 textDone。
   const fullHtml = msg.role === "ai" ? (msg.html ?? normalizeAiHtml(msg.text ?? "")) : "";
-  const targetLen = visibleTextLength(fullHtml);
+  const targetLen = msg.role === "result" ? PPT_RESULT_TEXT_LENGTH : visibleTextLength(fullHtml);
   // 本轮新产生的正文逐字显示，历史消息直接显示全文。
   const shouldType = Boolean(msg.needsTypewriter);
   const [revealed, setRevealed] = useState(() => shouldType ? 0 : Number.MAX_SAFE_INTEGER);
@@ -573,7 +610,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
   useEffect(() => {
     if (recommendationKey && isLastAi && actionsShown) onRecommendationsShown?.(recommendationKey);
   }, [recommendationKey, isLastAi, actionsShown, onRecommendationsShown]);
-  const autoAdvance = msg.role === "user" || msg.role === "result" || (msg.role === "ai" && (Boolean(msg.thinking) || Boolean(msg.streaming)));
+  const autoAdvance = msg.role === "user" || (msg.role === "result" && !shouldType) || (msg.role === "ai" && (Boolean(msg.thinking) || Boolean(msg.streaming)));
   useEffect(() => { if (autoAdvance) advance(index); }, [autoAdvance, advance, index]);
   if (msg.role === "user") {
     return (
@@ -630,7 +667,8 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
     <div className="w-full max-w-[768px]"><ExecutionProcess key={msg.runId} running={Boolean(msg.thinking)} stopped={Boolean(msg.stopped)} waitingApproval={Boolean(msg.waitingApproval)} processStatus={msg.processStatus} localDeletionStage={msg.localDeletionProcess?.stage} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} durationMs={msg.processDurationMs} intentBlocks={intentBlocks} waitingIntent={waitingIntent} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onGoalDone={() => { advance(index); if (msg.processDurationMs != null && msg.runId != null && !instant) onProcessClosed(msg.runId); }} /></div>
   );
   if (msg.role === "result") return (
-    <div className="w-full max-w-[768px]"><PptResultMessage onOpen={() => onOpenPpt?.()} onRegenerate={onRegeneratePpt} /></div>
+    <div className="group/ai w-full max-w-[768px]"><PptResultMessage onOpen={() => onOpenPpt?.()} visibleChars={textDone ? PPT_RESULT_TEXT_LENGTH : revealed} showFile={textDone}
+      actions={actionsShown && <AiMessageActions copied={copied} onCopy={handleCopy} sources={msg.sources} timeLabel={timeLabel} isLastAi={isLastAi} shouldType={shouldType} testId="ppt-result-actions" />} /></div>
   );
   return (
     <div className="group/ai w-full max-w-[768px]">
@@ -673,34 +711,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
           </div>
           {/* 回答下方的操作项（Figma MessageActions）：复制 / 来源 / 时间。
               所有 AI 回答都有复制/来源；最后一条消息常显，之后降为 hover 显示 */}
-          {actionsShown && (
-            <div
-              // 历史消息（重新进入/切换对话）不播入场动画：仅保留 hover 的 opacity 过渡
-              style={{ animation: shouldType ? undefined : "none" }}
-              // 操作项距回答统一 12px（容器 gap），卡片回答与其它回答一致
-              className={`ac-actions flex items-center gap-[8px] transition-opacity ${isLastAi ? "" : "opacity-0 group-hover/ai:opacity-100"}`}
-            >
-              <SmallTip label={t(copied ? "已复制" : "复制")} side="top">
-                <button
-                  type="button"
-                  aria-label={t("复制")}
-                  onClick={handleCopy}
-                  className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#f2f2f2] hover:opacity-100"
-                >
-                  <img src={copied ? "/assets/msg-copy-success.svg" : "/assets/msg-copy.svg"} alt="" className={copied ? "size-[16px]" : "size-[24px]"} />
-                </button>
-              </SmallTip>
-              {/* 来源：每条来源 20px 徽标（16px logo / favicon / 文件 icon），最多 3 个重叠 -8px +「N个来源」。
-                  只有消息带真实来源（检索工具 / 搜索卡片）时才显示；纯模型回答不显示。 */}
-              {Boolean(msg.sources?.length) && <SourceBadges sources={msg.sources!} />}
-              {/* 回答时间：来源右侧，统一格式 YYYY-MM-DD HH:mm，空值显示 -- 占位；与来源同排、随操作项一起出现。 */}
-              {timeLabel && (
-                <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.001em] text-[rgba(0,0,0,0.38)] tabular-nums">
-                  {timeLabel}
-                </span>
-              )}
-            </div>
-          )}
+          {actionsShown && <AiMessageActions copied={copied} onCopy={handleCopy} sources={msg.sources} timeLabel={timeLabel} isLastAi={isLastAi} shouldType={shouldType} />}
           {/* 延展问题（Figma 9925:54837 / 9787:71282）：白底、#F2F2F2 描边、r8、p 8/12；hover 变 #F2F2F2 灰底并去描边；短问句贴内容宽，长问句自动撑满换行。仅消息流末尾（最新）AI 回答显示推荐问题，发新消息后旧回答的推荐问题消失 */}
           {msg.followUps && isLastAi && actionsShown && (
             <div className="flex flex-col gap-[12px]">

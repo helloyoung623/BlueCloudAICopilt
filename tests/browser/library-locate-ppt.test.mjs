@@ -208,13 +208,21 @@ test("模拟 PPT 生成流程不写真实模式来源关联", { timeout: 180000 
     };
     await page.evaluate(() => {
       window.__unexpectedPptOutline = false;
+      window.__pptTypingSamples = [];
       new MutationObserver(() => {
         if ([...document.querySelectorAll("div.fixed")].some(node => node.innerText.includes("PPT大纲"))) window.__unexpectedPptOutline = true;
+        const answer = document.querySelector('[data-testid="ppt-result-answer"]');
+        if (answer) window.__pptTypingSamples.push({ text: answer.innerText, file: document.querySelector('[data-testid="ppt-result-file"]') !== null });
       }).observe(document.body, { subtree: true, childList: true, characterData: true });
     });
     await clickPanelButton("确认制作需求", "确认");
     // 旧人工大纲确认已明确取消；保持等待内部大纲及最终三阶段流程的实测。
     await page.waitForFunction(() => document.body.innerText.includes("PPT 已经为您制作完成"), { timeout: 70000 });
+    await page.waitForSelector('[data-testid="ppt-result-file"]');
+    const typing = await page.evaluate(() => window.__pptTypingSamples);
+    const complete = typing.find(sample => sample.file);
+    assert.ok(complete?.text.endsWith("核心权益"), "完整正文打完才显示文件");
+    assert.ok(new Set(typing.filter(sample => sample.text.length > 0 && sample.text.length < complete.text.length && !sample.file).map(sample => sample.text.length)).size >= 2, "真实新回复必须有逐字增长的中间帧");
     assert.equal(await page.evaluate(() => window.__unexpectedPptOutline), false, "整个生成期间不应出现人工大纲确认");
     assert.equal(await page.evaluate(() => document.body.innerText.includes("PPT大纲") || document.body.innerText.includes("后自动确认")), false);
     // 三个阶段实际共约 59 秒，最终合并成一个用时入口，展开后仍有三组操作。
@@ -231,6 +239,26 @@ test("模拟 PPT 生成流程不写真实模式来源关联", { timeout: 180000 
     await page.$eval(timeline + " button", button => button.click());
     await page.waitForFunction(selector => document.querySelectorAll(selector + " button").length === 5, {}, timeline);
     assert.equal(await page.$$(timeline + ' [data-testid="intent-answered"]').then(rows => rows.length), 1, "只保留实际需求确认记录；原三组阶段和新的 Q/A 回显同时存在");
+    const stageButtons = await page.$$eval(timeline + " button[aria-expanded]", buttons => buttons.filter(b => /完成(需求梳理|大纲编排|页面生成)/.test(b.innerText)).map(b => b.getAttribute("aria-expanded")));
+    assert.deepEqual(stageButtons, ["false", "false", "false"], "最终展开「用时」时三个工具组全部默认收起");
+    await page.evaluate(selector => [...document.querySelectorAll(selector + " button[aria-expanded]")].find(b => b.innerText.includes("完成需求梳理")).click(), timeline);
+    assert.ok(await page.$eval(timeline, node => ["读取项目背景与参考资料", "拆解受众与表达重点", "拟定页数与风格建议", "汇总待确认的需求清单"].every(l => node.innerText.includes(l))), "手动展开可查看全部原工具记录");
+    await page.waitForSelector('[data-testid="ppt-result-actions"]');
+    assert.equal(await page.$('[data-testid="ppt-result-actions"] button[aria-label="重新生成"]'), null, "成功PPT回复无重试/重新生成");
+    assert.ok(await page.$('[data-testid="ppt-result-actions"] button[aria-label="复制"]'));
+    const footer = await page.$eval('[data-testid="ppt-result-actions"]', node => ({ classes: node.className, text: node.innerText.trim(), buttons: node.querySelectorAll("button").length }));
+    assert.ok(footer.classes.includes("ac-actions"), "PPT使用全局AI操作栏");
+    assert.match(footer.text, /^\d{2}:\d{2}$/, "本轮真实完成时间用全局消息时间格式");
+    assert.equal(footer.buttons, 1, "模拟PPT无真实来源，不应增加来源或重试");
+    await page.waitForFunction(() => [...document.querySelectorAll("button > span")].filter(n => /^\d+$/.test(n.textContent.trim()) && n.className.includes("w-[16px]")).length === 17);
+    await page.evaluate(() => document.fonts.ready);
+    const typography = await page.evaluate(() => ({
+      numbers: [...document.querySelectorAll("button > span")].filter(n => /^\d+$/.test(n.textContent.trim()) && n.className.includes("w-[16px]")).map(n => getComputedStyle(n).fontFamily),
+      header: [...document.querySelectorAll("button > span")].filter(n => ["放映", "下载"].includes(n.textContent.trim())).map(n => getComputedStyle(n).fontWeight),
+      loaded: [...document.fonts].some(font => font.family.includes("TCloudNumber:Regular") && font.status === "loaded"),
+    }));
+    assert.ok(typography.numbers.every(font => font.includes("TCloudNumber:Regular")) && typography.loaded);
+    assert.deepEqual(typography.header, ["400", "400"]);
 
     assert.deepEqual(await page.evaluate(() => window.__realLinkWrites), [],
       "模拟 PPT 是演示流程，不应写真实模式来源关联");

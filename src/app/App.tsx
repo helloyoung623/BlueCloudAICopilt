@@ -778,7 +778,7 @@ export default function App() {
         const next = [...prev];
         const idx = findLastIndex(next, m => m.role === "process" && m.thinking && m.runId === runId);
         if (idx !== -1) next[idx] = { ...next[idx], thinking: false, processDurationMs: Date.now() - processStarted };
-        next.push({ role: "result", text: "", artifacts: [artifact], runId });
+        next.push({ role: "result", text: "", at: Date.now(), needsTypewriter: true, artifacts: [artifact], runId });
         return next;
       });
       generationRuns.clearState(convId, runId);

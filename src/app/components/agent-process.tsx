@@ -27,7 +27,6 @@ export type AgentStage = {
   /** 当前阶段第一个执行中的动作索引。省略表示所有动作均已结束。 */
   pendingFrom?: number;
   after?: ReactNode;
-  preserveOpen?: boolean;
 };
 
 export type AgentProcessProps = {
@@ -168,7 +167,7 @@ export function ToolRows({ stage, live, stopped }: { stage: AgentStage; live?: b
 
 function StageRecord({ stage, stopped }: { stage: AgentStage; stopped: boolean }) {
   const { t } = useLocale();
-  const [open, setOpen] = useState(stage.preserveOpen ?? false);
+  const [open, setOpen] = useState(false);
   const { actions } = stage;
   const title = actions.length > 1 ? stageTitle(stage) : "";
   const selected = actions.find(failed) ?? actions.find(action => completedLabel(action) === title) ?? actions[0];
@@ -241,11 +240,11 @@ function StageTimeline({ stages, running, instant, stopped, durationMs, intro, o
     if (!reveal && !next && (running || holdOpen)) return;
     const timer = window.setTimeout(() => {
       if (reveal) setShown(n => n + 1);
-      else if (next) setPhase(count > 1 && !stage.preserveOpen ? "fold" : "pause");
+      else if (next) setPhase(count > 1 ? "fold" : "pause");
       else setPhase("finish");
     }, reveal ? 180 : 240);
     return () => window.clearTimeout(timer);
-  }, [skip, phase, ready, shown, count, next, running, holdOpen, stage.preserveOpen]);
+  }, [skip, phase, ready, shown, count, next, running, holdOpen]);
   useEffect(() => {
     if (skip || phase !== "pause") return;
     const timer = window.setTimeout(() => {
@@ -269,7 +268,7 @@ function StageTimeline({ stages, running, instant, stopped, durationMs, intro, o
       {history.map((record, i) => <StageRecord key={i} stage={record} stopped={stopped && i === stages.length - 1} />)}
       {!closed && phase !== "pause" && <div key={`live-${current}`} className="flex flex-col gap-[12px]">
         {stage.summary && <p><Typewriter instant={skip} text={t(stage.summary)} speed={24} onDone={() => setTyped(true)} /></p>}
-        {ready && <motion.div initial={false} animate={{ height: folding ? 22 : "auto", opacity: folding ? 0 : 1 }}
+        {ready && !(stage.after && count === 0 && !running) && <motion.div initial={false} animate={{ height: folding ? 22 : "auto", opacity: folding ? 0 : 1 }}
           transition={{ duration: 0.2 }} onAnimationComplete={() => { if (folding) setPhase("pause"); }} className="overflow-hidden">
           <ToolRows stage={{ ...stage, actions: stage.actions.slice(0, skip ? count : shown) }} live={running && !next} />
           {running && !next && (skip || shown === count) && (stage.pendingFrom ?? stage.actions.length) >= count &&

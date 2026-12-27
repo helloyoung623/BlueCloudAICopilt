@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
 import {
-  AgentProcess, type AgentProcessProps, PROCESS_LAYOUT, ProcessDisclosure, TaskIcon, ToolLoading, ToolRows,
+  AgentProcess, type AgentProcessProps, type AgentStage, PROCESS_LAYOUT, ProcessDisclosure, TaskIcon, ToolLoading, ToolRows,
   Typewriter, durationLabel, runningActionText, toolIcon,
 } from "../components/agent-process";
 import type { AgentRound, LocalDeletionStage, Message, ProcessPreset, ProcessVariant, ToolKind } from "./types";
@@ -250,21 +250,24 @@ function PptRunProcess({ items, waitingIntent, intentBlocks, finished, onProgres
     const timer = window.setTimeout(() => progressRef.current?.(active.index, { shown: shown + 1, batchStart: shown }), shown ? 900 + Math.floor(Math.random() * 700) : 320);
     return () => window.clearTimeout(timer);
   }, [active?.index, activePreset, stopped, shown]);
-  const stages = items.map(({ message, after }, i) => {
+  const stages: AgentStage[] = items.map(({ message, after }, i) => {
     const preset = message.preset ?? PROCESS_PRESETS[message.variant ?? "requirement"];
     const count = message.thinking ? message.progress?.shown ?? 0 : preset.actions.length;
-    const confirmation = i === 0 ? waitingIntent
-      ? <div data-testid="process-waiting-intent" role="status">
-          <ToolRows live stage={{ summary: "", actions: [{ label: "正在等待确认", icon: toolIcon("ask_user_question") }], pendingFrom: 0 }} />
-        </div>
-      : intentBlocks : undefined;
+    const confirmation = i === 0 ? intentBlocks : undefined;
     return {
       summary: preset.summary ?? preset.running, title: preset.title,
       actions: preset.actions.slice(0, count),
       pendingFrom: message.thinking ? message.progress?.batchStart ?? 0 : count,
-      preserveOpen: i === 0,
       after: confirmation || after ? <>{confirmation}{after}</> : undefined,
     };
+  });
+  // 等待本身是原工具组之后的同一过程节点。让前一组沿用原200ms折叠及默认收起，
+  // 用户仍可手动展开它；确认后原位置由大纲阶段接续，不另造用时或独立回复。
+  if (waitingIntent?.pending) stages.push({
+    actions: [],
+    after: <div data-testid="process-waiting-intent" role="status">
+      <ToolRows live stage={{ summary: "", actions: [{ label: "正在等待确认", icon: toolIcon("ask_user_question") }], pendingFrom: 0 }} />
+    </div>,
   });
   const durationMs = items.every(({ message }) => message.processDurationMs != null)
     ? items.reduce((sum, { message }) => sum + (message.processDurationMs ?? 0), 0) : undefined;

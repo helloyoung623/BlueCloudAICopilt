@@ -1,10 +1,15 @@
-import { useState } from "react";
+import type { ReactNode } from "react";
 import svgPpt from "@/imports/Ppt/svg-51inp52nxe";
-import { useLocale } from "../i18n";
 
 export const PPT_FILE_NAME = "文件名称.PPT";
 // PPT 预览面板已拆到 ppt-panel.tsx（按需加载），这里保留页数常量供其复用。
 export const SLIDE_COUNT = 17;
+const PPT_RESULT_PARAGRAPHS = [
+  "信息的分析报告 PPT 已经为您制作完成。",
+  `这份 PPT 共 ${SLIDE_COUNT} 页，采用了专业、现代的商务风格，通过时间轴、图表和数据卡片等形式，清晰地梳理了历史、缴费趋势和核心权益`,
+];
+export const PPT_RESULT_TEXT = PPT_RESULT_PARAGRAPHS.join("\n");
+export const PPT_RESULT_TEXT_LENGTH = PPT_RESULT_PARAGRAPHS.reduce((sum, line) => sum + line.length, 0);
 
 // ── file card shown inside the completed AI message ───────────────────────────
 
@@ -37,7 +42,7 @@ function FileIcon() {
 
 function PptFileCard({ onOpen }: { onOpen: () => void }) {
   return (
-    <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-[12px] w-full">
+    <div data-testid="ppt-result-file" className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-[12px] w-full">
       <button onClick={onOpen} className="col-start-1 h-[50px] bg-[#f7f7f7] hover:bg-[#f2f2f2] transition-colors rounded-[8px] flex items-center gap-[8px] px-[8px] text-left cursor-pointer">
         <FileIcon />
         <div className="flex-1 min-w-0 flex flex-col">
@@ -49,38 +54,20 @@ function PptFileCard({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-function IconButton({ path, viewBox, inset, onClick, label }: {
-  path: string; viewBox: string; inset: string; onClick?: () => void; label: string;
+export function PptResultMessage({ onOpen, visibleChars = PPT_RESULT_TEXT_LENGTH, showFile = true, actions }: {
+  onOpen: () => void; visibleChars?: number; showFile?: boolean; actions?: ReactNode;
 }) {
-  return (
-    <button aria-label={label} onClick={onClick} className="relative size-[24px] rounded-[4px] hover:bg-[#f7f7f7] transition-colors cursor-pointer">
-      <span className="absolute overflow-clip" style={{ inset: "4px" }}>
-        <span className="absolute" style={{ inset }}>
-          <svg className="absolute block inset-0 size-full" fill="none" preserveAspectRatio="none" viewBox={viewBox}><path d={path} fill="black" fillOpacity="0.6" /></svg>
-        </span>
-      </span>
-    </button>
-  );
-}
-
-export function PptResultMessage({ onOpen, onRegenerate }: { onOpen: () => void; onRegenerate?: () => void }) {
-  const { t } = useLocale();
-  const [copied, setCopied] = useState(false);
-  const summary = `信息的分析报告 PPT 已经为您制作完成。\n这份 PPT 共 ${SLIDE_COUNT} 页，采用了专业、现代的商务风格，通过时间轴、图表和数据卡片等形式，清晰地梳理了历史、缴费趋势和核心权益`;
+  const [first, second] = PPT_RESULT_PARAGRAPHS;
   return (
     <div className="w-full flex flex-col gap-[12px]">
       <div className="w-full flex flex-col gap-[12px]">
-        <div className="text-[16px] leading-[26px] tracking-[0.16px] text-[rgba(0,0,0,0.88)]">
-          <p className="mb-0">信息的分析报告 PPT 已经为您制作完成。</p>
-          <p>这份 PPT 共 {SLIDE_COUNT} 页，采用了专业、现代的商务风格，通过时间轴、图表和数据卡片等形式，清晰地梳理了历史、缴费趋势和核心权益</p>
+        <div data-testid="ppt-result-answer" className="text-[16px] leading-[26px] tracking-[0.16px] text-[rgba(0,0,0,0.88)]">
+          <p className="mb-0">{first.slice(0, visibleChars)}</p>
+          {visibleChars > first.length && <p>{second.slice(0, visibleChars - first.length)}</p>}
         </div>
-        <PptFileCard onOpen={onOpen} />
+        {showFile && <PptFileCard onOpen={onOpen} />}
       </div>
-      <div className="flex items-center gap-[8px]">
-        <IconButton label={t("重新生成")} onClick={onRegenerate} path={svgPpt.p31ce5e00} viewBox="0 0 13.3333 13.3333" inset="8.33%" />
-        <IconButton label={t(copied ? "已复制" : "复制")} onClick={() => { navigator.clipboard?.writeText(summary); setCopied(true); window.setTimeout(() => setCopied(false), 1500); }} path={svgPpt.p2431f370} viewBox="0 0 13.3333 13.3333" inset="8.33%" />
-        {copied && <span className="text-[12px] leading-[20px] text-[rgba(0,0,0,0.38)]">{t("已复制")}</span>}
-      </div>
+      {actions}
     </div>
   );
 }
