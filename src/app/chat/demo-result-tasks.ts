@@ -13,6 +13,12 @@ export function insertDemoResultTasks(current: HistoryItem[]): HistoryItem[] {
       { ...answer, instant: true, at: demoMessageAt(1), followUpsReady: true },
     ],
   });
+  // 只有这条固定演示历史同时呈现语义摘要和纯元数据；不改原快捷入口示例。
+  const files = ONE_DRIVE_SAMPLE.map((file, index) => {
+    if (index !== ONE_DRIVE_SAMPLE.length - 1) return file;
+    const { highlight: _highlight, ...metadata } = file;
+    return metadata;
+  });
   const tasks = [
     build(firstId, "找出最近一周的邮件", "outlook", {
       role: "ai", text: "以下为演示邮件，共 3 封（非真实邮箱数据）。",
@@ -20,7 +26,7 @@ export function insertDemoResultTasks(current: HistoryItem[]): HistoryItem[] {
     }),
     build(firstId + 1, "找文件", "onedrive", {
       role: "ai", text: "以下为 OneDrive 演示文件，共 3 个（非真实文件数据）。",
-      oneDriveFiles: ONE_DRIVE_SAMPLE, sources: ONE_DRIVE_SAMPLE.map(file => ({ title: file.name, kind: "onedrive" })), followUps: ONEDRIVE_FOLLOW_UPS,
+      oneDriveFiles: files, sources: files.map(file => ({ title: file.name, kind: "onedrive" })), followUps: ONEDRIVE_FOLLOW_UPS,
     }),
   ];
   // 保留原先两个意图确认及删除审批示例的位置；不调整普通任务排序、项目或置顶。

@@ -290,12 +290,13 @@ test("演示结果任务接在原三个示例之后，打开原始邮件和文�
     await page.waitForSelector(".ac-file-row");
     await waitForText(page, "非真实文件数据");
     assert.equal(await page.$$(".ac-file-row").then(rows => rows.length), 3);
-    assert.equal(await page.$$eval(".ac-file-row", rows => rows.every(row => {
+    assert.equal(await page.$$eval(".ac-file-row", rows => rows.every((row, index) => {
       const slot = row.querySelector(".ac-file-icon-slot").getBoundingClientRect();
       const title = row.querySelector(".ac-file-name").getBoundingClientRect();
       const glyph = row.querySelector("img.ac-hl-icon");
       return slot.width === 32 && slot.height === 32 && slot.top - title.top === 5
-        && glyph.complete && glyph.naturalWidth > 0 && Math.abs(glyph.getBoundingClientRect().height - 10) < 0.1;
+        && (index === 2 ? glyph === null && row.querySelector(".ac-hl") === null
+          : glyph?.complete && glyph.naturalWidth > 0 && Math.abs(glyph.getBoundingClientRect().height - 10) < 0.1);
     })), true);
     assert.equal(await page.$(".ac-outlook-card"), null);
     if (process.env.DEMO_RESULT_SCREENSHOT_DIR) await page.screenshot({path: process.env.DEMO_RESULT_SCREENSHOT_DIR + "/files.png"});
