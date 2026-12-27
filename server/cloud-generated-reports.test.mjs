@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Readable} from 'node:stream'
 import {issueModelToken} from './model-access.mjs'
-import {createCloudGeneratedReportsHandler, validatedReport, MAX_GENERATED_FILE_BYTES} from './cloud-generated-reports.mjs'
+import {createCloudGeneratedReportsHandler, validatedReport, MAX_GENERATED_FILE_BYTES, generatedReportStore} from './cloud-generated-reports.mjs'
 
 const now=1_700_000_000_000, secret='report-storage-isolation-test-secret'
 const A='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa', B='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb'
@@ -81,3 +81,79 @@ test('Queue retry after explicit artifact deletion does not publish deleted file
  const result=await runStep({claim:async()=>({owner_id:A,pending:report}),published:async()=>{published++;return true;},fail:async()=>{failed++;return true;}},data);
  assert.equal(result,'attempt_failed');assert.equal(failed,1);assert.equal(published,0);assert.equal((await call(h,'GET',token(A))).status,404);
 });
+
+// In-memory PostgREST-compatible adapter exercising the real store predicates,
+// rather than reimplementing rename/put policy in the handler's injected store.
+function isolatedReportClient() {
+  const rows=new Map(), objects=new Map()
+  let uploads=0, beforeUpdate=null
+  const client={
+    from(table) {
+      assert.equal(table,'bluecloud_generated_reports')
+      let op='read', value, predicates=[]
+      const run=()=>{
+        if(op==='upsert') {
+          const key=value.owner_id+'/'+value.file_id
+          if(!rows.has(key)) rows.set(key,{...value,ready:false,deleted_at:null})
+          return {data:null,error:null}
+        }
+        if(op==='update'&&beforeUpdate) {const hook=beforeUpdate;beforeUpdate=null;hook()}
+        const row=[...rows.values()].find(row=>predicates.every(fn=>fn(row)))
+        if(op==='update'&&row) Object.assign(row,value)
+        return {data:row?{...row}:null,error:null}
+      }
+      const query={select(){return query},eq(k,v){predicates.push(row=>row[k]===v);return query},is(k,v){return query.eq(k,v)},
+        upsert(v){op='upsert';value=v;return query},update(v){op='update';value=v;return query},
+        maybeSingle:async()=>run(),then(resolve,reject){return Promise.resolve(run()).then(resolve,reject)}}
+      return query
+    },
+    storage:{from(bucket){assert.equal(bucket,'bluecloud-generated-reports');return {
+      async upload(path,bytes){uploads++;objects.set(path,Buffer.from(bytes));return {error:null}},
+      async download(path){return {data:new Blob([objects.get(path)]),error:null}},
+      async remove(paths){paths.forEach(path=>objects.delete(path));return {error:null}}
+    }}}
+  }
+  return {client,rows,objects,uploads:()=>uploads,interleaveUpdate:fn=>{beforeUpdate=fn}}
+}
+
+test('rename mutates only the ready owned metadata; legitimate publication retry preserves name and bytes',async()=>{
+  const mock=isolatedReportClient(), data=generatedReportStore(mock.client)
+  const h=createCloudGeneratedReportsHandler({secret,now:()=>now,store:data})
+  const key=A+'/'+id, requestKey='dddddddd-dddd-4ddd-addd-dddddddddddd'
+  const file=validatedReport(report,{reportRequestKey:requestKey})
+  assert.equal(await data.put(A,file),true)
+  assert.equal(await data.put(B,file),true)
+  const original={...mock.rows.get(key)}
+  assert.equal((await call(h,'PATCH',token(A,'demo'),{name:'新报告.pdf'})).status,401)
+  assert.equal((await call(h,'PATCH',token(A),{name:'../新报告.pdf'})).status,400)
+  assert.equal((await call(h,'PATCH',token(A),{name:'新报告.docx'})).status,400)
+  assert.equal((await call(h,'PATCH',token(A),{name:' .pdf'})).status,400)
+  assert.equal((await call(h,'PATCH',token(A),{name:'新报告.pdf',owner:B})).status,400)
+  const renamed=await call(h,'PATCH',token(A),{name:'新报告.pdf'})
+  assert.equal(renamed.status,200);assert.equal(JSON.parse(renamed.result).name,'新报告.pdf')
+  assert.deepEqual(mock.rows.get(key),{...original,name:'新报告.pdf'})
+  assert.equal(mock.rows.get(B+'/'+id).name,report.name)
+  assert.equal(await data.put(A,file),true)
+  assert.equal(await data.put(A,{...file,digest:'other'}),false)
+  assert.equal(await data.put(A,{...file,runId:33}),false)
+  assert.equal(await data.put(A,{...file,reportRequestKey:'eeeeeeee-eeee-4eee-aeee-eeeeeeeeeeee'}),false)
+  assert.equal(mock.rows.get(key).name,'新报告.pdf')
+  assert.equal(mock.uploads(),2,'rename and idempotent retry do not upload bytes')
+  assert.deepEqual((await call(h,'GET',token(A))).result,Buffer.from(report.base64,'base64'))
+})
+
+test('rename refuses pending and absent files and cannot win against a tombstone',async()=>{
+  const mock=isolatedReportClient(), data=generatedReportStore(mock.client)
+  const h=createCloudGeneratedReportsHandler({secret,now:()=>now,store:data})
+  const key=A+'/'+id, file=validatedReport(report)
+  assert.equal(await data.put(A,file),true)
+  assert.equal((await call(h,'PATCH',token(B),{name:'新报告.pdf'})).status,404)
+  mock.rows.get(key).ready=false
+  assert.equal((await call(h,'PATCH',token(A),{name:'新报告.pdf'})).status,404)
+  mock.rows.get(key).ready=true
+  mock.interleaveUpdate(()=>Object.assign(mock.rows.get(key),{ready:false,deleted_at:'deleted'}))
+  assert.equal((await call(h,'PATCH',token(A),{name:'新报告.pdf'})).status,404)
+  assert.equal(mock.rows.get(key).name,report.name)
+  assert.equal(await data.put(A,file),false)
+  assert.equal((await call(h,'GET',token(A))).status,404)
+})
