@@ -28,6 +28,8 @@ import { readHttpServerConfig, startHttpServer, sendJson, sse } from './http-ser
 import { readLimit } from './guards.mjs'
 import { sanitizeAutomationSeed } from './automation-seed.mjs'
 import { validateMaterials, runMaterialTurn, runPastedTableTurn } from './chat-materials.mjs'
+import { materialReportRequest } from './material-report.mjs'
+import { runMaterialReport } from './material-report-turn.mjs'
 import { needsSavedOperation } from './tool-authorization.mjs'
 import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
 import { hasPersistentCheckpointConfig } from './checkpointer.mjs'
@@ -247,11 +249,13 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
     sendJson(res, 400, { error: '附件不可用', outcome: 'not_executed', retryable: false })
     return
   }
-  const unsupportedDelivery = reading && (reportPlan.wants || workbenchPlan.mode !== 'none'
+  const materialReport = materials && !scheduledOwner && !body.automationRun && workbenchPlan.mode === 'none'
+    ? materialReportRequest(rawLastUserText) : null
+  const unsupportedDelivery = reading && !materialReport && (reportPlan.wants || workbenchPlan.mode !== 'none'
     || /(?:生成|导出|制作|创建|下载|输出).{0,16}(?:报告|工作台|PDF|Word|docx)/i.test(rawLastUserText))
   const operationUnconfirmed = body.operationUnconfirmed === true
   if (operationUnconfirmed && needsSavedOperation({
-    reportRound, workbenchRound, workbenchNeedsClarify, intentMode: intent.mode, automationSeed,
+    reportRound: reportRound || Boolean(materialReport), workbenchRound, workbenchNeedsClarify, intentMode: intent.mode, automationSeed,
     messages: pasted ? [] : messages, continuation, lastUserText,
   })) {
     sendJson(res, 409, { error: '聊天记录未保存到云端，请重试。', outcome: 'not_executed', retryable: true })
@@ -301,7 +305,7 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
   // 必须在 SSE 开始前拦截，前端才能把 429 的原因直接显示给用户。
   const quotaMode = demoMode ? QUOTA_MODE.DEMO : QUOTA_MODE.FULL
   const roundQuota = resolveRoundQuota({
-    reportRound,
+    reportRound: reportRound || Boolean(materialReport),
     workbenchRound,
     // 纯格式追问和完全缺少可读资料时不调用模型，不扣积分，仍受短窗防抖约束。
     formatQuestionOnly: reportNeedsFormatChoice || unsupportedDelivery || materials?.documents.length === 0,
@@ -382,7 +386,7 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
   // 本地整轮给到 180s（线上仍会被压到 58s 的平台安全线）：每次调用自己也有超时，
   // 这里只是防止整轮吊死。
   let upstreamTimedOut = false
-  const guardMs = resolveTurnGuardMs({ workbenchRound, reportRound })
+  const guardMs = resolveTurnGuardMs({ workbenchRound, reportRound: reportRound || Boolean(materialReport) })
   const upstreamGuard = setTimeout(() => {
     upstreamTimedOut = true
     controller.abort(new Error('模型服务响应超时，请稍后重试'))
@@ -466,6 +470,10 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
   const threadId = randomUUID()
   let checkpoint
   try {
+    if (materials && materialReport) {
+      await runMaterialReport(ctx, rawLastUserText, materialReport, materials, { demo: demoMode })
+      return
+    }
     if (materials) {
       await runMaterialTurn(ctx, rawLastUserText, materials, unsupportedDelivery)
       return
