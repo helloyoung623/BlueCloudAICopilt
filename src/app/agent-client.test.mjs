@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { streamChat, checkApprovalStatus } from "./agent-client.ts";
+import { streamChat, resumeChat, checkApprovalStatus } from "./agent-client.ts";
 import { clearDemoModelAccess } from "./model-store.ts";
 
 const frames = [
@@ -273,4 +273,26 @@ test("checkApprovalStatus 校验 consumed 的 outcome 与 outcome 字段合法�
     const result = await checkApprovalStatus({ threadId: "t-1", approvalId: "a-1" });
     assert.equal(result.status, body.status);
   }
+});
+
+
+test("审批恢复收到了 answer.end 后异常断流，仍按原有未知失败路径处理", async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let sent = false;
+  globalThis.fetch = async () => new Response(new ReadableStream({
+    pull(controller) {
+      if (sent) controller.error(new TypeError("network disconnected"));
+      else {
+        sent = true;
+        controller.enqueue(new TextEncoder().encode('event: answer.end\ndata: {}\n\n'));
+      }
+    },
+  }));
+  const events = [];
+  await assert.rejects(resumeChat({
+    threadId: "thread", approvalId: "approval", decision: "approve", scope: "once",
+    signal: new AbortController().signal, onEvent: event => events.push(event),
+  }), /连接中断.*未完成/);
+  assert.deepEqual(events.map(e => e.type), ["answer.end"]);
 });

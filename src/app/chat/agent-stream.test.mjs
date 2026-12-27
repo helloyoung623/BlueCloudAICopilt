@@ -216,3 +216,74 @@ test("停止后迟到事件被丢弃，也不会弹失败提示", async () => {
   assert.deepEqual(s.calls.errors, []);
   assert.equal(s.controller.stateOf(1).phase, "idle");
 });
+
+
+test("真实 SSE transport：正文结束后网络异常与正常 EOF 一致，明确错误/取消/待审批及旧轮次仍独立处理", async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const frame = (type, data = {}) => `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
+  const ended = [
+    ["answer.start", {}],
+    ["report.file", { id: "report-1", name: "report.md", format: "md", mime: "text/markdown", size: 3, base64: "YWJj" }],
+    ["message.delta", { text: "已完成正文" }],
+    ["answer.end", { sources: [{ title: "来源", url: "https://example.com" }] }],
+  ];
+  const cases = [
+    { name: "正常 EOF", events: ended, close: true, expected: [1, 0, 0] },
+    { name: "网络异常 EOF", events: ended, expected: [1, 0, 0] },
+    { name: "正文未结束", events: ended.slice(0, -1), expected: [0, 1, 1] },
+    { name: "明确失败", events: [...ended, ["run.error", { message: "明确业务失败", outcome: "unknown" }]], expected: [0, 0, 0] },
+    { name: "暂停审批", events: [...ended.slice(0, 1), ["run.paused", { threadId: "thread", approvalId: "approval" }]], expected: [0, 0, 0] },
+    { name: "用户取消", events: ended, afterEnd: "abort", expected: [0, 0, 0] },
+    { name: "旧轮次", events: ended, afterEnd: "replace", expected: [0, 0, 0] },
+  ];
+  for (const scenario of cases) {
+    const controller = new GenerationRunController();
+    controller.begin(1, 7);
+    const events = [];
+    const errors = [];
+    let bodyOnly = 0, failed = 0, settled = 0, requests = 0;
+    let failRead;
+    globalThis.fetch = async () => {
+      requests += 1;
+      let sent = false;
+      return new Response(new ReadableStream({
+        pull(stream) {
+          if (!sent) {
+            sent = true;
+            stream.enqueue(new TextEncoder().encode(scenario.events.map(([type, data]) => frame(type, data)).join("")));
+            return;
+          }
+          return new Promise(resolve => { failRead = () => {
+            if (scenario.close) stream.close();
+            else stream.error(new TypeError("network disconnected"));
+            resolve();
+          }; });
+        },
+      }));
+    };
+    startAgentStream({
+      controller, conversationId: 1, runId: 7, messages: [],
+      callbacks: {
+        onEvent: event => events.push(event),
+        onBodyOnly: () => { bodyOnly++; },
+        onFailed: () => { failed++; },
+        onError: error => errors.push(error),
+        onSettled: () => { settled++; },
+      },
+    });
+    await tick();
+    assert.deepEqual(events.map(e => [e.type, e.data]), scenario.events, scenario.name);
+    if (scenario.afterEnd === "abort") controller.abort(1, 7);
+    if (scenario.afterEnd === "replace") controller.begin(1, 8);
+    failRead?.();
+    await tick();
+    assert.deepEqual([bodyOnly, failed, errors.length], scenario.expected, scenario.name);
+    assert.equal(settled, 1, scenario.name);
+    assert.equal(requests, 1, "连接异常时不重执行");
+    assert.equal(controller.controllerFor(1, 7), undefined, scenario.name);
+    if (scenario.afterEnd === "replace") assert.equal(controller.stateOf(1).runId, 8);
+    if (scenario.expected[0]) assert.equal(controller.stateOf(1).generating, false);
+    if (scenario.expected[1]) assert.match(errors[0], /连接中断.*未完成/);
+  }
+});

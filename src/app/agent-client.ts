@@ -68,7 +68,7 @@ export type StreamChatOptions = {
   onEvent: (event: AgentEvent) => void;
 };
 
-async function consumeSseResponse(response: Response, signal: AbortSignal, onEvent: (event: AgentEvent) => void): Promise<void> {
+async function consumeSseResponse(response: Response, signal: AbortSignal, onEvent: (event: AgentEvent) => void, allowCompletedBodyDisconnect = false): Promise<void> {
   if (!response.ok) {
     const detail = await response.json().catch(() => ({})) as { error?: string; code?: string; outcome?: "not_executed" | "executed" | "unknown"; retryable?: boolean }
     throw Object.assign(new Error(detail.error ?? `服务返回 ${response.status}`), { status: response.status, code: detail.code, outcome: detail.outcome, retryable: detail.retryable })
@@ -83,6 +83,9 @@ async function consumeSseResponse(response: Response, signal: AbortSignal, onEve
       let chunk: ReadableStreamReadResult<Uint8Array>
       try { chunk = await reader.read() } catch (error) {
         if (signal.aborted) throw error
+        // 普通聊天已收到正文完成确认：异常断流与正常 EOF 一样，只缺后续内容。
+        // 审批恢复仍保留原有的失败处理，不把未知执行结果视作成功。
+        if (allowCompletedBodyDisconnect && sawAnswerEnd) return
         throw Object.assign(new Error("响应连接中断，本次任务未完成；服务可能超时或网络已断开，请稍后重试。"), { cause: error })
       }
       if (chunk.done) {
@@ -122,7 +125,7 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
     const refreshed = await ensureDemoModelRequest({ signal })
     if (refreshed && !signal.aborted) response = await send(refreshed.token)
   }
-  await consumeSseResponse(response, signal, onEvent)
+  await consumeSseResponse(response, signal, onEvent, true)
 }
 export type ApprovalStatusResult = {
   // submitted：本条决定已提交，但同批危险工具尚未全部获批、整批还没执行（工具未执行）。
