@@ -278,6 +278,30 @@ const LOCATION_ALIASES = {
   杭州: 'Hangzhou, China',
 }
 
+// Pure identity comparison for an existing weather receipt. Reuse the same city
+// aliases as the actual geocoder, but never substring-match a different place.
+const locationQualifiers = Object.freeze({
+  中国:'china', 葡萄牙:'portugal', 英国:'united kingdom', 法国:'france',
+  美国:'united states', 日本:'japan', 韩国:'south korea', 澳大利亚:'australia',
+})
+function locationParts(value) {
+  return String(value??'').split(/[,，]/).map(x=>x.trim().toLowerCase()).filter(Boolean)
+}
+function locationCity(value) {
+  const city = value.replace(/市$/u,'')
+  const alias = Object.entries(LOCATION_ALIASES).find(([name,place])=>city===name||city===locationParts(place)[0])
+  return alias ? {key:locationParts(alias[1])[0],qualifiers:locationParts(alias[1]).slice(1)} : {key:city,qualifiers:[]}
+}
+export function weatherLocationMatches(requested, observed) {
+  const expected=locationParts(requested),actual=locationParts(observed)
+  if (!expected.length||!actual.length) return false
+  const target=locationCity(expected[0])
+  if (target.key!==locationCity(actual[0]).key) return false
+  const qualifiers=(expected.length>1?expected.slice(1):target.qualifiers).map(x=>locationQualifiers[x]??x)
+  const actualQualifiers=actual.slice(1).map(x=>locationQualifiers[x]??x)
+  return qualifiers.every(x=>actualQualifiers.includes(x))
+}
+
 export function weatherLocationGrounded(location, messages) {
   const place = typeof location === 'string' ? location.trim() : ''
   if (!place) return false
@@ -735,14 +759,19 @@ export function isStockToken(value) {
   return Boolean(STOCK_ALIAS[key] || STOCK_ALIAS[token] || /^(us|sh|sz|hk)[a-z0-9.]+$/i.test(key))
 }
 
-export async function fetchStockQuote(rawSymbols, signal = AbortSignal.timeout(12000)) {
+// Same ticker/alias normalization used for fetching and for matching a receipt.
+export function stockQueryCodes(rawSymbols) {
   const tokens = String(rawSymbols ?? '').split(/[,，\s]+/).filter(Boolean)
-  if (!tokens.length) throw new Error('行情代码为空')
-  const codes = [...new Set(tokens.map(t => {
+  return [...new Set(tokens.map(t => {
     const key = t.toLowerCase()
     if (STOCK_ALIAS[key]) return STOCK_ALIAS[key]
     return STOCK_ALIAS[t] ?? (/^(us|sh|sz|hk)[a-z0-9.]+$/i.test(key) ? key : '')
   }).filter(Boolean).flatMap(c => c.split(',')))]
+}
+export async function fetchStockQuote(rawSymbols, signal = AbortSignal.timeout(12000)) {
+  const tokens = String(rawSymbols ?? '').split(/[,，\s]+/).filter(Boolean)
+  if (!tokens.length) throw new Error('行情代码为空')
+  const codes = stockQueryCodes(rawSymbols)
   if (!codes.length) throw new Error(`无法识别行情代码：${tokens.join(', ')}`)
 
   const url = new URL('https://qt.gtimg.cn/q=' + codes.join(','))

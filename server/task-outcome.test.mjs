@@ -279,3 +279,14 @@ test('幂等回放失败任务：已交付或已生成后删除的部分格式�
   }
   assert.equal(await verifiedExportState(context,previous,{listProduct(){throw Error('offline')}}),'unknown')
 })
+
+test('交付缺项不能覆盖已执行或未确认写入的安全结果，也不能触发调度器重放',async()=>{
+  for(const signal of ['delivery_failed','delivery_partial','delivery_unknown']) {
+    const started=['tool.call',{callId:'fixture-write',name:'debug_delete_note'}]
+    const confirmed=['tool.result',{callId:'fixture-write',name:'debug_delete_note',ok:true,output:{deleted:true}}]
+    const events=[started,confirmed,['task.signal',signal],end]
+    assert.deepEqual(replay(events),{status:'partial',reason:'effect_executed'})
+    assert.equal((await scheduled(events)).retryable,false)
+    assert.deepEqual(replay([started,['task.signal',signal],end]),{status:'unknown',reason:'unconfirmed_effect'})
+  }
+})

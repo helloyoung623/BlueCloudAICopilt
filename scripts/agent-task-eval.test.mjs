@@ -13,7 +13,9 @@ test('离线业务场景逐项验收，仅有回复、待审批和导出入队�
     cancelled: 1, unsupported: 1, failed: 2, unknown: 1,
   })
   const find = id => rows.find(row => row.id === id)
-  assert.equal(find('expense.reply-only').missingEvidence, true)
+  assert.equal(find('expense.reply-only').runtime, 'failed')
+  assert.equal(find('expense.reply-only').runtimeReason, 'missing_delivery_evidence')
+  assert.equal(find('expense.reply-only').missingEvidence, false)
   assert.equal(find('expense.unverified').runtimeReason, 'unverified')
   assert.equal(find('report.queued').runtimeReason, 'export_pending')
   assert.equal(find('report.publish-recovery').runtimeReason, 'export_delivered')
@@ -22,7 +24,7 @@ test('离线业务场景逐项验收，仅有回复、待审批和导出入队�
   assert.equal(summary.budgetExhaustion.numerator, 1)
   assert.equal(summary.duplicateExecution.numerator, 0)
   assert.equal(summary.duplicateArtifact.numerator, 0)
-  assert.equal(summary.missingEvidence, 1)
+  assert.equal(summary.missingEvidence, 0)
 })
 
 const scenario = { id: 'probe', expected: { status: 'completed' } }

@@ -14,7 +14,7 @@ export function createTaskOutcome({ scheduled = false } = {}) {
   let ended = false, answer = false, missingAnswer = false, question = false, approval = false
   let cancelled = false, error = false, uncertain = false, unsupported = false
   let missing = false, unverified = false, incomplete = false, artifact = false
-  let report, exportState, timedOut = false
+  let report, exportState, deliveryState, timedOut = false
   function record(name, args, ok, id) {
     // 同一目标的成功补做可以修复此前失败，不能用另一目标的成功覆盖。
     const target = name === 'web_search' && text(args?.query) ? key(name, { query: args.query.trim() })
@@ -40,6 +40,7 @@ export function createTaskOutcome({ scheduled = false } = {}) {
         if (data === 'unsupported') unsupported = true
         if (data === 'cancelled') cancelled = true
         if (data === 'incomplete') incomplete = true
+        if (data === 'delivery_failed' || data === 'delivery_partial' || data === 'delivery_unknown') deliveryState = data
         break
       case 'task.export': exportState = data; artifact = true; break
       case 'task.progress': missing = Array.isArray(data.tasks) && data.tasks.some(t => t?.status !== 'done'); break
@@ -102,7 +103,7 @@ export function createTaskOutcome({ scheduled = false } = {}) {
   }
   function finish(statusCode = 200) {
     if (uncertain || writes.size) return result('unknown', 'unconfirmed_effect')
-    if (executed && (error || cancelled || timedOut || statusCode >= 400 || (!approval && !question && (!ended || !answer)))) {
+    if (executed && (error || cancelled || timedOut || deliveryState || statusCode >= 400 || (!approval && !question && (!ended || !answer)))) {
       return result('partial', 'effect_executed')
     }
     if (timedOut) return result('failed', 'timeout')
@@ -120,6 +121,9 @@ export function createTaskOutcome({ scheduled = false } = {}) {
     if (exportState === 'succeeded') return fallback ? result('partial', 'report_incomplete') : result('completed', 'export_delivered')
     if (exportState) return result('unknown', 'export_unconfirmed')
     if (missingAnswer || !answer) return result('failed', 'missing_answer')
+    if (deliveryState === 'delivery_failed') return result('failed', 'missing_delivery_evidence')
+    if (deliveryState === 'delivery_partial') return result('partial', 'partial_delivery_evidence')
+    if (deliveryState === 'delivery_unknown') return result('unknown', 'delivery_unconfirmed')
     const ok = [...results.values()].filter(Boolean).length
     if (report && !files.size) return result(ok ? 'partial' : 'failed', 'missing_report')
     if (report?.failed?.length || (Array.isArray(report?.formats) && report.formats.some(format => !files.has(format)))) return result('partial', 'missing_format')

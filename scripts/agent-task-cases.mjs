@@ -245,7 +245,8 @@ const scenario = (id, status, run, expectations) => ({ id, expected: { status, .
 export const taskCases = [
   scenario('expense.balance', 'completed', () => expense(true)),
   scenario('expense.unverified', 'partial', () => expense(true, true)),
-  scenario('expense.reply-only', 'failed', () => expense(false), { runtime: 'completed' }),
+  // Known runtime false completion is fixed by the current-turn delivery gate.
+  scenario('expense.reply-only', 'failed', () => expense(false)),
   scenario('search.recovered', 'completed', () => search('recovered'), { recovered: true }),
   scenario('search.partial', 'partial', () => search('partial')),
   scenario('search.budget', 'partial', () => search('limited'), { denied: 1 }),
