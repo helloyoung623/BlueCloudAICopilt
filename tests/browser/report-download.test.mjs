@@ -48,7 +48,7 @@ const frame = (event, data) => `event: ${event}\ndata: ${JSON.stringify(data)}\n
  * 播一轮「先检索、再整理成报告」的 SSE：tool.call / tool.result / report.file… / 正文。
  * files 是要下发的报告文件（format + 名称 + 渲染结果）。
  */
-async function streamReportTurn(page, mock, files, { answer = "<p>已根据本轮检索到的标题与摘要整理成报告。</p>" } = {}) {
+async function streamReportTurn(page, mock, files, { answer = "<p>已根据本轮检索到的标题与摘要整理成报告。</p>", requestedFormats = files.map(file=>file.format), failed = [] } = {}) {
   mock.hold({ summary: "正在检索相关资料", title: "资料检索" });
   assert.ok(await sendMessage(page, "帮我调研一下 2026 年国内大模型价格战"), "应能发出调研请求");
   const session = await mock.waitForSession();
@@ -68,7 +68,7 @@ async function streamReportTurn(page, mock, files, { answer = "<p>已根据本�
     icon: "react-generate",
     running: "正在整理调研报告",
     round: 1,
-    args: { formats: files.map(file => file.format) },
+    args: { formats: requestedFormats },
   })), true);
   assert.equal(session.write(frame("tool.result", {
     callId: "report-1",
@@ -77,9 +77,9 @@ async function streamReportTurn(page, mock, files, { answer = "<p>已根据本�
     ok: true,
     round: 1,
     output: {
-      formats: files.map(file => file.format),
+      formats: requestedFormats,
       files: files.map(file => ({ name: file.name, format: file.format, size: file.rendered.bytes.length })),
-      failed: [],
+      failed,
     },
   })), true);
   files.forEach((file, index) => {
@@ -431,10 +431,16 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     const conversationId=session.body.reportExport.conversationId;
     const job={owner,conversationId,id:jobId,requestKey:session.body.reportExport.key,title:REPORT.title,formats:["docx","md"],state:"queued",notified:false,fileIds:[]};
     mock.reportJobs.set(jobId,job);
+    assert.equal(session.write(frame("tool.result",{
+      callId:"report-queue",name:"report",label:"整理调研报告",ok:true,
+      output:{formats:job.formats,files:[],failed:[],background:{accepted:true}},
+    })),true);
     assert.equal(session.beginAnswer(`<p>已根据本轮检索到的资料整理成《${REPORT.title}》。</p><p>正文原样保留。</p>`),true);
     assert.equal(session.finish(),true);
     await waitForIdle(page);
     await waitForText(page,"未能确认后台队列通知，请刷新后重试");
+    await waitForText(page,"Word / Markdown 格式尚未确认生成成功。");
+    assert.equal(await page.$eval("[data-chat-scroll]",node=>node.innerText.includes("可下载 Word")),false);
     assert.ok(await clickText(page,"重试"));
     for(let i=0;i<50&&!job.notified;i++)await sleep(100);
     assert.equal(job.notified,true);
@@ -449,17 +455,25 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     assert.ok(oldAnswer);
     oldAnswer.text += "<p>报告内容已整理，文件会在后台导出。关闭网页不影响已经启动的导出；状态、文件及重试入口在本会话下方。</p>";
     await login(owner);
-    job.state="failed";
+    mock.cloudReports.set(owner+"/"+fileId,{id:fileId,conversationId,runId:session.body.runId,name:DOCX_NAME,format:"docx",mime:DOCX.mime,bytes:DOCX.bytes,reportRequestKey:job.requestKey});
+    job.fileIds.push(fileId);job.state="failed";
     await waitForText(page,task.title);
     assert.ok(await clickSidebarTask(page,task.title));
     await waitForText(page,"部分或全部报告文件导出失败");
+    await waitForText(page,"可下载 Word 文件");
+    await waitForText(page,"Markdown 格式未生成成功。");
+    await page.waitForSelector(cardSelector(fileId),{visible:true});
+    assert.equal(await page.$$(cardSelector(fileId2)).then(values=>values.length),0);
     assert.ok(await clickText(page,"重试"));
     for(let i=0;i<50&&job.state!=="queued";i++)await sleep(100);
     assert.equal(job.state,"queued");
     mock.cloudReports.set(owner+"/"+fileId,{id:fileId,conversationId,runId:session.body.runId,name:DOCX_NAME,format:"docx",mime:DOCX.mime,bytes:DOCX.bytes,reportRequestKey:job.requestKey});
     mock.cloudReports.set(owner+"/"+fileId2,{id:fileId2,conversationId,runId:session.body.runId,name:secondName,format:"md",mime:"text/markdown",bytes:Buffer.from("# retained"),reportRequestKey:job.requestKey});
-    job.fileIds.push(fileId,fileId2);job.state="succeeded";
+    job.fileIds.push(fileId2);job.state="succeeded";
     await page.waitForSelector(cardSelector(fileId),{visible:true,timeout:10000});
+    // Word was already visible in the partial state; wait for the new Markdown card as well.
+    await page.waitForSelector(cardSelector(fileId2),{visible:true,timeout:10000});
+    await waitForText(page,"可下载 Word / Markdown 文件");
     assert.equal(mock.cloudReports.size,2);
     // Same ready projection powers the original task artifact menu.
     await clickAria(page,"产物");
@@ -490,6 +504,7 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     await page.waitForFunction(id=>{const c=document.querySelector(`[data-artifact-id="${id}"]`);const row=c?.closest("[data-message-index]"); const actions=row?.querySelector(".ac-actions");return c&&actions&&c.compareDocumentPosition(actions)&Node.DOCUMENT_POSITION_FOLLOWING;},{timeout:10000},fileId);
     assert.equal(await page.evaluate(()=>document.body.innerText.includes("报告内容已整理，文件会在后台导出")),false);
     await waitForText(page,"可下载 Word / Markdown 文件");
+    assert.equal(await page.$eval("[data-chat-scroll]",node=>node.innerText.includes("Markdown 格式未生成成功。")),false);
     // Other account cannot read the queue or published file.
     await login(other);
     assert.deepEqual(await page.evaluate(async conversationId=>(await (await fetch("/api/agent-jobs?conversationId="+conversationId,{headers:{Authorization:"Bearer "+JSON.parse(localStorage.getItem("wb:model-access")).token}})).json()).jobs,conversationId),[]);
@@ -527,6 +542,7 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     assert.ok(await clickSidebarTask(page,task.title));
     await page.waitForFunction(selector=>!document.querySelector(selector),{},cardSelector(fileId));
     await page.waitForSelector(cardSelector(fileId2));
+    await waitForText(page,"Word 格式已生成，当前没有可下载文件。");
     // Simulate deleting the source and recreating a task with its recycled numeric ID.
     const old=mock.cloudRows.get(owner);
     mock.cloudRows.set(owner,{...old,revision:old.revision+1,conversations:[{...task,title:"新任务不应关联旧报告",messages:task.messages.map(m=>({...m,reportExportKey:"aaaaaaaa-bbbb-4ccc-addd-eeeeeeeeeeee"}))}]});
@@ -542,4 +558,37 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     for(let i=0;i<50&&!mock.cloudReports.get(owner+'/'+fileId2)?.deleted_at;i++)await sleep(100);
     assert.ok(mock.cloudReports.get(owner+'/'+fileId2)?.deleted_at);
   },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
+});
+
+test("同步报告部分生成成功：正文区分生成与实际下载，可下载成功文件且失败格式不出现假卡片", {timeout:90000}, async () => {
+  await withPage(browser,app,async ({page,mock}) => {
+    await startInRealMode(page);
+    const answer=`<p>已根据本轮检索到的资料整理成《${REPORT.title}》，可下载 Word 文件。</p><p>报告正文。</p><p>PDF 格式这次没有生成成功，其他格式和上面的内容照常可用。</p>`;
+    await streamReportTurn(page,mock,[{name:DOCX_NAME,format:"docx",rendered:DOCX}],{answer,requestedFormats:["docx","pdf"],failed:["pdf"]});
+    await waitForText(page,"已生成 Word 文件，可下载 Word 文件");
+    await waitForText(page,"PDF 格式这次没有生成成功");
+    await page.waitForSelector(cardSelector("report-1"),{visible:true});
+    assert.equal(await page.$eval("[data-chat-scroll]",node=>node.innerText.includes("可下载 PDF")),false);
+    assert.equal(await page.$$(cardSelector("report-2")).then(values=>values.length),0);
+    await installDownloadCapture(page);
+    await page.hover(cardSelector("report-1"));
+    await page.click(cardSelector("report-1")+' button[aria-label="下载"]');
+    await page.waitForFunction(()=>window.__reportDownloads?.length===1);
+    assert.equal((await downloadsWithDigest(page))[0].sha,DOCX_SHA);
+  },{isolated:true,skipSplash:true});
+});
+
+test("同步报告已生成但实际保存失败：正文绝不宣称可下载", {timeout:90000}, async () => {
+  await withPage(browser,app,async ({page,mock}) => {
+    await startInRealMode(page);
+    await page.evaluateOnNewDocument(()=>Object.defineProperty(window,"indexedDB",{configurable:true,get:()=>undefined}));
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector(CHAT_TEXTAREA);
+    const answer=`<p>已根据本轮检索到的资料整理成《${REPORT.title}》，可下载 Word 文件。</p><p>报告正文。</p>`;
+    await streamReportTurn(page,mock,[{name:DOCX_NAME,format:"docx",rendered:DOCX}],{answer});
+    await waitForText(page,"已生成 Word 文件");
+    await waitForText(page,"文件没能保存到本地浏览器");
+    assert.equal(await page.$eval("[data-chat-scroll]",node=>node.innerText.includes("可下载 Word")),false);
+    assert.equal(await page.$$(cardSelector("report-1")).then(values=>values.length),0);
+  },{isolated:true,skipSplash:true});
 });

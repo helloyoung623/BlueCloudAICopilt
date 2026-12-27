@@ -6,6 +6,7 @@ import { issueModelToken } from './model-access.mjs'
 import { createAgentJobsHandler } from './agent-jobs.mjs'
 import { reportExportContext, reportJobProductEnabled, preparedReportPayload, enqueuePreparedReport, findExistingPreparedReport } from './report-job-product.mjs'
 import { renderReportFile } from './report-file.mjs'
+import { jobStore } from './agent-job-store.mjs'
 
 const secret='product-tests'
 const owner=randomUUID(), foreign=randomUUID(), key=randomUUID()
@@ -82,4 +83,30 @@ test('account-scoped product list is closed by default and exposes only requeste
   assert.equal((await call(token,{store,productEnabled:true},'-1')).status,400)
   assert.deepEqual((await call(token,{store,productEnabled:true})).body.jobs,[{id:key,state:'running'}])
   assert.deepEqual((await call(issueModelToken({secret,userId:foreign}),{store,productEnabled:true})).body.jobs,[])
+})
+
+test('报告结果清单只派生已处理格式，不返回删除文件 ID 或改变原全删过滤', async () => {
+  const formats = ['md','docx','pdf']
+  const ready = { file_id: randomUUID(), name: '保留.md', format: 'md', size_bytes: 128 }
+  const rows = [
+    { state:'failed', formats, completed_count:2, files:[ready] },
+    { state:'succeeded', formats, completed_count:3, files:[] },
+    { state:'running', formats, completed_count:1, files:[] },
+    { state:'failed', formats, files:[] },
+    { state:'failed', formats, completed_count:99, files:[] },
+  ]
+  const store = jobStore({ query(sql,args) {
+    assert.match(sql,/jsonb_array_length\(r.files\) end as completed_count/)
+    assert.match(sql,/f.owner_id=r.owner_id and f.ready=true/)
+    assert.deepEqual(args,[owner,'9'])
+    return { rows }
+  } })
+  const actual = await store.listProduct(owner,9)
+  assert.equal(actual.length,4)
+  assert.deepEqual(actual[0].completed_formats,['md','docx'])
+  assert.deepEqual(actual[0].files,[ready])
+  assert.deepEqual(actual[1].completed_formats,['md'])
+  assert.equal(actual[2].completed_formats,undefined)
+  assert.equal(actual[3].completed_formats,undefined)
+  assert.ok(actual.every(row=>!('completed_count' in row)))
 })
