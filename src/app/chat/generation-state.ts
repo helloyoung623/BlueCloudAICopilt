@@ -9,7 +9,7 @@ import type { Message } from "./types.ts";
 // 「生成中」= 请求开始 → 正文结束（answer.end）之间：这段时间里发送按钮是「暂停生成」，
 // 思考、工具执行、正文流式输出三个阶段都能停。
 // 状态按会话保存：切到别的会话不会中断后台生成，也不会把后台会话的暂停按钮带到当前会话。
-export type GenerationPhase = "thinking" | "body" | "idle";
+export type GenerationPhase = "thinking" | "body" | "waiting" | "idle";
 
 export type GenerationState = {
   runId: number;
@@ -35,6 +35,11 @@ export const endGeneration = (state: GenerationState): GenerationState => ({
   ...state,
   phase: "idle",
   generating: false,
+});
+
+// 等待明确意图确认：暂停生成而非结束本轮。
+export const waitForConfirmation = (state: GenerationState): GenerationState => ({
+  ...state, phase: "waiting", generating: false,
 });
 
 export const isGenerating = (state: GenerationState | undefined): boolean => Boolean(state?.generating);

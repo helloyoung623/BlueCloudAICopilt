@@ -15,7 +15,7 @@ function SlideThumb({ index, active, onClick }: { index: number; active: boolean
   const src = slideImage(index);
   return (
     <button onClick={onClick} className="flex gap-[8px] items-start shrink-0 cursor-pointer text-left">
-      <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)] text-center whitespace-nowrap w-[16px]">{index + 1}</span>
+      <span className="font-['TCloudNumber:Regular',sans-serif] text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)] text-center whitespace-nowrap w-[16px]">{index + 1}</span>
       <span className={`relative block h-[68px] w-[120px] rounded-[8px] ${src ? "" : "bg-white"}`}>
         <span aria-hidden className="absolute inset-0 rounded-[8px] overflow-hidden">
           {src ? <>
@@ -39,7 +39,7 @@ function HeaderTextButton({ path, viewBox, inset, label, onClick }: {
           <svg className="absolute block inset-0 size-full" fill="none" preserveAspectRatio="none" viewBox={viewBox}><path d={path} fill="black" fillOpacity="0.88" /></svg>
         </span>
       </span>
-      <span className="text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] text-center whitespace-nowrap">{label}</span>
+      <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] text-center whitespace-nowrap">{label}</span>
     </button>
   );
 }

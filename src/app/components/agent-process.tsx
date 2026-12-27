@@ -26,6 +26,7 @@ export type AgentStage = {
   actions: { label: string; icon: ToolKind }[];
   /** 当前阶段第一个执行中的动作索引。省略表示所有动作均已结束。 */
   pendingFrom?: number;
+  after?: ReactNode;
 };
 
 export type AgentProcessProps = {
@@ -36,6 +37,7 @@ export type AgentProcessProps = {
   durationMs?: number;
   intro?: ReactNode;
   onClosed?: () => void;
+  holdOpen?: boolean;
 };
 
 export const PROCESS_LAYOUT = "flex w-full max-w-[768px] flex-col gap-[12px] text-[14px] leading-[22px] text-black/85 [overflow-wrap:anywhere]";
@@ -182,12 +184,13 @@ function StageRecord({ stage, stopped }: { stage: AgentStage; stopped: boolean }
       </button>
       {open && <ToolRows stage={stage} stopped={stopped} />}
     </>}
+    {stage.after}
   </div>;
 }
 
 
 /** 每次任务用独立的 key。只传已发生的动作，历史记录传 instant。 */
-export function AgentProcess({ stages, running, stopped = false, instant = false, durationMs, intro, onClosed }: AgentProcessProps) {
+export function AgentProcess({ stages, running, stopped = false, instant = false, durationMs, intro, onClosed, holdOpen = false }: AgentProcessProps) {
   const active = running && !stopped;
   const records = stopped ? stages.filter(stage => stage.summary?.trim() || stage.actions.length) : stages;
   const hasIntro = stopped && Children.toArray(intro).some(node => typeof node !== "string" || node.trim());
@@ -203,13 +206,13 @@ export function AgentProcess({ stages, running, stopped = false, instant = false
   </div>;
   if (empty) return active ? <div className={PROCESS_LAYOUT}>{intro}<ToolLoading text={t("正在思考")} /></div> : null;
   return <StageTimeline stages={records} running={active} stopped={stopped} instant={instant}
-    durationMs={durationMs} intro={intro} onClosed={onClosed} />;
+    durationMs={durationMs} intro={intro} onClosed={onClosed} holdOpen={holdOpen} />;
 }
 
 // 动画只推进展示游标，流式数据继续进入消息。下一段和正文均等实际收起动画结束后再挂载。
-function StageTimeline({ stages, running, instant, stopped, durationMs, intro, onClosed }: {
+function StageTimeline({ stages, running, instant, stopped, durationMs, intro, onClosed, holdOpen }: {
   stages: AgentStage[]; running: boolean; instant: boolean; stopped: boolean;
-  durationMs?: number; intro?: ReactNode; onClosed?: () => void;
+  durationMs?: number; intro?: ReactNode; onClosed?: () => void; holdOpen: boolean;
 }) {
   const { t, locale } = useLocale();
   const reduced = useReducedMotion();
@@ -226,7 +229,7 @@ function StageTimeline({ stages, running, instant, stopped, durationMs, intro, o
   const count = stage.actions.length;
   const ready = skip || typed || !stage.summary;
   const next = current < stages.length - 1;
-  const closed = skip ? !running : phase === "closed";
+  const closed = !holdOpen && (skip ? !running : phase === "closed");
 
   useEffect(() => {
     if (closed) onClosedRef.current?.();
@@ -234,14 +237,14 @@ function StageTimeline({ stages, running, instant, stopped, durationMs, intro, o
   useEffect(() => {
     if (skip || phase !== "live" || !ready) return;
     const reveal = shown < count;
-    if (!reveal && !next && running) return;
+    if (!reveal && !next && (running || holdOpen)) return;
     const timer = window.setTimeout(() => {
       if (reveal) setShown(n => n + 1);
       else if (next) setPhase(count > 1 ? "fold" : "pause");
       else setPhase("finish");
     }, reveal ? 180 : 240);
     return () => window.clearTimeout(timer);
-  }, [skip, phase, ready, shown, count, next, running]);
+  }, [skip, phase, ready, shown, count, next, running, holdOpen]);
   useEffect(() => {
     if (skip || phase !== "pause") return;
     const timer = window.setTimeout(() => {
@@ -256,7 +259,7 @@ function StageTimeline({ stages, running, instant, stopped, durationMs, intro, o
   const history = closed ? stages : stages.slice(0, current + (phase === "pause" ? 1 : 0));
   const finishing = phase === "finish";
   const folding = phase === "fold";
-  return <div className={PROCESS_LAYOUT} data-process-phase={closed ? "closed" : phase}>
+  return <div className={PROCESS_LAYOUT} data-process-phase={closed ? "closed" : holdOpen && !running && !stopped ? "waiting" : phase}>
     {closed && <ProcessDisclosure label={label} expanded={open} onToggle={() => setOpen(v => !v)} />}
     {(!closed || open) && <motion.div initial={false} animate={{ height: finishing ? 22 : "auto", opacity: finishing ? 0 : 1 }}
       transition={{ duration: 0.2 }} onAnimationComplete={() => { if (finishing) setPhase("closed"); }}
@@ -265,12 +268,13 @@ function StageTimeline({ stages, running, instant, stopped, durationMs, intro, o
       {history.map((record, i) => <StageRecord key={i} stage={record} stopped={stopped && i === stages.length - 1} />)}
       {!closed && phase !== "pause" && <div key={`live-${current}`} className="flex flex-col gap-[12px]">
         {stage.summary && <p><Typewriter instant={skip} text={t(stage.summary)} speed={24} onDone={() => setTyped(true)} /></p>}
-        {ready && <motion.div initial={false} animate={{ height: folding ? 22 : "auto", opacity: folding ? 0 : 1 }}
+        {ready && !(stage.after && count === 0 && !running) && <motion.div initial={false} animate={{ height: folding ? 22 : "auto", opacity: folding ? 0 : 1 }}
           transition={{ duration: 0.2 }} onAnimationComplete={() => { if (folding) setPhase("pause"); }} className="overflow-hidden">
           <ToolRows stage={{ ...stage, actions: stage.actions.slice(0, skip ? count : shown) }} live={running && !next} />
           {running && !next && (skip || shown === count) && (stage.pendingFrom ?? stage.actions.length) >= count &&
             <div className={count ? "mt-[12px]" : ""}><ToolLoading text={t("正在思考")} /></div>}
         </motion.div>}
+        {ready && (skip || shown >= count) && stage.after}
       </div>}
     </motion.div>}
   </div>;

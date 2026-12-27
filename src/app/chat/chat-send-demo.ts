@@ -1,15 +1,16 @@
 import type { RefObject } from "react";
 import type { ChatAttachment } from "../components/attachment-tray";
-import type { PptStage } from "../ppt/types";
+import type { PptStage, PptPageCount } from "../ppt/types";
 import { findLastIndex, freezePreviousMessages as freezePrevious } from "./conversation-state";
 import {
   RICH_TEXT_SAMPLE_LEAD, RICH_TEXT_SAMPLE_HTML, RICH_TEXT_SAMPLE_PLAIN,
-  RICH_TEXT_FOLLOW_UPS, PPT_FOLLOW_UPS, OUTLOOK_SAMPLE,
+  RICH_TEXT_FOLLOW_UPS, OUTLOOK_SAMPLE,
   OUTLOOK_FOLLOW_UPS, ONE_DRIVE_SAMPLE, ONEDRIVE_FOLLOW_UPS,
 } from "./demo-responses";
 import type { GenerationRunController } from "./generation-runs";
 import type { CardSample } from "./shortcut-routing";
 import type { Message } from "./types";
+import { newPptRequirement } from "../ppt/requirement-intent";
 
 type ApplyToConversation = (id: number, update: (messages: Message[]) => Message[]) => void;
 
@@ -49,29 +50,34 @@ type DemoResponseInput = {
   convId: number;
   runId: number;
   shouldGeneratePpt: boolean;
+  pptPages: PptPageCount;
   cardDemo: CardSample;
   processStarted: number;
-  generationRuns: Pick<GenerationRunController, "schedule" | "clearState">;
+  generationRuns: Pick<GenerationRunController, "schedule" | "clearState" | "phaseWaiting">;
   applyToConversation: ApplyToConversation;
   activeHistoryIdRef: RefObject<number | null>;
   setStage: (stage: PptStage) => void;
 };
 
 export function scheduleDemoResponse({
-  convId, runId, shouldGeneratePpt, cardDemo, processStarted,
+  convId, runId, shouldGeneratePpt, pptPages, cardDemo, processStarted,
   generationRuns, applyToConversation, activeHistoryIdRef, setStage,
 }: DemoResponseInput): void {
   // 以下为演示态：PPT 生成 / OneDrive / Outlook 卡片仍使用本地脚本
   generationRuns.schedule(convId, runId, () => {
     if (shouldGeneratePpt) {
+      const intentConfirmation = newPptRequirement(runId, pptPages);
       applyToConversation(convId, prev => {
         const next = [...prev];
-        const idx = findLastIndex(next, m => m.role === "process" && m.thinking);
-        if (idx !== -1) next[idx] = { ...next[idx], thinking: false, processDurationMs: Date.now() - processStarted };
-        next.push({ role: "ai", needsTypewriter: true, at: Date.now(), text: "好的，我来帮您生成PPT。需要先确认演示场景、受众、页数和风格，以便提供针对性的内容结构。", followUps: PPT_FOLLOW_UPS });
+        const idx = findLastIndex(next, m => m.role === "process" && m.thinking && m.runId === runId);
+        if (idx !== -1) next[idx] = { ...next[idx], thinking: false, processDurationMs: Date.now() - processStarted, waitingIntentId: intentConfirmation.id };
+        // 等待是执行过程状态，确认记录只保存结构化表单，不生成普通 AI 回复或推荐。
+        next.push({ role: "ai", at: Date.now(), text: "", runId, intentConfirmation });
         return next;
       });
+      generationRuns.phaseWaiting(convId, runId);
       generationRuns.schedule(convId, runId, () => { if (activeHistoryIdRef.current === convId) setStage("requirement"); }, 400);
+      return; // PPT 本轮还未结束，等待用户手动确认后用原 runId 继续。
     } else if (cardDemo) {
       applyToConversation(convId, prev => {
         const next = [...prev];

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
 import {
-  AgentProcess, type AgentProcessProps, PROCESS_LAYOUT, ProcessDisclosure, TaskIcon, ToolLoading, ToolRows,
+  AgentProcess, type AgentProcessProps, type AgentStage, PROCESS_LAYOUT, ProcessDisclosure, TaskIcon, ToolLoading, ToolRows,
   Typewriter, durationLabel, runningActionText, toolIcon,
 } from "../components/agent-process";
-import type { AgentRound, LocalDeletionStage, ProcessPreset, ProcessVariant, ToolKind } from "./types";
+import type { AgentRound, LocalDeletionStage, Message, ProcessPreset, ProcessVariant, ToolKind } from "./types";
 import { useLocale } from "../i18n";
 
 // 执行意图规范（过程透明度）里的 12 种 type 与 Figma 10083:64848 的 12 个图标一一对应。
@@ -106,15 +106,15 @@ const PROCESS_PRESETS: Record<ProcessVariant, ProcessPreset> = {
       { label: "拆解叙事层级与重点", icon: "react-analyze" },
       { label: "编排页面顺序与标题", icon: "react-generate" },
       { label: "核对大纲的完整与均衡", icon: "react-check" },
-      { label: "输出可确认的大纲", icon: "react-summarize" },
+      { label: "输出内部生成的大纲", icon: "react-summarize" },
     ],
   },
   ppt: {
-    summary: "大纲已确认，接下来逐页补充正文、图表和配图。",
+    summary: "大纲已生成，接下来逐页补充正文、图表和配图。",
     running: "正在生成页面内容",
     title: "页面生成",
     actions: [
-      { label: "载入已确认的大纲", icon: "react-read" },
+      { label: "载入已生成的大纲", icon: "react-read" },
       { label: "撰写每页正文内容", icon: "react-generate" },
       { label: "匹配版式与配图方案", icon: "react-analyze" },
       { label: "渲染页面与图表", icon: "react-execute" },
@@ -229,14 +229,60 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
     durationMs={durationMs} intro={intentBlocks} onClosed={onGoalDone} />;
 }
 
-function MergedProcess({ presets, durationMs }: { presets: ProcessPreset[]; durationMs?: number }) {
+// 同一次 PPT 从需求到最后结果持续使用同一 AgentProcess 实例；已完成阶段及其确认记录按原序追加。
+function PptRunProcess({ items, waitingIntent, intentBlocks, finished, onProgress, onClosed }: {
+  items: { message: Message; index: number; after?: ReactNode }[];
+  waitingIntent?: { intro: string; pending: boolean };
+  intentBlocks?: ReactNode[];
+  finished: boolean;
+  onProgress?: (index: number, p: { shown: number; batchStart: number }) => void;
+  onClosed: () => void;
+}) {
+  const active = [...items].reverse().find(item => item.message.thinking);
+  const first = items[0].message;
+  const stopped = items.some(item => item.message.stopped);
+  const activePreset = active && (active.message.preset ?? PROCESS_PRESETS[active.message.variant ?? "requirement"]);
+  const shown = active?.message.progress?.shown ?? 0;
+  const progressRef = useRef(onProgress);
+  progressRef.current = onProgress;
+  useEffect(() => {
+    if (!active || !activePreset || stopped || shown >= activePreset.actions.length) return;
+    const timer = window.setTimeout(() => progressRef.current?.(active.index, { shown: shown + 1, batchStart: shown }), shown ? 900 + Math.floor(Math.random() * 700) : 320);
+    return () => window.clearTimeout(timer);
+  }, [active?.index, activePreset, stopped, shown]);
+  const stages: AgentStage[] = items.map(({ message, after }, i) => {
+    const preset = message.preset ?? PROCESS_PRESETS[message.variant ?? "requirement"];
+    const count = message.thinking ? message.progress?.shown ?? 0 : preset.actions.length;
+    const confirmation = i === 0 ? intentBlocks : undefined;
+    return {
+      summary: preset.summary ?? preset.running, title: preset.title,
+      actions: preset.actions.slice(0, count),
+      pendingFrom: message.thinking ? message.progress?.batchStart ?? 0 : count,
+      after: confirmation || after ? <>{confirmation}{after}</> : undefined,
+    };
+  });
+  // 等待本身是原工具组之后的同一过程节点。让前一组沿用原200ms折叠及默认收起，
+  // 用户仍可手动展开它；确认后原位置由大纲阶段接续，不另造用时或独立回复。
+  if (waitingIntent?.pending) stages.push({
+    actions: [],
+    after: <div data-testid="process-waiting-intent" role="status">
+      <ToolRows live stage={{ summary: "", actions: [{ label: "正在等待确认", icon: toolIcon("ask_user_question") }], pendingFrom: 0 }} />
+    </div>,
+  });
+  const durationMs = items.every(({ message }) => message.processDurationMs != null)
+    ? items.reduce((sum, { message }) => sum + (message.processDurationMs ?? 0), 0) : undefined;
+  return <AgentProcess stages={stages} running={!!active} stopped={stopped} instant={Boolean(first.instant)}
+    holdOpen={!finished && !stopped} durationMs={durationMs} onClosed={onClosed} />;
+}
+
+function MergedProcess({ presets, durationMs, intro }: { presets: ProcessPreset[]; durationMs?: number; intro?: ReactNode }) {
   const rounds = presets.map(preset => ({
     summary: preset.summary ?? preset.running,
     title: preset.title,
     actions: preset.actions,
     progress: { shown: preset.actions.length, batchStart: preset.actions.length },
   }));
-  return <ChatTimeline rounds={rounds} running={false} instant stopped={false} durationMs={durationMs} />;
+  return <ChatTimeline rounds={rounds} running={false} instant stopped={false} durationMs={durationMs} intro={intro} />;
 }
 
-export { TaskIcon, ExecutionProcess, MergedProcess, PROCESS_PRESETS, Typewriter, intentIcon, runningActionText };
+export { TaskIcon, ExecutionProcess, PptRunProcess, MergedProcess, PROCESS_PRESETS, Typewriter, intentIcon, runningActionText };

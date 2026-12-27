@@ -26,7 +26,7 @@ import { finalizeInterruptedMessages, isGenerating } from "./generation-state";
 import type { useGenerationRuns } from "./use-generation-runs";
 import { sendOperation } from "./send-operation.ts";
 import { newReportExport } from "./report-jobs";
-import type { PptStage } from "../ppt/types";
+import type { PptStage, PptPageCount } from "../ppt/types";
 import { inputDraftScopeKey } from "./input-drafts";
 import { cloudConversationAccount } from "./cloud-conversations";
 import type { ProjectItem } from "../projects/types";
@@ -72,6 +72,7 @@ type SendContext = {
   workbenchMode: boolean;
   setWorkbenchMode: (mode: boolean) => void;
   pptGeneration: boolean;
+  pptPages: PptPageCount;
   setPptGeneration: (enabled: boolean) => void;
   setStage: (stage: PptStage) => void;
 };
@@ -81,7 +82,7 @@ export function useChatSend({
     setHistory, activeHistoryIdRef, nextHistoryId, setActiveHistoryId, activeProjectId,
     selectedProjectId, setSelectedProjectId, setActiveProjectId, projectsRef,
     modeSwitchSeq, persistLocalApproval, applyTasks, detailContentRef, workbenchMode,
-    setWorkbenchMode, pptGeneration, setPptGeneration, setStage,
+    setWorkbenchMode, pptGeneration, pptPages, setPptGeneration, setStage,
 }: SendContext) {
   const { t } = useLocale();
   const { hasDemoUsage, consumeDemoUsage, usageNotice } = useDemoMode();
@@ -395,7 +396,7 @@ export function useChatSend({
     // 收到真实 tool.call 后才按模型选择的工具追加步骤；若整轮无工具，answer.start 会直接收起这条 process。
     const processStarted = Date.now();
     const initialProcess: Message = shouldGeneratePpt
-      ? { role: "process", text: "", thinking: true, variant: "requirement", runId }
+      ? { role: "process", text: "", thinking: true, variant: "requirement", runId, pptRun: true }
       : useRealAgent
         ? {
           role: "process",
@@ -535,7 +536,7 @@ export function useChatSend({
     }
 
     scheduleDemoResponse({
-      convId, runId, shouldGeneratePpt, cardDemo, processStarted,
+      convId, runId, shouldGeneratePpt, pptPages, cardDemo, processStarted,
       generationRuns, applyToConversation, activeHistoryIdRef, setStage,
     });
   };

@@ -14,7 +14,7 @@ import type { ChatAttachment } from "../components/attachment-tray";
 import { KubaiIcon, kubaiNameFromUrl } from "../components/kubai-icon";
 import { OneDriveCard, OutlookCard, RESULT_CARD_CSS } from "../components/result-cards";
 import type { QuotePayload } from "../components/result-cards";
-import { PptResultMessage } from "../components/ppt-result";
+import { PptResultMessage, PPT_RESULT_TEXT, PPT_RESULT_TEXT_LENGTH } from "../components/ppt-result";
 import type { ProjectFiles } from "../components/project-files";
 import { OperationMenu } from "../components/operation-menu";
 import { RichText, RICH_TEXT_CSS, normalizeAiHtml, visibleTextLength, truncateHtmlByVisibleText } from "../components/rich-text";
@@ -23,7 +23,7 @@ import { automationIconSrc, cardSubtitle, cardSubtitleFromSummary } from "../com
 import { useDismissOnOutside } from "../components/automation/hooks";
 import type { AutomationIcon, AutomationCardStatus, ScheduleState } from "../components/automation/types";
 import { PROCESS_ANSWER_SPACING } from "../components/agent-process";
-import { ExecutionProcess, MergedProcess, PROCESS_PRESETS, Typewriter } from "./execution-process";
+import { ExecutionProcess, PptRunProcess, MergedProcess, PROCESS_PRESETS, Typewriter } from "./execution-process";
 import { ChatInput } from "./ChatInput";
 import { useChatDomain } from "./chat-domain";
 import { canRetryUserMessage, getAnswerDoneKey } from "./conversation-state";
@@ -481,6 +481,43 @@ function IntentConfirmationMessage({ msg, index, className, advance, instant = f
   );
 }
 
+// 成功 AI 回复（含 PPT 产物）的同一操作栏：复制、实际来源、消息时间；失败重试仍由原失败消息入口负责。
+function AiMessageActions({ copied, onCopy, sources, timeLabel, isLastAi, shouldType, testId }: {
+  copied: boolean; onCopy: () => void; sources: Message["sources"]; timeLabel: string;
+  isLastAi?: boolean; shouldType: boolean; testId?: string;
+}) {
+  const { t } = useLocale();
+  return (
+            <div
+              // 历史消息（重新进入/切换对话）不播入场动画：仅保留 hover 的 opacity 过渡
+              data-testid={testId}
+              style={{ animation: shouldType ? undefined : "none" }}
+              // 操作项距回答统一 12px（容器 gap），卡片回答与其它回答一致
+              className={`ac-actions flex items-center gap-[8px] transition-opacity ${isLastAi ? "" : "opacity-0 group-hover/ai:opacity-100"}`}
+            >
+              <SmallTip label={t(copied ? "已复制" : "复制")} side="top">
+                <button
+                  type="button"
+                  aria-label={t("复制")}
+                  onClick={onCopy}
+                  className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#f2f2f2] hover:opacity-100"
+                >
+                  <img src={copied ? "/assets/msg-copy-success.svg" : "/assets/msg-copy.svg"} alt="" className={copied ? "size-[16px]" : "size-[24px]"} />
+                </button>
+              </SmallTip>
+              {/* 来源：每条来源 20px 徽标（16px logo / favicon / 文件 icon），最多 3 个重叠 -8px +「N个来源」。
+                  只有消息带真实来源（检索工具 / 搜索卡片）时才显示；纯模型回答不显示。 */}
+              {Boolean(sources?.length) && <SourceBadges sources={sources!} />}
+              {/* 回答时间：来源右侧，统一格式 YYYY-MM-DD HH:mm，空值显示 -- 占位；与来源同排、随操作项一起出现。 */}
+              {timeLabel && (
+                <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.001em] text-[rgba(0,0,0,0.38)] tabular-nums">
+                  {timeLabel}
+                </span>
+              )}
+            </div>
+  );
+}
+
 function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportPending }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
   intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean };
@@ -512,18 +549,18 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
   const [copied, setCopied] = useState(false);
   // 操作栏时间：用户消息（Figma 9369:50206）与 AI 回复（Figma 160:191757 来源右侧）都显示。
   // 老历史没有 at 就不显示，绝不拿「现在」冒充。
-  const timeLabel = msg.role === "user" || msg.role === "ai" ? formatMessageTime(msg.at) : "";
+  const timeLabel = msg.role === "user" || msg.role === "ai" || msg.role === "result" ? formatMessageTime(msg.at) : "";
   // 复制：Figma 2459:8219 .copy Icon 有 Default（copy-line）与 success（勾）两态，
   // 点击后先切勾并保持 1.5s 再复位；写入剪贴板失败则立刻收回，不假装成功。
   const handleCopy = () => {
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1500);
-    copyMessage(msg.plainText ?? msg.text ?? "", msg.inputTokens).catch(() => setCopied(false));
+    copyMessage(msg.role === "result" ? PPT_RESULT_TEXT : msg.plainText ?? msg.text ?? "", msg.inputTokens).catch(() => setCopied(false));
   };
   // 富文本打字机：按可见字符数逐字揭示 HTML，既保留 Figma 2759:15863 标签样式（列表圆点/加粗/标题），
   // 又恢复「打完字才算完成」的链路 —— 卡片、操作项、推荐问题、侧栏 loading 都依赖 textDone。
   const fullHtml = msg.role === "ai" ? (msg.html ?? normalizeAiHtml(msg.text ?? "")) : "";
-  const targetLen = visibleTextLength(fullHtml);
+  const targetLen = msg.role === "result" ? PPT_RESULT_TEXT_LENGTH : visibleTextLength(fullHtml);
   // 本轮新产生的正文逐字显示，历史消息直接显示全文。
   const shouldType = Boolean(msg.needsTypewriter);
   const [revealed, setRevealed] = useState(() => shouldType ? 0 : Number.MAX_SAFE_INTEGER);
@@ -573,7 +610,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
   useEffect(() => {
     if (recommendationKey && isLastAi && actionsShown) onRecommendationsShown?.(recommendationKey);
   }, [recommendationKey, isLastAi, actionsShown, onRecommendationsShown]);
-  const autoAdvance = msg.role === "user" || msg.role === "result" || (msg.role === "ai" && (Boolean(msg.thinking) || Boolean(msg.streaming)));
+  const autoAdvance = msg.role === "user" || (msg.role === "result" && !shouldType) || (msg.role === "ai" && (Boolean(msg.thinking) || Boolean(msg.streaming)));
   useEffect(() => { if (autoAdvance) advance(index); }, [autoAdvance, advance, index]);
   if (msg.role === "user") {
     return (
@@ -630,7 +667,8 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
     <div className="w-full max-w-[768px]"><ExecutionProcess key={msg.runId} running={Boolean(msg.thinking)} stopped={Boolean(msg.stopped)} waitingApproval={Boolean(msg.waitingApproval)} processStatus={msg.processStatus} localDeletionStage={msg.localDeletionProcess?.stage} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} durationMs={msg.processDurationMs} intentBlocks={intentBlocks} waitingIntent={waitingIntent} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onGoalDone={() => { advance(index); if (msg.processDurationMs != null && msg.runId != null && !instant) onProcessClosed(msg.runId); }} /></div>
   );
   if (msg.role === "result") return (
-    <div className="w-full max-w-[768px]"><PptResultMessage onOpen={() => onOpenPpt?.()} onRegenerate={onRegeneratePpt} /></div>
+    <div className="group/ai w-full max-w-[768px]"><PptResultMessage onOpen={() => onOpenPpt?.()} visibleChars={textDone ? PPT_RESULT_TEXT_LENGTH : revealed} showFile={textDone}
+      actions={actionsShown && <AiMessageActions copied={copied} onCopy={handleCopy} sources={msg.sources} timeLabel={timeLabel} isLastAi={isLastAi} shouldType={shouldType} testId="ppt-result-actions" />} /></div>
   );
   return (
     <div className="group/ai w-full max-w-[768px]">
@@ -673,34 +711,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
           </div>
           {/* 回答下方的操作项（Figma MessageActions）：复制 / 来源 / 时间。
               所有 AI 回答都有复制/来源；最后一条消息常显，之后降为 hover 显示 */}
-          {actionsShown && (
-            <div
-              // 历史消息（重新进入/切换对话）不播入场动画：仅保留 hover 的 opacity 过渡
-              style={{ animation: shouldType ? undefined : "none" }}
-              // 操作项距回答统一 12px（容器 gap），卡片回答与其它回答一致
-              className={`ac-actions flex items-center gap-[8px] transition-opacity ${isLastAi ? "" : "opacity-0 group-hover/ai:opacity-100"}`}
-            >
-              <SmallTip label={t(copied ? "已复制" : "复制")} side="top">
-                <button
-                  type="button"
-                  aria-label={t("复制")}
-                  onClick={handleCopy}
-                  className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#f2f2f2] hover:opacity-100"
-                >
-                  <img src={copied ? "/assets/msg-copy-success.svg" : "/assets/msg-copy.svg"} alt="" className={copied ? "size-[16px]" : "size-[24px]"} />
-                </button>
-              </SmallTip>
-              {/* 来源：每条来源 20px 徽标（16px logo / favicon / 文件 icon），最多 3 个重叠 -8px +「N个来源」。
-                  只有消息带真实来源（检索工具 / 搜索卡片）时才显示；纯模型回答不显示。 */}
-              {Boolean(msg.sources?.length) && <SourceBadges sources={msg.sources!} />}
-              {/* 回答时间：来源右侧，统一格式 YYYY-MM-DD HH:mm，空值显示 -- 占位；与来源同排、随操作项一起出现。 */}
-              {timeLabel && (
-                <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.001em] text-[rgba(0,0,0,0.38)] tabular-nums">
-                  {timeLabel}
-                </span>
-              )}
-            </div>
-          )}
+          {actionsShown && <AiMessageActions copied={copied} onCopy={handleCopy} sources={msg.sources} timeLabel={timeLabel} isLastAi={isLastAi} shouldType={shouldType} />}
           {/* 延展问题（Figma 9925:54837 / 9787:71282）：白底、#F2F2F2 描边、r8、p 8/12；hover 变 #F2F2F2 灰底并去描边；短问句贴内容宽，长问句自动撑满换行。仅消息流末尾（最新）AI 回答显示推荐问题，发新消息后旧回答的推荐问题消失 */}
           {msg.followUps && isLastAi && actionsShown && (
             <div className="flex flex-col gap-[12px]">
@@ -1283,12 +1294,38 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   // 历史消息靠消息自身的 instant 标记判断（handleSelectHistory 载入时打标），
   // 新发送的消息不带标记 → 仍有打字与执行过程动画。不再按会话切换推断，避免误判新消息。
 
+  // 新 PPT 同轮的执行过程从首条需求记录开始就保持一个容器；后续阶段只追加数据，不另挂「用时」。
+  const livePptGroups = new Map<number, { items: { message: Message; index: number; after?: ReactNode }[]; resultIndex?: number }>();
+  const livePptMembers = new Set<number>();
+  const livePptResults = new Map<number, number>();
+  let pptOwner: number | undefined;
+  messages.forEach((message, index) => {
+    if (message.role === "user") pptOwner = undefined;
+    if (message.role === "process" && message.pptRun) {
+      pptOwner = index;
+      livePptGroups.set(index, { items: [{ message, index }] });
+      return;
+    }
+    if (pptOwner === undefined || message.runId !== messages[pptOwner].runId) return;
+    const group = livePptGroups.get(pptOwner)!;
+    if (message.role === "process" && message.variant && !message.controlledProcess) {
+      group.items.push({ message, index });
+      livePptMembers.add(index);
+    } else if (message.role === "ai" && message.pptOutline) {
+      group.items[group.items.length - 1].after = <p>{message.text}</p>;
+      livePptMembers.add(index);
+    } else if (message.role === "result") {
+      group.resultIndex = index;
+      livePptResults.set(index, message.runId!);
+      pptOwner = undefined;
+    }
+  });
   // 只合并同一次 PPT 生成的阶段，避免把会话中其他轮次的真实过程也收进去。
   const pptGroups = new Map<number, Message[]>();
   let pendingPpt: number[] = [];
   messages.forEach((message, index) => {
     if (message.role === "user") pendingPpt = [];
-    if (message.role === "process" && message.variant && !message.controlledProcess && !message.localDeletionProcess) {
+    if (message.role === "process" && message.variant && !message.controlledProcess && !message.localDeletionProcess && !message.pptRun && !livePptMembers.has(index)) {
       pendingPpt.push(index);
     }
     if (message.role === "result" && pendingPpt.length) {
@@ -1303,13 +1340,13 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   // 正在等待下一轮确认的执行过程：对应的确认消息引导文案与等待态收在过程里，不再单独渲染。
   const waitingIntentOwners = new Set(messages.flatMap(message => message.role === "process" && message.waitingIntentId ? [message.waitingIntentId] : []));
   // 折叠消息不参与相邻间距判定：隐藏的回答、已并入过程 / 被过程接管的确认记录跳过，跟上一条可见消息取间距。
-  const isCollapsedMessage = (message: Message): boolean => (message.hidden && !message.sendState)
+  const isCollapsedMessage = (message: Message): boolean => (message.hidden && !message.sendState) || Boolean(message.intentConfirmation?.pptRequirement)
     || Boolean(message.intentConfirmation && (waitingIntentOwners.has(message.intentConfirmation.id)
       || (message.intentConfirmation.status === "completed" && absorbedIntentIds.has(message.intentConfirmation.id))));
   // 执行过程里展示的意图确认记录：每轮「引导文案 + 用户已回答问题」按顺序排进过程（gap 12px）。
   const introTextOf = (intro: string | undefined): string => (intro || "").replace(/<[^>]*>/g, "").trim() || t("好的，我先确认几个细节。");
   const intentBlocksOf = (message: Message): ReactNode[] => intentRoundsOf(message).flatMap((round, i) => [
-    <p key={`intent-intro-${i}`} className="whitespace-pre-wrap">{introTextOf(round.intro)}</p>,
+    ...(round.group.pptRequirement ? [] : [<p key={`intent-intro-${i}`} className="whitespace-pre-wrap">{introTextOf(round.intro)}</p>]),
     <IntentAnsweredQuestions key={`intent-answered-${i}`} group={round.group} variant="process" />,
   ]);
   // 过程正在等待下一轮确认：沿用对应确认消息的引导文案与等待状态，收进过程一起展示。
@@ -1321,6 +1358,9 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   // 间距：执行过程/任务完成 → 回答 = 12px（Figma _AIMessage 内部 gap，紧凑贴合）；其余消息之间 = 32px
   const spacingBefore = (i: number): string => {
     if (i === 0) return "";
+    // 同一 PPT 执行过程的完成回复沿用普通 Agent「用时 → 回答」的 12px 间距，
+    // 不能因为结果存储为 role=result 而落到相邻独立消息的 32px。
+    if (livePptResults.has(i)) return PROCESS_ANSWER_SPACING;
     const prevMsg = [...messages.slice(0, i)].reverse().find(message => !isCollapsedMessage(message));
     if (!prevMsg) return "";
     const prev = prevMsg.role;
@@ -1370,7 +1410,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   const prefersReducedMotion = useReducedMotion();
   const [readyIntentCardId, setReadyIntentCardId] = useState<string | null>(null);
   useEffect(() => {
-    if (!pendingIntentConfirmation) return;
+    if (!pendingIntentConfirmation || pendingIntentConfirmation.pptRequirement) return;
     if (pendingIntentMessage?.instant || prefersReducedMotion) { setReadyIntentCardId(pendingIntentConfirmation.id); return; }
     const delay = pendingIntentIntro.length * INTENT_TYPEWRITER_MS + INTENT_CARD_APPEAR_GAP_MS;
     const timer = window.setTimeout(() => setReadyIntentCardId(pendingIntentConfirmation.id), delay);
@@ -1403,13 +1443,16 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 stopTailFollow();
               }}>
               {messages.map((msg, i) => {
+                if (livePptMembers.has(i)) return <HiddenMessageReveal key={`${conversationId ?? "draft"}-${i}-ppt-merged`} index={i} advance={advance} />;
+                const livePptResultRun = livePptResults.get(i);
+                if (livePptResultRun !== undefined && !msg.instant && closedRun !== livePptResultRun) return null;
                 if (msg.intentConfirmation) {
                   // 确认完成后（或被等待中的执行过程接管时）引导文案与回答记录都在 Agent 执行过程里，这里只推进揭示指针。
                   const intentId = msg.intentConfirmation.id;
-                  if (waitingIntentOwners.has(intentId) || (msg.intentConfirmation.status === "completed" && absorbedIntentIds.has(intentId))) return (
+                  if (msg.intentConfirmation.pptRequirement || waitingIntentOwners.has(intentId) || (msg.intentConfirmation.status === "completed" && absorbedIntentIds.has(intentId))) return (
                     <HiddenMessageReveal key={`${conversationId ?? "draft"}-${i}-intent-absorbed`} index={i} advance={advance} />
                   );
-                  return (
+                  if (!msg.intentConfirmation.pptRequirement) return (
                     <IntentConfirmationMessage key={`${conversationId ?? "draft"}-${i}-intent-waiting`} msg={msg} index={i} className={spacingBefore(i)} advance={advance} instant={Boolean(msg.instant)} />
                   );
                 }
@@ -1439,13 +1482,26 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 const enterKey = enterKeyOf(conversationId, msg, i);
                 const enter = canEnter && !enterState.keys.has(enterKey);
                 enteredKeys.add(enterKey);
+                const livePpt = livePptGroups.get(i);
+                if (livePpt) return (
+                  <div key={rowKey} data-message-index={i} className={`w-full ${spacingBefore(i)}`}>
+                    <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
+                      <PptRunProcess items={livePpt.items} finished={livePpt.resultIndex !== undefined}
+                        waitingIntent={waitingIntentOf(msg)} intentBlocks={intentBlocksOf(msg)}
+                        onProgress={onProcessProgress} onClosed={() => {
+                          advance(livePpt.resultIndex !== undefined ? livePpt.resultIndex - 1 : i);
+                          if (msg.runId != null) setClosedRun(msg.runId);
+                        }} />
+                    </MessageEnter>
+                  </div>
+                );
                 const group = pptGroups.get(i);
                 if (group) {
                   if (!group.length) return null;
                   const presets = group.map(m => m.preset ?? PROCESS_PRESETS[m.variant ?? "requirement"]);
                   const durationMs = group.every(m => m.processDurationMs != null)
                     ? group.reduce((total, m) => total + (m.processDurationMs ?? 0), 0) : undefined;
-                  return <div key={rowKey} className={`w-full ${spacingBefore(i)}`}><MergedProcess presets={presets} durationMs={durationMs} /></div>;
+                  return <div key={rowKey} className={`w-full ${spacingBefore(i)}`}><MergedProcess presets={presets} durationMs={durationMs} intro={group.flatMap(intentBlocksOf)} /></div>;
                 }
                 const approval = msg.approval;
                 return (
@@ -1526,7 +1582,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
             )}
           </div>
         </div>
-      ) : pendingIntentConfirmation && conversationId !== null ? (
+      ) : pendingIntentConfirmation && !pendingIntentConfirmation.pptRequirement && conversationId !== null ? (
         <div className="conversation-gutter shrink-0">
           <div className="conversation-content mx-auto w-full">
             {intentCardReady && (

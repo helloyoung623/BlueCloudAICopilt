@@ -156,3 +156,18 @@ test("当前轮次的定时器仍会执行，作废后的全局定时器不会",
   await new Promise(resolve => setTimeout(resolve, 60));
   assert.equal(ran, 1, "全局运行号前进后旧 PPT 定时器不应再改 UI");
 });
+
+test("PPT 意图等待不结束轮次，确认恢复原 runId，刷新后保留编号空间", () => {
+  const { controller, getSnapshot } = makeController();
+  const runId = controller.nextRunId();
+  controller.begin(17, runId);
+  controller.phaseWaiting(17, runId);
+  assert.deepEqual(getSnapshot().get(17), { runId, phase: "waiting", generating: false });
+  assert.equal(controller.isCurrent(17, runId), true);
+  controller.resume(17, runId);
+  assert.deepEqual(getSnapshot().get(17), { runId, phase: "thinking", generating: true });
+  const fresh = new GenerationRunController();
+  fresh.resume(17, 99);
+  assert.equal(fresh.isCurrent(17, 99), true);
+  assert.equal(fresh.nextRunId(), 100);
+});
