@@ -977,6 +977,12 @@ export async function attachGuard(page, mock) {
       void request.respond({ status: 204 });
       return;
     }
+    // Offline real quote fixture: the same genuine source favicon only.
+    if (mock.offlineStockFavicon === true && request.url() === "https://gu.qq.com/favicon.ico"
+        && request.resourceType() === "image") {
+      void request.respond({ status: 204 });
+      return;
+    }
     let host = "";
     try {
       host = new URL(request.url()).hostname;

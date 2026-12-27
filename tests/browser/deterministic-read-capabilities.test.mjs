@@ -20,6 +20,8 @@ async function actualChat(t,mock) {
   const upstream=[];
   const weatherRequests=[];
   let badWeather=false;
+  const stockRequests=[];
+  let partialStock=false;
   t.mock.method(globalThis,"fetch",async(url,init)=>{
     const uri=new URL(url);
     if(uri.hostname==="geocoding-api.open-meteo.com"){
@@ -31,6 +33,14 @@ async function actualChat(t,mock) {
       const temp=uri.searchParams.get("latitude")==="40"?10:20;
       weatherRequests.push({days:uri.searchParams.get("forecast_days")});
       return Response.json({timezone:"Asia/Shanghai",current:{time:"2026-12-27T12:00",temperature_2m:temp,weather_code:0},daily:{time:["2026-12-27","2026-12-28","2026-12-29"],temperature_2m_max:[temp+5,temp+6,temp+7],temperature_2m_min:[temp-5,temp-4,temp-3],weather_code:[0,1,2],precipitation_probability_max:[0,10,20]}});
+    }
+    if(uri.hostname==="qt.gtimg.cn"){
+      const raw=uri.pathname.slice(3);stockRequests.push(raw);assert.equal(raw,"usaapl,usmsft");
+      const quote=(code,short,price)=>{
+        const f=Array(37).fill("");f[1]=short;f[2]=short;f[3]=String(price);f[4]=String(price);f[30]="20261227120000";f[36]="USD";
+        return `v_${code}="${f.join("~")}";`;
+      };
+      return new Response(quote("usaapl","AAPL",111)+(partialStock?quote("usnvda","NVDA",999):quote("usmsft","MSFT",222)));
     }
     assert.equal(uri.hostname,"zhipu.test","no live model/network");
     const body=JSON.parse(init.body);
@@ -57,7 +67,7 @@ async function actualChat(t,mock) {
       res.end();
     }
   };
-  return {sink,upstream,weatherRequests,wrongWeather:()=>{badWeather=true;}};
+  return {sink,upstream,weatherRequests,wrongWeather:()=>{badWeather=true;},stockRequests,missingStock:()=>{partialStock=true;}};
 }
 async function google(page) {
   await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
@@ -165,5 +175,29 @@ for(const demo of [true,false])test(`真实Chrome ${demo?"演示":"Google"}：�
     assert.equal((await page.$eval("[data-chat-scroll]",el=>el.innerText)).split("上海的所选气温最高（20°C）").length,2,"第二次不重复声称最高");
     assert.equal(upstream.length,2,"仅保留原推荐追问");
     assert.deepEqual(errors,[]);
+  },demo?{isolated:true,skipSplash:true}:googleOpts);
+});
+
+for(const demo of [true,false])test(`真实Chrome ${demo?"演示":"Google"}：行情明确多对象一次真实批次，缺失对象诚实显示`,{timeout:90000},async t=>{
+  await withPage(browser,app,async({page,mock,errors})=>{
+    if(!demo)await google(page);
+    await page.emulateMediaFeatures([{name:"prefers-reduced-motion",value:"reduce"}]);
+    mock.offlineStockFavicon=true;
+    const {upstream,stockRequests,missingStock}=await actualChat(t,mock);
+    const question="查询 usAAPL 和 usMSFT 股价";
+    assert.ok(await sendMessage(page,question));
+    await waitForText(page,"111 USD",15000);
+    await waitForText(page,"222 USD",15000);
+    await waitForIdle(page);
+    assert.deepEqual(stockRequests,["usaapl,usmsft"]);assert.equal(upstream.length,1);
+    missingStock();
+    assert.ok(await sendMessage(page,question));
+    await waitForText(page,"usmsft：本轮回执未能确认",15000);
+    await waitForIdle(page);
+    await waitForText(page,"结果不完整，无法确认所有指定行情对象",15000);
+    assert.deepEqual(stockRequests,["usaapl,usmsft","usaapl,usmsft"]);
+    const contents=await page.$eval("[data-chat-scroll]",el=>el.innerText);
+    assert.equal(contents.split("222 USD").length,2);assert.doesNotMatch(contents,/999 USD/);
+    assert.equal(upstream.length,2,"only existing follow-up");assert.deepEqual(errors,[]);
   },demo?{isolated:true,skipSplash:true}:googleOpts);
 });
