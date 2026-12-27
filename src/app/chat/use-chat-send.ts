@@ -396,7 +396,7 @@ export function useChatSend({
     // 收到真实 tool.call 后才按模型选择的工具追加步骤；若整轮无工具，answer.start 会直接收起这条 process。
     const processStarted = Date.now();
     const initialProcess: Message = shouldGeneratePpt
-      ? { role: "process", text: "", thinking: true, variant: "requirement", runId }
+      ? { role: "process", text: "", thinking: true, variant: "requirement", runId, pptRun: true }
       : useRealAgent
         ? {
           role: "process",

@@ -223,6 +223,11 @@ test("模拟 PPT 生成流程不写真实模式来源关联", { timeout: 180000 
       const rows = document.querySelectorAll(selector);
       return rows.length === 1 && rows[0].innerText.startsWith("用时 ") && document.body.innerText.includes("PPT 已经为您制作完成");
     }, { timeout: 45000 }, timeline);
+    await page.waitForFunction(selector => {
+      const process = document.querySelector(selector);
+      const answer = [...document.querySelectorAll("[data-chat-scroll] p")].find(p => p.textContent.includes("PPT 已经为您制作完成"));
+      return process && answer && Math.abs(answer.getBoundingClientRect().top - process.getBoundingClientRect().bottom - 12) < 0.5;
+    }, { timeout: 4000 }, timeline);
     await page.$eval(timeline + " button", button => button.click());
     await page.waitForFunction(selector => document.querySelectorAll(selector + " button").length === 5, {}, timeline);
     assert.equal(await page.$$(timeline + ' [data-testid="intent-answered"]').then(rows => rows.length), 1, "只保留实际需求确认记录；原三组阶段和新的 Q/A 回显同时存在");

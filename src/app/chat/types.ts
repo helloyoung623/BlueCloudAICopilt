@@ -116,6 +116,8 @@ export type Message = {
   reportJobKey?: string;
   // PPT 模拟内部大纲，非用户已确认大纲，不渲染确认卡。
   pptOutline?: OutlinePage[];
+  // 标记真实同一轮的本地 PPT 模拟过程（旧历史仍沿用原合并方式）。
+  pptRun?: true;
   approval?: ApprovalMessage;
   intentConfirmation?: IntentConfirmation;
   // 意图确认提交后自动发出的回答消息：仍进入请求上下文与历史，但不渲染成用户气泡——

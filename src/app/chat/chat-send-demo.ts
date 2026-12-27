@@ -4,7 +4,7 @@ import type { PptStage, PptPageCount } from "../ppt/types";
 import { findLastIndex, freezePreviousMessages as freezePrevious } from "./conversation-state";
 import {
   RICH_TEXT_SAMPLE_LEAD, RICH_TEXT_SAMPLE_HTML, RICH_TEXT_SAMPLE_PLAIN,
-  RICH_TEXT_FOLLOW_UPS, PPT_FOLLOW_UPS, OUTLOOK_SAMPLE,
+  RICH_TEXT_FOLLOW_UPS, OUTLOOK_SAMPLE,
   OUTLOOK_FOLLOW_UPS, ONE_DRIVE_SAMPLE, ONEDRIVE_FOLLOW_UPS,
 } from "./demo-responses";
 import type { GenerationRunController } from "./generation-runs";
@@ -71,7 +71,8 @@ export function scheduleDemoResponse({
         const next = [...prev];
         const idx = findLastIndex(next, m => m.role === "process" && m.thinking && m.runId === runId);
         if (idx !== -1) next[idx] = { ...next[idx], thinking: false, processDurationMs: Date.now() - processStarted, waitingIntentId: intentConfirmation.id };
-        next.push({ role: "ai", needsTypewriter: true, at: Date.now(), text: "好的，我来帮您生成PPT。需要先确认演示场景、受众、页数和风格，以便提供针对性的内容结构。", followUps: PPT_FOLLOW_UPS, runId, intentConfirmation });
+        // 等待是执行过程状态，确认记录只保存结构化表单，不生成普通 AI 回复或推荐。
+        next.push({ role: "ai", at: Date.now(), text: "", runId, intentConfirmation });
         return next;
       });
       generationRuns.phaseWaiting(convId, runId);

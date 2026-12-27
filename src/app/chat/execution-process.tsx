@@ -4,7 +4,7 @@ import {
   AgentProcess, type AgentProcessProps, PROCESS_LAYOUT, ProcessDisclosure, TaskIcon, ToolLoading, ToolRows,
   Typewriter, durationLabel, runningActionText, toolIcon,
 } from "../components/agent-process";
-import type { AgentRound, LocalDeletionStage, ProcessPreset, ProcessVariant, ToolKind } from "./types";
+import type { AgentRound, LocalDeletionStage, Message, ProcessPreset, ProcessVariant, ToolKind } from "./types";
 import { useLocale } from "../i18n";
 
 // 执行意图规范（过程透明度）里的 12 种 type 与 Figma 10083:64848 的 12 个图标一一对应。
@@ -229,6 +229,49 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
     durationMs={durationMs} intro={intentBlocks} onClosed={onGoalDone} />;
 }
 
+// 同一次 PPT 从需求到最后结果持续使用同一 AgentProcess 实例；已完成阶段及其确认记录按原序追加。
+function PptRunProcess({ items, waitingIntent, intentBlocks, finished, onProgress, onClosed }: {
+  items: { message: Message; index: number; after?: ReactNode }[];
+  waitingIntent?: { intro: string; pending: boolean };
+  intentBlocks?: ReactNode[];
+  finished: boolean;
+  onProgress?: (index: number, p: { shown: number; batchStart: number }) => void;
+  onClosed: () => void;
+}) {
+  const active = [...items].reverse().find(item => item.message.thinking);
+  const first = items[0].message;
+  const stopped = items.some(item => item.message.stopped);
+  const activePreset = active && (active.message.preset ?? PROCESS_PRESETS[active.message.variant ?? "requirement"]);
+  const shown = active?.message.progress?.shown ?? 0;
+  const progressRef = useRef(onProgress);
+  progressRef.current = onProgress;
+  useEffect(() => {
+    if (!active || !activePreset || stopped || shown >= activePreset.actions.length) return;
+    const timer = window.setTimeout(() => progressRef.current?.(active.index, { shown: shown + 1, batchStart: shown }), shown ? 900 + Math.floor(Math.random() * 700) : 320);
+    return () => window.clearTimeout(timer);
+  }, [active?.index, activePreset, stopped, shown]);
+  const stages = items.map(({ message, after }, i) => {
+    const preset = message.preset ?? PROCESS_PRESETS[message.variant ?? "requirement"];
+    const count = message.thinking ? message.progress?.shown ?? 0 : preset.actions.length;
+    const confirmation = i === 0 ? waitingIntent
+      ? <div data-testid="process-waiting-intent" role="status">
+          <ToolRows live stage={{ summary: "", actions: [{ label: "正在等待确认", icon: toolIcon("ask_user_question") }], pendingFrom: 0 }} />
+        </div>
+      : intentBlocks : undefined;
+    return {
+      summary: preset.summary ?? preset.running, title: preset.title,
+      actions: preset.actions.slice(0, count),
+      pendingFrom: message.thinking ? message.progress?.batchStart ?? 0 : count,
+      preserveOpen: i === 0,
+      after: confirmation || after ? <>{confirmation}{after}</> : undefined,
+    };
+  });
+  const durationMs = items.every(({ message }) => message.processDurationMs != null)
+    ? items.reduce((sum, { message }) => sum + (message.processDurationMs ?? 0), 0) : undefined;
+  return <AgentProcess stages={stages} running={!!active} stopped={stopped} instant={Boolean(first.instant)}
+    holdOpen={!finished && !stopped} durationMs={durationMs} onClosed={onClosed} />;
+}
+
 function MergedProcess({ presets, durationMs, intro }: { presets: ProcessPreset[]; durationMs?: number; intro?: ReactNode }) {
   const rounds = presets.map(preset => ({
     summary: preset.summary ?? preset.running,
@@ -239,4 +282,4 @@ function MergedProcess({ presets, durationMs, intro }: { presets: ProcessPreset[
   return <ChatTimeline rounds={rounds} running={false} instant stopped={false} durationMs={durationMs} intro={intro} />;
 }
 
-export { TaskIcon, ExecutionProcess, MergedProcess, PROCESS_PRESETS, Typewriter, intentIcon, runningActionText };
+export { TaskIcon, ExecutionProcess, PptRunProcess, MergedProcess, PROCESS_PRESETS, Typewriter, intentIcon, runningActionText };
