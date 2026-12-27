@@ -1,5 +1,61 @@
 import { randomUUID } from 'node:crypto'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { createTaskOutcome } from './task-outcome.mjs'
+
+// Only an explicitly enabled observed run owns its counters. No request/user/model identifiers
+// or upstream response bodies are retained; late continuations cannot write to a sealed run.
+const modelCalls = new AsyncLocalStorage()
+const MODEL_PHASES = new Set(['chat', 'draft', 'report', 'followup', 'clarification', 'workbench_clarification', 'workbench'])
+const TOKEN_FIELDS = ['prompt_tokens', 'completion_tokens', 'total_tokens']
+const emptyAttempt = Object.freeze({ usage() {}, finish() {} })
+const validCount = value => Number.isSafeInteger(value) && value >= 0
+const newCounts = () => ({
+  attempts: 0, settled: 0, usageComplete: 0, durationMs: 0,
+  tokens: Object.fromEntries(TOKEN_FIELDS.map(key => [key, { knownAttempts: 0, knownSum: null }])),
+})
+function addUsage(counts, usage) {
+  if (TOKEN_FIELDS.every(key => validCount(usage[key]))) counts.usageComplete++
+  for (const key of TOKEN_FIELDS) {
+    if (!validCount(usage[key])) continue
+    const token = counts.tokens[key]
+    const sum = token.knownAttempts === 0 ? usage[key] : token.knownSum === null ? null : token.knownSum + usage[key]
+    token.knownAttempts++
+    token.knownSum = validCount(sum) ? sum : null
+  }
+}
+function publicCounts(counts) {
+  return { ...counts, usageUnknown: counts.attempts - counts.usageComplete, unsettled: counts.attempts - counts.settled }
+}
+
+// One configured model attempt (including its existing connection retries), not one SSE usage frame.
+// Provider usage frames are cumulative snapshots; retain the latest recognized snapshot once.
+export function startModelAttempt(phase) {
+  const scope = modelCalls.getStore()
+  if (!scope || scope.closed || !MODEL_PHASES.has(phase)) return emptyAttempt
+  const stage = scope.stages[phase] ??= newCounts()
+  const groups = [scope.total, stage]
+  groups.forEach(counts => counts.attempts++)
+  const start = scope.now()
+  let usage = {}
+  let ended = false
+  return {
+    usage(raw) {
+      if (ended || scope.closed || !raw || typeof raw !== 'object') return
+      const snapshot = Object.fromEntries(TOKEN_FIELDS.filter(key => validCount(raw[key])).map(key => [key, raw[key]]))
+      if (Object.keys(snapshot).length) usage = snapshot
+    },
+    finish() {
+      if (ended || scope.closed) return
+      ended = true
+      const elapsed = Math.max(0, Math.round(scope.now() - start))
+      for (const counts of groups) {
+        counts.settled++
+        if (validCount(elapsed)) counts.durationMs += elapsed
+        addUsage(counts, usage)
+      }
+    },
+  }
+}
 
 const observers = new WeakMap()
 const adapters = new WeakMap()
@@ -29,7 +85,7 @@ export async function observeRun(route, res, run, {
   now = () => performance.now(),
   emit = line => console.log(line),
 } = {}) {
-  if (!enabled && !business) return run()
+  if (!enabled && !business) return modelCalls.getStore() ? modelCalls.run(null, run) : run()
   const task = business ? createTaskOutcome({ scheduled: route === 'automation-scheduled' }) : null
   outcomes.delete(res)
   const start = now()
@@ -77,8 +133,9 @@ export async function observeRun(route, res, run, {
         break
     }
   })
+  const modelScope = enabled ? { total: newCounts(), stages: Object.create(null), now, closed: false } : null
   try {
-    return await run()
+    return await (modelScope || modelCalls.getStore() ? modelCalls.run(modelScope, run) : run())
   } catch (error) {
     if (!closed) {
       row.outcome = 'error'
@@ -86,6 +143,13 @@ export async function observeRun(route, res, run, {
     }
     throw error
   } finally {
+    if (modelScope) {
+      modelScope.closed = true
+      if (modelScope.total.attempts) row.modelCalls = {
+        ...publicCounts(modelScope.total),
+        stages: Object.fromEntries(Object.entries(modelScope.stages).map(([phase, counts]) => [phase, publicCounts(counts)])),
+      }
+    }
     observers.delete(res)
     res.off?.('close', close)
     if (task) {

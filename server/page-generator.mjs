@@ -1,3 +1,4 @@
+import { startModelAttempt } from './agent-metrics.mjs'
 // 工作台页面结构的生成通道：一次流式结构化生成，不依赖 tool_calls。
 //
 // 为什么不用工具（create_workbench 的 page）：实测 glm-4-flash 在带 page 的工具 schema 下
@@ -135,7 +136,7 @@ function previewFromPrefix(content) {
   }
 }
 
-async function readPageStream(response, onPreview) {
+async function readPageStream(response, onPreview, observeUsage) {
   const events = response.body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream())
   let content = ''
   let finishReason = ''
@@ -144,6 +145,7 @@ async function readPageStream(response, onPreview) {
   for await (const { data } of events) {
     if (data.trim() === '[DONE]') return { content, finishReason }
     const frame = JSON.parse(data)
+    observeUsage(frame.usage)
     if (frame.error) throw new Error('页面编排流异常')
     const choice = frame.choices?.[0]
     if (choice?.finish_reason) finishReason = choice.finish_reason
@@ -229,6 +231,7 @@ export async function generatePageSpec({
     let content = ''
     let failure = ''
     let reason = ''
+    const meter = startModelAttempt('workbench')
     try {
       const response = await fetch(`${cfg.baseUrl}/chat/completions`, {
         method: 'POST',
@@ -254,12 +257,13 @@ export async function generatePageSpec({
       } else {
         let finishReason
         if (onPreview && !response.headers.get('content-type')?.includes('application/json')) {
-          const result = await readPageStream(response, onPreview)
+          const result = await readPageStream(response, onPreview, meter.usage)
           content = result.content
           finishReason = result.finishReason
         } else {
           // 兼容只返回一次完整 JSON 的上游。
           const data = await response.json()
+          meter.usage(data?.usage)
           content = String(data?.choices?.[0]?.message?.content ?? '')
           finishReason = data?.choices?.[0]?.finish_reason
         }
@@ -272,6 +276,8 @@ export async function generatePageSpec({
       const timedOut = error?.name === 'TimeoutError' || /abort/i.test(error?.message ?? '')
       failure = timedOut ? '页面编排请求超时' : `页面编排请求失败：${error?.message ?? '未知错误'}`
       reason = timedOut ? 'timeout' : 'http'
+    } finally {
+      meter.finish()
     }
     return { content, failure, reason }
   }
