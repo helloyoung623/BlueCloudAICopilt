@@ -27,6 +27,8 @@ export type AgentStage = {
   /** 当前阶段第一个执行中的动作索引。省略表示所有动作均已结束。 */
   pendingFrom?: number;
   after?: ReactNode;
+  sourceRound?: number;
+  drawingGroup?: boolean;
 };
 
 export type AgentProcessProps = {
@@ -40,6 +42,7 @@ export type AgentProcessProps = {
   holdOpen?: boolean;
   /** 真实聊天只在终态缩短积压的展示节奏，不影响仍在执行的过程。 */
   accelerateOnCompletion?: boolean;
+  onVisibleStageAction?: (round: number) => void;
 };
 
 export const PROCESS_LAYOUT = "flex w-full max-w-[768px] flex-col gap-[12px] text-[14px] leading-[22px] text-black/85 [overflow-wrap:anywhere]";
@@ -180,7 +183,7 @@ export function StageRecord({ stage, stopped }: { stage: AgentStage; stopped: bo
     {stage.summary && <p>{t(stage.summary)}</p>}
     {actions.length === 0 ? null : actions.length === 1 ? <ToolRows stage={stage} stopped={stopped} /> : <>
       <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)}
-        className={`${DISCLOSURE_TRIGGER_CLASS} group/stage gap-[8px] max-w-full`}>
+        className={`${stage.drawingGroup ? DISCLOSURE_TRIGGER_CLASS.replace("text-[rgba(0,0,0,0.38)]", "text-black/55") : DISCLOSURE_TRIGGER_CLASS} group/stage gap-[8px] max-w-full`}>
         <TaskIcon type={selected.icon} />
         <span className="min-w-0 text-[14px] leading-[22px] font-normal [overflow-wrap:anywhere]">{t(stopped && !failed(selected) ? "已停止生成" : title)}</span>
         <span aria-hidden className={`flex shrink-0 ${open ? "opacity-100" : "opacity-0 group-hover/stage:opacity-100 group-focus-visible/stage:opacity-100"}`}>
@@ -195,7 +198,7 @@ export function StageRecord({ stage, stopped }: { stage: AgentStage; stopped: bo
 
 
 /** 每次任务用独立的 key。只传已发生的动作，历史记录传 instant。 */
-export function AgentProcess({ stages, running, stopped = false, instant = false, durationMs, intro, onClosed, holdOpen = false, accelerateOnCompletion = false }: AgentProcessProps) {
+export function AgentProcess({ stages, running, stopped = false, instant = false, durationMs, intro, onClosed, holdOpen = false, accelerateOnCompletion = false, onVisibleStageAction }: AgentProcessProps) {
   const active = running && !stopped;
   const records = stopped ? stages.filter(stage => stage.summary?.trim() || stage.actions.length) : stages;
   const hasIntro = stopped && Children.toArray(intro).some(node => typeof node !== "string" || node.trim());
@@ -211,13 +214,13 @@ export function AgentProcess({ stages, running, stopped = false, instant = false
   </div>;
   if (empty) return active ? <div className={PROCESS_LAYOUT}>{intro}<ToolLoading text={t("正在思考")} /></div> : null;
   return <StageTimeline stages={records} running={active} stopped={stopped} instant={instant}
-    durationMs={durationMs} intro={intro} onClosed={onClosed} holdOpen={holdOpen} accelerateOnCompletion={accelerateOnCompletion} />;
+    durationMs={durationMs} intro={intro} onClosed={onClosed} holdOpen={holdOpen} accelerateOnCompletion={accelerateOnCompletion} onVisibleStageAction={onVisibleStageAction} />;
 }
 
 // 动画只推进展示游标，流式数据继续进入消息。下一段和正文均等实际收起动画结束后再挂载。
-function StageTimeline({ stages, running, instant, stopped, durationMs, intro, onClosed, holdOpen, accelerateOnCompletion }: {
+function StageTimeline({ stages, running, instant, stopped, durationMs, intro, onClosed, holdOpen, accelerateOnCompletion, onVisibleStageAction }: {
   stages: AgentStage[]; running: boolean; instant: boolean; stopped: boolean;
-  durationMs?: number; intro?: ReactNode; onClosed?: () => void; holdOpen: boolean; accelerateOnCompletion: boolean;
+  durationMs?: number; intro?: ReactNode; onClosed?: () => void; holdOpen: boolean; accelerateOnCompletion: boolean; onVisibleStageAction?: (round: number) => void;
 }) {
   const { t, locale } = useLocale();
   const reduced = useReducedMotion();
@@ -237,6 +240,14 @@ function StageTimeline({ stages, running, instant, stopped, durationMs, intro, o
   const next = current < stages.length - 1;
   const closed = !holdOpen && (skip ? !running : phase === "closed");
 
+  useEffect(() => {
+    if (!closed && !stopped && !instant && onVisibleStageAction) {
+      // 只有已实际提交到行里的操作才通知业务，非计划占位；减少动效时历史行也是真实渲染。
+      const visible = stages.slice(0, current).filter(item=>item.actions.length);
+      if (ready && (skip ? count : shown) > 0) visible.push(stage);
+      for(const item of visible) if(item.sourceRound !== undefined) onVisibleStageAction(item.sourceRound);
+    }
+  }, [closed, stopped, instant, onVisibleStageAction, stages, current, ready, skip, shown, count, stage]);
   useEffect(() => {
     if (closed) onClosedRef.current?.();
   }, [closed]);

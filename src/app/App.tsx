@@ -204,7 +204,7 @@ export default function App() {
     workbenchPanelOpen, workbenchFsPhase, setWorkbenchFsPhase, applyWorkbenchDoc,
     closeWorkbenchPanel, refreshRecentArtifacts, handleSelectHistoryRef, setWorkbenchRatio,
     setWorkbenchPanelOpen, applyWorkbenchSpec, workbenchArtifactId, setWorkbenchDoc,
-    setWorkbenchSpec, recentArtifacts, workbenchPreview, workbenchFailedRun, workbenchCardSeed,
+    setWorkbenchSpec, recentArtifacts, workbenchPreview, workbenchFailedRun, workbenchCardSeed, showConfirmedWorkbenchCard, openConfirmedWorkbenchPanel,
     workbenchDoc, workbenchSpec, openNavWorkbench, workbenchRatio, workbenchResizing,
     workbenchInstantClose, workbenchFullscreen, renameWorkbenchCard, deleteWorkbenchCard,
     openArtifactById, setWorkbenchResizing, workbenchPanelRef, workbenchFsEntry,
@@ -857,6 +857,7 @@ export default function App() {
     const convId = activeHistoryIdRef.current;
     if (convId === null) return;
     const runId = generationRuns.stateOf(convId)?.runId;
+    if(workbenchCardSeed?.confirmed && workbenchCardSeed.runId===runId) closeWorkbenchPanel();
     // 作废本会话的轮次并中断请求；状态留在 idle（发送按钮恢复），迟到的事件按 runId 丢弃。
     generationRuns.stop(convId);
     // 清理这一轮不会再兑现的等待：卡片缓存与弹窗发起参数。
@@ -1978,7 +1979,7 @@ export default function App() {
   const visiblePreview = workbenchPreview && activeHistoryId !== null && generationByConversation.get(activeHistoryId)?.runId === workbenchPreview.runId ? workbenchPreview : undefined;
   // 侧栏一打开就在对话下方挂卡片：生成中取预览标题 / 请求摘要，已有工作台取结构名；
   // 定稿后消息自带 workbench，ChatView 不再渲染这条临时卡片。
-  const liveWorkbenchCard = useMemo(() => workbenchPanelOpen
+  const liveWorkbenchCard = useMemo(() => (workbenchCardSeed?.confirmed ? workbenchCardSeed.cardVisible : workbenchPanelOpen)
     && !(workbenchFailedRun !== null && workbenchCardSeed?.runId === workbenchFailedRun)
     && (agentRunning || Boolean(workbenchDoc || workbenchSpec || workbenchArtifactId))
     && (workbenchCardSeed === null || workbenchCardSeed.conversationId === activeHistoryId)
@@ -1988,6 +1989,7 @@ export default function App() {
           : (workbenchDoc?.name || workbenchSpec?.title || t("工作台")),
         date: workbenchCardSeed?.date ?? formatDateTime(new Date()),
         generating: agentRunning,
+        confirmedRunId: workbenchCardSeed?.confirmed ? workbenchCardSeed.runId : undefined,
       }
     : undefined, [workbenchPanelOpen, agentRunning, workbenchDoc, workbenchSpec, workbenchArtifactId, workbenchCardSeed, workbenchFailedRun, activeHistoryId, visiblePreview?.title, t]);
   const chatDomain = {
@@ -2223,6 +2225,9 @@ export default function App() {
               workbenchMode={workbenchMode}
               onWorkbenchModeChange={(selected) => { setWorkbenchMode(selected); if (selected) setPptGeneration(false); }}
               liveWorkbenchCard={liveWorkbenchCard}
+              pendingConfirmedWorkbenchRun={workbenchCardSeed?.confirmed && !workbenchCardSeed.cardVisible ? workbenchCardSeed.runId : undefined}
+              onConfirmedWorkbenchToolVisible={showConfirmedWorkbenchCard}
+              onConfirmedWorkbenchCardVisible={openConfirmedWorkbenchPanel}
               onStop={handleStop}
               onOpenAutomation={handleOpenChatAutomation}
               onAutomationOperate={handleChatCardOperate}

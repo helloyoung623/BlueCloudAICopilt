@@ -21,7 +21,7 @@ function intentIcon(type: unknown): ToolKind {
 
 // 没有新说明的连续调用仍属上一阶段。只取已经发生的操作，不把计划中的槽位算作完成。
 function visibleStages(rounds: AgentRound[]) {
-  const stages: AgentRound[] = [];
+  const stages: (AgentRound & {drawingGroup?: boolean})[] = [];
   for (const round of rounds) {
     const prev = stages.at(-1);
     const actions = round.actions.slice(0, round.progress.shown);
@@ -47,14 +47,15 @@ function visibleStages(rounds: AgentRound[]) {
       });
       stages.push({
         summary: "",
+        drawingGroup: true,
         title: withdrawn ? `已撤回${subject}` : `已绘制${subject}`,
         actions,
         progress: { shown, batchStart: group.done ? shown : Math.max(0, shown - 1) },
       });
     }
   }
-  return stages.map(({ summary, title, actions, progress }) => ({
-    summary, title, actions, pendingFrom: progress.batchStart,
+  return stages.map(({ summary, title, actions, progress, round, drawingGroup }) => ({
+    summary, title, actions, pendingFrom: progress.batchStart, sourceRound:round, drawingGroup,
   }));
 }
 
@@ -176,9 +177,10 @@ function LocalDeletionProcess({ stage, stopped, durationMs, summary, instant = f
   );
 }
 
-function ExecutionProcess({ running, stopped = false, waitingApproval = false, waitingConfirmation = false, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, durationMs, intentBlocks, waitingIntent, onProgress, variant = "requirement", preset: customPreset, onGoalDone }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; waitingConfirmation?: boolean; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; durationMs?: number; intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean }; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void }) {
+function ExecutionProcess({ running, stopped = false, waitingApproval = false, waitingConfirmation = false, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, durationMs, intentBlocks, waitingIntent, onProgress, variant = "requirement", preset: customPreset, onGoalDone, onVisibleStageAction }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; waitingConfirmation?: boolean; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; durationMs?: number; intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean }; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void; onVisibleStageAction?: (round: number) => void }) {
   const { t } = useLocale();
   const preset = customPreset ?? PROCESS_PRESETS[variant];
+  const reduced = useReducedMotion();
   const total = preset.actions.length;
   const [shown, setShown] = useState(progress?.shown ?? 0);
   const onProgressRef = useRef(onProgress);
@@ -241,7 +243,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
     progress: (running || stopped) && liveProgress ? liveProgress : { shown: actions.length, batchStart: actions.length },
   }];
   return <ChatTimeline rounds={records} running={running} instant={instant} stopped={stopped}
-    durationMs={durationMs} intro={intentBlocks} onClosed={onGoalDone} accelerateOnCompletion={controlled} />;
+    durationMs={durationMs} intro={intentBlocks} onClosed={onGoalDone} accelerateOnCompletion={controlled} onVisibleStageAction={onVisibleStageAction} holdOpen={Boolean(reduced && onVisibleStageAction)} />;
 }
 
 // 同一次 PPT 从需求到最后结果持续使用同一 AgentProcess 实例；已完成阶段及其确认记录按原序追加。

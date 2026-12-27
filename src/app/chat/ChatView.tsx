@@ -518,7 +518,7 @@ function AiMessageActions({ copied, onCopy, sources, timeLabel, isLastAi, should
   );
 }
 
-function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportPending }: {
+function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportPending, onConfirmedWorkbenchToolVisible, onWorkbenchResultVisible }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
   intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean };
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
@@ -538,6 +538,8 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
   onRecommendationsShown?: (key: string) => void;
   retryable?: boolean;
   reportPending?: boolean;
+  onConfirmedWorkbenchToolVisible?: (runId:number)=>void;
+  onWorkbenchResultVisible?: (runId:number)=>void;
 }) {
   const { t } = useLocale();
   // messages without a running typewriter advance the reveal pointer on mount;
@@ -582,6 +584,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
   useEffect(() => {
     if (shouldType && revealed >= targetLen && bodyFinished) setTextDone(true);
   }, [shouldType, revealed, targetLen, bodyFinished]);
+  useLayoutEffect(() => { if(msg.workbench && textDone && msg.runId != null) onWorkbenchResultVisible?.(msg.runId); }, [msg.workbench, textDone, msg.runId, onWorkbenchResultVisible]);
   // 打完字推进全局 revealed 指针（消息逐条显示），只推进一次
   const doneAdvanced = useRef(false);
   useEffect(() => {
@@ -664,7 +667,7 @@ function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClose
     );
   }
   if (msg.role === "process") return (
-    <div className="w-full max-w-[768px]"><ExecutionProcess key={msg.runId} running={Boolean(msg.thinking)} stopped={Boolean(msg.stopped)} waitingApproval={Boolean(msg.waitingApproval)} processStatus={msg.processStatus} localDeletionStage={msg.localDeletionProcess?.stage} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} durationMs={msg.processDurationMs} intentBlocks={intentBlocks} waitingIntent={waitingIntent} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onGoalDone={() => { advance(index); if (msg.processDurationMs != null && msg.runId != null && !instant) onProcessClosed(msg.runId); }} /></div>
+    <div className="w-full max-w-[768px]"><ExecutionProcess key={msg.runId} running={Boolean(msg.thinking)} stopped={Boolean(msg.stopped)} waitingApproval={Boolean(msg.waitingApproval)} processStatus={msg.processStatus} localDeletionStage={msg.localDeletionProcess?.stage} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} durationMs={msg.processDurationMs} intentBlocks={intentBlocks} waitingIntent={waitingIntent} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onVisibleStageAction={onConfirmedWorkbenchToolVisible && msg.runId != null ? round => {if(round===0)onConfirmedWorkbenchToolVisible(msg.runId!);} : undefined} onGoalDone={() => { advance(index); if (msg.processDurationMs != null && msg.runId != null && !instant) onProcessClosed(msg.runId); }} /></div>
   );
   if (msg.role === "result") return (
     <div className="group/ai w-full max-w-[768px]"><PptResultMessage onOpen={() => onOpenPpt?.()} visibleChars={textDone ? PPT_RESULT_TEXT_LENGTH : revealed} showFile={textDone}
@@ -777,7 +780,7 @@ function approvalNoticeText(approval: ApprovalMessage): string | undefined {
 const INTENT_TYPEWRITER_MS = 24;
 const INTENT_CARD_APPEAR_GAP_MS = 120;
 
-function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectId, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation, reportProjection }: {
+function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectId, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, pendingConfirmedWorkbenchRun, onConfirmedWorkbenchToolVisible, onConfirmedWorkbenchCardVisible, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation, reportProjection }: {
   input: string;
   onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
   /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
@@ -796,7 +799,10 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   pptPages: PptPageCount; onPptPagesChange: (pages: PptPageCount) => void;
   workbenchMode: boolean; onWorkbenchModeChange: (selected: boolean) => void;
   /** 侧栏一打开就挂出的生成中工作台卡片；消息里已有真实卡片时不再重复渲染。 */
-  liveWorkbenchCard?: { name: string; date: string; generating?: boolean };
+  liveWorkbenchCard?: { name: string; date: string; generating?: boolean; confirmedRunId?:number };
+  pendingConfirmedWorkbenchRun?: number;
+  onConfirmedWorkbenchToolVisible?: (runId:number)=>void;
+  onConfirmedWorkbenchCardVisible?: (runId:number)=>void;
   onStop: () => void;
   onOpenAutomation?: (taskId: string) => void;
   onAutomationOperate?: (label: string, taskId: string) => void;
@@ -1279,6 +1285,18 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   // reveal messages one at a time: the next message renders only after the
   // current one has finished its typewriter / entrance
   const [closedRun, setClosedRun] = useState<number>();
+  const [visibleWorkbenchResult, setVisibleWorkbenchResult] = useState<number>();
+  const confirmedCardRun = liveWorkbenchCard?.confirmedRunId;
+  const confirmedCardRef = useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(confirmedCardRun===undefined || (!confirmedCardRef.current && visibleWorkbenchResult!==confirmedCardRun)) return;
+    let second=0;
+    const first=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{
+      if(confirmedCardRef.current || visibleWorkbenchResult===confirmedCardRun) onConfirmedWorkbenchCardVisible?.(confirmedCardRun);
+    });});
+    return ()=>{cancelAnimationFrame(first);cancelAnimationFrame(second);};
+  },[confirmedCardRun,visibleWorkbenchResult,onConfirmedWorkbenchCardVisible]);
+
   const [revealedState, setRevealedState] = useState(0);
   const advance = useCallback((i: number) => setRevealedState(r => Math.max(r, i + 1)), []);
   const msgCount = messages.length;
@@ -1508,7 +1526,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
                     <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
-                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={displayMessage} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} reportPending={reportPending} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onRenameWorkbenchCard={onRenameWorkbenchCard} onDeleteWorkbenchCard={onDeleteWorkbenchCard} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onProcessProgress={onProcessProgress} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
+                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={displayMessage} index={i} isLastAi={i === lastAiIndex} retryable={canRetryUserMessage(messages, i)} instant={Boolean(msg.instant)} reportPending={reportPending} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt} onRegeneratePpt={onRegeneratePpt} onDownloadArtifact={artifact => void downloadWithToast(artifact, t)} onOpenAutomation={onOpenAutomation} onAutomationOperate={onAutomationOperate} onOpenWorkbench={onOpenWorkbench} onRenameWorkbenchCard={onRenameWorkbenchCard} onDeleteWorkbenchCard={onDeleteWorkbenchCard} onFollowUp={onSend} onQuote={onQuote} onEditMessage={onEditMessage} onDeleteMessage={onDeleteMessage} onRetryMessage={onRetryMessage} onProcessProgress={onProcessProgress} onConfirmedWorkbenchToolVisible={msg.runId!==undefined&&msg.runId===pendingConfirmedWorkbenchRun ? onConfirmedWorkbenchToolVisible : undefined} onWorkbenchResultVisible={msg.runId===confirmedCardRun ? setVisibleWorkbenchResult : undefined} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={onRecommendationsShown} />
                     </MessageEnter>
                     {approval && approvalNotice ? (
                       <div
@@ -1536,13 +1554,13 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
               })}
               {/* 侧栏打开即在对话下方挂工作台卡片：不等定稿、不等正文打完；
                   定稿后消息里带真实 workbench 卡片，这里自动撤掉，避免重复。 */}
-              {liveWorkbenchCard && !messages.some(m => m.workbench) && (
-                <div className={`w-full ${messages[messages.length - 1]?.role === "process" || messages[messages.length - 1]?.role === "ai" ? "mt-[12px]" : "mt-[32px]"}`}>
+              {liveWorkbenchCard && (confirmedCardRun===undefined ? !messages.some(m=>m.workbench) : visibleWorkbenchResult!==confirmedCardRun) && (
+                <div ref={confirmedCardRun===undefined ? undefined : confirmedCardRef} className={`w-full ${messages[messages.length - 1]?.role === "process" || messages[messages.length - 1]?.role === "ai" ? "mt-[12px]" : "mt-[32px]"}`}>
                   <WorkbenchCard
                     workbench={liveWorkbenchCard.generating
                       ? { ...liveWorkbenchCard, date: t("生成中") }
                       : liveWorkbenchCard}
-                    onOpen={() => onOpenWorkbench?.(liveWorkbenchCard)}
+                    onOpen={() => {if(confirmedCardRun===undefined)onOpenWorkbench?.(liveWorkbenchCard);}}
                     instant
                     pending
                   />

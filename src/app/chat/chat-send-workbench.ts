@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 import type { AgentEvent } from "../agent-client";
+import type { WorkbenchPreview } from "../components/workbench-panel";
 import { clampWorkbenchRatio } from "../components/workbench-resize-handle";
 import { toast } from "../toast";
 import { type ArtifactStore, opsOf } from "../workbench/artifact";
@@ -46,7 +47,7 @@ function recordPlaygroundRun(data: Record<string, unknown> | undefined, spec: Pa
 type WorkbenchRunInput = Pick<ReturnType<typeof useWorkbench>,
   "applyWorkbenchDoc" | "setWorkbenchRatio" | "workbenchRatioRef" | "setWorkbenchPanelOpen" | "workbenchPresentationRef" |
   "setWorkbenchCardSeed" | "setWorkbenchFailedRun" | "setWorkbenchPreview" | "closeWorkbenchPanel" |
-  "applyWorkbenchSpec" | "refreshRecentArtifacts"
+  "applyWorkbenchSpec" | "refreshRecentArtifacts" | "confirmedWorkbenchRef"
 > & {
   convId: number;
   runId: number;
@@ -67,7 +68,7 @@ export function createWorkbenchRun({
   convId, runId, text, workbenchRequest, reportOwner, sameScope, markSave, artifactStore, conversationStore,
   activeHistoryIdRef, detailContentRef, applyToConversation,
   applyWorkbenchDoc, setWorkbenchRatio, workbenchRatioRef, setWorkbenchPanelOpen, workbenchPresentationRef,
-  setWorkbenchCardSeed, setWorkbenchFailedRun, setWorkbenchPreview, closeWorkbenchPanel,
+  setWorkbenchCardSeed, setWorkbenchFailedRun, setWorkbenchPreview, closeWorkbenchPanel, confirmedWorkbenchRef,
   applyWorkbenchSpec, refreshRecentArtifacts,
 }: WorkbenchRunInput) {
   let workbenchOpening = Boolean(workbenchRequest);
@@ -80,6 +81,18 @@ export function createWorkbenchRun({
   // 新消息只存 artifactId；创建失败时退回旧结构（doc），旧消息本来也只有 doc。
   let workbenchArtifactIdForRun: string | null = null;
   let buildSequence = 0;
+  let confirmed = false;
+  let confirmedEpoch: number | null = null;
+  let confirmedCardShown = false;
+  let confirmedPanelOpened = false;
+  let confirmedFailed = false;
+  let retainedPreview: (WorkbenchPreview & {runId:number}) | null = null;
+  const canPresentConfirmed = () => sameScope() && activeHistoryIdRef.current === convId
+    && confirmedEpoch !== null && workbenchPresentationRef.current === confirmedEpoch
+    && conversationStore.getState().conversations.find(item=>item.id===convId)?.messages.some(m=>m.role==="process" && m.runId===runId && !m.stopped && !m.instant);
+  const mayApply = () => confirmed ? canPresentConfirmed() : activeHistoryIdRef.current === convId;
+  const advanceEpoch = () => { if (confirmed) confirmedEpoch = workbenchPresentationRef.current; };
+  const cardSeed = () => ({conversationId:convId,runId,name:condenseWorkbenchName(workbenchRequest ?? text),date:formatDateTime(new Date())});
   const getWorkbenchCard = (): Message["workbench"] => workbenchRun && (workbenchDocForRun || workbenchSpecForRun)
     ? {
         name: workbenchDocForRun?.name || workbenchSpecForRun?.title || condenseWorkbenchName(workbenchRequest ?? text),
@@ -91,6 +104,14 @@ export function createWorkbenchRun({
             : { doc: workbenchDocForRun! }),
       }
     : undefined;
+  const closeConfirmedFailure = () => {
+    if (!confirmed) return;
+    confirmedFailed = true;
+    if (!canPresentConfirmed()) return;
+    // 中途重试保留真实草稿；终态失败按产品原有规则收起，不生成失败卡片。
+    setWorkbenchPreview(current=>current?.runId===runId?null:current);
+    closeWorkbenchPanel();
+  };
   const clearWorkbenchIntent = () => {
     workbenchOpening = false;
     workbenchRun = false;
@@ -108,6 +129,7 @@ export function createWorkbenchRun({
       } else if (event.data?.mode === "workbench") {
         workbenchRun = true;
         workbenchOpening = true;
+        confirmed = event.data?.reason === "workbench:clarified";
       }
     }
     // 工作台预览分栏：不是消息一发出就弹，而是 agent 真的开始构建工作台才出现。
@@ -124,7 +146,38 @@ export function createWorkbenchRun({
       const workbenchStarting =
         (event.type === "tool.call" && /workbench|工作台|构建.{0,4}应用/i.test(toolText))
         || (event.type === "plan.summary" && /workbench|工作台/i.test(planText));
-      if (workbenchStarting || event.type === "workbench.build" || event.type === "answer.start") {
+      if (confirmed && event.type === "tool.call" && data.name === "create_workbench") {
+        workbenchOpening = false;
+        if (activeHistoryIdRef.current === convId && sameScope()) {
+          // 只准备状态，不开面板。真实生成仍不等任何动画。
+          closeWorkbenchPanel({instant:true});
+          applyWorkbenchDoc(null);
+          confirmedEpoch = workbenchPresentationRef.current;
+          setWorkbenchPreview(null);
+          setWorkbenchFailedRun(null);
+          setWorkbenchCardSeed({...cardSeed(),confirmed:true,cardVisible:false});
+          confirmedWorkbenchRef.current = {
+            runId,
+            showCard: () => {
+              if (!canPresentConfirmed() || confirmedCardShown || confirmedFailed) return;
+              confirmedCardShown = true;
+              // 给真实工具行一次绘制机会，再挂出卡片。后台事件持续独立处理。
+              requestAnimationFrame(()=>requestAnimationFrame(()=>{
+                if (!canPresentConfirmed() || confirmedFailed) return;
+                setWorkbenchCardSeed({...cardSeed(),confirmed:true,cardVisible:true});
+              }));
+            },
+            openPanel: () => {
+              if (!canPresentConfirmed() || !confirmedCardShown || confirmedPanelOpened || confirmedFailed) return;
+              confirmedPanelOpened = true;
+              confirmedWorkbenchRef.current = null;
+              const width = detailContentRef.current?.getBoundingClientRect().width ?? 0;
+              if (width) setWorkbenchRatio(clampWorkbenchRatio(workbenchRatioRef.current,width));
+              setWorkbenchPanelOpen(true);
+            },
+          };
+        }
+      } else if (!confirmed && (workbenchStarting || event.type === "workbench.build" || event.type === "answer.start")) {
         workbenchOpening = false;
         // 新一轮工作台先清掉上一份结构，面板回到「正在生成工作台」动效
         if (activeHistoryIdRef.current === convId) {
@@ -145,10 +198,10 @@ export function createWorkbenchRun({
     }
     // 预览只属于当前轮次，不能触发消息卡片、导航或 Artifact 写入。
     if (event.type === "workbench.preview" && workbenchRun) {
-      if (activeHistoryIdRef.current === convId) {
+      if (mayApply()) {
         const { title, purpose, intent, spec, retry } = event.data;
         const liveIntent = typeof intent === "string" ? intent.trim() : "";
-        if (liveIntent.length >= 8) {
+        if (!confirmed && liveIntent.length >= 8) {
           // 把模型流式吐出的设计思考（intent）同步写入当前执行过程，实现「一边想、一边画」。
           applyToConversation(convId, list => list.map(message => {
             if (message.role !== "process" || message.runId !== runId || message.stopped || !message.rounds?.length) return message;
@@ -160,18 +213,19 @@ export function createWorkbenchRun({
             return { ...message, rounds };
           }));
         }
-        setWorkbenchPreview({
-          runId,
-          title: typeof title === "string" ? title : "",
-          purpose: typeof purpose === "string" ? purpose : "",
-          spec: readPageSpec(spec),
-          retry: retry === true,
-        });
+        const next = {runId,title:typeof title==="string"?title:"",purpose:typeof purpose==="string"?purpose:"",spec:readPageSpec(spec),retry:retry===true};
+        if (confirmed) {
+          const renderable = next.spec?.nodes.some(node => (node.component === "Section" && node.props?.title) || node.component.endsWith("Block"));
+          if (renderable) retainedPreview = next;
+          // 无结构的重试事件不清除最后可画的页面。
+          setWorkbenchPreview(retainedPreview ?? next);
+        } else setWorkbenchPreview(next);
       }
       return true;
     }
+    if (event.type === "run.error") closeConfirmedFailure();
     if (event.type === "workbench.build") {
-      setWorkbenchPreview(current => current?.runId === runId ? null : current);
+      if (!confirmed) setWorkbenchPreview(current => current?.runId === runId ? null : current);
       // 服务端已在正文之前把结构算好（create_workbench 产出，或从正文 h3/li 反推）。
       // 收到就立刻把「正在生成工作台」的动效换成真的页面。
       //
@@ -180,18 +234,19 @@ export function createWorkbenchRun({
       const spec = readPageSpec((event.data as { spec?: unknown } | undefined)?.spec);
       const doc = readWorkbenchDoc(event.data.workbench);
       const specFailed = Boolean((event.data as { debug?: { failed?: unknown } } | undefined)?.debug?.failed);
-      if (spec && workbenchRun && specFailed) {
-        // 生成失败：自动收起右侧工作台渲染区，不挂工作台卡片，也不建 Artifact / 进导航。
-        if (activeHistoryIdRef.current === convId) {
-          closeWorkbenchPanel();
-        }
-        recordPlaygroundRun(event.data, spec);
+      if (workbenchRun && specFailed && (spec || confirmed)) {
+        // 最终失败自动收起，和直接发起一致；不创建产物。
+        if (confirmed) closeConfirmedFailure();
+        else if (mayApply()) closeWorkbenchPanel();
+        if (spec) recordPlaygroundRun(event.data, spec);
       } else if (spec && workbenchRun) {
         workbenchDocForRun = { name: spec.title, ...(spec.purpose ? { purpose: spec.purpose } : {}), modules: [] };
         workbenchSpecForRun = spec;
         let presentation: number | null = null;
-        if (activeHistoryIdRef.current === convId) {
+        if (mayApply()) {
+          if (confirmed) setWorkbenchPreview(current=>current?.runId===runId?null:current);
           applyWorkbenchSpec(spec);
+          advanceEpoch();
           presentation = workbenchPresentationRef.current;
         }
         recordPlaygroundRun(event.data, spec);
@@ -210,6 +265,7 @@ export function createWorkbenchRun({
           if(!reportOwner) setWorkbenchSource(artifact.id, { conversationId: convId, ...(taskTitle ? { taskTitle } : {}) });
           if (activeHistoryIdRef.current === convId && presentation !== null && workbenchPresentationRef.current === presentation) {
             applyWorkbenchSpec({ ...spec, title: artifact.title }, artifact.id, artifact.currentVersion);
+            advanceEpoch();
           }
           applyToConversation(convId, prev => prev.map(m =>
             m.role === "ai" && m.runId === runId && m.workbench
@@ -228,8 +284,10 @@ export function createWorkbenchRun({
       if (doc && workbenchRun && !spec) {
         workbenchDocForRun = doc;
         let presentation: number | null = null;
-        if (activeHistoryIdRef.current === convId) {
+        if (mayApply()) {
+          if (confirmed) setWorkbenchPreview(current=>current?.runId===runId?null:current);
           applyWorkbenchDoc(doc);
+          advanceEpoch();
           presentation = workbenchPresentationRef.current;
         }
         // 工作台成为独立 Artifact：消息只持 id，面板改为回放它的操作日志。
@@ -241,7 +299,10 @@ export function createWorkbenchRun({
           workbenchArtifactIdForRun = artifact.id;
           const taskTitle = conversationStore.getState().conversations.find(item => item.id === convId)?.title;
           if(!reportOwner) setWorkbenchSource(artifact.id, { conversationId: convId, ...(taskTitle ? { taskTitle } : {}) });
-          if (activeHistoryIdRef.current === convId && presentation !== null && workbenchPresentationRef.current === presentation) applyWorkbenchDoc(doc, artifact.id, opsOf(artifact), artifact.currentVersion);
+          if (activeHistoryIdRef.current === convId && presentation !== null && workbenchPresentationRef.current === presentation) {
+            applyWorkbenchDoc(doc, artifact.id, opsOf(artifact), artifact.currentVersion);
+            advanceEpoch();
+          }
           // 卡片可能已先写入 doc-only 版本，这里回填 id 引用；两种到达顺序都要对。
           applyToConversation(convId, prev => prev.map(m =>
             m.role === "ai" && m.runId === runId && m.workbench
@@ -265,5 +326,5 @@ export function createWorkbenchRun({
     return false;
   };
 
-  return { getWorkbenchCard, isWorkbenchRun: () => workbenchRun, clearWorkbenchIntent, handleWorkbenchEvent };
+  return { getWorkbenchCard, isWorkbenchRun: () => workbenchRun, clearWorkbenchIntent, handleWorkbenchEvent, closeConfirmedFailure };
 }
