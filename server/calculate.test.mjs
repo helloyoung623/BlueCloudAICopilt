@@ -30,3 +30,52 @@ test('calculate: 结果无效或格式错误时返回失败而不是抛出或卡
     assert.equal(result.ok, false, `${bad} 应当失败`)
   }
 })
+
+// 新增百分比语法不能破坏普通取余、幂、字符白名单和错误处理。
+test('calculate: 明确百分比运算与原取余语法', async () => {
+  for (const [expression, expected] of [
+    ['200*15%', 30],
+    ['15%*200', 30],
+    ['15%', 0.15],
+    ['200*(10+5)%', 30],
+    ['200+200*15%', 230],
+    ['200*(-15%)', -30],
+    ['200 * 12.5 %', 25],
+    ['3/25%', 12],
+    ['10%3', 1],
+    ['10%(-3)', 1],
+    ['-10%3', -1],
+    ['10%(+3)', 1],
+    ['10%3+2', 3],
+    ['10%3^2', 1],
+    ['(2^3)%*100', 8],
+  ]) {
+    const result = await calc(expression)
+    assert.equal(result.ok, true, expression)
+    assert.equal(result.output.result, expected, expression)
+    assert.equal(result.output.expression, expression)
+  }
+})
+
+test('calculate: 百分比歧义明确失败而不猜测', async () => {
+  for (const expression of [
+    '200+15%', '200-15%', '(15%)+200', '200+(-15%)',
+    '15%+200', '15%-200', '200*15%+3', '10%-3', '10%+3',
+    '2^3%', '15%^2', '10%(3%)', '15%%',
+  ]) {
+    const result = await calc(expression)
+    assert.equal(result.ok, false, expression)
+    assert.match(result.output.error, /百分比.*歧义/, expression)
+  }
+})
+
+test('calculate: 百分比扩展保留非法输入与资源边界', async () => {
+  for (const expression of [
+    'abc%', '1e2%', '15％', '1;2%', '(15%', '15..2%', '%15',
+    '1/0%', '10%0', '15%/', '9^9^9%', '1'.repeat(201) + '%',
+  ]) {
+    const result = await calc(expression)
+    assert.equal(result.ok, false, expression)
+    assert.equal(typeof result.output.error, 'string')
+  }
+})
