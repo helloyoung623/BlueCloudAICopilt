@@ -1,21 +1,22 @@
 /**
- * AI 划重点渐变胶囊（Figma EL-6162db28：7291:71599 文件卡片与 7287:69977 邮件卡片共用同一实例）。
- * 图标是渐变色斜体 AI 字样，不是矢量箭头。
- * 文件卡片与邮件卡片共用本组件与同一套样式（以文件卡片为准）：
- * inline-flex + align-items:center + 固定 24px 高，icon 与文字垂直居中，不会偏下；
- * 父容器禁止用后代选择器覆盖字号与对齐。
+ * AI 划重点渐变胶囊。图形为 Figma 7291:71614 的原始矢量（13.8323 × 10），
+ * 不使用斜体字体模拟，避免渐变文字裁切。
+ * 文件搜索遵循 7291:71599：摘要可换行、只有首行缩进；邮件 6138:18879 使用单行摘要。
  */
-export function AiHighlight({ text }: { text: string }) {
+export function AiHighlight({ text, file = false }: { text: string; file?: boolean }) {
   return (
-    <span className="ac-hl">
-      <span className="ac-hl-icon" aria-hidden>AI</span>
+    <span className={`ac-hl${file ? " ac-hl--file" : ""}`}>
+      <img className="ac-hl-icon" src="/assets/card-ai-highlight.svg" alt="" aria-hidden />
       <span className="ac-hl-text">{text}</span>
     </span>
   );
 }
 
 export const AI_HIGHLIGHT_CSS = `
-.ac-hl{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;max-width:100%;height:24px;padding:0 4px;border-radius:4px;background:linear-gradient(90deg,#F2F6FF 0%,#EDFFFF 17%,#FFF 100%)}
-.ac-hl-icon{flex-shrink:0;font-style:italic;font-weight:700;font-size:14px;line-height:1;letter-spacing:-.02em;background:linear-gradient(127deg,#1D62F1 0%,#00D6B9 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
-.ac-hl-text{font-size:14px;line-height:22px;font-weight:400;color:rgba(0,0,0,.88);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-hl{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;max-width:100%;height:24px;padding:0 4px;border-radius:4px;background:linear-gradient(90deg,#F2F6FF 0%,#EDFFFF 17.482%,#FFF 100%)}
+.ac-hl-icon{display:block;flex-shrink:0;margin:0;border:0;border-radius:0;max-width:none}
+.ac-hl-text{font-size:12px;line-height:20px;font-weight:400;color:#181818e0;letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-hl--file{display:block;position:relative;width:max-content;height:auto;min-height:24px;padding:2px 4px}
+.ac-hl--file .ac-hl-icon{position:absolute;left:4px;top:7px}
+.ac-hl--file .ac-hl-text{display:block;font-size:12px;line-height:20px;color:#181818e0;letter-spacing:.001em;white-space:normal;overflow-wrap:anywhere;text-indent:16px;overflow:visible;text-overflow:clip}
 `;

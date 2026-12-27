@@ -255,12 +255,25 @@ test("演示结果任务接在原三个示例之后，打开原始邮件和文�
     await page.waitForSelector(".ac-outlook-card .ac-mail-row");
     await waitForText(page, "非真实邮箱数据");
     assert.equal(await page.$$(".ac-outlook-card .ac-mail-row").then(rows => rows.length), 3);
+    assert.equal(await page.$$eval(".ac-outlook-card img.ac-hl-icon", icons => icons.every(icon => icon.complete && icon.naturalWidth > 0 && Math.abs(icon.getBoundingClientRect().height - 10) < 0.1)), true);
+    assert.equal(await page.$$eval(".ac-outlook-card .ac-mail-row", rows => rows.every(row => {
+      const avatar = row.querySelector(".ac-avatar").getBoundingClientRect();
+      const sender = row.querySelector(".ac-mail-sender").getBoundingClientRect();
+      return avatar.width === 48 && avatar.top === sender.top;
+    })), true);
     assert.equal(await page.$(".ac-file-row"), null);
     if (process.env.DEMO_RESULT_SCREENSHOT_DIR) await page.screenshot({path: process.env.DEMO_RESULT_SCREENSHOT_DIR + "/outlook.png"});
     assert.ok(await clickSidebarTask(page, firstFive[4]));
     await page.waitForSelector(".ac-file-row");
     await waitForText(page, "非真实文件数据");
     assert.equal(await page.$$(".ac-file-row").then(rows => rows.length), 3);
+    assert.equal(await page.$$eval(".ac-file-row", rows => rows.every(row => {
+      const slot = row.querySelector(".ac-file-icon-slot").getBoundingClientRect();
+      const title = row.querySelector(".ac-file-name").getBoundingClientRect();
+      const glyph = row.querySelector("img.ac-hl-icon");
+      return slot.width === 32 && slot.height === 32 && slot.top - title.top === 5
+        && glyph.complete && glyph.naturalWidth > 0 && Math.abs(glyph.getBoundingClientRect().height - 10) < 0.1;
+    })), true);
     assert.equal(await page.$(".ac-outlook-card"), null);
     if (process.env.DEMO_RESULT_SCREENSHOT_DIR) await page.screenshot({path: process.env.DEMO_RESULT_SCREENSHOT_DIR + "/files.png"});
     assert.equal(mock.calls.length, 0, "打开演示历史不发起任何模型请求");
