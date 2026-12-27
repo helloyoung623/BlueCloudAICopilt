@@ -9,6 +9,7 @@ import { comparisonPlan, comparisonGaps, runSearchBatch } from './search-batch.m
 import { allowsResearch, researchFacets, researchRounds } from './research-rounds.mjs'
 import { requestedPages, userUrls } from './web-reader.mjs'
 import { canStartStep, conditionalWrite, executablePlan, matchesStep, recordStep, stepArgs } from './executable-plan.mjs'
+import { verifyDelivery } from './delivery-evidence.mjs'
 import { needsPlan, planTasks, reviewTasks } from './task-plan.mjs'
 import { READ_URL_TOOL, TOOL_META, executeTool, toolNotAllowed, validToolArgs, isBroadTodayNewsRequest, weatherLocationGrounded } from './tools.mjs'
 import { executionBudget } from './execution-budget.mjs'
@@ -948,6 +949,10 @@ export function buildChatGraph(ctx, options = {}) {
     // 工具记录或未证实的动作声明触发核对，普通闲聊跳过。
     const normalized = ctx.plainToHtml(answer)
     let finalAnswer = normalized === answer ? answer : normalized
+    // This gate only inspects current-turn receipts. It does not dispatch tools
+    // or authorize a replay. A verified arithmetic value can be corrected directly.
+    let delivery = unsupportedAction(finalAnswer,state.toolLog) ? null : verifyDelivery(state, finalAnswer)
+    if (delivery) finalAnswer = delivery.text
     let verdict = null
     let retried = false
     if ((state.toolLog.length || unsupportedAction(finalAnswer)) && !newsFailed && !state.final.planStopped) {
@@ -981,12 +986,14 @@ export function buildChatGraph(ctx, options = {}) {
       // 否则两个事件同帧到达，用户根本看不到这一步在跑
       await new Promise(resolve => setTimeout(resolve, 520))
       if (ctx.isClosed()) return { next: 'end' }
-      if (!verdict.ok && !newsSummary) {
+      if (!verdict.ok && !newsSummary && !delivery?.status) {
         retried = true
         ctx.emit('verify.retry', { attempt: 2, summary: '初稿没有通过检查，正在根据工具返回的结果修订。', title: '回答修订', label: '依据工具结果重写回答', note: verdict.note })
         const rewritten = await ctx.rewriteAnswer(finalAnswer, verdict, state.conversation)
         if (ctx.isClosed()) return { next: 'end' }
         if (ctx.htmlToPlain(rewritten).trim().length >= 8) finalAnswer = rewritten
+        delivery = unsupportedAction(finalAnswer,state.toolLog) ? null : verifyDelivery(state, finalAnswer)
+        if (delivery) finalAnswer = delivery.text
         verdict = verifyAnswer({ answerHtml: finalAnswer, toolLog: state.toolLog, sources: state.collectedSources })
         await new Promise(resolve => setTimeout(resolve, 260))
         if (ctx.isClosed()) return { next: 'end' }
@@ -998,6 +1005,8 @@ export function buildChatGraph(ctx, options = {}) {
       ctx.emit('verify.result', { ok: verdict.ok, retried, note: verdict.note })
       if (ctx.isClosed()) return { next: 'end' }
     }
+
+    if (delivery?.status) ctx.taskSignal?.('delivery_' + delivery.status)
 
     // 修订仍无证据时，不能把虚假完成的正文随警告一起发出去。
     if (unsupportedAction(finalAnswer, state.toolLog)) {
