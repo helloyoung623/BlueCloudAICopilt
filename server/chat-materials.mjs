@@ -1,5 +1,7 @@
 import { unsupportedAction } from './verify.mjs'
 import { csvAnswer, pastedTableAnswer } from './csv-question.mjs'
+import { materialDiffAnswer } from './material-diff.mjs'
+import { materialLookupAnswer } from './material-lookup.mjs'
 
 // 只接受本轮客户端已取得的短文本。这里不根据名称、URL、文件路径或模型参数取文件。
 const failures = {
@@ -17,7 +19,7 @@ export function validateMaterials(input, { owner, demoMode, scheduledOwner }) {
       || !item.name.trim() || item.name.length > 160) return null
     const name = item.name.replace(/[\x00-\x1f\x7f]/g, ' ')
     if (typeof item.error === 'string' && Object.hasOwn(failures, item.error) && item.text === undefined) {
-      skipped.push({ name, reason: failures[item.error] })
+      skipped.push({ name, source:item.source, reason: failures[item.error] })
       continue
     }
     if (item.error !== undefined || !/\.(txt|csv|md)$/i.test(name) || typeof item.text !== 'string'
@@ -55,7 +57,18 @@ export async function runMaterialTurn(ctx, question, { documents, skipped }, uns
   if (unsupportedDelivery) {
     ctx.taskSignal('unsupported')
     notes.push('本轮资料问答仅支持只读分析，未生成报告文件或工作台。')
-  } else if (documents.length) {
+  } else {
+    // These narrow deterministic requests consume the same validated current
+    // turn material bundle. They cannot access another file or call a model.
+    const textual = materialDiffAnswer(question, { documents, skipped }) ?? materialLookupAnswer(question, { documents, skipped })
+    if (textual) {
+      if (textual.partial) ctx.taskSignal('unverified')
+      else if (textual.incomplete) ctx.taskSignal('incomplete')
+      deliver(ctx, [...notes, textual.text].join('\n'))
+      return
+    }
+  }
+  if (!unsupportedDelivery && documents.length) {
     const result = csvAnswer(question, documents)
     if (result) {
       if (result.incomplete) ctx.taskSignal('incomplete')

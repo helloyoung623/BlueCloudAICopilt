@@ -20,6 +20,10 @@ import { prepareQuestionGroup } from './ask-user-question.mjs'
 import { AUTOMATION_QUESTION_INTRO, CLARIFY_INTRO, looksLikeClarification, stripHtml } from './clarification.mjs'
 import { buildAutomationQuestions } from './automation-question.mjs'
 import { signContinuationToken } from './continuation-token.mjs'
+import { meetingTimeAnswer, meetingTimeTurn } from './meeting-time.mjs'
+import { weatherComparisonAnswer, weatherComparisonTurn } from './weather-comparison-targets.mjs'
+import { projectReadGoalLedger } from './read-goal-ledger.mjs'
+import { weatherReadMatches, weatherReadProof } from './weather-read-evidence.mjs'
 
 // 所有字段都用「后写覆盖」：节点返回新值即替换，不做合并。
 // 节点必须返回新数组 / 新对象（[...old, x]），不许原地修改 state 里的数组。
@@ -35,6 +39,8 @@ export const ChatState = Annotation.Root({
   flags: Annotation(),          // { automationTried, jsonRetried, toolMentionRetried, fakeToolTried }
   execution: Annotation(),     // 只记录实际调用次数、重试和不可重放的动作摘要
   toolLog: Annotation(),
+  weatherExecution: Annotation(), // same-round server-only actual weather dispatch and full receipts
+  timeCallId: Annotation(),       // sole current-time receipt expected by the narrow conversion turn
   toolCache: Annotation(),      // 普通对象 { [key]: output }。原来是 Map，Map 不能序列化，必须改成对象
   collectedSources: Annotation(),
   clarifyQuestion: Annotation(),
@@ -196,6 +202,7 @@ export function buildChatGraph(ctx, options = {}) {
 
   async function prepare(state) {
     const question = state.input.lastUserContent
+    if (meetingTimeTurn(state.input) || weatherComparisonTurn(state.input)) return { tasks: [], planSteps: [] }
     const urls = userUrls(question)
     const report = Boolean(state.input.reportFormats?.length)
     const complex = !state.input.automationSeed && (needsPlan(question) || (!report && conditionalWrite(question)))
@@ -266,6 +273,101 @@ export function buildChatGraph(ctx, options = {}) {
     })
   }
 
+  function deterministicReadFinal(text, checked, kind = 'time') {
+    const answer = '<p>' + String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, '<br>') + '</p>'
+    return { final: { answer, text: answer, textChunks: [answer], newsFailed: false, deterministicRead: { checked, kind } }, next: 'finalize' }
+  }
+  function timeClarification(state, detail) {
+    if (toolAccess(state, ctx).allows('ask_user_question')) {
+      emitQuestionCard({
+        intro: "为准确换算，请补充确认：" + detail,
+        questions: prepareQuestionGroup({ questions: [{ title: '请完整重述来源城市、日期、时刻和目标城市（若时钟重复，说明第几次）。', type: 'text' }] }),
+        source: 'clarification',
+        extra: { known: { deterministicMeeting: true } },
+      })
+      return { next: 'end' }
+    }
+    ctx.taskSignal?.('incomplete')
+    return deterministicReadFinal(detail)
+  }
+  function handleMeetingTime(state, request, access, budget) {
+    if (request.skipped) {
+      ctx.taskSignal?.('cancelled')
+      return deterministicReadFinal('已跳过时间确认，本轮未换算或安排任何会议。')
+    }
+    if (request.clarification) return timeClarification(state, request.clarification)
+    if (request.result) return deterministicReadFinal(request.result.text)
+    if (!state.timeCallId) {
+      if (state.toolLog.length || !access.allows('get_current_time', { timezone: request.timezone })) {
+        ctx.taskSignal?.('unsupported')
+        return deterministicReadFinal('本轮无法取得已授权的当前时间，未进行换算。')
+      }
+      if (!budget.canRun('get_current_time', { timezone: request.timezone })) {
+        ctx.taskSignal?.('delivery_failed')
+        return deterministicReadFinal('本轮时间预算不足，无法确认当前时间。')
+      }
+      const call = { id: randomUUID(), type: 'function', function: { name: 'get_current_time', arguments: JSON.stringify({ timezone: request.timezone }) } }
+      return {
+        timeCallId: call.id,
+        conversation: [...state.conversation, { role: 'assistant', content: '', tool_calls: [call] }],
+        ...pendingWithApprovals([call], 'model', state),
+      }
+    }
+    // This read is finished exactly once. A generic tool event, buffered answer,
+    // mismatched timezone or malformed ISO does not establish a time reference.
+    const receipts = state.toolLog.filter(item => item.callId === state.timeCallId && item.name === 'get_current_time')
+    const receipt = receipts.length === 1 && state.toolLog.length === 1 ? receipts[0] : null
+    let args
+    try { args = JSON.parse(receipt?.raw ?? '') } catch { /* unknown receipt */ }
+    if (!receipt?.ok || args?.timezone !== request.timezone || receipt.output?.timezone !== request.timezone) {
+      ctx.taskSignal?.('delivery_failed')
+      return deterministicReadFinal('未能确认来源时区的真实时间，无法完成换算。', false)
+    }
+    const result = meetingTimeAnswer(request.question, receipt.output.iso)
+    if (!result || result.incomplete) {
+      if (result?.incomplete && /不存在这个当地时间|出现两次|没有两次重复/.test(result.text)) return timeClarification(state, result.text)
+      ctx.taskSignal?.('delivery_failed')
+      return deterministicReadFinal(result?.text ?? '未能确认当前时间，无法完成换算。', false)
+    }
+    return deterministicReadFinal(result.text, true)
+  }
+
+  // The deterministic parser supplies explicit targets; the original graph
+  // executes them, and the single shared ledger verifies each actual receipt.
+  // No new tool, authorization, autonomous follow-up or repeat on failure.
+  function handleWeatherComparison(state, request, access, budget) {
+    if (request.skipped) {
+      ctx.taskSignal?.('cancelled')
+      return deterministicReadFinal('已跳过天气范围确认，本轮未查询。')
+    }
+    if (request.incomplete) {
+      if (access.allows('ask_user_question')) {
+        emitQuestionCard({intro:'为准确比较，请补充确认：'+request.text,
+          questions:prepareQuestionGroup({questions:[{title:'请完整重述要比较的城市、时间范围及气温指标。',type:'text'}]}),
+          source:'clarification',extra:{known:{deterministicWeather:true}}})
+        return {next:'end'}
+      }
+      ctx.taskSignal?.('incomplete')
+      return deterministicReadFinal(request.text)
+    }
+    const execution=state.weatherExecution??{scope:randomUUID(),attempted:[],events:[]}
+    const target=request.targets.find(item=>!execution.attempted.includes(item.id))
+    if (target && state.step < MAX_AGENT_STEPS && !state.capped) {
+      const args={location:target.location,days:target.days}
+      if (access.allows('get_weather',args) && budget.canRun('get_weather',args)) {
+        const call={id:randomUUID(),type:'function',function:{name:'get_weather',arguments:JSON.stringify(args)}}
+        return {weatherExecution:{...execution,attempted:[...execution.attempted,target.id]},
+          conversation:[...state.conversation,{role:'assistant',content:'',tool_calls:[call]}],
+          ...pendingWithApprovals([call],'model',state)}
+      }
+    }
+    const ledger=projectReadGoalLedger({scope:execution.scope,targets:request.targets,events:execution.events,
+      matches:weatherReadMatches,prove:weatherReadProof})
+    const result=weatherComparisonAnswer(request,ledger)
+    if (!result.complete) ctx.taskSignal?.(result.completed?'delivery_partial':result.unknown?'delivery_unknown':'delivery_failed')
+    return deterministicReadFinal(result.text,result.complete,'weather')
+  }
+
   // agent：原 while(true) 循环体里「调模型」到「决定下一步」的全部逻辑：
   //   步数用尽 capped 提示 → newsFailed 判断 → callModel →
   //   toolCalls 为空时：漏项补做 / 只出 JSON 重试 / 纸面工具调用 / 提工具不调重试 / clarifyQuestion 纠正 →
@@ -285,6 +387,10 @@ export function buildChatGraph(ctx, options = {}) {
     const step = state.step
     const flags = state.flags
     const access = toolAccess(state, ctx)
+    const meeting = meetingTimeTurn(state.input)
+    if (meeting) return handleMeetingTime(state, meeting, access, budget)
+    const weather=weatherComparisonTurn(state.input)
+    if (weather) return handleWeatherComparison(state,weather,access,budget)
     const planned = Boolean(state.planSteps?.length)
     const current = state.planSteps?.find(s => !s.ok)
     const goal = current && state.tasks[current.id - 1].goal
@@ -818,6 +924,8 @@ export function buildChatGraph(ctx, options = {}) {
     const step = state.step
     let conversation = state.conversation
     const toolLog = [...state.toolLog]
+    const weatherExecution=state.weatherExecution
+    const weatherEvents=weatherExecution ? [...weatherExecution.events] : null
     const collectedSources = [...state.collectedSources]
     // 失败关闭：未分类调用不得执行；危险调用没有已存决定时整批停下，绝不先跑同批只读工具。
     for (const call of calls) {
@@ -879,6 +987,7 @@ export function buildChatGraph(ctx, options = {}) {
       // UI 不显示工具名，显示带执行对象的动作：获取重庆天气 / 计算 (128*36+50)/2。
       const action = ctx.describeToolAction(tc.function.name, args)
       ctx.emit('tool.call', { callId: tc.id, name: tc.function.name, label: action, icon: meta.icon, running: `正在${action}`, round: step, args })
+      if (weatherEvents) weatherEvents.push({scope:weatherExecution.scope,type:'tool.call',data:{callId:tc.id,name:tc.function.name,args}})
 
       const decision = state.approvals?.[tc.id] ?? (state.conversationAllowed ? 'approve' : undefined)
       const dangerous = riskOf(tc.function.name) === 'dangerous'
@@ -915,6 +1024,7 @@ export function buildChatGraph(ctx, options = {}) {
       }
       // 条件不齐时任务并没有创建：动作文案改成「核对任务条件」，
       // 否则用户展开执行过程会看到「创建自动化任务」已完成，误以为已经建好。
+      if (weatherEvents) weatherEvents.push({scope:weatherExecution.scope,type:'tool.result',data:{callId:tc.id,name:tc.function.name,ok:result.ok,output:result.output}})
       const resultLabel = source !== 'fake' && tc.function.name === 'create_automation' && result.output?.created === false ? '核对任务条件' : action
       ctx.emit('tool.result', {
         callId: tc.id, name: tc.function.name, label: resultLabel, ok: result.ok, round: step,
@@ -942,7 +1052,7 @@ export function buildChatGraph(ctx, options = {}) {
       conversation = [...conversation, { role: 'tool', tool_call_id: tc.id, content: JSON.stringify(result.output) }]
       // 自检依据：工具名、是否成功、真实产出。只记事实，不做解释。
       // raw 是模型的原始参数（跑批留档用，verify 不读它）。
-      toolLog.push({ ...(current ? { callId: tc.id } : {}), name: tc.function.name, ok: Boolean(result.ok), output: result.output, ...(source === 'fake' ? {} : { raw: tc.function.arguments }) })
+      toolLog.push({ ...(current || state.timeCallId === tc.id ? { callId: tc.id } : {}), name: tc.function.name, ok: Boolean(result.ok), output: result.output, ...(source === 'fake' ? {} : { raw: tc.function.arguments }) })
       if (current && !ctx.isClosed() && !ctx.signal?.aborted) {
         const planSteps = recordStep(state.planSteps, state.planSteps.indexOf(current), tc.id, toolLog.length - 1, result)
         const tasks = state.tasks.map(t => {
@@ -959,7 +1069,7 @@ export function buildChatGraph(ctx, options = {}) {
     if (!ctx.signal?.aborted && !ctx.isClosed() && automationMissing && emitAutomationQuestion(state, automationMissing.output, automationMissing.args, collectedSources)) {
       return { next: 'end', execution: budget.snapshot() }
     }
-    return { ...progress, execution: budget.snapshot(), conversation, toolLog, collectedSources, toolCache, clarifyQuestion, pending: null, approvals: {}, conversationAllowed: state.conversationAllowed === true, step: step + 1, next: 'agent' }
+    return { ...progress, ...(weatherEvents ? {weatherExecution:{...weatherExecution,events:weatherEvents}} : {}), execution: budget.snapshot(), conversation, toolLog, collectedSources, toolCache, clarifyQuestion, pending: null, approvals: {}, conversationAllowed: state.conversationAllowed === true, step: step + 1, next: 'agent' }
   }
 
   // finalize：原「结果自检」到「run.end」整段（verify.* → answer.* → message.delta → 推荐追问 → run.end）
@@ -974,11 +1084,17 @@ export function buildChatGraph(ctx, options = {}) {
     let finalAnswer = normalized === answer ? answer : normalized
     // This gate only inspects current-turn receipts. It does not dispatch tools
     // or authorize a replay. A verified arithmetic value can be corrected directly.
-    let delivery = unsupportedAction(finalAnswer,state.toolLog) ? null : verifyDelivery(state, finalAnswer)
+    const deterministicRead = state.final.deterministicRead
+    let delivery = deterministicRead || unsupportedAction(finalAnswer,state.toolLog) ? null : verifyDelivery(state, finalAnswer)
     if (delivery) finalAnswer = delivery.text
     let verdict = null
     let retried = false
-    if ((state.toolLog.length || unsupportedAction(finalAnswer)) && !newsFailed && !state.final.planStopped) {
+    if (deterministicRead?.checked !== undefined) {
+      ctx.emit('verify.start', { attempt: 1, label: '检查回答和工具状态' })
+      await new Promise(resolve => setTimeout(resolve, 520))
+      if (ctx.isClosed() || ctx.signal?.aborted) return { next: 'end' }
+      ctx.emit('verify.result', { ok: deterministicRead.checked, retried: false, note: deterministicRead.kind==='weather' ? (deterministicRead.checked?'已逐一核对本轮各城市天气回执。':'部分或全部城市的天气回执未确认。') : deterministicRead.checked ? '已核对本轮真实时间回执与来源时区。' : '未确认本轮真实时间回执。' })
+    } else if (!deterministicRead && (state.toolLog.length || unsupportedAction(finalAnswer)) && !newsFailed && !state.final.planStopped) {
       const newsSummary = isBroadTodayNewsRequest(state.input.lastUserContent)
         && state.toolLog.some(entry => entry.name === 'web_search' && entry.ok)
         && state.toolLog.every(entry => entry.name === 'web_search')
@@ -1045,7 +1161,7 @@ export function buildChatGraph(ctx, options = {}) {
     }
 
     // verify.mjs 的纠正回答可能改写成追问：在 answer.start 之前统一兜一次，避免先出文字再跳卡片。
-    if (finalAnswer !== state.clarifyChecked && await emitClarificationIfNeeded(state, finalAnswer)) {
+    if (!deterministicRead && finalAnswer !== state.clarifyChecked && await emitClarificationIfNeeded(state, finalAnswer)) {
       return { next: 'end' }
     }
     if (ctx.isClosed()) return { next: 'end' }
