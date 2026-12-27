@@ -1,5 +1,6 @@
 import type { ChatAttachment } from "../components/attachment-tray";
 import type { ProjectFile, ProjectItem } from "../projects/types";
+import { extractBrowserPdf, hasPdfSignature, type PdfMaterial } from "./pdf-material-browser.ts";
 
 type Identity = { demo: boolean; owner: string | null };
 export type ProjectScope = Identity & { projectId: number; origin: string };
@@ -9,8 +10,9 @@ export function selectionCurrent(clicked: Selection, current: Selection) {
     && clicked.projectId === current.projectId && clicked.owner === current.owner && clicked.demo === current.demo;
 }
 type Group = "sources" | "artifacts";
-type Failure = "missing" | "unsupported" | "limit" | "invalid" | "unavailable";
-type Entry = { name: string; source: "attachment" | "project" } & ({ text: string } | { error: Failure });
+type Failure = "missing" | "unsupported" | "limit" | "invalid" | "unavailable" | "pdf_encrypted" | "pdf_no_text" | "pdf_timeout";
+type Reading = { text: string } | { pdf: PdfMaterial } | { error: Failure };
+type Entry = { name: string; source: "attachment" | "project" } & Reading;
 export type ChatMaterials = Identity & { entries: Entry[] };
 export type ProjectRead = { projectId: number; group: Group; signal: AbortSignal; owner: string; token: string };
 
@@ -166,10 +168,11 @@ function candidates(ctx: Context): Candidate[] {
   return selected;
 }
 
-async function read(candidate: Candidate, ctx: Context, remaining: number): Promise<{ error: Failure } | { text: string }> {
+async function read(candidate: Candidate, ctx: Context, remaining: number): Promise<Reading> {
   const { name, projectFile: file, group, error } = candidate;
   if (error) return { error };
-  if (!supportedSource.test(name)) return { error: "unsupported" };
+  const pdf = /\.pdf$/i.test(name);
+  if (!supportedSource.test(name) && !pdf) return { error: "unsupported" };
   if (!remaining || (file?.size ?? file?.blob?.size ?? 0) > MAX_BYTES) return { error: "limit" };
   if (file?.contentMissing || file?.contentPending) return { error: "unavailable" };
   let blob = candidate.file;
@@ -183,6 +186,19 @@ async function read(candidate: Candidate, ctx: Context, remaining: number): Prom
   if (blob.size > MAX_BYTES) return { error: "limit" };
   const bytes = await blob.arrayBuffer();
   if (bytes.byteLength !== blob.size) return { error: "invalid" };
+  if (pdf) {
+    const data = new Uint8Array(bytes);
+    // A fake/renamed non-PDF remains unsupported as before; do not load a parser.
+    if (!hasPdfSignature(data)) return { error: "unsupported" };
+    if (ctx.signal.aborted || !ctx.current()) return { error: "unavailable" };
+    const parsed = await extractBrowserPdf(data, { signal: ctx.signal, current: ctx.current, remainingChars: Math.min(MAX_CHARS, remaining) });
+    if ("material" in parsed) return { pdf: parsed.material };
+    if (parsed.reason === "encrypted") return { error: "pdf_encrypted" };
+    if (parsed.reason === "deadline" || (parsed.status === "cancelled" && ctx.signal.reason?.name === "TimeoutError")) return { error: "pdf_timeout" };
+    if (parsed.status === "not_readable") return { error: "pdf_no_text" };
+    return { error: parsed.status === "cancelled" ? "unavailable" : parsed.status };
+  }
+
   const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).trim();
   if (!text || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)) return { error: "invalid" };
   if (text.length > Math.min(MAX_CHARS, remaining)) return { error: "limit" };
@@ -209,6 +225,7 @@ export async function collectMaterials(ctx: Context): Promise<ChatMaterials | un
       : await read(item, scoped, remaining).catch(() => ({ error: "invalid" as const }));
     check();
     if ("text" in result) remaining -= result.text.length;
+    if ("pdf" in result) remaining -= result.pdf.pages.reduce((sum, page) => sum + (page.status === "text" ? page.text.length : 0), 0);
     entries.push({ name: item.name.slice(0, 160), source: item.group ? "project" : "attachment", ...result });
   }
   return { demo: ctx.demo, owner: ctx.demo ? null : ctx.owner, entries };
