@@ -38,7 +38,6 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
   // 唯一仍然是只读的是「执行方式」复选框 —— 跑过的任务由 automationTriggered 锁定。
   // 统一宽度规则：会话页 / 自动化任务页同一个默认宽度、同一套拖拽范围与铺满断点
   const panelRef = useRef<HTMLElement | null>(null);
-  const { overlay, page, pageStyle, dragging, hovering, style: panelStyle, handleProps } = useDetailPanelWidth(panelRef, { contentAware });
   // 与侧栏同款：hover 热区或正在拖动时显示渐变指示线（Figma 10209:42379）
 
   const [tab, setTab] = useState<DetailTab>("详情");
@@ -102,6 +101,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
   const patchDraft = (patch: Partial<DetailDraft>) => setDraft(current => ({ ...current, ...patch }));
   const signature = saveSignature(draft);
   const dirty = signature !== savedSignature;
+  const { overlay, page, pageStyle, dragging, folded, hovering, style: panelStyle, handleProps } = useDetailPanelWidth(panelRef, { contentAware, onFoldClose: dirty ? undefined : onClose, scopeKey: task.id });
   // 过期校验：进详情不主动报错（用户可能只是打开看看）；只有改动过对应字段才校验——
   // 改「当」排期既校验仅一次时间，也校验「结束时间」（改成非仅一次后结束时间展示出来，旧值可能已过期）；
   // 改「结束时间」校验指定时间；改名称 / 指令 / 其他字段不触发。
@@ -169,9 +169,10 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
     <aside
       ref={panelRef}
       aria-label={t("自动化任务详情")}
+      aria-hidden={folded || undefined}
       data-resizing={dragging ? "true" : undefined}
       data-automation-dirty={dirty ? "true" : undefined}
-      style={page ? pageStyle : panelStyle}
+      style={folded ? panelStyle : page ? pageStyle : panelStyle}
       className={`flex shrink-0 flex-col gap-[12px] bg-white data-[resizing=true]:select-none ${page
         ? "z-40"
         : overlay
@@ -180,7 +181,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
     >
       {/* 拖拽手柄：hover / 拖动时显示渐变指示线，贴左边缘；与侧栏右边缘那条完全同款
           （Figma 10209:42379。铺满/浮层态没有可拖空间，不渲染手柄） */}
-      {!overlay && !page && (
+      {((!overlay && !page) || dragging) && (
         <div
           {...handleProps}
           className="absolute inset-y-0 left-[-3px] z-30 w-[6px] cursor-col-resize touch-none focus-visible:outline-2 focus-visible:outline-[#1e63f5]"

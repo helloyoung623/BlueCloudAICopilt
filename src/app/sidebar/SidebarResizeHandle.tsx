@@ -1,3 +1,4 @@
+import { shouldFoldPane } from "../components/pane-drag-fold";
 import { useEffect, useRef, useState } from "react";
 import {
   clampSidebarWidth,
@@ -11,15 +12,16 @@ import {
 
 // 侧边栏右边缘的拖拽手柄：按住左右拖动改宽，双击回到默认宽度，方向键微调。
 // 交互与右侧详情栏的手柄（use-detail-panel-width）保持一致。
-export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, onHoverChange }: {
+export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, onHoverChange, onFoldChange }: {
   width: number;
   onWidthChange: (width: number) => void;
+  onFoldChange?: (folded: boolean) => void;
   // 拖动状态回报给外层：拖动时把侧栏右边缘那条分隔线换成品牌蓝，作为拖动反馈
   onDraggingChange?: (dragging: boolean) => void;
   // 悬停状态回报给外层：鼠标移到右边缘那条线（热区）上就把分隔线换成品牌蓝
   onHoverChange?: (hovering: boolean) => void;
 }) {
-  const drag = useRef<{ startX: number; startWidth: number; latestWidth: number } | null>(null);
+  const drag = useRef<{ startX: number; startWidth: number; latestWidth: number; folded: boolean; pointerId: number } | null>(null);
   // 松手后延迟解除 dragging 的计时器；下一次 pointerdown 要取消它，
   // 否则旧计时器会在新拖动中途恢复宽度过渡，导致主内容区滞后。
   const dragEndTimer = useRef<number | null>(null);
@@ -29,17 +31,22 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
   // （手柄上有 preventDefault + 指针捕获，部分路径下 dblclick 不会触发）
   const lastDown = useRef<{ time: number; x: number; y: number } | null>(null);
   // 拖动过程要读最新的宽度与回调，避免闭包拿到旧值
-  const live = useRef({ width, onWidthChange, onDraggingChange, onHoverChange });
-  live.current = { width, onWidthChange, onDraggingChange, onHoverChange };
+  const live = useRef({ width, onWidthChange, onDraggingChange, onHoverChange, onFoldChange });
+  live.current = { width, onWidthChange, onDraggingChange, onHoverChange, onFoldChange };
 
   useEffect(() => () => {
+    if (drag.current) {
+      live.current.onWidthChange(drag.current.startWidth);
+      if (drag.current.folded) live.current.onFoldChange?.(false);
+      live.current.onDraggingChange?.(false);
+    }
     document.body.style.userSelect = "";
     document.body.style.cursor = "";
     if (dragEndTimer.current !== null) window.clearTimeout(dragEndTimer.current);
   }, []);
 
-  const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!drag.current) return;
+  const endDrag = (event: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
+    if (!drag.current || drag.current.pointerId !== event.pointerId) return;
     const current = drag.current;
     drag.current = null;
     // 松手时若鼠标已离开热区则收起指示线（事件序列里 pointerleave 可能被吞）
@@ -49,7 +56,10 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
     // 松手落在 241~271 的过渡带：按拖动方向吸附到稳定态
     // 往宽拖 → 272（左 logo 右操作项）；往窄拖 → 240（操作项在 logo 上方）
     const target = current.latestWidth;
-    if (target > 240 && target < 272) {
+    if (cancelled) {
+      live.current.onWidthChange(current.startWidth);
+      if (current.folded) live.current.onFoldChange?.(false);
+    } else if (target > 240 && target < 272) {
       const movingWider = target >= current.startWidth;
       live.current.onWidthChange(movingWider ? 272 : 240);
     }
@@ -79,7 +89,7 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
     onPointerEnter: () => { setLineActive(true); live.current.onHoverChange?.(true); },
     onPointerLeave: () => { if (!drag.current) setLineActive(false); live.current.onHoverChange?.(false); },
     onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || drag.current) return;
       event.preventDefault();
       if (dragEndTimer.current !== null) {
         window.clearTimeout(dragEndTimer.current);
@@ -98,7 +108,7 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
       // 会在右边缘画出一圈 2px 蓝色描边，拖动时看着像多出来的一条线。
       // 焦点环留给键盘（Tab 过来时显示），鼠标拖动只留 col-resize 光标。
       event.currentTarget.setPointerCapture(event.pointerId);
-      drag.current = { startX: event.clientX, startWidth: live.current.width, latestWidth: live.current.width };
+      drag.current = { startX: event.clientX, startWidth: live.current.width, latestWidth: live.current.width, folded: false, pointerId: event.pointerId };
       setLineActive(true);
       live.current.onDraggingChange?.(true);
       document.body.style.userSelect = "none";
@@ -106,15 +116,21 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
     },
     onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => {
       const current = drag.current;
-      if (!current) return;
+      if (!current || current.pointerId !== event.pointerId) return;
       // 侧边栏在左边：往右拖 = 变宽
       const nextWidth = resolveDraggedSidebarWidth(current.startWidth, current.startX, event.clientX);
       current.latestWidth = nextWidth;
       live.current.onWidthChange(nextWidth);
+      const folded = shouldFoldPane(current.startWidth + event.clientX - current.startX, SIDEBAR_WIDTH_MIN);
+      if (folded !== current.folded) {
+        current.folded = folded;
+        live.current.onFoldChange?.(folded);
+      }
     },
-    onPointerUp: endDrag,
+    onPointerUp: (event: React.PointerEvent<HTMLDivElement>) => endDrag(event),
     // 手指被系统手势打断 / pointercancel 时也要收尾，别把 body 的 cursor 留在 col-resize
-    onPointerCancel: endDrag,
+    onPointerCancel: (event: React.PointerEvent<HTMLDivElement>) => endDrag(event, true),
+    onLostPointerCapture: (event: React.PointerEvent<HTMLDivElement>) => endDrag(event, true),
     onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (event.key === "Home") {
         event.preventDefault();
@@ -133,7 +149,7 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
   return (
     <div
       {...handleProps}
-      className="absolute right-0 top-0 z-30 h-full w-[8px] cursor-col-resize focus-visible:outline-2 focus-visible:outline-[#1e63f5]"
+      className="absolute right-0 top-0 z-30 h-full w-[8px] cursor-col-resize touch-none focus-visible:outline-2 focus-visible:outline-[#1e63f5]"
     >
       {/* 渐变指示线：与详情栏左边缘那条完全同款（Figma 10209:42379）。
           right-[-1px] 把它压到侧栏那 1px 分隔边框上——蓝线 2px 直接替代原边框；

@@ -595,12 +595,13 @@ function useStandaloneTaskMotion(
  * 列表滚动到底部自动加载，每批 10 条，「没有更多了」仅在发生一次加载后出现
  * ------------------------------------------------------------------ */
 
-function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenExtensions, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, extensionsOpen, activeProjectId, activeWorkbenchId, cloudWorkbenchSources, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, onOpenWorkbench, mobile = false, width, onWidthChange, onDraggingChange }: {
+function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenExtensions, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, extensionsOpen, activeProjectId, activeWorkbenchId, cloudWorkbenchSources, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, onOpenWorkbench, mobile = false, width, onWidthChange, onDraggingChange, onFoldChange }: {
   onSearch: () => void;
   mobile?: boolean;
   // 侧边栏宽度：桌面端可拖右边缘调整，由 App 持有（窄屏自动收起的阈值要跟着实际宽度走）
   width?: number;
   onWidthChange?: (width: number) => void;
+  onFoldChange?: (folded: boolean) => void;
   // 拖动中：外层壳据此关掉宽度过渡，保证拖动实时跟手
   onDraggingChange?: (dragging: boolean) => void;
   projects: ProjectItem[];
@@ -2183,7 +2184,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       {memoryOpen && <MemoryModal key={memory.identity} onClose={() => setMemoryOpen(false)} memory={memory} />}
       {/* 右边缘的拖拽手柄：只在桌面端出现，移动端是固定宽度的抽屉 */}
       {!mobile && onWidthChange && (
-        <SidebarResizeHandle width={sidebarWidth} onWidthChange={onWidthChange} onDraggingChange={onDraggingChange} />
+        <SidebarResizeHandle width={sidebarWidth} onWidthChange={onWidthChange} onDraggingChange={onDraggingChange} onFoldChange={onFoldChange} />
       )}
     </div>
   );

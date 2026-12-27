@@ -24,6 +24,7 @@ import type { LocatedTaskArtifact } from "./components/task-artifacts";
 import { Sheet } from "./components/ui/sheet";
 import { useIsMobile } from "./components/ui/use-mobile";
 import { WorkbenchPanel } from "./components/workbench-panel";
+import { usePaneFoldMotion } from "./components/pane-drag-fold";
 import { WorkbenchResizeHandle, WORKBENCH_MIN_WIDTH, WORKBENCH_SPLIT_MIN_WIDTH } from "./components/workbench-resize-handle";
 import { useMediaQuery } from "./components/use-media-query";
 import { useLocale } from "./i18n";
@@ -210,10 +211,19 @@ export default function App() {
     workbenchFsFrom, workbenchMounted, workbenchOps, workbenchVersion, toggleWorkbenchFullscreen,
     renameArtifact, saveArtifact, deleteArtifact,
   } = workbench;
+  const [workbenchDragFolded, setWorkbenchDragFolded] = useState(false);
+  const workbenchFoldMotion = usePaneFoldMotion(360);
+  const handleWorkbenchFold = useCallback((folded: boolean) => {
+    workbenchFoldMotion.start();
+    setWorkbenchDragFolded(folded);
+  }, [workbenchFoldMotion.start]);
+  const [workbenchEditing, setWorkbenchEditing] = useState(false);
+  const workbenchVisible = workbenchPanelOpen && !workbenchDragFolded;
   const [pptPages, setPptPages] = useState<PptPageCount>("智能匹配");
   const [stage, setStage] = useState<PptStage>("idle");
   const pendingPpt = pendingPptRequirement(messages);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const sidebarFoldMotion = usePaneFoldMotion(200);
   // 拖动中禁用宽度过渡：拖动要实时跟手，只有展开/收起才走 200ms 动画
   const [sidebarDragging, setSidebarDragging] = useState(false);
   // 侧边栏宽度：桌面端可拖右边缘调整，记住上次拖到的宽度
@@ -223,7 +233,7 @@ export default function App() {
   const workbenchNarrowViewport = useMediaQuery(`(width < ${WORKBENCH_SPLIT_MIN_WIDTH}px)`);
   const workbenchTightWithSidebar = useMediaQuery(`(width < ${sidebarWidth + WORKBENCH_SPLIT_MIN_WIDTH}px)`);
   const sidebarOccupiesSpace = !isMobile && sidebarOpen;
-  const workbenchCompact = workbenchPanelOpen && (sidebarOccupiesSpace ? workbenchTightWithSidebar : workbenchNarrowViewport);
+  const workbenchCompact = workbenchVisible && (sidebarOccupiesSpace ? workbenchTightWithSidebar : workbenchNarrowViewport);
   // 窄屏铺满态本身就是整页工作台，不再有全屏/退出全屏；进入该态时退出全屏相位
   const workbenchFullscreenActive = workbenchFsPhase === "on" && !workbenchCompact;
   useEffect(() => {
@@ -533,6 +543,11 @@ export default function App() {
   const sidebarOpenRef = useRef(sidebarOpen);
   sidebarOpenRef.current = sidebarOpen;
   const autoCollapsedNav = useRef(false);
+  const handleSidebarFold = useCallback((folded: boolean) => {
+    autoCollapsedNav.current = false;
+    sidebarFoldMotion.start();
+    setSidebarOpen(!folded);
+  }, [sidebarFoldMotion.start]);
   useLayoutEffect(() => {
     if (isMobile) return;
     const workbenchNarrow = window.matchMedia(`(width < ${sidebarWidth + WORKBENCH_SPLIT_MIN_WIDTH}px)`);
@@ -2033,7 +2048,7 @@ export default function App() {
         --nav-width：左侧导航实际占掉的宽度（收起或移动端时为 0）。
         PPT 弹层按它对齐到对话区里，不越过导航、也不越过窗口右边缘。 */}
     <div
-      className={`app-shell w-screen h-screen flex flex-row overflow-hidden relative ${sidebarDragging ? "app-shell--no-transition" : ""}`}
+      className={`app-shell w-screen h-screen flex flex-row overflow-hidden relative ${sidebarDragging && !sidebarFoldMotion.active ? "app-shell--no-transition" : ""}`}
       style={{ "--nav-width": `${isMobile || !sidebarOpen ? 0 : sidebarWidth}px` } as React.CSSProperties}
     >
       <ConversationDomainProvider value={conversationDomain}>
@@ -2046,6 +2061,8 @@ export default function App() {
         width={sidebarWidth}
         onWidthChange={setSidebarWidth}
         onDraggingChange={setSidebarDragging}
+        onFoldChange={handleSidebarFold}
+        foldAnimating={sidebarFoldMotion.active}
         projectListOpen={projectListOpen}
         automationOpen={automationOpen}
         libraryOpen={libraryOpen}
@@ -2089,11 +2106,11 @@ export default function App() {
           className={`chat-pane relative min-h-0 min-w-[320px] flex-col ${workbenchCompact ? "hidden" : "flex"}`}
           style={{
             flex: "0 0 auto",
-            width: workbenchPanelOpen ? `${workbenchRatio * 100}%` : "100%",
+            width: workbenchVisible ? `${workbenchRatio * 100}%` : "100%",
             // 展开/收起走缓出曲线；拖拽时关掉过渡，保证跟手。
             // 页面级跳转（新任务/切任务）用 instant：面板瞬间收起时对话区也从 25% 回到 100%，
             // 这里再播 360ms 就是用户看到的「布局从右往左移动」。
-            transition: workbenchResizing || workbenchInstantClose
+            transition: (workbenchResizing && !workbenchFoldMotion.active) || workbenchInstantClose
               ? "none"
               : "width 360ms cubic-bezier(0.4, 0, 0.2, 1)",
           }}
@@ -2352,6 +2369,8 @@ export default function App() {
             ratio={workbenchRatio}
             onRatioChange={setWorkbenchRatio}
             onResizingChange={setWorkbenchResizing}
+            onFoldChange={handleWorkbenchFold}
+            onFoldClose={workbenchEditing ? undefined : () => setWorkbenchPanelOpen(false)}
           />
         )}
         </div>
@@ -2361,7 +2380,7 @@ export default function App() {
             只靠动画改宽度：右边缘不动，宽出来的部分朝左吃掉对话区。 */}
         <div
           ref={workbenchPanelRef}
-          aria-hidden={!workbenchPanelOpen}
+          aria-hidden={!workbenchVisible}
           data-workbench-panel-wrap
           data-workbench-panel-fs={workbenchFsPhase}
           data-workbench-panel-compact={workbenchCompact ? "" : undefined}
@@ -2384,15 +2403,15 @@ export default function App() {
             // 百分比是相对分栏容器算的，但对话区还有 320px 最小宽度：
             // 窗口不够宽时 25%/75% 会被左栏最小宽顶出容器，把面板右侧（更多/关闭）推出视口。
             // 用 min() 让右栏在窄窗口下让出那部分，两侧合计始终等于容器宽。
-            width: workbenchPanelOpen
+            width: workbenchVisible
               ? `min(${(1 - workbenchRatio) * 100}%, calc(100% - ${WORKBENCH_MIN_WIDTH}px))`
               : "0%",
-            opacity: workbenchPanelOpen ? 1 : 0,
-            pointerEvents: workbenchPanelOpen ? "auto" : "none",
+            opacity: workbenchVisible ? 1 : 0,
+            pointerEvents: workbenchVisible ? "auto" : "none",
             // 展开：先把宽度推出来，内容晚 140ms 淡入；收起：内容先退场
-            transition: workbenchResizing || workbenchInstantClose
+            transition: (workbenchResizing && !workbenchFoldMotion.active) || workbenchInstantClose
               ? "none"
-              : workbenchPanelOpen
+              : workbenchVisible
                 ? "width 360ms cubic-bezier(0.4, 0, 0.2, 1), opacity 200ms ease-out 120ms"
                 : "width 360ms cubic-bezier(0.4, 0, 0.2, 1), opacity 130ms ease-out",
           } : {
@@ -2435,6 +2454,7 @@ export default function App() {
               onToggleFullscreen={toggleWorkbenchFullscreen}
               onRename={renameArtifact}
               onSave={saveArtifact}
+              onEditingChange={setWorkbenchEditing}
               onDelete={deleteArtifact}
               onClose={() => setWorkbenchPanelOpen(false)}
               loading={agentRunning}

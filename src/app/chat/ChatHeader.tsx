@@ -24,7 +24,7 @@ function ChatHeader({ title, projectBreadcrumb, projectOverview, menuAction, act
   return (
     <div data-chat-header className={`relative z-30 flex h-[48px] min-h-[48px] w-full shrink-0 items-center bg-transparent px-[16px] py-[8px] ${projectOverview ? "gap-[8px]" : "gap-[12px]"}`}>
       {(mobile || !sidebarOpen) && (
-        <div className="flex shrink-0 items-center gap-[8px]">
+        <div className={`flex shrink-0 items-center gap-[8px] ${mobile ? "" : "ml-[4px]"}`}>
           {mobile ? (
             <>
               <SheetTrigger asChild>
