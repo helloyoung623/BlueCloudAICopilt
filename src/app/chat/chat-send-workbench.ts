@@ -43,7 +43,7 @@ function recordPlaygroundRun(data: Record<string, unknown> | undefined, spec: Pa
 }
 
 type WorkbenchRunInput = Pick<ReturnType<typeof useWorkbench>,
-  "applyWorkbenchDoc" | "setWorkbenchRatio" | "workbenchRatioRef" | "setWorkbenchPanelOpen" |
+  "applyWorkbenchDoc" | "setWorkbenchRatio" | "workbenchRatioRef" | "setWorkbenchPanelOpen" | "workbenchPresentationRef" |
   "setWorkbenchCardSeed" | "setWorkbenchFailedRun" | "setWorkbenchPreview" | "closeWorkbenchPanel" |
   "applyWorkbenchSpec" | "refreshRecentArtifacts"
 > & {
@@ -64,7 +64,7 @@ type WorkbenchRunInput = Pick<ReturnType<typeof useWorkbench>,
 export function createWorkbenchRun({
   convId, runId, text, workbenchRequest, reportOwner, sameScope, artifactStore, conversationStore,
   activeHistoryIdRef, detailContentRef, applyToConversation,
-  applyWorkbenchDoc, setWorkbenchRatio, workbenchRatioRef, setWorkbenchPanelOpen,
+  applyWorkbenchDoc, setWorkbenchRatio, workbenchRatioRef, setWorkbenchPanelOpen, workbenchPresentationRef,
   setWorkbenchCardSeed, setWorkbenchFailedRun, setWorkbenchPreview, closeWorkbenchPanel,
   applyWorkbenchSpec, refreshRecentArtifacts,
 }: WorkbenchRunInput) {
@@ -186,7 +186,11 @@ export function createWorkbenchRun({
       } else if (spec && workbenchRun) {
         workbenchDocForRun = { name: spec.title, ...(spec.purpose ? { purpose: spec.purpose } : {}), modules: [] };
         workbenchSpecForRun = spec;
-        if (activeHistoryIdRef.current === convId) applyWorkbenchSpec(spec);
+        let presentation: number | null = null;
+        if (activeHistoryIdRef.current === convId) {
+          applyWorkbenchSpec(spec);
+          presentation = workbenchPresentationRef.current;
+        }
         recordPlaygroundRun(event.data, spec);
         const workbench = getWorkbenchCard();
         applyToConversation(convId, prev => prev.map(m =>
@@ -199,7 +203,7 @@ export function createWorkbenchRun({
           workbenchArtifactIdForRun = artifact.id;
           const taskTitle = conversationStore.getState().conversations.find(item => item.id === convId)?.title;
           if(!reportOwner) setWorkbenchSource(artifact.id, { conversationId: convId, ...(taskTitle ? { taskTitle } : {}) });
-          if (activeHistoryIdRef.current === convId) {
+          if (activeHistoryIdRef.current === convId && presentation !== null && workbenchPresentationRef.current === presentation) {
             applyWorkbenchSpec({ ...spec, title: artifact.title }, artifact.id, artifact.currentVersion);
           }
           applyToConversation(convId, prev => prev.map(m =>
@@ -212,7 +216,11 @@ export function createWorkbenchRun({
       }
       if (doc && workbenchRun && !spec) {
         workbenchDocForRun = doc;
-        if (activeHistoryIdRef.current === convId) applyWorkbenchDoc(doc);
+        let presentation: number | null = null;
+        if (activeHistoryIdRef.current === convId) {
+          applyWorkbenchDoc(doc);
+          presentation = workbenchPresentationRef.current;
+        }
         // 工作台成为独立 Artifact：消息只持 id，面板改为回放它的操作日志。
         // 存储失败时保留 doc-only 消息，旧渲染路径照常工作。
         createArtifactFromDoc(artifactStore, doc, { ...(reportOwner ? { cloudOwner:reportOwner, source:{conversationId:convId,taskTitle:conversationStore.getState().conversations.find(item=>item.id===convId)?.title} } : {}) }).then(artifact => {
@@ -220,7 +228,7 @@ export function createWorkbenchRun({
           workbenchArtifactIdForRun = artifact.id;
           const taskTitle = conversationStore.getState().conversations.find(item => item.id === convId)?.title;
           if(!reportOwner) setWorkbenchSource(artifact.id, { conversationId: convId, ...(taskTitle ? { taskTitle } : {}) });
-          if (activeHistoryIdRef.current === convId) applyWorkbenchDoc(doc, artifact.id, opsOf(artifact), artifact.currentVersion);
+          if (activeHistoryIdRef.current === convId && presentation !== null && workbenchPresentationRef.current === presentation) applyWorkbenchDoc(doc, artifact.id, opsOf(artifact), artifact.currentVersion);
           // 卡片可能已先写入 doc-only 版本，这里回填 id 引用；两种到达顺序都要对。
           applyToConversation(convId, prev => prev.map(m =>
             m.role === "ai" && m.runId === runId && m.workbench

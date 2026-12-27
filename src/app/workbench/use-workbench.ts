@@ -27,7 +27,14 @@ export function useWorkbench({
   t: ReturnType<typeof useLocale>["t"];
 }) {
   // 工作台预览分栏：agent 开始生成工作台时打开，关闭后恢复单栏对话
-  const [workbenchPanelOpen, setWorkbenchPanelOpen] = useState(false);
+  const [workbenchPanelOpen, setWorkbenchPanelOpenState] = useState(false);
+  // 当前面板展示的同步版本；关闭或换内容后，旧产物保存只能补原消息，
+  // 不能再覆盖用户正在查看的内容。它不随 run.end 清除，也不依赖 React 提交时机。
+  const workbenchPresentationRef = useRef(0);
+  const setWorkbenchPanelOpen = useCallback((open: boolean) => {
+    if (!open) workbenchPresentationRef.current++;
+    setWorkbenchPanelOpenState(open);
+  }, []);
   // 展开/收起是宽度过渡（不是硬切）；拖拽手柄时关掉过渡保证跟手。
   // mounted 让关闭时先播完收起动画再卸载面板内容，避免内容瞬间消失。
   const [workbenchResizing, setWorkbenchResizing] = useState(false);
@@ -134,6 +141,7 @@ export function useWorkbench({
     ops: ArtifactOperation[] | null = null,
     version: number | null = null,
   ) => {
+    workbenchPresentationRef.current++;
     setWorkbenchDoc(doc);
     setWorkbenchArtifactId(artifactId);
     setWorkbenchOps(ops);
@@ -145,6 +153,7 @@ export function useWorkbench({
   // 新路径下 spec 工作台也会落一份 Artifact（只存 spec）；artifactId 传入时面板按 Artifact 管理
   // 改名 / 导航 / 删除，渲染仍以 spec 为准。
   const applyWorkbenchSpec = useCallback((spec: PageSpec, artifactId: string | null = null, version: number | null = null) => {
+    workbenchPresentationRef.current++;
     setWorkbenchSpec(spec);
     setWorkbenchDoc({ name: spec.title, ...(spec.purpose ? { purpose: spec.purpose } : {}), modules: [] });
     setWorkbenchArtifactId(artifactId);
@@ -166,6 +175,8 @@ export function useWorkbench({
   }, [activeHistoryId, applyWorkbenchDoc, closeWorkbenchPanel]);
 
   const openArtifactById = useCallback((id: string, options?: { fullscreen?: boolean }) => {
+    // 用户已选择别的展示内容，读盘期间也不允许之前的保存回填抢占。
+    workbenchPresentationRef.current++;
     readArtifactDoc(artifactStore, id).then(result => {
       if (!result) return;
       if (result.spec) {
@@ -382,7 +393,7 @@ export function useWorkbench({
   return {
     workbenchPanelOpen, workbenchFsPhase, setWorkbenchFsPhase, applyWorkbenchDoc,
     closeWorkbenchPanel, refreshRecentArtifacts, handleSelectHistoryRef, setWorkbenchRatio,
-    workbenchRatioRef, setWorkbenchPanelOpen, setWorkbenchCardSeed, setWorkbenchFailedRun,
+    workbenchRatioRef, setWorkbenchPanelOpen, workbenchPresentationRef, setWorkbenchCardSeed, setWorkbenchFailedRun,
     setWorkbenchPreview, applyWorkbenchSpec, workbenchArtifactId, setWorkbenchDoc,
     setWorkbenchSpec, recentArtifacts, workbenchPreview, workbenchFailedRun, workbenchCardSeed,
     workbenchDoc, workbenchSpec, openNavWorkbench, workbenchRatio, workbenchResizing,
