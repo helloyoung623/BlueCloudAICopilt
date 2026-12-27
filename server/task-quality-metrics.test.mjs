@@ -1,9 +1,9 @@
 // Only synthetic, offline observations. The pure function never establishes identity or evidence.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { aggregateTaskQuality } from './task-quality-metrics.mjs'
+import { aggregateTaskQuality, adaptTrustedRequestObservation, aggregateTrustedRequestObservations } from './task-quality-metrics.mjs'
 import { createTaskOutcome } from './task-outcome.mjs'
-import { observeRun, observeEvent, startModelAttempt } from './agent-metrics.mjs'
+import { observeRun, observeAgentRun, observeEvent, startModelAttempt, taskOutcomeOf } from './agent-metrics.mjs'
 
 const target = (id, status, verified = true) => ({ id, status, attemptVerified: true, outcomeVerified: verified })
 const record = (taskId, sequence, status, extra = {}) => ({
@@ -209,4 +209,129 @@ test('actual task-outcome facts keep queued reports and approval outside final d
   assert.equal(result.quality.unknown,1)
   assert.deepEqual(result.quality.completionRate,rate(1,2))
   assert.doesNotMatch(JSON.stringify(result),/private body/)
+})
+
+
+async function observedRequest(events, { route='chat', enabled=true, meter=false, business=true } = {}) {
+  const res={}, lines=[]
+  const observe=business ? observeAgentRun : observeRun
+  await observe(route,res,()=>{
+    observeEvent(res,'run.start',{runId:'private-client-run-id'})
+    if(meter) {
+      const one=startModelAttempt('chat')
+      one.usage({prompt_tokens:3,total_tokens:5,private:'PRIVATE'})
+      one.finish()
+    }
+    for(const event of events) observeEvent(res,...event)
+  },{enabled,now:()=>0,emit:line=>lines.push(JSON.parse(line))})
+  return { row:lines[0], count:lines.length, outcome:taskOutcomeOf(res) }
+}
+
+test('actual business observer emits one request fact, preserving original events and classifying awaiting/uncertain', async () => {
+  const end=['run.end',{text:'private-content',plainText:'private-content'}]
+  const fixtures=[
+    {events:[end],status:'completed',legacy:'completed'},
+    {events:[['task.signal','delivery_failed'],end],status:'failed',legacy:'completed'},
+    {events:[['task.signal','delivery_partial'],end],status:'partial',legacy:'completed'},
+    {events:[['task.signal','delivery_unknown'],end],status:'unknown',legacy:'completed'},
+    {events:[['task.export','queued'],end],status:'waiting_export',legacy:'completed'},
+    {events:[['run.paused']],status:'waiting_approval',legacy:'paused'},
+    {events:[['run.end',{questionRequired:{id:'PRIVATE'}}]],status:'waiting_input',legacy:'question'},
+  ]
+  for(const item of fixtures) {
+    const {row,count,outcome}=await observedRequest(item.events)
+    assert.equal(count,1)
+    assert.equal(row.event,'agent.run.v1')
+    assert.equal(row.outcome,item.legacy)
+    assert.deepEqual(row.taskOutcome,outcome)
+    assert.deepEqual(row.requestObservation,{
+      version:1, scope:'request', status:item.status, clientPersistence:'not_observed',modelCoverage:'known_empty',
+    })
+    assert.equal('modelCalls' in row,false,'old no modelCalls field stays absent')
+    assert.equal('taskId' in row.requestObservation,false)
+    assert.doesNotMatch(JSON.stringify(row),/private-content|PRIVATE|private-client-run-id/)
+  }
+})
+
+test('request fact accounting is opt-in business only; missing model coverage cannot become zero', async () => {
+  const end=['run.end',{text:'answer',plainText:'answer'}]
+  const disabled=await observedRequest([end],{enabled:false,meter:true})
+  assert.equal(disabled.count,0)
+  assert.equal(disabled.outcome.status,'completed')
+  const nonbusiness=await observedRequest([end],{business:false})
+  assert.equal('requestObservation' in nonbusiness.row,false)
+  const unknown=await observedRequest([end],{route:'future-uninstrumented'})
+  assert.equal(unknown.row.requestObservation.modelCoverage,'unknown')
+  const measured=await observedRequest([end],{meter:true})
+  assert.equal(measured.row.requestObservation.modelCoverage,'observed')
+  assert.equal(measured.row.modelCalls.usageUnknown,1)
+  assert.equal(measured.row.modelCalls.tokens.prompt_tokens.knownSum,3)
+  assert.equal(measured.row.modelCalls.tokens.total_tokens.knownSum,5)
+  assert.equal(measured.row.modelCalls.tokens.completion_tokens.knownSum,null)
+  assert.doesNotMatch(JSON.stringify(measured),/PRIVATE/)
+})
+
+test('trusted request adapter aggregates genuine observed rows without fabricating any task or save completion', async () => {
+  const end=['run.end',{text:'private-result',plainText:'private-result'}]
+  const done=(await observedRequest([end],{meter:true})).row
+  const failed=(await observedRequest([['task.signal','delivery_failed'],end])).row
+  const wait=(await observedRequest([['task.export','queued'],end])).row
+  const unk=(await observedRequest([['task.signal','delivery_unknown'],end],{route:'future-uninstrumented'})).row
+  const rows=[done,done,failed,wait,unk]
+  const a=aggregateTrustedRequestObservations(rows)
+  assert.equal(a.input.uniqueRequests,4)
+  assert.equal(a.input.duplicateRows,1)
+  assert.equal(a.input.unlinkedRequests,4)
+  assert.equal(a.requestQuality.requests,4)
+  assert.equal(a.requestQuality.waiting,1)
+  assert.equal(a.requestQuality.unknown,1)
+  assert.equal(a.requestQuality.states.waiting_export,1)
+  assert.equal(a.requestQuality.clientPersistenceNotObserved,4)
+  assert.deepEqual(a.requestQuality.completionRate,rate(1,2))
+  assert.equal(a.quality.logicalTasks,0)
+  assert.deepEqual(a.quality.completionRate,rate(0,0))
+  assert.deepEqual(a.recovery.taskRecoveryRate,rate(0,0))
+  assert.equal(a.model.requestsKnownEmpty,2)
+  assert.equal(a.model.requestsWithAttempts,1)
+  assert.equal(a.model.requestsMissingMetrics,1)
+  assert.equal(a.model.counts.attempts,1)
+  assert.equal(a.model.counts.usageUnknown,1)
+  assert.equal(a.model.counts.tokens.total_tokens.knownSum,5)
+  assert.doesNotMatch(JSON.stringify(a), /private|[0-9a-f]{8}-[0-9a-f]{4}-/)
+})
+
+test('unversioned, malformed and inconsistent request facts do not turn into success or known-empty', async () => {
+  const genuine=(await observedRequest([['run.end',{text:'answer',plainText:'answer'}]],{meter:true})).row
+  for(const row of [
+    {...genuine,requestObservation:undefined},
+    {...genuine,id:'caller-provided'},
+    {...genuine,taskOutcome:undefined},
+    {...genuine,requestObservation:{...genuine.requestObservation,version:2}},
+    {...genuine,requestObservation:{...genuine.requestObservation,scope:'task'}},
+    {...genuine,requestObservation:{...genuine.requestObservation,status:'waiting_export'}},
+    {...genuine,requestObservation:{...genuine.requestObservation,modelCoverage:'known_empty'}},
+    {...genuine,requestObservation:{...genuine.requestObservation,clientPersistence:'confirmed'}},
+  ]) assert.equal(adaptTrustedRequestObservation(row),null)
+  const result=aggregateTrustedRequestObservations([genuine,{...genuine,id:'malformed'}])
+  assert.equal(result.input.rejectedRows,1)
+  assert.deepEqual(result.requestQuality.completionRate,rate(1,1))
+  assert.equal(result.quality.logicalTasks,0)
+})
+
+
+test('trusted adapter allowlists every field and preserves invalid metric as unknown, not missing or zero', async () => {
+  const row=(await observedRequest([['run.end',{text:'ok',plainText:'ok'}]],{meter:true})).row
+  const extra={...row, owner:'PRIVATE', taskId:'PRIVATE',
+    modelCalls:{...row.modelCalls, modelName:'PRIVATE', stages:{chat:{...row.modelCalls.stages.chat,model:'PRIVATE'}}}}
+  const adapted=adaptTrustedRequestObservation(extra)
+  assert.ok(adapted)
+  assert.doesNotMatch(JSON.stringify(adapted), /PRIVATE/)
+  assert.equal(adapted.associationVerified,false)
+  const broken={...row, modelCalls:{...row.modelCalls, stages:{unknown:{private:'PRIVATE'}}},
+    requestObservation:{...row.requestObservation,modelCoverage:'unknown'}}
+  const result=aggregateTrustedRequestObservations([broken])
+  assert.equal(result.model.requestsInvalidMetrics,1)
+  assert.equal(result.model.requestsKnownEmpty,0)
+  assert.equal(result.model.counts.tokens.total_tokens.knownSum,null)
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE/)
 })

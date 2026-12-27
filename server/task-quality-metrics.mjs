@@ -68,6 +68,50 @@ function readOutcome(row) {
   if (status === 'partial' && row.outcome?.reason === 'export_pending') return 'waiting_export'
   return STATES.includes(status) ? status : 'unknown'
 }
+// The currently instrumented business routes only. Future or uninstrumented routes
+// must not assume absence of model statistics is known zero.
+const TRACKED_ROUTES = new Set(['chat', 'resume', 'automation-scheduled'])
+const REQUEST_VERSION = 1
+export function requestObservation({ route, taskOutcome, modelCalls, trackingComplete = false }) {
+  const models = readModelCalls({ modelCalls })
+  return {
+    version: REQUEST_VERSION, scope: 'request',
+    status: readOutcome({ outcomeVerified: true, outcome: taskOutcome }),
+    clientPersistence: 'not_observed',
+    modelCoverage: models.kind === 'known' ? 'observed'
+      : modelCalls == null && trackingComplete && TRACKED_ROUTES.has(route) ? 'known_empty' : 'unknown',
+  }
+}
+
+// TRUST BOUNDARY: only called with rows obtained from the server-owned observer/sink;
+// an object from a client or model cannot establish request authenticity. No DB or log
+// reader is installed. The observer's existing random row.id is the request identity.
+export function adaptTrustedRequestObservation(row) {
+  if (row?.event !== 'agent.run.v1' || typeof row.id !== 'string' || typeof row.taskOutcome?.status !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(row.id ?? '')
+      || !row.requestObservation || row.requestObservation.version !== REQUEST_VERSION
+      || row.requestObservation.scope !== 'request' || row.requestObservation.clientPersistence !== 'not_observed') return null
+  const observation = row.requestObservation
+  const expected = requestObservation({
+    route: row.route, taskOutcome: row.taskOutcome, modelCalls: row.modelCalls,
+    trackingComplete: observation.modelCoverage === 'known_empty',
+  })
+  if (observation.status !== expected.status || observation.modelCoverage !== expected.modelCoverage) return null
+  const models = readModelCalls({ modelCalls: row.modelCalls })
+  return {
+    requestId: row.id, requestVerified: true, associationVerified: false,
+    outcomeVerified: true, outcome: { status: expected.status },
+    clientPersistence: 'not_observed',
+    ...(expected.modelCoverage === 'known_empty' ? { modelCallsKnownEmpty: true }
+      : models.kind === 'known' ? { modelCalls: { ...models.counts, stages: models.stages } }
+      : models.kind === 'invalid' ? { modelCalls: {} } : {}),
+  }
+}
+
+export function aggregateTrustedRequestObservations(rows) {
+  // A rejected/unversioned record is explicit rejected input, not a successful request.
+  return aggregateTaskQuality(Array.isArray(rows) ? rows.map(adaptTrustedRequestObservation) : [])
+}
+
 function readTargets(row) {
   const grouped = new Map()
   for (const target of Array.isArray(row.targets) ? row.targets : []) {
@@ -84,6 +128,8 @@ function normalize(row) {
   return {
     task: linked ? row.taskId : null,
     sequence: linked ? row.sequence : null,
+    requestOutcome: readOutcome(row),
+    clientPersistence: row.clientPersistence === 'not_observed' ? 'not_observed' : 'unknown',
     outcome: linked ? readOutcome(row) : 'unknown',
     targets: linked ? readTargets(row) : [],
     models: readModelCalls(row),
@@ -105,17 +151,24 @@ export function aggregateTaskQuality(rows) {
     if (variants.has(signature)) duplicateRows++
     else variants.set(signature, entry)
   }
-  const model = { requestsWithMetrics: 0, requestsMissingMetrics: 0, requestsInvalidMetrics: 0,
+  const requestStates = Object.fromEntries(STATES.map(state => [state, 0]))
+  let clientPersistenceNotObserved = 0
+  const model = { requestsWithMetrics: 0, requestsKnownEmpty: 0, requestsWithAttempts: 0, requestsMissingMetrics: 0, requestsInvalidMetrics: 0,
     counts: blank(), stages: {} }
   for (const variants of requests.values()) {
     if (variants.size !== 1) {
       conflictingRequests++
+      requestStates.unknown++
       for (const entry of variants.values()) if (entry.task !== null) taintedTasks.add(entry.task)
       continue
     }
     const entry = variants.values().next().value
+    requestStates[entry.requestOutcome]++
+    if (entry.clientPersistence === 'not_observed') clientPersistenceNotObserved++
     if (entry.models.kind === 'known') {
       model.requestsWithMetrics++
+      if (entry.models.counts.attempts === 0) model.requestsKnownEmpty++
+      else model.requestsWithAttempts++
       addCounts(model.counts, entry.models.counts)
       for (const [phase, values] of Object.entries(entry.models.stages)) addCounts(model.stages[phase] ??= blank(), values)
     } else if (entry.models.kind === 'missing') model.requestsMissingMetrics++
@@ -156,8 +209,14 @@ export function aggregateTaskQuality(rows) {
   }
   const knownTerminal = TERMINAL.reduce((total, state) => total + states[state], 0)
   const waiting = WAITING.reduce((total, state) => total + states[state], 0)
+  const knownRequestTerminal = TERMINAL.reduce((total,state) => total + requestStates[state],0)
+  const requestWaiting = WAITING.reduce((total,state) => total + requestStates[state],0)
   return {
     input: { rows: input.length, uniqueRequests: requests.size, rejectedRows, duplicateRows, conflictingRequests, unlinkedRequests, ambiguousTasks },
+    requestQuality: { requests: requests.size, states: requestStates, knownTerminal: knownRequestTerminal,
+      waiting: requestWaiting, unknown: requestStates.unknown, clientPersistenceNotObserved,
+      clientPersistenceUnknown: requests.size - clientPersistenceNotObserved,
+      completionRate: ratio(requestStates.completed, knownRequestTerminal) },
     quality: { logicalTasks: tasks.size, states, knownTerminal, waiting, unknown: states.unknown,
       completionRate: ratio(states.completed, knownTerminal) },
     recovery: {
