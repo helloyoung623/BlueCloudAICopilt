@@ -1,4 +1,4 @@
-import { inboundTurns, validContext, historyNote } from './turn-context.mjs'
+import { validContext, historyNote } from './turn-context.mjs'
 import { observeAgentRun, observeEvent } from './agent-metrics.mjs'
 import { authenticatedChatOwner } from './cloud-conversations.mjs'
 import { randomUUID } from 'node:crypto'
@@ -15,7 +15,6 @@ import {
 } from './quota-store.mjs'
 import { classifyTask, orderModels } from './model-router.mjs'
 import { selectToolSchemas } from './tools.mjs'
-import { verifyAnswer } from './verify.mjs'
 import { buildChatConversation } from './chat-prompts.mjs'
 import { htmlToPlain, plainToHtml, stripPlanJson } from './chat-text.mjs'
 import { describeToolAction, buildPlanRound } from './chat-plan-labels.mjs'
@@ -28,23 +27,13 @@ import { readHttpServerConfig, startHttpServer, sendJson, sse } from './http-ser
 import { readLimit } from './guards.mjs'
 import { sanitizeAutomationSeed } from './automation-seed.mjs'
 import { validateMaterials, runMaterialTurn, runPastedTableTurn } from './chat-materials.mjs'
-import { pastedTableQuery } from './csv-question.mjs'
 import { needsSavedOperation } from './tool-authorization.mjs'
-import { detectIntent } from './intent.mjs'
-import { assessWorkbenchRequest } from './workbench-clarify.mjs'
-import { AUTOMATION_QUESTION_INTRO } from './clarification.mjs'
-import { verifyContinuationSubmission } from './continuation-token.mjs'
-import { automationAnswersToArgs } from './automation-question.mjs'
 import { buildChatGraph, initialChatState, RECURSION_LIMIT } from './agent-graph.mjs'
 import { hasPersistentCheckpointConfig } from './checkpointer.mjs'
 import { openCheckpoint, pauseLocalApproval, releaseCheckpoint, sweepExpiredCheckpoints } from './checkpoint-lifecycle.mjs'
-import {
-  approvalExpiryMs, hasApprovalPersistence, getApprovalStore,
-  conversationToken, readConversationToken, createApprovalStatusHandler,
-} from './approval-http.mjs'
+import { approvalExpiryMs, hasApprovalPersistence, getApprovalStore, conversationToken, createApprovalStatusHandler } from './approval-http.mjs'
 import { createApprovalResumeHandlers } from './approval-resume.mjs'
 import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
-import { REPORT_FORMATS, REPORT_FORMAT_LABELS, formatAnswerHint, resolveReportPlan } from './report-intent.mjs'
 import { reportSearchQuery } from './report-build.mjs'
 import { reportExportContext, findExistingPreparedReport, verifiedExportState } from './report-job-product.mjs'
 import {
@@ -54,6 +43,8 @@ import {
   REPORT_TURN_BUDGET_MS,
   resolveTurnGuardMs,
 } from './turn-budget.mjs'
+import { parseTurn } from './chat/parse-turn.mjs'
+import { planTurn } from './chat/plan-turn.mjs'
 
 export { SYSTEM_PROMPT } from './chat-prompts.mjs'
 export { buildFormatQuestion } from './report-turn.mjs'
@@ -222,107 +213,17 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
   }
   // 整轮预算起点：报告阶段要按「函数还能跑多久」决定是否还值得再调一次模型。
   const turnStartedAt = Date.now()
-  let body
-  try {
-    const chunks = []
-    for await (const chunk of req) chunks.push(chunk)
-    body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-  } catch {
-    sendJson(res, 400, { error: 'invalid JSON body' }); return
+  const turn = await parseTurn(req)
+  if (turn.reject) {
+    sendJson(res, turn.reject.status, turn.reject.body); return
   }
+  const { body, verifiedConversation, messages, summary, lastUserMessageIndex, rawLastUserText } = turn
+  const {
+    pasted, reportPlan, continuation, continuationSeed, continuationSkipped, lastUserText, workbenchPlan, reading,
+    workbenchNeedsClarify, intent, dialogSeed, automationSeed, reportFormats, reportNeedsFormatChoice,
+    workbenchRound, reportRound,
+  } = planTurn(turn, { scheduledOwner })
 
-  const verifiedConversation = body.conversationKey ? readConversationToken(body.conversationKey) : null
-  if (body.conversationKey && !verifiedConversation) { sendJson(res, 400, { error: 'conversationKey 格式无效' }); return }
-  const { messages, summary, tooLong } = inboundTurns(body.messages)
-  if (tooLong) {
-    sendJson(res, 413, { error: '消息超过长度限制', outcome: 'not_executed', retryable: false }); return
-  }
-  if (!messages.length) {
-    sendJson(res, 400, { error: 'messages is empty' }); return
-  }
-
-  // 一句话意图：以前只有「构建工作台」开关能进流程，用户明确说了「做个工作台」却不触发。
-  // 这里先按原话判一次（纯规则、零额外延迟），命中就把这一轮路由成对应模式；
-  // 没命中仍然交给模型自己判断（create_workbench / create_automation 本来就常驻工具表）。
-  const lastUserMessageIndex = (() => {
-    for (let i = messages.length - 1; i >= 0; i -= 1) if (messages[i].role === 'user') return i
-    return -1
-  })()
-  const rawLastUserText = messages[lastUserMessageIndex]?.content ?? ''
-  const pasted = body.materials === undefined && !scheduledOwner && !body.automationRun && !body.workbench
-    && !body.automationSeed && !body.continuation ? pastedTableQuery(rawLastUserText) : null
-  // 「排除了默认格式、还没定替代格式」的调研请求，用户往往只回一句「用 PDF / Markdown」。
-  // 这句回答只更新**格式状态**，用户原话一个字都不改：主题（新能源）、限定语和额外要求
-  // （「重点分析价格趋势」）都留在原话里，后面的意图判定、检索主题、报告标题与提示词都用它。
-  // 以前把「用 PDF」拼回原话、再删掉原话里的格式小句，整句会被删掉（「但不要Word…」是同一句），
-  // 主题和要求一起丢，于是又去追问格式、或者干脆进不了报告流程。
-  const reportPlan = resolveReportPlan(
-    pasted?.question ?? rawLastUserText,
-    !pasted && lastUserMessageIndex === messages.length - 1 ? messages : [],
-  )
-  if (reportPlan.answer) {
-    // 模型看到的历史最后一句只是「用 PDF」，容易只回「好的」：补一句系统说明。
-    // 这是**追加**两条消息，不替换、不删改用户原话。
-    messages.push(
-      { role: 'assistant', content: `好，按 ${REPORT_FORMAT_LABELS[reportPlan.answer.format]} 继续。` },
-      { role: 'user', content: formatAnswerHint(reportPlan.question, reportPlan.answer.format) },
-    )
-  }
-  // 意图确认卡片提交时回传结构化标记：验签 + 会话状态校验，
-  // 续接授权不再靠上一条助手消息的文字正则。
-  const continuation = verifyContinuationSubmission(body, messages)
-  let continuationSeed = null
-  let continuationSkipped = false
-  if (continuation?.source === 'automation') {
-    const { args, skipped } = automationAnswersToArgs(continuation.fields || [], continuation.answers)
-    if (continuation.skipped || skipped.length) {
-      continuationSkipped = true
-    } else {
-      const merged = { ...(continuation.known ?? {}), ...args }
-      continuationSeed = sanitizeAutomationSeed(merged)
-      const required = ['goal', 'cycle', 'time']
-      if (!continuationSeed || required.some(key => !continuationSeed[key])
-        || (continuationSeed.cycle === '每周' && !continuationSeed.weekdays?.length)
-        || (continuationSeed.cycle === '每月' && !continuationSeed.monthDays?.length)) {
-        continuationSkipped = true
-        continuationSeed = null
-      }
-    }
-  } else if (continuation?.skipped) {
-    continuationSkipped = true
-  }
-
-  const lastUserText = reportPlan.question
-  const explicitWorkbench = body.workbench === true
-  const workbenchPlan = pasted ? { mode: 'none' } : assessWorkbenchRequest(messages, { explicitWorkbench, continuation })
-  const reading = body.materials !== undefined
-  const workbenchNeedsClarify = !reading && workbenchPlan.mode === 'clarify'
-  const intent = reading || pasted ? { mode: 'chat', reason: 'chat:materials' } : workbenchNeedsClarify
-    ? { mode: 'chat', reason: 'workbench:clarify' }
-    : (explicitWorkbench || workbenchPlan.mode === 'build')
-      ? { mode: 'workbench', reason: workbenchPlan.clarified ? 'workbench:clarified' : (explicitWorkbench ? 'explicit:workbench' : 'workbench:noun+action') }
-      : continuationSeed ? { mode: 'automation', reason: 'automation:card-continued' } : detectIntent(lastUserText)
-  // 自动化 seed 必须先清洗：弹窗表单与卡片续接是两条独立来源，后者保证已知参数不丢。
-  const dialogSeed = sanitizeAutomationSeed(body.automationSeed)
-  const automationSeed = dialogSeed ?? continuationSeed
-
-  // 调研报告：与意图正交的判定（普通新闻、解释「什么是调研」都不命中）。
-  // 三个通道不吃报告：工作台轮次（页面结构另走 JSON 通道）、自动化「立即执行」、新建任务弹窗。
-  const reportAllowed = !reading && !pasted && body.automationRun !== true
-    && !automationSeed
-    && intent.mode !== 'workbench'
-    && intent.mode !== 'ppt'
-  const reportFormats = reportAllowed && reportPlan.wants
-    ? reportPlan.formats.filter(format => REPORT_FORMATS.includes(format))
-    : []
-  // 排除了默认格式又没指定替代格式：不生成、也不默认 Word，先问用户要哪一种。
-  // 用户已经回答过格式（reportPlan.answer）时不再追问，直接按他点的那种出。
-  const reportNeedsFormatChoice = Boolean(reportAllowed && reportPlan.needsFormatChoice)
-
-  // 工作台轮次与报告轮次的判定：配额要按这一轮的类型定价（工作台/报告 5 分，普通问答 1 分），
-  // 所以必须早于配额判定。报告轮次的整轮预算（55s + 22s 预留）在下面 guard 处使用。
-  const workbenchRound = !reading && workbenchPlan.mode === 'build'
-  const reportRound = reportFormats.length > 0
   // 模型开关：两个开关默认都关闭，打开时前端换来一个 HMAC 凭证，必须带着它才能调用模型。
   // resolveChatModels 只决定「哪些模型已解锁」；本阶段再按任务类型给这批模型排序。
   // 没有有效凭证一律拒绝 —— 不回退到默认模型，否则用户关掉开关后仍然能聊，密码就形同虚设。
