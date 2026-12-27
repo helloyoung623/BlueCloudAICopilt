@@ -225,7 +225,7 @@ test("模拟 PPT 生成流程不写真实模式来源关联", { timeout: 180000 
     assert.ok(new Set(typing.filter(sample => sample.text.length > 0 && sample.text.length < complete.text.length && !sample.file).map(sample => sample.text.length)).size >= 2, "真实新回复必须有逐字增长的中间帧");
     assert.equal(await page.evaluate(() => window.__unexpectedPptOutline), false, "整个生成期间不应出现人工大纲确认");
     assert.equal(await page.evaluate(() => document.body.innerText.includes("PPT大纲") || document.body.innerText.includes("后自动确认")), false);
-    // 三个阶段实际共约 59 秒，最终合并成一个用时入口，展开后仍有三组操作。
+    // 三个阶段仍完整执行，最终合并成一个用时入口，展开后仍有三组操作。
     const timeline = '[data-chat-scroll] [data-process-phase="closed"]';
     await page.waitForFunction(selector => {
       const rows = document.querySelectorAll(selector);
@@ -264,7 +264,10 @@ test("模拟 PPT 生成流程不写真实模式来源关联", { timeout: 180000 
       "模拟 PPT 是演示流程，不应写真实模式来源关联");
     assert.equal(await page.evaluate(() => localStorage.getItem("bluecloud.library.source-links.v1")), null,
       "真实模式资料库数据源缺失，不应出现模拟产物的关联");
-  }, opts);
+  // 这个资料库用例检验来源归属、真实DOM、阶段顺序和最终产物，不断言模拟等待时长。
+  // 复用已有PPT测试夹具，仅加速15/24秒两段固定演示计时，20秒生成及动画/打字仍原速；
+  // 完整未加速链路的双模式验收另行覆盖。这里保留所有点击和断言。
+  }, { ...opts, fastPptTimers: true });
 });
 
 // 用户实测场景：来源任务的最后一轮回答很长（超过一屏），聊天区会进入「贴底跟随」姿态。
