@@ -11,6 +11,7 @@ import type { useWorkbench } from "../workbench/use-workbench";
 import { setWorkbenchSource } from "../workbench/workbench-source";
 import type { ConversationStore } from "./conversation-store";
 import { formatDateTime } from "./message-time";
+import type { SaveEvidence } from "./save-evidence";
 import type { Message, WorkbenchDoc } from "./types";
 
 // 工作台卡片：名称取本轮请求（去掉「帮我/请/一个」等口头前缀，过长截断），日期 YYYY.MM.DD
@@ -53,6 +54,7 @@ type WorkbenchRunInput = Pick<ReturnType<typeof useWorkbench>,
   workbenchRequest: string | null;
   reportOwner: string | null;
   sameScope: () => boolean;
+  markSave: SaveEvidence;
   artifactStore: ArtifactStore;
   conversationStore: Pick<ConversationStore, "getState">;
   activeHistoryIdRef: RefObject<number | null>;
@@ -62,7 +64,7 @@ type WorkbenchRunInput = Pick<ReturnType<typeof useWorkbench>,
 
 // 每次真实发送独立拥有这一个工作台状态闭包，事件和异步产物回填都共享它。
 export function createWorkbenchRun({
-  convId, runId, text, workbenchRequest, reportOwner, sameScope, artifactStore, conversationStore,
+  convId, runId, text, workbenchRequest, reportOwner, sameScope, markSave, artifactStore, conversationStore,
   activeHistoryIdRef, detailContentRef, applyToConversation,
   applyWorkbenchDoc, setWorkbenchRatio, workbenchRatioRef, setWorkbenchPanelOpen, workbenchPresentationRef,
   setWorkbenchCardSeed, setWorkbenchFailedRun, setWorkbenchPreview, closeWorkbenchPanel,
@@ -77,6 +79,7 @@ export function createWorkbenchRun({
   let workbenchSpecForRun: PageSpec | null = null;
   // 新消息只存 artifactId；创建失败时退回旧结构（doc），旧消息本来也只有 doc。
   let workbenchArtifactIdForRun: string | null = null;
+  let buildSequence = 0;
   const getWorkbenchCard = (): Message["workbench"] => workbenchRun && (workbenchDocForRun || workbenchSpecForRun)
     ? {
         name: workbenchDocForRun?.name || workbenchSpecForRun?.title || condenseWorkbenchName(workbenchRequest ?? text),
@@ -198,6 +201,8 @@ export function createWorkbenchRun({
         ));
         // 工作台是产物：spec 路径同样落一份 Artifact（结构随 Artifact 保存）进资料库，
         // 并记下「生成它的任务」；消息卡片回填 artifactId，后续改名 / 导航 / 定位都以它为准。
+        const saveId = "spec:" + ++buildSequence;
+        markSave("工作台", saveId, "pending");
         createArtifactFromSpec(artifactStore, spec, { ...(reportOwner ? { cloudOwner:reportOwner, source:{conversationId:convId,taskTitle:conversationStore.getState().conversations.find(item=>item.id===convId)?.title} } : {}) }).then(artifact => {
           if (!sameScope()) return;
           workbenchArtifactIdForRun = artifact.id;
@@ -212,7 +217,13 @@ export function createWorkbenchRun({
               : m,
           ));
           refreshRecentArtifacts();
-        }).catch(() => { if(reportOwner && sameScope()) toast.error("工作台云端保存失败，请重试生成"); });
+          markSave("工作台", saveId, "confirmed");
+        }).catch(() => {
+          if (sameScope()) {
+            markSave("工作台", saveId, "unknown");
+            toast.error(reportOwner ? "工作台云端保存未确认，请先查看资料库" : "工作台本地保存未确认");
+          }
+        });
       }
       if (doc && workbenchRun && !spec) {
         workbenchDocForRun = doc;
@@ -223,6 +234,8 @@ export function createWorkbenchRun({
         }
         // 工作台成为独立 Artifact：消息只持 id，面板改为回放它的操作日志。
         // 存储失败时保留 doc-only 消息，旧渲染路径照常工作。
+        const saveId = "doc:" + ++buildSequence;
+        markSave("工作台", saveId, "pending");
         createArtifactFromDoc(artifactStore, doc, { ...(reportOwner ? { cloudOwner:reportOwner, source:{conversationId:convId,taskTitle:conversationStore.getState().conversations.find(item=>item.id===convId)?.title} } : {}) }).then(artifact => {
           if (!sameScope()) return;
           workbenchArtifactIdForRun = artifact.id;
@@ -236,7 +249,13 @@ export function createWorkbenchRun({
               : m,
           ));
           refreshRecentArtifacts();
-        }).catch(() => { if(reportOwner && sameScope()) toast.error("工作台云端保存失败，请重试生成"); });
+          markSave("工作台", saveId, "confirmed");
+        }).catch(() => {
+          if (sameScope()) {
+            markSave("工作台", saveId, "unknown");
+            toast.error(reportOwner ? "工作台云端保存未确认，请先查看资料库" : "工作台本地保存未确认");
+          }
+        });
         const workbench = getWorkbenchCard();
         applyToConversation(convId, prev => prev.map(m =>
           m.role === "ai" && m.streaming && m.runId === runId ? { ...m, workbench } : m,

@@ -124,3 +124,24 @@ test('报告前置保存只确认用户操作，结束和通知重试并发刷�
   assert.equal(session.initial()[0].messages[1].reportJobKey, 'op')
   assert.equal(writes.length, 3)
 })
+
+test('自动化目标证据只承认已提交同ID同快照，不能用其他成功flush冒充', async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const task = {id:'target', title:'原任务'};
+  const prior = {id:'different',title:'其他任务'};
+  const session = new CloudAutomationSession('A','token',{revision:0,tasks:[prior]},async (_,init)=>{
+    assert.equal(init.method,'PUT');
+    await gate;
+    return Response.json({ok:true,revision:1});
+  });
+  session.queue([prior,task],false);
+  const pending=session.flush(false);
+  assert.equal(session.hasConfirmedTask(task),false);
+  assert.equal(session.hasConfirmedTask(prior),true);
+  release();
+  assert.equal(await pending,true);
+  assert.equal(session.hasConfirmedTask(task),true);
+  assert.equal(session.hasConfirmedTask({...task,title:'别的版本'}),false);
+  assert.equal(session.hasConfirmedTask({...task,id:'别的ID'}),false);
+});

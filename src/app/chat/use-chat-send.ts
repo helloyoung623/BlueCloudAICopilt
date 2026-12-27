@@ -13,6 +13,7 @@ import { currentModelRequest, ensureDemoModelResult } from "../model-store";
 import type { ChatAttachment } from "../components/attachment-tray";
 import { toast } from "../toast";
 import { createFailedRunCleanup, createChatRunCallbacks } from "./chat-send-events";
+import { createSaveEvidence } from "./save-evidence";
 import { registerAutomationLaunch, prepareAutomationReplay, takePreviousAutomationCard, createAutomationRun, type LaunchAutomationPayload } from "./chat-send-automation";
 import { resolveCardSample } from "./shortcut-routing.ts";
 import { detectIntent } from "../../../server/intent.mjs";
@@ -490,8 +491,13 @@ export function useChatSend({
       const sameScope = () => sameOwner() && stillInProject();
       const replyOrigin = { contextScope, replyToOperationId: operation.operationId, materialTurn: !!priorSend?.materialTurn };
 
+      const saveEvidence = createSaveEvidence({
+        runId, operationId: operation.operationId, sameScope,
+        update: update => applyToConversation(convId, update),
+        persist: persistLocalApproval,
+      });
       const { getWorkbenchCard, isWorkbenchRun, clearWorkbenchIntent, handleWorkbenchEvent } = createWorkbenchRun({
-        convId, runId, text, workbenchRequest, reportOwner, sameScope, artifactStore, conversationStore,
+        convId, runId, text, workbenchRequest, reportOwner, sameScope, markSave: saveEvidence.mark, artifactStore, conversationStore,
         activeHistoryIdRef, detailContentRef, applyToConversation,
         applyWorkbenchDoc, setWorkbenchRatio, workbenchRatioRef, setWorkbenchPanelOpen, workbenchPresentationRef,
         setWorkbenchCardSeed, setWorkbenchFailedRun, setWorkbenchPreview, closeWorkbenchPanel,
@@ -505,13 +511,14 @@ export function useChatSend({
       } = createAutomationRun({
         convId, runId, operation, pendingAutomation, launchAutomation, pendingRunRecord,
         conversationStore, applyTasks, applyToConversation, clearProcessAndFail, persistLocalApproval,
+        sameScope, markSave: saveEvidence.mark, cloudOwner: reportOwner, demoMode,
         ...automationReplay,
       });
       let operationConfirmed = false;
       // 仅这一轮尚未收尾时缓存已经保存的文件，晚到文件直接补挂原回答。
       const readyReportFiles = createReportReadyCache<TaskArtifact>();
       const callbacks = createChatRunCallbacks({
-        convId, runId, text, processStarted, sameScope, replyOrigin,
+        convId, runId, text, processStarted, sameScope, replyOrigin, finalizeSaveEvidence: saveEvidence.finalize,
         isOperationConfirmed: () => operationConfirmed, persistLocalApproval,
         applyToConversation, setHistory, activeHistoryIdRef, realToolMode, confirmedByRound, readyReportFiles,
         reportOwner, reportExport, modelRequest, t, isRetry, retryBase, retryFrom, clearProcessAndFail,

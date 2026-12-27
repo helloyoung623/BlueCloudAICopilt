@@ -10,6 +10,8 @@ const deletedByOwner=new Map<string,Set<string>>();
 export const isCloudWorkbenchDeleted=(owner:string,id:string)=>deletedByOwner.get(owner)?.has(id)===true;
 function scope():Scope|null { const owner=getDemoMode()?null:cloudConversationAccount(); if(!owner)return null; const token=getModelToken(); if(!token)throw Error('请重新登录');return {owner,token}; }
 function same(s:Scope){return !getDemoMode()&&cloudConversationAccount()===s.owner;}
+// JSONB may change object key order; array order is part of the artifact.
+const canonical=(value:unknown):string=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 function memory(artifact?:Artifact):LocalArtifactStore {
   let data=artifact?JSON.stringify({schemaVersion:1,artifacts:[artifact]}):null;
   const storage:StorageLike={getItem:()=>data,setItem:(_k,v)=>{data=v},removeItem:()=>{data=null}};
@@ -27,19 +29,37 @@ export class AccountArtifactStore implements ArtifactStore {
     if(!same(s))throw Error('账号已变更');return response;
   }
   private async read(s:Scope,id:string):Promise<{row:Row|null;deleted:boolean}>{
-    const r=await this.request(s,'GET',id);if(r.status===404||r.status===410)return {row:null,deleted:r.status===410};if(!r.ok)throw Error('工作台加载失败');const b=await r.json();return {row:b.row,deleted:false};
+    const r=await this.request(s,'GET',id);if(r.status===404||r.status===410)return {row:null,deleted:r.status===410};if(!r.ok)throw Error('工作台加载失败');const b=await r.json();
+    if(b?.ok!==true||b.row?.artifact_id!==id||!Number.isSafeInteger(b.row.revision)||b.row.revision<0||b.row.deleted!==false||b.row.payload?.id!==id)throw Error('工作台读取结果未确认');
+    return {row:b.row,deleted:false};
   }
   private async put(s:Scope,artifact:Artifact,revision:number|null){
+    const expected=revision===null?0:revision+1;
     for(let attempt=0;attempt<2;attempt++){
-      let r:Response;
-      try{r=await this.request(s,'PUT',undefined,{artifact,revision});}catch(error){if(attempt===0&&same(s))continue;throw error;}
-      if(r.ok)return artifact;
-      if(r.status<500||attempt===1)break;
+      let status:number|undefined;
+      try {
+        const r=await this.request(s,'PUT',undefined,{artifact,revision});
+        status=r.status;
+        if(r.ok){
+          const receipt=await r.json();
+          if(receipt?.ok===true&&receipt.revision===expected&&same(s))return artifact;
+        }
+      } catch { /* a lost/malformed response does not prove that the write failed */ }
+      if(!same(s))throw Error('账号已变更');
+      // Only the exact persisted row and expected revision can establish an ambiguous write.
+      // Do not replay merely because the transport failed or an HTTP status was successful.
+      const {row,deleted}=await this.read(s,artifact.id);
+      if(!same(s))throw Error('账号已变更');
+      if(!deleted&&row?.artifact_id===artifact.id&&row.revision===expected&&canonical(row.payload)===canonical(artifact))return artifact;
+      const unchanged=!deleted&&(revision===null?!row:row?.artifact_id===artifact.id&&row.revision===revision);
+      // A definite conflict/client rejection is never retried. The original CAS/insert
+      // retry is retained only when a read proves the previous revision is unchanged.
+      if(!unchanged||(status!==undefined&&status>=400&&status<500))break;
     }
-    throw Error('工作台未保存或已在另一设备修改');
+    throw Error('工作台云端保存未确认，请先查看资料库');
   }
   async create(input:CreateArtifactInput):Promise<Artifact>{
-    const s=scope();if(!s){if(input.cloudOwner)throw Error('账号已变更');return this.local.create(input)}
+    const s=scope();if(!s){if(input.cloudOwner)throw Error('账号已变更');const artifact=await this.local.create(input);const saved=await this.local.get(artifact.id);if(!saved||canonical(saved)!==canonical(artifact))throw Error('工作台本地保存未确认');return artifact}
     if(input.cloudOwner&&input.cloudOwner!==s.owner)throw Error('账号已变更');if(!input.source)throw Error('缺少工作台来源');
     const artifact=await memory().create({...input,id:input.id??'artifact-'+crypto.randomUUID(),visibility:'private',ownerId:undefined});return this.put(s,artifact,null);
   }
