@@ -75,6 +75,12 @@ export class CloudAutomationSession {
   initial(): AutomationTask[] { return [...this.base.values()].map(v => JSON.parse(v) as AutomationTask).sort((a,b) => b.id.localeCompare(a.id)); }
   pending(): boolean { return this.desired !== null || this.running !== null; }
   revisionNumber(): number { return this.revision; }
+  hasConfirmedTask(task: AutomationTask): boolean {
+    const canonical = (value: unknown): string => JSON.stringify(value, (_, v) =>
+      v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v);
+    const saved = this.base.get(task.id);
+    return saved !== undefined && canonical(JSON.parse(saved)) === canonical(task);
+  }
   canAdopt(expected: number): boolean { return !this.pending() && !this.conflict && this.revision === expected; }
   adopt(snapshot: Snapshot) {
     this.revision = snapshot.revision;

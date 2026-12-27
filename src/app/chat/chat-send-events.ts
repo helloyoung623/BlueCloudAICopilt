@@ -59,6 +59,7 @@ type RunEventInput = {
   text: string;
   processStarted: number;
   sameScope: () => boolean;
+  finalizeSaveEvidence: () => void;
   // 保留发送时的同一个对象，材料读取完成后才会确定 materialTurn。
   replyOrigin: Readonly<Required<Pick<Message, "contextScope" | "replyToOperationId" | "materialTurn">>>;
   isOperationConfirmed: () => boolean;
@@ -82,7 +83,7 @@ type RunEventInput = {
 
 // 每次真实发送独立创建回调，仍由原请求控制器负责连接和轮次守卫。
 export function createChatRunCallbacks({
-  convId, runId, text, processStarted, sameScope, replyOrigin, isOperationConfirmed, persistLocalApproval,
+  convId, runId, text, processStarted, sameScope, replyOrigin, finalizeSaveEvidence, isOperationConfirmed, persistLocalApproval,
   applyToConversation, setHistory, activeHistoryIdRef, realToolMode, confirmedByRound, readyReportFiles,
   reportOwner, reportExport, modelRequest, t, isRetry, retryBase, retryFrom, clearProcessAndFail,
   getWorkbenchCard, clearWorkbenchIntent, handleWorkbenchEvent,
@@ -215,6 +216,7 @@ export function createChatRunCallbacks({
         if (idx !== -1) next[idx] = { ...next[idx], bodyDone: true, at: next[idx].at ?? answeredAt, ...(sources ? { sources } : {}), ...confirmedReport };
         return next;
       });
+      finalizeSaveEvidence();
       saveAnswer();
     } else if (event.type === "run.end") {
       if (event.data.questionRequired) {
@@ -286,6 +288,7 @@ export function createChatRunCallbacks({
       // 「立即执行」插的那条运行记录：正文是这次 AI 产出的结果（单行预览），
       // 落点换成刚写进会话的这条结果消息 —— 图钉跳回来正好停在结果上。
       // store 是同步算完再推给 React 的，这里读到的就是上面刚写回去的那一份。
+      finalizeSaveEvidence();
       settleRunRecord();
       saveAnswer();
     } else if (event.type === "run.error") {
@@ -308,6 +311,7 @@ export function createChatRunCallbacks({
       const card = takePendingCard();
       applyToConversation(convId, prev => finalizeBodyOnlyMessages(prev, { runId, automation: card }));
       // 正文是真的：记录也换成这段真实结果，别停在任务指令上。
+      finalizeSaveEvidence();
       settleRunRecord();
       saveAnswer();
     },

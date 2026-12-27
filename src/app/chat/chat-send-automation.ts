@@ -7,6 +7,10 @@ import { summarizeSchedule, resolveAutomationIcon, buildDefaultSchedule, runResu
 import type { ConversationStore } from "./conversation-store";
 import { automationSlots, insertAutomation, type sendOperation } from "./send-operation.ts";
 import type { Message } from "./types";
+import { currentCloudSession, sanitizeAutomationTasks } from "../automation/cloud-automation";
+import { saveJSON, scopedKeyFor } from "../mode-data";
+import { APP_AUTOMATION_KEY } from "../mode-snapshot";
+import type { SaveEvidence } from "./save-evidence";
 
 // 自动化任务不再由前端关键词拦截：是不是「要创建一个定时任务」由模型自己判断，
 // 条件不齐时模型先追问，齐了才调 create_automation 工具。前端只接工具结果落库。
@@ -101,12 +105,17 @@ type AutomationRunInput = AutomationRefs & ReturnType<typeof prepareAutomationRe
   applyToConversation: (id: number, update: (messages: Message[]) => Message[]) => void;
   clearProcessAndFail: (keepPartial?: boolean) => void;
   persistLocalApproval: () => void;
+  sameScope: () => boolean;
+  markSave: SaveEvidence;
+  cloudOwner: string | null;
+  demoMode: boolean;
 };
 
 // 每个真实run的唯一业务闭包，沿用原 Map 和动作/回执引用，不创建第二份状态。
 export function createAutomationRun({
   convId, runId, operation, pendingAutomation, launchAutomation, pendingRunRecord,
   conversationStore, applyTasks, applyToConversation, clearProcessAndFail, persistLocalApproval,
+  sameScope, markSave, cloudOwner, demoMode,
   automationActions, replayAutomation, receipts, nextAutomationId,
 }: AutomationRunInput) {
   // 「立即执行」那条运行记录的两种收尾：拿到结果就换成结果预览、落点改到结果消息；
@@ -154,9 +163,11 @@ export function createAutomationRun({
   };
   const saveAutomation = (candidate: AutomationTask) => {
     let card: Message["automation"];
+    let snapshot: AutomationTask[] = [];
     applyTasks(current => {
       const saved = insertAutomation(current, candidate, receipts, replayAutomation);
       card = saved.card;
+      snapshot = saved.tasks;
       return saved.tasks;
     });
     if (card) {
@@ -166,6 +177,26 @@ export function createAutomationRun({
         message.role === "user" && message.operationId === operation.operationId
           ? { ...message, automationActions: actions, automationReceipts: { ...receipts, ...message.automationReceipts } } : message));
       persistLocalApproval();
+      markSave("自动化任务", candidate.id, "pending");
+      if (cloudOwner) {
+        const session = currentCloudSession();
+        const desired = sanitizeAutomationTasks(snapshot);
+        const target = desired.find(task => task.id === candidate.id);
+        if (!session || session.owner !== cloudOwner || !target || !sameScope()) {
+          markSave("自动化任务", candidate.id, "unknown");
+        } else if (session.hasConfirmedTask(target)) {
+          markSave("自动化任务", candidate.id, "confirmed");
+        } else {
+          session.queue(desired);
+          void session.flush().then(() => {
+            if (!sameScope() || currentCloudSession() !== session) return;
+            markSave("自动化任务", candidate.id, session.hasConfirmedTask(target) ? "confirmed" : "unknown");
+          }).catch(() => markSave("自动化任务", candidate.id, "unknown"));
+        }
+      } else {
+        // Demo remains its existing browser-session store; do not claim cloud durability.
+        markSave("自动化任务", candidate.id, saveJSON(scopedKeyFor(demoMode, APP_AUTOMATION_KEY), snapshot) ? "confirmed" : "unknown");
+      }
     }
     return card;
   };
