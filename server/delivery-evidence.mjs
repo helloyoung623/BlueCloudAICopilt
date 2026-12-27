@@ -117,7 +117,7 @@ function timeReceiptMatches(output,args,goal) {
     && (!goal.includes('北京时间')||zone==='Asia/Shanghai')
     && (zone==='Asia/Shanghai'||goal.includes(zone))
 }
-function readReceipt(name, output, args, goal) {
+export function readReceipt(name, output, args, goal) {
   switch (name) {
     case 'web_search': return Array.isArray(output?.results) && output.results.some(r=>typeof r?.title==='string' && r.title.trim() && typeof r.url==='string' && r.url.trim())
     case 'read_url': return output?.url===args?.url && typeof output.text==='string' && Boolean(output.text.trim())
