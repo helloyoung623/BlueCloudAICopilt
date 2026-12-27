@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createTaskOutcome } from './task-outcome.mjs'
+import { requestObservation } from './task-quality-metrics.mjs'
 
 // Only an explicitly enabled observed run owns its counters. No request/user/model identifiers
 // or upstream response bodies are retained; late continuations cannot write to a sealed run.
@@ -158,7 +159,13 @@ export async function observeRun(route, res, run, {
       row.taskOutcome = outcome
     }
     if (enabled && started) {
-      try { emit(JSON.stringify({ ...row, durationMs: elapsed() })) } catch { /* telemetry is best effort */ }
+      try {
+        // This is a server request-level fact, never a cross-request task or client save receipt.
+        if (task) row.requestObservation = requestObservation({
+          route, taskOutcome: row.taskOutcome, modelCalls: row.modelCalls, trackingComplete: Boolean(modelScope),
+        })
+        emit(JSON.stringify({ ...row, durationMs: elapsed() }))
+      } catch { /* telemetry is best effort */ }
     }
   }
 }
