@@ -7,6 +7,7 @@
 //     改名同步资料库/导航/消息卡片，行尾菜单六项全部生效。
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { LocalArtifactStore } from "../../src/app/workbench/artifact.ts";
 import {
   CHAT_TEXTAREA, cloudTestToken,
   clickAria,
@@ -628,5 +629,84 @@ test("Google 工作台独立云存储：任务删除保留、资料库和任务�
     await login(A);await openLibrary(page);await page.waitForSelector(`[data-library-workbench="${first.id}"]`);await openRowMenu(page,{workbenchId:first.id});await clickMenu(page,"删除");await page.waitForSelector('[role="dialog"]');await clickDialogConfirm(page);await wait(()=>mock.cloudWorkbenches.get(A+'/'+first.id)?.deleted);await page.waitForFunction(id=>!document.querySelector(`[data-library-workbench="${id}"]`),{},first.id);
     await clickText(page,"新任务");const second=await create("云端工作台二");await page.waitForSelector('[data-workbench-card-more]');await page.evaluate(()=>document.querySelector('[data-workbench-card-more]').click());await page.waitForSelector('[data-workbench-card-more-item]');await page.evaluate(()=>[...document.querySelectorAll('[data-workbench-card-more-item]')].find(x=>x.textContent.includes("删除")).click());await page.waitForSelector('[data-workbench-card-delete-confirm]');await page.click('[data-workbench-card-delete-confirm]');await wait(()=>mock.cloudWorkbenches.get(A+'/'+second.id)?.deleted);await waitForText(page,"已删除");await wait(()=>mock.cloudRows.get(A)?.conversations.some(c=>c.id===second.task.id&&c.messages.some(m=>m.workbench?.deleted)));await openLibrary(page);assert.equal((await libraryRows(page)).some(r=>r.workbenchId===second.id),false);
     await login(A);await openLibrary(page);assert.equal((await libraryRows(page)).some(r=>[first.id,second.id].includes(r.workbenchId)),false);
+  },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
+});
+
+test("Google 普通聊天的21次正文流不重查工作台资料库，主动打开资料库仍刷新", { timeout: 40000 }, async () => {
+  await withPage(browser,app,async({page,mock,errors})=>{
+    const owner="cccccccc-cccc-4ccc-accc-cccccccccccc";
+    let lists=0;
+    page.on("request",request=>{
+      const url=new URL(request.url());
+      if(url.pathname==="/api/workbenches" && request.method()==="GET" && !url.searchParams.has("id")) lists++;
+    });
+    await page.evaluate(({owner,token})=>{
+      localStorage.clear();
+      localStorage.setItem("wb:login-session","google:"+owner);
+      localStorage.setItem("wb:demo-mode","off");
+      localStorage.setItem("wb:model-access",JSON.stringify({token,expiresAt:Date.now()+3600000}));
+    },{owner,token:cloudTestToken(owner)});
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector(CHAT_TEXTAREA,{timeout:15000});
+    await sleep(1000);
+    assert.ok(lists>0,"进入账号必须真实读取资料库");
+    const initial=lists;
+    mock.hold({summary:"普通回答",title:"处理问题"});
+    assert.ok(await sendMessage(page,"普通文字回答"));
+    const session=await mock.waitForSession();
+    await waitForPause(page);
+    session.beginAnswer("<p>");
+    for(let i=0;i<21;i++){
+      assert.equal(session.delta("正文流"+i+" "),true);
+      await sleep(180);
+    }
+    session.delta("</p>");
+    session.write("event: answer.end\ndata: {}\n\n");
+    session.finish(); await waitForIdle(page); await sleep(500);
+    assert.equal(lists-initial,0,"普通回复不得触发无关资料库列表请求");
+    assert.equal(mock.cloudWorkbenches.size,0);
+    await openLibrary(page); await sleep(500);
+    assert.ok(lists>initial,"显式进入资料库仍须刷新");
+    assert.deepEqual(errors,[]);
+  },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
+});
+
+test("Google 旧工作台只迁移当前账号与云端历史共同确认的引用，显式刷新仍读取他端更新", { timeout: 40000 }, async () => {
+  await withPage(browser,app,async({page,mock,errors})=>{
+    const owner="dddddddd-dddd-4ddd-addd-dddddddddddd";
+    const localValues=new Map();
+    const store=new LocalArtifactStore({getItem:key=>localValues.get(key)??null,setItem:(key,value)=>localValues.set(key,value),removeItem:key=>localValues.delete(key)});
+    const owned=await store.create({id:"artifact-owned-legacy",title:"旧工作台有来源",ops:[]});
+    const orphan=await store.create({id:"artifact-orphan-legacy",title:"无来源不能迁移",ops:[]});
+    const dead=await store.create({id:"artifact-dead-legacy",title:"删除不可复活",ops:[]});
+    mock.cloudRows.set(owner,{revision:1,conversations:[{id:123,title:"旧工作台来源任务",messages:[
+      {role:"user",text:"搭建工作台"},
+      {role:"ai",text:"<p>已经搭好</p>",instant:true,workbench:{name:owned.title,date:"2026.12.01",artifactId:owned.id}},
+      {role:"ai",text:"<p>已删除的工作台</p>",instant:true,workbench:{name:dead.title,date:"2026.12.01",artifactId:dead.id,deleted:true}}
+    ]}]});
+    mock.cloudWorkbenches.set(owner+"/"+dead.id,{artifact_id:dead.id,revision:1,payload:null,deleted:true});
+    await page.evaluate(({owner,token,local})=>{
+      localStorage.clear();
+      localStorage.setItem("wb:login-session","google:"+owner);
+      localStorage.setItem("wb:demo-mode","off");
+      localStorage.setItem("wb:model-access",JSON.stringify({token,expiresAt:Date.now()+3600000}));
+      localStorage.setItem("bluecloud.artifacts.v1",local);
+    },{owner,token:cloudTestToken(owner),local:JSON.stringify({schemaVersion:1,artifacts:[owned,orphan,dead]})});
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector(CHAT_TEXTAREA,{timeout:15000});
+    await openLibrary(page);
+    await page.waitForSelector(`[data-library-workbench="${owned.id}"]`,{timeout:10000});
+    assert.deepEqual(mock.cloudWorkbenches.get(owner+"/"+owned.id)?.payload.source,{conversationId:123,taskTitle:"旧工作台来源任务"});
+    assert.equal(mock.cloudWorkbenches.has(owner+"/"+orphan.id),false);
+    assert.equal(mock.cloudWorkbenches.get(owner+"/"+dead.id)?.deleted,true);
+    assert.equal((await libraryRows(page)).filter(row=>row.workbenchId).length,1);
+    // Same owner, different device changes the real row. Explicit open must reload.
+    const row=mock.cloudWorkbenches.get(owner+"/"+owned.id);
+    row.payload={...row.payload,title:"他端工作台改名"};
+    row.revision++;
+    await clickText(page,"新任务");
+    await openLibrary(page);
+    await page.waitForFunction(id=>document.querySelector(`[data-library-workbench="${id}"]`)?.textContent.includes("他端工作台改名"),{},owned.id);
+    assert.deepEqual(errors,[]);
   },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
 });

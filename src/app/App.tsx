@@ -2,7 +2,7 @@ import { removeContextMessage } from "./chat/turn-context.mjs";
 import { deleteCloudReport,isCloudReportDeleted,readCloudReportBlob,renameCloudReport } from "./chat/report-file";
 import type { TaskArtifact } from "./components/task-artifacts";
 import { AccountArtifactStore } from "./workbench/cloud-artifact-store";
-import { cloudWorkbenchReferences } from "./workbench/cloud-library-references";
+import { cloudWorkbenchReferences, cloudWorkbenchReferenceKey } from "./workbench/cloud-library-references";
 import { saveCloudProjectsNow } from "./projects/cloud-projects";
 import { notifyAutomationChange, currentCloudSession as currentAutomationSession } from "./automation/cloud-automation";
 import { automationDeletion, recordAutomationDeletion } from "./chat/send-operation";
@@ -504,8 +504,6 @@ export default function App() {
   useEffect(() => {
     if (isDemoMode) {
       seedDemoWorkbenches(artifactStore).then(() => refreshRecentArtifacts()).catch(() => refreshRecentArtifacts());
-    } else {
-      refreshRecentArtifacts();
     }
   }, [isDemoMode, refreshRecentArtifacts]);
 
@@ -1769,10 +1767,18 @@ export default function App() {
   const navWorkbenchIcons = useNavWorkbenchIcons();
   const reportAccount = isDemoMode ? null : cloudConversationAccount();
   useEffect(()=>{if(libraryOpen&&reportAccount)refreshRecentArtifacts();},[libraryOpen,reportAccount,refreshRecentArtifacts]);
+  // The conversation store remains authoritative. A changed text delta is not
+  // an artifact association change (nor evidence of a successful legacy upload).
   const ownedWorkbenchReferences = useMemo(() => reportAccount
     ? cloudWorkbenchReferences(history, activeHistoryId, messages)
     : new Map(), [reportAccount, history, activeHistoryId, messages]);
-  useEffect(()=>{
+  const ownedWorkbenchKey = cloudWorkbenchReferenceKey(ownedWorkbenchReferences);
+  const cloudSession = reportAccount ? currentCloudSession() : null;
+  const confirmedRevision = cloudSession?.revisionNumber();
+  const confirmedWorkbenchKey = useMemo(() => cloudSession
+    ? cloudWorkbenchReferenceKey(cloudWorkbenchReferences(cloudSession.initial(),null,[]))
+    : "", [cloudSession, confirmedRevision]);
+  const adoptReferencedWorkbenches = useCallback(() => {
     if(!reportAccount)return;
     const owner=reportAccount;
     // Layout mode transitions update the synchronous store first. Never adopt against a stale
@@ -1785,8 +1791,16 @@ export default function App() {
     const activeRefs=cloudWorkbenchReferences(current.conversations,current.activeId,currentMessages);
     // A browser-local artifact is adoptable only with both current and server-confirmed references.
     const refs=new Map([...activeRefs].filter(([id,link])=>verified.get(id)?.conversationId===link.conversationId));
-    void artifactStore.adoptLegacy(owner,refs).then(()=>{if(cloudConversationAccount()===owner)refreshRecentArtifacts()}).catch(()=>{if(cloudConversationAccount()===owner&&!getDemoMode())toast.error("旧工作台同步失败，请刷新重试");});
-  },[reportAccount,ownedWorkbenchReferences,refreshRecentArtifacts]);
+    if(!refs.size)return;
+    void artifactStore.adoptLegacy(owner,refs).then(checked=>{if(checked&&cloudConversationAccount()===owner&&!getDemoMode())refreshRecentArtifacts()}).catch(()=>{if(cloudConversationAccount()===owner&&!getDemoMode())toast.error("旧工作台同步失败，请刷新重试");});
+  },[reportAccount,conversationStore,refreshRecentArtifacts]);
+  useEffect(adoptReferencedWorkbenches,[adoptReferencedWorkbenches,ownedWorkbenchKey,confirmedWorkbenchKey]);
+  useEffect(()=>{
+    if(!reportAccount)return;
+    if(libraryOpen)adoptReferencedWorkbenches();
+    window.addEventListener("focus",adoptReferencedWorkbenches);
+    return ()=>window.removeEventListener("focus",adoptReferencedWorkbenches);
+  },[reportAccount,libraryOpen,adoptReferencedWorkbenches]);
   useEffect(()=>{
     if(!reportAccount)return;
     const deleted=artifactStore.deletedIds(reportAccount);
@@ -1812,7 +1826,7 @@ export default function App() {
       format: "其他",
       icon: `workbench-icon-${iconId}`,
     };
-  }), [recentArtifacts, workbenchSources, history, projects, navWorkbenchIcons, reportAccount, ownedWorkbenchReferences]);
+  }), [recentArtifacts, workbenchSources, history, projects, navWorkbenchIcons, reportAccount]);
   const reportFiles = useCloudReportCatalog(reportAccount);
   // One real ready-file projection serves the original message grid and the
   // original task artifact menu; no separate card data or duplicate queries.
