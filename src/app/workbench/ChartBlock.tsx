@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import "./chart-block.css";
 
 type ChartProps = {
@@ -68,23 +69,62 @@ function Rings({ kind, values, labels, unit = "" }: ChartProps) {
 
 // The plot fills its CSS-sized box, but ink is drawn in CSS pixel coordinates.
 // Measuring layout (not getBoundingClientRect) also excludes card drag transforms.
+// ResizeObserver runs before paint; asynchronously scheduling React here can leave
+// actual SVG geometry one animation frame behind its CSS width. Measure all changed
+// plots first, then commit their state together before the same paint.
+type MeasurePlot = () => (() => void) | undefined;
+const plotMeasurements = new Map<Element, Set<MeasurePlot>>();
+let plotResizeObserver: ResizeObserver | undefined;
+
+function observePlotSize(container: Element, measure: MeasurePlot) {
+  if (!plotResizeObserver) {
+    plotResizeObserver = new ResizeObserver(entries => {
+      const commits = entries.flatMap(entry =>
+        [...(plotMeasurements.get(entry.target) ?? [])].flatMap(read => {
+          const commit = read();
+          return commit ? [commit] : [];
+        }),
+      );
+      if (commits.length) flushSync(() => commits.forEach(commit => commit()));
+    });
+  }
+  const measurements = plotMeasurements.get(container);
+  if (measurements) measurements.add(measure);
+  else {
+    plotMeasurements.set(container, new Set([measure]));
+    plotResizeObserver.observe(container);
+  }
+  return () => {
+    const current = plotMeasurements.get(container);
+    current?.delete(measure);
+    if (current?.size === 0) {
+      plotMeasurements.delete(container);
+      plotResizeObserver?.unobserve(container);
+    }
+    if (plotMeasurements.size === 0) {
+      plotResizeObserver?.disconnect();
+      plotResizeObserver = undefined;
+    }
+  };
+}
+
 function usePlotSize(initialWidth: number, initialHeight: number) {
   const ref = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ width: initialWidth, height: initialHeight });
+  const measured = useRef(size);
   useLayoutEffect(() => {
     const svg = ref.current;
     if (!svg) return;
-    const update = () => {
+    const measure: MeasurePlot = () => {
       const style = getComputedStyle(svg);
       const width = parseFloat(style.width), height = parseFloat(style.height);
-      if (width > 0 && height > 0) {
-        setSize(previous => previous.width === width && previous.height === height ? previous : { width, height });
-      }
+      if (!(width > 0 && height > 0) || measured.current.width === width && measured.current.height === height) return;
+      const next = { width, height };
+      measured.current = next;
+      return () => setSize(next);
     };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(svg.parentElement!);
-    return () => observer.disconnect();
+    measure()?.(); // Initial layout effect already commits before paint.
+    return observePlotSize(svg.parentElement!, measure);
   }, []);
   return { ref, ...size };
 }
