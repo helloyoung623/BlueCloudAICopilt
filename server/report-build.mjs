@@ -38,7 +38,14 @@ const escapeHtml = value => String(value ?? '')
   .replace(/"/g, '&quot;')
 
 /** 同一份说明用于聊天与文件，不能把摘要声称为网页正文。 */
+export function isMaterialReportSources(sources = []) {
+  return Array.isArray(sources) && sources.length > 0 && sources.every(s => s.kind === 'material' && !s.url)
+}
+
+export const MATERIAL_REPORT_DEMO_NOTE = '本报告在演示环境生成，依据本轮材料文字；未经独立事实核查。'
+
 export function reportBasis(sources = []) {
+  if (isMaterialReportSources(sources)) return '本报告依据本轮明确选择并读取的材料文字及实际程序统计整理，没有联网核验；编号表示对应材料及读取位置，不代表资料事实已独立核实。'
   const read = sources.filter(s => s.body).map(s => '[' + s.index + ']')
   return read.length ? '本报告依据检索标题、摘要和来源 ' + read.join('、') + ' 的网页正文摘录整理。编号表示资料对应关系，不代表已核实真实性。' : REPORT_BASIS_NOTE
 }
@@ -696,11 +703,15 @@ export function fallbackReport({ question, sources, draft, notes = [] }) {
 export function renderReportHtml(report, { sources, demo = false, formats = [], pendingExport = false } = {}) {
   const list = Array.isArray(sources) ? sources : []
   const parts = []
-  if (demo) {
+  const material = isMaterialReportSources(list)
+  if (demo && material) {
+    parts.push('<p><strong>【演示模式】</strong>'+MATERIAL_REPORT_DEMO_NOTE+'</p>')
+  } else if (demo) {
     parts.push('<p><strong>【演示模式】</strong>本报告在演示环境生成，内容取自实时检索结果的标题与摘要，未经人工复核，请不要当作正式结论或对外引用。</p>')
   }
   const formatNames = formats.filter(Boolean).map(format => ({ docx: 'Word', pdf: 'PDF', md: 'Markdown' }[format] ?? format))
-  parts.push(`<p>已根据本轮检索到的${list.some(s => s.body) ? '资料' : '标题与摘要'}整理成《${escapeHtml(report.title)}》${formatNames.length ? `，可下载 ${formatNames.join(' / ')} 文件` : ''}。</p>`)
+  if (material) parts.push(`<p>已根据本轮实际读取的材料整理成《${escapeHtml(report.title)}》${formatNames.length ? `，可下载 ${formatNames.join(' / ')} 文件` : ''}。</p>`)
+  else parts.push(`<p>已根据本轮检索到的${list.some(s => s.body) ? '资料' : '标题与摘要'}整理成《${escapeHtml(report.title)}》${formatNames.length ? `，可下载 ${formatNames.join(' / ')} 文件` : ''}。</p>`)
   parts.push(`<p>${escapeHtml(reportBasis(list))}</p>`)
   if (report.summary) {
     parts.push('<h3>结论摘要</h3>')
@@ -727,7 +738,8 @@ export function renderReportHtml(report, { sources, demo = false, formats = [], 
     parts.push('<ol>')
     for (const source of list) parts.push(`<li>${escapeHtml(source.title)}</li>`)
     parts.push('</ol>')
-    parts.push(pendingExport?'<p>来源编号与上文 [n] 一一对应。</p>':'<p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>')
+    if (material) parts.push('<p>编号与本轮材料及读取位置一一对应。</p>')
+    else parts.push(pendingExport?'<p>来源编号与上文 [n] 一一对应。</p>':'<p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>')
   }
   return parts.join('')
 }

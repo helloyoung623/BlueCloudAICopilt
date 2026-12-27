@@ -22,7 +22,7 @@ export function reportPlainText(html:string) {
 const formatNames = (formats: readonly ReportExtension[]) => REPORT_EXTENSIONS.filter(format=>formats.includes(format)).map(format=>labels[format]).join(" / ");
 const formatList = "(?:Word|PDF|Markdown)(?: / (?:Word|PDF|Markdown))*";
 // 只识别服务端确定性生成的报告首段（演示横幅可在前面），不替换正文中的引用或普通回答。
-const inlineIntro = new RegExp(`^(<p><strong>【演示模式】<\\/strong>[^<]*<\\/p>)?<p>(已根据本轮检索到的(?:资料|标题与摘要)整理成《[^<]*?》)，(?:可下载 (${formatList}) 文件|已生成 (${formatList}) 文件(?:，可下载 ${formatList} 文件)?)。<\\/p>`);
+const inlineIntro = new RegExp(`^(<p><strong>【演示模式】<\\/strong>[^<]*<\\/p>)?<p>(已根据本轮(?:检索到的(?:资料|标题与摘要)|实际读取的材料)整理成《[^<]*?》)，(?:可下载 (${formatList}) 文件|已生成 (${formatList}) 文件(?:，可下载 ${formatList} 文件)?)。<\\/p>`);
 const pendingTail = new RegExp(`<p>(${formatList}) 格式尚未确认生成成功。<\\/p>$`);
 const generatedFormatsOf = (artifacts: readonly TaskArtifact[]) => REPORT_EXTENSIONS.filter(format=>artifacts.some(artifact=>artifact.extension===format));
 export function reportFormatsOf(value: unknown): ReportExtension[] {

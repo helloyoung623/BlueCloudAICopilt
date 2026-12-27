@@ -12,7 +12,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx'
 import PDFDocument from 'pdfkit'
-import { reportBasis } from './report-build.mjs'
+import { reportBasis, isMaterialReportSources, MATERIAL_REPORT_DEMO_NOTE } from './report-build.mjs'
 
 export const REPORT_MIME = Object.freeze({
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -67,30 +67,34 @@ function notesOf(report) {
 
 /** Markdown：标题 / 生成时间 / 摘要 / 分节 / 资料不足 / 参考来源（含完整链接）。 */
 export function renderReportMarkdown(report, { sources = [], demo = false, generatedAt = new Date() } = {}) {
-  const lines = [`# ${report.title}`, '']
+  const material=isMaterialReportSources(sources)
+  // Material text is data, not Markdown syntax. Preserve literal punctuation
+  // in rendered text without activating HTML, images, links or bare URLs.
+  const literal=material ? value=>String(value).replace(/[&<>!\[\]()`*_{}#~|=+\\:@\r\n-]/g,c=>'&#'+c.charCodeAt(0)+';').replace(/\bwww\./giu,m=>m.slice(0,-1)+'&#46;') : value=>value
+  const lines = [`# ${literal(report.title)}`, '']
   lines.push(`- 生成时间：${formatDate(generatedAt)}`)
-  if (demo) lines.push('- **演示模式：本报告在演示环境生成，内容取自实时检索结果的标题与摘要，未经人工复核，请不要当作正式结论或对外引用。**')
+  if (demo) lines.push(material ? '- **演示模式：'+MATERIAL_REPORT_DEMO_NOTE+'**' : '- **演示模式：本报告在演示环境生成，内容取自实时检索结果的标题与摘要，未经人工复核，请不要当作正式结论或对外引用。**')
   lines.push(`- 依据范围：${reportBasis(sources)}`)
   lines.push('')
-  if (report.summary) lines.push('## 结论摘要', '', report.summary, '')
+  if (report.summary) lines.push('## 结论摘要', '', literal(report.summary), '')
   for (const section of report.sections ?? []) {
-    lines.push(`## ${section.heading}`, '')
+    lines.push(`## ${literal(section.heading)}`, '')
     for (const point of section.points ?? []) {
       const marks = (point.sources ?? []).map(index => `[${index}]`).join('')
-      lines.push(`- ${point.text} ${marks}`.trimEnd())
+      lines.push(`- ${literal(point.text)} ${marks}`.trimEnd())
     }
     lines.push('')
   }
   const notes = notesOf(report)
   if (notes.length) {
     lines.push('## 资料不足与不确定之处', '')
-    for (const note of notes) lines.push(`- ${note}`)
+    for (const note of notes) lines.push(`- ${literal(note)}`)
     lines.push('')
   }
   if (sources.length) {
     lines.push('## 参考来源', '')
     for (const source of sources) {
-      lines.push(`[${source.index}] ${source.title}${source.url ? ` — ${source.url}` : '（演示数据，无链接）'}`)
+      lines.push(material ? `[${source.index}] ${literal(source.title)}` : `[${source.index}] ${source.title}${source.url ? ` — ${source.url}` : '（演示数据，无链接）'}`)
     }
     lines.push('')
   }
@@ -110,7 +114,7 @@ export async function renderReportDocx(report, { sources = [], demo = false, gen
   if (demo) {
     children.push(new Paragraph({
       spacing: { after: 200 },
-      children: [new TextRun({ text: '演示模式：本报告在演示环境生成，内容取自实时检索结果的标题与摘要，未经人工复核，请不要当作正式结论或对外引用。', font: DOCX_FONT, bold: true, color: 'B45309' })],
+      children: [new TextRun({ text: isMaterialReportSources(sources) ? '演示模式：'+MATERIAL_REPORT_DEMO_NOTE : '演示模式：本报告在演示环境生成，内容取自实时检索结果的标题与摘要，未经人工复核，请不要当作正式结论或对外引用。', font: DOCX_FONT, bold: true, color: 'B45309' })],
     }))
   }
   children.push(new Paragraph({
@@ -193,7 +197,7 @@ export function renderReportPdf(report, { sources = [], demo = false, generatedA
   doc.fontSize(9).fillColor('#666666').text(`生成时间：${formatDate(generatedAt)}`, { width, align: 'center' })
   doc.moveDown(0.8)
   if (demo) {
-    doc.fontSize(10).fillColor('#B45309').text('演示模式：本报告在演示环境生成，内容取自实时检索结果的标题与摘要，未经人工复核，请不要当作正式结论或对外引用。', { width })
+    doc.fontSize(10).fillColor('#B45309').text(isMaterialReportSources(sources) ? '演示模式：'+MATERIAL_REPORT_DEMO_NOTE : '演示模式：本报告在演示环境生成，内容取自实时检索结果的标题与摘要，未经人工复核，请不要当作正式结论或对外引用。', { width })
     doc.moveDown(0.4)
   }
   doc.fontSize(9).fillColor('#666666').text(`依据范围：${reportBasis(sources)}`, { width })
