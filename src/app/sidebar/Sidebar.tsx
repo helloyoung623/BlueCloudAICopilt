@@ -21,12 +21,15 @@ import { removeNavWorkbench, setMoreNavSelected, setNavEditorOpen, useMoreNavSel
 import { hiddenConversationIds, useWorkbenchSources } from "../workbench/workbench-source";
 import { useNavEntries } from "./nav-items";
 import { NavEditorDialog } from "./nav-editor-dialog";
-import { buildPinnedEntries, pinnedEntryKey, showPinnedTaskIcon } from "./pinned-group";
+import { buildPinnedEntries, pinnedEntryKey, showPinnedTaskIcon, applyPinnedOrder, movePinnedKey, normalizePinnedOrder } from "./pinned-group";
+import { usePinnedSortPreference } from "./pinned-sort-preference";
+import { PinnedSortMenu } from "./pinned-sort-menu";
+import { NavDropIndicator } from "./nav-drop-indicator";
 import { useSidebarRowDrag, type SidebarDragItem, type SidebarDrop, type SidebarDropZone } from "./sidebar-row-drag";
 import type { SidebarTask } from "../chat/conversation-state";
 import type { ProjectItem } from "../projects/types";
 
-function UsageIndicator() {
+function UsageIndicator({ suspended = false }: { suspended?: boolean }) {
   const { isDemoMode, demoUsageRemaining } = useDemoMode();
   const { locale, t } = useLocale();
   const [open, setOpen] = useState(false);
@@ -57,11 +60,15 @@ function UsageIndicator() {
     }, 150);
   };
   const openPanel = () => {
+    if (suspended) return;
     cancelClose();
     setOpen(true);
   };
 
   useEffect(() => () => cancelClose(), []);
+  useEffect(() => {
+    if (suspended) { cancelClose(); setOpen(false); }
+  }, [suspended]);
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -79,8 +86,8 @@ function UsageIndicator() {
       {/* 额度图标只有 hover 态：不是按钮、没有点击行为，指针悬停（或面板内交互）时才展开用量面板 */}
       <div ref={triggerRef} role="meter" aria-label={t("剩余用量")}
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={remaining} data-usage-trigger=""
-        onMouseEnter={openPanel} onMouseLeave={scheduleClose}
-        className={`flex size-[32px] shrink-0 cursor-default items-center justify-center rounded-full ${open ? "bg-[#f2f2f2]" : ""}`}>
+        onMouseEnter={event => { if (event.buttons === 0) openPanel(); }} onMouseLeave={scheduleClose}
+        className={`flex size-[32px] shrink-0 cursor-default items-center justify-center rounded-full ${open && !suspended ? "bg-[#f2f2f2]" : ""}`}>
         {remaining === 0 ? (
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true" data-usage-empty="">
             <path d="M2.25605 16.327C1.05543 14.8575 0.297702 13.0767 0.0713784 11.1927C-0.154945 9.30861 0.159477 7.39903 0.97792 5.68699C1.79636 3.97494 3.08504 2.53111 4.69343 1.52413C6.30183 0.517149 8.16354 -0.0114107 10.0611 0.00018676C11.9587 0.0117842 13.8138 0.56306 15.4098 1.58963C17.0057 2.61619 18.2767 4.07567 19.0741 5.79759C19.8716 7.5195 20.1626 9.43278 19.9133 11.3139C19.664 13.1951 18.8845 14.9665 17.666 16.4212L16.1328 15.137C17.1076 13.9732 17.7312 12.5561 17.9306 11.0512C18.1301 9.54622 17.8973 8.0156 17.2593 6.63807C16.6213 5.26053 15.6046 4.09295 14.3278 3.2717C13.051 2.45045 11.567 2.00943 10.0489 2.00015C8.53083 1.99087 7.04146 2.41372 5.75475 3.2193C4.46803 4.02489 3.43709 5.17996 2.78234 6.54959C2.12758 7.91922 1.87604 9.44688 2.0571 10.9541C2.23816 12.4614 2.84434 13.886 3.80484 15.0616L2.25605 16.327Z" fill="#DCDCDC" />
@@ -99,7 +106,7 @@ function UsageIndicator() {
           </svg>
         )}
       </div>
-      {open && (
+      {open && !suspended && (
         <OperationMenu ref={panelRef} anchor={triggerRef.current} align="start" gap={8} role="dialog" aria-label={t("剩余用量")}
           portalContainer={triggerRef.current?.closest<HTMLElement>('[data-slot="sheet-content"]')}
           onMouseEnter={cancelClose} onMouseLeave={scheduleClose} onFocus={cancelClose} onBlur={scheduleClose}
@@ -672,6 +679,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   const memoryEnabled = memory.snapshot?.enabled ?? false;
   // 置顶分组：任务/项目共用一组折叠状态；hover 状态与下方原分组分开，避免同一行在两处一起高亮
   const [pinnedExpanded, setPinnedExpanded] = useState(true);
+  const [pinnedSortAnchor, setPinnedSortAnchor] = useState<HTMLElement | null>(null);
   const [hoverPinnedTaskId, setHoverPinnedTaskId] = useState<number | null>(null);
   const [hoverPinnedProjectId, setHoverPinnedProjectId] = useState<number | null>(null);
   const [projectsExpanded, setProjectsExpanded] = useState(true);
@@ -762,7 +770,12 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     }
   }
   // 置顶是「移入置顶区」：置顶的任务 / 项目从下方原来的「任务 / 项目」分组里移出，不再重复出现
-  const pinnedEntries = buildPinnedEntries(tasks, projects);
+  const recentPinnedEntries = buildPinnedEntries(tasks, projects, domainTasks);
+  const allPinnedKeys = buildPinnedEntries(domainTasks, projects).map(pinnedEntryKey);
+  const { preference: pinnedSort, update: updatePinnedSort } = usePinnedSortPreference(memoryDemo, allPinnedKeys);
+  const manualPinned = pinnedSort.mode === "manual";
+  const manualOrder = normalizePinnedOrder(pinnedSort.order, allPinnedKeys);
+  const pinnedEntries = manualPinned ? applyPinnedOrder(recentPinnedEntries, manualOrder) : recentPinnedEntries;
   const hasPinnedProject = pinnedEntries.some(entry => entry.kind === "project");
   // 项目下的任务把已置顶的移走（它们在置顶区单独成行）；置顶项目与普通项目共用这一口径
   const projectTasksOf = (projectId: number) =>
@@ -783,6 +796,13 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   // 任务拖进项目后取消置顶、回到该项目的展开列表；拖回普通任务区则脱离项目成为独立任务。
   const handleRowDrop = ({ item, zone }: SidebarDrop) => {
     if (!zone) return;
+    if (zone.kind === "pinned-slot") {
+      if (!manualPinned || !canDropRow(item, zone)) return;
+      updatePinnedSort({ mode: "manual", order: movePinnedKey(manualOrder, item.key, zone.target, zone.edge) });
+      if (item.kind === "task") taskActions.togglePinned(item.id, true);
+      else setProjects(items => items.map(project => project.id === item.id ? { ...project, pinned: true } : project));
+      return;
+    }
     if (item.kind === "task") {
       if (zone.kind === "pinned") {
         taskActions.togglePinned(item.id, true);
@@ -806,6 +826,13 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   // 只有「投下去会发生可见变化」才亮灰底、才落数据。
   // 拖回原区域（任务已在目标分组 / 项目已在目标状态）不算有效投放。
   const canDropRow = (item: SidebarDragItem, zone: SidebarDropZone) => {
+    if (zone.kind === "pinned-slot") {
+      if (!manualPinned || !pinnedEntries.some(entry => pinnedEntryKey(entry) === zone.target) || item.key === zone.target) return false;
+      const valid = item.kind === "task" ? tasks.some(task => task.id === item.id && !task.archived) : projects.some(project => project.id === item.id && !project.archived);
+      if (!valid) return false;
+      const next = movePinnedKey(manualOrder, item.key, zone.target, zone.edge);
+      return next.length !== manualOrder.length || next.some((id, index) => id !== manualOrder[index]);
+    }
     if (item.kind === "task") {
       const task = tasks.find(t => t.id === item.id);
       if (!task) return false;
@@ -821,7 +848,14 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     if (zone.kind === "projects") return !!project.pinned;
     return false;
   };
-  const { beginDrag, drag, isDragOrigin, hoverZone, zoneClass, cloneRef, cloneOffsetRef } = useSidebarRowDrag(handleRowDrop, canDropRow);
+  const { beginDrag, drag, isDragOrigin, hoverZone, zoneClass, cloneRef, cloneOffsetRef, insertTop } = useSidebarRowDrag(handleRowDrop, canDropRow);
+  const itemDragging = drag !== null;
+  useEffect(() => {
+    if (!itemDragging) return;
+    if (moreNavTimer.current) { clearTimeout(moreNavTimer.current); moreNavTimer.current = null; }
+    setMoreNavOpen(false);
+    setProfileHovered(false);
+  }, [itemDragging]);
   const dragItemProps = (item: SidebarDragItem) => ({
     "data-sidebar-drag-row": item.key,
     onPointerDown: (event: React.PointerEvent) => beginDrag(event, item),
@@ -1050,11 +1084,12 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
 
   return (
     <div
+      data-sidebar-item-dragging={itemDragging ? "" : undefined}
       className={`relative shrink-0 self-stretch border-r border-[#f2f2f2] bg-white p-0 flex flex-col items-center${mobile ? " h-full min-h-0" : ""}`}
       style={{ width: mobile ? SIDEBAR_WIDTH_WIDE : sidebarWidth }}
     >
       {/* head —— 只有 logo / 搜索 / 新任务固定；新任务以下全部进入下方滚动区 */}
-      <div className="relative w-full shrink-0 bg-white" style={{ height: headHeight }}>
+      <div data-sidebar-nondrop className="relative w-full shrink-0 bg-white" style={{ height: headHeight }}>
         {/* logo：窄版居中在 y=52，宽版上移到 y=20（Figma 宽版稿），左边距始终 24px */}
         <div className="absolute left-[24px] h-[16px] w-[160.403px]" style={{ top: logoTop }}>
           <img
@@ -1146,7 +1181,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       <div ref={scrollRef} onScroll={handleSidebarScroll} className="sidebar-scroll flex min-h-0 w-full flex-1 flex-col overflow-y-auto px-[12px]">
         {/* 导航项：顺序和显示数量来自「更多 → 自定义导航」（默认 3 个 + 更多）。
             「新任务」在上面的固定 head 里，不参与排序；「更多」永远最后一项，收纳折叠的导航项 */}
-        <div className="flex w-full shrink-0 flex-col pb-[12px]" data-sidebar-nav>
+        <div className="flex w-full shrink-0 flex-col pb-[12px]" data-sidebar-nav data-sidebar-nondrop>
           {navDisplayed.map(entry => {
             const active = navEntryActive(entry);
             const handleNavClick = entry.workbenchId
@@ -1230,14 +1265,14 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             ref={moreNavRef}
             type="button"
             aria-haspopup="menu"
-            aria-expanded={moreNavOpen}
+            aria-expanded={moreNavOpen && !itemDragging}
             data-sidebar-more-trigger
-            onMouseEnter={openMoreNav}
-            onMouseLeave={deferCloseMoreNav}
+            onMouseEnter={itemDragging ? undefined : event => { if (event.buttons === 0) openMoreNav(); }}
+            onMouseLeave={itemDragging ? undefined : deferCloseMoreNav}
             onClick={openMoreNav}
-            data-active={moreNavActive ? "" : undefined}
+            data-active={(itemDragging ? moreNavBold : moreNavActive) ? "" : undefined}
             className={`flex h-[40px] w-full cursor-pointer items-center gap-[8px] overflow-clip rounded-[8px] py-[8px] pl-[12px] pr-[4px] transition-colors ${
-              moreNavActive ? "bg-[#f7f7f7]" : "hover:bg-[#f2f2f2]"
+              (itemDragging ? moreNavBold : moreNavActive) ? "bg-[#f7f7f7]" : "hover:bg-[#f2f2f2]"
             }`}
           >
             <span className="relative size-[16px] shrink-0">
@@ -1253,7 +1288,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           </button>
         </div>
 
-        {moreNavOpen && (
+        {moreNavOpen && !itemDragging && (
           <OperationMenu
             ref={moreNavPanelRef}
             anchor={moreNavRef.current}
@@ -1362,7 +1397,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       <div
         className={`shrink-0 w-full pb-[16px] flex flex-col items-start rounded-[8px] transition-colors ${zoneClass("pinned")}`}
         data-sidebar-pinned
-        data-sidebar-drop-zone="pinned"
+        data-sidebar-drop-zone={manualPinned ? undefined : "pinned"}
       >
         {/* 分组标题：属于置顶投放区的一部分，拖拽命中时跟整块一起变灰（data-sidebar-drop-ignore 只用于压掉标题内的 hover 灰块） */}
         <div className={`group sticky top-0 z-20 flex w-full items-center p-0 transition-colors ${zoneClass("pinned") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"}`} data-sidebar-drop-ignore>
@@ -1370,7 +1405,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             type="button"
             aria-expanded={pinnedExpanded}
             onClick={() => setPinnedExpanded(expanded => !expanded)}
-            className="flex w-full cursor-pointer items-center gap-[4px] rounded-[4px] px-[12px] py-[var(--spacing)] pr-[36px] text-left hover:bg-[#f7f7f7]"
+            className="flex w-full cursor-pointer items-center gap-[4px] rounded-[4px] px-[12px] py-[var(--spacing)] pr-[36px] text-left"
           >
             <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("置顶")}</span>
             <svg
@@ -1382,9 +1417,18 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               <path d={pinnedExpanded ? "M4 6L8 10L12 6" : "M6 4L10 8L6 12"} stroke="currentColor" strokeWidth="1.333" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
+          <button type="button" aria-label={t("置顶排序")} aria-haspopup="menu"
+            aria-expanded={Boolean(pinnedSortAnchor)} data-sidebar-pinned-sort-trigger
+            onClick={event => setPinnedSortAnchor(pinnedSortAnchor ? null : event.currentTarget)}
+            className={`absolute right-[4px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] transition-opacity hover:bg-[#e6e6e6] focus-visible:opacity-100 focus-visible:pointer-events-auto ${pinnedSortAnchor ? "bg-[#f2f2f2]" : drag === null ? "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto" : "opacity-0 pointer-events-none"}`}>
+            <img src="/assets/workbench-nav-more.svg" alt="" className="size-[16px] opacity-[0.43]" />
+          </button>
+          {pinnedSortAnchor && <PinnedSortMenu anchor={pinnedSortAnchor} mode={pinnedSort.mode}
+            onSelect={mode => updatePinnedSort({ mode, order: mode === "manual" || pinnedSort.order.length ? manualOrder : [] })}
+            onClose={() => setPinnedSortAnchor(null)} />}
         </div>
         {pinnedExpanded && (
-          <div className="flex w-full flex-col items-start">
+          <div className="relative flex w-full flex-col items-start" data-sidebar-manual-pinned-list={manualPinned ? "" : undefined}>
             {pinnedEntries.map(entry => {
               const key = pinnedEntryKey(entry);
               if (entry.kind === "task") {
@@ -1398,6 +1442,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     role="button"
                     tabIndex={0}
                     data-sidebar-pinned-task={item.id}
+                    data-sidebar-pinned-entry={key}
+                    data-sidebar-pinned-target={key}
                     {...dragItemProps({
                       key, kind: "task", id: item.id, title: item.title,
                       icon: "/assets/sidebar-task-chat.svg", from: "pinned",
@@ -1446,6 +1492,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               return (
                 <div
                   key={key}
+                  data-sidebar-pinned-entry={key}
                   className={`w-full rounded-[8px] transition-colors ${zoneClass(`pinned-project:${project.id}`)}`}
                   data-sidebar-drop-zone={`pinned-project:${project.id}`}
                 >
@@ -1454,6 +1501,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     tabIndex={0}
                     aria-expanded={isProjectExpanded}
                     data-sidebar-pinned-project={project.id}
+                    data-sidebar-pinned-target={key}
                     {...dragItemProps({
                       key, kind: "project", id: project.id, title: project.name,
                       icon: "/assets/6bcaa.svg", from: "pinned",
@@ -1559,6 +1607,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 </div>
               );
             })}
+            {manualPinned && drag && insertTop !== null && <NavDropIndicator top={insertTop} rowHeight={40} attribute="pinned" />}
           </div>
         )}
       </div>
@@ -1579,7 +1628,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             type="button"
             aria-expanded={projectsExpanded}
             onClick={() => setProjectsExpanded(expanded => !expanded)}
-            className="flex w-full cursor-pointer items-center gap-[4px] rounded-[4px] px-[12px] py-[var(--spacing)] pr-[36px] text-left hover:bg-[#f7f7f7]"
+            className="flex w-full cursor-pointer items-center gap-[4px] rounded-[4px] px-[12px] py-[var(--spacing)] pr-[36px] text-left"
           >
             <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("项目")}</span>
             <svg
@@ -1603,7 +1652,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           )}
           {/* Figma 101:1826：有项目展开时，x=156 处出现「折叠所有项目」入口；全部收起后自行消失 */}
           {hasExpandedProjects && (
-            <SmallTip label={t("折叠所有项目")} side="top">
+            <SmallTip key={itemDragging ? "item-drag" : "idle"} open={itemDragging ? false : undefined} label={t("折叠所有项目")} side="top">
               <button
                 type="button"
                 aria-label={t("折叠所有项目")}
@@ -1821,7 +1870,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             type="button"
             aria-expanded={tasksExpanded}
             onClick={() => setTasksExpanded(expanded => !expanded)}
-            className="flex w-full cursor-pointer items-center gap-[4px] rounded-[4px] px-[12px] py-[var(--spacing)] text-left hover:bg-[#f7f7f7]"
+            className="flex w-full cursor-pointer items-center gap-[4px] rounded-[4px] px-[12px] py-[var(--spacing)] text-left"
           >
             <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("任务")}</span>
             <svg
@@ -2129,14 +2178,14 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         </OperationMenu>
       )}
 
-      <div className="shrink-0 flex w-full items-center px-[12px] py-[8px] bg-white">
+      <div data-sidebar-nondrop className="shrink-0 flex w-full items-center px-[12px] py-[8px] bg-white">
         <button
           ref={profileTriggerRef}
           type="button"
           data-sidebar-profile-trigger
           aria-haspopup="menu"
           aria-expanded={profileMenuOpen}
-          onMouseEnter={() => setProfileHovered(true)}
+          onMouseEnter={event => { if (!itemDragging && event.buttons === 0) setProfileHovered(true); }}
           onMouseLeave={() => setProfileHovered(false)}
           onClick={() => {
             setMenuId(null);
@@ -2147,11 +2196,11 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         >
           <UserAvatar name={profile.displayName} seed={profile.avatarSeed} size={24} className="shrink-0" />
           <span className="min-w-0 w-fit grow-0 basis-auto truncate whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{profile.displayName}</span>
-          {(profileHovered || profileMenuOpen) && (
+          {((profileHovered && !itemDragging) || profileMenuOpen) && (
             <img src="/assets/05ead.svg" alt="" className="shrink-0" />
           )}
         </button>
-        <UsageIndicator />
+        <UsageIndicator suspended={itemDragging} />
       </div>
       <LogoutDialog
         open={logoutConfirmOpen}
@@ -2184,7 +2233,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       {memoryOpen && <MemoryModal key={memory.identity} onClose={() => setMemoryOpen(false)} memory={memory} />}
       {/* 右边缘的拖拽手柄：只在桌面端出现，移动端是固定宽度的抽屉 */}
       {!mobile && onWidthChange && (
-        <SidebarResizeHandle width={sidebarWidth} onWidthChange={onWidthChange} onDraggingChange={onDraggingChange} onFoldChange={onFoldChange} />
+        <SidebarResizeHandle itemDragging={itemDragging} width={sidebarWidth} onWidthChange={onWidthChange} onDraggingChange={onDraggingChange} onFoldChange={onFoldChange} />
       )}
     </div>
   );

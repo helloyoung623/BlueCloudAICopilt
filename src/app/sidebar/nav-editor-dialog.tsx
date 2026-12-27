@@ -1,3 +1,4 @@
+import { NavDropIndicator } from "./nav-drop-indicator";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocale } from "../i18n";
 import {
@@ -510,28 +511,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
           )}
 
           {/* 落点：Figma 10439:69320 的双向箭头——2px 蓝线 + 两端 11px 实心三角，跟着插入位滑动 */}
-          {drag && drag.gapTop != null && (
-            <div
-              aria-hidden
-              data-nav-drop-indicator
-              className="pointer-events-none absolute inset-x-0 top-0"
-              style={{
-                height: rowHeight,
-                transform: `translateY(${drag.gapTop}px)`,
-                transition: "transform 150ms cubic-bezier(0.2, 0, 0, 1)",
-              }}
-            >
-              <div className="nav-drop-in relative flex h-[12px] w-full items-center">
-                {/* 线铺满整行（不设 margin），两端端点正好停在三角底边、由上层三角盖住线头；
-                    用负 margin 会让线伸出三角形外「出头」，用正 margin 又会露缝。 */}
-                <span className="h-[2px] flex-1 bg-[#1E63F5]" />
-                {/* 三角用 top-1/2 + -translate-y-1/2 与线共用同一条水平中线；
-                    之前 top-0 让 11px 三角中心落在 5.5px、2px 线中心在 6px，差 0.5px 看着没居中。 */}
-                <img src="/assets/nav-drag-arrow-left.svg" alt="" className="absolute left-0 top-1/2 z-10 size-[11px] -translate-y-1/2" />
-                <img src="/assets/nav-drag-arrow-right.svg" alt="" className="absolute right-0 top-1/2 z-10 size-[11px] -translate-y-1/2" />
-              </div>
-            </div>
-          )}
+          {drag && drag.gapTop != null && <NavDropIndicator top={drag.gapTop} rowHeight={rowHeight} />}
         </div>
       </section>
 

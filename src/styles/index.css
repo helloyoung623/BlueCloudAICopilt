@@ -196,6 +196,14 @@
   cursor: grabbing !important;
 }
 
+/* While moving a sidebar item, its fixed navigation and account controls
+   are not drop targets. Eliminate group-hover, tooltips and hover-only actions
+   through hit testing, without disabling the scroll container or valid zones. */
+[data-sidebar-item-dragging] [data-sidebar-nondrop],
+[data-sidebar-item-dragging] [data-sidebar-nondrop] * {
+  pointer-events: none !important;
+}
+
 /* 拖拽中分组标题（data-sidebar-drop-ignore）不给任何 hover 反馈：它不在投放区里。
    只压子元素的 hover 底色，标题自身的白底要留着（吸顶时会盖住下面滚过的行）。 */
 .sidebar-dragging [data-sidebar-drop-ignore] *:hover {

@@ -137,6 +137,29 @@ Sidebar menu rows (`.menu cell`, Figma 101:1826) are 40px tall with 8px radius,
 tracking), and 1px 4px padding, wrapped in an extra 4px horizontal padded slot
 so it sits 8px from the row's right edge.
 
+## Sidebar pinned ordering
+
+Group headings (Pinned, Projects, Tasks) have no whole-row hover fill; retain
+existing row, selected, and individual icon-button states. Show the Pinned
+24px More icon on hover/focus, and the existing operation menu 4px below its
+bottom-left corner (viewport-aware), with “Pinned order”, “Recently updated”
+(default), and “Manual order”. Use the existing selected 500 weight and 16px
+blue check; no toast. Recent order mixes pinned tasks and projects by actual
+recorded task activity (latest user or AI message time, or known creation
+time); a project's time is the maximum across its associated tasks. Unknown
+times fall after known times, retaining existing stable tie order. Recent
+mode retains the entire-group drop highlight; manual mode accepts insertion
+before or after top-level pin rows, uses the shared navigation insertion line
+and drag lift, and never moves a task into a different project just because
+it was inserted next to it. Preserve the manual sequence when switching back
+to recent; append newly pinned entries, remove entries explicitly unpinned,
+and isolate this same-device preference by account and existing demo lifecycle.
+During a sidebar item drag, only valid drop targets give feedback. Disable
+pointer hover and hover-only panels/actions in fixed navigation, account/usage
+controls and the left sidebar width handle until release or cancellation.
+Preserve normal selection, scrolling, width resizing, and keyboard behavior
+outside that drag.
+
 ## Task header actions
 
 The task and project detail headers are 48px high with 16px horizontal and

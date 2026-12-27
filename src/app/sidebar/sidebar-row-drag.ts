@@ -18,6 +18,7 @@ export type SidebarDragKind = "task" | "project";
 /** 投放区：置顶分组（整组一块） / 项目分组的空态落区 / 任务分组（整组一块） / 某个项目（项目分组里每个项目各自一块）。 */
 export type SidebarDropZone =
   | { kind: "pinned" }
+  | { kind: "pinned-slot"; target: string; edge: "before" | "after" }
   | { kind: "projects" }
   | { kind: "tasks" }
   /** fromPinned：这个项目块在置顶分组里。任务可以拖进去，项目不能拖进置顶项目块（只能靠外层置顶区）。 */
@@ -54,6 +55,8 @@ type DragState = SidebarDragItem & {
 function parseDropZone(value: string | null | undefined): SidebarDropZone | null {
   if (!value) return null;
   if (value === "pinned") return { kind: "pinned" };
+  const slot = /^pinned-slot:(before|after):((?:task|project):\d+)$/.exec(value);
+  if (slot) return { kind: "pinned-slot", edge: slot[1] as "before" | "after", target: slot[2] };
   if (value === "projects") return { kind: "projects" };
   if (value === "tasks") return { kind: "tasks" };
   if (value.startsWith("pinned-project:")) {
@@ -75,6 +78,7 @@ export function useSidebarRowDrag(
   const [drag, setDrag] = useState<DragState | null>(null);
   /** 当前悬停的投放区（只在变化时触发渲染，供调用方给区域加灰底）。 */
   const [hoverZone, setHoverZone] = useState<string | null>(null);
+  const [insertTop, setInsertTop] = useState<number | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const onDropRef = useRef(onDrop);
   onDropRef.current = onDrop;
@@ -86,6 +90,7 @@ export function useSidebarRowDrag(
   const hoverZoneRef = useRef<string | null>(null);
   /** 已经拖动过，紧接着的那次 click 要吞掉（否则拖完还会打开会话/项目）。 */
   const suppressClickRef = useRef(false);
+  const cancelledPointerRef = useRef<number | null>(null);
 
   const beginDrag = useCallback((event: ReactPointerEvent, item: SidebarDragItem) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -95,6 +100,7 @@ export function useSidebarRowDrag(
     if (!row) return;
     const rect = row.getBoundingClientRect();
     suppressClickRef.current = false;
+    cancelledPointerRef.current = null;
     cloneOffsetRef.current = { x: 0, y: rect.top };
     dragRef.current = {
       ...item,
@@ -138,7 +144,26 @@ export function useSidebarRowDrag(
       // 任务拖到项目行要落进项目，项目拖到项目行则退回外层置顶区。都无效就不亮。
       const under = document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null;
       let next: string | null = null;
-      if (under) {
+      let line: number | null = null;
+      const manualList = under?.closest<HTMLElement>("[data-sidebar-manual-pinned-list]");
+      const targetRow = under?.closest<HTMLElement>("[data-sidebar-pinned-target]");
+      if (manualList && targetRow) {
+        const key = targetRow.dataset.sidebarPinnedTarget!;
+        const entry = targetRow.closest<HTMLElement>("[data-sidebar-pinned-entry]")!;
+        const rect = targetRow.getBoundingClientRect();
+        const prior = parseDropZone(hoverZoneRef.current);
+        const middle = rect.top + rect.height / 2;
+        const edge = prior?.kind === "pinned-slot" && prior.target === key && Math.abs(event.clientY - middle) <= 6
+          ? prior.edge : event.clientY < middle ? "before" : "after";
+        const raw = `pinned-slot:${edge}:${key}`;
+        const zone = parseDropZone(raw)!;
+        // A top-level project row in manual mode is an insertion target, not a move-into-project target.
+        if (canDropRef.current(active, zone)) {
+          next = raw;
+          const bounds = entry.getBoundingClientRect();
+          line = (edge === "before" ? bounds.top : bounds.bottom) - manualList.getBoundingClientRect().top - 6;
+        }
+      } else if (under) {
         let node = under.closest<HTMLElement>("[data-sidebar-drop-zone]");
         while (node) {
           const raw = node.getAttribute("data-sidebar-drop-zone");
@@ -150,26 +175,42 @@ export function useSidebarRowDrag(
           node = node.parentElement?.closest<HTMLElement>("[data-sidebar-drop-zone]") ?? null;
         }
       }
+      setInsertTop(current => current === line ? current : line);
       if (next !== hoverZoneRef.current) {
         hoverZoneRef.current = next;
         setHoverZone(next);
       }
     };
-    const cleanup = () => {
+    const cleanup = (event: Event) => {
       const active = dragRef.current;
+      if (!active && event instanceof PointerEvent && cancelledPointerRef.current === event.pointerId) {
+        cancelledPointerRef.current = null;
+        suppressClickRef.current = true;
+        window.setTimeout(() => { suppressClickRef.current = false; }, 0);
+        return;
+      }
+      if (active && event instanceof PointerEvent && active.pointerId !== event.pointerId) return;
       const wasDragging = dragging;
       dragRef.current = null;
       if (wasDragging) {
         document.body.style.userSelect = "";
         suppressClickRef.current = true;
         const zone = parseDropZone(hoverZoneRef.current);
-        onDropRef.current({ item: active as SidebarDragItem, zone });
+        if (event.type === "pointerup") onDropRef.current({ item: active as SidebarDragItem, zone });
       }
       hoverZoneRef.current = null;
       setHoverZone(null);
+      setInsertTop(null);
       setDrag(null);
       // click 在 pointerup 之后紧接着派发；下一帧再放开标记，避免拖完误打开会话
       window.setTimeout(() => { suppressClickRef.current = false; }, 0);
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !dragging || !dragRef.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancelledPointerRef.current = dragRef.current.pointerId;
+      cleanup(event);
     };
     const handleClick = (event: MouseEvent) => {
       if (!suppressClickRef.current) return;
@@ -182,12 +223,14 @@ export function useSidebarRowDrag(
     window.addEventListener("pointercancel", cleanup);
     window.addEventListener("blur", cleanup);
     document.addEventListener("click", handleClick, true);
+    document.addEventListener("keydown", handleEscape, true);
     return () => {
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", cleanup);
       window.removeEventListener("pointercancel", cleanup);
       window.removeEventListener("blur", cleanup);
       document.removeEventListener("click", handleClick, true);
+      document.removeEventListener("keydown", handleEscape, true);
     };
   }, [dragging]);
 
@@ -196,5 +239,5 @@ export function useSidebarRowDrag(
   /** 灰底只落在命中的那一块：置顶整块 / 某一个项目块 / 普通任务整块，互不扩散。 */
   const zoneClass = (zone: string) => (hoverZone === zone ? "bg-[#f7f7f7]" : "");
 
-  return { beginDrag, drag, isDragOrigin, hoverZone, zoneClass, cloneRef, cloneOffsetRef };
+  return { beginDrag, drag, isDragOrigin, hoverZone, zoneClass, cloneRef, cloneOffsetRef, insertTop };
 }

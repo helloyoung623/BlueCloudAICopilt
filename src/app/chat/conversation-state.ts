@@ -110,10 +110,17 @@ export function markConversationRead(unread: ReadonlySet<number>, activeId: numb
 //
 // 侧栏只需要标题/归属/置顶/归档这些轻量字段，不需要消息正文。
 // 单独投影一份，流式输出每来一个 token 都不会改变它，侧栏也就不会被带着重渲染。
-export type SidebarTask = Omit<HistoryItem, "messages">;
+export type SidebarTask = Omit<HistoryItem, "messages"> & { latestActivityAt?: number };
 
 export function toSidebarTasks(conversations: readonly HistoryItem[]): SidebarTask[] {
-  return conversations.map(({ messages: _messages, ...rest }) => rest);
+  return conversations.map(({ messages, ...rest }) => {
+    // Only actual recorded timestamps: never treat opaque conversation IDs as dates.
+    const latestActivityAt = messages.reduce((latest, message) => {
+      if ((message.role !== "user" && message.role !== "ai") || !Number.isFinite(message.at) || (message.at ?? 0) <= 0) return latest;
+      return Math.max(latest, message.at!);
+    }, 0);
+    return { ...rest, ...(latestActivityAt ? { latestActivityAt } : {}) };
+  });
 }
 
 // 投影内容没变时保持同一份引用，让消费方（Context / memo）可以跳过更新。
@@ -130,6 +137,7 @@ export function sameSidebarTasks(a: readonly SidebarTask[], b: readonly SidebarT
       || left.archived !== right.archived
       || left.pinned !== right.pinned
       || left.createdAt !== right.createdAt
+      || left.latestActivityAt !== right.latestActivityAt
     ) return false;
   }
   return true;
