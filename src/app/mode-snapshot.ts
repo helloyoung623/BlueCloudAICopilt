@@ -14,6 +14,7 @@ import {
   DEMO_SEED_VERSION, DEMO_TASKS,
 } from "./mode-data.ts";
 import { withDemoSendTimes } from "./chat/demo-message-times.ts";
+import { insertDemoResultTasks } from "./chat/demo-result-tasks.ts";
 import { ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
 import { makeExampleFiles } from "./components/library-example-files";
 import {
@@ -330,6 +331,13 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
         reportDemoLoadError("意图确认演示任务更新失败，请刷新后重试", { id: "demo-intent-seed" });
       }
     }
+  }
+  // 独立的演示结果种子只在首次进入演示时插入；原三个示例和用户操作不重置。
+  const resultSeedKey = scopedKeyFor(true, "bluecloud.app.demoResultSeeded");
+  if (demo && seedOk && !loadJSON<boolean>(resultSeedKey)) {
+    conversations = insertDemoResultTasks(conversations ?? []);
+    if (saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) saveDemoSeed(resultSeedKey, true);
+    else reportDemoLoadError("演示任务保存失败，请刷新后重试", { id: "demo-result-seed" });
   }
   // 早于「发送时间」落盘的演示数据不会重新种种子：这里只补缺失的 at（不动正文、
   // 不覆盖用户改过的内容），让已有演示会话的操作栏也能看到时间；真实模式不补。

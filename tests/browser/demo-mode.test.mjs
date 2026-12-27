@@ -243,3 +243,38 @@ test("Google 登录后退出，清除本机凭证并回到登录页", async () =
     await page.waitForSelector(".login-alternatives");
   }, loginOptions);
 });
+
+test("演示结果任务接在原三个示例之后，打开原始邮件和文件卡片，Google 模式不显示", { timeout: 90000 }, async () => {
+  const { clickSidebarTask, cloudTestToken, waitForText, CHAT_TEXTAREA } = await import("./harness.mjs");
+  await withPage(browser, app, async ({ page, mock }) => {
+    const titles = () => page.$$eval('[data-sidebar-drop-zone="tasks"] [data-sidebar-task-row] p', rows => rows.map(row => row.textContent.trim()));
+    const firstFive = ["意图确认演示（单个问题）", "意图确认演示（多个问题）", "删除审批演示", "找出最近一周的邮件", "找文件"];
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-sidebar-drop-zone="tasks"] [data-sidebar-task-row] p')].some(row => row.textContent.trim() === "找文件"));
+    assert.deepEqual((await titles()).slice(0, 5), firstFive);
+    assert.ok(await clickSidebarTask(page, firstFive[3]));
+    await page.waitForSelector(".ac-outlook-card .ac-mail-row");
+    await waitForText(page, "非真实邮箱数据");
+    assert.equal(await page.$$(".ac-outlook-card .ac-mail-row").then(rows => rows.length), 3);
+    assert.equal(await page.$(".ac-file-row"), null);
+    if (process.env.DEMO_RESULT_SCREENSHOT_DIR) await page.screenshot({path: process.env.DEMO_RESULT_SCREENSHOT_DIR + "/outlook.png"});
+    assert.ok(await clickSidebarTask(page, firstFive[4]));
+    await page.waitForSelector(".ac-file-row");
+    await waitForText(page, "非真实文件数据");
+    assert.equal(await page.$$(".ac-file-row").then(rows => rows.length), 3);
+    assert.equal(await page.$(".ac-outlook-card"), null);
+    if (process.env.DEMO_RESULT_SCREENSHOT_DIR) await page.screenshot({path: process.env.DEMO_RESULT_SCREENSHOT_DIR + "/files.png"});
+    assert.equal(mock.calls.length, 0, "打开演示历史不发起任何模型请求");
+    const owner = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+    await page.evaluate(({owner,token}) => {
+      localStorage.setItem("wb:login-session", "google:" + owner);
+      localStorage.setItem("wb:demo-mode", "off");
+      localStorage.setItem("wb:model-access", JSON.stringify({token,expiresAt:Date.now()+3600000}));
+    }, {owner,token:cloudTestToken(owner)});
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector(CHAT_TEXTAREA);
+    assert.ok(!(await titles()).some(title => firstFive.slice(3).includes(title)));
+    assert.equal(await page.$(".ac-outlook-card,.ac-file-row"), null);
+    assert.ok(!JSON.stringify(mock.cloudRows.get(owner) ?? {}).includes("非真实邮箱数据"));
+    assert.ok(!JSON.stringify(mock.cloudRows.get(owner) ?? {}).includes("非真实文件数据"));
+  }, {...opts, isolated:true});
+});

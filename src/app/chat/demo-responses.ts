@@ -1,4 +1,4 @@
-import { type OneDriveFile, type OutlookMail } from "../components/result-cards";
+import type { OneDriveFile, OutlookMail } from "../components/result-cards";
 import type { ProcessPreset } from "./types";
 
 export const PPT_ARTIFACT_NAME = "信息的分析报告.pptx";
