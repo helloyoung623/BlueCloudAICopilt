@@ -243,6 +243,7 @@ function HomeView({ input, onInputChange, inputTokens, onSend, attachments, onAd
               value={input}
               tokens={inputTokens}
               hasProject={Boolean(selectedProject)}
+              projectId={selectedProject?.id}
               projectFiles={selectedProject ? resolveProjectFiles(selectedProject.files, isDemoMode) : undefined}
               onChange={onInputChange}
               onSend={onSend}

@@ -1,3 +1,6 @@
+import { cloudConversationAccount } from "../chat/cloud-conversations";
+import { selectionCurrent } from "../chat/materials";
+import { getDemoMode } from "../mode-data";
 import { downloadCloudProjectFile } from "../projects/cloud-project-files";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "../toast";
@@ -128,9 +131,11 @@ function PickerImage({ file }: { file: ExampleFile }) {
   return <img src={preview} alt="" className="size-[32px] shrink-0 rounded-[4px] object-cover" />;
 }
 
-export function AttachmentPicker({ source, hasProject, projectFiles, onSourceChange, attachments, onAddFiles, onRemove, onClose }: {
+export function AttachmentPicker({ source, hasProject, projectId, draftId, projectFiles, onSourceChange, attachments, onAddFiles, onRemove, onClose }: {
   source: AttachmentSource;
   hasProject: boolean;
+  projectId?: number;
+  draftId?: number | null;
   projectFiles?: ProjectFiles;
   onSourceChange: (source: AttachmentSource) => void;
   attachments: ChatAttachment[];
@@ -160,6 +165,10 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
   // 云盘层级导航：面包屑路径（每级是 folder/site），空数组 = 根级
   const [cloudTrail, setCloudTrail] = useState<CloudEntry[]>([]);
   const pendingRef = useRef(false);
+  // 每次离开草稿都使旧下载失效，即使随后回到相同会话。
+  const epoch = useRef(0);
+  const renderedOwner = cloudConversationAccount();
+  useLayoutEffect(() => () => { epoch.current++; }, [projectId, draftId, isDemoMode, renderedOwner]);
   const mailboxRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const id = useId();
@@ -248,6 +257,11 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
       toast.error(`最多上传 ${MAX_ATTACHMENTS} 个文件`);
       return;
     }
+    const clicked = { demo: isDemoMode, owner: renderedOwner, projectId, draftId, epoch: epoch.current };
+    const current = () => selectionCurrent(clicked, {
+      demo: getDemoMode(), owner: cloudConversationAccount(), projectId, draftId, epoch: epoch.current,
+    });
+    if (!current()) return;
     pendingRef.current = true;
     setPendingName(name);
     try {
@@ -259,11 +273,14 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
         blob = await response.blob();
       }
       if (!blob) throw new Error("示例文件内容不存在");
+      if (!current()) return;
       const file = new File([blob], name, { type: blob.type });
       const badge = SOURCE_BADGE[source];
-      onAddFiles([stampFileMeta(file, { ...(badge ? { badge } : {}), origin })]);
+      const projectScope = projectId !== undefined && (source === "项目资料" || source === "产物")
+        ? { projectId, demo: clicked.demo, owner: clicked.owner, origin } : undefined;
+      onAddFiles([stampFileMeta(file, { ...(badge ? { badge } : {}), origin, projectScope })]);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "无法读取示例文件，请重试");
+      if (current()) toast.error(error instanceof Error ? error.message : "无法读取示例文件，请重试");
     } finally {
       pendingRef.current = false;
       setPendingName(null);
@@ -326,7 +343,7 @@ export function AttachmentPicker({ source, hasProject, projectFiles, onSourceCha
       }))
     : (isDemoMode ? DEMO_ARTIFACT_ENTRIES : []);
   const projectEntries: CloudEntry[] = availableFiles.map((file, index) => ({
-    id: file.name,
+    id: projectRecords?.[index]?.id ?? file.name,
     name: file.name,
     kind: "file",
     icon: file.kind === "image" ? "" : cloudIcon(file.name),

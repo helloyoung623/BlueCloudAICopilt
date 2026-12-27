@@ -29,6 +29,15 @@ async function bodyOf(req) {
   for await(const chunk of req) { n+=Buffer.byteLength(chunk); if(n>MAX_BODY) throw Error('too large');chunks.push(Buffer.from(chunk)) }
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
+// 聊天读取必须与该账号云端项目的当前启用条目一致。一般下载保留既有规则。
+export function readableProjectFile(project, row, id, scope) {
+  const files = project?.files
+  if (!files) return false
+  const matches = file => file.id === id && file.kind === 'cloud'
+  if (!scope) return [...(files.sources ?? []), ...(files.artifacts ?? [])].some(matches)
+  if (project.archived || Number(row.project_id) !== scope.projectId || Number(row.size_bytes) > 65536) return false
+  return files[scope.group]?.some(file => matches(file) && !file.isFolder && file.status === 'enabled') === true
+}
 function supabaseStore() {
   const env=parseEnvFile()
   const url=process.env.SUPABASE_URL || env.SUPABASE_URL
@@ -59,14 +68,13 @@ function supabaseStore() {
       if(readyErr) throw Error('finalize failed')
       return true
     },
-    async get(owner,id) {
+    async get(owner,id,scope) {
       const old=await row(owner,id)
       if(!old?.ready) return null
       // Deleted source or project must no longer be downloadable using guessed/old file ID.
       const {data:project,error:projectErr}=await client.from('bluecloud_projects').select('payload').eq('owner_id',owner).eq('project_id',old.project_id).maybeSingle()
       if(projectErr) throw Error('project read failed')
-      const files=project?.payload?.files
-      if(!files || ![...(files.sources??[]),...(files.artifacts??[])].some(f=>f.id===id && f.kind==='cloud')) return null
+      if (!readableProjectFile(project?.payload, old, id, scope)) return null
       const {data,error}=await client.storage.from(BUCKET).download(owner+'/'+id)
       if(error || !data) throw Error('storage unavailable')
       const bytes=Buffer.from(await data.arrayBuffer())
@@ -83,9 +91,16 @@ export function createCloudProjectFilesHandler({secret=loadModelSwitch().secret,
     if(!store) return json(res,503,{ok:false})
     try {
       if(req.method==='GET') {
-        const id=new URL(req.url||'/','http://localhost').searchParams.get('id')
+        const params = new URL(req.url||'/','http://localhost').searchParams
+        const id = params.get('id')
         if(!id || !UUID.test(id)) return json(res,400,{ok:false})
-        const file=await store.get(owner,id)
+        let scope
+        if (params.has('projectId') || params.has('group')) {
+          const projectId = Number(params.get('projectId')), group = params.get('group')
+          if (!Number.isSafeInteger(projectId) || projectId < 1 || !['sources', 'artifacts'].includes(group)) return json(res,400,{ok:false})
+          scope = { projectId, group }
+        }
+        const file=await store.get(owner,id,scope)
         if(!file) return json(res,404,{ok:false})
         res.writeHead(200,{'Content-Type':file.mime,'Content-Length':file.bytes.length,'Content-Disposition':'attachment','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
         return res.end(file.bytes)

@@ -266,7 +266,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
   );
 }
 
-function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode = false, onWorkbenchModeChange, agentRunning = false, onStop, onOpenConnectors, shadowed = false, showModeTools = true, showSlashHint = true, placeholder = "描述任务" }: {
+function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectId, draftId, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode = false, onWorkbenchModeChange, agentRunning = false, onStop, onOpenConnectors, shadowed = false, showModeTools = true, showSlashHint = true, placeholder = "描述任务" }: {
   value: string;
   /**
    * 文字与内联 token 一起回调：两者必须同时更新，token 区间才不会错位。
@@ -281,6 +281,8 @@ function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, o
   onAddFiles: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
   hasProject?: boolean;
+  projectId?: number;
+  draftId?: number | null;
   projectFiles?: ProjectFiles;
   pptGeneration: boolean;
   onPptGenerationChange: (selected: boolean) => void;
@@ -959,6 +961,8 @@ function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, o
       <AttachmentPicker
         source={attachmentSource}
         hasProject={hasProject}
+        projectId={projectId}
+        draftId={draftId}
         projectFiles={projectFiles}
         onSourceChange={setAttachmentSource}
         attachments={attachments}

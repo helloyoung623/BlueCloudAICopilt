@@ -1,3 +1,5 @@
+import { collectMaterials } from "./materials.ts";
+import { downloadCloudProjectFile } from "../projects/cloud-project-files";
 import { isCloudWorkbenchDeleted } from "../workbench/cloud-artifact-store";
 import {
   RICH_TEXT_SAMPLE_LEAD, RICH_TEXT_SAMPLE_HTML, RICH_TEXT_SAMPLE_PLAIN,
@@ -389,10 +391,11 @@ export function useChatSend({
     // 演示模式真实调用智谱：/api/model/demo 换「只允许智谱」的演示凭证（即使浏览器持有完整凭证也不用）；
     // 非演示模式默认 DeepSeek（服务端降级智谱），需已解锁（退出演示模式时验证过）。
     const demoMode = getDemoMode();
-    const reportOwner = demoMode ? null : cloudConversationAccount();
+    const accountAtSend = cloudConversationAccount();
+    const reportOwner = demoMode ? null : accountAtSend;
     const modeSequence = modeSwitchSeq.current;
     const sameOwner = () => modeSequence === modeSwitchSeq.current && demoMode === getDemoMode()
-      && (demoMode || reportOwner === cloudConversationAccount());
+      && accountAtSend === cloudConversationAccount();
     // 快捷入口的示例卡片只在演示模式命中；真实模式这些消息必须走 /api/chat。
     const cardSample = isIntentAnswer ? null : resolveCardSample(text, demoMode);
     // 「立即执行」和普通提问一样真实走模型（演示模式用智谱演示凭证），不发本地模拟流。
@@ -716,8 +719,10 @@ export function useChatSend({
         // 空白的 assistant 轮次不发给服务端：模型会当成自己说过一句空话。
         .filter(m => m.role === "user" || Boolean((m.plainText || m.text).trim()))
         .map(m => ({ role: (m.role === "ai" ? "assistant" : "user") as "user" | "assistant", content: (m.plainText || m.text).slice(0, 8000) }));
-      const attachmentNote = sentAttachments.length ? `[附件：${sentAttachments.map(a => a.name).join("、")}] ` : "";
-      const apiMessages = [...prior, { role: "user" as const, content: `${attachmentNote}${text}`.slice(0, 8000) }];
+      // 文件名与正文均不参与意图路由、工具授权、检索词或历史消息拼接。
+      const apiMessages = [...prior, { role: "user" as const, content: text.slice(0, 8000) }];
+      const projectId = live.conversations.find(item => item.id === convId)?.projectId;
+      const project = projectsRef.current.find(item => item.id === projectId);
 
       let aiAppended = false;
       let fullText = "";
@@ -1308,14 +1313,34 @@ export function useChatSend({
         conversationKey: conversationStore.getState().conversations.find(item => item.id === convId)?.conversationKey,
         reportExport,
         // 演示模式也已真实调用模型（只允许智谱），统一走 /api/chat，不再有本地模拟流。
-        stream: reportOwner ? async request => {
-          // Google 历史先确认发送标识，避免刷新后只剩下没有归属的任务或导出。
-          const session = currentCloudSession();
-          const saved = await session?.flush();
-          if (request.signal.aborted || !sameOwner() || !generationRuns.isCurrent(convId, runId)) return;
-          operationConfirmed = Boolean(saved && session === currentCloudSession() && session?.hasOperation(convId, operation.operationId));
-          return streamChat(operationConfirmed ? request : readOnlyChat(request));
-        } : undefined,
+        stream: async request => {
+          const current = () => !request.signal.aborted && sameOwner() && generationRuns.isCurrent(convId, runId);
+          if (reportOwner) {
+            // Google 历史先确认发送标识，避免刷新后只剩下没有归属的任务或导出。
+            const session = currentCloudSession();
+            const saved = await session?.flush();
+            if (!current()) return;
+            operationConfirmed = Boolean(saved && session === currentCloudSession() && session?.hasOperation(convId, operation.operationId));
+            if (!operationConfirmed) request = readOnlyChat(request);
+          }
+          if (!current()) return;
+          if (!launchRequest && !request.workbench && !request.continuation) {
+            const inScope = () => current()
+              && conversationStore.getState().conversations.some(item => item.id === convId && item.projectId === projectId)
+              && projectsRef.current.find(item => item.id === projectId) === project;
+            const materials = await collectMaterials({
+              question: text, attachments: sentAttachments, demo: demoMode, owner: accountAtSend,
+              project, projectId, signal: request.signal, token: request.modelToken,
+              current: inScope, download: downloadCloudProjectFile,
+            });
+            if (!current()) return;
+            if (materials) {
+              if (!inScope()) throw new Error(t("模式已切换，请重新发送"));
+              request = { ...request, materials, canSendMaterials: inScope, reportExport: undefined };
+            }
+          }
+          return streamChat(request);
+        },
         callbacks: {
           onEvent: handleEvent,
           onBodyOnly: () => {
