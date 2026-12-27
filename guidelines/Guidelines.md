@@ -179,6 +179,22 @@ The pause button is 30px with a centered 12px blue (`#1e63f5`) square and 2px
 corner radius. Default and hover backgrounds are `#ebf4ff`; the pressed
 background is `#99c3ff`.
 
+## Resizable side panels
+
+For existing draggable and collapsible side panels, use the unclamped desired
+width during the same pointer drag: below half the panel’s existing minimum
+width, fold; at or above that boundary, reopen to the existing legal width.
+Do not persist zero as the resized width. Keep pointer capture and panel state
+while held; releasing while folded uses the existing close behavior. A
+cancelled gesture restores the initial legal width. An explicit editing state
+or unsaved form draft disables drag-folding (the normal minimum still applies).
+Keep normal drag, keyboard and double-click resizing unchanged. Use the
+existing sidebar 200ms ease-in-out motion and workbench 360ms easing only at the
+fold boundary, not on ordinary resizing; the automation detail uses the sidebar
+motion and keeps its form mounted until the close completes. Respect reduced motion.
+Desktop collapsed navigation controls begin at 20px, using the existing inline
+layout and gaps; the expanded controls and mobile navigation are unchanged.
+
 ## Workbench split layout
 
 The workbench splits the main area into conversation (default 25%) and preview,

@@ -157,15 +157,15 @@ test("侧边栏宽度被夹在 200 ~ 480 之间", { timeout: 60000 }, async () =
   await withPage(browser, app, async ({ page }) => {
     await resetWidth(page);
 
-    await dragHandle(page, -400);
-    assert.equal((await measure(page)).sidebarWidth, MIN_WIDTH, "拖到最左应夹在 200");
+    await dragHandle(page, -100);
+    assert.equal((await measure(page)).sidebarWidth, MIN_WIDTH, "目标宽140（未越过半最小宽）应夹在200");
 
     await dragHandle(page, 900);
     assert.equal((await measure(page)).sidebarWidth, MAX_WIDTH, "拖到最右应夹在 480");
 
     // 从 480 往回拖，起点宽度换成 480 再夹紧
-    await dragHandle(page, -500);
-    assert.equal((await measure(page)).sidebarWidth, MIN_WIDTH, "从最宽往左拖应夹在 200");
+    await dragHandle(page, -340);
+    assert.equal((await measure(page)).sidebarWidth, MIN_WIDTH, "从最宽拖到目标140应夹在200");
   });
 });
 

@@ -50,6 +50,7 @@ function WorkbenchPanel({
   onRename,
   onSave,
   onDelete,
+  onEditingChange,
 }: {
   preview?: WorkbenchPreview & { runId: number };
   onDrawingStep?: (runId: number, groups: DrawingGroup[]) => void;
@@ -72,6 +73,7 @@ function WorkbenchPanel({
   navCollapsed?: boolean;
   onSidebarToggle?: () => void;
   onClose: () => void;
+  onEditingChange?: (editing: boolean) => void;
   /** 全屏 / 退出全屏。没有它时不画这个按钮（分栏以外的调用方不用感知） */
   onToggleFullscreen?: () => void;
   onRename?: (title: string) => void;
@@ -139,6 +141,10 @@ function WorkbenchPanel({
   const workbenchKey = artifactId ?? (spec ? specWorkbenchKey(spec) : null);
 
   const editing = draft !== null && Boolean(doc);
+  useLayoutEffect(() => {
+    onEditingChange?.(editing || editingTitle || saving);
+    return () => onEditingChange?.(false);
+  }, [editing, editingTitle, saving, onEditingChange]);
   // 与「已保存内容」逐字段比较，决定保存按钮是否可用、状态条显示什么
   const dirty = editing && doc ? !sameDoc(draft, doc) : false;
 
@@ -248,7 +254,7 @@ function WorkbenchPanel({
               data-sidebar-expand-trigger
               onClick={onSidebarToggle}
               aria-label={t("展开侧边栏")}
-              className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]"
+              className="relative ml-[4px] flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]"
             >
               <span aria-hidden className="relative size-[16px] shrink-0">
                 <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/0c886.svg" />

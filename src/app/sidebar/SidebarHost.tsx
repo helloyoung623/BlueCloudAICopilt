@@ -10,10 +10,11 @@ import { useLocale } from "../i18n";
 type Props = ComponentProps<typeof Sidebar> & {
   isMobile: boolean;
   sidebarOpen: boolean;
+  foldAnimating?: boolean;
   onDraggingChange?: (dragging: boolean) => void;
 };
 
-export function SidebarHost({ isMobile, sidebarOpen, onDraggingChange, ...sidebarProps }: Props) {
+export function SidebarHost({ isMobile, sidebarOpen, foldAnimating = false, onDraggingChange, ...sidebarProps }: Props) {
   const { t } = useLocale();
   const [dragging, setDragging] = useState(false);
   const handleDragging = useCallback((value: boolean) => {
@@ -32,7 +33,7 @@ export function SidebarHost({ isMobile, sidebarOpen, onDraggingChange, ...sideba
     <>
       {!isMobile && (
         <div
-          className={`sidebar-shell relative flex shrink-0 self-stretch overflow-hidden ${dragging ? "" : "transition-[width] duration-200 ease-in-out motion-reduce:transition-none"} ${sidebarOpen ? "" : "pointer-events-none"}`}
+          className={`sidebar-shell relative flex shrink-0 self-stretch overflow-hidden ${dragging && !foldAnimating ? "" : "transition-[width] duration-200 ease-in-out motion-reduce:transition-none"} ${sidebarOpen ? "" : "pointer-events-none"}`}
           style={{ width: sidebarOpen ? width : 0 }}
           aria-hidden={!sidebarOpen}
         >

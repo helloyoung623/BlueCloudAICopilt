@@ -1,3 +1,4 @@
+import { shouldFoldPane } from "./pane-drag-fold";
 import { useEffect, useRef, useState } from "react";
 
 // 工作台分栏：对话区 / 预览区的最小宽度，以及默认占比（对话区 1/4）。
@@ -35,26 +36,36 @@ export function saveWorkbenchRatio(ratio: number): void {
  * 工作台分栏中间的拖拽手柄：按住左右拖动改对话区宽度，双击回到默认 1/4，
  * 两侧都保留 320px 最小宽度。宽度以「对话区占比」表示，窗口缩放时比例稳定。
  */
-export function WorkbenchResizeHandle({ ratio, onRatioChange, onResizingChange }: {
+export function WorkbenchResizeHandle({ ratio, onRatioChange, onResizingChange, onFoldChange, onFoldClose }: {
   ratio: number;
   onRatioChange: (ratio: number) => void;
+  onFoldChange?: (folded: boolean) => void;
+  onFoldClose?: () => void;
   /** 拖拽开始/结束：拖拽期间要关掉分栏的宽度过渡，否则手柄会跟不上指针 */
   onResizingChange?: (resizing: boolean) => void;
 }) {
-  const drag = useRef<{ startX: number; startWidth: number; containerWidth: number } | null>(null);
+  const drag = useRef<{ startX: number; startWidth: number; containerWidth: number; startRatio: number; folded: boolean; pointerId: number } | null>(null);
   const lastDown = useRef<{ time: number; x: number; y: number } | null>(null);
-  const live = useRef({ ratio, onRatioChange, onResizingChange });
-  live.current = { ratio, onRatioChange, onResizingChange };
+  const live = useRef({ ratio, onRatioChange, onResizingChange, onFoldChange, onFoldClose });
+  live.current = { ratio, onRatioChange, onResizingChange, onFoldChange, onFoldClose };
   const [active, setActive] = useState(false);
 
   useEffect(() => () => {
+    if (drag.current) {
+      live.current.onRatioChange(drag.current.startRatio);
+      live.current.onFoldChange?.(false);
+      live.current.onResizingChange?.(false);
+    }
     document.body.style.userSelect = "";
     document.body.style.cursor = "";
   }, []);
 
-  const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!drag.current) return;
+  const endDrag = (event: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
+    const current = drag.current;
+    if (!current || current.pointerId !== event.pointerId) return;
     drag.current = null;
+    if (cancelled) live.current.onRatioChange(current.startRatio);
+    if (current.folded) live.current.onFoldChange?.(false);
     setActive(false);
     live.current.onResizingChange?.(false);
     document.body.style.userSelect = "";
@@ -62,6 +73,7 @@ export function WorkbenchResizeHandle({ ratio, onRatioChange, onResizingChange }
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
+    if (current.folded && !cancelled) live.current.onFoldClose?.();
   };
 
   return (
@@ -72,11 +84,11 @@ export function WorkbenchResizeHandle({ ratio, onRatioChange, onResizingChange }
       aria-valuemin={WORKBENCH_MIN_WIDTH}
       aria-valuenow={Math.round(ratio * 100)}
       tabIndex={0}
-      className="absolute right-[-4px] top-0 z-30 h-full w-[8px] cursor-col-resize focus-visible:outline-2 focus-visible:outline-[#1e63f5]"
+      className="absolute right-[-4px] top-0 z-30 h-full w-[8px] cursor-col-resize touch-none focus-visible:outline-2 focus-visible:outline-[#1e63f5]"
       onPointerEnter={() => setActive(true)}
       onPointerLeave={() => { if (!drag.current) setActive(false); }}
       onPointerDown={event => {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || drag.current) return;
         event.preventDefault();
         // 双击（320ms 内、位置基本没动）复位到默认 1/4
         const previous = lastDown.current;
@@ -92,7 +104,7 @@ export function WorkbenchResizeHandle({ ratio, onRatioChange, onResizingChange }
         const leftCol = event.currentTarget.parentElement as HTMLElement | null;
         const container = leftCol?.parentElement;
         const containerWidth = container?.getBoundingClientRect().width ?? 0;
-        drag.current = { startX: event.clientX, startWidth: leftCol?.getBoundingClientRect().width ?? 0, containerWidth };
+        drag.current = { startX: event.clientX, startWidth: leftCol?.getBoundingClientRect().width ?? 0, containerWidth, startRatio: live.current.ratio, folded: false, pointerId: event.pointerId };
         event.currentTarget.setPointerCapture(event.pointerId);
         setActive(true);
         live.current.onResizingChange?.(true);
@@ -101,13 +113,19 @@ export function WorkbenchResizeHandle({ ratio, onRatioChange, onResizingChange }
       }}
       onPointerMove={event => {
         const current = drag.current;
-        if (!current) return;
+        if (!current || current.pointerId !== event.pointerId) return;
         // 手柄在对话区右缘：往右拖 = 对话区变宽
         const nextWidth = current.startWidth + (event.clientX - current.startX);
         live.current.onRatioChange(clampWorkbenchRatio(nextWidth / current.containerWidth, current.containerWidth));
+        const folded = Boolean(live.current.onFoldClose) && shouldFoldPane(current.containerWidth - nextWidth, WORKBENCH_MIN_WIDTH);
+        if (folded !== current.folded) {
+          current.folded = folded;
+          live.current.onFoldChange?.(folded);
+        }
       }}
-      onPointerUp={endDrag}
-      onPointerCancel={endDrag}
+      onPointerUp={event => endDrag(event)}
+      onPointerCancel={event => endDrag(event, true)}
+      onLostPointerCapture={event => endDrag(event, true)}
       onKeyDown={event => {
         if (event.key === "Home") {
           event.preventDefault();

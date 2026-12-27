@@ -1,3 +1,4 @@
+import { shouldFoldPane, usePaneFoldMotion } from "./pane-drag-fold";
 import * as React from "react";
 import { useIsMobile } from "./ui/use-mobile";
 
@@ -38,7 +39,7 @@ const writeManualWidth = (next: number | null) => {
   widthListeners.forEach(listener => listener());
 };
 
-export function useDetailPanelWidth(panelRef: React.RefObject<HTMLElement | null>, options: { contentAware?: boolean } = {}) {
+export function useDetailPanelWidth(panelRef: React.RefObject<HTMLElement | null>, options: { contentAware?: boolean; onFoldClose?: () => void; scopeKey?: string } = {}) {
   // 会话页的窗口断点（hooks 必须无条件调用，自动化页只是不用它的结果）
   const viewportNarrow = useIsMobile(DETAIL_PANEL_BREAKPOINT);
   const manual = React.useSyncExternalStore(subscribeManualWidth, readManualWidth, readManualWidth);
@@ -46,9 +47,12 @@ export function useDetailPanelWidth(panelRef: React.RefObject<HTMLElement | null
   // 铺满态用：前一个兄弟相对父容器左边缘的偏移（会话页父容器含 240 导航，需要这个偏移）
   const [siblingLeft, setSiblingLeft] = React.useState(0);
   const [dragging, setDragging] = React.useState(false);
+  const [folded, setFolded] = React.useState(false);
+  const motion = usePaneFoldMotion(200);
+  const closeTimer = React.useRef<number | null>(null);
   // 悬停到手柄热区也回报：和侧栏拖拽手柄一样，hover 或拖动时把面板边框变成品牌蓝
   const [hovering, setHovering] = React.useState(false);
-  const drag = React.useRef<{ startX: number; startWidth: number } | null>(null);
+  const drag = React.useRef<{ startX: number; startWidth: number; beforeManual: number | null; folded: boolean; pointerId: number } | null>(null);
   // 双击手柄回到默认宽度：pointerdown 里自己记时间戳判断，
   // 不依赖 dblclick（手柄上有 preventDefault + 指针捕获，dblclick 在部分路径下不会触发）
   const lastDown = React.useRef<{ time: number; x: number; y: number } | null>(null);
@@ -89,17 +93,57 @@ export function useDetailPanelWidth(panelRef: React.RefObject<HTMLElement | null
   const width = Math.round(clampPanelWidth(manual ?? autoWidth, maxWidth));
 
   // 拖拽过程里要读最新的宽度与上限，避免闭包拿到旧值
-  const live = React.useRef({ width, maxWidth });
-  live.current = { width, maxWidth };
+  const live = React.useRef({ width, maxWidth, onFoldClose: options.onFoldClose, scopeKey: options.scopeKey });
+  live.current = { width, maxWidth, onFoldClose: options.onFoldClose, scopeKey: options.scopeKey };
+  const previousScope = React.useRef(options.scopeKey);
+  React.useLayoutEffect(() => {
+    if (previousScope.current === options.scopeKey) return;
+    previousScope.current = options.scopeKey;
+    // A newly selected task must not inherit a pending close from the old task.
+    if (closeTimer.current !== null) {
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+      motion.start();
+      setFolded(false);
+    }
+    if (drag.current) {
+      const current = drag.current;
+      drag.current = null;
+      writeManualWidth(current.beforeManual);
+      setFolded(false);
+      setDragging(false);
+      const handle = panelRef.current?.querySelector('[role="separator"]');
+      if (handle?.hasPointerCapture(current.pointerId)) handle.releasePointerCapture(current.pointerId);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    }
+    lastDown.current = null;
+  }, [options.scopeKey, motion.start, panelRef]);
 
-  const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!drag.current) return;
+  const endDrag = (event: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
+    const current = drag.current;
+    if (!current || current.pointerId !== event.pointerId) return;
     drag.current = null;
+    if (cancelled) writeManualWidth(current.beforeManual);
+    if (current.folded && cancelled) motion.start();
+    if (cancelled || !current.folded) setFolded(false);
     setDragging(false);
     document.body.style.userSelect = "";
     document.body.style.cursor = "";
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    if (current.folded && !cancelled) {
+      // Keep the captured pane mounted until the slide-out has completed.
+      const closingScope = live.current.scopeKey;
+      const finish = () => {
+        closeTimer.current = null;
+        if (live.current.scopeKey !== closingScope) return;
+        if (live.current.onFoldClose) live.current.onFoldClose();
+        else { motion.start(); setFolded(false); }
+      };
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
+      else closeTimer.current = window.setTimeout(finish, 216);
     }
   };
 
@@ -114,7 +158,7 @@ export function useDetailPanelWidth(panelRef: React.RefObject<HTMLElement | null
     onPointerEnter: () => setHovering(true),
     onPointerLeave: () => setHovering(false),
     onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || drag.current || closeTimer.current !== null) return;
       event.preventDefault();
       // 第二下（320ms 内、位置基本没动）视为双击 → 复位到默认宽度
       const previous = lastDown.current;
@@ -128,23 +172,28 @@ export function useDetailPanelWidth(panelRef: React.RefObject<HTMLElement | null
       // preventDefault 会拦掉默认聚焦，键盘微调（方向键）需要手动补一下焦点
       event.currentTarget.focus({ preventScroll: true });
       event.currentTarget.setPointerCapture(event.pointerId);
-      drag.current = { startX: event.clientX, startWidth: live.current.width };
+      drag.current = { startX: event.clientX, startWidth: live.current.width, beforeManual: readManualWidth(), folded: false, pointerId: event.pointerId };
       setDragging(true);
       document.body.style.userSelect = "none";
       document.body.style.cursor = "col-resize";
     },
     onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => {
       const current = drag.current;
-      if (!current) return;
+      if (!current || current.pointerId !== event.pointerId) return;
       // 详情栏贴右边：鼠标往左拖 = 变宽
-      writeManualWidth(Math.round(clampPanelWidth(
-        current.startWidth + (current.startX - event.clientX),
-        live.current.maxWidth,
-      )));
+      const rawWidth = current.startWidth + current.startX - event.clientX;
+      writeManualWidth(Math.round(clampPanelWidth(rawWidth, live.current.maxWidth)));
+      const nextFolded = Boolean(live.current.onFoldClose) && shouldFoldPane(rawWidth, DETAIL_PANEL_MIN);
+      if (nextFolded !== current.folded) {
+        current.folded = nextFolded;
+        motion.start();
+        setFolded(nextFolded);
+      }
     },
-    onPointerUp: endDrag,
+    onPointerUp: (event: React.PointerEvent<HTMLDivElement>) => endDrag(event),
     // 手指被系统手势打断 / pointercancel 时也要收尾，别把 body 的 cursor 留在 col-resize
-    onPointerCancel: endDrag,
+    onPointerCancel: (event: React.PointerEvent<HTMLDivElement>) => endDrag(event, true),
+    onLostPointerCapture: (event: React.PointerEvent<HTMLDivElement>) => endDrag(event, true),
     onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       event.preventDefault();
@@ -155,13 +204,16 @@ export function useDetailPanelWidth(panelRef: React.RefObject<HTMLElement | null
   };
 
   React.useEffect(() => () => {
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
     if (!drag.current) return;
+    writeManualWidth(drag.current.beforeManual);
     document.body.style.userSelect = "";
     document.body.style.cursor = "";
   }, []);
 
   return {
     overlay,
+    folded,
     // 铺满内容区的「详情页」形态：不是浮层，整块占满内容区、无阴影、无拖拽手柄
     page,
     // 铺满态的落位：盖住前一个兄弟那一片（内容区），父容器必须带定位
@@ -174,7 +226,12 @@ export function useDetailPanelWidth(panelRef: React.RefObject<HTMLElement | null
     // hover 拖动热区也让边框变品牌蓝（与侧栏拖动线一致）
     hovering,
     // 浮层 / 铺满态宽度由样式表固定，这里不再覆盖
-    style: overlay || page ? undefined : { width, flex: "0 0 auto" as React.CSSProperties["flex"] },
+    style: overlay || page ? undefined : {
+      width, flex: "0 0 auto",
+      marginRight: folded ? -width : 0,
+      pointerEvents: folded ? "none" : undefined,
+      transition: motion.active ? "margin-right 200ms ease-in-out" : undefined,
+    } as React.CSSProperties,
     handleProps,
   };
 }

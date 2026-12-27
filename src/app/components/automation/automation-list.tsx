@@ -116,10 +116,10 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
       <div className="relative flex min-h-0 flex-1">
         {/* 导航收起态：本页没有全局顶栏，顶栏收起态自带的两个入口只能由页面自己补。
             与 ChatHeader 收起态逐一对齐：同图标、同 24px 尺寸、同 p-[4px] 内边距、
-            同 hover #f7f7f7、同 8px 间距、同 top-[12px]；左偏移跟随本列内边距（16 / 24）。
+            同 hover #f7f7f7、同 8px 间距、同 top-[12px]；左边距与展开导航窄版按钮一致（20px）。
             放在滚动容器外层，滚列表时不会跟着滚走。 */}
         {navCollapsed && (
-          <div className={`absolute top-[12px] z-30 flex items-center gap-[8px] ${narrowPadding ? "left-[16px]" : "left-[24px]"}`}>
+          <div className="absolute top-[12px] left-[20px] z-30 flex items-center gap-[8px]">
             <button
               type="button"
               onClick={onSidebarToggle}
