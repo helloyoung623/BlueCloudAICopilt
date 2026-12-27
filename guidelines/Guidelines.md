@@ -179,6 +179,16 @@ The pause button is 30px with a centered 12px blue (`#1e63f5`) square and 2px
 corner radius. Default and hover backgrounds are `#ebf4ff`; the pressed
 background is `#99c3ff`.
 
+## Automation execution-record locate
+
+Keep the existing hover/focus locate icon only when that individual execution
+record is linked to an actual, present result message in the current mode/account.
+A duration, source task, or failure/success status alone is not evidence. A failed
+run with a verified result can still locate it; missing/deleted/incorrect
+conversation or result, unfinished/empty output, and runs with no sent result
+must not expose the icon. Rendering and click validation use the same evidence
+resolver, not another round's result.
+
 ## Resizable side panels
 
 For existing draggable and collapsible side panels, use the unclamped desired

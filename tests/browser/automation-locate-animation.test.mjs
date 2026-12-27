@@ -52,9 +52,14 @@ test("自动化执行记录的定位与资料库定位用同一套闪烁", { tim
       const target = conversations.map(item => {
         const messages = item.messages ?? [];
         const messageIndex = messages.findIndex(message => message.role === "user");
+        const nextUser = messages.findIndex((message, index) => index > messageIndex && message.role === "user");
         const resultIndex = messages.findIndex((message, index) =>
-          index > messageIndex && message.role === "ai" && !message.intentConfirmation && Boolean(message.text?.trim()));
-        return { conversationId: item.id, messageIndex, resultIndex };
+          index > messageIndex && (nextUser < 0 || index < nextUser) && message.role === "ai"
+          && !message.intentConfirmation && !message.automation && !message.hidden && Boolean(message.text?.trim()));
+        // Build an actual linked execution fixture, rather than attaching an
+        // unrelated task's text to an arbitrary historical answer.
+        return { conversationId: item.id, messageIndex, resultIndex,
+          prompt: messages[messageIndex]?.text, resultText: messages[resultIndex]?.plainText || messages[resultIndex]?.html || messages[resultIndex]?.text };
       }).find(item => item.messageIndex >= 0 && item.resultIndex >= 0);
       if (!target) return null;
       localStorage.setItem(automationKey, JSON.stringify([{
@@ -64,13 +69,13 @@ test("自动化执行记录的定位与资料库定位用同一套闪烁", { tim
         description: "每天 08:30执行",
         status: "已启用",
         schedule: taskSchedule,
-        prompt: "每天早上汇总行业新闻与竞品动态，发一份简报到会话。",
+        prompt: target.prompt,
         icon: "newspaper",
         records: [{
           id: "automation-locate-run-1",
           time: "21:27",
           status: "成功",
-          text: "按任务要求执行：汇总行业新闻与竞品动态。",
+          text: target.resultText,
           duration: "4m59s",
           conversationId: target.conversationId,
           messageIndex: target.messageIndex,

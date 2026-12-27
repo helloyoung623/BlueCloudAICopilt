@@ -72,6 +72,10 @@ export class CloudConversationSession {
     this.request = (...args) => request(...args);
   }
   initial(): HistoryItem[] { return [...this.base.values()].map(v => JSON.parse(v) as HistoryItem).sort((a,b) => b.id - a.id); }
+  confirmedConversation(id: number): HistoryItem | undefined {
+    const json = this.base.get(id);
+    return json === undefined ? undefined : JSON.parse(json) as HistoryItem;
+  }
   pending(): boolean { return this.desired !== null || this.running !== null; }
   revisionNumber(): number { return this.revision; }
   hasOperation(conversationId: number, operationId: string): boolean {

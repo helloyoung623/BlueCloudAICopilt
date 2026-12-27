@@ -13,7 +13,7 @@ import { TagTabs } from "./automation-controls";
 import { DeleteTaskDialog } from "./delete-task-dialog";
 import { useLocale } from "../../i18n";
 
-export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, onLocateRun, navCollapsed = false, onSidebarToggle, onNewChat, conversations, projects, onCreateProject }: {
+export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, onLocateRun, canLocateRun, navCollapsed = false, onSidebarToggle, onNewChat, conversations, projects, onCreateProject }: {
   // 任务数据由 App 持有：点「创建」会跳到会话页，本组件随即卸载，
   // 任务必须活在上一层，AI 创建完成后回到这里才看得到。
   tasks: AutomationTask[];
@@ -21,6 +21,7 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
   onLaunchChat: (payload: { schedule: ScheduleState; prompt: string; attachments?: ChatAttachment[]; newSessionEachRun: boolean; runTarget?: AutomationRunTarget; endConfig?: AutomationEndConfig; timezone?: string }) => void;
   // 运行记录图钉：跳到该次执行所在的会话消息（对话已删 → App 层 toast 提示）
   onLocateRun?: (task: AutomationTask, record: RunRecord) => void;
+  canLocateRun?: (task: AutomationTask, record: RunRecord) => boolean;
   // 「立即执行」的落点会话（创建会话 or 新开会话）只有 App 知道：会话列表、导航切换都活在那一层
   onRunTask: (task: AutomationTask) => void;
   // 本页桌面端没有全局顶栏（Figma 9937:57105），而收起导航后要用到的两个按钮
@@ -209,6 +210,7 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
             onClose={() => setDetailId(null)}
             onOperate={handleOperate}
             onLocateRun={record => onLocateRun?.(detailTask, record)}
+            canLocateRun={record => canLocateRun?.(detailTask, record) ?? false}
             conversations={conversations}
             projects={projects}
             onCreateProject={onCreateProject}

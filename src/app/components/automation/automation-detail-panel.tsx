@@ -18,13 +18,14 @@ import { AdvancedSettings, ScheduleEditor } from "./automation-controls";
 import { RunRecordList } from "./automation-task-card";
 import { useLocale } from "../../i18n";
 
-export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLocateRun, contentAware = false, conversations, projects, onCreateProject }: {
+export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLocateRun, canLocateRun, contentAware = false, conversations, projects, onCreateProject }: {
   task: AutomationTask;
   onClose: () => void;
   onOperate: (label: string, task: AutomationTask) => void;
   onChange: (patch: Partial<AutomationTask>) => void;
   // 运行记录右侧图钉：定位到该次执行所在的对话消息（对话已被删则由 App 层 toast 提示）
   onLocateRun?: (record: RunRecord) => void;
+  canLocateRun?: (record: RunRecord) => boolean;
   // 自动化任务页传 true：并排条件按内容区实际宽度（640）判断，
   // 窗口窄时先由 App 收起左侧导航，而不是把两栏压到 320 以下；会话页保持窗口断点。
   contentAware?: boolean;
@@ -300,7 +301,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
 
         {tab === "执行记录" ? (
           task.records?.length ? (
-            <RunRecordList records={task.records} onLocate={onLocateRun} />
+            <RunRecordList records={task.records} onLocate={onLocateRun} canLocate={canLocateRun} />
           ) : (
             <div className="flex flex-1 flex-col items-center pt-[64px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)]">
               {t("暂无执行记录")}
