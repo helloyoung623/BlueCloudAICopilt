@@ -45,10 +45,37 @@ const MAX_BYTES = 64 * 1024;
 const MAX_CHARS = 12000;
 const MAX_TOTAL = 24000;
 
+const supportedSource = /\.(txt|md|csv)$/i;
+
+function enabledSources(files: ProjectItem["files"]) {
+  return files?.sources.filter(f => f.status === "enabled" && !f.isFolder) ?? [];
+}
+
+// 首页只检查来源元数据。整组引用会发送所有启用来源，任一不可用就退回模板。
+// UTF-8 字节数作为字符数上界，宁可少推荐。实际内容和权限仍由发送链路重新校验。
+export function canSuggestProjectSources(project: ProjectItem, demo: boolean, cloudReady: boolean) {
+  if (project.archived || (!demo && !cloudReady)) return false;
+  const sources = enabledSources(project.files);
+  if (!sources.length || sources.length > MAX_FILES) return false;
+  const ids = new Set<string>();
+  let remaining = MAX_TOTAL;
+  for (const file of sources) {
+    if (!file.id || ids.has(file.id) || !supportedSource.test(file.name)
+      || file.contentMissing || file.contentPending) return false;
+    if (demo ? file.cloudContent : !file.cloudContent) return false;
+    ids.add(file.id);
+    const size = demo ? file.blob?.size : file.size ?? file.blob?.size;
+    if (!size || !Number.isSafeInteger(size) || size < 0 || size > Math.min(MAX_CHARS, remaining, MAX_BYTES)
+      || (file.blob && file.size !== undefined && file.blob.size !== file.size)) return false;
+    remaining -= size;
+  }
+  return true;
+}
+
 function candidates(ctx: Context): Candidate[] {
   const { question, attachments, project, projectId } = ctx;
   const files = project && projectId === project.id && !project.archived ? project.files : undefined;
-  const sources = files?.sources.filter(f => f.status === "enabled" && !f.isFolder) ?? [];
+  const sources = enabledSources(files);
   const selected: Candidate[] = [];
   const seen = new Set<string>();
   function addProject(file: ProjectFile, group: Group) {
@@ -142,7 +169,7 @@ function candidates(ctx: Context): Candidate[] {
 async function read(candidate: Candidate, ctx: Context, remaining: number): Promise<{ error: Failure } | { text: string }> {
   const { name, projectFile: file, group, error } = candidate;
   if (error) return { error };
-  if (!/\.(txt|md|csv)$/i.test(name)) return { error: "unsupported" };
+  if (!supportedSource.test(name)) return { error: "unsupported" };
   if (!remaining || (file?.size ?? file?.blob?.size ?? 0) > MAX_BYTES) return { error: "limit" };
   if (file?.contentMissing || file?.contentPending) return { error: "unavailable" };
   let blob = candidate.file;

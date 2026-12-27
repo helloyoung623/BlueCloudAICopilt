@@ -1,5 +1,8 @@
 import type { SuggestMode } from "./suggestion-catalog";
-import { selectSuggestions, type Rotation } from "./suggestion-selection";
+import { currentCloudSession } from "../chat/cloud-conversations";
+import { hasValidModelAccess, useModelAccess } from "../model-store";
+import { homeSuggestions } from "./project-suggestions";
+import type { Rotation } from "./suggestion-selection";
 import type { ChatInputSend } from "../chat/types";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
@@ -195,7 +198,36 @@ function HomeView({ suggestionRounds, onSuggestionsSeen, input, onInputChange, i
   // activeMode 变化即换一组问题，容器 key 变化触发重挂载 → 逐条错峰淡入，提示用户问题已刷新。
   const activeMode: SuggestMode = workbenchMode ? "workbench" : pptGeneration ? "ppt" : "default";
   const round = suggestionRounds[activeMode];
-  const suggestions = selectSuggestions(activeMode, round, isDemoMode);
+  // 模型凭证是短期的；仅在渲染时检查会让已经过期的材料推荐留在页面。
+  const access = useModelAccess();
+  const [, refreshAvailability] = useState(0);
+  useEffect(() => {
+    if (isDemoMode || !selectedProject || activeMode !== "default") return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => refreshAvailability(value => value + 1);
+    const schedule = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      if (access.expiresAt === null || !Number.isFinite(access.expiresAt)) return;
+      const remaining = access.expiresAt - Date.now();
+      if (remaining <= 0) return;
+      timer = setTimeout(() => { refresh(); schedule(); }, Math.min(remaining, 2_147_483_647));
+    };
+    const handleVisibility = () => { if (!document.hidden) refresh(); };
+    if (access.expiresAt !== null && access.expiresAt <= Date.now()) refresh();
+    schedule();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("storage", refresh);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("storage", refresh);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [access, isDemoMode, selectedProject, activeMode]);
+  const cloudReady = !isDemoMode && !!selectedProject && activeMode === "default"
+    && hasValidModelAccess() && !!currentCloudSession();
+  const suggestions = homeSuggestions(activeMode, round, isDemoMode, selectedProject, cloudReady);
   // 用户开始输入文字或添加附件后，推荐问题让位给输入内容
   const showSuggestions = input.trim().length === 0 && attachments.length === 0;
   useEffect(() => {
