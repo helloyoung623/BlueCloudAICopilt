@@ -224,6 +224,7 @@ test("英文用量面板的说明与操作不溢出", { timeout: 60000 }, async 
     await page.reload({ waitUntil: "domcontentloaded" });
     const englishMeter = '[role="meter"][aria-label="Usage remaining"]';
     const englishPanel = '[role="dialog"][aria-label="Usage remaining"]';
+    await page.waitForSelector(englishMeter, { visible: true });
     await page.hover(englishMeter);
     await page.waitForSelector(englishPanel, { visible: true });
     const geometry = await page.$eval(englishPanel, element => {
