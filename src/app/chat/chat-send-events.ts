@@ -1,11 +1,10 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { AgentEvent } from "../agent-client";
-import type { TaskArtifact } from "../components/task-artifacts";
 import type { useLocale } from "../i18n";
 import { toast } from "../toast";
 import type { AgentStreamCallbacks } from "./agent-stream";
 import { AUTOMATION_FOLLOW_UPS, type createAutomationRun } from "./chat-send-automation";
-import { receiveReportFile, takeReadyReportFiles, confirmReportJob, buildReportCompletion } from "./chat-send-report";
+import { receiveReportFile, takeReadyReportFiles, confirmReportJob, buildReportCompletion, type ReadyReportFiles } from "./chat-send-report";
 import type { createWorkbenchRun } from "./chat-send-workbench";
 import { flushCloudHistory } from "./cloud-conversations";
 import { findLastIndex } from "./conversation-state";
@@ -68,7 +67,7 @@ type RunEventInput = {
   activeHistoryIdRef: { readonly current: number | null };
   realToolMode: { current: Map<number, boolean> };
   confirmedByRound: { current: Map<string, number> };
-  readyReportFiles: { current: Map<string, TaskArtifact[]> };
+  readyReportFiles: ReadyReportFiles;
   reportOwner: string | null;
   reportExport: ReportExportRequest | undefined;
   modelRequest: { token: string } | null;
@@ -231,7 +230,7 @@ export function createChatRunCallbacks({
         return;
       }
       const finalText = typeof event.data.text === "string" && event.data.text ? event.data.text : fullText;
-      const reportArtifacts = takeReadyReportFiles(readyReportFiles, convId, runId, reportOwner);
+      const reportArtifacts = takeReadyReportFiles(readyReportFiles, reportOwner);
       const plainText = typeof event.data.plainText === "string" && event.data.plainText ? event.data.plainText : undefined;
       // 来源只有服务端真实下发且非空时才落到消息；无来源的回答不带此字段，徽标不显示。
       const sources = Array.isArray(event.data.sources) && event.data.sources.length ? event.data.sources : undefined;
@@ -284,6 +283,7 @@ export function createChatRunCallbacks({
 
   return {
     onEvent: handleEvent,
+    onSettled: readyReportFiles.close,
     onBodyOnly: () => {
       if (isAutomationRejected() || !sameScope()) return;
       // 正文写完、追问没来：正文保留并收尾，不按失败处理。

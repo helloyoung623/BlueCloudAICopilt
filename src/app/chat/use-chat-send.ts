@@ -7,6 +7,7 @@ import type { useWorkbench } from "../workbench/use-workbench";
 import { type useChatDrafts, type PendingSentDraft, EMPTY_INPUT_TOKENS, EMPTY_ATTACHMENTS } from "./use-chat-drafts";
 import { useRef } from "react";
 import type { TaskArtifact } from "../components/task-artifacts";
+import { createReportReadyCache } from "./report-ready-cache.ts";
 import { useLocale } from "../i18n";
 import { currentModelRequest, ensureDemoModelResult } from "../model-store";
 import type { ChatAttachment } from "../components/attachment-tray";
@@ -99,9 +100,6 @@ export function useChatSend({
   // 「新建自动化任务」弹窗发起的一轮：带上弹窗里填好的结构化条件。
   // seed 传给服务端（模型不用再追问、参数以用户填写为准），meta 留在前端保证任务与卡片跟弹窗一致。
   const launchAutomation = useRef(new Map<string, LaunchAutomationPayload>());
-  // 本轮下发且已经确认写进本地仓库的调研报告文件（key = 会话:runId）。
-  // 只有事务真的提交成功才记进来：写盘失败一律不挂卡片，绝不出现点不开的产物。
-  const readyReportFiles = useRef(new Map<string, TaskArtifact[]>());
 
   // 标记某会话本轮是否已收到真实工具事件：首个 tool.call 到来时清掉本地占位步骤
   const realToolMode = useRef(new Map<number, boolean>());
@@ -505,6 +503,8 @@ export function useChatSend({
         ...automationReplay,
       });
       let operationConfirmed = false;
+      // 仅这一轮尚未收尾时缓存已经保存的文件，晚到文件直接补挂原回答。
+      const readyReportFiles = createReportReadyCache<TaskArtifact>();
       const callbacks = createChatRunCallbacks({
         convId, runId, text, processStarted, sameScope, replyOrigin,
         isOperationConfirmed: () => operationConfirmed, persistLocalApproval,

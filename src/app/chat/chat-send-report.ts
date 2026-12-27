@@ -7,9 +7,10 @@ import { cloudConversationAccount } from "./cloud-conversations";
 import { storeReportFile, isCloudReportDeleted, type ReportFileEvent } from "./report-file";
 import type { ReportExportRequest } from "./report-jobs";
 import type { Message } from "./types";
+import type { createReportReadyCache } from "./report-ready-cache.ts";
 
 type ApplyToConversation = (id: number, update: (messages: Message[]) => Message[]) => void;
-type ReadyReportFilesRef = { current: Map<string, TaskArtifact[]> };
+export type ReadyReportFiles = ReturnType<typeof createReportReadyCache<TaskArtifact>>;
 
 // 报告卡片补挂：文件写盘晚于 run.end 时，靠 runId 找回这条回答再挂上去。
 // 找不到（还没落地 / 已被删除 / 这轮被中断）就什么都不做 —— 卡片宁可少挂，也不能挂错消息。
@@ -34,13 +35,13 @@ type ReceiveReportFileInput = {
   modelRequest: { token: string } | null;
   convId: number;
   runId: number;
-  readyReportFiles: ReadyReportFilesRef;
+  readyReportFiles: ReadyReportFiles;
   activeHistoryIdRef: { readonly current: number | null };
   applyToConversation: ApplyToConversation;
   t: ReturnType<typeof useLocale>["t"];
 };
 
-// 同步发起原存储操作并登记原 Promise：不等待、不增加微任务，Map 仍由发送 Hook 持有。
+// 同步发起存储操作：不等待；仅在本轮缓存仍开放时登记已保存文件。
 export function receiveReportFile({
   data, reportOwner, sameScope, modelRequest, convId, runId, readyReportFiles, activeHistoryIdRef, applyToConversation, t,
 }: ReceiveReportFileInput): void {
@@ -52,7 +53,6 @@ export function receiveReportFile({
   if (!stored) {
     toast.error(t("报告文件接收失败，请重新生成"));
   } else {
-    const key = `${convId}:${runId}`;
     preloadArtifactIcon(stored.artifact.extension);
     void stored.saved.then(saved => {
       if (!sameScope()) return;
@@ -61,9 +61,7 @@ export function receiveReportFile({
         return;
       }
       if (reportOwner && (getDemoMode() || cloudConversationAccount() !== reportOwner || isCloudReportDeleted(reportOwner,stored.artifact.id))) return;
-      const list = readyReportFiles.current.get(key) ?? [];
-      list.push(stored.artifact);
-      readyReportFiles.current.set(key, list);
+      readyReportFiles.remember(stored.artifact);
       // 消息可能已经落地（本轮已收尾）：立刻补挂；还没落地就等 run.end 一起挂。
       attachReportArtifacts(applyToConversation, convId, runId, [stored.artifact]);
     });
@@ -71,13 +69,10 @@ export function receiveReportFile({
 }
 
 export function takeReadyReportFiles(
-  readyReportFiles: ReadyReportFilesRef, convId: number, runId: number, reportOwner: string | null,
+  readyReportFiles: ReadyReportFiles, reportOwner: string | null,
 ): TaskArtifact[] {
   // 本轮调研报告：只挂已经确认写进本地仓库的文件（还没结算的等它成功后自己补挂）。
-  const reportKey = `${convId}:${runId}`;
-  const reportArtifacts = (readyReportFiles.current.get(reportKey) ?? []).filter(a=>!reportOwner||!isCloudReportDeleted(reportOwner,a.id));
-  readyReportFiles.current.delete(reportKey);
-  return reportArtifacts;
+  return readyReportFiles.take().filter(a=>!reportOwner||!isCloudReportDeleted(reportOwner,a.id));
 }
 
 export function confirmReportJob(reportExport: ReportExportRequest | undefined, reportJobKey: unknown) {
