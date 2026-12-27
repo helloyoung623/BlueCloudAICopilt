@@ -302,6 +302,38 @@ test("演示结果任务接在原三个示例之后，打开原始邮件和文�
     if (process.env.DEMO_RESULT_SCREENSHOT_DIR) await page.screenshot({path: process.env.DEMO_RESULT_SCREENSHOT_DIR + "/files.png"});
     await checkActions(".ac-file-row", ["下载", "在 OneDrive 中打开"]);
     assert.equal(mock.calls.length, 0, "打开演示历史、引用和未接入操作不发起任何模型请求");
+    // 复现旧版真实浏览器：固定基线已落盘且标记为 true，旧的第3条还带 AI 摘要。
+    const originalSeed = await page.evaluate(() => {
+      const key = "bluecloud.demo.bluecloud.app.conversations";
+      const marker = "bluecloud.demo.bluecloud.app.demoResultSeeded";
+      const current = JSON.parse(localStorage.getItem(key));
+      const old = JSON.parse(JSON.stringify(current));
+      old.find(task => task.title === "找文件").messages[2].oneDriveFiles[2].highlight = "包含新产品定位、发布节奏与关键里程碑";
+      localStorage.setItem(key, JSON.stringify(old));
+      localStorage.setItem(marker, "true");
+      localStorage.setItem("bluecloud.app.conversations", JSON.stringify([{id: 999,title:"真实数据保留探针",messages:[]}]));
+      return current;
+    });
+    const verifySeedUpgrade = async () => {
+      assert.deepEqual((await titles()).slice(0, 5), firstFive);
+      assert.ok(await clickSidebarTask(page, firstFive[4]));
+      await page.waitForSelector(".ac-file-row");
+      assert.equal(await page.$$(".ac-file-row .ac-hl").then(rows => rows.length), 2);
+      assert.equal(await page.$(".ac-file-row:nth-child(3) .ac-hl"), null);
+      assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem("bluecloud.demo.bluecloud.app.conversations"))), originalSeed);
+      assert.equal(await page.evaluate(() => localStorage.getItem("bluecloud.demo.bluecloud.app.demoResultSeeded")), "2");
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("bluecloud.app.conversations"))[0].title), "真实数据保留探针");
+    };
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector('[data-sidebar-drop-zone="tasks"] [data-sidebar-task-row]');
+    await verifySeedUpgrade();
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector('[data-sidebar-drop-zone="tasks"] [data-sidebar-task-row]');
+    await verifySeedUpgrade();
+    await switchFixtureMode(page, false);
+    await switchFixtureMode(page, true);
+    await page.waitForSelector('[data-sidebar-drop-zone="tasks"] [data-sidebar-task-row]');
+    await verifySeedUpgrade();
     const owner = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
     await page.evaluate(({owner,token}) => {
       localStorage.setItem("wb:login-session", "google:" + owner);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { insertDemoResultTasks } from "./demo-result-tasks.ts";
+import { insertDemoResultTasks, upgradeDemoResultTasks } from "./demo-result-tasks.ts";
 import { ONE_DRIVE_SAMPLE, OUTLOOK_SAMPLE } from "./demo-responses.ts";
 
 test("两个结果演示紧随原三个示例，沿用原卡片数据，既有任务原样保留", () => {
@@ -28,4 +28,20 @@ test("两个结果演示紧随原三个示例，沿用原卡片数据，既有�
   assert.ok(next[4].messages[2].text.includes("非真实"));
   assert.equal(next[3].messages[1].thinking, false);
   assert.equal(next[4].messages[1].thinking, false);
+});
+
+test("只升级旧版固定找文件样例的第三行，不修改其它任务、不复活已删除样例", () => {
+  const current = insertDemoResultTasks([]);
+  const [mail, file] = current;
+  const old = { ...file, messages: [file.messages[0], file.messages[1], { ...file.messages[2], oneDriveFiles: ONE_DRIVE_SAMPLE }] };
+  const other = { id: 100, title: "找文件", messages: [{ role: "ai", oneDriveFiles: ONE_DRIVE_SAMPLE, text: "其它任务" }] };
+  const edited = { ...old, messages: [...old.messages, { role: "user", text: "追问" }] };
+  const upgraded = upgradeDemoResultTasks([mail, old, other, edited]);
+  assert.equal(upgraded[0], mail);
+  assert.deepEqual(upgraded[1], file);
+  assert.equal(upgraded[2], other);
+  assert.equal(upgraded[3], edited);
+  assert.equal(upgradeDemoResultTasks(upgraded), upgraded, "重复迁移不改内容");
+  const deleted = [mail, other];
+  assert.equal(upgradeDemoResultTasks(deleted), deleted, "已删样例不会复活");
 });

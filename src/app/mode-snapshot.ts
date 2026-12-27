@@ -9,12 +9,12 @@ import type { ProjectItem } from "./projects/types";
 import { DEMO_WORKBENCH_TASKS } from "./workbench/demo-workbench-data.ts";
 import { SIDEBAR_DEMO_PROJECTS } from "./sidebar/demo-seed";
 import {
-  getDemoMode, loadJSON, loadStoredList, saveDemoSeed, scopedKeyFor, modeStorage, modeSeedStorage,
+  getDemoMode, loadJSON, loadStoredList, saveDemoSeed, saveJSON, scopedKeyFor, modeStorage, modeSeedStorage,
   createDemoApprovalTask, createDemoIntentTasks, restoreLegacyDemoIntentSeed, DEMO_AUTOMATION_TASKS,
   DEMO_SEED_VERSION, DEMO_TASKS,
 } from "./mode-data.ts";
 import { withDemoSendTimes } from "./chat/demo-message-times.ts";
-import { insertDemoResultTasks } from "./chat/demo-result-tasks.ts";
+import { DEMO_RESULT_SEED_VERSION, insertDemoResultTasks, upgradeDemoResultTasks } from "./chat/demo-result-tasks.ts";
 import { ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
 import { makeExampleFiles } from "./components/library-example-files";
 import {
@@ -334,10 +334,29 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
   }
   // 独立的演示结果种子只在首次进入演示时插入；原三个示例和用户操作不重置。
   const resultSeedKey = scopedKeyFor(true, "bluecloud.app.demoResultSeeded");
-  if (demo && seedOk && !loadJSON<boolean>(resultSeedKey)) {
-    conversations = insertDemoResultTasks(conversations ?? []);
-    if (saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) saveDemoSeed(resultSeedKey, true);
-    else reportDemoLoadError("演示任务保存失败，请刷新后重试", { id: "demo-result-seed" });
+  if (demo && seedOk) {
+    const version = loadJSON<boolean | number>(resultSeedKey);
+    const key = scopedKeyFor(true, APP_CONVERSATIONS_KEY);
+    if (!version) {
+      conversations = insertDemoResultTasks(conversations ?? []);
+      if (saveDemoSeed(key, conversations)) saveDemoSeed(resultSeedKey, DEMO_RESULT_SEED_VERSION);
+      else reportDemoLoadError("演示任务保存失败，请刷新后重试", { id: "demo-result-seed" });
+    } else if (version === true || version === 1) {
+      // 只升级旧的固定种子基线，页面内用户操作仍然只在内存，不因版本迁移写入磁盘。
+      try {
+        const baseline = JSON.parse(window.localStorage.getItem(key) ?? "null");
+        const upgraded = upgradeDemoResultTasks(conversations ?? []);
+        const migrated = Array.isArray(baseline) ? upgradeDemoResultTasks(baseline) : baseline;
+        const saved = migrated === baseline || saveDemoSeed(key, migrated);
+        if (saved && saveJSON(key, upgraded) && saveDemoSeed(resultSeedKey, DEMO_RESULT_SEED_VERSION)) {
+          conversations = upgraded;
+        } else {
+          reportDemoLoadError("演示任务升级失败，请刷新后重试", { id: "demo-result-seed" });
+        }
+      } catch {
+        reportDemoLoadError("演示任务升级失败，请刷新后重试", { id: "demo-result-seed" });
+      }
+    }
   }
   // 早于「发送时间」落盘的演示数据不会重新种种子：这里只补缺失的 at（不动正文、
   // 不覆盖用户改过的内容），让已有演示会话的操作栏也能看到时间；真实模式不补。
