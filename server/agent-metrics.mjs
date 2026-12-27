@@ -2,13 +2,15 @@ import { randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createTaskOutcome } from './task-outcome.mjs'
 import { requestObservation } from './task-quality-metrics.mjs'
+import { createModelCostObserver, emptyCostAttempt } from './model-cost-observer.mjs'
 
-// Only an explicitly enabled observed run owns its counters. No request/user/model identifiers
-// or upstream response bodies are retained; late continuations cannot write to a sealed run.
+// Only an explicitly enabled observed run owns its counters. No user/model identifiers
+// or upstream response bodies enter logs. The opt-in cost observer only keeps matching
+// model/endpoint and billing scalars temporarily, then seals and scrubs its request scope.
 const modelCalls = new AsyncLocalStorage()
 const MODEL_PHASES = new Set(['chat', 'draft', 'report', 'followup', 'clarification', 'workbench_clarification', 'workbench'])
 const TOKEN_FIELDS = ['prompt_tokens', 'completion_tokens', 'total_tokens']
-const emptyAttempt = Object.freeze({ usage() {}, finish() {} })
+const emptyAttempt = Object.freeze({ ...emptyCostAttempt, usage() {}, finish() {} })
 const validCount = value => Number.isSafeInteger(value) && value >= 0
 const newCounts = () => ({
   attempts: 0, settled: 0, usageComplete: 0, durationMs: 0,
@@ -30,7 +32,7 @@ function publicCounts(counts) {
 
 // One configured model attempt (including its existing connection retries), not one SSE usage frame.
 // Provider usage frames are cumulative snapshots; retain the latest recognized snapshot once.
-export function startModelAttempt(phase) {
+export function startModelAttempt(phase, baseUrl, model) {
   const scope = modelCalls.getStore()
   if (!scope || scope.closed || !MODEL_PHASES.has(phase)) return emptyAttempt
   const stage = scope.stages[phase] ??= newCounts()
@@ -39,7 +41,10 @@ export function startModelAttempt(phase) {
   const start = scope.now()
   let usage = {}
   let ended = false
+  const cost = scope.cost?.start(baseUrl,model) ?? emptyCostAttempt
   return {
+    transportOptions: cost.transportOptions, jsonUsage: cost.jsonUsage, streamFrame: cost.streamFrame,
+    streamMalformed: cost.streamMalformed, streamDone: cost.streamDone, endStream: cost.endStream,
     usage(raw) {
       if (ended || scope.closed || !raw || typeof raw !== 'object') return
       const snapshot = Object.fromEntries(TOKEN_FIELDS.filter(key => validCount(raw[key])).map(key => [key, raw[key]]))
@@ -48,6 +53,7 @@ export function startModelAttempt(phase) {
     finish() {
       if (ended || scope.closed) return
       ended = true
+      cost.finish()
       const elapsed = Math.max(0, Math.round(scope.now() - start))
       for (const counts of groups) {
         counts.settled++
@@ -85,6 +91,9 @@ export async function observeRun(route, res, run, {
   enabled = process.env.AGENT_METRICS === '1',
   now = () => performance.now(),
   emit = line => console.log(line),
+  costEnabled = process.env.AGENT_MODEL_COST_ESTIMATES === '1',
+  costTariffJson = process.env.AGENT_MODEL_COST_TARIFF_JSON,
+  wallNow = Date.now,
 } = {}) {
   if (!enabled && !business) return modelCalls.getStore() ? modelCalls.run(null, run) : run()
   const task = business ? createTaskOutcome({ scheduled: route === 'automation-scheduled' }) : null
@@ -134,7 +143,8 @@ export async function observeRun(route, res, run, {
         break
     }
   })
-  const modelScope = enabled ? { total: newCounts(), stages: Object.create(null), now, closed: false } : null
+  const modelScope = enabled ? { total: newCounts(), stages: Object.create(null), now, closed: false,
+    cost: business ? createModelCostObserver({enabled:costEnabled,tariffJson:costTariffJson,route,now:wallNow}) : null } : null
   try {
     return await (modelScope || modelCalls.getStore() ? modelCalls.run(modelScope, run) : run())
   } catch (error) {
@@ -146,6 +156,10 @@ export async function observeRun(route, res, run, {
   } finally {
     if (modelScope) {
       modelScope.closed = true
+      try {
+        const estimate = modelScope.cost?.finish()
+        if (estimate) row.modelCostEstimate = estimate
+      } catch { /* optional cost observation cannot change the result */ }
       if (modelScope.total.attempts) row.modelCalls = {
         ...publicCounts(modelScope.total),
         stages: Object.fromEntries(Object.entries(modelScope.stages).map(([phase, counts]) => [phase, publicCounts(counts)])),

@@ -136,16 +136,21 @@ function previewFromPrefix(content) {
   }
 }
 
-async function readPageStream(response, onPreview, observeUsage) {
+async function readPageStream(response, onPreview, meter, signal) {
   const events = response.body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream())
   let content = ''
   let finishReason = ''
   let lastPreview = ''
   let hasLayout = false
   for await (const { data } of events) {
-    if (data.trim() === '[DONE]') return { content, finishReason }
+    if (data.trim() === '[DONE]') {
+      meter.streamDone()
+      if (!signal.aborted) meter.endStream()
+      return { content, finishReason }
+    }
     const frame = JSON.parse(data)
-    observeUsage(frame.usage)
+    meter.usage(frame.usage)
+    meter.streamFrame(frame)
     if (frame.error) throw new Error('页面编排流异常')
     const choice = frame.choices?.[0]
     if (choice?.finish_reason) finishReason = choice.finish_reason
@@ -231,8 +236,9 @@ export async function generatePageSpec({
     let content = ''
     let failure = ''
     let reason = ''
-    const meter = startModelAttempt('workbench')
+    const meter = startModelAttempt('workbench',cfg.baseUrl,cfg.model)
     try {
+      meter.transportOptions?.onAttempt()
       const response = await fetch(`${cfg.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
@@ -245,6 +251,7 @@ export async function generatePageSpec({
         }),
         signal: composed,
       })
+      meter.transportOptions?.onResponse(response)
       if (!response.ok) {
         const detail = await response.text().catch(() => '')
         let message = `模型服务返回 ${response.status}`
@@ -257,13 +264,14 @@ export async function generatePageSpec({
       } else {
         let finishReason
         if (onPreview && !response.headers.get('content-type')?.includes('application/json')) {
-          const result = await readPageStream(response, onPreview, meter.usage)
+          const result = await readPageStream(response, onPreview, meter, composed)
           content = result.content
           finishReason = result.finishReason
         } else {
           // 兼容只返回一次完整 JSON 的上游。
           const data = await response.json()
           meter.usage(data?.usage)
+          if (!composed.aborted && !data?.error && Array.isArray(data?.choices)) meter.jsonUsage(data?.usage)
           content = String(data?.choices?.[0]?.message?.content ?? '')
           finishReason = data?.choices?.[0]?.finish_reason
         }

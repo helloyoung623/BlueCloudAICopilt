@@ -283,7 +283,7 @@ export async function generateWorkbenchClarifyPlan({
     const mergedSignal = typeof AbortSignal.any === 'function' && signal
       ? AbortSignal.any([signal, callController.signal])
       : (signal ?? callController.signal)
-    const meter = startModelAttempt('workbench_clarification')
+    const meter = startModelAttempt('workbench_clarification',modelConfig.baseUrl,modelConfig.model)
     try {
       const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
         method: 'POST',
@@ -302,10 +302,11 @@ export async function generateWorkbenchClarifyPlan({
           max_tokens: 800,
         }),
         signal: mergedSignal,
-      })
+      }, meter.transportOptions)
       if (!upstream.ok) continue
       const data = await upstream.json()
       meter.usage(data?.usage)
+      if (!mergedSignal.aborted && !data?.error && Array.isArray(data?.choices)) meter.jsonUsage(data?.usage)
       const raw = data?.choices?.[0]?.message?.content ?? ''
       const jsonText = extractJsonObject(raw)
       if (!jsonText) continue
