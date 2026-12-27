@@ -5,7 +5,6 @@ import { tryHandleDemoImmediate, scheduleDemoResponse } from "./chat-send-demo";
 import type { useWorkbench } from "../workbench/use-workbench";
 import { type useChatDrafts, type PendingSentDraft, EMPTY_INPUT_TOKENS, EMPTY_ATTACHMENTS } from "./use-chat-drafts";
 import { useRef } from "react";
-import { preloadArtifactIcon } from "../components/task-artifacts";
 import type { TaskArtifact } from "../components/task-artifacts";
 import { useLocale } from "../i18n";
 import { currentModelRequest, ensureDemoModelResult } from "../model-store";
@@ -31,8 +30,8 @@ import { type AutomationLaunch } from "../automation/launch";
 import { applyExecutionEvent } from "./execution-events";
 import { inputDraftScopeKey } from "./input-drafts";
 import { cloudConversationAccount, flushCloudHistory } from "./cloud-conversations";
-import { storeReportFile,isCloudReportDeleted } from "./report-file";
 import type { ReportFileEvent } from "./report-file";
+import { receiveReportFile, takeReadyReportFiles, confirmReportJob, buildReportCompletion } from "./chat-send-report";
 import type { ProjectItem } from "../projects/types";
 import type { ArtifactStore } from "../workbench/artifact";
 import { useDemoMode } from "../demo-mode";
@@ -159,21 +158,6 @@ export function useChatSend({
   // 按会话 id 记待收尾的那一条（同一会话连点两次时后一次覆盖前一次）。
   const pendingRunRecord = useRef(new Map<number, { taskId: string; messageIndex: number; recordId?: string }>());
 
-  // 报告卡片补挂：文件写盘晚于 run.end 时，靠 runId 找回这条回答再挂上去。
-  // 找不到（还没落地 / 已被删除 / 这轮被中断）就什么都不做 —— 卡片宁可少挂，也不能挂错消息。
-  const attachReportArtifacts = (conversationId: number, forRunId: number, artifacts: TaskArtifact[]) => {
-    if (!artifacts.length) return;
-    applyToConversation(conversationId, prev => {
-      const idx = prev.findIndex(msg => msg.role === "ai" && msg.runId === forRunId);
-      if (idx === -1) return prev;
-      const existing = prev[idx].artifacts ?? [];
-      const added = artifacts.filter(artifact => !existing.some(item => item.id === artifact.id));
-      if (!added.length) return prev;
-      const next = [...prev];
-      next[idx] = { ...next[idx], artifacts: [...existing, ...added] };
-      return next;
-    });
-  };
 
   const handleSend = async (suggestion?: string, sentAttachments: ChatAttachment[] = [], options?: SendOptions) => {
     // 发送目标与草稿清理都绑定「发起发送时」的落点：
@@ -796,29 +780,8 @@ export function useChatSend({
             return next;
           });
         } else if (event.type === "report.file") {
-          // 报告文件：Google 账号上传私有云端，演示模式仍存 IndexedDB。
-          // 写入是异步的：成功才把卡片挂到这条回答下方；失败就明确提示「没能保存」，不挂卡片。
-          const stored = storeReportFile(event.data as ReportFileEvent, reportOwner
-            ? { owner: reportOwner, token: modelRequest?.token ?? "", conversationId: convId, runId }
-            : undefined);
-          if (!stored) {
-            toast.error(t("报告文件接收失败，请重新生成"));
-          } else {
-            const key = `${convId}:${runId}`;
-            preloadArtifactIcon(stored.artifact.extension);
-            void stored.saved.then(saved => {
-              if (!saved) {
-                if (activeHistoryIdRef.current === convId) toast.error(t(reportOwner ? "报告已生成，但云端文件保存失败（文件最大 2.5MB），请重试生成" : "报告已生成，但文件没能保存到本地浏览器，请重新生成"));
-                return;
-              }
-              if (reportOwner && (getDemoMode() || cloudConversationAccount() !== reportOwner || isCloudReportDeleted(reportOwner,stored.artifact.id))) return;
-              const list = readyReportFiles.current.get(key) ?? [];
-              list.push(stored.artifact);
-              readyReportFiles.current.set(key, list);
-              // 消息可能已经落地（本轮已收尾）：立刻补挂；还没落地就等 run.end 一起挂。
-              attachReportArtifacts(convId, runId, [stored.artifact]);
-            });
-          }
+          receiveReportFile({ data: event.data as ReportFileEvent, reportOwner, modelRequest, convId, runId,
+            readyReportFiles, activeHistoryIdRef, applyToConversation, t });
         } else if (event.type === "answer.end") {
           // 正文已发完，推荐追问还在服务端生成：先标记 bodyDone，
           // 打字机收尾后操作项立即出现，不再跟推荐问题一起出来。
@@ -827,7 +790,7 @@ export function useChatSend({
           // 让来源徽标和操作项同时出现，不再等到 run.end（要等推荐追问）才冒出来。
           const sources = Array.isArray(event.data.sources) && event.data.sources.length ? event.data.sources : undefined;
           const answeredAt = Date.now();
-          const confirmedReport = reportExport && event.data.reportJobKey===reportExport.key ? {reportJobKey:reportExport.key} : {};
+          const confirmedReport = confirmReportJob(reportExport, event.data.reportJobKey);
           applyToConversation(convId, prev => {
             const next = [...prev];
             const idx = findLastIndex(next, m => m.role === "ai" && m.streaming);
@@ -865,10 +828,7 @@ export function useChatSend({
             return;
           }
           const finalText = typeof event.data.text === "string" && event.data.text ? event.data.text : fullText;
-          // 本轮调研报告：只挂已经确认写进本地仓库的文件（还没结算的等它成功后自己补挂）。
-          const reportKey = `${convId}:${runId}`;
-          const reportArtifacts = (readyReportFiles.current.get(reportKey) ?? []).filter(a=>!reportOwner||!isCloudReportDeleted(reportOwner,a.id));
-          readyReportFiles.current.delete(reportKey);
+          const reportArtifacts = takeReadyReportFiles(readyReportFiles, convId, runId, reportOwner);
           const plainText = typeof event.data.plainText === "string" && event.data.plainText ? event.data.plainText : undefined;
           // 来源只有服务端真实下发且非空时才落到消息；无来源的回答不带此字段，徽标不显示。
           const sources = Array.isArray(event.data.sources) && event.data.sources.length ? event.data.sources : undefined;
@@ -917,11 +877,10 @@ export function useChatSend({
           if (!automation && launch) return rejectAutomation();
           // 工作台任务：构建完成后把卡片挂到回答下方（名称取本轮请求，日期取当天）
           const workbenchCard = getWorkbenchCard();
-          // 调研报告卡片：本机仓库里已有内容的文件才挂（格式、字节都在 storeReportFile 里校验过）。
-          const confirmedReport = reportExport && event.data.reportJobKey===reportExport.key ? {reportJobKey:reportExport.key} : {};
-          const recovered = Boolean(confirmedReport.reportJobKey && event.data.reportJobExisting);
-          const priorReport = recovered && !finalText && isRetry ? retryBase.slice(retryFrom! + 1).find(message=>message.role==="ai"&&(message.bodyDone||!message.streaming)&&message.reportJobKey===confirmedReport.reportJobKey) : undefined;
-          const reportCard: Partial<Message> = {...(reportArtifacts.length ? {artifacts:reportArtifacts} : {}),...confirmedReport};
+          const { recovered, priorReport, reportCard } = buildReportCompletion({
+            reportExport, reportJobKey: event.data.reportJobKey, reportJobExisting: event.data.reportJobExisting,
+            reportArtifacts, finalText, isRetry, retryBase, retryFrom,
+          });
           applyToConversation(convId, prev => {
             const next = settleThinkingProcesses(prev, hadRealTools, processDurationMs);
             const idx = findLastIndex(next, m => m.role === "ai" && m.streaming);
