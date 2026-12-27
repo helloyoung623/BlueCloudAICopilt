@@ -23,42 +23,90 @@ test("工作台图表在响应式布局过渡的每次绘制后同步真实宽�
     await page.waitForFunction(() => !document.querySelector("[data-workbench-panel-fullscreen]"));
 
     const measurements = [];
+    const deliveries = [];
     for (const width of [1440, 820, 600]) {
       await page.evaluate(() => {
         window.__plotFrameSamples = [];
+        window.__plotDeliverySamples = [];
         window.__plotFramesDone = false;
+        const kinds = ["area", "line"];
+        const deliveredWidths = new Map();
+        const containers = new Map(kinds.map(kind => [
+          document.querySelector(`[data-workbench-chart="${kind}"] svg`).parentElement, kind,
+        ]));
         let count = 0;
-        const frame = () => {
-          // The rAF callback itself is before ResizeObserver delivery. Sample in
-          // the next task after that rendering opportunity, not during pre-layout.
-          setTimeout(() => {
-            for (const kind of ["area", "line"]) {
-              const svg = document.querySelector(`[data-workbench-chart="${kind}"] svg`);
-              const path = svg?.querySelector('path[stroke-width="2"], polyline');
-              const hits = [...(svg?.querySelectorAll('rect[fill="transparent"]') ?? [])];
-              const lastHit = hits.at(-1);
-              if (!svg || !path || !lastHit) continue;
-              const width = svg.getBoundingClientRect().width;
-              const inset = Math.min(width / 2, Math.max(4, 4 * width / 240));
-              const endpoint = path.getPointAtLength(path.getTotalLength()).x;
-              const hitWidth = Number(lastHit.getAttribute("x")) + Number(lastHit.getAttribute("width"));
-              window.__plotFrameSamples.push({ kind, width, endpoint, expected: width - inset, hitWidth });
-            }
-            if (++count < 30) requestAnimationFrame(frame);
-            else window.__plotFramesDone = true;
-          }, 0);
-        };
-        requestAnimationFrame(frame);
+        let active = null;
+        function measure(kind) {
+          const svg = document.querySelector(`[data-workbench-chart="${kind}"] svg`);
+          const path = svg?.querySelector('path[stroke-width="2"], polyline');
+          const hits = [...(svg?.querySelectorAll('rect[fill="transparent"]') ?? [])];
+          const lastHit = hits.at(-1);
+          if (!svg || !path || !lastHit) return null;
+          const width = svg.getBoundingClientRect().width;
+          const inset = Math.min(width / 2, Math.max(4, 4 * width / 240));
+          const endpoint = path.getPointAtLength(path.getTotalLength()).x;
+          const hitWidth = Number(lastHit.getAttribute("x")) + Number(lastHit.getAttribute("width"));
+          return { kind, width, endpoint, expected: width - inset, hitWidth };
+        }
+        function accept(frame, sample) {
+          if (!frame || frame !== active || !frame.pending.delete(sample.kind)) return;
+          window.__plotFrameSamples.push(sample);
+          if (frame.pending.size) return;
+          active = null;
+          if (++count < 30) requestAnimationFrame(frameStart);
+          else {
+            observer.disconnect();
+            window.__plotFramesDone = true;
+          }
+        }
+
+        // Observe the same actual layout containers after the running chart's
+        // observer is registered. Every delivered size is checked immediately.
+        const observer = new ResizeObserver(entries => {
+          for (const entry of entries) {
+            const sample = measure(containers.get(entry.target));
+            if (!sample) continue;
+            deliveredWidths.set(sample.kind, sample.width);
+            window.__plotDeliverySamples.push(sample);
+            accept(active, sample);
+          }
+        });
+        for (const container of containers.keys()) observer.observe(container);
+
+        function sampleStable(frame) {
+          if (active !== frame) return;
+          for (const kind of frame.pending) {
+            const sample = measure(kind);
+            // A timer after rAF may run after the next layout is requested,
+            // before ResizeObserver has delivered that new size. Don't measure
+            // the previous ink against an undelivered width: accept that frame
+            // at its observer delivery, or when the layout matches the last
+            // delivery again (a coalesced/unpainted width).
+            if (sample && deliveredWidths.get(kind) === sample.width) accept(frame, sample);
+          }
+          if (active === frame) requestAnimationFrame(() => setTimeout(() => sampleStable(frame), 0));
+        }
+        function frameStart() {
+          const frame = { pending: new Set(kinds) };
+          active = frame;
+          setTimeout(() => sampleStable(frame), 0);
+        }
+        requestAnimationFrame(frameStart);
       });
       await page.setViewport({ width, height: 900, deviceScaleFactor: 1 });
       await page.waitForFunction(() => window.__plotFramesDone);
-      const frames = await page.evaluate(() => window.__plotFrameSamples);
+      const { frames, native } = await page.evaluate(() => ({
+        frames: window.__plotFrameSamples, native: window.__plotDeliverySamples,
+      }));
       assert.equal(frames.length, 60, "每次真实尺寸变化均采样两张图的30次绘制机会");
+      assert.deepEqual([...new Set(native.map(frame => frame.kind))].sort(), ["area", "line"], "真实交付覆盖两张图");
       measurements.push(...frames);
+      deliveries.push(...native);
     }
 
     assert.ok(new Set(measurements.map(frame => frame.width)).size > 4, "覆盖真实过渡宽度，而非只检查静止终态");
-    const wrong = measurements.filter(frame =>
+    assert.ok(new Set(deliveries.map(frame => frame.width)).size > 4, "观察器实际交付过渡尺寸");
+    const wrong = [...measurements, ...deliveries].filter(frame =>
       Math.abs(frame.endpoint - frame.expected) >= .15 || Math.abs(frame.hitWidth - frame.width) >= .15);
     assert.deepEqual(wrong, [], "绘制后真实曲线末端及命中区必须与当前SVG尺寸同步");
     assert.deepEqual(observerWarnings, []);
