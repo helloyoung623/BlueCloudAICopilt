@@ -146,15 +146,22 @@ function safeCalculate(expression) {
   if (expr.length > 200) throw new Error('表达式过长')
 
   // 递归下降解析：expr → term ((+|-) term)*；term → factor ((*|/|%) factor)*；
-  // factor → (+|-) factor | power；power → atom ((^|**) factor)?（右结合，且高于一元负号：-2^2 = -4）；atom → number | (expr)
+  // factor → (+|-) factor | power；power → atom ((^|**) factor)?（右结合，且高于一元负号：-2^2 = -4）。
+  // % 紧接数字/括号是取余运算符；明确的后缀 % 则表示百分比。保留百分比标记，
+  // 直到显式乘除消除歧义，不能把 200+15% 猜成 200.15 或 230。
   let pos = 0
   const peek = () => expr[pos]
+  const numeric = (value, percent = false) => ({ value, percent })
+  function rejectPercent(operation) {
+    throw new Error(`百分比与${operation}存在歧义，请改写为明确的乘除或小数表达式`)
+  }
   function parseExpr() {
     let value = parseTerm()
     while (peek() === '+' || peek() === '-') {
       const op = expr[pos++]
       const right = parseTerm()
-      value = op === '+' ? value + right : value - right
+      if (value.percent || right.percent) rejectPercent('加减')
+      value = numeric(op === '+' ? value.value + right.value : value.value - right.value)
     }
     return value
   }
@@ -163,13 +170,14 @@ function safeCalculate(expression) {
     while (peek() === '*' || peek() === '/' || peek() === '%') {
       const op = expr[pos++]
       const right = parseFactor()
-      if ((op === '/' || op === '%') && right === 0) throw new Error('除数不能为零')
-      value = op === '*' ? value * right : op === '/' ? value / right : value % right
+      if (op === '%' && (value.percent || right.percent)) rejectPercent('取余')
+      if ((op === '/' || op === '%') && right.value === 0) throw new Error('除数不能为零')
+      value = numeric(op === '*' ? value.value * right.value : op === '/' ? value.value / right.value : value.value % right.value)
     }
     return value
   }
   function parseFactor() {
-    if (peek() === '-') { pos++; return -parseFactor() }
+    if (peek() === '-') { pos++; const operand = parseFactor(); return numeric(-operand.value, operand.percent) }
     if (peek() === '+') { pos++; return parseFactor() }
     return parsePower()
   }
@@ -183,28 +191,42 @@ function safeCalculate(expression) {
       return base
     }
     // 指数用 parseFactor：既允许 2^-1，也让 2^3^2 按右结合算成 2^(3^2)
-    return base ** parseFactor()
+    const exponent = parseFactor()
+    if (base.percent || exponent.percent) rejectPercent('幂运算')
+    return numeric(base.value ** exponent.value)
   }
   function parseAtom() {
+    let value
     if (peek() === '(') {
       pos++
-      const value = parseExpr()
+      value = parseExpr()
       if (peek() !== ')') throw new Error('括号不匹配')
       pos++
-      return value
+    } else {
+      const start = pos
+      while (pos < expr.length && /[\d.]/.test(expr[pos])) pos++
+      if (start === pos) throw new Error('表达式格式错误')
+      const num = Number(expr.slice(start, pos))
+      if (!Number.isFinite(num)) throw new Error('数字无效')
+      value = numeric(num)
     }
-    const start = pos
-    while (pos < expr.length && /[\d.]/.test(expr[pos])) pos++
-    if (start === pos) throw new Error('表达式格式错误')
-    const num = Number(expr.slice(start, pos))
-    if (!Number.isFinite(num)) throw new Error('数字无效')
-    return num
+    if (peek() !== '%') return value
+    const next = expr[pos + 1]
+    // 10%3、10%(-3) 保持取余；15%+200 既可读百分比加法也可读带符号取余，
+    // 必须用括号写清楚右侧取余操作数，或明确百分比公式。
+    if (next === '+' || next === '-') {
+      throw new Error('百分比加减与带符号取余存在歧义，请改写为明确的乘除、小数或带括号的取余表达式')
+    }
+    if (next !== undefined && /[\d.(]/.test(next)) return value
+    if (value.percent || next === '%') throw new Error('重复百分比符号存在歧义')
+    pos++
+    return numeric(value.value / 100, true)
   }
 
   const result = parseExpr()
   if (pos !== expr.length) throw new Error('表达式末尾有多余字符')
-  if (!Number.isFinite(result)) throw new Error('计算结果无效')
-  return result
+  if (!Number.isFinite(result.value)) throw new Error('计算结果无效')
+  return result.value
 }
 
 function formatTimeInZone(timezone) {
