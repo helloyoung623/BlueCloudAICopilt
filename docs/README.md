@@ -52,6 +52,15 @@
 
 运行 `node scripts/agent-eval.mjs` 可离线复现 54 项办公组件检查，覆盖路由、报告格式、计算工具、动作声明和数字依据。CI 同步运行这些检查和 SSE 模拟回归。通过率仅反映固定输入的规则行为，不能推断模型理解、事实正确性或用户满意度。只有显式运行 `node --env-file=.env.local scripts/agent-eval.mjs --live [场景名]` 才会调用真实模型评测原有 6 个合成场景，可能产生费用，需要人工复核。
 
+运行 `pnpm --silent eval:tasks` 输出任务级离线评测 JSON，`pnpm test` 也会执行同一组场景。评测使用固定输入和本地模拟的模型、检索与存储，调用真实 Agent 图、审批中断与恢复、自动化任务插入、调度、报告渲染及回放逻辑。测试删除工具没有真实副作用。评测不访问生产数据或调用付费模型。报告场景验证导出防重，不保证并发研究只执行一次。
+
+每行代表一次用户任务，含该任务的重试和恢复。可按 `rows[].id` 定位失败场景，比较 `expected`、`status`、运行时的 `runtime` 和 `runtimeReason`。`errors` 非空时命令以非零状态退出。指标中分母为零时 `rate` 为 `null`。
+
+- `passed` 统计符合预期的场景。故意触发失败、拒绝或等待审批也可以通过。固定样本的完成占比不能代表线上成功率。
+- `completion` 只计运行时完成且通过交付证据核验的任务。例如余额计算要求工具结果与回答一致。只有模型回复时，`missingEvidence` 增加，任务计为失败。
+- `recovery` 的分母为发生检索或发布失败的任务。只有所有失败目标随后成功、任务完成且无重复写入或重复产物才计入分子。未知写入不应重试，单独检查调度是否禁止重试。
+- `duplicateExecution`、`duplicateArtifact` 和 `budgetExhaustion` 均按受影响任务数除以总任务数。分别检查同一业务写入重复开始、同一目标或格式出现多个产物 ID、预算不足实际拒绝调用。同一文件 ID 的发布回执重试不产生第二份产物，正常用完最后一次调用也不算预算拒绝。
+
 服务端设置 `AGENT_METRICS=1` 后，每个启动的聊天或审批恢复 SSE 在处理结束时输出一行 `agent.run.v1` JSON。可按 route 分组，统计 outcome 各值占比、durationMs 和非空 firstDeltaMs 的 P95，以及 toolOk / (toolOk + toolFailed)，分母为零时留空。completed 只表示收到正常结束事件，paused 和 question 表示等待输入，interrupted 表示没有终止事件。进程硬退出可能没有记录。工具调用和结果独立计数，toolOk / toolFailed 只按 tool.result 的 ok 布尔值计数，不等于业务实际完成或真实执行成功（例如创建条件不齐、审批拒绝或幂等结果）；fallbacks 只数 model.fallback，reportFiles 是文件事件下发数（不代表客户端已保存），reportFormatsFailed 仅统计报告工具结果中明确列出的渲染失败格式，不包含无来源导致未尝试生成的格式。审批恢复的合成空结束事件不会覆盖真实追问或暂停，明确的运行错误优先。sources 统计带链接的非演示来源，citationMarkers 只数纯文本中的 [数字] 标记，不校验引用。日志 UUID 独立生成，不记录输入输出正文、原始标识、链接或密钥。usage 可能只含最后一次调用，暂不计算费用。
 
 ## 异步报告导出（可选，默认关闭）
