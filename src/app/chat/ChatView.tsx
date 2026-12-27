@@ -22,7 +22,7 @@ import { TASK_OPERATIONS } from "../components/automation/constants";
 import { automationIconSrc, cardSubtitle, cardSubtitleFromSummary } from "../components/automation/utils";
 import { useDismissOnOutside } from "../components/automation/hooks";
 import type { AutomationIcon, AutomationCardStatus, ScheduleState } from "../components/automation/types";
-import { PROCESS_ANSWER_SPACING } from "../components/agent-process";
+import { PROCESS_ANSWER_SPACING, hasMeasuredProcessDuration } from "../components/agent-process";
 import { ExecutionProcess, PptRunProcess, MergedProcess, PriorIntentStages, PROCESS_PRESETS, Typewriter } from "./execution-process";
 import { ChatInput } from "./ChatInput";
 import { useChatDomain } from "./chat-domain";
@@ -1500,7 +1500,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 if (group) {
                   if (!group.length) return null;
                   const presets = group.map(m => m.preset ?? PROCESS_PRESETS[m.variant ?? "requirement"]);
-                  const durationMs = group.every(m => m.processDurationMs != null)
+                  const durationMs = group.every(m => hasMeasuredProcessDuration(m.processDurationMs))
                     ? group.reduce((total, m) => total + (m.processDurationMs ?? 0), 0) : undefined;
                   return <div key={rowKey} className={`w-full ${spacingBefore(i)}`}><MergedProcess presets={presets} durationMs={durationMs} intro={group.flatMap(intentBlocksOf)} /></div>;
                 }
