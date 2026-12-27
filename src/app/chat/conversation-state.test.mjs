@@ -550,3 +550,11 @@ test("刷新后复用旧runId时不继承历史停止状态，多轮确认仍识
   const finished = [{ ...history[0], messages: [...next.map(message => message.thinking ? {...message, thinking:false} : message), msg("ai", { runId: 1, text: "新回答" })] }];
   assert.deepEqual([...deriveUnreadState(finished, new Map([[1,true]]), null, new Set()).unread], [1]);
 });
+
+test("侧栏最新活动只读取实际用户发送和AI回复时间，不跟流式正文变动", () => {
+  const head=conversation(10,{messages:[msg("user",{at:100,text:"开始"}),msg("ai",{at:200,text:"结果"}),msg("process",{at:900,text:"过程"})]});
+  const tasks=toSidebarTasks([head]);
+  assert.equal(tasks[0].latestActivityAt,200);
+  assert.equal(sameSidebarTasks(tasks,toSidebarTasks([{...head,messages:[...head.messages,msg("ai",{text:"流式正文"})]}])),true);
+  assert.equal(sameSidebarTasks(tasks,toSidebarTasks([{...head,messages:[...head.messages,msg("user",{at:300,text:"继续"})]}])),false);
+});

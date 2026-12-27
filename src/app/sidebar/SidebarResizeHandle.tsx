@@ -12,8 +12,9 @@ import {
 
 // 侧边栏右边缘的拖拽手柄：按住左右拖动改宽，双击回到默认宽度，方向键微调。
 // 交互与右侧详情栏的手柄（use-detail-panel-width）保持一致。
-export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, onHoverChange, onFoldChange }: {
+export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, onHoverChange, onFoldChange, itemDragging = false }: {
   width: number;
+  itemDragging?: boolean;
   onWidthChange: (width: number) => void;
   onFoldChange?: (folded: boolean) => void;
   // 拖动状态回报给外层：拖动时把侧栏右边缘那条分隔线换成品牌蓝，作为拖动反馈
@@ -77,6 +78,13 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
     }
   };
 
+  useEffect(() => {
+    if (!itemDragging) return;
+    setLineActive(false);
+    lastDown.current = null;
+    live.current.onHoverChange?.(false);
+  }, [itemDragging]);
+
   const handleProps = {
     role: "separator" as const,
     "aria-orientation": "vertical" as const,
@@ -84,12 +92,13 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
     "aria-valuemin": SIDEBAR_WIDTH_MIN,
     "aria-valuemax": SIDEBAR_WIDTH_MAX,
     "aria-valuenow": width,
-    tabIndex: 0,
+    tabIndex: itemDragging ? -1 : 0,
+    "aria-disabled": itemDragging || undefined,
     // 悬停到右边缘热区就显示渐变指示线（不需要真的按住拖动）
-    onPointerEnter: () => { setLineActive(true); live.current.onHoverChange?.(true); },
+    onPointerEnter: (event: React.PointerEvent<HTMLDivElement>) => { if (itemDragging || (event.buttons !== 0 && !drag.current)) return; setLineActive(true); live.current.onHoverChange?.(true); },
     onPointerLeave: () => { if (!drag.current) setLineActive(false); live.current.onHoverChange?.(false); },
     onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => {
-      if (event.button !== 0 || drag.current) return;
+      if (itemDragging || event.button !== 0 || drag.current) return;
       event.preventDefault();
       if (dragEndTimer.current !== null) {
         window.clearTimeout(dragEndTimer.current);
@@ -132,6 +141,7 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
     onPointerCancel: (event: React.PointerEvent<HTMLDivElement>) => endDrag(event, true),
     onLostPointerCapture: (event: React.PointerEvent<HTMLDivElement>) => endDrag(event, true),
     onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (itemDragging) return;
       if (event.key === "Home") {
         event.preventDefault();
         live.current.onWidthChange(SIDEBAR_WIDTH_DEFAULT);
@@ -149,7 +159,7 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
   return (
     <div
       {...handleProps}
-      className="absolute right-0 top-0 z-30 h-full w-[8px] cursor-col-resize touch-none focus-visible:outline-2 focus-visible:outline-[#1e63f5]"
+      className={`absolute right-0 top-0 z-30 h-full w-[8px] cursor-col-resize touch-none focus-visible:outline-2 focus-visible:outline-[#1e63f5] ${itemDragging ? "pointer-events-none" : ""}`}
     >
       {/* 渐变指示线：与详情栏左边缘那条完全同款（Figma 10209:42379）。
           right-[-1px] 把它压到侧栏那 1px 分隔边框上——蓝线 2px 直接替代原边框；
@@ -157,7 +167,7 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
       <span
         aria-hidden
         className="resize-indicator right-[-1px]"
-        style={{ opacity: lineActive ? 1 : 0 }}
+        style={{ opacity: !itemDragging && lineActive ? 1 : 0, transition: itemDragging ? "none" : undefined }}
       />
     </div>
   );
