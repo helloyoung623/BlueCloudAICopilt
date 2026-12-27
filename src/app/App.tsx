@@ -68,13 +68,13 @@ import { dropScopeSlots, inputDraftScopeKey, ROOT_NEW_TASK_SCOPE, type InputDraf
 import { buildCreateAssistantPrefill, type CreateAssistantKind } from "./extensions/create-assistant";
 import { ChatView } from "./chat/ChatView";
 import type { ProjectItem } from "./projects/types";
-import { CreateProjectDialog, TransferConfirmDialog } from "./projects/ProjectViews";
-import { ProjectArchivePage, ProjectHeaderActionsHost, ProjectHomePage, ProjectListPage } from "./projects/ProjectPages";
+import { ProjectConfigurationToggle, CreateProjectDialog, TransferConfirmDialog } from "./projects/ProjectViews";
+import { ProjectArchivePage, ProjectHeaderMenuHost, ProjectHomePage, ProjectListPage } from "./projects/ProjectPages";
 import { SidebarHost } from "./sidebar/SidebarHost";
 import { readStoredSidebarWidth, storeSidebarWidth } from "./sidebar/sidebar-width";
 import { DeleteChatTaskDialog, DeleteProjectDialog, SearchDialog } from "./dialogs/AppDialogs";
 import { HomeView } from "./home/HomeView";
-import { ChatHeader, TaskHeaderActions } from "./chat/ChatHeader";
+import { ChatHeader, TaskHeaderMenu, TaskHeaderArtifacts } from "./chat/ChatHeader";
 import { appViewReducer, getViewFlags } from "./view-state";
 import { DEFAULT_EXTENSIONS_TAB, type ExtensionsTab } from "./extensions/tabs";
 
@@ -2024,28 +2024,36 @@ export default function App() {
         <ChatHeader
           title={chatTitle}
           projectOverview={activeProject && !headerTask && !projectListOpen ? { name: activeProject.name, onOpenProjects: handleOpenProjects } : undefined}
-          actions={activeProject && !headerTask && !projectListOpen ? (
-            <ProjectHeaderActionsHost
+          menuAction={activeProject && !headerTask && !projectListOpen ? (
+            <ProjectHeaderMenuHost
               project={activeProject}
               setProjects={setProjects}
               setHistory={setHistory}
-              panelOpen={projectConfigurationOpen}
-              showPanelToggle={!detailCompact}
-              onTogglePanel={() => setProjectConfigurationOpen(open => !open)}
               onOpenProjects={handleOpenProjects}
               onRequestDeleteProject={handleRequestDeleteProject}
               onRequestTransfer={requestTransfer}
             />
           ) : headerTask ? (
-            <TaskHeaderActions
+            <TaskHeaderMenu
               key={headerTask.id}
               task={headerTask}
               projects={projects}
-              artifacts={activeTaskArtifacts}
               setHistory={setHistory}
               setProjects={setProjects}
-              onLocateArtifact={handleLocateArtifact}
               onRequestDeleteTask={handleRequestDeleteChatTask}
+            />
+          ) : undefined}
+          actions={activeProject && !headerTask && !projectListOpen ? (
+            !detailCompact && <ProjectConfigurationToggle
+              panelOpen={projectConfigurationOpen}
+              onTogglePanel={() => setProjectConfigurationOpen(open => !open)}
+            />
+          ) : headerTask ? (
+            <TaskHeaderArtifacts
+              key={headerTask.id}
+              projects={projects}
+              artifacts={activeTaskArtifacts}
+              onLocateArtifact={handleLocateArtifact}
               // 产物「上传到项目」：与资料库同一个入口、同一条导入链路（失败提示也一致）
               onUploadArtifactToProject={(artifact, projectId) => {
                 startFileImport([{ name: artifact.name, size: parseFileSize(artifact.size) }], "产物", projectId);

@@ -220,7 +220,7 @@ test("演示模式：定位到来源任务，目标消息进入视口并高亮",
     }
     assert.doesNotMatch(chatRows.find(item => item.index === row.index).text, /上传文件/, "产物消息不能是用户上传");
     const headerTitle = await page.evaluate(() => {
-      const node = [...document.querySelectorAll("p.pointer-events-none.absolute.text-center")]
+      const node = [...document.querySelectorAll("[data-chat-header] [data-header-title]")]
         .find(item => item.getClientRects().length > 0);
       return node?.textContent.trim() ?? null;
     });
