@@ -70,7 +70,7 @@ function previewFrames(): import('vite').Plugin {
       const read = (file: string) => readFileSync(file, 'utf8')
       function collect(dir: string, label: string) {
         for (const name of readdirSync(dir)) {
-          if (/^(?:licen[cs]e|notice|copying|worker\.THIRD_PARTY_LICENSES)/i.test(name)) {
+          if (/^(?:licen[cs]e|notice|copying|third_party_notices|worker\.THIRD_PARTY_LICENSES)/i.test(name)) {
             notices.set(label + '/' + name, read(path.join(dir, name)))
           }
         }

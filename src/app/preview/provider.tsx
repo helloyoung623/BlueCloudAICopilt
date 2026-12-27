@@ -33,7 +33,7 @@ async function read(source: Source, scope: Scope, signal: AbortSignal): Promise<
     const { artifact } = source;
     if (artifact.source === "report") return owner ? null : readLocalReport(artifact);
     if (!owner || isCloudReportDeleted(owner, artifact.id)) return null;
-    const blob = await readCloudReportBlob(artifact, owner);
+    const blob = await readCloudReportBlob(artifact, owner, signal);
     return isCloudReportDeleted(owner, artifact.id) ? null : blob;
   }
   if ("attachment" in source) {

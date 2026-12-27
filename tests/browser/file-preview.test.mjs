@@ -162,11 +162,22 @@ test("模拟 Google 私有报告卡片、资料库和项目来源，拒绝迟到
     await page.waitForSelector(".library-view " + preview(name));
     await open(page, name);
     await close(page);
-    mock.cloudReportReadDelay = 450;
+    mock.cloudReportReadDelay = 1500;
+    const pendingRead = page.waitForRequest(r => r.url().includes("/api/generated-reports?id=" + id));
+    let onAborted;
+    const aborted = new Promise(resolve => {
+      onAborted = request => { if (request.url().includes("/api/generated-reports?id=" + id)) resolve(request.failure()?.errorText); };
+      page.on("requestfailed", onAborted);
+    });
     await page.click(preview(name));
     await page.waitForSelector("[data-file-preview]");
+    await pendingRead;
     await close(page);
+    try {
+      assert.equal(await Promise.race([aborted, sleep(1200).then(() => "not aborted")]), "net::ERR_ABORTED");
+    } finally { page.off("requestfailed", onAborted); }
     await sleep(600);
+    mock.cloudReportReadDelay = 0;
     assert.equal(await page.$("[data-file-preview]"), null);
     mock.cloudReportReadFail = true;
     await page.click(preview(name));
@@ -254,8 +265,50 @@ test("本地 Office Worker 切换工作表、幻灯片，拒绝宏文件", async
     const deck = await open(page, "deck.pptx");
     assert.ok(workbook.detached);
     await deck.waitForFunction(() => document.body.innerText.includes("Preview"));
+    const zoomButton = '[data-file-preview] [title="重置缩放"]';
+    const startZoom = await page.$eval(zoomButton, button => parseFloat(button.textContent));
+    const originalWidth = await page.$eval("[data-file-preview]", el => el.offsetWidth);
+    const slideBounds = () => deck.$eval(".flyfish-pptx-slide-slot .slide", el => {
+      const { width, height, left, right } = el.getBoundingClientRect();
+      return { width, height, left, right, viewport: innerWidth };
+    });
+    const initial = await slideBounds();
+    const dragTo = async target => {
+      const currentWidth = await page.$eval("[data-file-preview]", el => el.offsetWidth);
+      const resize = await (await page.$('[aria-label="调整文件预览宽度"]')).boundingBox();
+      const x = resize.x + resize.width / 2, y = resize.y + resize.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x - (target - currentWidth), y, { steps: 5 });
+      await page.mouse.up();
+      await page.waitForFunction(target => Math.abs(document.querySelector("[data-file-preview]").offsetWidth - target) < 2, {}, target);
+    };
+    await dragTo(780);
+    // PPTX uses 100% as a relative fit scale, not physical pixel size.
+    // Assert the actual slide grows with the viewport and preserves its aspect ratio.
+    await deck.waitForFunction(({ original, delta }) => {
+      const slide = document.querySelector(".flyfish-pptx-slide-slot .slide");
+      const r = slide?.getBoundingClientRect();
+      return r && Math.abs(r.width - original.width - delta) < 2 &&
+        Math.abs(r.width / r.height - 16 / 9) < 0.01 && r.left >= -1 && r.right <= innerWidth + 1;
+    }, {}, { original: initial, delta: 780 - originalWidth });
+    assert.equal(await page.$eval(zoomButton, button => parseFloat(button.textContent)), startZoom);
     await page.click('[data-file-preview] [aria-label="下一页"]');
     await waitForText(page, "2 / 2");
+    const fitBeforeZoom = await slideBounds();
+    await page.click('[data-file-preview] [aria-label="放大"]');
+    await deck.waitForFunction(before => document.querySelector(".flyfish-pptx-slide-slot .slide").getBoundingClientRect().width > before + 20, {}, fitBeforeZoom.width);
+    await page.waitForFunction(({ selector, start }) => parseFloat(document.querySelector(selector)?.textContent) !== start, {}, { selector: zoomButton, start: startZoom });
+    const manualBounds = await slideBounds();
+    const manualScale = manualBounds.width / fitBeforeZoom.width;
+    await dragTo(700);
+    // The native viewer retains the user's relative zoom multiplier on resize.
+    // Absolute pixel size changes with the fitted viewport, so test the ratio.
+    await deck.waitForFunction(({ multiplier, fitWidth }) => {
+      const r = document.querySelector(".flyfish-pptx-slide-slot .slide")?.getBoundingClientRect();
+      return r && Math.abs(r.width / fitWidth - multiplier) < 0.015 &&
+        Math.abs(r.width / r.height - 16 / 9) < 0.01 && r.width > fitWidth;
+    }, {}, { multiplier: manualScale, fitWidth: fitBeforeZoom.width - 80 });
     await close(page);
     await page.click(preview("macro.xlsx"));
     await waitForText(page, "暂不支持预览");
@@ -287,6 +340,12 @@ test("单张图片由轻量渲染器展示，Escape 回到附件", async () => {
     await width(320);
     await move(940);
     await width(500);
+    await move(1340);
+    await page.waitForFunction(() => document.querySelector("[data-workbench-panel-wrap]").offsetWidth === 0);
+    assert.equal(await handle.evaluate(el => el.hasPointerCapture(1)), true);
+    await move(940);
+    await width(500);
+    assert.equal(await handle.evaluate(el => el.hasPointerCapture(1)), true);
     await page.mouse.up();
     await page.setViewport({ width: 640, height: 800 });
     await width(320);
