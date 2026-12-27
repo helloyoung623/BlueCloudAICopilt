@@ -11,7 +11,8 @@ import { findLastIndex } from "./conversation-state";
 import { applyExecutionEvent } from "./execution-events";
 import { finalizeBodyOnlyMessages } from "./generation-state";
 import { intentRoundsOf } from "./intent-confirmation";
-import type { ReportFileEvent } from "./report-file";
+import { isReportExtension, type ReportExtension, type ReportFileEvent } from "./report-file";
+import { backgroundReportText, inlineReportText, reportFormatsOf, reportPlainText } from "./report-message-projection";
 import type { ReportExportRequest } from "./report-jobs";
 import type { HistoryItem, IntentConfirmation, IntentQuestion, Message } from "./types";
 
@@ -91,6 +92,12 @@ export function createChatRunCallbacks({
   let aiAppended = false;
   let fullText = "";
   let answerStarted = false;
+  const generatedReportFormats: ReportExtension[] = [];
+  let inlineReportReceived = false;
+  let pendingReportFormats: ReportExtension[] = [];
+  const reportText = (text: string, artifacts: Message["artifacts"] = []) => inlineReportReceived
+    ? inlineReportText(text, generatedReportFormats, artifacts)
+    : pendingReportFormats.length ? backgroundReportText(text, pendingReportFormats) : text;
   // 结果自检结论：verify.result 在 answer.start 之前就到，先存着，建消息时带上
   let verifyState: Message["verify"];
 
@@ -114,6 +121,11 @@ export function createChatRunCallbacks({
     }
     if (event.type === "tool.result") {
       const result = event.data as Record<string, unknown>;
+      if (result.name==="report" && result.output && typeof result.output==="object") {
+        const output = result.output as {formats?: unknown; files?: unknown; background?: { accepted?: boolean; uncertain?: boolean }};
+        if (output.background?.accepted || output.background?.uncertain) pendingReportFormats=reportFormatsOf(output.formats);
+        else if (!output.background && Array.isArray(output.files) && output.files.length) inlineReportReceived=true;
+      }
       if(result.name==="report"&&result.output&&typeof result.output==="object"&&(result.output as {background?:{uncertain?:boolean}}).background?.uncertain&&activeHistoryIdRef.current===convId) toast.error("未能确认后台队列通知，请刷新后重试");
       if (typeof result.approvalId === "string") applyToConversation(convId, prev => prev.map(message => {
         const current = message.approval;
@@ -172,18 +184,22 @@ export function createChatRunCallbacks({
         const next = [...prev];
         const idx = findLastIndex(next, m => m.role === "ai" && m.streaming);
         if (idx !== -1) {
-          next[idx] = { ...next[idx], text: fullText, instant: true, needsTypewriter: true };
+          const displayed = reportText(fullText,next[idx].artifacts);
+          next[idx] = { ...next[idx], text: displayed, ...(displayed!==fullText?{plainText:reportPlainText(displayed)}:{}), instant: true, needsTypewriter: true };
         } else {
           aiAppended = true;
           const { pendingCard, cardPending } = readPendingCard();
           const workbench = getWorkbenchCard();
-          next.push({ role: "ai", ...replyOrigin, text: fullText, instant: true, streaming: true, needsTypewriter: true, runId, ...(workbench ? { workbench } : {}), ...(pendingCard ? { automation: pendingCard } : {}), ...(cardPending ? { automationPending: true } : {}), ...(verifyState ? { verify: verifyState } : {}) });
+          const displayed = reportText(fullText);
+          next.push({ role: "ai", ...replyOrigin, text: displayed, ...(displayed!==fullText?{plainText:reportPlainText(displayed)}:{}), instant: true, streaming: true, needsTypewriter: true, runId, ...(workbench ? { workbench } : {}), ...(pendingCard ? { automation: pendingCard } : {}), ...(cardPending ? { automationPending: true } : {}), ...(verifyState ? { verify: verifyState } : {}) });
         }
         return next;
       });
     } else if (event.type === "report.file") {
-      receiveReportFile({ data: event.data as ReportFileEvent, reportOwner, sameScope, modelRequest, convId, runId,
+      inlineReportReceived = true;
+      const generated = receiveReportFile({ data: event.data as ReportFileEvent, reportOwner, sameScope, modelRequest, convId, runId,
         readyReportFiles, activeHistoryIdRef, applyToConversation, t });
+      if (isReportExtension(generated) && !generatedReportFormats.includes(generated)) generatedReportFormats.push(generated);
     } else if (event.type === "answer.end") {
       // 正文已发完，推荐追问还在服务端生成：先标记 bodyDone，
       // 打字机收尾后操作项立即出现，不再跟推荐问题一起出来。
@@ -229,9 +245,11 @@ export function createChatRunCallbacks({
         persistLocalApproval();
         return;
       }
-      const finalText = typeof event.data.text === "string" && event.data.text ? event.data.text : fullText;
+      const rawFinalText = typeof event.data.text === "string" && event.data.text ? event.data.text : fullText;
       const reportArtifacts = takeReadyReportFiles(readyReportFiles, reportOwner);
-      const plainText = typeof event.data.plainText === "string" && event.data.plainText ? event.data.plainText : undefined;
+      const finalText = reportText(rawFinalText,reportArtifacts);
+      const plainText = finalText!==rawFinalText ? reportPlainText(finalText)
+        : typeof event.data.plainText === "string" && event.data.plainText ? event.data.plainText : undefined;
       // 来源只有服务端真实下发且非空时才落到消息；无来源的回答不带此字段，徽标不显示。
       const sources = Array.isArray(event.data.sources) && event.data.sources.length ? event.data.sources : undefined;
       // 推荐追问由服务端按当前回答生成；没有就不显示，不再兜底到万金油模板。

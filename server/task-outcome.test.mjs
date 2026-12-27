@@ -257,3 +257,25 @@ test('幂等恢复须核对同一会话请求的 ready 文件，已验真时允�
     assert.equal(outcome.status, expected)
   }
 })
+
+test('幂等回放失败任务：已交付或已生成后删除的部分格式不被判作全部失败', async () => {
+  const context = { owner: randomUUID(), key: randomUUID(), conversationId: 11 }
+  const previous = { id: randomUUID(), state: 'failed' }
+  const base = { ...previous, request_key: context.key, formats: ['pdf','md'], files: [] }
+  for (const [patch, expected] of [
+    [{ files:[{file_id:randomUUID(),format:'pdf',size_bytes:125}] }, 'partial'],
+    [{ completed_formats:['pdf'] }, 'partial'],
+    [{ completed_formats:[] }, 'failed'],
+    [{}, 'unknown'],
+    [{ completed_formats:['md'] }, 'unknown'],
+    [{ request_key:randomUUID(), completed_formats:['pdf'] }, 'unknown'],
+    [{ state:'running', completed_formats:['pdf'] }, 'unknown'],
+  ]) {
+    const state = await verifiedExportState(context,previous,{
+      listProduct: (owner,id) => { assert.equal(owner,context.owner); assert.equal(id,context.conversationId); return [{...base,...patch}] }
+    })
+    assert.equal(state,expected)
+    assert.equal(replay([['task.export',state],end]).status,expected)
+  }
+  assert.equal(await verifiedExportState(context,previous,{listProduct(){throw Error('offline')}}),'unknown')
+})

@@ -17,6 +17,7 @@ export type ReportJob = {
   title: string;
   state: "queued" | "running" | "failed" | "cancelled" | "succeeded";
   formats: ReportExtension[];
+  completedFormats?: ReportExtension[];
   notified: boolean;
   artifacts: TaskArtifact[];
 };
@@ -35,7 +36,11 @@ export function parseReportJobs(body: unknown): ReportJob[] {
       return { id: file.file_id, name: file.name, extension: file.format, size: formatFileSize(file.size_bytes), source: "cloud-report" };
     });
     artifacts.sort((a,b)=>REPORT_EXTENSIONS.indexOf(a.extension as ReportExtension)-REPORT_EXTENSIONS.indexOf(b.extension as ReportExtension));
-    return { id: row.id, requestKey: row.request_key, title: row.title, state: row.state as ReportJob["state"], formats: row.formats, notified: row.notified, artifacts };
+    const formats = row.formats as ReportExtension[];
+    const completedFormats = Array.isArray(row.completed_formats)
+      && row.completed_formats.every((format, index) => isReportExtension(format) && format === formats[index])
+      ? row.completed_formats as ReportExtension[] : undefined;
+    return { id: row.id, requestKey: row.request_key, title: row.title, state: row.state as ReportJob["state"], formats: row.formats, completedFormats, notified: row.notified, artifacts };
   });
 }
 function credentials(owner: string): HeadersInit {

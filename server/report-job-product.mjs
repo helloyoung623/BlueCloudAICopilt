@@ -62,12 +62,20 @@ export async function findExistingPreparedReport(context, store) {
 // 任务完成后 payload 可能已清空。只信任同一所有者、会话和请求的 ready 文件映射，
 // 删除墓碑或查询失败时不推断已交付，也不重新发起研究或导出。
 export async function verifiedExportState(context, previous, store = productStore()) {
-  if (previous.state !== 'succeeded') return previous.state ?? 'unknown'
+  if (!['succeeded','failed'].includes(previous.state)) return previous.state ?? 'unknown'
   try {
     const rows = await store.listProduct(context.owner, context.conversationId)
-    const ready = rows.find(r => r.id === previous.id && r.request_key === context.key && r.state === 'succeeded')
-    if (!ready?.formats?.length || !ready.files?.length) return 'unknown'
+    const ready = rows.find(r => r.id === previous.id && r.request_key === context.key && r.state === previous.state)
+    if (!ready?.formats?.length || !Array.isArray(ready.files)) return 'unknown'
     const delivered = new Set(ready.files.filter(f => f.file_id && Number(f.size_bytes) > 0).map(f => f.format))
+    if (previous.state === 'failed') {
+      if (ready.formats.some(format => delivered.has(format))) return 'partial'
+      // A deleted published item cannot be redelivered, but it was processed in
+      // this same job. The original attempt was not a total generation failure.
+      const completed = ready.completed_formats
+      if (!Array.isArray(completed) || completed.some((format,index)=>format!==ready.formats[index])) return 'unknown'
+      return completed.length ? 'partial' : 'failed'
+    }
     if (!ready.formats.some(format => delivered.has(format))) return 'unknown'
     return ready.formats.every(format => delivered.has(format)) ? 'succeeded' : 'partial'
   } catch { return 'unknown' }

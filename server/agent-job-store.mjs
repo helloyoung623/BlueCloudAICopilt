@@ -64,6 +64,7 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
       const { rows } = await pool.query(`
         select r.id,r.request_key,r.state,r.created_at,r.updated_at,r.product_context->>'title' as title,
           r.product_context->'formats' as formats,
+          case when jsonb_typeof(r.files)='array' then jsonb_array_length(r.files) end as completed_count,
           (r.dispatch_sent_at is not null and r.dispatch_sent_at > clock_timestamp()-interval '1 day') as notified,
           coalesce((select jsonb_agg(jsonb_build_object('file_id',f.file_id,'name',f.name,'format',f.format,'size_bytes',f.size_bytes)
             order by f.created_at,f.file_id)
@@ -71,7 +72,16 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
             where f.owner_id=r.owner_id and f.ready=true and r.files ? f.file_id::text), '[]'::jsonb) as files
         from bluecloud_jobs.runs r where r.owner_id=$1 and r.product_context->>'conversationId'=$2
         order by r.created_at,r.id`,[owner,String(conversationId)])
-      return rows.filter(row => row.state !== 'succeeded' || row.files.length)
+      return rows.filter(row => row.state !== 'succeeded' || row.files.length).map(({completed_count, ...row}) => {
+        // The worker processes formats sequentially using the durable manifest length.
+        // No deleted IDs or names leave the existing owner/conversation boundary.
+        const formats = row.formats
+        const known = Array.isArray(formats) && formats.every(f => ['docx','pdf','md'].includes(f))
+          && new Set(formats).size === formats.length && Number.isInteger(completed_count)
+          && completed_count >= 0 && completed_count <= formats.length
+          && (row.state !== 'succeeded' || completed_count === formats.length)
+        return { ...row, ...(known ? { completed_formats: formats.slice(0,completed_count) } : {}) }
+      })
     },
     get(owner,id) {
       return one('select ' + fields + ' from bluecloud_jobs.runs where owner_id=$1 and id=$2', [owner,id])

@@ -7,6 +7,7 @@ import { cloudConversationAccount } from "./cloud-conversations";
 import { storeReportFile, isCloudReportDeleted, type ReportFileEvent } from "./report-file";
 import type { ReportExportRequest } from "./report-jobs";
 import type { Message } from "./types";
+import { addInlineReportAvailability } from "./report-message-projection";
 import type { createReportReadyCache } from "./report-ready-cache.ts";
 
 type ApplyToConversation = (id: number, update: (messages: Message[]) => Message[]) => void;
@@ -23,7 +24,8 @@ function attachReportArtifacts(applyToConversation: ApplyToConversation, convers
     const added = artifacts.filter(artifact => !existing.some(item => item.id === artifact.id));
     if (!added.length) return prev;
     const next = [...prev];
-    next[idx] = { ...next[idx], artifacts: [...existing, ...added] };
+    const all = [...existing, ...added];
+    next[idx] = { ...next[idx], artifacts: all, ...addInlineReportAvailability(next[idx], all) };
     return next;
   });
 }
@@ -44,7 +46,7 @@ type ReceiveReportFileInput = {
 // 同步发起存储操作：不等待；仅在本轮缓存仍开放时登记已保存文件。
 export function receiveReportFile({
   data, reportOwner, sameScope, modelRequest, convId, runId, readyReportFiles, activeHistoryIdRef, applyToConversation, t,
-}: ReceiveReportFileInput): void {
+}: ReceiveReportFileInput) {
   // 报告文件：Google 账号上传私有云端，演示模式仍存 IndexedDB。
   // 写入是异步的：成功才把卡片挂到这条回答下方；失败就明确提示「没能保存」，不挂卡片。
   const stored = storeReportFile(data, reportOwner
@@ -52,6 +54,7 @@ export function receiveReportFile({
     : undefined);
   if (!stored) {
     toast.error(t("报告文件接收失败，请重新生成"));
+    return null;
   } else {
     preloadArtifactIcon(stored.artifact.extension);
     void stored.saved.then(saved => {
@@ -65,6 +68,7 @@ export function receiveReportFile({
       // 消息可能已经落地（本轮已收尾）：立刻补挂；还没落地就等 run.end 一起挂。
       attachReportArtifacts(applyToConversation, convId, runId, [stored.artifact]);
     });
+    return stored.artifact.extension;
   }
 }
 

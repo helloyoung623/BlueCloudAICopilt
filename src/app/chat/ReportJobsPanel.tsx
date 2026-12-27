@@ -92,5 +92,5 @@ export function useReportJobs({ conversationId, agentRunning, reportKeys, confir
     }
     alert.current={key:errorKey,dismiss:currentToastDismissal()};
   },[owner,errorKey,queryFailed,troubled?.id,troubled?.state]);
-  return { jobs,readyByKey, checked:snapshot?.key===key||failureKey===key, known: new Set([...jobs.map(j=>j.requestKey),...readyByKey.keys(),...readyFiles.flatMap(file=>file.conversation_id===conversationId&&file.report_request_key&&sourceKeys.has(file.report_request_key)?[file.report_request_key]:[])]), pending: new Set(jobs.filter(j=>j.state==="queued"||j.state==="running").map(j=>j.requestKey)) };
+  return { jobs,readyByKey, statusVerified: snapshot?.key===key && failureKey!==key, checked:snapshot?.key===key||failureKey===key, known: new Set([...jobs.map(j=>j.requestKey),...readyByKey.keys(),...readyFiles.flatMap(file=>file.conversation_id===conversationId&&file.report_request_key&&sourceKeys.has(file.report_request_key)?[file.report_request_key]:[])]), pending: new Set(jobs.filter(j=>j.state==="queued"||j.state==="running").map(j=>j.requestKey)) };
 }
