@@ -80,19 +80,21 @@ export class AccountArtifactStore implements ArtifactStore {
   // Only explicitly referenced old artifacts of the current loaded account can be adopted.
   // This never scans or uploads detached orphan workbenches. Original local bytes untouched.
   async adoptLegacy(owner:string,refs:ReadonlyMap<string,CloudWorkbenchReference>){
-    const s=scope();if(!s||s.owner!==owner)return;
+    const s=scope();if(!s||s.owner!==owner||refs.size===0)return false;
+    let checked=false;
     for(const artifact of await this.local.list()){
       const link=refs.get(artifact.id),key=owner+"/"+artifact.id;
       if(!link||!same(s)||this.adopted.has(key))continue;
       this.adopted.add(key);
       try {
-        const existing=await this.read(s,artifact.id);if(existing.row||existing.deleted)continue;
+        const existing=await this.read(s,artifact.id);checked=true;if(existing.row||existing.deleted)continue;
         const {ownerId:_,...safe}=artifact;
         await this.put(s,{...safe,visibility:'private',source:{conversationId:link.conversationId,taskTitle:link.taskTitle}},null);
       } catch(error) {
         this.adopted.delete(key);throw error;
       }
     }
+    return checked;
   }
 
   private async mutate(id:string,local:(s:ArtifactStore)=>Promise<Artifact>){const s=scope();if(!s)return local(this.local);const {row}=await this.read(s,id);if(!row)throw Error('工作台不存在');return this.put(s,await local(memory(row.payload)),row.revision);}

@@ -21,3 +21,9 @@ export function cloudWorkbenchReferences(
   }
   return references;
 }
+
+// Migration cares only about the confirmed artifact-to-task association, not
+// message text, position or streaming object identity.
+export function cloudWorkbenchReferenceKey(refs: ReadonlyMap<string, CloudWorkbenchReference>): string {
+  return JSON.stringify([...refs].map(([id, link]) => [id, link.conversationId, link.taskTitle]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+}

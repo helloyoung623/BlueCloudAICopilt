@@ -14,6 +14,7 @@ import { getWorkbenchSource, removeWorkbenchSource } from "./workbench-source";
 import { clampWorkbenchName, getNavWorkbench, removeNavWorkbench, renameNavWorkbenchSpec, specWorkbenchKey, updateNavWorkbench } from "./navigation-store";
 import type { PageSpec } from "./spec";
 import type { ConversationStore } from "../chat/conversation-store";
+import { useWorkbenchCatalog } from "./use-workbench-catalog";
 
 export function useWorkbench({
     artifactStore, activeHistoryId, conversationStore, activeHistoryIdRef, setMessages,
@@ -136,17 +137,8 @@ export function useWorkbench({
   const [workbenchSpec, setWorkbenchSpec] = useState<PageSpec | null>(null);
   // 当前已保存版本号（P2-0 编辑态显示「当前 v2」）；旧消息没有 Artifact 时为 null。
   const [workbenchVersion, setWorkbenchVersion] = useState<number | null>(null);
-  // 最近 Artifact 缓存：用于资料库展示，不依赖首页入口。
-  const scopeKey=()=>getDemoMode()?"demo":cloudConversationAccount()??"local";
-  const [recent, setRecentArtifacts] = useState<{scope:string;items:Artifact[]}>({scope:"",items:[]});
-  const recentArtifacts=recent.scope===scopeKey()?recent.items:[];
-  const refreshRecentArtifacts = useCallback(() => {
-    const key=scopeKey();
-    artifactStore.list().then(items=>{if(key===scopeKey())setRecentArtifacts({scope:key,items});}).catch(() => {if(key===scopeKey()&&!getDemoMode()&&cloudConversationAccount())toast.error("工作台资料库加载失败，请重新打开或刷新重试",{id:"cloud-workbench-load"});});
-  }, []);
-  useEffect(() => {
-    refreshRecentArtifacts();
-  }, [refreshRecentArtifacts, scopeKey()]);
+  // 工作台资料库读取独立于正文流；显式刷新或已确认写入才使缓存失效。
+  const { recentArtifacts, refreshRecentArtifacts } = useWorkbenchCatalog(artifactStore);
   const applyWorkbenchDoc = useCallback((
     doc: WorkbenchDoc | null,
     artifactId: string | null = null,

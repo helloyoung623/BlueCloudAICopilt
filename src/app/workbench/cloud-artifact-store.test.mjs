@@ -67,3 +67,20 @@ test("本地存储不可用不能假装物理保存成功",async()=>{
     await assert.rejects(store.create({...input,cloudOwner:undefined}),/本地保存未确认/);
   });
 });
+
+test("无本地待迁移的已确认引用无需触发资料库刷新；存在本地正确引用才会核验",async()=>{
+  const rows=new Map();
+  const local=new LocalArtifactStore({getItem:key=>rows.get(key)??null,setItem:(key,value)=>rows.set(key,value),removeItem:key=>rows.delete(key)});
+  await local.create({id:"legacy",title:"旧工作台",ops:[]});
+  await use(async(url,init)=>{
+    assert.equal(init.method,"GET");
+    assert.equal(new URL(url,"http://localhost").searchParams.get("id"),"legacy");
+    return new Response(null,{status:410});
+  },async ()=>{
+    const store=new AccountArtifactStore(local);
+    assert.equal(await store.adoptLegacy("A",new Map()),false);
+    assert.equal(await store.adoptLegacy("A",new Map([["unrelated",{conversationId:1,taskTitle:"task",messageIndex:0}]])),false);
+    assert.equal(await store.adoptLegacy("A",new Map([["legacy",{conversationId:1,taskTitle:"task",messageIndex:0}]])),true);
+    assert.equal(await store.adoptLegacy("A",new Map([["legacy",{conversationId:1,taskTitle:"task",messageIndex:0}]])),false);
+  });
+});
