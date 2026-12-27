@@ -28,6 +28,11 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
   onUnlocked?: () => void;
 }) {
   const { t, locale } = useLocale();
+  // 桌面原生密码输入语义：macOS Chromium 会在真实 password 字段关闭原生输入法。
+  // 保留移动设备原来的 text 输入（软键盘/自动填充），掩码仍由现有圆点负责。
+  const [desktopPasswordInput] = useState(() => typeof window !== "undefined"
+    && window.matchMedia("(hover: hover) and (pointer: fine)").matches
+    && !/Android|iPhone|iPad|iPod/i.test(window.navigator.userAgent));
   const [digits, setDigits] = useState<string[]>(emptyDigits);
   const [status, setStatus] = useState<Status>("idle");
   const [invalid, setInvalid] = useState(false);
@@ -202,7 +207,7 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
                   <input
                     ref={node => { inputs.current[index] = node; }}
                     className="mpd-input"
-                    type="text"
+                    type={desktopPasswordInput ? "password" : "text"}
                     inputMode="text"
                     autoComplete={index === 0 ? "one-time-code" : "off"}
                     maxLength={1}

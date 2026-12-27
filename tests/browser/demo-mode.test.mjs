@@ -148,6 +148,25 @@ test("密码输错、验证中取消、授权失败均不进入真实模式", as
   }, loginOptions);
 });
 
+test("仅桌面登录密码使用原生密码字段，手机保持原输入类型", async () => {
+  await withPage(browser, app, async ({ page }) => {
+    await openGoogle(page);
+    assert.deepEqual(await page.$$eval(".mpd-input", nodes => nodes.map(node => node.type)), Array(6).fill("password"));
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(DIALOG, { hidden: true });
+    await page.emulate({
+      viewport: { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".login-alternatives");
+    await page.tap(".login-alternatives > button");
+    await page.tap(".login-alternatives__items button");
+    await page.waitForSelector(".mpd-input");
+    assert.deepEqual(await page.$$eval(".mpd-input", nodes => nodes.map(node => node.type)), Array(6).fill("text"));
+  }, loginOptions);
+});
+
 test("密码输入：IME 组字不抢焦点、不重复填入，普通字母数字、退格和粘贴照常", async () => {
   await withPage(browser, app, async ({ page, mock }) => {
     await openGoogle(page);
