@@ -1,5 +1,6 @@
 import type { ChatAttachment } from "../components/attachment-tray";
 import type { ProjectFile, ProjectItem } from "../projects/types";
+import { extractBrowserXlsx, hasXlsxSignature, type XlsxMaterial } from "./xlsx-material-browser.ts";
 import { extractBrowserDocx, hasDocxSignature, type DocxMaterial } from "./docx-material-browser.ts";
 import { extractBrowserPdf, hasPdfSignature, type PdfMaterial } from "./pdf-material-browser.ts";
 
@@ -11,8 +12,8 @@ export function selectionCurrent(clicked: Selection, current: Selection) {
     && clicked.projectId === current.projectId && clicked.owner === current.owner && clicked.demo === current.demo;
 }
 type Group = "sources" | "artifacts";
-type Failure = "missing" | "unsupported" | "limit" | "invalid" | "unavailable" | "pdf_encrypted" | "pdf_no_text" | "pdf_timeout" | "docx_no_text" | "docx_timeout" | "docx_unsupported" | "docx_invalid";
-type Reading = { text: string } | { pdf: PdfMaterial } | { docx: DocxMaterial } | { error: Failure };
+type Failure = "missing" | "unsupported" | "limit" | "invalid" | "unavailable" | "pdf_encrypted" | "pdf_no_text" | "pdf_timeout" | "docx_no_text" | "docx_timeout" | "docx_unsupported" | "docx_invalid" | "xlsx_no_text" | "xlsx_timeout" | "xlsx_unsupported" | "xlsx_invalid";
+type Reading = { text: string } | { pdf: PdfMaterial } | { docx: DocxMaterial } | { xlsx: XlsxMaterial } | { error: Failure };
 type Entry = { name: string; source: "attachment" | "project" } & Reading;
 export type ChatMaterials = Identity & { entries: Entry[] };
 export type ProjectRead = { projectId: number; group: Group; signal: AbortSignal; owner: string; token: string };
@@ -174,7 +175,8 @@ async function read(candidate: Candidate, ctx: Context, remaining: number): Prom
   if (error) return { error };
   const pdf = /\.pdf$/i.test(name);
   const docx = /\.docx$/i.test(name);
-  if (!supportedSource.test(name) && !pdf && !docx) return { error: "unsupported" };
+  const xlsx = /\.xlsx$/i.test(name);
+  if (!supportedSource.test(name) && !pdf && !docx && !xlsx) return { error: "unsupported" };
   if (!remaining || (file?.size ?? file?.blob?.size ?? 0) > MAX_BYTES) return { error: "limit" };
   if (file?.contentMissing || file?.contentPending) return { error: "unavailable" };
   let blob = candidate.file;
@@ -214,6 +216,19 @@ async function read(candidate: Candidate, ctx: Context, remaining: number): Prom
     return { error: parsed.status === "cancelled" ? "unavailable" : parsed.status };
   }
 
+  if (xlsx) {
+    const data = new Uint8Array(bytes);
+    if (!hasXlsxSignature(data)) return { error: "unsupported" };
+    if (ctx.signal.aborted || !ctx.current()) return { error: "unavailable" };
+    const parsed = await extractBrowserXlsx(data, { signal: ctx.signal, current: ctx.current, remainingChars: Math.min(MAX_CHARS, remaining) });
+    if ("material" in parsed) return { xlsx: parsed.material };
+    if (parsed.reason === "deadline" || (parsed.status === "cancelled" && ctx.signal.reason?.name === "TimeoutError")) return { error:"xlsx_timeout" };
+    if (parsed.status === "not_readable") return { error:"xlsx_no_text" };
+    if (parsed.status === "unsupported") return { error:"xlsx_unsupported" };
+    if (parsed.status === "invalid") return { error:"xlsx_invalid" };
+    return { error: parsed.status === "cancelled" ? "unavailable" : parsed.status };
+  }
+
   const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).trim();
   if (!text || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)) return { error: "invalid" };
   if (text.length > Math.min(MAX_CHARS, remaining)) return { error: "limit" };
@@ -242,6 +257,7 @@ export async function collectMaterials(ctx: Context): Promise<ChatMaterials | un
     if ("text" in result) remaining -= result.text.length;
     if ("pdf" in result) remaining -= result.pdf.pages.reduce((sum, page) => sum + (page.status === "text" ? page.text.length : 0), 0);
     if ("docx" in result) remaining -= result.docx.blocks.reduce((sum, block) => sum + block.text.length, 0);
+    if ("xlsx" in result) remaining -= result.xlsx.sheets.reduce((sum, sheet) => sum + sheet.cells.reduce((n, cell) => n + ("value" in cell ? cell.value.length : 0), 0), 0);
     entries.push({ name: item.name.slice(0, 160), source: item.group ? "project" : "attachment", ...result });
   }
   return { demo: ctx.demo, owner: ctx.demo ? null : ctx.owner, entries };

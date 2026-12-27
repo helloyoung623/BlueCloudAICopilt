@@ -153,3 +153,6 @@ export async function readDocx(a, maxChars = 12000){
  if(body!==1||!blocks.length)fail("no readable body text");
  return {coverage:"body_text_only",blocks};
 }
+
+// Reused by the equally bounded XLSX worker; no change to Word parsing.
+export {directory,part,xml,attr};
