@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
 import {
   AgentProcess, type AgentProcessProps, type AgentStage, PROCESS_LAYOUT, ProcessDisclosure, StageRecord, TaskIcon, ToolLoading, ToolRows,
-  Typewriter, durationLabel, runningActionText, toolIcon,
+  Typewriter, durationLabel, hasMeasuredProcessDuration, runningActionText, toolIcon,
 } from "../components/agent-process";
 import type { AgentRound, LocalDeletionStage, Message, ProcessPreset, ProcessVariant, ToolKind } from "./types";
 import { useLocale } from "../i18n";
@@ -72,11 +72,10 @@ function PriorIntentStages({ rounds }: { rounds?: AgentRound[] }) {
   })}</>;
 }
 
-// 仅旧聊天和演示记录缺少计时，保留它们原有的固定示例值。
+// 真实记录缺失可信计时时保持未知，由公共组件显示「执行过程」。
 function ChatTimeline({ rounds, durationMs, ...props }: Omit<AgentProcessProps, "stages"> & { rounds: AgentRound[] }) {
   const stages = visibleStages(rounds);
-  const steps = stages.reduce((sum, stage) => sum + stage.actions.length, 0);
-  return <AgentProcess {...props} stages={stages} durationMs={durationMs ?? (3 + steps * 2) * 1000} />;
+  return <AgentProcess {...props} stages={stages} durationMs={durationMs} />;
 }
 
 // 等待用户确认的过程态：引导文案先逐字打完，等待态行再出现；
@@ -161,7 +160,7 @@ function LocalDeletionProcess({ stage, stopped, durationMs, summary, instant = f
     <div aria-label={t("删除审批")} data-testid="local-deletion-process"
       data-deletion-stage={stopped ? "stopped" : stage}
       className="flex w-full max-w-[768px] flex-col gap-[12px]">
-      {completed && <ProcessDisclosure label={durationLabel(durationMs ?? 5000, locale === "en")} expanded={expanded} onToggle={() => setExpanded(value => !value)} />}
+      {completed && <ProcessDisclosure label={!hasMeasuredProcessDuration(durationMs) ? t("执行过程") : durationLabel(durationMs, locale === "en")} expanded={expanded} onToggle={() => setExpanded(value => !value)} />}
       {active ? (
         <div className="flex flex-col gap-[12px] text-[14px] leading-[22px] text-black/85">
           <p><Typewriter instant={instant || !!reduced} text={t(summary || "正在处理删除请求")} speed={24} /></p>
@@ -242,7 +241,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
     progress: (running || stopped) && liveProgress ? liveProgress : { shown: actions.length, batchStart: actions.length },
   }];
   return <ChatTimeline rounds={records} running={running} instant={instant} stopped={stopped}
-    durationMs={durationMs} intro={intentBlocks} onClosed={onGoalDone} />;
+    durationMs={durationMs} intro={intentBlocks} onClosed={onGoalDone} accelerateOnCompletion={controlled} />;
 }
 
 // 同一次 PPT 从需求到最后结果持续使用同一 AgentProcess 实例；已完成阶段及其确认记录按原序追加。
@@ -285,7 +284,7 @@ function PptRunProcess({ items, waitingIntent, intentBlocks, finished, onProgres
       <ToolRows live stage={{ summary: "", actions: [{ label: "正在等待确认", icon: toolIcon("ask_user_question") }], pendingFrom: 0 }} />
     </div>,
   });
-  const durationMs = items.every(({ message }) => message.processDurationMs != null)
+  const durationMs = items.every(({ message }) => hasMeasuredProcessDuration(message.processDurationMs))
     ? items.reduce((sum, { message }) => sum + (message.processDurationMs ?? 0), 0) : undefined;
   return <AgentProcess stages={stages} running={!!active} stopped={stopped} instant={Boolean(first.instant)}
     holdOpen={!finished && !stopped} durationMs={durationMs} onClosed={onClosed} />;

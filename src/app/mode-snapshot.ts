@@ -14,6 +14,7 @@ import {
   DEMO_SEED_VERSION, DEMO_TASKS,
 } from "./mode-data.ts";
 import { withDemoSendTimes } from "./chat/demo-message-times.ts";
+import { withKnownDemoPresetDurations } from "./chat/demo-preset-duration.ts";
 import { DEMO_RESULT_SEED_VERSION, insertDemoResultTasks, upgradeDemoResultTasks } from "./chat/demo-result-tasks.ts";
 import { ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
 import { makeExampleFiles } from "./components/library-example-files";
@@ -130,7 +131,7 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
 
   const tasksChanged = nextConversations !== conversations;
   const linksChanged = JSON.stringify(nextLinks) !== JSON.stringify(read.links);
-  if (!tasksChanged && !linksChanged) return conversations;
+  if (!tasksChanged && !linksChanged) return withKnownDemoPresetDurations(conversations, built.conversations);
 
   const conversationsKey = scopedKeyFor(true, APP_CONVERSATIONS_KEY);
   let originalRaw: string | null = null;
@@ -169,7 +170,7 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
       : "保存来源关联失败，且演示任务回滚失败，请刷新后重试", { id: "library-source-link" });
     return conversations;
   }
-  return nextConversations;
+  return withKnownDemoPresetDurations(nextConversations, built.conversations);
 }
 
 // 会话/项目数据的存储键（真实模式用原名；演示模式由 scopedKeyFor 加前缀）。
@@ -360,7 +361,12 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
   }
   // 早于「发送时间」落盘的演示数据不会重新种种子：这里只补缺失的 at（不动正文、
   // 不覆盖用户改过的内容），让已有演示会话的操作栏也能看到时间；真实模式不补。
-  if (demo) conversations = withDemoSendTimes(conversations ?? []);
+  if (demo) {
+    // 仅精确匹配固定内置样例时补原示例用时。真实会话与无法辨认的旧记录不推算。
+    conversations = withKnownDemoPresetDurations(conversations ?? [], DEMO_TASKS);
+    conversations = withKnownDemoPresetDurations(conversations, insertDemoResultTasks([]), true);
+    conversations = withDemoSendTimes(conversations);
+  }
   // 刷新 / 切模式加载的 pending 审批必须先核验服务端状态，不能仅凭本地存储显示按钮。
   conversations = markStoredApprovalsVerifying(conversations ?? []);
   return { conversations: conversations ?? [], projects: projects ?? [], automationTasks: automationTasks ?? [] };

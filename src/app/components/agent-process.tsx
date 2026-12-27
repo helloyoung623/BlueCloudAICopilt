@@ -38,6 +38,8 @@ export type AgentProcessProps = {
   intro?: ReactNode;
   onClosed?: () => void;
   holdOpen?: boolean;
+  /** 真实聊天只在终态缩短积压的展示节奏，不影响仍在执行的过程。 */
+  accelerateOnCompletion?: boolean;
 };
 
 export const PROCESS_LAYOUT = "flex w-full max-w-[768px] flex-col gap-[12px] text-[14px] leading-[22px] text-black/85 [overflow-wrap:anywhere]";
@@ -143,6 +145,9 @@ function stageTitle({ title, actions }: AgentStage) {
   return `${completedLabel(actions[0])}等 ${actions.length} 项操作`;
 }
 
+export function hasMeasuredProcessDuration(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
 export function durationLabel(elapsed: number, english: boolean) {
   const seconds = Math.max(1, Math.round(elapsed / 1000));
   const minutes = Math.floor(seconds / 60);
@@ -190,7 +195,7 @@ export function StageRecord({ stage, stopped }: { stage: AgentStage; stopped: bo
 
 
 /** 每次任务用独立的 key。只传已发生的动作，历史记录传 instant。 */
-export function AgentProcess({ stages, running, stopped = false, instant = false, durationMs, intro, onClosed, holdOpen = false }: AgentProcessProps) {
+export function AgentProcess({ stages, running, stopped = false, instant = false, durationMs, intro, onClosed, holdOpen = false, accelerateOnCompletion = false }: AgentProcessProps) {
   const active = running && !stopped;
   const records = stopped ? stages.filter(stage => stage.summary?.trim() || stage.actions.length) : stages;
   const hasIntro = stopped && Children.toArray(intro).some(node => typeof node !== "string" || node.trim());
@@ -206,13 +211,13 @@ export function AgentProcess({ stages, running, stopped = false, instant = false
   </div>;
   if (empty) return active ? <div className={PROCESS_LAYOUT}>{intro}<ToolLoading text={t("正在思考")} /></div> : null;
   return <StageTimeline stages={records} running={active} stopped={stopped} instant={instant}
-    durationMs={durationMs} intro={intro} onClosed={onClosed} holdOpen={holdOpen} />;
+    durationMs={durationMs} intro={intro} onClosed={onClosed} holdOpen={holdOpen} accelerateOnCompletion={accelerateOnCompletion} />;
 }
 
 // 动画只推进展示游标，流式数据继续进入消息。下一段和正文均等实际收起动画结束后再挂载。
-function StageTimeline({ stages, running, instant, stopped, durationMs, intro, onClosed, holdOpen }: {
+function StageTimeline({ stages, running, instant, stopped, durationMs, intro, onClosed, holdOpen, accelerateOnCompletion }: {
   stages: AgentStage[]; running: boolean; instant: boolean; stopped: boolean;
-  durationMs?: number; intro?: ReactNode; onClosed?: () => void; holdOpen: boolean;
+  durationMs?: number; intro?: ReactNode; onClosed?: () => void; holdOpen: boolean; accelerateOnCompletion: boolean;
 }) {
   const { t, locale } = useLocale();
   const reduced = useReducedMotion();
@@ -222,6 +227,7 @@ function StageTimeline({ stages, running, instant, stopped, durationMs, intro, o
   const [shown, setShown] = useState(0);
   const [phase, setPhase] = useState<"live" | "fold" | "pause" | "finish" | "closed">("live");
   const [open, setOpen] = useState(false);
+  const [completionPace, setCompletionPace] = useState(1);
   const onClosedRef = useRef(onClosed);
   onClosedRef.current = onClosed;
   const current = skip ? stages.length - 1 : Math.min(index, stages.length - 1);
@@ -234,6 +240,18 @@ function StageTimeline({ stages, running, instant, stopped, durationMs, intro, o
   useEffect(() => {
     if (closed) onClosedRef.current?.();
   }, [closed]);
+  // 正文已经可用时，不必让密集工具的历史动画按实时速度继续排队。
+  // 根据真实剩余阶段估算原展示耗时；短流程照旧，密集积压统一快速逐字、逐行及折叠。
+  // 缩短后的节奏只在本次收尾使用，不改记录本身，也保留最后 200ms 的收起过渡。
+  useEffect(() => {
+    if (!accelerateOnCompletion || running || holdOpen || skip || phase === "finish" || phase === "closed" || completionPace !== 1) return;
+    const estimate = stages.slice(current).reduce((ms, item, offset) => {
+      const chars = offset === 0 && ready ? 0 : (item.summary?.length ?? 0);
+      const actions = offset === 0 ? Math.max(0, item.actions.length - shown) : item.actions.length;
+      return ms + chars * 24 + actions * 180 + 240 + (offset < stages.length - current - 1 ? 100 + (item.actions.length > 1 ? 200 : 0) : 0);
+    }, 0);
+    if (estimate > 2500) setCompletionPace(Math.max(0.02, 650 / estimate));
+  }, [accelerateOnCompletion, running, holdOpen, skip, phase, completionPace, stages, current, ready, shown]);
   useEffect(() => {
     if (skip || phase !== "live" || !ready) return;
     const reveal = shown < count;
@@ -242,9 +260,9 @@ function StageTimeline({ stages, running, instant, stopped, durationMs, intro, o
       if (reveal) setShown(n => n + 1);
       else if (next) setPhase(count > 1 ? "fold" : "pause");
       else setPhase("finish");
-    }, reveal ? 180 : 240);
+    }, Math.max(8, (reveal ? 180 : 240) * completionPace));
     return () => window.clearTimeout(timer);
-  }, [skip, phase, ready, shown, count, next, running, holdOpen]);
+  }, [skip, phase, ready, shown, count, next, running, holdOpen, completionPace]);
   useEffect(() => {
     if (skip || phase !== "pause") return;
     const timer = window.setTimeout(() => {
@@ -252,10 +270,10 @@ function StageTimeline({ stages, running, instant, stopped, durationMs, intro, o
       setTyped(false);
       setShown(0);
       setPhase("live");
-    }, 100);
+    }, Math.max(8, 100 * completionPace));
     return () => window.clearTimeout(timer);
-  }, [skip, phase]);
-  const label = stopped ? t("已停止生成") : durationMs == null ? t("执行过程") : durationLabel(durationMs, locale === "en");
+  }, [skip, phase, completionPace]);
+  const label = stopped ? t("已停止生成") : !hasMeasuredProcessDuration(durationMs) ? t("执行过程") : durationLabel(durationMs, locale === "en");
   const history = closed ? stages : stages.slice(0, current + (phase === "pause" ? 1 : 0));
   const finishing = phase === "finish";
   const folding = phase === "fold";
@@ -267,9 +285,9 @@ function StageTimeline({ stages, running, instant, stopped, durationMs, intro, o
       {intro}
       {history.map((record, i) => <StageRecord key={i} stage={record} stopped={stopped && i === stages.length - 1} />)}
       {!closed && phase !== "pause" && <div key={`live-${current}`} className="flex flex-col gap-[12px]">
-        {stage.summary && <p><Typewriter instant={skip} text={t(stage.summary)} speed={24} onDone={() => setTyped(true)} /></p>}
+        {stage.summary && <p><Typewriter instant={skip} text={t(stage.summary)} speed={24} step={Math.ceil(1 / completionPace)} onDone={() => setTyped(true)} /></p>}
         {ready && !(stage.after && count === 0 && !running) && <motion.div initial={false} animate={{ height: folding ? 22 : "auto", opacity: folding ? 0 : 1 }}
-          transition={{ duration: 0.2 }} onAnimationComplete={() => { if (folding) setPhase("pause"); }} className="overflow-hidden">
+          transition={{ duration: folding ? Math.max(0.016, 0.2 * completionPace) : 0.2 }} onAnimationComplete={() => { if (folding) setPhase("pause"); }} className="overflow-hidden">
           <ToolRows stage={{ ...stage, actions: stage.actions.slice(0, skip ? count : shown) }} live={running && !next} />
           {running && !next && (skip || shown === count) && (stage.pendingFrom ?? stage.actions.length) >= count &&
             <div className={count ? "mt-[12px]" : ""}><ToolLoading text={t("正在思考")} /></div>}
@@ -280,11 +298,14 @@ function StageTimeline({ stages, running, instant, stopped, durationMs, intro, o
   </div>;
 }
 
-export function Typewriter({ text, speed = 30, className, onDone, instant = false }: { text: string; speed?: number; className?: string; onDone?: () => void; instant?: boolean }) {
+export function Typewriter({ text, speed = 30, step = 1, className, onDone, instant = false }: { text: string; speed?: number; step?: number; className?: string; onDone?: () => void; instant?: boolean }) {
   // instant=true：历史消息直接完整显示，不重播打字动画（重新进入会话/切换任务时用）
   const [count, setCount] = useState(instant ? text.length : 0);
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
+  // 快进只增大后续字符推进量，不因终态变速重新播放已显示文字。
+  const stepRef = useRef(step);
+  stepRef.current = step;
   useEffect(() => {
     if (instant) {
       setCount(text.length);
@@ -294,7 +315,7 @@ export function Typewriter({ text, speed = 30, className, onDone, instant = fals
     setCount(0);
     let i = 0;
     const id = window.setInterval(() => {
-      i += 1;
+      i = Math.min(text.length, i + stepRef.current);
       setCount(i);
       if (i >= text.length) {
         window.clearInterval(id);

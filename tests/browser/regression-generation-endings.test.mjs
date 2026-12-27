@@ -1,7 +1,7 @@
 // 流的收尾与异常：answer.end / run.end 的各种到达顺序、连接中途断开、请求失败。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatText, clickAria, sendMessage, sleep, waitForIdle, waitForPause, waitForText, waitForActions, waitForCalls, withPage as withBrowserPage, hasVisibleActions, hasVisibleButton } from "./harness.mjs";
+import { chatText, clickAria, clickSidebarTask, startInRealMode, cloudTestToken, CHAT_TEXTAREA, sendMessage, sleep, waitForIdle, waitForPause, waitForText, waitForActions, waitForCalls, withPage as withBrowserPage, hasVisibleActions, hasVisibleButton } from "./harness.mjs";
 import { STREAM_PROMPT, CHUNK_1, RUNNING_TEXT, RUNNING_SUMMARY, AUTOMATION_BODY, LATE_OLD_TEXT, startAutomationCreation } from "./support/regression-helpers.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
@@ -374,4 +374,170 @@ test("正文与来源已经送达后服务器异常掐断：保留完成回答�
     assert.equal(mock.calls.length, 1, "不能重新执行未确认的业务动作");
     assert.deepEqual(errors, []);
   });
+});
+
+
+test("密集真实工具终态及时收起，回答首字符不被积压动画挡住，全部步骤仍可展开", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    mock.hold({});
+    assert.ok(await sendMessage(page, "密集工具延迟验收"));
+    const session = await mock.waitForSession();
+    const emit = (type, data) => session.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+    const labels = [];
+    for (let round = 0; round < 8; round++) {
+      const actions = Array.from({ length: 3 }, (_, i) => `读取第${round + 1}组第${i + 1}项资料`);
+      labels.push(...actions);
+      emit("plan.summary", { round, text: `正在整理第${round + 1}组真实工具资料并核对内容`, title: `第${round + 1}组资料`,
+        intents: actions.map(text => ({ type: "read", text, status: "running" })), slots: [0, 1, 2] });
+      actions.forEach((label, i) => {
+        const call = { round, callId: `${round}:${i}`, name: "web_search", label, icon: "search", args: {} };
+        emit("tool.call", call);
+        emit("tool.result", { ...call, ok: true, output: {} });
+      });
+    }
+    // 实际回答正文首次挂载的可见字符，而非网络帧到达或整段本地动画完成时间。
+    await page.evaluate(() => {
+      window.__denseAnswerStart = performance.now();
+      window.__denseAnswerFirst = null;
+      const observer = new MutationObserver(() => {
+        const text = document.querySelector(".conversation-messages .acrt")?.textContent ?? "";
+        if (text.trim().length && window.__denseAnswerFirst == null) {
+          window.__denseAnswerFirst = performance.now();
+          observer.disconnect();
+        }
+      });
+      observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+    assert.equal(session.beginAnswer("密集工具已完成，正文开始。"), true);
+    assert.equal(session.finish(), true);
+    await page.waitForFunction(() => window.__denseAnswerFirst != null, { timeout: 35000 });
+    const elapsed = await page.evaluate(() => window.__denseAnswerFirst - window.__denseAnswerStart);
+    console.log(`密集SSE答复首字等待 ${Math.round(elapsed)}ms`);
+    assert.ok(elapsed < 1800, `密集工具结束后首字等待应小于1.8秒，实际 ${elapsed}ms`);
+    await page.waitForSelector('[data-process-phase="closed"]');
+    const root = '[data-process-phase="closed"]';
+    assert.match(await page.$eval(root, node => node.textContent), /用时 \d+ 秒/);
+    await page.click(root + " button");
+    const groups = await page.$$(root + ' button[aria-expanded="false"]');
+    assert.equal(groups.length, 8, "所有真实阶段必须保留");
+    for (const group of groups) await group.click();
+    const history = await page.$eval(root, node => node.textContent);
+    let previous = -1;
+    for (const label of labels) {
+      const current = history.indexOf(label);
+      assert.ok(current > previous, `步骤丢失或顺序错误：${label}`);
+      assert.equal(history.split(label).length - 1, 1, `步骤重复：${label}`);
+      previous = current;
+    }
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("短流程保留原逐字逐行和最后收起节奏", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await startInRealMode(page);
+    mock.hold({});
+    assert.ok(await sendMessage(page, "短流程动画验收"));
+    const session = await mock.waitForSession();
+    const emit = (type, data) => session.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+    await page.evaluate(() => {
+      window.__short = { text: [], phases: [], start: null, first: null };
+      new MutationObserver(() => {
+        const root = document.querySelector("[data-process-phase]");
+        if (root) {
+          window.__short.phases.push(root.getAttribute("data-process-phase"));
+          const summary = root.querySelector("p")?.textContent;
+          if (summary) window.__short.text.push(summary);
+        }
+        if (window.__short.start != null && window.__short.first == null && document.querySelector(".conversation-messages .acrt")?.textContent.trim()) {
+          window.__short.first = performance.now();
+        }
+      }).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ["data-process-phase"] });
+    });
+    const summary = "正在阅读简短资料";
+    emit("plan.summary", { round: 0, text: summary, title: "简短资料" });
+    const call = { round: 0, callId: "one", name: "web_search", label: "读取简短资料", icon: "search", args: {} };
+    emit("tool.call", call);
+    emit("tool.result", { ...call, ok: true, output: {} });
+    await page.evaluate(() => { window.__short.start = performance.now(); });
+    session.beginAnswer("短流程完成。");
+    session.finish();
+    await page.waitForFunction(() => window.__short.first != null, { timeout: 10000 });
+    const observed = await page.evaluate(() => window.__short);
+    console.log(`短流程首字等待 ${Math.round(observed.first - observed.start)}ms`);
+    assert.ok(observed.text.some(text => text.length < summary.length && summary.startsWith(text)), "短流程仍逐字展示");
+    assert.ok(observed.phases.includes("finish") && observed.phases.includes("closed"), "保留结束收起动画");
+    assert.deepEqual(errors, []);
+  });
+});
+
+test("真实历史没有可信耗时只显示执行过程，已有真实计时正常展示", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    const owner = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+    const process = {
+      role: "process", text: "", thinking: false, controlledProcess: true,
+      rounds: [{ round: 0, summary: "历史真实工具", actions: [{ label: "读取历史资料", icon: "read" }], progress: { shown: 1, batchStart: 1 } }],
+    };
+    const messages = (title, duration) => [{ role: "user", text: title }, { ...process, ...(duration !== undefined ? { processDurationMs: duration } : {}) }, { role: "ai", text: title + "答复" }];
+    mock.cloudRows.set(owner, { revision: 1, conversations: [
+      { id: 201, title: "旧记录缺时长", messages: messages("旧记录缺时长") },
+      { id: 202, title: "旧记录无效时长", messages: messages("旧记录无效时长", -1000) },
+      { id: 203, title: "旧记录真实时长", messages: messages("旧记录真实时长", 4200) },
+    ] });
+    await page.evaluate(({ owner, token }) => {
+      localStorage.clear();
+      localStorage.setItem("wb:login-session", "google:" + owner);
+      localStorage.setItem("wb:demo-mode", "off");
+      localStorage.setItem("wb:model-access", JSON.stringify({ token, expiresAt: Date.now() + 3600000 }));
+    }, { owner, token: cloudTestToken(owner) });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector(CHAT_TEXTAREA, { timeout: 15000 });
+    for (const [title, expected] of [["旧记录缺时长", "执行过程"], ["旧记录无效时长", "执行过程"], ["旧记录真实时长", "用时 4 秒"]]) {
+      await waitForText(page, title);
+      assert.ok(await clickSidebarTask(page, title));
+      await waitForText(page, title + "答复");
+      const root = '[data-process-phase="closed"]';
+      await page.waitForFunction(expected => document.querySelector('[data-process-phase="closed"] button')?.textContent.trim() === expected, { timeout: 10000 }, expected);
+      await page.click(root + " button");
+      await waitForText(page, "读取历史资料");
+      assert.ok((await chatText(page)).includes(title + "答复"));
+    }
+    assert.deepEqual(errors, []);
+  }, { isolated: true, login: false, modelAutostart: false, ready: async () => {} });
+});
+
+test("可靠静态演示预设保留示例用时，不为额外未知的演示历史猜测时长", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    await waitForText(page, "找文件");
+    assert.ok(await clickSidebarTask(page, "找文件"));
+    await waitForText(page, "以下为 OneDrive 演示文件");
+    const root = '[data-process-phase="closed"]';
+    await page.waitForSelector(root);
+    assert.match(await page.$eval(root, node => node.textContent), /用时 \d+ 秒/);
+    await page.click(root + " button");
+    assert.ok((await page.$eval(root, node => node.textContent)).length > 10);
+    // 插入未知历史到独立浏览器夹具，不改应用默认样例。仅有preset、无runId绝不代表已知模拟。
+    await page.evaluate(() => {
+      const key = "bluecloud.demo.bluecloud.app.conversations";
+      const list = JSON.parse(localStorage.getItem(key) ?? "[]");
+      list.push({ id: 987654, title: "未知旧演示历史", messages: [
+        { role: "user", text: "未知旧演示历史" },
+        { role: "process", text: "", thinking: false, instant: true,
+          preset: { summary: "未知历史摘要", running: "读取", actions: [{ icon: "read", label: "未知历史真实记录" }] } },
+        { role: "ai", text: "未知旧演示答复" },
+      ] });
+      localStorage.setItem(key, JSON.stringify(list));
+    });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitForText(page, "未知旧演示历史");
+    assert.ok(await clickSidebarTask(page, "未知旧演示历史"));
+    await waitForText(page, "未知旧演示答复");
+    await page.waitForSelector(root);
+    assert.equal(await page.$eval(root + " button", node => node.textContent.trim()), "执行过程");
+    await page.click(root + " button");
+    await waitForText(page, "未知历史真实记录");
+    assert.equal(mock.calls.length, 0, "静态演示无需调用真实 Agent");
+    assert.deepEqual(errors, []);
+  }, { isolated: true });
 });
