@@ -148,6 +148,47 @@ test("密码输错、验证中取消、授权失败均不进入真实模式", as
   }, loginOptions);
 });
 
+test("密码输入：IME 组字不抢焦点、不重复填入，普通字母数字、退格和粘贴照常", async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    await openGoogle(page);
+    const cdp = await page.createCDPSession();
+    const read = () => page.evaluate(() => {
+      const inputs = [...document.querySelectorAll(".mpd-input")];
+      return {
+        focus: inputs.indexOf(document.activeElement),
+        digits: inputs.map(input => input.value),
+        dots: document.querySelectorAll(".mpd-dot").length,
+      };
+    });
+    const compose = text => cdp.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+    await compose("n");
+    assert.equal((await read()).focus, 0, "未提交的拼音不能切换焦点");
+    assert.equal((await read()).dots, 0, "组字中间值不能计入密码");
+    await compose("ni");
+    await cdp.send("Input.insertText", { text: "你" });
+    assert.deepEqual(await read(), { focus: 0, digits: ["", "", "", "", "", ""], dots: 0 }, "确认非 ASCII 不填格");
+    await compose("a");
+    assert.equal((await read()).focus, 0);
+    assert.equal((await read()).dots, 0);
+    assert.equal(mock.modelPasswords.length, 0);
+    await cdp.send("Input.insertText", { text: "a" });
+    assert.deepEqual(await read(), { focus: 1, digits: ["a", "", "", "", "", ""], dots: 1 }, "确认 ASCII 恰好一次、焦点前进一格");
+    await page.keyboard.type("B3");
+    assert.deepEqual(await read(), { focus: 3, digits: ["a", "B", "3", "", "", ""], dots: 3 });
+    await page.keyboard.press("Backspace");
+    assert.deepEqual(await read(), { focus: 2, digits: ["a", "B", "", "", "", ""], dots: 2 });
+    await page.keyboard.type("3");
+    await page.evaluate(() => {
+      const data = new DataTransfer();
+      data.setData("text/plain", "dE9");
+      document.activeElement.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+    });
+    await page.waitForSelector(".mpd-row.is-busy");
+    await page.waitForFunction(() => document.body.innerText.includes("密码错误"));
+    assert.deepEqual(mock.modelPasswords, ["aB3dE9"], "六格填满只请求一次，内容正确（模拟密码）");
+  }, loginOptions);
+});
+
 test("密码成功跳转授权，模拟 Supabase 回调后才进入真实模式，刷新有效，过期回登录页", async () => {
   await withPage(browser, app, async ({ page, mock }) => {
     mock.googleCallback = app.url + "login.html?code=test-code";
