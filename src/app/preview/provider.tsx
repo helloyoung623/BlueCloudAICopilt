@@ -1,0 +1,110 @@
+import { createContext, useContext, useLayoutEffect, useRef, type HTMLAttributes, type ReactNode } from "react";
+import { cloudConversationAccount } from "../chat/cloud-conversations";
+import { ownsAttachment } from "../chat/materials";
+import { isCloudReportDeleted, readCloudReportBlob, readLocalReport } from "../chat/report-file";
+import type { ChatAttachment } from "../components/attachment-tray";
+import type { TaskArtifact } from "../components/task-artifacts";
+import { getDemoMode } from "../mode-data";
+import { getModelToken } from "../model-store";
+import { downloadCloudProjectFile } from "../projects/cloud-project-files";
+import { getFileContent } from "../projects/file-content-store";
+import type { ProjectFile, ProjectFiles, ProjectItem } from "../projects/types";
+
+type Source = { artifact: TaskArtifact } | { file: ProjectFile; group: keyof ProjectFiles } |
+  { attachment: ChatAttachment; siblings?: ChatAttachment[] };
+type Scope = { demo: boolean; owner: string | null; project?: ProjectItem; view: string };
+type Trigger = (source: Source) => HTMLAttributes<HTMLElement>;
+const Context = createContext<Trigger>(() => ({}));
+export const usePreview = () => useContext(Context);
+export const imageName = /\.(png|jpe?g|webp)$/i;
+const nameOf = (source: Source) => ("artifact" in source ? source.artifact : "attachment" in source ? source.attachment : source.file).name;
+
+function available(source: Source) {
+  if (!/\.(pdf|docx|xlsx|pptx)$/i.test(nameOf(source)) && !imageName.test(nameOf(source))) return false;
+  if ("artifact" in source) return ["report", "cloud-report"].includes(source.artifact.source ?? "");
+  if ("file" in source) return !source.file.isFolder && !source.file.url && !!(source.file.blob || source.file.cloudContent || source.file.contentPending || source.file.contentMissing);
+  const a = source.attachment;
+  return a.status === "ready" && !!(a.projectScope || (!a.origin && a.file instanceof File && a.file.size));
+}
+
+async function read(source: Source, scope: Scope, signal: AbortSignal): Promise<Blob | null> {
+  const { project, demo, owner } = scope;
+  if ("artifact" in source) {
+    const { artifact } = source;
+    if (artifact.source === "report") return owner ? null : readLocalReport(artifact);
+    if (!owner || isCloudReportDeleted(owner, artifact.id)) return null;
+    const blob = await readCloudReportBlob(artifact, owner);
+    return isCloudReportDeleted(owner, artifact.id) ? null : blob;
+  }
+  if ("attachment" in source) {
+    const a = source.attachment;
+    const binding = a.projectScope;
+    if (!binding) return ownsAttachment(a.file, demo, owner) && a.file.name === a.name && a.file.size === a.size ? a.file : null;
+    if (!project || binding.projectId !== project.id || binding.owner !== owner || binding.demo !== demo ||
+        !a.origin || binding.origin !== a.origin || !/^(项目资料|产物):/.test(a.origin)) return null;
+    const group = a.origin.startsWith("项目资料:") ? "sources" : "artifacts";
+    const id = a.origin.slice(a.origin.indexOf(":") + 1);
+    const file = project.files?.[group].find(f => f.id === id && f.name === a.name);
+    return file ? read({ file, group }, scope, signal) : null;
+  }
+  const { file, group } = source;
+  if (!project || project.archived || file.isFolder || file.status !== "enabled" ||
+      !project.files?.[group].some(f => f.id === file.id && f.name === file.name && f.status === "enabled")) return null;
+  if (file.cloudContent) {
+    const token = getModelToken();
+    return owner && token && !demo ? downloadCloudProjectFile(file.id, { projectId: project.id, group, signal, owner, token, preview: true }) : null;
+  }
+  return owner ? null : file.blob ?? (file.contentPending ? getFileContent(file.id) : null);
+}
+
+export type PreviewRequest = { key: number; reportId?: string; index: number; load: (signal: AbortSignal) => Promise<File[]>; current: () => boolean };
+
+export function PreviewProvider({ children, onChange, ...scope }: Scope & {
+  children: ReactNode;
+  onChange: (request: PreviewRequest | null) => void;
+}) {
+  const sequence = useRef(0);
+  const { owner, demo, project, view } = scope;
+  useLayoutEffect(() => {
+    onChange(null);
+
+    function closeOnSession(e: StorageEvent) {
+      if (!e.key || e.key === "wb:login-session" || e.key === "wb:demo-mode") onChange(null);
+    }
+    window.addEventListener("storage", closeOnSession);
+    return () => window.removeEventListener("storage", closeOnSession);
+  }, [owner, demo, view, project?.id, project?.archived, project?.files, onChange]);
+
+  const trigger: Trigger = source => {
+    if (!available(source)) return {};
+    const open = () => {
+      const current = () => getDemoMode() === demo && cloudConversationAccount() === owner;
+      const group = "attachment" in source && imageName.test(source.attachment.name)
+        ? source.siblings?.filter(a => imageName.test(a.name) && available({ attachment: a })) : undefined;
+      const sources = group?.length ? group.map(attachment => ({ attachment })) : [source];
+      onChange({
+        key: ++sequence.current,
+        reportId: "artifact" in source ? source.artifact.id : undefined,
+        current,
+        index: "attachment" in source && group ? Math.max(0, group.indexOf(source.attachment)) : 0,
+        load: signal => Promise.all(sources.map(async item => {
+          if (!current() || signal.aborted) throw Error();
+          const blob = await read(item, scope, signal);
+          if (!current() || signal.aborted || !blob?.size) throw Error();
+          return new File([blob], nameOf(item), { type: blob.type });
+        })),
+      });
+    };
+    return {
+      role: "button", tabIndex: 0, "aria-label": "预览 " + nameOf(source),
+      onClick(event) { if (!(event.target as HTMLElement).closest("button")) open(); },
+      onKeyDown(event) {
+        if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) {
+          event.preventDefault();
+          open();
+        }
+      },
+    };
+  };
+  return <Context.Provider value={trigger}>{children}</Context.Provider>;
+}

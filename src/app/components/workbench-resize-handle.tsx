@@ -36,7 +36,9 @@ export function saveWorkbenchRatio(ratio: number): void {
  * 工作台分栏中间的拖拽手柄：按住左右拖动改对话区宽度，双击回到默认 1/4，
  * 两侧都保留 320px 最小宽度。宽度以「对话区占比」表示，窗口缩放时比例稳定。
  */
-export function WorkbenchResizeHandle({ ratio, onRatioChange, onResizingChange, onFoldChange, onFoldClose }: {
+export function WorkbenchResizeHandle({ ratio, onRatioChange, onResizingChange, onFoldChange, onFoldClose, defaultRatio = WORKBENCH_DEFAULT_RATIO, label = "调整对话区宽度" }: {
+  defaultRatio?: number;
+  label?: string;
   ratio: number;
   onRatioChange: (ratio: number) => void;
   onFoldChange?: (folded: boolean) => void;
@@ -80,7 +82,7 @@ export function WorkbenchResizeHandle({ ratio, onRatioChange, onResizingChange, 
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="调整对话区宽度"
+      aria-label={label}
       aria-valuemin={WORKBENCH_MIN_WIDTH}
       aria-valuenow={Math.round(ratio * 100)}
       tabIndex={0}
@@ -97,7 +99,7 @@ export function WorkbenchResizeHandle({ ratio, onRatioChange, onResizingChange, 
           lastDown.current = null;
           const container = event.currentTarget.parentElement?.parentElement;
           const width = container?.getBoundingClientRect().width ?? 0;
-          live.current.onRatioChange(clampWorkbenchRatio(WORKBENCH_DEFAULT_RATIO, width));
+          live.current.onRatioChange(clampWorkbenchRatio(defaultRatio, width));
           return;
         }
         lastDown.current = { time: Date.now(), x: event.clientX, y: event.clientY };
@@ -131,13 +133,14 @@ export function WorkbenchResizeHandle({ ratio, onRatioChange, onResizingChange, 
           event.preventDefault();
           const container = event.currentTarget.parentElement?.parentElement;
           const width = container?.getBoundingClientRect().width ?? 0;
-          live.current.onRatioChange(clampWorkbenchRatio(WORKBENCH_DEFAULT_RATIO, width));
+          live.current.onRatioChange(clampWorkbenchRatio(defaultRatio, width));
           return;
         }
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         event.preventDefault();
         const step = event.shiftKey ? 0.05 : 0.01;
-        live.current.onRatioChange(live.current.ratio + (event.key === "ArrowLeft" ? -step : step));
+        const width = event.currentTarget.parentElement?.parentElement?.clientWidth ?? 0;
+        live.current.onRatioChange(clampWorkbenchRatio(live.current.ratio + (event.key === "ArrowLeft" ? -step : step), width));
       }}
     >
       <span aria-hidden className="resize-indicator left-1/2 -translate-x-1/2" style={{ opacity: active ? 1 : 0 }} />

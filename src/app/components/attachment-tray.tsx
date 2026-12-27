@@ -1,3 +1,4 @@
+import { usePreview } from "../preview/provider";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { OperationMenu } from "./operation-menu";
@@ -28,6 +29,7 @@ export const MAX_ATTACHMENTS = 10;
 
 const SIZE_LIMITS_MB: Record<string, number> = {
   png: 20,
+  webp: 20,
   jpg: 20,
   jpeg: 20,
   pdf: 100,
@@ -118,6 +120,7 @@ function statusLabel(status: AttachmentStatus, t: (text: string) => string) {
 
 export function AttachmentTile({
   attachment,
+  siblings,
   onRemove,
   imageSize,
   fileWidth,
@@ -125,6 +128,7 @@ export function AttachmentTile({
   showRemove = true,
 }: {
   attachment: ChatAttachment;
+  siblings?: ChatAttachment[];
   onRemove?: (id: string) => void;
   imageSize: number;
   fileWidth: number | string;
@@ -133,6 +137,8 @@ export function AttachmentTile({
   showRemove?: boolean;
 }) {
   const { t } = useLocale();
+  const preview = usePreview();
+  const open = preview({ attachment, siblings });
   const label = statusLabel(attachment.status, t);
   const hasError = ["failed", "parse-error", "expired"].includes(attachment.status);
   const isPending = attachment.status === "uploading" || attachment.status === "processing";
@@ -141,6 +147,7 @@ export function AttachmentTile({
   if (attachment.image && !compact) {
     return (
       <div
+        {...open}
         className="attachment-image group relative shrink-0"
         style={{ width: imageSize, height: imageSize }}
         title={`${attachment.name}${label ? ` · ${label}` : ""}`}
@@ -174,6 +181,7 @@ export function AttachmentTile({
 
   return (
     <div
+      {...open}
       className={`attachment-file group relative flex h-[56px] min-w-0 shrink-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] ${compact ? "w-full" : ""}`}
       style={compact ? undefined : { width: fileWidth }}
       title={`${attachment.name}${label ? ` · ${label}` : ""}`}
@@ -323,7 +331,7 @@ export function AttachmentTray({
       {visibleAttachments.map(attachment => (
         <AttachmentTile
           key={attachment.id}
-          attachment={attachment}
+          attachment={attachment} siblings={attachments}
           onRemove={onRemove}
           showRemove={showRemove}
           imageSize={imageSize}
@@ -352,7 +360,7 @@ export function AttachmentTray({
                   {expandedAttachments.map(attachment => (
                     <AttachmentTile
                       key={attachment.id}
-                      attachment={attachment}
+                      attachment={attachment} siblings={attachments}
                       onRemove={onRemove}
                       showRemove={showRemove}
                       imageSize={56}
@@ -402,7 +410,7 @@ export function MessageAttachments({ attachments }: { attachments: ChatAttachmen
       {visibleAttachments.map(attachment => (
         <AttachmentTile
           key={attachment.id}
-          attachment={attachment}
+          attachment={attachment} siblings={attachments}
           imageSize={imageSize}
           fileWidth={fileWidth}
           showRemove={false}

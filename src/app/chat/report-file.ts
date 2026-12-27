@@ -118,7 +118,7 @@ export function storeReportFile(event: ReportFileEvent, cloud?: { owner: string;
   };
 }
 
-function triggerDownload(blob: Blob, name: string): void {
+export function triggerDownload(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -174,12 +174,17 @@ export async function downloadTaskArtifact(artifact: TaskArtifact): Promise<"ok"
     return "ok";
   }
   if (artifact.source !== "report") return "example";
-  const pending = saving.get(artifact.id);
-  if (pending) await pending;
-  const blob = (await getFileContent(artifact.id)) ?? recent.get(artifact.id) ?? null;
-  if (!blob || !blob.size) return "missing";
+  const blob = await readLocalReport(artifact);
+  if (!blob?.size) return "missing";
   triggerDownload(blob, artifact.name);
   return "ok";
+}
+
+export async function readLocalReport(artifact: TaskArtifact) {
+  if (artifact.source !== "report") return null;
+  const pending = saving.get(artifact.id);
+  if (pending) await pending;
+  return (await getFileContent(artifact.id)) ?? recent.get(artifact.id) ?? null;
 }
 
 /**

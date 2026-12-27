@@ -1,3 +1,4 @@
+import { usePreview } from "../preview/provider";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
@@ -170,9 +171,10 @@ function ArtifactFileInfo({ artifact, onIconSettled }: { artifact: TaskArtifact;
 
 export function ArtifactFileCard({ artifact, onDownload }: { artifact: TaskArtifact; onDownload: (artifact: TaskArtifact) => void }) {
   const { t } = useLocale();
+  const preview = usePreview();
   const [iconSettled, setIconSettled] = useState(false);
   return (
-    <div style={{ visibility: iconSettled ? undefined : "hidden" }} data-artifact-id={artifact.id} className="group flex h-[50px] min-w-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] transition-colors">
+    <div {...preview({ artifact })} style={{ visibility: iconSettled ? undefined : "hidden" }} data-artifact-id={artifact.id} className="group flex h-[50px] min-w-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] transition-colors">
       <ArtifactFileInfo artifact={artifact} onIconSettled={() => setIconSettled(true)} />
       <span className="hidden group-hover:flex group-focus-within:flex">
         <ArtifactIconButton label={t("下载")} icon="/assets/2aa92.svg" onClick={() => onDownload(artifact)} />

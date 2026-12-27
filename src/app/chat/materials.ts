@@ -25,6 +25,11 @@ export function bindAttachment(file: File, demo: boolean, owner: string | null) 
   return file;
 }
 
+export function ownsAttachment(file: File, demo: boolean, owner: string | null) {
+  const bound = scopes.get(file);
+  return bound?.demo === demo && bound.owner === owner;
+}
+
 type Context = Identity & {
   question: string;
   attachments: ChatAttachment[];

@@ -75,7 +75,7 @@ export function useDraftAttachments(options: { initial?: ChatAttachment[]; onCha
 
     const added = accepted.map((file, index): ChatAttachment => {
       const extension = getAttachmentExtension(file.name);
-      const image = ["png", "jpg", "jpeg"].includes(extension);
+      const image = ["png", "jpg", "jpeg", "webp"].includes(extension);
       const meta = readFileMeta(file);
       return {
         id: `${Date.now()}-${index}-${Math.random().toString(36).slice(2)}`,

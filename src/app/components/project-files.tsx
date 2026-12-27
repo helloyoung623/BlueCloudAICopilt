@@ -1,3 +1,4 @@
+import { usePreview } from "../preview/provider";
 import { downloadCloudProjectFile } from "../projects/cloud-project-files";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -195,7 +196,7 @@ function fileIcon(name: string) {
   if (["xls", "xlsx", "csv"].includes(extension)) return "569df";
   if (["ppt", "pptx"].includes(extension)) return "d14e7";
   if (["html", "md"].includes(extension)) return "ea65a";
-  if (["jpg", "jpeg", "png"].includes(extension)) return "23ed1";
+  if (["jpg", "jpeg", "webp", "png"].includes(extension)) return "23ed1";
   return "75599";
 }
 
@@ -250,6 +251,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
     return () => document.removeEventListener("pointerdown", close);
   }, [menu]);
 
+  const preview = usePreview();
   const download = async (file: ProjectFile) => {
     setDownloading(true);
     try {
@@ -362,7 +364,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
                     name: (
                       <div className="flex min-w-0 items-center gap-[8px]">
                         <span className={`size-[24px] shrink-0 ${file.status === "disabled" ? "opacity-30" : ""}`}><img src={fileIconPath(file)} alt="" className="size-[24px] max-w-none" /></span>
-                        <SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span className={`block min-w-0 truncate ${file.status === "disabled" ? "text-[rgba(0,0,0,0.26)]" : ""}`}>{file.name}</span></SmallTip>
+                        <SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span {...preview({ file, group: kind })} className={`block min-w-0 truncate ${file.status === "disabled" ? "text-[rgba(0,0,0,0.26)]" : ""}`}>{file.name}</span></SmallTip>
                         {jump && (
                           // 文件夹不再下钻，hover 行时出现跳转按钮（Figma 10813:111292 Hover 态：24x24、4px 圆角、#E6E6E6 底）；
                           // 按钮 hover 出小 tips「去 OneDrive 查看」/「去 SharePoint 查看」（Figma 10887:64542）。
