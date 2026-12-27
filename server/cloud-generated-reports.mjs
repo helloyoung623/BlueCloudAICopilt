@@ -9,6 +9,11 @@ const BUCKET = 'bluecloud-generated-reports'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MIMES = {docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pdf: 'application/pdf', md: 'text/markdown'}
 
+function validReportName(name, format) {
+  return Object.hasOwn(MIMES, format) && typeof name === 'string' && name.endsWith('.' + format) &&
+    Boolean(name.slice(0, -(format.length+1)).trim()) && name.length <= 240 && !/[\\/\x00-\x1f\x7f]/.test(name)
+}
+
 export function validatedReport(body, { reportRequestKey = null } = {}) {
   if (reportRequestKey !== null && (typeof reportRequestKey !== 'string' || !UUID.test(reportRequestKey))) return null
   if (!body || typeof body.id !== 'string' || !UUID.test(body.id) || !Number.isSafeInteger(body.conversationId) || body.conversationId <= 0 || !Number.isSafeInteger(body.runId) || body.runId < 0) return null
@@ -43,12 +48,14 @@ async function readBody(req) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
-function supabaseStore() {
-  const env = parseEnvFile()
-  const url = process.env.SUPABASE_URL || env.SUPABASE_URL
-  const key = process.env.SUPABASE_SERVER_SECRET_KEY || env.SUPABASE_SERVER_SECRET_KEY
-  if (!url || !key?.startsWith('sb_secret_')) return null
-  const client = createClient(url, key, { auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:(url,init)=>fetch(url,{...init,signal:AbortSignal.timeout(12000)})} })
+function supabaseStore(client) {
+  if (!client) {
+    const env = parseEnvFile()
+    const url = process.env.SUPABASE_URL || env.SUPABASE_URL
+    const key = process.env.SUPABASE_SERVER_SECRET_KEY || env.SUPABASE_SERVER_SECRET_KEY
+    if (!url || !key?.startsWith('sb_secret_')) return null
+    client = createClient(url, key, { auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:(url,init)=>fetch(url,{...init,signal:AbortSignal.timeout(12000)})} })
+  }
   const table = () => client.from('bluecloud_generated_reports')
   const read = async (owner,id) => {
     const {data,error} = await table().select('*').eq('owner_id',owner).eq('file_id',id).maybeSingle()
@@ -62,7 +69,9 @@ function supabaseStore() {
       const {error} = await table().upsert(row,{onConflict:'owner_id,file_id',ignoreDuplicates:true})
       if (error) throw Error('metadata reserve failed')
       const old = await read(owner,file.id)
-      if (!old || old.deleted_at || Object.entries(row).some(([k,v]) => String(old[k]) !== String(v))) return false
+      // A published filename is mutable metadata. A retry must still match all
+      // immutable fields and cannot change the current name, bytes or source.
+      if (!old || old.deleted_at || Object.entries(row).some(([k,v]) => (k !== 'name' || !old.ready) && String(old[k]) !== String(v))) return false
       if (old.ready) return true
       const object = owner + '/' + file.id
       const {error: uploadError} = await client.storage.from(BUCKET).upload(object,file.bytes,{contentType:file.mime,upsert:true})
@@ -86,6 +95,15 @@ function supabaseStore() {
       if (error) throw Error('metadata unavailable')
       const files=data.slice(0,100)
       return {files,next:data.length>100 ? files.at(-1).file_id : null}
+    },
+    async rename(owner,id,name) {
+      const row=await read(owner,id)
+      if (!row?.ready || row.deleted_at) return {status:404}
+      if (!validReportName(name,row.format)) return {status:400}
+      const {data,error}=await table().update({name}).eq('owner_id',owner).eq('file_id',id)
+        .eq('format',row.format).eq('ready',true).is('deleted_at',null).select('name').maybeSingle()
+      if(error) throw Error('rename metadata failed')
+      return data ? {status:200,name:data.name} : {status:404}
     },
     async isDeleted(owner,id) { return Boolean((await read(owner,id))?.deleted_at) },
     async get(owner,id) {
@@ -132,6 +150,16 @@ export function createCloudGeneratedReportsHandler({secret=loadModelSwitch().sec
         const id=new URL(req.url||'/', 'http://localhost').searchParams.get('id');
         if(!id||!UUID.test(id))return json(res,400,{ok:false})
         return await store.remove(owner,id)?json(res,200,{ok:true}):json(res,404,{ok:false})
+      }
+      if (req.method === 'PATCH') {
+        const id=new URL(req.url||'/', 'http://localhost').searchParams.get('id')
+        if (!id || !UUID.test(id)) return json(res,400,{ok:false})
+        let body
+        try { body=await readBody(req) } catch { return json(res,413,{ok:false}) }
+        if (!body || Object.keys(body).length!==1 || typeof body.name!=='string' ||
+            !Object.keys(MIMES).some(format=>validReportName(body.name,format))) return json(res,400,{ok:false})
+        const result=await store.rename(owner,id,body.name)
+        return json(res,result.status,result.status===200?{ok:true,name:result.name}:{ok:false})
       }
       if (req.method !== 'PUT') return json(res,405,{ok:false})
       let body
