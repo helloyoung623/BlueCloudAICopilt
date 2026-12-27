@@ -198,6 +198,7 @@ async function runTurn({
   rss = RSS,
   rssFor = null,
   report = SAMPLE_REPORT,
+  headlineRss = null, // 专门测试既有今日概览 RSS 接口，默认保持原 mock 行为。
 }) {
   const originalFetch = globalThis.fetch
   const startedAt = Date.now()
@@ -276,6 +277,10 @@ async function runTurn({
       return jsonAnswer(JSON.stringify({ questions: [] }))
     }
 
+    if (headlineRss && ['feeds.bbci.co.uk','www.theguardian.com','www.chinanews.com.cn'].includes(url.hostname)) {
+      searchCalls.push({query:'今日新闻头条',at:Date.now()-startedAt})
+      return new Response(headlineRss)
+    }
     if (url.hostname === 'news.google.com') {
       const query = url.searchParams.get('q') ?? ''
       const delay = typeof searchDelay === 'function' ? searchDelay(query) : searchDelay
@@ -1224,4 +1229,20 @@ test('仅有标题时不能断言来源全文未提及销量', async () => {
   })
   assert.doesNotMatch(textOf(events), /销量分析报告未提供具体销量数据 \[1\]/)
   assert.doesNotMatch(fileTextOf(events), /销量分析报告未提供具体销量数据 \[1\]/)
+})
+
+test('口语今日大事形成报告：真实普通聊天入口检索当日资料并生成已有格式文件', async () => {
+  const today = new Date().toUTCString()
+  const {events,searchCalls,reportCalls}=await runTurn({
+    messages:[{role:'user',content:'今天发生了什么大事，分析研究形成Markdown报告'}],
+    decide:()=> 'text',
+    headlineRss: RSS.replaceAll('Mon, 01 Jan 2024 00:00:00 GMT',today),
+    searchDelay:0,
+  })
+  assert.ok(searchCalls.length, '真实检索路径必须执行')
+  assert.equal(reportCalls.length,1)
+  const files=events.filter(event=>event.event==='report.file')
+  assert.equal(files.length,1)
+  assert.ok(Buffer.from(files[0].data.base64,'base64').length>0)
+  assert.equal(events.filter(event=>event.event==='run.error').length,0)
 })

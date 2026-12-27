@@ -86,7 +86,11 @@ export async function executeScheduledTask(job,{
   }
   const context=scheduledContext(job)
   const {messages}=context
-  if(unsupportedScheduledTask(job,messages)){res.task.event('task.signal','unsupported');return result('unsupported')}
+  if(unsupportedScheduledTask(job,messages)){
+    res.task.event('task.signal','unsupported')
+    const reportPlan=resolveReportPlan(String(job.task.prompt??''),messages)
+    return result('unsupported',{...((reportPlan.wants||reportPlan.needsFormatChoice)?{reportUnsupported:true}:{})})
+  }
   if(!secret){res.task.event('run.error');return result('model_error')}
   const modelToken=issueModelToken({secret,scope:'scheduled',userId:job.owner_id,ttlMs:120000})
   const req=Readable.from([Buffer.from(JSON.stringify({...context,modelToken,automationRun:true,runId:Date.now()}))])
@@ -112,6 +116,8 @@ export async function executeScheduledTask(job,{
   const code={waiting_approval:'approval_required',waiting_input:'question_required',
     unsupported:'unsupported',cancelled:'cancelled'}[taskOutcome.status]
   if(code)return result(code)
+  // A completed transport is not proof that the requested work was verified.
+  if(!res.error&&taskOutcome.status==='partial'&&taskOutcome.reason==='unverified')return result('unverified')
   if(res.error||taskOutcome.status!=='completed'||!res.answer)
     return result('model_error',{retryable:Boolean(res.error)})
   const {text,plainText,sources,followUps}=res.answer

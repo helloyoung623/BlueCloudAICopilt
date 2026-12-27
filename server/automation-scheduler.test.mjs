@@ -108,3 +108,31 @@ test('explicit database CA verifies peer and rejects URL parameters which could 
  await legacy.end()
  assert.throws(()=>schedulerPool({AUTOMATION_SCHEDULER:'1',DATABASE_URL:url+'?sslmode=require',DATABASE_CA_CERT:ca}),/without SSL query/)
 })
+
+test('口语定时报告明确未支持，与已执行但未通过验证分别失败',async()=>{
+ const {planTurn}=await import('./chat/plan-turn.mjs')
+ const {isBroadTodayNewsRequest}=await import('./tools.mjs')
+ const input='今天发生了什么大事，分析研究形成报告'
+ const messages=[{role:'user',content:input}]
+ const options={messages,lastUserMessageIndex:0,rawLastUserText:input}
+ const plan=planTurn({...options,body:{}})
+ assert.equal(plan.intent.mode,'research')
+ assert.equal(plan.reportRound,true)
+ assert.deepEqual(plan.reportFormats,['docx'])
+ assert.equal(isBroadTodayNewsRequest(input),true)
+ assert.equal(isBroadTodayNewsRequest('今天新能源汽车发生了什么大事，分析研究形成报告'),false)
+ let calls=0
+ const blocked=await executeScheduledTask({...job,task:{prompt:input}},{secret,handle:()=>{calls++;throw Error('unexpected model call')}})
+ assert.equal(blocked.code,'unsupported')
+ assert.equal(blocked.reportUnsupported,true)
+ assert.equal(calls,0)
+ assert.equal(blocked.text,undefined)
+ const failure=await executeScheduledTask(job,{secret,handle:(req,res)=>{
+   res.writeHead(200)
+   event(res,'verify.result',{ok:false})
+   event(res,'run.end',{text:'<p>未经验证</p>',plainText:'未经验证'})
+   res.end()
+ }})
+ assert.deepEqual(failure.taskOutcome,{status:'partial',reason:'unverified'})
+ assert.equal(failure.code,'unverified');assert.equal(failure.retryable,undefined);assert.equal(failure.text,undefined)
+})

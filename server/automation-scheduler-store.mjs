@@ -14,7 +14,7 @@ export function schedulerPool(env=process.env) {
   return pool
 }
 
-const terminalResultCodes=new Set(['completed','approval_required','question_required','unsupported','quota','model_error','timeout','capacity','cancelled','storage_limit'])
+const terminalResultCodes=new Set(['completed','approval_required','question_required','unsupported','quota','model_error','unverified','timeout','capacity','cancelled','storage_limit'])
 const statusOf=code=>code==='completed'?'成功':code==='cancelled'?'未执行':'失败'
 const durationText=ms=>Math.max(1,Math.round(ms/1000))+' 秒'
 const safeResultText={
@@ -23,6 +23,7 @@ const safeResultText={
  unsupported:'当前后台 Agent 不支持此任务要求的文件、工作台或外部操作。',
  quota:'模型额度不足，本次未完成。',
  model_error:'模型服务或执行工具未完成本次任务。',
+ unverified:'本次执行结果未通过完整性或证据验证，任务未完成。',
  timeout:'后台任务超时，本次未完成。',
  capacity:'今日后台执行容量已用完。',
  cancelled:'任务已暂停、结束、归档或设置已改变，本次未执行。',
@@ -131,7 +132,7 @@ export function schedulerStore(pool,{dailyLimit=50}={}) {
         }
         const zone=task.timezone?.startsWith('UTC-08:00')?'America/Los_Angeles':task.timezone?.startsWith('UTC+09:00')?'Asia/Tokyo':task.timezone?.startsWith('UTC+00:00')?'UTC':'Asia/Shanghai'
         const time=new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(job.scheduled_at))
-        const record={id:job.id,time,status:statusOf(code),text:code==='completed'?String(result.plainText||result.text).slice(0,500):safeResultText[code],...(code!=='cancelled'?{duration:durationText(result.durationMs||0)}:{}),...(conversationId?{conversationId,messageIndex}:{})}
+        const record={id:job.id,time,status:statusOf(code),text:code==='completed'?String(result.plainText||result.text).slice(0,500):code==='unsupported'&&result.reportUnsupported===true?'当前定时任务暂不支持生成可下载的调研报告，本次未执行。':safeResultText[code],...(code!=='cancelled'?{duration:durationText(result.durationMs||0)}:{}),...(conversationId?{conversationId,messageIndex}:{})}
         const previousRecords=task.records??[]
         task.records=[record,...previousRecords]
         if(code!=='cancelled') {
