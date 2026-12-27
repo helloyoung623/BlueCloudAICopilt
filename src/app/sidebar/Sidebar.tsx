@@ -11,6 +11,7 @@ import { UserAvatar } from "../components/user-avatar";
 import { useUserProfile } from "../user-profile";
 import { useLocale } from "../i18n";
 import { useDemoMode } from "../demo-mode";
+import { useMemorySettings, memoryEntryLabel } from "./memory-settings";
 import { SidebarResizeHandle } from "./SidebarResizeHandle";
 import { clampSidebarWidth, SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_WIDE } from "./sidebar-width";
 import svgSidebar from "@/imports/历史对话操作项/svg-1dh84d0t2n";
@@ -24,23 +25,6 @@ import { buildPinnedEntries, pinnedEntryKey, showPinnedTaskIcon } from "./pinned
 import { useSidebarRowDrag, type SidebarDragItem, type SidebarDrop, type SidebarDropZone } from "./sidebar-row-drag";
 import type { SidebarTask } from "../chat/conversation-state";
 import type { ProjectItem } from "../projects/types";
-
-const initialMemories = [
-  {
-    title: "关于你",
-    editorInlineBoldId: "fge-143",
-    content: "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
-  },
-  {
-    title: "XXXX",
-    editorInlineBoldId: "fge-153",
-    content: "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
-  },
-  {
-    title: "XXXX",
-    content: "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
-  },
-];
 
 function UsageIndicator() {
   const { isDemoMode, demoUsageRemaining } = useDemoMode();
@@ -143,45 +127,23 @@ function UsageIndicator() {
   );
 }
 
-function MemoryModal({ onClose }: { onClose: () => void }) {
-  const { t } = useLocale();
-  const [enabled, setEnabled] = useState(true);
-  const [memories, setMemories] = useState(initialMemories);
+function MemoryModal({ onClose, memory }: { onClose: () => void; memory: ReturnType<typeof useMemorySettings> }) {
+  const { t, locale } = useLocale();
+  const enabled = memory.snapshot?.enabled ?? false;
+  const memories = memory.snapshot?.entries.map(entry => memoryEntryLabel(entry, locale)) ?? [];
   const [memoryInput, setMemoryInput] = useState("");
-  const [pendingMemory, setPendingMemory] = useState("");
-  const [updateStatus, setUpdateStatus] = useState<"idle" | "updating" | "success">("idle");
-
+  const [success, setSuccess] = useState(false);
+  const updateStatus = memory.busy ? "updating" : success ? "success" : "idle";
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
+    const handleKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
-
-  useEffect(() => {
-    if (updateStatus === "updating") {
-      const timer = window.setTimeout(() => {
-        setMemories(current => [...current, { title: "XXXX", content: pendingMemory }]);
-        setPendingMemory("");
-        setUpdateStatus("success");
-      }, 3000);
-      return () => window.clearTimeout(timer);
-    }
-
-    if (updateStatus === "success") {
-      const timer = window.setTimeout(() => setUpdateStatus("idle"), 3000);
-      return () => window.clearTimeout(timer);
-    }
-  }, [pendingMemory, updateStatus]);
-
-  const addMemory = (event: React.FormEvent) => {
+  useEffect(() => { if (success) { const timer=window.setTimeout(()=>setSuccess(false),3000); return ()=>window.clearTimeout(timer); } }, [success]);
+  const addMemory = async (event: React.FormEvent) => {
     event.preventDefault();
-    const value = memoryInput.trim();
-    if (!value || updateStatus !== "idle") return;
-    setPendingMemory(value);
-    setMemoryInput("");
-    setUpdateStatus("updating");
+    const value=memoryInput.trim(); if(!value || memory.busy) return;
+    if(await memory.change(value)){setMemoryInput("");setSuccess(true);}
   };
 
   return (
@@ -214,20 +176,23 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
           <div className="min-w-0 flex-1">
             <p className=" text-[16px] font-semibold leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">{t("允许记忆")}</p>
             <p className="mt-[4px] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
-              {t("允许 AI从对话中提取并记住相关上下文，以便在未来对话中提供更连贯、个性化的回应。")}
+              {t(memory.demo ? "演示记忆只在本次演示中显示，不参与模型回答。" : "允许 AI 使用您明确保存的个人回答偏好。")}
             </p>
           </div>
-          {enabled && (
+          {memory.available && (
             <>
               <button
                 type="button"
-                onClick={() => setMemories([])}
+                disabled={memory.busy}
+                onClick={() => { void memory.change("清空记忆"); }}
                 className="shrink-0 cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] leading-[22px] tracking-[0.014px] text-[#fc5926]"
               >
                 {t("重置")}
               </button>
               <button
                 type="button"
+                disabled
+                title={t("记忆暂不可用")}
                 className="shrink-0 cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] leading-[22px] tracking-[0.014px] text-[#1e63f5]"
               >
                 {t("导入")}
@@ -239,22 +204,21 @@ function MemoryModal({ onClose }: { onClose: () => void }) {
             role="switch"
             aria-checked={enabled}
             aria-label={t("允许记忆")}
-            onClick={() => setEnabled(value => !value)}
+            disabled={!memory.available || memory.busy}
+            onClick={() => { void memory.change(enabled ? "disable" : "enable", true); }}
             className="shrink-0 cursor-pointer rounded-full"
           >
             <img src={enabled ? "/assets/07533.svg" : "/assets/29026.svg"} alt="" />
           </button>
         </div>
 
-        {enabled && (
+        {memory.available && (
           <>
             <div className="mt-[16px] min-h-0 flex-1 overflow-y-auto px-[24px] pb-[72px]">
               {memories.map((memory, index) => (
                 <div key={`${memory.title}-${index}`} className="mb-[24px]">
                   <p className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
-                    {memory.editorInlineBoldId ? (
-                      <span className="fg-inline-bold font-bold" data-fge-id={memory.editorInlineBoldId}>{memory.title}</span>
-                    ) : memory.title}
+                    {memory.title}
                   </p>
                   <p className="mt-[12px] break-words text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
                     {memory.content}
@@ -701,8 +665,10 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   // 退出登录先弹确认，确定后才跳回登录页
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
-  const [memoryEnabled, setMemoryEnabled] = useState(true);
   const [memoryPanelOpen, setMemoryPanelOpen] = useState(false);
+  const { isDemoMode: memoryDemo } = useDemoMode();
+  const memory = useMemorySettings(memoryDemo, memoryOpen || memoryPanelOpen);
+  const memoryEnabled = memory.snapshot?.enabled ?? false;
   // 置顶分组：任务/项目共用一组折叠状态；hover 状态与下方原分组分开，避免同一行在两处一起高亮
   const [pinnedExpanded, setPinnedExpanded] = useState(true);
   const [hoverPinnedTaskId, setHoverPinnedTaskId] = useState<number | null>(null);
@@ -2033,7 +1999,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               onMouseEnter={openMemoryPanel}
               onMouseLeave={deferCloseMemoryPanel}
               onFocus={openMemoryPanel}
-              onClick={openMemoryPanel}
+              onClick={() => { setProfileMenuOpen(false); setMemoryPanelOpen(false); setMemoryOpen(true); }}
               className={`flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] ${memoryPanelOpen ? "bg-[#f2f2f2]" : "hover:bg-[#f2f2f2]"}`}
             >
               <img src="/assets/7ba18.svg" alt="" className="size-[16px] shrink-0" />
@@ -2113,7 +2079,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               role="switch"
               aria-checked={memoryEnabled}
               aria-label={t("允许记忆")}
-              onClick={() => setMemoryEnabled(value => !value)}
+              disabled={!memory.available || memory.busy}
+              onClick={() => { void memory.change(memoryEnabled ? "disable" : "enable", true); }}
               className="flex h-[20px] w-[40px] shrink-0 cursor-pointer items-center"
             >
               <img src={memoryEnabled ? "/assets/07533.svg" : "/assets/29026.svg"} alt="" className="h-[20px] w-[40px]" />
@@ -2122,7 +2089,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           <div className="mt-[12px] w-[160px]">
             <p className=" text-[16px] font-semibold leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">{t("允许记忆")}</p>
             <p className="mt-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
-              {t("允许 AI从对话中提取并记住相关上下文，以便在未来对话中提供更连贯、个性化的回应。")}
+              {t(memory.demo ? "演示记忆只在本次演示中显示，不参与模型回答。" : "允许 AI 使用您明确保存的个人回答偏好。")}
             </p>
           </div>
         </OperationMenu>
@@ -2213,7 +2180,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         }}
       />
       <NavEditorDialog cloudWorkbenchSources={cloudWorkbenchSources} open={navEditorOpen} onClose={() => setNavEditorOpen(false)} />
-      {memoryOpen && <MemoryModal onClose={() => setMemoryOpen(false)} />}
+      {memoryOpen && <MemoryModal key={memory.identity} onClose={() => setMemoryOpen(false)} memory={memory} />}
       {/* 右边缘的拖拽手柄：只在桌面端出现，移动端是固定宽度的抽屉 */}
       {!mobile && onWidthChange && (
         <SidebarResizeHandle width={sidebarWidth} onWidthChange={onWidthChange} onDraggingChange={onDraggingChange} />

@@ -13,7 +13,7 @@ import { createCloudProjectsHandler } from './cloud-projects.mjs'
 import { createAgentJobsHandler } from './agent-jobs.mjs'
 import { createCloudAutomationHandler } from './cloud-automation.mjs'
 import { createCloudGeneratedReportsHandler } from './cloud-generated-reports.mjs'
-import { createCloudConversationsHandler } from './cloud-conversations.mjs'
+import { createConversationApiRouter } from './conversation-api-router.mjs'
 
 // 在原入口的初始化位置读取环境变量，并显式使用原入口 URL。
 export function readHttpServerConfig(entryUrl) {
@@ -101,7 +101,7 @@ export function startHttpServer({ STATIC_DIR, PORT, HOST, MAX_BODY_BYTES, config
 
   const handleModelAuth = createModelAuthHandler()
   const handleDemoModelAuth = createDemoModelAuthHandler()
-  const handleCloudConversations = createCloudConversationsHandler()
+  const handleCloudConversations = createConversationApiRouter()
   const handleCloudProjects = createCloudProjectsHandler()
   const handleCloudProjectFiles = createCloudProjectFilesHandler()
   const handleCloudAutomation = createCloudAutomationHandler()

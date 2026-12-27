@@ -61,6 +61,7 @@ export type StreamChatOptions = {
   conversationKey?: string;
   turnContext?: import("./chat/turn-context.mjs").ContextScope & { summary?: import("./chat/turn-context.mjs").HistoryNote[] };
   contextCurrent?: () => boolean;
+  personalMemoryRequest?: { conversationId: number; operationId: string };
   materials?: ChatMaterials;
   canSendMaterials?: () => boolean;
   operationUnconfirmed?: boolean;
@@ -110,7 +111,7 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
     try {
       return await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, runId, ...(options.turnContext ? { turnContext: options.turnContext } : {}), ...(options.materials ? { materials: options.materials } : {}), ...(options.operationUnconfirmed ? { operationUnconfirmed: true } : {}), ...(model ? { model } : {}), ...(token ? { modelToken: token } : {}), ...(automationRun ? { automationRun: true } : {}), ...(automationSeed ? { automationSeed } : {}), ...(workbench ? { workbench: true } : {}), ...(continuation ? { continuation } : {}), ...(conversationKey ? { conversationKey } : {}), ...(reportExport ? { reportExport } : {}) }),
+        body: JSON.stringify({ messages, runId, ...(options.turnContext ? { turnContext: options.turnContext } : {}), ...(options.personalMemoryRequest ? { personalMemoryRequest: options.personalMemoryRequest } : {}), ...(options.materials ? { materials: options.materials } : {}), ...(options.operationUnconfirmed ? { operationUnconfirmed: true } : {}), ...(model ? { model } : {}), ...(token ? { modelToken: token } : {}), ...(automationRun ? { automationRun: true } : {}), ...(automationSeed ? { automationSeed } : {}), ...(workbench ? { workbench: true } : {}), ...(continuation ? { continuation } : {}), ...(conversationKey ? { conversationKey } : {}), ...(reportExport ? { reportExport } : {}) }),
         signal,
       })
     } catch (error) {
