@@ -10,7 +10,7 @@ import { DEMO_WORKBENCH_TASKS } from "./workbench/demo-workbench-data.ts";
 import { SIDEBAR_DEMO_PROJECTS } from "./sidebar/demo-seed";
 import {
   getDemoMode, loadJSON, loadStoredList, saveDemoSeed, scopedKeyFor, modeStorage, modeSeedStorage,
-  createDemoApprovalTask, createDemoIntentTasks, DEMO_AUTOMATION_TASKS,
+  createDemoApprovalTask, createDemoIntentTasks, restoreLegacyDemoIntentSeed, DEMO_AUTOMATION_TASKS,
   DEMO_SEED_VERSION, DEMO_TASKS,
 } from "./mode-data.ts";
 import { withDemoSendTimes } from "./chat/demo-message-times.ts";
@@ -290,7 +290,7 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
     const current = conversations ?? [];
     const nextId = current.reduce((max, item) => Math.max(max, item.id), 0) + 1;
     const existing = new Set(current.flatMap(item => item.messages.flatMap(message => message.intentConfirmation?.demo ? [message.intentConfirmation.id] : [])));
-    const additions = createDemoIntentTasks(nextId).filter(item => item.messages.some(message => message.intentConfirmation && !existing.has(message.intentConfirmation.id)));
+    const additions = createDemoIntentTasks(nextId, cloudConversationAccount()).filter(item => item.messages.some(message => message.intentConfirmation && !existing.has(message.intentConfirmation.id)));
     conversations = [...additions, ...current];
     if (saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) saveDemoSeed(intentSeedKey, true);
     else reportDemoLoadError("意图确认演示任务保存失败，请刷新后重试", { id: "demo-intent-seed" });
@@ -315,6 +315,18 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
     if (updated.some((item, index) => item !== current[index])) {
       conversations = updated;
       if (!saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
+        reportDemoLoadError("意图确认演示任务更新失败，请刷新后重试", { id: "demo-intent-seed" });
+      }
+    }
+  }
+  if (demo && seedOk && loadJSON<boolean>(intentSeedKey)) {
+    const current = conversations ?? [];
+    const owner = cloudConversationAccount();
+    const updated = current.map(item => restoreLegacyDemoIntentSeed(item, owner));
+    if (updated.some((item, index) => item !== current[index])) {
+      conversations = updated;
+      if (!saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
+        seedOk = false;
         reportDemoLoadError("意图确认演示任务更新失败，请刷新后重试", { id: "demo-intent-seed" });
       }
     }

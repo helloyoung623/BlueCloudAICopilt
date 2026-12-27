@@ -169,3 +169,47 @@ test("列表读失败或损坏时阻止空快照覆盖原记录，不影响其�
     assert.equal(m.saveJSON("bluecloud.app.projects", []), true);
   }
 });
+
+
+test("内置演示确认种子绑定实际提问与账号；仅恢复完整原样的旧种子，不放宽一般旧回答", async () => {
+  const m = await loadModeData(makeStorage());
+  const { historyTurns } = await import("./chat/turn-context.mjs");
+  const owner = "demo-test-owner";
+  const [single, multiple] = m.createDemoIntentTasks(90, owner);
+  for (const item of [single, multiple]) {
+    const scope = { owner, demo: true, projectId: null, conversationId: item.id };
+    const [prompt, answer] = item.messages;
+    assert.ok(prompt.operationId);
+    assert.equal(answer.replyToOperationId, prompt.operationId);
+    assert.deepEqual(prompt.contextScope, scope);
+    assert.deepEqual(answer.contextScope, scope);
+    assert.deepEqual(historyTurns(item.messages, scope).map(turn => turn.content), [prompt.text, answer.text]);
+    assert.deepEqual(historyTurns(item.messages, { ...scope, owner: "other" }), []);
+    assert.deepEqual(historyTurns(item.messages, { ...scope, demo: false }), []);
+    assert.deepEqual(historyTurns(item.messages, { ...scope, projectId: 1 }), []);
+    assert.equal(m.restoreLegacyDemoIntentSeed(item, "other"), item, "已有可信归属绝不重新绑定到其他账号");
+
+    const legacy = { ...item, messages: item.messages.map(({ contextScope, operationId, replyToOperationId, ...message }) => message) };
+    assert.deepEqual(historyTurns(legacy.messages, scope).map(turn => turn.role), ["user"], "一般历史读取仍排除无关联的旧AI");
+    const restored = m.restoreLegacyDemoIntentSeed(legacy, owner);
+    assert.notEqual(restored, legacy);
+    assert.deepEqual(historyTurns(restored.messages, scope).map(turn => turn.content), [prompt.text, answer.text]);
+    assert.deepEqual(restored.messages.map(message => message.text), legacy.messages.map(message => message.text));
+    assert.deepEqual(restored.messages[1].intentConfirmation, legacy.messages[1].intentConfirmation);
+    const changed = [
+      { ...legacy, projectId: 1 },
+      { ...legacy, title: "用户的其他会话" },
+      { ...legacy, messages: [legacy.messages[1]] },
+      { ...legacy, messages: [{ ...legacy.messages[0], contextDetached: true }, legacy.messages[1]] },
+      { ...legacy, messages: [legacy.messages[0], { ...legacy.messages[1], contextDetached: true }] },
+      { ...legacy, messages: [{ ...legacy.messages[0], materialTurn: true }, legacy.messages[1]] },
+      { ...legacy, messages: [legacy.messages[0], { ...legacy.messages[1], plainText: "PRIVATE_CANARY" }] },
+      { ...legacy, messages: [legacy.messages[0], { ...legacy.messages[1], text: "PRIVATE_CANARY" }] },
+      { ...legacy, messages: [legacy.messages[0], { ...legacy.messages[1], intentConfirmation: { ...legacy.messages[1].intentConfirmation, status: "completed" } }] },
+    ];
+    for (const candidate of changed) assert.equal(m.restoreLegacyDemoIntentSeed(candidate, owner), candidate);
+  }
+  // 各种子由调用者独立持有，不能因为后来的演示编辑修改静态模板。
+  single.messages[1].intentConfirmation.questions[0].options.push("不属于原模板");
+  assert.equal(m.createDemoIntentTasks(90, owner)[0].messages[1].intentConfirmation.questions[0].options.includes("不属于原模板"), false);
+});
