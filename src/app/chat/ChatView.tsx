@@ -23,7 +23,7 @@ import { automationIconSrc, cardSubtitle, cardSubtitleFromSummary } from "../com
 import { useDismissOnOutside } from "../components/automation/hooks";
 import type { AutomationIcon, AutomationCardStatus, ScheduleState } from "../components/automation/types";
 import { PROCESS_ANSWER_SPACING } from "../components/agent-process";
-import { ExecutionProcess, PptRunProcess, MergedProcess, PROCESS_PRESETS, Typewriter } from "./execution-process";
+import { ExecutionProcess, PptRunProcess, MergedProcess, PriorIntentStages, PROCESS_PRESETS, Typewriter } from "./execution-process";
 import { ChatInput } from "./ChatInput";
 import { useChatDomain } from "./chat-domain";
 import { canRetryUserMessage, getAnswerDoneKey } from "./conversation-state";
@@ -1346,6 +1346,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   // 执行过程里展示的意图确认记录：每轮「引导文案 + 用户已回答问题」按顺序排进过程（gap 12px）。
   const introTextOf = (intro: string | undefined): string => (intro || "").replace(/<[^>]*>/g, "").trim() || t("好的，我先确认几个细节。");
   const intentBlocksOf = (message: Message): ReactNode[] => intentRoundsOf(message).flatMap((round, i) => [
+    ...(round.precedingRounds?.length ? [<PriorIntentStages key={`intent-stages-${round.group.id}`} rounds={round.precedingRounds} />] : []),
     ...(round.group.pptRequirement ? [] : [<p key={`intent-intro-${i}`} className="whitespace-pre-wrap">{introTextOf(round.intro)}</p>]),
     <IntentAnsweredQuestions key={`intent-answered-${i}`} group={round.group} variant="process" />,
   ]);

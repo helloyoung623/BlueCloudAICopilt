@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
 import {
-  AgentProcess, type AgentProcessProps, type AgentStage, PROCESS_LAYOUT, ProcessDisclosure, TaskIcon, ToolLoading, ToolRows,
+  AgentProcess, type AgentProcessProps, type AgentStage, PROCESS_LAYOUT, ProcessDisclosure, StageRecord, TaskIcon, ToolLoading, ToolRows,
   Typewriter, durationLabel, runningActionText, toolIcon,
 } from "../components/agent-process";
 import type { AgentRound, LocalDeletionStage, Message, ProcessPreset, ProcessVariant, ToolKind } from "./types";
@@ -58,6 +58,20 @@ function visibleStages(rounds: AgentRound[]) {
   }));
 }
 
+// 已确认为历史的请求段使用公共阶段回看组件；不再动画推进旧轮次或另造「用时」。
+function PriorIntentStages({ rounds }: { rounds?: AgentRound[] }) {
+  if (!rounds?.length) return null;
+  return <>{visibleStages(rounds).filter(stage => stage.actions.length).map((stage, index) => {
+    // 确认前已发起但未收到终态的动作仍是记录，不应在冻结回看时冒充完成或失败。
+    const pendingFrom = Math.min(stage.pendingFrom, stage.actions.length);
+    const recorded = pendingFrom < stage.actions.length
+      ? { ...stage, title: "未确认工具结果", actions: stage.actions.map((action, i) => i < pendingFrom ? action
+        : { label: `未确认工具结果：${action.label}`, icon: "clarify" as const }), pendingFrom: stage.actions.length }
+      : stage;
+    return <StageRecord key={index} stage={recorded} stopped={false} />;
+  })}</>;
+}
+
 // 仅旧聊天和演示记录缺少计时，保留它们原有的固定示例值。
 function ChatTimeline({ rounds, durationMs, ...props }: Omit<AgentProcessProps, "stages"> & { rounds: AgentRound[] }) {
   const stages = visibleStages(rounds);
@@ -67,9 +81,10 @@ function ChatTimeline({ rounds, durationMs, ...props }: Omit<AgentProcessProps, 
 
 // 等待用户确认的过程态：引导文案先逐字打完，等待态行再出现；
 // 卡片由 ChatView 在更晚一点（错帧）挂出，形成「回复 → 工具行 → 确认卡」的先后层次。
-function WaitingIntentProcess({ intentBlocks, waitingIntent, instant = false }: {
+function WaitingIntentProcess({ intentBlocks, waitingIntent, rounds, instant = false }: {
   intentBlocks?: ReactNode[];
   waitingIntent: { intro: string; pending: boolean };
+  rounds?: AgentRound[];
   instant?: boolean;
 }) {
   const reduced = useReducedMotion();
@@ -78,7 +93,8 @@ function WaitingIntentProcess({ intentBlocks, waitingIntent, instant = false }: 
   useEffect(() => { if (skip) setIntroDone(true); }, [skip]);
   return <div data-testid="process-waiting-intent" data-process-phase="waiting" className={PROCESS_LAYOUT}>
     {intentBlocks}
-    <p className="whitespace-pre-wrap"><Typewriter instant={skip} text={waitingIntent.intro} speed={24} onDone={() => setIntroDone(true)} /></p>
+    <PriorIntentStages rounds={rounds} />
+    <p data-testid="process-waiting-intro" className="whitespace-pre-wrap"><Typewriter instant={skip} text={waitingIntent.intro} speed={24} onDone={() => setIntroDone(true)} /></p>
     {waitingIntent.pending && introDone && <div role="status">
       <ToolRows live stage={{ summary: "", actions: [{ label: "正在等待确认", icon: toolIcon("ask_user_question") }], pendingFrom: 0 }} />
     </div>}
@@ -190,7 +206,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
   // 同一任务的 Agent 流程中途再发起一轮意图确认：前面已回答的记录、这轮引导文案与等待态
   // 全部收在过程里，不铺成过程外的独立消息；回答后继续沿用这条过程，最终收起成「用时 X 秒」。
   if (waitingIntent) {
-    return <WaitingIntentProcess intentBlocks={intentBlocks} waitingIntent={waitingIntent} instant={instant} />;
+    return <WaitingIntentProcess intentBlocks={intentBlocks} waitingIntent={waitingIntent} rounds={rounds} instant={instant} />;
   }
   if (waitingApproval || waitingConfirmation) {
     return <div role="status" className="text-[14px] leading-[22px]">
@@ -285,4 +301,4 @@ function MergedProcess({ presets, durationMs, intro }: { presets: ProcessPreset[
   return <ChatTimeline rounds={rounds} running={false} instant stopped={false} durationMs={durationMs} intro={intro} />;
 }
 
-export { TaskIcon, ExecutionProcess, PptRunProcess, MergedProcess, PROCESS_PRESETS, Typewriter, intentIcon, runningActionText };
+export { TaskIcon, ExecutionProcess, PptRunProcess, MergedProcess, PriorIntentStages, PROCESS_PRESETS, Typewriter, intentIcon, runningActionText };

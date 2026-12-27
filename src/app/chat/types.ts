@@ -84,7 +84,8 @@ export type IntentConfirmation = {
   continuation?: IntentContinuation;
 };
 // 一轮意图确认的回答记录：引导文案 + 用户回答的完整确认组，按轮次顺序挂在同一条执行过程上。
-export type IntentAnswerRound = { intro: string; group: IntentConfirmation };
+// 每次确认前的工具记录与该确认一起归档；服务端下一次请求的 round 会重新从 0 开始。
+export type IntentAnswerRound = { intro: string; group: IntentConfirmation; precedingRounds?: AgentRound[] };
 export type LocalDeletionStage = "identify" | "check" | "waiting" | "needs-target" | "deleted" | "kept" | "simulated" | "failed";
 
 export type ChatInputSend = (
