@@ -53,6 +53,55 @@ test("演示: 标题无hover底、排序菜单与手动跨组插入/项目重排
  await withPage(browser,app,async({page})=>{
    await page.waitForSelector("[data-sidebar-pinned-task='9101']");
    const original=await keys(page);
+   const add="[data-sidebar-drop-ignore] [aria-label='新建项目']", fold="[aria-label='折叠所有项目']", projectHeader="[data-sidebar-drop-ignore]:has([aria-label='新建项目'])";
+   const geometry=selector=>page.$eval(selector,node=>({x:node.getBoundingClientRect().x,opacity:getComputedStyle(node).opacity}));
+   await page.mouse.move(450,500);
+   await page.waitForFunction(s=>getComputedStyle(document.querySelector(s)).opacity==="0",{},add);
+   const rightmost=(await geometry(add)).x;
+   await page.click("[data-sidebar-pinned-project='9001']");
+   await page.waitForSelector(fold);
+   await page.mouse.move(450,500);
+   await page.waitForFunction(s=>getComputedStyle(document.querySelector(s)).opacity==="0",{},add);
+   assert.equal((await geometry(fold)).x,rightmost,"折叠入口常驻最右");
+   await page.hover(projectHeader);
+   await page.waitForFunction(s=>getComputedStyle(document.querySelector(s)).opacity==="1",{},add);
+   assert.equal((await geometry(fold)).x,rightmost,"悬停显示加号时折叠位置不移动");
+   assert.equal((await geometry(add)).x,rightmost-32,"两个图标间保持原8px间距");
+   await page.mouse.move(450,500);
+   await page.waitForFunction(s=>getComputedStyle(document.querySelector(s)).opacity==="0",{},add);
+   await page.focus(add);
+   await page.waitForFunction(s=>getComputedStyle(document.querySelector(s)).opacity==="1",{},add);
+   await page.click(add);
+   await page.waitForSelector('input[placeholder="请输入项目名称"]');
+   await page.keyboard.press("Escape");
+   await page.waitForFunction(()=>!document.querySelector('input[placeholder="请输入项目名称"]'));
+   const separator='[role="separator"][aria-label="调整侧边栏宽度"]';
+   await page.focus(separator);await page.keyboard.down("Shift");await page.keyboard.press("ArrowLeft");await page.keyboard.up("Shift");
+   await page.waitForFunction(s=>document.querySelector(s).getAttribute("aria-valuenow")==="200",{},separator);
+   await page.hover(projectHeader);
+   await page.waitForFunction(s=>getComputedStyle(document.querySelector(s)).opacity==="1",{},add);
+   assert.equal((await geometry(fold)).x-(await geometry(add)).x,32);
+   await page.focus(separator);await page.keyboard.press("Home");
+   await page.waitForFunction(s=>document.querySelector(s).getAttribute("aria-valuenow")==="240",{},separator);
+   // Heading actions use the ordinary side-row hover, not its deeper nested-action fill.
+   for(const dark of [false,true]){
+     await page.evaluate(value=>document.documentElement.classList.toggle("dark",value),dark);
+     const color=async selector=>{
+       await page.hover(selector);await page.waitForFunction(s=>getComputedStyle(document.querySelector(s)).backgroundColor==="rgb(242, 242, 242)",{},selector);
+       return page.$eval(selector,n=>getComputedStyle(n).backgroundColor);
+     };
+     const rowColor=await color("[data-sidebar-drag-row='project:9002']");
+     for(const selector of ["[data-sidebar-drop-ignore] [aria-label='新建项目']","[aria-label='折叠所有项目']",trigger]) assert.equal(await color(selector),rowColor);
+     await page.hover("[data-sidebar-drag-row='project:9002']");
+     await page.hover("[data-sidebar-drag-row='project:9002'] [aria-label='项目更多操作']");
+     assert.equal(await page.$eval("[data-sidebar-drag-row='project:9002'] [aria-label='项目更多操作']",n=>getComputedStyle(n).backgroundColor),"rgba(0, 0, 0, 0.06)");
+   }
+   await page.evaluate(()=>document.documentElement.classList.remove("dark"));
+   await page.click(fold);
+   await page.waitForFunction(s=>!document.querySelector(s),{},fold);
+   await page.hover(projectHeader);
+   await page.waitForFunction(s=>getComputedStyle(document.querySelector(s)).opacity==="1",{},add);
+   assert.equal((await geometry(add)).x,rightmost,"无折叠入口时加号占最右位置");
    const header=await page.$("[data-sidebar-pinned] [data-sidebar-drop-ignore] > button");
    await header.hover();
    assert.equal(await header.evaluate(n=>getComputedStyle(n).backgroundColor),"rgba(0, 0, 0, 0)");

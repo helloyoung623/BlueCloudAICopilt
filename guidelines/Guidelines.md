@@ -140,7 +140,12 @@ so it sits 8px from the row's right edge.
 ## Sidebar pinned ordering
 
 Group headings (Pinned, Projects, Tasks) have no whole-row hover fill; retain
-existing row, selected, and individual icon-button states. Show the Pinned
+existing row and selected states. The standalone Pinned More, Projects add
+and collapse-all heading icon buttons use the same light hover fill (#f2f2f2)
+as ordinary task/project rows, not the deeper in-row action hover. The Projects
+add button appears on heading hover or focus (always accessible on the touch
+drawer). When collapse-all exists, it stays at the right edge and add appears
+to its left; otherwise add appears at the right edge. Show the Pinned
 24px More icon on hover/focus, and the existing operation menu 4px below its
 bottom-left corner (viewport-aware), with “Pinned order”, “Recently updated”
 (default), and “Manual order”. Use the existing selected 500 weight and 16px

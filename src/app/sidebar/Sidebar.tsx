@@ -1420,7 +1420,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           <button type="button" aria-label={t("置顶排序")} aria-haspopup="menu"
             aria-expanded={Boolean(pinnedSortAnchor)} data-sidebar-pinned-sort-trigger
             onClick={event => setPinnedSortAnchor(pinnedSortAnchor ? null : event.currentTarget)}
-            className={`absolute right-[4px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] transition-opacity hover:bg-[#e6e6e6] focus-visible:opacity-100 focus-visible:pointer-events-auto ${pinnedSortAnchor ? "bg-[#f2f2f2]" : drag === null ? "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto" : "opacity-0 pointer-events-none"}`}>
+            className={`absolute right-[4px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] transition-opacity hover:bg-[#f2f2f2] focus-visible:opacity-100 focus-visible:pointer-events-auto ${pinnedSortAnchor ? "bg-[#f2f2f2]" : drag === null ? "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto" : "opacity-0 pointer-events-none"}`}>
             <img src="/assets/workbench-nav-more.svg" alt="" className="size-[16px] opacity-[0.43]" />
           </button>
           {pinnedSortAnchor && <PinnedSortMenu anchor={pinnedSortAnchor} mode={pinnedSort.mode}
@@ -1645,7 +1645,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               type="button"
               aria-label={t("新建项目")}
               onClick={() => setCreateProjectOpen(true)}
-              className="absolute right-[4px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--Background-Gray-Hover,#E6E6E6)]"
+              className={`absolute ${hasExpandedProjects ? "right-[36px]" : "right-[4px]"} top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2] transition-opacity ${itemDragging ? "opacity-0 pointer-events-none" : mobile ? "" : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto"}`}
             >
               <img src="/assets/project-add.svg" alt="" className="shrink-0" />
             </button>
@@ -1657,7 +1657,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 type="button"
                 aria-label={t("折叠所有项目")}
                 onClick={() => setExpandedProjectIds(new Set())}
-                className="absolute right-[36px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--Background-Gray-Hover,#E6E6E6)]"
+                className="absolute right-[4px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
               >
                 <img src="/assets/sidebar-collapse.svg" alt="" className="shrink-0" />
               </button>
