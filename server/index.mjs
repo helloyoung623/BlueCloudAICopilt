@@ -27,7 +27,8 @@ import { createClarificationJudge } from './clarification-judge.mjs'
 import { readHttpServerConfig, startHttpServer, sendJson, sse } from './http-server.mjs'
 import { readLimit } from './guards.mjs'
 import { sanitizeAutomationSeed } from './automation-seed.mjs'
-import { validateMaterials, runMaterialTurn } from './chat-materials.mjs'
+import { validateMaterials, runMaterialTurn, runPastedTableTurn } from './chat-materials.mjs'
+import { pastedTableQuery } from './csv-question.mjs'
 import { needsSavedOperation } from './tool-authorization.mjs'
 import { detectIntent } from './intent.mjs'
 import { assessWorkbenchRequest } from './workbench-clarify.mjs'
@@ -248,14 +249,16 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     return -1
   })()
   const rawLastUserText = messages[lastUserMessageIndex]?.content ?? ''
+  const pasted = body.materials === undefined && !scheduledOwner && !body.automationRun && !body.workbench
+    && !body.automationSeed && !body.continuation ? pastedTableQuery(rawLastUserText) : null
   // 「排除了默认格式、还没定替代格式」的调研请求，用户往往只回一句「用 PDF / Markdown」。
   // 这句回答只更新**格式状态**，用户原话一个字都不改：主题（新能源）、限定语和额外要求
   // （「重点分析价格趋势」）都留在原话里，后面的意图判定、检索主题、报告标题与提示词都用它。
   // 以前把「用 PDF」拼回原话、再删掉原话里的格式小句，整句会被删掉（「但不要Word…」是同一句），
   // 主题和要求一起丢，于是又去追问格式、或者干脆进不了报告流程。
   const reportPlan = resolveReportPlan(
-    rawLastUserText,
-    lastUserMessageIndex === messages.length - 1 ? messages : [],
+    pasted?.question ?? rawLastUserText,
+    !pasted && lastUserMessageIndex === messages.length - 1 ? messages : [],
   )
   if (reportPlan.answer) {
     // 模型看到的历史最后一句只是「用 PDF」，容易只回「好的」：补一句系统说明。
@@ -291,10 +294,10 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
 
   const lastUserText = reportPlan.question
   const explicitWorkbench = body.workbench === true
-  const workbenchPlan = assessWorkbenchRequest(messages, { explicitWorkbench, continuation })
+  const workbenchPlan = pasted ? { mode: 'none' } : assessWorkbenchRequest(messages, { explicitWorkbench, continuation })
   const reading = body.materials !== undefined
   const workbenchNeedsClarify = !reading && workbenchPlan.mode === 'clarify'
-  const intent = reading ? { mode: 'chat', reason: 'chat:materials' } : workbenchNeedsClarify
+  const intent = reading || pasted ? { mode: 'chat', reason: 'chat:materials' } : workbenchNeedsClarify
     ? { mode: 'chat', reason: 'workbench:clarify' }
     : (explicitWorkbench || workbenchPlan.mode === 'build')
       ? { mode: 'workbench', reason: workbenchPlan.clarified ? 'workbench:clarified' : (explicitWorkbench ? 'explicit:workbench' : 'workbench:noun+action') }
@@ -305,7 +308,7 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
 
   // 调研报告：与意图正交的判定（普通新闻、解释「什么是调研」都不命中）。
   // 三个通道不吃报告：工作台轮次（页面结构另走 JSON 通道）、自动化「立即执行」、新建任务弹窗。
-  const reportAllowed = !reading && body.automationRun !== true
+  const reportAllowed = !reading && !pasted && body.automationRun !== true
     && !automationSeed
     && intent.mode !== 'workbench'
     && intent.mode !== 'ppt'
@@ -345,7 +348,8 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
     || /(?:生成|导出|制作|创建|下载|输出).{0,16}(?:报告|工作台|PDF|Word|docx)/i.test(rawLastUserText))
   const operationUnconfirmed = body.operationUnconfirmed === true
   if (operationUnconfirmed && needsSavedOperation({
-    reportRound, workbenchRound, workbenchNeedsClarify, intentMode: intent.mode, automationSeed, messages, continuation, lastUserText,
+    reportRound, workbenchRound, workbenchNeedsClarify, intentMode: intent.mode, automationSeed,
+    messages: pasted ? [] : messages, continuation, lastUserText,
   })) {
     sendJson(res, 409, { error: '聊天记录未保存到云端，请重试。', outcome: 'not_executed', retryable: true })
     return
@@ -542,6 +546,7 @@ async function runChat(req, res, {scheduledOwner=null}={}) {
       await runMaterialTurn(ctx, rawLastUserText, materials, unsupportedDelivery)
       return
     }
+    if (pasted) return runPastedTableTurn(ctx, pasted)
     checkpoint = await openCheckpoint(input)
     const { saver, persistent: persistentCheckpoint } = checkpoint
     const graph = buildChatGraph(ctx, { checkpointer: saver })

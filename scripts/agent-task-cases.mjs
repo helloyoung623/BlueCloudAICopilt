@@ -61,16 +61,37 @@ function chat(question, activeToolNames, replies, options = {}) {
   return { ctx, state, task, end: () => end, automationResult: () => automationResult, invoke: (input = state) => graph.invoke(input, config) }
 }
 
-async function expense(useTool, multi = false) {
-  const replies = [answer(useTool ? '剩余预算为 3007 元。' : '已经计算完毕。')]
-  if (useTool) replies.unshift(tools(call('calculate', { expression: '8000-3268-1725' })))
-  const question = multi ? '预算8000元，扣除3268元与1725元，计算余额，再给出建议。' : '计算8000元扣除3268元与1725元后的余额。'
-  const f = chat(question, ['calculate'], replies)
+function calculationReceipt(entry, expression, result) {
+  return entry?.ok === true && entry.name === 'calculate' && JSON.parse(entry.raw).expression === expression
+    && entry.output.expression === expression && entry.output.result === result
+}
+
+async function expense(mode) {
+  const expression = '8000-3268-1725'
+  const allowed = mode !== 'reply-only'
+  const replies = mode === 'repaired' ? [answer('剩余预算为 3006 元。')]
+    : !allowed ? [answer('已经计算完毕。')]
+      : [tools(call('calculate', { expression })), answer('剩余预算为 3007 元。')]
+  const question = mode === 'unverified' ? '预算8000元，扣除3268元与1725元，计算余额，再给出建议。' : '计算8000元扣除3268元与1725元后的余额。'
+  const f = chat(question, allowed ? ['calculate'] : [], replies)
   const state = await f.invoke()
-  const delivered = state.toolLog.some(t => t.ok && t.name === 'calculate' && t.output.result === 3007)
-    && f.end()?.plainText.includes('3007')
-  return { outcome: f.task.finish(), delivered, valid: Boolean(f.end()) && state.toolLog.length === Number(useTool)
-    && (!multi || state.tasks.some(t => t.status === 'unchecked')) }
+  const text = f.end()?.plainText ?? ''
+  const delivered = calculationReceipt(state.toolLog[0], expression, 3007)
+    && /\b3007\b/.test(text) && !text.includes('3006')
+  return { outcome: f.task.finish(), delivered, valid: Boolean(text) && !replies.length
+    && state.toolLog.length === Number(allowed) && (allowed ? delivered : !/已经计算完毕|3007/.test(text))
+    && (mode !== 'unverified' || state.tasks.some(t => t.status === 'unchecked')) }
+}
+
+async function expenseChain() {
+  const expected = [['1200*3', 3600], ['3600*80%', 2880], ['2880-100', 2780]]
+  const f = chat('先计算1200×3，再乘以80%，再减去100', ['calculate'], [])
+  const state = await f.invoke()
+  const text = f.end()?.plainText ?? ''
+  return { outcome: f.task.finish(),
+    valid: state.toolLog.length === expected.length && state.execution.used === expected.length
+      && expected.every(([expression, result], i) => calculationReceipt(state.toolLog[i], expression, result)),
+    delivered: expected.every(([expression, result]) => text.includes(expression + ' = ' + result)) }
 }
 
 async function search(mode) {
@@ -243,10 +264,11 @@ async function report(pending) {
 
 const scenario = (id, status, run, expectations) => ({ id, expected: { status, ...expectations }, run })
 export const taskCases = [
-  scenario('expense.balance', 'completed', () => expense(true)),
-  scenario('expense.unverified', 'partial', () => expense(true, true)),
-  // Known runtime false completion is fixed by the current-turn delivery gate.
-  scenario('expense.reply-only', 'failed', () => expense(false)),
+  scenario('expense.balance', 'completed', () => expense('balance')),
+  scenario('expense.unverified', 'partial', () => expense('unverified')),
+  scenario('expense.reply-only', 'failed', () => expense('reply-only')),
+  scenario('expense.repaired', 'completed', () => expense('repaired')),
+  scenario('expense.chain', 'completed', expenseChain),
   scenario('search.recovered', 'completed', () => search('recovered'), { recovered: true }),
   scenario('search.partial', 'partial', () => search('partial')),
   scenario('search.budget', 'partial', () => search('limited'), { denied: 1 }),

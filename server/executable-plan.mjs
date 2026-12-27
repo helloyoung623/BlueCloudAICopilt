@@ -34,6 +34,39 @@ function operation(goal, pages) {
   return null
 }
 
+// 仅整句都是连算时才允许省略「上一步的结果」。不把扩展语法交给写入条件解析。
+function calculationChain(question) {
+  const goals = question.trim().replace(/[。？！?!]+$/, '')
+    .split(/(?:[，,；;。]\s*)?(?:然后再?|最后再?|再)/).map(goal => goal.trim())
+  if (goals.length < 2 || goals.length > 6 || goals.some(goal => !goal || goal.length > 120)) return null
+  const first = /^(?:(?:请你?|麻烦你|帮我|先)\s*)*(?:计算|算一下|算出|算)[：:\s]*([\d+*/().%^×÷％\s-]+)$/.exec(goals[0])?.[1]
+  if (!first || !/\d/.test(first) || /[\d.]\s+[\d.]/.test(first)) return null
+  const expression = first.replace(/\s/g, '').replace(/×/g, '*').replace(/÷/g, '/').replace(/％/g, '%')
+  const steps = [{ id: 1, name: 'calculate', direct: true, args: { expression } }]
+  for (const goal of goals.slice(1)) {
+    const step = { id: steps.length + 1, name: 'calculate', direct: true }
+    const text = goal.replace(/^(?:计算|求|算出|把|将|取)?\s*(?:(?:上一步|前一步)(?:的?结果)?|该结果|上述结果|结果)\s*/, '')
+    const power = /^的?(平方|立方)$/.exec(text)
+    if (power) {
+      steps.push({ ...step, suffix: power[1] === '平方' ? '^2' : '^3' })
+      continue
+    }
+    const match = /^(加上?|减去?|乘以?|除以|的)\s*(-?\d+(?:\.\d+)?)\s*([%％]?)$/.exec(text)
+    if (!match) return null
+    const [, verb, value, percent] = match
+    if (verb === '的' && (!percent || text === goal)) return null
+    const operator = ({ 加: '+', 减: '-', 乘: '*', 除: '/', 的: '*' })[verb[0]]
+    // “加上 20%”可能是按原数增长，也可能是加 0.2，不代替用户选口径。
+    if (percent && (operator === '+' || operator === '-')) {
+      steps.push({ ...step, blocked: true })
+      continue
+    }
+    const operand = value.startsWith('-') ? '(' + value + ')' : value
+    steps.push({ ...step, suffix: operator + operand + (percent ? '%' : '') })
+  }
+  return { tasks: goals.map((goal, i) => ({ id: i + 1, goal, status: 'pending' })), steps }
+}
+
 // 条件只能引用紧邻且已成功的计算。未识别的前置条件不能作为普通文字项越过。
 function previousNumber(log) {
   const prior = log.at(-1)
@@ -101,6 +134,8 @@ function bindWriteCondition(write, tasks, steps) {
 }
 
 export function executablePlan(question) {
+  const chain = calculationChain(question)
+  if (chain) return chain
   // 含写入的复杂请求若无法安全拆解，不能退回无步骤约束的普通工具循环。
   const unsupported = () => {
     const name = requestsAutomationCreation(question) ? 'create_automation' : /删除(?:测试)?笔记/.test(question) ? 'debug_delete_note' : null

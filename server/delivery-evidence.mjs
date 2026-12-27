@@ -19,12 +19,24 @@ export function explicitCalculation(question) {
   // Entire arithmetic instruction only; no quoted examples or discussion of
   // how to calculate. Recognize the particular, unambiguous currency subtraction.
   const clean = original.replace(/^(?:请你|麻烦你|帮我|请|\s)+/, '').replace(/[。？！.!?]+$/, '').trim()
-  const math = /^(?:计算|算一下|算出|算|calculate\s+|compute\s+|what is\s+)[\s：:]*([\d+*/().%^×÷\s-]+?)(?:\s*(?:约等于多少|等于多少|是多少|的结果))?(?:[，,\s]*(?:保留\s*\d{1,2}\s*位小数|求近似值))?$/i.exec(clean)
-  if (math && /\d/.test(math[1]) && /[+*/%^×÷-]/.test(math[1])) return { expression:normal(math[1]), label:'计算结果', extra:false }
+  const math = /^(?:计算|算一下|算出|算|calculate\s+|compute\s+|what is\s+)[\s：:]*([\d+*/().%^×÷\s-]+?)(?:\s*(?:约等于多少|等于多少|是多少|的结果))?(?:[，,\s]*(?:保留\s*\d{1,2}\s*位小数|求近似值))?$/i.exec(clean.replace(/\s+/g, ' ').replaceAll('％', '%'))
+  if (math && /\d/.test(math[1]) && /[+*/%^×÷-]/.test(math[1]) && !/[\d.]\s+[\d.]/.test(math[1])) {
+    return { expression:normal(math[1]), label:'计算结果', extra:false }
+  }
   const amount = '(\\d+(?:\\.\\d+)?)'
-  const budget = new RegExp(`^(?:计算|预算)\\s*${amount}\\s*元[，,\\s]*扣除\\s*${amount}\\s*元\\s*(?:与|和|、|及)\\s*${amount}\\s*元(?:后的余额|[，,\\s]*计算余额)(?:[，,\\s]*(再(?:给出|提出)\\s*[^；;。]+))?$`).exec(clean)
+  const budget = new RegExp(`^(?:计算|预算)\\s*${amount}\\s*元[，,\\s]*扣除\\s*${amount}\\s*元\\s*(?:与|和|、|及)\\s*${amount}\\s*元(?:后的余额|[，,\\s]*(?:计算余额|还剩多少(?:钱|元)?|余额是多少))(?:[，,\\s]*(再(?:给出|提出)\\s*[^；;。]+))?$`).exec(clean)
   if (budget) return { expression:`${budget[1]}-${budget[2]}-${budget[3]}`, label:'剩余预算', budget:true, extra:Boolean(budget[4]) }
   return null
+}
+
+// 只补漏算或算错对象的单一任务。失败的工具、已有正确回执和带有其他目标的轮次均不重放。
+export function missingCalculation({ input, tasks, toolLog }) {
+  if (input.automationSeed || input.continuation || input.automationRun || input.scheduled || input.reportFormats?.length
+    || tasks?.length || toolLog.some(entry => entry.name !== 'calculate' || !entry.ok)) return null
+  const target = explicitCalculation(input.lastUserContent)
+  if (!target || target.extra || target.expression.length > 200
+    || toolLog.some(entry => normal(entry.output?.expression) === target.expression)) return null
+  return target.expression
 }
 
 function exactNumber(value, expected, question) {
@@ -204,6 +216,25 @@ function boundEvidence(state) {
   })
 }
 
+// 只解释实际失败的这一项，不能拿其他算式的错误代替。计算器的内部错误不回显。
+function calculationIssue(state, explicit, first) {
+  const step = state.planSteps?.find(s => s.id === first.id && s.direct)
+  if (!step && !explicit) return null
+  const where = step ? '第' + step.id + '步' : '本次计算'
+  const failed = step ? state.toolLog[step.logIndex] : state.toolLog.find(entry => {
+    if (entry.name !== 'calculate' || entry.ok) return false
+    try { return normal(JSON.parse(entry.raw).expression) === explicit.expression } catch { return false }
+  })
+  const error = failed?.name === 'calculate' && !failed.ok && (!step || failed.callId === step.callId)
+    ? failed.output?.error : ''
+  if (step?.blocked || /百分比.*歧义/.test(error)) {
+    return where + '的百分比运算有歧义，请改用明确的乘除或小数表达式。'
+  }
+  if (error === '除数不能为零') return where + '的除数为零，无法继续计算。'
+  if (step) return where + '未取得有效结果，已停止后续计算。'
+  return null
+}
+
 export function verifyDelivery(state,answerHtml) {
   const question=state.input.lastUserContent
   // Quoted or supplied text is content to transform, not a new execution
@@ -225,10 +256,12 @@ export function verifyDelivery(state,answerHtml) {
     || item.name==='get_weather' && (/气温|温度|最高|最低/.test(item.goal)||/\d\s*(?:°C|℃|摄氏度|度)/i.test(answer)) && !weatherShown(answer,item,items,question)
     || item.name==='get_current_time' && !timeShown(answer,item,items,question)
     || item.name==='stock_quote' && (/股价|价格|多少|报价|收盘|点位|点数/.test(item.goal)||numberClaims(answer,'(?:当前价格|当前股价|股价|现价|报价|价格)').length>0) && !stockShown(answer,item,items,question)))
-  if (!missing.length && !wrong.length) return {text:answerHtml}
+  if (answer && !missing.length && !wrong.length) return {text:answerHtml}
   const confirmed=items.filter(item=>item.verified)
   const lines=confirmed.map(item=>`<p>${facts(item,question)}</p>`)
-  if (missing.length) lines.push(`<p>没有找到与其余要求对应的成功执行记录，无法确认完成：${missing.map(item=>escape(item.goal??item.label??item.name)).join('、')}。</p>`)
+  const issue = missing.length && calculationIssue(state, explicit, missing[0])
+  if (issue) lines.push('<p>' + issue + '</p>')
+  else if (missing.length) lines.push(`<p>没有找到与其余要求对应的成功执行记录，无法确认完成：${missing.map(item=>escape(item.goal??item.label??item.name)).join('、')}。</p>`)
   // A proven calculation can be deterministically corrected without another
   // model call. Never present unrelated tool output as the missing target.
   const extra=explicit?.extra || (state.tasks??[]).some(task=>!items.some(item=>item.id===task.id))

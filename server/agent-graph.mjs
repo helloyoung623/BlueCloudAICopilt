@@ -9,7 +9,7 @@ import { comparisonPlan, comparisonGaps, runSearchBatch } from './search-batch.m
 import { allowsResearch, researchFacets, researchRounds } from './research-rounds.mjs'
 import { requestedPages, userUrls } from './web-reader.mjs'
 import { canStartStep, conditionalWrite, executablePlan, matchesStep, recordStep, stepArgs } from './executable-plan.mjs'
-import { verifyDelivery } from './delivery-evidence.mjs'
+import { explicitCalculation, missingCalculation, verifyDelivery } from './delivery-evidence.mjs'
 import { needsPlan, planTasks, reviewTasks } from './task-plan.mjs'
 import { READ_URL_TOOL, TOOL_META, executeTool, toolNotAllowed, validToolArgs, isBroadTodayNewsRequest, weatherLocationGrounded } from './tools.mjs'
 import { executionBudget } from './execution-budget.mjs'
@@ -53,6 +53,11 @@ export const RECURSION_LIMIT = 100
 // 撞上限时不再中止，而是撤掉工具强制模型用已有结果收口作答。
 const MAX_AGENT_STEPS = 12
 const WEATHER_LOCATION_QUESTION = '请问您想查询哪个城市或地点的天气？'
+
+function isCalculationChain(state) {
+  return state.planSteps?.length > 0 && state.tasks.length === state.planSteps.length
+    && state.planSteps.every(step => step.direct && step.name === 'calculate')
+}
 
 const EXECUTION_OUTCOMES = new Set(['executed', 'not_executed', 'unknown'])
 function writeAheadError(code, message) {
@@ -194,6 +199,7 @@ export function buildChatGraph(ctx, options = {}) {
     const urls = userUrls(question)
     const report = Boolean(state.input.reportFormats?.length)
     const complex = !state.input.automationSeed && (needsPlan(question) || (!report && conditionalWrite(question)))
+      && explicitCalculation(question)?.extra !== false
     const plan = complex && !report && !state.input.continuation && executablePlan(question)
     const tasks = plan?.tasks ?? (complex ? await planTasks(ctx, question, report) : [])
     if (ctx.isClosed() || ctx.signal?.aborted) return {}
@@ -296,7 +302,7 @@ export function buildChatGraph(ctx, options = {}) {
         ctx.taskSignal?.('unsupported')
         return stopPlan()
       }
-      const direct = current.suffix?.startsWith('^') ? stepArgs(current, state.toolLog) : current.args
+      const direct = current.direct || current.suffix?.startsWith('^') ? stepArgs(current, state.toolLog) : current.args
       if (direct) {
         const calls = [{ id: randomUUID(), type: 'function', function: { name: current.name, arguments: JSON.stringify(direct) } }]
         return {
@@ -304,6 +310,11 @@ export function buildChatGraph(ctx, options = {}) {
           ...pendingWithApprovals(calls, 'model', state),
         }
       }
+    }
+    // 纯算式没有额外文字任务。逐步核对回执并生成算式和结果，避免再让模型重算或改写数字。
+    if ((!current && isCalculationChain(state)) || flags.calculationRepair) {
+      // 留空草稿，finalize 的 verifyDelivery 只用核实过的回执生成正文。
+      return { final: { answer: '', text: '', textChunks: [], newsFailed: false }, next: 'finalize' }
     }
     // 链接阅读是用户明确要求的只读步骤，不能靠模型猜测是否有联网能力。
     const pages = requestedPages(state.input.lastUserContent)
@@ -606,6 +617,18 @@ export function buildChatGraph(ctx, options = {}) {
           flags: { ...flags, fakeToolTried: true },
           capped,
           ...pendingWithApprovals([{ id: tcId, function: { name: fakeName, arguments: JSON.stringify(fakeArgs) } }], 'fake', state),
+        }
+      }
+      // 只补一次本轮原话里的完整算式。仍走正常工具授权、预算、执行和事件通路。
+      if (!planned && !reportRound && !capped && !background && access.allows('calculate')) {
+        const expression = missingCalculation(state)
+        if (expression && budget.canRun('calculate', { expression })) {
+          const calls = [{ id: randomUUID(), type: 'function', function: { name: 'calculate', arguments: JSON.stringify({ expression }) } }]
+          return {
+            conversation: [...nextConversation, { role: 'assistant', content: '', tool_calls: calls }],
+            flags: { ...flags, calculationRepair: true },
+            ...pendingWithApprovals(calls, 'model', state),
+          }
         }
       }
       const skippedConfirmation = /^[^\n]+\n已跳过$/.test(state.input.lastUserContent?.trim() ?? '')
@@ -1016,7 +1039,7 @@ export function buildChatGraph(ctx, options = {}) {
     if (state.tasks?.length) finalAnswer = stripExtraDate(finalAnswer, state.input.lastUserContent) || finalAnswer
     const gaps = state.tasks?.filter(t => t.status === 'missing') ?? []
     if (state.tasks?.some(t => t.status === 'unchecked')) ctx.taskSignal?.('unverified')
-    if (gaps.length) {
+    if (gaps.length && !isCalculationChain(state)) {
       const labels = gaps.map(t => t.goal.replace(/[。；]+$/, '')).join('、').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       finalAnswer += `<p>以下要求未能确认完成：${labels}。</p>`
     }
