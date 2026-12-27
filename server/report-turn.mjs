@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { observeEvent } from './agent-metrics.mjs'
+import { observeEvent, startModelAttempt } from './agent-metrics.mjs'
 import { reviewTasks } from './task-plan.mjs'
 import { researchRounds } from './research-rounds.mjs'
 import TOOL_ICONS from './tool-icons.json' with { type: 'json' }
@@ -107,6 +107,7 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
       const signal = typeof AbortSignal.any === 'function'
         ? AbortSignal.any([controller.signal, callController.signal])
         : controller.signal
+      const meter = startModelAttempt('report')
       try {
         const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
           method: 'POST',
@@ -128,6 +129,7 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
           throw Object.assign(new Error(describeUpstreamResponse(upstream.status, detail)), { code: upstream.status })
         }
         const data = await upstream.json()
+        meter.usage(data?.usage)
         const raw = data?.choices?.[0]?.message?.content
         if (typeof raw === 'string' && raw.trim()) return raw
       } catch (error) {
@@ -135,6 +137,7 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
         // 只记录原因，不带 key / URL 原文进事件
         console.error('报告整理失败：', error?.message ?? 'unknown')
       } finally {
+        meter.finish()
         clearTimeout(timer)
       }
     }

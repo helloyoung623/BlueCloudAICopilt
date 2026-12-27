@@ -1,3 +1,4 @@
+import { startModelAttempt } from './agent-metrics.mjs'
 // 工作台意图确认（纯函数，零依赖，可单测）。
 //
 // 目标：当用户只说一句模糊的「帮我搭建一个项目管理工作台」时，先停下来和用户确认
@@ -282,6 +283,7 @@ export async function generateWorkbenchClarifyPlan({
     const mergedSignal = typeof AbortSignal.any === 'function' && signal
       ? AbortSignal.any([signal, callController.signal])
       : (signal ?? callController.signal)
+    const meter = startModelAttempt('workbench_clarification')
     try {
       const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
         method: 'POST',
@@ -303,6 +305,7 @@ export async function generateWorkbenchClarifyPlan({
       })
       if (!upstream.ok) continue
       const data = await upstream.json()
+      meter.usage(data?.usage)
       const raw = data?.choices?.[0]?.message?.content ?? ''
       const jsonText = extractJsonObject(raw)
       if (!jsonText) continue
@@ -319,6 +322,7 @@ export async function generateWorkbenchClarifyPlan({
     } catch {
       if (signal?.aborted) return { ok: false, reason: 'aborted', questions: null }
     } finally {
+      meter.finish()
       clearTimeout(timer)
     }
   }

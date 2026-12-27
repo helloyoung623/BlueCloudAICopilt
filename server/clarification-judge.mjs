@@ -1,3 +1,4 @@
+import { startModelAttempt } from './agent-metrics.mjs'
 import { htmlToPlain } from './chat-text.mjs'
 import { looksLikeClarification, buildClarificationJudgeMessages, parseClarificationVerdict } from './clarification.mjs'
 import { fetchUpstream, describeUpstreamResponse } from './upstream.mjs'
@@ -21,6 +22,7 @@ export function createClarificationJudge({ controller, modelConfigs, state }) {
     try {
       for (const modelConfig of modelConfigs) {
         if (state.closed || controller.signal.aborted) return null
+        const meter = startModelAttempt('clarification')
         try {
           const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
             method: 'POST',
@@ -42,11 +44,14 @@ export function createClarificationJudge({ controller, modelConfigs, state }) {
             throw Object.assign(new Error(describeUpstreamResponse(upstream.status, detail)), { code: upstream.status })
           }
           const data = await upstream.json()
+          meter.usage(data?.usage)
           const raw = data?.choices?.[0]?.message?.content
           if (typeof raw === 'string' && raw.trim()) return parseClarificationVerdict(raw, userText)
         } catch (error) {
           if (state.closed || controller.signal.aborted) return null
           console.warn('意图确认判定失败，保留原文：', error?.message ?? 'unknown')
+        } finally {
+          meter.finish()
         }
       }
     } finally {

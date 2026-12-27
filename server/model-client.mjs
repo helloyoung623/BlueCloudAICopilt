@@ -1,3 +1,4 @@
+import { startModelAttempt } from './agent-metrics.mjs'
 import { modelContext } from './turn-context.mjs'
 import { withModelFallback } from './model-access.mjs'
 import { fetchUpstream, describeUpstreamResponse } from './upstream.mjs'
@@ -56,6 +57,7 @@ export function createModelClient(scope) {
     // 不含模型名 / 地址 / 密钥，也不进正常事件的正文。
     let firstByteAt = 0
     let receivedBytes = 0
+    const meter = startModelAttempt(options.phase === 'draft' ? 'draft' : 'chat')
     try {
       // 连不上（跨境丢包）时自动再试一次：握手阶段失败还没消费任何流，重试是安全的。
       const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
@@ -105,7 +107,10 @@ export function createModelClient(scope) {
           if (!data) continue
           let parsed
           try { parsed = JSON.parse(data) } catch { continue }
-          if (parsed?.usage) scope.ctx.usage = parsed.usage
+          if (parsed?.usage) {
+            scope.ctx.usage = parsed.usage
+            meter.usage(parsed.usage)
+          }
           if (parsed?.choices?.[0]?.finish_reason) finishReason = parsed.choices[0].finish_reason
           const delta = parsed?.choices?.[0]?.delta ?? {}
 
@@ -157,6 +162,7 @@ export function createModelClient(scope) {
       }
       throw error
     } finally {
+      meter.finish()
       clearTimeout(callTimer)
     }
   }

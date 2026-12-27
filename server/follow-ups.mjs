@@ -1,3 +1,4 @@
+import { startModelAttempt } from './agent-metrics.mjs'
 import { fetchUpstream } from './upstream.mjs'
 import { FOLLOWUP_SYSTEM_PROMPT } from './chat-prompts.mjs'
 import { htmlToPlain } from './chat-text.mjs'
@@ -30,6 +31,7 @@ export async function generateFollowUps(config, { userText, answerHtml, modelCon
   let best = []
   for (const modelConfig of modelConfigs) {
     for (let attempt = 0; attempt < 2; attempt++) {
+      const meter = startModelAttempt('followup')
       try {
         const upstream = await fetchUpstream(`${modelConfig.baseUrl}/chat/completions`, {
         method: 'POST',
@@ -48,6 +50,7 @@ export async function generateFollowUps(config, { userText, answerHtml, modelCon
       })
       if (!upstream.ok) continue
       const data = await upstream.json()
+      meter.usage(data?.usage)
       const raw = data?.choices?.[0]?.message?.content ?? ''
       const jsonText = String(raw).match(/\{[\s\S]*\}/)?.[0] ?? ''
       if (!jsonText) continue
@@ -68,6 +71,8 @@ export async function generateFollowUps(config, { userText, answerHtml, modelCon
         if (best.length === 3) return best
       } catch {
         if (signal?.aborted) return best
+      } finally {
+        meter.finish()
       }
     }
   }
