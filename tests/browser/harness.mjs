@@ -983,6 +983,12 @@ export async function attachGuard(page, mock) {
       void request.respond({ status: 204 });
       return;
     }
+    // Offline synthetic research source favicon, not a network request.
+    if (mock.offlineCompanyFavicon === true && ["https://example.org/favicon.ico", "https://example.net/favicon.ico"].includes(request.url())
+        && request.resourceType() === "image") {
+      void request.respond({ status: 204 });
+      return;
+    }
     let host = "";
     try {
       host = new URL(request.url()).hostname;

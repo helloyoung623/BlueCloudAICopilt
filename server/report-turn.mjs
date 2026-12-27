@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { observeEvent, startModelAttempt } from './agent-metrics.mjs'
 import { reviewTasks } from './task-plan.mjs'
 import { researchRounds } from './research-rounds.mjs'
+import { companyResearchPlan, companyReportGaps } from './company-research-coverage.mjs'
 import TOOL_ICONS from './tool-icons.json' with { type: 'json' }
 import { htmlToPlain } from './chat-text.mjs'
 import { fetchUpstream, describeUpstreamResponse } from './upstream.mjs'
@@ -96,8 +97,12 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
    * 由调用方退回 fallbackReport —— 绝不把半截内容当报告。
    * 迭代 modelConfigs 只是沿用现有降级顺序，不新增模型；请求里只有当前模型的配置。
    */
-  async function requestReportJson({ question, sources, draft, demo }) {
+  async function requestReportJson({ question, sources, draft, demo, companyCoverage }) {
     const messagesForReport = buildReportPrompt({ question, sources, draft, demo })
+    if(companyCoverage)messagesForReport.push({
+      role:'user',
+      content:'【本轮企业调研维度提示】请逐项整理下列固定维度，但必须以此前提供的本轮来源原文/摘要为准。编号仅是候选依据，不代表独立性、真实性或充分性。没有依据的维度只列入限制，不得编造正文要点。遇到已列明的冲突，只如实保留不同来源的差异及未核实状态，不选定单一数值。'+JSON.stringify(companyCoverage.dimensions.map(d=>({dimension:d.label,coverage:d.status,candidateSourceIds:d.sources,...(d.conflicts?{conflicts:d.conflicts,...(d.additionalConflicts?{additionalConflicts:d.additionalConflicts}:{})}:{})}))),
+    })
     for (const modelConfig of modelConfigs) {
       const remaining = turnRemainingMs()
       if (remaining < REPORT_MIN_MODEL_MS) break
@@ -149,7 +154,7 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
     const formats = (Array.isArray(state.input.reportFormats) ? state.input.reportFormats : [])
       .filter(format => REPORT_FORMATS.includes(format))
     const question = state.input.lastUserContent
-    const { sources, step, log, changed, limitation } = await researchRounds(scope.ctx, state)
+    const { sources, step, log, changed, limitation, companyCoverage } = await researchRounds(scope.ctx, state)
     if (controller.signal.aborted || scope.ctx.isClosed()) return
     // 增补后资料编号可能变化，结构化整理必须直接引用新的来源列表。
     const draft = changed ? '' : state.final?.answer ?? ''
@@ -174,7 +179,7 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
 
     let report = null
     if (sources.length) {
-      const raw = await requestReportJson({ question, sources, draft, demo })
+      const raw = await requestReportJson({ question, sources, draft, demo, companyCoverage })
       if (state.closed) return
       let blocked = []
       if (raw) {
@@ -204,6 +209,11 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
       ]
       const added = notes.filter(note => !(report.limitations ?? []).includes(note))
       if (added.length) report.limitations = [...(report.limitations ?? []), ...added]
+      if(companyCoverage){
+        const gaps=companyReportGaps(companyResearchPlan(state.input),companyCoverage,report)
+        if(gaps.length)report.limitations=[...(report.limitations??[]),'正文中未找到与对应来源相匹配的维度要点：'+gaps.join('、')+'。']
+        if(!companyCoverage.complete||gaps.length)report.complete=false
+      }
     }
     if (state.closed) return
 
@@ -273,6 +283,7 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
       // 这三件事不能都用「没有检索到资料」盖过去。
       const outcome = reportSearchOutcome(log)
       answer = NO_SOURCE_ANSWER[outcome] ?? NO_SOURCE_ANSWER['no-results']
+      if(companyCoverage&&limitation)answer+='<p>'+String(limitation).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>'
     } else {
       answer = renderReportHtml(report, { sources, demo, formats: files.map(file => file.format) })
       // The queue is not a user-facing feature. The original answer is
