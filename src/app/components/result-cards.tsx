@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { SmallTip } from "./task-artifacts";
 import { AiHighlight, AI_HIGHLIGHT_CSS } from "./ai-highlight";
 import { useLocale } from "../i18n";
+import { toast } from "../toast";
 
 /**
  * AI 回答内的搜索结果卡片（Figma AI-Chat-Component）：
@@ -60,11 +61,11 @@ const AVATAR_COLORS: Array<[string, string]> = [
 // 文件类型图标全部取自 Figma 9848:12480：folder 为黄色位图，table 为绿色表格，
 // slide 为橙色演示文稿，pdf 为红色文档。与参考稿的首行/次行/末行顺序一致。
 const FILE_ICONS: Record<OneDriveFile["kind"], string> = {
-  pdf: "/assets/card-file-pdf.svg",
-  pptx: "/assets/card-file-pptx.svg",
+  pdf: "/assets/attachment-pdf.svg",
+  pptx: "/assets/fe2e1.svg",
   site: "/assets/card-file-folder.png",
   docx: "/assets/card-file-pdf.svg",
-  xlsx: "/assets/card-file-table.svg",
+  xlsx: "/assets/attachment-excel.svg",
 };
 
 // 用 ResizeObserver 测卡片容器宽度，决定按钮「图标+文案」还是「仅图标+Tooltip」。
@@ -84,14 +85,12 @@ function useCardWidth(ref: React.RefObject<HTMLElement | null>) {
 }
 
 /** 卡片操作按钮：图标/文案始终固定（引用就是引用，不切勾不变文案）；去重提示由外层 toast 负责。 */
-function CardActionButton({ icon, label, payload, wide, onQuote }: {
+function CardActionButton({ icon, label, wide, onClick }: {
   icon: string;
   label: string;
-  payload: QuotePayload;
   wide: boolean;
-  onQuote?: (payload: QuotePayload) => void;
+  onClick: () => void;
 }) {
-  const onClick = () => onQuote?.(payload);
   const body = (
     <button type="button" aria-label={label} onClick={onClick}
       className={`aci-btn${wide ? " aci-btn--wide" : ""}`}>
@@ -107,11 +106,12 @@ function CardActionButton({ icon, label, payload, wide, onQuote }: {
 
 export function OneDriveCard({ files, onQuote }: { files: OneDriveFile[]; onQuote?: (payload: QuotePayload) => void }) {
   const { t } = useLocale();
+  const unavailable = () => toast.info(t("该功能正在开发中"));
   const ref = useRef<HTMLDivElement>(null);
   const width = useCardWidth(ref);
   const wide = width >= 560;
   return (
-    <div className="ac-wrap" ref={ref}>
+    <div className={`ac-wrap ac-files${wide ? " ac-files-wide" : ""}`} ref={ref}>
       <div className="ac-card">
         <div className="ac-head"><span>{t("文件")}</span></div>
         <div className="ac-scroll">
@@ -131,17 +131,19 @@ export function OneDriveCard({ files, onQuote }: { files: OneDriveFile[]; onQuot
                 quoteText: `${t("引用 OneDrive 文件：")}${f.name}${f.highlight ? ` (${f.highlight})` : ""}`,
               };
               return (
-                <div className="ac-file-row" key={`${f.name}-${i}`}>
-                  <img src={FILE_ICONS[f.kind]} alt="" className={`ac-file-icon${f.kind === "site" ? " ac-file-icon--folder" : ""}`} />
+                <div className={`ac-file-row${f.highlight ? " ac-file-row--semantic" : ""}`} key={`${f.name}-${i}`}>
+                  <div className="ac-file-icon-slot">
+                    <img src={FILE_ICONS[f.kind]} alt="" className={`ac-file-icon${f.kind === "site" ? " ac-file-icon--folder" : ""}`} />
+                  </div>
                   <div className="ac-file-meta">
                     <span className="ac-file-name">{f.name}</span>
-                    {f.highlight && <AiHighlight text={f.highlight} />}
+                    {f.highlight && <AiHighlight text={f.highlight} file />}
                     <span className="ac-file-sub">{f.meta}</span>
                   </div>
                   <div className="ac-card-actions">
-                    <CardActionButton icon="/assets/card-quote.svg" label={t("引用")} payload={payload} wide={wide} onQuote={onQuote} />
-                    <CardActionButton icon="/assets/card-download.svg" label={t("下载")} payload={payload} wide={wide} onQuote={onQuote} />
-                    <CardActionButton icon="/assets/card-open.svg" label={t("在 OneDrive 中打开")} payload={payload} wide={wide} onQuote={onQuote} />
+                    <CardActionButton icon="/assets/file-result-quote.svg" label={t("引用")} wide={wide} onClick={() => onQuote?.(payload)} />
+                    <CardActionButton icon="/assets/2aa92.svg" label={t("下载")} wide={wide} onClick={unavailable} />
+                    <CardActionButton icon="/assets/card-open.svg" label={t("在 OneDrive 中打开")} wide={wide} onClick={unavailable} />
                   </div>
                 </div>
               );
@@ -163,6 +165,7 @@ function MailAvatar({ sender, colorIndex }: { sender: string; colorIndex: number
 
 export function OutlookCard({ mails, onQuote }: { mails: OutlookMail[]; onQuote?: (payload: QuotePayload) => void }) {
   const { t } = useLocale();
+  const unavailable = () => toast.info(t("该功能正在开发中"));
   const ref = useRef<HTMLDivElement>(null);
   const width = useCardWidth(ref);
   const wide = width >= 560;
@@ -171,7 +174,7 @@ export function OutlookCard({ mails, onQuote }: { mails: OutlookMail[]; onQuote?
     <div className={`ac-wrap ac-outlook${wide ? " ac-wide" : ""}${wide720 ? " ac-wide-720" : ""}`} ref={ref}>
       <div className="ac-card ac-outlook-card">
         <div className="ac-head ac-outlook-head">
-          <img src="/assets/badge-outlook.svg" alt="" className="ac-outlook-icon" />
+          <img src="/assets/card-outlook-logo.png" alt="" className="ac-outlook-icon" />
           <span>Outlook</span>
         </div>
         <div className="ac-scroll">
@@ -196,17 +199,17 @@ export function OutlookCard({ mails, onQuote }: { mails: OutlookMail[]; onQuote?
                     </div>
                     <div className="ac-mail-secondline">
                       <span className="ac-mail-title">{m.title}</span>
-                      {/* 邮件标记旗标暂不显示 */}
                       {/* ≥720px：正文摘要与标题同行；<720px：摘要单独一行 */}
                       {wide720 && <span className="ac-mail-text ac-mail-text--inline">{m.body}</span>}
+                      {m.flagged !== undefined && <img className="ac-mail-flag" src={m.flagged ? "/assets/card-mail-flag-filled.svg" : "/assets/card-mail-flag-empty.svg"} alt="" aria-hidden />}
                     </div>
                     {!wide720 && <span className="ac-mail-text">{m.body}</span>}
                     {m.highlight && <AiHighlight text={m.highlight} />}
                   </div>
                   <div className="ac-card-actions ac-mail-actions">
-                    <CardActionButton icon="/assets/card-quote.svg" label={t("引用")} payload={payload} wide={wide} onQuote={onQuote} />
-                    <CardActionButton icon="/assets/card-open.svg" label={t("在 Outlook 中打开")} payload={payload} wide={wide} onQuote={onQuote} />
-                    <CardActionButton icon="/assets/card-more.svg" label={t("更多")} payload={payload} wide={wide} onQuote={onQuote} />
+                    <CardActionButton icon="/assets/file-result-quote.svg" label={t("引用")} wide={wide} onClick={() => onQuote?.(payload)} />
+                    <CardActionButton icon="/assets/card-open.svg" label={t("在 Outlook 中打开")} wide={wide} onClick={unavailable} />
+                    <CardActionButton icon="/assets/card-mail-more.svg" label={t("更多")} wide={wide} onClick={unavailable} />
                   </div>
                 </div>
               );
@@ -226,17 +229,25 @@ export const RESULT_CARD_CSS = `
 .ac-head{display:flex;align-items:center;gap:8px;padding:0 8px;color:rgba(0,0,0,.88);font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);letter-spacing:.001em;flex-shrink:0}
 .ac-scroll{overflow-y:auto;max-height:560px}
 .ac-list{display:flex;flex-direction:column;gap:8px}
-.ac-file-row{position:relative;display:flex;align-items:center;gap:8px;padding:8px;background:transparent;border-radius:8px;transition:background .15s}
+.ac-files .ac-list{gap:0}
+.ac-file-row{position:relative;display:flex;align-items:flex-start;gap:8px;padding:8px;background:transparent;border-radius:8px;transition:background .15s}
 /* 仅 hover 显示灰底；点引用后按钮仍持有焦点，不能用 :focus-within，否则背景常显 */
 .ac-file-row:hover{background:#F2F2F2}
+/* 7291:71599：图标始终按首行题名及元数据顶部定位，而不是长摘要整行居中。 */
+.ac-file-icon-slot{position:relative;width:32px;height:32px;flex-shrink:0;margin-top:5px}
 .ac-file-icon{width:32px;height:32px;flex-shrink:0;display:block;margin:0;border:0;border-radius:0;max-width:none}
 /* Figma 7291:71683 首行文件夹为 40px 位图，外扩 4px 后视觉占位仍为 32px */
 .ac-file-icon--folder{width:40px;height:40px;margin:-4px}
-.ac-file-meta{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
-.ac-file-name{font-size:14px;line-height:22px;font-weight:400;color:rgba(0,0,0,.88);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ac-file-sub{font-size:12px;line-height:20px;font-weight:400;color:rgba(0,0,0,.6);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-file-meta{display:flex;flex-direction:column;gap:0;min-width:0;flex:1}
+.ac-file-row--semantic .ac-file-meta{gap:4px}
+.ac-file-name{font-size:14px;line-height:22px;font-weight:400;color:#181818e0;letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-file-sub{font-size:12px;line-height:20px;font-weight:400;color:#18181899;letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Figma #7297:71883：操作区距行右边缘 8px、gap 4px、左渐隐 48px */
 .ac-card-actions{position:absolute;right:8px;top:0;bottom:0;display:flex;align-items:center;gap:4px;padding-left:48px;border-radius:0 8px 8px 0;background:linear-gradient(90deg,rgba(242,242,242,0) 0%,rgba(242,242,242,1) 18%);opacity:0;transition:opacity .15s;pointer-events:none}
+/* 语义摘要行的操作停在标题区；元数据行仍按设计垂直居中。 */
+.ac-file-row--semantic .ac-card-actions{top:6px;right:6px;bottom:auto;align-items:flex-start;background:linear-gradient(90deg,rgba(247,247,247,0) 0%,#F2F2F2 18.2%)}
+.ac-files-wide .ac-card-actions{gap:8px}
+.ac-files-wide .ac-file-row--semantic .ac-card-actions{top:5px;right:5px}
 .ac-file-row:hover .ac-card-actions,.ac-mail-row:hover .ac-card-actions{opacity:1;pointer-events:auto}
 .aci-btn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:4px;background:transparent;border:1px solid transparent;border-radius:4px;color:#1E63F5;font-family:inherit;font-weight:400;cursor:pointer;flex-shrink:0;transition:background .15s,border-color .15s}
 .aci-btn--wide{width:auto;padding:3px 4px;gap:8px}
@@ -252,18 +263,19 @@ export const RESULT_CARD_CSS = `
 .ac-mail-row:hover{background:#F7F7F7}
 .ac-avatar{width:48px;height:48px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-size:20px;line-height:28px;font-weight:400;flex-shrink:0}
 .ac-mail-body{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
-.ac-mail-topline,.ac-mail-secondline{display:flex;align-items:center;gap:4px;min-width:0}
-.ac-mail-sender{font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);color:rgba(0,0,0,.88);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto;max-width:88px}
-.ac-mail-title{font-size:14px;line-height:22px;font-weight:400;color:rgba(0,0,0,.88);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
-.ac-mail-time{font-size:12px;line-height:20px;font-weight:400;color:rgba(0,0,0,.38);white-space:nowrap;margin-left:auto;flex-shrink:0}
+.ac-mail-topline,.ac-mail-secondline{display:flex;align-items:center;gap:8px;min-width:0}
+.ac-mail-sender{font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);color:#181818e0;letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 88px;max-width:88px}
+.ac-mail-title{font-size:14px;line-height:22px;font-weight:400;color:#181818e0;letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.ac-mail-time{font-size:14px;line-height:22px;font-weight:400;color:#18181861;letter-spacing:.001em;white-space:nowrap;margin-left:auto;flex-shrink:0}
 .ac-mail-flag{width:16px;height:16px;display:block;margin:0;border:0;border-radius:0;max-width:none;flex-shrink:0}
-.ac-mail-text{font-size:14px;line-height:22px;font-weight:400;color:rgba(0,0,0,.38);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ac-mail-actions{background:linear-gradient(90deg,rgba(247,247,247,0) 0%,rgba(247,247,247,1) 18%);align-items:flex-start;top:8px;bottom:auto;padding-left:48px;border-radius:0 8px 8px 0;right:8px}
+.ac-mail-text{font-size:14px;line-height:22px;font-weight:400;color:#18181861;letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-mail-actions{background:linear-gradient(90deg,rgba(247,247,247,0) 0%,#F7F7F7 18.2%);align-items:flex-start;top:6px;bottom:auto;padding-left:48px;border-radius:0 8px 8px 0;right:6px}
+.ac-outlook.ac-wide .ac-mail-actions{gap:8px;top:5px;right:5px}
 /* <560px（Outlook 窄版 7287:71083）：隐藏发件人头像 */
 .ac-outlook:not(.ac-wide) .ac-avatar{display:none}
 .ac-outlook:not(.ac-wide) .ac-mail-actions{padding-left:24px}
 /* ≥720px（Outlook 7287:69977）：正文摘要与标题同行 */
-.ac-mail-text--inline{display:inline;min-width:0;flex:1;margin-left:8px}
-.ac-mail-secondline:has(.ac-mail-text--inline) .ac-mail-title{flex:0 1 auto;max-width:45%}
+.ac-mail-text--inline{display:inline;min-width:0;flex:1}
+.ac-mail-secondline:has(.ac-mail-text--inline) .ac-mail-title{flex:0 1 auto;max-width:480px}
 @media (prefers-reduced-motion: reduce){.ac-card-actions,.ac-file-row,.ac-mail-row{transition:none}}
 ` + AI_HIGHLIGHT_CSS;
