@@ -26,6 +26,16 @@ const REPORT_NOUN = new RegExp(NOUN_SRC)
 const REPORT_SITUATION = /(盘点|梳理|整理|总结)(一下|一份|成|下)?.{0,16}(行业|市场|领域|赛道|现状|格局|趋势)/
 const REPORT_ASK = /(帮我|帮忙|麻烦|请|给我|替我|为我|我想|我要|需要|做一份|写一份|出一份|生成一份|整理成|整理一份|调研一下|做一下|研究一下|梳理一下|盘点一下|分析一下)/
 // 以「调研 / 研究 / 分析」开头的祈使句（「调研新能源行业现状」），后面必须真的带内容。
+// 口语常先问时事，末尾才明确要产出报告。必须同时有当前时事语境和独立的交付动作，
+// 不把普通新闻查询、问写作方法或明确不要报告的请求升级成报告。
+const NEWS_REPORT_TOPIC = /(今天|今日|最近|近期|最新|这两天|本周|这周|本月).{0,30}(新闻|资讯|要闻|头条|大事|大事件|重大事件)/
+const NEWS_REPORT_DELIVERABLE = /(?:形成|整理成|生成|输出|导出|做成|写成|撰写|写|做)(?:一份|一个|一篇)?\s*(?:Word|docx|PDF|Markdown|md)?\s*(?:调研|研究|分析)?报告/i
+const NEWS_REPORT_NEGATIVE = /(?:不要|不用|无需|不需要|别|不必|不想要).{0,12}(?:报告|形成|生成|输出|整理成)/
+const NEWS_REPORT_META = /(怎么|如何|怎样).{0,16}(?:形成|整理|生成|输出|写|做|撰写).{0,12}报告|报告.{0,8}(?:怎么写|如何写|应该怎么做)/
+function hasOralNewsReport(raw) {
+  return NEWS_REPORT_TOPIC.test(raw) && NEWS_REPORT_DELIVERABLE.test(raw)
+    && !NEWS_REPORT_NEGATIVE.test(raw) && !NEWS_REPORT_META.test(raw)
+}
 const REPORT_ASK_LEAD = /^\s*(?:请|麻烦|帮我|帮忙|给我)?\s*(?:调研|研究|分析|梳理|盘点|整理)(?!报告)(?:一下|下|一份|成|下)?[\s，,：:的]*[^\s，,。；;！!？?]{2,}/u
 
 // 问定义 / 问方法的都不是「要一份报告」。注意：**不含**「为什么」——
@@ -122,10 +132,11 @@ export function detectReportRequest(text) {
   const raw = String(text ?? '').trim()
   if (!raw) return { wants: false, formats: [], formatChoice: 'none', formatCandidates: [], reason: 'empty' }
 
-  const hasNoun = REPORT_NOUN.test(raw) || REPORT_SITUATION.test(raw)
+  const oralNewsReport = hasOralNewsReport(raw)
+  const hasNoun = REPORT_NOUN.test(raw) || REPORT_SITUATION.test(raw) || oralNewsReport
   if (!hasNoun) return { wants: false, formats: [], formatChoice: 'none', formatCandidates: [], reason: 'no-research-word' }
   if (REPORT_CONCEPT.some(pattern => pattern.test(raw))) return { wants: false, formats: [], formatChoice: 'none', formatCandidates: [], reason: 'concept-or-method' }
-  if (!REPORT_ASK.test(raw) && !REPORT_ASK_LEAD.test(raw)) return { wants: false, formats: [], formatChoice: 'none', formatCandidates: [], reason: 'no-request' }
+  if (!REPORT_ASK.test(raw) && !REPORT_ASK_LEAD.test(raw) && !oralNewsReport) return { wants: false, formats: [], formatChoice: 'none', formatCandidates: [], reason: 'no-request' }
   const format = resolveReportFormats(raw)
   return {
     wants: true,

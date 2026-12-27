@@ -292,3 +292,12 @@ test('只排除 Word 的旧行为不回归：仍是 needs-choice，选 PDF / Mar
   // 这一轮只给了两个候选，回到被排除的 Word 仍视为含糊，不接管。
   assert.equal(resolveFormatAnswer([...base, { role: 'user', content: '用 Word' }], '用 Word'), null)
 })
+
+test('口语时事报告：明确交付动作才走既有调研报告路由，格式照旧', () => {
+  for (const text of ['今天发生了什么大事，分析研究形成报告','今天发生了什么大事，调研分析形成报告','今日有什么重大事件，形成一份Word报告']) {
+    assert.equal(wants(text),true,text)
+    assert.deepEqual(formats(text),['docx'],text)
+  }
+  assert.deepEqual(formats('今天发生了什么大事，分析研究形成PDF报告'),['pdf'])
+  for (const text of ['今天发生了什么大事','今天发生了什么大事，不需要形成报告','今天发生了什么大事，怎么形成报告','今天分析一下这段代码']) assert.equal(wants(text),false,text)
+})

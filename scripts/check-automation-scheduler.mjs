@@ -170,6 +170,21 @@ try{
  assert.equal(await store.finish(pending,complete),true)
  assert.equal((await row('select state from bluecloud_scheduler.runs where id=$1',[pending.id])).state,'cancelled')
  assert.equal((await row('select count(*)::int n from public.bluecloud_conversations where owner_id=$1',[a])).n,3)
+ // Both honest failures record the reason without inventing an output conversation.
+ for(const [id,result,expected] of [
+   ['unverified-result',{code:'unverified',durationMs:1200},'本次执行结果未通过完整性或证据验证，任务未完成。'],
+   ['unsupported-report',{code:'unsupported',reportUnsupported:true,durationMs:0},'当前定时任务暂不支持生成可下载的调研报告，本次未执行。']
+ ]) {
+   await insert(a,task(id));await arm(a,id)
+   await sql('select bluecloud_scheduler.discover($1)',[now])
+   const failure=await store.claim();assert.equal(failure.task_id,id)
+   assert.equal(await store.finish(failure,result),true)
+   const record=(await row('select payload from public.bluecloud_automation_tasks where owner_id=$1 and task_id=$2',[a,id])).payload.records[0]
+   assert.equal(record.status,'失败');assert.equal(record.text,expected)
+   assert.equal(record.conversationId,undefined)
+   assert.equal((await row('select state from bluecloud_scheduler.runs where id=$1',[failure.id])).state,'failed')
+ }
+ assert.equal((await row('select count(*)::int n from public.bluecloud_conversations where owner_id=$1',[a])).n,3)
  // Deactivate while a previously due slot is running: no stale output,
  // no catch-up when explicitly reactivated, task status remains unchanged.
  await insert(a,task('after'));await arm(a,'after')

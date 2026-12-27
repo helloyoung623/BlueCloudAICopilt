@@ -55,7 +55,7 @@ export function continuesAutomationCreation(messages, { continuation } = {}) {
 
 const RESEARCH_STRONG = /(调研|深度研究|深入调查|行业分析|市场分析|竞品分析|竞品调研|研究报告|趋势分析|综述|盘点一下|梳理一下.{0,6}(行业|市场|领域))/
 const RESEARCH_TIME = /(今天|今日|最近|近期|最新|这两天|本周|这周|本月)/
-const RESEARCH_NOUN = /(新闻|资讯|动态|进展|发布|更新|热点|大事件|新政|新规)/
+const RESEARCH_NOUN = /(新闻|资讯|动态|进展|发布|更新|热点|大事件|大事|要闻|头条|新政|新规)/
 
 /**
  * @param {string} text 用户这一轮的原话
