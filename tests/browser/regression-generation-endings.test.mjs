@@ -556,7 +556,7 @@ test("可靠静态演示预设保留示例用时，不为额外未知的演示�
 
 // Exercise the actual server graph with offline model responses, then replay
 // its original SSE frames into Chrome. No model network or production account.
-test("明确计算错误结果只显示真实回执，换账号或无本轮回执不能借历史成功", {timeout:90000}, async()=>{
+test("明确计算只显示本轮真实结果，换账号后无权限不能借历史，有权限漏算会补做", {timeout:90000}, async()=>{
   const {buildChatGraph,initialChatState}=await import("../../server/agent-graph.mjs");
   const {selectToolSchemas}=await import("../../server/tools.mjs");
   const {htmlToPlain,plainToHtml,stripPlanJson}=await import("../../server/chat-text.mjs");
@@ -576,42 +576,48 @@ test("明确计算错误结果只显示真实回执，换账号或无本轮回�
       await page.reload({waitUntil:"domcontentloaded"});
       await page.waitForSelector(CHAT_TEXTAREA,{timeout:15000});
     };
-    const round=async withReceipt=>{
+    const round=async mode=>{
+      const allowed = mode !== 'unavailable';
+      const activeToolNames = allowed ? ['calculate'] : [];
       mock.hold({});
       assert.ok(await sendMessage(page,prompt));
       const session=await mock.waitForSession();
       const events=[],outcome=createTaskOutcome();
-      const response=withReceipt?"剩余预算为2000元。":"剩余预算为3007元。";
+      const response=allowed?"剩余预算为2000元。":"剩余预算为3007元。";
       const replies=[{text:response,textChunks:[response],toolCalls:[]}];
-      if(withReceipt)replies.unshift({text:"",textChunks:[],toolCalls:[{id:"fixture-calc",type:"function",function:{name:"calculate",arguments:JSON.stringify({expression:"8000-3268-1725"})}}]});
-      const ctx={isClosed:()=>false,activeTools:selectToolSchemas({activeToolNames:["calculate"]},false),htmlToPlain,plainToHtml,stripPlanJson,describeToolAction,buildPlanRound,
+      if(mode === 'model')replies.unshift({text:"",textChunks:[],toolCalls:[{id:"fixture-calc",type:"function",function:{name:"calculate",arguments:JSON.stringify({expression:"8000-3268-1725"})}}]});
+      const ctx={isClosed:()=>false,activeTools:selectToolSchemas({activeToolNames},false),htmlToPlain,plainToHtml,stripPlanJson,describeToolAction,buildPlanRound,
         callModel:async()=>{assert.ok(replies.length);return replies.shift()},
         rewriteAnswer:async()=>assert.fail("无需额外改写"),generateFollowUps:async()=>[],
         taskSignal:signal=>outcome.event("task.signal",signal),
         emit(type,data){events.push({type,data});outcome.event(type,data);}
       };
-      await buildChatGraph(ctx).invoke(initialChatState({lastUserContent:prompt,activeToolNames:["calculate"]},[{role:"system",content:""},{role:"user",content:prompt}]));
-      const expected=withReceipt?"8000-3268-1725 = 3007 元":"没有找到与其余要求对应的成功执行记录";
-      assert.equal(outcome.finish().status,withReceipt?"completed":"failed");
+      await buildChatGraph(ctx).invoke(initialChatState({lastUserContent:prompt,activeToolNames},[{role:"system",content:""},{role:"user",content:prompt}]));
+      const expected=allowed?"8000-3268-1725 = 3007 元":"没有找到与其余要求对应的成功执行记录";
+      assert.equal(outcome.finish().status,allowed?"completed":"failed");
+      const results = events.filter(e => e.type === "tool.result");
+      assert.equal(results.length, allowed ? 1 : 0);
+      if (allowed) assert.deepEqual(results[0].data.output, { expression: "8000-3268-1725", result: 3007 });
       for(const {type,data} of events) assert.equal(session.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`),true);
       assert.equal(session.endStream(),true);
       await waitForText(page,expected,15000);
       await waitForIdle(page);
       const actual=await chatText(page);
       assert.ok(actual.includes(expected));
-      assert.ok(!actual.includes(withReceipt?"2000":"3007"));
+      assert.ok(!actual.includes(allowed?"2000":"3007"));
       return session.body.reportExport?.conversationId;
     };
     await login(ownerA);
-    await round(true);
+    await round('model');
     await page.waitForSelector('[data-process-phase="closed"]');
     assert.equal(await page.$$('[data-process-phase="closed"]').then(rows=>rows.length),1);
     for(let i=0;i<50&&!mock.cloudRows.get(ownerA)?.conversations.some(c=>c.messages.some(m=>m.role==="ai"&&m.text.includes("3007")));i++)await sleep(100);
     const task=mock.cloudRows.get(ownerA)?.conversations.find(c=>c.messages.some(m=>m.role==="ai"&&m.text.includes("3007")));
     assert.ok(task,"真实纠正后的正文应保存在正确账号");
     await login(ownerB);
-    await round(false);
+    await round('unavailable');
     assert.ok(!mock.cloudRows.get(ownerB)?.conversations.some(c=>c.messages.some(m=>m.role==="ai"&&m.text.includes("3007"))));
+    await round('repaired');
     await login(ownerA);
     assert.ok(await clickSidebarTask(page,task.title));
     await waitForText(page,"8000-3268-1725 = 3007 元",15000);

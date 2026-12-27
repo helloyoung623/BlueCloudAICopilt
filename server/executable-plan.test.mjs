@@ -65,6 +65,54 @@ test('先执行明确算式，再根据实际结果调用下一步，最后验�
   assert.equal(outcome.finish().status, 'completed')
 })
 
+test('纯连算逐步使用真实结果，支持省略主语、乘除号、百分比和负数，不调用模型', async () => {
+  for (const [question, expressions, results] of [
+    ['先计算1200×3，然后把结果乘以80%', ['1200*3', '3600*80%'], [3600, 2880]],
+    ['先计算 1200×3，再乘以0.8，再减去100', ['1200*3', '3600*0.8', '2880-100'], [3600, 2880, 2780]],
+    ['先计算100÷4，再把上一步的结果加上5', ['100/4', '25+5'], [25, 30]],
+    ['先计算10÷-2再乘以-3再取结果的20％', ['10/-2', '(-5)*(-3)', '15*20%'], [-5, 15, 3]],
+  ]) {
+    const noModel = () => assert.fail('明确连算无需模型猜测参数或结果')
+    const { run, events, outcome } = scenario(question, { callModel: noModel, taskJson: noModel })
+    const state = await run()
+    assert.deepEqual(state.toolLog.map(t => t.output.expression), expressions)
+    assert.deepEqual(state.toolLog.map(t => t.output.result), results)
+    const answer = events.find(e => e.type === 'run.end').data.plainText
+    expressions.forEach((expression, i) => assert.ok(answer.includes(expression + ' = ' + results[i]), answer))
+    assert.equal(outcome.finish().status, 'completed')
+  }
+})
+
+test('百分比加减含义不明、前一步失败或额度不足时不继续连算', async () => {
+  for (const [question, calls, expected] of [
+    ['先计算1200×3，再加上20%，再除以2', 12, 'partial'],
+    ['先计算1200×3，然后把结果减去10%', 12, 'partial'],
+    ['先计算100÷0，再乘以80%', 12, 'failed'],
+    ['先计算100÷4，再乘以80%', 1, 'partial'],
+  ]) {
+    const { run, outcome } = scenario(question, {
+      executionLimits: { calls }, callModel: () => assert.fail('不能交给模型补算'),
+    })
+    const state = await run()
+    assert.equal(state.toolLog.length, 1)
+    assert.equal(outcome.finish().status, expected)
+  }
+})
+
+test('引用、否定、未知条件和混合写入不走纯连算，省略式不能解锁后续写入', () => {
+  for (const question of [
+    '请改写“先计算1200×3，再乘以0.8”',
+    '不要先计算1200×3，再乘以0.8',
+    '先计算1200×3，如果满足条件再乘以0.8',
+    '先计算1200×3，再乘以0.8，然后给出建议',
+  ]) assert.ok(!executablePlan(question)?.steps.some(step => step.direct), question)
+  for (const write of ['创建自动化任务每天9点提醒喝水', '删除测试笔记 A']) {
+    const plan = executablePlan('先计算1200*3，再乘以0.8，然后' + write)
+    assert.ok(!plan.steps.some(step => step.direct))
+    assert.equal(plan.steps.at(-1).blocked, true)
+  }
+})
+
 test('只列计划或跨步调用不能越过当前步骤', async () => {
   let calls = 0
   const { run, outcome, events } = scenario('查询当前时间，然后计算2+2', {

@@ -101,10 +101,10 @@ test('绑定查询结果只用各自目标的实际回执；别城市的气温�
   assert.doesNotMatch(result.text,/上海：当前气温/)
 })
 
-async function realRound(question,replies,{stop=false,active=['calculate']}={}) {
+async function realRound(question,replies,{stop=false,active=['calculate'], executionLimits}={}) {
   const events=[], outcome=createTaskOutcome(), controller=new AbortController()
   let requests=0,rewrites=0
-  const ctx={isClosed:()=>controller.signal.aborted,signal:controller.signal,activeTools:selectToolSchemas({activeToolNames:active},false),
+  const ctx={executionLimits,isClosed:()=>controller.signal.aborted,signal:controller.signal,activeTools:selectToolSchemas({activeToolNames:active},false),
     callModel:async()=>{ requests++; assert.ok(replies.length,'unexpected model call'); return replies.shift() },
     rewriteAnswer:async()=>{ rewrites++; return '' }, generateFollowUps:async()=>[],
     taskSignal:signal=>outcome.event('task.signal',signal),
@@ -135,11 +135,11 @@ test('真实graph：错误数值不流出，已验真值确定性纠正，不增
 test('真实graph：独立轮次的历史结果不能借作当前证据，停止仍优先，不影响写作',async()=>{
   const first=await realRound(budget,[tools(call(expression)),answer('剩余预算为3007元。')])
   assert.equal(first.outcome.status,'completed')
-  const second=await realRound(budget,[answer('剩余预算为3007元。')])
+  const second=await realRound(budget,[answer('剩余预算为3007元。')],{active:[]})
   assert.equal(second.outcome.status,'failed')
   assert.equal(second.outcome.reason,'missing_delivery_evidence')
   assert.doesNotMatch(second.end.plainText,/3007/)
-  const other=await realRound(budget,[tools(call('3000+7')),answer('剩余预算为3007元。')])
+  const other=await realRound(budget,[tools(call('3000+7')),answer('剩余预算为3007元。')],{executionLimits:{calls:1}})
   assert.equal(other.outcome.status,'failed')
   assert.equal(other.events.filter(e=>e.type==='tool.call').length,1)
   const stopped=await realRound(budget,[tools(call(expression))],{stop:true})
@@ -148,6 +148,43 @@ test('真实graph：独立轮次的历史结果不能借作当前证据，停止
   const plain=await realRound('写一句办公室问候语',[answer('大家早上好，祝工作顺利。')],{active:[]})
   assert.equal(plain.outcome.status,'completed')
   assert.equal(plain.end.plainText,'大家早上好，祝工作顺利。')
+})
+
+test('明确单项漏算、算错对象时按原话补做一次，核验前不输出模型猜测', async () => {
+  for (const [question, expected, result, earlier] of [
+    [budget, expression, '3007', []],
+    ['预算8000元，扣除3268元和1725元，还剩多少钱？', expression, '3007', [tools(call('3000+7'))]],
+    ['请计算 1500 × 12.5%', '1500*12.5%', '187.5', []],
+    ['计算 1÷3，保留2位小数', '1/3', '0.33', []],
+  ]) {
+    const round = await realRound(question, [...earlier, answer('计算结果是999999。')])
+    assert.equal(round.outcome.status, 'completed')
+    assert.equal(round.requests, earlier.length + 1)
+    assert.equal(round.rewrites, 0)
+    const calls = round.events.filter(e => e.type === 'tool.call')
+    assert.equal(calls.length, earlier.length + 1)
+    assert.deepEqual(calls.at(-1).data.args, { expression: expected })
+    assert.ok(round.end.plainText.includes(result))
+    assert.ok(!round.events.some(e => e.type === 'message.delta' && e.data.text.includes('999999')))
+  }
+})
+
+test('补算不重试失败工具，不绕过取消或预算，也不从文案、否定和复合指令中抽算式', async () => {
+  const failed = await realRound('计算1/0', [tools(call('1/0')), answer('计算结果是123。')])
+  assert.equal(failed.events.filter(e => e.type === 'tool.call').length, 1)
+  assert.equal(failed.outcome.status, 'failed')
+  assert.match(failed.end.plainText, /除数为零/)
+  const invalid = await realRound('计算200+15%', [answer('答案是230。')])
+  assert.equal(invalid.outcome.status, 'failed')
+  assert.match(invalid.end.plainText, /百分比运算有歧义/)
+  assert.doesNotMatch(invalid.end.plainText, /230/)
+  const stopped = await realRound(budget, [answer('计算完毕。')], { stop: true })
+  assert.equal(stopped.outcome.status, 'cancelled')
+  assert.equal(stopped.end, undefined)
+  for (const q of ['请改写“计算1+2”', '不要计算1+2', '计算 1 2+3', '计算1+2并写一段说明']) {
+    const round = await realRound(q, [answer('这是按要求整理的说明。')])
+    assert.ok(!round.events.some(e => e.type === 'tool.call'))
+  }
 })
 
 test('已绑定的时间与报价不能只调用而不交付对应数值',()=>{

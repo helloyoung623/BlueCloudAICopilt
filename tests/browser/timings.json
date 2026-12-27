@@ -39,7 +39,7 @@
   "regression-conversations-guards.test.mjs": 7.1,
   "regression-conversations-store.test.mjs": 1.5,
   "regression-conversations.test.mjs": 20.2,
-  "regression-generation-endings.test.mjs": 36.2,
+  "regression-generation-endings.test.mjs": 36.8,
   "regression-generation.test.mjs": 16.7,
   "report-download.test.mjs": 82.7,
   "save-evidence.test.mjs": 9.1,

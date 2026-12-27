@@ -6,16 +6,21 @@ import { runOffline } from './agent-task-cases.mjs'
 test('离线业务场景逐项验收，仅有回复、待审批和导出入队均不计完成', async () => {
   const { rows, summary } = await evaluateTasks()
   assert.deepEqual(rows.filter(row => !row.passed), [])
-  assert.equal(new Set(rows.map(row => row.id)).size, 16)
-  assert.equal(summary.total, 16)
+  assert.equal(new Set(rows.map(row => row.id)).size, 18)
+  assert.equal(summary.total, 18)
   assert.deepEqual(summary.byStatus, {
-    completed: 5, partial: 4, waiting_approval: 1, waiting_input: 1,
+    completed: 7, partial: 4, waiting_approval: 1, waiting_input: 1,
     cancelled: 1, unsupported: 1, failed: 2, unknown: 1,
   })
   const find = id => rows.find(row => row.id === id)
   assert.equal(find('expense.reply-only').runtime, 'failed')
   assert.equal(find('expense.reply-only').runtimeReason, 'missing_delivery_evidence')
   assert.equal(find('expense.reply-only').missingEvidence, false)
+  for (const id of ['expense.repaired', 'expense.chain']) {
+    assert.equal(find(id).runtimeReason, 'delivered')
+    assert.equal(find(id).status, 'completed')
+    assert.equal(find(id).missingEvidence, false)
+  }
   assert.equal(find('expense.unverified').runtimeReason, 'unverified')
   assert.equal(find('report.queued').runtimeReason, 'export_pending')
   assert.equal(find('report.publish-recovery').runtimeReason, 'export_delivered')
