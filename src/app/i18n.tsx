@@ -160,6 +160,7 @@ const englishTranslations: Record<string, string> = {
   "谷歌登录": "Sign in with Google",
   "演示": "Demo",
   "该登录方式在开发中": "This sign-in method is under development",
+  "该功能正在开发中": "This feature is under development",
   "谷歌授权未完成，请重新登录": "Google sign-in was canceled. Try again.",
   "谷歌授权失败或已过期，请重新登录": "Google authorization failed or expired. Sign in again.",
   "谷歌登录暂不可用，请稍后重试": "Google sign-in is unavailable. Try again later.",

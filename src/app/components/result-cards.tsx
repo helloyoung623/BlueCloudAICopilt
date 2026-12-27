@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { SmallTip } from "./task-artifacts";
 import { AiHighlight, AI_HIGHLIGHT_CSS } from "./ai-highlight";
 import { useLocale } from "../i18n";
+import { toast } from "../toast";
 
 /**
  * AI 回答内的搜索结果卡片（Figma AI-Chat-Component）：
@@ -84,14 +85,12 @@ function useCardWidth(ref: React.RefObject<HTMLElement | null>) {
 }
 
 /** 卡片操作按钮：图标/文案始终固定（引用就是引用，不切勾不变文案）；去重提示由外层 toast 负责。 */
-function CardActionButton({ icon, label, payload, wide, onQuote }: {
+function CardActionButton({ icon, label, wide, onClick }: {
   icon: string;
   label: string;
-  payload: QuotePayload;
   wide: boolean;
-  onQuote?: (payload: QuotePayload) => void;
+  onClick: () => void;
 }) {
-  const onClick = () => onQuote?.(payload);
   const body = (
     <button type="button" aria-label={label} onClick={onClick}
       className={`aci-btn${wide ? " aci-btn--wide" : ""}`}>
@@ -107,6 +106,7 @@ function CardActionButton({ icon, label, payload, wide, onQuote }: {
 
 export function OneDriveCard({ files, onQuote }: { files: OneDriveFile[]; onQuote?: (payload: QuotePayload) => void }) {
   const { t } = useLocale();
+  const unavailable = () => toast.info(t("该功能正在开发中"));
   const ref = useRef<HTMLDivElement>(null);
   const width = useCardWidth(ref);
   const wide = width >= 560;
@@ -141,9 +141,9 @@ export function OneDriveCard({ files, onQuote }: { files: OneDriveFile[]; onQuot
                     <span className="ac-file-sub">{f.meta}</span>
                   </div>
                   <div className="ac-card-actions">
-                    <CardActionButton icon="/assets/file-result-quote.svg" label={t("引用")} payload={payload} wide={wide} onQuote={onQuote} />
-                    <CardActionButton icon="/assets/2aa92.svg" label={t("下载")} payload={payload} wide={wide} onQuote={onQuote} />
-                    <CardActionButton icon="/assets/card-open.svg" label={t("在 OneDrive 中打开")} payload={payload} wide={wide} onQuote={onQuote} />
+                    <CardActionButton icon="/assets/file-result-quote.svg" label={t("引用")} wide={wide} onClick={() => onQuote?.(payload)} />
+                    <CardActionButton icon="/assets/2aa92.svg" label={t("下载")} wide={wide} onClick={unavailable} />
+                    <CardActionButton icon="/assets/card-open.svg" label={t("在 OneDrive 中打开")} wide={wide} onClick={unavailable} />
                   </div>
                 </div>
               );
@@ -165,6 +165,7 @@ function MailAvatar({ sender, colorIndex }: { sender: string; colorIndex: number
 
 export function OutlookCard({ mails, onQuote }: { mails: OutlookMail[]; onQuote?: (payload: QuotePayload) => void }) {
   const { t } = useLocale();
+  const unavailable = () => toast.info(t("该功能正在开发中"));
   const ref = useRef<HTMLDivElement>(null);
   const width = useCardWidth(ref);
   const wide = width >= 560;
@@ -206,9 +207,9 @@ export function OutlookCard({ mails, onQuote }: { mails: OutlookMail[]; onQuote?
                     {m.highlight && <AiHighlight text={m.highlight} />}
                   </div>
                   <div className="ac-card-actions ac-mail-actions">
-                    <CardActionButton icon="/assets/file-result-quote.svg" label={t("引用")} payload={payload} wide={wide} onQuote={onQuote} />
-                    <CardActionButton icon="/assets/card-open.svg" label={t("在 Outlook 中打开")} payload={payload} wide={wide} onQuote={onQuote} />
-                    <CardActionButton icon="/assets/card-mail-more.svg" label={t("更多")} payload={payload} wide={wide} onQuote={onQuote} />
+                    <CardActionButton icon="/assets/file-result-quote.svg" label={t("引用")} wide={wide} onClick={() => onQuote?.(payload)} />
+                    <CardActionButton icon="/assets/card-open.svg" label={t("在 Outlook 中打开")} wide={wide} onClick={unavailable} />
+                    <CardActionButton icon="/assets/card-mail-more.svg" label={t("更多")} wide={wide} onClick={unavailable} />
                   </div>
                 </div>
               );

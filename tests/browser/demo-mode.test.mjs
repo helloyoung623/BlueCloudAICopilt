@@ -248,6 +248,28 @@ test("演示结果任务接在原三个示例之后，打开原始邮件和文�
   const { clickSidebarTask, cloudTestToken, waitForText, CHAT_TEXTAREA } = await import("./harness.mjs");
   await withPage(browser, app, async ({ page, mock }) => {
     const titles = () => page.$$eval('[data-sidebar-drop-zone="tasks"] [data-sidebar-task-row] p', rows => rows.map(row => row.textContent.trim()));
+    const attachments = () => page.$$eval('button[aria-label^="移除附件 "]', buttons => buttons.length);
+    const action = async (row, name) => {
+      await page.hover(row);
+      await page.click(row + ' button[aria-label="' + name + '"]');
+    };
+    const checkActions = async (rows, unavailable) => {
+      assert.equal(await attachments(), 0);
+      for (const name of unavailable) {
+        await action(rows + ":first-child", name);
+        await waitForText(page, "该功能正在开发中");
+        assert.equal(await attachments(), 0, name + "不应冒充引用");
+      }
+      await action(rows + ":first-child", "引用");
+      assert.equal(await attachments(), 1, "引用仍正常回填一项");
+      for (const name of unavailable) {
+        await action(rows + ":nth-child(2)", name);
+        await waitForText(page, "该功能正在开发中");
+        assert.equal(await attachments(), 1, name + "不得增加第二个引用");
+      }
+      await page.evaluate(() => document.querySelector('button[aria-label^="移除附件 "]').click());
+      assert.equal(await attachments(), 0);
+    };
     const firstFive = ["意图确认演示（单个问题）", "意图确认演示（多个问题）", "删除审批演示", "找出最近一周的邮件", "找文件"];
     await page.waitForFunction(() => [...document.querySelectorAll('[data-sidebar-drop-zone="tasks"] [data-sidebar-task-row] p')].some(row => row.textContent.trim() === "找文件"));
     assert.deepEqual((await titles()).slice(0, 5), firstFive);
@@ -263,6 +285,7 @@ test("演示结果任务接在原三个示例之后，打开原始邮件和文�
     })), true);
     assert.equal(await page.$(".ac-file-row"), null);
     if (process.env.DEMO_RESULT_SCREENSHOT_DIR) await page.screenshot({path: process.env.DEMO_RESULT_SCREENSHOT_DIR + "/outlook.png"});
+    await checkActions(".ac-mail-row", ["在 Outlook 中打开", "更多"]);
     assert.ok(await clickSidebarTask(page, firstFive[4]));
     await page.waitForSelector(".ac-file-row");
     await waitForText(page, "非真实文件数据");
@@ -276,7 +299,8 @@ test("演示结果任务接在原三个示例之后，打开原始邮件和文�
     })), true);
     assert.equal(await page.$(".ac-outlook-card"), null);
     if (process.env.DEMO_RESULT_SCREENSHOT_DIR) await page.screenshot({path: process.env.DEMO_RESULT_SCREENSHOT_DIR + "/files.png"});
-    assert.equal(mock.calls.length, 0, "打开演示历史不发起任何模型请求");
+    await checkActions(".ac-file-row", ["下载", "在 OneDrive 中打开"]);
+    assert.equal(mock.calls.length, 0, "打开演示历史、引用和未接入操作不发起任何模型请求");
     const owner = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
     await page.evaluate(({owner,token}) => {
       localStorage.setItem("wb:login-session", "google:" + owner);
