@@ -97,3 +97,33 @@ export function stockReadProof(target,receipt) {
   }
   return matches.length===1?{output:{quotes:[matches[0]]}}:null
 }
+
+// Group only the already explicitly requested symbols, once per original
+// clause. Keep the existing multi-symbol tool request rather than increasing
+// network calls by splitting one provider batch into separate requests.
+export function stockReadGroups(request) {
+  const groups=new Map()
+  for(const target of request.targets) {
+    if(!groups.has(target.groupId))groups.set(target.groupId,{id:target.groupId,name:'stock_quote',args:{symbols:target.allowedSymbols.join(',')}})
+  }
+  return [...groups.values()]
+}
+
+// Presentation uses only the same-object verified projection from the ledger.
+// Missing/unknown rows never acquire a guessed price, currency or timestamp.
+export function stockReadAnswer(request,ledger) {
+  let completed=0
+  const lines=request.targets.map(target=>{
+    const goal=ledger.goals.find(item=>item.id===target.id)
+    const quote=goal?.status==='done'?goal.evidence.output.quotes[0]:null
+    if(!quote)return `${target.symbol}：${goal?.status==='unknown'?'本轮回执未能确认':'本轮未取得有效结果'}。`
+    completed++
+    const name=quote.name.trim()===target.symbol?target.symbol:`${target.symbol}（${quote.name}）`
+    const currency=typeof quote.currency==='string'&&quote.currency.trim()?` ${quote.currency}`:''
+    const observed=typeof quote.observedAt==='string'&&quote.observedAt.trim()?`，行情时间 ${quote.observedAt}`:''
+    return `${name}：${quote.price}${currency}${observed}。`
+  })
+  const complete=completed===request.targets.length
+  if(!complete)lines.push('结果不完整，无法确认所有指定行情对象。')
+  return {text:lines.join('\n'),complete,completed,unknown:ledger.goals.some(goal=>goal.status==='unknown')}
+}

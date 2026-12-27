@@ -819,3 +819,74 @@ test('原工具授权、预算和停止对所有城市生效；缺范围不自�
  assert.equal(missing.calls.length,0);assert.equal(missing.ctxCalled.emit.at(-1).payload.questionRequired.questions[0].type,'text')
  assert.equal(requests.length,2)
 })
+
+// Real quote tool with a synthetic provider response; no live market lookup.
+function offlineStock(t, {partial=false, ambiguous=false, failFirst=false}={}) {
+ const requests=[]
+ const take=(code,short,price)=>{
+   const fields=Array(37).fill('')
+   fields[1]=short;fields[2]=short;fields[3]=String(price);fields[4]=String(price);fields[30]='20261227120000';fields[36]='USD'
+   return `v_${code}="${fields.join('~')}";`
+ }
+ t.mock.method(globalThis,'fetch',async value=>{
+  const u=new URL(value);assert.equal(u.hostname,'qt.gtimg.cn');const raw=u.pathname.slice(3);requests.push(raw)
+  if(failFirst&&requests.length===1)return new Response('offline synthetic failure',{status:503})
+  if(ambiguous)return new Response(take('sh000001','000001',333))
+  if(raw==='usaapl,usmsft')return new Response(take('usaapl','AAPL',111)+(partial?take('usnvda','NVDA',999):take('usmsft','MSFT',222)))
+  if(raw==='sh000001')return new Response(take(raw,raw,111))
+  if(raw==='hkhsi')return new Response(take(raw,raw,222))
+  assert.fail(raw)
+ })
+ return requests
+}
+test('stock real graph preserves one original provider batch and uses verified per-object quotes only',async t=>{
+ const requests=offlineStock(t),signals=[]
+ const r=await weatherGraph('查询 usAAPL 和 usMSFT 股价',{names:['stock_quote'],taskSignal:s=>signals.push(s)})
+ assert.deepEqual(requests,['usaapl,usmsft']);assert.deepEqual(r.calls.map(c=>c.args),[{symbols:'usaapl,usmsft'}])
+ assert.match(r.answer,/usaapl.*111 USD.*usmsft.*222 USD/)
+ assert.deepEqual(signals,[]);assert.equal(r.ctxCalled.callModel,0);assert.equal(r.state.execution.used,1)
+ assert.match(r.ctxCalled.emit.find(e=>e.event==='verify.result').payload.note,/行情对象/)
+ assert.equal(r.ctxCalled.emit.find(e=>e.event==='verify.result').payload.ok,true)
+})
+test('stock partial or ambiguous actual provider rows never prove an unrelated/duplicate object or trigger retry',async t=>{
+ for(const opts of [{partial:true},{ambiguous:true}]){
+  const requests=offlineStock(t,opts),signals=[]
+  const r=await weatherGraph(opts.partial?'查询 usAAPL 和 usMSFT 股价':'查询 sh000001 和 sz000001 行情',{names:['stock_quote'],taskSignal:s=>signals.push(s)})
+  assert.equal(requests.length,1);assert.equal(r.calls.length,1);assert.match(r.answer,/结果不完整/)
+  assert.equal(r.ctxCalled.emit.find(e=>e.event==='verify.result').payload.ok,false)
+  if(opts.partial){
+   assert.match(r.answer,/usaapl.*111 USD.*usmsft：本轮回执未能确认/)
+   assert.doesNotMatch(r.answer,/999|222/);assert.deepEqual(signals,['delivery_partial'])
+  }else{
+   assert.match(r.answer,/sh000001：本轮回执未能确认.*sz000001：本轮回执未能确认/)
+   assert.doesNotMatch(r.answer,/333/);assert.deepEqual(signals,['delivery_unknown'])
+  }
+  t.mock.restoreAll()
+ }
+})
+test('stock independent explicit groups respect existing failure, budget, permission and stop',async t=>{
+ const requests=offlineStock(t,{failFirst:true}),q='先查询上证指数行情，然后查询恒生指数行情'
+ const partial=await weatherGraph(q,{names:['stock_quote']})
+ assert.deepEqual(requests,['sh000001','hkhsi']);assert.match(partial.answer,/sh000001.*本轮未取得有效结果.*hkhsi.*222 USD.*结果不完整/)
+ t.mock.restoreAll()
+ const next=offlineStock(t)
+ const budget=await weatherGraph(q,{names:['stock_quote'],executionLimits:{calls:1}})
+ assert.deepEqual(next,['sh000001']);assert.match(budget.answer,/hkhsi：本轮未取得有效结果/)
+ const denied=await weatherGraph(q,{names:[]})
+ assert.equal(denied.calls.length,0);assert.match(denied.answer,/结果不完整/)
+ const ctl=new AbortController();ctl.abort()
+ const stopped=await weatherGraph(q,{names:['stock_quote'],signal:ctl.signal})
+ assert.equal(stopped.calls.length,0);assert.equal(stopped.answer,undefined)
+ assert.deepEqual(next,['sh000001'])
+})
+test('ordinary single quote and mixed requests preserve their different original graph routes',async()=>{
+ // Baseline main: single quote with tools disabled still calls the model;
+ // mixed request with tools disabled returns the existing planned incomplete result.
+ for(const [q,expected] of [['查询 usAAPL 股价',1],['查询 usAAPL 和 usMSFT 股价，并解释投资风险',0]]){
+  let modelCalls=0
+  const result=await weatherGraph(q,{names:[],callModel:async()=>{modelCalls++;return {text:'正常回答',textChunks:['正常回答'],toolCalls:[]}}})
+  assert.equal(modelCalls,expected);assert.equal(result.calls.length,0);assert.equal(result.state.weatherExecution,undefined)
+  if(expected===1)assert.equal(result.answer,'正常回答')
+  else assert.match(result.answer,/无法确认完成：查询 usAAPL 和 usMSFT 股价.*以下要求未能确认完成：查询 usAAPL 和 usMSFT 股价、并解释投资风险/)
+ }
+})

@@ -24,6 +24,7 @@ import { meetingTimeAnswer, meetingTimeTurn } from './meeting-time.mjs'
 import { weatherComparisonAnswer, weatherComparisonTurn } from './weather-comparison-targets.mjs'
 import { projectReadGoalLedger } from './read-goal-ledger.mjs'
 import { weatherReadMatches, weatherReadProof } from './weather-read-evidence.mjs'
+import { stockReadGoalTurn, stockReadGroups, stockReadMatches, stockReadProof, stockReadAnswer } from './stock-read-goals.mjs'
 
 // 所有字段都用「后写覆盖」：节点返回新值即替换，不做合并。
 // 节点必须返回新数组 / 新对象（[...old, x]），不许原地修改 state 里的数组。
@@ -39,7 +40,7 @@ export const ChatState = Annotation.Root({
   flags: Annotation(),          // { automationTried, jsonRetried, toolMentionRetried, fakeToolTried }
   execution: Annotation(),     // 只记录实际调用次数、重试和不可重放的动作摘要
   toolLog: Annotation(),
-  weatherExecution: Annotation(), // same-round server-only actual weather dispatch and full receipts
+  weatherExecution: Annotation(), // same-round server-only read group dispatch and full receipts (original key preserved)
   timeCallId: Annotation(),       // sole current-time receipt expected by the narrow conversion turn
   toolCache: Annotation(),      // 普通对象 { [key]: output }。原来是 Map，Map 不能序列化，必须改成对象
   collectedSources: Annotation(),
@@ -202,7 +203,7 @@ export function buildChatGraph(ctx, options = {}) {
 
   async function prepare(state) {
     const question = state.input.lastUserContent
-    if (meetingTimeTurn(state.input) || weatherComparisonTurn(state.input)) return { tasks: [], planSteps: [] }
+    if (meetingTimeTurn(state.input) || weatherComparisonTurn(state.input) || stockReadGoalTurn(state.input)) return { tasks: [], planSteps: [] }
     const urls = userUrls(question)
     const report = Boolean(state.input.reportFormats?.length)
     const complex = !state.input.automationSeed && (needsPlan(question) || (!report && conditionalWrite(question)))
@@ -350,22 +351,32 @@ export function buildChatGraph(ctx, options = {}) {
       ctx.taskSignal?.('incomplete')
       return deterministicReadFinal(request.text)
     }
+    return handleReadGoalGroups(state,request,access,budget,{
+      groups:request.targets.map(target=>({id:target.id,name:'get_weather',args:{location:target.location,days:target.days}})),
+      matches:weatherReadMatches,prove:weatherReadProof,answer:weatherComparisonAnswer,kind:'weather',
+    })
+  }
+
+  // Shared bounded dispatch for closed deterministic read requests. One
+  // previously unattempted explicit group per original tools node; the existing
+  // budget/access/stop handling remains authoritative. No independent retry or
+  // additional lookup is inferred from an unknown/missing group result.
+  function handleReadGoalGroups(state,request,access,budget,{groups,matches,prove,answer,kind}) {
     const execution=state.weatherExecution??{scope:randomUUID(),attempted:[],events:[]}
-    const target=request.targets.find(item=>!execution.attempted.includes(item.id))
-    if (target && state.step < MAX_AGENT_STEPS && !state.capped) {
-      const args={location:target.location,days:target.days}
-      if (access.allows('get_weather',args) && budget.canRun('get_weather',args)) {
-        const call={id:randomUUID(),type:'function',function:{name:'get_weather',arguments:JSON.stringify(args)}}
-        return {weatherExecution:{...execution,attempted:[...execution.attempted,target.id]},
+    const group=groups.find(item=>!execution.attempted.includes(item.id))
+    if (group && state.step < MAX_AGENT_STEPS && !state.capped) {
+      const {name,args}=group
+      if (access.allows(name,args) && budget.canRun(name,args)) {
+        const call={id:randomUUID(),type:'function',function:{name,arguments:JSON.stringify(args)}}
+        return {weatherExecution:{...execution,attempted:[...execution.attempted,group.id]},
           conversation:[...state.conversation,{role:'assistant',content:'',tool_calls:[call]}],
           ...pendingWithApprovals([call],'model',state)}
       }
     }
-    const ledger=projectReadGoalLedger({scope:execution.scope,targets:request.targets,events:execution.events,
-      matches:weatherReadMatches,prove:weatherReadProof})
-    const result=weatherComparisonAnswer(request,ledger)
+    const ledger=projectReadGoalLedger({scope:execution.scope,targets:request.targets,events:execution.events,matches,prove})
+    const result=answer(request,ledger)
     if (!result.complete) ctx.taskSignal?.(result.completed?'delivery_partial':result.unknown?'delivery_unknown':'delivery_failed')
-    return deterministicReadFinal(result.text,result.complete,'weather')
+    return deterministicReadFinal(result.text,result.complete,kind)
   }
 
   // agent：原 while(true) 循环体里「调模型」到「决定下一步」的全部逻辑：
@@ -391,6 +402,10 @@ export function buildChatGraph(ctx, options = {}) {
     if (meeting) return handleMeetingTime(state, meeting, access, budget)
     const weather=weatherComparisonTurn(state.input)
     if (weather) return handleWeatherComparison(state,weather,access,budget)
+    const stock=stockReadGoalTurn(state.input)
+    if(stock)return handleReadGoalGroups(state,stock,access,budget,{
+      groups:stockReadGroups(stock),matches:stockReadMatches,prove:stockReadProof,answer:stockReadAnswer,kind:'stock',
+    })
     const planned = Boolean(state.planSteps?.length)
     const current = state.planSteps?.find(s => !s.ok)
     const goal = current && state.tasks[current.id - 1].goal
@@ -1093,7 +1108,7 @@ export function buildChatGraph(ctx, options = {}) {
       ctx.emit('verify.start', { attempt: 1, label: '检查回答和工具状态' })
       await new Promise(resolve => setTimeout(resolve, 520))
       if (ctx.isClosed() || ctx.signal?.aborted) return { next: 'end' }
-      ctx.emit('verify.result', { ok: deterministicRead.checked, retried: false, note: deterministicRead.kind==='weather' ? (deterministicRead.checked?'已逐一核对本轮各城市天气回执。':'部分或全部城市的天气回执未确认。') : deterministicRead.checked ? '已核对本轮真实时间回执与来源时区。' : '未确认本轮真实时间回执。' })
+      ctx.emit('verify.result', { ok: deterministicRead.checked, retried: false, note: deterministicRead.kind==='weather' ? (deterministicRead.checked?'已逐一核对本轮各城市天气回执。':'部分或全部城市的天气回执未确认。') : deterministicRead.kind==='stock' ? (deterministicRead.checked?'已逐一核对本轮各行情对象的真实回执。':'部分或全部行情对象的回执未确认。') : deterministicRead.checked ? '已核对本轮真实时间回执与来源时区。' : '未确认本轮真实时间回执。' })
     } else if (!deterministicRead && (state.toolLog.length || unsupportedAction(finalAnswer)) && !newsFailed && !state.final.planStopped) {
       const newsSummary = isBroadTodayNewsRequest(state.input.lastUserContent)
         && state.toolLog.some(entry => entry.name === 'web_search' && entry.ok)
