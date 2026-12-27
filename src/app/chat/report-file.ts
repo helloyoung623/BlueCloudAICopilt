@@ -131,6 +131,35 @@ function triggerDownload(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
+/** Reuse the exact authorized private bytes for download and explicit import. */
+export async function readCloudReportBlob(artifact: TaskArtifact, owner: string): Promise<Blob | null> {
+  const token = getModelToken();
+  if (artifact.source !== "cloud-report" || !token || getDemoMode() || cloudConversationAccount() !== owner) return null;
+  try {
+    const response = await fetch("/api/generated-reports?id=" + encodeURIComponent(artifact.id), {
+      headers: { Authorization: "Bearer " + token }, cache: "no-store", signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    if (!blob.size || blob.size > 2_500_000 || getDemoMode() || cloudConversationAccount() !== owner) return null;
+    return blob;
+  } catch { return null; }
+}
+
+export async function renameCloudReport(artifact: TaskArtifact, owner: string, name: string): Promise<string | null> {
+  const token = getModelToken();
+  if (artifact.source !== "cloud-report" || !token || getDemoMode() || cloudConversationAccount() !== owner) return null;
+  try {
+    const response = await fetch("/api/generated-reports?id=" + encodeURIComponent(artifact.id), {
+      method: "PATCH", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({name}), cache: "no-store", signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) return null;
+    const result = await response.json();
+    return result.ok === true && result.name === name && !getDemoMode() && cloudConversationAccount() === owner ? name : null;
+  } catch { return null; }
+}
+
 /**
  * 点「下载」时真正取文件。
  * "ok" 已触发浏览器下载；"example" 旧示例卡片（保持原提示）；"missing" 内容不在本地，需要重新生成。
@@ -138,18 +167,11 @@ function triggerDownload(blob: Blob, name: string): void {
 export async function downloadTaskArtifact(artifact: TaskArtifact): Promise<"ok" | "example" | "missing"> {
   if (artifact.source === "cloud-report") {
     const owner = cloudConversationAccount();
-    const token = getModelToken();
-    if (!owner || !token || getDemoMode()) return "missing";
-    try {
-      const response = await fetch("/api/generated-reports?id=" + encodeURIComponent(artifact.id), {
-        headers: { Authorization: "Bearer " + token }, cache: "no-store",
-      });
-      if (!response.ok) return "missing";
-      const blob = await response.blob();
-      if (!blob.size || getDemoMode() || cloudConversationAccount() !== owner) return "missing";
-      triggerDownload(blob, artifact.name);
-      return "ok";
-    } catch { return "missing"; }
+    if (!owner) return "missing";
+    const blob = await readCloudReportBlob(artifact, owner);
+    if (!blob) return "missing";
+    triggerDownload(blob, artifact.name);
+    return "ok";
   }
   if (artifact.source !== "report") return "example";
   const pending = saving.get(artifact.id);

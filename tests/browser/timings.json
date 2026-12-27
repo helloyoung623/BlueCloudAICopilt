@@ -41,7 +41,7 @@
   "regression-conversations.test.mjs": 20.2,
   "regression-generation-endings.test.mjs": 36.2,
   "regression-generation.test.mjs": 16.7,
-  "report-download.test.mjs": 71.8,
+  "report-download.test.mjs": 82.7,
   "save-evidence.test.mjs": 9.1,
   "sidebar-empty-task.test.mjs": 1.6,
   "sidebar-pinned-project.test.mjs": 6,
