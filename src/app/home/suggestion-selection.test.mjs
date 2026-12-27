@@ -71,3 +71,44 @@ test("只推进本次展示过的场景，未展示不跳组，切账号重新�
   assert.deepEqual(nextTask(next), next);
   assert.deepEqual(initialRotation("real:test").rounds, { default: 0, ppt: 0, workbench: 0 });
 });
+
+test("主题缺失、池为空、过滤后不足、重复条目与非法轮次均返回同场景独立安全三条", () => {
+  const allSafeIds = new Set();
+  for (const mode of Object.keys(catalog)) {
+    const three = selectSuggestions(mode, 0, false, { ...catalog, [mode]: [] });
+    assert.equal(three.length, 3);
+    assert.equal(new Set(three.map(item => item.topic)).size, 3);
+    for (const key of ["id", "zh", "en"]) assert.equal(new Set(three.map(item => item[key])).size, 3);
+    assert.ok(Object.isFrozen(three));
+    for (const item of three) {
+      assert.ok(Object.isFrozen(item));
+      assert.ok(!item.demoOnly);
+      assert.ok(!allSafeIds.has(item.id));
+      allSafeIds.add(item.id);
+      for (const text of [item.zh, item.en]) {
+        if (mode === "default") assert.ok(["chat", "research"].includes(detectIntent(text).mode), text);
+        if (mode === "workbench") assert.equal(detectIntent(text).mode, "workbench", text);
+        if (mode === "ppt") assert.match(text, /PPT|deck|slides/, text);
+      }
+    }
+    for (const topics of [
+      [[], ...catalog[mode].slice(1)],
+      [[{ ...catalog[mode][0][0], demoOnly: true }], ...catalog[mode].slice(1)],
+      catalog[mode].slice(0, 2),
+      [catalog[mode][0], catalog[mode][0], ...catalog[mode].slice(2)],
+    ]) {
+      assert.deepEqual(selectSuggestions(mode, 0, false, { ...catalog, [mode]: topics }), three);
+    }
+    assert.deepEqual(selectSuggestions(mode, 0, true, { ...catalog, [mode]: [] }), three);
+    assert.deepEqual(selectSuggestions(mode, 0, false, {}), three);
+    assert.deepEqual(selectSuggestions(mode, -1, false), three);
+    assert.deepEqual(selectSuggestions(mode, NaN, false), three);
+  }
+});
+
+test("工作台推荐只承诺当前展示组件可实现的结构或模板，不承诺不存在的实时交互", () => {
+  for (const item of [...catalog.workbench.flat(), ...selectSuggestions("workbench", 0, false, { ...catalog, workbench: [] })]) {
+    assert.doesNotMatch(item.zh, /可按|筛选|排序|切换月份|可登记|分派|拖动|调整班次|可记录|预警|可更新|计时器|打卡/);
+    assert.doesNotMatch(item.en, /sortable|filter|switch month|editable|routing|drag|timer|timed|alert|check.?in/i);
+  }
+});
