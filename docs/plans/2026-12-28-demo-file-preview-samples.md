@@ -1,6 +1,6 @@
 # 演示模式「原有示例文件」的真实字节
 
-> 状态：进行中
+> 状态：已完成（PR #257，未合并、未部署）
 
 ## 目标
 
@@ -49,9 +49,28 @@ PR #256 已经把「文件预览」做完整并通过验收（真实 PDF / DOCX 
   `src/app/mode-snapshot.ts`、`src/app/components/attachment-tray.tsx`（体积格式化拆成纯模块）、
   `src/app/components/file-size.ts`（新增）、`src/app/components/library-locate.ts`（导出扩展名映射）、
   `src/app/projects/file-content-store.ts`（新增演示专用写入）、`package.json`（登记单测）、
-  `tests/browser/timings.json`（登记实测耗时）、`guidelines/Guidelines.md`（补稳定规则）。
+  `tests/browser/timings.json`（登记实测耗时）、`guidelines/Guidelines.md`（补稳定规则）、
+  `tests/browser/harness.mjs`（登录预置改为沙箱安全）。
 - 未改动：预览 UI / 布局 / 图标 / 动画、导航、服务端接口、数据库、上传上限、任何 UI 交互约定。
 
 ## 测试结果
 
-（待填：pnpm check 与全量浏览器回归）
+- `pnpm check`：exit 0，单测 1391 个全部通过（含分片预算端到端断言）+ typecheck + build:check。
+- 新增单测 `src/app/preview/demo-files.test.mjs`：4 个用例通过
+  （目录 ↔ 原始名单一一对应；磁盘字节数 = 目录字节数 + 格式签名；
+  Office 包内确有 word/document.xml、ppt/slides/slideN.xml、xl/workbook.xml + 3 个工作表 + sharedStrings；
+  artifact id 稳定唯一且指向同一文件）。
+- 新增浏览器回归 `tests/browser/demo-file-preview.test.mjs`：2 条用例通过（实测 12.4 秒，已登记进 timings.json）
+  - 资料库与 #256 基线一致：32 行 = 2 条工作台行 + 30 个文件行，文件名与顺序逐项比对，大小是真实字节；
+  - 原样例真的能打开：PDF 翻到「2 / 3」、下载字节与仓库原件逐字节一致、定位到「已按需求整理并生成《项目方案.pdf》」；
+  - 资料库那一行与来源任务产物卡片下载到的是同一份字节；
+  - 各类文件都能预览：DOCX 正文、XLSX 三个工作表可切换、PPTX 渲染、PNG 查看器；
+  - 模式来回切换 + 慢请求迟到：真实账号 IndexedDB 里没有 `demo-lib-file-*` 键；
+  - 所有用例都断言 `mock.calls.length === 0`（不调用模型）。
+- 分片：81 个文件 → 19 个分片，最重分片 93.8 秒，仍在 95 秒预算内（未放宽标准）。
+- 全量浏览器回归 `pnpm test:browser`：见交付说明里的真实结果。
+
+## 基线说明
+
+分支已合并 `origin/main`（#259 文件拖放上传），该提交把 `MAX_SHARDS` 从 18 提到 19，
+95 秒的分片目标没有变；本 PR 没有改动任何分片常量。
