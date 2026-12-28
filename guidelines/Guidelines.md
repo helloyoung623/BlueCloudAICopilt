@@ -72,25 +72,24 @@ The control appears over the centered 400px-wide, 60px-high top region and
 fully hides on pointer exit. Mode changes flip the page over a gray backdrop;
 respect the reduced-motion preference.
 
-Demo mode also ships real file-preview samples so a visitor can experience the
-accepted preview behaviour without uploading a file or calling a model. The
-sample bytes live in `public/assets/demo-samples/` and are produced by
-`scripts/generate-demo-samples.mjs`; every sample must be a real, parseable
-file with genuine bytes — never a renamed extension, a fabricated card, or a
-screenshot standing in for a preview. Samples load on demand: the first paint
-must not download any of them, and bytes are fetched only when a sample is
-actually opened. Sample ids are fixed (`demo-sample:<key>`) and initialization
-is idempotent: it adds missing samples only, never duplicates, never overwrites
-data the user already changed, and never restores a sample the user deleted.
-Samples are demo-mode only and stay in browser-local storage; they are never
-written to a Google account, Supabase, or the production private library, so
-demo and real accounts never share data. Samples reuse the existing preview
-path (the file-content store plus a report-sourced artifact) instead of new
-preview branches, and must not change the preview UI, layout, icons, motion,
-or the download, close, and fullscreen behaviour that were already accepted.
-Sample attachments stay in memory only: their bytes are fetched on demand and
-persistence strips the whole attachment, so persisted demo data never contains
-user-uploaded attachments and the seeded demo library stays AI-products-only.
+The demo library entries carry their own real bytes: they live in
+`public/assets/demo-files/` and are produced by `scripts/generate-demo-files.mjs`.
+Every entry keeps its original name, file id, order, source task, and locate
+anchor — only the bytes behind it change, and the file must be a real,
+parseable file of that same format, never a renamed extension, a fabricated
+card, or a screenshot standing in for a preview. The bytes load on demand: the
+first paint must not download any of them, and bytes are fetched only when a
+preview actually opens. They are demo-mode only and stay in demo-mode memory;
+they are never written to a Google account, Supabase, or the production
+private library, so demo and real accounts never share data, and the mode is
+re-checked right before writing so a late demo request cannot land in another
+account. The entries reuse the existing preview path (the file-content store
+plus a report-sourced artifact) instead of new preview branches, and must not
+change the preview UI, layout, icons, motion, or the download, close, and
+fullscreen behaviour that were already accepted. Sample attachments stay in
+memory only: their bytes are fetched on demand and persistence strips the whole
+attachment, so persisted demo data never contains user-uploaded attachments and
+the seeded demo library stays AI-products-only.
 
 ## Library prototype
 
@@ -416,3 +415,17 @@ import { AgentProcess } from "@/app/components/agent-process";
 - 已停止且没有引导内容、说明或动作时，仅显示「已停止生成」文本，不显示箭头，不提供空的展开按钮。
 - 组件内部使用 14px 字号、22px 行高、16px 图标、8px 图文间距、12px 纵向间距。用时与箭头间距为 4px。紧随过程的回答使用 `PROCESS_ANSWER_SPACING`，不要叠加父级间距。
 - 调整这些规则时改公共组件，并回归聊天、工作台多组折叠、等待确认和停止生成场景。
+
+## Browser regression shards
+
+浏览器回归按耗时装箱成分片：`scripts/browser-shards.mjs` 把 `tests/browser/*.test.mjs`
+装进若干分片，每个分片的**测试本身耗时**不超过 95 秒（安装与构建的固定开销不计入这个预算），
+`scripts/browser-shards.test.mjs` 的端到端断言在最重分片超过预算时直接失败。
+
+- 文件权重是实测的测试耗时，不是墙钟时间：用 JUnit 报告加上浏览器夹具写出的
+  `.timing.json` sidecar（`BROWSER_TIMINGS_DIR`）测一次，before/after 的准备与清理会被扣除，
+  结果登记到 `tests/browser/timings.json`。不要凭感觉估权重，也不要放宽 95 秒预算。
+- 新增浏览器测试文件会把总和推高：先考虑把共用同一个页面的断言合并进一条用例，
+  或让测试本身真的变快，再考虑别的办法。
+- 浏览器夹具在页面脚本运行前注入的登录预置必须对沙箱安全：预览用的 iframe 是没有
+  `allow-same-origin` 的 sandbox 文档，在那里读 `localStorage` 会抛 SecurityError。

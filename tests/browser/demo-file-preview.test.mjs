@@ -2,12 +2,15 @@
 //
 // 验收口径（对照 #256 基线）：
 // ・资料库的行数、文件名、顺序、来源与基线完全一致，没有新增行；
-// ・原样例能真的打开：PDF 翻页、Excel 切表、PPT 翻页、图片查看；
+// ・原样例能真的打开：PDF 翻页、Excel 切表、PPT 渲染、图片查看；
 // ・下载下来的字节与仓库里的原始文件逐字节一致；
 // ・「定位到消息位置」仍然定位到原来那条任务消息，产物卡片能直接预览；
 // ・资料库那一行与来源任务里的产物卡片读的是同一份字节；
-// ・模式来回切换后仍然真实可预览，且真实账号的文件库里没有演示字节；
+// ・模式来回切换后仍然真实可预览；切走时还在路上的（迟到的）演示请求不会写进真实账号的文件库；
 // ・全程不登录、不调用模型（mock.calls 必须为空）。
+//
+// 用例按「一个页面尽量覆盖多件事」组织：每新建一个页面都要付一次应用启动 + 资料库渲染的成本，
+// 而分片预算是按测试本身耗时算的（95 秒 / 分片），所以共享同一份资料库页面的断言合并到一条用例里。
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -16,16 +19,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
-import { CHAT_TEXTAREA, clickText, sleep, switchFixtureMode, waitForText, withPage } from "./harness.mjs";
+import { clickText, sleep, switchFixtureMode, waitForText, withPage } from "./harness.mjs";
 
 let app, browser;
 setupBrowserFixture(fixture => ({ app, browser } = fixture));
 
-const options = { isolated: true, skipSplash: true, login: false, ready: async page => {
-  await page.evaluate(() => localStorage.setItem("wb:login-session", "demo"));
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.waitForSelector(CHAT_TEXTAREA);
-} };
+// 演示会话由夹具在页面脚本运行前预置（wb:login-session=demo），不再额外刷新一次页面。
+const options = { isolated: true, skipSplash: true };
 
 // #256 基线：演示资料库的原始名单（名字、来源、顺序）。
 const BASELINE = [
@@ -85,18 +85,19 @@ const close = async page => {
   await page.waitForSelector("[data-file-preview]", { hidden: true });
 };
 /**
- * 预览面板里的渲染帧：预览框会被 React 换掉，所以每次都重新找，
+ * 预览面板里的渲染帧：预览框会被 React 换掉，所以每次都重新取它的 frame；
  * 并且用调试上下文读内容（预览框是 sandbox 的，页面里读不到 contentDocument）。
  */
 const withPreviewFrame = async (page, fn, timeout = 25000) => {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    for (const frame of page.frames()) {
-      if (frame === page.mainFrame()) continue;
+    const handle = await page.$("[data-file-preview] iframe");
+    const frame = await handle?.contentFrame();
+    if (frame) {
       const result = await fn(frame).catch(() => null);
       if (result) return result;
     }
-    await sleep(200);
+    await sleep(100);
   }
   throw new Error("预览框里没有找到渲染内容");
 };
@@ -116,135 +117,106 @@ const downloadOriginal = async page => {
   await page.waitForSelector('[data-file-preview] header [aria-label="下载原文件"]', { timeout: 25000 });
   await page.click('[data-file-preview] header [aria-label="下载原文件"]');
 };
-
-test("资料库与 #256 基线一致：行数、文件名、顺序、来源都没动", async () => {
-  await withPage(browser, app, async ({ page, mock }) => {
-    mock.previewAssets = true;
-    assert.ok(await clickText(page, "资料库"), "打不开资料库");
-    await page.waitForSelector(".library-view tbody tr", { timeout: 20000 });
-    const rows = await page.$$eval(".library-view tbody tr", list => list.map(row => [...row.querySelectorAll("td")].map(cell => (cell.textContent ?? "").trim())));
-    assert.equal(rows.length, BASELINE.length + BASELINE_WORKBENCH_ROWS, `资料库行数变了：${rows.length}`);
-    const fileRows = rows.slice(BASELINE_WORKBENCH_ROWS);
-    assert.deepEqual(fileRows.map(row => row[0]), BASELINE.map(([name]) => name), "文件名或顺序变了");
-    // 大小按真实字节展示：不能再是编造的 MB 数
-    for (const row of fileRows) assert.match(row[3], /^\d+(\.\d+)?[KM]$/, `大小不是真实字节：${row[3]}`);
-    assert.equal(mock.calls.length, 0);
-  }, options);
+/** 打开资料库并等列表渲染出来（真实账号里资料库是空的，只等容器）。 */
+const openLibrary = async (page, { empty = false } = {}) => {
+  assert.ok(await clickText(page, "资料库"), "打不开资料库");
+  await page.waitForSelector(empty ? ".library-view" : ".library-view tbody tr", { timeout: 20000 });
+};
+/** 真实账号的浏览器文件库里不能出现演示字节。 */
+const realStoreKeys = page => page.evaluate(async () => {
+  const db = await new Promise(resolve => {
+    const request = indexedDB.open("bluecloud-file-content");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => resolve(null);
+    request.onblocked = () => resolve(null);
+  });
+  if (!db || !db.objectStoreNames.contains("blobs")) return null;
+  return await new Promise(resolve => {
+    const tx = db.transaction("blobs", "readonly");
+    const request = tx.objectStore("blobs").getAllKeys();
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => resolve([]);
+  });
 });
 
-test("原样例能真的打开：PDF 翻页、下载字节一致、定位到原任务消息", async () => {
+test("资料库与 #256 基线一致，原样例能真的打开，各类格式能预览，资料库与任务产物是同一份字节", async () => {
   const dir = await mkdtemp(join(tmpdir(), "bluecloud-demo-file-"));
   try {
     await withPage(browser, app, async ({ page, mock }) => {
       mock.previewAssets = true;
       const client = await page.createCDPSession();
       await client.send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: dir });
-      assert.ok(await clickText(page, "资料库"), "打不开资料库");
-      await page.waitForSelector(".library-view " + preview("项目方案.pdf"), { visible: true, timeout: 20000 });
+      // 1) 资料库与 #256 基线逐项一致：行数、文件名、顺序、大小都是真实字节
+      await openLibrary(page);
+      const rows = await page.$$eval(".library-view tbody tr", list => list.map(row => [...row.querySelectorAll("td")].map(cell => (cell.textContent ?? "").trim())));
+      assert.equal(rows.length, BASELINE.length + BASELINE_WORKBENCH_ROWS, `资料库行数变了：${rows.length}`);
+      const fileRows = rows.slice(BASELINE_WORKBENCH_ROWS);
+      assert.deepEqual(fileRows.map(row => row[0]), BASELINE.map(([name]) => name), "文件名或顺序变了");
+      for (const row of fileRows) assert.match(row[3], /^\d+(\.\d+)?[KM]$/, `大小不是真实字节：${row[3]}`);
+      // 2) 打开原样例：真的渲染出 PDF 并能翻页
       await page.click(".library-view " + preview("项目方案.pdf"));
-      await withPreviewFrame(page, frame => frame.waitForSelector(".pdfViewer canvas", { timeout: 5000 }).then(() => true));
+      await withPreviewFrame(page, frame => frame.waitForSelector(".pdfViewer canvas", { timeout: 8000 }).then(() => true));
       await settled(page);
       await page.waitForSelector('[data-file-preview] [aria-label="下一页"]', { timeout: 25000 });
       await page.click('[data-file-preview] [aria-label="下一页"]');
       await waitForText(page, "2 / 3");
-      // 下载的字节与仓库里的原始文件一致
+      // 3) 下载的字节与仓库里的原始文件一致
       await downloadOriginal(page);
-      const saved = await waitForDownload(dir, "项目方案.pdf");
-      assert.ok(saved, "原件没有下载下来");
-      assert.deepEqual(saved, await sampleBytes("demo-file-01.pdf"));
+      const fromLibrary = await waitForDownload(dir, "项目方案.pdf");
+      assert.ok(fromLibrary, "原件没有下载下来");
+      assert.deepEqual(fromLibrary, await sampleBytes("demo-file-01.pdf"));
       await close(page);
-      // 定位到消息位置：仍然是原来那条任务消息
+      // 4) 定位到消息位置：仍然是原来那条任务消息，产物卡片能直接预览
       await openRowMenu(page, "项目方案.pdf");
       assert.ok(await clickText(page, "定位到消息位置"));
       await waitForText(page, "已按需求整理并生成《项目方案.pdf》");
-      assert.equal(mock.calls.length, 0);
-    }, options);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test("各类文件都能预览：DOCX / XLSX 切表 / PPTX / PNG", async () => {
-  await withPage(browser, app, async ({ page, mock }) => {
-    mock.previewAssets = true;
-    assert.ok(await clickText(page, "资料库"), "打不开资料库");
-    await page.waitForSelector(".library-view " + preview("调研报告.docx"), { visible: true, timeout: 20000 });
-    // Word：真实渲染出正文
-    await page.click(".library-view " + preview("调研报告.docx"));
-    const docText = await withPreviewFrame(page, async frame => {
-      const text = await frame.evaluate(() => document.body?.innerText ?? "").catch(() => "");
-      return text.includes("调研报告") ? text : null;
-    });
-    assert.match(docText, /调研报告/);
-    await close(page);
-    // Excel：多个工作表，可以切换
-    await page.click(".library-view " + preview("数据统计.xlsx"));
-    const sheetTabs = await withPreviewFrame(page, async frame => {
-      const tabs = await frame.evaluate(() => [...document.querySelectorAll(".sheet-tab")].map(tab => tab.textContent ?? "")).catch(() => []);
-      return tabs.length ? tabs : null;
-    });
-    assert.deepEqual(sheetTabs, ["概览", "明细", "汇总"]);
-    await withPreviewFrame(page, async frame => {
-      const clicked = await frame.evaluate(() => {
-        const tab = document.querySelector(".sheet-tab:not(.active)");
-        if (!tab) return false;
-        tab.click();
-        return true;
-      }).catch(() => false);
-      return clicked ? true : null;
-    });
-    await withPreviewFrame(page, async frame => {
-      const active = await frame.evaluate(() => document.querySelector(".sheet-tab.active")?.textContent ?? "").catch(() => "");
-      return active === "明细" ? active : null;
-    });
-    await close(page);
-    // PPT：真的渲染出幻灯片
-    await page.click(".library-view " + preview("演示.pptx"));
-    const deckText = await withPreviewFrame(page, async frame => {
-      const text = await frame.evaluate(() => document.body?.innerText ?? "").catch(() => "");
-      return text.includes("演示.pptx") ? text : null;
-    });
-    assert.match(deckText, /演示\.pptx/);
-    await close(page);
-    // PNG：图片查看器
-    await page.click(".library-view " + preview("设计参考.png"));
-    await page.waitForSelector("[data-image-viewer] .image-viewer-original.is-shown", { timeout: 25000 });
-    await close(page);
-    assert.equal(mock.calls.length, 0);
-  }, options);
-});
-
-test("资料库那一行与来源任务里的产物卡片是同一份字节", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "bluecloud-demo-file-"));
-  try {
-    await withPage(browser, app, async ({ page, mock }) => {
-      mock.previewAssets = true;
-      const client = await page.createCDPSession();
-      await client.send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: dir });
-      // 从资料库定位到来源任务：产物卡片就在那条消息里
-      assert.ok(await clickText(page, "资料库"), "打不开资料库");
-      await page.waitForSelector(".library-view " + preview("项目方案.pdf"), { visible: true, timeout: 20000 });
-      await openRowMenu(page, "项目方案.pdf");
-      assert.ok(await clickText(page, "定位到消息位置"));
-      await waitForText(page, "已按需求整理并生成《项目方案.pdf》");
-      // 任务里的产物卡片能直接预览
       await page.waitForSelector("[data-chat-scroll] " + preview("项目方案.pdf"), { timeout: 20000 });
       await page.click("[data-chat-scroll] " + preview("项目方案.pdf"));
-      await withPreviewFrame(page, frame => frame.waitForSelector(".pdfViewer canvas", { timeout: 5000 }).then(() => true));
+      await withPreviewFrame(page, frame => frame.waitForSelector(".pdfViewer canvas", { timeout: 8000 }).then(() => true));
       await downloadOriginal(page);
       const fromTask = await waitForDownload(dir, "项目方案.pdf");
       assert.ok(fromTask, "任务里的产物没有下载下来");
-      assert.deepEqual(fromTask, await sampleBytes("demo-file-01.pdf"));
+      assert.deepEqual(fromTask, fromLibrary, "资料库与任务产物不是同一份字节");
       await close(page);
-      // 资料库那一行下载的是同一份字节
-      assert.ok(await clickText(page, "资料库"), "打不开资料库");
-      await page.waitForSelector(".library-view " + preview("项目方案.pdf"), { visible: true, timeout: 20000 });
-      await page.click(".library-view " + preview("项目方案.pdf"));
-      await withPreviewFrame(page, frame => frame.waitForSelector(".pdfViewer canvas", { timeout: 5000 }).then(() => true));
-      await downloadOriginal(page);
-      const fromLibrary = await waitForDownload(dir, "项目方案.pdf");
-      assert.ok(fromLibrary, "资料库这一行没有下载下来");
-      assert.deepEqual(fromLibrary, fromTask, "资料库与任务产物不是同一份字节");
+      // 5) 各类文件都能预览：Word 正文 / Excel 切表 / PPT 渲染 / 图片查看器
+      await openLibrary(page);
+      await page.click(".library-view " + preview("调研报告.docx"));
+      const docText = await withPreviewFrame(page, async frame => {
+        const text = await frame.evaluate(() => document.body?.innerText ?? "").catch(() => "");
+        return text.includes("调研报告") ? text : null;
+      });
+      assert.match(docText, /调研报告/);
+      await close(page);
+      await page.click(".library-view " + preview("数据统计.xlsx"));
+      const sheetTabs = await withPreviewFrame(page, async frame => {
+        const tabs = await frame.evaluate(() => [...document.querySelectorAll(".sheet-tab")].map(tab => tab.textContent ?? "")).catch(() => []);
+        return tabs.length ? tabs : null;
+      });
+      assert.deepEqual(sheetTabs, ["概览", "明细", "汇总"]);
+      await withPreviewFrame(page, async frame => {
+        const clicked = await frame.evaluate(() => {
+          const tab = document.querySelector(".sheet-tab:not(.active)");
+          if (!tab) return false;
+          tab.click();
+          return true;
+        }).catch(() => false);
+        return clicked ? true : null;
+      });
+      await withPreviewFrame(page, async frame => {
+        const active = await frame.evaluate(() => document.querySelector(".sheet-tab.active")?.textContent ?? "").catch(() => "");
+        return active === "明细" ? active : null;
+      });
+      await close(page);
+      await page.click(".library-view " + preview("演示.pptx"));
+      const deckText = await withPreviewFrame(page, async frame => {
+        const text = await frame.evaluate(() => document.body?.innerText ?? "").catch(() => "");
+        return text.includes("演示.pptx") ? text : null;
+      });
+      assert.match(deckText, /演示\.pptx/);
+      await close(page);
+      await page.click(".library-view " + preview("设计参考.png"));
+      await page.waitForSelector("[data-image-viewer] .image-viewer-original.is-shown", { timeout: 25000 });
+      await close(page);
       assert.equal(mock.calls.length, 0);
     }, options);
   } finally {
@@ -252,42 +224,41 @@ test("资料库那一行与来源任务里的产物卡片是同一份字节", as
   }
 });
 
-test("模式来回切换：演示样例仍可预览，真实账号的文件库里没有演示字节", async () => {
+test("模式来回切换与慢请求迟到：演示样例仍可预览，真实账号的文件库里没有演示字节", async () => {
   await withPage(browser, app, async ({ page, mock }) => {
     mock.previewAssets = true;
-    assert.ok(await clickText(page, "资料库"), "打不开资料库");
-    await page.waitForSelector(".library-view " + preview("项目方案.pdf"), { visible: true, timeout: 20000 });
-    await page.click(".library-view " + preview("项目方案.pdf"));
-    await withPreviewFrame(page, frame => frame.waitForSelector(".pdfViewer canvas", { timeout: 5000 }).then(() => true));
-    await close(page);
-    // 切到真实账号：资料库里没有演示文件，真实账号的文件库里也不该有演示字节
-    await switchFixtureMode(page, false);
-    assert.ok(await clickText(page, "资料库"), "打不开资料库");
-    await page.waitForSelector(".library-view", { timeout: 15000 });
-    await sleep(600);
-    assert.equal(await page.$$eval(".library-view tbody tr", rows => rows.length), 0, "真实模式里不该有演示文件");
-    const stored = await page.evaluate(async () => {
-      const db = await new Promise(resolve => {
-        const request = indexedDB.open("bluecloud-file-content");
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => resolve(null);
-        request.onblocked = () => resolve(null);
-      });
-      if (!db || !db.objectStoreNames.contains("blobs")) return null;
-      return await new Promise(resolve => {
-        const tx = db.transaction("blobs", "readonly");
-        const request = tx.objectStore("blobs").getAllKeys();
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => resolve([]);
-      });
+    // 给本地请求加 1.2 秒延迟：演示文件的请求会在切模式之后才落地（迟到的请求）。
+    const client = await page.createCDPSession();
+    await client.send("Network.enable");
+    const throttle = latency => client.send("Network.emulateNetworkConditions", {
+      offline: false, latency, downloadThroughput: -1, uploadThroughput: -1,
     });
-    assert.ok(!stored || !stored.some(key => String(key).startsWith("demo-lib-file-")), "演示字节写进了真实账号的文件库");
-    // 切回演示：仍然真实可预览
-    await switchFixtureMode(page, true);
-    assert.ok(await clickText(page, "资料库"), "打不开资料库");
-    await page.waitForSelector(".library-view " + preview("项目方案.pdf"), { visible: true, timeout: 20000 });
+    // 观察演示文件的请求确实已经发出去了
+    let assetRequested;
+    const assetSeen = new Promise(resolve => { assetRequested = resolve; });
+    page.on("request", request => {
+      if (request.url().includes("/assets/demo-files/")) assetRequested();
+    });
+    await openLibrary(page);
+    // 只给接下来这个请求加延迟：应用启动与真实模式的数据请求都不受影响
+    await throttle(1000);
     await page.click(".library-view " + preview("项目方案.pdf"));
-    await withPreviewFrame(page, frame => frame.waitForSelector(".pdfViewer canvas", { timeout: 5000 }).then(() => true));
+    await assetSeen;
+    // 请求还在路上时切到真实账号
+    await switchFixtureMode(page, false);
+    await sleep(1000);
+    await throttle(0);
+    // 迟到的响应不能写进真实账号的文件库
+    const stored = await realStoreKeys(page);
+    assert.ok(!stored || !stored.some(key => String(key).startsWith("demo-lib-file-")), "演示字节写进了真实账号的文件库");
+    // 真实模式里资料库没有演示文件
+    await openLibrary(page, { empty: true });
+    await page.waitForFunction(() => document.querySelectorAll(".library-view tbody tr").length === 0, { timeout: 15000 });
+    // 切回演示：仍然真实可预览（重新取字节，不依赖真实账号的任何数据）
+    await switchFixtureMode(page, true);
+    await openLibrary(page);
+    await page.click(".library-view " + preview("项目方案.pdf"));
+    await withPreviewFrame(page, frame => frame.waitForSelector(".pdfViewer canvas", { timeout: 8000 }).then(() => true));
     await close(page);
     assert.equal(mock.calls.length, 0);
   }, options);
