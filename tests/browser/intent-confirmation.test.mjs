@@ -293,7 +293,7 @@ test("多选其他仅在输入内容后显示勾选并随其他选项提交", { 
     assert.ok((await page.$eval('[aria-label="输入其他"] img', node => node.getAttribute("src"))).endsWith("question-checkbox.svg"));
     await page.type('input[aria-label="其他"]', "投资者");
     assert.ok((await page.$eval('[aria-label="输入其他"] img', node => node.getAttribute("src"))).endsWith("question-checkbox-checked.svg"));
-    await clickText(page, "提交");
+    await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.body.textContent?.includes("已收到："));
     assert.match(mock.calls[1].userText, /目标受众\n客户、投资者/);
     assert.deepEqual(errors, []);
@@ -311,7 +311,11 @@ test("跳过前面的题目后，最后一题多选只提交一次", { timeout: 
     assert.equal(await page.$$eval('[data-testid="intent-confirmation"] button', nodes => nodes.some(node => node.textContent.trim() === "跳过")), false);
     await page.click('input[type="checkbox"]');
     await page.evaluate(() => {
+      const checkbox = document.querySelector('[data-testid="intent-confirmation"] input[type="checkbox"]');
       const button = [...document.querySelectorAll("button")].find(node => node.textContent.trim() === "提交" && node.offsetParent);
+      checkbox.focus();
+      // A keyboard submission followed by duplicate clicks within one render still sends only once.
+      checkbox.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter" }));
       button.click();
       button.click();
     });
@@ -329,11 +333,35 @@ test("单题多行输入自动聚焦且没有跳过", { timeout: 90000 }, async 
     await ask(mock, page, [{ id: "0", title: "补充说明", type: "text", options: [], allowOther: false }]);
     assert.equal(await page.$eval('textarea[aria-label="请输入回答"]', node => node === document.activeElement), true);
     assert.equal(await page.$$eval('[data-testid="intent-confirmation"] button', nodes => nodes.some(node => node.textContent.trim() === "跳过")), false);
-    await page.type('textarea[aria-label="请输入回答"]', "更多说明");
-    await clickText(page, "提交");
+    const input = 'textarea[aria-label="请输入回答"]';
+    await page.keyboard.press("Enter");
+    assert.equal(await page.$eval(input, node => node.value), "", "空答案不能提交或误插入换行");
+    assert.equal(mock.calls.length, 1);
+    await page.type(input, "更多说明");
+    await page.keyboard.down("Shift");
+    await page.keyboard.press("Enter");
+    await page.keyboard.up("Shift");
+    await page.type(input, "第二行");
+    assert.equal(await page.$eval(input, node => node.value), "更多说明\n第二行", "Shift+Enter 保留多行编辑");
+    await page.$eval(input, node => {
+      const key = init => new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Enter", ...init });
+      node.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      node.dispatchEvent(key({}));
+      node.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+      node.dispatchEvent(key({ isComposing: true }));
+      node.dispatchEvent(key({ keyCode: 229 }));
+      node.dispatchEvent(key({ repeat: true }));
+      document.body.tabIndex = -1;
+      document.body.focus();
+    });
+    await page.keyboard.press("Enter");
+    assert.equal(mock.calls.length, 1, "中文选字、按住回车和卡片外按回车均不得提交");
+    assert.ok(await page.$('[data-testid="intent-confirmation"]'));
+    await page.focus(input);
+    await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.body.textContent?.includes("已收到："));
     assert.equal(mock.calls.length, 2);
-    assert.match(mock.calls[1].userText, /补充说明\n更多说明/);
+    assert.match(mock.calls[1].userText, /补充说明\n更多说明\n第二行/);
     assert.deepEqual(errors, []);
   });
 });
@@ -346,6 +374,9 @@ test("多题的最后一题单选将其他的提交放在输入行内，不显�
     ]);
     await page.type('input[aria-label="其他"]', "培训");
     assert.equal(await page.$eval('input[aria-label="其他"]', node => node.parentElement.querySelector("button")?.textContent.trim()), "下一题");
+    await page.keyboard.press("Enter");
+    assert.equal(await page.$eval('[aria-label="问题进度"]', node => node.textContent.trim()), "1/2", "前一题不受新提交快捷键影响");
+    assert.equal(mock.calls.length, 1);
     await clickText(page, "下一题");
     await waitForText(page, "选择城市");
     assert.equal(await page.$eval('[aria-label="问题进度"]', node => node.textContent.trim()), "2/2");
@@ -359,7 +390,7 @@ test("多题的最后一题单选将其他的提交放在输入行内，不显�
       return { rowHeight: row.height, submitHeight: submit.height };
     });
     assert.deepEqual(layout, { rowHeight: 48, submitHeight: 32 });
-    await clickText(page, "提交");
+    await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.body.textContent?.includes("已收到："));
     assert.match(mock.calls[1].userText, /活动用途\n培训/);
     assert.match(mock.calls[1].userText, /选择城市\n杭州/);

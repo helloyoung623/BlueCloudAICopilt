@@ -98,6 +98,7 @@ export function IntentConfirmationCard({ group, onChange, onSubmit, onCancel }: 
   onCancel: () => void;
 }) {
   const submitted = useRef(false);
+  const composing = useRef(false);
   const otherInput = useRef<HTMLInputElement>(null);
   if (group.questions.length > 4 || group.questions.some(exceedsOptionLimit)) {
     return <section aria-label="确认问题" data-testid="intent-confirmation" className="w-full rounded-[16px] border border-[#e6e6e6] bg-white p-[16px]">
@@ -135,7 +136,21 @@ export function IntentConfirmationCard({ group, onChange, onSubmit, onCancel }: 
     ? Boolean(answer.text.trim())
     : answer.values.length > 0 || (answer.otherSelected && Boolean(answer.other.trim())));
   return (
-    <section aria-label="确认问题" data-testid="intent-confirmation" className="w-full overflow-hidden rounded-[16px] border border-[#e6e6e6] bg-white shadow-[0_0_12px_rgba(24,24,24,0.08)]">
+    <section
+      aria-label="确认问题" data-testid="intent-confirmation"
+      onCompositionStart={() => { composing.current = true; }}
+      onCompositionEnd={() => { composing.current = false; }}
+      onKeyDown={event => {
+        // Only the final question gains a submit shortcut; previous questions keep their existing navigation.
+        if (showSkip || event.defaultPrevented || event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey
+          || composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        // Let focused buttons (including options, back, close and submit) retain their native Enter action.
+        if (!(event.target instanceof HTMLElement) || !event.currentTarget.contains(event.target) || event.target.closest("button")) return;
+        event.preventDefault();
+        if (answerValid && !event.repeat) finishOrAdvance(withAnswer({ ...answer, skipped: false }));
+      }}
+      className="w-full overflow-hidden rounded-[16px] border border-[#e6e6e6] bg-white shadow-[0_0_12px_rgba(24,24,24,0.08)]"
+    >
       <header className="flex items-center gap-[8px] p-[16px]">
         <h2 className="min-w-0 flex-1 text-[16px] font-medium leading-[24px] text-[rgba(24,24,24,0.88)]">{question.title}</h2>
         {multi && <div className="flex items-center gap-[4px]" aria-label="问题进度">
