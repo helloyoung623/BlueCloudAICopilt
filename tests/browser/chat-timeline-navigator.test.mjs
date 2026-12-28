@@ -131,13 +131,13 @@ test("点击历史刻度平滑跳转，激活态随之更新", async () => {
     const restFrames = flash.frames.filter(color => /247, 247, 247|#f7f7f7/i.test(color));
     assert.ok(lightBlueFrames.length >= 2, `应浅蓝闪烁两次 [${flash.frames.join(" → ")}]`);
     assert.ok(restFrames.length >= 2, `两次呼吸之间应回到原底色 [${flash.frames.join(" → ")}]`);
-    assert.equal(flash.duration, 2400, "闪烁时长与资料库定位一致（2.4s）");
+    assert.equal(flash.duration, 1800, "闪烁时长与资料库定位一致（1.8s）");
     assert.equal(flash.frames[0].includes("235, 244, 255") || flash.frames[0].includes("#EBF4FF"), true,
       `落位瞬间就应该是浅蓝，不能先闪回灰 [${flash.frames.join(" → ")}]`);
     assert.equal(flash.textColor, "rgba(0, 0, 0, 0.88)", "文字颜色不受闪烁影响");
 
     // 动画结束后回到原底色，不残留闪烁写入的内联色。
-    await sleep(3400);
+    await sleep(2000);
     const settled = await page.evaluate(() => {
       const bubble = document.querySelector('[data-message-index="0"] .user-message');
       if (!bubble) return null;
@@ -208,7 +208,7 @@ test("定位后折叠态的遮罩与气泡一起变蓝，且同一时刻只有�
     assert.equal(lit.length, 1, `同一时刻只允许一处高亮，实际亮着 ${lit.join(",")}`);
 
     // 播放完收尾：遮罩回到灰底渐变，不残留内联样式
-    await sleep(3400);
+    await sleep(2000);
     const settled = await page.evaluate(() => {
       const bubble = document.querySelector(`.user-message`);
       const mask = bubble?.querySelector('div[style*="linear-gradient"]');
