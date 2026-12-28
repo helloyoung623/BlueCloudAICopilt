@@ -247,18 +247,23 @@ test("侧栏三组标题仅吸顶时出现8px白色遮罩，回到原位消失�
     const selector='[data-sidebar-sticky-heading]';
     await page.waitForFunction(s=>document.querySelectorAll(s).length===3,{},selector);
     const maskState=()=>page.$$eval(selector,heads=>heads.map(h=>{
-      const after=getComputedStyle(h,"::after");
-      return {group:h.dataset.sidebarStickyHeading,mask:after.content!=="none",height:after.height,color:after.backgroundColor,pointer:after.pointerEvents,headingHeight:h.getBoundingClientRect().height};
+      const before=getComputedStyle(h,"::before"), after=getComputedStyle(h,"::after");
+      const bounds=h.getBoundingClientRect(), scroller=h.closest(".sidebar-scroll").getBoundingClientRect();
+      const details=style=>({height:style.height,color:style.backgroundColor,pointer:style.pointerEvents});
+      return {group:h.dataset.sidebarStickyHeading,mask:after.content!=="none",beforeMask:before.content!=="none",before:details(before),after:details(after),beforeTop:bounds.top+parseFloat(before.top)-scroller.top,bottomOffset:parseFloat(after.bottom),headingHeight:bounds.height};
     }));
     const initial=await maskState();
-    assert.ok(initial.every(x=>!x.mask));
+    assert.ok(initial.every(x=>!x.mask&&!x.beforeMask));
     for (const group of ["pinned","projects","tasks"]) {
       await page.evaluate(group=>{const scroller=document.querySelector(".sidebar-scroll"),h=document.querySelector(`[data-sidebar-sticky-heading="${group}"]`);scroller.scrollTop=0;scroller.scrollTop=h.parentElement.getBoundingClientRect().top-scroller.getBoundingClientRect().top+20;},group);
       await page.waitForFunction(group=>getComputedStyle(document.querySelector(`[data-sidebar-sticky-heading="${group}"]`),"::after").height==="8px",{},group);
       const states=await maskState();
       const active=states.filter(x=>x.mask);
       assert.equal(active.length,1);
-      assert.deepEqual(active.map(({group,height,color,pointer})=>({group,height,color,pointer})),[{group,height:"8px",color:"rgb(255, 255, 255)",pointer:"none"}]);
+      const expectedMask={height:"8px",color:"rgb(255, 255, 255)",pointer:"none"};
+      assert.deepEqual(active.map(({group,before,after,beforeMask})=>({group,before,after,beforeMask})),[{group,before:expectedMask,after:expectedMask,beforeMask:true}]);
+      assert.ok(Math.abs(active[0].beforeTop)<1,"顶部8px全部位于滚动视口内，不被裁切");
+      assert.equal(active[0].bottomOffset,-8,"底部8px覆盖标题下方");
       assert.deepEqual(states.map(x=>x.headingHeight),initial.map(x=>x.headingHeight),"标题高度不变");
       if (group === "pinned") {
         await select(page,"manual");
@@ -267,14 +272,15 @@ test("侧栏三组标题仅吸顶时出现8px白色遮罩，回到原位消失�
         await page.mouse.move(a.x+45,a.y+a.height/2);await page.mouse.down();
         await page.mouse.move(b.x+45,b.y+5,{steps:12});
         await page.waitForSelector("[data-sidebar-pinned-drop-indicator]");
-        assert.ok((await maskState()).every(x=>!x.mask),"吸顶拖拽时遮罩不能盖住插入线");
+        assert.ok((await maskState()).every(x=>!x.mask&&!x.beforeMask),"吸顶拖拽时遮罩不能盖住插入线");
+        assert.equal(await page.$eval('[data-sidebar-sticky-heading="pinned"]',h=>getComputedStyle(h).top),"0px","拖放时恢复原吸顶边界");
         await page.keyboard.press("Escape");await page.mouse.up();
         await page.waitForFunction(()=>!document.querySelector("[data-sidebar-drag-clone]"));
         await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-sidebar-sticky-heading="pinned"]'),"::after").height==="8px");
       }
     }
     await page.evaluate(()=>{document.querySelector(".sidebar-scroll").scrollTop=0;});
-    await page.waitForFunction(s=>[...document.querySelectorAll(s)].every(h=>getComputedStyle(h,"::after").content==="none"),{},selector);
+    await page.waitForFunction(s=>[...document.querySelectorAll(s)].every(h=>getComputedStyle(h,"::after").content==="none"&&getComputedStyle(h,"::before").content==="none"),{},selector);
     assert.deepEqual(errors,[]);
   },{...opts,login:false,modelAutostart:false,ready:async()=>{}});
 });
