@@ -16,7 +16,6 @@ import { artifactExtension, demoLibraryFileRef } from "../components/library-loc
 import { libraryFileId } from "../components/library-example-seeds.ts";
 import { formatFileSize } from "../components/file-size.ts";
 import type { TaskArtifact } from "../components/task-artifacts";
-import type { HistoryItem } from "../chat/types";
 
 export type DemoFile = {
   /** 资料库里的原始文件名（显示名、下载名都是它） */
@@ -30,36 +29,38 @@ export type DemoFile = {
 
 /** 演示模式原有的 30 个示例文件（顺序与资料库列表一致）。 */
 export const DEMO_FILES: DemoFile[] = [
-  { name: "项目方案.pdf", slug: "demo-file-01.pdf", bytes: 22355, mime: "application/pdf" },
-  { name: "调研报告.docx", slug: "demo-file-02.docx", bytes: 10473, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
-  { name: "数据统计.xlsx", slug: "demo-file-03.xlsx", bytes: 3359, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
-  { name: "演示.pptx", slug: "demo-file-04.pptx", bytes: 3551, mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
-  { name: "设计参考.png", slug: "demo-file-05.png", bytes: 8846, mime: "image/png" },
-  { name: "年度经营分析报告.pdf", slug: "demo-file-06.pdf", bytes: 22723, mime: "application/pdf" },
-  { name: "会议纪要.docx", slug: "demo-file-07.docx", bytes: 10428, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
-  { name: "财务报表.xlsx", slug: "demo-file-08.xlsx", bytes: 3378, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
-  { name: "产品路线图规划.pptx", slug: "demo-file-09.pptx", bytes: 3558, mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
-  { name: "用户调研.png", slug: "demo-file-10.png", bytes: 9661, mime: "image/png" },
-  { name: "合同.pdf", slug: "demo-file-11.pdf", bytes: 21673, mime: "application/pdf" },
-  { name: "需求说明文档.docx", slug: "demo-file-12.docx", bytes: 10449, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
-  { name: "客户名单.xlsx", slug: "demo-file-13.xlsx", bytes: 3381, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
-  { name: "新员工入职培训材料.pptx", slug: "demo-file-14.pptx", bytes: 3556, mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
-  { name: "界面截图.png", slug: "demo-file-15.png", bytes: 9018, mime: "image/png" },
-  { name: "市场分析.pdf", slug: "demo-file-16.pdf", bytes: 22633, mime: "application/pdf" },
-  { name: "技术方案.docx", slug: "demo-file-17.docx", bytes: 10450, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
-  { name: "库存统计表.xlsx", slug: "demo-file-18.xlsx", bytes: 3376, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
-  { name: "第三季度工作汇报.pptx", slug: "demo-file-19.pptx", bytes: 3559, mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
-  { name: "图标.png", slug: "demo-file-20.png", bytes: 3314, mime: "image/png" },
-  { name: "信息安全规范手册.pdf", slug: "demo-file-21.pdf", bytes: 23096, mime: "application/pdf" },
-  { name: "项目计划.docx", slug: "demo-file-22.docx", bytes: 10452, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
-  { name: "销售数据.xlsx", slug: "demo-file-23.xlsx", bytes: 3363, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
-  { name: "竞品分析报告.pptx", slug: "demo-file-24.pptx", bytes: 3553, mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
-  { name: "海报设计.png", slug: "demo-file-25.png", bytes: 9215, mime: "image/png" },
-  { name: "发票扫描件.pdf", slug: "demo-file-26.pdf", bytes: 23359, mime: "application/pdf" },
-  { name: "操作手册.docx", slug: "demo-file-27.docx", bytes: 10429, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
-  { name: "排期表.xlsx", slug: "demo-file-28.xlsx", bytes: 3371, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
-  { name: "答辩讲稿.pptx", slug: "demo-file-29.pptx", bytes: 3551, mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
-  { name: "流程图.png", slug: "demo-file-30.png", bytes: 9355, mime: "image/png" },
+{ name: "项目方案.pdf", slug: "demo-file-01.pdf", bytes: 22355, mime: "application/pdf" },
+{ name: "调研报告.docx", slug: "demo-file-02.docx", bytes: 10804, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+{ name: "数据统计.xlsx", slug: "demo-file-03.xlsx", bytes: 3359, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+{ name: "演示.pptx", slug: "demo-file-04.pptx", bytes: 3551, mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+{ name: "设计参考.png", slug: "demo-file-05.png", bytes: 8846, mime: "image/png" },
+{ name: "年度经营分析报告.pdf", slug: "demo-file-06.pdf", bytes: 22723, mime: "application/pdf" },
+{ name: "会议纪要.docx", slug: "demo-file-07.docx", bytes: 10758, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+{ name: "财务报表.xlsx", slug: "demo-file-08.xlsx", bytes: 3378, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+{ name: "产品路线图规划.pptx", slug: "demo-file-09.pptx", bytes: 3558, mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+{ name: "用户调研.png", slug: "demo-file-10.png", bytes: 9661, mime: "image/png" },
+{ name: "合同.pdf", slug: "demo-file-11.pdf", bytes: 21673, mime: "application/pdf" },
+{ name: "需求说明文档.docx", slug: "demo-file-12.docx", bytes: 10779, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+{ name: "客户名单.xlsx", slug: "demo-file-13.xlsx", bytes: 3381, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+{ name: "新员工入职培训材料.pptx", slug: "demo-file-14.pptx", bytes: 3556, mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+{ name: "界面截图.png", slug: "demo-file-15.png", bytes: 9018, mime: "image/png" },
+{ name: "市场分析.pdf", slug: "demo-file-16.pdf", bytes: 22633, mime: "application/pdf" },
+{ name: "技术方案.docx", slug: "demo-file-17.docx", bytes: 10779, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+{ name: "库存统计表.xlsx", slug: "demo-file-18.xlsx", bytes: 3376, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+{ name: "第三季度工作汇报.pptx", slug: "demo-file-19.pptx", bytes: 3559, mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+{ name: "图标.png", slug: "demo-file-20.png", bytes: 3314, mime: "image/png" },
+{ name: "信息安全规范手册.pdf", slug: "demo-file-21.pdf", bytes: 23096, mime: "application/pdf" },
+{ name: "项目计划.docx", slug: "demo-file-22.docx", bytes: 10782, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+{ name: "销售数据.xlsx", slug: "demo-file-23.xlsx", bytes: 3363, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+{ name: "竞品分析报告.pptx", slug: "demo-file-24.pptx", bytes: 3553, mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+{ name: "海报设计.png", slug: "demo-file-25.png", bytes: 9215, mime: "image/png" },
+{ name: "发票扫描件.pdf", slug: "demo-file-26.pdf", bytes: 23359, mime: "application/pdf" },
+{ name: "操作手册.docx", slug: "demo-file-27.docx", bytes: 10760, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+{ name: "排期表.xlsx", slug: "demo-file-28.xlsx", bytes: 3371, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+{ name: "答辩讲稿.pptx", slug: "demo-file-29.pptx", bytes: 3551, mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+{ name: "流程图.png", slug: "demo-file-30.png", bytes: 9355, mime: "image/png" },
+{ name: "合同审阅邮件.eml", slug: "demo-file-31.eml", bytes: 1698, mime: "message/rfc822" },
+{ name: "合同审阅来函.msg", slug: "demo-file-32.msg", bytes: 6656, mime: "application/vnd.ms-outlook" },
 ];
 
 const byFileId = new Map(DEMO_FILES.map(file => [libraryFileId(file.name), file]));
@@ -106,35 +107,5 @@ export function demoFileArtifact(fileId: string): TaskArtifact | undefined {
   };
 }
 
-/**
- * 把演示会话里这些文件的大小纠正成真实字节数。
- *
- * 为什么要纠正：老落盘数据里的产物卡片写着编造的大小（例如 2.9MB），
- * 而真实文件只有几十 KB。加载时按目录纠正一次，界面上的大小与下载到的字节就对得上；
- * 只动演示文件自己的产物，用户新建的产物一律不碰。
- */
-export function normalizeDemoFileArtifacts(conversations: HistoryItem[]): HistoryItem[] {
-  let changed = false;
-  const next = conversations.map(item => {
-    let itemChanged = false;
-    const messages = item.messages.map(message => {
-      if (!message.artifacts?.length) return message;
-      let messageChanged = false;
-      const artifacts = message.artifacts.map(artifact => {
-        const file = byArtifactId.get(artifact.id);
-        if (!file) return artifact;
-        const size = formatFileSize(file.bytes);
-        if (artifact.size === size) return artifact;
-        messageChanged = true;
-        return { ...artifact, size };
-      });
-      if (!messageChanged) return message;
-      itemChanged = true;
-      return { ...message, artifacts };
-    });
-    if (!itemChanged) return item;
-    changed = true;
-    return { ...item, messages };
-  });
-  return changed ? next : conversations;
-}
+// 演示文件的大小是派生值：种子按真实字节数写入；老落盘数据保留原样不改写
+// （「用户改过就保留原样」是演示数据的既有约定），只在旧种子升级比较时用历史文案对齐。

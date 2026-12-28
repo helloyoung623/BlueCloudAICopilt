@@ -31,6 +31,11 @@ const signatureOf = bytes => {
   if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "png";
   if (bytes.subarray(0, 5).toString("latin1") === "%PDF-") return "pdf";
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) return "zip";
+  // Outlook MSG 是 MS-CFB 复合文档：固定签名 + 目录里的流名。
+  if (bytes.subarray(0, 8).toString("hex") === "d0cf11e0a1b11ae1") return "msg";
+  // EML 是 RFC 5322 文本邮件：头部字段 + base64 附件段。
+  const text = bytes.subarray(0, 512).toString("latin1");
+  if (text.startsWith("From: ") && text.includes("MIME-Version:")) return "eml";
   return "unknown";
 };
 
@@ -45,7 +50,11 @@ test("每个文件在磁盘上都有对应的真字节，字节数与目录一�
     assert.equal(bytes.length, file.bytes, `${file.name} 的字节数与目录不一致`);
     const extension = file.name.split(".").pop().toLowerCase();
     const signature = signatureOf(bytes);
-    const expected = extension === "png" ? "png" : extension === "pdf" ? "pdf" : "zip";
+    const expected = extension === "png" ? "png"
+      : extension === "pdf" ? "pdf"
+      : extension === "eml" ? "eml"
+      : extension === "msg" ? "msg"
+      : "zip";
     assert.equal(signature, expected, `${file.name} 的真实格式不对（签名 ${signature}）`);
   }
 });

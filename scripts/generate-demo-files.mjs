@@ -25,6 +25,9 @@ import PDFDocument from "pdfkit";
 import { AlignmentType, Document, HeadingLevel, Packer, Paragraph, Table, TableCell, TableRow, TextRun } from "docx";
 import { resolveReportFontPath } from "../server/report-file.mjs";
 import { exampleFileSeeds } from "../src/app/components/library-example-seeds.ts";
+// 邮件夹具直接复用 PR #256 已验收的实现（tests/browser/support/email-fixtures.mjs）：
+// 确定性、无真实个人内容的 RFC 5322 EML 与 MS-CFB（Outlook MSG）字节。
+import { makeMsg, makeTwoAttachmentEml } from "../tests/browser/support/email-fixtures.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "public/assets/demo-files");
@@ -40,6 +43,8 @@ const MIME = {
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   png: "image/png",
+  eml: "message/rfc822",
+  msg: "application/vnd.ms-outlook",
 };
 
 // ── PNG：真实 PNG 编码（签名 + IHDR + IDAT + IEND） ─────────────────────────
@@ -186,7 +191,8 @@ async function makeDocx(name, source) {
       ],
     }],
   });
-  return Packer.toBuffer(doc);
+  // docx 包自己写的时间戳是当前时间，重新按固定时间戳打包，保证产物可复现。
+  return repackDeterministic(await Packer.toBuffer(doc));
 }
 
 // ── PPTX / XLSX：最小 OOXML ─────────────────────────────────────────────────
@@ -203,6 +209,52 @@ function zipFile(zip, name, content) {
   zip.file(name, content, { date: ZIP_DATE });
 }
 
+/**
+ * ZIP 的目录条目也要固定时间戳。
+ * JSZip 给自动创建的目录写的是「当前时间」，于是同样的输入每次生成的字节都不一样；
+ * 这里把目录条目也显式建出来并写死时间，产物才真正可复现。
+ */
+function zipDirs(zip, dirs) {
+  for (const dir of dirs) zip.file(dir, null, { dir: true, date: ZIP_DATE, createFolders: false });
+}
+
+/**
+ * 把第三方包生成的 ZIP 重新按固定时间戳打包（docx 包自己写的时间戳是当前时间）。
+ * 目录条目按层级从浅到深补齐，避免 JSZip 自动创建父目录时又写上当前时间。
+ */
+async function repackDeterministic(buffer) {
+  const source = await JSZip.loadAsync(buffer);
+  const names = Object.keys(source.files);
+  const dirs = new Set();
+  for (const name of names) {
+    const parts = name.split("/");
+    parts.pop();
+    let current = "";
+    for (const part of parts) {
+      current += `${part}/`;
+      dirs.add(current);
+    }
+  }
+  const out = new JSZip();
+  zipDirs(out, [...dirs].sort());
+  for (const name of names) {
+    const entry = source.files[name];
+    if (entry.dir) continue;
+    let content = await entry.async("nodebuffer");
+    // 核心属性里的创建 / 修改时间由第三方包写当前时间，这里换成固定时间。
+    if (name === "docProps/core.xml") {
+      content = Buffer.from(
+        content.toString("utf8")
+          .replace(/(<dcterms:created[^>]*>)[^<]*(<\/dcterms:created>)/g, `$1${FIXED_DATE.toISOString()}$2`)
+          .replace(/(<dcterms:modified[^>]*>)[^<]*(<\/dcterms:modified>)/g, `$1${FIXED_DATE.toISOString()}$2`),
+        "utf8",
+      );
+    }
+    zipFile(out, name, content);
+  }
+  return out.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+}
+
 async function makePptx(name, source) {
   const zip = new JSZip();
   const slides = [
@@ -210,6 +262,7 @@ async function makePptx(name, source) {
     { title: "第一阶段：需求梳理", body: "梳理业务场景与验收口径", color: "4B99FF" },
     { title: "第二阶段：方案交付", body: "输出方案文档与路线图", color: "1E63F5" },
   ];
+  zipDirs(zip, ["_rels/", "ppt/", "ppt/_rels/", "ppt/slides/"]);
   zipFile(zip, "_rels/.rels", relationships([["officeDocument", "ppt/presentation.xml"]]));
   zipFile(zip, "ppt/_rels/presentation.xml.rels", relationships(slides.map((_, index) => ["slide", `slides/slide${index + 1}.xml`])));
   zipFile(zip, "[Content_Types].xml", `<Types xmlns="${OOXML}package/2006/content-types">
@@ -267,6 +320,7 @@ async function makeXlsx(name, source) {
     if (typeof value === "number") return `<c r="${reference}" t="n"><v>${value}</v></c>`;
     return `<c r="${reference}" t="s"><v>${shared(String(value))}</v></c>`;
   };
+  zipDirs(zip, ["_rels/", "xl/", "xl/_rels/", "xl/worksheets/"]);
   zipFile(zip, "_rels/.rels", relationships([["officeDocument", "xl/workbook.xml"]]));
   // 工作簿关系里要带上 sharedStrings / styles：解析器按关系找这两个部件，缺了就读不到单元格数据。
   zipFile(zip, "xl/_rels/workbook.xml.rels", relationships([
@@ -313,6 +367,9 @@ async function makeFile(name, source) {
     if (!style) throw new Error(`没有为 ${name} 准备图片样式`);
     return makePng(style.width, style.height, style);
   }
+  // 邮件：正文 + 真实附件（EML）与 Outlook MSG，与 #256 预览回归用的是同一份字节。
+  if (extension === "eml") return makeTwoAttachmentEml();
+  if (extension === "msg") return makeMsg();
   throw new Error(`暂不支持的格式：${name}`);
 }
 

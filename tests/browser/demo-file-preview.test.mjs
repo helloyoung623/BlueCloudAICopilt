@@ -64,6 +64,13 @@ const BASELINE = [
 // #256 基线：资料库最上面还有两条 mock 工作台行（不是文件）。
 const BASELINE_WORKBENCH_ROWS = 2;
 
+// 经确认后追加的两行（接在原名单末尾）：EML 与真正的 Outlook MSG。
+// 原 30 行的文件名与顺序一个都不动。
+const APPENDED = [
+  ["合同审阅邮件.eml", "合同审阅记录"],
+  ["合同审阅来函.msg", "合同审阅记录"],
+];
+
 const preview = name => `[aria-label="预览 ${name}"]`;
 const sampleDir = fileURLToPath(new URL("../../public/assets/demo-files/", import.meta.url));
 const sampleBytes = slug => readFile(join(sampleDir, slug));
@@ -149,9 +156,11 @@ test("资料库与 #256 基线一致，原样例能真的打开，各类格式�
       // 1) 资料库与 #256 基线逐项一致：行数、文件名、顺序、大小都是真实字节
       await openLibrary(page);
       const rows = await page.$$eval(".library-view tbody tr", list => list.map(row => [...row.querySelectorAll("td")].map(cell => (cell.textContent ?? "").trim())));
-      assert.equal(rows.length, BASELINE.length + BASELINE_WORKBENCH_ROWS, `资料库行数变了：${rows.length}`);
+      assert.equal(rows.length, BASELINE.length + APPENDED.length + BASELINE_WORKBENCH_ROWS, `资料库行数变了：${rows.length}`);
       const fileRows = rows.slice(BASELINE_WORKBENCH_ROWS);
-      assert.deepEqual(fileRows.map(row => row[0]), BASELINE.map(([name]) => name), "文件名或顺序变了");
+      // 原 30 行逐项不变（文件名、顺序），追加的两行接在末尾。
+      assert.deepEqual(fileRows.slice(0, BASELINE.length).map(row => row[0]), BASELINE.map(([name]) => name), "文件名或顺序变了");
+      assert.deepEqual(fileRows.slice(BASELINE.length).map(row => [row[0], row[1]]), APPENDED, "追加的两行不是确认过的 EML / MSG");
       for (const row of fileRows) assert.match(row[3], /^\d+(\.\d+)?[KM]$/, `大小不是真实字节：${row[3]}`);
       // 2) 打开原样例：真的渲染出 PDF 并能翻页
       await page.click(".library-view " + preview("项目方案.pdf"));
@@ -217,6 +226,31 @@ test("资料库与 #256 基线一致，原样例能真的打开，各类格式�
       await page.click(".library-view " + preview("设计参考.png"));
       await page.waitForSelector("[data-image-viewer] .image-viewer-original.is-shown", { timeout: 25000 });
       await close(page);
+      // 6) 邮件：EML 正文 + 两个真实附件；Outlook MSG 正文 + 附件
+      const mailView = async (name, subject, body, attachments) => {
+        await page.click(".library-view " + preview(name));
+        const info = await withPreviewFrame(page, async frame => {
+          const header = await frame.evaluate(() => document.querySelector(".email-header h2")?.textContent ?? "").catch(() => "");
+          if (!header) return null;
+          const texts = [
+            await frame.evaluate(() => document.body?.innerText ?? "").catch(() => ""),
+            ...await Promise.all(frame.childFrames().map(child => child.evaluate(() => document.body?.innerText ?? "").catch(() => ""))),
+          ];
+          const items = await frame.evaluate(() => document.querySelectorAll(".attachment-item").length).catch(() => 0);
+          return { header, body: texts.join(" "), attachments: items };
+        });
+        assert.ok(info, `${name} 没有渲染出邮件`);
+        assert.ok(info.header.includes(subject), `${name} 的主题不对：${info.header}`);
+        assert.ok(info.body.includes(body), `${name} 的正文不对`);
+        assert.equal(info.attachments, attachments, `${name} 的附件数量不对`);
+        await close(page);
+      };
+      await mailView("合同审阅邮件.eml", "Synthetic mail with two attachments", "Two actual attachments.", 2);
+      await mailView("合同审阅来函.msg", "Synthetic MSG preview", "Synthetic MSG body.", 1);
+      // 7) 追加的行同样能定位到来源任务消息
+      await openRowMenu(page, "合同审阅邮件.eml");
+      assert.ok(await clickText(page, "定位到消息位置"));
+      await waitForText(page, "已按需求整理并生成《合同审阅邮件.eml》");
       assert.equal(mock.calls.length, 0);
     }, options);
   } finally {

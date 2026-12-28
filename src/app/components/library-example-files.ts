@@ -22,6 +22,11 @@ export type LibraryFile = {
   source: string;
   modified: Date;
   size: string;
+  /**
+   * 历史大小文案（当年种子写进 localStorage 的那一版）。
+   * 只用于「老数据是否可安全升级」的逐字段比较，界面与新种子用真实字节数。
+   */
+  legacySize?: string;
   format: FileFormat;
   icon: string;
   /** 工作台产物行：值为 Artifact id；普通文件没有这个字段。 */
@@ -36,7 +41,7 @@ export type LibraryFile = {
 
 export function makeExampleFiles(): LibraryFile[] {
   const today = startOfDay(new Date());
-  return exampleFileSeeds.map(([name, source, daysAgo]) => {
+  return exampleFileSeeds.map(([name, source, daysAgo, legacySize]) => {
     const id = libraryFileId(name);
     return {
       id,
@@ -45,6 +50,7 @@ export function makeExampleFiles(): LibraryFile[] {
       modified: subDays(today, daysAgo),
       // 大小按真实字节算，不写假的 MB 数。
       size: demoFileArtifact(id)?.size ?? "",
+      legacySize: legacySize || undefined,
       format: formatByExtension(name),
       icon: getAttachmentIconName(name.split(".").pop() ?? "",24),
       demoFile: demoFileArtifact(id),

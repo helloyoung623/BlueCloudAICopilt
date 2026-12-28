@@ -18,7 +18,6 @@ import { withKnownDemoPresetDurations } from "./chat/demo-preset-duration.ts";
 import { DEMO_RESULT_SEED_VERSION, insertDemoResultTasks, upgradeDemoResultTasks } from "./chat/demo-result-tasks.ts";
 import { ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
 import { makeExampleFiles } from "./components/library-example-files";
-import { normalizeDemoFileArtifacts } from "./preview/demo-files";
 import {
   buildDemoLibrarySources, isUntouchedIntermediateDemoMessages, isUntouchedLegacyDemoMessages,
   loadSourceLinks, saveSourceLinks, sourceLinkErrorText,
@@ -89,7 +88,7 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
     return conversations;
   }
 
-  const files = makeExampleFiles().map(({ id, name, source, size }) => ({ id, name, source, size }));
+  const files = makeExampleFiles().map(({ id, name, source, size, legacySize }) => ({ id, name, source, size, legacySize }));
   const built = buildDemoLibrarySources(files, {
     existingLinks: read.links,
     reservedIds: conversations.map(item => item.id),
@@ -188,8 +187,6 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
   let conversations = !demo && cloudConversationAccount()
     ? cloudHistoryForLoad() ?? []
     : loadStoredList<HistoryItem>(scopedKeyFor(demo, APP_CONVERSATIONS_KEY));
-  // 演示文件的大小按真实字节纠正：老落盘数据里写的是编造的大小。
-  if (demo && conversations) conversations = normalizeDemoFileArtifacts(conversations);
   const storedProjects = !demo && cloudConversationAccount() ? null : loadStoredList<StoredProjectItem>(scopedKeyFor(demo, APP_PROJECTS_KEY));
   let projects: ProjectItem[] | null = !demo && cloudConversationAccount() ? cloudProjectsForLoad() ?? [] : storedProjects ? fromStoredProjects(storedProjects) : null;
   let automationTasks = !demo && cloudConversationAccount()
