@@ -14,7 +14,9 @@ export const LOCATE_CARD_REST_BG = "#f7f7f7";
 /** 行内没有气泡时（例如落在 AI 产物行）退回整行闪烁，未高亮时就是页面白底。 */
 export const LOCATE_SURFACE_REST_BG = "#ffffff";
 /** 一次完整闪烁（两次呼吸）的时长。 */
-export const LOCATE_FLASH_MS = 3200;
+export const LOCATE_FLASH_MS = 1800;
+/** 两次亮起之间，关键帧按总时长计的原底色停留。 */
+const LOCATE_FLASH_PAUSE_MS = 120;
 
 /** 聊天气泡当前底色（折叠遮罩的渐变也读它）。 */
 const BUBBLE_BG_VAR = "--user-bubble-bg";
@@ -27,7 +29,7 @@ const BLINK_STEPS: Array<[number, "flash" | "rest"]> = [
   [0, "flash"],
   [0.28, "flash"],
   [0.42, "rest"],
-  [0.5, "rest"],
+  [0.42 + LOCATE_FLASH_PAUSE_MS / LOCATE_FLASH_MS, "rest"],
   [0.64, "flash"],
   [0.86, "flash"],
   [1, "rest"],

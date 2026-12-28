@@ -681,3 +681,33 @@ test("单张图片右栏无翻页或缩略图，Escape 归焦；文档右侧仍�
     assert.ok(await page.$(preview("Single.png")));
   }, options);
 });
+
+test("产物下载提示离开卡片、滚动或换卡片时不漂到页面左上角", async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    const title = "下载提示验收", at = Date.now();
+    const ids = ["cccccccc-cccc-4ccc-accc-cccccccccccc", "dddddddd-dddd-4ddd-addd-dddddddddddd"];
+    await page.evaluate(({title,at,ids})=>localStorage.setItem("bluecloud.demo.bluecloud.app.conversations",JSON.stringify([{id:701,title,createdAt:at,messages:[
+      {role:"user",text:title,instant:true,at},
+      {role:"ai",text:"<p>已生成报告</p>",bodyDone:true,instant:true,at,artifacts:ids.map((id,i)=>({id,name:`Report-${i}.docx`,extension:"docx",size:"9K"}))},
+    ]}])),{title,at,ids});
+    await page.reload({waitUntil:"domcontentloaded"}); await page.waitForSelector(CHAT_TEXTAREA); await waitForText(page,title); assert.ok(await clickSidebarTask(page,title));
+    const card = id=>`[data-artifact-id="${id}"]`;
+    const trigger = id=>card(id)+' [aria-label="下载"]';
+    async function show(id) {
+      await page.waitForSelector(card(id),{visible:true}); await page.hover(card(id)); await page.waitForSelector(trigger(id),{visible:true}); await page.hover(trigger(id));
+      await page.waitForFunction(()=>[...document.querySelectorAll('[data-radix-popper-content-wrapper]')].some(el=>el.textContent.trim()==="下载下载" || el.textContent.trim()==="下载"));
+      return await (await page.$(trigger(id))).boundingBox();
+    }
+    async function observe(action, label) {
+      await page.evaluate(()=>{window.__artifactTipFrames=[];const end=performance.now()+260;function frame(){const visible=[...document.querySelectorAll('[data-radix-popper-content-wrapper]')].filter(el=>el.textContent.includes('下载')&&getComputedStyle(el).visibility!=="hidden"&&el.getBoundingClientRect().width>0).map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};});window.__artifactTipFrames.push(visible);if(performance.now()<end)requestAnimationFrame(frame);}requestAnimationFrame(frame);});
+      await action(); await sleep(300);
+      const frames=await page.evaluate(()=>window.__artifactTipFrames); const wrong=frames.flat().filter(r=>r.x<100&&r.y<100);
+      assert.deepEqual(wrong,[],`${label}: ${JSON.stringify(wrong)}`);
+      assert.equal(await page.$$eval('[data-radix-popper-content-wrapper]',els=>els.filter(el=>el.textContent.includes('下载')&&getComputedStyle(el).visibility!=="hidden").length),0);
+    }
+    let r=await show(ids[0]); await observe(()=>page.mouse.move(r.x+r.width/2,r.y+r.height+65),"向下离开");
+    r=await show(ids[1]); await observe(()=>page.mouse.move(20,r.y),"移动到导航栏");
+    r=await show(ids[0]); await observe(async()=>{await page.mouse.wheel({deltaY:130});await page.mouse.move(r.x-90,r.y+80);},"滚动离开");
+    await show(ids[1]);
+  }, options);
+});

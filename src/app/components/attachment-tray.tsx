@@ -28,7 +28,7 @@ export type ChatAttachment = {
 
 export const MAX_ATTACHMENTS = 10;
 
-const SIZE_LIMITS_MB: Record<string, number> = {
+export const SIZE_LIMITS_MB: Record<string, number> = {
   png: 20,
   webp: 20,
   jpg: 20,
