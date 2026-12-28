@@ -1,5 +1,6 @@
 // @ts-check
 // 读取并校验 /api/chat 的请求体。只做解析，不写响应：要拒绝时返回 reject，由调用方发送。
+import { validAnswerQuotes } from '../../src/app/chat/answer-quotes.mjs'
 import { inboundTurns } from '../turn-context.mjs'
 import { readConversationToken } from '../approval-http.mjs'
 
@@ -16,6 +17,10 @@ export async function parseTurn(req) {
     body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
   } catch {
     return rejected(400, { error: 'invalid JSON body' })
+  }
+
+  if (body.answerQuotes !== undefined && !validAnswerQuotes(body.answerQuotes)) {
+    return rejected(413, { error: '引用超过长度或数量限制', outcome: 'not_executed', retryable: false })
   }
 
   const verifiedConversation = body.conversationKey ? readConversationToken(body.conversationKey) : null

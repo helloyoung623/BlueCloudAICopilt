@@ -1,3 +1,6 @@
+import { AnswerQuoteTray } from "./AnswerQuoteTray";
+import { AnswerSelectionMenu } from "./AnswerSelectionMenu";
+import type { AnswerQuote } from "./answer-quotes.mjs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from "react";
 import type { ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
@@ -527,7 +530,7 @@ function AiMessageActions({ copied, onCopy, sources, timeLabel, isLastAi, should
   );
 }
 
-const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportPending, onConfirmedWorkbenchToolVisible, onWorkbenchResultVisible }: {
+const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, quoteScope, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportPending, onConfirmedWorkbenchToolVisible, onWorkbenchResultVisible }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
   intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean };
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
@@ -539,6 +542,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
   onDeleteWorkbenchCard?: (card: NonNullable<Message["workbench"]>) => void;
   onFollowUp?: (text: string) => void;
   onQuote?: (payload: QuotePayload) => void;
+  quoteScope?: string;
   onEditMessage?: (index: number) => void;
   onDeleteMessage?: (index: number) => void;
   onRetryMessage?: (index: number) => void;
@@ -630,6 +634,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
     return (
       <div className="group/user flex w-full flex-col items-end">
         {/* 附件区（Figma 9369:50206「引用slot → .上传区」）：独立于气泡、位于气泡上方；响应式规则与输入框 AttachmentTray 完全一致 */}
+        {!!msg.answerQuotes?.length && <AnswerQuoteTray quotes={msg.answerQuotes} />}
         {msg.attachments && msg.attachments.length > 0 && <MessageAttachments attachments={msg.attachments} />}
         <div className="flex w-full items-center justify-end gap-[12px]">
           {/* 发送状态图标（Figma 9369:50206）：红色感叹号=发送失败，info=信息提示；位于气泡左侧。
@@ -698,7 +703,9 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
           {/* 所有 AI 回复正文统一走 Figma 2759:15863 HTML 标签样式：模型给 HTML 就用 HTML，
               给 markdown 就归一化成白名单标签（如 1. 2. 3. → <ol><li>）。
               打字期间按可见字符数截断 HTML 逐字揭示，标签结构始终完整，富文本样式不退化。 */}
-          <RichText html={textDone ? fullHtml : truncateHtmlByVisibleText(fullHtml, revealed)} animate={Boolean(msg.animateRich && !localInstant)} />
+          <div data-answer-quote-source={quoteScope && !msg.thinking && textDone ? `ai:${msg.replyToOperationId ?? msg.runId ?? msg.at ?? index}:${index}` : undefined} data-answer-quote-scope={quoteScope}>
+            <RichText html={textDone ? fullHtml : truncateHtmlByVisibleText(fullHtml, revealed)} animate={Boolean(msg.animateRich && !localInstant)} />
+          </div>
           {/* 结果自检属于工具执行步骤，统一只出现在上方执行过程里（verify.start 已追加到最后一轮），
               绝不能再在正文与产物之间插一行，否则会打断「正文 → 产物 → 操作项」的顺序。
               没通过时服务端已把没对上的地方写在正文开头，这里不重复。 */}
@@ -791,13 +798,16 @@ function approvalNoticeText(approval: ApprovalMessage): string | undefined {
 const INTENT_TYPEWRITER_MS = 24;
 const INTENT_CARD_APPEAR_GAP_MS = 120;
 
-function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectId, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, pendingConfirmedWorkbenchRun, onConfirmedWorkbenchToolVisible, onConfirmedWorkbenchCardVisible, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onManageExtensions, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation, onConnectorDecision, reportProjection }: {
+function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQuotes, onAddAnswerQuote, onRemoveAnswerQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectId, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, pendingConfirmedWorkbenchRun, onConfirmedWorkbenchToolVisible, onConfirmedWorkbenchCardVisible, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onManageExtensions, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation, onConnectorDecision, reportProjection }: {
   input: string;
   onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
   /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
   inputTokens: InputToken[];
   onSend: ChatInputSend;
   onQuote?: (payload: QuotePayload) => void;
+  answerQuotes: AnswerQuote[];
+  onAddAnswerQuote: (q: Omit<AnswerQuote,"id">) => void;
+  onRemoveAnswerQuote: (id: string) => void;
   attachments: ChatAttachment[];
   onAddFiles: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
@@ -849,6 +859,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
     onDeleteWorkbenchCard, onFollowUp: onSend, onQuote, onEditMessage,
     onDeleteMessage, onRetryMessage, onProcessProgress, onRecommendationsShown,
   }, conversationId, isDemoMode ? "demo" : `real:${cloudConversationAccount() ?? ""}`);
+  const quoteScope = `${isDemoMode ? "demo" : cloudConversationAccount() ?? "real"}:${conversationId ?? "draft"}`;
   const scrollRef = useRef<HTMLDivElement>(null);
   // 消息容器（含底部 80px 留白）：定位到「真实内容底部」要用它的下边缘。
   const contentRef = useRef<HTMLDivElement>(null);
@@ -1551,7 +1562,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
                     <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
-                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={displayMessage} index={i} isLastAi={i === lastAiIndex} retryable={timeline.retryableIndex === i} instant={Boolean(msg.instant)} reportPending={reportPending} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt ? rowHandlers.onOpenPpt : undefined} onRegeneratePpt={onRegeneratePpt ? rowHandlers.onRegeneratePpt : undefined} onDownloadArtifact={rowHandlers.onDownloadArtifact} onOpenAutomation={onOpenAutomation ? rowHandlers.onOpenAutomation : undefined} onAutomationOperate={onAutomationOperate ? rowHandlers.onAutomationOperate : undefined} onOpenWorkbench={onOpenWorkbench ? rowHandlers.onOpenWorkbench : undefined} onRenameWorkbenchCard={onRenameWorkbenchCard ? rowHandlers.onRenameWorkbenchCard : undefined} onDeleteWorkbenchCard={onDeleteWorkbenchCard ? rowHandlers.onDeleteWorkbenchCard : undefined} onFollowUp={rowHandlers.onFollowUp} onQuote={onQuote ? rowHandlers.onQuote : undefined} onEditMessage={rowHandlers.onEditMessage} onDeleteMessage={rowHandlers.onDeleteMessage} onRetryMessage={rowHandlers.onRetryMessage} onProcessProgress={rowHandlers.onProcessProgress} onConfirmedWorkbenchToolVisible={msg.runId!==undefined&&msg.runId===pendingConfirmedWorkbenchRun ? onConfirmedWorkbenchToolVisible : undefined} onWorkbenchResultVisible={msg.runId===confirmedCardRun ? setVisibleWorkbenchResult : undefined} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={rowHandlers.onRecommendationsShown} />
+                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={displayMessage} index={i} isLastAi={i === lastAiIndex} retryable={timeline.retryableIndex === i} instant={Boolean(msg.instant)} reportPending={reportPending} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt ? rowHandlers.onOpenPpt : undefined} onRegeneratePpt={onRegeneratePpt ? rowHandlers.onRegeneratePpt : undefined} onDownloadArtifact={rowHandlers.onDownloadArtifact} onOpenAutomation={onOpenAutomation ? rowHandlers.onOpenAutomation : undefined} onAutomationOperate={onAutomationOperate ? rowHandlers.onAutomationOperate : undefined} onOpenWorkbench={onOpenWorkbench ? rowHandlers.onOpenWorkbench : undefined} onRenameWorkbenchCard={onRenameWorkbenchCard ? rowHandlers.onRenameWorkbenchCard : undefined} onDeleteWorkbenchCard={onDeleteWorkbenchCard ? rowHandlers.onDeleteWorkbenchCard : undefined} onFollowUp={rowHandlers.onFollowUp} onQuote={onQuote ? rowHandlers.onQuote : undefined} quoteScope={showInput && usageNotice === null ? quoteScope : undefined} onEditMessage={rowHandlers.onEditMessage} onDeleteMessage={rowHandlers.onDeleteMessage} onRetryMessage={rowHandlers.onRetryMessage} onProcessProgress={rowHandlers.onProcessProgress} onConfirmedWorkbenchToolVisible={msg.runId!==undefined&&msg.runId===pendingConfirmedWorkbenchRun ? onConfirmedWorkbenchToolVisible : undefined} onWorkbenchResultVisible={msg.runId===confirmedCardRun ? setVisibleWorkbenchResult : undefined} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={rowHandlers.onRecommendationsShown} />
                     </MessageEnter>
                     {approval && approvalNotice ? (
                       <div
@@ -1676,6 +1687,8 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
               projectFiles={projectFiles}
               onChange={onInputChange}
               onSend={onSend}
+              answerQuotes={answerQuotes}
+              onRemoveAnswerQuote={onRemoveAnswerQuote}
               attachments={attachments}
               onAddFiles={onAddFiles}
               onRemoveAttachment={onRemoveAttachment}
@@ -1696,6 +1709,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
         </div>
       </div>
       )}
+      {showInput && usageNotice === null && <AnswerSelectionMenu key={quoteScope} scope={quoteScope} onQuote={onAddAnswerQuote} />}
       <div className="shrink-0 flex items-center justify-center p-[4px]">
         <span className="text-[10px] text-[rgba(0,0,0,0.26)]">{t("内容由AI生成，请注意核实")}</span>
       </div>

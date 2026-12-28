@@ -1,3 +1,4 @@
+import type { AnswerQuote } from "./answer-quotes.mjs";
 import type { PptRequirementSelection, OutlinePage } from "../ppt/types";
 import type { AutomationLaunch } from "../automation/launch";
 import type { InputToken } from "./input-tokens";
@@ -94,7 +95,7 @@ export type ChatInputSend = (
   // fromInput：这次发送的文字确实来自输入框。
   // 推荐问题、自动化延迟发送、重试用的都是外部文字，
   // 那时输入框里的草稿一个字都不能动。
-  options?: { inputTokens?: InputToken[]; fromInput?: boolean },
+  options?: { inputTokens?: InputToken[]; answerQuotes?: AnswerQuote[]; fromInput?: boolean },
 ) => void;
 
 // Per-turn connection request. Only the demo producer exists until a verified
@@ -113,6 +114,7 @@ export type Message = {
   role: "user" | "ai" | "process" | "result";
   text: string;
   inputTokens?: InputToken[];
+  answerQuotes?: AnswerQuote[];
   contextScope?: import("./turn-context.mjs").ContextScope;
   materialTurn?: boolean;
   replyToOperationId?: string;

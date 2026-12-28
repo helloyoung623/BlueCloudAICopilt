@@ -1,3 +1,4 @@
+import { validAnswerQuotes, type AnswerQuote } from "./answer-quotes.mjs";
 import { bindAttachment } from "./materials.ts";
 import { cloudConversationAccount } from "./cloud-conversations";
 import { getDemoMode } from "../mode-data";
@@ -16,6 +17,7 @@ import { applyEditToRange, deriveEdit, removeSpansById, type DraftEdit, type Dra
 export const EMPTY_ATTACHMENTS: ChatAttachment[] = [];
 // 空 token 列表的稳定引用：同上，作为内联 token 槽的默认值。
 export const EMPTY_INPUT_TOKENS: InputToken[] = [];
+export const EMPTY_ANSWER_QUOTES: AnswerQuote[] = [];
 
 // 一次发送在「发起」时留在草稿槽里的内容快照。
 // 拿凭证要等一次网络请求，等待期间用户可能继续编辑同一槽，也可能把草稿迁到别的槽（换归属）。
@@ -30,6 +32,7 @@ export type PendingSentDraft = {
   tokenIds: string[];
   /** 发送时槽里的附件 id */
   attachmentIds: string[];
+  quoteIds?: string[];
   /**
    * 已发送内容在当前文字里的区间。
    * 发送时草稿占的是整段文字（[0, 长度)），等待期间用户每次编辑都把它推进一次；
@@ -60,6 +63,36 @@ export function useChatDrafts({
   draftScopeRef.current = draftScope;
   const input = readSlot(inputDrafts, draftScope, "");
   const inputTokens = readSlot(inputTokenDrafts, draftScope, EMPTY_INPUT_TOKENS);
+  // Quoted answer text belongs only to the task and owner/mode where it was selected.
+  const namespace = getDemoMode() ? "demo" : `real:${cloudConversationAccount() ?? ""}`;
+  const namespaceRef = useRef(namespace);
+  const [quoteSlots, setQuoteSlots] = useState<DraftSlots<AnswerQuote[]>>({});
+  const quoteSlotsRef = useRef(quoteSlots);
+  if (namespaceRef.current !== namespace) {
+    namespaceRef.current = namespace;
+    quoteSlotsRef.current = {};
+    setQuoteSlots({});
+  }
+  const answerQuotes = readSlot(quoteSlotsRef.current, draftScope, EMPTY_ANSWER_QUOTES);
+  const replaceQuotes = useCallback((next: AnswerQuote[], scope?: InputDraftScope) => {
+    const updated = writeSlot(quoteSlotsRef.current, scope ?? draftScopeRef.current, next);
+    quoteSlotsRef.current = updated;
+    setQuoteSlots(updated);
+  }, []);
+  const addAnswerQuote = useCallback((quote: Omit<AnswerQuote,"id">) => {
+    const target = draftScopeRef.current;
+    const current = readSlot(quoteSlotsRef.current, target, EMPTY_ANSWER_QUOTES);
+    if (current.some(q => q.sourceMessageId === quote.sourceMessageId && q.text === quote.text)) {
+      toast.info("已引用"); return;
+    }
+    const next = [...current, { ...quote, id: crypto.randomUUID() }];
+    if (!validAnswerQuotes(next)) { toast.error("引用数量或文字长度超过限制，请缩短引用"); return; }
+    replaceQuotes(next, target);
+  }, [replaceQuotes]);
+  const removeAnswerQuote = useCallback((id: string) => {
+    const target = draftScopeRef.current;
+    replaceQuotes(readSlot(quoteSlotsRef.current,target,EMPTY_ANSWER_QUOTES).filter(q => q.id !== id),target);
+  }, [replaceQuotes]);
   const inputTextRef = useRef(input);
   inputTextRef.current = input;
   // 在途的发送快照：等凭证返回时按快照精确回收「已经发出去的那部分」。
@@ -229,6 +262,12 @@ export function useChatDrafts({
       inputTokenDraftsRef.current = updated;
       setInputTokenDrafts(updated);
     }
+    const currentQuotes = quoteSlotsRef.current[key] ?? EMPTY_ANSWER_QUOTES;
+    const keptQuotes = currentQuotes.filter(q => !sent.quoteIds?.includes(q.id));
+    if (keptQuotes.length !== currentQuotes.length) {
+      const updated = { ...quoteSlotsRef.current, [key]: keptQuotes };
+      quoteSlotsRef.current = updated; setQuoteSlots(updated);
+    }
     // 附件：按 id 精确删（附件不参与文字定位，发出去的就是发出去的）
     const currentFiles = attachmentSlotsRef.current[key] ?? EMPTY_ATTACHMENTS;
     const keptFiles = currentFiles.filter(file => !sent.attachmentIds.includes(file.id));
@@ -352,6 +391,8 @@ export function useChatDrafts({
         if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
       });
     });
+    const remainingQuotes = dropScopeSlots(quoteSlotsRef.current, scopes);
+    quoteSlotsRef.current = remainingQuotes; setQuoteSlots(remainingQuotes);
     const updated = dropScopeSlots(slots, scopes);
     attachmentSlotsRef.current = updated;
     setAttachmentSlots(updated);
@@ -475,6 +516,6 @@ export function useChatDrafts({
     releaseSentDraft, moveDraftToScope, replaceAttachments, setInputDrafts, setInputTokenDrafts,
     forgetAttachmentDrafts, setDragActive, handleAddFiles, inputTokens,
     handleInputChange, attachments, handleRemoveAttachment, selectHomeProject,
-    dragActive,
+    dragActive, answerQuotes, addAnswerQuote, removeAnswerQuote, replaceQuotes, quoteSlotsRef,
   };
 }

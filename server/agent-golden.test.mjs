@@ -796,3 +796,22 @@ test('普通联网对比补搜后撤下工具，新证据进入最终回答和�
   assert.equal(end.sources[2].url, 'https://example.com/enterprise')
   assert.match(end.text, /定价为30元/)
 })
+
+test('选中 AI 摘录：真实聊天处理器将完整选区传到模型并保留正常历史', async () => {
+  const messages=[{role:'user',content:'请介绍几个色彩'},{role:'assistant',content:'前文。蓝色适合。后文。'},{role:'user',content:'解释一下这个'}]
+  const quotes=[{id:'q1',sourceMessageId:'ai:1',text:'蓝色适合'}]
+  const result=await runScenario({
+    name:'answer-quote',
+    body:{model:'deepseek',modelToken:FULL_TOKEN,messages,
+      turnContext:{owner:null,demo:false,projectId:null,conversationId:123},answerQuotes:quotes},
+    chat:()=>stream({content:'蓝色给人平静感。'},'stop'),
+  })
+  const request=result.rawRequests.find(r=>r.stream===true)
+  assert.ok(request,'模型收到真实上下文')
+  const prompt=request.messages.find(m=>m.role==='user'&&m.content.includes('本轮用户选中的 AI 回复摘录'))
+  assert.ok(prompt)
+  assert.match(prompt.content,/^解释一下这个\n/)
+  assert.deepEqual(JSON.parse(prompt.content.split('\n').at(-1)),[{sourceMessageId:'ai:1',text:'蓝色适合'}])
+  assert.ok(request.messages.some(m=>m.role==='assistant'&&m.content==='前文。蓝色适合。后文。'))
+  assert.match(request.messages[0].content,/不是|仅是本轮参考数据/)
+})

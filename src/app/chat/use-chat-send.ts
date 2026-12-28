@@ -1,3 +1,4 @@
+import { validAnswerQuotes, type AnswerQuote } from "./answer-quotes.mjs";
 import { buildChatRequestSnapshot, startChatRequest } from "./chat-send-request";
 import { sameContext } from "./turn-context.mjs";
 import { createWorkbenchRun } from "./chat-send-workbench";
@@ -38,6 +39,7 @@ import { captureSendTarget, type ConversationStore } from "./conversation-store"
 
 type SendOptions = {
   inputTokens?: Message["inputTokens"];
+  answerQuotes?: AnswerQuote[];
   fromInput?: boolean;
   automationRun?: boolean;
   retryFrom?: number;
@@ -131,6 +133,15 @@ export function useChatSend({
       ...token, start: token.start - leading, end: token.end - leading,
     }));
     if (!text) return;
+    const retryIndex = options?.retryFrom;
+    const original = typeof retryIndex === "number"
+      ? (retryConversation?.messages ?? conversationStore.getState().draft)[retryIndex]
+      : undefined;
+    const answerQuotes = (original?.answerQuotes ?? (options?.fromInput ? options.answerQuotes : undefined) ?? [])
+      .map(q => ({ id: q.id, sourceMessageId: q.sourceMessageId, text: q.text }));
+    if (answerQuotes.length && !validAnswerQuotes(answerQuotes)) {
+      toast.error(t("引用数量或文字长度超过限制，请缩短引用")); return;
+    }
     if (sentAttachments.some(attachment => attachment.status !== "ready")) return;
     // 重试：沿用原用户消息重新跑任务，不追加新消息，也不碰输入框
     const retryFrom = typeof options?.retryFrom === "number" ? options.retryFrom : undefined;
@@ -156,7 +167,7 @@ export function useChatSend({
     const conversationDeletion = manual ? parseLocalConversationDeletionIntent(text) : null;
     const fileDeletion = manual && isLocalFileDeletionRequest(text);
 
-    if (tryHandleLocalDeletion({
+    if (!answerQuotes.length && tryHandleLocalDeletion({
       text, inputTokens, sentAttachments, sendScope, isRetry,
       deletionReference, conversationDeletion, fileDeletion, chargeQuestion,
       conversationStore, projectsRef, modeSwitchSeq, activeProjectId, selectedProjectId,
@@ -166,11 +177,11 @@ export function useChatSend({
     })) return;
 
     const workbenchRequest = !isIntentAnswer && !isRetry && workbenchMode ? text : null;
-    const shouldGeneratePpt = !isIntentAnswer && !isRetry && (pptGeneration || detectIntent(text).mode === "ppt");
+    const shouldGeneratePpt = !answerQuotes.length && !isIntentAnswer && !isRetry && (pptGeneration || detectIntent(text).mode === "ppt");
     // 演示入口（模拟失败/模拟提示）、富文本示例、卡片示例都不打真实模型；
     // 其余路径都必须先拿到可用模型 —— 这道拦截放在清空草稿之前，用户输入的内容要原样留在输入框里。
-    const sendState: Message["sendState"] = !isIntentAnswer && text.includes("模拟失败") ? "failed" : !isIntentAnswer && text.includes("模拟提示") ? "info" : undefined;
-    const isRichSample = !isIntentAnswer && text.includes("富文本示例");
+    const sendState: Message["sendState"] = !answerQuotes.length && !isIntentAnswer && text.includes("模拟失败") ? "failed" : !answerQuotes.length && !isIntentAnswer && text.includes("模拟提示") ? "info" : undefined;
+    const isRichSample = !answerQuotes.length && !isIntentAnswer && text.includes("富文本示例");
     // 演示模式真实调用智谱：/api/model/demo 换「只允许智谱」的演示凭证（即使浏览器持有完整凭证也不用）；
     // 非演示模式默认 DeepSeek（服务端降级智谱），需已解锁（退出演示模式时验证过）。
     const demoMode = getDemoMode();
@@ -180,7 +191,7 @@ export function useChatSend({
     const sameOwner = () => modeSequence === modeSwitchSeq.current && demoMode === getDemoMode()
       && accountAtSend === cloudConversationAccount();
     // 快捷入口的示例卡片只在演示模式命中；真实模式这些消息必须走 /api/chat。
-    const cardSample = isIntentAnswer ? null : resolveCardSample(text, demoMode);
+    const cardSample = isIntentAnswer || answerQuotes.length ? null : resolveCardSample(text, demoMode);
     // 「立即执行」和普通提问一样真实走模型（演示模式用智谱演示凭证），不发本地模拟流。
     const needsRealModel = !shouldGeneratePpt && !sendState && !isRichSample && !cardSample;
     // 发起发送时草稿槽里是什么，先记一份快照：
@@ -199,6 +210,7 @@ export function useChatSend({
         .map(token => token.id),
       attachmentIds: (attachmentSlotsRef.current[sentScopeKey] ?? EMPTY_ATTACHMENTS)
         .map(file => file.id),
+      quoteIds: answerQuotes.map(q => q.id),
       // 发送时草稿占的是这一槽的整段文字；之后每次编辑都把这个区间推进一次。
       range: { start: 0, end: sentText.length, reliable: true },
     } : null;
@@ -437,7 +449,7 @@ export function useChatSend({
           if (next[retryFrom!]?.role === "user") next[retryFrom!] = { ...next[retryFrom!], ...sendMetadata };
           return next;
         }
-        const hiddenAnswer: Message = { role: "user", text, inputTokens, at: Date.now(), attachments: sentAttachments, ...sendMetadata, ...(isIntentAnswer ? { hidden: true } : {}) };
+        const hiddenAnswer: Message = { role: "user", text, inputTokens, ...(answerQuotes.length ? { answerQuotes } : {}), at: Date.now(), attachments: sentAttachments, ...sendMetadata, ...(isIntentAnswer ? { hidden: true } : {}) };
         // 多轮意图确认：上一轮的同一条执行过程正等着这次确认，回答后继续沿用它，
         // 把本轮引导文案与回答记录追加到过程里（不再另起过程，记录也不会掉到过程外）。
         const waitingIndex = answeredRound
@@ -534,7 +546,7 @@ export function useChatSend({
         launchRequest, workbenchRun: isWorkbenchRun(), options, conversationStore, reportExport, sameScope,
         reportOwner, operation, setOperationConfirmed: confirmed => { operationConfirmed = confirmed; },
         projectId, project, projectsRef, text, sentAttachments, accountAtSend, t,
-        contextScope, summary,
+        contextScope, summary, answerQuotes,
         markMaterialTurn: () => {
           replyOrigin.materialTurn = true;
           // 先标记原消息再开始流式回答，刷新、重试和定时执行均不得回放文件分析正文。

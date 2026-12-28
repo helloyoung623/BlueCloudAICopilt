@@ -1,3 +1,4 @@
+import type { AnswerQuote } from "./chat/answer-quotes.mjs";
 import type { ChatMaterials } from "./chat/materials";
 import { parseSseBuffer } from "./chat/agent-events.ts";
 import { clearDemoModelAccess, currentDemoModelRequest, ensureDemoModelRequest } from "./model-store.ts";
@@ -43,6 +44,7 @@ export type AgentEvent =
 
 export type StreamChatOptions = {
   messages: ChatTurn[];
+  answerQuotes?: AnswerQuote[];
   runId: number;
   signal: AbortSignal;
   // 本轮用哪个模型 + 开关密码换来的凭证（服务端校验不过一律拒答）
@@ -111,7 +113,7 @@ export async function streamChat(options: StreamChatOptions): Promise<void> {
     try {
       return await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, runId, ...(options.turnContext ? { turnContext: options.turnContext } : {}), ...(options.personalMemoryRequest ? { personalMemoryRequest: options.personalMemoryRequest } : {}), ...(options.materials ? { materials: options.materials } : {}), ...(options.operationUnconfirmed ? { operationUnconfirmed: true } : {}), ...(model ? { model } : {}), ...(token ? { modelToken: token } : {}), ...(automationRun ? { automationRun: true } : {}), ...(automationSeed ? { automationSeed } : {}), ...(workbench ? { workbench: true } : {}), ...(continuation ? { continuation } : {}), ...(conversationKey ? { conversationKey } : {}), ...(reportExport ? { reportExport } : {}) }),
+        body: JSON.stringify({ messages, runId, ...(options.answerQuotes?.length ? { answerQuotes: options.answerQuotes } : {}), ...(options.turnContext ? { turnContext: options.turnContext } : {}), ...(options.personalMemoryRequest ? { personalMemoryRequest: options.personalMemoryRequest } : {}), ...(options.materials ? { materials: options.materials } : {}), ...(options.operationUnconfirmed ? { operationUnconfirmed: true } : {}), ...(model ? { model } : {}), ...(token ? { modelToken: token } : {}), ...(automationRun ? { automationRun: true } : {}), ...(automationSeed ? { automationSeed } : {}), ...(workbench ? { workbench: true } : {}), ...(continuation ? { continuation } : {}), ...(conversationKey ? { conversationKey } : {}), ...(reportExport ? { reportExport } : {}) }),
         signal,
       })
     } catch (error) {

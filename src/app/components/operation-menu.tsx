@@ -13,6 +13,8 @@ type OperationMenuProps = HTMLAttributes<HTMLDivElement> & {
   align?: "start" | "end" | "auto";
   // 强制在锚点下方展开（不自动翻到上方），用于长列表日期面板等场景
   forceBelow?: boolean;
+  // 固定向上展开：输入区的引用溢出面板始终位于触发器上方。
+  forceAbove?: boolean;
   // 面板最大高度，超出则滚动（设计稿 DropdownMenu 最长 480px）
   maxHeight?: number;
   // 入场动画：淡入 + 从锚点方向推入（keyframes 见 styles/index.css）。
@@ -49,7 +51,7 @@ export function getSubmenuPlacement(
 }
 
 export const OperationMenu = forwardRef<HTMLDivElement, OperationMenuProps>(
-  ({ anchor, submenu = false, submenuAlign = "top", gap = 0, align = "start", forceBelow = false, maxHeight, animateIn = false, portalContainer, children, style, onMouseDown, ...props }, forwardedRef) => {
+  ({ anchor, submenu = false, submenuAlign = "top", gap = 0, align = "start", forceBelow = false, forceAbove = false, maxHeight, animateIn = false, portalContainer, children, style, onMouseDown, ...props }, forwardedRef) => {
     const menuRef = useRef<HTMLDivElement | null>(null);
     const [position, setPosition] = useState<CSSProperties>({ visibility: "hidden" });
 
@@ -66,7 +68,7 @@ export const OperationMenu = forwardRef<HTMLDivElement, OperationMenuProps>(
         // forceBelow 时始终向下展开，即使空间不足也保持下方并通过 maxHeight 滚动。
         // 下方放不下时，只有上方空间更大才翻上去：否则翻到的上方可能更小，
         // 菜单会被压成一条可滚动的窄条（多分组筛选菜单在矮视口下就会这样）。
-        const opensAbove = !forceBelow && height > below && above > below;
+        const opensAbove = forceAbove || (!forceBelow && height > below && above > below);
         const width = Math.min(menu.offsetWidth, window.innerWidth - padding * 2);
         const parent = anchor.closest("[data-operation-menu]");
         const placement = submenu
@@ -124,7 +126,7 @@ export const OperationMenu = forwardRef<HTMLDivElement, OperationMenuProps>(
         window.removeEventListener("resize", update);
         window.removeEventListener("scroll", update, true);
       };
-    }, [anchor, submenu, submenuAlign, gap, align, forceBelow, maxHeight]);
+    }, [anchor, submenu, submenuAlign, gap, align, forceBelow, forceAbove, maxHeight]);
 
     return createPortal(
       <div
