@@ -85,6 +85,7 @@ test("同一消息独立图片组成相册，切换、缩放并释放 URL", asyn
     await page.waitForSelector('[data-image-viewer] [aria-label="缩小"]:not(:disabled)');
     await page.click('[data-image-viewer] [aria-label="向右旋转"]');
     await page.waitForFunction(() => document.querySelector('.image-viewer-picture').style.transform.includes('rotate(90deg)'));
+    assert.equal(await page.$eval('.image-viewer-picture',el=>getComputedStyle(el).boxShadow),'rgba(24, 24, 24, 0.16) 0px 0px 24px 0px');
     await page.keyboard.press('ArrowRight');
     await page.waitForFunction(() => document.querySelector('.image-viewer-picture')?.style.transform.includes('rotate(0deg)') && document.querySelector('.image-viewer-picture').style.transform.includes('scale(1)'));
     await page.setViewport({width:799,height:800});
@@ -124,6 +125,7 @@ test("PDF 翻页和缩放，真实下载字节，拒绝错格式", async () => {
       await upload(page, [["sample.pdf", pdf.toString("base64")], ["broken.docx", pdf.toString("base64")], ["report.md", markdown.toString("base64")]]);
       const frame = await open(page, "sample.pdf");
       await frame.waitForSelector(".pdfViewer canvas");
+      assert.deepEqual(await frame.$eval(".pdfViewer .page",el=>[getComputedStyle(el).boxShadow,getComputedStyle(el).borderImageSource]),["none","none"]);
       await frame.waitForFunction(() => Math.abs(document.querySelector(".pdfViewer .page").getBoundingClientRect().top-24)<1);
       assert.equal(await page.$eval('[data-file-preview] [aria-label="上一页"] img',el=>el.getAttribute("src")),"/assets/preview-direction-up.svg");
       const direction=await page.$eval('[data-file-preview] [aria-label="下一页"] img',el=>({src:el.getAttribute("src"),width:el.getBoundingClientRect().width,opacity:Number(getComputedStyle(el).opacity)}));
@@ -520,7 +522,7 @@ test("Google 私有 EML/真实 CFBF MSG 邮件阅读、原件及附件下载和�
 });
 
 // Small OOXML packages with real relationships and two independently selectable parts.
-async function office(slides) {
+async function office(slides, count=2) {
   const zip = new JSZip();
   const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
   const xml = "http://schemas.openxmlformats.org/";
@@ -528,7 +530,7 @@ async function office(slides) {
   const [dir, main, type, part] = slides
     ? ["ppt", "presentation", "presentationml", "slide"] : ["xl", "workbook", "spreadsheetml", "worksheet"];
   const ns = xml + type + "/2006/main";
-  const parts = [1, 2];
+  const parts = Array.from({length:slides?count:2},(_,i)=>i+1);
   const target = i => `${part}s/${part}${i}.xml`;
   const rels = items => `<Relationships xmlns="${xml}package/2006/relationships">${items.map(([kind, path], i) =>
     `<Relationship Id="rId${i + 1}" Type="${rel}/${kind}" Target="${path}"/>`).join("")}</Relationships>`;
@@ -540,7 +542,7 @@ async function office(slides) {
     <Override PartName="/${dir}/${main}.xml" ContentType="${mime}${type}.${slides ? "presentation" : "sheet"}.main+xml"/>
     ${parts.map(i => `<Override PartName="/${dir}/${target(i)}" ContentType="${mime}${type}.${part}+xml"/>`).join("")}</Types>`);
   zip.file(dir + "/" + main + ".xml", slides
-    ? `<p:presentation xmlns:p="${ns}" xmlns:r="${rel}"><p:sldIdLst><p:sldId id="256" r:id="rId1"/><p:sldId id="257" r:id="rId2"/></p:sldIdLst><p:sldSz cx="9144000" cy="5143500"/></p:presentation>`
+    ? `<p:presentation xmlns:p="${ns}" xmlns:r="${rel}"><p:sldIdLst>${parts.map(i=>`<p:sldId id="${255+i}" r:id="rId${i}"/>`).join("")}</p:sldIdLst><p:sldSz cx="9144000" cy="5143500"/></p:presentation>`
     : `<workbook xmlns="${ns}" xmlns:r="${rel}"><sheets><sheet name="Sales" sheetId="1" r:id="rId1"/><sheet name="Costs" sheetId="2" r:id="rId2"/></sheets></workbook>`);
   for (const i of parts) zip.file(dir + "/" + target(i), slides
     ? `<p:sld xmlns:p="${ns}" xmlns:a="${xml}drawingml/2006/main"><p:cSld><p:spTree><p:sp>
@@ -570,8 +572,29 @@ test("本地 Office Worker 切换工作表、幻灯片，拒绝宏文件", async
     assert.equal(await page.$eval('[data-file-preview] footer', el => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)");
     assert.ok(workbook.detached);
     await deck.waitForFunction(() => document.body.innerText.includes("Preview"));
+    assert.equal(await deck.$eval(".flyfish-pptx-content .slide",el=>getComputedStyle(el).boxShadow),"rgba(24, 24, 24, 0.16) 0px 0px 24px 0px");
     assert.equal(await page.$('[data-file-preview] [title="重置缩放"]'), null);
     assert.equal(await page.$(".image-viewer-zoom-hint.is-visible"), null);
+    await deck.waitForSelector(".ppt-file-navigation button");
+    await deck.waitForFunction(()=>[...document.querySelectorAll("[data-ppt-thumbnail-page]")].every(el=>el.dataset.ready==="true"));
+    const thumbs=await deck.$$eval("[data-ppt-thumbnail-page]",nodes=>nodes.map(el=>[el.offsetWidth,el.offsetHeight,el.shadowRoot?.querySelector(".slide")?.textContent]));
+    assert.deepEqual(thumbs,[[120,68,"Preview 1"],[120,68,"Preview 2"]]);
+    await deck.evaluate(()=>document.fonts.load('14px "TCloudNumber:Regular"'));
+    assert.equal(await deck.$eval(".ppt-file-navigation button span", el=>getComputedStyle(el).fontFamily.split(",")[0].replace(/"/g,"")), "TCloudNumber:Regular");
+    assert.equal(await deck.evaluate(()=>[...document.fonts].some(font=>font.family.replace(/"/g,"")==="TCloudNumber:Regular"&&font.status==="loaded")),true);
+    assert.equal(await deck.$eval(".ppt-file-navigation", el=>getComputedStyle(el).backgroundColor),"rgb(255, 255, 255)");
+    const centered = async inset => page.waitForFunction(inset=>{
+      const outer=document.querySelector("[data-file-preview] iframe")?.getBoundingClientRect(),bar=document.querySelector("[data-file-preview] footer .preview-toolbar")?.getBoundingClientRect();
+      const hint=document.querySelector("[data-file-preview] .image-viewer-zoom-hint")?.getBoundingClientRect();
+      return outer&&bar&&hint&&Math.abs((bar.left+bar.right)/2-(outer.left+outer.right+inset)/2)<1.5 &&
+        Math.abs((hint.left+hint.right)/2-(outer.left+outer.right+inset)/2)<1.5;
+    },{},inset);
+    await centered(168);
+    await deck.click('.ppt-file-navigation button[aria-label="第 2 页"]');
+    await deck.waitForSelector('.ppt-file-navigation button[aria-label="第 2 页"][aria-current="page"]');
+    await waitForText(page,"2 / 2");
+    await deck.click('.ppt-file-navigation button[aria-label="第 1 页"]');
+    await waitForText(page,"1 / 2");
     const originalWidth = await page.$eval("[data-file-preview]", el => el.offsetWidth);
     const slideBounds = () => deck.$eval(".flyfish-pptx-slide-slot .slide", el => {
       const { width, height, left, right } = el.getBoundingClientRect();
@@ -598,12 +621,19 @@ test("本地 Office Worker 切换工作表、幻灯片，拒绝宏文件", async
         Math.abs(r.width / r.height - 16 / 9) < 0.01 && r.left >= -1 && r.right <= innerWidth + 1;
     }, {}, { original: initial, delta: 780 - originalWidth });
     assert.equal(await page.$(".image-viewer-zoom-hint.is-visible"), null);
+    await dragTo(520);
+    await deck.waitForFunction(()=>getComputedStyle(document.querySelector(".ppt-file-navigation")).display==="none");
+    await centered(0);
+    await dragTo(780);
+    await deck.waitForFunction(()=>getComputedStyle(document.querySelector(".ppt-file-navigation")).display==="flex");
+    await centered(168);
     await page.click('[data-file-preview] [aria-label="下一页"]');
     await waitForText(page, "2 / 2");
     const fitBeforeZoom = await slideBounds();
     await page.click('[data-file-preview] [aria-label="放大"]');
     await deck.waitForFunction(before => document.querySelector(".flyfish-pptx-slide-slot .slide").getBoundingClientRect().width > before + 20, {}, fitBeforeZoom.width);
     await page.waitForFunction(() => /^\d+(?:\.\d+)?%$/.test(document.querySelector(".image-viewer-zoom-hint.is-visible")?.textContent ?? ""));
+    await centered(168);
     const manualBounds = await slideBounds();
     const manualScale = manualBounds.width / fitBeforeZoom.width;
     await dragTo(700);
@@ -614,6 +644,17 @@ test("本地 Office Worker 切换工作表、幻灯片，拒绝宏文件", async
       return r && Math.abs(r.width / fitWidth - multiplier) < 0.015 &&
         Math.abs(r.width / r.height - 16 / 9) < 0.01 && r.width > fitWidth;
     }, {}, { multiplier: manualScale, fitWidth: fitBeforeZoom.width - 80 });
+    await close(page);
+    await upload(page,[["long-deck.pptx",await office(true,20)]]);
+    const longDeck=await open(page,"long-deck.pptx");
+    await longDeck.waitForSelector(".ppt-file-navigation button");
+    await longDeck.waitForFunction(()=>document.querySelectorAll("[data-ppt-thumbnail-page]").length===20&&document.querySelector('[data-ppt-thumbnail-page="1"]')?.dataset.ready==="true");
+    assert.equal(await longDeck.$eval('[data-ppt-thumbnail-page="20"]',el=>el.dataset.ready),undefined,"offscreen thumbnail is not rendered eagerly");
+    await longDeck.$eval(".ppt-file-navigation",el=>el.scrollTop=el.scrollHeight);
+    await longDeck.waitForFunction(()=>document.querySelector('[data-ppt-thumbnail-page="20"]')?.dataset.ready==="true");
+    assert.equal(await longDeck.$eval('[data-ppt-thumbnail-page="20"]',el=>el.shadowRoot?.querySelector(".slide")?.textContent),"Preview 20");
+    await longDeck.click('.ppt-file-navigation button[aria-label="第 20 页"]');
+    await waitForText(page,"20 / 20");
     await close(page);
     await page.click(preview("macro.xlsx"));
     await waitForText(page, "暂不支持预览");
@@ -642,6 +683,7 @@ test("单张图片右栏无翻页或缩略图，Escape 归焦；文档右侧仍�
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '预览 Single.png');
     const frame = await open(page, "Pane.docx");
     await frame.waitForFunction(() => document.body.innerText.includes('Right pane'));
+    assert.equal(await frame.$eval('section.docx',el=>getComputedStyle(el).boxShadow),'none');
     const width = expected => page.waitForFunction(expected => {
       const panel = document.querySelector("[data-file-preview]");
       return Math.abs(panel.offsetWidth - (expected || document.querySelector(".chat-layout").offsetWidth / 2)) < 2;

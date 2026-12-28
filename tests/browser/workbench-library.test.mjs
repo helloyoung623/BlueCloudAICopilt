@@ -261,6 +261,28 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
     });
     assert.equal(libCorners.first, "8px", "资料库 hover 背景首列应有 8px 圆角");
     assert.equal(libCorners.last, "8px", "资料库 hover 背景末列应有 8px 圆角");
+    // A library workbench row opens the existing workspace itself, not the file viewer.
+    assert.equal(await libRow.evaluate(el=>getComputedStyle(el).cursor),"pointer");
+    await page.click('.library-table tbody tr[data-library-workbench="artifact-demo-preview"] td.library-col-size');
+    const librarySplit = async title => {
+      await page.waitForFunction(title=>{
+        const panel=document.querySelector("[data-workbench-panel-wrap]"), library=document.querySelector(".library-view");
+        return panel?.textContent.includes(title) && panel.offsetWidth>=320 && library?.getBoundingClientRect().width>=320 &&
+          !document.querySelector("[data-workbench-panel-fullscreen]") &&
+          Math.abs(panel.offsetWidth-document.querySelector(".chat-pane").offsetWidth)<2;
+      },{},title);
+    };
+    await librarySplit("累计交付");
+    assert.equal(await page.$("[data-file-preview]"),null);
+    await page.waitForSelector('.library-table tbody tr[data-library-workbench="artifact-demo-preview-2"]');
+    await page.click('span[aria-label="打开工作台 项目交付看板"]');
+    await librarySplit("项目交付看板");
+    await page.click('[data-workbench-fullscreen="off"]');
+    await page.waitForSelector("[data-workbench-panel-fullscreen]");
+    await page.click('[data-workbench-fullscreen="on"]');
+    await librarySplit("项目交付看板");
+    await openLibrary(page);
+
 
     // ② 侧栏：默认导航含工作台 A；A 的生成任务不在任务列表；B 的任务在任务列表且第一条就是生成工作台
     const navItem = await page.evaluate(() =>
@@ -624,7 +646,7 @@ test("Google 工作台独立云存储：任务删除保留、资料库和任务�
     await login(A);const first=await create("云端工作台一");assert.equal(await page.evaluate(k=>localStorage.getItem(k),REAL_ARTIFACTS_KEY),null);
     await clickAria(page,"任务操作");await clickMenu(page,"删除");await page.waitForSelector('[role="dialog"]');await clickDialogConfirm(page);await wait(()=>!mock.cloudRows.get(A)?.conversations.some(c=>c.id===first.task.id));
     await openLibrary(page);await page.waitForSelector(`[data-library-workbench="${first.id}"]`);assert.equal((await libraryRows(page)).find(r=>r.workbenchId===first.id).sourceTitle,"—");
-    await page.click('span[aria-label="打开工作台 云端工作台一"]');await page.waitForSelector("[data-workbench-panel-fullscreen]");await page.waitForFunction(()=>document.querySelector("[data-workbench-panel-fullscreen]")?.textContent.includes("项目概览"));await openLibrary(page);
+    await page.click('span[aria-label="打开工作台 云端工作台一"]');await page.waitForFunction(()=>document.querySelector("[data-workbench-panel-wrap]")?.textContent.includes("项目概览")&&document.querySelector(".library-view").getBoundingClientRect().width>=320&&!document.querySelector("[data-workbench-panel-fullscreen]"));await openLibrary(page);
     await login(B);await openLibrary(page);assert.equal((await libraryRows(page)).some(r=>r.workbenchId===first.id),false);
     await login(A);await openLibrary(page);await page.waitForSelector(`[data-library-workbench="${first.id}"]`);await openRowMenu(page,{workbenchId:first.id});await clickMenu(page,"删除");await page.waitForSelector('[role="dialog"]');await clickDialogConfirm(page);await wait(()=>mock.cloudWorkbenches.get(A+'/'+first.id)?.deleted);await page.waitForFunction(id=>!document.querySelector(`[data-library-workbench="${id}"]`),{},first.id);
     await clickText(page,"新任务");const second=await create("云端工作台二");await page.waitForSelector('[data-workbench-card-more]');await page.evaluate(()=>document.querySelector('[data-workbench-card-more]').click());await page.waitForSelector('[data-workbench-card-more-item]');await page.evaluate(()=>[...document.querySelectorAll('[data-workbench-card-more-item]')].find(x=>x.textContent.includes("删除")).click());await page.waitForSelector('[data-workbench-card-delete-confirm]');await page.click('[data-workbench-card-delete-confirm]');await wait(()=>mock.cloudWorkbenches.get(A+'/'+second.id)?.deleted);await waitForText(page,"已删除");await wait(()=>mock.cloudRows.get(A)?.conversations.some(c=>c.id===second.task.id&&c.messages.some(m=>m.workbench?.deleted)));await openLibrary(page);assert.equal((await libraryRows(page)).some(r=>r.workbenchId===second.id),false);

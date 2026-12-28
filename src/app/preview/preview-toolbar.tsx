@@ -16,6 +16,6 @@ export function usePreviewHint() {
   useEffect(() => () => clearTimeout(timer.current), []);
   return { hint, visible, show, hide };
 }
-export function PreviewHint({ hint, visible }: { hint: string; visible: boolean }) {
-  return <div className={`image-viewer-zoom-hint ${visible ? "is-visible" : ""}`} aria-live="polite">{hint}</div>;
+export function PreviewHint({ hint, visible, leftInset = 0 }: { hint: string; visible: boolean; leftInset?: number }) {
+  return <div className={`image-viewer-zoom-hint ${visible ? "is-visible" : ""}`} aria-live="polite" style={leftInset ? { left: `calc(50% + ${leftInset / 2}px)` } : undefined}>{hint}</div>;
 }

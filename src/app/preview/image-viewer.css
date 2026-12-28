@@ -3,7 +3,7 @@
 .image-viewer.is-narrow { --preview-wide:0; }
 .workbench-fs-grow .image-viewer { transition-duration:320ms; }
 .image-viewer-stage { position:relative; flex:1; min-width:0; height:100%; overflow:hidden; touch-action:none; container-type:size; }
-.image-viewer-picture { position:absolute; left:50%; top:50%; border-radius:8px; background:#f7f7f7; box-shadow:0 0 24px #18181829; overflow:hidden; transition:transform 300ms ease-in-out; }
+.image-viewer-picture { position:absolute; left:50%; top:50%; border-radius:8px; background:#f7f7f7; box-shadow:var(--shadow-l); overflow:hidden; transition:transform 300ms ease-in-out; }
 .image-viewer-picture.can-pan { cursor:grab; }
 .image-viewer-picture.is-dragging { cursor:grabbing; transition:none; }
 .image-viewer-original,.image-viewer-blurred { position:absolute; width:100%; height:100%; inset:0; object-fit:contain; pointer-events:none; user-select:none; }
