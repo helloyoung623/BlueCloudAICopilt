@@ -541,14 +541,14 @@ export default function App() {
   }, [isDemoMode, refreshRecentArtifacts]);
 
   // 演示样例任务里的图片附件：打开任务时取回真实字节。
-  // 落盘会剥掉附件里的 File（只留元信息），刷新后要重新取回；
-  // 只动演示样例附件，用户自己的附件一律不碰。
+  // 落盘会剥掉整条样例附件，刷新后要重新挂回并取回字节；
+  // 只动演示样例这条任务，用户自己的任务与附件一律不碰。
   useEffect(() => {
     if (!isDemoMode || activeHistoryId === null) return;
     const item = history.find(entry => entry.id === activeHistoryId);
-    if (!item || !demoSampleMessagesNeedHydration(item.messages)) return;
+    if (!item || !demoSampleMessagesNeedHydration(item)) return;
     let cancelled = false;
-    void hydrateDemoSampleMessages(item.messages).then(next => {
+    void hydrateDemoSampleMessages(item).then(next => {
       if (cancelled || !next) return;
       dispatchConversation({ type: "updateMessages", id: item.id, updater: next });
     });

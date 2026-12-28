@@ -121,7 +121,10 @@ export function buildDemoSampleTask(): HistoryItem {
  * 这条会话里的演示样例是不是还没就绪。
  * 附件要等真实字节（落盘时附件整条被剥掉），产物要等字节登记进浏览器文件库。
  */
-export function demoSampleMessagesNeedHydration(messages: Message[]): boolean {
+export function demoSampleMessagesNeedHydration(conversation: HistoryItem): boolean {
+  // 只认演示样例这条任务：别的演示任务一律不碰（不能给用户的任务注入样例附件）。
+  if (conversation.id !== DEMO_SAMPLE_TASK_ID) return false;
+  const messages = conversation.messages;
   return messages.some(message =>
     message.artifacts?.some(artifact => Boolean(demoSampleKeyFromId(artifact.id))) ||
     message.attachments?.some(attachment => {
@@ -131,7 +134,8 @@ export function demoSampleMessagesNeedHydration(messages: Message[]): boolean {
     }) ||
     // 落盘后的副本里附件整条被剥掉了：按布局检查该挂的地方是不是空的。
     DEMO_SAMPLE_ATTACHMENT_PLAN.some(plan => {
-      const attachments = messages[plan.index]?.attachments ?? [];
+      if (!messages[plan.index]) return false;
+      const attachments = messages[plan.index].attachments ?? [];
       return plan.keys.some(key => !attachments.some(attachment => demoSampleKeyOf(attachment.id) === key));
     }));
 }
@@ -142,7 +146,10 @@ export function demoSampleMessagesNeedHydration(messages: Message[]): boolean {
  * 附件：按布局挂回样例附件并换上带真实字节的 File（落盘时附件被剥掉，刷新后要重新挂）。
  * 用户自己的附件与产物一律不碰。没有变化时返回 null，调用方不必重写会话。
  */
-export async function hydrateDemoSampleMessages(messages: Message[]): Promise<Message[] | null> {
+export async function hydrateDemoSampleMessages(conversation: HistoryItem): Promise<Message[] | null> {
+  // 只认演示样例这条任务：别的演示任务一律不碰。
+  if (conversation.id !== DEMO_SAMPLE_TASK_ID) return null;
+  const messages = conversation.messages;
   const sampleArtifacts = messages.flatMap(message => message.artifacts ?? [])
     .filter(artifact => Boolean(demoSampleKeyFromId(artifact.id)));
   if (sampleArtifacts.length) await loadDemoSampleArtifacts(sampleArtifacts);

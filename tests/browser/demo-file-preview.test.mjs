@@ -150,6 +150,31 @@ test("损坏文件与合法但暂不支持的文件如实报错", async () => {
   }, options);
 });
 
+test("演示样例的附件只在内存里：落盘数据没有用户上传附件，别的演示任务不被注入", async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    mock.previewAssets = true;
+    // 打开样例任务：附件按需挂回，真实字节取回
+    assert.ok(await clickSidebarTask(page, "文件预览样例"), "侧栏里找不到演示样例任务");
+    await page.waitForSelector('[data-chat-scroll] ' + preview("现场照片.png"), { timeout: 20000 });
+    await page.waitForSelector('[data-chat-scroll] ' + preview("团队合影-横图.png"), { timeout: 20000 });
+    const snapshot = await page.evaluate(() => JSON.parse(localStorage.getItem("bluecloud.demo.bluecloud.app.conversations") || "[]"));
+    // 落盘数据里不允许出现附件：演示资料库的文件必须全部来自 AI 产物
+    for (const conversation of snapshot) {
+      for (const message of conversation.messages ?? []) {
+        assert.equal((message.attachments ?? []).length, 0, `${conversation.title} 的消息里出现了附件`);
+      }
+    }
+    // 别的演示任务也不能被挂上样例附件
+    const others = snapshot.filter(item => item.title !== "文件预览样例");
+    assert.ok(others.length > 0, "演示任务不止一条");
+    for (const conversation of others) {
+      const names = (conversation.messages ?? []).flatMap(message => (message.attachments ?? []).map(attachment => attachment.name));
+      assert.deepEqual(names, [], `${conversation.title} 被挂上了样例附件`);
+    }
+    assert.equal(mock.calls.length, 0);
+  }, options);
+});
+
 test("刷新后样例仍在且不重复，真实账号看不到演示样例", async () => {
   await withPage(browser, app, async ({ page, mock }) => {
     mock.previewAssets = true;
