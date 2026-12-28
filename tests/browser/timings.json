@@ -21,7 +21,7 @@
   "connector-request.test.mjs": 24.0,
   "deterministic-read-capabilities.test.mjs": 32.6,
   "docx-material-reading.test.mjs": 16.8,
-  "demo-file-preview.test.mjs": 13.3,
+  "demo-file-preview.test.mjs": 18.0,
   "demo-mode.test.mjs": 43.6,
   "demo-project-files.test.mjs": 15.5,
   "extensions-page.test.mjs": 10.6,

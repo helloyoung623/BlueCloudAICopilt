@@ -297,3 +297,59 @@ test("模式来回切换与慢请求迟到：演示样例仍可预览，真实�
     assert.equal(mock.calls.length, 0);
   }, options);
 });
+
+// Existing #256 browsers have the original 30 real-shaped source records,
+// including old display-only sizes. Adding the two new emails must append to
+// the original contract task without replacing any of its earlier messages.
+test("旧演示会话补邮件锚点，旧文件显示真实大小，加载只显示动效", async () => {
+  const { exampleFileSeeds, libraryFileId } = await import("../../src/app/components/library-example-seeds.ts");
+  const { buildDemoLibrarySources } = await import("../../src/app/components/library-locate.ts");
+  const base = buildDemoLibrarySources(exampleFileSeeds.slice(0,30).map(([name,source,,size])=>({id:libraryFileId(name),name,source,size})));
+  await withPage(browser, app, async ({page,mock})=>{
+    mock.previewAssets=true;
+    await page.evaluate(seed=>{
+      const key="bluecloud.demo.bluecloud.app.conversations";
+      const list=JSON.parse(localStorage.getItem(key));
+      const ids=new Set(seed.conversations.map(x=>x.id));
+      const old=seed.conversations.map(x=>({id:x.id,title:x.title,messages:x.messages,createdAt:Date.now()}));
+      localStorage.setItem(key,JSON.stringify([...list.filter(m=>!ids.has(m.id)),...old]));
+      localStorage.setItem("bluecloud.demo.bluecloud.library.source-links.v1",JSON.stringify(seed.links));
+      localStorage.removeItem("bluecloud.demo.bluecloud.demoMailSourceSeededV1");
+    },base);
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector('textarea[placeholder="描述任务"]');
+    const actual=await page.evaluate(()=>{
+      const links=JSON.parse(localStorage.getItem("bluecloud.demo.bluecloud.library.source-links.v1"));
+      const conversations=JSON.parse(localStorage.getItem("bluecloud.demo.bluecloud.app.conversations"));
+      return {links,task:conversations.find(c=>c.id===links["example-file:合同.pdf"].conversationId)};
+    });
+    for(const [id,link] of Object.entries(base.links))assert.deepEqual(actual.links[id],link);
+    const oldTask=base.conversations.find(c=>c.id===actual.task.id);
+    assert.deepEqual(actual.task.messages.slice(0,oldTask.messages.length),oldTask.messages);
+    for(const name of ["合同审阅邮件.eml","合同审阅来函.msg"]){
+      const link=actual.links[libraryFileId(name)];
+      assert.equal(link.conversationId,actual.task.id);
+      assert.equal(actual.task.messages[link.messageIndex].artifacts[0].name,name);
+    }
+    await openLibrary(page);
+    const size = await page.$eval('.library-view [aria-label="预览 合同.pdf"]',el=>el.closest("tr").querySelector(".library-col-size").textContent.trim());
+    const client=await page.createCDPSession();
+    await client.send("Network.enable");
+    await client.send("Network.emulateNetworkConditions",{offline:false,latency:1200,downloadThroughput:-1,uploadThroughput:-1});
+    await page.click(".library-view "+preview("合同.pdf"));
+    await page.waitForSelector('[data-testid="preview-loading"]');
+    assert.equal(await page.$eval('[data-testid="preview-loading"]',el=>el.textContent.trim()),"");
+    assert.ok(await page.$('[data-testid="preview-loading"] svg'));
+    await client.send("Network.emulateNetworkConditions",{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+    await page.waitForSelector('[data-testid="preview-loading"]',{hidden:true,timeout:25000});
+    await close(page);
+    await openRowMenu(page,"合同审阅邮件.eml");
+    assert.ok(await clickText(page,"定位到消息位置"));
+    await waitForText(page,"已按需求整理并生成《合同审阅邮件.eml》");
+    const originalCard=await page.$('[data-artifact-id="demo-lib-file-example-file:合同.pdf"]');
+    assert.ok(originalCard);
+    assert.match(await originalCard.evaluate(el=>el.textContent),new RegExp(size));
+    assert.doesNotMatch(await originalCard.evaluate(el=>el.textContent),/1\.6MB/);
+    assert.equal(mock.calls.length,0);
+  },{...options,isolated:true});
+});

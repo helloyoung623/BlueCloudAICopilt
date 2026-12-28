@@ -130,9 +130,46 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
     }
   }
 
+  // The two new mail samples extend an existing source conversation on an
+  // already-seeded browser. Never recreate a deleted task, never move an old
+  // anchor, and never restore a deleted mail after this migration has run.
+  const mailSeedKey = scopedKeyFor(true, "bluecloud.demoMailSourceSeededV1");
+  const needsMailSeed = !loadJSON<boolean>(mailSeedKey);
+  if (needsMailSeed && Object.keys(read.links).length > 0) {
+    const contract = nextLinks["example-file:合同.pdf"];
+    const task = contract && nextConversations.find(item => item.id === contract.conversationId);
+    const originalArtifactExists = task?.messages.some(message => message.role === "ai"
+      && message.artifacts?.some(artifact => artifact.id === contract.fileRef));
+    const rebuilt = contract && built.conversations.find(item => item.id === contract.conversationId && item.key === contract.conversationKey);
+    if (task && originalArtifactExists && rebuilt) {
+      const appended = [...task.messages];
+      for (const name of ["合同审阅邮件.eml", "合同审阅来函.msg"]) {
+        const fileId = `example-file:${name}`;
+        if (nextLinks[fileId]) continue;
+        const link = built.links[fileId];
+        if (!link || link.conversationId !== task.id) continue;
+        // A pre-existing matching AI card may come from a partial older
+        // migration; reuse its actual index rather than adding it twice.
+        const existing = appended.findIndex(message => message.role === "ai"
+          && message.artifacts?.some(artifact => artifact.id === link.fileRef));
+        if (existing >= 0) { nextLinks[fileId] = { ...link, messageIndex: existing }; continue; }
+        const triplet = rebuilt.messages.slice(link.messageIndex - 2, link.messageIndex + 1);
+        if (triplet.length !== 3 || triplet[2]?.role !== "ai" || !triplet[2].artifacts?.some(artifact => artifact.id === link.fileRef)) continue;
+        const messageIndex = appended.length + 2;
+        appended.push(...triplet);
+        nextLinks[fileId] = { ...link, messageIndex };
+      }
+      if (appended.length !== task.messages.length) {
+        nextConversations = nextConversations.map(item => item.id === task.id ? { ...item, messages: appended } : item);
+      }
+    }
+  }
   const tasksChanged = nextConversations !== conversations;
   const linksChanged = JSON.stringify(nextLinks) !== JSON.stringify(read.links);
-  if (!tasksChanged && !linksChanged) return withKnownDemoPresetDurations(conversations, built.conversations);
+  if (!tasksChanged && !linksChanged) {
+    if (needsMailSeed) saveDemoSeed(mailSeedKey, true);
+    return withKnownDemoPresetDurations(conversations, built.conversations);
+  }
 
   const conversationsKey = scopedKeyFor(true, APP_CONVERSATIONS_KEY);
   let originalRaw: string | null = null;
@@ -171,6 +208,7 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
       : "保存来源关联失败，且演示任务回滚失败，请刷新后重试", { id: "library-source-link" });
     return conversations;
   }
+  if (needsMailSeed) saveDemoSeed(mailSeedKey, true);
   return withKnownDemoPresetDurations(nextConversations, built.conversations);
 }
 
