@@ -1,4 +1,5 @@
 import { getAttachmentIcon } from "./attachment-file-icon";
+import { formatFileSize } from "./file-size";
 import { usePreview } from "../preview/provider";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, TriangleAlert } from "lucide-react";
@@ -93,11 +94,7 @@ export function getAttachmentValidationError(file: File): "format" | "size" | "e
   return null;
 }
 
-export function formatFileSize(size: number) {
-  if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))}K`;
-  const megabytes = size / (1024 * 1024);
-  return `${Number.isInteger(megabytes) ? megabytes : megabytes.toFixed(1)}M`;
-}
+export { formatFileSize } from "./file-size";
 
 export { getAttachmentIcon } from "./attachment-file-icon";
 

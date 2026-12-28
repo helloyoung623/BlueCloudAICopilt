@@ -2,6 +2,9 @@ import { getAttachmentIconName } from "./attachment-file-icon";
 import { startOfDay, subDays } from "date-fns";
 import { formatByExtension } from "./file-filter";
 import type { FileFormat } from "./file-filter";
+import { DEMO_SAMPLE_LIBRARY_KEYS, DEMO_SAMPLE_TASK_TITLE } from "../chat/demo-sample-task";
+import { demoSampleArtifact, demoSampleByKey } from "../preview/demo-samples";
+import type { TaskArtifact } from "./task-artifacts";
 
 // 资料库示例文件：只有演示模式用，真实模式单独接入真实文件，不混用示例。
 // 单独成模块，供 library-view（列表）与 App（演示种子）共用，避免两份列表漂移。
@@ -17,6 +20,11 @@ export type LibraryFile = {
   /** 工作台产物行：值为 Artifact id；普通文件没有这个字段。 */
   workbenchId?: string;
   cloudReport?: { conversationId: number; reportRequestKey?: string; artifact: import("./task-artifacts").TaskArtifact };
+  /**
+   * 演示模式的真实样例行：字节在浏览器文件库里，走应用既有的本机真实文件读取路径。
+   * 与 cloudReport 分开：云端报告的改名 / 删除走账号侧接口，样例是本机数据。
+   */
+  demoSample?: TaskArtifact;
 };
 
 // 来源两种形式：独立任务名（如「季度经营复盘」）；项目下的任务产物「项目名称/任务名称」（如「星辰探索计划/方案评审」）。
@@ -61,6 +69,30 @@ export const exampleFileSeeds: Array<[string, string, number, string]> = [
  */
 export function libraryFileId(name: string): string {
   return `example-file:${name}`;
+}
+
+/**
+ * 演示模式资料库里的真实样例行：与 public/assets/demo-samples 下的文件一一对应。
+ * 来源统一指向演示样例任务，定位到消息位置能跳到那条任务里的真实文件卡片。
+ */
+export function makeDemoSampleLibraryFiles(): LibraryFile[] {
+  const today = startOfDay(new Date());
+  const files: LibraryFile[] = [];
+  DEMO_SAMPLE_LIBRARY_KEYS.forEach((key, index) => {
+    const sample = demoSampleByKey(key);
+    if (!sample) return;
+    files.push({
+      id: libraryFileId(sample.name),
+      name: sample.name,
+      source: DEMO_SAMPLE_TASK_TITLE,
+      modified: subDays(today, index),
+      size: `${(sample.bytes / 1024).toFixed(1)}KB`,
+      format: formatByExtension(sample.name),
+      icon: getAttachmentIconName(sample.name.split(".").pop() ?? "", 24),
+      demoSample: demoSampleArtifact(sample),
+    });
+  });
+  return files;
 }
 
 export function makeExampleFiles(): LibraryFile[] {

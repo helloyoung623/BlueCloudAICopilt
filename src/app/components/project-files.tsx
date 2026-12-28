@@ -11,6 +11,8 @@ import { formatByExtension, matchFileFilters } from "./file-filter";
 import { createCloudSourceFiles, DEMO_FILE_URL, folderJumpTarget } from "../projects/project-files";
 export { createCloudSourceFiles, folderJumpTarget } from "../projects/project-files";
 import { getFileContent } from "../projects/file-content-store";
+import { demoSampleByKey, demoSampleId, demoSampleKeyFromId, loadDemoSampleBlob } from "../preview/demo-samples";
+import { useDemoMode } from "../demo-mode";
 import type { FileFormat, FileStatus, TimeFilter, UploaderFilter } from "./file-filter";
 import { SmallTip } from "./task-artifacts";
 import { formatListTime } from "../chat/message-time";
@@ -137,9 +139,27 @@ const DEMO_SOURCE_FOLDER: ProjectFile = {
   ],
 };
 
+// 演示样例：项目资料里的真实文件行。
+// 字节在打开项目资料时才取回并落到这一份文件上（按需加载，不占首屏）。
+const DEMO_SAMPLE_PROJECT_KEYS = ["pdf-report", "docx-plan", "xlsx-budget", "pptx-deck", "md-notes"];
+const DEMO_SAMPLE_PROJECT_FILES: ProjectFile[] = DEMO_SAMPLE_PROJECT_KEYS.map((key, index) => {
+  const sample = demoSampleByKey(key);
+  if (!sample) return null;
+  return {
+    id: demoSampleId(sample.key),
+    name: sample.name,
+    owner: DEMO_OWNERS[index % DEMO_OWNERS.length],
+    createdAt: dayAgo(index),
+    status: "enabled" as SourceStatus,
+    url: "",
+    size: sample.bytes,
+  };
+}).filter(Boolean) as ProjectFile[];
+
 export const DEMO_PROJECT_FILES: ProjectFiles = {
   sources: [
     DEMO_SOURCE_FOLDER,
+    ...DEMO_SAMPLE_PROJECT_FILES,
     ...EXAMPLE_FILES.map((file, index) => ({
       ...file,
       id: `source-${index}`,
@@ -219,6 +239,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
   onUploadToProject?: (file: ProjectFile) => void;
 }) {
   const { t } = useLocale();
+  const { isDemoMode } = useDemoMode();
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLButtonElement } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
@@ -231,6 +252,28 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
     { query, formats, timeFilter, uploader, statuses },
   ));
   const selected = records.find(file => file.id === menu?.id);
+
+  // 演示样例的真实字节：打开项目资料时取回，落到这一份文件上。
+  // 只认演示样例自己的 id，绝不碰用户上传的文件；取不到就保持原样，不假装有内容。
+  useEffect(() => {
+    if (!isDemoMode) return;
+    const pending = records.filter(file => file.id.startsWith("demo-sample:") && !file.blob);
+    if (!pending.length) return;
+    let cancelled = false;
+    void Promise.all(pending.map(async file => {
+      const sample = demoSampleByKey(demoSampleKeyFromId(file.id) ?? "");
+      if (!sample) return null;
+      const blob = await loadDemoSampleBlob(sample);
+      return blob ? { ...file, blob, size: blob.size } : null;
+    })).then(next => {
+      if (cancelled) return;
+      const ready = next.filter(Boolean) as ProjectFile[];
+      if (!ready.length) return;
+      const byId = new Map(ready.map(file => [file.id, file]));
+      onChange({ ...files, [kind]: records.map(file => byId.get(file.id) ?? file) });
+    });
+    return () => { cancelled = true; };
+  }, [isDemoMode, records, files, kind, onChange]);
 
   useEffect(() => {
     if (!menu) return;

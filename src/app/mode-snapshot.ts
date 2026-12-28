@@ -17,7 +17,11 @@ import { withDemoSendTimes } from "./chat/demo-message-times.ts";
 import { withKnownDemoPresetDurations } from "./chat/demo-preset-duration.ts";
 import { DEMO_RESULT_SEED_VERSION, insertDemoResultTasks, upgradeDemoResultTasks } from "./chat/demo-result-tasks.ts";
 import { ensureDemoAutomationSources, resetDemoAutomationSources } from "./automation/demo-source.ts";
-import { makeExampleFiles } from "./components/library-example-files";
+import { makeExampleFiles, libraryFileId } from "./components/library-example-files";
+import {
+  DEMO_SAMPLE_ARTIFACT_MESSAGE_INDEX, DEMO_SAMPLE_TASK_ID, DEMO_SAMPLE_TASK_TITLE,
+  demoSampleArtifacts, insertDemoSampleTask,
+} from "./chat/demo-sample-task.ts";
 import {
   buildDemoLibrarySources, isUntouchedIntermediateDemoMessages, isUntouchedLegacyDemoMessages,
   loadSourceLinks, saveSourceLinks, sourceLinkErrorText,
@@ -257,10 +261,35 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
       saveDemoSeed(scopedKeyFor(true, APP_DEMO_SEED_VERSION_KEY), DEMO_SEED_VERSION);
     }
   }
+  // 演示样例任务：真实文件预览的入口。只在任务不存在时补一次，不覆盖用户已有的同名任务。
+  if (demo && seedOk) {
+    conversations = insertDemoSampleTask(conversations ?? []);
+  }
   // 资料库示例文件 → 模拟来源任务：种子/升级本函数内一次性落盘（任务 + 关联）。
   // 初始任务都没写成功时跳过，避免关联指向刷新后不存在的任务。
   if (demo && seedOk) {
     conversations = ensureDemoLibrarySources(conversations ?? []);
+  }
+  // 资料库里的演示样例行 → 演示样例任务里的文件卡片：沿用既有来源关联机制。
+  // 只补缺失的关联，已有链接一律不覆盖（用户改过的不动）。
+  if (demo && seedOk) {
+    const read = loadSourceLinks(true, modeStorage);
+    if (read.ok) {
+      const links = { ...read.links };
+      let changed = false;
+      for (const artifact of demoSampleArtifacts()) {
+        const fileId = libraryFileId(artifact.name);
+        if (links[fileId]) continue;
+        links[fileId] = {
+          conversationId: DEMO_SAMPLE_TASK_ID,
+          conversationKey: DEMO_SAMPLE_TASK_TITLE,
+          fileRef: artifact.id,
+          messageIndex: DEMO_SAMPLE_ARTIFACT_MESSAGE_INDEX,
+        };
+        changed = true;
+      }
+      if (changed) saveSourceLinks(true, modeSeedStorage, links);
+    }
   }
   const approvalSeedKey = scopedKeyFor(true, "bluecloud.app.demoApprovalSeeded");
   if (demo && seedOk && !loadJSON<boolean>(approvalSeedKey)) {

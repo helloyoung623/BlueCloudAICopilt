@@ -58,6 +58,23 @@ The control appears over the centered 400px-wide, 60px-high top region and
 fully hides on pointer exit. Mode changes flip the page over a gray backdrop;
 respect the reduced-motion preference.
 
+Demo mode also ships real file-preview samples so a visitor can experience the
+accepted preview behaviour without uploading a file or calling a model. The
+sample bytes live in `public/assets/demo-samples/` and are produced by
+`scripts/generate-demo-samples.mjs`; every sample must be a real, parseable
+file with genuine bytes — never a renamed extension, a fabricated card, or a
+screenshot standing in for a preview. Samples load on demand: the first paint
+must not download any of them, and bytes are fetched only when a sample is
+actually opened. Sample ids are fixed (`demo-sample:<key>`) and initialization
+is idempotent: it adds missing samples only, never duplicates, never overwrites
+data the user already changed, and never restores a sample the user deleted.
+Samples are demo-mode only and stay in browser-local storage; they are never
+written to a Google account, Supabase, or the production private library, so
+demo and real accounts never share data. Samples reuse the existing preview
+path (the file-content store plus a report-sourced artifact) instead of new
+preview branches, and must not change the preview UI, layout, icons, motion,
+or the download, close, and fullscreen behaviour that were already accepted.
+
 ## Library prototype
 
 The library uses in-memory example files, not backend storage. Format filters
