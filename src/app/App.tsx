@@ -1,8 +1,7 @@
 import { getAttachmentIconName } from "./components/attachment-file-icon";
 import { PreviewProvider, type PreviewRequest } from "./preview/provider";
 import { removeContextMessage } from "./chat/turn-context.mjs";
-import { deleteCloudReport,isCloudReportDeleted,readCloudReportBlob,readLocalReport,renameCloudReport } from "./chat/report-file";
-import { demoSampleMessagesNeedHydration, hydrateDemoSampleMessages } from "./chat/demo-sample-task";
+import { deleteCloudReport,isCloudReportDeleted,readCloudReportBlob,renameCloudReport } from "./chat/report-file";
 import type { TaskArtifact } from "./components/task-artifacts";
 import { AccountArtifactStore } from "./workbench/cloud-artifact-store";
 import { cloudWorkbenchReferences, cloudWorkbenchReferenceKey } from "./workbench/cloud-library-references";
@@ -540,21 +539,6 @@ export default function App() {
     }
   }, [isDemoMode, refreshRecentArtifacts]);
 
-  // 演示样例任务里的图片附件：打开任务时取回真实字节。
-  // 落盘会剥掉整条样例附件，刷新后要重新挂回并取回字节；
-  // 只动演示样例这条任务，用户自己的任务与附件一律不碰。
-  useEffect(() => {
-    if (!isDemoMode || activeHistoryId === null) return;
-    const item = history.find(entry => entry.id === activeHistoryId);
-    if (!item || !demoSampleMessagesNeedHydration(item)) return;
-    let cancelled = false;
-    void hydrateDemoSampleMessages(item).then(next => {
-      if (cancelled || !next) return;
-      dispatchConversation({ type: "updateMessages", id: item.id, updater: next });
-    });
-    return () => { cancelled = true; };
-  }, [isDemoMode, activeHistoryId, history, dispatchConversation]);
-
   // 详情页基准取「左侧主内容区」宽度（不含右侧配置边栏）：
   // 主内容区 = 页面宽 − 左右内边距 32 − 与边栏的间距 16 − 边栏 320；
   // 主内容区 < 800px 时右侧边栏不再常驻，「指令 / 成员」并入「配置」页签。
@@ -991,25 +975,7 @@ export default function App() {
     if (!blob) { toast.error("文件读取失败，请稍后重试"); return; }
     return {blob, owner};
   };
-  const handleAddLibraryFileToTask = async (file: { id: string; name: string; size: string; extension?: string; workbenchId?: string; cloudReport?: LibraryFile["cloudReport"]; demoSample?: TaskArtifact }) => {
-    if (file.demoSample) {
-      // 演示样例：带上真实字节进新任务，和用户上传一个真文件完全一样。
-      const blob = await readLocalReport(file.demoSample);
-      if (!blob?.size) { toast.error(t("文件内容已丢失，请重新生成")); return; }
-      const realFile = new File([blob], file.demoSample.name, { type: blob.type });
-      const attachment: ChatAttachment = {
-        id: `demo-sample-${file.demoSample.id}`,
-        file: bindAttachment(realFile, true, null),
-        name: file.demoSample.name,
-        size: realFile.size,
-        extension: getAttachmentExtension(file.demoSample.name),
-        image: /\.png$/i.test(file.demoSample.name),
-        status: "ready",
-      };
-      handleNewChat();
-      replaceAttachments([attachment], ROOT_NEW_TASK_SCOPE);
-      return;
-    }
+  const handleAddLibraryFileToTask = async (file: { id: string; name: string; size: string; extension?: string; workbenchId?: string; cloudReport?: LibraryFile["cloudReport"] }) => {
     if (file.cloudReport) {
       const result = await readLibraryReport(file);
       if (!result) return;

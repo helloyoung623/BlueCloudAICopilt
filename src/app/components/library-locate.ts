@@ -318,7 +318,7 @@ function extensionOf(name: string): string {
   return name.split(".").pop()?.toLowerCase() ?? "";
 }
 
-function artifactExtension(name: string): TaskArtifactExtension {
+export function artifactExtension(name: string): TaskArtifactExtension {
   const extension = extensionOf(name);
   if (extension === "pdf") return "pdf";
   if (extension === "doc" || extension === "docx") return "docx";

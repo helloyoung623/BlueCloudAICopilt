@@ -1,5 +1,4 @@
 import { getAttachmentIcon } from "./attachment-file-icon";
-import { formatFileSize } from "./file-size";
 import { usePreview } from "../preview/provider";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, TriangleAlert } from "lucide-react";
@@ -93,6 +92,8 @@ export function getAttachmentValidationError(file: File): "format" | "size" | "e
   if (file.size > limit * 1024 * 1024) return "size";
   return null;
 }
+
+import { formatFileSize } from "./file-size";
 
 export { formatFileSize } from "./file-size";
 

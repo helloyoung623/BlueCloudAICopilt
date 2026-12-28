@@ -14,8 +14,7 @@ import { resolveLibraryEmptyState } from "./library-empty-state";
 import type { LibraryRecoveryAction } from "./library-empty-state";
 import { useLocale } from "../i18n";
 import { useDemoMode } from "../demo-mode";
-import { makeDemoSampleLibraryFiles, makeExampleFiles } from "./library-example-files";
-import { loadDemoSampleArtifacts } from "../preview/demo-samples";
+import { makeExampleFiles } from "./library-example-files";
 import type { LibraryFile } from "./library-example-files";
 import { clampWorkbenchName, WORKBENCH_NAME_MAX_LENGTH } from "../workbench/navigation-store";
 import "./library-view.css";
@@ -71,26 +70,11 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
   // 示例文件只属于演示模式；真实模式基础列表为空，由上层传入真实云端报告及工作台条目。
   // 两种模式的文件各自保存在内存快照里：切换不丢改动，不写 localStorage、不动真实数据。
   const scope = isDemoMode ? "demo" : "real";
-  const [filesByMode, setFilesByMode] = useState<{ demo: LibraryFile[]; real: LibraryFile[] }>(() => ({ demo: [...makeDemoSampleLibraryFiles(), ...makeExampleFiles()], real: [] }));
+  const [filesByMode, setFilesByMode] = useState<{ demo: LibraryFile[]; real: LibraryFile[] }>(() => ({ demo: makeExampleFiles(), real: [] }));
   const files = filesByMode[scope];
   const setFiles = useCallback((updater: (current: LibraryFile[]) => LibraryFile[]) => {
     setFilesByMode(prev => ({ ...prev, [scope]: updater(prev[scope]) }));
   }, [scope]);
-  // 演示样例的真实字节：打开资料库时才取回并登记进浏览器文件库（按需加载，不占首屏）。
-  // 字节没到位之前这一行不假装能预览，避免点开是「文件已删除」。
-  const [sampleReady, setSampleReady] = useState<ReadonlySet<string>>(new Set());
-  const sampleIds = files.filter(file => file.demoSample).map(file => file.demoSample!.id).join(",");
-  useEffect(() => {
-    if (!isDemoMode || !sampleIds) return;
-    let cancelled = false;
-    const artifacts = files.filter(file => file.demoSample).map(file => file.demoSample!);
-    void loadDemoSampleArtifacts(artifacts).then(ready => {
-      if (cancelled || !ready.size) return;
-      setSampleReady(current => new Set([...current, ...ready]));
-    });
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDemoMode, sampleIds]);
   const [query, setQuery] = useState("");
   const [selectedFormats, setSelectedFormats] = useState<FileFormat[]>([]);
   const [timeFilter, setTimeFilter] = useState<TimeFilter>(null);
@@ -196,8 +180,9 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
       onDownloadWorkbench?.(file);
     } else if (action === "下载" && file.cloudReport) {
       void downloadWithToast(file.cloudReport.artifact, t);
-    } else if (action === "下载" && file.demoSample) {
-      void downloadWithToast(file.demoSample, t);
+    } else if (action === "下载" && file.demoFile) {
+      // 演示模式原有的示例文件：下载的就是那份真实字节。
+      void downloadWithToast(file.demoFile, t);
     } else {
       toast.info(`${t(action)} ${t("为交互示例，未连接真实文件或任务")}`);
     }
@@ -228,7 +213,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
           <table className="library-table">
             <colgroup><col /><col className="library-col-source" /><col className="library-col-time" /><col className="library-col-size" /></colgroup>
             <thead><tr><th>{t("文件名")}</th><th className="library-col-source">{t("来源")}</th><th className="library-col-time">{t("更新时间")}</th><th className="library-col-size">{t("大小")}</th></tr></thead>
-            <tbody>{visible.map(file => { const artifact = file.cloudReport?.artifact ?? (file.demoSample && sampleReady.has(file.demoSample.id) ? file.demoSample : undefined); const { onClick: rowClick, ...open } = artifact ? preview({ artifact }) : {}; return <tr key={file.id} onClick={rowClick} className={open.role ? "cursor-pointer" : undefined} data-library-workbench={file.workbenchId || undefined} data-menu-open={menu?.file.id === file.id || undefined}>
+            <tbody>{visible.map(file => { const artifact = file.cloudReport?.artifact ?? file.demoFile; const { onClick: rowClick, ...open } = artifact ? preview({ artifact }) : {}; return <tr key={file.id} onClick={rowClick} className={open.role ? "cursor-pointer" : undefined} data-library-workbench={file.workbenchId || undefined} data-menu-open={menu?.file.id === file.id || undefined}>
               <td><div className="library-filename"><FileIcon icon={file.workbenchId ? file.icon : getAttachmentIconName(file.name.split(".").pop() ?? "",24)} /><SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span tabIndex={0} {...open} className="min-w-0 max-w-full truncate" {...(file.workbenchId && onOpenWorkbench ? { role: "button", "aria-label": `打开工作台 ${file.name}`, onClick: () => onOpenWorkbench(file), onKeyDown: (event: React.KeyboardEvent) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpenWorkbench(file); } } } : {})}>{file.name}</span></SmallTip></div>
                 <button type="button" aria-label={`${t("文件操作")} ${file.name}`} aria-haspopup="menu" aria-expanded={menu?.file.id === file.id} onClick={event => { setProjectAnchor(null); setMenu(current => current?.file.id === file.id ? null : { file, anchor: event.currentTarget }); }} className="library-row-action"><img src="/assets/64110.svg" alt="" /></button>
               </td>

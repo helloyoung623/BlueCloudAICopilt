@@ -74,9 +74,6 @@
 *.docx               -text
 *.xlsx               -text
 *.pptx               -text
-*.eml                -text
-*.msg                -text
-*.md                 -text
 *.ttf                -text
 *.otf                -text
 *.woff               -text

@@ -23,6 +23,20 @@ font-file aliases or increase the size.
 
 ## Demo mode
 
+The demo mode's original example files (the 30 entries in the demo library)
+carry real, parseable bytes of their own format. The file list, file names,
+file ids, order, source tasks, and locate anchors stay exactly as they are:
+only the placeholder content behind each entry changes, never the entry
+itself. A demo library row and the artifact card in its source task are the
+same artifact id, so both read one single set of bytes - never one file per
+entry point. Sizes shown in the library and on the artifact card are the real
+byte counts, never invented megabytes. Demo file bytes are fetched on demand
+when a preview actually opens, live only in demo-mode browser storage, and are
+never written to a signed-in account's file store or to Supabase; the mode is
+re-checked immediately before writing so a late demo request cannot land in
+another account. The demo seed keeps its long-standing invariant: persisted
+demo conversations never contain user-uploaded attachments.
+
 First visits show the login page. The bottom-right menu opens on hover or tap.
 Demo opens directly. Google sign-in requires the existing six-character password
 followed by Google authorization through Supabase. The Microsoft button shows

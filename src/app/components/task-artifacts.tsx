@@ -8,14 +8,14 @@ import { OperationMenu } from "./operation-menu";
 import { cn } from "./ui/utils";
 import { useLocale } from "../i18n";
 
-export type TaskArtifactExtension = "pdf" | "docx" | "xlsx" | "pptx" | "html" | "eml" | "md" | "png" | "msg";
+export type TaskArtifactExtension = "pdf" | "docx" | "xlsx" | "pptx" | "html" | "eml" | "md";
 // source="report" 指本机 IndexedDB；"cloud-report" 指 Google 账号私有云仓库。
 // 点下载要真的取出来存盘；没有 source 的是旧卡片（示例产物），保持原来的示例提示。
 export type TaskArtifact = { id: string; name: string; extension: TaskArtifactExtension; size: string; source?: "report" | "cloud-report" };
 export type LocatedTaskArtifact = TaskArtifact & { messageIndex: number };
 
 const ARTIFACT_ICONS: Record<TaskArtifactExtension,string> = Object.fromEntries(
-  (["pdf","docx","xlsx","eml","pptx","html","md","png","msg"] as const).map(extension => [extension,getAttachmentIcon(extension)]),
+  (["pdf","docx","xlsx","eml","pptx","html","md"] as const).map(extension => [extension,getAttachmentIcon(extension)]),
 ) as Record<TaskArtifactExtension,string>;
 
 // 报告文件先于正文到达，趁写盘和打字时加载图标，避免卡片出现后才发请求。
@@ -33,8 +33,6 @@ const ARTIFACT_LABELS: Record<TaskArtifactExtension, string> = {
   pptx: "PPT",
   html: "HTML",
   md: "Markdown",
-  png: "PNG",
-  msg: "MSG",
 };
 
 export function SmallTip({ label, side = "bottom", children, className, open: openProp, onOpenChange, ariaLabel, align = "center", hoverable = false }: { label: ReactNode; side?: "top" | "bottom"; children: ReactNode; className?: string; open?: boolean; onOpenChange?: (open: boolean) => void; ariaLabel?: string; align?: "start" | "center" | "end"; // hoverable：提示条内容可悬停、可点击（如「连接异常，请重新验证 / 验证」）
