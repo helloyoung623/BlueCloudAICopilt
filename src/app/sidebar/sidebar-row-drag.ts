@@ -17,6 +17,15 @@ const DRAG_THRESHOLD = 4;
 const AUTO_SCROLL_EDGE = 40;
 const AUTO_SCROLL_MAX_PX_PER_FRAME = 14;
 
+/** 内部行拖拽与外部文件拖拽共用同一速度、边缘范围与实际滚动视口判断。 */
+export function sidebarEdgeScrollDelta(rect: DOMRect, point: {x: number; y: number}, elapsed: number): number {
+  const edge = Math.min(AUTO_SCROLL_EDGE, rect.height / 2);
+  if (edge <= 0 || point.x < rect.left || point.x > rect.right || point.y < rect.top || point.y > rect.bottom) return 0;
+  const top = point.y - rect.top, bottom = rect.bottom - point.y;
+  const strength = top < edge ? -(1 - top / edge) : bottom < edge ? 1 - bottom / edge : 0;
+  return strength ? Math.sign(strength) * Math.max(1, Math.abs(strength) * AUTO_SCROLL_MAX_PX_PER_FRAME * Math.min(50, elapsed) / (1000 / 60)) : 0;
+}
+
 export type SidebarDragKind = "task" | "project";
 /** 投放区：置顶分组（整组一块） / 项目分组的空态落区 / 任务分组（整组一块） / 某个项目（项目分组里每个项目各自一块）。 */
 export type SidebarDropZone =
@@ -200,19 +209,11 @@ export function useSidebarRowDrag(
       const point = lastPointerRef.current;
       const scroller = scrollRef.current;
       if (!active || !point || !scroller || !dragging) return;
-      const rect = scroller.getBoundingClientRect();
-      const edge = Math.min(AUTO_SCROLL_EDGE, rect.height / 2);
-      if (edge > 0 && point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom) {
-        const distanceTop = point.y - rect.top;
-        const distanceBottom = rect.bottom - point.y;
-        const strength = distanceTop < edge ? -(1 - distanceTop / edge) : distanceBottom < edge ? 1 - distanceBottom / edge : 0;
-        if (strength) {
-          const elapsed = lastFrameTime ? Math.min(50, now - lastFrameTime) : 1000 / 60;
-          const speed = Math.sign(strength) * Math.max(1, Math.abs(strength) * AUTO_SCROLL_MAX_PX_PER_FRAME * elapsed / (1000 / 60));
-          const before = scroller.scrollTop;
-          scroller.scrollTop += speed;
-          if (scroller.scrollTop !== before) updateDropAt(active, point.x, point.y);
-        }
+      const speed = sidebarEdgeScrollDelta(scroller.getBoundingClientRect(), point, lastFrameTime ? now - lastFrameTime : 1000 / 60);
+      if (speed) {
+        const before = scroller.scrollTop;
+        scroller.scrollTop += speed;
+        if (scroller.scrollTop !== before) updateDropAt(active, point.x, point.y);
       }
       lastFrameTime = now;
       frame = window.requestAnimationFrame(autoScroll);
