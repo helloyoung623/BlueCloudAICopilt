@@ -195,7 +195,7 @@ export default function Preview({ request, close, compact, fullscreen, fullscree
       <div className="relative min-h-0 flex-1 bg-[#f7f7f7]">
         {request.kind === "image" ? <Suspense fallback={null}><ImageViewer request={request} onIndexChange={select} onDownloadFileChange={setImageFile} fullscreenPhase={fullscreenPhase} splitRatio={splitRatio} /></Suspense> : error || info.error ? <div role="alert" className="grid h-full place-items-center text-black/60">{error || "文件解析失败，暂无法预览"}</div>
           : <>
-            {!info.ready && <div role="status" aria-label="正在加载预览" data-testid="preview-loading" className="pointer-events-none absolute inset-0 z-[1] grid place-items-center bg-[#f7f7f7]"><img src="/assets/attachment-loading.svg" alt="" className="size-[16px] animate-spin motion-reduce:animate-none" /></div>}
+            {!info.ready && <div role="status" aria-label="正在加载预览" data-testid="preview-loading" className="pointer-events-none absolute inset-0 z-[1] grid place-items-center bg-[#f7f7f7]"><span aria-hidden className="preview-loading-spinner size-[16px] animate-spin motion-reduce:animate-none" /></div>}
             {src && <iframe title="文件内容" sandbox={isMarkdown || isText ? "" : "allow-scripts"} srcDoc={src} className="relative size-full border-0"
               onLoad={e => {
                 if (isMarkdown || isText) { if (request.current()) setInfo({ ready: true }); else close(); return; }

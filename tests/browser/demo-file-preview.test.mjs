@@ -339,7 +339,8 @@ test("旧演示会话补邮件锚点，旧文件显示真实大小，加载只�
     await page.click(".library-view "+preview("合同.pdf"));
     await page.waitForSelector('[data-testid="preview-loading"]');
     assert.equal(await page.$eval('[data-testid="preview-loading"]',el=>el.textContent.trim()),"");
-    assert.ok(await page.$('[data-testid="preview-loading"] img[src="/assets/attachment-loading.svg"]'));
+    assert.equal(await page.$eval('[data-testid="preview-loading"] .preview-loading-spinner',el=>getComputedStyle(el).backgroundColor),"rgba(24, 24, 24, 0.6)");
+    assert.match(await page.$eval('[data-testid="preview-loading"] .preview-loading-spinner',el=>getComputedStyle(el).maskImage),/attachment-loading\.svg/);
     await client.send("Network.emulateNetworkConditions",{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
     await page.waitForSelector('[data-testid="preview-loading"]',{hidden:true,timeout:25000});
     await close(page);
