@@ -1,3 +1,5 @@
+import { AnswerQuoteTray } from "./AnswerQuoteTray";
+import type { AnswerQuote } from "./answer-quotes.mjs";
 import { readClipboardTokens, tokenClipboardHtml } from "./token-clipboard";
 import type { ChatInputSend } from "./types";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -266,7 +268,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
   );
 }
 
-function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectId, draftId, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode = false, onWorkbenchModeChange, agentRunning = false, onStop, onOpenConnectors, onManageExtensions, shadowed = false, showModeTools = true, showSlashHint = true, placeholder = "描述任务" }: {
+function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemoveAnswerQuote, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectId, draftId, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode = false, onWorkbenchModeChange, agentRunning = false, onStop, onOpenConnectors, onManageExtensions, shadowed = false, showModeTools = true, showSlashHint = true, placeholder = "描述任务" }: {
   value: string;
   /**
    * 文字与内联 token 一起回调：两者必须同时更新，token 区间才不会错位。
@@ -277,6 +279,8 @@ function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, o
   /** 内联 token（技能 / 专家 / 连接器）：由上层随草稿一起保存，切任务再回来还是彩色标记。 */
   tokens: InputToken[];
   onSend: ChatInputSend;
+  answerQuotes?: AnswerQuote[];
+  onRemoveAnswerQuote?: (id: string) => void;
   attachments: ChatAttachment[];
   onAddFiles: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
@@ -658,6 +662,7 @@ function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, o
   const sendInput = () => onSend(value, attachments, {
     fromInput: true,
     ...(tokens.length ? { inputTokens: tokens } : {}),
+    ...(answerQuotes.length ? { answerQuotes } : {}),
   });
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -731,6 +736,7 @@ function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, o
           textareaRef.current?.focus();
         }}
       >
+        <AnswerQuoteTray quotes={answerQuotes} onRemove={onRemoveAnswerQuote} />
         <AttachmentTray attachments={attachments} onRemove={onRemoveAttachment} />
         <div
           ref={editorRef}

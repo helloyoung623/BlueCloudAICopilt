@@ -1,3 +1,4 @@
+import type { AnswerQuote } from "./answer-quotes.mjs";
 import type { MutableRefObject } from "react";
 import { streamChat } from "../agent-client";
 import { personalMemoryQuery } from "../../../server/memory-contract.mjs";
@@ -51,6 +52,7 @@ type ChatRequestInput = {
   reportExport?: StartAgentStreamOptions["reportExport"];
   contextScope: ContextScope;
   summary?: HistoryNote[];
+  answerQuotes?: AnswerQuote[];
   markMaterialTurn: () => void;
   sameScope: () => boolean;
   reportOwner: string | null;
@@ -71,7 +73,7 @@ export function startChatRequest({
   generationRuns, convId, runId, apiMessages, modelRequest, demoMode, automationRun,
   launchRequest, workbenchRun, options, conversationStore, reportExport, sameScope,
   reportOwner, operation, setOperationConfirmed, projectId, project, projectsRef,
-  text, sentAttachments, accountAtSend, t, contextScope, summary, markMaterialTurn, callbacks,
+  text, sentAttachments, accountAtSend, t, contextScope, summary, answerQuotes, markMaterialTurn, callbacks,
 }: ChatRequestInput): void {
   startAgentStream({
     controller: generationRuns,
@@ -103,9 +105,10 @@ export function startChatRequest({
         if (!operationConfirmed) request = readOnlyChat(request);
       }
       if (!current()) return;
+      if (answerQuotes?.length) request = { ...request, answerQuotes };
       const memoryRequested = !!reportOwner && !request.operationUnconfirmed && projectId === undefined && !demoMode && !automationRun
-        && !request.workbench && !request.continuation && !launchRequest && !sentAttachments.length && !!personalMemoryQuery(text);
-      if (apiMessages.length > 1 || summary || memoryRequested) {
+        && !request.workbench && !request.continuation && !launchRequest && !sentAttachments.length && !answerQuotes?.length && !!personalMemoryQuery(text);
+      if (apiMessages.length > 1 || summary || memoryRequested || answerQuotes?.length) {
         request = { ...request, contextCurrent: current, turnContext: { ...contextScope, owner: reportOwner, summary } };
       }
       if (!launchRequest && !request.workbench && !request.continuation) {

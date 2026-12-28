@@ -328,7 +328,7 @@ export default function App() {
     setInput, currentAttachments, writeAttachments, draftScopeRef, input, replaceAttachments,
     setInputDrafts, setInputTokenDrafts, forgetAttachmentDrafts, setDragActive,
     handleAddFiles, inputTokens, handleInputChange, attachments, handleRemoveAttachment,
-    selectHomeProject, dragActive,
+    selectHomeProject, dragActive, answerQuotes, addAnswerQuote, removeAnswerQuote, replaceQuotes,
   } = drafts;
   // 自动化任务由 App 持有：点「创建」会进入新会话，自动化页会卸载，任务不能跟着丢
   const [automationTasks, setAutomationTasks] = useState<AutomationTask[]>(INITIAL_AUTOMATION_TASKS);
@@ -722,7 +722,7 @@ export default function App() {
   // 用户消息操作项回调（Figma 9369:50206）：编辑回填输入框、删除消息、失败重试重新发送
   const handleEditMessage = (index: number) => {
     const msg = messages[index];
-    if (msg?.role === "user") setInput(msg.text);
+    if (msg?.role === "user") { setInput(msg.text); replaceQuotes(msg.answerQuotes ?? []); }
   };
   const handleDeleteMessage = (index: number) => {
     const target = messages[index];
@@ -2389,6 +2389,9 @@ export default function App() {
               onInputChange={handleInputChange}
               onSend={handleSend}
               onQuote={handleQuoteAttachment}
+              answerQuotes={answerQuotes}
+              onAddAnswerQuote={addAnswerQuote}
+              onRemoveAnswerQuote={removeAnswerQuote}
               attachments={attachments}
               onAddFiles={handleAddFiles}
               onRemoveAttachment={handleRemoveAttachment}
