@@ -33,17 +33,17 @@ export async function uploadCloudProjectFile(projectId: number, file: ProjectFil
   window.addEventListener("beforeunload",beforeUnload);
   try { return await task; } finally { pending.delete(task); if(!pending.size) window.removeEventListener("beforeunload",beforeUnload); }
 }
-export async function downloadCloudProjectFile(id:string, scope?: ProjectRead): Promise<Blob|null> {
+export async function downloadCloudProjectFile(id:string, scope?: ProjectRead & { preview?: boolean }): Promise<Blob|null> {
   const owner=cloudConversationAccount(),token=getModelToken();
   if(!owner || !token || getDemoMode()) return null;
   try {
     if (scope && (scope.owner !== owner || scope.token !== token || scope.signal.aborted)) return null;
-    const query = scope ? "&projectId=" + scope.projectId + "&group=" + scope.group : "";
+    const query = scope ? "&projectId=" + scope.projectId + "&group=" + scope.group + (scope.preview ? "&preview=1" : "") : "";
     const res=await fetch("/api/project-files?id="+encodeURIComponent(id)+query,{
       headers:{Authorization:"Bearer "+token},cache:"no-store",signal:scope?.signal,
     });
-    if(!res.ok || (scope && Number(res.headers.get("content-length")) > 65536)) return null;
+    if(!res.ok || (scope && Number(res.headers.get("content-length")) > (scope.preview ? MAX_FILE_BYTES : 65536))) return null;
     const blob=await res.blob();
-    return cloudConversationAccount()===owner && !getDemoMode() && blob.size ? blob : null;
+    return cloudConversationAccount()===owner && !getDemoMode() && blob.size && blob.size <= MAX_FILE_BYTES ? blob : null;
   }catch{return null}
 }

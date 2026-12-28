@@ -1,3 +1,4 @@
+import { getAttachmentIconName } from "./attachment-file-icon";
 import { startOfDay, subDays } from "date-fns";
 import { formatByExtension } from "./file-filter";
 import type { FileFormat } from "./file-filter";
@@ -16,19 +17,6 @@ export type LibraryFile = {
   /** 工作台产物行：值为 Artifact id；普通文件没有这个字段。 */
   workbenchId?: string;
   cloudReport?: { conversationId: number; reportRequestKey?: string; artifact: import("./task-artifacts").TaskArtifact };
-};
-
-const iconByExtension: Record<string, string> = {
-  pdf: "18532",
-  doc: "7957f",
-  docx: "7957f",
-  xls: "569df",
-  xlsx: "569df",
-  ppt: "d14e7",
-  pptx: "d14e7",
-  png: "23ed1",
-  jpg: "23ed1",
-  jpeg: "23ed1",
 };
 
 // 来源两种形式：独立任务名（如「季度经营复盘」）；项目下的任务产物「项目名称/任务名称」（如「星辰探索计划/方案评审」）。
@@ -84,6 +72,6 @@ export function makeExampleFiles(): LibraryFile[] {
     modified: subDays(today, daysAgo),
     size,
     format: formatByExtension(name),
-    icon: iconByExtension[name.split(".").pop()?.toLowerCase() ?? ""] ?? "18532",
+    icon: getAttachmentIconName(name.split(".").pop() ?? "",24),
   }));
 }

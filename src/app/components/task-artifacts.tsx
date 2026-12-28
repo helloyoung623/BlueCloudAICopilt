@@ -1,3 +1,5 @@
+import { getAttachmentIcon } from "./attachment-file-icon";
+import { usePreview } from "../preview/provider";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
@@ -12,15 +14,9 @@ export type TaskArtifactExtension = "pdf" | "docx" | "xlsx" | "pptx" | "html" | 
 export type TaskArtifact = { id: string; name: string; extension: TaskArtifactExtension; size: string; source?: "report" | "cloud-report" };
 export type LocatedTaskArtifact = TaskArtifact & { messageIndex: number };
 
-const ARTIFACT_ICONS: Record<TaskArtifactExtension, string> = {
-  pdf: "/assets/418be.svg",
-  docx: "/assets/38bd7.svg",
-  xlsx: "/assets/1d052.svg",
-  eml: "/assets/77217.svg",
-  pptx: "/assets/fe2e1.svg",
-  html: "/assets/03e9e.svg",
-  md: "/assets/select-file-other.svg",
-};
+const ARTIFACT_ICONS: Record<TaskArtifactExtension,string> = Object.fromEntries(
+  (["pdf","docx","xlsx","eml","pptx","html","md"] as const).map(extension => [extension,getAttachmentIcon(extension)]),
+) as Record<TaskArtifactExtension,string>;
 
 // 报告文件先于正文到达，趁写盘和打字时加载图标，避免卡片出现后才发请求。
 export function preloadArtifactIcon(extension: TaskArtifactExtension) {
@@ -98,14 +94,14 @@ export function SmallTip({ label, side = "bottom", children, className, open: op
   );
 }
 
-function ArtifactIconButton({ label, icon, onClick }: { label: string; icon: string; onClick: () => void }) {
+export function ArtifactIconButton({ label, icon, onClick, neutral = false }: { label: string; icon: string; onClick: () => void; neutral?: boolean }) {
   return (
     <SmallTip label={label} side="top">
       <button
         type="button"
         aria-label={label}
         onClick={onClick}
-        className="flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#ebf4ff] focus-visible:bg-[#ebf4ff] focus-visible:outline-none"
+        className={`flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] focus-visible:outline-none ${neutral ? "hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]" : "hover:bg-[#ebf4ff] focus-visible:bg-[#ebf4ff]"}`}
       >
         <span aria-hidden className="relative size-[16px] shrink-0">
           <img alt="" className="absolute inset-0 block size-full max-w-none" src={icon} />
@@ -170,9 +166,11 @@ function ArtifactFileInfo({ artifact, onIconSettled }: { artifact: TaskArtifact;
 
 export function ArtifactFileCard({ artifact, onDownload }: { artifact: TaskArtifact; onDownload: (artifact: TaskArtifact) => void }) {
   const { t } = useLocale();
+  const preview = usePreview();
   const [iconSettled, setIconSettled] = useState(false);
+  const open = preview({ artifact });
   return (
-    <div style={{ visibility: iconSettled ? undefined : "hidden" }} data-artifact-id={artifact.id} className="group flex h-[50px] min-w-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] transition-colors">
+    <div {...open} style={{ visibility: iconSettled ? undefined : "hidden" }} data-artifact-id={artifact.id} className={`group flex h-[50px] min-w-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] transition-colors ${open.role ? "cursor-pointer" : ""}`}>
       <ArtifactFileInfo artifact={artifact} onIconSettled={() => setIconSettled(true)} />
       <span className="hidden group-hover:flex group-focus-within:flex">
         <ArtifactIconButton label={t("下载")} icon="/assets/2aa92.svg" onClick={() => onDownload(artifact)} />

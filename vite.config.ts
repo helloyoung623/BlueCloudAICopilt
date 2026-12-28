@@ -1,3 +1,4 @@
+import { ATTACHMENT_CARD_ICON_NAMES } from "./src/app/components/attachment-file-icon";
 import { defineConfig } from 'vite'
 import path from 'path'
 import tailwindcss from '@tailwindcss/vite'
@@ -6,10 +7,12 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   // Fresh cache dir; Vite writes here directly without bulk-deleting an old deps folder.
   cacheDir: 'node_modules/.vite-local-preview',
+  optimizeDeps: { include: ['jszip', 'yet-another-react-lightbox', 'yet-another-react-lightbox/plugins/inline', 'yet-another-react-lightbox/plugins/thumbnails', 'yet-another-react-lightbox/plugins/zoom'] },
   plugins: [
     // The React and Tailwind plugins are both required for Make, even if
     // Tailwind is not being actively used – do not remove them
     react(),
+    previewFrames(),
     tailwindcss(),
   ],
   resolve: {
@@ -36,3 +39,81 @@ export default defineConfig({
     allowedHosts: true,
   },
 })
+
+// Each sandbox has an opaque origin. Bundle its entire module graph locally so
+// it needs neither same-origin privileges nor network access at render time.
+function previewFrames(): import('vite').Plugin {
+  const notices = new Map<string, string>()
+  const renderers: Record<string, string> = {
+    image: 'const renderer = undefined',
+    pdf: 'import renderer from "@file-viewer/renderer-pdf"',
+    docx: 'import renderer from "@file-viewer/renderer-word"',
+    xlsx: 'import renderer from "@file-viewer/renderer-spreadsheet"',
+    pptx: 'import { pptxRenderer as renderer } from "@file-viewer/renderer-pptx"',
+    email: 'import renderer from "@file-viewer/renderer-email"',
+  }
+  return {
+    name: 'private-preview',
+    generateBundle() {
+      const source = [...notices].sort(([a], [b]) => a.localeCompare(b))
+        .map(([name, text]) => name + '\n' + text).join('\n\n')
+      if (source) this.emitFile({ type: 'asset', fileName: 'preview-licenses.txt', source })
+    },
+    resolveId(id) {
+      if (id.startsWith('virtual:preview/') && Object.prototype.hasOwnProperty.call(renderers, id.split('/')[1])) return '\0' + id
+    },
+    async load(id) {
+      if (!id.startsWith('\0virtual:preview/')) return
+      const format = id.split('/')[1]
+      const { build } = await import('esbuild')
+      const { readFileSync, readdirSync } = await import('node:fs')
+      const { createRequire } = await import('node:module')
+      const resolve = createRequire(import.meta.url).resolve
+      const read = (file: string) => readFileSync(file, 'utf8')
+      function collect(dir: string, label: string) {
+        for (const name of readdirSync(dir)) {
+          if (/^(?:licen[cs]e|notice|copying|third_party_notices|(?:worker|model)\.THIRD_PARTY_LICENSES)/i.test(name)) {
+            notices.set(label + '/' + name, read(path.join(dir, name)))
+          }
+        }
+      }
+      let worker = ''
+      let assets: Record<string, string> | undefined
+      if (format === 'pptx') {
+        worker = read(createRequire(resolve('@file-viewer/renderer-pptx')).resolve('@file-viewer/pptx/worker/pptx.worker.js'))
+      } else if (format === 'xlsx') {
+        worker = read(path.join(path.dirname(resolve('@file-viewer/renderer-spreadsheet')), 'worker/sheet.worker.js'))
+      } else if (format === 'pdf') {
+        const root = path.join(path.dirname(resolve('@file-viewer/renderer-pdf')), 'vendor/pdfjs')
+        collect(root, 'PDF.js')
+        assets = {}
+        for (const dir of ['cmaps', 'standard_fonts', 'wasm']) {
+          collect(path.join(root, dir), 'PDF.js/' + dir)
+          for (const name of readdirSync(path.join(root, dir))) {
+            if (!name.startsWith('LICENSE')) assets[dir + '/' + name] = readFileSync(path.join(root, dir, name)).toString('base64')
+          }
+        }
+      }
+      const emailIcons = format === "email" ? Object.fromEntries(ATTACHMENT_CARD_ICON_NAMES
+        .map(name => ["/assets/" + name, readFileSync(path.resolve(__dirname, "public/assets", name), "utf8")])) : undefined
+      const result = await build({
+        stdin: { contents: `${renderers[format]}; import { mount } from "./src/app/preview/frame"; mount(renderer, ${JSON.stringify(worker)}, ${JSON.stringify(assets)}, ${JSON.stringify(emailIcons)});`, resolveDir: __dirname },
+        bundle: true, metafile: true, write: false, minify: true, format: 'esm', jsx: 'automatic',
+        define: { 'process.env.NODE_ENV': '"production"' },
+      })
+      const roots = new Set([path.resolve('node_modules/yet-another-react-lightbox')])
+      for (const file of Object.keys(result.metafile.inputs)) {
+        const root = file.match(/^.*node_modules\/(?:@[^/]+\/)?[^/]+(?=\/)/)?.[0]
+        if (root) roots.add(root)
+      }
+      for (const root of roots) {
+        const label = root.split('node_modules/').pop()!
+        collect(root, label)
+        if (label === '@file-viewer/pptx' || label === '@file-viewer/renderer-spreadsheet') collect(path.join(root, 'dist'), label)
+        if (label === '@file-viewer/renderer-email') notices.set(label + '/dist/MSG-NOTICES.txt', read(path.join(root, 'dist/MSG-NOTICES.txt')))
+      }
+      this.addWatchFile(path.resolve(__dirname, 'src/app/preview/frame.tsx'))
+      return 'export default ' + JSON.stringify(result.outputFiles[0].text)
+    },
+  }
+}

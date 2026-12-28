@@ -1,3 +1,5 @@
+import { getAttachmentIcon } from "./attachment-file-icon";
+import { usePreview } from "../preview/provider";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { OperationMenu } from "./operation-menu";
@@ -28,6 +30,7 @@ export const MAX_ATTACHMENTS = 10;
 
 const SIZE_LIMITS_MB: Record<string, number> = {
   png: 20,
+  webp: 20,
   jpg: 20,
   jpeg: 20,
   pdf: 100,
@@ -96,16 +99,7 @@ export function formatFileSize(size: number) {
   return `${Number.isInteger(megabytes) ? megabytes : megabytes.toFixed(1)}M`;
 }
 
-export function getAttachmentIcon(extension: string) {
-  // 与附件选择器的 cloudIcon 共用同一套彩色图标，保证选中前后图标一致。
-  if (["xls", "xlsx", "csv"].includes(extension)) return "/assets/select-file-excel.svg";
-  if (["ppt", "pptx"].includes(extension)) return "/assets/select-file-ppt.svg";
-  if (extension === "pdf") return "/assets/attachment-pdf.svg";
-  if (["doc", "docx"].includes(extension)) return "/assets/attachment-word.svg";
-  if (["eml", "msg"].includes(extension)) return "/assets/attachment-email.svg";
-  if (extension === "html") return "/assets/79f75.svg";
-  return "/assets/select-file-other.svg";
-}
+export { getAttachmentIcon } from "./attachment-file-icon";
 
 function statusLabel(status: AttachmentStatus, t: (text: string) => string) {
   if (status === "uploading") return t("上传中");
@@ -118,6 +112,7 @@ function statusLabel(status: AttachmentStatus, t: (text: string) => string) {
 
 export function AttachmentTile({
   attachment,
+  siblings,
   onRemove,
   imageSize,
   fileWidth,
@@ -125,6 +120,7 @@ export function AttachmentTile({
   showRemove = true,
 }: {
   attachment: ChatAttachment;
+  siblings?: ChatAttachment[];
   onRemove?: (id: string) => void;
   imageSize: number;
   fileWidth: number | string;
@@ -133,6 +129,8 @@ export function AttachmentTile({
   showRemove?: boolean;
 }) {
   const { t } = useLocale();
+  const preview = usePreview();
+  const open = preview({ attachment, siblings });
   const label = statusLabel(attachment.status, t);
   const hasError = ["failed", "parse-error", "expired"].includes(attachment.status);
   const isPending = attachment.status === "uploading" || attachment.status === "processing";
@@ -141,7 +139,8 @@ export function AttachmentTile({
   if (attachment.image && !compact) {
     return (
       <div
-        className="attachment-image group relative shrink-0"
+        {...open}
+        className={`attachment-image group relative shrink-0 ${open.role ? "cursor-pointer" : ""}`}
         style={{ width: imageSize, height: imageSize }}
         title={`${attachment.name}${label ? ` · ${label}` : ""}`}
       >
@@ -174,7 +173,8 @@ export function AttachmentTile({
 
   return (
     <div
-      className={`attachment-file group relative flex h-[56px] min-w-0 shrink-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] ${compact ? "w-full" : ""}`}
+      {...open}
+      className={`attachment-file group relative flex h-[56px] min-w-0 shrink-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] ${compact ? "w-full" : ""} ${open.role ? "cursor-pointer" : ""}`}
       style={compact ? undefined : { width: fileWidth }}
       title={`${attachment.name}${label ? ` · ${label}` : ""}`}
     >
@@ -323,7 +323,7 @@ export function AttachmentTray({
       {visibleAttachments.map(attachment => (
         <AttachmentTile
           key={attachment.id}
-          attachment={attachment}
+          attachment={attachment} siblings={attachments}
           onRemove={onRemove}
           showRemove={showRemove}
           imageSize={imageSize}
@@ -352,7 +352,7 @@ export function AttachmentTray({
                   {expandedAttachments.map(attachment => (
                     <AttachmentTile
                       key={attachment.id}
-                      attachment={attachment}
+                      attachment={attachment} siblings={attachments}
                       onRemove={onRemove}
                       showRemove={showRemove}
                       imageSize={56}
@@ -402,7 +402,7 @@ export function MessageAttachments({ attachments }: { attachments: ChatAttachmen
       {visibleAttachments.map(attachment => (
         <AttachmentTile
           key={attachment.id}
-          attachment={attachment}
+          attachment={attachment} siblings={attachments}
           imageSize={imageSize}
           fileWidth={fileWidth}
           showRemove={false}

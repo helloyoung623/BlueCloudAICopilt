@@ -973,6 +973,12 @@ export async function attachGuard(page, mock) {
   await page.setRequestInterception(true);
   page.on("request", (request) => {
     if (request.isInterceptResolutionHandled()) return;
+    // Office preview embeds its packaged workers, table icons and decoded images in data URLs.
+    // Scope this exception to the preview fixture. Network URLs still go through the host check.
+    if (mock.previewAssets && /^data:(?:(?:text\/javascript|image\/svg\+xml);charset=utf-8|image\/(?:png|jpeg|webp);base64),/i.test(request.url())) {
+      void request.continue().catch(error => { if (!page.isClosed()) mock.recordError(error.message); });
+      return;
+    }
     if (mock.googleCallback && request.url() === "https://test.supabase.co/auth/v1/authorize?provider=google") {
       void request.respond({ status: 302, headers: { location: mock.googleCallback } });
       return;

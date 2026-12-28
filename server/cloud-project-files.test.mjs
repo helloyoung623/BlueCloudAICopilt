@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Readable} from 'node:stream'
 import {issueModelToken} from './model-access.mjs'
-import {createCloudProjectFilesHandler,validProjectFile} from './cloud-project-files.mjs'
+import {createCloudProjectFilesHandler,readableProjectFile,validProjectFile} from './cloud-project-files.mjs'
 const now=1700000000000,secret='local-project-file-test-signing-secret'
 const A='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',B='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb',id='cccccccc-cccc-4ccc-cccc-cccccccccccc'
 const auth=(o,scope)=>issueModelToken({secret,now,userId:o,scope})
@@ -32,4 +32,20 @@ test('Project files reject invalid ids and over-budget content',()=>{
  assert.equal(validProjectFile({...payload,id:'../a'}),null)
  assert.equal(validProjectFile({...payload,projectId:0}),null)
  assert.equal(validProjectFile({...payload,base64:Buffer.alloc(2_500_001).toString('base64')}),null)
+})
+
+test('Scoped previews retain project and group checks without widening chat reads', () => {
+  const file = {id, kind: 'cloud', status: 'enabled'}
+  const project = {files: {sources: [file], artifacts: []}}
+  const row = {project_id: 1, size_bytes: 2_500_000}
+  const scope = {projectId: 1, group: 'sources', preview: true}
+  assert.equal(readableProjectFile(project, row, id, scope), true)
+  assert.equal(readableProjectFile(project, row, id, {...scope, preview: false}), false)
+  assert.equal(readableProjectFile(project, row, id, {...scope, projectId: 2}), false)
+  assert.equal(readableProjectFile(project, row, id, {...scope, group: 'artifacts'}), false)
+  assert.equal(readableProjectFile(project, {...row, size_bytes: 2_500_001}, id, scope), false)
+  assert.equal(readableProjectFile({...project, archived: true}, row, id, scope), false)
+  assert.equal(readableProjectFile(project, row, B, scope), false)
+  file.status = 'disabled'
+  assert.equal(readableProjectFile(project, row, id, scope), false)
 })

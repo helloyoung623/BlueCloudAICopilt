@@ -35,7 +35,7 @@ export function readableProjectFile(project, row, id, scope) {
   if (!files) return false
   const matches = file => file.id === id && file.kind === 'cloud'
   if (!scope) return [...(files.sources ?? []), ...(files.artifacts ?? [])].some(matches)
-  if (project.archived || Number(row.project_id) !== scope.projectId || Number(row.size_bytes) > 65536) return false
+  if (project.archived || Number(row.project_id) !== scope.projectId || Number(row.size_bytes) > (scope.preview ? MAX_BYTES : 65536)) return false
   return files[scope.group]?.some(file => matches(file) && !file.isFolder && file.status === 'enabled') === true
 }
 function supabaseStore() {
@@ -98,7 +98,7 @@ export function createCloudProjectFilesHandler({secret=loadModelSwitch().secret,
         if (params.has('projectId') || params.has('group')) {
           const projectId = Number(params.get('projectId')), group = params.get('group')
           if (!Number.isSafeInteger(projectId) || projectId < 1 || !['sources', 'artifacts'].includes(group)) return json(res,400,{ok:false})
-          scope = { projectId, group }
+          scope = { projectId, group, ...(params.get("preview") === "1" ? {preview:true} : {}) }
         }
         const file=await store.get(owner,id,scope)
         if(!file) return json(res,404,{ok:false})

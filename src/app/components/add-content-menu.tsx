@@ -43,7 +43,7 @@ const PLACEHOLDER_ITEMS: PlaceholderItem[] = [
   { label: "专家", icon: "add-menu-expert", message: "专家功能暂未接入" },
 ];
 
-const ACCEPT = ".png,.jpg,.jpeg,.pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.html,.eml,.msg";
+const ACCEPT = ".png,.jpg,.jpeg,.webp,.pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.html,.eml,.msg";
 
 const ROW_CLASS = "flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left font-normal";
 const ROW_IDLE_CLASS = "hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]";

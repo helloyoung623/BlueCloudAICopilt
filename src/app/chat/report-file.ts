@@ -118,7 +118,7 @@ export function storeReportFile(event: ReportFileEvent, cloud?: { owner: string;
   };
 }
 
-function triggerDownload(blob: Blob, name: string): void {
+export function triggerDownload(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -132,16 +132,17 @@ function triggerDownload(blob: Blob, name: string): void {
 }
 
 /** Reuse the exact authorized private bytes for download and explicit import. */
-export async function readCloudReportBlob(artifact: TaskArtifact, owner: string): Promise<Blob | null> {
+export async function readCloudReportBlob(artifact: TaskArtifact, owner: string, signal?: AbortSignal): Promise<Blob | null> {
   const token = getModelToken();
   if (artifact.source !== "cloud-report" || !token || getDemoMode() || cloudConversationAccount() !== owner) return null;
   try {
+    const timeout = AbortSignal.timeout(30_000);
     const response = await fetch("/api/generated-reports?id=" + encodeURIComponent(artifact.id), {
-      headers: { Authorization: "Bearer " + token }, cache: "no-store", signal: AbortSignal.timeout(30_000),
+      headers: { Authorization: "Bearer " + token }, cache: "no-store", signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
     if (!response.ok) return null;
     const blob = await response.blob();
-    if (!blob.size || blob.size > 2_500_000 || getDemoMode() || cloudConversationAccount() !== owner) return null;
+    if (!blob.size || blob.size > 2_500_000 || signal?.aborted || getDemoMode() || cloudConversationAccount() !== owner) return null;
     return blob;
   } catch { return null; }
 }
@@ -174,12 +175,17 @@ export async function downloadTaskArtifact(artifact: TaskArtifact): Promise<"ok"
     return "ok";
   }
   if (artifact.source !== "report") return "example";
-  const pending = saving.get(artifact.id);
-  if (pending) await pending;
-  const blob = (await getFileContent(artifact.id)) ?? recent.get(artifact.id) ?? null;
-  if (!blob || !blob.size) return "missing";
+  const blob = await readLocalReport(artifact);
+  if (!blob?.size) return "missing";
   triggerDownload(blob, artifact.name);
   return "ok";
+}
+
+export async function readLocalReport(artifact: TaskArtifact) {
+  if (artifact.source !== "report") return null;
+  const pending = saving.get(artifact.id);
+  if (pending) await pending;
+  return (await getFileContent(artifact.id)) ?? recent.get(artifact.id) ?? null;
 }
 
 /**
