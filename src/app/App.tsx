@@ -1,3 +1,5 @@
+import { demoFileByArtifactId } from "./preview/demo-files";
+import { formatFileSize as formatDemoFileSize } from "./components/file-size";
 import { openDemoConnectorAuthorization } from "./chat/demo-connector-authorization";
 import { transitionDemoConnector, advanceDemoConnector, CONNECTOR_DEMO_STEPS } from "./chat/connector-request";
 import { getAttachmentIconName } from "./components/attachment-file-icon";
@@ -1958,6 +1960,15 @@ export default function App() {
   // The catalog is authoritative for the filename; old message snapshots and
   // delayed report-job receipts cannot undo an explicit metadata rename.
   const namedReportArtifact = (artifact: TaskArtifact) => {
+    // Stored legacy messages retain their original values for upgrade
+    // recognition; the demo UI reads the actual file size from the same asset
+    // catalog as Library. Never project demo metadata into a real account.
+    const demoFile = isDemoMode ? demoFileByArtifactId(artifact.id) : undefined;
+    if (demoFile) {
+      const size = formatDemoFileSize(demoFile.bytes);
+      const extension = /\.msg$/i.test(demoFile.name) ? "msg" : artifact.extension;
+      return size === artifact.size && extension === artifact.extension ? artifact : { ...artifact, size, extension };
+    }
     const name = artifact.source === "cloud-report" ? reportNames.get(artifact.id) : undefined;
     return name && name !== artifact.name ? {...artifact,name} : artifact;
   };

@@ -1037,7 +1037,11 @@ export async function withPage(browser, app, fn, options = {}) {
   // 非登录用例模拟已有会话。登录回归使用独立上下文并明确关闭预置。
   if (options.login !== false) {
     await page.evaluateOnNewDocument(() => {
-      localStorage.setItem("wb:login-session", localStorage.getItem("wb:demo-mode") === "off" ? "google:test" : "demo");
+      // 预览用的 iframe 是 sandbox 的，没有 allow-same-origin，读 localStorage 会抛 SecurityError；
+      // 这里只需要顶层页面里的会话，sandbox 里读不到就跳过。
+      try {
+        localStorage.setItem("wb:login-session", localStorage.getItem("wb:demo-mode") === "off" ? "google:test" : "demo");
+      } catch { /* sandbox 帧里没有 localStorage，忽略 */ }
     });
   }
   if (options.modelAutostart !== false) {

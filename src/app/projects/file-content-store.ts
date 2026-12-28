@@ -126,6 +126,16 @@ export async function putFileContent(id: string, blob: Blob): Promise<boolean> {
   return outcome.committed;
 }
 
+/**
+ * 只写演示模式的内存表：永远不落 IndexedDB。
+ * 演示文件字节用它写入，即使模式在写入前一刻切走，也不会污染真实账号的文件库。
+ */
+export async function putDemoFileContent(id: string, blob: Blob): Promise<boolean> {
+  if (!id || !blob) return false;
+  demoBlobs.set(id, blob);
+  return true;
+}
+
 /** 读回文件内容；没有记录或读取失败都返回 null。 */
 export async function getFileContent(id: string): Promise<Blob | null> {
   if (!id) return null;

@@ -180,6 +180,9 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
       onDownloadWorkbench?.(file);
     } else if (action === "下载" && file.cloudReport) {
       void downloadWithToast(file.cloudReport.artifact, t);
+    } else if (action === "下载" && file.demoFile) {
+      // 演示模式原有的示例文件：下载的就是那份真实字节。
+      void downloadWithToast(file.demoFile, t);
     } else {
       toast.info(`${t(action)} ${t("为交互示例，未连接真实文件或任务")}`);
     }
@@ -210,7 +213,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
           <table className="library-table">
             <colgroup><col /><col className="library-col-source" /><col className="library-col-time" /><col className="library-col-size" /></colgroup>
             <thead><tr><th>{t("文件名")}</th><th className="library-col-source">{t("来源")}</th><th className="library-col-time">{t("更新时间")}</th><th className="library-col-size">{t("大小")}</th></tr></thead>
-            <tbody>{visible.map(file => { const { onClick: rowClick, ...open } = file.cloudReport ? preview({ artifact: file.cloudReport.artifact }) : {}; return <tr key={file.id} onClick={rowClick} className={open.role ? "cursor-pointer" : undefined} data-library-workbench={file.workbenchId || undefined} data-menu-open={menu?.file.id === file.id || undefined}>
+            <tbody>{visible.map(file => { const artifact = file.cloudReport?.artifact ?? file.demoFile; const { onClick: rowClick, ...open } = artifact ? preview({ artifact }) : {}; return <tr key={file.id} onClick={rowClick} className={open.role ? "cursor-pointer" : undefined} data-library-workbench={file.workbenchId || undefined} data-menu-open={menu?.file.id === file.id || undefined}>
               <td><div className="library-filename"><FileIcon icon={file.workbenchId ? file.icon : getAttachmentIconName(file.name.split(".").pop() ?? "",24)} /><SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span tabIndex={0} {...open} className="min-w-0 max-w-full truncate" {...(file.workbenchId && onOpenWorkbench ? { role: "button", "aria-label": `打开工作台 ${file.name}`, onClick: () => onOpenWorkbench(file), onKeyDown: (event: React.KeyboardEvent) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpenWorkbench(file); } } } : {})}>{file.name}</span></SmallTip></div>
                 <button type="button" aria-label={`${t("文件操作")} ${file.name}`} aria-haspopup="menu" aria-expanded={menu?.file.id === file.id} onClick={event => { setProjectAnchor(null); setMenu(current => current?.file.id === file.id ? null : { file, anchor: event.currentTarget }); }} className="library-row-action"><img src="/assets/64110.svg" alt="" /></button>
               </td>

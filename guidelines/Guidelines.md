@@ -23,6 +23,25 @@ font-file aliases or increase the size.
 
 ## Demo mode
 
+The demo mode's original example files (the 30 entries in the demo library,
+plus the two mail entries appended after confirmation) carry real, parseable
+bytes of their own format. The file list, file names, file ids, order, source
+tasks, and locate anchors stay exactly as they are: only the placeholder
+content behind each entry changes, never the entry itself. A demo library row
+and the artifact card in its source task are the same artifact id, so both
+read one single set of bytes - never one file per entry point. Sizes shown in
+the library and on the artifact card are the real byte counts, never invented
+megabytes. The historical size text of a demo file is kept in the seed list
+only for the legacy-upgrade comparison, so old stored data still counts as
+untouched and can be upgraded safely; a user who changed a size still counts
+as changed, and stored data is never rewritten behind the user's back. Demo
+file bytes are fetched on demand when a preview actually opens, live only in
+demo-mode browser storage, and are never written to a signed-in account's file
+store or to Supabase; the mode is re-checked immediately before writing so a
+late demo request cannot land in another account. The demo seed keeps its
+long-standing invariant: persisted demo conversations never contain
+user-uploaded attachments.
+
 First visits show the login page. The bottom-right menu opens on hover or tap.
 Demo opens directly. Google sign-in requires the existing six-character password
 followed by Google authorization through Supabase. The Microsoft button shows
@@ -57,6 +76,27 @@ for plan-expired, a 16px icon + 8px gap + 14px/22px medium title, and a
 The control appears over the centered 400px-wide, 60px-high top region and
 fully hides on pointer exit. Mode changes flip the page over a gray backdrop;
 respect the reduced-motion preference.
+
+The demo library entries carry their own real bytes: they live in
+`public/assets/demo-files/` and are produced by `scripts/generate-demo-files.mjs`.
+Every entry keeps its original name, file id, order, source task, and locate
+anchor — only the bytes behind it change, and the file must be a real,
+parseable file of that same format, never a renamed extension, a fabricated
+card, or a screenshot standing in for a preview. The generator output must be
+reproducible: ZIP directory entries and the docx core properties carry a fixed
+timestamp, so regenerating never produces a diff. The bytes load on demand: the
+first paint must not download any of them, and bytes are fetched only when a
+preview actually opens. They are demo-mode only and stay in demo-mode memory;
+they are never written to a Google account, Supabase, or the production
+private library, so demo and real accounts never share data, and the mode is
+re-checked right before writing so a late demo request cannot land in another
+account. The entries reuse the existing preview path (the file-content store
+plus a report-sourced artifact) instead of new preview branches, and must not
+change the preview UI, layout, icons, motion, or the download, close, and
+fullscreen behaviour that were already accepted. Sample attachments stay in
+memory only: their bytes are fetched on demand and persistence strips the whole
+attachment, so persisted demo data never contains user-uploaded attachments and
+the seeded demo library stays AI-products-only.
 
 ## Library prototype
 
@@ -382,3 +422,17 @@ import { AgentProcess } from "@/app/components/agent-process";
 - 已停止且没有引导内容、说明或动作时，仅显示「已停止生成」文本，不显示箭头，不提供空的展开按钮。
 - 组件内部使用 14px 字号、22px 行高、16px 图标、8px 图文间距、12px 纵向间距。用时与箭头间距为 4px。紧随过程的回答使用 `PROCESS_ANSWER_SPACING`，不要叠加父级间距。
 - 调整这些规则时改公共组件，并回归聊天、工作台多组折叠、等待确认和停止生成场景。
+
+## Browser regression shards
+
+浏览器回归按耗时装箱成分片：`scripts/browser-shards.mjs` 把 `tests/browser/*.test.mjs`
+装进若干分片，每个分片的**测试本身耗时**不超过 95 秒（安装与构建的固定开销不计入这个预算），
+`scripts/browser-shards.test.mjs` 的端到端断言在最重分片超过预算时直接失败。
+
+- 文件权重是实测的测试耗时，不是墙钟时间：用 JUnit 报告加上浏览器夹具写出的
+  `.timing.json` sidecar（`BROWSER_TIMINGS_DIR`）测一次，before/after 的准备与清理会被扣除，
+  结果登记到 `tests/browser/timings.json`。不要凭感觉估权重，也不要放宽 95 秒预算。
+- 新增浏览器测试文件会把总和推高：先考虑把共用同一个页面的断言合并进一条用例，
+  或让测试本身真的变快，再考虑别的办法。
+- 浏览器夹具在页面脚本运行前注入的登录预置必须对沙箱安全：预览用的 iframe 是没有
+  `allow-same-origin` 的 sandbox 文档，在那里读 `localStorage` 会抛 SecurityError。
