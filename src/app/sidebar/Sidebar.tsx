@@ -696,11 +696,31 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   // 12px 白色安全区：只要侧栏不是停在顶部（已经有内容滚到「新任务」下方）就常驻，
   // 不做「停止滚动后消失」的计时，回到顶部才收起，避免内容被切成半行贴在按钮下面。
   const [sidebarScrolled, setSidebarScrolled] = useState(false);
+  const [stuckSidebarGroup, setStuckSidebarGroup] = useState<string | null>(null);
+  const syncSidebarStickyMask = () => {
+    const el = scrollRef.current;
+    let stuck: string | null = null;
+    if (el && el.scrollTop > 0) {
+      const top = el.getBoundingClientRect().top + el.clientTop;
+      for (const heading of el.querySelectorAll<HTMLElement>("[data-sidebar-sticky-heading]")) {
+        const bounds = heading.getBoundingClientRect();
+        const parent = heading.parentElement?.getBoundingClientRect();
+        const rows = heading.nextElementSibling?.getBoundingClientRect();
+        // 只在分组标题实际吸顶、且有内容从下方经过时遮住上下各 8px；不改变布局。
+        if (parent && rows && Math.abs(bounds.top - top - 8) < 1 && bounds.top > parent.top + 0.5 && rows.bottom > bounds.bottom + 0.5) {
+          stuck = heading.dataset.sidebarStickyHeading ?? null;
+        }
+      }
+    }
+    setStuckSidebarGroup(current => current === stuck ? current : stuck);
+  };
+  useLayoutEffect(() => { syncSidebarStickyMask(); });
   const handleSidebarScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
     const next = el.scrollTop > 1;
     setSidebarScrolled(current => (current === next ? current : next));
+    syncSidebarStickyMask();
   };
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const profileTriggerRef = useRef<HTMLButtonElement>(null);
@@ -848,7 +868,11 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     if (zone.kind === "projects") return !!project.pinned;
     return false;
   };
-  const { beginDrag, drag, isDragOrigin, hoverZone, zoneClass, cloneRef, cloneOffsetRef, insertTop } = useSidebarRowDrag(handleRowDrop, canDropRow);
+  const { beginDrag, drag, isDragOrigin, hoverZone, zoneClass, cloneRef, cloneOffsetRef, insertTop } = useSidebarRowDrag(handleRowDrop, canDropRow, scrollRef);
+  // 与技能菜单一致的上下各 8px 纯白遮罩；拖放时不覆盖插入线或投放反馈。
+  const stickyMaskClass = (group: string) => drag === null && stuckSidebarGroup === group
+    ? "before:pointer-events-none before:absolute before:inset-x-0 before:-top-[8px] before:h-[8px] before:bg-white after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-[8px] after:h-[8px] after:bg-white"
+    : "";
   const itemDragging = drag !== null;
   useEffect(() => {
     if (!itemDragging) return;
@@ -1400,7 +1424,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         data-sidebar-drop-zone={manualPinned ? undefined : "pinned"}
       >
         {/* 分组标题：属于置顶投放区的一部分，拖拽命中时跟整块一起变灰（data-sidebar-drop-ignore 只用于压掉标题内的 hover 灰块） */}
-        <div className={`group sticky top-0 z-20 flex w-full items-center p-0 transition-colors ${zoneClass("pinned") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"}`} data-sidebar-drop-ignore>
+        <div className={`group sticky ${drag === null ? "top-[8px]" : "top-0"} z-20 flex w-full items-center p-0 transition-colors ${zoneClass("pinned") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"} ${stickyMaskClass("pinned")}`} data-sidebar-sticky-heading="pinned" data-sidebar-drop-ignore>
           <button
             type="button"
             aria-expanded={pinnedExpanded}
@@ -1623,7 +1647,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           data-sidebar-drop-zone={drag !== null ? "projects" : undefined}
         >
         {/* 分组标题吸顶：滚到「新任务」下方时固定，项目列表从标题底下滚过；命中本区时标题跟整块一起变灰 */}
-        <div className={`group sticky top-0 z-20 m-0 flex w-full items-center p-0 transition-colors ${zoneClass("projects") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"}`} data-sidebar-drop-ignore>
+        <div className={`group sticky ${drag === null ? "top-[8px]" : "top-0"} z-20 m-0 flex w-full items-center p-0 transition-colors ${zoneClass("projects") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"} ${stickyMaskClass("projects")}`} data-sidebar-sticky-heading="projects" data-sidebar-drop-ignore>
           <button
             type="button"
             aria-expanded={projectsExpanded}
@@ -1865,7 +1889,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       {(standaloneTasks.length > 0 || taskListEntries.length > 0) && (
       <div className={`flex w-full flex-col items-start rounded-[8px] transition-colors ${zoneClass("tasks")}`} data-sidebar-drop-zone="tasks">
         {/* 分组标题吸顶：升到顶部时把「项目」标题顶走，任务列表从其下方滚过；拖拽命中本区时标题跟整块一起变灰 */}
-        <div className={`group sticky top-0 z-20 flex w-full shrink-0 items-center p-0 transition-colors ${zoneClass("tasks") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"}`} data-sidebar-drop-ignore>
+        <div className={`group sticky ${drag === null ? "top-[8px]" : "top-0"} z-20 flex w-full shrink-0 items-center p-0 transition-colors ${zoneClass("tasks") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"} ${stickyMaskClass("tasks")}`} data-sidebar-sticky-heading="tasks" data-sidebar-drop-ignore>
           <button
             type="button"
             aria-expanded={tasksExpanded}

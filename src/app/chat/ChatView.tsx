@@ -14,6 +14,7 @@ import type { ChatAttachment } from "../components/attachment-tray";
 import { KubaiIcon, kubaiNameFromUrl } from "../components/kubai-icon";
 import { OneDriveCard, OutlookCard, RESULT_CARD_CSS } from "../components/result-cards";
 import type { QuotePayload } from "../components/result-cards";
+import { DotmCircular2 } from "../components/dotm-circular-2";
 import { PptResultMessage, PPT_RESULT_TEXT, PPT_RESULT_TEXT_LENGTH } from "../components/ppt-result";
 import type { ProjectFiles } from "../components/project-files";
 import { OperationMenu } from "../components/operation-menu";
@@ -1639,9 +1640,14 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
               aria-label={t("回到底部")}
               title={t("回到底部")}
               onClick={scrollToBottom}
-              className={`absolute bottom-[calc(100%+32px)] left-1/2 z-10 flex size-[40px] -translate-x-1/2 items-center justify-center rounded-full border border-[#f2f2f2] bg-white shadow-[0_0_12px_rgba(0,0,0,0.08)] transition-[opacity,translate,scale,box-shadow] duration-200 hover:shadow-[0_0_24px_rgba(0,0,0,0.16)] ${showBackToBottom ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-[32px] scale-0 opacity-0"}`}
+              className={`group/scroll-bottom absolute bottom-[calc(100%+32px)] left-1/2 z-10 flex size-[40px] -translate-x-1/2 items-center justify-center rounded-full border border-[#f2f2f2] bg-white shadow-[0_0_12px_rgba(0,0,0,0.08)] transition-[opacity,translate,scale,box-shadow] duration-200 hover:shadow-[0_0_24px_rgba(0,0,0,0.16)] ${showBackToBottom ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-[32px] scale-0 opacity-0"}`}
             >
-              <img src="/assets/back-to-bottom.svg" alt="" className="size-[20px]" />
+              {showBackToBottom && agentRunning && (
+                <span aria-hidden className="group-hover/scroll-bottom:hidden group-focus-visible/scroll-bottom:hidden">
+                  <DotmCircular2 className="text-[rgba(0,0,0,0.88)]" size={16} dotSize={2.4} speed={1.8} opacityBase={0.12} opacityMid={0.42} opacityPeak={1} />
+                </span>
+              )}
+              <img src="/assets/back-to-bottom.svg" alt="" className={`size-[20px] ${showBackToBottom && agentRunning ? "hidden group-hover/scroll-bottom:block group-focus-visible/scroll-bottom:block" : ""}`} />
             </button>
             {usageNotice !== null ? <UsageNoticeBanner /> : (
             <ChatInput

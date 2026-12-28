@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 
 /**
  * 侧栏「任务 / 项目」行的整行拖拽（Figma 10494:46818 对应的交互）。
@@ -13,6 +13,9 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 
 /** 拖动位移超过这个像素才算「真的在拖」（纯点击不改数据）。 */
 const DRAG_THRESHOLD = 4;
+/** 靠近滚动区上下边缘时自动滚动，速度随距离平滑变化。 */
+const AUTO_SCROLL_EDGE = 40;
+const AUTO_SCROLL_MAX_PX_PER_FRAME = 14;
 
 export type SidebarDragKind = "task" | "project";
 /** 投放区：置顶分组（整组一块） / 项目分组的空态落区 / 任务分组（整组一块） / 某个项目（项目分组里每个项目各自一块）。 */
@@ -74,6 +77,7 @@ export function useSidebarRowDrag(
   onDrop: (drop: SidebarDrop) => void,
   /** 投放是否真的会改变数据。无效投放（含拖回原区域）不给灰底、也不落数据。 */
   canDrop: (item: SidebarDragItem, zone: SidebarDropZone) => boolean,
+  scrollRef: RefObject<HTMLDivElement>,
 ) {
   const [drag, setDrag] = useState<DragState | null>(null);
   /** 当前悬停的投放区（只在变化时触发渲染，供调用方给区域加灰底）。 */
@@ -91,6 +95,7 @@ export function useSidebarRowDrag(
   /** 已经拖动过，紧接着的那次 click 要吞掉（否则拖完还会打开会话/项目）。 */
   const suppressClickRef = useRef(false);
   const cancelledPointerRef = useRef<number | null>(null);
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
 
   const beginDrag = useCallback((event: ReactPointerEvent, item: SidebarDragItem) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -101,6 +106,7 @@ export function useSidebarRowDrag(
     const rect = row.getBoundingClientRect();
     suppressClickRef.current = false;
     cancelledPointerRef.current = null;
+    lastPointerRef.current = null;
     cloneOffsetRef.current = { x: 0, y: rect.top };
     dragRef.current = {
       ...item,
@@ -125,24 +131,13 @@ export function useSidebarRowDrag(
   }, [dragging]);
 
   useEffect(() => {
-    const handleMove = (event: PointerEvent) => {
-      const active = dragRef.current;
-      if (!active || event.pointerId !== active.pointerId) return;
-      const dx = event.clientX - active.startX;
-      const dy = event.clientY - active.startY;
-      if (!dragging && Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return;
-      if (!dragging) {
-        setDrag({ ...active });
-        document.body.style.userSelect = "none";
-      }
-      cloneOffsetRef.current = { x: dx, y: active.top + dy };
-      const el = cloneRef.current;
-      if (el) el.style.transform = `translate3d(${dx}px, ${active.top + dy}px, 0)`;
+    // 鼠标移动及边缘滚动均重新命中真实 DOM，确保插入线和落区随着列表滚动更新。
+    const updateDropAt = (active: DragState, x: number, y: number) => {
       // 投放区：从指针下方的元素往上找标记；跟随卡片本身 pointer-events-none，不会挡住命中。
       // 分组标题仍算它所在的投放区（区域照常变灰、可以投放），标题自身不出 hover 灰块由 CSS 压掉。
       // 从内到外取第一个「投下去真会生效」的区：置顶项目行自己是 project 区、外层还有整块置顶区，
       // 任务拖到项目行要落进项目，项目拖到项目行则退回外层置顶区。都无效就不亮。
-      const under = document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null;
+      const under = document.elementFromPoint(x, y) as HTMLElement | null;
       let next: string | null = null;
       let line: number | null = null;
       const manualList = under?.closest<HTMLElement>("[data-sidebar-manual-pinned-list]");
@@ -153,8 +148,8 @@ export function useSidebarRowDrag(
         const rect = targetRow.getBoundingClientRect();
         const prior = parseDropZone(hoverZoneRef.current);
         const middle = rect.top + rect.height / 2;
-        const edge = prior?.kind === "pinned-slot" && prior.target === key && Math.abs(event.clientY - middle) <= 6
-          ? prior.edge : event.clientY < middle ? "before" : "after";
+        const edge = prior?.kind === "pinned-slot" && prior.target === key && Math.abs(y - middle) <= 6
+          ? prior.edge : y < middle ? "before" : "after";
         const raw = `pinned-slot:${edge}:${key}`;
         const zone = parseDropZone(raw)!;
         // A top-level project row in manual mode is an insertion target, not a move-into-project target.
@@ -181,6 +176,48 @@ export function useSidebarRowDrag(
         setHoverZone(next);
       }
     };
+    const handleMove = (event: PointerEvent) => {
+      const active = dragRef.current;
+      if (!active || event.pointerId !== active.pointerId) return;
+      const dx = event.clientX - active.startX;
+      const dy = event.clientY - active.startY;
+      if (!dragging && Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return;
+      if (!dragging) {
+        setDrag({ ...active });
+        document.body.style.userSelect = "none";
+      }
+      cloneOffsetRef.current = { x: dx, y: active.top + dy };
+      const el = cloneRef.current;
+      if (el) el.style.transform = `translate3d(${dx}px, ${active.top + dy}px, 0)`;
+      lastPointerRef.current = { x: event.clientX, y: event.clientY };
+      updateDropAt(active, event.clientX, event.clientY);
+    };
+
+    let frame = 0;
+    let lastFrameTime = 0;
+    const autoScroll = (now: number) => {
+      const active = dragRef.current;
+      const point = lastPointerRef.current;
+      const scroller = scrollRef.current;
+      if (!active || !point || !scroller || !dragging) return;
+      const rect = scroller.getBoundingClientRect();
+      const edge = Math.min(AUTO_SCROLL_EDGE, rect.height / 2);
+      if (edge > 0 && point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom) {
+        const distanceTop = point.y - rect.top;
+        const distanceBottom = rect.bottom - point.y;
+        const strength = distanceTop < edge ? -(1 - distanceTop / edge) : distanceBottom < edge ? 1 - distanceBottom / edge : 0;
+        if (strength) {
+          const elapsed = lastFrameTime ? Math.min(50, now - lastFrameTime) : 1000 / 60;
+          const speed = Math.sign(strength) * Math.max(1, Math.abs(strength) * AUTO_SCROLL_MAX_PX_PER_FRAME * elapsed / (1000 / 60));
+          const before = scroller.scrollTop;
+          scroller.scrollTop += speed;
+          if (scroller.scrollTop !== before) updateDropAt(active, point.x, point.y);
+        }
+      }
+      lastFrameTime = now;
+      frame = window.requestAnimationFrame(autoScroll);
+    };
+    if (dragging) frame = window.requestAnimationFrame(autoScroll);
     const cleanup = (event: Event) => {
       const active = dragRef.current;
       if (!active && event instanceof PointerEvent && cancelledPointerRef.current === event.pointerId) {
@@ -191,7 +228,10 @@ export function useSidebarRowDrag(
       }
       if (active && event instanceof PointerEvent && active.pointerId !== event.pointerId) return;
       const wasDragging = dragging;
+      window.cancelAnimationFrame(frame);
+      if (active && wasDragging && event instanceof PointerEvent && event.type === "pointerup") updateDropAt(active, event.clientX, event.clientY);
       dragRef.current = null;
+      lastPointerRef.current = null;
       if (wasDragging) {
         document.body.style.userSelect = "";
         suppressClickRef.current = true;
@@ -225,6 +265,7 @@ export function useSidebarRowDrag(
     document.addEventListener("click", handleClick, true);
     document.addEventListener("keydown", handleEscape, true);
     return () => {
+      window.cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", handleMove);
       window.removeEventListener("pointerup", cleanup);
       window.removeEventListener("pointercancel", cleanup);
@@ -232,7 +273,7 @@ export function useSidebarRowDrag(
       document.removeEventListener("click", handleClick, true);
       document.removeEventListener("keydown", handleEscape, true);
     };
-  }, [dragging]);
+  }, [dragging, scrollRef]);
 
   /** 原位灰底占位：被拖的那一行留在原处、只是内容淡显（对应导航拖拽的 Figma 10439:69271）。 */
   const isDragOrigin = (key: string) => drag?.key === key;

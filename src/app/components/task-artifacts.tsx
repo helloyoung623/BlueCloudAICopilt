@@ -35,8 +35,8 @@ const ARTIFACT_LABELS: Record<TaskArtifactExtension, string> = {
   md: "Markdown",
 };
 
-export function SmallTip({ label, side = "bottom", children, className, open: openProp, onOpenChange, ariaLabel, align = "center", hoverable = false }: { label: ReactNode; side?: "top" | "bottom"; children: ReactNode; className?: string; open?: boolean; onOpenChange?: (open: boolean) => void; ariaLabel?: string; align?: "start" | "center" | "end"; // hoverable：提示条内容可悬停、可点击（如「连接异常，请重新验证 / 验证」）
-  hoverable?: boolean }) {
+export function SmallTip({ label, side = "bottom", children, className, open: openProp, onOpenChange, ariaLabel, align = "center", hoverable = false, transientAnchor = false }: { label: ReactNode; side?: "top" | "bottom"; children: ReactNode; className?: string; open?: boolean; onOpenChange?: (open: boolean) => void; ariaLabel?: string; align?: "start" | "center" | "end"; // hoverable：提示条内容可悬停、可点击（如「连接异常，请重新验证 / 验证」）
+  hoverable?: boolean; transientAnchor?: boolean }) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const open = openProp ?? uncontrolledOpen;
   const closeTimerRef = useRef<number | null>(null);
@@ -62,7 +62,7 @@ export function SmallTip({ label, side = "bottom", children, className, open: op
     <TooltipPrimitive.Provider delayDuration={200}>
       <TooltipPrimitive.Root
         open={open}
-        onOpenChange={(next) => { if (next) { cancelClose(); setOpen(true); } else scheduleClose(); }}
+        onOpenChange={(next) => { if (next) { cancelClose(); setOpen(true); } else if (transientAnchor) { cancelClose(); setOpen(false); } else scheduleClose(); }}
         disableHoverableContent={!hoverable}
       >
         <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>
@@ -72,9 +72,10 @@ export function SmallTip({ label, side = "bottom", children, className, open: op
             align={align}
             sideOffset={4}
             collisionPadding={8}
+            hideWhenDetached={transientAnchor}
             aria-label={ariaLabel}
             onPointerEnter={cancelClose}
-            onPointerLeave={scheduleClose}
+            onPointerLeave={transientAnchor ? () => { cancelClose(); setOpen(false); } : scheduleClose}
             className={cn("relative z-[500] rounded-[4px] bg-[#181818] px-[8px] py-[4px] text-[12px] font-normal leading-[20px] tracking-[0.012px] whitespace-nowrap text-[rgba(255,255,255,0.98)] drop-shadow-[0_0_12px_rgba(0,0,0,0.08)]", className)}
           >
             {label}
@@ -94,9 +95,9 @@ export function SmallTip({ label, side = "bottom", children, className, open: op
   );
 }
 
-export function ArtifactIconButton({ label, icon, onClick, neutral = false }: { label: string; icon: string; onClick: () => void; neutral?: boolean }) {
+export function ArtifactIconButton({ label, icon, onClick, neutral = false, transientAnchor = false }: { label: string; icon: string; onClick: () => void; neutral?: boolean; transientAnchor?: boolean }) {
   return (
-    <SmallTip label={label} side="top">
+    <SmallTip label={label} side="top" transientAnchor={transientAnchor}>
       <button
         type="button"
         aria-label={label}
@@ -173,7 +174,7 @@ export function ArtifactFileCard({ artifact, onDownload }: { artifact: TaskArtif
     <div {...open} style={{ visibility: iconSettled ? undefined : "hidden" }} data-artifact-id={artifact.id} className={`group flex h-[50px] min-w-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] transition-colors ${open.role ? "cursor-pointer" : ""}`}>
       <ArtifactFileInfo artifact={artifact} onIconSettled={() => setIconSettled(true)} />
       <span className="hidden group-hover:flex group-focus-within:flex">
-        <ArtifactIconButton label={t("下载")} icon="/assets/2aa92.svg" onClick={() => onDownload(artifact)} />
+        <ArtifactIconButton transientAnchor label={t("下载")} icon="/assets/2aa92.svg" onClick={() => onDownload(artifact)} />
       </span>
     </div>
   );
