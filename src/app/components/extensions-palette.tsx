@@ -1,7 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { getDemoMode, subscribeDemoMode } from "../mode-data";
+import { cloudConversationAccount } from "../chat/cloud-conversations";
+import { openDemoConnectorAuthorization } from "../chat/demo-connector-authorization";
+import { toast } from "../toast";
+import { SmallTip } from "./task-artifacts";
 import { useLocale } from "../i18n";
 import {
-  orderedConnectors, useConnectorState,
+  orderedConnectors, useConnectorState, isConnected, isError, connectConnector, disconnectConnector,
   type ConnectorInfo,
 } from "./connectors-store";
 import { EXPERTS, type ExpertCardInfo } from "../extensions/experts";
@@ -15,7 +21,8 @@ import { expertTokenStyle, skillTokenStyle } from "../extensions/extension-token
 // 输入框上方的「拓展 plan」大面板（Figma 11170:72705）：
 // 技能 / 专家 / 连接器三组纵向排列，灰标题 + 16px 图标行 + 浅灰描述。
 // 三个入口（添加内容菜单的专家/技能/连接器）与输入框里的 / 共用这一份实现。
-// 分组标题可点击折叠/展开：展开态箭头在 hover 时才显示，折叠态箭头常显。
+// 三个分组始终展开；管理入口与行操作相互独立。
+const ConnectorDialog = lazy(() => import("./connectors-view").then(module => ({default:module.ConnectorDialog})));
 
 type PaletteRow = {
   id: string;
@@ -43,6 +50,8 @@ export function ExtensionsPalette({
   source,
   onClose,
   onSelect,
+  onManage,
+  onVisibilityChange,
 }: {
   activeTab: ExtensionsTab;
   query: string;
@@ -50,13 +59,59 @@ export function ExtensionsPalette({
   onClose: () => void;
   /** 点击技能 / 专家 / 连接器条目：添加到输入框为内联 token */
   onSelect: (selection: InputTokenStyle) => void;
+  onManage?: (tab: ExtensionsTab) => void;
+  onVisibilityChange?: (visible: boolean) => void;
 }) {
   const { t } = useLocale();
   const connectorState = useConnectorState();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [menuQuery, setMenuQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
+  useLayoutEffect(() => {
+    if (source === "menu") {
+      setMenuQuery("");
+      searchRef.current?.focus({preventScroll:true});
+    }
+  }, [source, activeTab]);
   const groupRefs = useRef<Partial<Record<ExtensionsTab, HTMLDivElement | null>>>({});
-  // 默认全部展开；点击分组标题切换折叠态
-  const [collapsed, setCollapsed] = useState<Partial<Record<ExtensionsTab, boolean>>>({});
+  const [dialog, setDialog] = useState<ConnectorInfo | null>(null);
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const attempt = useRef<{id:string;close?:()=>void}|null>(null);
+  useEffect(() => {
+    const reset = () => { attempt.current?.close?.(); attempt.current = null; setLoadingId(null); setDialog(null); };
+    const unsubscribe = subscribeDemoMode(reset);
+    return () => { unsubscribe(); attempt.current?.close?.(); attempt.current = null; };
+  }, []);
+  const connect = (connector: ConnectorInfo) => {
+    if (attempt.current) return;
+    // 本产品尚无真实授权服务；演示只能在演示命名空间模拟。
+    if (!getDemoMode()) { toast.info(t("真实授权暂未接入，请在演示模式体验")); return; }
+    const owner = cloudConversationAccount();
+    const run: {id:string;close?:()=>void} = {id:connector.id};
+    attempt.current = run;
+    setLoadingId(connector.id);
+    const current = () => attempt.current === run && getDemoMode() && cloudConversationAccount() === owner;
+    const finish = (status: "connected"|"failed") => {
+      if (!current()) return;
+      attempt.current = null;
+      setLoadingId(null);
+      if (status === "connected") {
+        connectConnector(connector.id);
+        setDialog(null);
+        toast.success(t("已连接 ") + t(connector.name));
+      } else toast.error(t("连接失败，请重新连接"));
+    };
+    const close = openDemoConnectorAuthorization({
+      title: t("连接演示") + " " + t(connector.name),
+      description: t("此窗口仅用于演示，无需登录，也不会连接真实应用。"),
+      successLabel: t("模拟连接成功"), failureLabel: t("模拟连接失败"),
+      current, finish,
+    });
+    if (close) run.close = close; else finish("failed");
+  };
+  const dismissDialog = () => { setDialog(null); };
+
   // 分组标题吸顶（滚到滚动容器顶部）时才加 8px 上下 margin
   const [stuck, setStuck] = useState<Partial<Record<ExtensionsTab, boolean>>>({});
 
@@ -81,7 +136,7 @@ export function ExtensionsPalette({
     icon: connector.icon, color: CONNECTOR_TOKEN_COLOR, connector,
   }));
 
-  const q = normalize(query);
+  const q = normalize(source === "menu" ? menuQuery : query);
   const matches = (row: PaletteRow) =>
     !q || normalize(t(row.name)).includes(q) || normalize(t(row.description)).includes(q);
 
@@ -91,6 +146,8 @@ export function ExtensionsPalette({
     { tab: "connectors", label: "连接器", rows: connectorRows.filter(matches) },
   ];
   const hasResult = groups.some(group => group.rows.length > 0);
+  const visible = hasResult || source === "menu";
+  useLayoutEffect(() => { onVisibilityChange?.(visible); }, [visible, onVisibilityChange]);
 
   // 判断各分组标题是否已滚到滚动容器顶部（吸顶）；分组滚出视口后不再算吸顶
   const syncStuck = () => {
@@ -102,7 +159,7 @@ export function ExtensionsPalette({
       const next = { ...prev };
       (["skills", "experts", "connectors"] as ExtensionsTab[]).forEach(tab => {
         const rect = groupRefs.current[tab]?.getBoundingClientRect();
-        const isStuck = !!rect && rect.top <= threshold && rect.bottom > threshold + 30;
+        const isStuck = !!rect && rect.top <= threshold && rect.bottom > threshold + 32;
         if (!!next[tab] !== isStuck) {
           next[tab] = isStuck;
           changed = true;
@@ -138,99 +195,127 @@ export function ExtensionsPalette({
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller) return;
-    if (source === "slash") {
+    if (source === "slash" || q) {
       pendingAnchorRef.current = null;
       scroller.scrollTop = 0;
       return;
     }
     pendingAnchorRef.current = activeTab;
     reanchor(activeTab);
-  }, [activeTab, source]);
+  }, [activeTab, source, q]);
 
   // 每次布局更新后，若还在锚定流程中则重新对齐目标分组
   useLayoutEffect(() => {
     if (pendingAnchorRef.current) reanchor(pendingAnchorRef.current);
   });
 
-  // 布局/筛选/折叠变化后重新计算吸顶状态
+  // 布局/筛选变化后重新计算吸顶状态
   useLayoutEffect(() => {
     syncStuck();
-  }, [activeTab, source, query, collapsed]);
+  }, [activeTab, source, q]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        onClose();
+        if (dialog) dismissDialog(); else onClose();
       }
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [onClose]);
+  }, [onClose, dialog]);
 
   const activate = (row: PaletteRow) => {
     onSelect({ kind: row.kind, name: t(row.name), icon: row.icon, color: row.color });
     onClose();
   };
 
-  // 没有任何匹配时整个大面板不显示（不再显示「无匹配结果」空卡片）
-  if (!hasResult) return null;
+  // 斜杠搜索无结果沿用旧行为；加号入口保留搜索框，方便继续修改/清空。
+  if (!visible) return null;
 
   return (
+    <>
     <div
-      ref={scrollRef}
       role="dialog"
+      data-extension-palette-shell=""
       aria-label={t("技能·专家·连接器")}
-      className="flex max-h-[480px] w-full flex-col gap-[16px] overflow-y-auto [overflow-anchor:none] rounded-[20px] border border-[#f2f2f2] bg-white px-[8px] shadow-[0_0_12px_rgba(24,24,24,0.08)]"
-      onScroll={syncStuck}
+      className="flex max-h-[420px] w-full flex-col gap-0 overflow-hidden rounded-[20px] border border-[#f2f2f2] bg-white shadow-[0_0_12px_rgba(24,24,24,0.08)]"
     >
-      {/* 垂直 padding 放在滚动内容上，sticky 标题才能真正贴到滚动容器顶部，不会从上方透出 */}
-      <div className="relative flex flex-col gap-[16px] pt-[8px] pb-[12px]">
+      {source === "menu" && <div data-extension-palette-search className="shrink-0 px-[16px] pt-[16px]">
+        <label className="flex h-[32px] min-w-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] pl-[8px] pr-[16px]">
+          <img src={searchFocused ? "/assets/search-dialog-search.svg" : "/assets/extension-palette-search.svg"} alt="" className="size-[16px] shrink-0" />
+          <input ref={searchRef} value={menuQuery} onChange={event=>setMenuQuery(event.target.value)}
+            onFocus={()=>setSearchFocused(true)} onBlur={()=>setSearchFocused(false)}
+            onKeyDown={event=>{if(event.key==="Enter" && !event.nativeEvent.isComposing) event.preventDefault()}}
+            aria-label={t("搜索技能、专家或连接器")} placeholder={t("搜索技能、专家或连接器")}
+            className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(24,24,24,0.88)] outline-none placeholder:text-[rgba(24,24,24,0.38)]" />
+          {menuQuery && <button type="button" aria-label={t("清空搜索")} onMouseDown={event=>event.preventDefault()} onClick={()=>{setMenuQuery("");searchRef.current?.focus({preventScroll:true})}} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
+            <img src="/assets/f802d.svg" alt="" className="size-[12px]" />
+          </button>}
+        </label>
+      </div>}
+      <div ref={scrollRef} data-extension-palette-scroll className="min-h-0 overflow-y-auto [overflow-anchor:none]" onScroll={syncStuck}>
+      {/* 搜索区与组列表无额外间距；列表可以独立滚动，吸顶标题不会覆盖搜索。 */}
+      <div className={`relative flex flex-col gap-[12px] px-[8px] pb-[8px] ${source === "slash" ? "pt-[8px]" : ""}`}>
+        {!hasResult && <div className="py-[24px] text-center text-[14px] leading-[22px] text-[rgba(24,24,24,0.6)]" role="status">{t("未找到任何结果")}</div>}
         {groups.map(group => group.rows.length > 0 && (
           <div
             key={group.tab}
             ref={el => { groupRefs.current[group.tab] = el; }}
-            className="flex flex-col gap-[4px]"
+            className="flex flex-col gap-0" data-extension-palette-group={group.tab}
           >
             {/* 分组标题滚动吸顶后才加 8px 上下 margin（用伪元素白底覆盖 margin 区，避免滚动内容透出） */}
             <div className={`sticky z-10 bg-white ${stuck[group.tab]
               ? "top-[8px] my-[8px] before:pointer-events-none before:absolute before:inset-x-0 before:-top-[8px] before:h-[8px] before:bg-white after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-[8px] after:h-[8px] after:bg-white"
               : "top-0"}`}>
-              <button
-                type="button"
-                onClick={() => setCollapsed(prev => ({ ...prev, [group.tab]: !prev[group.tab] }))}
-                aria-expanded={!collapsed[group.tab]}
-                className="group flex h-[30px] w-full cursor-pointer items-center gap-[4px] rounded-[8px] px-[8px] text-left hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2] focus-visible:outline-none"
-              >
-                <span className="text-[14px] font-normal leading-[22px] text-[rgba(24,24,24,0.6)]">{t(group.label)}</span>
-                {/* 展开态 hover 才显示、箭头朝下（可折叠）；折叠态常显、箭头朝右（可展开） */}
-                <img
-                  src="/assets/fb6a4.svg"
-                  alt=""
-                  className={`size-[16px] transition-opacity ${collapsed[group.tab] ? "opacity-100" : "rotate-90 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"}`}
-                />
-              </button>
+              <div data-extension-palette-header={group.tab} className="flex h-[32px] w-full items-center gap-[4px] rounded-[8px] px-[8px]">
+                <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] text-[rgba(24,24,24,0.6)]">{t(group.label)}</span>
+                {onManage && <SmallTip label={t("管理" + group.label)} side="top">
+                  <button type="button" aria-label={t("管理" + group.label)} onClick={() => { onClose(); onManage(group.tab); }}
+                    className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]">
+                    <img src="/assets/extension-palette-manage.svg" alt="" className="size-[16px]" />
+                  </button>
+                </SmallTip>}
+              </div>
             </div>
-            {!collapsed[group.tab] && group.rows.map(row => (
-              <button
-                key={row.id}
-                type="button"
-                onClick={() => activate(row)}
-                className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] p-[8px] text-left hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2] focus-visible:outline-none"
-              >
-                {/* 所有图标统一 16×16（技能 / 专家 / 连接器），文字起点自然对齐 */}
-                <img src={row.icon} alt="" className="size-[16px] shrink-0" />
-                <span className="shrink-0 text-[14px] font-normal leading-[22px] text-[rgba(24,24,24,0.88)]">{t(row.name)}</span>
-                {/* 设计稿里连接器行只有图标 + 名称，无描述、无连接状态 */}
-                {!row.connector && (
-                  <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] text-[rgba(24,24,24,0.38)]">{t(row.description)}</span>
-                )}
-              </button>
-            ))}
+            {group.rows.map(row => {
+              const connector = row.connector;
+              const connected = connector ? isConnected(connectorState, connector.id) : false;
+              const error = connector ? isError(connectorState, connector.id) : false;
+              const needsDetails = !!connector && (!connected || error);
+              const rowAction = () => needsDetails && connector ? setDialog(connector) : activate(row);
+              return <div key={row.id} data-extension-palette-row={row.id} onClick={event => { if (!(event.target as Element).closest("button")) rowAction(); }} className="group flex h-[44px] w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] hover:bg-[#f2f2f2] focus-within:bg-[#f2f2f2]">
+                <button type="button" onClick={rowAction} aria-label={needsDetails && connector ? t(connector.name) + t("详情") : undefined}
+                  className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-[8px] text-left focus-visible:outline-none">
+                  <img src={row.icon} alt="" className="size-[16px] shrink-0" />
+                  <span className="shrink-0 text-[14px] font-normal leading-[22px] text-[rgba(24,24,24,0.88)]">{t(row.name)}</span>
+                  {!connector && <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] text-[rgba(24,24,24,0.38)]">{t(row.description)}</span>}
+                </button>
+                {error && <span data-extension-connector-error className="flex shrink-0 items-center gap-[8px] rounded-[18px] bg-[#fef9ec] pl-[2px] pr-[8px]">
+                  <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />
+                  <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[#f3c63d]">{t("连接异常")}</span>
+                </span>}
+                {connector && !connected && !error && <button type="button" aria-label={t("连接") + " " + t(connector.name)}
+                  disabled={loadingId !== null} onClick={() => connect(connector)}
+                  className="flex h-[28px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] px-[4px] text-[14px] font-normal leading-[22px] text-[rgba(24,24,24,0.38)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] disabled:cursor-default disabled:hover:bg-transparent">
+                  {loadingId === connector.id ? <span aria-label={t("授权中")} className="block size-[14px] animate-spin rounded-full border-2 border-black/15 border-t-black/60" /> : t("连接")}
+                </button>}
+              </div>;
+            })}
           </div>
         ))}
       </div>
+      </div>
     </div>
+    {dialog && createPortal(
+      <div data-palette-connector-dialog="">
+        <Suspense fallback={null}><ConnectorDialog connector={dialog} connected={isConnected(connectorState,dialog.id)}
+          error={isError(connectorState,dialog.id)} loading={loadingId === dialog.id} verifying={false}
+          onClose={dismissDialog} onConnect={() => connect(dialog)}
+          onDisconnect={() => { if (getDemoMode()) disconnectConnector(dialog.id); dismissDialog(); }}
+          onRevalidate={() => toast.error(t("重新验证失败，连接异常仍存在"))} /></Suspense>
+      </div>, document.body)}
+    </>
   );
 }

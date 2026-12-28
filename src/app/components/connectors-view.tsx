@@ -90,7 +90,7 @@ ${error ? "border-[#fde7b5]" : "border-[#f2f2f2]"}
 }
 
 // Figma 10122:98024（未连接）/ 10122:98264（已连接）
-function ConnectorDialog({
+export function ConnectorDialog({
   connector,
   connected,
   error,

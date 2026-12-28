@@ -3,6 +3,7 @@ import { currentCloudSession } from "../chat/cloud-conversations";
 import { hasValidModelAccess, useModelAccess } from "../model-store";
 import { homeSuggestions } from "./project-suggestions";
 import type { Rotation } from "./suggestion-selection";
+import type { ExtensionsTab } from "../extensions/tabs";
 import type { ChatInputSend } from "../chat/types";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
@@ -171,7 +172,7 @@ function suggestInStyle(shift: number, delay: number): CSSProperties {
   } as unknown as CSSProperties;
 }
 
-function HomeView({ suggestionRounds, onSuggestionsSeen, input, onInputChange, inputTokens, onSend, attachments, onAddFiles, onRemoveAttachment, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors }: {
+function HomeView({ suggestionRounds, onSuggestionsSeen, input, onInputChange, inputTokens, onSend, attachments, onAddFiles, onRemoveAttachment, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, projects, selectedProjectId, onSelectProject, onCreateProject, onOpenConnectors, onManageExtensions }: {
   suggestionRounds: Rotation["rounds"];
   onSuggestionsSeen: (mode: SuggestMode) => void;
   input: string;
@@ -190,6 +191,7 @@ function HomeView({ suggestionRounds, onSuggestionsSeen, input, onInputChange, i
   onSelectProject: (id: number | null) => void;
   onCreateProject: (project: Omit<ProjectItem, "id">) => void;
   onOpenConnectors?: () => void;
+  onManageExtensions?: (tab: ExtensionsTab) => void;
 }) {
   const { t, locale } = useLocale();
   const { isDemoMode, usageNotice } = useDemoMode();
@@ -289,6 +291,7 @@ function HomeView({ suggestionRounds, onSuggestionsSeen, input, onInputChange, i
               workbenchMode={workbenchMode}
               onWorkbenchModeChange={onWorkbenchModeChange}
               onOpenConnectors={onOpenConnectors}
+              onManageExtensions={onManageExtensions}
             />
           </div>
           )}

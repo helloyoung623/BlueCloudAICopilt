@@ -266,7 +266,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
   );
 }
 
-function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectId, draftId, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode = false, onWorkbenchModeChange, agentRunning = false, onStop, onOpenConnectors, shadowed = false, showModeTools = true, showSlashHint = true, placeholder = "描述任务" }: {
+function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, onRemoveAttachment, hasProject = false, projectId, draftId, projectFiles, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode = false, onWorkbenchModeChange, agentRunning = false, onStop, onOpenConnectors, onManageExtensions, shadowed = false, showModeTools = true, showSlashHint = true, placeholder = "描述任务" }: {
   value: string;
   /**
    * 文字与内联 token 一起回调：两者必须同时更新，token 区间才不会错位。
@@ -293,6 +293,7 @@ function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, o
   agentRunning?: boolean;
   onStop?: () => void;
   onOpenConnectors?: () => void;
+  onManageExtensions?: (tab: ExtensionsTab) => void;
   /** 输入框本体自带阴影（首页由外层容器统一投影，对话页单独开启） */
   shadowed?: boolean;
   /** 对话页（发送消息后）隐藏 PPT 生成 / 构建工作台按钮 */
@@ -328,6 +329,7 @@ function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, o
     slashEnd?: number;
   } | null>(null);
   const paletteWrapRef = useRef<HTMLDivElement>(null);
+  const [paletteVisible, setPaletteVisible] = useState(false);
   // 输入框内联 token：value 仍是纯文本，tokens 记住每个名称在文本中的区间。
   // token 由上层（App）跟草稿一起保管：切到别的任务再回来，标记还是彩色的。
   const lastValueRef = useRef(value);
@@ -370,7 +372,10 @@ function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, o
   useEffect(() => {
     if (!palette) return;
     const closeOnOutside = (event: MouseEvent) => {
-      if (!paletteWrapRef.current?.contains(event.target as Node)) setPalette(null);
+      const target = event.target as Element;
+      if (target?.closest?.("[data-palette-connector-dialog]")) return;
+      const inside = paletteWrapRef.current?.contains(target);
+      if (!inside || (palette.source === "menu" && !target?.closest?.("[data-extension-palette-shell], [data-add-content-trigger]"))) setPalette(null);
     };
     document.addEventListener("mousedown", closeOnOutside);
     return () => document.removeEventListener("mousedown", closeOnOutside);
@@ -713,7 +718,7 @@ function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, o
     <div ref={paletteWrapRef} className="relative w-full">
     {palette && (
       <div className="absolute bottom-[calc(100%+8px)] left-0 z-20 w-full">
-        <ExtensionsPalette activeTab={palette.tab} query={palette.query} source={palette.source} onClose={closePalette} onSelect={applyExtension} />
+        <ExtensionsPalette activeTab={palette.tab} query={palette.query} source={palette.source} onClose={closePalette} onSelect={applyExtension} onManage={onManageExtensions} onVisibilityChange={setPaletteVisible} />
       </div>
     )}
     <PopoverAnchor asChild>
@@ -913,9 +918,11 @@ function ChatInput({ value, onChange, tokens, onSend, attachments, onAddFiles, o
           hasProject={hasProject}
           onAddFiles={onAddFiles}
           onSelectSource={setAttachmentSource}
-          onOpenChange={open => { if (open) setAttachmentSource(null); }}
+          onOpenChange={open => { if (open) { setAttachmentSource(null); setPalette(null); } }}
           onOpenConnectors={onOpenConnectors}
           onOpenExtensions={openPalette}
+          extensionsOpen={palette !== null && paletteVisible}
+          onCloseExtensions={closePalette}
           menuClassName="w-[240px]"
         />
         {/* PPT 生成与构建工作台互斥：选中一个时另一个消失，取消选中后两个都回来；对话页不显示 */}

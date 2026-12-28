@@ -63,6 +63,8 @@ export function AddContentMenu({
   onOpenChange,
   onOpenConnectors,
   onOpenExtensions,
+  extensionsOpen = false,
+  onCloseExtensions,
 }: {
   // 无项目时隐藏「从项目资料中添加」，与输入框保持一致
   hasProject: boolean;
@@ -80,6 +82,8 @@ export function AddContentMenu({
   // 传入后，专家/技能/连接器三项点击唤起「拓展 plan」大面板并定位到对应分组；
   // 未传时保留原占位行为，兼容自动化弹窗等复用处。
   onOpenExtensions?: (tab: ExtensionsTab) => void;
+  extensionsOpen?: boolean;
+  onCloseExtensions?: () => void;
 }) {
   const { t } = useLocale();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -159,17 +163,21 @@ export function AddContentMenu({
       <SmallTip
         label={t("添加文件、技能、专家、连接器等")}
         side="top"
-        open={tipOpen && !open}
-        onOpenChange={next => setTipOpen(next && !open)}
+        open={tipOpen && !open && !extensionsOpen}
+        onOpenChange={next => setTipOpen(next && !open && !extensionsOpen)}
       >
         <button
           ref={buttonRef}
           type="button"
           aria-label={t("添加内容")}
           aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={() => setMenuOpen(!open)}
-          className={`flex size-[30px] cursor-pointer items-center justify-center rounded-full border-0 ${open ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}
+          aria-expanded={open || extensionsOpen}
+          data-add-content-trigger=""
+          onClick={() => {
+            if (extensionsOpen) { onCloseExtensions?.(); setTipOpen(false); return; }
+            setMenuOpen(!open);
+          }}
+          className={`flex size-[30px] cursor-pointer items-center justify-center rounded-full border-0 ${open || extensionsOpen ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}
         >
           {/* 展开时 + 顺时针转 45° 变「×」：用同一个图标转出来，不换切图，收起时自然转回 */}
           <img src={iconSrc} alt="" className={`${iconClassName ?? ""} transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "rotate-45" : ""}`} />

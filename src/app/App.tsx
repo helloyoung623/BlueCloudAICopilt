@@ -2448,6 +2448,7 @@ export default function App() {
                 setWorkbenchPanelOpen(true);
               }}
               onOpenConnectors={handleOpenConnectors}
+              onManageExtensions={handleOpenExtensions}
               onResolveDeletionApproval={resolveLiveDeletionApproval}
               onRetryApprovalVerification={retryApprovalVerification}
               onConnectorDecision={(conversationId, requestId, decision) => {
@@ -2575,6 +2576,7 @@ export default function App() {
                   workbenchMode,
                   onWorkbenchModeChange: (selected: boolean) => { setWorkbenchMode(selected); if (selected) setPptGeneration(false); },
                   onOpenConnectors: handleOpenConnectors,
+                  onManageExtensions: handleOpenExtensions,
                 }}
               />
           : <HomeView
@@ -2601,6 +2603,7 @@ export default function App() {
                 selectHomeProject(id);
               }}
               onOpenConnectors={handleOpenConnectors}
+              onManageExtensions={handleOpenExtensions}
             />
         }
         {panelOpen && !panelFullscreen && !panelCompact && (
