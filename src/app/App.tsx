@@ -14,6 +14,7 @@ import { useAppPersistence } from "./use-app-persistence";
 import { PPT_FOLLOW_UPS, PPT_ARTIFACT_NAME } from "./chat/demo-responses";
 import { useWorkbench } from "./workbench/use-workbench";
 import { useChatDrafts } from "./chat/use-chat-drafts";
+import { FileDropOverlay } from "./components/file-drop-overlay";
 import { useApprovalVerification } from "./chat/use-approval-verification";
 import { useApprovalDecisions } from "./chat/use-approval-decisions";
 import { useProjectPersistence } from "./projects/use-project-persistence";
@@ -304,7 +305,7 @@ export default function App() {
   });
   const {
     setInput, currentAttachments, writeAttachments, draftScopeRef, input, replaceAttachments,
-    setInputDrafts, setInputTokenDrafts, forgetAttachmentDrafts, dragDepth, setDragActive,
+    setInputDrafts, setInputTokenDrafts, forgetAttachmentDrafts, setDragActive,
     handleAddFiles, inputTokens, handleInputChange, attachments, handleRemoveAttachment,
     selectHomeProject, dragActive,
   } = drafts;
@@ -1776,16 +1777,63 @@ export default function App() {
       }, delay);
     }
   };
-  const isFileDrag = (event: React.DragEvent) => Array.from(event.dataTransfer.types).includes("Files");
+  const [fileDropTaskId, setFileDropTaskId] = useState<number | null>(null);
+  const isFileDrag = (event: React.DragEvent | DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes("Files");
+  const fileDropTarget = (target: EventTarget | null) => {
+    if (!(target instanceof Element)) return null;
+    const row = target.closest<HTMLElement>(".sidebar-scroll [data-sidebar-drag-row^='task:']");
+    if (row) {
+      const id = Number(row.dataset.sidebarDragRow?.slice(5));
+      if (history.some(item => item.id === id)) return { kind: "conversation" as const, conversationId: id };
+    }
+    if (detailContentRef.current?.contains(target)) return { kind: "current" as const };
+    return null;
+  };
+  const clearFileDrag = useCallback(() => { setDragActive(false); setFileDropTaskId(null); }, [setDragActive]);
+  const handleFileDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault();
+    const target = fileDropTarget(event.target);
+    event.dataTransfer.dropEffect = target ? "copy" : "none";
+    setDragActive(target?.kind === "current");
+    setFileDropTaskId(target?.kind === "conversation" ? target.conversationId : null);
+  };
+  const handleFileDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!isFileDrag(event)) return;
+    if (event.relatedTarget instanceof Element && event.currentTarget.contains(event.relatedTarget)) return;
+    clearFileDrag();
+  };
   const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
     if (!isFileDrag(event)) return;
     event.preventDefault();
-    dragDepth.current = 0;
-    setDragActive(false);
+    clearFileDrag();
+    const target = fileDropTarget(event.target);
+    if (!target) return; // 不允许投放到项目/分组标题/其它导航入口，不让浏览器打开文件。
     const files = Array.from(event.dataTransfer.files);
-    if (files.length) handleAddFiles(files);
-    else toast.error("暂不支持上传文件夹");
+    if (!files.length) { toast.error("暂不支持上传文件夹"); return; }
+    if (target.kind === "conversation") {
+      handleSelectHistory(target.conversationId);
+      handleAddFiles(files, target); // 显式写入目标会话槽，不能依赖 React 切换后的当前草稿。
+    } else handleAddFiles(files);
   };
+  useEffect(() => {
+    const preventFileNavigation = (event: DragEvent) => {
+      if (!isFileDrag(event)) return;
+      if (!event.defaultPrevented) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = "none"; }
+      if (event.type === "drop") clearFileDrag();
+    };
+    const leaveWindow = (event: DragEvent) => {
+      if (event.relatedTarget === null && (event.clientX <= 0 || event.clientY <= 0 || event.clientX >= window.innerWidth || event.clientY >= window.innerHeight)) clearFileDrag();
+    };
+    window.addEventListener("dragover", preventFileNavigation);
+    window.addEventListener("drop", preventFileNavigation);
+    window.addEventListener("dragleave", leaveWindow);
+    window.addEventListener("dragend", clearFileDrag);
+    window.addEventListener("blur", clearFileDrag);
+    return () => { window.removeEventListener("dragover", preventFileNavigation); window.removeEventListener("drop", preventFileNavigation); window.removeEventListener("dragleave", leaveWindow); window.removeEventListener("dragend", clearFileDrag); window.removeEventListener("blur", clearFileDrag); };
+  }, [clearFileDrag]);
+  useEffect(clearFileDrag, [isDemoMode, clearFileDrag]);
+
 
   // 当前会话是否在生成中：请求开始 → 正文结束（answer.end）之间为真，
   // 思考、工具执行、正文流式输出三个阶段都能停。
@@ -2112,6 +2160,10 @@ export default function App() {
     <div
       className={`app-shell w-screen h-screen flex flex-row overflow-hidden relative ${sidebarDragging && !sidebarFoldMotion.active ? "app-shell--no-transition" : ""}`}
       style={{ "--nav-width": `${isMobile || !sidebarOpen ? 0 : sidebarWidth}px` } as React.CSSProperties}
+      onDragEnter={handleFileDragOver}
+      onDragOver={handleFileDragOver}
+      onDragLeave={handleFileDragLeave}
+      onDrop={handleDrop}
     >
       <ConversationDomainProvider value={conversationDomain}>
       <SidebarHost
@@ -2132,29 +2184,14 @@ export default function App() {
         activeProjectId={activeProjectId}
         activeWorkbenchId={activeWorkbenchId}
         cloudWorkbenchSources={cloudWorkbenchSources}
+        fileDropTaskId={fileDropTaskId}
       />
       </ConversationDomainProvider>
       {/* main content: header always at App level so sidebar can never affect it */}
       <div
         ref={detailContentRef}
         className="chat-layout relative z-20 flex min-h-0 min-w-[320px] flex-1 flex-col bg-white p-0"
-        onDragEnter={event => {
-          if (!isFileDrag(event)) return;
-          event.preventDefault();
-          dragDepth.current += 1;
-          setDragActive(true);
-        }}
-        onDragOver={event => {
-          if (!isFileDrag(event)) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = "copy";
-        }}
-        onDragLeave={event => {
-          if (!isFileDrag(event)) return;
-          dragDepth.current = Math.max(0, dragDepth.current - 1);
-          if (!dragDepth.current) setDragActive(false);
-        }}
-        onDrop={handleDrop}
+
       >
         {/* 首页背景层（点阵 + 开场 5s shader 光效）：挂在主内容区最外层，absolute inset-0
             连顶栏一起盖满，避免顶部出现白色缺口。仅首页挂载；负 z 在白底之上、内容之下。 */}
@@ -2565,13 +2602,7 @@ export default function App() {
           onConfirm={handleConfirmDeleteChatTask}
         />
         {dragActive && (
-          <div className="pointer-events-none absolute inset-0 z-[100] flex items-center justify-center bg-white/80 backdrop-blur-[1px]">
-            <div className="flex flex-col items-center gap-[8px] rounded-[16px] border-2 border-dashed border-[#1e63f5] px-[40px] py-[32px] text-center text-[16px] text-[rgba(0,0,0,0.88)]">
-              <span className="text-[28px] leading-none text-[#1e63f5]">+</span>
-              <span>{t("文件拖放到此处即可上传")}</span>
-              <span className="text-[12px] text-[rgba(0,0,0,0.38)]">{t("支持图片、PDF、Office 文档及常见文本文件")}</span>
-            </div>
-          </div>
+          <FileDropOverlay />
         )}
       </div>
       {/* 会话里点自动化卡片 → 右侧详情栏（Figma 9787:71282 / 9925:54837）；

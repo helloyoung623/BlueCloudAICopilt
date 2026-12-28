@@ -602,7 +602,7 @@ function useStandaloneTaskMotion(
  * 列表滚动到底部自动加载，每批 10 条，「没有更多了」仅在发生一次加载后出现
  * ------------------------------------------------------------------ */
 
-function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenExtensions, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, extensionsOpen, activeProjectId, activeWorkbenchId, cloudWorkbenchSources, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, onOpenWorkbench, mobile = false, width, onWidthChange, onDraggingChange, onFoldChange }: {
+function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenExtensions, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, extensionsOpen, activeProjectId, activeWorkbenchId, cloudWorkbenchSources, fileDropTaskId = null, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, onOpenWorkbench, mobile = false, width, onWidthChange, onDraggingChange, onFoldChange }: {
   onSearch: () => void;
   mobile?: boolean;
   // 侧边栏宽度：桌面端可拖右边缘调整，由 App 持有（窄屏自动收起的阈值要跟着实际宽度走）
@@ -637,6 +637,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   /** 当前右侧打开的工作台 id（artifact id 或 spec key）；导航项命中它时高亮。 */
   activeWorkbenchId?: string | null;
   cloudWorkbenchSources?: Record<string,{conversationId:number;taskTitle?:string}>;
+  fileDropTaskId?: number | null;
   onSelect: (id: number) => void;
   onSelectProject: (id: number) => void;
 }) {
@@ -882,6 +883,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   }, [itemDragging]);
   const dragItemProps = (item: SidebarDragItem) => ({
     "data-sidebar-drag-row": item.key,
+    "data-sidebar-file-drop-target": item.kind === "task" && fileDropTaskId === item.id ? "" : undefined,
+    style: item.kind === "task" && fileDropTaskId === item.id ? { backgroundColor: "#f7f7f7" } : undefined,
     onPointerDown: (event: React.PointerEvent) => beginDrag(event, item),
   });
   /** 拖拽中的原位行：不要灰底占位，只把标题文字压到 26% 灰（Figma 拖拽态）。 */

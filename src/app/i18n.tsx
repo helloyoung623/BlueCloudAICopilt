@@ -204,6 +204,7 @@ const englishTranslations: Record<string, string> = {
   "在 Outlook 中打开": "Open in Outlook",
   "PPT文件名称": "PPT file name",
   "文件拖放到此处即可上传": "Drop files here to upload",
+  "支持以下文件格式及大小：": "Supported file formats and sizes:",
   "支持图片、PDF、Office 文档及常见文本文件": "Images, PDFs, Office documents, and common text files are supported",
   "放映": "Present",
   "点击任意处退出放映": "Click anywhere to exit presentation",

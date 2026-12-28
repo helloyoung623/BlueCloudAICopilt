@@ -316,7 +316,6 @@ export function useChatDrafts({
     setSelectedProjectId(projectId);
   }, [currentAttachments, moveAttachments]);
   const [dragActive, setDragActive] = useState(false);
-  const dragDepth = useRef(0);
 
   // 清空草稿附件：默认清当前槽，也可以指定槽（发送时清的是「发起发送那一槽」）。
   const clearDraftAttachments = useCallback((revokePreviews: boolean, scope?: InputDraftScope) => {
@@ -358,7 +357,9 @@ export function useChatDrafts({
     setAttachmentSlots(updated);
   }, []);
 
-  const handleAddFiles = useCallback((files: File[]) => {
+  const handleAddFiles = useCallback((files: File[], scope?: InputDraftScope) => {
+    const scopeKey = inputDraftScopeKey(scope ?? draftScopeRef.current);
+    const targetAttachments = () => attachmentSlotsRef.current[scopeKey] ?? EMPTY_ATTACHMENTS;
     const accepted: File[] = [];
     let unsupportedCount = 0;
     let oversizedCount = 0;
@@ -378,7 +379,7 @@ export function useChatDrafts({
         oversizedCount += 1;
       } else if (validationError === "empty") {
         emptyCount += 1;
-      } else if (currentAttachments().length + accepted.length >= MAX_ATTACHMENTS) {
+      } else if (targetAttachments().length + accepted.length >= MAX_ATTACHMENTS) {
         overLimitCount += 1;
       } else {
         accepted.push(file);
@@ -420,10 +421,10 @@ export function useChatDrafts({
       const virtual = readVirtualFile(file);
       if (!virtual) return [];
       // 去重：有来源标识时按来源+条目判重（不同站点同名文件夹互不冲突）；否则沿用同名去重
-      if (currentAttachments().some(item => virtual.origin
+      if (targetAttachments().some(item => virtual.origin
         ? item.origin === virtual.origin
         : item.name === file.name)) return [];
-      if (currentAttachments().length + added.length >= MAX_ATTACHMENTS) return [];
+      if (targetAttachments().length + added.length >= MAX_ATTACHMENTS) return [];
       const extension = getAttachmentExtension(file.name);
       return [{
         id: `virtual-${Date.now()}-${index}-${Math.random().toString(36).slice(2)}`,
@@ -443,7 +444,6 @@ export function useChatDrafts({
     const next = [...added, ...virtuals];
     if (!next.length) return;
     // 附件属于「添加时所在的那一槽」：切到别的任务后上传状态照样推进，回来时是就绪的。
-    const scopeKey = inputDraftScopeKey(draftScopeRef.current);
     writeAttachments(scopeKey, current => [...current, ...next]);
 
     added.forEach(attachment => {
@@ -459,7 +459,7 @@ export function useChatDrafts({
       }, 500);
       uploadTimers.current.set(attachment.id, markProcessing);
     });
-  }, [currentAttachments, updateAttachmentEverywhere, writeAttachments]);
+  }, [updateAttachmentEverywhere, writeAttachments]);
 
   useEffect(() => () => {
     uploadTimers.current.forEach(timer => window.clearTimeout(timer));
@@ -473,7 +473,7 @@ export function useChatDrafts({
     setInput, currentAttachments, writeAttachments, draftScopeRef, input, clearDraftAttachments,
     inputDraftsRef, inputTokenDraftsRef, attachmentSlotsRef, pendingSentDraftsRef,
     releaseSentDraft, moveDraftToScope, replaceAttachments, setInputDrafts, setInputTokenDrafts,
-    forgetAttachmentDrafts, dragDepth, setDragActive, handleAddFiles, inputTokens,
+    forgetAttachmentDrafts, setDragActive, handleAddFiles, inputTokens,
     handleInputChange, attachments, handleRemoveAttachment, selectHomeProject,
     dragActive,
   };
