@@ -131,7 +131,7 @@ test("点击历史刻度平滑跳转，激活态随之更新", async () => {
     const restFrames = flash.frames.filter(color => /247, 247, 247|#f7f7f7/i.test(color));
     assert.ok(lightBlueFrames.length >= 2, `应浅蓝闪烁两次 [${flash.frames.join(" → ")}]`);
     assert.ok(restFrames.length >= 2, `两次呼吸之间应回到原底色 [${flash.frames.join(" → ")}]`);
-    assert.equal(flash.duration, 3200, "闪烁时长与资料库定位一致（3.2s）");
+    assert.equal(flash.duration, 2400, "闪烁时长与资料库定位一致（2.4s）");
     assert.equal(flash.frames[0].includes("235, 244, 255") || flash.frames[0].includes("#EBF4FF"), true,
       `落位瞬间就应该是浅蓝，不能先闪回灰 [${flash.frames.join(" → ")}]`);
     assert.equal(flash.textColor, "rgba(0, 0, 0, 0.88)", "文字颜色不受闪烁影响");
