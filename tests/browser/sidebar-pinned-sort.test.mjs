@@ -236,3 +236,45 @@ test("条目拖动时顶部及底部非落点、额度、左侧调宽线均不�
    await page.waitForFunction((s,b)=>Number(document.querySelector(s).getAttribute("aria-valuenow"))===b,{},separator,before);
  },{...opts,path:"?demo=sidebar"});
 });
+
+
+test("侧栏三组标题仅吸顶时出现8px白色遮罩，回到原位消失且不占布局", async()=>{
+  await withPage(browser, app, async({page,mock,errors})=>{
+    const rows=Array.from({length:38},(_,i)=>task(i+11,1000-i,i<8));
+    mock.cloudRows.set(A,{revision:1,conversations:rows});
+    mock.cloudProjects.set(A,{revision:1,projects:Array.from({length:8},(_,i)=>({...project(i+200),pinned:false}))});
+    await login(page,A);
+    const selector='[data-sidebar-sticky-heading]';
+    await page.waitForFunction(s=>document.querySelectorAll(s).length===3,{},selector);
+    const maskState=()=>page.$$eval(selector,heads=>heads.map(h=>{
+      const after=getComputedStyle(h,"::after");
+      return {group:h.dataset.sidebarStickyHeading,mask:after.content!=="none",height:after.height,color:after.backgroundColor,pointer:after.pointerEvents,headingHeight:h.getBoundingClientRect().height};
+    }));
+    const initial=await maskState();
+    assert.ok(initial.every(x=>!x.mask));
+    for (const group of ["pinned","projects","tasks"]) {
+      await page.evaluate(group=>{const scroller=document.querySelector(".sidebar-scroll"),h=document.querySelector(`[data-sidebar-sticky-heading="${group}"]`);scroller.scrollTop=0;scroller.scrollTop=h.parentElement.getBoundingClientRect().top-scroller.getBoundingClientRect().top+20;},group);
+      await page.waitForFunction(group=>getComputedStyle(document.querySelector(`[data-sidebar-sticky-heading="${group}"]`),"::after").height==="8px",{},group);
+      const states=await maskState();
+      const active=states.filter(x=>x.mask);
+      assert.equal(active.length,1);
+      assert.deepEqual(active.map(({group,height,color,pointer})=>({group,height,color,pointer})),[{group,height:"8px",color:"rgb(255, 255, 255)",pointer:"none"}]);
+      assert.deepEqual(states.map(x=>x.headingHeight),initial.map(x=>x.headingHeight),"标题高度不变");
+      if (group === "pinned") {
+        await select(page,"manual");
+        const source=await page.$("[data-sidebar-pinned-task='14']"), target=await page.$("[data-sidebar-pinned-task='12']");
+        const a=await source.boundingBox(), b=await target.boundingBox();
+        await page.mouse.move(a.x+45,a.y+a.height/2);await page.mouse.down();
+        await page.mouse.move(b.x+45,b.y+5,{steps:12});
+        await page.waitForSelector("[data-sidebar-pinned-drop-indicator]");
+        assert.ok((await maskState()).every(x=>!x.mask),"吸顶拖拽时遮罩不能盖住插入线");
+        await page.keyboard.press("Escape");await page.mouse.up();
+        await page.waitForFunction(()=>!document.querySelector("[data-sidebar-drag-clone]"));
+        await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-sidebar-sticky-heading="pinned"]'),"::after").height==="8px");
+      }
+    }
+    await page.evaluate(()=>{document.querySelector(".sidebar-scroll").scrollTop=0;});
+    await page.waitForFunction(s=>[...document.querySelectorAll(s)].every(h=>getComputedStyle(h,"::after").content==="none"),{},selector);
+    assert.deepEqual(errors,[]);
+  },{...opts,login:false,modelAutostart:false,ready:async()=>{}});
+});
