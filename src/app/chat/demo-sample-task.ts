@@ -5,7 +5,11 @@
 // public/assets/demo-samples 下的真实字节。
 //
 // 幂等：任务 id 固定；初始化只在任务不存在时补一次，绝不覆盖用户已有的同名任务。
-// 隔离：只���演示模式注入，样例字节只落在浏览器本地，不进账号、不进 Supabase。
+// 隔离：只在演示模式注入，样例字节只落在浏览器本地，不进账号、不进 Supabase。
+//
+// 落盘约定：演示样例的图片附件只活在内存里（真实字节按需取回），
+// 落盘时会被剥掉 —— 演示数据里因此不会出现「用户上传附件」，与既有不变量一致；
+// 刷新后打开这条任务时按下面的布局重新挂回附件与真实字节。
 
 import { bindAttachment } from "./materials";
 import { getAttachmentExtension } from "../components/attachment-tray";
@@ -18,7 +22,6 @@ import {
   demoSampleByKey,
   demoSampleId,
   demoSampleKeyFromId,
-  loadDemoSampleArtifact,
   loadDemoSampleArtifacts,
   loadDemoSampleBlob,
 } from "../preview/demo-samples";
@@ -60,7 +63,30 @@ function sampleOf(key: string): DemoSample {
   return sample;
 }
 
-/** 种子里的附件：先落元信息，真实字节在打开任务时补上（见 hydrateDemoSampleAttachments）。 */
+/**
+ * 任务的消息布局。
+ * 顺序和既有演示任务一致：需求 → 执行过程 → 回复，回复里挂着真实产物；
+ * 资料库的「定位到消息位置」依赖这个结构（产物消息前面必须是需求与执行过程）。
+ */
+const DEMO_SAMPLE_LAYOUT: { role: Message["role"]; text: string; attachmentKeys?: readonly string[]; artifactKeys?: readonly string[] }[] = [
+  { role: "user", text: "先看看这张现场照片。", attachmentKeys: ["image-single"] },
+  { role: "process", text: "已收到现场照片，准备按原始字节解析。" },
+  { role: "user", text: "这几份文档和邮件也一起过一遍。" },
+  { role: "process", text: "正在解析 12 份文件：PDF / Word / PPT / Excel / Markdown / 邮件。" },
+  { role: "ai", text: "样例文件都在下面，点开就是这些文件的真实字节。", artifactKeys: DEMO_SAMPLE_LIBRARY_KEYS },
+  { role: "user", text: "最后再看这三张图：一张横图、一张竖图、一张宽幅。", attachmentKeys: DEMO_SAMPLE_GROUP_KEYS },
+  { role: "ai", text: "三张图已就位，预览区可以左右切换，也可以点缩略图直接跳。" },
+];
+
+/** 产物那条消息的下标：定位来源时用。 */
+export const DEMO_SAMPLE_ARTIFACT_MESSAGE_INDEX = DEMO_SAMPLE_LAYOUT.findIndex(item => item.role === "ai" && item.artifactKeys?.length);
+
+/** 附件挂在哪条消息上：刷新后按这个布局重新挂回。 */
+const DEMO_SAMPLE_ATTACHMENT_PLAN = DEMO_SAMPLE_LAYOUT
+  .map((item, index) => ({ index, keys: item.attachmentKeys ?? [] }))
+  .filter(item => item.keys.length);
+
+/** 种子里的附件：先落元信息，真实字节在打开任务时补上（见 hydrateDemoSampleMessages）。 */
 function seedAttachment(sample: DemoSample): ChatAttachment {
   return {
     id: demoSampleId(sample.key),
@@ -76,29 +102,24 @@ function seedAttachment(sample: DemoSample): ChatAttachment {
 
 /** 演示样例任务：单图一组、多图组一组、文档与邮件一组。 */
 export function buildDemoSampleTask(): HistoryItem {
-  const single = seedAttachment(sampleOf("image-single"));
-  const group = DEMO_SAMPLE_GROUP_KEYS.map(key => seedAttachment(sampleOf(key)));
-  const artifacts = DEMO_SAMPLE_LIBRARY_KEYS.map(key => demoSampleArtifact(sampleOf(key)));
-  const messages: Message[] = [
-    { role: "user", text: "先看看这张现场照片。", instant: true, at: demoMessageAt(0), attachments: [single] },
-    { role: "ai", text: "收到，现场照片已就位。", instant: true, at: demoMessageAt(1) },
-    { role: "user", text: "这几份文档和邮件也一起过一遍。", instant: true, at: demoMessageAt(2) },
-    {
-      role: "ai",
-      text: "样例文件都在下面，点开就是这些文件的真实字节。",
-      instant: true,
-      at: demoMessageAt(3),
-      artifacts,
-    },
-    { role: "user", text: "最后再看这三张图：一张横图、一张竖图、一张宽幅。", instant: true, at: demoMessageAt(4), attachments: group },
-    { role: "ai", text: "三张图已就位，预览区可以左右切换，也可以点缩略图直接跳。", instant: true, at: demoMessageAt(5) },
-  ];
+  const messages: Message[] = DEMO_SAMPLE_LAYOUT.map((item, index) => ({
+    role: item.role,
+    text: item.text,
+    instant: true,
+    at: demoMessageAt(index),
+    ...(item.attachmentKeys?.length
+      ? { attachments: item.attachmentKeys.map(key => seedAttachment(sampleOf(key))) }
+      : {}),
+    ...(item.artifactKeys?.length
+      ? { artifacts: item.artifactKeys.map(key => demoSampleArtifact(sampleOf(key))) }
+      : {}),
+  }));
   return { id: DEMO_SAMPLE_TASK_ID, title: DEMO_SAMPLE_TASK_TITLE, messages, createdAt: demoMessageAt(0) };
 }
 
 /**
  * 这条会话里的演示样例是不是还没就绪。
- * 附件要等真实字节（落盘时 File 被剥掉），产物要等字节登记进浏览器文件库。
+ * 附件要等真实字节（落盘时附件整条被剥掉），产物要等字节登记进浏览器文件库。
  */
 export function demoSampleMessagesNeedHydration(messages: Message[]): boolean {
   return messages.some(message =>
@@ -107,13 +128,18 @@ export function demoSampleMessagesNeedHydration(messages: Message[]): boolean {
       const key = demoSampleKeyOf(attachment.id);
       const sample = key ? demoSampleByKey(key) : undefined;
       return Boolean(sample) && attachment.file?.size !== sample!.bytes;
+    }) ||
+    // 落盘后的副本里附件整条被剥掉了：按布局检查该挂的地方是不是空的。
+    DEMO_SAMPLE_ATTACHMENT_PLAN.some(plan => {
+      const attachments = messages[plan.index]?.attachments ?? [];
+      return plan.keys.some(key => !attachments.some(attachment => demoSampleKeyOf(attachment.id) === key));
     }));
 }
 
 /**
  * 给演示样例补上真实字节。
  * 产物：把字节登记进浏览器文件库（预览与下载都读它）；
- * 附件：换成带真实字节的 File 并重新绑定归属（落盘时 File 会被剥掉，刷新后要重新取回）。
+ * 附件：按布局挂回样例附件并换上带真实字节的 File（落盘时附件被剥掉，刷新后要重新挂）。
  * 用户自己的附件与产物一律不碰。没有变化时返回 null，调用方不必重写会话。
  */
 export async function hydrateDemoSampleMessages(messages: Message[]): Promise<Message[] | null> {
@@ -121,27 +147,27 @@ export async function hydrateDemoSampleMessages(messages: Message[]): Promise<Me
     .filter(artifact => Boolean(demoSampleKeyFromId(artifact.id)));
   if (sampleArtifacts.length) await loadDemoSampleArtifacts(sampleArtifacts);
   let changed = false;
-  const next: Message[] = [];
-  for (const message of messages) {
-    if (!message.attachments?.length) {
-      next.push(message);
-      continue;
-    }
+  const next: Message[] = messages.map(message => ({ ...message }));
+  for (const plan of DEMO_SAMPLE_ATTACHMENT_PLAN) {
+    const message = next[plan.index];
+    if (!message) continue;
+    const existing = message.attachments ?? [];
     const attachments: ChatAttachment[] = [];
-    for (const attachment of message.attachments) {
-      const key = demoSampleKeyOf(attachment.id);
-      const sample = key ? demoSampleByKey(key) : undefined;
-      if (!sample) {
-        attachments.push(attachment);
-        continue;
-      }
-      if (attachment.file?.size === sample.bytes) {
-        attachments.push(attachment);
+    // 先放用户自己的附件，再按布局放样例附件（顺序固定，相册顺序稳定）。
+    for (const attachment of existing) {
+      if (demoSampleKeyOf(attachment.id)) continue;
+      attachments.push(attachment);
+    }
+    for (const key of plan.keys) {
+      const sample = sampleOf(key);
+      const previous = existing.find(attachment => demoSampleKeyOf(attachment.id) === key);
+      if (previous?.file?.size === sample.bytes) {
+        attachments.push(previous);
         continue;
       }
       const blob = await loadDemoSampleBlob(sample);
       if (!blob) {
-        attachments.push(attachment);
+        if (previous) attachments.push(previous);
         continue;
       }
       const file = new File([blob], sample.name, { type: sample.mime });
@@ -149,7 +175,7 @@ export async function hydrateDemoSampleMessages(messages: Message[]): Promise<Me
       bindAttachment(file, true, null);
       changed = true;
       attachments.push({
-        ...attachment,
+        ...(previous ?? seedAttachment(sample)),
         file,
         size: blob.size,
         extension: getAttachmentExtension(sample.name),
@@ -158,7 +184,11 @@ export async function hydrateDemoSampleMessages(messages: Message[]): Promise<Me
         status: "ready",
       });
     }
-    next.push(changed ? { ...message, attachments } : message);
+    if (attachments.length !== existing.length
+      || attachments.some((attachment, index) => attachment !== existing[index])) {
+      changed = true;
+      next[plan.index] = { ...message, attachments };
+    }
   }
   return changed ? next : null;
 }
@@ -173,14 +203,10 @@ export function allDemoSamples(): DemoSample[] {
   return DEMO_SAMPLES;
 }
 
-/** 演示样例任务里挂产物那条消息的下标：定位来源时用。 */
-export const DEMO_SAMPLE_ARTIFACT_MESSAGE_INDEX = 3;
-
 /**
  * 补上演示样例任务。
  * 幂等：任务 id 固定，已经存在就原样保留，绝不覆盖用户改过的同名任务。
- * 这条任务不进落盘基线 —— 演示模式的落盘基线只放「最初的 mock」，
- * 每次进演示模式都重新注入一份干净的样例任务。
+ * 演示种子每次回到「最初的 mock」，所以这条任务每次进入演示模式都重新注入一份干净的。
  */
 export function insertDemoSampleTask(conversations: HistoryItem[]): HistoryItem[] {
   if (conversations.some(item => item.id === DEMO_SAMPLE_TASK_ID)) return conversations;

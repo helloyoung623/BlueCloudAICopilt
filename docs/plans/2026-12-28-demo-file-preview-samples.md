@@ -43,6 +43,10 @@ PR #256 已经把「文件预览」做完整并通过验收（真实 PDF / DOCX 
 - 载体：沿用现有结构 —— 任务用 `Message.attachments`（`ChatAttachment`）与
   `TaskArtifact{source:"report"}`，项目用 `ProjectFile.blob`，资料库用 `LibraryFile.demoSample`。
   不新增页面、不改导航、不改预览 UI。
+- 落盘：演示样例的附件只活在内存里（真实字节按需取回），落盘时整条剥掉 ——
+  演示数据里因此不会出现「用户上传附件」，与既有不变量一致；刷新后打开样例任务时
+  按布局重新挂回附件与字节。样例任务的消息结构沿用既有演示任务：
+  需求 → 执行过程 → 回复（产物挂在回复里），资料库「定位到消息位置」依赖这个结构。
 - 隔离：只在演示模式初始化；数据落在浏览器本地（IndexedDB / 内存），
   不写 Google 账号、Supabase 或生产私有资料库。
 - 幂等：样例 id 固定（`demo-sample:<key>`）；初始化只补缺失项，不重复添加、

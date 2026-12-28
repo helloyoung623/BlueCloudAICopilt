@@ -74,6 +74,9 @@ demo and real accounts never share data. Samples reuse the existing preview
 path (the file-content store plus a report-sourced artifact) instead of new
 preview branches, and must not change the preview UI, layout, icons, motion,
 or the download, close, and fullscreen behaviour that were already accepted.
+Sample attachments stay in memory only: their bytes are fetched on demand and
+persistence strips the whole attachment, so persisted demo data never contains
+user-uploaded attachments and the seeded demo library stays AI-products-only.
 
 ## Library prototype
 

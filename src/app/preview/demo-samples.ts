@@ -11,6 +11,7 @@
 // ・字节按需取：某个入口真的要用到某个样例时才去取，取过一次就在会话内缓存。
 
 import { putFileContent } from "../projects/file-content-store.ts";
+import { DEMO_SAMPLE_ID_PREFIX, demoSampleKeyFromId } from "./demo-sample-ids.ts";
 import { formatFileSize } from "../components/file-size.ts";
 import type { TaskArtifact, TaskArtifactExtension } from "../components/task-artifacts";
 
@@ -58,10 +59,7 @@ export function demoSampleId(key: string): string {
   return `demo-sample:${key}`;
 }
 
-/** 从产物 / 附件 id 反推样例 key：不是演示样例就返回 undefined。 */
-export function demoSampleKeyFromId(id: string): string | undefined {
-  return id.startsWith("demo-sample:") ? id.slice("demo-sample:".length) : undefined;
-}
+export { DEMO_SAMPLE_ID_PREFIX, demoSampleKeyFromId, isDemoSampleId } from "./demo-sample-ids.ts";
 
 export function demoSampleAsset(sample: DemoSample): string {
   return `/assets/demo-samples/${sample.file}`;

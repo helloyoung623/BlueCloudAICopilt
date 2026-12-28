@@ -22,6 +22,7 @@ import {
   DEMO_SAMPLE_ARTIFACT_MESSAGE_INDEX, DEMO_SAMPLE_TASK_ID, DEMO_SAMPLE_TASK_TITLE,
   demoSampleArtifacts, insertDemoSampleTask,
 } from "./chat/demo-sample-task.ts";
+import { isDemoSampleId } from "./preview/demo-sample-ids.ts";
 import {
   buildDemoLibrarySources, isUntouchedIntermediateDemoMessages, isUntouchedLegacyDemoMessages,
   loadSourceLinks, saveSourceLinks, sourceLinkErrorText,
@@ -44,14 +45,25 @@ function stripBlobFromAttachment(attachment: ChatAttachment): ChatAttachment {
   return rest as unknown as ChatAttachment;
 }
 
+// 演示会话落盘统一走这里：剥掉不可序列化的 Blob / File / 临时 URL，
+// 并把演示样例的附件整条去掉（样例附件只在内存里，真实字节按需取回）。
+// 演示数据里因此不会出现「用户上传附件」，与既有不变量一致。
+function saveDemoConversations(key: string, conversations: HistoryItem[]): boolean {
+  return saveDemoSeed(key, sanitizeConversationsForPersist(conversations));
+}
+
 export function sanitizeConversationsForPersist(conversations: HistoryItem[]): HistoryItem[] {
   return conversations.map(item => ({
     ...item,
-    messages: item.messages.map(message => (
-      message.attachments?.length
-        ? { ...message, attachments: message.attachments.map(stripBlobFromAttachment) }
-        : message
-    )),
+    messages: item.messages.map(message => {
+      if (!message.attachments?.length) return message;
+      // 演示样例的附件只活在内存里：真实字节按需取回，落盘不留附件，
+      // 演示数据里因此不会出现「用户上传附件」（与既有不变量一致）。
+      // 刷新后打开演示样例任务时，按布局重新挂回附件与字节。
+      const kept = message.attachments.filter(attachment => !isDemoSampleId(attachment.id));
+      if (!kept.length) return { ...message, attachments: undefined };
+      return { ...message, attachments: kept.map(stripBlobFromAttachment) };
+    }),
   }));
 }
 
@@ -150,7 +162,7 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
   // 先落任务，再落关联：关联不会先于任务出现。
   // 这里跑的是种子注入/升级，属于初始 mock 基线，写进 localStorage 供刷新回退读；
   // 用户后续上传文件等来源关联走 saveSourceLinks(true, modeStorage, ...)，只写内存。
-  if (tasksChanged && !saveDemoSeed(conversationsKey, nextConversations)) {
+  if (tasksChanged && !saveDemoConversations(conversationsKey, nextConversations)) {
     reportDemoLoadError("演示任务保存失败，资料库来源未初始化", { id: "library-source-link" });
     return conversations;
   }
@@ -204,7 +216,7 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
     conversations = DEMO_TASKS;
     projects = SIDEBAR_DEMO_PROJECTS;
     automationTasks = DEMO_AUTOMATION_TASKS;
-    if (!saveDemoSeed(scopedKeyFor(demo, APP_CONVERSATIONS_KEY), conversations)) {
+    if (!saveDemoConversations(scopedKeyFor(demo, APP_CONVERSATIONS_KEY), conversations)) {
       seedOk = false;
       reportDemoLoadError("演示任务保存失败，资料库来源未初始化", { id: "library-source-link" });
     }
@@ -232,7 +244,7 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
     if (migrated.changed) {
       conversations = migrated.conversations;
       automationTasks = migrated.tasks;
-      if (!saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)
+      if (!saveDemoConversations(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)
         || !saveDemoSeed(scopedKeyFor(true, APP_AUTOMATION_KEY), automationTasks)) {
         seedOk = false;
         reportDemoLoadError("演示自动化任务升级失败，请刷新后重试", { id: "demo-automation-seed" });
@@ -251,7 +263,7 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
       });
       if (additions.length || refreshed.some((item, index) => item !== current[index])) {
         conversations = [...refreshed, ...additions];
-        if (!saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
+        if (!saveDemoConversations(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
           seedOk = false;
           reportDemoLoadError("演示工作台任务升级失败，请刷新后重试", { id: "demo-workbench-seed" });
         }
@@ -298,7 +310,7 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
       const nextId = current.reduce((max, item) => Math.max(max, item.id), 0) + 1;
       conversations = [createDemoApprovalTask(nextId), ...current];
     }
-    if (saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) saveDemoSeed(approvalSeedKey, true);
+    if (saveDemoConversations(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations ?? [])) saveDemoSeed(approvalSeedKey, true);
   }
   if (demo && seedOk) {
     const current = conversations ?? [];
@@ -310,7 +322,7 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
     });
     if (updated.some((item, index) => item !== current[index])) {
       conversations = updated;
-      if (!saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
+      if (!saveDemoConversations(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
         seedOk = false;
         reportDemoLoadError("演示任务保存失败，请刷新后重试", { id: "demo-approval-seed" });
       }
@@ -323,7 +335,7 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
     const existing = new Set(current.flatMap(item => item.messages.flatMap(message => message.intentConfirmation?.demo ? [message.intentConfirmation.id] : [])));
     const additions = createDemoIntentTasks(nextId, cloudConversationAccount()).filter(item => item.messages.some(message => message.intentConfirmation && !existing.has(message.intentConfirmation.id)));
     conversations = [...additions, ...current];
-    if (saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) saveDemoSeed(intentSeedKey, true);
+    if (saveDemoConversations(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) saveDemoSeed(intentSeedKey, true);
     else reportDemoLoadError("意图确认演示任务保存失败，请刷新后重试", { id: "demo-intent-seed" });
   }
   if (demo && seedOk) {
@@ -345,7 +357,7 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
     });
     if (updated.some((item, index) => item !== current[index])) {
       conversations = updated;
-      if (!saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
+      if (!saveDemoConversations(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
         reportDemoLoadError("意图确认演示任务更新失败，请刷新后重试", { id: "demo-intent-seed" });
       }
     }
@@ -356,7 +368,7 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
     const updated = current.map(item => restoreLegacyDemoIntentSeed(item, owner));
     if (updated.some((item, index) => item !== current[index])) {
       conversations = updated;
-      if (!saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
+      if (!saveDemoConversations(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) {
         seedOk = false;
         reportDemoLoadError("意图确认演示任务更新失败，请刷新后重试", { id: "demo-intent-seed" });
       }
@@ -369,7 +381,7 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
     const key = scopedKeyFor(true, APP_CONVERSATIONS_KEY);
     if (!version) {
       conversations = insertDemoResultTasks(conversations ?? []);
-      if (saveDemoSeed(key, conversations)) saveDemoSeed(resultSeedKey, DEMO_RESULT_SEED_VERSION);
+      if (saveDemoConversations(key, conversations)) saveDemoSeed(resultSeedKey, DEMO_RESULT_SEED_VERSION);
       else reportDemoLoadError("演示任务保存失败，请刷新后重试", { id: "demo-result-seed" });
     } else if (version === true || version === 1) {
       // 只升级旧的固定种子基线，页面内用户操作仍然只在内存，不因版本迁移写入磁盘。
@@ -377,8 +389,8 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
         const baseline = JSON.parse(window.localStorage.getItem(key) ?? "null");
         const upgraded = upgradeDemoResultTasks(conversations ?? []);
         const migrated = Array.isArray(baseline) ? upgradeDemoResultTasks(baseline) : baseline;
-        const saved = migrated === baseline || saveDemoSeed(key, migrated);
-        if (saved && saveJSON(key, upgraded) && saveDemoSeed(resultSeedKey, DEMO_RESULT_SEED_VERSION)) {
+        const saved = migrated === baseline || saveDemoConversations(key, migrated);
+        if (saved && saveJSON(key, sanitizeConversationsForPersist(upgraded)) && saveDemoSeed(resultSeedKey, DEMO_RESULT_SEED_VERSION)) {
           conversations = upgraded;
         } else {
           reportDemoLoadError("演示任务升级失败，请刷新后重试", { id: "demo-result-seed" });
