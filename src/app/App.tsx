@@ -1,3 +1,4 @@
+import { getAttachmentIconName } from "./components/attachment-file-icon";
 import { PreviewProvider, type PreviewRequest } from "./preview/provider";
 import { removeContextMessage } from "./chat/turn-context.mjs";
 import { deleteCloudReport,isCloudReportDeleted,readCloudReportBlob,renameCloudReport } from "./chat/report-file";
@@ -224,7 +225,22 @@ export default function App() {
   // workbench's saved split, current document or unsaved editor state.
   const [filePreview, setFilePreview] = useState<PreviewRequest | null>(null);
   const [fileRatio, setFileRatio] = useState(0.5);
-  const closeFilePreview = useCallback(() => setFilePreview(null), []);
+  const [fileFsPhase, setFileFsPhase] = useState<"off" | "on" | "closing">("off");
+  const [fileFsFrom, setFileFsFrom] = useState(0);
+  const closeFilePreview = useCallback(() => { setFilePreview(null); setFileFsPhase("off"); }, []);
+  const toggleFileFullscreen = useCallback(() => {
+    if (fileFsPhase === "on") setFileFsPhase("closing");
+    else { setFileFsFrom(workbenchPanelRef.current?.offsetWidth ?? 0); setFileFsPhase("on"); }
+  }, [fileFsPhase, workbenchPanelRef]);
+  const exitFileFullscreen = useCallback(() => setFileFsPhase(phase => phase === "on" ? "closing" : phase), []);
+  useLayoutEffect(() => { if (!filePreview) setFileFsPhase("off"); }, [filePreview]);
+  useEffect(() => {
+    if (fileFsPhase !== "closing") return;
+    const timer = window.setTimeout(() => setFileFsPhase(phase => phase === "closing" ? "off" : phase), 340);
+    return () => window.clearTimeout(timer);
+  }, [fileFsPhase]);
+  const panelFsPhase = filePreview ? fileFsPhase : workbenchFsPhase;
+  const panelFullscreen = panelFsPhase !== "off";
   useLayoutEffect(() => {
     if (workbenchPanelOpen) closeFilePreview();
   }, [workbenchPanelOpen, workbenchArtifactId, workbenchFullscreen, closeFilePreview]);
@@ -252,7 +268,8 @@ export default function App() {
   const workbenchFullscreenActive = workbenchFsPhase === "on" && !panelCompact;
   useEffect(() => {
     if (panelCompact && workbenchFsPhase !== "off") setWorkbenchFsPhase("off");
-  }, [panelCompact, workbenchFsPhase]);
+    if (panelCompact && fileFsPhase !== "off") setFileFsPhase("off");
+  }, [panelCompact, workbenchFsPhase, fileFsPhase]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [projectConfigurationOpen, setProjectConfigurationOpen] = useState(true);
   // 项目详情页宽度 < 800px 时进入紧凑布局：右侧「指令 / 成员」边栏收起，内容并入「配置」页签
@@ -1918,7 +1935,7 @@ export default function App() {
         files.push({ id: artifact.id, name: artifact.name, size: artifact.size,
           source: project ? project.name + "/" + item.title : item.title,
           modified: new Date(message.at ?? item.createdAt ?? item.id),
-          format: formatByExtension(artifact.name), icon: artifact.extension === "pdf" ? "18532" : artifact.extension === "docx" ? "7957f" : "select-file-other",
+          format: formatByExtension(artifact.name), icon: getAttachmentIconName(artifact.extension,24),
           cloudReport: { conversationId: item.id, artifact },
         });
       }
@@ -1934,7 +1951,7 @@ export default function App() {
       files.push({ id: artifact.id, name: artifact.name, size: artifact.size,
         source: conversation ? (project ? project.name + "/" + conversation.title : conversation.title) : "—",
         modified: new Date(file.created_at), format: formatByExtension(artifact.name),
-        icon: artifact.extension === "pdf" ? "18532" : artifact.extension === "docx" ? "7957f" : "select-file-other",
+        icon: getAttachmentIconName(artifact.extension,24),
         cloudReport: { conversationId: Number(file.conversation_id), ...(file.report_request_key?{reportRequestKey:file.report_request_key}:{}), artifact },
       });
     }
@@ -2208,7 +2225,7 @@ export default function App() {
           ) : undefined}
           projectBreadcrumb={activeProject && headerTask ? { projectName: activeProject.name, taskName: headerTask.title, onSelectProject: () => handleSelectProject(activeProject.id) } : undefined}
           mobile={isMobile}
-          sidebarOpen={!isMobile && (sidebarOpen || workbenchFullscreen)}
+          sidebarOpen={!isMobile && (sidebarOpen || panelFullscreen)}
           onSidebarToggle={() => setSidebarOpen(o => !o)}
           onNewChat={startNewTask}
         />
@@ -2413,7 +2430,7 @@ export default function App() {
               onOpenConnectors={handleOpenConnectors}
             />
         }
-        {panelOpen && !workbenchFullscreen && !panelCompact && (
+        {panelOpen && !panelFullscreen && !panelCompact && (
           <WorkbenchResizeHandle
             key={filePreview ? "file" : "workbench"}
             label={filePreview ? "调整文件预览宽度" : undefined}
@@ -2435,14 +2452,14 @@ export default function App() {
           aria-hidden={!panelVisible}
           data-workbench-panel-wrap
           data-file-preview-wrap={filePreview ? "" : undefined}
-          data-workbench-panel-fs={workbenchFsPhase}
+          data-workbench-panel-fs={panelFsPhase}
           data-workbench-panel-compact={panelCompact ? "" : undefined}
           className={`flex min-h-0 min-w-0 flex-col overflow-hidden ${
             panelCompact
               ? ""
-              : workbenchFsPhase === "on"
-                ? workbenchFsEntry === "grow" ? "workbench-fs-grow" : ""
-                : workbenchFsPhase === "closing" ? "workbench-fs-shrink" : ""
+              : panelFsPhase === "on"
+                ? (filePreview || workbenchFsEntry === "grow") ? "workbench-fs-grow" : ""
+                : panelFsPhase === "closing" ? "workbench-fs-shrink" : ""
           }`}
           style={(panelCompact ? {
             // 窄屏铺满页：对话区隐藏，工作台占满主内容区
@@ -2451,7 +2468,7 @@ export default function App() {
             opacity: 1,
             pointerEvents: "auto",
             transition: "none",
-          } : workbenchFsPhase === "off" ? {
+          } : panelFsPhase === "off" ? {
             flex: "0 0 auto",
             // 百分比是相对分栏容器算的，但对话区还有 320px 最小宽度：
             // 窗口不够宽时 25%/75% 会被左栏最小宽顶出容器，把面板右侧（更多/关闭）推出视口。
@@ -2475,24 +2492,24 @@ export default function App() {
             right: 0,
             bottom: 0,
             zIndex: 30,
-            width: workbenchFsPhase === "on"
+            width: panelFsPhase === "on"
               ? "100%"
-              : `min(${(1 - workbenchRatio) * 100}%, calc(100% - ${WORKBENCH_MIN_WIDTH}px))`,
+              : `min(${(1 - splitRatio) * 100}%, calc(100% - ${WORKBENCH_MIN_WIDTH}px))`,
             opacity: 1,
             pointerEvents: "auto",
             transition: "none",
-            "--wb-fs-from": `${workbenchFsFrom}px`,
-            "--wb-fs-to": `min(${(1 - workbenchRatio) * 100}%, calc(100% - ${WORKBENCH_MIN_WIDTH}px))`,
+            "--wb-fs-from": `${filePreview ? fileFsFrom : workbenchFsFrom}px`,
+            "--wb-fs-to": `min(${(1 - splitRatio) * 100}%, calc(100% - ${WORKBENCH_MIN_WIDTH}px))`,
           }) as CSSProperties}
           // 收起动画播完才回分栏：中途切回 flex 会看到一次宽度硬切
           onAnimationEnd={event => {
             if (event.target !== event.currentTarget) return;
             if (event.animationName !== "workbench-fs-shrink") return;
-            setWorkbenchFsPhase("off");
+            if (filePreview) setFileFsPhase("off"); else setWorkbenchFsPhase("off");
           }}
         >
           {filePreview && <Suspense fallback={null}>
-            <FilePreview key={filePreview.key} request={filePreview} compact={panelCompact} close={closeFilePreview} />
+            <FilePreview key={filePreview.key} request={filePreview} compact={panelCompact} fullscreenPhase={fileFsPhase} splitRatio={splitRatio} fullscreen={fileFsPhase === "on" && !panelCompact} onToggleFullscreen={toggleFileFullscreen} onExitFullscreen={exitFileFullscreen} navCollapsed={!isMobile && !sidebarOpen} onSidebarToggle={() => setSidebarOpen(o => !o)} close={closeFilePreview} />
           </Suspense>}
           {workbenchMounted && (
             <div className={filePreview ? "hidden" : "contents"}>

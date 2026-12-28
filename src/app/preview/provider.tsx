@@ -20,7 +20,7 @@ export const imageName = /\.(png|jpe?g|webp)$/i;
 const nameOf = (source: Source) => ("artifact" in source ? source.artifact : "attachment" in source ? source.attachment : source.file).name;
 
 function available(source: Source) {
-  if (!/\.(pdf|docx|xlsx|pptx)$/i.test(nameOf(source)) && !imageName.test(nameOf(source))) return false;
+  if (!/\.(pdf|docx|xlsx|pptx|md|eml|msg)$/i.test(nameOf(source)) && !imageName.test(nameOf(source))) return false;
   if ("artifact" in source) return ["report", "cloud-report"].includes(source.artifact.source ?? "");
   if ("file" in source) return !source.file.isFolder && !source.file.url && !!(source.file.blob || source.file.cloudContent || source.file.contentPending || source.file.contentMissing);
   const a = source.attachment;
@@ -57,7 +57,8 @@ async function read(source: Source, scope: Scope, signal: AbortSignal): Promise<
   return owner ? null : file.blob ?? (file.contentPending ? getFileContent(file.id) : null);
 }
 
-export type PreviewRequest = { key: number; reportId?: string; index: number; load: (signal: AbortSignal) => Promise<File[]>; current: () => boolean };
+export type PreviewRequest = { key: number; embedded?: boolean; reportId?: string; index: number; kind: "image" | "document"; names: string[]; trigger: HTMLElement | null;
+  load: (signal: AbortSignal) => Promise<File[]>; loadOne: (index: number, signal: AbortSignal) => Promise<File>; current: () => boolean };
 
 export function PreviewProvider({ children, onChange, ...scope }: Scope & {
   children: ReactNode;
@@ -77,31 +78,34 @@ export function PreviewProvider({ children, onChange, ...scope }: Scope & {
 
   const trigger: Trigger = source => {
     if (!available(source)) return {};
-    const open = () => {
+    const open = (trigger: HTMLElement) => {
       const current = () => getDemoMode() === demo && cloudConversationAccount() === owner;
       const group = "attachment" in source && imageName.test(source.attachment.name)
         ? source.siblings?.filter(a => imageName.test(a.name) && available({ attachment: a })) : undefined;
       const sources = group?.length ? group.map(attachment => ({ attachment })) : [source];
+      const loadOne = async (index: number, signal: AbortSignal) => {
+        const item = sources[index];
+        if (!item || !current() || signal.aborted) throw Error();
+        const blob = await read(item, scope, signal);
+        if (!current() || signal.aborted || !blob?.size) throw Error();
+        return new File([blob], nameOf(item), { type: blob.type });
+      };
       onChange({
         key: ++sequence.current,
+        kind: imageName.test(nameOf(source)) ? "image" : "document", names: sources.map(nameOf), trigger, loadOne,
         reportId: "artifact" in source ? source.artifact.id : undefined,
         current,
         index: "attachment" in source && group ? Math.max(0, group.indexOf(source.attachment)) : 0,
-        load: signal => Promise.all(sources.map(async item => {
-          if (!current() || signal.aborted) throw Error();
-          const blob = await read(item, scope, signal);
-          if (!current() || signal.aborted || !blob?.size) throw Error();
-          return new File([blob], nameOf(item), { type: blob.type });
-        })),
+        load: signal => Promise.all(sources.map((_, index) => loadOne(index, signal))),
       });
     };
     return {
       role: "button", tabIndex: 0, "aria-label": "预览 " + nameOf(source),
-      onClick(event) { if (!(event.target as HTMLElement).closest("button")) open(); },
+      onClick(event) { if (!(event.target as HTMLElement).closest("button")) open(event.currentTarget); },
       onKeyDown(event) {
         if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) {
           event.preventDefault();
-          open();
+          open(event.currentTarget);
         }
       },
     };

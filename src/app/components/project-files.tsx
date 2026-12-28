@@ -1,3 +1,4 @@
+import { getAttachmentIcon } from "./attachment-file-icon";
 import { usePreview } from "../preview/provider";
 import { downloadCloudProjectFile } from "../projects/cloud-project-files";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -186,18 +187,7 @@ export function getSourceActions(status: SourceStatus) {
 // 文件夹用设计稿一致的黄色文件夹图（cloud-folder.png），其余按扩展名取 SVG。
 function fileIconPath(file: ProjectFile): string {
   if (file.isFolder) return "/assets/cloud-folder.png";
-  return `/assets/${fileIcon(file.name)}.svg`;
-}
-
-function fileIcon(name: string) {
-  const extension = getAttachmentExtension(name);
-  if (extension === "pdf") return "18532";
-  if (["doc", "docx"].includes(extension)) return "7957f";
-  if (["xls", "xlsx", "csv"].includes(extension)) return "569df";
-  if (["ppt", "pptx"].includes(extension)) return "d14e7";
-  if (["html", "md"].includes(extension)) return "ea65a";
-  if (["jpg", "jpeg", "webp", "png"].includes(extension)) return "23ed1";
-  return "75599";
+  return getAttachmentIcon(getAttachmentExtension(file.name),24);
 }
 
 export function pickSourceFiles(fileList: FileList): { additions: ProjectFile[]; errors: string[] } {
@@ -358,13 +348,14 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
             <tbody>
               {(() => {
                 return visible.map(file => {
+                  const { onClick: rowClick, ...open } = preview({ file, group: kind });
                   const jump = folderJumpTarget(file);
                   const jumpTip = !jump ? "" : jump.provider === "SharePoint" ? t("去 SharePoint 查看") : t("去 OneDrive 查看");
                   const content: Record<string, ReactNode> = {
                     name: (
                       <div className="flex min-w-0 items-center gap-[8px]">
                         <span className={`size-[24px] shrink-0 ${file.status === "disabled" ? "opacity-30" : ""}`}><img src={fileIconPath(file)} alt="" className="size-[24px] max-w-none" /></span>
-                        <SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span {...preview({ file, group: kind })} className={`block min-w-0 truncate ${file.status === "disabled" ? "text-[rgba(0,0,0,0.26)]" : ""}`}>{file.name}</span></SmallTip>
+                        <SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span {...open} className={`block min-w-0 truncate ${file.status === "disabled" ? "text-[rgba(0,0,0,0.26)]" : ""}`}>{file.name}</span></SmallTip>
                         {jump && (
                           // 文件夹不再下钻，hover 行时出现跳转按钮（Figma 10813:111292 Hover 态：24x24、4px 圆角、#E6E6E6 底）；
                           // 按钮 hover 出小 tips「去 OneDrive 查看」/「去 SharePoint 查看」（Figma 10887:64542）。
@@ -398,7 +389,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
                   return (
                     // hover / 聚焦 / 菜单打开时灰底铺满，隐藏灰底上下的分割线：
                     // 自身 border-t 用状态变体透明，下一行的 border-t（即灰底下方那条线）用相邻兄弟变体一起透明。
-                    <tr key={file.id} data-project-file={file.id} data-file-status={file.status} data-folder-row={file.isFolder ? "true" : undefined} className={`group border-t border-[#f2f2f2] hover:z-[1] focus-within:z-[1] hover:border-transparent focus-within:border-transparent [&:hover+tr]:border-transparent [&:focus-within+tr]:border-transparent ${menu?.id === file.id ? "z-[1] border-transparent [&+tr]:border-transparent" : ""}`}>
+                    <tr key={file.id} onClick={rowClick} data-project-file={file.id} data-file-status={file.status} data-folder-row={file.isFolder ? "true" : undefined} className={`group ${open.role ? "cursor-pointer" : ""} border-t border-[#f2f2f2] hover:z-[1] focus-within:z-[1] hover:border-transparent focus-within:border-transparent [&:hover+tr]:border-transparent [&:focus-within+tr]:border-transparent ${menu?.id === file.id ? "z-[1] border-transparent [&+tr]:border-transparent" : ""}`}>
                       {cells.map((cell, cellIndex) => (
                         <td key={cell.key} className={`h-[48px] px-[8px] transition-colors group-hover:bg-[#f2f2f2] group-focus-within:bg-[#f2f2f2] ${activeBg} ${cellIndex === 0 ? "rounded-l-[8px]" : ""} ${cellIndex === cells.length - 1 ? "relative rounded-r-[8px] pr-[32px]" : ""}`}>
                           {cell.node}

@@ -1,3 +1,4 @@
+import { getAttachmentIcon } from "./attachment-file-icon";
 import { usePreview } from "../preview/provider";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, TriangleAlert } from "lucide-react";
@@ -98,16 +99,7 @@ export function formatFileSize(size: number) {
   return `${Number.isInteger(megabytes) ? megabytes : megabytes.toFixed(1)}M`;
 }
 
-export function getAttachmentIcon(extension: string) {
-  // 与附件选择器的 cloudIcon 共用同一套彩色图标，保证选中前后图标一致。
-  if (["xls", "xlsx", "csv"].includes(extension)) return "/assets/select-file-excel.svg";
-  if (["ppt", "pptx"].includes(extension)) return "/assets/select-file-ppt.svg";
-  if (extension === "pdf") return "/assets/attachment-pdf.svg";
-  if (["doc", "docx"].includes(extension)) return "/assets/attachment-word.svg";
-  if (["eml", "msg"].includes(extension)) return "/assets/attachment-email.svg";
-  if (extension === "html") return "/assets/79f75.svg";
-  return "/assets/select-file-other.svg";
-}
+export { getAttachmentIcon } from "./attachment-file-icon";
 
 function statusLabel(status: AttachmentStatus, t: (text: string) => string) {
   if (status === "uploading") return t("上传中");
@@ -148,7 +140,7 @@ export function AttachmentTile({
     return (
       <div
         {...open}
-        className="attachment-image group relative shrink-0"
+        className={`attachment-image group relative shrink-0 ${open.role ? "cursor-pointer" : ""}`}
         style={{ width: imageSize, height: imageSize }}
         title={`${attachment.name}${label ? ` · ${label}` : ""}`}
       >
@@ -182,7 +174,7 @@ export function AttachmentTile({
   return (
     <div
       {...open}
-      className={`attachment-file group relative flex h-[56px] min-w-0 shrink-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] ${compact ? "w-full" : ""}`}
+      className={`attachment-file group relative flex h-[56px] min-w-0 shrink-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] ${compact ? "w-full" : ""} ${open.role ? "cursor-pointer" : ""}`}
       style={compact ? undefined : { width: fileWidth }}
       title={`${attachment.name}${label ? ` · ${label}` : ""}`}
     >

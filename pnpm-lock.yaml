@@ -26,6 +26,9 @@ importers:
       '@file-viewer/react':
         specifier: 3.4.3
         version: 3.4.3(react@18.3.1)
+      '@file-viewer/renderer-email':
+        specifier: 3.4.3
+        version: 3.4.3
       '@file-viewer/renderer-pdf':
         specifier: 3.4.3
         version: 3.4.3
@@ -829,6 +832,9 @@ packages:
     resolution: {integrity: sha512-plbdiIk7byeJ05gziA/FoeaSKIDTnXMjWizMX+sgSKkSDJmOvXdsNx96wTCQLv7BVctjBvsjAzMioZWMEwia8g==}
     peerDependencies:
       react: '>=17 <20'
+
+  '@file-viewer/renderer-email@3.4.3':
+    resolution: {integrity: sha512-qDotHrh8aeXQ0gcoWy3HkRiguKxofm9pFSI3EN3lUl1BjoSVTuvWZa3MaSHgWhl/5cuQp02N4+9vceJ/aMD/cg==}
 
   '@file-viewer/renderer-pdf@3.4.3':
     resolution: {integrity: sha512-/unFpQvFPOhqJJ3RcaWMp8eakT2A0BHY3vrmPlRyAvEYc2T809bek8W82JshpkQwchrVvjY3fpj3xyu2AWOscw==}
@@ -4826,6 +4832,10 @@ packages:
     resolution: {integrity: sha512-/+5VFTchJDoVj3bhoqi6UeymcD00DAwb1nJwamzPvHEszJ4FpF6SNNbUbOS8yI56qHzdV8eK0qEfOSiodkTdxg==}
     engines: {node: '>= 0.4'}
 
+  postal-mime@4.2.1:
+    resolution: {integrity: sha512-uFQnu6TPJe5IGzj3ZIjzAYCk7qnVYM3KFvo0JpRFftJKtxJcUSMgTaWsIXDakTKfN71fUULhjNNVbNonim5f0Q==}
+    engines: {node: '>=20'}
+
   postcss@8.5.6:
     resolution: {integrity: sha512-3Ybi1tAuwAP9s0r1UQ2J4n5Y0G05bJkpUIO0/bI9MhwmD70S5aTWbXGBwxHrelT+XM1k6dM0pk+SwNkpTRN7Pg==}
     engines: {node: ^10 || ^12 || >=14}
@@ -6509,6 +6519,11 @@ snapshots:
     dependencies:
       '@file-viewer/core': 3.4.3
       react: 18.3.1
+
+  '@file-viewer/renderer-email@3.4.3':
+    dependencies:
+      '@file-viewer/core': 3.4.3
+      postal-mime: 4.2.1
 
   '@file-viewer/renderer-pdf@3.4.3':
     dependencies:
@@ -10952,6 +10967,8 @@ snapshots:
       points-on-curve: 0.2.0
 
   possible-typed-array-names@1.1.0: {}
+
+  postal-mime@4.2.1: {}
 
   postcss@8.5.6:
     dependencies:

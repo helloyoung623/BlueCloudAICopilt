@@ -7,6 +7,7 @@ import { join } from "node:path";
 import PDFDocument from "pdfkit";
 import { Document, Paragraph, Packer, ExternalHyperlink, TextRun } from "docx";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
+import { makeEml, makeMsg, mailAttachment, makeMailPdf, unknownMailAttachment, makeNoAttachmentEml, makeTwoAttachmentEml } from "./support/email-fixtures.mjs";
 import { CHAT_TEXTAREA, clickSidebarTask, clickText, cloudTestToken, sendMessage, sleep, waitForText, withPage } from "./harness.mjs";
 
 let app, browser;
@@ -31,7 +32,7 @@ const close = async page => {
 async function open(page, name, scope = "") {
   await page.waitForSelector(scope + preview(name), { visible: true, timeout: 10000 });
   await page.click(scope + preview(name));
-  await page.waitForSelector("[data-file-preview] footer", { timeout: 15000 });
+  await page.waitForSelector(name.endsWith(".xlsx") ? "[data-file-preview] iframe" : "[data-file-preview] footer", { timeout: 15000 });
   await settled(page);
   return (await page.$("[data-file-preview] iframe")).contentFrame();
 }
@@ -61,17 +62,44 @@ test("同一消息独立图片组成相册，切换、缩放并释放 URL", asyn
     assert.ok(await sendMessage(page, "查看这些附件"));
     await page.waitForSelector("[data-chat-scroll] " + preview("B.webp"));
     await page.click("[data-chat-scroll] " + preview("B.webp"));
-    await page.waitForSelector(".yarl__thumbnails_thumbnail");
-    await settled(page);
-    assert.match(await page.$eval("[data-file-preview] header", el => el.innerText), /2 \/ 3/);
-    const url = await page.$eval(".yarl__thumbnails_thumbnail img", img => img.src);
-    await page.click('[data-file-preview] [aria-label="下一张"]');
-    await waitForText(page, "3 / 3");
-    await page.click(".yarl__thumbnails_thumbnail:has(img)");
-    await waitForText(page, "1 / 3");
-    await page.click('[data-file-preview] [aria-label="放大"]');
-    await page.waitForSelector('[data-file-preview] [aria-label="缩小"]:not(:disabled)');
-    await close(page);
+    await page.waitForSelector('[data-image-viewer] .image-viewer-original.is-shown');
+    await page.waitForSelector('.image-viewer-thumbnails button img');
+    assert.equal(await page.$eval("[data-file-preview] header span[title]", el => el.textContent), "B.webp");
+    assert.equal(await page.$(".image-viewer-counter"),null);
+    await page.click(`[data-file-preview] [aria-label="全屏"]`);
+    await page.waitForFunction(() => document.querySelector(".image-viewer-thumbnails").offsetWidth === 117);
+    const url = await page.$eval(".image-viewer-thumbnails img", img => img.src);
+    await page.hover('.image-viewer-stage');
+    await page.click('[data-image-viewer] [aria-label="下一张"]');
+    await page.waitForFunction(() => document.querySelector("[data-file-preview] header span[title]").textContent === "C.jpeg");
+    await page.waitForSelector('[data-image-viewer] [aria-label="下一张"]:disabled');
+    assert.equal(await page.$eval('[data-image-viewer] [aria-label="下一张"]', el => getComputedStyle(el).cursor), "not-allowed");
+    await page.keyboard.press('ArrowRight');
+    await waitForText(page,"这是最后一张");
+    await page.click('.image-viewer-thumbnails button:has(img)');
+    await page.waitForFunction(() => document.querySelector("[data-file-preview] header span[title]").textContent === "A.png");
+    assert.equal(await page.$eval('[data-image-viewer] [aria-label="上一张"]', el => getComputedStyle(el).cursor), "not-allowed");
+    assert.equal(await page.$(".image-viewer-toolbar [aria-label=\"下载原文件\"]"), null);
+    await page.click('[data-image-viewer] [aria-label="放大"]');
+    await waitForText(page, "125%");
+    await page.waitForSelector('[data-image-viewer] [aria-label="缩小"]:not(:disabled)');
+    await page.click('[data-image-viewer] [aria-label="向右旋转"]');
+    await page.waitForFunction(() => document.querySelector('.image-viewer-picture').style.transform.includes('rotate(90deg)'));
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.querySelector('.image-viewer-picture')?.style.transform.includes('rotate(0deg)') && document.querySelector('.image-viewer-picture').style.transform.includes('scale(1)'));
+    await page.setViewport({width:799,height:800});
+    await page.waitForFunction(() => document.querySelector('.image-viewer-thumbnails').offsetWidth === 0);
+    assert.equal(await page.$eval('[data-file-preview] header span[title]',el=>el.textContent),'B.webp');
+    await page.setViewport({width:1440,height:900});
+    // The existing outer workbench contract exits explicit fullscreen when a
+    // viewport change enters compact mode. Restore it through the real control.
+    await page.waitForSelector('[data-file-preview] [aria-label="全屏"]');
+    await page.click('[data-file-preview] [aria-label="全屏"]');
+    await page.waitForFunction(() => document.querySelector('.image-viewer-thumbnails').offsetWidth === 117);
+    await page.click('[data-file-preview] [aria-label="退出全屏"]');
+    await page.waitForSelector('[data-file-preview] [aria-label="关闭预览"]');
+    await page.click('[data-file-preview] [aria-label="关闭预览"]');
+    await page.waitForSelector('[data-image-viewer]',{hidden:true});
     assert.equal(await page.evaluate(url => fetch(url).then(() => false, () => true), url), true);
     assert.ok(await page.$("[data-chat-scroll] " + preview("A.png")));
   }, options);
@@ -92,16 +120,29 @@ test("PDF 翻页和缩放，真实下载字节，拒绝错格式", async () => {
     await withPage(browser, app, async ({ page }) => {
       const client = await page.createCDPSession();
       await client.send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: dir });
-      await upload(page, [["sample.pdf", pdf.toString("base64")], ["broken.docx", pdf.toString("base64")]]);
+      const markdown = Buffer.from('# 调研报告\n\n- 第一项\n- 第二项\n\n|项目|状态|\n|---|---|\n|测试|完成|\n\n```text\n示例代码\n```\n\n<img src="https://external.invalid/never" onerror="alert(1)">\n[外链](https://external.invalid/never)\n- ');
+      await upload(page, [["sample.pdf", pdf.toString("base64")], ["broken.docx", pdf.toString("base64")], ["report.md", markdown.toString("base64")]]);
       const frame = await open(page, "sample.pdf");
       await frame.waitForSelector(".pdfViewer canvas");
+      await frame.waitForFunction(() => Math.abs(document.querySelector(".pdfViewer .page").getBoundingClientRect().top-24)<1);
+      assert.equal(await page.$eval('[data-file-preview] [aria-label="上一页"] img',el=>el.getAttribute("src")),"/assets/preview-direction-up.svg");
+      const direction=await page.$eval('[data-file-preview] [aria-label="下一页"] img',el=>({src:el.getAttribute("src"),width:el.getBoundingClientRect().width,opacity:Number(getComputedStyle(el).opacity)}));
+      assert.equal(direction.src,"/assets/preview-direction-down.svg");assert.equal(direction.width,24);assert.ok(Math.abs(direction.opacity*.88-.6)<.001);
+
       await frame.waitForSelector(".linkAnnotation a");
       await frame.evaluate(() => document.querySelector(".linkAnnotation a").click());
       await page.click('[data-file-preview] [aria-label="下一页"]');
       await waitForText(page, "2 / 2");
-      const scale = await page.$eval('[data-file-preview] [title="重置缩放"]', el => el.textContent);
+      const scale = await frame.$eval(".pdfViewer .page", el => el.getBoundingClientRect().width);
+      assert.equal(await page.$('[data-file-preview] [title="重置缩放"]'), null);
+      assert.equal(await page.$eval('[data-file-preview] footer', el => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)");
       await page.click('[data-file-preview] [aria-label="放大"]');
-      await page.waitForFunction(before => document.querySelector('[data-file-preview] [title="重置缩放"]').textContent !== before, {}, scale);
+      await frame.waitForFunction(before => document.querySelector(".pdfViewer .page").getBoundingClientRect().width > before, {}, scale);
+      await page.waitForFunction(() => /^\d+(?:\.\d+)?%$/.test(document.querySelector(".image-viewer-zoom-hint.is-visible")?.textContent ?? ""));
+      await page.click('[data-file-preview] [aria-label="缩小"]');
+      await frame.waitForFunction(before => Math.abs(document.querySelector(".pdfViewer .page").getBoundingClientRect().width - before) < 1, {}, scale);
+      await page.waitForSelector(".image-viewer-zoom-hint.is-visible");
+      await page.waitForSelector(".image-viewer-zoom-hint.is-visible", { hidden: true });
       await page.click('[data-file-preview] [aria-label="下载原文件"]');
       let bytes;
       for (let i = 0; i < 50 && !bytes; i++) {
@@ -112,7 +153,24 @@ test("PDF 翻页和缩放，真实下载字节，拒绝错格式", async () => {
       await close(page);
       await page.click(preview("broken.docx"));
       await waitForText(page, "格式不符");
+      assert.equal(await page.$('[data-file-preview] [aria-label="下载原文件"]'), null);
       assert.equal(await page.$("[data-file-preview] iframe"), null);
+      await close(page);
+      await page.click(preview("report.md"));
+      await page.waitForSelector('[data-file-preview] header [aria-label="下载原文件"]');
+      await settled(page);
+      const mdFrame = await (await page.$("[data-file-preview] iframe")).contentFrame();
+      assert.equal(await page.$eval("[data-file-preview] iframe", el => el.getAttribute("sandbox")), "");
+      for (const selector of ["h3", "ul", "table", "pre"]) assert.ok(await mdFrame.$(selector));
+      assert.equal(await mdFrame.$("img,script,a[href]"), null);
+      assert.equal(await page.$("[data-file-preview] footer"), null);
+      await page.click('[data-file-preview] header [aria-label="下载原文件"]');
+      let saved;
+      for (let i = 0; i < 50 && !saved; i++) {
+        await sleep(100);
+        saved = await readFile(join(dir, "report.md")).catch(() => null);
+      }
+      assert.deepEqual(saved, markdown);
       await close(page);
     }, options);
   } finally {
@@ -155,11 +213,59 @@ test("模拟 Google 私有报告卡片、资料库和项目来源，拒绝迟到
     await waitForText(page, title);
     assert.ok(await clickSidebarTask(page, title));
     const frame = await open(page, name);
+    assert.equal(await page.$eval(preview(name), el => getComputedStyle(el).cursor), "pointer");
+    assert.equal(await page.$('[data-file-preview] footer [aria-label="下载原文件"]'), null);
+    assert.equal(await page.$eval('[data-file-preview] footer', el => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)");
+    assert.equal(await page.$eval('[data-file-preview] header [aria-label="下载原文件"] img', el => el.getAttribute('src')), "/assets/download-line-header.svg");
+    const headerIcons = await page.$$eval('[data-file-preview] header button img', async images => Promise.all(images.map(async img => {
+      const svg = new DOMParser().parseFromString(await (await fetch(img.src)).text(), 'image/svg+xml');
+      const path = svg.querySelector('path[fill="black"]');
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 16;
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = 'white'; ctx.fillRect(0, 0, 16, 16); ctx.drawImage(img, 0, 0, 16, 16);
+      const pixels = ctx.getImageData(0, 0, 16, 16).data;
+      return { opacity: path?.getAttribute('fill-opacity'), darkest: Math.min(...Array.from(pixels).filter((_,i) => i % 4 === 0)) };
+    })));
+    assert.deepEqual(headerIcons.map(icon => icon.opacity), ['0.88', '0.88', '0.88']);
+    assert.deepEqual(await page.$$eval('[data-file-preview] header button', controls => controls.map(control => control.getAttribute("aria-label"))), ["下载原文件", "全屏", "关闭预览"]);
+    for (const label of ["下载原文件", "全屏", "关闭预览"]) {
+      const control = '[data-file-preview] header [aria-label="' + label + '"]';
+      await page.hover(control);
+      assert.equal(await page.$eval(control, el => getComputedStyle(el).backgroundColor), "rgb(242, 242, 242)");
+    }
+
+    assert.ok(headerIcons.every(icon => Math.abs(icon.darkest - 31) <= 2));
+    const splitWidth = await page.$eval('[data-file-preview]', el => el.offsetWidth);
+    await page.click('[data-file-preview] [aria-label="全屏"]');
+    await page.waitForFunction(() => document.querySelector('[data-file-preview-wrap]').dataset.workbenchPanelFs === "on" && Math.abs(document.querySelector('[data-file-preview]').offsetWidth - document.querySelector('.chat-layout').offsetWidth) < 2);
+    assert.equal(await page.$eval('[data-file-preview] [aria-label="退出全屏"] img', el => el.getAttribute('src')), "/assets/taskpanel-expand.svg");
+    assert.equal(await page.$eval("[data-file-preview]", el => getComputedStyle(el).borderLeftColor), "rgba(0, 0, 0, 0)");
+    assert.equal(await page.$('[data-file-preview] [aria-label="关闭预览"]'), null);
+    assert.equal(frame.detached, false);
+    await page.click('[data-file-preview] [aria-label="退出全屏"]');
+    await page.waitForFunction(w => document.querySelector('[data-file-preview-wrap]').dataset.workbenchPanelFs === "off" && Math.abs(document.querySelector('[data-file-preview]').offsetWidth - w) < 2, {}, splitWidth);
+    assert.equal(await page.$eval("[data-file-preview]", el => getComputedStyle(el).borderLeftColor), "rgb(242, 242, 242)");
+    assert.equal(frame.detached, false);
     assert.match(await frame.evaluate(() => document.body.innerText), /Private preview/);
+    assert.equal(await page.$('[data-file-preview] [title="重置缩放"]'), null);
+    await page.click('[data-file-preview] [aria-label="放大"]');
+    await page.waitForFunction(() => /^\d+(?:\.\d+)?%$/.test(document.querySelector(".image-viewer-zoom-hint.is-visible")?.textContent ?? ""));
+    await page.click('[data-file-preview] [aria-label="缩小"]');
+    await page.waitForSelector(".image-viewer-zoom-hint.is-visible", { hidden: true });
+
     assert.equal(await frame.$("a[href^=http]"), null);
     await close(page);
     assert.ok(await clickText(page, "资料库"));
     await page.waitForSelector(".library-view " + preview(name));
+    const row = (await page.$(".library-view " + preview(name))).evaluateHandle(el => el.closest('tr'));
+    const rowEl = (await row).asElement();
+    assert.equal(await rowEl.evaluate(el => getComputedStyle(el).cursor), "pointer");
+    await (await rowEl.$('button[aria-label^="文件操作"]')).click();
+    await page.waitForSelector('[role="menu"]');
+    assert.equal(await page.$('[data-file-preview]'), null);
+    await page.keyboard.press('Escape');
+    await (await rowEl.$('td.library-col-source')).click();
+    await page.waitForSelector('[data-file-preview] footer');
+    await close(page);
     await open(page, name);
     await close(page);
     mock.cloudReportReadDelay = 1500;
@@ -202,6 +308,21 @@ test("模拟 Google 私有报告卡片、资料库和项目来源，拒绝迟到
       open(page, name, "[data-project-files] "),
     ]);
     assert.match(response.url(), /projectId=702&group=sources&preview=1/);
+    await close(page);
+    const sourceRow = '[data-project-file="' + id + '"]';
+    assert.equal(await page.$eval(sourceRow, el => getComputedStyle(el).cursor), "pointer");
+    await page.hover(sourceRow);
+    await page.click(sourceRow + ' button[aria-label^="文件操作"]');
+    await page.waitForSelector('[aria-label="来源文件操作"]');
+    assert.equal(await page.$('[data-file-preview]'), null);
+    await page.keyboard.press('Escape');
+    await page.click(sourceRow + ' td:nth-child(2)');
+    await page.waitForSelector('[data-file-preview] footer');
+    await close(page);
+    await page.focus('[data-project-files] ' + preview(name));
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('[data-file-preview] footer');
+
     // Simulate a navigation dispatched while the pane is open.
     assert.ok(await clickText(page, "另一个项目"));
     await page.waitForSelector("[data-file-preview]", { hidden: true });
@@ -216,6 +337,186 @@ test("模拟 Google 私有报告卡片、资料库和项目来源，拒绝迟到
     });
     await page.waitForSelector("[data-file-preview]", { hidden: true });
   }, { ...options, login: false, modelAutostart: false, ready: async () => {} });
+});
+
+test("Google 私有 EML/真实 CFBF MSG 邮件阅读、原件及附件下载和账户隔离", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "bluecloud-mail-preview-"));
+  try {
+    await withPage(browser, app, async ({ page, mock }) => {
+      const owner = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa", projectId = 704, at = Date.now();
+      const entries = [
+        { id: "cccccccc-cccc-4ccc-accc-ccccccccccc1", name: "Mail.eml", bytes: makeEml(), mime: "message/rfc822", label: "EML" },
+        { id: "cccccccc-cccc-4ccc-accc-ccccccccccc2", name: "Outlook.msg", bytes: makeMsg(), mime: "application/vnd.ms-outlook", label: "MSG" },
+        { id: "cccccccc-cccc-4ccc-accc-ccccccccccc3", name: "Broken.msg", bytes: Buffer.from("Not an Outlook message"), mime: "application/vnd.ms-outlook", label: "broken" },
+        { id: "cccccccc-cccc-4ccc-accc-ccccccccccc4", name: "NoAttachment.eml", bytes: makeNoAttachmentEml(), mime:"message/rfc822", label:"noAttachments" },
+        { id: "cccccccc-cccc-4ccc-accc-ccccccccccc5", name: "TwoAttachments.eml", bytes: makeTwoAttachmentEml(), mime:"message/rfc822", label:"twoAttachments" },
+      ];
+      mock.cloudProjects.set(owner, { revision: 1, projects: [{ id: projectId, name: "合成邮件项目", instruction: "", pinned: false, files: { artifacts: [], sources: entries.map(f => ({ id:f.id, name:f.name, size:f.bytes.length, kind:"cloud", owner:"我", createdAt:at, status:"enabled" })) } }] });
+      for (const file of entries) mock.cloudProjectFiles.set(owner+"/"+file.id, { ...file, projectId });
+      await page.evaluate(({ owner, token }) => {
+        localStorage.clear(); localStorage.setItem("wb:login-session", "google:" + owner); localStorage.setItem("wb:demo-mode", "off");
+        localStorage.setItem("wb:model-access", JSON.stringify({ token, expiresAt: Date.now() + 3600000 }));
+      }, { owner, token: cloudTestToken(owner) });
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.waitForSelector(CHAT_TEXTAREA);
+      await page.click('[data-sidebar-nav-item="projects"]');
+      await page.waitForSelector('main [role="button"]');
+      assert.ok(await page.evaluate(() => { const card = [...document.querySelectorAll('main [role="button"]')].find(el => el.textContent.includes("合成邮件项目")); card?.click(); return !!card; }));
+      await page.waitForSelector("#project-configuration");
+      assert.ok(await clickText(page, "来源"));
+      const client = await page.createCDPSession();
+      await client.send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: dir });
+      const download = async name => {
+        let bytes;
+        for (let i=0;i<60&&!bytes;i++){await sleep(100); bytes=await readFile(join(dir,name)).catch(()=>null);}
+        assert.ok(bytes, name+" not downloaded");
+        return bytes;
+      };
+      await page.click('[data-project-files] '+preview("Mail.eml"));
+      await page.waitForSelector("[data-file-preview]");
+      await close(page);
+      assert.equal(await page.$("[data-file-preview]"), null);
+      for (const file of entries.slice(0,2)) {
+        const [response] = await Promise.all([page.waitForResponse(r => r.url().includes("project-files?id="+file.id)), page.click('[data-project-files] '+preview(file.name))]);
+        assert.match(response.url(), /projectId=704&group=sources&preview=1/);
+        await page.waitForSelector('[data-file-preview] header [aria-label="下载原文件"]');
+        await settled(page);
+        const frame = await (await page.$("[data-file-preview] iframe")).contentFrame();
+        const header=await frame.$eval(".email-header", el => el.innerText);
+        assert.ok(header.includes("Synthetic "+file.label+" preview"));
+        assert.ok(header.includes("sender@example.invalid"));
+        assert.ok(header.includes("recipient@example.invalid"));
+        assert.match(header,/2026/);
+        const texts = [await frame.evaluate(()=>document.body.innerText), ...await Promise.all(frame.childFrames().map(f=>f.evaluate(()=>document.body.innerText)))];
+        assert.ok(texts.join(" ").includes("Synthetic "+file.label+" body."));
+        for(const embedded of frame.childFrames()) assert.equal(await embedded.$('script[src],img[src^="http"],a[href^="http"]'), null);
+        assert.equal(await page.$("[data-file-preview] footer"), null);
+        assert.equal(await frame.$eval(".body-tabs",el=>getComputedStyle(el).display), "none");
+        assert.equal(await frame.$eval(".email-header>span",el=>getComputedStyle(el).display), "none");
+        assert.equal(await frame.$eval(".attachment-item",el=>el.getBoundingClientRect().height),56);
+        assert.equal(await frame.$eval(".attachment-item span svg",el=>el.getBoundingClientRect().width),32);
+        const layout = await frame.evaluate(() => {
+          const box = selector => document.querySelector(selector).getBoundingClientRect();
+          const labels=[...document.querySelectorAll(".email-meta p strong")];
+          const cards=[...document.querySelectorAll(".attachment-item")].map(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width]});
+          return { title:box(".email-header h2").x, header:box(".email-header").x, attachment:box(".attachment-title").x,
+            panel:box(".attachment-panel").x, panelRight:box(".attachment-panel").right, body:box(".email-message-content").x,
+            after:box(".attachment-panel").y>=box(".email-message-content").bottom-1,
+            labels:labels.map(el=>({x:el.getBoundingClientRect().x,weight:getComputedStyle(el).fontWeight,color:getComputedStyle(el).color,value:getComputedStyle(el.parentElement).color})),
+            heading:document.querySelector(".attachment-title strong").textContent,
+            headingCount:getComputedStyle(document.querySelector(".attachment-title>span")).display,
+            panelBg:getComputedStyle(document.querySelector(".attachment-panel")).backgroundColor,
+            lines:[getComputedStyle(document.querySelector(".email-header")).borderBottomWidth,getComputedStyle(document.querySelector(".attachment-panel")).borderTopWidth],
+            cards };
+        });
+        for(const x of [layout.header,layout.attachment,layout.panel,layout.body,...layout.labels.map(x=>x.x)]) assert.ok(Math.abs(x-layout.title)<1.1);
+        assert.equal(layout.after,true);
+        assert.ok(layout.labels.every(x=>x.weight==="400"&&x.color==="rgb(82, 98, 117)"&&x.value==="rgb(23, 32, 51)"));
+        assert.equal(layout.heading,file.label==="EML"?"4 个附件":"1 个附件");
+        assert.equal(layout.headingCount,"none");assert.equal(layout.panelBg,"rgb(255, 255, 255)");
+        if(file.label==="MSG")assert.ok(Math.abs(layout.cards[0][0]+layout.cards[0][2]-layout.panelRight)<1);
+        assert.deepEqual(layout.lines,["1px","1px"]);
+        assert.equal(await frame.$eval(".attachment-item span svg linearGradient stop",el=>el.getAttribute("stop-color")),"#4B99FF");
+        if(file.label==="EML"){
+          assert.equal(await frame.$eval("iframe.email-html",el=>el.getAttribute("sandbox")),"");
+          assert.ok(await frame.$eval("iframe.email-html",el=>el.getBoundingClientRect().height)<180);
+          const inner=frame.childFrames().find(f=>f.url()==="about:srcdoc");
+          assert.ok(inner);
+          const boundary=await inner.evaluate(()=>{let topDenied=false,storageDenied=false;try{top.document}catch{topDenied=true}try{localStorage.getItem("test")}catch{storageDenied=true}return {topDenied,storageDenied}});
+          assert.deepEqual(boundary,{topDenied:true,storageDenied:true});
+          await page.click('[data-file-preview] [aria-label="全屏"]');
+          await frame.waitForFunction(()=>{const r=document.querySelector(".email-viewer").getBoundingClientRect();return Math.abs(r.width-800)<1&&Math.abs(r.x-(innerWidth-r.width)/2)<1});
+          const grid=await frame.$$eval(".attachment-item",els=>els.map(el=>el.getBoundingClientRect().y));
+          assert.ok(Math.abs(grid[0]-grid[1])<1&&Math.abs(grid[1]-grid[2])<1&&grid[3]>grid[2]);
+          assert.ok(await frame.evaluate(()=>Math.abs(document.querySelectorAll(".attachment-item")[2].getBoundingClientRect().right-document.querySelector(".attachment-panel").getBoundingClientRect().right)<1));
+          await page.click('[data-file-preview] [aria-label="退出全屏"]');
+          await settled(page);
+          await page.setViewport({width:920,height:820});
+          await frame.waitForFunction(()=>document.querySelector(".email-viewer").getBoundingClientRect().width<408);
+          const narrow=await frame.$$eval(".attachment-item",els=>els.map(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.right]}));
+          assert.ok(narrow.every((r,i)=>!i||(r[0]===narrow[i-1][0]&&r[1]>narrow[i-1][1])));
+          const frameWidth=await frame.evaluate(()=>innerWidth);assert.ok(narrow.every(r=>r[2]<=frameWidth));
+          assert.ok(await frame.evaluate(()=>[...document.querySelectorAll(".attachment-item")].every(el=>Math.abs(el.getBoundingClientRect().right-document.querySelector(".attachment-panel").getBoundingClientRect().right)<1)));
+          await page.setViewport({width:1440,height:900});
+          await settled(page);
+        }
+
+        const openAttachment = async name => {
+          for (const button of await frame.$$(".attachment-item")) {
+            if (await button.$eval("strong",el=>el.textContent) === name) {
+              await button.click(); break;
+            }
+          }
+          await page.waitForFunction(name=>document.querySelector('[data-file-preview] header span[title]')?.textContent===name,{},name);
+        };
+        const returnMail = async () => {
+          await page.click('[data-file-preview] header [aria-label="关闭预览"]');
+          await page.waitForFunction(name=>document.querySelector('[data-file-preview] header span[title]')?.textContent===name,{},file.name);
+          assert.equal(frame.detached,false);
+        };
+        await openAttachment("note.txt");
+        await page.waitForSelector('[data-file-preview] header [aria-label="下载原文件"]');
+        const textFrame = await (await page.$('[data-file-preview] iframe')).contentFrame();
+        assert.equal(await textFrame.$eval("pre",el=>el.textContent),mailAttachment.toString());
+        assert.equal(await page.$eval('[data-file-preview] iframe',el=>el.getAttribute("sandbox")),"");
+        assert.equal(await page.$('[data-file-preview] footer'),null);
+        await page.click('[data-file-preview] header [aria-label="下载原文件"]');
+        assert.deepEqual(await download("note.txt"),mailAttachment);
+        await rm(join(dir,"note.txt"));
+        await returnMail();
+        if (file.label === "EML") {
+          assert.equal(await frame.$$eval(".attachment-item",items=>items.length),4);
+          await openAttachment("report.pdf");
+          await page.waitForSelector('[data-file-preview] footer');
+          const attachedPdf=await (await page.$('[data-file-preview] iframe')).contentFrame();
+          await attachedPdf.waitForSelector(".pdfViewer canvas");
+          await attachedPdf.waitForFunction(()=>Math.abs(document.querySelector(".pdfViewer .page").getBoundingClientRect().top-24)<1);
+          assert.equal(await page.$eval('[data-file-preview] [aria-label="下一页"] img',el=>el.getAttribute("src")),"/assets/preview-direction-down.svg");
+          await page.click('[data-file-preview] header [aria-label="下载原文件"]');
+          assert.deepEqual(await download("report.pdf"),makeMailPdf());
+          await returnMail();
+          await openAttachment("info.dat");
+          await waitForText(page,"暂不支持预览此文件");
+          await page.click('[data-file-preview] header [aria-label="下载原文件"]');
+          assert.deepEqual(await download("info.dat"),unknownMailAttachment);
+          await returnMail();
+          await openAttachment("broken.pdf");
+          await page.waitForSelector('[data-file-preview] [role="alert"]');
+          assert.equal(await page.$('[data-file-preview] header [aria-label="下载原文件"]'),null);
+          await returnMail();
+        }
+        await page.click('[data-file-preview] header [aria-label="下载原文件"]');
+        assert.deepEqual(await download(file.name), file.bytes);
+        await close(page);
+      }
+      await page.click('[data-project-files] '+preview("NoAttachment.eml"));
+      await page.waitForSelector('[data-file-preview] header [aria-label="下载原文件"]');
+      const emptyFrame=await (await page.$('[data-file-preview] iframe')).contentFrame();
+      assert.equal(await emptyFrame.$eval(".attachment-panel",el=>getComputedStyle(el).display),"none");
+      assert.match(await emptyFrame.evaluate(()=>document.body.innerText),/An email with no attachments/);
+      await close(page);
+      await page.click('[data-project-files] '+preview("TwoAttachments.eml"));
+      await page.waitForSelector('[data-file-preview] header [aria-label="下载原文件"]');
+      const twoFrame=await (await page.$('[data-file-preview] iframe')).contentFrame();
+      assert.equal(await twoFrame.$eval(".attachment-title strong",el=>el.textContent),"2 个附件");
+      assert.ok(await twoFrame.evaluate(()=>{const cards=[...document.querySelectorAll(".attachment-item")].map(el=>el.getBoundingClientRect());const panel=document.querySelector(".attachment-panel").getBoundingClientRect();return cards.length===2&&Math.abs(cards[0].width-cards[1].width)<1&&Math.abs(cards[0].top-cards[1].top)<1&&Math.abs(cards[1].right-panel.right)<1}));
+      await close(page);
+      await page.click('[data-project-files] '+preview("Broken.msg"));
+      await page.waitForSelector('[data-file-preview] [role="alert"]');
+      assert.equal(await page.$('[data-file-preview] header [aria-label="下载原文件"]'), null);
+      await close(page);
+      await page.click('[data-project-files] '+preview("Outlook.msg"));
+      await page.waitForSelector('[data-file-preview] header [aria-label="下载原文件"]');
+      const accountFrame=await (await page.$('[data-file-preview] iframe')).contentFrame();
+      await accountFrame.click(".attachment-item");
+      await page.waitForFunction(()=>document.querySelector('[data-file-preview] header span[title]')?.textContent==="note.txt");
+      await page.evaluate(() => {
+        localStorage.setItem("wb:login-session", "google:other");
+        dispatchEvent(new StorageEvent("storage", {key:"wb:login-session",newValue:"google:other"}));
+      });
+      await page.waitForSelector("[data-file-preview]", { hidden:true });
+    }, { ...options, login: false, modelAutostart: false, ready: async () => {} });
+  } finally { await rm(dir,{ recursive:true,force:true }); }
 });
 
 // Small OOXML packages with real relationships and two independently selectable parts.
@@ -260,13 +561,17 @@ test("本地 Office Worker 切换工作表、幻灯片，拒绝宏文件", async
     await upload(page, [["book.xlsx", sheet], ["deck.pptx", await office(true)], ["macro.xlsx", await macro.generateAsync({type:"base64"})]]);
     const workbook = await open(page, "book.xlsx");
     await workbook.waitForSelector(".sheet-tab.active");
+    assert.equal(await page.$("[data-file-preview] footer"), null);
+    assert.equal(await page.$eval('[data-file-preview] header [aria-label="下载原文件"] img', el => el.getAttribute("src")), "/assets/download-line-header.svg");
     await workbook.click(".sheet-tab:not(.active)");
     await workbook.waitForFunction(() => document.querySelector(".sheet-tab.active")?.textContent === "Costs");
     const deck = await open(page, "deck.pptx");
+    assert.equal(await page.$eval('[data-file-preview] [aria-label="下一页"] img',el=>el.getAttribute("src")),"/assets/preview-direction-down.svg");
+    assert.equal(await page.$eval('[data-file-preview] footer', el => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)");
     assert.ok(workbook.detached);
     await deck.waitForFunction(() => document.body.innerText.includes("Preview"));
-    const zoomButton = '[data-file-preview] [title="重置缩放"]';
-    const startZoom = await page.$eval(zoomButton, button => parseFloat(button.textContent));
+    assert.equal(await page.$('[data-file-preview] [title="重置缩放"]'), null);
+    assert.equal(await page.$(".image-viewer-zoom-hint.is-visible"), null);
     const originalWidth = await page.$eval("[data-file-preview]", el => el.offsetWidth);
     const slideBounds = () => deck.$eval(".flyfish-pptx-slide-slot .slide", el => {
       const { width, height, left, right } = el.getBoundingClientRect();
@@ -292,13 +597,13 @@ test("本地 Office Worker 切换工作表、幻灯片，拒绝宏文件", async
       return r && Math.abs(r.width - original.width - delta) < 2 &&
         Math.abs(r.width / r.height - 16 / 9) < 0.01 && r.left >= -1 && r.right <= innerWidth + 1;
     }, {}, { original: initial, delta: 780 - originalWidth });
-    assert.equal(await page.$eval(zoomButton, button => parseFloat(button.textContent)), startZoom);
+    assert.equal(await page.$(".image-viewer-zoom-hint.is-visible"), null);
     await page.click('[data-file-preview] [aria-label="下一页"]');
     await waitForText(page, "2 / 2");
     const fitBeforeZoom = await slideBounds();
     await page.click('[data-file-preview] [aria-label="放大"]');
     await deck.waitForFunction(before => document.querySelector(".flyfish-pptx-slide-slot .slide").getBoundingClientRect().width > before + 20, {}, fitBeforeZoom.width);
-    await page.waitForFunction(({ selector, start }) => parseFloat(document.querySelector(selector)?.textContent) !== start, {}, { selector: zoomButton, start: startZoom });
+    await page.waitForFunction(() => /^\d+(?:\.\d+)?%$/.test(document.querySelector(".image-viewer-zoom-hint.is-visible")?.textContent ?? ""));
     const manualBounds = await slideBounds();
     const manualScale = manualBounds.width / fitBeforeZoom.width;
     await dragTo(700);
@@ -312,16 +617,31 @@ test("本地 Office Worker 切换工作表、幻灯片，拒绝宏文件", async
     await close(page);
     await page.click(preview("macro.xlsx"));
     await waitForText(page, "暂不支持预览");
+    assert.ok(await page.$('[data-file-preview] header [aria-label="下载原文件"]'));
+    assert.equal(await page.$("[data-file-preview] footer"), null);
     assert.equal(await page.$("[data-file-preview] iframe"), null);
   }, options);
 });
 
-test("单张图片由轻量渲染器展示，Escape 回到附件", async () => {
+test("单张图片右栏无翻页或缩略图，Escape 归焦；文档右侧仍可调宽", async () => {
   await withPage(browser, app, async ({ page, mock }) => {
     mock.previewAssets = true;
-    await upload(page, [["Single.png"]]);
-    const frame = await open(page, "Single.png");
-    await frame.waitForFunction(() => document.querySelector(".image-stage img")?.naturalWidth === 900);
+    const doc = await Packer.toBuffer(new Document({sections:[{children:[new Paragraph("Right pane")] }]}));
+    await upload(page, [["Single.png"], ["Pane.docx",doc.toString('base64')]]);
+    await page.click(preview("Single.png"));
+    await page.waitForFunction(() => document.querySelector('.image-viewer-original')?.naturalWidth === 900);
+    assert.equal(await page.$('.image-viewer-counter'),null);
+    assert.equal(await page.$('.image-viewer-thumbnails'),null);
+    assert.equal(await page.$('.image-viewer-arrows'),null);
+    for (let i=0;i<8;i++) await page.keyboard.press('-');
+    await page.waitForSelector('[data-image-viewer] [aria-label="缩小"]:disabled');
+    for (let i=0;i<15;i++) await page.keyboard.press('+');
+    await page.waitForSelector('[data-image-viewer] [aria-label="放大"]:disabled');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-image-viewer]',{hidden:true});
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '预览 Single.png');
+    const frame = await open(page, "Pane.docx");
+    await frame.waitForFunction(() => document.body.innerText.includes('Right pane'));
     const width = expected => page.waitForFunction(expected => {
       const panel = document.querySelector("[data-file-preview]");
       return Math.abs(panel.offsetWidth - (expected || document.querySelector(".chat-layout").offsetWidth / 2)) < 2;
@@ -355,7 +675,7 @@ test("单张图片由轻量渲染器展示，Escape 回到附件", async () => {
     await page.waitForSelector("[data-file-preview]", { hidden: true });
     await page.setViewport({ width: 1440, height: 900 });
     await page.waitForFunction(() => document.querySelector("[data-workbench-panel-wrap]").offsetWidth === 0);
-    await open(page, "Single.png");
+    await open(page, "Pane.docx");
     await page.keyboard.press("Escape");
     await page.waitForSelector("[data-file-preview]", { hidden: true });
     assert.ok(await page.$(preview("Single.png")));

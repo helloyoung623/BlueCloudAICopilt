@@ -1,3 +1,4 @@
+import { ATTACHMENT_CARD_ICON_NAMES } from "./src/app/components/attachment-file-icon";
 import { defineConfig } from 'vite'
 import path from 'path'
 import tailwindcss from '@tailwindcss/vite'
@@ -49,6 +50,7 @@ function previewFrames(): import('vite').Plugin {
     docx: 'import renderer from "@file-viewer/renderer-word"',
     xlsx: 'import renderer from "@file-viewer/renderer-spreadsheet"',
     pptx: 'import { pptxRenderer as renderer } from "@file-viewer/renderer-pptx"',
+    email: 'import renderer from "@file-viewer/renderer-email"',
   }
   return {
     name: 'private-preview',
@@ -92,8 +94,10 @@ function previewFrames(): import('vite').Plugin {
           }
         }
       }
+      const emailIcons = format === "email" ? Object.fromEntries(ATTACHMENT_CARD_ICON_NAMES
+        .map(name => ["/assets/" + name, readFileSync(path.resolve(__dirname, "public/assets", name), "utf8")])) : undefined
       const result = await build({
-        stdin: { contents: `${renderers[format]}; import { mount } from "./src/app/preview/frame"; mount(renderer, ${JSON.stringify(worker)}, ${JSON.stringify(assets)});`, resolveDir: __dirname },
+        stdin: { contents: `${renderers[format]}; import { mount } from "./src/app/preview/frame"; mount(renderer, ${JSON.stringify(worker)}, ${JSON.stringify(assets)}, ${JSON.stringify(emailIcons)});`, resolveDir: __dirname },
         bundle: true, metafile: true, write: false, minify: true, format: 'esm', jsx: 'automatic',
         define: { 'process.env.NODE_ENV': '"production"' },
       })
@@ -106,6 +110,7 @@ function previewFrames(): import('vite').Plugin {
         const label = root.split('node_modules/').pop()!
         collect(root, label)
         if (label === '@file-viewer/pptx' || label === '@file-viewer/renderer-spreadsheet') collect(path.join(root, 'dist'), label)
+        if (label === '@file-viewer/renderer-email') notices.set(label + '/dist/MSG-NOTICES.txt', read(path.join(root, 'dist/MSG-NOTICES.txt')))
       }
       this.addWatchFile(path.resolve(__dirname, 'src/app/preview/frame.tsx'))
       return 'export default ' + JSON.stringify(result.outputFiles[0].text)

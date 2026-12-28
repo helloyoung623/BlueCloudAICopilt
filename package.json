@@ -26,6 +26,7 @@
     "@copilotkit/react-core": "^1.91.0",
     "@copilotkit/runtime": "^1.91.0",
     "@file-viewer/react": "3.4.3",
+    "@file-viewer/renderer-email": "3.4.3",
     "@file-viewer/renderer-pdf": "3.4.3",
     "@file-viewer/renderer-pptx": "3.4.3",
     "@file-viewer/renderer-spreadsheet": "3.4.3",

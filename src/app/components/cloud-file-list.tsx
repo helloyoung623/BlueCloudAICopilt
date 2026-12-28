@@ -38,8 +38,6 @@ const SIZE_36MB = 36 * 1024 * 1024;
 
 export function cloudIcon(name: string) {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  if (ext === "pdf") return "/assets/attachment-pdf.svg";
-  if (["doc", "docx"].includes(ext)) return "/assets/attachment-word.svg";
   return getAttachmentIcon(ext);
 }
 
