@@ -1,4 +1,5 @@
 import type { Message } from "./types.ts";
+import { isConnectorWaiting } from "./connector-request.ts";
 
 // 一轮生成的状态机。
 //
@@ -47,7 +48,7 @@ export const isGenerating = (state: GenerationState | undefined): boolean => Boo
 // 会话状态由同一份消息派生：工具阶段退出不代表正文流结束；待确认不是运行或完成。
 export function conversationActivity(messages: readonly Message[]) {
   const pending = messages.some(message =>
-    message.approval?.status === "pending" || message.intentConfirmation?.status === "pending");
+    message.approval?.status === "pending" || message.intentConfirmation?.status === "pending" || isConnectorWaiting(message.connectorRequest));
   // 完成只能认最后一次提问对应的回答；失败或取消不能拿旧历史的回答冒充本轮已完成。
   let userIndex = -1;
   let turnStart = -1;

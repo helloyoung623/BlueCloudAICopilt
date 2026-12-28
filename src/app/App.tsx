@@ -1,3 +1,5 @@
+import { openDemoConnectorAuthorization } from "./chat/demo-connector-authorization";
+import { transitionDemoConnector, advanceDemoConnector, CONNECTOR_DEMO_STEPS } from "./chat/connector-request";
 import { getAttachmentIconName } from "./components/attachment-file-icon";
 import { PreviewProvider, type PreviewRequest } from "./preview/provider";
 import { removeContextMessage } from "./chat/turn-context.mjs";
@@ -136,6 +138,7 @@ const EMPTY_MESSAGES: Message[] = [];
 
 export default function App() {
   const { t } = useLocale();
+  const connectorWindows = useRef(new Map<string, () => void>());
   // 登录页跳转过来时带一个一次性标记：等 Toaster 挂载后弹「登录成功」
   useEffect(() => {
     let flag: string | null = null;
@@ -2408,6 +2411,60 @@ export default function App() {
               onOpenConnectors={handleOpenConnectors}
               onResolveDeletionApproval={resolveLiveDeletionApproval}
               onRetryApprovalVerification={retryApprovalVerification}
+              onConnectorDecision={(conversationId, requestId, decision) => {
+                if (!getDemoMode() || activeHistoryIdRef.current !== conversationId) return;
+                const epoch = modeSwitchSeq.current;
+                const requestKey = `${conversationId}:${requestId}`;
+                let request: Message["connectorRequest"];
+                applyToConversation(conversationId, prev => {
+                  const next = transitionDemoConnector(prev, requestId, decision === "connect" ? "connecting" : "cancelled");
+                  if (next !== prev && decision === "connect") request = next.find(m => m.connectorRequest?.id === requestId)?.connectorRequest;
+                  return next;
+                });
+                persistLocalApproval();
+                if (decision === "cancel") {
+                  connectorWindows.current.get(requestKey)?.();
+                  connectorWindows.current.delete(requestKey);
+                  return;
+                }
+                if (!request?.attempt) return;
+                const attempt = request.attempt;
+                const current = () => getDemoMode() && modeSwitchSeq.current === epoch
+                  && Boolean(conversationStore.getState().conversations.find(c => c.id === conversationId)?.messages.some(
+                    m => m.connectorRequest?.id === requestId && m.connectorRequest.attempt === attempt
+                      && m.connectorRequest.status === "connecting" && m.connectorRequest.demo));
+                const finish = (status: "connected" | "failed") => {
+                  connectorWindows.current.delete(requestKey);
+                  if (!current()) return;
+                  if (status === "failed") {
+                    applyToConversation(conversationId, prev => transitionDemoConnector(prev, requestId, status, attempt));
+                    persistLocalApproval();
+                    toast.error(t("连接失败，请重新连接"));
+                    return;
+                  }
+                  const runId = generationRuns.nextRunId();
+                  generationRuns.begin(conversationId, runId);
+                  applyToConversation(conversationId, prev => transitionDemoConnector(prev, requestId, "connected", attempt, runId));
+                  for (let step = 1; step <= CONNECTOR_DEMO_STEPS.length; step++) {
+                    generationRuns.schedule(conversationId, runId, () => {
+                      if (!getDemoMode() || modeSwitchSeq.current !== epoch) return;
+                      applyToConversation(conversationId, prev => advanceDemoConnector(prev, requestId, attempt, step, runId));
+                      if (step === CONNECTOR_DEMO_STEPS.length) {
+                        generationRuns.clearState(conversationId, runId);
+                        persistLocalApproval();
+                      }
+                    }, step * 1100);
+                  }
+                };
+                const close = openDemoConnectorAuthorization({
+                  title: t("连接演示") + " M365",
+                  description: t("此窗口仅用于演示，无需登录，也不会连接真实应用。"),
+                  successLabel: t("模拟连接成功"), failureLabel: t("模拟连接失败"),
+                  current, finish,
+                });
+                if (close) connectorWindows.current.set(requestKey, close);
+                else finish("failed");
+              }}
               onChangeIntentConfirmation={(conversationId, group) => {
                 applyToConversation(conversationId, prev => prev.map(message =>
                   message.intentConfirmation?.id === group.id && message.intentConfirmation.status === "pending"

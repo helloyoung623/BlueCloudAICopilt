@@ -50,6 +50,9 @@ import { UsageNoticeBanner } from "../components/usage-notice-banner";
 import { specWorkbenchKey, useNavWorkbenchIcon } from "../workbench/navigation-store";
 import { workbenchIconSrc } from "../components/workbench-info-dialog";
 import { WorkbenchMoreActions } from "../components/workbench-more-actions";
+import { ConnectorRequestCard } from "./connector-request-card";
+import { isConnectorWaiting } from "./connector-request";
+import { CONNECTORS } from "../components/connectors-store";
 import { DeletionApprovalCard } from "./approval-card";
 import { IntentConfirmationCard, IntentAnsweredQuestions, intentRoundsOf } from "./intent-confirmation";
 import type { IntentConfirmation } from "./types";
@@ -674,7 +677,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
     );
   }
   if (msg.role === "process") return (
-    <div className="w-full max-w-[768px]"><ExecutionProcess key={msg.runId} running={Boolean(msg.thinking)} stopped={Boolean(msg.stopped)} waitingApproval={Boolean(msg.waitingApproval)} processStatus={msg.processStatus} localDeletionStage={msg.localDeletionProcess?.stage} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} durationMs={msg.processDurationMs} intentBlocks={intentBlocks} waitingIntent={waitingIntent} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onVisibleStageAction={onConfirmedWorkbenchToolVisible && msg.runId != null ? round => {if(round===0)onConfirmedWorkbenchToolVisible(msg.runId!);} : undefined} onGoalDone={() => { advance(index); if (msg.processDurationMs != null && msg.runId != null && !instant) onProcessClosed(msg.runId); }} /></div>
+    <div className="w-full max-w-[768px]"><ExecutionProcess key={msg.runId} running={Boolean(msg.thinking)} connectorRequest={msg.connectorRequest} stopped={Boolean(msg.stopped)} waitingApproval={Boolean(msg.waitingApproval)} processStatus={msg.processStatus} localDeletionStage={msg.localDeletionProcess?.stage} instant={instant} progress={msg.progress} controlled={Boolean(msg.controlledProcess)} summary={msg.summary} rounds={msg.rounds} durationMs={msg.processDurationMs} intentBlocks={intentBlocks} waitingIntent={waitingIntent} onProgress={p => onProcessProgress?.(index, p)} variant={msg.variant ?? "requirement"} preset={msg.preset} onVisibleStageAction={onConfirmedWorkbenchToolVisible && msg.runId != null ? round => {if(round===0)onConfirmedWorkbenchToolVisible(msg.runId!);} : undefined} onGoalDone={() => { advance(index); if (msg.processDurationMs != null && msg.runId != null && !instant) onProcessClosed(msg.runId); }} /></div>
   );
   if (msg.role === "result") return (
     <div className="group/ai w-full max-w-[768px]"><PptResultMessage onOpen={() => onOpenPpt?.()} visibleChars={textDone ? PPT_RESULT_TEXT_LENGTH : revealed} showFile={textDone}
@@ -787,7 +790,7 @@ function approvalNoticeText(approval: ApprovalMessage): string | undefined {
 const INTENT_TYPEWRITER_MS = 24;
 const INTENT_CARD_APPEAR_GAP_MS = 120;
 
-function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectId, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, pendingConfirmedWorkbenchRun, onConfirmedWorkbenchToolVisible, onConfirmedWorkbenchCardVisible, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation, reportProjection }: {
+function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectId, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, pendingConfirmedWorkbenchRun, onConfirmedWorkbenchToolVisible, onConfirmedWorkbenchCardVisible, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation, onConnectorDecision, reportProjection }: {
   input: string;
   onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
   /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
@@ -821,6 +824,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   onRetryApprovalVerification?: (conversationId: number, approvalId: string) => void;
   onChangeIntentConfirmation: (conversationId: number, group: IntentConfirmation) => void;
   onSubmitIntentConfirmation: (conversationId: number, group: IntentConfirmation) => Promise<void>;
+  onConnectorDecision: (conversationId: number, requestId: string, decision: "connect" | "cancel") => void;
   reportProjection: ReportMessageProjection;
 }) {
   const { t } = useLocale();
@@ -1456,7 +1460,10 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   // 终态 / 核验说明只作为历史消息旁边的内联提示渲染（随消息流滚动），
   // 绝不占据底部输入区、不遮挡后续新消息；有它时输入框照常可用。
   // 允许继续聊天不等于允许重试原删除：只有 pending 才渲染审批按钮，其余状态一律不提供。
-  const showComposer = showInput && !pendingDeletionApproval && !pendingIntentConfirmation;
+  const pendingConnectorRequest = [...messages].reverse().find(message => message.connectorRequest
+    && message.connectorRequest.demo === isDemoMode && isConnectorWaiting(message.connectorRequest))?.connectorRequest;
+  const pendingConnector = CONNECTORS.find(item => item.id === pendingConnectorRequest?.connectorId);
+  const showComposer = showInput && !pendingDeletionApproval && !pendingIntentConfirmation && !pendingConnectorRequest;
   return (
     <div className="relative flex-1 min-h-0 bg-white flex flex-col">
       <style>{`@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}@keyframes followUpIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}@keyframes msgEnter{0%{opacity:0;transform:translateY(32px)}100%{opacity:1;transform:translateY(0)}}.msg-enter{animation:msgEnter 300ms cubic-bezier(0.22,1,0.36,1) backwards}@media (prefers-reduced-motion: reduce){.msg-enter{animation:none}}${RICH_TEXT_CSS}${RESULT_CARD_CSS}${USER_BUBBLE_CSS}`}</style>
@@ -1615,6 +1622,14 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
                 无法安全识别待删除目标，操作已阻止。请重新描述目标后再试。
               </div>
             )}
+          </div>
+        </div>
+      ) : pendingConnectorRequest && pendingConnector && conversationId !== null ? (
+        <div className="conversation-gutter shrink-0">
+          <div className="conversation-content mx-auto w-full">
+            <ConnectorRequestCard key={pendingConnectorRequest.id} connector={pendingConnector} request={pendingConnectorRequest}
+              onConnect={() => onConnectorDecision(conversationId, pendingConnectorRequest.id, "connect")}
+              onCancel={() => onConnectorDecision(conversationId, pendingConnectorRequest.id, "cancel")} />
           </div>
         </div>
       ) : pendingIntentConfirmation && !pendingIntentConfirmation.pptRequirement && conversationId !== null ? (

@@ -18,6 +18,7 @@
   "cloud-conversations.test.mjs": 26.8,
   "company-research.test.mjs": 20.9,
   "connector-menu.test.mjs": 2.3,
+  "connector-request.test.mjs": 24.0,
   "deterministic-read-capabilities.test.mjs": 32.6,
   "docx-material-reading.test.mjs": 16.8,
   "demo-mode.test.mjs": 43.6,

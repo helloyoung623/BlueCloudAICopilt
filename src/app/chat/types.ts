@@ -97,7 +97,19 @@ export type ChatInputSend = (
   options?: { inputTokens?: InputToken[]; fromInput?: boolean },
 ) => void;
 
+// Per-turn connection request. Only the demo producer exists until a verified
+// provider authorization adapter is available; never infer authorization from local flags.
+export type ConnectorRequest = {
+  id: string;
+  connectorId: string;
+  demo: boolean;
+  attempt?: number;
+  continuationProgress?: number;
+  status: "pending" | "connecting" | "connected" | "cancelled" | "failed";
+};
+
 export type Message = {
+  connectorRequest?: ConnectorRequest;
   role: "user" | "ai" | "process" | "result";
   text: string;
   inputTokens?: InputToken[];
