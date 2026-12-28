@@ -331,6 +331,7 @@ export function artifactExtension(name: string): TaskArtifactExtension {
   if (extension === "xls" || extension === "xlsx") return "xlsx";
   if (extension === "ppt" || extension === "pptx") return "pptx";
   if (extension === "eml") return "eml";
+  if (extension === "msg") return "msg";
   // 图片等没有对应 artifact 图标，用 html 占位；extension 只影响图标，不参与定位。
   return "html";
 }

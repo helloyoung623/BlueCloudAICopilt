@@ -8,14 +8,14 @@ import { OperationMenu } from "./operation-menu";
 import { cn } from "./ui/utils";
 import { useLocale } from "../i18n";
 
-export type TaskArtifactExtension = "pdf" | "docx" | "xlsx" | "pptx" | "html" | "eml" | "md";
+export type TaskArtifactExtension = "pdf" | "docx" | "xlsx" | "pptx" | "html" | "eml" | "msg" | "md";
 // source="report" 指本机 IndexedDB；"cloud-report" 指 Google 账号私有云仓库。
 // 点下载要真的取出来存盘；没有 source 的是旧卡片（示例产物），保持原来的示例提示。
 export type TaskArtifact = { id: string; name: string; extension: TaskArtifactExtension; size: string; source?: "report" | "cloud-report" };
 export type LocatedTaskArtifact = TaskArtifact & { messageIndex: number };
 
 const ARTIFACT_ICONS: Record<TaskArtifactExtension,string> = Object.fromEntries(
-  (["pdf","docx","xlsx","eml","pptx","html","md"] as const).map(extension => [extension,getAttachmentIcon(extension)]),
+  (["pdf","docx","xlsx","eml","msg","pptx","html","md"] as const).map(extension => [extension,getAttachmentIcon(extension)]),
 ) as Record<TaskArtifactExtension,string>;
 
 // 报告文件先于正文到达，趁写盘和打字时加载图标，避免卡片出现后才发请求。
@@ -30,6 +30,7 @@ const ARTIFACT_LABELS: Record<TaskArtifactExtension, string> = {
   docx: "Word",
   xlsx: "Excel",
   eml: "EML",
+  msg: "MSG",
   pptx: "PPT",
   html: "HTML",
   md: "Markdown",
@@ -173,7 +174,7 @@ export function ArtifactFileCard({ artifact, onDownload }: { artifact: TaskArtif
   return (
     <div {...open} style={{ visibility: iconSettled ? undefined : "hidden" }} data-artifact-id={artifact.id} className={`group flex h-[50px] min-w-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] transition-colors ${open.role ? "cursor-pointer" : ""}`}>
       <ArtifactFileInfo artifact={artifact} onIconSettled={() => setIconSettled(true)} />
-      <span className="hidden group-hover:flex group-focus-within:flex">
+      <span className="hidden group-hover:flex group-focus-visible:flex group-has-[:focus-visible]:flex">
         <ArtifactIconButton transientAnchor label={t("下载")} icon="/assets/2aa92.svg" onClick={() => onDownload(artifact)} />
       </span>
     </div>

@@ -339,7 +339,7 @@ test("旧演示会话补邮件锚点，旧文件显示真实大小，加载只�
     await page.click(".library-view "+preview("合同.pdf"));
     await page.waitForSelector('[data-testid="preview-loading"]');
     assert.equal(await page.$eval('[data-testid="preview-loading"]',el=>el.textContent.trim()),"");
-    assert.ok(await page.$('[data-testid="preview-loading"] svg'));
+    assert.ok(await page.$('[data-testid="preview-loading"] img[src="/assets/attachment-loading.svg"]'));
     await client.send("Network.emulateNetworkConditions",{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
     await page.waitForSelector('[data-testid="preview-loading"]',{hidden:true,timeout:25000});
     await close(page);
@@ -350,6 +350,19 @@ test("旧演示会话补邮件锚点，旧文件显示真实大小，加载只�
     assert.ok(originalCard);
     assert.match(await originalCard.evaluate(el=>el.textContent),new RegExp(size));
     assert.doesNotMatch(await originalCard.evaluate(el=>el.textContent),/1\.6MB/);
+    const msgCard=await page.$('[data-artifact-id="demo-lib-file-example-file:合同审阅来函.msg"]');
+    assert.ok(msgCard);
+    assert.match(await msgCard.evaluate(el=>el.textContent),/MSG ·/);
+    assert.equal(await msgCard.$eval('img',el=>el.getAttribute("src")),"/assets/attachment-email.svg");
+    await msgCard.hover();
+    const hoverVisible=()=>msgCard.$eval('button[aria-label="下载"]',el=>!!el.getClientRects().length);
+    assert.equal(await hoverVisible(),true);
+    await msgCard.click();
+    await page.waitForSelector("[data-file-preview]");
+    await page.mouse.move(20,20);
+    await page.waitForFunction(()=>!document.querySelector('[data-artifact-id="demo-lib-file-example-file:合同审阅来函.msg"] button[aria-label="下载"]')?.getClientRects().length);
+    assert.equal(await hoverVisible(),false);
+    await close(page);
     assert.equal(mock.calls.length,0);
   },{...options,isolated:true});
 });

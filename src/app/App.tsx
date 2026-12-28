@@ -1966,7 +1966,8 @@ export default function App() {
     const demoFile = isDemoMode ? demoFileByArtifactId(artifact.id) : undefined;
     if (demoFile) {
       const size = formatDemoFileSize(demoFile.bytes);
-      return size === artifact.size ? artifact : { ...artifact, size };
+      const extension = /\.msg$/i.test(demoFile.name) ? "msg" : artifact.extension;
+      return size === artifact.size && extension === artifact.extension ? artifact : { ...artifact, size, extension };
     }
     const name = artifact.source === "cloud-report" ? reportNames.get(artifact.id) : undefined;
     return name && name !== artifact.name ? {...artifact,name} : artifact;
