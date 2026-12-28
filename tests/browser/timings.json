@@ -80,6 +80,7 @@
   "workbench-late-save-panel.test.mjs": 12.6,
   "workbench-library.test.mjs": 38.1,
   "workbench-loading-ripple.test.mjs": 5.6,
+  "workbench-parallel-draw.test.mjs": 20.5,
   "workbench-render.test.mjs": 41.7,
   "workbench-responsive.test.mjs": 6.5,
   "xlsx-material-reading.test.mjs": 30.7

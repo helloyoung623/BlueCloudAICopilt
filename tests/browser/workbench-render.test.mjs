@@ -573,8 +573,8 @@ test("工作台在定稿前逐块预览，重试清空草稿，只有定稿才�
     assert.deepEqual(drag, { handles: 4, grows: true, moves: true, cursor: true, overlay: true });
     await page.waitForSelector("[data-workbench-building] [data-module-sweep] path");
     await page.waitForFunction(() => {
-      const row = document.querySelector("[data-workbench-fields] li");
-      const cursor = document.querySelector("[data-workbench-cursor]");
+      const row = document.querySelector("[data-workbench-fields] li[data-ink-drawing]");
+      const cursor = row && document.querySelector(`[data-workbench-cursor][data-drawing-lane="${row.getAttribute("data-ink-drawing")}"]`);
       return row && cursor && getComputedStyle(row).clipPath !== "none" && getComputedStyle(cursor).opacity === "1";
     }, { timeout: 3000 });
     spec.nodes[2].props.items.push("交付负责人");
@@ -657,7 +657,7 @@ test("工作台图表按真实数值绘制，图例和目标环联动", { timeou
   });
 });
 
-test("工作台指标先并排两张，再平滑让出第三列，卡片不重复显示示例文字", { timeout: 120000 }, async () => {
+test("工作台指标在真实布局中由不同光标并行绘制，第三张直接绘制到既定位置", { timeout: 120000 }, async () => {
   await withPage(browser, app, async ({ page, mock }) => {
     await page.setViewport({ width: 1440, height: 900 });
     const session = await startWorkbenchRound(page, mock);
@@ -676,22 +676,35 @@ test("工作台指标先并排两张，再平滑让出第三列，卡片不重�
     add("area");
     add("bars");
     session.workbenchPreview({ title, spec });
-    await page.waitForFunction(() => document.querySelectorAll(".wb-chart").length === 2 && !document.querySelector("[data-ink-pending]"));
+    await page.waitForFunction(() => document.querySelectorAll(".wb-chart [data-module-draw]").length === 2);
+    const firstFrames = await page.$$eval(".wb-chart [data-module-draw]", frames => frames.map(frame => ({
+      color: getComputedStyle(frame).borderColor,
+      cursor: getComputedStyle(frame, "::after").backgroundImage,
+      lane: frame.dataset.drawingLane,
+      parent: frame.parentElement.dataset.workbenchChart,
+    })));
+    assert.equal(new Set(firstFrames.map(frame => frame.color)).size, 2);
+    assert.equal(new Set(firstFrames.map(frame => frame.cursor)).size, 2);
+    assert.deepEqual(firstFrames.map(frame => frame.parent), ["area", "bars"]);
+    await page.waitForFunction(() => document.querySelectorAll(".wb-chart [data-ink-drawing]").length >= 2);
+    const width = await page.$eval(".wb-chart", el => el.offsetWidth);
+    add("line");
+    session.workbenchPreview({ title, spec });
+    await page.waitForSelector('[data-workbench-chart="line"] [data-module-draw]');
+    const third = await page.$eval('[data-workbench-chart="line"]', el => ({
+      width: el.offsetWidth, top: el.getBoundingClientRect().top,
+      left: el.getBoundingClientRect().left, staged: el.hasAttribute("data-staged-card"),
+    }));
+    assert.equal(third.width, width, "第三个真实模块直接绘制到已声明的第三列，不演示假拖动");
+    assert.equal(third.staged, false);
+    await page.waitForFunction(() => document.querySelectorAll(".wb-chart").length === 3 &&
+      !document.querySelector("[data-shell-pending], [data-ink-pending], [data-ink-drawing]"));
+    const cards = await page.$$eval(".wb-chart", els => els.map(el => [el.offsetWidth, el.getBoundingClientRect().top, el.textContent]));
+    assert.ok(cards.every(([w, top, text]) => w === width && top === cards[0][1] && !text.includes("示例数据")));
     assert.match(await page.$eval(".wb-stat strong", el => getComputedStyle(el).fontFamily), /TCloudNumber/);
     await page.waitForSelector("[data-workbench-cursor][data-paused]");
     const pulse = await page.$eval("[data-paused]", el => el.getAnimations()[0].effect.getKeyframes().map(frame => Number(frame.opacity)));
     assert.deepEqual(pulse, [1, .25, 1]);
-    const width = await page.$eval(".wb-chart", el => el.offsetWidth);
-    add("line");
-    session.workbenchPreview({ title, spec });
-    await page.waitForSelector("[data-staged-card] [data-module-draw]");
-    const start = await page.$eval("[data-staged-card]", el => el.getBoundingClientRect().top);
-    await page.waitForSelector("[data-dragging]");
-    await page.waitForFunction(top => document.querySelector("[data-dragging]")?.getBoundingClientRect().top < top - 30, {}, start);
-    await page.waitForSelector("[data-staged-card]", { hidden: true });
-    await page.waitForFunction(() => document.querySelectorAll(".wb-chart").length === 3 && !document.querySelector("[data-chart-arriving]"));
-    const cards = await page.$$eval(".wb-chart", els => els.map(el => [el.offsetWidth, el.getBoundingClientRect().top, el.textContent]));
-    assert.ok(cards.every(([w, top, text]) => w < width * .75 && top === cards[0][1] && !text.includes("示例数据")));
     session.finishWorkbench(title);
     session.workbenchBuild({ name: title, modules: [] }, spec);
     session.beginAnswer("<p>交付看板已完成。</p>");
@@ -723,11 +736,11 @@ test("工作台指标先并排两张，再平滑让出第三列，卡片不重�
     assert.match(await history(), /绘制累计面积图/);
     assert.doesNotMatch(await history(), /调整为三列布局/);
     await groups[2].click();
-    assert.match(await history(), /调整为三列布局/);
+    assert.match(await history(), /连接每周数据点/);
     assert.equal(await groups[0].evaluate(el => getComputedStyle(el).columnGap), "8px");
     await groups[0].click();
     assert.doesNotMatch(await history(), /绘制累计面积图/);
-    assert.match(await history(), /调整为三列布局/);
+    assert.match(await history(), /连接每周数据点/);
     await page.click(process + " > button");
     assert.equal(await page.$$eval(process + " button", nodes => nodes.length), 1);
   });

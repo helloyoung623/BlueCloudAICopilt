@@ -408,7 +408,7 @@
     linear-gradient(to left, black, transparent var(--workbench-glow));
 }
 [data-workbench-building]::after,
-.workbench-surface:has([data-module-sweep], [data-ink-pending], [data-module-draw])::after {
+.workbench-surface:has([data-module-sweep], [data-ink-pending], [data-ink-drawing], [data-shell-pending], [data-module-draw])::after {
   display: block;
   opacity: 1;
   transition-delay: 0s;
@@ -423,20 +423,58 @@
   position: relative;
 }
 [data-ink-pending] { opacity: 0; }
+/* 容器先按真实布局占位；光标画完轮廓才显示原来的卡片外观。 */
+[data-shell-pending] {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+[data-drawing-palette] {
+  --drawing-cursor: url("/assets/workbench-cursor.svg");
+  --drawing-ink: #0d99ff;
+}
+[data-drawing-palette="1"] {
+  --drawing-cursor: url("/assets/workbench-cursor-green.svg");
+  --drawing-ink: #21C45E;
+}
+[data-drawing-palette="2"] {
+  --drawing-cursor: url("/assets/workbench-cursor-purple.svg");
+  --drawing-ink: #8C5CF5;
+}
+[data-drawing-palette="3"] {
+  --drawing-cursor: url("/assets/workbench-cursor-red.svg");
+  --drawing-ink: #F5212E;
+}
+[data-drawing-palette="4"] {
+  --drawing-cursor: url("/assets/workbench-cursor-cyan.svg");
+  --drawing-ink: #12C2C2;
+}
+[data-drawing-palette="5"] {
+  --drawing-cursor: url("/assets/workbench-cursor-orange.svg");
+  --drawing-ink: #FA7317;
+}
+[data-drawing-palette="6"] {
+  --drawing-cursor: url("/assets/workbench-cursor-yellow.svg");
+  --drawing-ink: #FADB14;
+}
+[data-drawing-palette="7"] {
+  --drawing-cursor: url("/assets/workbench-cursor-gray.svg");
+  --drawing-ink: #5E5E5E;
+}
 [data-module-draw] {
   pointer-events: none;
   position: absolute;
   top: 0;
   left: 0;
   z-index: 1;
-  border: 1.5px solid #0d99ff;
-  background: #0d99ff0d;
+  border: 1.5px solid var(--drawing-ink);
+  background: color-mix(in srgb, var(--drawing-ink) 5%, transparent);
 }
 [data-module-draw] > span {
   position: absolute;
   width: 8px;
   height: 8px;
-  border: 1px solid #0d99ff;
+  border: 1px solid var(--drawing-ink);
   background: white;
 }
 [data-module-draw] [data-corner^="top-"] { top: -4px; }
@@ -455,7 +493,7 @@
   height: 24px;
   /* SVG 的指尖在 (2, 2)，与选框角点及行内容的绘制前沿对齐。 */
   margin: -2px 0 0 -2px;
-  background: url("/assets/workbench-cursor.svg") center / contain no-repeat;
+  background: var(--drawing-cursor) center / contain no-repeat;
 }
 [data-module-draw]::after { content: ""; top: 100%; left: 100%; }
 [data-workbench-cursor][data-paused] { animation: workbench-cursor-breathe 900ms ease-in-out infinite; }
