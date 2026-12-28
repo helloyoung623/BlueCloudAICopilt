@@ -76,8 +76,10 @@ PR #256 已经把「文件预览」做完整并通过验收（真实 PDF / DOCX 
 ## 测试结果
 
 - `pnpm check`（单测 1390 个 + typecheck + build:check）通过。
-- 新增浏览器回归 `tests/browser/demo-file-preview.test.mjs` 4 个用例通过：
+- 新增浏览器回归 `tests/browser/demo-file-preview.test.mjs` 5 个用例通过：
   资料库 PDF 翻页与下载字节一致、定位到来源任务；单图 / 多图组 / PPTX / Markdown / EML 附件真预览；
-  损坏文件与含宏文件如实报错；刷新持久化、不重复、真实账号看不到演示样例。
+  损坏文件与含宏文件如实报错；样例附件只在内存里（落盘数据不含附件、别的演示任务不被注入）；
+  刷新持久化、不重复、真实账号看不到演示样例。
   所有用例均断言 `mock.calls.length === 0`（不调用模型）。
+- 全量浏览器回归 `pnpm test:browser`：425 个用例，424 通过、0 失败、1 跳过。
 - `node scripts/browser-shards.mjs --report`：79 个文件 → 18 个分片，最重分片 95.0 秒，仍满足 95 秒预算。
