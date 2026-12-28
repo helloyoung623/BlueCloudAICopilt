@@ -13,6 +13,7 @@ import {
   createDemoApprovalTask, createDemoIntentTasks, restoreLegacyDemoIntentSeed, DEMO_AUTOMATION_TASKS,
   DEMO_SEED_VERSION, DEMO_TASKS,
 } from "./mode-data.ts";
+import { createDemoConnectorTask } from "./chat/connector-request.ts";
 import { withDemoSendTimes } from "./chat/demo-message-times.ts";
 import { withKnownDemoPresetDurations } from "./chat/demo-preset-duration.ts";
 import { DEMO_RESULT_SEED_VERSION, insertDemoResultTasks, upgradeDemoResultTasks } from "./chat/demo-result-tasks.ts";
@@ -358,6 +359,26 @@ export function loadModeSnapshot(demo: boolean): ModeSnapshot {
         reportDemoLoadError("演示任务升级失败，请刷新后重试", { id: "demo-result-seed" });
       }
     }
+  }
+  const connectorSeedKey = scopedKeyFor(true, "bluecloud.app.demoConnectorSeededV3");
+  if (demo && seedOk && !loadJSON<boolean>(connectorSeedKey)) {
+    const original = conversations ?? [];
+    // Only migrate earlier revisions of these exact fixed demo samples.
+    const legacyNames = new Set(["连接成功演示", "连接失败演示", "连接应用演示", "连接器连接成功演示", "连接器连接失败演示"]);
+    const legacy = original.filter(item => legacyNames.has(item.title)
+      && item.messages.some(message => message.connectorRequest?.demo));
+    const current = original.filter(item => !legacy.includes(item));
+    if (!current.some(item => item.messages.some(message => message.connectorRequest?.demo))) {
+      const nextId = legacy[0]?.id ?? (original.reduce((max, item) => Math.max(max, item.id), 0) + 1);
+      let insertAt = 0;
+      for (let i = 0; i < current.length; i++) {
+        if (current[i].messages.some(message => message.approval?.demo || message.intentConfirmation?.demo)
+          || ["找出最近一周的邮件", "找文件"].includes(current[i].title)) insertAt = i + 1;
+      }
+      conversations = [...current.slice(0, insertAt), createDemoConnectorTask(nextId), ...current.slice(insertAt)];
+    } else conversations = current;
+    if (saveDemoSeed(scopedKeyFor(true, APP_CONVERSATIONS_KEY), conversations)) saveDemoSeed(connectorSeedKey, true);
+    else reportDemoLoadError("连接应用演示任务保存失败，请刷新后重试", { id: "demo-connector-seed" });
   }
   // 早于「发送时间」落盘的演示数据不会重新种种子：这里只补缺失的 at（不动正文、
   // 不覆盖用户改过的内容），让已有演示会话的操作栏也能看到时间；真实模式不补。

@@ -6,6 +6,9 @@ import {
 } from "../components/agent-process";
 import type { AgentRound, LocalDeletionStage, Message, ProcessPreset, ProcessVariant, ToolKind } from "./types";
 import { useLocale } from "../i18n";
+import { CONNECTORS } from "../components/connectors-store";
+import { CONNECTOR_DEMO_STEPS } from "./connector-request";
+import { ConnectorRequestRecord } from "./connector-request-card";
 
 // 执行意图规范（过程透明度）里的 12 种 type 与 Figma 10083:64848 的 12 个图标一一对应。
 // 界面上只靠图标区分类型，文案绝不能出现 type 本身。
@@ -177,7 +180,7 @@ function LocalDeletionProcess({ stage, stopped, durationMs, summary, instant = f
   );
 }
 
-function ExecutionProcess({ running, stopped = false, waitingApproval = false, waitingConfirmation = false, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, durationMs, intentBlocks, waitingIntent, onProgress, variant = "requirement", preset: customPreset, onGoalDone, onVisibleStageAction }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; waitingConfirmation?: boolean; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; durationMs?: number; intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean }; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void; onVisibleStageAction?: (round: number) => void }) {
+function ExecutionProcess({ running, stopped = false, waitingApproval = false, waitingConfirmation = false, connectorRequest, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, durationMs, intentBlocks, waitingIntent, onProgress, variant = "requirement", preset: customPreset, onGoalDone, onVisibleStageAction }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; waitingConfirmation?: boolean; connectorRequest?: Message["connectorRequest"]; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; durationMs?: number; intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean }; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void; onVisibleStageAction?: (round: number) => void }) {
   const { t } = useLocale();
   const preset = customPreset ?? PROCESS_PRESETS[variant];
   const reduced = useReducedMotion();
@@ -203,6 +206,21 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
     if (approval && !running) onDoneRef.current?.();
   }, [approval, running]);
 
+  if (connectorRequest) {
+    const connector = CONNECTORS.find(item => item.id === connectorRequest.connectorId);
+    if (connector) return <div className={PROCESS_LAYOUT} data-testid="process-connector-request">
+      {intentBlocks}
+      <PriorIntentStages rounds={rounds} />
+      <ConnectorRequestRecord connector={connector} request={connectorRequest} />
+      {connectorRequest.status === "connected" && connectorRequest.demo && connectorRequest.continuationProgress !== undefined && (
+        <div data-testid="connector-demo-continuation" data-progress={connectorRequest.continuationProgress}>
+          {running ? <ToolRows live stage={{ summary: "", actions: CONNECTOR_DEMO_STEPS.slice(0, Math.min(connectorRequest.continuationProgress + 1, CONNECTOR_DEMO_STEPS.length)).map(action => ({ ...action })), pendingFrom: connectorRequest.continuationProgress }} />
+            : <StageRecord stopped={stopped} stage={{ summary: "", title: "撰写邮件回复", actions: CONNECTOR_DEMO_STEPS.slice(0, Math.min(connectorRequest.continuationProgress + Number(stopped), CONNECTOR_DEMO_STEPS.length)).map(action => ({ ...action })), pendingFrom: connectorRequest.continuationProgress }} />}
+          {stopped && <p>{t("已停止生成")}</p>}
+        </div>
+      )}
+    </div>;
+  }
   if (localDeletionStage) return <LocalDeletionProcess stage={localDeletionStage} stopped={stopped} durationMs={durationMs} summary={summary} instant={instant} />;
   // 同一任务的 Agent 流程中途再发起一轮意图确认：前面已回答的记录、这轮引导文案与等待态
   // 全部收在过程里，不铺成过程外的独立消息；回答后继续沿用这条过程，最终收起成「用时 X 秒」。

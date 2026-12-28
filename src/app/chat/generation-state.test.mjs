@@ -207,3 +207,39 @@ test("无工具正文主动取消仍记录停止，真正正文收尾不加停�
   const completed = finalizeBodyOnlyMessages(messages, { runId: 7 });
   assert.equal(completed[1].stopped, undefined);
 });
+
+
+test("连接等待演示：失败/重试、取消覆盖迟到成功、成功不重复续接", async () => {
+  const { createDemoConnectorTask, transitionDemoConnector, advanceDemoConnector } = await import("./connector-request.ts");
+  const { conversationActivity } = await import("./generation-state.ts");
+  const { derivePendingApprovalTaskIds } = await import("./conversation-state.ts");
+  const task = createDemoConnectorTask(591);
+  const id = task.messages[1].connectorRequest.id;
+  assert.equal(conversationActivity(task.messages).pending, true);
+  assert.deepEqual([...derivePendingApprovalTaskIds([task])], [591]);
+  assert.equal(transitionDemoConnector(task.messages, id, "connected"), task.messages);
+  let messages = transitionDemoConnector(task.messages, id, "connecting");
+  assert.equal(conversationActivity(messages).pending, true);
+  assert.equal(transitionDemoConnector(messages, id, "connecting"), messages);
+  messages = transitionDemoConnector(messages, id, "failed");
+  assert.equal(conversationActivity(messages).pending, true);
+  messages = transitionDemoConnector(messages, id, "connecting");
+  assert.equal(transitionDemoConnector(messages, id, "connected", 1), messages, "上一次尝试的迟到结果不得覆盖新重试");
+  let cancelled = transitionDemoConnector(messages, id, "cancelled");
+  assert.equal(conversationActivity(cancelled).pending, false);
+  assert.equal(conversationActivity(cancelled).completed, false);
+  assert.equal(transitionDemoConnector(cancelled, id, "connected"), cancelled);
+  const resumed = transitionDemoConnector(messages, id, "connected", 2, 42);
+  assert.deepEqual(conversationActivity(resumed), {pending:false,running:true,completed:false});
+  assert.equal(resumed.length,2);
+  assert.equal(advanceDemoConnector(resumed,id,2,2,42),resumed);
+  let success = resumed;
+  for(let step=1;step<=3;step++) success=advanceDemoConnector(success,id,2,step,42);
+  assert.deepEqual(conversationActivity(success), {pending:false,running:false,completed:true});
+  assert.ok(success[2].needsTypewriter && Number.isFinite(success[2].at));
+  assert.equal(advanceDemoConnector(success,id,2,3,42),success);
+  assert.equal(success[1].rounds, task.messages[1].rounds);
+  assert.equal(success.length, 3);
+  assert.equal(transitionDemoConnector(success, id, "connected"), success);
+  assert.equal(transitionDemoConnector(messages.map(m=>m.connectorRequest?{...m,connectorRequest:{...m.connectorRequest,demo:false}}:m),id,"connected").length,2);
+});
