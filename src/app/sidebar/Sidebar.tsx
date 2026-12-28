@@ -602,7 +602,7 @@ function useStandaloneTaskMotion(
  * 列表滚动到底部自动加载，每批 10 条，「没有更多了」仅在发生一次加载后出现
  * ------------------------------------------------------------------ */
 
-function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenExtensions, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, extensionsOpen, activeProjectId, activeWorkbenchId, cloudWorkbenchSources, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, onOpenWorkbench, mobile = false, width, onWidthChange, onDraggingChange, onFoldChange }: {
+function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenExtensions, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, extensionsOpen, activeProjectId, activeWorkbenchId, cloudWorkbenchSources, fileDropTaskId = null, fileDragging = false, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, onOpenWorkbench, mobile = false, width, onWidthChange, onDraggingChange, onFoldChange }: {
   onSearch: () => void;
   mobile?: boolean;
   // 侧边栏宽度：桌面端可拖右边缘调整，由 App 持有（窄屏自动收起的阈值要跟着实际宽度走）
@@ -637,6 +637,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   /** 当前右侧打开的工作台 id（artifact id 或 spec key）；导航项命中它时高亮。 */
   activeWorkbenchId?: string | null;
   cloudWorkbenchSources?: Record<string,{conversationId:number;taskTitle?:string}>;
+  fileDropTaskId?: number | null;
+  fileDragging?: boolean;
   onSelect: (id: number) => void;
   onSelectProject: (id: number) => void;
 }) {
@@ -870,10 +872,10 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   };
   const { beginDrag, drag, isDragOrigin, hoverZone, zoneClass, cloneRef, cloneOffsetRef, insertTop } = useSidebarRowDrag(handleRowDrop, canDropRow, scrollRef);
   // 与技能菜单一致的上下各 8px 纯白遮罩；拖放时不覆盖插入线或投放反馈。
-  const stickyMaskClass = (group: string) => drag === null && stuckSidebarGroup === group
+  const itemDragging = drag !== null || fileDragging;
+  const stickyMaskClass = (group: string) => !itemDragging && stuckSidebarGroup === group
     ? "before:pointer-events-none before:absolute before:inset-x-0 before:-top-[8px] before:h-[8px] before:bg-white after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-[8px] after:h-[8px] after:bg-white"
     : "";
-  const itemDragging = drag !== null;
   useEffect(() => {
     if (!itemDragging) return;
     if (moreNavTimer.current) { clearTimeout(moreNavTimer.current); moreNavTimer.current = null; }
@@ -882,6 +884,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   }, [itemDragging]);
   const dragItemProps = (item: SidebarDragItem) => ({
     "data-sidebar-drag-row": item.key,
+    "data-sidebar-file-drop-target": item.kind === "task" && fileDropTaskId === item.id ? "" : undefined,
+    style: item.kind === "task" && fileDropTaskId === item.id ? { backgroundColor: "#f7f7f7" } : undefined,
     onPointerDown: (event: React.PointerEvent) => beginDrag(event, item),
   });
   /** 拖拽中的原位行：不要灰底占位，只把标题文字压到 26% 灰（Figma 拖拽态）。 */
@@ -890,7 +894,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   /** 原位行的前置图标也跟着压灰：图标是 0.88 黑，再乘 0.295 ≈ 文字那层 rgba(0,0,0,0.26)。 */
   const dragOriginIcon = (key: string) => (isDragOrigin(key) ? "opacity-[0.295]" : "");
   /** 拖拽中不要再出现行级 hover 灰底：鼠标扫过哪行哪行变深不是投放反馈，只有命中的投放区才变灰。 */
-  const hoverBg = (hovered: boolean) => (hovered && drag === null ? "bg-[#f2f2f2]" : "");
+  const hoverBg = (hovered: boolean) => (hovered && !itemDragging ? "bg-[#f2f2f2]" : "");
   const openMemoryPanel = () => {
     if (memoryPanelTimer.current) clearTimeout(memoryPanelTimer.current);
     setMemoryPanelOpen(true);
@@ -1109,6 +1113,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   return (
     <div
       data-sidebar-item-dragging={itemDragging ? "" : undefined}
+      data-sidebar-file-dragging={fileDragging ? "" : undefined}
       className={`relative shrink-0 self-stretch border-r border-[#f2f2f2] bg-white p-0 flex flex-col items-center${mobile ? " h-full min-h-0" : ""}`}
       style={{ width: mobile ? SIDEBAR_WIDTH_WIDE : sidebarWidth }}
     >
@@ -1424,7 +1429,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         data-sidebar-drop-zone={manualPinned ? undefined : "pinned"}
       >
         {/* 分组标题：属于置顶投放区的一部分，拖拽命中时跟整块一起变灰（data-sidebar-drop-ignore 只用于压掉标题内的 hover 灰块） */}
-        <div className={`group sticky ${drag === null ? "top-[8px]" : "top-0"} z-20 flex w-full items-center p-0 transition-colors ${zoneClass("pinned") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"} ${stickyMaskClass("pinned")}`} data-sidebar-sticky-heading="pinned" data-sidebar-drop-ignore>
+        <div className={`group sticky ${!itemDragging ? "top-[8px]" : "top-0"} z-20 flex w-full items-center p-0 transition-colors ${zoneClass("pinned") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"} ${stickyMaskClass("pinned")}`} data-sidebar-sticky-heading="pinned" data-sidebar-drop-ignore>
           <button
             type="button"
             aria-expanded={pinnedExpanded}
@@ -1434,7 +1439,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("置顶")}</span>
             <svg
               aria-hidden
-              className={`size-[16px] shrink-0 text-[rgba(0,0,0,0.38)] transition-opacity ${pinnedExpanded ? `opacity-0 ${drag === null ? "group-hover:opacity-100" : ""}` : "opacity-100"}`}
+              className={`size-[16px] shrink-0 text-[rgba(0,0,0,0.38)] transition-opacity ${pinnedExpanded ? `opacity-0 ${!itemDragging ? "group-hover:opacity-100" : ""}` : "opacity-100"}`}
               viewBox="0 0 16 16"
               fill="none"
             >
@@ -1444,7 +1449,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           <button type="button" aria-label={t("置顶排序")} aria-haspopup="menu"
             aria-expanded={Boolean(pinnedSortAnchor)} data-sidebar-pinned-sort-trigger
             onClick={event => setPinnedSortAnchor(pinnedSortAnchor ? null : event.currentTarget)}
-            className={`absolute right-[4px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] transition-opacity hover:bg-[#f2f2f2] focus-visible:opacity-100 focus-visible:pointer-events-auto ${pinnedSortAnchor ? "bg-[#f2f2f2]" : drag === null ? "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto" : "opacity-0 pointer-events-none"}`}>
+            className={`absolute right-[4px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] transition-opacity hover:bg-[#f2f2f2] focus-visible:opacity-100 focus-visible:pointer-events-auto ${pinnedSortAnchor ? "bg-[#f2f2f2]" : !itemDragging ? "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto" : "opacity-0 pointer-events-none"}`}>
             <img src="/assets/workbench-nav-more.svg" alt="" className="size-[16px] opacity-[0.43]" />
           </button>
           {pinnedSortAnchor && <PinnedSortMenu anchor={pinnedSortAnchor} mode={pinnedSort.mode}
@@ -1458,7 +1463,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               if (entry.kind === "task") {
                 const item = entry.task;
                 const isActive = activeId === item.id;
-                const isHover = hoverPinnedTaskId === item.id && drag === null;
+                const isHover = hoverPinnedTaskId === item.id && !itemDragging;
                 const hasMenu = menuId === item.id;
                 return (
                   <div
@@ -1490,7 +1495,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 );
               }
               const project = entry.project;
-              const isHover = hoverPinnedProjectId === project.id && drag === null;
+              const isHover = hoverPinnedProjectId === project.id && !itemDragging;
               const hasMenu = projectMenuId === project.id;
               const projectTasks = projectTasksOf(project.id);
               // 置顶项目与普通项目共用展开状态：点行展开/收起其下任务。
@@ -1581,7 +1586,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                   </div>
                   {isProjectExpanded && visibleProjectTasks.map(task => {
                     const isTaskActive = activeId === task.id;
-                    const isTaskHover = hoverId === task.id && drag === null;
+                    const isTaskHover = hoverId === task.id && !itemDragging;
                     const hasTaskMenu = menuId === task.id;
                     return (
                       <div
@@ -1647,7 +1652,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           data-sidebar-drop-zone={drag !== null ? "projects" : undefined}
         >
         {/* 分组标题吸顶：滚到「新任务」下方时固定，项目列表从标题底下滚过；命中本区时标题跟整块一起变灰 */}
-        <div className={`group sticky ${drag === null ? "top-[8px]" : "top-0"} z-20 m-0 flex w-full items-center p-0 transition-colors ${zoneClass("projects") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"} ${stickyMaskClass("projects")}`} data-sidebar-sticky-heading="projects" data-sidebar-drop-ignore>
+        <div className={`group sticky ${!itemDragging ? "top-[8px]" : "top-0"} z-20 m-0 flex w-full items-center p-0 transition-colors ${zoneClass("projects") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"} ${stickyMaskClass("projects")}`} data-sidebar-sticky-heading="projects" data-sidebar-drop-ignore>
           <button
             type="button"
             aria-expanded={projectsExpanded}
@@ -1657,7 +1662,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("项目")}</span>
             <svg
               aria-hidden
-              className={`size-[16px] shrink-0 text-[rgba(0,0,0,0.38)] transition-opacity ${projectsExpanded ? `opacity-0 ${drag === null ? "group-hover:opacity-100" : ""}` : "opacity-100"}`}
+              className={`size-[16px] shrink-0 text-[rgba(0,0,0,0.38)] transition-opacity ${projectsExpanded ? `opacity-0 ${!itemDragging ? "group-hover:opacity-100" : ""}` : "opacity-100"}`}
               viewBox="0 0 16 16"
               fill="none"
             >
@@ -1712,7 +1717,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               const isActiveProjectHome = isActiveProjectContext && activeId === null;
               // 任务全被置顶（已移到置顶区）时列表为空：即便之前自动展开过，也要显示关闭态
               const isProjectExpanded = projectTasks.length > 0 && expandedProjectIds.has(project.id);
-              const isProjectHover = hoverProjectId === project.id && drag === null;
+              const isProjectHover = hoverProjectId === project.id && !itemDragging;
               const hasProjectMenu = projectMenuId === project.id;
               // 项目折叠时，子任务状态冒泡到项目行：待确认 > 未读 > 执行中，只显示一个；展开后状态回到各自任务行
               const showProjectStatus =
@@ -1812,7 +1817,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                   </div>
                   {isProjectExpanded && visibleProjectTasks.map(task => {
                     const isTaskActive = activeId === task.id;
-                    const isTaskHover = hoverId === task.id && drag === null;
+                    const isTaskHover = hoverId === task.id && !itemDragging;
                     const hasTaskMenu = menuId === task.id;
                     return (
                       <div
@@ -1889,7 +1894,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       {(standaloneTasks.length > 0 || taskListEntries.length > 0) && (
       <div className={`flex w-full flex-col items-start rounded-[8px] transition-colors ${zoneClass("tasks")}`} data-sidebar-drop-zone="tasks">
         {/* 分组标题吸顶：升到顶部时把「项目」标题顶走，任务列表从其下方滚过；拖拽命中本区时标题跟整块一起变灰 */}
-        <div className={`group sticky ${drag === null ? "top-[8px]" : "top-0"} z-20 flex w-full shrink-0 items-center p-0 transition-colors ${zoneClass("tasks") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"} ${stickyMaskClass("tasks")}`} data-sidebar-sticky-heading="tasks" data-sidebar-drop-ignore>
+        <div className={`group sticky ${!itemDragging ? "top-[8px]" : "top-0"} z-20 flex w-full shrink-0 items-center p-0 transition-colors ${zoneClass("tasks") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"} ${stickyMaskClass("tasks")}`} data-sidebar-sticky-heading="tasks" data-sidebar-drop-ignore>
           <button
             type="button"
             aria-expanded={tasksExpanded}
@@ -1899,7 +1904,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("任务")}</span>
             <svg
               aria-hidden
-              className={`size-[16px] shrink-0 text-[rgba(0,0,0,0.38)] transition-opacity ${tasksExpanded ? `opacity-0 ${drag === null ? "group-hover:opacity-100" : ""}` : "opacity-100"}`}
+              className={`size-[16px] shrink-0 text-[rgba(0,0,0,0.38)] transition-opacity ${tasksExpanded ? `opacity-0 ${!itemDragging ? "group-hover:opacity-100" : ""}` : "opacity-100"}`}
               viewBox="0 0 16 16"
               fill="none"
             >
@@ -1925,7 +1930,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               const item = entry.task;
               const isEntering = enteringTaskIds.has(item.id);
               const isActive = activeId === item.id;
-              const isHover = hoverId === item.id && drag === null;
+              const isHover = hoverId === item.id && !itemDragging;
               const hasMenu = menuId === item.id;
               return (
                 <div key={item.id} className={`relative ${isEntering ? "sidebar-task-row-enter overflow-hidden" : ""}`} data-sidebar-task-row={item.id} data-sidebar-task-enter={isEntering ? "" : undefined}>

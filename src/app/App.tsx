@@ -14,6 +14,8 @@ import { useAppPersistence } from "./use-app-persistence";
 import { PPT_FOLLOW_UPS, PPT_ARTIFACT_NAME } from "./chat/demo-responses";
 import { useWorkbench } from "./workbench/use-workbench";
 import { useChatDrafts } from "./chat/use-chat-drafts";
+import { FileDropOverlay } from "./components/file-drop-overlay";
+import { sidebarEdgeScrollDelta } from "./sidebar/sidebar-row-drag";
 import { useApprovalVerification } from "./chat/use-approval-verification";
 import { useApprovalDecisions } from "./chat/use-approval-decisions";
 import { useProjectPersistence } from "./projects/use-project-persistence";
@@ -304,7 +306,7 @@ export default function App() {
   });
   const {
     setInput, currentAttachments, writeAttachments, draftScopeRef, input, replaceAttachments,
-    setInputDrafts, setInputTokenDrafts, forgetAttachmentDrafts, dragDepth, setDragActive,
+    setInputDrafts, setInputTokenDrafts, forgetAttachmentDrafts, setDragActive,
     handleAddFiles, inputTokens, handleInputChange, attachments, handleRemoveAttachment,
     selectHomeProject, dragActive,
   } = drafts;
@@ -1776,16 +1778,101 @@ export default function App() {
       }, delay);
     }
   };
-  const isFileDrag = (event: React.DragEvent) => Array.from(event.dataTransfer.types).includes("Files");
+  const [fileDropTaskId, setFileDropTaskId] = useState<number | null>(null);
+  const [fileDragging, setFileDragging] = useState(false);
+  const fileDragPointRef = useRef<{x: number; y: number} | null>(null);
+  const fileDragLeaveTimerRef = useRef<number | null>(null);
+  const cancelFileDragLeave = useCallback(() => { if (fileDragLeaveTimerRef.current !== null) window.clearTimeout(fileDragLeaveTimerRef.current); fileDragLeaveTimerRef.current = null; }, []);
+  const isFileDrag = (event: React.DragEvent | DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes("Files");
+  const fileDropTarget = useCallback((target: EventTarget | null) => {
+    if (!(target instanceof Element)) return null;
+    const row = target.closest<HTMLElement>(".sidebar-scroll [data-sidebar-drag-row^='task:']");
+    if (row) {
+      const id = Number(row.dataset.sidebarDragRow?.slice(5));
+      if (conversationStore.getState().conversations.some(item => item.id === id)) return { kind: "conversation" as const, conversationId: id };
+    }
+    if (detailContentRef.current?.contains(target)) return { kind: "current" as const };
+    return null;
+  }, [conversationStore, detailContentRef]);
+  const clearFileDrag = useCallback(() => { cancelFileDragLeave(); fileDragPointRef.current = null; setFileDragging(false); setDragActive(false); setFileDropTaskId(null); }, [cancelFileDragLeave, setDragActive]);
+  const updateFileDragTarget = useCallback((element: EventTarget | null) => {
+    const target = fileDropTarget(element);
+    setDragActive(target?.kind === "current");
+    setFileDropTaskId(target?.kind === "conversation" ? target.conversationId : null);
+    return target;
+  }, [fileDropTarget, setDragActive]);
+  const handleFileDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault();
+    cancelFileDragLeave();
+    fileDragPointRef.current = {x: event.clientX, y: event.clientY};
+    setFileDragging(true);
+    const target = updateFileDragTarget(event.target);
+    event.dataTransfer.dropEffect = target ? "copy" : "none";
+  };
+  const handleFileDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!isFileDrag(event)) return;
+    // DragLeave 会在子节点间反复触发且 relatedTarget 可能为空；只在真正离开页面时清状态。
+    if (event.relatedTarget instanceof Element && (event.currentTarget.contains(event.relatedTarget) || event.relatedTarget.closest('.sidebar-scroll'))) return;
+    if (event.target === event.currentTarget || event.clientX <= 0 || event.clientY <= 0 || event.clientX >= window.innerWidth || event.clientY >= window.innerHeight) { clearFileDrag(); return; }
+    cancelFileDragLeave();
+    fileDragLeaveTimerRef.current = window.setTimeout(clearFileDrag, 80);
+  };
+  useEffect(() => {
+    if (!fileDragging) return;
+    let frame = 0, lastTime = 0;
+    const autoScroll = (now: number) => {
+      const point = fileDragPointRef.current;
+      if (!point) return;
+      const under = document.elementFromPoint(point.x, point.y);
+      const scroller = under?.closest<HTMLElement>('.sidebar-scroll');
+      if (scroller) {
+        const delta = sidebarEdgeScrollDelta(scroller.getBoundingClientRect(), point, lastTime ? now - lastTime : 1000 / 60);
+        if (delta) {
+          const before = scroller.scrollTop;
+          scroller.scrollTop += delta;
+          if (scroller.scrollTop !== before) updateFileDragTarget(document.elementFromPoint(point.x, point.y));
+        }
+      }
+      lastTime = now;
+      frame = window.requestAnimationFrame(autoScroll);
+    };
+    frame = window.requestAnimationFrame(autoScroll);
+    return () => window.cancelAnimationFrame(frame);
+  }, [fileDragging, updateFileDragTarget]);
   const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
     if (!isFileDrag(event)) return;
     event.preventDefault();
-    dragDepth.current = 0;
-    setDragActive(false);
+    clearFileDrag();
+    const target = fileDropTarget(document.elementFromPoint(event.clientX, event.clientY) ?? event.target);
+    if (!target) return; // 不允许投放到项目/分组标题/其它导航入口，不让浏览器打开文件。
     const files = Array.from(event.dataTransfer.files);
-    if (files.length) handleAddFiles(files);
-    else toast.error("暂不支持上传文件夹");
+    if (!files.length) { toast.error("暂不支持上传文件夹"); return; }
+    if (target.kind === "conversation") {
+      handleSelectHistory(target.conversationId);
+      handleAddFiles(files, target); // 显式写入目标会话槽，不能依赖 React 切换后的当前草稿。
+    } else handleAddFiles(files);
   };
+  useEffect(() => {
+    const preventFileNavigation = (event: DragEvent) => {
+      if (!isFileDrag(event)) return;
+      if (!event.defaultPrevented) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = "none"; }
+      if (event.type === "drop") clearFileDrag();
+    };
+    const leaveWindow = (event: DragEvent) => {
+      if (event.relatedTarget === null && (event.clientX <= 0 || event.clientY <= 0 || event.clientX >= window.innerWidth || event.clientY >= window.innerHeight)) clearFileDrag();
+    };
+    window.addEventListener("dragover", preventFileNavigation);
+    window.addEventListener("drop", preventFileNavigation);
+    window.addEventListener("dragleave", leaveWindow);
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") clearFileDrag(); };
+    window.addEventListener("keydown", escape);
+    window.addEventListener("dragend", clearFileDrag);
+    window.addEventListener("blur", clearFileDrag);
+    return () => { window.removeEventListener("dragover", preventFileNavigation); window.removeEventListener("drop", preventFileNavigation); window.removeEventListener("dragleave", leaveWindow); window.removeEventListener("dragend", clearFileDrag); window.removeEventListener("keydown", escape); window.removeEventListener("blur", clearFileDrag); };
+  }, [clearFileDrag]);
+  useEffect(clearFileDrag, [isDemoMode, clearFileDrag]);
+
 
   // 当前会话是否在生成中：请求开始 → 正文结束（answer.end）之间为真，
   // 思考、工具执行、正文流式输出三个阶段都能停。
@@ -2112,6 +2199,10 @@ export default function App() {
     <div
       className={`app-shell w-screen h-screen flex flex-row overflow-hidden relative ${sidebarDragging && !sidebarFoldMotion.active ? "app-shell--no-transition" : ""}`}
       style={{ "--nav-width": `${isMobile || !sidebarOpen ? 0 : sidebarWidth}px` } as React.CSSProperties}
+      onDragEnter={handleFileDragOver}
+      onDragOver={handleFileDragOver}
+      onDragLeave={handleFileDragLeave}
+      onDrop={handleDrop}
     >
       <ConversationDomainProvider value={conversationDomain}>
       <SidebarHost
@@ -2132,29 +2223,15 @@ export default function App() {
         activeProjectId={activeProjectId}
         activeWorkbenchId={activeWorkbenchId}
         cloudWorkbenchSources={cloudWorkbenchSources}
+        fileDropTaskId={fileDropTaskId}
+        fileDragging={fileDragging}
       />
       </ConversationDomainProvider>
       {/* main content: header always at App level so sidebar can never affect it */}
       <div
         ref={detailContentRef}
         className="chat-layout relative z-20 flex min-h-0 min-w-[320px] flex-1 flex-col bg-white p-0"
-        onDragEnter={event => {
-          if (!isFileDrag(event)) return;
-          event.preventDefault();
-          dragDepth.current += 1;
-          setDragActive(true);
-        }}
-        onDragOver={event => {
-          if (!isFileDrag(event)) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = "copy";
-        }}
-        onDragLeave={event => {
-          if (!isFileDrag(event)) return;
-          dragDepth.current = Math.max(0, dragDepth.current - 1);
-          if (!dragDepth.current) setDragActive(false);
-        }}
-        onDrop={handleDrop}
+
       >
         {/* 首页背景层（点阵 + 开场 5s shader 光效）：挂在主内容区最外层，absolute inset-0
             连顶栏一起盖满，避免顶部出现白色缺口。仅首页挂载；负 z 在白底之上、内容之下。 */}
@@ -2565,13 +2642,7 @@ export default function App() {
           onConfirm={handleConfirmDeleteChatTask}
         />
         {dragActive && (
-          <div className="pointer-events-none absolute inset-0 z-[100] flex items-center justify-center bg-white/80 backdrop-blur-[1px]">
-            <div className="flex flex-col items-center gap-[8px] rounded-[16px] border-2 border-dashed border-[#1e63f5] px-[40px] py-[32px] text-center text-[16px] text-[rgba(0,0,0,0.88)]">
-              <span className="text-[28px] leading-none text-[#1e63f5]">+</span>
-              <span>{t("文件拖放到此处即可上传")}</span>
-              <span className="text-[12px] text-[rgba(0,0,0,0.38)]">{t("支持图片、PDF、Office 文档及常见文本文件")}</span>
-            </div>
-          </div>
+          <FileDropOverlay />
         )}
       </div>
       {/* 会话里点自动化卡片 → 右侧详情栏（Figma 9787:71282 / 9925:54837）；

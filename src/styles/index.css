@@ -204,14 +204,23 @@
   pointer-events: none !important;
 }
 
+/* Native file drags otherwise trigger a second browser autoscroll that may continue
+   after cancellation. Keep the same programmatic scroll container and use only our
+   shared edge-scroll controller while files are being dragged. */
+[data-sidebar-file-dragging] .sidebar-scroll {
+  overflow-y: hidden;
+}
+
 /* 拖拽中分组标题（data-sidebar-drop-ignore）不给任何 hover 反馈：它不在投放区里。
    只压子元素的 hover 底色，标题自身的白底要留着（吸顶时会盖住下面滚过的行）。 */
-.sidebar-dragging [data-sidebar-drop-ignore] *:hover {
+.sidebar-dragging [data-sidebar-drop-ignore] *:hover,
+[data-sidebar-item-dragging] [data-sidebar-drop-ignore] *:hover {
   background-color: transparent !important;
 }
 
 /* 拖拽中按钮也不给 hover 底色：反馈只应该来自投放区（行级 hover 由组件侧 drag 判断控制） */
-.sidebar-dragging button:hover {
+.sidebar-dragging button:hover,
+[data-sidebar-item-dragging] button:hover {
   background-color: transparent !important;
 }
 
