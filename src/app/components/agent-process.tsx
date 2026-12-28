@@ -1,3 +1,4 @@
+import { ThinkingLoader } from "./thinking-loader";
 import { Children, useEffect, useRef, useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { RadarArcLoader } from "./radar-arc-loader";
@@ -212,7 +213,7 @@ export function AgentProcess({ stages, running, stopped = false, instant = false
   if (empty && stopped) return <div className={PROCESS_LAYOUT} data-process-phase="closed">
     <span role="status" className={`${DISCLOSURE_LABEL_CLASS} text-[rgba(0,0,0,0.38)]`}>{t("已停止生成")}</span>
   </div>;
-  if (empty) return active ? <div className={PROCESS_LAYOUT}>{intro}<ToolLoading text={t("正在思考")} /></div> : null;
+  if (empty) return active ? <div className={PROCESS_LAYOUT}>{intro}<ThinkingLoader /></div> : null;
   return <StageTimeline stages={records} running={active} stopped={stopped} instant={instant}
     durationMs={durationMs} intro={intro} onClosed={onClosed} holdOpen={holdOpen} accelerateOnCompletion={accelerateOnCompletion} onVisibleStageAction={onVisibleStageAction} />;
 }
@@ -301,7 +302,7 @@ function StageTimeline({ stages, running, instant, stopped, durationMs, intro, o
           transition={{ duration: folding ? Math.max(0.016, 0.2 * completionPace) : 0.2 }} onAnimationComplete={() => { if (folding) setPhase("pause"); }} className="overflow-hidden">
           <ToolRows stage={{ ...stage, actions: stage.actions.slice(0, skip ? count : shown) }} live={running && !next} />
           {running && !next && (skip || shown === count) && (stage.pendingFrom ?? stage.actions.length) >= count &&
-            <div className={count ? "mt-[12px]" : ""}><ToolLoading text={t("正在思考")} /></div>}
+            <div className={count ? "mt-[12px]" : ""}><ThinkingLoader /></div>}
         </motion.div>}
         {ready && (skip || shown >= count) && stage.after}
       </div>}

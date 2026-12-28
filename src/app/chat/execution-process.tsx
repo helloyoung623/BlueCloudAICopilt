@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
+import { ThinkingLoader } from "../components/thinking-loader";
 import {
   AgentProcess, type AgentProcessProps, type AgentStage, PROCESS_LAYOUT, ProcessDisclosure, StageRecord, TaskIcon, ToolLoading, ToolRows,
   Typewriter, durationLabel, hasMeasuredProcessDuration, runningActionText, toolIcon,
@@ -242,13 +243,13 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
   }
 
   if (controlled && running && !rounds?.length && !summary && !progress?.shown) {
-    if (intentBlocks?.length) return (
-      <div className={PROCESS_LAYOUT}>
-        {intentBlocks}
-        <ToolLoading text={t(customPreset?.running ?? "正在思考")} />
-      </div>
-    );
-    return <ToolLoading text={t(customPreset?.running ?? "正在思考")} />;
+    // Explicit semantic key, independent of translated label. Preserve any other operation-specific loading text.
+    const loadingKey = customPreset?.running ?? "正在思考";
+    const loading = loadingKey === "正在思考"
+      ? <ThinkingLoader />
+      : <ToolLoading text={t(loadingKey)} />;
+    if (intentBlocks?.length) return <div className={PROCESS_LAYOUT}>{intentBlocks}{loading}</div>;
+    return loading;
   }
 
   // 旧资料库只存了 preset，缺少 rounds。和实时记录走同一个展示组件。

@@ -232,6 +232,7 @@ const englishTranslations: Record<string, string> = {
   "正在生成回答": "Generating response",
   "暂停生成": "Pause generation",
   "发送消息": "Send message",
+  "正在思考": "Thinking",
   "描述任务；/调用技能": "Describe your task or use / to call a skill",
   "描述任务；": "Describe your task; ",
   "调用技能、专家或连接器": "use / to call skills, experts or connectors",
