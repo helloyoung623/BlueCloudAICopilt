@@ -265,6 +265,10 @@ test("混排消息行高 26px，图标上下留白相等", async () => {
 test("发送后消息气泡保留标签图标和颜色，刷新后仍可恢复", async () => {
   await withPage(browser, app, async ({ page }) => {
     await startInRealMode(page);
+    // 此用例验证已连接连接器 token 的发送与持久化，不需要实际发起真实授权。
+    await page.evaluate(()=>localStorage.setItem("bluecloud.connectors",JSON.stringify({connectedIds:["m365"],enabledIds:["m365"],errorIds:[]})));
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector(CHAT_TEXTAREA);
     await page.click(CHAT_TEXTAREA);
     await page.keyboard.type("  ");
     await openMenuPick(page, "技能", "代码助手");

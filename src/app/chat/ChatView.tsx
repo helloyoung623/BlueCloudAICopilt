@@ -26,6 +26,7 @@ import type { AutomationIcon, AutomationCardStatus, ScheduleState } from "../com
 import { PROCESS_ANSWER_SPACING, hasMeasuredProcessDuration } from "../components/agent-process";
 import { ExecutionProcess, PptRunProcess, MergedProcess, PriorIntentStages, PROCESS_PRESETS, Typewriter } from "./execution-process";
 import { ChatInput } from "./ChatInput";
+import type { ExtensionsTab } from "../extensions/tabs";
 import { useChatDomain } from "./chat-domain";
 import { buildMessageTimeline } from "./message-timeline";
 import { useScopedRowHandlers } from "./use-scoped-row-handlers";
@@ -790,7 +791,7 @@ function approvalNoticeText(approval: ApprovalMessage): string | undefined {
 const INTENT_TYPEWRITER_MS = 24;
 const INTENT_CARD_APPEAR_GAP_MS = 120;
 
-function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectId, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, pendingConfirmedWorkbenchRun, onConfirmedWorkbenchToolVisible, onConfirmedWorkbenchCardVisible, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation, onConnectorDecision, reportProjection }: {
+function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectId, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, pendingConfirmedWorkbenchRun, onConfirmedWorkbenchToolVisible, onConfirmedWorkbenchCardVisible, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onManageExtensions, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation, onConnectorDecision, reportProjection }: {
   input: string;
   onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
   /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
@@ -820,6 +821,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
   onRenameWorkbenchCard?: (card: NonNullable<Message["workbench"]>, name: string, icon: string) => void;
   onDeleteWorkbenchCard?: (card: NonNullable<Message["workbench"]>) => void;
   onOpenConnectors?: () => void;
+  onManageExtensions?: (tab: ExtensionsTab) => void;
   onResolveDeletionApproval?: (approval: ApprovalMessage, decision: "approve" | "reject", scope: "once" | "conversation") => void;
   onRetryApprovalVerification?: (conversationId: number, approvalId: string) => void;
   onChangeIntentConfirmation: (conversationId: number, group: IntentConfirmation) => void;
@@ -1686,6 +1688,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, attachme
               agentRunning={agentRunning}
               onStop={onStop}
               onOpenConnectors={onOpenConnectors}
+              onManageExtensions={onManageExtensions}
               shadowed
               showModeTools={false}
             />

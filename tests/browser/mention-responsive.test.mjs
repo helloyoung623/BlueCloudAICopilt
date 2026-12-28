@@ -90,7 +90,12 @@ async function checkWidths(page, demo, stage) {
 for (const demo of [true, false]) {
   test(`仅真实对话区小于560px的已发用户正文和三类标签缩小，输入不变（demo=${demo}）`, { timeout: 90000 }, async () => {
     await withPage(browser, app, async ({ page, mock }) => {
-      if (!demo) await startInRealMode(page);
+      if (!demo) {
+        await startInRealMode(page);
+        // 本用例只验三种已插入标签的响应式布局，真实授权未接入；准备已连接的模拟数据。
+        await page.evaluate(()=>localStorage.setItem("bluecloud.connectors",JSON.stringify({connectedIds:["m365"],enabledIds:["m365"],errorIds:[]})));
+        await page.reload({waitUntil:"domcontentloaded"});
+      }
       await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
       await page.waitForSelector(CHAT_TEXTAREA);
       await page.click(CHAT_TEXTAREA);
