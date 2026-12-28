@@ -220,6 +220,12 @@ export type DemoLibraryFile = {
   /** 资料库里「来源」列的文本；同来源的文件归到同一个模拟任务 */
   source: string;
   size?: string;
+  /**
+   * 历史大小文案（老落盘数据里的那一版，例如 2.9MB）。
+   * 老种子比较用它重建当年的形状：老数据里写的就是这些文案，
+   * 认得出「用户没改过」才敢升级。用户改过 size 仍然算改过。
+   */
+  legacySize?: string;
 };
 
 /** 演示任务：消息使用项目真实类型，可直接作为 HistoryItem 注入。 */
@@ -318,7 +324,7 @@ function extensionOf(name: string): string {
   return name.split(".").pop()?.toLowerCase() ?? "";
 }
 
-function artifactExtension(name: string): TaskArtifactExtension {
+export function artifactExtension(name: string): TaskArtifactExtension {
   const extension = extensionOf(name);
   if (extension === "pdf") return "pdf";
   if (extension === "doc" || extension === "docx") return "docx";
@@ -337,6 +343,14 @@ function demoArtifact(file: DemoLibraryFile, fileRef: string): TaskArtifact {
     extension: artifactExtension(file.name),
     size: file.size ?? "",
   };
+}
+
+/**
+ * 老种子用的产物大小：当年写进 localStorage 的那一版文案（legacySize）。
+ * 没有历史文案的文件（后加的样例）退回当前大小。
+ */
+function legacyArtifact(file: DemoLibraryFile, fileRef: string): TaskArtifact {
+  return { ...demoArtifact(file, fileRef), size: file.legacySize ?? file.size ?? "" };
 }
 
 /**
@@ -550,7 +564,7 @@ export function legacyDemoSeedMessages(files: DemoLibraryFile[]): Array<Record<s
         attachments: [{
           id: ref,
           name: file.name,
-          size: parseSizeToBytes(file.size),
+          size: parseSizeToBytes(file.legacySize ?? file.size),
           extension,
           image: isImageExtension(extension),
           status: "ready",
@@ -561,7 +575,7 @@ export function legacyDemoSeedMessages(files: DemoLibraryFile[]): Array<Record<s
       role: "ai",
       text: `已整理文件：${file.name}`,
       instant: true,
-      artifacts: [demoArtifact(file, ref)],
+      artifacts: [legacyArtifact(file, ref)],
     };
   });
 }
@@ -617,7 +631,7 @@ export function intermediateDemoSeedMessages(
       role: "ai",
       text: `${prefix}《${file.name}》。${suffix}`,
       instant: true,
-      artifacts: [demoArtifact(file, demoLibraryFileRef(file.id))],
+      artifacts: [legacyArtifact(file, demoLibraryFileRef(file.id))],
     });
   });
   return messages;
@@ -626,6 +640,9 @@ export function intermediateDemoSeedMessages(
 /**
  * 老数据升级保护：只有消息序列与第 1 代历史种子逐字段一致（用户没增删改任何字段），
  * 才允许替换为新的连贯对话；已修改的任务一律不动，避免覆盖用户内容或复活已删消息。
+ *
+ * 历史种子按当年的大小文案重建（legacySize）：老落盘数据里写的就是那一版，
+ * 换成真实字节数后仍认得出「用户没改过」；用户真改过 size 依然算改过。
  */
 export function isUntouchedLegacyDemoMessages(
   messages: ReadonlyArray<Message>,

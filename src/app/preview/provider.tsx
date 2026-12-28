@@ -8,6 +8,8 @@ import { getDemoMode } from "../mode-data";
 import { getModelToken } from "../model-store";
 import { downloadCloudProjectFile } from "../projects/cloud-project-files";
 import { getFileContent } from "../projects/file-content-store";
+import { isDemoFileArtifactId } from "./demo-files";
+import { ensureDemoFileBytes } from "./demo-file-bytes";
 import type { ProjectFile, ProjectFiles, ProjectItem } from "../projects/types";
 
 type Source = { artifact: TaskArtifact } | { file: ProjectFile; group: keyof ProjectFiles } |
@@ -21,7 +23,11 @@ const nameOf = (source: Source) => ("artifact" in source ? source.artifact : "at
 
 function available(source: Source) {
   if (!/\.(pdf|docx|xlsx|pptx|md|eml|msg)$/i.test(nameOf(source)) && !imageName.test(nameOf(source))) return false;
-  if ("artifact" in source) return ["report", "cloud-report"].includes(source.artifact.source ?? "");
+  if ("artifact" in source) {
+    // 演示模式原有的示例文件：字节在演示模式的浏览器文件库里，按需取回。
+    if (isDemoFileArtifactId(source.artifact.id)) return true;
+    return ["report", "cloud-report"].includes(source.artifact.source ?? "");
+  }
   if ("file" in source) return !source.file.isFolder && !source.file.url && !!(source.file.blob || source.file.cloudContent || source.file.contentPending || source.file.contentMissing);
   const a = source.attachment;
   return a.status === "ready" && !!(a.projectScope || (!a.origin && a.file instanceof File && a.file.size));
@@ -31,6 +37,7 @@ async function read(source: Source, scope: Scope, signal: AbortSignal): Promise<
   const { project, demo, owner } = scope;
   if ("artifact" in source) {
     const { artifact } = source;
+    if (isDemoFileArtifactId(artifact.id)) return owner ? null : ensureDemoFileBytes(artifact.id);
     if (artifact.source === "report") return owner ? null : readLocalReport(artifact);
     if (!owner || isCloudReportDeleted(owner, artifact.id)) return null;
     const blob = await readCloudReportBlob(artifact, owner, signal);

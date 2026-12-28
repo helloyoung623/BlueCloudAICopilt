@@ -12,6 +12,8 @@ import { toast } from "../toast";
 import { formatFileSize } from "../components/attachment-tray";
 import type { TaskArtifact } from "../components/task-artifacts";
 import { getFileContent, putFileContent } from "../projects/file-content-store";
+import { isDemoFileArtifactId } from "../preview/demo-files";
+import { ensureDemoFileBytes } from "../preview/demo-file-bytes";
 
 export const REPORT_EXTENSIONS = ["docx", "pdf", "md"] as const;
 export type ReportExtension = (typeof REPORT_EXTENSIONS)[number];
@@ -166,6 +168,13 @@ export async function renameCloudReport(artifact: TaskArtifact, owner: string, n
  * "ok" 已触发浏览器下载；"example" 旧示例卡片（保持原提示）；"missing" 内容不在本地，需要重新生成。
  */
 export async function downloadTaskArtifact(artifact: TaskArtifact): Promise<"ok" | "example" | "missing"> {
+  // 演示模式原有的示例文件：下载的就是那份真实字节（与预览读的是同一份）。
+  if (isDemoFileArtifactId(artifact.id)) {
+    const blob = await ensureDemoFileBytes(artifact.id);
+    if (!blob?.size) return "missing";
+    triggerDownload(blob, artifact.name);
+    return "ok";
+  }
   if (artifact.source === "cloud-report") {
     const owner = cloudConversationAccount();
     if (!owner) return "missing";
@@ -182,6 +191,8 @@ export async function downloadTaskArtifact(artifact: TaskArtifact): Promise<"ok"
 }
 
 export async function readLocalReport(artifact: TaskArtifact) {
+  // 演示模式原有的示例文件：字节按需取回并登记在演示模式的文件库里。
+  if (isDemoFileArtifactId(artifact.id)) return ensureDemoFileBytes(artifact.id);
   if (artifact.source !== "report") return null;
   const pending = saving.get(artifact.id);
   if (pending) await pending;

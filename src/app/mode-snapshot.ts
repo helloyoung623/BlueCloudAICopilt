@@ -88,7 +88,7 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
     return conversations;
   }
 
-  const files = makeExampleFiles().map(({ id, name, source, size }) => ({ id, name, source, size }));
+  const files = makeExampleFiles().map(({ id, name, source, size, legacySize }) => ({ id, name, source, size, legacySize }));
   const built = buildDemoLibrarySources(files, {
     existingLinks: read.links,
     reservedIds: conversations.map(item => item.id),
