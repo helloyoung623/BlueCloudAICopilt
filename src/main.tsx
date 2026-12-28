@@ -1,14 +1,13 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import App from "./app/App"
 import { cloudConversationAccount } from "./app/chat/cloud-conversations"
-import { CloudHistoryGate } from "./app/chat/cloud-history-gate"
 import { loggedIn } from "./app/login-session"
 import LoginPage from "./app/login-page"
 import { LocaleProvider } from "./app/i18n"
 import { DemoModePage, DemoModeProvider } from "./app/demo-mode"
 import { Toaster } from "./app/components/ui/sonner"
 import { applyOsMarker } from "./app/platform/os"
+import { createEntryRoute } from "./app/platform/entry-route"
 import LogoSplash, { hasSplashPlayed, markSplashPlayed } from "./app/components/logo-splash"
 import './styles/index.css'
 
@@ -24,10 +23,12 @@ const isLoginRoute = () => {
 
 const root = ReactDOM.createRoot(document.getElementById('root')!)
 
-function AppPage() {
+type EntryPage = { login: true } | { login: false; Application: React.ComponentType }
+
+function AppPage({ page }: { page: EntryPage }) {
   return (
     <DemoModePage>
-      {isLoginRoute() ? <><LoginPage /><Toaster position="top-center" /></> : <CloudHistoryGate><App /></CloudHistoryGate>}
+      {page.login ? <><LoginPage /><Toaster position="top-center" /></> : <page.Application />}
     </DemoModePage>
   )
 }
@@ -41,13 +42,13 @@ const onSplashDone = () => {
   render()
 }
 
-const render = () => {
+const renderPage = (page: EntryPage) => {
   root.render(
     <React.StrictMode>
       <LocaleProvider>
         {splashDone ? (
           <DemoModeProvider>
-            <AppPage />
+            <AppPage page={page} />
           </DemoModeProvider>
         ) : (
           <LogoSplash onDone={onSplashDone} />
@@ -56,6 +57,17 @@ const render = () => {
     </React.StrictMode>,
   )
 }
+
+// For a protected route, retain the original start-up order after the
+// application's module graph has loaded. No added loading UI, and the public
+// route renders immediately without downloading that graph at all.
+const render = createEntryRoute<React.ComponentType>({
+  isLogin: isLoginRoute,
+  loadApp: () => import("./app/authenticated-app").then(module => module.default),
+  renderLogin: () => renderPage({ login: true }),
+  renderApp: Application => renderPage({ login: false, Application }),
+  onLoadError: error => console.error("应用加载失败，请刷新重试。", error),
+})
 
 render()
 
