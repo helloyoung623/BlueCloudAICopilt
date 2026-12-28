@@ -1,3 +1,4 @@
+import { createPptNavigation, type NativePptx } from "./ppt-navigation";
 import type { emailRenderer } from "@file-viewer/renderer-email";
 import { applyEmailPresentation, wrapEmailRenderer } from "./email-presentation";
 import { createRoot } from "react-dom/client";
@@ -27,8 +28,14 @@ function localPdfAssets(assets: Record<string, string>) {
 }
 
 // Runs only in the sandbox. The host transfers one File and a private port.
-export function mount(renderer: ViewerOptions["renderers"], worker: string, assets?: Record<string, string>, emailIcons?: Record<string, string>) {
+export function mount(renderer: ViewerOptions["renderers"], worker: string, assets?: Record<string, string>, emailIcons?: Record<string, string>, pptxNative?: NativePptx, pptxNumberFont?: string) {
   if (assets) localPdfAssets(assets);
+  if (pptxNumberFont) {
+    const bytes = Uint8Array.from(atob(pptxNumberFont), c => c.charCodeAt(0));
+    const font = new FontFace("TCloudNumber:Regular", bytes, { style: "normal", weight: "400" });
+    document.fonts.add(font);
+    void font.load().catch(() => {});
+  }
   const ref = createRef<FileViewerHandle>();
   const workerUrl = worker ? "data:text/javascript;charset=utf-8," + encodeURIComponent(worker) : undefined;
   const options: ViewerOptions = {
@@ -68,7 +75,10 @@ export function mount(renderer: ViewerOptions["renderers"], worker: string, asse
         return true;
       });
     }
-    const root = createRoot(document.getElementById("root")!);
+    const rootElement = document.getElementById("root")!;
+    const initialPpt = /\.pptx$/i.test(event.data.name);
+    const root = createRoot(rootElement);
+    const nav = initialPpt && pptxNative && workerUrl ? createPptNavigation(event.data,pptxNative,workerUrl,rootElement,page=>goToPage(page)) : undefined;
     const initialPdf = /\.pdf$/i.test(event.data.name);
     let initialPdfReady = false, userInteracted = false, disposed = false;
     const markInteraction = () => { userInteracted = true; };
@@ -95,7 +105,8 @@ export function mount(renderer: ViewerOptions["renderers"], worker: string, asse
           selectedPage = i + 1;
         }
       }
-      port.postMessage({ ready, total: nodes.length, page: selectedPage, zoom: ref.current?.getZoomState()?.label, zoomReply });
+      const navigationWidth = nav?.update(nodes.length,selectedPage) ?? 0;
+      port.postMessage({ ready, navigationWidth, total: nodes.length, page: selectedPage, zoom: ref.current?.getZoomState()?.label, zoomReply });
     }
     let pending = false;
     function scheduleUpdate() {
@@ -105,20 +116,33 @@ export function mount(renderer: ViewerOptions["renderers"], worker: string, asse
     }
     document.addEventListener("scroll", scheduleUpdate, true);
     window.addEventListener("keydown", e => { if (e.key === "Escape") port.postMessage({ close: true }); });
+    function goToPage(page: number) {
+      if (!Number.isInteger(page)||page<1||page>pages().length)return;
+      selectedPage = page;
+      if (initialPdf && page===1) { const container=document.querySelector<HTMLElement>(".pdf-wrapper"); if(container)container.scrollTop=0; }
+      else if(initialPpt) {
+        // The native page provider materializes windowed slides. Fall back only
+        // if the provider is not ready yet.
+        void ref.current?.applyViewState({page}).then(result=>{
+          if(!result)pages()[page-1]?.scrollIntoView({block:"start"});
+          scheduleUpdate();
+        }).catch(()=>{pages()[page-1]?.scrollIntoView({block:"start"});scheduleUpdate();});
+      } else pages()[page-1]?.scrollIntoView({block:"start"});
+      scheduleUpdate();
+    }
     port.onmessage = async ({ data }: MessageEvent<unknown>) => {
       if (data === "destroy") {
         disposed = true;
         emailPort = undefined; selectedAttachment = undefined;
         stopEmailPresentation?.();
+        nav?.dispose();
         root.unmount();
         port.close();
         return;
       }
       if (data === "zoomIn" || data === "zoomOut" || data === "resetZoom") { await ref.current?.[data](); update(true); }
       if (typeof data === "number") {
-        selectedPage = data;
-        if (initialPdf && data===1) { const container=document.querySelector<HTMLElement>(".pdf-wrapper"); if(container)container.scrollTop=0; }
-        else pages()[data - 1]?.scrollIntoView({ block: "start" });
+        goToPage(data);
       }
       scheduleUpdate();
     };

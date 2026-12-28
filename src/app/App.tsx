@@ -253,7 +253,6 @@ export default function App() {
   }, [workbenchPanelOpen, workbenchArtifactId, workbenchFullscreen, closeFilePreview]);
   const panelOpen = !!filePreview || workbenchPanelOpen;
   const panelVisible = panelOpen && !workbenchDragFolded;
-  const splitRatio = filePreview ? fileRatio : workbenchRatio;
   const noMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const skipPaneMotion = (workbenchResizing && !workbenchFoldMotion.active) || workbenchInstantClose || noMotion;
   const [pptPages, setPptPages] = useState<PptPageCount>("智能匹配");
@@ -287,6 +286,22 @@ export default function App() {
   const activeViewRef = useRef(activeView);
   activeViewRef.current = activeView;
   const { projectListOpen, automationOpen, archiveOpen, extensionsOpen, libraryOpen } = getViewFlags(activeView);
+  const libraryWorkbenchPreview = libraryOpen && workbenchPanelOpen;
+  const sharedPreviewRatio = !!filePreview || libraryWorkbenchPreview;
+  const splitRatio = sharedPreviewRatio ? fileRatio : workbenchRatio;
+  const libraryWorkbenchPreviewSeq = useRef(0);
+  const libraryWorkbenchEditingRef = useRef(workbenchEditing);
+  libraryWorkbenchEditingRef.current = workbenchEditing;
+  useLayoutEffect(() => { libraryWorkbenchPreviewSeq.current++; }, [activeView]);
+  const onFilePreviewChange = useCallback((request: PreviewRequest | null) => {
+    if (request && activeViewRef.current === "library") {
+      if (libraryWorkbenchEditingRef.current) { toast.info("请先保存或取消工作台编辑"); return; }
+      libraryWorkbenchPreviewSeq.current++;
+      closeWorkbenchPanel({ instant: true });
+    }
+    setFilePreview(request);
+  }, [closeWorkbenchPanel]);
+
   // 「技能·专家·连接器」模块当前页签：侧栏入口默认进「专家」，菜单「管理连接器」直接进「连接器」
   const [extensionsTab, setExtensionsTab] = useState<ExtensionsTab>(DEFAULT_EXTENSIONS_TAB);
   // 资料库首次打开后才加载并挂载；之后即使关闭也保持挂载（仅 hidden），保住筛选/滚动状态。
@@ -2184,6 +2199,19 @@ export default function App() {
     else handleNewChat();
     openArtifactById(id,{fullscreen:true});
   };
+  const previewLibraryWorkbench = (file: LibraryFile) => {
+    if (!file.workbenchId) return;
+    if (workbenchEditing) { toast.info("请先保存或取消工作台编辑"); return; }
+    const sequence = ++libraryWorkbenchPreviewSeq.current;
+    const demo = getDemoMode(), owner = cloudConversationAccount(), mode = modeSwitchSeq.current;
+    closeFilePreview();
+    setWorkbenchFsPhase("off");
+    // The Library stays the left pane. Reuse the real workspace renderer, and
+    // distinguish this from the sidebar shortcut which intentionally opens full-screen.
+    openArtifactById(file.workbenchId, { current: () =>
+      activeViewRef.current === "library" && sequence === libraryWorkbenchPreviewSeq.current &&
+      getDemoMode() === demo && cloudConversationAccount() === owner && modeSwitchSeq.current === mode });
+  };
   const sidebarHandlers = useLatestHandlers({
     onClose: () => { if (isMobile) setMobileNavigationOpen(false); else setSidebarOpen(false); },
     onNewChat: startNewTask,
@@ -2203,7 +2231,7 @@ export default function App() {
   });
 
   return (
-    <PreviewProvider onChange={setFilePreview} demo={isDemoMode} owner={reportAccount} project={activeTaskProject ?? activeProject ?? projects.find(p => p.id === selectedProjectId)}
+    <PreviewProvider onChange={onFilePreviewChange} demo={isDemoMode} owner={reportAccount} project={activeTaskProject ?? activeProject ?? projects.find(p => p.id === selectedProjectId)}
       view={JSON.stringify([activeView, activeHistoryId, activeProjectId, selectedProjectId])}>
     <Sheet open={isMobile && mobileNavigationOpen} onOpenChange={setMobileNavigationOpen}>
     {/* relative：详情栏铺满态（内容区 < 640）要按「前一个兄弟」的偏移定位，
@@ -2324,7 +2352,7 @@ export default function App() {
         {libraryEverOpened && (
         <div className={libraryOpen ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           <Suspense fallback={null}>
-          <LibraryView active={libraryOpen} onAddToTask={handleAddLibraryFileToTask} onLocateMessage={handleLocateLibraryFile} workbenchFiles={[...cloudReportLibraryFiles, ...workbenchLibraryFiles]} onRenameWorkbench={renameWorkbenchFromLibrary} onRenameReport={renameReportFromLibrary} onDeleteWorkbench={deleteWorkbenchFromLibrary} onDeleteReport={file=>{if(file.cloudReport)void deleteReport(file.cloudReport.artifact);}} onDownloadWorkbench={downloadWorkbenchFromLibrary} onOpenWorkbench={reportAccount?file=>{if(file.workbenchId)openCloudWorkbench(file.workbenchId)}:undefined} projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))} onUploadToProject={uploadLibraryFileToProject} onCreateProject={() => setLibraryCreateProjectOpen(true)} />
+          <LibraryView active={libraryOpen} onAddToTask={handleAddLibraryFileToTask} onLocateMessage={handleLocateLibraryFile} workbenchFiles={[...cloudReportLibraryFiles, ...workbenchLibraryFiles]} onRenameWorkbench={renameWorkbenchFromLibrary} onRenameReport={renameReportFromLibrary} onDeleteWorkbench={deleteWorkbenchFromLibrary} onDeleteReport={file=>{if(file.cloudReport)void deleteReport(file.cloudReport.artifact);}} onDownloadWorkbench={downloadWorkbenchFromLibrary} onOpenWorkbench={previewLibraryWorkbench} projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))} onUploadToProject={uploadLibraryFileToProject} onCreateProject={() => setLibraryCreateProjectOpen(true)} />
           </Suspense>
         </div>
         )}
@@ -2577,11 +2605,11 @@ export default function App() {
         }
         {panelOpen && !panelFullscreen && !panelCompact && (
           <WorkbenchResizeHandle
-            key={filePreview ? "file" : "workbench"}
-            label={filePreview ? "调整文件预览宽度" : undefined}
-            defaultRatio={filePreview ? 0.5 : undefined}
+            key={sharedPreviewRatio ? "file" : "workbench"}
+            label={sharedPreviewRatio ? "调整文件预览宽度" : undefined}
+            defaultRatio={sharedPreviewRatio ? 0.5 : undefined}
             ratio={splitRatio}
-            onRatioChange={filePreview ? setFileRatio : setWorkbenchRatio}
+            onRatioChange={sharedPreviewRatio ? setFileRatio : setWorkbenchRatio}
             onResizingChange={setWorkbenchResizing}
             onFoldChange={handleWorkbenchFold}
             onFoldClose={filePreview ? closeFilePreview : workbenchEditing ? undefined : () => setWorkbenchPanelOpen(false)}

@@ -96,8 +96,14 @@ function previewFrames(): import('vite').Plugin {
       }
       const emailIcons = format === "email" ? Object.fromEntries(ATTACHMENT_CARD_ICON_NAMES
         .map(name => ["/assets/" + name, readFileSync(path.resolve(__dirname, "public/assets", name), "utf8")])) : undefined
+      // Use exactly the native PPT renderer package already installed. It is
+      // only imported into the isolated PPTX bundle for on-demand thumbnails.
+      const pptxNative = format === "pptx"
+        ? `import * as pptxNative from ${JSON.stringify(createRequire(resolve("@file-viewer/renderer-pptx")).resolve("@file-viewer/pptx"))};`
+        : "const pptxNative = undefined;";
+      const pptxNumberFont = format === "pptx" ? readFileSync(path.resolve(__dirname, "public/fonts/TCloudNumber-Regular.woff2")).toString("base64") : undefined;
       const result = await build({
-        stdin: { contents: `${renderers[format]}; import { mount } from "./src/app/preview/frame"; mount(renderer, ${JSON.stringify(worker)}, ${JSON.stringify(assets)}, ${JSON.stringify(emailIcons)});`, resolveDir: __dirname },
+        stdin: { contents: `${renderers[format]}; ${pptxNative} import { mount } from "./src/app/preview/frame"; mount(renderer, ${JSON.stringify(worker)}, ${JSON.stringify(assets)}, ${JSON.stringify(emailIcons)}, pptxNative, ${JSON.stringify(pptxNumberFont)});`, resolveDir: __dirname },
         bundle: true, metafile: true, write: false, minify: true, format: 'esm', jsx: 'automatic',
         define: { 'process.env.NODE_ENV': '"production"' },
       })
@@ -113,6 +119,8 @@ function previewFrames(): import('vite').Plugin {
         if (label === '@file-viewer/renderer-email') notices.set(label + '/dist/MSG-NOTICES.txt', read(path.join(root, 'dist/MSG-NOTICES.txt')))
       }
       this.addWatchFile(path.resolve(__dirname, 'src/app/preview/frame.tsx'))
+      this.addWatchFile(path.resolve(__dirname, 'src/app/preview/ppt-navigation.tsx'))
+      this.addWatchFile(path.resolve(__dirname, 'src/app/components/ppt-slide-thumb.tsx'))
       return 'export default ' + JSON.stringify(result.outputFiles[0].text)
     },
   }

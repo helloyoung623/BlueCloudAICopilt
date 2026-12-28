@@ -178,11 +178,11 @@ export function useWorkbench({
     closeWorkbenchPanel({ instant: true });
   }, [activeHistoryId, applyWorkbenchDoc, closeWorkbenchPanel]);
 
-  const openArtifactById = useCallback((id: string, options?: { fullscreen?: boolean }) => {
+  const openArtifactById = useCallback((id: string, options?: { fullscreen?: boolean; current?: () => boolean }) => {
     // 用户已选择别的展示内容，读盘期间也不允许之前的保存回填抢占。
-    workbenchPresentationRef.current++;
+    const presentation = ++workbenchPresentationRef.current;
     readArtifactDoc(artifactStore, id).then(result => {
-      if (!result) return;
+      if (!result || (options?.current && (!options.current() || workbenchPresentationRef.current !== presentation))) return;
       if (result.spec) {
         // 页面结构工作台：结构随 Artifact 保存，标题以 Artifact 元数据为准（改名后刷新不回旧名）
         applyWorkbenchSpec({ ...result.spec, title: result.artifact.title }, result.artifact.id, result.artifact.currentVersion);

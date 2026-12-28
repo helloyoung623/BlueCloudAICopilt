@@ -2,6 +2,7 @@ import { useState } from "react";
 import svgPpt from "@/imports/Ppt/svg-51inp52nxe";
 import { SLIDE_COUNT } from "./ppt-result";
 import { useLocale } from "../i18n";
+import { PptSlideThumb } from "./ppt-slide-thumb";
 
 const imgSlideCover = "/assets/ppt-slide-cover.webp";
 const imgSlideInner = "/assets/ppt-slide-inner.webp";
@@ -13,20 +14,9 @@ const slideImage = (index: number) => (index === 0 ? imgSlideCover : index < 3 ?
 
 function SlideThumb({ index, active, onClick }: { index: number; active: boolean; onClick: () => void }) {
   const src = slideImage(index);
-  return (
-    <button onClick={onClick} className="flex gap-[8px] items-start shrink-0 cursor-pointer text-left">
-      <span className="font-['TCloudNumber:Regular',sans-serif] text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)] text-center whitespace-nowrap w-[16px]">{index + 1}</span>
-      <span className={`relative block h-[68px] w-[120px] rounded-[8px] ${src ? "" : "bg-white"}`}>
-        <span aria-hidden className="absolute inset-0 rounded-[8px] overflow-hidden">
-          {src ? <>
-            <span className="absolute inset-0 bg-[#f7f7f7] rounded-[8px]" />
-            <img alt="" className="absolute size-full max-w-none object-cover rounded-[8px]" src={src} />
-          </> : null}
-        </span>
-        <span aria-hidden className={`absolute inset-0 pointer-events-none rounded-[8px] border-solid ${active ? "border-2 border-[#1c61f1]" : "border border-[#f2f2f2]"}`} />
-      </span>
-    </button>
-  );
+  return <PptSlideThumb index={index} active={active} onClick={onClick}>
+    {src && <img alt="" className="absolute size-full max-w-none object-cover rounded-[8px]" src={src} />}
+  </PptSlideThumb>;
 }
 
 function HeaderTextButton({ path, viewBox, inset, label, onClick }: {
@@ -74,7 +64,7 @@ export function PptPanel({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <div className="flex-1 min-w-0 bg-[#f7f7f7] flex flex-col items-center justify-center px-[16px] py-[8px]">
-          <div className="relative w-full max-h-full aspect-[85/48] rounded-[8px] shadow-[0px_0px_24px_0px_rgba(0,0,0,0.16)]">
+          <div className="relative w-full max-h-full aspect-[85/48] rounded-[8px] shadow-[var(--shadow-l)]">
             <div aria-hidden className="absolute inset-0 pointer-events-none rounded-[8px] overflow-hidden">
               <div className="absolute inset-0 bg-white rounded-[8px]" />
               {src && <img alt="" className="absolute size-full max-w-none object-cover rounded-[8px]" src={src} />}

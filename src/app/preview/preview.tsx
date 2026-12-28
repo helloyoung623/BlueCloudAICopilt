@@ -1,3 +1,4 @@
+import shadowTokens from "../../styles/shadows.css?raw";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArtifactIconButton, SmallTip } from "../components/task-artifacts";
 import { triggerDownload } from "../chat/report-file";
@@ -57,7 +58,7 @@ async function validate(file: File) {
   return ext;
 }
 
-type Info = { ready?: boolean; page?: number; total?: number; zoom?: string; error?: boolean };
+type Info = { ready?: boolean; page?: number; total?: number; navigationWidth?: number; zoom?: string; error?: boolean };
 function Button({ label, action, children, disabled }: { label: string; action: () => void; children: ReactNode; disabled?: boolean }) {
   return <button type="button" title={label} aria-label={label} onClick={action} disabled={disabled}
     className="preview-toolbar-tool">{children}</button>;
@@ -84,6 +85,7 @@ export default function Preview({ request, close, compact, fullscreen, fullscree
   const [unsupported, setUnsupported] = useState(false);
   const file = request.kind === "image" ? (imageFile?.index === index ? imageFile.file : undefined) : files[index];
   const isPdf = /\.pdf$/i.test(file?.name ?? request.names[index] ?? "");
+  const isPpt = /\.pptx$/i.test(file?.name ?? request.names[index] ?? "");
   const isExcel = /\.xlsx$/i.test(file?.name ?? request.names[index] ?? "");
   const isMarkdown = /\.md$/i.test(file?.name ?? request.names[index] ?? "");
   const isEmail = /\.(eml|msg)$/i.test(file?.name ?? request.names[index] ?? "");
@@ -160,7 +162,7 @@ export default function Preview({ request, close, compact, fullscreen, fullscree
         const nonce = crypto.randomUUID();
         setSrc(`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy"
           content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'nonce-${nonce}' 'wasm-unsafe-eval'; worker-src data:; style-src 'unsafe-inline'; img-src blob: data:; font-src blob: data:; connect-src blob: data:">
-          <style>html,body,#root{height:100%;margin:0;font:14px 'PingFang SC',sans-serif}.pptx-slideshow-button{display:none!important}${format === "pdf" ? ".pdfViewer{padding-top:23px!important;padding-bottom:72px!important}" : format === "docx" ? ".docx-wrapper{padding-bottom:72px!important}" : format === "pptx" ? ".pptx-viewer-shell{padding-bottom:72px!important}" : ""}</style>
+          <style>html,body,#root{height:100%;margin:0;font:14px 'PingFang SC',sans-serif}.pptx-slideshow-button{display:none!important}${format === "pdf" ? ".pdfViewer{padding-top:23px!important;padding-bottom:72px!important}.pdfViewer .page{box-shadow:none!important;border-image:none!important}" : format === "docx" ? ".docx-wrapper{padding-bottom:72px!important}.docx-fit-viewer section.docx{box-shadow:none!important}" : format === "pptx" ? ".pptx-viewer-shell{padding-bottom:72px!important}.flyfish-pptx-content .slide{box-shadow:var(--shadow-l)!important}" : ""}${format === "pptx" ? shadowTokens : ""}</style>
           <div id="root"></div><script type="module" nonce="${nonce}">${code.replace(/<\/script/gi, "<\\/script")}</script>`);
       } catch (reason) {
         if (!signal.aborted) {
@@ -211,13 +213,13 @@ export default function Preview({ request, close, compact, fullscreen, fullscree
                 };
                 e.currentTarget.contentWindow?.postMessage(file, "*", [channel.port2]);
               }} />}
-            <PreviewHint hint={hint} visible={hintVisible} />
+            <PreviewHint hint={hint} visible={hintVisible} leftInset={isPpt ? info.navigationWidth ?? 0 : 0} />
           </>}
       </div>
-      {request.kind === "document" && !isExcel && !isMarkdown && !isEmail && !isText && !isUnknownEmbedded && file && info.ready && !error && !info.error && <footer className={`preview-document-footer ${isPdf ? "preview-document-footer-pdf" : ""}`}><PreviewToolbar>
+      {request.kind === "document" && !isExcel && !isMarkdown && !isEmail && !isText && !isUnknownEmbedded && file && info.ready && !error && !info.error && <footer className={`preview-document-footer ${isPdf ? "preview-document-footer-pdf" : ""}`} style={isPpt ? { left: info.navigationWidth ?? 0 } : undefined}><PreviewToolbar>
         {info.ready && !error && total > 1 && <>
           <Button label="上一页" disabled={page <= 1} action={() => send(page - 1)}><img className="preview-page-direction" src="/assets/preview-direction-up.svg" alt="" /></Button>
-          <span className="min-w-[40px] text-center tabular-nums">{page} / {total}</span>
+          <span className="min-w-[40px] text-center tabular-nums" style={isPpt ? { fontFamily: '"TCloudNumber:Regular",sans-serif' } : undefined}>{page} / {total}</span>
           <Button label="下一页" disabled={page >= total} action={() => send(page + 1)}><img className="preview-page-direction" src="/assets/preview-direction-down.svg" alt="" /></Button>
           <PreviewDivider />
         </>}

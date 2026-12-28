@@ -27,7 +27,7 @@
   "extensions-page.test.mjs": 10.6,
   "file-deletion-refusal.test.mjs": 23.9,
   "file-drop-to-task.test.mjs": 6.5,
-  "file-preview.test.mjs": 42.9,
+  "file-preview.test.mjs": 45.2,
   "home-suggestions.test.mjs": 12,
   "input-tokens.test.mjs": 30.3,
   "intent-confirmation.test.mjs": 49.6,
