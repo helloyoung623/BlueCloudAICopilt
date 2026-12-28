@@ -868,7 +868,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     if (zone.kind === "projects") return !!project.pinned;
     return false;
   };
-  const { beginDrag, drag, isDragOrigin, hoverZone, zoneClass, cloneRef, cloneOffsetRef, insertTop } = useSidebarRowDrag(handleRowDrop, canDropRow);
+  const { beginDrag, drag, isDragOrigin, hoverZone, zoneClass, cloneRef, cloneOffsetRef, insertTop } = useSidebarRowDrag(handleRowDrop, canDropRow, scrollRef);
   // 与技能菜单一致的上下各 8px 纯白遮罩；拖放时不覆盖插入线或投放反馈。
   const stickyMaskClass = (group: string) => drag === null && stuckSidebarGroup === group
     ? "before:pointer-events-none before:absolute before:inset-x-0 before:-top-[8px] before:h-[8px] before:bg-white after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-[8px] after:h-[8px] after:bg-white"

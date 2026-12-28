@@ -284,3 +284,33 @@ test("侧栏三组标题仅吸顶时出现8px白色遮罩，回到原位消失�
     assert.deepEqual(errors,[]);
   },{...opts,login:false,modelAutostart:false,ready:async()=>{}});
 });
+
+test("侧栏拖动靠上下边缘时自动双向滚动，停住指针仍更新落点，离开及取消立即停止", async()=>{
+  await withPage(browser,app,async({page,mock,errors})=>{
+    const rows=Array.from({length:45},(_,i)=>task(i+11,1000-i,i<8));
+    mock.cloudRows.set(A,{revision:1,conversations:rows});
+    mock.cloudProjects.set(A,{revision:1,projects:Array.from({length:8},(_,i)=>({...project(i+200),pinned:false}))});
+    await login(page,A);await select(page,"manual");
+    const state=()=>page.$eval('.sidebar-scroll',s=>{const r=s.getBoundingClientRect();return {x:r.left+48,top:r.top,bottom:r.bottom,mid:(r.top+r.bottom)/2,scroll:s.scrollTop,max:s.scrollHeight-s.clientHeight,right:r.right};});
+    const startTask=async()=>{
+      const row=await page.evaluate(()=>{const s=document.querySelector('.sidebar-scroll').getBoundingClientRect();return [...document.querySelectorAll('[data-sidebar-drop-zone="tasks"] [data-sidebar-drag-row]')].map(n=>({key:n.dataset.sidebarDragRow,r:n.getBoundingClientRect()})).filter(({r})=>r.top>s.top+70&&r.bottom<s.bottom-60).map(({key,r})=>({key,x:r.left+45,y:r.top+r.height/2}))[0];});
+      assert.ok(row,"滚动视口内存在可拖动的普通任务");await page.mouse.move(row.x,row.y);await page.mouse.down();await page.mouse.move(row.x,row.y-10);await page.waitForSelector('[data-sidebar-drag-clone]');return row.key;
+    };
+    const waitMoved=async(start,direction,amount=100)=>page.waitForFunction(({start,direction,amount})=>direction*(document.querySelector('.sidebar-scroll').scrollTop-start)>amount,{timeout:10000},{start,direction,amount});
+    const stable=async()=>{await sleep(80);const n=(await state()).scroll;await sleep(180);assert.equal((await state()).scroll,n,"非边缘、取消或释放都必须立即停止滚动");};
+    await page.$eval('.sidebar-scroll',s=>s.scrollTop=s.scrollHeight);await sleep(80);
+    const key=await startTask();let s=await state();const first=s.scroll;
+    await page.mouse.move(s.x,s.top+5);await waitMoved(first,-1,180);
+    assert.ok(await page.$('[data-sidebar-drag-clone]'),"停住鼠标时仍在拖动，同步向上滚动");
+    s=await state();await page.mouse.move(s.x,s.mid);await stable();
+    s=await state();await page.mouse.move(s.x,s.bottom-5);await waitMoved(s.scroll,1,100);
+    s=await state();await page.mouse.move(s.right+12,s.bottom-5);await stable();
+    assert.ok(await page.$('[data-sidebar-drag-clone]'),"离开滚动区只停止滚动，不取消拖拽");
+    s=await state();await page.mouse.move(s.x,s.top+5);await page.waitForFunction(()=>document.querySelector('.sidebar-scroll').scrollTop<=1,{timeout:10000});
+    const target=await page.$('[data-sidebar-pinned-task="11"]');const r=await target.boundingBox();await page.mouse.move(r.x+45,r.y+5,{steps:10});await page.waitForSelector('[data-sidebar-pinned-drop-indicator]');
+    await page.mouse.up();await page.waitForFunction(()=>!document.querySelector('[data-sidebar-drag-clone]'));await stable();
+    const order=await keys(page);assert.equal(order.indexOf(key)+1,order.indexOf('task:11'),"从底部拖到置顶后应落在实际插入线的位置");
+    await page.$eval('.sidebar-scroll',s=>s.scrollTop=s.scrollHeight-150);await sleep(100);await startTask();s=await state();await page.mouse.move(s.x,s.top+5);await waitMoved(s.scroll,-1);await page.keyboard.press('Escape');await page.mouse.up();await page.waitForFunction(()=>!document.querySelector('[data-sidebar-drag-clone]'));await stable();assert.deepEqual(await keys(page),order,"取消拖放不改位置");
+    assert.deepEqual(errors,[]);
+  },{...opts,login:false,modelAutostart:false,ready:async()=>{}});
+});

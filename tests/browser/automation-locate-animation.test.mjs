@@ -115,10 +115,12 @@ test("自动化执行记录的定位与资料库定位用同一套闪烁", { tim
       const body = row?.querySelector(".ai-locate-body");
       if (!row || !body) return null;
       const animation = body.getAnimations()[0];
-      const colors = (animation?.effect?.getKeyframes?.() ?? []).map(frame => String(frame.backgroundColor));
+      const frames = animation?.effect?.getKeyframes?.() ?? [];
+      const colors = frames.map(frame => String(frame.backgroundColor));
       const rect = body.getBoundingClientRect();
       return {
         colors,
+        pauseMs: (frames[3]?.computedOffset - frames[2]?.computedOffset) * Number(animation?.effect?.getTiming?.().duration),
         duration: animation?.effect?.getTiming?.().duration ?? null,
         lightBlue: colors.filter(color => /235, 244, 255|#EBF4FF/i.test(color)).length,
         white: colors.filter(color => /255, 255, 255|#ffffff/i.test(color)).length,
@@ -131,6 +133,7 @@ test("自动化执行记录的定位与资料库定位用同一套闪烁", { tim
     assert.ok(blink.lightBlue >= 2, `结果正文应浅蓝闪烁两次 [${blink.colors.join(" → ")}]`);
     assert.ok(blink.white >= 2, `两次呼吸之间应回到白底 [${blink.colors.join(" → ")}]`);
     assert.equal(blink.duration, 1800, "与时间轴（导航）定位同一时长（1.8s）");
+    assert.ok(Math.abs(blink.pauseMs - 120) < 0.01, `两次闪烁间关键帧停留应为120ms，实际 ${blink.pauseMs}`);
     assert.equal(blink.rowAnimations, 0, "闪烁作用在结果容器上，不是整行");
     assert.equal(blink.borderRadius, "8px", "高亮块带 8px 圆角");
     assert.equal(blink.inViewport, true, "目标消息应滚入视口");
