@@ -4,6 +4,22 @@ import { parseEnvFile } from './env.mjs'
 
 const COOKIE = 'bc-google'
 const TTL = 600
+const DESKTOP_TTL = 300
+const DESKTOP_ORIGIN = 'bluecloud://app'
+
+// 仅匹配桌面主进程生成的原始回跳地址，不接受 URL 归一化后的别名或额外参数。
+function desktopCallback(headers) {
+  const target = headers['x-bluecloud-desktop-callback']
+  // Supabase Auth 单独放行回环 IP，端口与随机路径必须在这里校验。
+  const match = typeof target === 'string' &&
+    /^http:\/\/127\.0\.0\.1:([1-9]\d{4})\/bluecloud\/google\/([A-Za-z0-9_-]{43})$/.exec(target)
+  // 只接受 Mac 动态端口和 32 字节随机数的规范无填充 base64url 编码。
+  if (!match || Number(match[1]) < 49152 || Number(match[1]) > 65535 ||
+      Buffer.from(match[2], 'base64url').toString('base64url') !== match[2]) {
+    throw new Error('Invalid desktop callback')
+  }
+  return target
+}
 
 export function googleConfig() {
   const env = parseEnvFile()
@@ -20,15 +36,24 @@ export async function googleLogin({ config, secret, req, res, code, now, request
   const { url, key, site } = config
   if (!url || !key || !site) throw new Error('Missing Google configuration')
   const origin = new URL(site).origin
-  if (req.headers.origin !== origin) throw new Error('Invalid login origin')
+  const desktop = req.headers.origin === DESKTOP_ORIGIN
+  if (!desktop && req.headers.origin !== origin) throw new Error('Invalid login origin')
+  const redirectTo = desktop ? desktopCallback(req.headers) : origin + '/login.html'
+  const ttl = desktop ? DESKTOP_TTL : TTL
   const cookie = (value, age) => res.setHeader('Set-Cookie',
     COOKIE + '=' + value + '; HttpOnly; SameSite=Lax; Path=/api/model; Max-Age=' + age +
-    (origin.startsWith('https:') ? '; Secure' : ''))
-  const sign = value => createHmac('sha256', secret).update('google-pkce:' + value).digest('base64url')
+    (desktop || origin.startsWith('https:') ? '; Secure' : ''))
+  // Web 沿用原签名。桌面签名额外绑定端口和本次随机路径，两个入口不能互换 cookie。
+  const context = desktop ? 'google-desktop-pkce:' + redirectTo + ':' : 'google-pkce:'
+  const sign = value => createHmac('sha256', secret).update(context + value).digest('base64url')
   const storage = Object.create(null)
   if (code !== undefined) {
     const raw = req.headers.cookie?.split(/;\s*/).find(item => item.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1)
     cookie('', 0)
+    if (desktop && (!/^[\w-]+\.[\w-]+$/.test(raw ?? '') ||
+        typeof code !== 'string' || !/^[A-Za-z0-9._~-]{1,1024}$/.test(code))) {
+      throw new Error('Invalid desktop login challenge')
+    }
     const [value, signature] = (raw || '').split('.')
     const expected = Buffer.from(sign(value))
     const actual = Buffer.from(signature || '')
@@ -56,11 +81,11 @@ export async function googleLogin({ config, secret, req, res, code, now, request
     })
     if (!settings.ok || !(await settings.json()).external?.google) throw new Error('Google unavailable')
     const { data, error } = await client.auth.signInWithOAuth({
-      provider: 'google', options: { redirectTo: origin + '/login.html', skipBrowserRedirect: true },
+      provider: 'google', options: { redirectTo, skipBrowserRedirect: true },
     })
     if (error || !data.url) throw new Error('Cannot start Google login')
-    const value = Buffer.from(JSON.stringify({ storage, origin, expires: now + TTL * 1000 })).toString('base64url')
-    cookie(value + '.' + sign(value), TTL)
+    const value = Buffer.from(JSON.stringify({ storage, origin, expires: now + ttl * 1000 })).toString('base64url')
+    cookie(value + '.' + sign(value), ttl)
     return { redirect: data.url }
   }
   const { data, error } = await client.auth.exchangeCodeForSession(code)

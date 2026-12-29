@@ -213,6 +213,144 @@ test('createModelAuthHandler: 密码只启动 Google，签名 cookie 与一次�
   assert.equal(bad.out.status, 401)
 })
 
+const webSite = 'https://app.example.org'
+const callback = 'http://127.0.0.1:51337/bluecloud/google/' + Buffer.alloc(32, 0x41).toString('base64url')
+const desktopHeaders = { origin: 'bluecloud://app', 'x-bluecloud-desktop-callback': callback }
+
+function loginFixture({ provider = 'google', identities = [{ provider: 'google' }] } = {}) {
+  let time = NOW
+  const requests = []
+  const redeemed = new Set()
+  const handler = createModelAuthHandler({
+    switchConfig, now: () => time,
+    config: { site: webSite, url: 'https://auth.example.invalid', key: 'fixture' },
+    request: async (url, init) => {
+      requests.push(new URL(url).pathname)
+      if (String(url).endsWith('/settings')) return Response.json({ external: { google: true } })
+      // 模拟 Supabase 的一次性交换。同一授权码只能成功一次。
+      const { auth_code, code_verifier } = JSON.parse(init.body)
+      if (!code_verifier || redeemed.has(auth_code)) {
+        return Response.json({ message: 'Code expired' }, { status: 400 })
+      }
+      redeemed.add(auth_code)
+      return Response.json({
+        access_token: 'fixture-access', refresh_token: 'fixture-refresh', expires_in: 3600,
+        user: { id: 'account-a', app_metadata: { provider }, identities },
+      })
+    },
+  })
+  async function send(headers, body) {
+    const res = mockRes()
+    await handler(mockReq({ headers, body: JSON.stringify(body) }), res)
+    const setCookie = res.out.headers['Set-Cookie']
+    return { status: res.out.status, data: JSON.parse(res.out.body), setCookie, cookie: setCookie?.split(';')[0] }
+  }
+  return {
+    requests, advance: ms => { time += ms },
+    start: (headers = desktopHeaders, password = PASSWORD) => send(headers, { password }),
+    finish: (cookie, headers = desktopHeaders, code = 'one-use') =>
+      send({ ...headers, cookie }, { action: 'google-callback', code }),
+  }
+}
+
+test('桌面登录沿用密码、PKCE 和账号签发流程，兑换后清除 cookie，重复授权码被拒绝', async () => {
+  const f = loginFixture()
+  assert.equal((await f.start(desktopHeaders, 'zz43xx')).status, 401)
+  assert.equal(f.requests.length, 0)
+  const start = await f.start()
+  assert.equal(start.status, 200)
+  assert.equal(start.data.token, undefined)
+  assert.match(start.setCookie, /; HttpOnly; SameSite=Lax; Path=\/api\/model; Max-Age=300; Secure$/)
+  const params = new URL(start.data.redirect).searchParams
+  assert.equal(params.get('provider'), 'google')
+  assert.equal(params.get('redirect_to'), callback)
+  assert.equal(params.get('code_challenge_method').toLowerCase(), 's256')
+  const done = await f.finish(start.cookie)
+  assert.equal(done.status, 200)
+  assert.match(done.setCookie, /Max-Age=0/)
+  assert.equal(done.data.account.id, 'account-a')
+  assert.equal(verifyModelToken(done.data.token, { secret: SECRET, now: NOW }), true)
+  assert.doesNotMatch(JSON.stringify(done.data), /fixture-access|fixture-refresh|code_verifier/)
+  assert.equal((await f.finish(start.cookie)).status, 401)
+})
+
+test('桌面回跳只允许规定来源、回环 IP、端口和完整随机路径，拒绝别名及额外 URL 成分', async () => {
+  const invalid = [
+    undefined, '', callback + '?next=x', callback + '#fragment', callback + '/', callback.slice(0, -1),
+    callback + 'x', callback.replace('google', 'other'), callback.replace('google', 'other/../google'),
+    callback.replace('http:', 'https:'), callback.replace('127.0.0.1', 'localhost'),
+    callback.replace('127.0.0.1', '127.1'), callback.replace('127.0.0.1', '192.168.1.1'),
+    callback.replace('127.0.0.1', 'user@127.0.0.1'), callback.replace('51337', '1023'),
+    callback.replace('51337', '40000'), callback.replace('51337', '49151'),
+    callback.slice(0, -1) + 'x', callback.slice(0, -1) + '=', callback.replace('google/', 'google/%2f'),
+    callback.replace('51337', '65536'), callback.replace('51337', '051337'), [callback, callback],
+  ]
+  for (const headers of [
+    ...invalid.map(value => ({ ...desktopHeaders, 'x-bluecloud-desktop-callback': value })),
+    ...['null', undefined, 'bluecloud://other', 'bluecloud://app/', 'https://other.invalid'].map(origin =>
+      ({ ...desktopHeaders, origin })),
+  ]) {
+    const f = loginFixture()
+    const result = await f.start(headers)
+    assert.equal(result.status, 503)
+    assert.equal(result.setCookie, undefined)
+    assert.equal(result.data.redirect, undefined)
+    assert.equal(f.requests.length, 0)
+  }
+})
+
+test('Mac 回调接受动态端口上下界及规范的 32 字节随机路径', async () => {
+  const f = loginFixture()
+  for (const port of [49152, 65535]) {
+    const nonce = Buffer.alloc(32, port === 49152 ? 0xfb : 0xff).toString('base64url')
+    const target = 'http://127.0.0.1:' + port + '/bluecloud/google/' + nonce
+    const headers = { ...desktopHeaders, 'x-bluecloud-desktop-callback': target }
+    const start = await f.start(headers)
+    assert.equal(start.status, 200)
+    assert.equal(new URL(start.data.redirect).searchParams.get('redirect_to'), target)
+    assert.equal((await f.finish(start.cookie, headers, 'valid-' + port)).status, 200)
+  }
+})
+
+test('Web 仍固定跳回登录页，两个入口的签名 cookie 不能互换', async () => {
+  const f = loginFixture()
+  const web = { ...desktopHeaders, origin: webSite }
+  const browser = await f.start(web)
+  assert.equal(new URL(browser.data.redirect).searchParams.get('redirect_to'), webSite + '/login.html')
+  assert.match(browser.setCookie, /Max-Age=600; Secure$/)
+  const desktop = await f.start()
+  assert.equal((await f.finish(browser.cookie)).status, 401)
+  assert.equal((await f.finish(desktop.cookie, web)).status, 401)
+  assert.deepEqual(f.requests, ['/auth/v1/settings', '/auth/v1/settings'])
+  assert.equal((await f.finish(browser.cookie, { origin: webSite })).status, 200)
+})
+
+test('桌面签名绑定端口及随机路径，过期或缺少回调时不发送交换请求', async () => {
+  const f = loginFixture()
+  const { cookie } = await f.start()
+  for (const target of [undefined, callback.replace('51337', '51338'), callback.slice(0, -1) + 'w']) {
+    assert.equal((await f.finish(cookie, { ...desktopHeaders, 'x-bluecloud-desktop-callback': target })).status, 401)
+  }
+  assert.equal((await f.finish(cookie + '.extra')).status, 401)
+  f.advance(300_000)
+  assert.equal((await f.finish(cookie)).status, 401)
+  assert.deepEqual(f.requests, ['/auth/v1/settings'])
+})
+
+test('桌面回调拒绝无效授权码、缺失 cookie 及非 Google 身份', async () => {
+  for (const identity of [{ provider: 'email' }, { identities: [] }]) {
+    const f = loginFixture(identity)
+    const { cookie } = await f.start()
+    assert.equal((await f.finish('')).status, 401)
+    assert.equal((await f.finish(cookie, desktopHeaders, 'bad code')).status, 401)
+    assert.deepEqual(f.requests, ['/auth/v1/settings'])
+    const result = await f.finish(cookie)
+    assert.equal(result.status, 401)
+    assert.equal(result.data.token, undefined)
+    assert.equal(f.requests.at(-1), '/auth/v1/token')
+  }
+})
+
 test('旧凭证：用密码当签名密钥签发的凭证在新规则下验证失败', () => {
   const legacyToken = issueModelToken({ secret: PASSWORD, now: NOW })
   assert.ok(legacyToken)
