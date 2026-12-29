@@ -10,6 +10,7 @@ import { downloadCloudProjectFile } from "../projects/cloud-project-files";
 import { getFileContent } from "../projects/file-content-store";
 import { isDemoFileArtifactId } from "./demo-files";
 import { ensureDemoFileBytes } from "./demo-file-bytes";
+import { cancelPreheatedRenderer, loadRendererCode, preheatRenderer, rendererHint } from "./renderer-loader";
 import type { ProjectFile, ProjectFiles, ProjectItem } from "../projects/types";
 
 type Source = { artifact: TaskArtifact } | { file: ProjectFile; group: keyof ProjectFiles } |
@@ -72,20 +73,38 @@ export function PreviewProvider({ children, onChange, ...scope }: Scope & {
   onChange: (request: PreviewRequest | null) => void;
 }) {
   const sequence = useRef(0);
+  const warm = useRef<{ element: HTMLElement; timer?: ReturnType<typeof setTimeout> } | null>(null);
+  const cancelWarm = (element?: HTMLElement) => {
+    if (!warm.current || (element && warm.current.element !== element)) return;
+    clearTimeout(warm.current.timer);
+    warm.current = null;
+    cancelPreheatedRenderer();
+  };
   const { owner, demo, project, view } = scope;
   useLayoutEffect(() => {
     onChange(null);
+    cancelWarm();
 
     function closeOnSession(e: StorageEvent) {
       if (!e.key || e.key === "wb:login-session" || e.key === "wb:demo-mode") onChange(null);
     }
     window.addEventListener("storage", closeOnSession);
-    return () => window.removeEventListener("storage", closeOnSession);
+    return () => { cancelWarm(); window.removeEventListener("storage", closeOnSession); };
   }, [owner, demo, view, project?.id, project?.archived, project?.files, onChange]);
 
   const trigger: Trigger = source => {
     if (!available(source)) return {};
+    const format = rendererHint(nameOf(source));
+    const scheduleWarm = (element: HTMLElement) => {
+      if (!format) return;
+      cancelWarm();
+      warm.current = { element, timer: setTimeout(() => {
+        if (element.isConnected && (element.matches(":hover") || document.activeElement === element)) preheatRenderer(format);
+      }, 180) };
+    };
     const open = (trigger: HTMLElement) => {
+      if (format) void loadRendererCode(format).catch(() => {});
+      cancelWarm();
       const current = () => getDemoMode() === demo && cloudConversationAccount() === owner;
       const group = "attachment" in source && imageName.test(source.attachment.name)
         ? source.siblings?.filter(a => imageName.test(a.name) && available({ attachment: a })) : undefined;
@@ -108,6 +127,10 @@ export function PreviewProvider({ children, onChange, ...scope }: Scope & {
     };
     return {
       role: "button", tabIndex: 0, "aria-label": "预览 " + nameOf(source),
+      onPointerEnter(event) { if (event.pointerType === "mouse") scheduleWarm(event.currentTarget); },
+      onPointerLeave(event) { cancelWarm(event.currentTarget); },
+      onFocus(event) { if (event.target === event.currentTarget && event.currentTarget.matches(":focus-visible")) scheduleWarm(event.currentTarget); },
+      onBlur(event) { cancelWarm(event.currentTarget); },
       onClick(event) { if (!(event.target as HTMLElement).closest("button")) open(event.currentTarget); },
       onKeyDown(event) {
         if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) {
