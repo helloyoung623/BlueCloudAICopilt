@@ -282,6 +282,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
                   onDeleteReport?.(dialog.file);
                 } else {
                   setFiles(current => current.filter(file => file.id !== dialog.file.id));
+                  toast.success(t("删除成功"));
                 }
                 setDialog(null);
           }} /> : <>

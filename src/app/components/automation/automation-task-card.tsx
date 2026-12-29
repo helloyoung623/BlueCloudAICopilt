@@ -45,7 +45,7 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
       {/* 图标按任务语义匹配（icons.kubai.design 分词检索），不再固定用文档图标；
           hover 整行时播放图标自带动效（信封翻盖、信纸升起这类），静态版垫底兜底 */}
       <KubaiIcon
-        name={kubaiNameFromUrl(task.iconUrl)}
+        name={kubaiNameFromUrl(task.iconUrl) || task.icon}
         src={task.iconUrl}
         fallbackSrc={automationIconSrc(task.icon)}
         size={32}

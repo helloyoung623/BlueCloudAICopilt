@@ -285,6 +285,7 @@ const englishTranslations: Record<string, string> = {
   "确认删除“{name}”吗？删除后将不可恢复。": "Delete \"{name}\"? This cannot be undone.",
   "关闭删除工作台弹窗": "Close delete dialog",
   "工作台已删除": "Workbench deleted",
+  "删除成功": "Deleted successfully",
   "正在重新编排页面": "Rebuilding layout",
   "生成中": "Generating",
   "退出演示模式": "Exit demo mode",

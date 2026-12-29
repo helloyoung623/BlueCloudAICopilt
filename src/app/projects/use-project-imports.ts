@@ -7,7 +7,7 @@ import type { CloudSourceTab } from "../components/select-file-dialog";
 import type { ImportTask } from "../components/import-task-panel";
 import { toast } from "../toast";
 import { addSourcesToProject, buildImportTasks } from "./project-files";
-import type { PickedFile, ProjectFile, ProjectItem } from "./types";
+import type { PickedFile, ProjectFile, ProjectFiles, ProjectItem } from "./types";
 import { getDemoMode } from "../mode-data.ts";
 import { commitFileContents } from "./project-file-persistence.ts";
 
@@ -210,6 +210,38 @@ export function useProjectImports({
     return result as DirectUploadResult;
   };
 
+  // Delete only the chosen record from the latest project snapshot. Serialize
+  // with imports and acknowledge durable persistence before reporting success.
+  const deleteProjectFile = async (projectId: number, kind: keyof ProjectFiles, fileId: string): Promise<boolean> => {
+    const demo = getDemoMode(), owner = cloudConversationAccount(), switchSeq = modeSwitchSeq.current;
+    const currentMode = () => getDemoMode() === demo && modeSwitchSeq.current === switchSeq && cloudConversationAccount() === owner;
+    const remove = (list: ProjectItem[]) => list.map(project => {
+      if (project.id !== projectId) return project;
+      const files = resolveProjectFiles(project.files, demo);
+      return { ...project, files: { ...files, [kind]: files[kind].filter(file => file.id !== fileId) } };
+    });
+    const run = async (): Promise<boolean> => {
+      if (!currentMode()) return false;
+      const base = projectsRef.current;
+      const project = base.find(item => item.id === projectId);
+      if (!project || !resolveProjectFiles(project.files, demo)[kind].some(file => file.id === fileId)) {
+        toast.error("文件不存在或已删除，请刷新后重试");
+        return false;
+      }
+      const next = remove(base);
+      if (!await commitProjectsNow(demo, next)) {
+        // Persistence helpers already report their specific failure, never success.
+        return false;
+      }
+      if (!currentMode()) return false;
+      const current = projectsRef.current === base ? next : remove(projectsRef.current);
+      projectsRef.current = current;
+      setProjects(current);
+      return true;
+    };
+    return await (importCommitChain.current = importCommitChain.current.then(run, run)) as boolean;
+  };
+
   const scheduleImport = (task: ImportTask, file: PickedFile, delay: number, batchId?: string) => {
     const timer = window.setTimeout(() => {
       importTimersRef.current = importTimersRef.current.filter(item => item !== timer);
@@ -280,7 +312,7 @@ export function useProjectImports({
   }, []);
 
   return {
-    importTimersRef, importContentRef, setImportTasks, startFileImport, commitDirectUpload,
+    importTimersRef, importContentRef, setImportTasks, startFileImport, commitDirectUpload, deleteProjectFile,
     importTasks, importCollapsed, setImportCollapsed, retryImportTask, retryFailedImports,
   };
 }

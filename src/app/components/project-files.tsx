@@ -206,7 +206,7 @@ export function pickSourceFiles(fileList: FileList): { additions: ProjectFile[];
   return { additions, errors };
 }
 
-export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, statuses, uploader, onChange, onUploadToProject }: {
+export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, statuses, uploader, onChange, onDeleteFile, onUploadToProject }: {
   kind: "sources" | "artifacts";
   files: ProjectFiles;
   query: string;
@@ -217,6 +217,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
   // 上传人筛选（仅来源有意义，产物不传）
   uploader?: UploaderFilter;
   onChange: (files: ProjectFiles) => void;
+  onDeleteFile: (fileId: string) => Promise<boolean>;
   /** 产物「上传到项目资料」：交给上层走文件导入面板流程 */
   onUploadToProject?: (file: ProjectFile) => void;
 }) {
@@ -436,8 +437,9 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
       <Dialog open={Boolean(pendingDelete)} onOpenChange={open => { if (!open) setPendingDeleteId(null); }}>
         {pendingDelete && <DialogContent aria-describedby={undefined} className={fileDeleteDialogClass}>
           <FileDeleteConfirmation name={pendingDelete.name} source={source} onConfirm={() => {
-            updateRecords(records.filter(item => item.id !== pendingDelete.id));
+            const id = pendingDelete.id;
             setPendingDeleteId(null);
+            void onDeleteFile(id).then(ok => { if (ok) toast.success(t("删除成功")); }).catch(() => toast.error(t("文件删除失败，请稍后重试")));
           }} />
         </DialogContent>}
       </Dialog>

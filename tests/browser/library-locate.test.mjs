@@ -602,3 +602,33 @@ test("模式隔离：演示关联只留在演示命名空间，关联损坏时�
   }, opts);
 });
 
+
+test("资料库普通文件删除：取消保留、确认显示统一绿色成功 Toast", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({page}) => {
+    await openLibrary(page);
+    const name = "项目方案.pdf";
+    const row = '.library-table tbody tr';
+    await waitForText(page,name,8000);
+    const openDelete = async () => {
+      const opened=await page.evaluate(({row,name})=>{
+        const target=[...document.querySelectorAll(row)].find(el=>el.textContent.includes(name));
+        const button=target?.querySelector(".library-row-action");
+        if(!button)return false;button.click();return true;
+      },{row,name});
+      assert.ok(opened);
+      await page.waitForSelector('[role="menuitem"]');
+      await page.$$eval('[role="menuitem"]',items=>items.find(el=>el.textContent.trim()==="删除").click());
+      await page.waitForSelector('[role="dialog"]');
+    };
+    const clickDialog=label=>page.$$eval('[role="dialog"] button',(buttons,label)=>buttons.find(el=>el.textContent.trim()===label).click(),label);
+    await openDelete();
+    await clickDialog("取消");
+    await page.waitForSelector('[role="dialog"]',{hidden:true});
+    assert.equal(await page.evaluate(({row,name})=>[...document.querySelectorAll(row)].some(el=>el.textContent.includes(name)),{row,name}),true);
+    assert.equal(await page.evaluate(()=>[...document.querySelectorAll('[data-sonner-toast][data-type="success"]')].some(e=>e.textContent.includes("删除成功"))),false);
+    await openDelete();
+    await clickDialog("确定");
+    await page.waitForFunction(({row,name})=>![...document.querySelectorAll(row)].some(el=>el.textContent.includes(name)),{timeout:8000},{row,name});
+    await page.waitForFunction(()=>[...document.querySelectorAll('[data-sonner-toast][data-type="success"]')].some(e=>e.textContent.includes("删除成功")&&getComputedStyle(e).borderColor==="rgb(56, 227, 138)"&&e.querySelector('img[src="/assets/3486a.svg"]')),{timeout:8000});
+  }, opts);
+});

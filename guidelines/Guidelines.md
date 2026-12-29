@@ -468,6 +468,10 @@ call shares one id so a new status replaces the currently visible toast instead
 of stacking two; `Toaster` also sets `visibleToasts={1}` as a fallback. A
 handler that finds several problems at once merges them into one message
 (joined with `；`) instead of calling `toast.error` in a loop.
+Use typed success, error, warning, info, and loading variants rather than a bare toast.
+Confirmed file/workbench deletes show the shared Success toast 「删除成功」 only after
+the deletion succeeds; closing/canceling the confirmation or failed persistence never
+reports success. Shared toast colors follow the existing functional and surface tokens.
 
 ## Intent confirmation
 
