@@ -115,7 +115,7 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
             </div>
           </OperationMenu>
         )}
-        <div className="flex h-[40px] w-full items-center gap-[8px] overflow-hidden rounded-t-[16px] bg-[var(--bc-bg-gray-default)] py-[4px] pl-[8px] pr-[4px]">
+        <div className="flex h-[40px] w-full items-center gap-[8px] overflow-hidden rounded-t-[16px] bg-[var(--bc-bg-gray-default-opaque)] py-[4px] pl-[8px] pr-[4px]">
           <button
             type="button"
             aria-haspopup="menu"
