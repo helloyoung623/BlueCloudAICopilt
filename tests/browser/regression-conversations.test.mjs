@@ -16,6 +16,16 @@ test("后台会话完成后侧栏显示未读，打开该会话即清除", { tim
     assert.ok(await sendMessage(page, STREAM_PROMPT));
     const session = await mock.waitForSession();
     await waitForPause(page);
+    const pause='button[aria-label="暂停生成"]';
+    const fill=()=>page.$eval(pause+' > div',n=>getComputedStyle(n).backgroundColor);
+    await page.mouse.move(5,5);
+    assert.equal(await fill(),"rgba(30, 99, 245, 0.08)");
+    await page.hover(pause);
+    assert.equal(await fill(),"rgba(30, 99, 245, 0.12)");
+    await page.mouse.down();
+    assert.equal(await fill(),"rgba(30, 99, 245, 0.25)");
+    await page.mouse.move(5,5);await page.mouse.up();
+    assert.equal(mock.calls.length,1,"颜色验证不能触发暂停或新请求");
 
     assert.ok(await clickText(page, "新任务"), "生成中切到新任务");
     await waitForHome(page);
@@ -28,6 +38,27 @@ test("后台会话完成后侧栏显示未读，打开该会话即清除", { tim
       { timeout: 10000 },
     );
 
+    // A row's translucent Hover must be painted only once; the trailing slot must
+    // not inherit it. A hidden unread icon is replaced, not painted over.
+    const rowSelector = await page.evaluate(needle => {
+      const row = [...document.querySelectorAll("[data-sidebar-task-row]")].find(r => r.querySelector("p")?.textContent.trim() === needle);
+      return `[data-sidebar-task-row="${row.dataset.sidebarTaskRow}"]`;
+    }, STREAM_PROMPT);
+    const row = await page.$(rowSelector);
+    const rect = await row.boundingBox();
+    await page.mouse.move(rect.x + 30, rect.y + rect.height / 2);
+    const more = `${rowSelector} [aria-label="任务更多操作"]`;
+    await page.waitForSelector(more, { visible: true });
+    assert.deepEqual(await page.$eval(more, button => ({
+      bg: getComputedStyle(button).backgroundColor,
+      slot: getComputedStyle(button.parentElement).backgroundColor,
+      corner: getComputedStyle(button).borderRadius,
+      unread: !!button.parentElement.querySelector('[aria-label="未查看"]'),
+    })), { bg:"rgba(0, 0, 0, 0)", slot:"rgba(0, 0, 0, 0)", corner:"4px", unread:false });
+    await page.hover(more);
+    await page.waitForFunction(sel => getComputedStyle(document.querySelector(sel)).backgroundColor === "rgba(24, 24, 24, 0.06)", {}, more);
+    await page.mouse.move(5, 5);
+    await page.waitForSelector(`${rowSelector} [aria-label="未查看"]`, { visible: true });
     assert.ok(await clickSidebarTask(page, STREAM_PROMPT), "从侧栏打开后台会话");
     await waitForText(page, CHUNK_1, 8000);
     await page.waitForFunction(
@@ -125,11 +156,11 @@ test("消息重试：点击提示里的重试后仍在同一会话跑原任务�
     await retryButton.hover();
     // hover 底色有 transition-colors，CI 取色会落在过渡中间态（rgba 带 alpha，如 0.92/0.992），
     // 固定 sleep + alpha 阈值仍会 flaky。沿用项目里 waitForFunction 轮询的写法：等过渡完成、
-    // 底色精确到 #ebf4ff 才继续；颜色真错了会超时失败。
+    // 底色精确到新版 Low Full/Hover 才继续；颜色真错了会超时失败。
     await page.waitForFunction(
       () => {
         const button = document.querySelector('button[aria-label="重试"]');
-        return button && getComputedStyle(button).backgroundColor === "rgb(235, 244, 255)";
+        return button && getComputedStyle(button).backgroundColor === "rgba(30, 99, 245, 0.12)";
       },
       { timeout: 5000 },
     );

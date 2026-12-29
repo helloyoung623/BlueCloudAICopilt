@@ -38,13 +38,13 @@ function stamp(daysAgo: number, hour: number, minute: number) {
 }
 
 // 头像配色（与设计稿一致：浅底 + 同色系字）
-const TEAL = { avatarBg: "#e6fffa", avatarColor: "#12c2c2" };
-const GREEN = { avatarBg: "#f0fdf4", avatarColor: "#22c45e" };
-const RED = { avatarBg: "#fff0f0", avatarColor: "#f1222e" };
-const YELLOW = { avatarBg: "#fffcf2", avatarColor: "#d9b40c" };
+const TEAL = { avatarBg: "var(--bc-color-base-cyan-soft)", avatarColor: "#12c2c2" };
+const GREEN = { avatarBg: "var(--bc-color-base-green-soft)", avatarColor: "#22c45e" };
+const RED = { avatarBg: "var(--bc-color-base-red-soft)", avatarColor: "#f1222e" };
+const YELLOW = { avatarBg: "var(--bc-color-base-yellow-soft)", avatarColor: "#d9b40c" };
 const INDIGO = { avatarBg: "#eef2ff", avatarColor: "#4f46e5" };
 const PINK = { avatarBg: "#fdf2f8", avatarColor: "#db2777" };
-const ORANGE = { avatarBg: "#fff7ed", avatarColor: "#ea580c" };
+const ORANGE = { avatarBg: "var(--bc-color-base-orange-soft)", avatarColor: "#ea580c" };
 
 export const OUTLOOK_EMAILS: OutlookEmail[] = [
   { id: "zhang-wei-q4", sender: "张伟", avatar: "张", ...TEAL, title: "Q4 销售数据汇总及分析报告", body: "各位好，Q4 销售数据已经整理完毕，整体同比增长 12.5%，详细数据请见附件，有问题随时沟通。", time: stamp(0, 22, 23) },

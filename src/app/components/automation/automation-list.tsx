@@ -170,13 +170,13 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
                 <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)]">{t("新建")}</span>
               </button>
               {/* 列变窄 / <560px：收起为 32x32 图标按钮，与项目页「新建项目」收起态完全同款
-                  （透明底 + 20px 蓝色 add-circle-fill 圆形图标，hover #EBF4FF / active #99C3FF），
+                  （透明底 + 20px 蓝色 add-circle-fill 圆形图标，hover Low Full/Hover / active Low Full/Pressed），
                   不再是蓝底白加号的方块。 */}
               <button
                 type="button"
                 aria-label={t("新建")}
                 onClick={() => setCreateOpen(true)}
-                className={`size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#ebf4ff] active:bg-[#99c3ff] ${compactHeader ? "flex" : "hidden max-[559px]:flex"}`}
+                className={`size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-color-low-hover)] active:bg-[var(--bc-bg-color-low-pressed)] ${compactHeader ? "flex" : "hidden max-[559px]:flex"}`}
               >
                 <img src="/assets/project-add-circle.svg" alt="" className="size-[20px]" />
               </button>

@@ -29,10 +29,12 @@ test("新任务按实际展示的场景轮换，取消模式和清空草稿恢�
     assert.equal(first[0], "mail-demo");
     assert.ok(await clickAria(page, "启用 PPT 生成"));
     const ppt = await ids(page);
+    assert.equal(await page.$eval('button[aria-label="取消 PPT 生成"]',el=>getComputedStyle(el).backgroundColor),"rgba(30, 99, 245, 0.1)","持续选中使用 Low Full/Selected");
     assert.ok(await clickAria(page, "取消 PPT 生成"));
     assert.deepEqual(await ids(page), first);
     assert.ok(await clickAria(page, "启用构建工作台"));
     const board = await ids(page);
+    assert.equal(await page.$eval('button[aria-label="取消构建工作台"]',el=>getComputedStyle(el).backgroundColor),"rgba(30, 99, 245, 0.1)");
     assert.equal(new Set([...first, ...ppt, ...board]).size, 9);
     assert.ok(await clickAria(page, "取消构建工作台"));
     assert.ok(await clickAria(page, "启用 PPT 生成"));

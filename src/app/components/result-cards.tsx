@@ -48,14 +48,14 @@ export type QuotePayload = {
 
 // 8 色头像配色（Figma 7577:20185 发件人头像规则）
 const AVATAR_COLORS: Array<[string, string]> = [
-  ["#EBF5FF", "#1F63F5"], // 蓝
-  ["#E5FFFA", "#12C2C2"], // 青
-  ["#F0FCF5", "#21C45E"], // 绿
-  ["#FFF0F0", "#F5212E"], // 红
-  ["#FFFCE0", "#FADB14"], // 黄
-  ["#F5F2FF", "#8C5CF5"], // 紫
-  ["#FFF7ED", "#FA7317"], // 橙
-  ["#F2F2F2", "#5E5E5E"], // 灰
+  ["var(--bc-color-base-blue-soft)", "var(--bc-color-base-blue-base)"],
+  ["var(--bc-color-base-cyan-soft)", "var(--bc-color-base-cyan-base)"],
+  ["var(--bc-color-base-green-soft)", "var(--bc-color-base-green-base)"],
+  ["var(--bc-color-base-red-soft)", "var(--bc-color-base-red-base)"],
+  ["var(--bc-color-base-yellow-soft)", "var(--bc-color-base-yellow-base)"],
+  ["var(--bc-color-base-violet-soft)", "var(--bc-color-base-violet-base)"],
+  ["var(--bc-color-base-orange-soft)", "var(--bc-color-base-orange-base)"],
+  ["var(--bc-color-base-gray-soft)", "var(--bc-color-base-gray-base)"],
 ];
 
 // 文件类型图标全部取自 Figma 9848:12480：folder 为黄色位图，table 为绿色表格，

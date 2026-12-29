@@ -9,7 +9,7 @@ import type { CreateAssistantKind } from "./create-assistant";
 import { expertTokenStyle, skillTokenStyle } from "./extension-tokens";
 import { ExpertDetailDialog, SkillDetailDialog } from "./ExtensionDetailDialog";
 import { EXPERTS, type ExpertCardInfo } from "./experts";
-import { SKILLS, type SkillCardInfo } from "./skills";
+import { SKILLS, skillIconBackground, type SkillCardInfo } from "./skills";
 import { EXTENSIONS_TABS, type ExtensionsTab } from "./tabs";
 
 // 「技能·专家·连接器」模块页（Figma 11137:66455 / 11155:68074）：
@@ -106,7 +106,7 @@ function SkillCard({ skill, onOpen, onAdd }: { skill: SkillCardInfo; onOpen: () 
       }}
       className="group flex min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border border-[#f2f2f2] p-[11px] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)] focus-visible:border-transparent focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
     >
-      <img src={skill.icon} alt="" className="size-[40px] shrink-0" />
+      <img src={skill.icon} alt="" className="size-[40px] shrink-0 rounded-[8px]" style={{ backgroundColor: skillIconBackground(skill.icon) }} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
           {t(skill.name)}
@@ -281,7 +281,7 @@ export function ExtensionsView({ tab, onTabChange, onCreateWithAssistant, onUseE
                 aria-label={t(createLabel)}
                 data-extensions-create-compact=""
                 onClick={() => onCreateWithAssistant(kind)}
-                className="hidden size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#ebf4ff] active:bg-[#99c3ff] max-[559px]:flex"
+                className="hidden size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-color-low-hover)] active:bg-[var(--bc-bg-color-low-pressed)] max-[559px]:flex"
               >
                 <img src="/assets/project-add-circle.svg" alt="" className="size-[20px]" />
               </button>

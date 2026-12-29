@@ -31,7 +31,7 @@
 /* 页头（标题 + 搜索 + 筛选）复用项目页共享 ListPageHeader，样式与交互以项目页为准 */
 .library-filter-trigger { position: relative; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 4px; }
 .library-filter-trigger:hover { background: var(--bc-bg-gray-hover); }
-.library-filter-trigger.library-filter-active { background: #ebf4ff; }
+.library-filter-trigger.library-filter-active { background: var(--bc-bg-color-low-selected); }
 /* 生效字段数角标：只出现在支持筛选且有条件的层级，数字按字段（格式/时间/状态/上传人）计 */
 .library-filter-badge { position: absolute; top: -4px; right: -4px; display: flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #1e63f5; color: #fff; font-size: 10px; line-height: 16px; font-weight: var(--font-weight-medium); }
 .library-filter-title { padding: 4px 8px 0; font-size: 14px; font-weight: var(--font-weight-medium); line-height: 22px; letter-spacing: 0.014px; color: var(--bc-content-primary); }
@@ -251,16 +251,16 @@
 .library-calendar-day:hover { background: radial-gradient(circle at 50% 50%, var(--bc-bg-gray-hover) 0 18px, transparent 18px); }
 /* 范围中间：浅蓝连续条 */
 .library-range-middle,
-.library-range-middle:hover { border-radius: 0; background: #ebf4ff; color: var(--bc-content-primary); }
+.library-range-middle:hover { border-radius: 0; background: var(--bc-bg-color-low-selected); color: var(--bc-content-primary); }
 /* 起止两天：蓝色实心圆盖在半边浅蓝衔接条之上。
    react-day-picker 会给范围内所有日期加 day_selected，故不能用它画圆，
    否则整段范围都会变成蓝圆点。这里用叠加渐变只在起止日画圆。 */
 .library-range-start {
-  background: radial-gradient(circle at 50% 50%, #1e63f5 0 18px, transparent 18px), linear-gradient(to right, transparent 50%, #ebf4ff 50%);
+  background: radial-gradient(circle at 50% 50%, #1e63f5 0 18px, transparent 18px), linear-gradient(to right, transparent 50%, var(--bc-bg-color-low-selected) 50%);
   color: #fff;
 }
 .library-range-end {
-  background: radial-gradient(circle at 50% 50%, #1e63f5 0 18px, transparent 18px), linear-gradient(to right, #ebf4ff 50%, transparent 50%);
+  background: radial-gradient(circle at 50% 50%, #1e63f5 0 18px, transparent 18px), linear-gradient(to right, var(--bc-bg-color-low-selected) 50%, transparent 50%);
   color: #fff;
 }
 .library-range-start.library-range-end {
@@ -268,11 +268,11 @@
   color: #fff;
 }
 .library-range-start:hover {
-  background: radial-gradient(circle at 50% 50%, #1e63f5 0 18px, transparent 18px), linear-gradient(to right, transparent 50%, #ebf4ff 50%);
+  background: radial-gradient(circle at 50% 50%, #1e63f5 0 18px, transparent 18px), linear-gradient(to right, transparent 50%, var(--bc-bg-color-low-selected) 50%);
   color: #fff;
 }
 .library-range-end:hover {
-  background: radial-gradient(circle at 50% 50%, #1e63f5 0 18px, transparent 18px), linear-gradient(to right, #ebf4ff 50%, transparent 50%);
+  background: radial-gradient(circle at 50% 50%, #1e63f5 0 18px, transparent 18px), linear-gradient(to right, var(--bc-bg-color-low-selected) 50%, transparent 50%);
   color: #fff;
 }
 .library-day-today:not(.library-day-selected) { color: #1e63f5; }

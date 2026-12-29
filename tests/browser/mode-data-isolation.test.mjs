@@ -330,7 +330,7 @@ test("删除审批演示使用普通任务入口，审批不调用 API，真实�
       }, taskTitle);
       assert.ok(pendingBadge, "应渲染待确认任务行");
       assert.equal(pendingBadge.text, "待确认");
-      assert.equal(pendingBadge.badge.background, "rgb(235, 244, 255)", "待确认徽标浅蓝底 #EBF4FF");
+      assert.equal(pendingBadge.badge.background, "rgba(30, 99, 245, 0.08)", "待确认徽标使用 Low Full/Default");
       assert.equal(pendingBadge.badge.color, "rgb(30, 99, 245)", "待确认徽标蓝字 #1E63F5");
       assert.equal(pendingBadge.badge.radius, "4px");
       assert.equal(pendingBadge.badge.fontSize, "12px");

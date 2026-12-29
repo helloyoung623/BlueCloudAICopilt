@@ -449,7 +449,7 @@ function SendStateTip({ state, retryable = false, onRetry }: { state: "failed" |
               onPointerUp={() => { pressRetryRef.current = false; }}
               onPointerLeave={() => { pressRetryRef.current = false; }}
               onClick={() => { pressRetryRef.current = false; setOpen(false); onRetry?.(); }}
-              className="h-[24px] rounded-[4px] bg-transparent px-[4px] py-[2px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#1e63f5] transition-colors hover:bg-[#ebf4ff] hover:text-[#1e63f5] active:bg-[#99c3ff] focus-visible:ring-0 focus-visible:ring-offset-0"
+              className="h-[24px] rounded-[4px] bg-transparent px-[4px] py-[2px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#1e63f5] transition-colors hover:bg-[var(--bc-bg-color-low-hover)] hover:text-[#1e63f5] active:bg-[var(--bc-bg-color-low-pressed)] focus-visible:ring-0 focus-visible:ring-offset-0"
             >
               {t("重试")}
             </Button>

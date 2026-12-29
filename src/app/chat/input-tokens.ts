@@ -35,13 +35,13 @@ export const EXTENSION_PALETTE_COLORS = [
 
 /** 与 7 个图标颜色一一对应的 hover 背景色（取自技能卡片图标的底色） */
 export const EXTENSION_PALETTE_BACKGROUNDS = [
-  "#EBF4FF",
-  "#E6FFFB",
-  "#F0FDF4",
-  "#FEF0F0",
-  "#FEFCE0",
-  "#F5F3FF",
-  "#FFF7ED",
+  "var(--bc-color-base-blue-soft)",
+  "var(--bc-color-base-cyan-soft)",
+  "var(--bc-color-base-green-soft)",
+  "var(--bc-color-base-red-soft)",
+  "var(--bc-color-base-yellow-soft)",
+  "var(--bc-color-base-violet-soft)",
+  "var(--bc-color-base-orange-soft)",
 ] as const;
 
 /** 连接器图标是多色 logo，名称统一用品牌蓝（Figma 文本色 #1C61F1） */
