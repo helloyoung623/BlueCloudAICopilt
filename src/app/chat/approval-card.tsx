@@ -26,10 +26,10 @@ export function DeletionApprovalCard({
     <section
       aria-labelledby="deletion-approval-title"
       aria-describedby="deletion-approval-description"
-      className="flex w-full flex-col overflow-hidden rounded-[16px] bg-[#ffeee9] px-[4px] pb-[4px] shadow-[0_0_12px_rgba(24,24,24,0.08)]"
+      className="flex w-full flex-col overflow-hidden rounded-[16px] bg-[var(--bc-functional-error-low)] px-[4px] pb-[4px] shadow-[0_0_12px_rgba(24,24,24,0.08)]"
       data-testid="deletion-approval-card"
     >
-      <header className="flex h-[48px] w-full items-center gap-[8px] bg-[#ffeee9] px-[16px] py-[12px]">
+      <header className="flex h-[48px] w-full items-center gap-[8px] bg-[var(--bc-functional-error-low)] px-[16px] py-[12px]">
         <img
           src="/assets/approval-warning.svg"
           alt=""
@@ -38,7 +38,7 @@ export function DeletionApprovalCard({
         />
         <h2
           id="deletion-approval-title"
-          className="min-w-0 flex-1 text-[16px] font-medium leading-[24px] tracking-[0.001em] text-[#fc5926]"
+          className="min-w-0 flex-1 text-[16px] font-medium leading-[24px] tracking-[0.001em] text-[color:var(--bc-functional-error-default)]"
         >
           删除权限
         </h2>
@@ -63,7 +63,7 @@ export function DeletionApprovalCard({
           size="sm"
           disabled={disabled}
           onClick={onReject}
-          className="h-[32px] min-w-[60px] rounded-[8px] border-[#e6e6e6] bg-white px-[16px] py-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"
+          className="h-[32px] min-w-[60px] rounded-[8px] border-[var(--bc-line-gray-default)] bg-white px-[16px] py-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"
         >
           拒绝
         </Button>
@@ -101,7 +101,7 @@ export function DeletionApprovalCard({
             type="button"
             disabled={disabled}
             onClick={() => onApprove("once")}
-            className="h-[32px] min-w-[92px] rounded-[8px] bg-[#1e63f5] px-[12px] py-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-white hover:bg-[#4788ff] active:bg-[#0e45cf]"
+            className="h-[32px] min-w-[92px] rounded-[8px] bg-[var(--bc-bg-color-full-default)] px-[12px] py-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] active:bg-[var(--bc-bg-color-full-pressed)]"
           >
             允许本次
           </Button>

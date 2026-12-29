@@ -56,13 +56,13 @@ function RowStatusLine({ task }: { task: ImportTask }) {
     return (
       <span className="flex items-center gap-[4px]">
         <img src="/assets/attachment-loading.svg" alt="" className="size-[16px] animate-spin" />
-        <span className="text-[12px] font-normal leading-[20px] text-[#1e63f5]">{t("上传中")}</span>
+        <span className="text-[12px] font-normal leading-[20px] text-[color:var(--bc-content-color-default)]">{t("上传中")}</span>
       </span>
     );
   }
   if (task.status === "failed") {
     return (
-      <span className="text-[12px] font-normal leading-[20px] text-[#fc5926]">
+      <span className="text-[12px] font-normal leading-[20px] text-[color:var(--bc-functional-error-default)]">
         {t(task.failKind === "parse" ? "解析失败" : "上传失败")}
       </span>
     );
@@ -138,7 +138,7 @@ export function ImportTaskPanel({ tasks, collapsed, onToggleCollapsed, onRetry, 
     return (
       <section
         aria-label={t("文件导入面板")}
-        className="fixed bottom-[32px] right-[32px] z-50 flex w-[256px] flex-col rounded-[8px] border border-[#f2f2f2] bg-white shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+        className="fixed bottom-[32px] right-[32px] z-50 flex w-[256px] flex-col rounded-[8px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
       >
         <div className="flex items-center gap-[12px] px-[16px] py-[8px]">
           <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)]">{title}</span>
@@ -151,7 +151,7 @@ export function ImportTaskPanel({ tasks, collapsed, onToggleCollapsed, onRetry, 
   return (
     <section
       aria-label={t("文件导入面板")}
-      className="fixed bottom-[32px] right-[32px] z-50 flex max-h-[400px] w-[360px] flex-col rounded-[8px] border border-[#f2f2f2] bg-white shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+      className="fixed bottom-[32px] right-[32px] z-50 flex max-h-[400px] w-[360px] flex-col rounded-[8px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
       <div className="flex shrink-0 items-center gap-[12px] px-[16px] py-[8px]">
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)]">{title}</span>

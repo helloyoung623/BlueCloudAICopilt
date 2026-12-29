@@ -49,8 +49,8 @@ const ROW_CLASS = "flex w-full cursor-pointer items-center gap-[8px] rounded-[8p
 const ROW_IDLE_CLASS = "hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]";
 const ROW_ACTIVE_CLASS = "bg-[var(--bc-bg-gray-hover)]";
 const LABEL_CLASS = "min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]";
-const MENU_CLASS = "overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]";
-const SEPARATOR_CLASS = "mx-[8px] h-px bg-[#f2f2f2]";
+const MENU_CLASS = "overflow-hidden rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]";
+const SEPARATOR_CLASS = "mx-[8px] h-px bg-[var(--bc-line-gray-light)]";
 
 export function AddContentMenu({
   hasProject,

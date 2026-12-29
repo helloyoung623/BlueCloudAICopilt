@@ -434,7 +434,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
           event.preventDefault();
         }
       }}
-      className="z-[350] flex h-[420px] max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] flex-col gap-[16px] overflow-hidden rounded-[20px] border border-[#f2f2f2] bg-white pl-[16px] pr-0 pt-0 pb-[12px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+      className="z-[350] flex h-[420px] max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] flex-col gap-[16px] overflow-hidden rounded-[20px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] pl-[16px] pr-0 pt-0 pb-[12px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
       {/* 灰色分隔线做成独立的一层放在页签后面：原先把 border-b 挂在 tablist 上时，
           overflow-x-auto 会把页签的蓝线裁在分隔线上方，看着像灰线盖住了蓝线。 */}
@@ -449,7 +449,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
               aria-selected={source === tab}
               aria-controls={`${id}-files`}
               onClick={() => changeTab(tab)}
-              className={`relative z-10 h-[48px] shrink-0 cursor-pointer border-b-2 bg-transparent p-0 text-[16px] leading-[24px] tracking-[0.016px] ${source === tab ? "border-[#1e63f5] font-medium text-[#1e63f5]" : "border-transparent font-normal text-[color:var(--bc-content-secondary)]"}`}
+              className={`relative z-10 h-[48px] shrink-0 cursor-pointer border-b-2 bg-transparent p-0 text-[16px] leading-[24px] tracking-[0.016px] ${source === tab ? "border-[var(--bc-line-color-default)] font-medium text-[color:var(--bc-content-color-default)]" : "border-transparent font-normal text-[color:var(--bc-content-secondary)]"}`}
             >
               {t(tab)}
             </button>
@@ -458,7 +458,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
         {/* 分隔线右端要收在 16px 内边距处（Figma 9650:46400 面板 padding 左右各 16，页签下边框随内容宽）。
             absolute 定位相对 padding box，父级的 pr-[16px] 管不到它，所以右侧必须显式 right-[16px]，
             否则这条灰线会一路顶到面板右边圆角，看着像把页签栏和右侧封在一起。 */}
-        <div aria-hidden className="pointer-events-none absolute bottom-0 left-0 right-[16px] h-px bg-[#e6e6e6]" />
+        <div aria-hidden className="pointer-events-none absolute bottom-0 left-0 right-[16px] h-px bg-[var(--bc-line-gray-default)]" />
       </div>
       <div className="flex shrink-0 items-center gap-[12px] pr-[16px]">
         <label className="flex h-[32px] min-w-0 flex-1 items-center gap-[8px] rounded-[8px] bg-[var(--bc-bg-gray-default)] pl-[8px] pr-[16px]">
@@ -510,7 +510,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
                     mailboxRef.current?.focus();
                   }
                 }}
-                className="w-[160px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+                className="w-[160px] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
               >
                 <div className="flex flex-col py-[4px]">
                   {OUTLOOK_MAILBOXES.map(item => (

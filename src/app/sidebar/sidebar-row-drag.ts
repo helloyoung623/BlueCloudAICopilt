@@ -279,7 +279,7 @@ export function useSidebarRowDrag(
   /** 原位灰底占位：被拖的那一行留在原处、只是内容淡显（对应导航拖拽的 Figma 10439:69271）。 */
   const isDragOrigin = (key: string) => drag?.key === key;
   /** 灰底只落在命中的那一块：置顶整块 / 某一个项目块 / 普通任务整块，互不扩散。 */
-  const zoneClass = (zone: string) => (hoverZone === zone ? "bg-[#f7f7f7]" : "");
+  const zoneClass = (zone: string) => (hoverZone === zone ? "bg-[var(--bc-bg-gray-default)]" : "");
 
   return { beginDrag, drag, isDragOrigin, hoverZone, zoneClass, cloneRef, cloneOffsetRef, insertTop };
 }

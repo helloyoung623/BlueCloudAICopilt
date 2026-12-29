@@ -143,12 +143,12 @@ export function AttachmentTile({
         title={`${attachment.name}${label ? ` · ${label}` : ""}`}
       >
         {attachment.previewUrl ? (
-          <img src={attachment.previewUrl} alt={attachment.name} className="size-full rounded-[8px] border border-[#f2f2f2] object-cover" />
+          <img src={attachment.previewUrl} alt={attachment.name} className="size-full rounded-[8px] border border-[var(--bc-line-gray-light)] object-cover" />
         ) : (
-          <div className="size-full rounded-[8px] border border-[#f2f2f2] bg-[var(--bc-bg-gray-default)]" />
+          <div className="size-full rounded-[8px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-default)]" />
         )}
         {label && (
-          <div className={`absolute inset-0 flex flex-col items-center justify-center gap-[4px] rounded-[8px] bg-black/45 text-[11px] text-white ${hasError ? "bg-[#fff4f0]/95 text-[#fc5926]" : ""}`}>
+          <div className={`absolute inset-0 flex flex-col items-center justify-center gap-[4px] rounded-[8px] bg-black/45 text-[11px] text-white ${hasError ? "bg-[#fff4f0]/95 text-[color:var(--bc-functional-error-default)]" : ""}`}>
             {hasError ? <TriangleAlert size={16} /> : <LoaderCircle size={16} className="animate-spin" />}
             <span>{label}</span>
           </div>
@@ -178,7 +178,7 @@ export function AttachmentTile({
     >
       {/* 从选中第一刻就显示正确的类型图标，上传进度只由副标题文案表达，避免“先线框后变对”的闪烁 */}
       {attachment.image ? (
-        <img src={attachment.previewUrl} alt="" className="size-[40px] shrink-0 rounded-[4px] border border-[#f2f2f2] object-cover" />
+        <img src={attachment.previewUrl} alt="" className="size-[40px] shrink-0 rounded-[4px] border border-[var(--bc-line-gray-light)] object-cover" />
       ) : (
         <span className="relative flex size-[32px] shrink-0 items-center justify-center">
           <img src={attachment.icon ?? getAttachmentIcon(attachment.extension)} alt="" width="32" height="32" className="shrink-0" />
@@ -190,12 +190,12 @@ export function AttachmentTile({
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{attachment.name}</span>
         {isPending ? (
-          <span className="flex min-w-0 items-center gap-[4px] text-[12px] leading-[20px] tracking-[0.012px] text-[#1e63f5]">
+          <span className="flex min-w-0 items-center gap-[4px] text-[12px] leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-color-default)]">
             <img src="/assets/attachment-loading.svg" alt="" width="16" height="16" className="shrink-0" />
             <span className="truncate">{label}</span>
           </span>
         ) : (
-          <span className={`truncate text-[12px] leading-[20px] tracking-[0.012px] ${hasError ? "text-[#fc5926]" : "text-[color:var(--bc-content-tertiary)]"}`}>
+          <span className={`truncate text-[12px] leading-[20px] tracking-[0.012px] ${hasError ? "text-[color:var(--bc-functional-error-default)]" : "text-[color:var(--bc-content-tertiary)]"}`}>
             {label ?? attachment.subtitle ?? `${attachment.extension.toUpperCase()} · ${formatFileSize(attachment.size)}`}
           </span>
         )}
@@ -336,14 +336,14 @@ export function AttachmentTray({
             aria-label={`查看另外 ${hiddenAttachments.length} 个附件`}
             aria-expanded={overflowOpen}
             onClick={() => setOverflowOpen(open => !open)}
-            className={`flex h-[56px] w-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] bg-[var(--bc-bg-gray-default)] text-[12px] ${trayError ? "text-[#fc5926]" : "text-[color:var(--bc-content-secondary)]"}`}
+            className={`flex h-[56px] w-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] bg-[var(--bc-bg-gray-default)] text-[12px] ${trayError ? "text-[color:var(--bc-functional-error-default)]" : "text-[color:var(--bc-content-secondary)]"}`}
           >
             {trayLoading && !trayError ? <LoaderCircle size={16} className="animate-spin" /> : `+${hiddenAttachments.length}`}
           </button>
           {overflowOpen && (
             <OperationMenu
               anchor={overflowRef.current}
-              className="w-[360px] max-w-[calc(100vw-16px)] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white shadow-[0_0_12px_rgba(0,0,0,0.12)]"
+              className="w-[360px] max-w-[calc(100vw-16px)] overflow-hidden rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.12)]"
             >
               <div className="max-h-[320px] overflow-y-auto p-[8px]">
                 <div className="flex flex-col gap-[8px]">

@@ -125,6 +125,8 @@ test("PDF 翻页和缩放，真实下载字节，拒绝错格式", async () => {
       await upload(page, [["sample.pdf", pdf.toString("base64")], ["broken.docx", pdf.toString("base64")], ["report.md", markdown.toString("base64")]]);
       const frame = await open(page, "sample.pdf");
       await frame.waitForSelector(".pdfViewer canvas");
+      assert.equal(await page.$eval("[data-preview-surface]", el=>getComputedStyle(el).backgroundColor),"rgba(24, 24, 24, 0.04)","预览外层只铺透明 Gray Default");
+      assert.equal(await frame.$eval(".pdf-shell",el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)","PDF 渲染器底板透明，避免重复叠色");
       assert.deepEqual(await frame.$eval(".pdfViewer .page",el=>[getComputedStyle(el).boxShadow,getComputedStyle(el).borderImageSource]),["none","none"]);
       await frame.waitForFunction(() => Math.abs(document.querySelector(".pdfViewer .page").getBoundingClientRect().top-24)<1);
       assert.equal(await page.$eval('[data-file-preview] [aria-label="上一页"] img',el=>el.getAttribute("src")),"/assets/preview-direction-up.svg");
@@ -267,6 +269,15 @@ test("模拟 Google 私有报告卡片、资料库和项目来源，拒绝迟到
     await page.keyboard.press('Escape');
     await (await rowEl.$('td.library-col-source')).click();
     await page.waitForSelector('[data-file-preview] footer');
+    await settled(page);
+    await (await rowEl.$('td:first-child')).hover();
+    await page.waitForFunction(() => {
+      const row = document.querySelector('.library-table tbody tr:hover');
+      const cells = row && [...row.querySelectorAll('td')].filter(cell => getComputedStyle(cell).display !== 'none');
+      if (!cells?.length || cells.length === 4) return false;
+      const first = getComputedStyle(cells[0]), last = getComputedStyle(cells.at(-1));
+      return first.borderTopLeftRadius === '8px' && last.borderTopRightRadius === '8px' && last.borderBottomRightRadius === '8px';
+    }, { timeout: 5000 });
     await close(page);
     await open(page, name);
     await close(page);
@@ -413,7 +424,12 @@ test("Google 私有 EML/真实 CFBF MSG 邮件阅读、原件及附件下载和�
         });
         for(const x of [layout.header,layout.attachment,layout.panel,layout.body,...layout.labels.map(x=>x.x)]) assert.ok(Math.abs(x-layout.title)<1.1);
         assert.equal(layout.after,true);
-        assert.ok(layout.labels.every(x=>x.weight==="400"&&x.color==="rgb(82, 98, 117)"&&x.value==="rgb(23, 32, 51)"));
+        assert.ok(layout.labels.every(x=>x.weight==="400"&&x.color==="rgba(24, 24, 24, 0.6)"&&x.value==="rgba(24, 24, 24, 0.88)"));
+        assert.equal(await frame.$eval(".email-header h2",el=>getComputedStyle(el).fontSize),"20px");
+        assert.equal(await frame.$eval(".email-meta p",el=>getComputedStyle(el).fontSize),"14px");
+        assert.equal(await frame.$eval(".email-header",el=>getComputedStyle(el).borderBottomColor),"rgb(242, 242, 242)");
+        assert.equal(await frame.$eval(".attachment-item",el=>getComputedStyle(el).backgroundColor),"rgba(24, 24, 24, 0.04)");
+        assert.equal(await frame.$eval(".attachment-item strong",el=>getComputedStyle(el).color),"rgba(24, 24, 24, 0.88)");
         assert.equal(layout.heading,file.label==="EML"?"4 个附件":"1 个附件");
         assert.equal(layout.headingCount,"none");assert.equal(layout.panelBg,"rgb(255, 255, 255)");
         if(file.label==="MSG")assert.ok(Math.abs(layout.cards[0][0]+layout.cards[0][2]-layout.panelRight)<1);
@@ -424,6 +440,8 @@ test("Google 私有 EML/真实 CFBF MSG 邮件阅读、原件及附件下载和�
           assert.ok(await frame.$eval("iframe.email-html",el=>el.getBoundingClientRect().height)<180);
           const inner=frame.childFrames().find(f=>f.url()==="about:srcdoc");
           assert.ok(inner);
+          assert.equal(await inner.$eval("body",el=>getComputedStyle(el).color),"rgba(24, 24, 24, 0.88)");
+          assert.equal(await inner.$eval("body",el=>getComputedStyle(el).fontSize),"16px");
           const boundary=await inner.evaluate(()=>{let topDenied=false,storageDenied=false;try{top.document}catch{topDenied=true}try{localStorage.getItem("test")}catch{storageDenied=true}return {topDenied,storageDenied}});
           assert.deepEqual(boundary,{topDenied:true,storageDenied:true});
           await page.click('[data-file-preview] [aria-label="全屏"]');

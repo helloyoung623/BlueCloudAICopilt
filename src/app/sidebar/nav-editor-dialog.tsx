@@ -396,7 +396,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
         data-nav-row-index={index}
         className={`group relative flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] ${
           isDragged
-            ? "bg-[#f7f7f7]"
+            ? "bg-[var(--bc-bg-gray-default)]"
             : `transition-colors duration-150 ${drag ? "" : "hover:bg-[var(--bc-bg-gray-hover)]"}`
         }`}
       >
@@ -431,7 +431,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
         // 设计稿弹窗比视口中心右移 40px（内容区避开侧栏），用独立的 translate 属性叠加，
         // 不吃 keyframes 里的 transform，入场动画照常
         style={{ translate: "min(40px, 3vw) 0" }}
-        className={`nav-editor-in w-[320px] max-w-[calc(100vw-32px)] rounded-[12px] border border-[#f2f2f2] bg-white p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)] ${
+        className={`nav-editor-in w-[320px] max-w-[calc(100vw-32px)] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)] ${
           drag ? "select-none" : ""
         }`}
       >
@@ -470,7 +470,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
               <div
                 data-nav-shown-drop=""
                 className={`flex h-[44px] items-center justify-center rounded-[8px] border border-dashed transition-colors duration-150 ${
-                  dropToShown ? "border-[#1E63F5] bg-[#f7f7f7]" : "border-[#c5c5c5] bg-[#f7f7f7]"
+                  dropToShown ? "border-[var(--bc-line-color-default)] bg-[var(--bc-bg-gray-default)]" : "border-[var(--bc-line-gray-dark)] bg-[var(--bc-bg-gray-default)]"
                 }`}
               >
                 <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
@@ -488,7 +488,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
                 data-nav-fold-zone=""
                 data-nav-fold-empty="true"
                 className={`flex h-[44px] items-center justify-center rounded-[8px] border border-dashed transition-colors duration-150 ${
-                  dropToCollapsed ? "border-[#1E63F5] bg-[#f7f7f7]" : "border-[#c5c5c5] bg-[#f7f7f7]"
+                  dropToCollapsed ? "border-[var(--bc-line-color-default)] bg-[var(--bc-bg-gray-default)]" : "border-[var(--bc-line-gray-dark)] bg-[var(--bc-bg-gray-default)]"
                 }`}
               >
                 <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">

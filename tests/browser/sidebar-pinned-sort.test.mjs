@@ -42,7 +42,7 @@ async function drag(page,source,target,edge="before",manual=true) {
     assert.equal(layers.triangles.length,2);
     assert.ok(layers.triangles.every(img=>img.loaded&&img.width>0&&img.height>0));
   }else{
-    assert.ok(await page.$eval("[data-sidebar-pinned]",n=>n.classList.contains("bg-[#f7f7f7]")));
+    assert.ok(await page.$eval("[data-sidebar-pinned]",n=>n.classList.contains("bg-[var(--bc-bg-gray-default)]")));
     assert.equal(await page.$("[data-sidebar-pinned-drop-indicator]"),null);
   }
   await page.mouse.up();

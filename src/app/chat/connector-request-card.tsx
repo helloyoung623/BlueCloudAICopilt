@@ -16,7 +16,7 @@ export function ConnectorRequestCard({ connector, request, onConnect, onCancel }
   const name = t(connector.name);
   const title = t("等待你连接 {name}").replace("{name}", name);
   const connecting = request.status === "connecting";
-  return <section aria-label={title} data-testid="connector-request-card" data-status={request.status} className="w-full overflow-hidden rounded-[16px] border border-[#e6e6e6] bg-white shadow-[0_0_12px_rgba(24,24,24,0.08)]">
+  return <section aria-label={title} data-testid="connector-request-card" data-status={request.status} className="w-full overflow-hidden rounded-[16px] border border-[var(--bc-line-gray-default)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(24,24,24,0.08)]">
     <header className="flex items-center gap-[8px] p-[16px]">
       <h2 className="min-w-0 flex-1 text-[16px] font-medium leading-[24px] text-[color:var(--bc-content-primary)]">{title}</h2>
       <button type="button" aria-label={t("取消连接")} onClick={onCancel} className="size-[24px] shrink-0 cursor-pointer rounded-[4px] p-[4px] hover:bg-[var(--bc-bg-gray-hover)]"><img src="/assets/question-close.svg" alt="" /></button>
@@ -30,7 +30,7 @@ export function ConnectorRequestCard({ connector, request, onConnect, onCancel }
         <p className="truncate text-[12px] leading-[20px] text-[color:var(--bc-content-tertiary)]">{t(connector.description)}</p>
       </div>
       <button type="button" disabled={connecting || !request.demo} onClick={onConnect} aria-busy={connecting}
-        className="flex shrink-0 items-center gap-[8px] whitespace-nowrap rounded-[8px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] leading-[22px] text-white hover:bg-[#4788ff] disabled:cursor-not-allowed disabled:bg-[#99c3ff] disabled:text-[color:var(--bc-content-fixed-white-secondary)] disabled:hover:bg-[#99c3ff]">
+        className="flex shrink-0 items-center gap-[8px] whitespace-nowrap rounded-[8px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] leading-[22px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] disabled:cursor-not-allowed disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:text-[color:var(--bc-content-fixed-white-secondary)] disabled:hover:bg-[var(--bc-bg-color-full-disabled)]">
         {connecting ? <><span className="size-[16px] animate-spin rounded-full border-2 border-white/25 border-t-white/70" />{t("连接中")}</> : <>{t("连接 {name}").replace("{name}", name)}<img src="/assets/connector-request-external.svg" alt="" width={16} height={16} /></>}
       </button>
     </div>

@@ -26,7 +26,7 @@ export function PinnedSortMenu({ anchor, mode, onSelect, onClose }: {
   return (
     <OperationMenu ref={ref} anchor={anchor} gap={4} maxHeight={480}
       role="menu" aria-label={t("置顶排序")} data-sidebar-pinned-sort-menu
-      className="w-[192px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+      className="w-[192px] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
       <div className="flex flex-col py-[4px]">
         <div className="px-[8px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">{t("置顶排序")}</div>
         {(["recent", "manual"] as const).map(value => (

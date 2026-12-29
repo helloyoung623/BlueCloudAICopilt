@@ -389,7 +389,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
                   return (
                     // hover / 聚焦 / 菜单打开时灰底铺满，隐藏灰底上下的分割线：
                     // 自身 border-t 用状态变体透明，下一行的 border-t（即灰底下方那条线）用相邻兄弟变体一起透明。
-                    <tr key={file.id} onClick={rowClick} data-project-file={file.id} data-file-status={file.status} data-folder-row={file.isFolder ? "true" : undefined} className={`group ${open.role ? "cursor-pointer" : ""} border-t border-[#f2f2f2] hover:z-[1] focus-within:z-[1] hover:border-transparent focus-within:border-transparent [&:hover+tr]:border-transparent [&:focus-within+tr]:border-transparent ${menu?.id === file.id ? "z-[1] border-transparent [&+tr]:border-transparent" : ""}`}>
+                    <tr key={file.id} onClick={rowClick} data-project-file={file.id} data-file-status={file.status} data-folder-row={file.isFolder ? "true" : undefined} className={`group ${open.role ? "cursor-pointer" : ""} border-t border-[var(--bc-line-gray-light)] hover:z-[1] focus-within:z-[1] hover:border-transparent focus-within:border-transparent [&:hover+tr]:border-transparent [&:focus-within+tr]:border-transparent ${menu?.id === file.id ? "z-[1] border-transparent [&+tr]:border-transparent" : ""}`}>
                       {cells.map((cell, cellIndex) => (
                         <td key={cell.key} className={`h-[48px] px-[8px] transition-colors group-hover:bg-[var(--bc-bg-gray-hover)] group-focus-within:bg-[var(--bc-bg-gray-hover)] ${activeBg} ${cellIndex === 0 ? "rounded-l-[8px]" : ""} ${cellIndex === cells.length - 1 ? "relative rounded-r-[8px] pr-[32px]" : ""}`}>
                           {cell.node}
@@ -419,7 +419,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
       {menu && selected && (
         <OperationMenu ref={menuRef} anchor={menu.anchor} gap={8} role="menu" aria-label={source ? "来源文件操作" : "产物文件操作"} onKeyDown={event => {
           if (event.key === "Escape") { menu.anchor.focus(); setMenu(null); }
-        }} className="w-[192px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+        }} className="w-[192px] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
           <div className="flex flex-col py-[4px]">
             {actions.map(action => (
               <button key={action} type="button" role="menuitem" disabled={downloading && action === "下载"} onClick={() => operate(action, selected)} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)] disabled:opacity-40">

@@ -73,7 +73,7 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                       type="button"
                       disabled={verifyingId === item.id}
                       onClick={() => verify(item.id)}
-                      className="cursor-pointer rounded-[4px] px-[4px] py-[2px] text-[12px] font-normal leading-[20px] text-[#1e63f5] transition-colors hover:bg-[var(--bc-bg-color-low-hover)] disabled:cursor-default disabled:opacity-60"
+                      className="cursor-pointer rounded-[4px] px-[4px] py-[2px] text-[12px] font-normal leading-[20px] text-[color:var(--bc-content-color-default)] transition-colors hover:bg-[var(--bc-bg-color-low-hover)] disabled:cursor-default disabled:opacity-60"
                     >
                       {verifyingId === item.id ? t("验证中") : t("验证")}
                     </button>
@@ -117,7 +117,7 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
           </div>
         );
       })}
-      <div role="separator" className="mx-[8px] h-px bg-[#f2f2f2]" />
+      <div role="separator" className="mx-[8px] h-px bg-[var(--bc-line-gray-light)]" />
       <button
         type="button"
         role="menuitem"

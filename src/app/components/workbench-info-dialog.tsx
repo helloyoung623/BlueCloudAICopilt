@@ -88,7 +88,7 @@ export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="w-[720px] max-w-[calc(100%-32px)] gap-0 overflow-visible rounded-[12px] border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+        className="w-[720px] max-w-[calc(100%-32px)] gap-0 overflow-visible rounded-[12px] border-0 bg-[var(--bc-bg-gray-container)] p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
       >
         <form onSubmit={submit}>
           {/* 标题 */}
@@ -120,14 +120,14 @@ export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm 
                   aria-label={t("选择图标")}
                   aria-expanded={iconPanelOpen}
                   onClick={() => setIconPanelOpen(open => !open)}
-                  className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#e6e6e6] bg-white hover:bg-[var(--bc-bg-gray-hover)]"
+                  className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[var(--bc-line-gray-default)] bg-white hover:bg-[var(--bc-bg-gray-hover)]"
                 >
                   <img src={workbenchIconSrc(draftIcon)} alt="" className="size-[16px]" />
                 </button>
                 {iconPanelOpen && (
                   <div
                     data-workbench-icon-panel=""
-                    className="absolute left-[12px] top-[44px] z-[60] rounded-[8px] border border-[#f2f2f2] bg-white p-[16px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+                    className="absolute left-[12px] top-[44px] z-[60] rounded-[8px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[16px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
                   >
                     <div className="grid grid-cols-8 gap-[12px]">
                       {WORKBENCH_ICONS.map(item => (
@@ -146,7 +146,7 @@ export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm 
                     </div>
                   </div>
                 )}
-                <div className="flex h-[32px] min-w-0 flex-1 items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] px-[12px] focus-within:border-[#1e63f5]">
+                <div className="flex h-[32px] min-w-0 flex-1 items-center gap-[8px] rounded-[8px] border border-[var(--bc-line-gray-default)] px-[12px] focus-within:border-[var(--bc-line-color-default)]">
                   <input
                     autoFocus
                     value={draftName}
@@ -165,7 +165,7 @@ export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm 
           </div>
 
           {/* 底部操作区 */}
-          <div className="flex items-center justify-end gap-[24px] border-t border-[#f2f2f2] px-[24px] py-[24px]">
+          <div className="flex items-center justify-end gap-[24px] border-t border-[var(--bc-line-gray-light)] px-[24px] py-[24px]">
             <DialogClose asChild>
               <button
                 type="button"
@@ -179,8 +179,8 @@ export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm 
               disabled={!valid}
               className={`cursor-pointer rounded-[4px] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] ${
                 valid
-                  ? "bg-[#1e63f5] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1]"
-                  : "cursor-not-allowed bg-[#99c3ff] text-[color:var(--bc-content-fixed-white-secondary)]"
+                  ? "bg-[var(--bc-bg-color-full-default)] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
+                  : "cursor-not-allowed bg-[var(--bc-bg-color-full-disabled)] text-[color:var(--bc-content-fixed-white-secondary)]"
               }`}
             >
               {t("确定")}

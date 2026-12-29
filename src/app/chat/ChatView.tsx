@@ -211,7 +211,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
           anchor={moreAnchor}
           gap={8}
           align="end"
-          className="flex w-[192px] flex-col rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="flex w-[192px] flex-col rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
           onClick={event => event.stopPropagation()}
           onPointerDown={event => event.stopPropagation()}
         >
@@ -380,7 +380,7 @@ function UserMessageText({ text, inputTokens }: Pick<Message, "text" | "inputTok
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            className="flex w-fit cursor-pointer items-center gap-[8px] rounded-[8px] px-[4px] py-[3px] text-[14px] leading-[22px] text-[color:var(--bc-content-primary)] transition-colors hover:bg-[#ececec]"
+            className="flex w-fit cursor-pointer items-center gap-[8px] rounded-[8px] px-[4px] py-[3px] text-[14px] leading-[22px] text-[color:var(--bc-content-primary)] transition-colors hover:bg-[var(--bc-bg-gray-hover)]"
           >
             {t("展开")}
             <img src="/assets/msg-fold-down.svg" alt="" className="size-[16px]" />
@@ -392,7 +392,7 @@ function UserMessageText({ text, inputTokens }: Pick<Message, "text" | "inputTok
           <button
             type="button"
             onClick={() => setExpanded(false)}
-            className="-ml-[4px] flex w-fit cursor-pointer items-center gap-[8px] rounded-[8px] px-[4px] py-[3px] text-[14px] leading-[22px] text-[color:var(--bc-content-primary)] transition-colors hover:bg-[#ececec]"
+            className="-ml-[4px] flex w-fit cursor-pointer items-center gap-[8px] rounded-[8px] px-[4px] py-[3px] text-[14px] leading-[22px] text-[color:var(--bc-content-primary)] transition-colors hover:bg-[var(--bc-bg-gray-hover)]"
           >
             {t("收起")}
             <img src="/assets/msg-fold-up.svg" alt="" className="size-[16px]" />
@@ -449,7 +449,7 @@ function SendStateTip({ state, retryable = false, onRetry }: { state: "failed" |
               onPointerUp={() => { pressRetryRef.current = false; }}
               onPointerLeave={() => { pressRetryRef.current = false; }}
               onClick={() => { pressRetryRef.current = false; setOpen(false); onRetry?.(); }}
-              className="h-[24px] rounded-[4px] bg-transparent px-[4px] py-[2px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#1e63f5] transition-colors hover:bg-[var(--bc-bg-color-low-hover)] hover:text-[#1e63f5] active:bg-[var(--bc-bg-color-low-pressed)] focus-visible:ring-0 focus-visible:ring-offset-0"
+              className="h-[24px] rounded-[4px] bg-transparent px-[4px] py-[2px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-color-default)] transition-colors hover:bg-[var(--bc-bg-color-low-hover)] hover:text-[color:var(--bc-content-color-default)] active:bg-[var(--bc-bg-color-low-pressed)] focus-visible:ring-0 focus-visible:ring-offset-0"
             >
               {t("重试")}
             </Button>
@@ -744,7 +744,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
                   onClick={() => onFollowUp?.(question)}
                   // 本轮新回答播放错峰入场；历史消息直接呈现
                   style={{ animation: shouldType ? `followUpIn 320ms cubic-bezier(0.22,1,0.36,1) ${qi * 110}ms both` : "none" }}
-                  className="w-fit max-w-full cursor-pointer rounded-[8px] border border-[#f2f2f2] bg-white px-[12px] py-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)]"
+                  className="w-fit max-w-full cursor-pointer rounded-[8px] border border-[var(--bc-line-gray-light)] bg-white px-[12px] py-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)]"
                 >
                   {question}
                 </button>
@@ -1573,14 +1573,14 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
                         data-testid="approval-verification-status"
                         data-approval-id={approval.approvalId}
                         data-approval-status={approval.status}
-                        className="mt-[8px] flex w-full max-w-[768px] flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-[16px] border border-[#e6e6e6] bg-white p-[16px] text-[14px] leading-[22px] text-[color:var(--bc-content-secondary)]"
+                        className="mt-[8px] flex w-full max-w-[768px] flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-[16px] border border-[var(--bc-line-gray-default)] bg-white p-[16px] text-[14px] leading-[22px] text-[color:var(--bc-content-secondary)]"
                       >
                         <span>{approvalNotice}</span>
                         {["verify_failed", "in_progress", "unknown", "unavailable"].includes(approval.status) && onRetryApprovalVerification && (
                           <button
                             type="button"
                             onClick={() => onRetryApprovalVerification(conversationId ?? -1, approval.approvalId)}
-                            className="rounded-[4px] bg-[#1e63f5] px-[12px] py-[5px] text-[14px] text-white hover:bg-[#4788ff]"
+                            className="rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[12px] py-[5px] text-[14px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
                           >
                             重新查询
                           </button>
@@ -1670,7 +1670,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
               aria-label={t("回到底部")}
               title={t("回到底部")}
               onClick={scrollToBottom}
-              className={`group/scroll-bottom absolute bottom-[calc(100%+32px)] left-1/2 z-10 flex size-[40px] -translate-x-1/2 items-center justify-center rounded-full border border-[#f2f2f2] bg-white shadow-[0_0_12px_rgba(0,0,0,0.08)] transition-[opacity,translate,scale,box-shadow] duration-200 hover:shadow-[0_0_24px_rgba(0,0,0,0.16)] ${showBackToBottom ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-[32px] scale-0 opacity-0"}`}
+              className={`group/scroll-bottom absolute bottom-[calc(100%+32px)] left-1/2 z-10 flex size-[40px] -translate-x-1/2 items-center justify-center rounded-full border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.08)] transition-[opacity,translate,scale,box-shadow] duration-200 hover:shadow-[0_0_24px_rgba(0,0,0,0.16)] ${showBackToBottom ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-[32px] scale-0 opacity-0"}`}
             >
               {showBackToBottom && agentRunning && (
                 <span aria-hidden className="group-hover/scroll-bottom:hidden group-focus-visible/scroll-bottom:hidden">

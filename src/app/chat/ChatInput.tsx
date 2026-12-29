@@ -249,7 +249,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
       aria-disabled={!agentRunning && !canSend}
       disabled={!agentRunning && !canSend}
       onClick={handleClick}
-      className={`group ml-auto shrink-0 rounded-full border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-[#1e63f5] focus-visible:ring-offset-2 ${agentRunning || canSend ? "cursor-pointer" : "cursor-default"}`}
+      className={`group ml-auto shrink-0 rounded-full border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-[var(--bc-line-color-default)] focus-visible:ring-offset-2 ${agentRunning || canSend ? "cursor-pointer" : "cursor-default"}`}
     >
       {agentRunning ? (
         <div className="flex size-[30px] items-center justify-center rounded-full bg-[var(--bc-bg-color-low-default)] group-hover:bg-[var(--bc-bg-color-low-hover)] group-active:bg-[var(--bc-bg-color-low-pressed)]">
@@ -260,7 +260,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
           <img src="/assets/send-loading.svg" alt="" className="size-[16px] animate-spin" />
         </div>
       ) : (
-        <div className={`flex size-[30px] items-center justify-center overflow-hidden rounded-full ${canSend ? "bg-[#1e63f5] group-hover:bg-[#4788ff] group-active:bg-[#0e45cf]" : "bg-[var(--bc-bg-gray-disabled)]"}`}>
+        <div className={`flex size-[30px] items-center justify-center overflow-hidden rounded-full ${canSend ? "bg-[var(--bc-bg-color-full-default)] group-hover:bg-[var(--bc-bg-color-full-hover)] group-active:bg-[var(--bc-bg-color-full-pressed)]" : "bg-[var(--bc-bg-gray-disabled)]"}`}>
           <img src={canSend ? "/assets/051ee.svg" : "/assets/9b290.svg"} alt="" className="size-[16px]" />
         </div>
       )}
@@ -727,7 +727,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
       </div>
     )}
     <PopoverAnchor asChild>
-    <div ref={cardRef} className={`relative isolate flex w-full flex-col overflow-hidden rounded-[20px] border border-[#e6e6e6] bg-white ${shadowed ? "shadow-[0_0_12px_rgba(0,0,0,0.08)]" : "shadow-none"}`} style={{ maxHeight: cardMaxHeight }}>
+    <div ref={cardRef} className={`relative isolate flex w-full flex-col overflow-hidden rounded-[20px] border border-[var(--bc-line-gray-default)] bg-[var(--bc-bg-gray-container)] ${shadowed ? "shadow-[0_0_12px_rgba(0,0,0,0.08)]" : "shadow-none"}`} style={{ maxHeight: cardMaxHeight }}>
       <div
         className="flex min-h-0 flex-1 flex-col px-[12px] pt-[12px] pb-[12px]"
         onPointerDown={event => {

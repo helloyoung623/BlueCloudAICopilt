@@ -229,7 +229,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
         </div>}
       </div>
 
-      {active && menu && <OperationMenu ref={rowMenuRef} anchor={menu.anchor} align="end" gap={4} role="menu" onMouseEnter={() => { if (projectCloseTimer.current) clearTimeout(projectCloseTimer.current); }} className="library-surface w-[192px] rounded-[12px] border border-[#f2f2f2] bg-white p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+      {active && menu && <OperationMenu ref={rowMenuRef} anchor={menu.anchor} align="end" gap={4} role="menu" onMouseEnter={() => { if (projectCloseTimer.current) clearTimeout(projectCloseTimer.current); }} className="library-surface w-[192px] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
         {actions.map(action => {
           const disabled = Boolean(menu.file.cloudReport && action.label === "重命名" && !onRenameReport);
           const isProject = action.label === "上传到项目";
@@ -245,7 +245,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
           </button>;
         })}
       </OperationMenu>}
-      {active && menu && projectAnchor && <OperationMenu ref={projectMenuRef} anchor={projectAnchor} submenu role="menu" aria-label={t("选择项目")} onMouseEnter={() => { if (projectCloseTimer.current) clearTimeout(projectCloseTimer.current); }} onMouseLeave={deferCloseProjectMenu} className="library-surface w-[232px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+      {active && menu && projectAnchor && <OperationMenu ref={projectMenuRef} anchor={projectAnchor} submenu role="menu" aria-label={t("选择项目")} onMouseEnter={() => { if (projectCloseTimer.current) clearTimeout(projectCloseTimer.current); }} onMouseLeave={deferCloseProjectMenu} className="library-surface w-[232px] overflow-hidden rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
         <div className="flex max-h-[480px] flex-col overflow-y-auto py-[4px]">
           {projects.length === 0 && (
             <div className="px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">{t("暂无项目")}</div>
@@ -273,7 +273,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
         </div>
       </OperationMenu>}
       <Dialog open={active && dialog !== null} onOpenChange={open => { if (!open) setDialog(null); }}>
-        <DialogContent aria-describedby={undefined} className={`library-surface library-dialog w-[calc(100%-32px)] max-w-[480px] gap-0 overflow-hidden border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] ${dialog?.type === "delete" ? "rounded-[8px]" : "rounded-[12px]"}`}>
+        <DialogContent aria-describedby={undefined} className={`library-surface library-dialog w-[calc(100%-32px)] max-w-[480px] gap-0 overflow-hidden border-0 bg-[var(--bc-bg-gray-container)] p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] ${dialog?.type === "delete" ? "rounded-[8px]" : "rounded-[12px]"}`}>
           {dialog?.type === "delete" ? <>
             <div className="flex items-center gap-[8px] px-[16px] pt-[24px]">
               <img src="/assets/dialog-delete-icon.svg" alt="" className="size-[24px] shrink-0" />
@@ -295,7 +295,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
                   setFiles(current => current.filter(file => file.id !== dialog.file.id));
                 }
                 setDialog(null);
-              }} className="rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#1755e0]">{t("确定")}</button>
+              }} className="rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]">{t("确定")}</button>
             </div>
           </> : <>
             <div className="flex items-center justify-between px-[24px] pb-[4px] pt-[16px]">
@@ -306,13 +306,13 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
             </div>
             <div className="px-[12px] pb-0 pt-[16px]">
               <div className="px-[12px] pb-[24px]">
-                <div className="flex h-[32px] items-center gap-[8px] rounded-[4px] border border-[#e6e6e6] px-[8px] focus-within:border-[#1e63f5]">
+                <div className="flex h-[32px] items-center gap-[8px] rounded-[4px] border border-[var(--bc-line-gray-default)] px-[8px] focus-within:border-[var(--bc-line-color-default)]">
                   <input autoFocus value={draftName} maxLength={renameLimit} onChange={event => setDraftName(dialog?.file.workbenchId ? clampWorkbenchName(event.target.value) : event.target.value)} placeholder={t("请输入")} aria-label={t("文件名称")} className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]" />
                   <span className="shrink-0 text-[14px] leading-[22px] text-[color:var(--bc-content-tertiary)]">{Array.from(draftName).length}/{renameLimit}</span>
                 </div>
               </div>
             </div>
-            <div className="flex items-center justify-end gap-[24px] border-t border-[#f2f2f2] px-[24px] py-[16px]">
+            <div className="flex items-center justify-end gap-[24px] border-t border-[var(--bc-line-gray-light)] px-[24px] py-[16px]">
               <DialogClose asChild><button type="button" className="rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]">{t("取消")}</button></DialogClose>
               <button type="button" onClick={() => {
                 if (!dialog) return;
@@ -325,7 +325,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
                   setFiles(current => current.map(file => file.id === dialog.file.id ? { ...file, name: draftName.trim() } : file));
                 }
                 setDialog(null);
-              }} className="rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#1755e0]">{t("确定")}</button>
+              }} className="rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]">{t("确定")}</button>
             </div>
           </>}
         </DialogContent>

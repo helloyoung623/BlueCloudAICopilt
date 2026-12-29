@@ -46,14 +46,20 @@
 .library-table .library-col-size { width: 168px; }
 .library-table th { height: 40px; padding: 0 8px; font-weight: 400; color: var(--bc-content-secondary); }
 /* 表头固定在滚动容器顶部，只有下面的数据行滚动 */
-.library-table thead th { position: sticky; top: 0; z-index: 2; background: #fff; }
-.library-table td { height: 48px; padding: 0 8px; border-top: 1px solid #f2f2f2; }
+.library-table thead th { position: sticky; top: 0; z-index: 2; background: var(--bc-bg-gray-container); }
+.library-table td { height: 48px; padding: 0 8px; border-top: 1px solid var(--bc-line-gray-light); }
 .library-table tbody tr { position: relative; }
 /* hover / 聚焦 / 菜单打开：整行铺 #F2F2F2 + 8px 圆角（Figma 9234:27120 hover bg，替代旧的投影）。
    border-collapse 下圆角落在首末 td 上；白底操作按钮的渐隐同步改成 #F2F2F2，避免在灰底上露出白边。 */
 .library-table tbody tr:hover td,
 .library-table tbody tr:focus-within td,
 .library-table tbody tr[data-menu-open] td { background: var(--bc-bg-gray-hover); }
+/* Same interaction as the project source table: each row owns its top line.
+   Hide the line above and the following row's shared line without changing geometry. */
+.library-table tbody tr:is(:hover, :focus-within, [data-menu-open]) td,
+.library-table tbody tr:is(:hover, :focus-within, [data-menu-open]) + tr td {
+  border-top-color: transparent;
+}
 .library-table tbody tr:hover td:first-child,
 .library-table tbody tr:focus-within td:first-child,
 .library-table tbody tr[data-menu-open] td:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
@@ -95,13 +101,13 @@
   justify-content: center;
   padding: 5px 16px;
   border-radius: 4px;
-  background: #1e63f5;
-  color: #fff;
+  background: var(--bc-bg-color-full-default);
+  color: var(--bc-content-fixed-white-primary);
 }
-.library-empty-action:hover { background: #4788ff; }
-.library-empty-action:active { background: #0e45cf; }
+.library-empty-action:hover { background: var(--bc-bg-color-full-hover); }
+.library-empty-action:active { background: var(--bc-bg-color-full-pressed); }
 /* 焦点环画在按钮外侧，蓝色按钮上才看得见（盖过 .library-surface button 的内描边规则） */
-.library-surface button.library-empty-action:focus-visible { outline: 2px solid #1e63f5; outline-offset: 2px; }
+.library-surface button.library-empty-action:focus-visible { outline: 2px solid var(--bc-line-color-default); outline-offset: 2px; }
 
 .library-filter-menu { width: 240px; padding: 8px; border-radius: 12px; background: white; font-family: var(--app-font-sans); box-shadow: inset 0 0 0 1px #f2f2f2, 0 0 12px rgba(0, 0, 0, 0.08); }
 .library-filter-heading { padding: 12px 8px 0; font-size: 12px; line-height: 20px; letter-spacing: 0.012px; color: var(--bc-content-tertiary); }
@@ -278,12 +284,15 @@
 .library-day-today:not(.library-day-selected) { color: #1e63f5; }
 
 @container library-list (width < 824px) {
+  .library-table tbody tr:is(:hover, :focus-within, [data-menu-open]) td.library-col-time { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
   .library-table .library-col-size { display: none; }
 }
 @container library-list (width < 656px) {
+  .library-table tbody tr:is(:hover, :focus-within, [data-menu-open]) td.library-col-source { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
   .library-table .library-col-time { display: none; }
 }
 @container library-list (width < 488px) {
+  .library-table tbody tr:is(:hover, :focus-within, [data-menu-open]) td:first-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
   .library-table .library-col-source { display: none; }
   .library-filename { padding-right: 32px; }
 }

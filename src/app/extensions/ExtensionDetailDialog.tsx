@@ -132,7 +132,7 @@ function DetailFooter({ enabled, onUninstall, onUse }: {
       <button
         type="button"
         onClick={onUninstall}
-        className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[15px] py-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"
+        className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[var(--bc-line-gray-default)] bg-white px-[15px] py-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"
       >
         {t("卸载")}
       </button>
@@ -140,7 +140,7 @@ function DetailFooter({ enabled, onUninstall, onUse }: {
         type="button"
         disabled={!enabled}
         onClick={onUse}
-        className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border-0 bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1] focus-visible:bg-[#1554d1] disabled:cursor-default disabled:bg-[#99c3ff] disabled:text-[color:var(--bc-content-fixed-white-secondary)] disabled:hover:bg-[#99c3ff]"
+        className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border-0 bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] focus-visible:bg-[var(--bc-bg-color-full-hover)] disabled:cursor-default disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:text-[color:var(--bc-content-fixed-white-secondary)] disabled:hover:bg-[var(--bc-bg-color-full-disabled)]"
       >
         {t("使用")}
       </button>

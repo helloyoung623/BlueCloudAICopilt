@@ -118,6 +118,16 @@ test("未连接行的「连接」按钮 hover 有可见底色", { timeout: 90000
       [.08,.12,.10,.25,.08].map(a=>`rgba(30, 99, 245, ${a})`),
       [.20,.28,.24,.40,.20].map(a=>`rgba(27, 89, 219, ${a})`),
     ],"品牌 Low Full 五个状态必须精确采用 Figma P6 的 Light/Dark 透明度");
+    const solidAndLine = await page.evaluate(() => {
+      const root=document.documentElement, wasDark=root.classList.contains("dark");
+      const probe=document.createElement("span");document.body.append(probe);
+      try{return [false,true].map(dark=>{root.classList.toggle("dark",dark);return ["bg-color-full-default","bg-color-full-hover","bg-color-full-pressed","bg-color-full-disabled","line-gray-light","line-gray-default","line-gray-dark","line-color-default","content-color-default"].map(key=>{probe.style.backgroundColor="var(--bc-"+key+")";return getComputedStyle(probe).backgroundColor;});});}
+      finally {root.classList.toggle("dark",wasDark);probe.remove();}
+    });
+    assert.deepEqual(solidAndLine,[
+      [[30,99,245],[71,136,255],[14,69,207],[153,195,255],[242,242,242],[230,230,230],[197,197,197],[30,99,245],[30,99,245]],
+      [[27,89,219],[65,123,232],[108,160,245],[3,38,143],[36,36,36],[56,56,56],[75,75,75],[27,89,219],[27,89,219]],
+    ].map(values=>values.map(rgb=>"rgb("+rgb.join(", ")+")")),"品牌 Full 与线条两种模式采用 Figma 语义值");
     const palette = await page.evaluate(() => {
       const root=document.documentElement, wasDark=root.classList.contains("dark");
       const probe=document.createElement("span");document.body.append(probe);

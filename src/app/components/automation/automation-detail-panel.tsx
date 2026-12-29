@@ -177,15 +177,15 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
       className={`flex shrink-0 flex-col gap-[12px] bg-white data-[resizing=true]:select-none ${page
         ? "z-40"
         : overlay
-          ? "absolute inset-y-0 right-0 z-20 w-[320px] border-l border-[#f2f2f2] shadow-[-8px_0_24px_rgba(0,0,0,0.08)]"
-          : "relative border-l border-[#f2f2f2]"}`}
+          ? "absolute inset-y-0 right-0 z-20 w-[320px] border-l border-[var(--bc-line-gray-light)] shadow-[-8px_0_24px_rgba(0,0,0,0.08)]"
+          : "relative border-l border-[var(--bc-line-gray-light)]"}`}
     >
       {/* 拖拽手柄：hover / 拖动时显示渐变指示线，贴左边缘；与侧栏右边缘那条完全同款
           （Figma 10209:42379。铺满/浮层态没有可拖空间，不渲染手柄） */}
       {((!overlay && !page) || dragging) && (
         <div
           {...handleProps}
-          className="absolute inset-y-0 left-[-3px] z-30 w-[6px] cursor-col-resize touch-none focus-visible:outline-2 focus-visible:outline-[#1e63f5]"
+          className="absolute inset-y-0 left-[-3px] z-30 w-[6px] cursor-col-resize touch-none focus-visible:outline-2 focus-visible:outline-[var(--bc-line-color-default)]"
         >
           {/* 手柄左边缘在面板外侧 3px，left-[3px] 才落在面板那条 1px 边框上：
               蓝线压住边框，避免「2px 蓝 + 1px 灰」并排看着像 3px（与侧栏同款处理） */}
@@ -200,7 +200,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           48 高、左 16 / 右 8 内边距；图标按钮统一 32×32、图标 20×20、按钮间距 8px，
           标题占满剩余宽度靠右排按钮。< 640 铺满态换成「左箭头返回 + 标题 + 暂停 + 更多」
           （Figma 10038:61163），返回箭头等价于关闭：回到任务列表 */}
-      <header className="flex h-[48px] shrink-0 items-center gap-[8px] border-b border-[#f2f2f2] py-[8px] pl-[16px] pr-[8px]">
+      <header className="flex h-[48px] shrink-0 items-center gap-[8px] border-b border-[var(--bc-line-gray-light)] py-[8px] pl-[16px] pr-[8px]">
         {page && (
           <button
             type="button"
@@ -259,7 +259,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             anchor={moreAnchor}
             gap={8}
             align="end"
-            className="flex w-[192px] flex-col rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+            className="flex w-[192px] flex-col rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
             onClick={event => event.stopPropagation()}
             onPointerDown={event => event.stopPropagation()}
           >
@@ -317,7 +317,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                 </span>
               </div>
               <div className="px-[12px]">
-                <div className="flex h-[32px] items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] px-[8px] focus-within:border-[#1e63f5]">
+                <div className="flex h-[32px] items-center gap-[8px] rounded-[8px] border border-[var(--bc-line-gray-default)] px-[8px] focus-within:border-[var(--bc-line-color-default)]">
                   <input
                     value={draft.title}
                     maxLength={30}
@@ -336,7 +336,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             {/* 当：条件 chip 组（窄栏里自然折行，与设计稿两行一致） */}
             <div className="flex flex-col gap-[12px] px-[12px]">
               <span className={label}>{t("当")}</span>
-              <div className="flex flex-wrap items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[12px] py-[8px]">
+              <div className="flex flex-wrap items-center gap-[8px] rounded-[8px] border border-[var(--bc-line-gray-default)] bg-white px-[12px] py-[8px]">
                 <img src="/assets/automation-time-range.svg" alt="" className="size-[16px] shrink-0" />
                 <ScheduleEditor
                   schedule={draft.schedule}
@@ -348,7 +348,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
               </div>
               {/* 仅一次时间已过：改动排期后实时校验展示，设计稿 10715-60736 —— #FC5926 12/20px */}
               {scheduleExpired && (
-                <span className="text-[12px] font-normal leading-[20px] tracking-[0.001em] text-[#FC5926]">
+                <span className="text-[12px] font-normal leading-[20px] tracking-[0.001em] text-[color:var(--bc-functional-error-default)]">
                   {t("时间已过，请选择一个未来的时间")}
                 </span>
               )}
@@ -359,7 +359,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
               <span className={label}>{t("就")}</span>
               <Popover open={attachmentSource !== null} onOpenChange={next => { if (!next) setAttachmentSource(null); }}>
                 <PopoverAnchor asChild>
-                  <div className="flex w-full flex-col overflow-hidden rounded-[8px] border border-[#e6e6e6] bg-white focus-within:border-[#1e63f5]">
+                  <div className="flex w-full flex-col overflow-hidden rounded-[8px] border border-[var(--bc-line-gray-default)] bg-white focus-within:border-[var(--bc-line-color-default)]">
                     <div className="flex max-h-[132px] min-h-0 flex-col gap-[8px] overflow-y-auto px-[12px] pb-[12px] pt-[12px]">
                       <AttachmentTray attachments={attachments} onRemove={removeAttachment} />
                       <textarea
@@ -470,7 +470,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           type="button"
           disabled={!dirty}
           onClick={handleSave}
-          className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] transition-colors hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99c3ff] disabled:text-[color:var(--bc-content-fixed-white-secondary)] disabled:hover:bg-[#99c3ff]"
+          className="cursor-pointer rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] transition-colors hover:bg-[var(--bc-bg-color-full-hover)] disabled:cursor-not-allowed disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:text-[color:var(--bc-content-fixed-white-secondary)] disabled:hover:bg-[var(--bc-bg-color-full-disabled)]"
         >
           {t("保存")}
         </button>

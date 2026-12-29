@@ -159,7 +159,7 @@ export function SidebarResizeHandle({ width, onWidthChange, onDraggingChange, on
   return (
     <div
       {...handleProps}
-      className={`absolute right-0 top-0 z-30 h-full w-[8px] cursor-col-resize touch-none focus-visible:outline-2 focus-visible:outline-[#1e63f5] ${itemDragging ? "pointer-events-none" : ""}`}
+      className={`absolute right-0 top-0 z-30 h-full w-[8px] cursor-col-resize touch-none focus-visible:outline-2 focus-visible:outline-[var(--bc-line-color-default)] ${itemDragging ? "pointer-events-none" : ""}`}
     >
       {/* 渐变指示线：与详情栏左边缘那条完全同款（Figma 10209:42379）。
           right-[-1px] 把它压到侧栏那 1px 分隔边框上——蓝线 2px 直接替代原边框；

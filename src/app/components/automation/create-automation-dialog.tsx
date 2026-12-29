@@ -89,7 +89,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
           标题栏与底部操作区固定不动（grid: auto / minmax(0,1fr) / auto） */}
       <DialogContent
         aria-describedby={undefined}
-        className="grid max-h-[calc(100vh-64px)] w-[720px] max-w-[calc(100%-32px)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden rounded-[12px] border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+        className="grid max-h-[calc(100vh-64px)] w-[720px] max-w-[calc(100%-32px)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden rounded-[12px] border-0 bg-[var(--bc-bg-gray-container)] p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
       >
         {/* 标题栏：padding 16px 24px */}
         <div className="flex w-full flex-col gap-[4px] px-[24px] py-[16px]">
@@ -114,13 +114,13 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
           {/* 当 行 */}
           <div className="flex w-full flex-col gap-[12px] px-[12px]">
             <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)]">{t("当")}</span>
-            <div className="flex min-h-[40px] w-full flex-wrap items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[12px] py-[8px]">
+            <div className="flex min-h-[40px] w-full flex-wrap items-center gap-[8px] rounded-[8px] border border-[var(--bc-line-gray-default)] bg-white px-[12px] py-[8px]">
               <img src="/assets/automation-time-range.svg" alt="" className="size-[16px] shrink-0" />
               <ScheduleEditor schedule={schedule} onChange={patchSchedule} />
             </div>
             {/* 仅一次时间已过：改排期实时校验 / 点创建时兜底校验，设计稿 10715-60736 */}
             {expiredHintVisible && (
-              <span className="text-[12px] font-normal leading-[20px] tracking-[0.001em] text-[#FC5926]">
+              <span className="text-[12px] font-normal leading-[20px] tracking-[0.001em] text-[color:var(--bc-functional-error-default)]">
                 {t("时间已过，请选择一个未来的时间")}
               </span>
             )}
@@ -133,7 +133,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
               <PopoverAnchor asChild>
                 {/* 滚动区 = 整个文字区（含 12px 内边距），滚动条落在框的最右边；
                     文字不再由 textarea 自己滚，避免出现「文字溢到框外、滚动条缩在中间」 */}
-                <div className="relative flex w-full flex-col overflow-hidden rounded-[8px] border border-[#e6e6e6] bg-white focus-within:border-[#1e63f5]">
+                <div className="relative flex w-full flex-col overflow-hidden rounded-[8px] border border-[var(--bc-line-gray-default)] bg-white focus-within:border-[var(--bc-line-color-default)]">
                   <div className="flex max-h-[132px] min-h-0 flex-col gap-[8px] overflow-y-auto px-[12px] pb-[12px] pt-[12px]">
                     <AttachmentTray attachments={attachments} onRemove={removeAttachment} />
                     <textarea
@@ -205,7 +205,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
         </div>
 
         {/* 操作区：padding 24px, flex-end, gap 24px, 上边框 */}
-        <div className="flex h-[80px] w-full items-center justify-end gap-[24px] border-t border-[#f2f2f2] px-[24px]">
+        <div className="flex h-[80px] w-full items-center justify-end gap-[24px] border-t border-[var(--bc-line-gray-light)] px-[24px]">
           <DialogClose asChild>
             <button
               type="button"
@@ -218,7 +218,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
             type="button"
             disabled={!prompt.trim()}
             onClick={handleCreate}
-            className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99c3ff] disabled:text-[color:var(--bc-content-fixed-white-secondary)] disabled:hover:bg-[#99c3ff]"
+            className="cursor-pointer rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] disabled:cursor-not-allowed disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:text-[color:var(--bc-content-fixed-white-secondary)] disabled:hover:bg-[var(--bc-bg-color-full-disabled)]"
           >
             {t("创建")}
           </button>

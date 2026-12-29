@@ -21,7 +21,7 @@ export default function Gallery({ files, index, select }: { files: File[]; index
     zoom={{ maxZoomPixelRatio: 5 }} toolbar={{ buttons: ["zoom"] }}
     labels={{ Next: "下一张", Previous: "上一张", "Zoom in": "放大", "Zoom out": "缩小" }}
     styles={{ root: {
-      "--yarl__color_backdrop": "#f7f7f7", "--yarl__color_button": "#333",
+      "--yarl__color_backdrop": "var(--bc-bg-gray-default)", "--yarl__color_button": "#333",
       "--yarl__color_button_active": "#1e63f5", "--yarl__button_filter": "none",
       "--yarl__thumbnails_thumbnail_active_border_color": "#1e63f5", "--yarl__icon_size": "24px",
     } }} />;
