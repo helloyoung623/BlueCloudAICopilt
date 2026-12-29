@@ -1389,7 +1389,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
   // 若那一轮执行过程被移除（如发送失败），没有消息携带它，旧消息自动回退独立展示，回答记录不丢。
   const absorbedIntentIds = new Set(messages.flatMap(message => intentRoundsOf(message).map(round => round.group.id)));
   // 正在等待下一轮确认的执行过程：对应的确认消息引导文案与等待态收在过程里，不再单独渲染。
-  const waitingIntentOwners = new Set(messages.flatMap(message => message.role === "process" && message.waitingIntentId ? [message.waitingIntentId] : []));
+  const waitingIntentOwners = new Set(messages.flatMap(message => message.role === "process" && (message.waitingIntentId || message.cancelledIntentId) ? [message.waitingIntentId ?? message.cancelledIntentId!] : []));
   // 折叠消息不参与相邻间距判定：隐藏的回答、已并入过程 / 被过程接管的确认记录跳过，跟上一条可见消息取间距。
   const isCollapsedMessage = (message: Message): boolean => (message.hidden && !message.sendState) || Boolean(message.intentConfirmation?.pptRequirement)
     || Boolean(message.intentConfirmation && (waitingIntentOwners.has(message.intentConfirmation.id)
@@ -1411,10 +1411,11 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
     const id = message.intentConfirmation?.id;
     if (id !== undefined && !intentOwners.has(id)) intentOwners.set(id, message);
   }
-  const waitingIntentOf = (message: Message): { intro: string; pending: boolean } | undefined => {
-    if (!message.waitingIntentId) return undefined;
-    const owner = intentOwners.get(message.waitingIntentId);
-    return { intro: introTextOf(owner?.text), pending: owner?.intentConfirmation?.status === "pending" };
+  const waitingIntentOf = (message: Message): { intro: string; pending: boolean; cancelled?: boolean } | undefined => {
+    const id = message.waitingIntentId ?? message.cancelledIntentId;
+    if (!id) return undefined;
+    const owner = intentOwners.get(id);
+    return { intro: introTextOf(owner?.text), pending: owner?.intentConfirmation?.status === "pending", cancelled: Boolean(message.cancelledIntentId) };
   };
   // 间距：执行过程/任务完成 → 回答 = 12px（Figma _AIMessage 内部 gap，紧凑贴合）；其余消息之间 = 32px
   const timeline = buildMessageTimeline(messages, isCollapsedMessage, livePptResults);

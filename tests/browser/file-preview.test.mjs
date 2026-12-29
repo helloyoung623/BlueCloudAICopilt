@@ -753,3 +753,23 @@ test("产物下载提示离开卡片、滚动或换卡片时不漂到页面左�
     await show(ids[1]);
   }, options);
 });
+
+
+test("长 DOCX 无显式分页时按原纸张尺寸自动分页且保留完整内容", async () => {
+  await withPage(browser, app, async ({ page, mock }) => {
+    const paragraphs = Array.from({length: 100}, (_, i) => new Paragraph({text: `Long document paragraph ${String(i + 1).padStart(3, "0")} — original text`, spacing: {after: 200}}));
+    const bytes = await Packer.toBuffer(new Document({sections: [{properties:{page:{size:{width:11906,height:16838},margin:{top:1440,bottom:1440,left:1440,right:1440}}},children:paragraphs}]}));
+    await upload(page, [["long-document.docx", bytes.toString("base64")]]);
+    const frame = await open(page, "long-document.docx");
+    await frame.waitForFunction(() => document.querySelectorAll("section.docx").length > 1);
+    const actual = await frame.$$eval("section.docx", pages => pages.map(p => ({text:p.textContent,width: p.style.width, height:p.style.minHeight})));
+    for (let i = 1; i <= 100; i++) {
+      const needle = `Long document paragraph ${String(i).padStart(3, "0")} — original text`;
+      assert.equal(actual.filter(p => p.text.includes(needle)).length, 1, needle);
+    }
+    assert.ok(actual.every(p => p.width === actual[0].width && p.height === actual[0].height));
+    await page.waitForFunction(() => document.querySelector("[data-file-preview] footer")?.textContent.includes("/"));
+    await close(page);
+    assert.equal(mock.calls.length, 0);
+  }, options);
+});

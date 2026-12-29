@@ -227,6 +227,7 @@ test("连接等待演示：失败/重试、取消覆盖迟到成功、成功不�
   assert.equal(transitionDemoConnector(messages, id, "connected", 1), messages, "上一次尝试的迟到结果不得覆盖新重试");
   let cancelled = transitionDemoConnector(messages, id, "cancelled");
   assert.equal(conversationActivity(cancelled).pending, false);
+  assert.equal(cancelled[1].processDurationMs, 0);
   assert.equal(conversationActivity(cancelled).completed, false);
   assert.equal(transitionDemoConnector(cancelled, id, "connected"), cancelled);
   const resumed = transitionDemoConnector(messages, id, "connected", 2, 42);
@@ -237,9 +238,24 @@ test("连接等待演示：失败/重试、取消覆盖迟到成功、成功不�
   for(let step=1;step<=3;step++) success=advanceDemoConnector(success,id,2,step,42);
   assert.deepEqual(conversationActivity(success), {pending:false,running:false,completed:true});
   assert.ok(success[2].needsTypewriter && Number.isFinite(success[2].at));
+  assert.ok(Number.isFinite(success[1].processDurationMs));
   assert.equal(advanceDemoConnector(success,id,2,3,42),success);
   assert.equal(success[1].rounds, task.messages[1].rounds);
   assert.equal(success.length, 3);
   assert.equal(transitionDemoConnector(success, id, "connected"), success);
   assert.equal(transitionDemoConnector(messages.map(m=>m.connectorRequest?{...m,connectorRequest:{...m.connectorRequest,demo:false}}:m),id,"connected").length,2);
+});
+
+test("关闭意图保留前序执行且不发送回答或遗留续接凭证", async () => {
+  const { cancelIntentConfirmation } = await import("./intent-lifecycle.ts");
+  const group = { id: "q", questions: [], answers: {}, current: 0, status: "pending", continuation: { token: "local-test-token" } };
+  const old = [{ role: "process", text: "", waitingIntentId: "q", intentElapsedMs: 200, processDurationMs: 300 }, { role: "ai", text: "请确认", intentConfirmation: group }];
+  const next = cancelIntentConfirmation(old, { ...group, status: "cancelled" }, 1000);
+  assert.equal(next[0].waitingIntentId, undefined);
+  assert.equal(next[0].cancelledIntentId, "q");
+  assert.equal(next[0].processDurationMs, 500);
+  assert.equal(next[1].intentConfirmation.continuation, undefined);
+  assert.equal(next.filter(m => m.role === "user").length, 0);
+  assert.equal(next[2].text, "由于未收到回答，无法继续处理");
+  assert.equal(cancelIntentConfirmation(next, { ...group, status: "cancelled" }), next);
 });

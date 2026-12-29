@@ -1,6 +1,7 @@
 import { demoFileByArtifactId } from "./preview/demo-files";
 import { formatFileSize as formatDemoFileSize } from "./components/file-size";
 import { openDemoConnectorAuthorization } from "./chat/demo-connector-authorization";
+import { cancelIntentConfirmation } from "./chat/intent-lifecycle";
 import { transitionDemoConnector, advanceDemoConnector, CONNECTOR_DEMO_STEPS } from "./chat/connector-request";
 import { getAttachmentIconName } from "./components/attachment-file-icon";
 import { PreviewProvider, type PreviewRequest } from "./preview/provider";
@@ -2509,19 +2510,11 @@ export default function App() {
                 else finish("failed");
               }}
               onChangeIntentConfirmation={(conversationId, group) => {
-                applyToConversation(conversationId, prev => prev.map(message =>
-                  message.intentConfirmation?.id === group.id && message.intentConfirmation.status === "pending"
-                    ? { ...message, intentConfirmation: group }
-                    : message));
+                applyToConversation(conversationId, prev => group.status === "cancelled"
+                  ? cancelIntentConfirmation(prev, group)
+                  : prev.map(message => message.intentConfirmation?.id === group.id && message.intentConfirmation.status === "pending"
+                    ? { ...message, intentConfirmation: group } : message));
                 persistLocalApproval();
-                // 关闭带续接凭证的卡片等同跳过：说明无法创建/继续，不补默认值，也不重复弹卡。
-                if (group.status === "cancelled" && group.continuation) {
-                  void handleSend("已跳过", [], {
-                    conversationId,
-                    intentConfirmationId: group.id,
-                    continuation: { token: group.continuation.token, answers: {}, skipped: true },
-                  });
-                }
               }}
               onSubmitIntentConfirmation={async (conversationId, group) => {
                 applyToConversation(conversationId, prev => prev.map(message =>

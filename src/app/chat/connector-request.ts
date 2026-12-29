@@ -43,11 +43,14 @@ export function transitionDemoConnector(messages: Message[], id: string, next: "
   result[index] = { ...result[index], connectorRequest: { ...request, status: next, ...(next === "connecting" ? { attempt: (request.attempt ?? 0) + 1 } : {}) } };
   if (next === "connected") result[index] = {
     ...result[index], runId, thinking: true,
-    connectorRequest: { ...result[index].connectorRequest!, continuationProgress: 0 },
+    connectorRequest: { ...result[index].connectorRequest!, continuationProgress: 0, continuationStartedAt: Date.now() },
   };
-  if (next === "cancelled") result.splice(index + 1, 0, {
+  if (next === "cancelled") {
+    result[index] = { ...result[index], thinking: false, processDurationMs: result[index].processDurationMs ?? 0 };
+    result.splice(index + 1, 0, {
     role: "ai", text: "没有连接 M365，因此无法读取邮件内容。你可以提供原邮件，我再帮你起草回复。", needsTypewriter: true, at: Date.now(), stopped: true,
-  });
+    });
+  }
   return result;
 }
 
@@ -60,7 +63,7 @@ export function advanceDemoConnector(messages: Message[], id: string, attempt: n
     || step !== (request.continuationProgress ?? 0) + 1 || step > CONNECTOR_DEMO_STEPS.length) return messages;
   const finished = step === CONNECTOR_DEMO_STEPS.length;
   const result = [...messages];
-  result[index] = { ...message, thinking: !finished, connectorRequest: { ...request, continuationProgress: step } };
+  result[index] = { ...message, thinking: !finished, ...(finished ? { processDurationMs: (message.processDurationMs ?? 0) + Math.max(0, Date.now() - (request.continuationStartedAt ?? Date.now())) } : {}), connectorRequest: { ...request, continuationProgress: step } };
   if (finished) result.splice(index + 1, 0, {
     role: "ai", text: CONNECTOR_DEMO_REPLY, runId, needsTypewriter: true, bodyDone: true, at: Date.now(),
   });
