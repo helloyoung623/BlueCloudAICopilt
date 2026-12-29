@@ -476,7 +476,7 @@ test("卡片 hover 更多：菜单三项与面板一致，编辑信息与添加�
       };
     });
     assert.ok(selectedWorkbench.text.includes("卡片编辑台"), "hover「更多」时新挂入的工作台应被选中");
-    assert.equal(selectedWorkbench.bg, "rgb(247, 247, 247)", "选中的工作台行应有高亮底色");
+    assert.equal(selectedWorkbench.bg, "rgba(24, 24, 24, 0.05)", "选中的工作台行应有高亮底色");
     assert.equal(selectedWorkbench.bold, "500", "选中的工作台行文字应加粗");
     await page.evaluate(() => document.querySelector("[data-test-scroll-spacer]")?.remove());
     // 添加到导航后不再弹「已添加到导航菜单「更多」中 / 自定义导航」toast
@@ -931,7 +931,7 @@ test("卡片更多 → 删除：确认后卡片留在原位转成「已删除」
     assert.equal(deletedState.tabIndex, -1, "已删除卡片不再参与键盘聚焦");
     assert.equal(deletedState.cursor, "default", "已删除卡片显示默认光标");
     assert.equal(deletedState.titleWeight, "400", "工作台卡片名称不加粗");
-    assert.equal(deletedState.titleColor, "rgba(0, 0, 0, 0.26)", "已删除卡片标题降到 26% 黑");
+    assert.equal(deletedState.titleColor, "rgba(24, 24, 24, 0.26)", "已删除卡片标题降到 26% 黑");
     assert.equal(deletedState.subtitle, "已删除", "副标题换成「已删除」");
     assert.equal(deletedState.hasMore, false, "已删除卡片不再显示「更多」");
     // 点击已删除卡片不应重新打开面板

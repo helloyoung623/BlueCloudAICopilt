@@ -40,7 +40,7 @@ function ExtensionUseButton({ name, actionAttr, onUse }: {
           event.stopPropagation();
           onUse();
         }}
-        className="pointer-events-none flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:bg-[#e6e6e6] focus-visible:outline-none hover:bg-[#e6e6e6]"
+        className="pointer-events-none flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none hover:bg-[var(--bc-bg-gray-hover)]"
       >
         <img src="/assets/200cc.svg" alt="" className="size-[16px]" />
       </button>
@@ -63,7 +63,7 @@ function ExpertCard({ expert, onOpen, onAdd }: { expert: ExpertCardInfo; onOpen:
           onOpen();
         }
       }}
-      className="group flex min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border border-[#f2f2f2] p-[11px] transition-colors hover:border-transparent hover:bg-[#f2f2f2] focus-visible:border-transparent focus-visible:bg-[#f2f2f2] focus-visible:outline-none"
+      className="group flex min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border border-[#f2f2f2] p-[11px] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)] focus-visible:border-transparent focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
     >
       <span
         aria-hidden
@@ -73,10 +73,10 @@ function ExpertCard({ expert, onOpen, onAdd }: { expert: ExpertCardInfo; onOpen:
         <img src={expert.icon} alt="" className="size-[20px]" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+        <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
           {t(expert.name)}
         </p>
-        <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">
+        <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">
           {t(expert.description)}
         </p>
       </div>
@@ -104,14 +104,14 @@ function SkillCard({ skill, onOpen, onAdd }: { skill: SkillCardInfo; onOpen: () 
           onOpen();
         }
       }}
-      className="group flex min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border border-[#f2f2f2] p-[11px] transition-colors hover:border-transparent hover:bg-[#f2f2f2] focus-visible:border-transparent focus-visible:bg-[#f2f2f2] focus-visible:outline-none"
+      className="group flex min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border border-[#f2f2f2] p-[11px] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)] focus-visible:border-transparent focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
     >
       <img src={skill.icon} alt="" className="size-[40px] shrink-0" />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+        <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
           {t(skill.name)}
         </p>
-        <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">
+        <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">
           {t(skill.description)}
         </p>
       </div>
@@ -134,7 +134,7 @@ function ExtensionsEmpty({ label }: { label: string }) {
           <img src="/assets/projects-empty-design.png" alt={t(label)} className="size-[320px] max-w-none object-cover" />
         </div>
         <div className="flex w-full flex-col items-center justify-center gap-[4px] pb-[32px]">
-          <p className="whitespace-nowrap text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
+          <p className="whitespace-nowrap text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">
             {t(label)}
           </p>
         </div>
@@ -248,7 +248,7 @@ export function ExtensionsView({ tab, onTabChange, onCreateWithAssistant, onUseE
                   data-extensions-tab={item.id}
                   onClick={() => changeTab(item.id)}
                   className={`cursor-pointer text-[20px] font-medium leading-[28px] tracking-[0.02px] transition-colors ${
-                    selected ? "text-[rgba(0,0,0,0.88)]" : "text-[rgba(0,0,0,0.38)] hover:text-[rgba(0,0,0,0.6)]"
+                    selected ? "text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-secondary)]"
                   }`}
                 >
                   {t(item.label)}
@@ -271,7 +271,7 @@ export function ExtensionsView({ tab, onTabChange, onCreateWithAssistant, onUseE
                 className="hidden shrink-0 cursor-pointer items-center justify-center gap-[8px] overflow-hidden rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] hover:bg-[#1554d1] min-[560px]:flex"
               >
                 <img src="/assets/c136c.svg" alt="" className="shrink-0" />
-                <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)]">
+                <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)]">
                   {t(createLabel)}
                 </span>
               </button>

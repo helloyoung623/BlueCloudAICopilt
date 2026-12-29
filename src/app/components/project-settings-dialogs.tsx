@@ -36,9 +36,9 @@ function SettingsDialog({ title, closeIcon, rounded, onClose, onSave, disabled =
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent aria-describedby={undefined} className={`flex max-h-[calc(100dvh-32px)] w-[720px] max-w-[calc(100%-32px)] flex-col gap-0 overflow-hidden border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] ${rounded} [&>button]:hidden`}>
         <div className="relative shrink-0 px-[24px] py-[16px]">
-          <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">{t(title)}</DialogTitle>
+          <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[color:var(--bc-content-primary)]">{t(title)}</DialogTitle>
           <DialogClose asChild>
-            <button type="button" aria-label={closeLabel} className="absolute right-[24px] top-[16px] flex size-[24px] items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
+            <button type="button" aria-label={closeLabel} className="absolute right-[24px] top-[16px] flex size-[24px] items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]">
               <img src={closeIcon} alt="" />
             </button>
           </DialogClose>
@@ -46,9 +46,9 @@ function SettingsDialog({ title, closeIcon, rounded, onClose, onSave, disabled =
         {children}
         <div className="flex shrink-0 items-center justify-end gap-[24px] p-[24px]">
           <DialogClose asChild>
-            <button type="button" className="rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]">{t("取消")}</button>
+            <button type="button" className="rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]">{t("取消")}</button>
           </DialogClose>
-          <button type="button" disabled={disabled} onClick={onSave} className="rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#4788ff] active:bg-[#0e45cf] disabled:bg-[#99c3ff] disabled:text-white/55">{t("确定")}</button>
+          <button type="button" disabled={disabled} onClick={onSave} className="rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#4788ff] active:bg-[#0e45cf] disabled:bg-[#99c3ff] disabled:text-[color:var(--bc-content-fixed-white-secondary)]">{t("确定")}</button>
         </div>
       </DialogContent>
     </Dialog>
@@ -66,9 +66,9 @@ export function ProjectInstructionDialog({ instruction, onClose, onSave }: {
     <SettingsDialog title="指令" closeIcon="/assets/f802d.svg" rounded="rounded-[12px]" onClose={onClose} onSave={() => onSave(draft.trim())} disabled={draft.trim() === instruction.trim()}>
       <div className="min-h-0 px-[24px]" style={{ height: 466 }}>
         <div className="relative flex h-full flex-col overflow-hidden rounded-[8px] border border-[#e6e6e6] focus-within:border-[#1e63f5]">
-          <textarea aria-label={t("项目指令")} maxLength={1000} value={draft} onChange={event => setDraft(event.target.value)} placeholder={t("为项目内所有会话设定共同遵守的规则")} className="block min-h-0 w-full flex-1 resize-none overflow-y-auto bg-white p-[12px] text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]" />
+          <textarea aria-label={t("项目指令")} maxLength={1000} value={draft} onChange={event => setDraft(event.target.value)} placeholder={t("为项目内所有会话设定共同遵守的规则")} className="block min-h-0 w-full flex-1 resize-none overflow-y-auto bg-white p-[12px] text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]" />
           <div className="relative h-[32px] shrink-0">
-            <span aria-live="polite" className="absolute bottom-[4px] right-[20px] text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{draft.length}/1000</span>
+            <span aria-live="polite" className="absolute bottom-[4px] right-[20px] text-[12px] leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">{draft.length}/1000</span>
             <img src="/assets/166cb.svg" alt="" className="pointer-events-none absolute bottom-[4px] right-[4px]" />
           </div>
         </div>
@@ -79,7 +79,7 @@ export function ProjectInstructionDialog({ instruction, onClose, onSave }: {
 
 export function ProjectMemberTag({ member }: { member: Pick<ProjectMember, "name" | "color"> }) {
   return (
-    <span className="inline-flex h-[24px] max-w-full items-center gap-[4px] rounded-[16px] bg-[#f7f7f7] pl-[2px] pr-[8px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.6)]">
+    <span className="inline-flex h-[24px] max-w-full items-center gap-[4px] rounded-[16px] bg-[var(--bc-bg-gray-default)] pl-[2px] pr-[8px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-secondary)]">
       <span className="flex size-[20px] shrink-0 items-center justify-center rounded-full text-white" style={{ backgroundColor: member.color }}><AvatarInitialText name={member.name} /></span>
       <span className="truncate">{member.name}</span>
     </span>
@@ -114,7 +114,7 @@ export function ProjectMembersDialog({ members, onClose, onSave }: {
         <div className="flex h-[312px] overflow-hidden rounded-[8px] border border-[#f2f2f2] max-[560px]:h-auto max-[560px]:min-h-[312px] max-[560px]:flex-col">
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="shrink-0 border-b border-black/5 px-[16px] py-[8px]">
-              <label className="flex h-[32px] items-center gap-[8px] rounded-[4px] bg-[#f7f7f7] pl-[8px] pr-[16px]">
+              <label className="flex h-[32px] items-center gap-[8px] rounded-[4px] bg-[var(--bc-bg-gray-default)] pl-[8px] pr-[16px]">
                 <img src={searchFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"} alt="" className="size-[16px] shrink-0" />
                 <input
                   autoFocus
@@ -124,7 +124,7 @@ export function ProjectMembersDialog({ members, onClose, onSave }: {
                   onFocus={() => setSearchFocused(true)}
                   onBlur={() => setSearchFocused(false)}
                   placeholder={t("搜索")}
-                  className="min-w-0 flex-1 bg-transparent text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+                  className="min-w-0 flex-1 bg-transparent text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
                 />
                 {search && (
                   <button type="button" aria-label={t("清空搜索")} onMouseDown={event => event.preventDefault()} onClick={() => setSearch("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
@@ -137,26 +137,26 @@ export function ProjectMembersDialog({ members, onClose, onSave }: {
               {matches.map(member => {
                 const selected = draft.some(item => item.id === member.id);
                 return (
-                  <button key={member.id} type="button" aria-label={locale === "en" ? `${t("选择")} ${member.name}` : `${t("选择")}${member.name}`} aria-pressed={selected} onClick={() => setDraft(current => selected ? current.filter(item => item.id !== member.id) : [...current, { ...member, role: "使用者" }])} className="flex h-[44px] w-full items-center justify-between rounded-[8px] px-[8px] py-[10px] hover:bg-[#f7f7f7]">
+                  <button key={member.id} type="button" aria-label={locale === "en" ? `${t("选择")} ${member.name}` : `${t("选择")}${member.name}`} aria-pressed={selected} onClick={() => setDraft(current => selected ? current.filter(item => item.id !== member.id) : [...current, { ...member, role: "使用者" }])} className="flex h-[44px] w-full items-center justify-between rounded-[8px] px-[8px] py-[10px] hover:bg-[var(--bc-bg-gray-hover)]">
                     <ProjectMemberTag member={member} />
                     {selected && <img src="/assets/ecd73.svg" alt="" />}
                   </button>
                 );
               })}
-              {matches.length === 0 && <p role="status" className="px-[8px] py-[10px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">{t("暂无匹配成员")}</p>}
+              {matches.length === 0 && <p role="status" className="px-[8px] py-[10px] text-[14px] leading-[22px] text-[color:var(--bc-content-tertiary)]">{t("暂无匹配成员")}</p>}
             </div>
           </div>
           <div className="flex min-w-0 flex-1 flex-col border-l border-[#f2f2f2] px-[16px] max-[560px]:border-l-0 max-[560px]:border-t">
-            <p aria-live="polite" className="shrink-0 pb-[16px] pt-[16px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)]">{locale === "en" ? `${t("已选")}: ${draft.length}` : `已选：${draft.length}个`}</p>
+            <p aria-live="polite" className="shrink-0 pb-[16px] pt-[16px] text-[14px] leading-[22px] text-[color:var(--bc-content-secondary)]">{locale === "en" ? `${t("已选")}: ${draft.length}` : `已选：${draft.length}个`}</p>
             <div className="flex min-h-0 max-h-[264px] flex-col gap-[16px] overflow-y-auto pb-[8px]">
               {draft.map(member => (
                 <div key={member.id} className="flex min-h-[28px] items-center gap-[16px]">
                   <div className="min-w-0 flex-1"><ProjectMemberTag member={member} /></div>
                   <div className="flex shrink-0 items-center gap-[10px]">
-                    <button type="button" aria-label={locale === "en" ? `${member.name} ${t("角色")}: ${t(member.role)}` : `${member.name}${t("角色")}：${t(member.role)}`} aria-haspopup="menu" aria-expanded={roleMenu?.id === member.id} onClick={event => setRoleMenu(roleMenu?.id === member.id ? null : { id: member.id, anchor: event.currentTarget })} className="flex items-center gap-[8px] rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] hover:bg-[#f7f7f7]">
+                    <button type="button" aria-label={locale === "en" ? `${member.name} ${t("角色")}: ${t(member.role)}` : `${member.name}${t("角色")}：${t(member.role)}`} aria-haspopup="menu" aria-expanded={roleMenu?.id === member.id} onClick={event => setRoleMenu(roleMenu?.id === member.id ? null : { id: member.id, anchor: event.currentTarget })} className="flex items-center gap-[8px] rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
                       {t(member.role)}<img src="/assets/27bf2.svg" alt="" />
                     </button>
-                    <button type="button" aria-label={locale === "en" ? `${t("移除")} ${member.name}` : `${t("移除")}${member.name}`} onClick={() => { setDraft(current => current.filter(item => item.id !== member.id)); setRoleMenu(null); }} className="flex size-[24px] items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]"><img src="/assets/6bde7.svg" alt="" /></button>
+                    <button type="button" aria-label={locale === "en" ? `${t("移除")} ${member.name}` : `${t("移除")}${member.name}`} onClick={() => { setDraft(current => current.filter(item => item.id !== member.id)); setRoleMenu(null); }} className="flex size-[24px] items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"><img src="/assets/6bde7.svg" alt="" /></button>
                   </div>
                 </div>
               ))}
@@ -167,7 +167,7 @@ export function ProjectMembersDialog({ members, onClose, onSave }: {
       {roleMenu && (
         <OperationMenu ref={roleMenuRef} role="menu" anchor={roleMenu.anchor} className="w-[168px] rounded-[12px] border border-[#f2f2f2] bg-white p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
           {(["管理员", "使用者"] as const).map(role => (
-            <button key={role} type="button" role="menuitemradio" aria-checked={draft.find(member => member.id === roleMenu.id)?.role === role} onClick={() => { setDraft(current => current.map(member => member.id === roleMenu.id ? { ...member, role } : member)); setRoleMenu(null); }} className="flex w-full items-center justify-between rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)] hover:bg-[#f7f7f7]">
+            <button key={role} type="button" role="menuitemradio" aria-checked={draft.find(member => member.id === roleMenu.id)?.role === role} onClick={() => { setDraft(current => current.map(member => member.id === roleMenu.id ? { ...member, role } : member)); setRoleMenu(null); }} className="flex w-full items-center justify-between rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
               {t(role)}
               {draft.find(member => member.id === roleMenu.id)?.role === role && <img src="/assets/ecd73.svg" alt="" />}
             </button>

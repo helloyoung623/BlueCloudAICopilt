@@ -449,7 +449,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
               aria-selected={source === tab}
               aria-controls={`${id}-files`}
               onClick={() => changeTab(tab)}
-              className={`relative z-10 h-[48px] shrink-0 cursor-pointer border-b-2 bg-transparent p-0 text-[16px] leading-[24px] tracking-[0.016px] ${source === tab ? "border-[#1e63f5] font-medium text-[#1e63f5]" : "border-transparent font-normal text-[rgba(0,0,0,0.6)]"}`}
+              className={`relative z-10 h-[48px] shrink-0 cursor-pointer border-b-2 bg-transparent p-0 text-[16px] leading-[24px] tracking-[0.016px] ${source === tab ? "border-[#1e63f5] font-medium text-[#1e63f5]" : "border-transparent font-normal text-[color:var(--bc-content-secondary)]"}`}
             >
               {t(tab)}
             </button>
@@ -461,7 +461,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
         <div aria-hidden className="pointer-events-none absolute bottom-0 left-0 right-[16px] h-px bg-[#e6e6e6]" />
       </div>
       <div className="flex shrink-0 items-center gap-[12px] pr-[16px]">
-        <label className="flex h-[32px] min-w-0 flex-1 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] pl-[8px] pr-[16px]">
+        <label className="flex h-[32px] min-w-0 flex-1 items-center gap-[8px] rounded-[8px] bg-[var(--bc-bg-gray-default)] pl-[8px] pr-[16px]">
           <img src={queryFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"} alt="" className="size-[16px] shrink-0" />
           <input
             ref={searchRef}
@@ -471,7 +471,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
             onFocus={() => setQueryFocused(true)}
             onBlur={() => setQueryFocused(false)}
             placeholder={searchPlaceholder}
-            className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+            className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
           />
           {query && (
             <button type="button" aria-label={t("清空搜索")} onMouseDown={event => event.preventDefault()} onClick={() => setQuery("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
@@ -491,7 +491,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
               aria-expanded={mailboxOpen}
               aria-label={`${t("邮箱")}: ${t(OUTLOOK_MAILBOXES.find(item => item.value === mailbox)?.label ?? "收件箱")}`}
               onClick={() => setMailboxOpen(open => !open)}
-              className={`flex h-[28px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${mailboxOpen ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}
+              className={`flex h-[28px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${mailboxOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
             >
               {t(OUTLOOK_MAILBOXES.find(item => item.value === mailbox)?.label ?? "收件箱")}
               <img src="/assets/msg-fold-down.svg" alt="" className="size-[16px] shrink-0" />
@@ -524,7 +524,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
                         setMailboxOpen(false);
                         setFullFilterOpen(false);
                       }}
-                      className={`flex h-[36px] w-full cursor-pointer items-center justify-between rounded-[8px] px-[8px] text-left text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] ${mailbox === item.value ? "font-medium" : "font-normal"}`}
+                      className={`flex h-[36px] w-full cursor-pointer items-center justify-between rounded-[8px] px-[8px] text-left text-[14px] leading-[22px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] ${mailbox === item.value ? "font-medium" : "font-normal"}`}
                     >
                       {t(item.label)}
                       {mailbox === item.value && <img src="/assets/ecd73.svg" alt="" />}
@@ -564,7 +564,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
         {showUnconnected ? (
           <div role="status" className="flex flex-col items-center justify-center py-[24px]">
             <img src="/assets/c0d09.png" alt="" className="-mb-[34px] w-[200px] max-w-full object-contain" />
-            <p className="pb-[16px] text-center text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">
+            <p className="pb-[16px] text-center text-[14px] leading-[22px] text-[color:var(--bc-content-tertiary)]">
               {t(source === "Outlook" ? "暂无邮件" : source === "SharePoint" ? "暂无站点" : "暂无文件")}
             </p>
           </div>
@@ -581,11 +581,11 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
           {/* 面包屑（Figma 9622:48275 / 9661:46705）：进入文件夹/站点后出现，12px，最后一级 0.88、其余 0.38、分隔符 0.26 */}
           {isCloudTree && cloudTrail.length > 0 && (
             <nav aria-label={t("当前位置")} className="flex flex-wrap items-center gap-[8px] text-[12px] leading-[20px] tracking-[0.012px]">
-              <button type="button" onClick={() => navigateTrail([])} className="cursor-pointer text-[12px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)] hover:text-[rgba(0,0,0,0.88)]">{t(source)}</button>
+              <button type="button" onClick={() => navigateTrail([])} className="cursor-pointer text-[12px] font-normal leading-[20px] text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-primary)]">{t(source)}</button>
               {cloudTrail.map((crumb, index) => (
                 <span key={crumb.id} className="flex items-center gap-[8px]">
-                  <span aria-hidden className="text-[12px] font-normal leading-[20px] text-[rgba(0,0,0,0.26)]">/</span>
-                  <button type="button" onClick={() => navigateTrail(cloudTrail.slice(0, index + 1))} className={`cursor-pointer text-[12px] font-normal leading-[20px] ${index === cloudTrail.length - 1 ? "text-[rgba(0,0,0,0.88)]" : "text-[rgba(0,0,0,0.38)] hover:text-[rgba(0,0,0,0.88)]"}`}>{crumb.name}</button>
+                  <span aria-hidden className="text-[12px] font-normal leading-[20px] text-[color:var(--bc-content-quaternary)]">/</span>
+                  <button type="button" onClick={() => navigateTrail(cloudTrail.slice(0, index + 1))} className={`cursor-pointer text-[12px] font-normal leading-[20px] ${index === cloudTrail.length - 1 ? "text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-primary)]"}`}>{crumb.name}</button>
                 </span>
               ))}
             </nav>
@@ -617,7 +617,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
                       openCloudEntry(entry);
                     }
                   }}
-                  className={`group flex w-full shrink-0 items-center gap-[8px] rounded-[8px] px-[8px] py-[8px] text-left font-normal outline-none focus-visible:ring-1 focus-visible:ring-[#1c61f1] ${entry.disabled ? "cursor-not-allowed" : "cursor-pointer"} ${selected ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}
+                  className={`group flex w-full shrink-0 items-center gap-[8px] rounded-[8px] px-[8px] py-[8px] text-left font-normal outline-none focus-visible:ring-1 focus-visible:ring-[#1c61f1] ${entry.disabled ? "cursor-not-allowed" : "cursor-pointer"} ${selected ? "bg-[var(--bc-bg-gray-selected)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
                 >
                   {entry.disabled ? (
                     <img src={CLOUD_UNCHECKED} alt="" className="size-[16px] shrink-0 opacity-40" />
@@ -642,8 +642,8 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
                     )}
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className={`truncate text-[14px] leading-[22px] tracking-[0.014px] ${entry.disabled ? "text-[rgba(0,0,0,0.26)]" : "text-[rgba(0,0,0,0.88)]"}`}>{entry.name}</span>
-                    <span className={`truncate text-[12px] leading-[20px] tracking-[0.012px] ${entry.disabled ? "text-[rgba(0,0,0,0.26)]" : "text-[rgba(0,0,0,0.6)]"}`}>{pending ? t("读取中") : entry.meta}</span>
+                    <span className={`truncate text-[14px] leading-[22px] tracking-[0.014px] ${entry.disabled ? "text-[color:var(--bc-content-quaternary)]" : "text-[color:var(--bc-content-primary)]"}`}>{entry.name}</span>
+                    <span className={`truncate text-[12px] leading-[20px] tracking-[0.012px] ${entry.disabled ? "text-[color:var(--bc-content-quaternary)]" : "text-[color:var(--bc-content-secondary)]"}`}>{pending ? t("读取中") : entry.meta}</span>
                   </span>
                   {/* 可下钻的条目（文件夹 / SharePoint 站点）hover 时右侧浮出 16px 右箭头（Figma 9622:48234 的 Direction right-large）。
                       平时不占视觉噪音，键盘聚焦时同样出现，方便只靠键盘的人知道这里能进。 */}
@@ -658,7 +658,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
                 </div>
               );
             })}
-            {!cloudVisibleEntries.length && <p className="py-[40px] text-center text-[14px] text-[rgba(0,0,0,0.38)]">{t("没有匹配的文件")}</p>}
+            {!cloudVisibleEntries.length && <p className="py-[40px] text-center text-[14px] text-[color:var(--bc-content-tertiary)]">{t("没有匹配的文件")}</p>}
           </div>
         </div>
         )}

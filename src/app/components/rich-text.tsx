@@ -546,14 +546,14 @@ export const RICH_TEXT_CSS = `
 @keyframes acrtIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .acrt{
   --acrt-body-size:14px;--acrt-body-lh:24px;--acrt-code-size:12px;--acrt-code-lh:20px;
-  color:rgba(0,0,0,.88);
+  color:var(--bc-content-primary);
   font-family:var(--app-font-sans);
   font-size:var(--acrt-body-size);line-height:var(--acrt-body-lh);
   overflow-wrap:anywhere;
 }
 .acrt--animate{animation:acrtIn 180ms ease-out both}
 .acrt h1,.acrt h2,.acrt h3,.acrt h4,.acrt h5,.acrt h6{
-  color:rgba(0,0,0,.88);font-family:var(--app-font-sans);margin:0;
+  color:var(--bc-content-primary);font-family:var(--app-font-sans);margin:0;
 }
 /* 标题层级严格按 Figma 2759:15863：26/24/22/20/18/16，上边距 24/24/24/16/16/16 */
 .acrt h1{font-size:26px;line-height:34px;font-weight:600;margin-top:24px}
@@ -595,25 +595,25 @@ export const RICH_TEXT_CSS = `
 .acrt .acrt-inline-code{
   font-family:var(--app-font-mono);
   font-size:var(--acrt-code-size);line-height:var(--acrt-code-lh);
-  color:rgba(0,0,0,.6);background:#F2F2F2;border-radius:4px;margin-inline:4px;padding-inline:4px;
+  color:var(--bc-content-secondary);background:var(--bc-bg-gray-default);border-radius:4px;margin-inline:4px;padding-inline:4px;
 }
 .acrt img{display:block;max-width:100%;height:auto;border-radius:8px;border:1px solid #E6E6E6;margin-top:16px}
 /* 复制按钮里的勾图标：覆盖正文图片样式，保证在 24px 按钮内垂直居中、无边框圆角 */
 .acrt .acrt-icon-btn img.acrt-copy-check{margin:0;border:0;border-radius:0;width:16px;height:16px;max-width:none}
 .acrt-code{border-radius:8px;margin:16px 0 0;overflow:hidden;border:1px solid #F2F2F2}
-.acrt-code-head{display:flex;align-items:center;justify-content:space-between;background:#F7F7F7;padding:8px 12px;color:rgba(0,0,0,.88);font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);letter-spacing:.001em}
+.acrt-code-head{display:flex;align-items:center;justify-content:space-between;background:var(--bc-bg-gray-default);padding:8px 12px;color:var(--bc-content-primary);font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);letter-spacing:.001em}
 .acrt-code-body{display:block;margin:0;padding:12px 16px;background:#fff;overflow-x:auto;white-space:pre;word-break:normal;tab-size:2;font-family:var(--app-font-mono);font-size:var(--acrt-code-size);line-height:var(--acrt-code-lh)}
-.acrt-tok--comment{color:rgba(0,0,0,.38)}
+.acrt-tok--comment{color:var(--bc-content-tertiary)}
 .acrt-tok--keyword{color:#8B5CF6}
 .acrt-tok--fn{color:#13C2C2}
 .acrt-tok--var{color:#F5222D}
 .acrt-tok--string{color:#22C55E}
 .acrt-tok--number{color:#F97316}
 .acrt-table-block{margin:16px 0 0;border-radius:8px;overflow:hidden;border:1px solid #F2F2F2}
-.acrt-table-head{display:flex;align-items:center;justify-content:space-between;background:#F7F7F7;border-bottom:1px solid #F2F2F2;padding:8px 12px;font-size:14px;line-height:22px;font-weight:var(--font-weight-medium)}
+.acrt-table-head{display:flex;align-items:center;justify-content:space-between;background:var(--bc-bg-gray-default);border-bottom:1px solid #F2F2F2;padding:8px 12px;font-size:14px;line-height:22px;font-weight:var(--font-weight-medium)}
 .acrt-table-tools{display:flex;align-items:center;gap:8px}
 .acrt-icon-btn{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;opacity:.6;cursor:pointer;transition:background .15s,opacity .15s}
-.acrt-icon-btn:hover{background:var(--Background-Gray-Hover,#E6E6E6);opacity:1}
+.acrt-icon-btn:hover{background:var(--bc-bg-gray-hover);opacity:1}
 .acrt-table-wrap{overflow-x:auto}
 .acrt-table{border-collapse:collapse;width:100%}
 .acrt-table th{background:#fff;padding:8px 12px;font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);text-align:left}

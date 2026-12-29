@@ -160,7 +160,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
     resetAttachments(task.attachments ?? []);
   }, [task.id, resetAttachments]);
 
-  const label = "font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]";
+  const label = "font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)]";
 
   // 会话页与自动化任务页共用一套尺寸规则（见 use-detail-panel-width）：
   // 默认 = 内容区 50%（夹 320~720），可拖左边缘手动改宽；
@@ -207,12 +207,12 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             aria-label={t("返回任务列表")}
             title={t("返回")}
             onClick={onClose}
-            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
+            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <img src="/assets/automation-back-left.svg" alt="" className="size-[20px]" />
           </button>
         )}
-        <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+        <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
           {t("自动化任务")}
         </span>
         {/* 已结束的任务保留「更多」入口（编辑 / 立即执行 / 执行记录 / 删除），只是不给暂停 / 启用 */}
@@ -222,7 +222,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             aria-label={t(task.status === "已暂停" ? "启用任务" : "暂停任务")}
             title={t(task.status === "已暂停" ? "启用" : "暂停")}
             onClick={() => onOperate(task.status === "已暂停" ? "启用" : "暂停", task)}
-            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
+            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <img
               src={task.status === "已暂停" ? "/assets/automation-start.svg" : "/assets/automation-pause.svg"}
@@ -236,7 +236,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           aria-label={t("更多操作")}
           title={t("更多")}
           onClick={event => { const trigger = event.currentTarget; setMoreAnchor(current => current ? null : trigger); }}
-          className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
+          className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <img src="/assets/automation-more.svg" alt="" className="size-[20px]" />
         </button>
@@ -246,7 +246,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             aria-label={t("关闭详情")}
             title={t("关闭")}
             onClick={onClose}
-            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
+            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             {/* 关闭图标用 0.88 的深色版：与左侧「暂停 / 更多」两个 20px 0.88 图标同色，
                 公共的 f802d.svg 是 0.6，只适合弹窗标题栏 */}
@@ -269,7 +269,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                   key={operation.label}
                   type="button"
                   onClick={() => { setMoreAnchor(null); onOperate(operation.label, task); }}
-                  className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]"
+                  className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"
                 >
                   <img src={`/assets/${operation.icon}`} alt="" className="size-[16px] shrink-0" />
                   <span className="whitespace-nowrap">{t(operation.label)}</span>
@@ -292,7 +292,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
               type="button"
               onClick={() => setTab(item)}
               aria-pressed={tab === item}
-              className={`flex h-[32px] shrink-0 cursor-pointer items-center gap-[10px] rounded-[4px] px-[8px]  text-[14px] font-normal leading-[22px] tracking-[0.014px] ${tab === item ? "bg-[#f7f7f7] text-[rgba(0,0,0,0.88)]" : "bg-transparent text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"}`}
+              className={`flex h-[32px] shrink-0 cursor-pointer items-center gap-[10px] rounded-[4px] px-[8px]  text-[14px] font-normal leading-[22px] tracking-[0.014px] ${tab === item ? "bg-[var(--bc-bg-gray-selected)] text-[color:var(--bc-content-primary)]" : "bg-transparent text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"}`}
             >
               {t(item)}
             </button>
@@ -303,7 +303,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           task.records?.length ? (
             <RunRecordList records={task.records} onLocate={onLocateRun} canLocate={canLocateRun} />
           ) : (
-            <div className="flex flex-1 flex-col items-center pt-[64px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)]">
+            <div className="flex flex-1 flex-col items-center pt-[64px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-tertiary)]">
               {t("暂无执行记录")}
             </div>
           )
@@ -312,7 +312,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             {/* 自动化任务名称（Figma 9899:37780 FormCell）：32 高描边框 + 右下字数 2/30 */}
             <div className="flex flex-col gap-[8px]">
               <div className="flex items-center gap-[8px] pl-[12px]">
-                <span className=" text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+                <span className=" text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
                   {t("自动化任务名称")}
                 </span>
               </div>
@@ -324,9 +324,9 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                     onChange={event => patchDraft({ title: event.target.value })}
                     placeholder={t("名称")}
                     aria-label={t("自动化任务名称")}
-                    className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.38)]"
+                    className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-tertiary)]"
                   />
-                  <span className="shrink-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
+                  <span className="shrink-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">
                     {draft.title.length}/30
                   </span>
                 </div>
@@ -367,7 +367,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                         value={draft.prompt}
                         onChange={event => patchDraft({ prompt: event.target.value })}
                         placeholder={t("希望我干什么？")}
-                        className="block min-h-[22px] w-full shrink-0 resize-none bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)] [field-sizing:content]"
+                        className="block min-h-[22px] w-full shrink-0 resize-none bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)] [field-sizing:content]"
                       />
                     </div>
                     <div className="flex items-center gap-[8px] p-[8px]">
@@ -404,7 +404,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                 type="button"
                 aria-expanded={advOpen}
                 onClick={() => setAdvOpen(current => !current)}
-                className="ml-[8px] flex w-fit cursor-pointer items-center gap-[8px] rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]"
+                className="ml-[8px] flex w-fit cursor-pointer items-center gap-[8px] rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <span>{t("高级设置")}</span>
                 <img
@@ -470,7 +470,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           type="button"
           disabled={!dirty}
           onClick={handleSave}
-          className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] transition-colors hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99c3ff] disabled:text-[rgba(255,255,255,0.55)] disabled:hover:bg-[#99c3ff]"
+          className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] transition-colors hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99c3ff] disabled:text-[color:var(--bc-content-fixed-white-secondary)] disabled:hover:bg-[#99c3ff]"
         >
           {t("保存")}
         </button>

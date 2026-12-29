@@ -2,6 +2,37 @@
 
 具体组件的尺寸、颜色、交互规则。改 UI 前先读对应小节；新增稳定的设计规则时追加到这里。
 
+## Neutral color semantic tokens
+
+Source of truth: [Component / Color variables](https://www.figma.com/design/y21zbbghAbCSIgAX9OkYdi/Component?node-id=14328-811&view=variables). The neutral primitive palette remains solid. The semantic background and dynamic content colors below reference **Neutral Color/Gray15**, which is #181818 in Light and #FAFAFA in Dark, at the specified alpha. The Container remains the solid Neutral Color/base (#FFFFFF / #101010).
+
+### Gray background
+
+| Figma semantic variable | CSS custom property | Light alpha | Dark alpha |
+| --- | --- | ---: | ---: |
+| Background/Gray/Default | `--bc-bg-gray-default` | 4% | 9% |
+| Background/Gray/Hover | `--bc-bg-gray-hover` | 6% | 12% |
+| Background/Gray/Selected | `--bc-bg-gray-selected` | 5% | 10% |
+| Background/Gray/Pressed | `--bc-bg-gray-pressed` | 15% | 25% |
+| Background/Gray/Disable | `--bc-bg-gray-disabled` | 4% | 9% |
+| Background/Gray/Container | `--bc-bg-gray-container` | solid #FFFFFF | solid #101010 |
+| Background/Gray/Spotlight | `--bc-bg-gray-spotlight` | solid #181818 | solid #FAFAFA |
+
+Hover low and Disable Special have been retired. Use Hover and Disable instead. Use Selected for a persistent current or selected item (such as sidebar navigation); it is intentionally only one percentage point stronger than Default and is not the temporary Hover or Pressed state. Apply the alpha to the **background color**, never to the whole element (which would fade its contents). A hoverable card and its nested action may both use Hover: the child's alpha blends against the card's existing surface, producing visible nested feedback rather than replacing it with the same solid gray. On an opaque base these new colors are intentionally close to, not necessarily identical to, the prior neutral colors. For an opaque mask, sticky header, or overlapping action, compose Container as the solid bottom fill and Default or Hover above it; do not invent a second semantic gray or make the mask translucent. The CSS opaque helpers are derived from the same token, not separate design colors.
+
+### Dynamic neutral content (text and monochrome icons)
+
+| Figma semantic variable | CSS custom property | Light alpha | Dark alpha |
+| --- | --- | ---: | ---: |
+| Content Dynamic/black to White/Primary | `--bc-content-primary` | 88% | 92% |
+| Content Dynamic/black to White/Secondary | `--bc-content-secondary` | 60% | 55% |
+| Content Dynamic/black to White/Tertiary | `--bc-content-tertiary` | 38% | 36% |
+| Content Dynamic/black to White/Quaternary | `--bc-content-quaternary` | 26% | 22% |
+
+Use the content token matching the semantic hierarchy for text or monochrome icons; apply alpha to the paint, not the element. For example, a title or main message uses Primary, secondary information uses Secondary, less prominent metadata uses Tertiary or Quaternary according to the design. Fixed white content on colored surfaces keeps its original visual value: `--bc-content-fixed-white-primary` 98%, Secondary 55%, Tertiary 36%, Quaternary 22% in both modes. Do not remap intentional fixed white or black to a dynamic neutral token. Preserve brand and functional colors, borders, shadows, illustrations, charts, and other distinct roles. Do not replace every matching hex value indiscriminately: select tokens by the property's role and the actual design. Do not change layout, typography, icon geometry, interaction behavior, or unrelated components.
+
+New and migrated components must use the shared CSS variables for these roles rather than hardcoded neutral colors or duplicate hover variants. Validate both themes, including nested hover, disabled controls and text readability; where existing components use an ambiguous color, confirm its intended role before migration. Brand Full and Low Full remain unchanged.
+
 ## Operation menus
 
 Use `src/app/components/operation-menu.tsx` for operation-menu positioning.
@@ -18,7 +49,7 @@ Use `src/app/components/operation-menu.tsx` for operation-menu positioning.
 
 Primary sidebar navigation uses the same `"PingFang SC", sans-serif` font family,
 14px font size, and 22px line height in both states. Selection changes weight
-from 400 to 500 and preserves the existing selected background; do not switch
+from 400 to 500 and uses `var(--bc-bg-gray-selected)` for the existing selected background; do not switch
 font-file aliases or increase the size.
 
 ## Demo mode
@@ -131,7 +162,7 @@ menu, not as a separate toolbar button. The add menu is two levels, 240px wide i
 both panels: 添加文件 (hover/focus opens the file-source submenu: 上传本地文件,
 从产物中添加, 从项目资料中添加 when a project exists, then a separator and
 OneDrive / Outlook / SharePoint), 专家, 技能, 连接器 when connectors are available,
-then a separator and 来源. Keep the hovered or expanded row at `#f2f2f2`; opening
+then a separator and 来源. Keep the hovered or expanded row at `var(--bc-bg-gray-hover)`; opening
 another submenu replaces the current one, and moving into the submenu across the
 4px gap must not close it. 专家, 技能, and 来源 are placeholder toasts until those
 features exist.
@@ -181,8 +212,9 @@ so it sits 8px from the row's right edge.
 
 Group headings (Pinned, Projects, Tasks) have no whole-row hover fill; retain
 existing row and selected states. The standalone Pinned More, Projects add
-and collapse-all heading icon buttons use the same light hover fill (#f2f2f2)
-as ordinary task/project rows, not the deeper in-row action hover. The Projects
+and collapse-all heading icon buttons use the same `var(--bc-bg-gray-hover)`
+as ordinary task/project rows and nested in-row actions; the alpha composes
+with an already-hovered parent. The Projects
 add button appears on heading hover or focus (always accessible on the touch
 drawer). When collapse-all exists, it stays at the right edge and add appears
 to its left; otherwise add appears at the right edge. Show the Pinned
@@ -303,7 +335,7 @@ When the sidebar is collapsed (desktop) or the hamburger trigger is shown (narro
 
 The Skills and Experts tabs use the same header pattern and responsive
 behaviour as the Projects list: tabs on the left, then the shared
-`ListPageSearch` (256×32 `#f7f7f7` field at ≥800px; below 800px a 32px icon
+`ListPageSearch` (256×32 `var(--bc-bg-gray-default)` field at ≥800px; below 800px a 32px icon
 button that expands an input and collapses again when cleared and blurred) and
 a primary create button on the right. The create button is a blue text button
 with a plus icon ("创建技能" / "创建专家") at ≥560px and collapses to a 32×32
@@ -416,7 +448,7 @@ import { AgentProcess } from "@/app/components/agent-process";
 ```
 
 - 工具图标统一登记在 [tool-icons.json](../server/tool-icons.json)。通过 `toolIcon(name, fallback)` 解析真实调用，计划意图仅作占位。行情、天气、联网检索用搜索图标，网页正文用读取图标。分组标题对应具体操作时沿用该操作的图标，失败时优先显示失败图标。新增工具同步补充映射和回归用例。
-- 每次任务使用新的 key，同一任务持续追加阶段和动作。只传已发生的动作。最后一阶段从 `pendingFrom` 开始的动作正在执行，索引从 0 开始。省略时表示已有动作都已结束。失败动作使用 `fail` 或 `react-fail` 图标并写明原因。
+- 每次任务使用新的 key，同一任务持续追加阶段和动作。只传已发生的动作。最后一阶段从 `pendingFrom` 开始的动作正在执行，索引从 0 开始。省略时表示已有动作都已结束。失败动作使用 `fail` 或 `react-fail` 图标并写明原因。 用户主动取消意图确认、连接器或授权时，统一用 `react-cancel`（[Figma 终止线 16px](https://www.figma.com/design/lozdW8OTkgL8sM546gweEm/AI-Chat-Component?node-id=9140-34485)）；这是取消记录，不要复用失败图标或替换关闭按钮。原图已带38%透明度，不重复叠加。
 - 执行时先显示阶段说明，再逐条展示动作。完成后整段收起，点击用时回看。没有计时数据时公共组件显示「执行过程」。停止时传 `stopped`，保留已经发生的记录。历史回放传 `instant`。正文需要等动画结束时用 `onClosed` 控制显示。
 - 单个动作直接展示。多个动作默认收成一组，每组可独立展开。展开的操作行与工具组左对齐，无缩进、无竖线。展开时向上箭头常显，收起时仅悬停或键盘聚焦显示箭头。保留按钮的键盘操作和 `aria-expanded`。
 - 已停止且没有引导内容、说明或动作时，仅显示「已停止生成」文本，不显示箭头，不提供空的展开按钮。

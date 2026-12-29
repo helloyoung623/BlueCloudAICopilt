@@ -239,7 +239,7 @@ function WorkbenchPanel({
               data-workbench-compact-back
               onClick={onClose}
               aria-label={t("返回")}
-              className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]"
+              className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <span aria-hidden className="relative size-[16px] shrink-0">
                 <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/automation-back-left.svg" />
@@ -254,7 +254,7 @@ function WorkbenchPanel({
               data-sidebar-expand-trigger
               onClick={onSidebarToggle}
               aria-label={t("展开侧边栏")}
-              className="relative ml-[4px] flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]"
+              className="relative ml-[4px] flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <span aria-hidden className="relative size-[16px] shrink-0">
                 <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/0c886.svg" />
@@ -268,7 +268,7 @@ function WorkbenchPanel({
               value={draft.name}
               maxLength={WORKBENCH_NAME_MAX_LENGTH}
               onChange={event => setDraft({ ...draft, name: clampWorkbenchName(event.target.value) })}
-              className="min-w-0 flex-1 rounded-[4px] border border-[#e6e6e6] px-[4px] text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)] outline-none"
+              className="min-w-0 flex-1 rounded-[4px] border border-[#e6e6e6] px-[4px] text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)] outline-none"
             />
           ) : editingTitle ? (
             <input
@@ -286,10 +286,10 @@ function WorkbenchPanel({
                   setEditingTitle(false);
                 }
               }}
-              className="min-w-0 flex-1 rounded-[4px] border border-[#e6e6e6] px-[4px] text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)] outline-none"
+              className="min-w-0 flex-1 rounded-[4px] border border-[#e6e6e6] px-[4px] text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)] outline-none"
             />
           ) : (
-            <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">
+            <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)]">
               {doc?.name || (building && draftPage?.title) || t("工作台")}
             </span>
           )}
@@ -315,7 +315,7 @@ function WorkbenchPanel({
                 aria-label={t(fullscreen ? "退出全屏" : "全屏")}
                 aria-pressed={fullscreen}
                 data-workbench-fullscreen={fullscreen ? "on" : "off"}
-                className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6]"
+                className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img
                   // 注意仓库里这两个素材的名字和内/外是反的：taskpanel-collapse 是朝外的「全屏」，
@@ -334,7 +334,7 @@ function WorkbenchPanel({
                 type="button"
                 onClick={requestClose}
                 aria-label={t("关闭")}
-                className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6]"
+                className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src="/assets/automation-close.svg" alt="" className="size-[16px]" />
               </button>
@@ -352,7 +352,7 @@ function WorkbenchPanel({
           data-workbench-close-confirm=""
           className="w-[200px] overflow-visible rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
-          <div className="px-[8px] py-[6px] text-[12px] font-normal leading-[18px] text-[rgba(0,0,0,0.6)]">
+          <div className="px-[8px] py-[6px] text-[12px] font-normal leading-[18px] text-[color:var(--bc-content-secondary)]">
             {t("有未保存的修改，关闭后会丢失。")}
           </div>
           <button
@@ -360,7 +360,7 @@ function WorkbenchPanel({
             role="menuitem"
             data-workbench-close-resume
             onClick={() => setConfirmClose(false)}
-            className="flex w-full cursor-pointer items-center rounded-[8px] px-[8px] py-[7px] text-left text-[13px] leading-[20px] text-[rgba(0,0,0,0.88)] hover:bg-[#f7f7f7]"
+            className="flex w-full cursor-pointer items-center rounded-[8px] px-[8px] py-[7px] text-left text-[13px] leading-[20px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             {t("继续编辑")}
           </button>
@@ -374,7 +374,7 @@ function WorkbenchPanel({
               setSaveError(false);
               onClose();
             }}
-            className="flex w-full cursor-pointer items-center rounded-[8px] px-[8px] py-[7px] text-left text-[13px] leading-[20px] text-[#d93025] hover:bg-[#f7f7f7]"
+            className="flex w-full cursor-pointer items-center rounded-[8px] px-[8px] py-[7px] text-left text-[13px] leading-[20px] text-[#d93025] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             {t("放弃修改并关闭")}
           </button>
@@ -386,12 +386,12 @@ function WorkbenchPanel({
           data-workbench-edit-bar
           data-workbench-edit-state={dirty ? "dirty" : "saved"}
         >
-          <span className={`flex items-center gap-[6px] text-[11px] font-normal leading-[16px] ${dirty ? "text-[#b26a00]" : "text-[rgba(0,0,0,0.38)]"}`}>
+          <span className={`flex items-center gap-[6px] text-[11px] font-normal leading-[16px] ${dirty ? "text-[#b26a00]" : "text-[color:var(--bc-content-tertiary)]"}`}>
             <span aria-hidden className={`size-[6px] rounded-full ${dirty ? "bg-[#f5a623]" : "bg-[#34c759]"}`} />
             {dirty ? t("有未保存的修改") : t("已保存")}
           </span>
           <div className="flex shrink-0 items-center gap-[4px]">
-            <span className="text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">
+            <span className="text-[11px] font-normal leading-[16px] text-[color:var(--bc-content-tertiary)]">
               {saveError ? t("保存失败，请重试") : version ? `${t("当前")} v${version}` : ""}
             </span>
             {/* 撤销 / 保存只在编辑态出现；只读态的标题栏保持原样（只有「更多」「关闭」） */}
@@ -399,7 +399,7 @@ function WorkbenchPanel({
               type="button"
               data-workbench-edit-cancel
               onClick={cancelEditing}
-              className="cursor-pointer rounded-[4px] px-[6px] py-[2px] text-[12px] font-normal leading-[18px] text-[rgba(0,0,0,0.6)] hover:bg-[#e6e6e6]"
+              className="cursor-pointer rounded-[4px] px-[6px] py-[2px] text-[12px] font-normal leading-[18px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               {t("撤销")}
             </button>
@@ -408,7 +408,7 @@ function WorkbenchPanel({
               data-workbench-edit-save
               disabled={!dirty || saving}
               onClick={() => void commitDraft()}
-              className="cursor-pointer rounded-[4px] px-[6px] py-[2px] text-[12px] font-medium leading-[18px] text-[#1E63F5] hover:bg-[#e6e6e6] disabled:cursor-not-allowed disabled:text-[rgba(0,0,0,0.38)] disabled:hover:bg-transparent"
+              className="cursor-pointer rounded-[4px] px-[6px] py-[2px] text-[12px] font-medium leading-[18px] text-[#1E63F5] hover:bg-[var(--bc-bg-gray-hover)] disabled:cursor-not-allowed disabled:text-[color:var(--bc-content-tertiary)] disabled:hover:bg-transparent"
             >
               {saving ? t("保存中") : t("保存")}
             </button>
@@ -430,7 +430,7 @@ function WorkbenchPanel({
               (window as unknown as { __wbRipple?: { snapshot(): { frames: number } } }).__wbRipple = api;
             }}
           />
-          <span className="text-[13px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)]">
+          <span className="text-[13px] font-normal leading-[20px] text-[color:var(--bc-content-tertiary)]">
             {draftPage?.retry ? t("正在重新编排页面") : t("生成中")}
           </span>
         </div>
@@ -444,7 +444,7 @@ function WorkbenchPanel({
               <WorkspaceRenderer doc={doc ?? null} ops={ops} spec={spec ?? draftPage?.spec} />
             )}
             {!generating && !editing && !spec && (
-              <p className="mt-[12px] text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">
+              <p className="mt-[12px] text-[11px] font-normal leading-[16px] text-[color:var(--bc-content-tertiary)]">
                 {liveCount > 0
                   ? t("数值来自公开数据源，打开面板时刷新")
                   : t("接入数据源后，这里的字段会显示实时数值")}
@@ -454,8 +454,8 @@ function WorkbenchPanel({
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[4px] px-[24px] text-center" data-workbench-empty>
-          <span className="text-[13px] font-medium leading-[20px] text-[rgba(0,0,0,0.6)]">{t("还没有生成工作台")}</span>
-          <span className="text-[12px] font-normal leading-[18px] text-[rgba(0,0,0,0.38)]">
+          <span className="text-[13px] font-medium leading-[20px] text-[color:var(--bc-content-secondary)]">{t("还没有生成工作台")}</span>
+          <span className="text-[12px] font-normal leading-[18px] text-[color:var(--bc-content-tertiary)]">
             {t("在对话框里描述你要盯的数据，这里会显示模块结构")}
           </span>
         </div>

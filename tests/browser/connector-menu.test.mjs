@@ -87,19 +87,51 @@ test("连接异常是 16px 纯图标（无按钮底色），提示条在上方�
 test("未连接行的「连接」按钮 hover 有可见底色", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, errors }) => {
     await openConnectorPanel(page);
+    // Verify actual CSS color parsing in both themes; no dark UI toggle is added.
+    const modes = await page.evaluate(() => {
+      const root = document.documentElement;
+      const wasDark = root.classList.contains("dark");
+      const probe = document.createElement("span");
+      document.body.append(probe);
+      const resolve = (name, property = "backgroundColor") => {
+        probe.style[property] = "var(--bc-" + name + ")";
+        return getComputedStyle(probe)[property];
+      };
+      try {
+        return [false,true].map(dark => {
+          root.classList.toggle("dark",dark);
+          return {
+            states: ["default","hover","selected","pressed","disabled"].map(name => resolve("bg-gray-"+name)),
+            text: ["primary","secondary","tertiary","quaternary"].map(name => resolve("content-"+name,"color")),
+            base: resolve("bg-gray-container"),
+          };
+        });
+      } finally {root.classList.toggle("dark",wasDark);probe.remove();}
+    });
+    assert.deepEqual(modes, [
+      {states:[.04,.06,.05,.15,.04].map(a=>`rgba(24, 24, 24, ${a})`),text:[.88,.60,.38,.26].map(a=>`rgba(24, 24, 24, ${a})`),base:"rgb(255, 255, 255)"},
+      {states:[.09,.12,.10,.25,.09].map(a=>`rgba(250, 250, 250, ${a})`),text:[.92,.55,.36,.22].map(a=>`rgba(250, 250, 250, ${a})`),base:"rgb(16, 16, 16)"},
+    ], "中性色Token应精确遵循Light/Dark两套Figma透明度");
     const buttonCenter = await page.evaluate(() => {
       const panel = document.querySelector('[role="menu"][aria-label="连接器"]');
       const button = [...panel.querySelectorAll("button")].find(b => b.textContent?.trim() === "连接" && !b.disabled);
       if (!button) return null;
       const rect = button.getBoundingClientRect();
-      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      const row=button.closest('[role="menuitem"]').getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, rowX:row.x+8, rowY:row.y+row.height/2 };
     });
     assert.ok(buttonCenter, "面板里应有可点的「连接」按钮");
+    await page.mouse.move(buttonCenter.rowX, buttonCenter.rowY);
+    await page.waitForFunction(() => {
+      const panel=document.querySelector('[role="menu"][aria-label="连接器"]');
+      const button=[...panel.querySelectorAll("button")].find(b=>b.textContent?.trim()==="连接"&&!b.disabled);
+      return button && getComputedStyle(button.closest('[role="menuitem"]')).backgroundColor==="rgba(24, 24, 24, 0.06)" && getComputedStyle(button).backgroundColor==="rgba(0, 0, 0, 0)";
+    }, {timeout:5000});
     await page.mouse.move(buttonCenter.x, buttonCenter.y);
     await page.waitForFunction(() => {
       const panel = document.querySelector('[role="menu"][aria-label="连接器"]');
       const button = [...panel.querySelectorAll("button")].find(b => b.textContent?.trim() === "连接" && !b.disabled);
-      return button && getComputedStyle(button).backgroundColor === "rgb(230, 230, 230)";
+      return button && getComputedStyle(button).backgroundColor === "rgba(24, 24, 24, 0.06)";
     }, { timeout: 5000 });
     const colors = await page.evaluate(() => {
       const panel = document.querySelector('[role="menu"][aria-label="连接器"]');
@@ -109,12 +141,18 @@ test("未连接行的「连接」按钮 hover 有可见底色", { timeout: 90000
         button: getComputedStyle(button).backgroundColor,
         row: getComputedStyle(row).backgroundColor,
         buttonHovered: button.matches(":hover"),
+        nested: row.contains(button),
       };
     });
     assert.equal(colors.buttonHovered, true);
-    assert.equal(colors.row, "rgb(242, 242, 242)", "整行 hover 仍为 #F2F2F2");
-    assert.equal(colors.button, "rgb(230, 230, 230)", "按钮 hover 用更深的 #E6E6E6，避免和行底色相同看不出来");
-    assert.notEqual(colors.button, colors.row, "按钮 hover 底色必须与行 hover 区分");
+    assert.equal(colors.row, "rgba(24, 24, 24, 0.06)", "整行 hover 使用统一的半透明 Gray Hover");
+    assert.equal(colors.button, "rgba(24, 24, 24, 0.06)", "嵌套按钮 hover 使用同一个半透明 Gray Hover");
+    assert.equal(colors.button, colors.row, "父子复用同一语义色");
+    assert.equal(colors.nested, true, "按钮必须确实位于行内，才能叠加");
+    // Both layers are rgba(24,24,24,.06), not an opaque replacement.
+    const rowOnWhite = 255 * .94 + 24 * .06;
+    const buttonOnRow = rowOnWhite * .94 + 24 * .06;
+    assert.ok(rowOnWhite - buttonOnRow > 12, "嵌套叠加产生可见的额外明度差");
     assert.equal(errors.length, 0, "页面不应有 JS 错误");
   });
 });

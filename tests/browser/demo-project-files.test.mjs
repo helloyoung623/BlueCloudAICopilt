@@ -374,7 +374,7 @@ test("来源文件夹不再下钻：hover 行出现跳转按钮，hover 按钮�
     // hover 跳转按钮：底色 #E6E6E6，并在按钮下方出现小 tips「去 OneDrive 查看」
     // （Figma 小_tips：深底 #181818、4px 圆角、12px、白字 rgba(255,255,255,0.98)）。
     await jump.hover();
-    await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-folder-jump="source-folder-demo"]')).backgroundColor === "rgb(230, 230, 230)", { timeout: 5000 });
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-folder-jump="source-folder-demo"]')).backgroundColor === "rgba(24, 24, 24, 0.06)", { timeout: 5000 });
     // Radix Tooltip 的 Content 内含一份供屏幕阅读器/悬停保持用的隐藏副本，textContent 会重复一遍，用 includes 判定。
     await page.waitForFunction(() => [...document.querySelectorAll("div")].some(node => node.textContent?.includes("去 OneDrive 查看") && getComputedStyle(node).backgroundColor === "rgb(24, 24, 24)"), { timeout: 5000 });
     const tip = await page.evaluate(() => {
@@ -402,7 +402,7 @@ test("来源文件夹不再下钻：hover 行出现跳转按钮，hover 按钮�
         nextDivider: next ? getComputedStyle(next).borderTopColor : null,
       };
     });
-    assert.equal(hoverStyle.cellBg, "rgb(242, 242, 242)", "hover 行背景应为 #F2F2F2");
+    assert.equal(hoverStyle.cellBg, "rgba(24, 24, 24, 0.06)", "hover 行使用统一 Gray Hover");
     assert.equal(hoverStyle.firstRadius, "8px", "hover 背景首列应有 8px 圆角");
     assert.equal(hoverStyle.lastRadius, "8px", "hover 背景末列应有 8px 圆角");
     assert.equal(hoverStyle.selfDivider, "rgba(0, 0, 0, 0)", "hover 行自身顶部分割线应隐藏");

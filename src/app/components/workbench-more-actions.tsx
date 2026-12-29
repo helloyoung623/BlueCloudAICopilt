@@ -194,7 +194,7 @@ export function WorkbenchMoreActions({
             aria-expanded={moreOpen}
             data-workbench-more={scope === "panel" ? "" : undefined}
             data-workbench-card-more={scope === "card" ? "" : undefined}
-            className={`flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6] ${triggerClassName}`}
+            className={`flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)] ${triggerClassName}`}
           >
             <img src="/assets/automation-more.svg" alt="" className="size-[16px]" />
           </button>
@@ -222,10 +222,10 @@ export function WorkbenchMoreActions({
                   closeMore();
                   item.onSelect();
                 }}
-                className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] hover:bg-[#f7f7f7]"
+                className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src={item.icon} alt="" className="size-[16px] shrink-0" />
-                <span className="whitespace-nowrap text-[rgba(0,0,0,0.88)]">{item.label}</span>
+                <span className="whitespace-nowrap text-[color:var(--bc-content-primary)]">{item.label}</span>
               </button>
             ))}
           </div>
@@ -249,27 +249,27 @@ export function WorkbenchMoreActions({
         >
           <div className="flex items-center gap-[8px] px-[16px] pt-[24px]">
             <img src="/assets/workbench-delete-error.svg" alt="" className="size-[24px] shrink-0" />
-            <DialogTitle className="min-w-0 flex-1 text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
+            <DialogTitle className="min-w-0 flex-1 text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
               {t("确定删除？")}
             </DialogTitle>
             <DialogClose asChild>
               <button
                 type="button"
                 aria-label={t("关闭删除工作台弹窗")}
-                className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
+                className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
               </button>
             </DialogClose>
           </div>
-          <p className="px-[16px] pb-0 pl-[32px] pt-[16px] text-[14px] font-normal leading-[22px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
+          <p className="px-[16px] pb-0 pl-[32px] pt-[16px] text-[14px] font-normal leading-[22px] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
             {t("确认删除“{name}”吗？删除后将不可恢复。").replace("{name}", name || t("工作台"))}
           </p>
           <div className="flex items-center justify-end gap-[24px] px-[16px] pb-[16px] pt-[16px]">
             <DialogClose asChild>
               <button
                 type="button"
-                className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"
+                className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 {t("取消")}
               </button>
@@ -281,7 +281,7 @@ export function WorkbenchMoreActions({
                 setConfirmDelete(false);
                 onDelete?.();
               }}
-              className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1]"
+              className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1]"
             >
               {t("确定")}
             </button>

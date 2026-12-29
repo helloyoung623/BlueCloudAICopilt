@@ -32,7 +32,7 @@
   border: 1px solid #1e63f5;
   border-radius: 999999px;
   background: white;
-  color: rgba(0, 0, 0, 0.88);
+  color: var(--bc-content-primary);
   box-shadow: 0 0 4px rgba(0, 0, 0, 0.08);
   font-size: 14px;
   line-height: 22px;
@@ -76,7 +76,7 @@
 }
 
 .toaster [data-sonner-toast][data-styled='true'] [data-description] {
-  color: rgba(0, 0, 0, 0.6);
+  color: var(--bc-content-secondary);
   line-height: 22px;
 }
 
@@ -123,7 +123,7 @@
 
 .toaster [data-sonner-toast][data-styled='true'] [data-button]:hover,
 .toaster [data-sonner-toast][data-styled='true'] [data-close-button]:hover {
-  background: #f7f7f7;
+  background: var(--bc-bg-gray-hover);
 }
 
 .toast-loading-icon {

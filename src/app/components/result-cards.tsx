@@ -226,13 +226,13 @@ export const RESULT_CARD_CSS = `
 .ac-wrap{width:100%;max-width:768px}
 /* Figma 7291:71683 / 7287:69977：padding 16px 8px 8px（底部 8px） */
 .ac-card{background:#fff;border:1px solid #F2F2F2;border-radius:20px;padding:16px 8px 8px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
-.ac-head{display:flex;align-items:center;gap:8px;padding:0 8px;color:rgba(0,0,0,.88);font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);letter-spacing:.001em;flex-shrink:0}
+.ac-head{display:flex;align-items:center;gap:8px;padding:0 8px;color:var(--bc-content-primary);font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);letter-spacing:.001em;flex-shrink:0}
 .ac-scroll{overflow-y:auto;max-height:560px}
 .ac-list{display:flex;flex-direction:column;gap:8px}
 .ac-files .ac-list{gap:0}
 .ac-file-row{position:relative;display:flex;align-items:flex-start;gap:8px;padding:8px;background:transparent;border-radius:8px;transition:background .15s}
 /* 仅 hover 显示灰底；点引用后按钮仍持有焦点，不能用 :focus-within，否则背景常显 */
-.ac-file-row:hover{background:#F2F2F2}
+.ac-file-row:hover{background:var(--bc-bg-gray-hover)}
 /* 7291:71599：图标始终按首行题名及元数据顶部定位，而不是长摘要整行居中。 */
 .ac-file-icon-slot{position:relative;width:32px;height:32px;flex-shrink:0;margin-top:5px}
 .ac-file-icon{width:32px;height:32px;flex-shrink:0;display:block;margin:0;border:0;border-radius:0;max-width:none}
@@ -240,8 +240,8 @@ export const RESULT_CARD_CSS = `
 .ac-file-icon--folder{width:40px;height:40px;margin:-4px}
 .ac-file-meta{display:flex;flex-direction:column;gap:0;min-width:0;flex:1}
 .ac-file-row--semantic .ac-file-meta{gap:4px}
-.ac-file-name{font-size:14px;line-height:22px;font-weight:400;color:#181818e0;letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ac-file-sub{font-size:12px;line-height:20px;font-weight:400;color:#18181899;letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-file-name{font-size:14px;line-height:22px;font-weight:400;color:var(--bc-content-primary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-file-sub{font-size:12px;line-height:20px;font-weight:400;color:var(--bc-content-secondary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Figma #7297:71883：操作区距行右边缘 8px、gap 4px、左渐隐 48px */
 .ac-card-actions{position:absolute;right:8px;top:0;bottom:0;display:flex;align-items:center;gap:4px;padding-left:48px;border-radius:0 8px 8px 0;background:linear-gradient(90deg,rgba(242,242,242,0) 0%,rgba(242,242,242,1) 18%);opacity:0;transition:opacity .15s;pointer-events:none}
 /* 语义摘要行的操作停在标题区；元数据行仍按设计垂直居中。 */
@@ -260,15 +260,15 @@ export const RESULT_CARD_CSS = `
 .ac-outlook-icon{width:24px;height:24px;display:block;margin:0;border:0;border-radius:0;max-width:none}
 .ac-mail-list{gap:8px}
 .ac-mail-row{position:relative;display:flex;align-items:flex-start;gap:8px;padding:8px;background:transparent;border-radius:8px;transition:background .15s}
-.ac-mail-row:hover{background:#F7F7F7}
+.ac-mail-row:hover{background:var(--bc-bg-gray-hover)}
 .ac-avatar{width:48px;height:48px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-size:20px;line-height:28px;font-weight:400;flex-shrink:0}
 .ac-mail-body{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
 .ac-mail-topline,.ac-mail-secondline{display:flex;align-items:center;gap:8px;min-width:0}
-.ac-mail-sender{font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);color:#181818e0;letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 88px;max-width:88px}
-.ac-mail-title{font-size:14px;line-height:22px;font-weight:400;color:#181818e0;letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
-.ac-mail-time{font-size:14px;line-height:22px;font-weight:400;color:#18181861;letter-spacing:.001em;white-space:nowrap;margin-left:auto;flex-shrink:0}
+.ac-mail-sender{font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);color:var(--bc-content-primary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 88px;max-width:88px}
+.ac-mail-title{font-size:14px;line-height:22px;font-weight:400;color:var(--bc-content-primary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.ac-mail-time{font-size:14px;line-height:22px;font-weight:400;color:var(--bc-content-tertiary);letter-spacing:.001em;white-space:nowrap;margin-left:auto;flex-shrink:0}
 .ac-mail-flag{width:16px;height:16px;display:block;margin:0;border:0;border-radius:0;max-width:none;flex-shrink:0}
-.ac-mail-text{font-size:14px;line-height:22px;font-weight:400;color:#18181861;letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-mail-text{font-size:14px;line-height:22px;font-weight:400;color:var(--bc-content-tertiary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ac-mail-actions{background:linear-gradient(90deg,rgba(247,247,247,0) 0%,#F7F7F7 18.2%);align-items:flex-start;top:6px;bottom:auto;padding-left:48px;border-radius:0 8px 8px 0;right:6px}
 .ac-outlook.ac-wide .ac-mail-actions{gap:8px;top:5px;right:5px}
 /* <560px（Outlook 窄版 7287:71083）：隐藏发件人头像 */

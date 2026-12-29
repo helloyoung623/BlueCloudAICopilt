@@ -66,7 +66,7 @@ test("高级设置按执行方式切换「运行于 / 项目」及各自下拉",
     if (runMenu.length === 1) {
       const hasDivider = await page.evaluate(() => {
         const menu = document.querySelector('[role="menu"][aria-label="运行于"]');
-        return !!menu && [...menu.children].some(node => node.className?.includes?.("bg-[#f2f2f2]"));
+        return !!menu && [...menu.children].some(node => node.className?.includes?.("bg-[var(--bc-bg-gray-hover)]"));
       });
       assert.ok(!hasDivider, "只有「新建一个任务」一项时不应显示分隔线");
     }

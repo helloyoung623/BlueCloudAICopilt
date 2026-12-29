@@ -145,7 +145,7 @@ test("演示用量按提问递减、按阈值变色，耗尽后阻止提问并�
       containerWidth: 32, containerHeight: 32, gaugeWidth: 20, gaugeHeight: 20, leftInset: 6, topInset: 6,
     });
     await page.hover(meter);
-    assert.equal(await page.$eval(meter, element => getComputedStyle(element).backgroundColor), "rgb(242, 242, 242)");
+    assert.equal(await page.$eval(meter, element => getComputedStyle(element).backgroundColor), "rgba(24, 24, 24, 0.06)");
     await page.mouse.move(800, 100);
     await page.waitForSelector(panel, { hidden: true });
     assert.equal(await page.$eval(meter, element => getComputedStyle(element).backgroundColor), "rgba(0, 0, 0, 0)");

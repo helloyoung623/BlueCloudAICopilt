@@ -15,8 +15,8 @@ export function AiHighlight({ text, file = false }: { text: string; file?: boole
 export const AI_HIGHLIGHT_CSS = `
 .ac-hl{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;max-width:100%;height:24px;padding:0 4px;border-radius:4px;background:linear-gradient(90deg,#F2F6FF 0%,#EDFFFF 17.482%,#FFF 100%)}
 .ac-hl-icon{display:block;flex-shrink:0;margin:0;border:0;border-radius:0;max-width:none}
-.ac-hl-text{font-size:12px;line-height:20px;font-weight:400;color:#181818e0;letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-hl-text{font-size:12px;line-height:20px;font-weight:400;color:var(--bc-content-primary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ac-hl--file{display:block;position:relative;width:max-content;height:auto;min-height:24px;padding:2px 4px}
 .ac-hl--file .ac-hl-icon{position:absolute;left:4px;top:7px}
-.ac-hl--file .ac-hl-text{display:block;font-size:12px;line-height:20px;color:#181818e0;letter-spacing:.001em;white-space:normal;overflow-wrap:anywhere;text-indent:16px;overflow:visible;text-overflow:clip}
+.ac-hl--file .ac-hl-text{display:block;font-size:12px;line-height:20px;color:var(--bc-content-primary);letter-spacing:.001em;white-space:normal;overflow-wrap:anywhere;text-indent:16px;overflow:visible;text-overflow:clip}
 `;

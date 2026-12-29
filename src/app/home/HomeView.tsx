@@ -59,7 +59,7 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
           <OperationMenu role="menu" gap={4} anchor={pickerRef.current?.querySelector("button") ?? null} className="flex w-[232px] flex-col overflow-y-auto rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
             <div className="flex max-h-[470px] w-full shrink-0 flex-col overflow-x-hidden overflow-y-auto py-[4px]">
               {projects.length === 0 && (
-                <div className="shrink-0 rounded-[8px] px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
+                <div className="shrink-0 rounded-[8px] px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">
                   {t("暂无项目")}
                 </div>
               )}
@@ -75,10 +75,10 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
                       onSelectProject(project.id);
                       setMenuOpen(false);
                     }}
-                    className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
+                    className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
                   >
                     <img src="/assets/d95df.svg" alt="" className="shrink-0" />
-                    <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] ${isSelected ? "font-medium" : "font-normal"}`}>
+                    <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${isSelected ? "font-medium" : "font-normal"}`}>
                       {project.name}
                     </span>
                     {isSelected && <img src="/assets/ecd73.svg" alt="" className="shrink-0" />}
@@ -95,10 +95,10 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
                   setMenuOpen(false);
                   setCreateProjectOpen(true);
                 }}
-                className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
+                className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src="/assets/eede2.svg" alt="" className="shrink-0" />
-                <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("新建项目")}</span>
+                <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("新建项目")}</span>
               </button>
               {selectedProject && <button
                 type="button"
@@ -107,24 +107,24 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
                   onSelectProject(null);
                   setMenuOpen(false);
                 }}
-                className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
+                className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src="/assets/92b7f.svg" alt="" className="shrink-0" />
-                <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("不选择项目")}</span>
+                <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("不选择项目")}</span>
               </button>}
             </div>
           </OperationMenu>
         )}
-        <div className="flex h-[40px] w-full items-center gap-[8px] overflow-hidden rounded-t-[16px] bg-[#f7f7f7] py-[4px] pl-[8px] pr-[4px]">
+        <div className="flex h-[40px] w-full items-center gap-[8px] overflow-hidden rounded-t-[16px] bg-[var(--bc-bg-gray-default)] py-[4px] pl-[8px] pr-[4px]">
           <button
             type="button"
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             onClick={() => { setMenuOpen(open => !open); setConnectorsOpen(false); }}
-            className={`flex min-w-0 cursor-pointer items-center gap-[8px] rounded-full px-[8px] py-[4px] transition-colors ${menuOpen ? "bg-[#e6e6e6]" : "hover:bg-[#e6e6e6]"}`}
+            className={`flex min-w-0 cursor-pointer items-center gap-[8px] rounded-full px-[8px] py-[4px] transition-colors ${menuOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
           >
             <img src="/assets/6bcaa.svg" alt="" className="shrink-0" />
-            <span className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+            <span className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
               {selectedProject?.name ?? t("选择项目")}
             </span>
           </button>
@@ -134,10 +134,10 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
             aria-haspopup="menu"
             aria-expanded={connectorsOpen}
             onClick={() => { setConnectorsOpen(open => !open); setMenuOpen(false); }}
-            className={`flex shrink-0 cursor-pointer items-center gap-[8px] rounded-full px-[8px] py-[4px] transition-colors ${connectorsOpen ? "bg-[#e6e6e6]" : "hover:bg-[#e6e6e6]"}`}
+            className={`flex shrink-0 cursor-pointer items-center gap-[8px] rounded-full px-[8px] py-[4px] transition-colors ${connectorsOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
           >
             <img src="/assets/connector-plug-dark.svg" alt="" className="size-[16px] shrink-0" />
-            <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("连接器")}</span>
+            <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("连接器")}</span>
           </button>
         </div>
         {connectorsOpen && connectorButtonRef.current && (
@@ -247,7 +247,7 @@ function HomeView({ suggestionRounds, onSuggestionsSeen, input, onInputChange, i
           <div className="home-greeting-scope flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-y-auto [@media(max-height:520px)]:hidden">
           <div className="flex flex-col items-center">
           <div className="shrink-0 flex items-baseline gap-[8px]">
-            <span className="home-greeting font-['PingFang SC'] text-[32px] font-medium leading-[42px] text-[rgba(0,0,0,0.88)] tracking-[0.032px]">{t("嗨，需要我为你做些什么？")}</span>
+            <span className="home-greeting font-['PingFang SC'] text-[32px] font-medium leading-[42px] text-[color:var(--bc-content-primary)] tracking-[0.032px]">{t("嗨，需要我为你做些什么？")}</span>
           </div>
           </div>
           </div>
@@ -257,9 +257,9 @@ function HomeView({ suggestionRounds, onSuggestionsSeen, input, onInputChange, i
           {usageNotice === null && (
             <div key={activeMode} className={`flex w-full flex-col items-start gap-[8px] px-[24px] pb-[12px] ${showSuggestions ? "" : "invisible"}`}>
               {suggestions.map(({ id, zh, en }, i) => (
-                <button key={id} data-suggestion-id={id} onClick={() => onSend(locale === "en" ? en : zh)} data-suggest-in style={suggestInStyle(12 + i * 6, 0.06 + i * 0.09)} className="flex w-full items-center gap-[10px] rounded-[8px] bg-transparent px-[8px] py-[8px] text-left transition-colors cursor-pointer hover:bg-[#f7f7f7]">
+                <button key={id} data-suggestion-id={id} onClick={() => onSend(locale === "en" ? en : zh)} data-suggest-in style={suggestInStyle(12 + i * 6, 0.06 + i * 0.09)} className="flex w-full items-center gap-[10px] rounded-[8px] bg-transparent px-[8px] py-[8px] text-left transition-colors cursor-pointer hover:bg-[var(--bc-bg-gray-hover)]">
                   <AIIcon uid={`s-${activeMode}-${i}`} />
-                  <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] whitespace-nowrap font-normal">{locale === "en" ? en : zh}</span>
+                  <span className="text-[14px] leading-[22px] text-[color:var(--bc-content-primary)] whitespace-nowrap font-normal">{locale === "en" ? en : zh}</span>
                 </button>
               ))}
             </div>
@@ -299,7 +299,7 @@ function HomeView({ suggestionRounds, onSuggestionsSeen, input, onInputChange, i
         </div>
       </div>
       <div className="flex h-[22px] shrink-0 items-center justify-center p-[4px] opacity-0">
-        <span className="text-[10px] text-[rgba(0,0,0,0.26)]">{t("内容由AI生成，请注意核实")}</span>
+        <span className="text-[10px] text-[color:var(--bc-content-quaternary)]">{t("内容由AI生成，请注意核实")}</span>
       </div>
     </div>
   );

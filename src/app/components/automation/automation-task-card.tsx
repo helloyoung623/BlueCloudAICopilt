@@ -37,7 +37,7 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
         event.preventDefault();
         onOpen(task);
       }}
-      className="group flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] p-[8px] text-left transition-colors hover:bg-[#f2f2f2] data-[menu-open=true]:bg-[#f2f2f2] data-[active=true]:bg-[#f2f2f2]"
+      className="group flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] p-[8px] text-left transition-colors hover:bg-[var(--bc-bg-gray-hover)] data-[menu-open=true]:bg-[var(--bc-bg-gray-hover)] data-[active=true]:bg-[var(--bc-bg-gray-selected)]"
       data-menu-open={moreAnchor ? "true" : undefined}
       data-active={active ? "true" : undefined}
       data-kubai-trigger="true"
@@ -51,10 +51,10 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
         size={32}
       />
       <div className="flex min-w-0 flex-1 flex-col gap-[4px]">
-        <span className="truncate text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+        <span className="truncate text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
           {task.title}
         </span>
-        <span className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+        <span className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
           {/* Figma 9872:63193 / 9872:63219：副标题是「时间 · 任务内容」，已暂停时前缀换成「已暂停 ·」；
               时间从 schedule 实时算，详情栏改完周期这里立刻跟着变 */}
           {cardSubtitle(task.schedule, task.prompt, task.status, task.title, t)}
@@ -73,7 +73,7 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
             event.stopPropagation();
             onOperate(task.status === "已暂停" ? "启用" : "暂停", task);
           }}
-          className="flex size-[32px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6]"
+          className="flex size-[32px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <img
             src={task.status === "已暂停" ? "/assets/automation-start.svg" : "/assets/automation-pause.svg"}
@@ -90,7 +90,7 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
             const trigger = event.currentTarget;
             setMoreAnchor(current => current ? null : trigger);
           }}
-          className="flex size-[32px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6]"
+          className="flex size-[32px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <img src="/assets/automation-more.svg" alt="" className="size-[20px]" />
         </button>
@@ -115,7 +115,7 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
                   setMoreAnchor(null);
                   onOperate(operation.label, task);
                 }}
-                className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]"
+                className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src={`/assets/${operation.icon}`} alt="" className="size-[16px] shrink-0" />
                 <span className="whitespace-nowrap">{t(operation.label)}</span>
@@ -162,17 +162,17 @@ function RunRecordList({ records, onLocate, canLocate }: { records: RunRecord[];
               <span className="absolute left-[3.5px] top-[18px] bottom-[-26px] w-px bg-[#e6e6e6]" />
             )}
           </span>
-          <div className="group flex min-w-0 flex-1 flex-col gap-[4px] rounded-[4px] px-[8px] py-[4px] hover:rounded-[8px] hover:bg-[#f2f2f2]">
-            <span className=" text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
+          <div className="group flex min-w-0 flex-1 flex-col gap-[4px] rounded-[4px] px-[8px] py-[4px] hover:rounded-[8px] hover:bg-[var(--bc-bg-gray-hover)]">
+            <span className=" text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">
               {record.time} · <span style={{ color: RUN_LABEL_COLOR[record.status] }}>{t(record.status)}</span>
             </span>
             {/* 正文最多显示 5 行，超出省略 */}
-            <span className="line-clamp-5 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+            <span className="line-clamp-5 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
               {record.text}
             </span>
             {record.duration && (
               <div className="flex items-center gap-[4px]">
-                <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
+                <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">
                   {t("耗时")}：{record.duration}
                 </span>
                 {/* 图钉：hover 记录行才出现（键盘聚焦也出现）+ hover 浅灰底；tips「定位到消息位置」 */}

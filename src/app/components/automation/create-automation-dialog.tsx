@@ -94,14 +94,14 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
         {/* 标题栏：padding 16px 24px */}
         <div className="flex w-full flex-col gap-[4px] px-[24px] py-[16px]">
           <div className="relative h-[24px] w-full">
-            <DialogTitle className=" text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">
+            <DialogTitle className=" text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[color:var(--bc-content-primary)]">
               {t("新建自动化任务")}
             </DialogTitle>
             <DialogClose asChild>
               <button
                 type="button"
                 aria-label={`${t("关闭")} ${t("新建自动化任务")} ${t("弹窗")}`}
-                className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]"
+                className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src="/assets/f802d.svg" alt="" />
               </button>
@@ -113,7 +113,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
         <div className="flex min-h-0 w-full flex-col gap-[24px] overflow-y-auto px-[12px] py-[16px] [scrollbar-width:thin] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[rgba(0,0,0,0.2)] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-[8px]">
           {/* 当 行 */}
           <div className="flex w-full flex-col gap-[12px] px-[12px]">
-            <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{t("当")}</span>
+            <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)]">{t("当")}</span>
             <div className="flex min-h-[40px] w-full flex-wrap items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[12px] py-[8px]">
               <img src="/assets/automation-time-range.svg" alt="" className="size-[16px] shrink-0" />
               <ScheduleEditor schedule={schedule} onChange={patchSchedule} />
@@ -128,7 +128,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
 
           {/* 就 行 */}
           <div className="flex w-full flex-col gap-[12px] px-[12px]">
-            <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{t("就")}</span>
+            <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)]">{t("就")}</span>
             <Popover open={attachmentSource !== null} onOpenChange={next => { if (!next) setAttachmentSource(null); }}>
               <PopoverAnchor asChild>
                 {/* 滚动区 = 整个文字区（含 12px 内边距），滚动条落在框的最右边；
@@ -141,7 +141,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
                       value={prompt}
                       onChange={event => setPrompt(event.target.value)}
                       placeholder={t("希望我干什么？")}
-                      className="block min-h-[22px] w-full shrink-0 resize-none bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)] [field-sizing:content]"
+                      className="block min-h-[22px] w-full shrink-0 resize-none bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)] [field-sizing:content]"
                     />
                   </div>
                   <div className="flex items-center gap-[8px] p-[8px]">
@@ -176,7 +176,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
               type="button"
               aria-expanded={advOpen}
               onClick={() => setAdvOpen(current => !current)}
-              className="flex w-fit cursor-pointer items-center gap-[8px] rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]"
+              className="flex w-fit cursor-pointer items-center gap-[8px] rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <span>{t("高级设置")}</span>
               <img
@@ -209,7 +209,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
           <DialogClose asChild>
             <button
               type="button"
-              className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]"
+              className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               {t("取消")}
             </button>
@@ -218,7 +218,7 @@ function CreateAutomationDialog({ open, onOpenChange, onCreate, conversations, p
             type="button"
             disabled={!prompt.trim()}
             onClick={handleCreate}
-            className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99c3ff] disabled:text-[rgba(255,255,255,0.55)] disabled:hover:bg-[#99c3ff]"
+            className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99c3ff] disabled:text-[color:var(--bc-content-fixed-white-secondary)] disabled:hover:bg-[#99c3ff]"
           >
             {t("创建")}
           </button>

@@ -167,13 +167,13 @@ function LocalDeletionProcess({ stage, stopped, durationMs, summary, instant = f
       className="flex w-full max-w-[768px] flex-col gap-[12px]">
       {completed && <ProcessDisclosure label={!hasMeasuredProcessDuration(durationMs) ? t("执行过程") : durationLabel(durationMs, locale === "en")} expanded={expanded} onToggle={() => setExpanded(value => !value)} />}
       {active ? (
-        <div className="flex flex-col gap-[12px] text-[14px] leading-[22px] text-black/85">
+        <div className="flex flex-col gap-[12px] text-[14px] leading-[22px] text-[color:var(--bc-content-primary)]">
           <p><Typewriter instant={instant || !!reduced} text={t(summary || "正在处理删除请求")} speed={24} /></p>
           <ToolRows live stage={{ summary: "", actions: [{ label: status, icon: "react-check" }], pendingFrom: 0 }} />
         </div>
       ) : (!completed || expanded) && (
-        <div role="status" className="flex items-center gap-[8px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.60)]">
-          <TaskIcon type={stopped || stage === "failed" ? "react-fail" : stage === "needs-target" ? "clarify" : "react-check"} />
+        <div role="status" className="flex items-center gap-[8px] text-[14px] leading-[22px] text-[color:var(--bc-content-secondary)]">
+          <TaskIcon type={stopped || stage === "failed" ? "react-fail" : stage === "kept" ? "react-cancel" : stage === "needs-target" ? "clarify" : "react-check"} />
           {t(status)}
         </div>
       )}
@@ -233,7 +233,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
   // 同一任务的 Agent 流程中途再发起一轮意图确认：前面已回答的记录、这轮引导文案与等待态
   // 全部收在过程里，不铺成过程外的独立消息；回答后继续沿用这条过程，最终收起成「用时 X 秒」。
   if (waitingIntent?.cancelled) {
-    return <AgentProcess stages={[{ actions: [], after: <><PriorIntentStages rounds={rounds} /><p className="whitespace-pre-wrap">{waitingIntent.intro}</p><ToolRows stage={{ actions: [{ label: "已取消回答", icon: "react-fail" }] }} /></> }]} running={false} instant={instant} durationMs={durationMs} intro={intentBlocks} onClosed={onGoalDone} accelerateOnCompletion />;
+    return <AgentProcess stages={[{ actions: [], after: <><PriorIntentStages rounds={rounds} /><p className="whitespace-pre-wrap">{waitingIntent.intro}</p><ToolRows stage={{ actions: [{ label: "已取消回答", icon: "react-cancel" }] }} /></> }]} running={false} instant={instant} durationMs={durationMs} intro={intentBlocks} onClosed={onGoalDone} accelerateOnCompletion />;
   }
   if (waitingIntent) {
     return <WaitingIntentProcess intentBlocks={intentBlocks} waitingIntent={waitingIntent} rounds={rounds} instant={instant} />;
@@ -249,7 +249,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
         : processStatus === "executed"
           ? "删除已执行，但后续处理失败"
           : "审批恢复失败，删除未执行且不可重试";
-    return <div role="status" aria-live="polite" className="w-full max-w-[768px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)]">{t(label)}</div>;
+    return <div role="status" aria-live="polite" className="w-full max-w-[768px] text-[14px] leading-[22px] text-[color:var(--bc-content-secondary)]">{t(label)}</div>;
   }
 
   if (controlled && running && !rounds?.length && !summary && !progress?.shown) {

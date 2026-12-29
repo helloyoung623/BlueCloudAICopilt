@@ -125,7 +125,7 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
               type="button"
               onClick={onSidebarToggle}
               aria-label={t("展开侧边栏")}
-              className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]"
+              className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <span aria-hidden className="relative size-[16px] shrink-0">
                 <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/0c886.svg" />
@@ -135,7 +135,7 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
               type="button"
               onClick={onNewChat}
               aria-label={t("新建对话")}
-              className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[#f7f7f7]"
+              className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <span aria-hidden className="relative size-[16px] shrink-0">
                 <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/a4798.svg" />
@@ -167,7 +167,7 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
                 className={`shrink-0 cursor-pointer items-center justify-center gap-[8px] rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] hover:bg-[#1554d1] ${compactHeader ? "hidden" : "hidden min-[560px]:flex"}`}
               >
                 <img src="/assets/automation-create-add.svg" alt="" className="size-[16px] shrink-0" />
-                <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)]">{t("新建")}</span>
+                <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)]">{t("新建")}</span>
               </button>
               {/* 列变窄 / <560px：收起为 32x32 图标按钮，与项目页「新建项目」收起态完全同款
                   （透明底 + 20px 蓝色 add-circle-fill 圆形图标，hover #EBF4FF / active #99C3FF），

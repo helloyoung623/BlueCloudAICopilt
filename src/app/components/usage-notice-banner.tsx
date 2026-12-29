@@ -32,9 +32,9 @@ export function UsageNoticeBanner() {
     >
       <div className="flex items-center gap-[8px]">
         <img src={expired ? "/assets/plan-expired.svg" : "/assets/usage-exhausted.svg"} alt="" width="16" height="16" className="size-[16px] shrink-0" />
-        <span className="min-w-0 flex-1 text-[14px] font-medium leading-[22px] text-[rgba(24,24,24,0.88)]">{title}</span>
+        <span className="min-w-0 flex-1 text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)]">{title}</span>
       </div>
-      <p className="pl-[24px] text-[12px] font-normal leading-[20px] text-[rgba(24,24,24,0.38)]">{description}</p>
+      <p className="pl-[24px] text-[12px] font-normal leading-[20px] text-[color:var(--bc-content-tertiary)]">{description}</p>
     </div>
   );
 }

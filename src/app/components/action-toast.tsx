@@ -27,7 +27,7 @@ export function showActionToast({
         <circle cx="12" cy="12" r="10" fill="#38e38a" />
         <path d="M7.6 12.3l2.9 2.9 5.9-6.4" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      <span className="min-w-0 flex-1 whitespace-nowrap text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">
+      <span className="min-w-0 flex-1 whitespace-nowrap text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)]">
         {message}
       </span>
       <button

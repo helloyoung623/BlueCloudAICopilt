@@ -49,11 +49,11 @@ export function ModuleCard({
       <div className="flex min-w-0 items-center gap-[8px]">
         <span
           aria-hidden
-          className="flex size-[20px] shrink-0 items-center justify-center rounded-[6px] bg-[#f7f7f7] text-[11px] font-medium leading-[16px] text-[rgba(0,0,0,0.6)]"
+          className="flex size-[20px] shrink-0 items-center justify-center rounded-[6px] bg-[var(--bc-bg-gray-default)] text-[11px] font-medium leading-[16px] text-[color:var(--bc-content-secondary)]"
         >
           {index != null ? index + 1 : title.slice(0, 1)}
         </span>
-        <span className="min-w-0 truncate text-[13px] font-medium leading-[20px] text-[rgba(0,0,0,0.88)]">{title}</span>
+        <span className="min-w-0 truncate text-[13px] font-medium leading-[20px] text-[color:var(--bc-content-primary)]">{title}</span>
       </div>
       {metrics.length > 0 && (
         <ul className="flex flex-col gap-[6px]" data-workbench-metrics>
@@ -62,16 +62,16 @@ export function ModuleCard({
             return (
               <li key={`${metric.label}-${i}`} className="flex min-w-0 flex-col">
                 <div className="flex min-w-0 items-baseline justify-between gap-[8px]">
-                  <span className="min-w-0 truncate text-[12px] font-normal leading-[18px] text-[rgba(0,0,0,0.6)]">{metric.label}</span>
+                  <span className="min-w-0 truncate text-[12px] font-normal leading-[18px] text-[color:var(--bc-content-secondary)]">{metric.label}</span>
                   <span
                     data-workbench-metric-value
-                    className={`shrink-0 text-[13px] font-medium leading-[20px] tabular-nums ${metric.value ? "text-[rgba(0,0,0,0.88)]" : "text-[rgba(0,0,0,0.38)]"}`}
+                    className={`shrink-0 text-[13px] font-medium leading-[20px] tabular-nums ${metric.value ? "text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-tertiary)]"}`}
                   >
                     {metric.value ?? "—"}
                   </span>
                 </div>
                 {showNote && (
-                  <span className="truncate text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">{metric.note}</span>
+                  <span className="truncate text-[11px] font-normal leading-[16px] text-[color:var(--bc-content-tertiary)]">{metric.note}</span>
                 )}
               </li>
             );
@@ -80,7 +80,7 @@ export function ModuleCard({
       )}
       {blocks ?? <FieldsBlock items={chips} />}
       {source && (
-        <span className="text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">
+        <span className="text-[11px] font-normal leading-[16px] text-[color:var(--bc-content-tertiary)]">
           {t("数据来源")}：{source}
         </span>
       )}

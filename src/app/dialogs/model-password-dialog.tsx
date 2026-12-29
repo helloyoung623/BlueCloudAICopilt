@@ -179,14 +179,14 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
         <div className="mpd relative flex flex-col px-[24px] pb-[24px] pt-[16px]">
           {/* 弹窗外框与「重命名」弹窗一致：480 宽、16px 标题、右上角唯一的关闭按钮，不带底部按钮 */}
           <div className="relative h-[24px] w-full">
-            <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
+            <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
               {t("输入密码")}
             </DialogTitle>
             <DialogClose asChild>
               <button
                 type="button"
                 aria-label={t("关闭输入密码弹窗")}
-                className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]"
+                className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src="/assets/f802d.svg" alt="" className="size-[16px]" />
               </button>
@@ -294,7 +294,7 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
           {/* 提示文字浮在底部留白里，不撑高弹窗：标题到输入区、输入区到弹窗底都是 24px */}
           <p
             role="status"
-            className={`absolute inset-x-[24px] bottom-[4px] text-center text-[12px] leading-[16px] tracking-[0.012px] ${message ? "text-[#d93a55]" : "text-[rgba(0,0,0,0.38)]"}`}
+            className={`absolute inset-x-[24px] bottom-[4px] text-center text-[12px] leading-[16px] tracking-[0.012px] ${message ? "text-[#d93a55]" : "text-[color:var(--bc-content-tertiary)]"}`}
           >
             {message}
           </p>

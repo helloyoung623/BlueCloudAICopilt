@@ -86,9 +86,10 @@ const AUTOMATION_CARD_CSS = `
 
 // --user-bubble-bg 注册成 <color>：定位闪烁要在这个变量上做颜色插值，
 // 未注册的自定义属性只能离散跳变，闪烁会变成一级一级的台阶。
-// 未注册时 var(--user-bubble-bg, #f7f7f7) 里的兜底值仍然是灰色，不影响其它表现。
+// 未注册时 var(--user-bubble-bg, var(--bc-bg-gray-default-opaque)) 里的兜底值仍然是灰色，不影响其它表现。
 const USER_BUBBLE_CSS = `
-@property --user-bubble-bg{syntax:'<color>';inherits:true;initial-value:#f7f7f7}
+@property --user-bubble-bg{syntax:'<color>';inherits:true;initial-value:transparent}
+.user-message{--user-bubble-bg:var(--bc-bg-gray-default-opaque)}
 `;
 
 // conversation-messages 的底部留白（对应 JSX 里的 pb-[80px]）。
@@ -150,7 +151,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
           event.preventDefault();
           onOpen?.(automation.taskId);
         }}
-        className={`ac-bg group/card relative flex w-full shrink-0 items-center gap-[8px] overflow-hidden rounded-[8px] bg-[#f7f7f7] p-[8px] text-left transition-colors ${deleted ? "cursor-default" : "cursor-pointer hover:bg-[#f2f2f2] data-[menu-open=true]:bg-[#f2f2f2]"}${instant ? " ac-static" : ""}`}
+        className={`ac-bg group/card relative flex w-full shrink-0 items-center gap-[8px] overflow-hidden rounded-[8px] bg-[var(--bc-bg-gray-default)] p-[8px] text-left transition-colors ${deleted ? "cursor-default" : "cursor-pointer hover:bg-[var(--bc-bg-gray-hover)] data-[menu-open=true]:bg-[var(--bc-bg-gray-hover)]"}${instant ? " ac-static" : ""}`}
       >
         <KubaiIcon
           name={kubaiNameFromUrl(automation.iconUrl)}
@@ -160,10 +161,10 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
           className="ac-icon"
         />
         <div className="flex min-w-0 flex-1 flex-col gap-[4px]">
-          <span className={`ac-title truncate  text-[14px] font-medium leading-[22px] tracking-[0.014px] ${deleted ? "text-[rgba(0,0,0,0.26)] line-through" : "text-[rgba(0,0,0,0.88)]"}`}>
+          <span className={`ac-title truncate  text-[14px] font-medium leading-[22px] tracking-[0.014px] ${deleted ? "text-[color:var(--bc-content-quaternary)] line-through" : "text-[color:var(--bc-content-primary)]"}`}>
             {automation.title}
           </span>
-          <span className="ac-sub truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+          <span className="ac-sub truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
             {t(subtitle)}
           </span>
         </div>
@@ -178,7 +179,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
                 event.stopPropagation();
                 onOperate?.(paused ? "启用" : "暂停", automation.taskId);
               }}
-              className="flex size-[32px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6]"
+              className="flex size-[32px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <img src={paused ? "/assets/automation-start.svg" : "/assets/automation-pause.svg"} alt="" className="size-[20px]" />
             </button>
@@ -190,7 +191,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
                 event.stopPropagation();
                 setMoreAnchor(current => current ? null : event.currentTarget);
               }}
-              className="flex size-[32px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6]"
+              className="flex size-[32px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <img src="/assets/automation-more.svg" alt="" className="size-[20px]" />
             </button>
@@ -224,7 +225,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
                   setMoreAnchor(null);
                   onOperate?.(operation.label, automation.taskId);
                 }}
-                className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]"
+                className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src={`/assets/${operation.icon}`} alt="" className="size-[16px] shrink-0" />
                 <span className="whitespace-nowrap">{t(operation.label)}</span>
@@ -274,7 +275,7 @@ function WorkbenchCard({ workbench, onOpen, onRename, onDelete, instant = false,
         event.preventDefault();
         onOpen?.(workbench);
       }}
-      className={`group/workbench-card flex h-[56px] w-full items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[12px] py-[8px] text-left transition-colors ${deleted ? "cursor-default" : "cursor-pointer hover:bg-[#f2f2f2] data-[menu-open=true]:bg-[#f2f2f2]"}`}
+      className={`group/workbench-card flex h-[56px] w-full items-center gap-[8px] rounded-[8px] bg-[var(--bc-bg-gray-default)] px-[12px] py-[8px] text-left transition-colors ${deleted ? "cursor-default" : "cursor-pointer hover:bg-[var(--bc-bg-gray-hover)] data-[menu-open=true]:bg-[var(--bc-bg-gray-hover)]"}`}
     >
       {/* 白底 32 方块 + 16 图标（Figma 10310:68244 里的 Icon 层），不再是蓝青渐变 */}
       <span aria-hidden data-workbench-card-icon className="flex size-[32px] shrink-0 items-center justify-center rounded-[8px] bg-white">
@@ -282,10 +283,10 @@ function WorkbenchCard({ workbench, onOpen, onRename, onDelete, instant = false,
       </span>
       {/* 56 高 - 上下 8 padding = 40 内容：20 + 2 + 18，两行文字刚好不挤 */}
       <div className="flex min-w-0 flex-1 flex-col gap-[2px]">
-        <span className={`truncate text-[14px] font-normal leading-[20px] tracking-[0.014px] ${deleted ? "text-[rgba(0,0,0,0.26)]" : "text-[rgba(0,0,0,0.88)]"}`}>
+        <span className={`truncate text-[14px] font-normal leading-[20px] tracking-[0.014px] ${deleted ? "text-[color:var(--bc-content-quaternary)]" : "text-[color:var(--bc-content-primary)]"}`}>
           {workbench.name || t("工作台")}
         </span>
-        <span className={`truncate text-[12px] font-normal leading-[18px] tracking-[0.014px] ${deleted ? "text-[rgba(0,0,0,0.38)]" : "text-[rgba(0,0,0,0.6)]"}`}>
+        <span className={`truncate text-[12px] font-normal leading-[18px] tracking-[0.014px] ${deleted ? "text-[color:var(--bc-content-tertiary)]" : "text-[color:var(--bc-content-secondary)]"}`}>
           {deleted ? t("已删除") : workbench.date}
         </span>
       </div>
@@ -322,7 +323,7 @@ const USER_TEXT_LINE_HEIGHT = 26;
 const USER_TEXT_MAX_HEIGHT = USER_TEXT_MAX_LINES * USER_TEXT_LINE_HEIGHT;
 // 折叠遮罩的渐变色必须跟着气泡当前底色走：定位闪烁时气泡变浅蓝，遮罩也要变浅蓝，
 // 否则下半截（含「展开」行）会停在灰色，看起来只亮了一半。
-const USER_FADE_GRADIENT = "linear-gradient(180deg, rgba(247,247,247,0) 0%, var(--user-bubble-bg, #f7f7f7) 50%)";
+const USER_FADE_GRADIENT = "linear-gradient(180deg, transparent 0%, var(--user-bubble-bg, var(--bc-bg-gray-default-opaque)) 50%)";
 
 function UserMessageText({ text, inputTokens }: Pick<Message, "text" | "inputTokens">) {
   const { t } = useLocale();
@@ -348,7 +349,7 @@ function UserMessageText({ text, inputTokens }: Pick<Message, "text" | "inputTok
     <>
       <p
         ref={textRef}
-        className="text-[16px] leading-[26px] text-[rgba(0,0,0,0.88)] whitespace-pre-wrap break-words"
+        className="text-[16px] leading-[26px] text-[color:var(--bc-content-primary)] whitespace-pre-wrap break-words"
         style={collapsed ? { maxHeight: `${USER_TEXT_MAX_HEIGHT}px`, overflow: "hidden" } : undefined}
       >
         {inputTokens?.length ? tokenParts(text, inputTokens).map(part => {
@@ -379,7 +380,7 @@ function UserMessageText({ text, inputTokens }: Pick<Message, "text" | "inputTok
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            className="flex w-fit cursor-pointer items-center gap-[8px] rounded-[8px] px-[4px] py-[3px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] transition-colors hover:bg-[#ececec]"
+            className="flex w-fit cursor-pointer items-center gap-[8px] rounded-[8px] px-[4px] py-[3px] text-[14px] leading-[22px] text-[color:var(--bc-content-primary)] transition-colors hover:bg-[#ececec]"
           >
             {t("展开")}
             <img src="/assets/msg-fold-down.svg" alt="" className="size-[16px]" />
@@ -391,7 +392,7 @@ function UserMessageText({ text, inputTokens }: Pick<Message, "text" | "inputTok
           <button
             type="button"
             onClick={() => setExpanded(false)}
-            className="-ml-[4px] flex w-fit cursor-pointer items-center gap-[8px] rounded-[8px] px-[4px] py-[3px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] transition-colors hover:bg-[#ececec]"
+            className="-ml-[4px] flex w-fit cursor-pointer items-center gap-[8px] rounded-[8px] px-[4px] py-[3px] text-[14px] leading-[22px] text-[color:var(--bc-content-primary)] transition-colors hover:bg-[#ececec]"
           >
             {t("收起")}
             <img src="/assets/msg-fold-up.svg" alt="" className="size-[16px]" />
@@ -484,7 +485,7 @@ function IntentConfirmationMessage({ msg, index, className, advance, instant = f
   useEffect(() => { advance(index); }, [advance, index]);
   return (
     <div data-message-index={index} data-intent-status={group.status} className={`flex w-full flex-col ${className}`}>
-      <div className="flex flex-col gap-[10px] text-[14px] leading-[22px] text-black/85">
+      <div className="flex flex-col gap-[10px] text-[14px] leading-[22px] text-[color:var(--bc-content-primary)]">
         <p className="whitespace-pre-wrap"><Typewriter instant={instant || !!reduced} text={introText} speed={24} /></p>
         {group.status === "pending" && <ExecutionProcess running={false} waitingConfirmation instant />}
         {group.status === "completed" && <IntentAnsweredQuestions group={group} />}
@@ -512,7 +513,7 @@ function AiMessageActions({ copied, onCopy, sources, timeLabel, isLastAi, should
                   type="button"
                   aria-label={t("复制")}
                   onClick={onCopy}
-                  className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#f2f2f2] hover:opacity-100"
+                  className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[var(--bc-bg-gray-hover)] hover:opacity-100"
                 >
                   <img src={copied ? "/assets/msg-copy-success.svg" : "/assets/msg-copy.svg"} alt="" className={copied ? "size-[16px]" : "size-[24px]"} />
                 </button>
@@ -522,7 +523,7 @@ function AiMessageActions({ copied, onCopy, sources, timeLabel, isLastAi, should
               {Boolean(sources?.length) && <SourceBadges sources={sources!} />}
               {/* 回答时间：来源右侧，统一格式 YYYY-MM-DD HH:mm，空值显示 -- 占位；与来源同排、随操作项一起出现。 */}
               {timeLabel && (
-                <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.001em] text-[rgba(0,0,0,0.38)] tabular-nums">
+                <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.001em] text-[color:var(--bc-content-tertiary)] tabular-nums">
                   {timeLabel}
                 </span>
               )}
@@ -644,7 +645,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
               折叠态的下半截不会停在旧底色上。 */}
           <div
             className="user-message relative min-w-0 px-[12px] py-[8px] rounded-tl-[8px] rounded-br-[8px] rounded-bl-[8px]"
-            style={{ backgroundColor: "var(--user-bubble-bg, #f7f7f7)" }}
+            style={{ backgroundColor: "var(--user-bubble-bg, var(--bc-bg-gray-default-opaque))" }}
           >
             {msg.text && <UserMessageText text={msg.text} inputTokens={msg.inputTokens} />}
           </div>
@@ -653,7 +654,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
         <div className="flex items-center justify-end gap-[8px] pt-[12px] opacity-0 transition-opacity group-hover/user:opacity-100">
           {/* 发送时间：在三个图标左侧，随操作项一起 hover 出现；统一格式 YYYY-MM-DD HH:mm，空值显示 -- 占位 */}
           {timeLabel && (
-            <span className="mr-[4px] whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.4)] tabular-nums">
+            <span className="mr-[4px] whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)] tabular-nums">
               {timeLabel}
             </span>
           )}
@@ -662,7 +663,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
               type="button"
               aria-label={t("编辑")}
               onClick={() => onEditMessage?.(index)}
-              className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#e6e6e6] hover:opacity-100"
+              className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[var(--bc-bg-gray-hover)] hover:opacity-100"
             >
               <img src="/assets/msg-edit.svg" alt="" className="size-[16px]" />
             </button>
@@ -672,7 +673,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
               type="button"
               aria-label={t("复制")}
               onClick={handleCopy}
-              className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[#e6e6e6] hover:opacity-100"
+              className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] opacity-60 transition-colors hover:bg-[var(--bc-bg-gray-hover)] hover:opacity-100"
             >
               {/* Figma 2459:8219 .copy Icon：默认 copy-line，点击复制后切 success（勾） */}
               <img src={copied ? "/assets/msg-copy-success.svg" : "/assets/msg-copy-user.svg"} alt="" className="size-[16px]" />
@@ -743,7 +744,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
                   onClick={() => onFollowUp?.(question)}
                   // 本轮新回答播放错峰入场；历史消息直接呈现
                   style={{ animation: shouldType ? `followUpIn 320ms cubic-bezier(0.22,1,0.36,1) ${qi * 110}ms both` : "none" }}
-                  className="w-fit max-w-full cursor-pointer rounded-[8px] border border-[#f2f2f2] bg-white px-[12px] py-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] transition-colors hover:border-transparent hover:bg-[#f2f2f2]"
+                  className="w-fit max-w-full cursor-pointer rounded-[8px] border border-[#f2f2f2] bg-white px-[12px] py-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)]"
                 >
                   {question}
                 </button>
@@ -1572,7 +1573,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
                         data-testid="approval-verification-status"
                         data-approval-id={approval.approvalId}
                         data-approval-status={approval.status}
-                        className="mt-[8px] flex w-full max-w-[768px] flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-[16px] border border-[#e6e6e6] bg-white p-[16px] text-[14px] leading-[22px] text-[rgba(24,24,24,0.6)]"
+                        className="mt-[8px] flex w-full max-w-[768px] flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-[16px] border border-[#e6e6e6] bg-white p-[16px] text-[14px] leading-[22px] text-[color:var(--bc-content-secondary)]"
                       >
                         <span>{approvalNotice}</span>
                         {["verify_failed", "in_progress", "unknown", "unavailable"].includes(approval.status) && onRetryApprovalVerification && (
@@ -1673,7 +1674,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
             >
               {showBackToBottom && agentRunning && (
                 <span aria-hidden className="group-hover/scroll-bottom:hidden group-focus-visible/scroll-bottom:hidden">
-                  <DotmCircular2 className="text-[rgba(0,0,0,0.88)]" size={16} dotSize={2.4} speed={1.8} opacityBase={0.12} opacityMid={0.42} opacityPeak={1} />
+                  <DotmCircular2 className="text-[color:var(--bc-content-primary)]" size={16} dotSize={2.4} speed={1.8} opacityBase={0.12} opacityMid={0.42} opacityPeak={1} />
                 </span>
               )}
               <img src="/assets/back-to-bottom.svg" alt="" className={`size-[20px] ${showBackToBottom && agentRunning ? "hidden group-hover/scroll-bottom:block group-focus-visible/scroll-bottom:block" : ""}`} />
@@ -1712,7 +1713,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
       )}
       {showInput && usageNotice === null && <AnswerSelectionMenu key={quoteScope} scope={quoteScope} onQuote={onAddAnswerQuote} />}
       <div className="shrink-0 flex items-center justify-center p-[4px]">
-        <span className="text-[10px] text-[rgba(0,0,0,0.26)]">{t("内容由AI生成，请注意核实")}</span>
+        <span className="text-[10px] text-[color:var(--bc-content-quaternary)]">{t("内容由AI生成，请注意核实")}</span>
       </div>
     </div>
   );

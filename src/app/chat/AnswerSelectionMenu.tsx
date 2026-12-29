@@ -73,7 +73,7 @@ export function AnswerSelectionMenu({ scope, onQuote }: { scope: string; onQuote
     try { await navigator.clipboard.writeText(selected.text); toast.success(t("已复制")); dismiss(); }
     catch { toast.error(t("复制失败")); }
   };
-  const buttonClass = "flex h-[28px] cursor-pointer items-center gap-[8px] whitespace-nowrap rounded-[4px] px-[4px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]";
+  const buttonClass = "flex h-[28px] cursor-pointer items-center gap-[8px] whitespace-nowrap rounded-[4px] px-[4px] text-[14px] leading-[22px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]";
   return createPortal(<div ref={ref} data-answer-selection-menu role="toolbar" className="fixed z-[400] flex items-center gap-[16px] rounded-[8px] border border-[#f2f2f2] bg-white px-[12px] py-[8px] shadow-[0_0_12px_rgba(24,24,24,0.08)]"
     style={{ left: position.left, top: position.top, visibility: position.ready ? "visible" : "hidden" }} onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()}>
     <button className={buttonClass} type="button" onClick={() => { onQuote({ text: selected.text, sourceMessageId: selected.sourceMessageId }); dismiss(); requestInputFocus(); }}>

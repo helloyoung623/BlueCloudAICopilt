@@ -247,11 +247,38 @@ export function useApprovalDecisions({
         } else if (event.type === "approval.required") {
           applyToConversation(convId, prev => [...prev, { role: "ai", ...replyOrigin, text: "", runId: prev.slice().reverse().find(message => message.runId !== undefined)?.runId, instant: true, approval: { threadId: String(data.threadId), approvalId: String(data.approvalId), label: String(data.label), summary: String(data.summary), targetName: typeof data.targetName === "string" ? data.targetName : undefined, status: "pending", conversationKey: typeof data.conversationKey === "string" ? data.conversationKey : undefined } }]);
         } else if (event.type === "tool.result" && typeof data.approvalId === "string") {
-          applyToConversation(convId, prev => prev.map(message => {
-            const current = message.approval;
-            if (!current || current.approvalId !== data.approvalId || !current.threadId || !current.label || !current.summary) return message;
-            return { ...message, approval: { ...current, status: data.approvalStatus === "rejected" || data.approvalDecision === "reject" ? "rejected" : data.approvalStatus === "failed" || data.ok !== true ? "failed" : "approved", submitting: false } };
-          }));
+          applyToConversation(convId, prev => {
+            // A resumed authorization rejection is a cancellation, not a tool failure.
+            // Bind the record to this exact approval's run and never replay it twice.
+            const target = prev.find(message => message.approval?.approvalId === data.approvalId);
+            const cancelled = data.approvalStatus === "rejected" || data.approvalDecision === "reject";
+            const recordCancellation = cancelled && target?.runId != null && target.approval?.status !== "rejected" && !!target.approval?.threadId && !!target.approval.label && !!target.approval.summary;
+            return prev.map(message => {
+              const current = message.approval;
+              if (current && current.approvalId === data.approvalId && current.threadId && current.label && current.summary) {
+                return { ...message, approval: { ...current, status: cancelled ? "rejected" : data.approvalStatus === "failed" || data.ok !== true ? "failed" : "approved", submitting: false } };
+              }
+              if (!recordCancellation || message.role !== "process" || message.runId !== target?.runId) return message;
+              const label = typeof data.label === "string" && /已取消|已拒绝/.test(data.label) ? data.label : "已取消授权";
+              const action = { label, icon: "react-cancel" as const };
+              const rounds = [...(message.rounds ?? [])];
+              const roundIndex = typeof data.round === "number" ? rounds.findIndex(item => item.round === data.round) : rounds.length - 1;
+              const round = rounds[roundIndex];
+              const matchingAction = round?.actions.findIndex(item => item.label === data.label) ?? -1;
+              if (round && matchingAction >= 0) {
+                rounds[roundIndex] = { ...round, actions: round.actions.map((item, index) => index === matchingAction ? action : item),
+                  progress: { shown: Math.max(round.progress.shown, matchingAction + 1), batchStart: Math.max(round.progress.batchStart, matchingAction + 1) } };
+              } else {
+                if (!rounds.length && message.preset) {
+                  const shown = Math.min(message.progress?.shown ?? 0, message.preset.actions.length);
+                  if (shown) rounds.push({ summary: message.preset.summary ?? message.summary ?? "", title: message.preset.title,
+                    actions: message.preset.actions.slice(0, shown), progress: { shown, batchStart: shown } });
+                }
+                rounds.push({ summary: "", actions: [action], progress: { shown: 1, batchStart: 1 } });
+              }
+              return { ...message, rounds };
+            });
+          });
         } else if (event.type === "run.paused") {
           // 恢复后出现新的 approval.required + run.paused，说明同批还有下一项要审批。
           // 本条决定已提交、但整批工具还没执行：把刚处理的这条从 pending 更新为 submitted，

@@ -18,19 +18,19 @@ export function ConnectorRequestCard({ connector, request, onConnect, onCancel }
   const connecting = request.status === "connecting";
   return <section aria-label={title} data-testid="connector-request-card" data-status={request.status} className="w-full overflow-hidden rounded-[16px] border border-[#e6e6e6] bg-white shadow-[0_0_12px_rgba(24,24,24,0.08)]">
     <header className="flex items-center gap-[8px] p-[16px]">
-      <h2 className="min-w-0 flex-1 text-[16px] font-medium leading-[24px] text-[rgba(24,24,24,0.88)]">{title}</h2>
-      <button type="button" aria-label={t("取消连接")} onClick={onCancel} className="size-[24px] shrink-0 cursor-pointer rounded-[4px] p-[4px] hover:bg-[#f2f2f2]"><img src="/assets/question-close.svg" alt="" /></button>
+      <h2 className="min-w-0 flex-1 text-[16px] font-medium leading-[24px] text-[color:var(--bc-content-primary)]">{title}</h2>
+      <button type="button" aria-label={t("取消连接")} onClick={onCancel} className="size-[24px] shrink-0 cursor-pointer rounded-[4px] p-[4px] hover:bg-[var(--bc-bg-gray-hover)]"><img src="/assets/question-close.svg" alt="" /></button>
     </header>
     <div className="flex items-center gap-[12px] px-[16px] pb-[16px]">
       <div className="flex size-[40px] shrink-0 items-center justify-center">
         {connector.id === "m365" ? <img src="/assets/connector-request-m365.png" alt="" width={32} height={32} /> : <img src={connector.cardIcon} alt="" className="size-[40px]" />}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] leading-[22px] text-[rgba(24,24,24,0.88)]">{name}</p>
-        <p className="truncate text-[12px] leading-[20px] text-[rgba(24,24,24,0.38)]">{t(connector.description)}</p>
+        <p className="truncate text-[14px] leading-[22px] text-[color:var(--bc-content-primary)]">{name}</p>
+        <p className="truncate text-[12px] leading-[20px] text-[color:var(--bc-content-tertiary)]">{t(connector.description)}</p>
       </div>
       <button type="button" disabled={connecting || !request.demo} onClick={onConnect} aria-busy={connecting}
-        className="flex shrink-0 items-center gap-[8px] whitespace-nowrap rounded-[8px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] leading-[22px] text-white hover:bg-[#4788ff] disabled:cursor-not-allowed disabled:bg-[#99c3ff] disabled:text-white/55 disabled:hover:bg-[#99c3ff]">
+        className="flex shrink-0 items-center gap-[8px] whitespace-nowrap rounded-[8px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] leading-[22px] text-white hover:bg-[#4788ff] disabled:cursor-not-allowed disabled:bg-[#99c3ff] disabled:text-[color:var(--bc-content-fixed-white-secondary)] disabled:hover:bg-[#99c3ff]">
         {connecting ? <><span className="size-[16px] animate-spin rounded-full border-2 border-white/25 border-t-white/70" />{t("连接中")}</> : <>{t("连接 {name}").replace("{name}", name)}<img src="/assets/connector-request-external.svg" alt="" width={16} height={16} /></>}
       </button>
     </div>
@@ -43,8 +43,8 @@ export function ConnectorRequestRecord({ connector, request }: { connector: Conn
   const success = request.status === "connected";
   const cancelled = request.status === "cancelled";
   const label = t(success ? "连接 {name} 成功" : cancelled ? "用户已取消连接 {name}" : "正在等你连接 {name}…").replace("{name}", name);
-  return <div role="status" data-testid="connector-request-record" data-status={request.status} className="flex items-center gap-[8px] text-[14px] leading-[22px] text-black/55">
-    {success ? <img src={connector.icon} alt="" width={connector.iconSize} height={connector.iconSize} className="shrink-0" /> : cancelled ? <TaskIcon type="react-fail" /> : <RadarArcLoader />}
+  return <div role="status" data-testid="connector-request-record" data-status={request.status} className="flex items-center gap-[8px] text-[14px] leading-[22px] text-[color:var(--bc-content-secondary)]">
+    {success ? <img src={connector.icon} alt="" width={connector.iconSize} height={connector.iconSize} className="shrink-0" /> : cancelled ? <TaskIcon type="react-cancel" /> : <RadarArcLoader />}
     {success || cancelled ? <span>{label}</span> : <ToolLoading text={label} />}
   </div>;
 }

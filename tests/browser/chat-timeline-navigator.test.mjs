@@ -124,17 +124,18 @@ test("点击历史刻度平滑跳转，激活态随之更新", async () => {
         frames,
         duration: animation?.effect?.getTiming?.().duration ?? null,
         textColor: getComputedStyle(bubble.querySelector("p")).color,
+        expectedRest: (() => {const probe=document.createElement("span");probe.style.backgroundColor="var(--bc-bg-gray-default-opaque)";document.body.append(probe);const color=getComputedStyle(probe).backgroundColor;probe.remove();return color;})(),
       };
     });
     assert.ok(flash && flash.frames.length >= 5, "落位后目标气泡播放闪烁动画");
     const lightBlueFrames = flash.frames.filter(color => /235, 244, 255|#EBF4FF/i.test(color));
-    const restFrames = flash.frames.filter(color => /247, 247, 247|#f7f7f7/i.test(color));
+    const restFrames = flash.frames.filter(color => color === flash.expectedRest || color === "var(--bc-bg-gray-default-opaque)");
     assert.ok(lightBlueFrames.length >= 2, `应浅蓝闪烁两次 [${flash.frames.join(" → ")}]`);
     assert.ok(restFrames.length >= 2, `两次呼吸之间应回到原底色 [${flash.frames.join(" → ")}]`);
     assert.equal(flash.duration, 1800, "闪烁时长与资料库定位一致（1.8s）");
     assert.equal(flash.frames[0].includes("235, 244, 255") || flash.frames[0].includes("#EBF4FF"), true,
       `落位瞬间就应该是浅蓝，不能先闪回灰 [${flash.frames.join(" → ")}]`);
-    assert.equal(flash.textColor, "rgba(0, 0, 0, 0.88)", "文字颜色不受闪烁影响");
+    assert.equal(flash.textColor, "rgba(24, 24, 24, 0.88)", "文字颜色不受闪烁影响");
 
     // 动画结束后回到原底色，不残留闪烁写入的内联色。
     await sleep(2000);
@@ -149,7 +150,7 @@ test("点击历史刻度平滑跳转，激活态随之更新", async () => {
     });
     assert.equal(settled?.animating, false, "闪烁播放完自动收尾");
     assert.doesNotMatch(settled?.inline ?? "", /235, 244, 255|#EBF4FF/i, "不残留闪烁写入的内联色");
-    assert.equal(settled?.background, "rgb(247, 247, 247)", "底色回到 #f7f7f7");
+    assert.equal(settled?.background, flash.expectedRest, "底色回到不透明合成的 Default");
   });
 });
 
@@ -212,9 +213,9 @@ test("定位后折叠态的遮罩与气泡一起变蓝，且同一时刻只有�
     const settled = await page.evaluate(() => {
       const bubble = document.querySelector(`.user-message`);
       const mask = bubble?.querySelector('div[style*="linear-gradient"]');
-      return mask ? getComputedStyle(mask).backgroundImage : null;
+      return mask ? { gradient:getComputedStyle(mask).backgroundImage, bubbleColor:getComputedStyle(bubble).backgroundColor } : null;
     });
-    if (settled) assert.match(settled, /247, 247, 247/, "闪烁结束后遮罩回到 #f7f7f7");
+    if (settled) assert.ok(settled.gradient.includes(settled.bubbleColor), "闪烁结束后遮罩回到与气泡一致的不透明合成 Default");
   });
 });
 

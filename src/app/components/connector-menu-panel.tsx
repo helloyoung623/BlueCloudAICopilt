@@ -56,9 +56,9 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
         const error = isError(state, item.id);
         const loading = loadingId === item.id;
         return (
-          <div key={item.id} role="menuitem" className={`relative flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] hover:bg-[#f2f2f2] ${error ? "z-20" : ""}`}>
+          <div key={item.id} role="menuitem" className={`relative flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] hover:bg-[var(--bc-bg-gray-hover)] ${error ? "z-20" : ""}`}>
             <img src={item.icon} alt="" style={{ width: item.iconSize, height: item.iconSize }} className="shrink-0" />
-            <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(item.name)}</span>
+            <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t(item.name)}</span>
                         {error ? (
               <SmallTip
                 side="top"
@@ -107,7 +107,7 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                 type="button"
                 disabled={loading}
                 onClick={() => connect(item.id, item.name)}
-                className={`flex h-[24px] translate-x-[4px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent px-[4px] text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.38)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] disabled:cursor-default disabled:hover:bg-transparent ${locale === "en" ? "w-[64px]" : "w-[40px]"}`}
+                className={`flex h-[24px] translate-x-[4px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent px-[4px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-tertiary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] disabled:cursor-default disabled:hover:bg-transparent ${locale === "en" ? "w-[64px]" : "w-[40px]"}`}
               >
                 {loading
                   ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
@@ -122,10 +122,10 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
         type="button"
         role="menuitem"
         onClick={onManage}
-        className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left font-normal hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
+        className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left font-normal hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"
       >
         <img src="/assets/connector-manage-icon.svg" alt="" className="size-[16px] shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("管理连接器")}</span>
+        <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("管理连接器")}</span>
       </button>
     </div>
   );

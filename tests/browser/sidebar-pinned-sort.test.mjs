@@ -86,18 +86,18 @@ test("演示: 标题无hover底、排序菜单与手动跨组插入/项目重排
    assert.equal((await geometry(fold)).x-(await geometry(add)).x,32);
    await page.focus(separator);await page.keyboard.press("Home");
    await page.waitForFunction(s=>document.querySelector(s).getAttribute("aria-valuenow")==="240",{},separator);
-   // Heading actions use the ordinary side-row hover, not its deeper nested-action fill.
+   // Heading actions and nested actions use one translucent Hover state.
    for(const dark of [false,true]){
      await page.evaluate(value=>document.documentElement.classList.toggle("dark",value),dark);
      const color=async selector=>{
-       await page.hover(selector);await page.waitForFunction(s=>getComputedStyle(document.querySelector(s)).backgroundColor==="rgb(242, 242, 242)",{},selector);
+       await page.hover(selector);const expected=dark?"rgba(250, 250, 250, 0.12)":"rgba(24, 24, 24, 0.06)";await page.waitForFunction((s,color)=>getComputedStyle(document.querySelector(s)).backgroundColor===color,{},selector,expected);
        return page.$eval(selector,n=>getComputedStyle(n).backgroundColor);
      };
      const rowColor=await color("[data-sidebar-drag-row='project:9002']");
      for(const selector of ["[data-sidebar-drop-ignore] [aria-label='新建项目']","[aria-label='折叠所有项目']",trigger]) assert.equal(await color(selector),rowColor);
      await page.hover("[data-sidebar-drag-row='project:9002']");
      await page.hover("[data-sidebar-drag-row='project:9002'] [aria-label='项目更多操作']");
-     assert.equal(await page.$eval("[data-sidebar-drag-row='project:9002'] [aria-label='项目更多操作']",n=>getComputedStyle(n).backgroundColor),"rgba(0, 0, 0, 0.06)");
+     assert.equal(await page.$eval("[data-sidebar-drag-row='project:9002'] [aria-label='项目更多操作']",n=>getComputedStyle(n).backgroundColor),dark?"rgba(250, 250, 250, 0.12)":"rgba(24, 24, 24, 0.06)");
    }
    await page.evaluate(()=>document.documentElement.classList.remove("dark"));
    await page.click(fold);

@@ -15,8 +15,8 @@ export function FileDropOverlay() {
     <div className="flex max-w-full flex-col items-center gap-[16px] px-[12px] text-center">
       <img alt="" src="/assets/file-drop-upload.svg" width={80} height={80} className="shrink-0" />
       <div className="flex flex-col items-center gap-[8px]">
-        <p className="text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[#181818e0]">{t("松手即可上传文件")}</p>
-        <div className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[#18181899]">
+        <p className="text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[color:var(--bc-content-primary)]">{t("松手即可上传文件")}</p>
+        <div className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
           <p>{t("支持以下文件格式及大小：")}</p>
           {FILE_LIMIT_LINES.map(line => <p key={line}>{line}；</p>)}
         </div>

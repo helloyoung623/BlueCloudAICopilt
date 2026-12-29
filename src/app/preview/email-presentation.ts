@@ -60,12 +60,12 @@ export function applyEmailPresentation(icons: Record<string, string>) {
     .email-viewer .body-tabs,.email-viewer .email-header>span,.email-viewer .attachment-preview { display:none!important; }
     .email-viewer .message-panel.has-attachment-preview { grid-template-rows:minmax(0,1fr)!important; }
     .email-viewer[data-no-readable-body] .email-message-content>.email-text { display:none!important; }
-    .email-viewer .attachment-item { display:grid!important; width:100%; height:56px!important; min-height:56px!important; grid-template-columns:32px minmax(0,1fr)!important; grid-template-rows:22px 20px!important; column-gap:8px!important; row-gap:0!important; align-content:center; margin-bottom:0!important; padding:0 8px!important; border:0!important; border-radius:8px!important; background:#f7f7f7!important; box-shadow:none!important; font-weight:400!important; }
-    .email-viewer .attachment-item:hover,.email-viewer .attachment-item.active { background:#f2f2f2!important; box-shadow:none!important; }
+    .email-viewer .attachment-item { display:grid!important; width:100%; height:56px!important; min-height:56px!important; grid-template-columns:32px minmax(0,1fr)!important; grid-template-rows:22px 20px!important; column-gap:8px!important; row-gap:0!important; align-content:center; margin-bottom:0!important; padding:0 8px!important; border:0!important; border-radius:8px!important; background:var(--bc-bg-gray-default)!important; box-shadow:none!important; font-weight:400!important; }
+    .email-viewer .attachment-item:hover,.email-viewer .attachment-item.active { background:var(--bc-bg-gray-hover)!important; box-shadow:none!important; }
     .email-viewer .attachment-item>span { grid-column:1; grid-row:1 / span 2!important; width:32px!important; height:32px!important; background:none!important; border-radius:0!important; }
     .email-viewer .attachment-item>span svg { display:block; max-width:32px; max-height:32px; }
-    .email-viewer .attachment-item>strong { grid-column:2;grid-row:1;font-size:14px!important;line-height:22px!important;letter-spacing:.014px;font-weight:400!important;color:rgba(0,0,0,.88)!important; }
-    .email-viewer .attachment-item>em { grid-column:2;grid-row:2;font-size:12px!important;line-height:20px!important;letter-spacing:.012px;font-weight:400!important;font-style:normal;color:rgba(0,0,0,.38)!important; }
+    .email-viewer .attachment-item>strong { grid-column:2;grid-row:1;font-size:14px!important;line-height:22px!important;letter-spacing:.014px;font-weight:400!important;color:var(--bc-content-primary)!important; }
+    .email-viewer .attachment-item>em { grid-column:2;grid-row:2;font-size:12px!important;line-height:20px!important;letter-spacing:.012px;font-weight:400!important;font-style:normal;color:var(--bc-content-tertiary)!important; }
   `;
   document.head.append(style);
   let activeHtml: HTMLIFrameElement | undefined;

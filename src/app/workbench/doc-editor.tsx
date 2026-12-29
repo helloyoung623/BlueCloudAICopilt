@@ -11,21 +11,21 @@ import type { WorkbenchBlock, WorkbenchDoc, WorkbenchMetric, WorkbenchModule } f
 
 /** 输入框共用样式：无边框，hover / focus 才显形，看起来仍像正文。宽度由调用方决定。 */
 const inputClass =
-  "min-w-0 rounded-[4px] bg-transparent px-[4px] py-[2px] outline-none transition-colors hover:bg-[#f7f7f7] focus:bg-white focus:ring-1 focus:ring-[#1E63F5]";
+  "min-w-0 rounded-[4px] bg-transparent px-[4px] py-[2px] outline-none transition-colors hover:bg-[var(--bc-bg-gray-hover)] focus:bg-white focus:ring-1 focus:ring-[#1E63F5]";
 
 /** 文字色分档，避免调用方再传 text-[...] 与基础样式打架。 */
 const TONE = {
-  strong: "text-[rgba(0,0,0,0.88)]",
-  muted: "text-[rgba(0,0,0,0.6)]",
-  faint: "text-[rgba(0,0,0,0.38)]",
+  strong: "text-[color:var(--bc-content-primary)]",
+  muted: "text-[color:var(--bc-content-secondary)]",
+  faint: "text-[color:var(--bc-content-tertiary)]",
 } as const;
 type Tone = keyof typeof TONE;
 
 const miniButtonClass =
-  "flex shrink-0 cursor-pointer items-center justify-center rounded-[4px] px-[4px] text-[12px] leading-[18px] text-[rgba(0,0,0,0.38)] hover:bg-[#e6e6e6] hover:text-[rgba(0,0,0,0.88)]";
+  "flex shrink-0 cursor-pointer items-center justify-center rounded-[4px] px-[4px] text-[12px] leading-[18px] text-[color:var(--bc-content-tertiary)] hover:bg-[var(--bc-bg-gray-hover)] hover:text-[color:var(--bc-content-primary)]";
 
 const addButtonClass =
-  "flex cursor-pointer items-center gap-[2px] self-start rounded-[4px] px-[4px] py-[2px] text-[11px] font-normal leading-[16px] text-[#1E63F5] hover:bg-[#e6e6e6]";
+  "flex cursor-pointer items-center gap-[2px] self-start rounded-[4px] px-[4px] py-[2px] text-[11px] font-normal leading-[16px] text-[#1E63F5] hover:bg-[var(--bc-bg-gray-hover)]";
 
 type DataAttrs = { [key: `data-${string}`]: string | undefined };
 
@@ -101,7 +101,7 @@ function TableEditor({ block, onChange }: {
                   data-workbench-edit-column={String(index)}
                   value={column}
                   onChange={event => setColumn(index, event.target.value)}
-                  className={`${inputClass} min-w-[56px] w-full text-[11px] font-medium text-[rgba(0,0,0,0.6)]`}
+                  className={`${inputClass} min-w-[56px] w-full text-[11px] font-medium text-[color:var(--bc-content-secondary)]`}
                 />
               </th>
             ))}
@@ -119,7 +119,7 @@ function TableEditor({ block, onChange }: {
                     data-workbench-edit-cell={`${rowIndex}-${cellIndex}`}
                     value={row[cellIndex] ?? ""}
                     onChange={event => setCell(rowIndex, cellIndex, event.target.value)}
-                    className={`${inputClass} min-w-[56px] w-full text-[12px] tabular-nums text-[rgba(0,0,0,0.88)]`}
+                    className={`${inputClass} min-w-[56px] w-full text-[12px] tabular-nums text-[color:var(--bc-content-primary)]`}
                   />
                 </td>
               ))}
@@ -204,9 +204,9 @@ function ProgressEditor({ block, onChange }: {
             data-workbench-edit-bar-value={String(index)}
             value={bar.value}
             onChange={event => setBar(index, { value: Math.max(0, Math.min(100, Number(event.target.value) || 0)) })}
-            className={`${inputClass} w-[56px] shrink-0 text-right text-[12px] font-medium tabular-nums text-[rgba(0,0,0,0.88)]`}
+            className={`${inputClass} w-[56px] shrink-0 text-right text-[12px] font-medium tabular-nums text-[color:var(--bc-content-primary)]`}
           />
-          <span className="shrink-0 text-[12px] text-[rgba(0,0,0,0.38)]">%</span>
+          <span className="shrink-0 text-[12px] text-[color:var(--bc-content-tertiary)]">%</span>
           <RemoveButton label={`删除第 ${index + 1} 项`} data-workbench-edit-remove-bar={String(index)} onClick={() => onChange({ ...block, bars: block.bars.filter((_, i) => i !== index) })} />
         </li>
       ))}
@@ -264,7 +264,7 @@ function FieldsEditor({ items, onChange }: { items: string[]; onChange: (next: s
     <div className="flex flex-col gap-[4px]">
       <ul className="flex flex-wrap gap-[6px]">
         {items.map((item, index) => (
-          <li key={index} className="flex max-w-full items-center gap-[2px] rounded-[6px] bg-[#f7f7f7] pl-[6px] pr-[2px]">
+          <li key={index} className="flex max-w-full items-center gap-[2px] rounded-[6px] bg-[var(--bc-bg-gray-default)] pl-[6px] pr-[2px]">
             <TextInput
               label={`第 ${index + 1} 个字段`}
               data-workbench-edit-item={String(index)}
@@ -316,7 +316,7 @@ function ModuleEditor({ module, index, onChange }: {
       <div className="flex min-w-0 items-center gap-[8px]">
         <span
           aria-hidden
-          className="flex size-[20px] shrink-0 items-center justify-center rounded-[6px] bg-[#f7f7f7] text-[11px] font-medium leading-[16px] text-[rgba(0,0,0,0.6)]"
+          className="flex size-[20px] shrink-0 items-center justify-center rounded-[6px] bg-[var(--bc-bg-gray-default)] text-[11px] font-medium leading-[16px] text-[color:var(--bc-content-secondary)]"
         >
           {index + 1}
         </span>
@@ -374,7 +374,7 @@ function ModuleEditor({ module, index, onChange }: {
         : <FieldsEditor items={module.items} onChange={items => onChange({ ...module, items })} />}
 
       <div className="flex min-w-0 items-center gap-[4px]">
-        <span className="shrink-0 text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">数据来源</span>
+        <span className="shrink-0 text-[11px] font-normal leading-[16px] text-[color:var(--bc-content-tertiary)]">数据来源</span>
         <TextInput
           label={`第 ${index + 1} 个模块的数据来源`}
           data-workbench-edit-module-source={String(index)}
@@ -395,14 +395,14 @@ export function WorkbenchDocEditor({ doc, onChange }: { doc: WorkbenchDoc; onCha
   return (
     <div className="@container flex min-w-0 flex-col" data-workbench-editor data-workbench-preview>
       <label className="mb-[12px] flex min-w-0 flex-col gap-[2px]">
-        <span className="text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">用途</span>
+        <span className="text-[11px] font-normal leading-[16px] text-[color:var(--bc-content-tertiary)]">用途</span>
         <textarea
           rows={2}
           aria-label="工作台用途"
           data-workbench-edit-purpose=""
           value={doc.purpose ?? ""}
           onChange={event => onChange({ ...doc, purpose: event.target.value })}
-          className={`${inputClass} min-h-[44px] w-full resize-y text-[13px] leading-[20px] text-[rgba(0,0,0,0.6)]`}
+          className={`${inputClass} min-h-[44px] w-full resize-y text-[13px] leading-[20px] text-[color:var(--bc-content-secondary)]`}
         />
       </label>
       <div className={workbenchGridClass(doc.modules.length)}>

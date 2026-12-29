@@ -35,7 +35,7 @@ function LegacyDoc({ doc }: { doc: WorkbenchDoc }) {
   return (
     <div className="@container flex min-w-0 flex-col" data-workbench-preview data-workbench-legacy>
       {doc.purpose && (
-        <p className="mb-[12px] text-[13px] font-normal leading-[20px] text-[rgba(0,0,0,0.6)]">{doc.purpose}</p>
+        <p className="mb-[12px] text-[13px] font-normal leading-[20px] text-[color:var(--bc-content-secondary)]">{doc.purpose}</p>
       )}
       <div className={workbenchGridClass(modules.length)}>
         {modules.map((module, index) => (

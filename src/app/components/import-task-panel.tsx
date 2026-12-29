@@ -41,7 +41,7 @@ function IconButton({ icon, label, onClick }: { icon: string; label: string; onC
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
+      className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
     >
       <img src={icon} alt="" className="size-[16px]" />
     </button>
@@ -69,7 +69,7 @@ function RowStatusLine({ task }: { task: ImportTask }) {
   }
   const ext = (task.name.split(".").pop() ?? "").toUpperCase();
   return (
-    <span className="truncate text-[12px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)]">
+    <span className="truncate text-[12px] font-normal leading-[20px] text-[color:var(--bc-content-tertiary)]">
       {`${ext} · ${formatFileSize(task.size)}`}
     </span>
   );
@@ -80,14 +80,14 @@ function TaskRow({ task, onRetry }: { task: ImportTask; onRetry: (id: string) =>
   const failed = task.status === "failed";
   return (
     <div
-      className={`flex h-[56px] shrink-0 items-center gap-[8px] rounded-[8px] px-[8px] transition-colors ${failed ? "bg-[#f7f7f7] hover:bg-[#f2f2f2]" : "bg-[#f7f7f7]"}`}
+      className={`flex h-[56px] shrink-0 items-center gap-[8px] rounded-[8px] px-[8px] transition-colors ${failed ? "bg-[var(--bc-bg-gray-default)] hover:bg-[var(--bc-bg-gray-hover)]" : "bg-[var(--bc-bg-gray-default)]"}`}
     >
       <span className="relative flex size-[32px] shrink-0 items-center justify-center">
         <img src={getAttachmentIcon((task.name.split(".").pop() ?? "").toLowerCase())} alt="" className="size-[32px]" />
         {task.badge && <img src={task.badge} alt="" className="absolute bottom-[-2px] right-[-2px] size-[16px]" />}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{task.name}</span>
+        <span className="truncate text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)]">{task.name}</span>
         <RowStatusLine task={task} />
       </span>
       {/* 失败行：单项重试图标常驻（不出现悬浮文字按钮） */}
@@ -96,7 +96,7 @@ function TaskRow({ task, onRetry }: { task: ImportTask; onRetry: (id: string) =>
           type="button"
           aria-label={`${t("重试")} ${task.name}`}
           onClick={() => onRetry(task.id)}
-          className="mr-[4px] flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6]"
+          className="mr-[4px] flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <img src={HEAD_ICONS.refresh} alt="" className="size-[16px]" />
         </button>
@@ -141,7 +141,7 @@ export function ImportTaskPanel({ tasks, collapsed, onToggleCollapsed, onRetry, 
         className="fixed bottom-[32px] right-[32px] z-50 flex w-[256px] flex-col rounded-[8px] border border-[#f2f2f2] bg-white shadow-[0_0_12px_rgba(0,0,0,0.08)]"
       >
         <div className="flex items-center gap-[12px] px-[16px] py-[8px]">
-          <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{title}</span>
+          <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)]">{title}</span>
           <IconButton icon={HEAD_ICONS.expand} label={t("展开文件导入面板")} onClick={onToggleCollapsed} />
         </div>
       </section>
@@ -154,7 +154,7 @@ export function ImportTaskPanel({ tasks, collapsed, onToggleCollapsed, onRetry, 
       className="fixed bottom-[32px] right-[32px] z-50 flex max-h-[400px] w-[360px] flex-col rounded-[8px] border border-[#f2f2f2] bg-white shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
       <div className="flex shrink-0 items-center gap-[12px] px-[16px] py-[8px]">
-        <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{title}</span>
+        <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)]">{title}</span>
         {hasFailed && <IconButton icon={HEAD_ICONS.refresh} label={t("全部重试")} onClick={onRetryAll} />}
         <IconButton icon={HEAD_ICONS.collapse} label={t("收起文件导入面板")} onClick={onToggleCollapsed} />
         {/* 关闭按钮仅当队列中无上传中/处理中任务时显示 */}

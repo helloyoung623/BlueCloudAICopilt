@@ -41,7 +41,7 @@ function PptGenerationToggle({ selected, onChange, borderless = false }: { selec
       className={`shrink-0 box-border flex items-center gap-[4px] rounded-full px-[8px] py-[4px] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#1e63f5] focus-visible:ring-offset-2 ${borderless ? "border-0" : "border"} ${
         selected
           ? `${borderless ? "" : "border-transparent"} bg-[#ebf4ff] text-[#1e63f5]`
-          : `${borderless ? "" : "border-[#f2f2f2]"} text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]`
+          : `${borderless ? "" : "border-[#f2f2f2]"} text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]`
       }`}
     >
       <span className="relative size-[16px] shrink-0 overflow-hidden" aria-hidden>
@@ -80,7 +80,7 @@ function WorkbenchToggle({ selected, onChange, borderless = false }: { selected:
       className={`shrink-0 box-border flex items-center gap-[4px] rounded-full px-[8px] py-[4px] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#1e63f5] focus-visible:ring-offset-2 ${borderless ? "border-0" : "border"} ${
         selected
           ? `${borderless ? "" : "border-transparent"} bg-[#ebf4ff] text-[#1e63f5]`
-          : `${borderless ? "" : "border-[#f2f2f2]"} text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2]`
+          : `${borderless ? "" : "border-[#f2f2f2]"} text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]`
       }`}
     >
       <span className="relative size-[16px] shrink-0 overflow-hidden" aria-hidden>
