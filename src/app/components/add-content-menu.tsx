@@ -45,12 +45,12 @@ const PLACEHOLDER_ITEMS: PlaceholderItem[] = [
 
 const ACCEPT = ".png,.jpg,.jpeg,.webp,.pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.html,.eml,.msg";
 
-const ROW_CLASS = "flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left font-normal";
+const ROW_CLASS = "flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left font-normal";
 const ROW_IDLE_CLASS = "hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]";
 const ROW_ACTIVE_CLASS = "bg-[var(--bc-bg-gray-hover)]";
-const LABEL_CLASS = "min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]";
-const MENU_CLASS = "overflow-hidden rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]";
-const SEPARATOR_CLASS = "mx-[8px] h-px bg-[var(--bc-line-gray-light)]";
+const LABEL_CLASS = "min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]";
+const MENU_CLASS = "overflow-hidden rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]";
+const SEPARATOR_CLASS = "mx-[var(--bc-space-s2)] h-px bg-[var(--bc-line-gray-light)]";
 
 export function AddContentMenu({
   hasProject,
@@ -177,7 +177,7 @@ export function AddContentMenu({
             if (extensionsOpen) { onCloseExtensions?.(); setTipOpen(false); return; }
             setMenuOpen(!open);
           }}
-          className={`flex size-[30px] cursor-pointer items-center justify-center rounded-full border-0 ${open || extensionsOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
+          className={`flex size-[30px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-full)] border-0 ${open || extensionsOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
         >
           {/* 展开时 + 顺时针转 45° 变「×」：用同一个图标转出来，不换切图，收起时自然转回 */}
           <img src={iconSrc} alt="" className={`${iconClassName ?? ""} transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "rotate-45" : ""}`} />
@@ -205,7 +205,7 @@ export function AddContentMenu({
           aria-label={t("添加内容")}
           className={`${widthClass} ${MENU_CLASS}`}
         >
-          <div className="flex w-full flex-col py-[4px]">
+          <div className="flex w-full flex-col py-[var(--bc-space-s1)]">
             <button
               ref={filesRowRef}
               type="button"
@@ -289,7 +289,7 @@ export function AddContentMenu({
             onMouseLeave={deferCloseSubmenu}
             className={`${widthClass} ${MENU_CLASS}`}
           >
-            <div className="flex w-full flex-col py-[4px]">
+            <div className="flex w-full flex-col py-[var(--bc-space-s1)]">
               <button
                 type="button"
                 role="menuitem"

@@ -4,6 +4,7 @@ import { Copy, Download } from "lucide-react";
 import { useLocale } from "../i18n";
 import { markdownToHtml } from "./markdown-to-html.ts";
 import { SmallTip } from "./task-artifacts";
+import { htmlHeadingStyle } from "./html-heading-style";
 
 /** 表格/代码块头部的复制按钮：点击写剪贴板并切勾（与回复区复制同一张 success 图），1.5s 后复位；失败立即收回。 */
 function RichCopyButton({ text, label }: { text: string; label: string }) {
@@ -552,20 +553,7 @@ export const RICH_TEXT_CSS = `
   overflow-wrap:anywhere;
 }
 .acrt--animate{animation:acrtIn 180ms ease-out both}
-.acrt h1,.acrt h2,.acrt h3,.acrt h4,.acrt h5,.acrt h6{
-  color:var(--bc-content-primary);font-family:var(--app-font-sans);margin:0;
-}
-/* 标题层级严格按 Figma 2759:15863：26/24/22/20/18/16，上边距 24/24/24/16/16/16 */
-.acrt h1{font-size:26px;line-height:34px;font-weight:600;margin-top:24px}
-.acrt h2{font-size:24px;line-height:32px;font-weight:600;margin-top:24px}
-.acrt h3{font-size:22px;line-height:30px;font-weight:600;margin-top:24px}
-.acrt h4{font-size:20px;line-height:28px;font-weight:var(--font-weight-medium);margin-top:16px}
-.acrt h5{font-size:18px;line-height:26px;font-weight:var(--font-weight-medium);margin-top:16px}
-.acrt h6{font-size:16px;line-height:24px;font-weight:var(--font-weight-medium);margin-top:16px}
-/* 正文之后的标题必须留白；避免模型把小节标题紧跟在引导句后面时“挨在一起” */
-.acrt p+h1,.acrt p+h2,.acrt p+h3{margin-top:24px}
-.acrt p+h4,.acrt p+h5,.acrt p+h6{margin-top:16px}
-.acrt>:first-child,.acrt blockquote>:first-child{margin-top:0}
+${htmlHeadingStyle(".acrt")}
 .acrt p{margin:16px 0 0}
 .acrt strong,.acrt b{font-weight:600}
 .acrt del,.acrt s{text-decoration:line-through;text-decoration-thickness:1px;color:inherit}
@@ -623,7 +611,7 @@ export const RICH_TEXT_CSS = `
 .acrt-table th:last-child,.acrt-table td:last-child{border-right:0}
 .acrt-table .acrt-td--num{text-align:right}
 @container chat-layout (width >= 560px){
-  .acrt{--acrt-body-size:16px;--acrt-body-lh:28px;--acrt-code-size:14px}
+  .acrt{--acrt-body-size:16px;--acrt-body-lh:26px;--acrt-code-size:14px}
   /* 标题字号全断点统一按 Figma 2759:15863，宽屏不再额外放大 h1 */
   .acrt-table-head,.acrt-table th{font-size:16px;line-height:24px}
 }

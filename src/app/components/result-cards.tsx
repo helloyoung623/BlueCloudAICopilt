@@ -222,58 +222,58 @@ export function OutlookCard({ mails, onQuote }: { mails: OutlookMail[]; onQuote?
 }
 
 export const RESULT_CARD_CSS = `
-/* 正文与卡片间距交给父容器 12px gap（Figma「内容」slot layout_969a30e6 gap:12px），此处不再加 margin */
+/* 正文与卡片间距交给父容器 12px gap（Figma「内容」slot layout_969a30e6 gap:var(--bc-space-s3)），此处不再加 margin */
 .ac-wrap{width:100%;max-width:768px}
 /* Figma 7291:71683 / 7287:69977：padding 16px 8px 8px（底部 8px） */
-.ac-card{background:#fff;border:1px solid #F2F2F2;border-radius:20px;padding:16px 8px 8px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
-.ac-head{display:flex;align-items:center;gap:8px;padding:0 8px;color:var(--bc-content-primary);font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);letter-spacing:.001em;flex-shrink:0}
+.ac-card{background:#fff;border:1px solid #F2F2F2;border-radius:var(--bc-radius-r6);padding:var(--bc-space-s4) var(--bc-space-s2) var(--bc-space-s2);display:flex;flex-direction:column;gap:var(--bc-space-s2);overflow:hidden}
+.ac-head{display:flex;align-items:center;gap:var(--bc-space-s2);padding:var(--bc-space-none) var(--bc-space-s2);color:var(--bc-content-primary);font-size:var(--bc-font-size-default-s2);line-height:var(--bc-line-height-default-h2);font-weight:var(--font-weight-medium);letter-spacing:.001em;flex-shrink:0}
 .ac-scroll{overflow-y:auto;max-height:560px}
-.ac-list{display:flex;flex-direction:column;gap:8px}
-.ac-files .ac-list{gap:0}
-.ac-file-row{position:relative;display:flex;align-items:flex-start;gap:8px;padding:8px;background:transparent;border-radius:8px;transition:background .15s}
+.ac-list{display:flex;flex-direction:column;gap:var(--bc-space-s2)}
+.ac-files .ac-list{gap:var(--bc-space-none)}
+.ac-file-row{position:relative;display:flex;align-items:flex-start;gap:var(--bc-space-s2);padding:var(--bc-space-s2);background:transparent;border-radius:var(--bc-radius-r3);transition:background .15s}
 /* 仅 hover 显示灰底；点引用后按钮仍持有焦点，不能用 :focus-within，否则背景常显 */
 .ac-file-row:hover{background:var(--bc-bg-gray-hover)}
 /* 7291:71599：图标始终按首行题名及元数据顶部定位，而不是长摘要整行居中。 */
 .ac-file-icon-slot{position:relative;width:32px;height:32px;flex-shrink:0;margin-top:5px}
-.ac-file-icon{width:32px;height:32px;flex-shrink:0;display:block;margin:0;border:0;border-radius:0;max-width:none}
+.ac-file-icon{width:32px;height:32px;flex-shrink:0;display:block;margin:var(--bc-space-none);border:0;border-radius:var(--bc-radius-none);max-width:none}
 /* Figma 7291:71683 首行文件夹为 40px 位图，外扩 4px 后视觉占位仍为 32px */
 .ac-file-icon--folder{width:40px;height:40px;margin:-4px}
-.ac-file-meta{display:flex;flex-direction:column;gap:0;min-width:0;flex:1}
-.ac-file-row--semantic .ac-file-meta{gap:4px}
-.ac-file-name{font-size:14px;line-height:22px;font-weight:400;color:var(--bc-content-primary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ac-file-sub{font-size:12px;line-height:20px;font-weight:400;color:var(--bc-content-secondary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-file-meta{display:flex;flex-direction:column;gap:var(--bc-space-none);min-width:0;flex:1}
+.ac-file-row--semantic .ac-file-meta{gap:var(--bc-space-s1)}
+.ac-file-name{font-size:var(--bc-font-size-default-s2);line-height:var(--bc-line-height-default-h2);font-weight:400;color:var(--bc-content-primary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-file-sub{font-size:var(--bc-font-size-default-s1);line-height:var(--bc-line-height-default-h1);font-weight:400;color:var(--bc-content-secondary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Figma #7297:71883：操作区距行右边缘 8px、gap 4px、左渐隐 48px */
-.ac-card-actions{position:absolute;right:8px;top:0;bottom:0;display:flex;align-items:center;gap:4px;padding-left:48px;border-radius:0 8px 8px 0;background:linear-gradient(90deg,rgba(242,242,242,0) 0%,rgba(242,242,242,1) 18%);opacity:0;transition:opacity .15s;pointer-events:none}
+.ac-card-actions{position:absolute;right:8px;top:0;bottom:0;display:flex;align-items:center;gap:var(--bc-space-s1);padding-left:var(--bc-space-s8);border-radius:var(--bc-radius-none) var(--bc-radius-r3) var(--bc-radius-r3) var(--bc-radius-none);background:linear-gradient(90deg,rgba(242,242,242,0) 0%,rgba(242,242,242,1) 18%);opacity:0;transition:opacity .15s;pointer-events:none}
 /* 语义摘要行的操作停在标题区；元数据行仍按设计垂直居中。 */
 .ac-file-row--semantic .ac-card-actions{top:6px;right:6px;bottom:auto;align-items:flex-start;background:linear-gradient(90deg,rgba(247,247,247,0) 0%,#F2F2F2 18.2%)}
-.ac-files-wide .ac-card-actions{gap:8px}
+.ac-files-wide .ac-card-actions{gap:var(--bc-space-s2)}
 .ac-files-wide .ac-file-row--semantic .ac-card-actions{top:5px;right:5px}
 .ac-file-row:hover .ac-card-actions,.ac-mail-row:hover .ac-card-actions{opacity:1;pointer-events:auto}
-.aci-btn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:4px;background:transparent;border:1px solid transparent;border-radius:4px;color:#1E63F5;font-family:inherit;font-weight:400;cursor:pointer;flex-shrink:0;transition:background .15s,border-color .15s}
-.aci-btn--wide{width:auto;padding:3px 4px;gap:8px}
+.aci-btn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:var(--bc-space-s1);background:transparent;border:1px solid transparent;border-radius:var(--bc-radius-r2);color:#1E63F5;font-family:inherit;font-weight:400;cursor:pointer;flex-shrink:0;transition:background .15s,border-color .15s}
+.aci-btn--wide{width:auto;padding:3px var(--bc-space-s1);gap:var(--bc-space-s2)}
 .aci-btn:hover{background:#fff;border-color:#fff}
-.aci-icon{display:block;width:16px;height:16px;margin:0;border:0;border-radius:0;max-width:none;flex-shrink:0;opacity:1}
-.aci-text{font-size:14px;line-height:22px;font-weight:400;color:#1E63F5;white-space:nowrap}
+.aci-icon{display:block;width:16px;height:16px;margin:var(--bc-space-none);border:0;border-radius:var(--bc-radius-none);max-width:none;flex-shrink:0;opacity:1}
+.aci-text{font-size:var(--bc-font-size-default-s2);line-height:var(--bc-line-height-default-h2);font-weight:400;color:#1E63F5;white-space:nowrap}
 /* AI划重点样式已收敛进 ./ai-highlight.tsx 的 AI_HIGHLIGHT_CSS（文件/邮件共用，见文件末尾拼接） */
-.ac-outlook-card{gap:16px}
-.ac-outlook-head{padding:0 8px}
-.ac-outlook-icon{width:24px;height:24px;display:block;margin:0;border:0;border-radius:0;max-width:none}
-.ac-mail-list{gap:8px}
-.ac-mail-row{position:relative;display:flex;align-items:flex-start;gap:8px;padding:8px;background:transparent;border-radius:8px;transition:background .15s}
+.ac-outlook-card{gap:var(--bc-space-s4)}
+.ac-outlook-head{padding:var(--bc-space-none) var(--bc-space-s2)}
+.ac-outlook-icon{width:24px;height:24px;display:block;margin:var(--bc-space-none);border:0;border-radius:var(--bc-radius-none);max-width:none}
+.ac-mail-list{gap:var(--bc-space-s2)}
+.ac-mail-row{position:relative;display:flex;align-items:flex-start;gap:var(--bc-space-s2);padding:var(--bc-space-s2);background:transparent;border-radius:var(--bc-radius-r3);transition:background .15s}
 .ac-mail-row:hover{background:var(--bc-bg-gray-hover)}
-.ac-avatar{width:48px;height:48px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-size:20px;line-height:28px;font-weight:400;flex-shrink:0}
-.ac-mail-body{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
-.ac-mail-topline,.ac-mail-secondline{display:flex;align-items:center;gap:8px;min-width:0}
-.ac-mail-sender{font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);color:var(--bc-content-primary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 88px;max-width:88px}
-.ac-mail-title{font-size:14px;line-height:22px;font-weight:400;color:var(--bc-content-primary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
-.ac-mail-time{font-size:14px;line-height:22px;font-weight:400;color:var(--bc-content-tertiary);letter-spacing:.001em;white-space:nowrap;margin-left:auto;flex-shrink:0}
-.ac-mail-flag{width:16px;height:16px;display:block;margin:0;border:0;border-radius:0;max-width:none;flex-shrink:0}
-.ac-mail-text{font-size:14px;line-height:22px;font-weight:400;color:var(--bc-content-tertiary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ac-mail-actions{background:linear-gradient(90deg,rgba(247,247,247,0) 0%,#F7F7F7 18.2%);align-items:flex-start;top:6px;bottom:auto;padding-left:48px;border-radius:0 8px 8px 0;right:6px}
-.ac-outlook.ac-wide .ac-mail-actions{gap:8px;top:5px;right:5px}
+.ac-avatar{width:48px;height:48px;border-radius:var(--bc-radius-full);display:flex;align-items:center;justify-content:center;font-size:var(--bc-font-size-default-s4);line-height:var(--bc-line-height-default-h4);font-weight:400;flex-shrink:0}
+.ac-mail-body{display:flex;flex-direction:column;gap:var(--bc-space-s1);min-width:0;flex:1}
+.ac-mail-topline,.ac-mail-secondline{display:flex;align-items:center;gap:var(--bc-space-s2);min-width:0}
+.ac-mail-sender{font-size:var(--bc-font-size-default-s2);line-height:var(--bc-line-height-default-h2);font-weight:var(--font-weight-medium);color:var(--bc-content-primary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 88px;max-width:88px}
+.ac-mail-title{font-size:var(--bc-font-size-default-s2);line-height:var(--bc-line-height-default-h2);font-weight:400;color:var(--bc-content-primary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.ac-mail-time{font-size:var(--bc-font-size-default-s2);line-height:var(--bc-line-height-default-h2);font-weight:400;color:var(--bc-content-tertiary);letter-spacing:.001em;white-space:nowrap;margin-left:auto;flex-shrink:0}
+.ac-mail-flag{width:16px;height:16px;display:block;margin:var(--bc-space-none);border:0;border-radius:var(--bc-radius-none);max-width:none;flex-shrink:0}
+.ac-mail-text{font-size:var(--bc-font-size-default-s2);line-height:var(--bc-line-height-default-h2);font-weight:400;color:var(--bc-content-tertiary);letter-spacing:.001em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-mail-actions{background:linear-gradient(90deg,rgba(247,247,247,0) 0%,#F7F7F7 18.2%);align-items:flex-start;top:6px;bottom:auto;padding-left:var(--bc-space-s8);border-radius:var(--bc-radius-none) var(--bc-radius-r3) var(--bc-radius-r3) var(--bc-radius-none);right:6px}
+.ac-outlook.ac-wide .ac-mail-actions{gap:var(--bc-space-s2);top:5px;right:5px}
 /* <560px（Outlook 窄版 7287:71083）：隐藏发件人头像 */
 .ac-outlook:not(.ac-wide) .ac-avatar{display:none}
-.ac-outlook:not(.ac-wide) .ac-mail-actions{padding-left:24px}
+.ac-outlook:not(.ac-wide) .ac-mail-actions{padding-left:var(--bc-space-s6)}
 /* ≥720px（Outlook 7287:69977）：正文摘要与标题同行 */
 .ac-mail-text--inline{display:inline;min-width:0;flex:1}
 .ac-mail-secondline:has(.ac-mail-text--inline) .ac-mail-title{flex:0 1 auto;max-width:480px}

@@ -21,20 +21,20 @@ export function showActionToast({
   const id = toast.custom(() => (
     <div
       data-action-toast
-      className="flex h-[44px] items-center gap-[8px] rounded-full border border-[var(--bc-functional-success-default)] bg-white pl-[8px] pr-[16px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+      className="flex h-[44px] items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-full)] border border-[var(--bc-functional-success-default)] bg-white pl-[var(--bc-space-s2)] pr-[var(--bc-space-s4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="shrink-0" aria-hidden>
         <circle cx="12" cy="12" r="10" fill="#38e38a" />
         <path d="M7.6 12.3l2.9 2.9 5.9-6.4" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      <span className="min-w-0 flex-1 whitespace-nowrap text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)]">
+      <span className="min-w-0 flex-1 whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">
         {message}
       </span>
       <button
         type="button"
         data-action-toast-action
         onClick={() => { toast.dismiss(id); onAction(); }}
-        className="-mx-[4px] shrink-0 cursor-pointer rounded-[4px] px-[4px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-color-default)] transition-colors hover:bg-[var(--bc-bg-color-low-hover)]"
+        className="-mx-[var(--bc-space-s1)] shrink-0 cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-color-default)] transition-colors hover:bg-[var(--bc-bg-color-low-hover)]"
       >
         {actionLabel}
       </button>

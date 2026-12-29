@@ -16,7 +16,7 @@ function anchoredMenuWidth(anchor: HTMLElement | null, max = 360): number {
 }
 
 // Tag-2 组件 Size=L（与项目页/自动化页共用同一套 Figma 组件 9625:52202）
-function TagTabs<T extends string>({ items, active, onChange, pbClass = "pb-[16px]" }: {
+function TagTabs<T extends string>({ items, active, onChange, pbClass = "pb-[var(--bc-space-s4)]" }: {
   items: readonly T[];
   active: T;
   onChange: (item: T) => void;
@@ -25,14 +25,14 @@ function TagTabs<T extends string>({ items, active, onChange, pbClass = "pb-[16p
 }) {
   const { t } = useLocale();
   return (
-    <div className={`flex shrink-0 items-center gap-[16px] ${pbClass}`}>
+    <div className={`flex shrink-0 items-center gap-[var(--bc-space-s4)] ${pbClass}`}>
       {items.map(item => (
         <button
           key={item}
           type="button"
           onClick={() => onChange(item)}
           aria-pressed={active === item}
-          className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[16px] font-normal text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${active === item ? "rounded-[8px] bg-[var(--bc-bg-gray-selected)] text-[color:var(--bc-content-primary)]" : "rounded-[4px] bg-transparent text-[color:var(--bc-content-secondary)] hover:rounded-[8px] hover:bg-[var(--bc-bg-gray-hover)]"}`}
+          className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[var(--bc-space-s4)] font-normal text-[length:var(--bc-font-size-default-s3)] leading-[var(--bc-line-height-default-h3)] tracking-[0.016px] transition-colors ${active === item ? "rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-selected)] text-[color:var(--bc-content-primary)]" : "rounded-[var(--bc-radius-r2)] bg-transparent text-[color:var(--bc-content-secondary)] hover:rounded-[var(--bc-radius-r3)] hover:bg-[var(--bc-bg-gray-hover)]"}`}
         >
           {t(item)}
         </button>
@@ -71,7 +71,7 @@ function SelectChip({ options, value, onChange, disabled = false, width = 120, f
         disabled={disabled}
         aria-disabled={disabled || undefined}
         onClick={event => { const trigger = event.currentTarget; setAnchor(current => current ? null : trigger); }}
-        className={`flex h-[32px] shrink-0 items-center justify-center gap-[8px] rounded-[4px] bg-[var(--bc-bg-gray-default)] px-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "cursor-pointer text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"}`}
+        className={`flex h-[32px] shrink-0 items-center justify-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-gray-default)] px-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "cursor-pointer text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"}`}
       >
         <span className="whitespace-nowrap">{t(value)}</span>
         {arrow && <img src="/assets/automation-down-small.svg" alt="" className={`size-[16px] shrink-0 ${disabled ? "opacity-30" : ""}`} />}
@@ -80,7 +80,7 @@ function SelectChip({ options, value, onChange, disabled = false, width = 120, f
         anchor={anchor}
         gap={8}
         forceBelow={forceBelow}
-        className="flex flex-col rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[4px] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+        className="flex flex-col rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-s1)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         style={{ width: locale === "en" ? width + 32 : width }}
         onClick={event => event.stopPropagation()}
         onPointerDown={event => event.stopPropagation()}
@@ -89,7 +89,7 @@ function SelectChip({ options, value, onChange, disabled = false, width = 120, f
             与 OperationMenu 根节点解耦，避免 ResizeObserver 反馈循环导致滚动失效 */}
         <div
           ref={unlockScroll}
-          className={`flex flex-col gap-[2px] py-[4px] ${maxHeight != null ? "-mr-[8px] pr-[8px]" : ""}`}
+          className={`flex flex-col gap-[var(--bc-space-none)] py-[var(--bc-space-s1)] ${maxHeight != null ? "-mr-[var(--bc-space-s2)] pr-[var(--bc-space-s2)]" : ""}`}
           style={maxHeight != null ? { maxHeight, overflowY: "auto" } : undefined}
         >
           {options.map(option => (
@@ -97,14 +97,14 @@ function SelectChip({ options, value, onChange, disabled = false, width = 120, f
               <button
                 type="button"
                 onClick={() => { onChange(option); setAnchor(null); }}
-                className={`flex h-[44px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left  text-[14px] leading-[22px] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)] ${option === value ? "bg-white text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-primary)]"}`}
+                className={`flex h-[44px] shrink-0 cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] text-left  text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)] ${option === value ? "bg-white text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-primary)]"}`}
                 style={{ fontWeight: option === value ? 500 : 400 }}
               >
                 <span className="min-w-0 flex-1 truncate">{t(option)}</span>
                 {option === value && <img src="/assets/automation-check.svg" alt="" className="size-[16px] shrink-0" />}
               </button>
               {/* Figma 9773:69719：指定选项后的 #F2F2F2 分隔线（左右缩进 8px） */}
-              {dividerAfter?.includes(option) && <div className="mx-[8px] my-[4px] h-px shrink-0 bg-[var(--bc-line-gray-light)]" />}
+              {dividerAfter?.includes(option) && <div className="mx-[var(--bc-space-s2)] my-[var(--bc-space-s1)] h-px shrink-0 bg-[var(--bc-line-gray-light)]" />}
             </Fragment>
           ))}
         </div>
@@ -153,7 +153,7 @@ function MultiSelectChip({ options, values, onChange, ariaLabel, disabled = fals
         aria-label={`${t(ariaLabel)}: ${selected.length ? selectedLabel.join(locale === "en" ? ", " : "、") : t("未选择")}`}
         title={selected.length ? selectedLabel.join(locale === "en" ? ", " : "、") : undefined}
         onClick={event => { const trigger = event.currentTarget; setAnchor(current => current ? null : trigger); }}
-        className={`flex h-[32px] max-w-[268px] shrink-0 items-center justify-center gap-[8px] rounded-[4px] bg-[var(--bc-bg-gray-default)] px-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "cursor-pointer text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"}`}
+        className={`flex h-[32px] max-w-[268px] shrink-0 items-center justify-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-gray-default)] px-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "cursor-pointer text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"}`}
       >
         <span className="min-w-0 truncate whitespace-nowrap">{label}</span>
         <img src="/assets/automation-down-small.svg" alt="" className={`size-[16px] shrink-0 ${disabled ? "opacity-30" : ""}`} />
@@ -162,14 +162,14 @@ function MultiSelectChip({ options, values, onChange, ariaLabel, disabled = fals
         anchor={anchor}
         gap={8}
         forceBelow={forceBelow}
-        className="flex flex-col rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[4px] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+        className="flex flex-col rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-s1)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         style={{ width: locale === "en" ? width + 32 : width }}
         onClick={event => event.stopPropagation()}
         onPointerDown={event => event.stopPropagation()}
       >
         <div
           ref={unlockScroll}
-          className={`flex flex-col gap-[2px] py-[4px] ${maxHeight != null ? "-mr-[8px] pr-[8px]" : ""}`}
+          className={`flex flex-col gap-[var(--bc-space-none)] py-[var(--bc-space-s1)] ${maxHeight != null ? "-mr-[var(--bc-space-s2)] pr-[var(--bc-space-s2)]" : ""}`}
           style={maxHeight != null ? { maxHeight, overflowY: "auto" } : undefined}
         >
           {options.map(option => {
@@ -181,7 +181,7 @@ function MultiSelectChip({ options, values, onChange, ariaLabel, disabled = fals
                 role="checkbox"
                 aria-checked={checked}
                 onClick={() => toggle(option)}
-                className={`flex h-[44px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left  text-[14px] leading-[22px] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)] ${checked ? "bg-white text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-primary)]"}`}
+                className={`flex h-[44px] shrink-0 cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] text-left  text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)] ${checked ? "bg-white text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-primary)]"}`}
                 style={{ fontWeight: checked ? 500 : 400 }}
               >
                 <span className="min-w-0 flex-1 truncate">{locale === "en" && option.endsWith("号") ? option.slice(0, -1) : t(option)}</span>
@@ -270,7 +270,7 @@ function TimeWheelColumn({ options, value, onChange, align }: {
             onChange(option);
             listRef.current?.scrollTo({ top: options.indexOf(option) * WHEEL_ROW_H, behavior: "smooth" });
           }}
-          className={`flex h-[48px] w-full shrink-0 cursor-pointer items-center  text-[14px] leading-[22px] tracking-[0.014px] ${align === "right" ? "justify-end" : "justify-start"} ${option === value ? "text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-secondary)]"}`}
+          className={`flex h-[48px] w-full shrink-0 cursor-pointer items-center  text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${align === "right" ? "justify-end" : "justify-start"} ${option === value ? "text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-secondary)]"}`}
           style={{ fontWeight: option === value ? 500 : 400 }}
         >
           {option}
@@ -295,7 +295,7 @@ function TimeChip({ value, onChange, variant = "chip", disabled = false }: { val
         disabled={disabled}
         aria-disabled={disabled || undefined}
         onClick={event => { const trigger = event.currentTarget; setAnchor(current => current ? null : trigger); }}
-        className={`flex h-[32px] shrink-0 items-center justify-center rounded-[4px] px-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled
+        className={`flex h-[32px] shrink-0 items-center justify-center rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${disabled
           ? `cursor-not-allowed ${DISABLED_TEXT} ${variant === "field" ? "border border-[var(--bc-line-gray-default)] bg-[var(--bc-bg-gray-disabled)]" : "bg-[var(--bc-bg-gray-disabled)]"}`
           : `cursor-pointer text-[color:var(--bc-content-primary)] ${variant === "field" ? "border border-[var(--bc-line-gray-default)] bg-white hover:border-[var(--bc-line-color-default)]" : "bg-[var(--bc-bg-gray-default)] hover:bg-[var(--bc-bg-gray-hover)]"}`}`}
       >
@@ -304,11 +304,11 @@ function TimeChip({ value, onChange, variant = "chip", disabled = false }: { val
       {anchor && <OperationMenu
         anchor={anchor}
         gap={8}
-        className="relative overflow-hidden rounded-[8px] bg-white shadow-[0_0_8px_rgba(0,0,0,0.08)]"
+        className="relative overflow-hidden rounded-[var(--bc-radius-r3)] bg-white shadow-[0_0_8px_rgba(0,0,0,0.08)]"
         style={{ width: 128 }}
         onPointerDown={event => event.stopPropagation()}
       >
-        <div className="flex h-[256px] w-full items-stretch px-[16px]">
+        <div className="flex h-[256px] w-full items-stretch px-[var(--bc-space-s4)]">
           <TimeWheelColumn options={HOUR_OPTIONS} value={hour ?? "00"} onChange={next => onChange(`${next}:${minute ?? "00"}`)} />
           <TimeWheelColumn options={MINUTE_OPTIONS} value={minute ?? "00"} onChange={next => onChange(`${hour ?? "00"}:${next}`)} align="right" />
         </div>
@@ -335,8 +335,8 @@ function NumberStepper({ value, onChange, min = 1, max = 999, width = 80, suffix
   const { t } = useLocale();
   const clamp = (next: number) => Math.min(max, Math.max(min, next));
   return (
-    <div className="flex h-[32px] shrink-0 items-stretch overflow-hidden rounded-[4px] bg-[var(--bc-bg-gray-default)]" style={{ width }}>
-      <div className="flex min-w-0 flex-1 items-center gap-[4px] border-r border-[var(--bc-line-gray-default)] px-[8px]">
+    <div className="flex h-[32px] shrink-0 items-stretch overflow-hidden rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-gray-default)]" style={{ width }}>
+      <div className="flex min-w-0 flex-1 items-center gap-[var(--bc-space-s1)] border-r border-[var(--bc-line-gray-default)] px-[var(--bc-space-s2)]">
         <input
           type="text"
           inputMode="numeric"
@@ -346,10 +346,10 @@ function NumberStepper({ value, onChange, min = 1, max = 999, width = 80, suffix
             const parsed = parseInt(event.target.value, 10);
             onChange(Number.isNaN(parsed) ? min : clamp(parsed));
           }}
-          className={`min-w-0 flex-1 bg-transparent text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] outline-none ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "text-[color:var(--bc-content-primary)]"}`}
+          className={`min-w-0 flex-1 bg-transparent text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] outline-none ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "text-[color:var(--bc-content-primary)]"}`}
         />
         {suffix && (
-          <span className={`shrink-0 whitespace-nowrap text-[14px] font-normal leading-[20px] tracking-[0.014px] ${disabled ? DISABLED_TEXT : "text-[color:var(--bc-content-secondary)]"}`}>
+          <span className={`shrink-0 whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.014px] ${disabled ? DISABLED_TEXT : "text-[color:var(--bc-content-secondary)]"}`}>
             {suffix}
           </span>
         )}
@@ -391,26 +391,26 @@ function TimezoneSelect({ value, onChange, disabled = false }: { value: string; 
         disabled={disabled}
         aria-disabled={disabled || undefined}
         onClick={event => { const trigger = event.currentTarget; setAnchor(current => current ? null : trigger); }}
-        className={`flex h-[32px] w-full items-center justify-between gap-[8px] rounded-[8px] border border-[var(--bc-line-gray-default)] px-[8px] text-left ${disabled ? `cursor-not-allowed bg-[var(--bc-bg-gray-disabled)] text-[color:var(--bc-content-quaternary)]` : "cursor-pointer bg-white hover:border-[var(--bc-line-color-default)]"}`}
+        className={`flex h-[32px] w-full items-center justify-between gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-s2)] text-left ${disabled ? `cursor-not-allowed bg-[var(--bc-bg-gray-disabled)] text-[color:var(--bc-content-quaternary)]` : "cursor-pointer bg-white hover:border-[var(--bc-line-color-default)]"}`}
       >
-        <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? DISABLED_TEXT : "text-[color:var(--bc-content-primary)]"}`}>{t(value)}</span>
+        <span className={`min-w-0 flex-1 truncate whitespace-nowrap text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${disabled ? DISABLED_TEXT : "text-[color:var(--bc-content-primary)]"}`}>{t(value)}</span>
         <img src="/assets/automation-down-small.svg" alt="" className={`size-[16px] shrink-0 ${disabled ? "opacity-30" : ""}`} />
       </button>
       {anchor && <OperationMenu
         anchor={anchor}
         gap={8}
-        className="flex flex-col rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[4px] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+        className="flex flex-col rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-s1)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         style={{ width: anchoredMenuWidth(anchor) }}
         onClick={event => event.stopPropagation()}
         onPointerDown={event => event.stopPropagation()}
       >
-        <div className="flex flex-col gap-[2px] py-[4px]">
+        <div className="flex flex-col gap-[var(--bc-space-none)] py-[var(--bc-space-s1)]">
           {TIMEZONES.map(option => (
             <button
               key={option}
               type="button"
               onClick={() => { onChange(option); setAnchor(null); }}
-              className={`flex h-[44px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left  text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]`}
+              className={`flex h-[44px] shrink-0 cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] text-left  text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]`}
               style={{ fontWeight: option === value ? 500 : 400 }}
             >
               <span className="min-w-0 flex-1 truncate">{t(option)}</span>
@@ -438,12 +438,12 @@ function ScheduleEditor({ schedule, onChange, disabled = false }: {
   disabled?: boolean;
 }) {
   const { t } = useLocale();
-  const muted = `shrink-0 whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? DISABLED_TEXT : "text-[color:var(--bc-content-tertiary)]"}`;
+  const muted = `shrink-0 whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${disabled ? DISABLED_TEXT : "text-[color:var(--bc-content-tertiary)]"}`;
   const cycle = schedule.cycle;
   const timeChip = <TimeChip value={schedule.time} onChange={time => onChange({ time })} disabled={disabled} />;
   // 「的 + 时间」不可拆成两组：320 宽的详情栏折行时不会把「的」单独留在上一行
   const tail = (withDe: boolean) => (
-    <span className="flex shrink-0 items-center gap-[8px]">
+    <span className="flex shrink-0 items-center gap-[var(--bc-space-s2)]">
       {withDe && <span className={muted}>{t("的")}</span>}
       {timeChip}
     </span>
@@ -549,8 +549,8 @@ function RunInField({ value, onValueChange, conversations, hideCreateOption, dis
   const pick = (next: number | "source") => { onValueChange(next); setAnchor(null); };
 
   return (
-    <div className="flex w-full flex-col gap-[8px] px-[12px]">
-      <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)]">{t("运行于")}</span>
+    <div className="flex w-full flex-col gap-[var(--bc-space-s2)] px-[var(--bc-space-s3)]">
+      <span className="font-['TCloudNumber'] text-[length:var(--bc-font-size-number-s2)] font-normal leading-[var(--bc-line-height-number-h2)] text-[color:var(--bc-content-primary)]">{t("运行于")}</span>
       <button
         type="button"
         aria-haspopup="menu"
@@ -558,25 +558,25 @@ function RunInField({ value, onValueChange, conversations, hideCreateOption, dis
         disabled={disabled}
         aria-disabled={disabled || undefined}
         onClick={event => { const trigger = event.currentTarget; setAnchor(current => current ? null : trigger); }}
-        className={`flex h-[32px] w-full items-center justify-between gap-[8px] rounded-[8px] border border-[var(--bc-line-gray-default)] px-[8px] text-left ${disabled ? "cursor-not-allowed bg-[var(--bc-bg-gray-disabled)]" : "cursor-pointer bg-white hover:border-[var(--bc-line-color-default)]"}`}
+        className={`flex h-[32px] w-full items-center justify-between gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-s2)] text-left ${disabled ? "cursor-not-allowed bg-[var(--bc-bg-gray-disabled)]" : "cursor-pointer bg-white hover:border-[var(--bc-line-color-default)]"}`}
       >
-        <span className={`min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? DISABLED_TEXT : "text-[color:var(--bc-content-primary)]"}`}>{selectedName}</span>
+        <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${disabled ? DISABLED_TEXT : "text-[color:var(--bc-content-primary)]"}`}>{selectedName}</span>
         <img src="/assets/automation-down-small.svg" alt="" className={`size-[16px] shrink-0 ${disabled ? "opacity-30" : ""}`} />
       </button>
-      {anchor && <OperationMenu anchor={anchor} gap={8} role="menu" aria-label={t("运行于")} className="flex flex-col overflow-y-auto rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]" style={{ width: anchoredMenuWidth(anchor) }}>
+      {anchor && <OperationMenu anchor={anchor} gap={8} role="menu" aria-label={t("运行于")} className="flex flex-col overflow-y-auto rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-s2)] shadow-[0_0_12px_rgba(0,0,0,0.08)]" style={{ width: anchoredMenuWidth(anchor) }}>
         {!hideCreateOption && <>
           <button
             type="button"
             role="menuitemradio"
             aria-checked={value === "source"}
             onClick={() => pick("source")}
-            className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
+            className="flex w-full shrink-0 cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
           >
-            <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${value === "source" ? "font-medium" : "font-normal"}`}>{t("新建一个任务")}</span>
+            <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${value === "source" ? "font-medium" : "font-normal"}`}>{t("新建一个任务")}</span>
             {value === "source" && <img src="/assets/ecd73.svg" alt="" className="shrink-0" />}
           </button>
           {/* 没有已有任务时不画分隔线：只有「新建一个任务」一项，线是多余的 */}
-          {conversations.length > 0 && <div className="my-[4px] h-px shrink-0 bg-[var(--bc-line-gray-light)]" />}
+          {conversations.length > 0 && <div className="my-[var(--bc-space-s1)] h-px shrink-0 bg-[var(--bc-line-gray-light)]" />}
         </>}
         {conversations.map(item => (
           <button
@@ -585,9 +585,9 @@ function RunInField({ value, onValueChange, conversations, hideCreateOption, dis
             role="menuitemradio"
             aria-checked={value === item.id}
             onClick={() => pick(item.id)}
-            className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
+            className="flex w-full shrink-0 cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
           >
-            <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${value === item.id ? "font-medium" : "font-normal"}`}>{item.title}</span>
+            <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${value === item.id ? "font-medium" : "font-normal"}`}>{item.title}</span>
             {value === item.id && <img src="/assets/ecd73.svg" alt="" className="shrink-0" />}
           </button>
         ))}
@@ -611,8 +611,8 @@ function ProjectField({ value, onChange, projects, onCreateProject, disabled = f
   const selected = projects.find(project => project.id === value) ?? null;
 
   return (
-    <div className="flex w-full flex-col gap-[8px] px-[12px]">
-      <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)]">{t("项目")}</span>
+    <div className="flex w-full flex-col gap-[var(--bc-space-s2)] px-[var(--bc-space-s3)]">
+      <span className="font-['TCloudNumber'] text-[length:var(--bc-font-size-number-s2)] font-normal leading-[var(--bc-line-height-number-h2)] text-[color:var(--bc-content-primary)]">{t("项目")}</span>
       <button
         type="button"
         aria-haspopup="menu"
@@ -621,17 +621,17 @@ function ProjectField({ value, onChange, projects, onCreateProject, disabled = f
         disabled={disabled}
         aria-disabled={disabled || undefined}
         onClick={event => { const trigger = event.currentTarget; setAnchor(current => current ? null : trigger); }}
-        className={`flex h-[32px] w-full items-center justify-between gap-[8px] rounded-[8px] border border-[var(--bc-line-gray-default)] px-[8px] text-left ${disabled ? "cursor-not-allowed bg-[var(--bc-bg-gray-disabled)]" : "cursor-pointer bg-white hover:border-[var(--bc-line-color-default)]"}`}
+        className={`flex h-[32px] w-full items-center justify-between gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-s2)] text-left ${disabled ? "cursor-not-allowed bg-[var(--bc-bg-gray-disabled)]" : "cursor-pointer bg-white hover:border-[var(--bc-line-color-default)]"}`}
       >
-        <span className={`min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? DISABLED_TEXT : selected ? "text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-quaternary)]"}`}>
+        <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${disabled ? DISABLED_TEXT : selected ? "text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-quaternary)]"}`}>
           {selected?.name ?? t("请选择")}
         </span>
         <img src="/assets/automation-down-small.svg" alt="" className={`size-[16px] shrink-0 ${disabled ? "opacity-30" : ""}`} />
       </button>
-      {anchor && <OperationMenu anchor={anchor} gap={8} role="menu" aria-label={t("选择项目")} className="flex max-h-[480px] w-[232px] flex-col overflow-y-auto rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+      {anchor && <OperationMenu anchor={anchor} gap={8} role="menu" aria-label={t("选择项目")} className="flex max-h-[480px] w-[232px] flex-col overflow-y-auto rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-s2)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
         {/* 与首页新任务输入框同一套空态：没有任何项目时给「暂无项目」占位，不留一条空白行 */}
         {projects.length === 0 && (
-          <div className="shrink-0 rounded-[8px] px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">
+          <div className="shrink-0 rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">
             {t("暂无项目")}
           </div>
         )}
@@ -644,10 +644,10 @@ function ProjectField({ value, onChange, projects, onCreateProject, disabled = f
               role="menuitemradio"
               aria-checked={isSelected}
               onClick={() => { onChange(project.id); setAnchor(null); }}
-              className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
+              className="flex w-full shrink-0 cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <img src="/assets/d95df.svg" alt="" className="shrink-0" />
-              <span className={`min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${isSelected ? "font-medium" : "font-normal"}`}>{project.name}</span>
+              <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${isSelected ? "font-medium" : "font-normal"}`}>{project.name}</span>
               {isSelected && <img src="/assets/ecd73.svg" alt="" className="shrink-0" />}
             </button>
           );
@@ -659,20 +659,20 @@ function ProjectField({ value, onChange, projects, onCreateProject, disabled = f
           type="button"
           role="menuitem"
           onClick={() => { setAnchor(null); setCreateOpen(true); }}
-          className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
+          className="flex w-full shrink-0 cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <img src="/assets/eede2.svg" alt="" className="shrink-0" />
-          <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("新建项目")}</span>
+          <span className="text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("新建项目")}</span>
         </button>
         {selected && (
           <button
             type="button"
             role="menuitem"
             onClick={() => { onChange(null); setAnchor(null); }}
-            className="flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
+            className="flex w-full shrink-0 cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <img src="/assets/92b7f.svg" alt="" className="shrink-0" />
-            <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("不选择项目")}</span>
+            <span className="text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("不选择项目")}</span>
           </button>
         )}
       </OperationMenu>}
@@ -769,10 +769,10 @@ function AdvancedSettings({
       disabled={disabled}
       aria-disabled={disabled || undefined}
       onClick={event => { const trigger = event.currentTarget; setEndDateAnchor(current => current ? null : trigger); }}
-      className={`flex h-[32px] w-[136px] shrink-0 items-center gap-[8px] rounded-[4px] border border-[var(--bc-line-gray-default)] px-[8px] text-left ${disabled ? "cursor-not-allowed bg-[var(--bc-bg-gray-disabled)]" : "cursor-pointer bg-white hover:border-[var(--bc-line-color-default)]"}`}
+      className={`flex h-[32px] w-[136px] shrink-0 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r2)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-s2)] text-left ${disabled ? "cursor-not-allowed bg-[var(--bc-bg-gray-disabled)]" : "cursor-pointer bg-white hover:border-[var(--bc-line-color-default)]"}`}
     >
       <img src="/assets/automation-date-range.svg" alt="" className={`size-[16px] shrink-0 ${disabled ? "opacity-30" : ""}`} />
-      <span className={`min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? DISABLED_TEXT : "text-[color:var(--bc-content-primary)]"}`}>
+      <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${disabled ? DISABLED_TEXT : "text-[color:var(--bc-content-primary)]"}`}>
         {`${endDate.year}/${String(endDate.month).padStart(2, "0")}/${String(endDate.day).padStart(2, "0")}`}
       </span>
     </button>
@@ -784,7 +784,7 @@ function AdvancedSettings({
   const repeatProgress = repeatRuns === undefined ? null : (
     <span
       aria-label={t("运行进度")}
-      className="shrink-0 whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]"
+      className="shrink-0 whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]"
     >
       {repeatRuns}/{repeatTimes}
     </span>
@@ -796,17 +796,17 @@ function AdvancedSettings({
     onSelect={setEndDate}
   />;
   return (
-    <div className="flex w-full flex-col gap-[24px]">
+    <div className="flex w-full flex-col gap-[var(--bc-space-s6)]">
       {/* 结束时间：竖排单选（Figma 9904:38083 Radio-Group：Style=Vertical，行高 22、gap 8）。
           日期框 / 步进器在设计稿里都是「绝对定位」的子节点（x=89，y=25 / y=55，尺寸 136/120 × 32），
           不参与排版，所以切换选项时三行位置完全不动（无抖动），两者左边线严格同一条 x 轴。
           「仅一次」没有后续执行，整块不渲染 */}
       {!hideEndAndMode && (
-      <div className="flex w-full flex-col gap-[8px] px-[12px]">
-        <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)]">{t("结束时间")}</span>
-        <div className={`flex flex-col gap-[8px] ${locale === "en" ? "w-full" : "relative w-fit self-start"}`}>
+      <div className="flex w-full flex-col gap-[var(--bc-space-s2)] px-[var(--bc-space-s3)]">
+        <span className="font-['TCloudNumber'] text-[length:var(--bc-font-size-number-s2)] font-normal leading-[var(--bc-line-height-number-h2)] text-[color:var(--bc-content-primary)]">{t("结束时间")}</span>
+        <div className={`flex flex-col gap-[var(--bc-space-s2)] ${locale === "en" ? "w-full" : "relative w-fit self-start"}`}>
           {END_MODES.map(mode => (
-            <div key={mode} className={`flex items-center ${locale === "en" ? "min-h-[22px] flex-wrap gap-x-[8px] gap-y-[4px]" : "h-[22px]"}`}>
+            <div key={mode} className={`flex items-center ${locale === "en" ? "min-h-[22px] flex-wrap gap-x-[var(--bc-space-s2)] gap-y-[var(--bc-space-s1)]" : "h-[22px]"}`}>
               <button
                 type="button"
                 role="radio"
@@ -814,7 +814,7 @@ function AdvancedSettings({
                 aria-disabled={disabled || undefined}
                 disabled={disabled}
                 onClick={() => setEndMode(mode)}
-                className={`flex h-[22px] shrink-0 items-center gap-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "cursor-pointer text-[color:var(--bc-content-primary)]"}`}
+                className={`flex h-[22px] shrink-0 items-center gap-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "cursor-pointer text-[color:var(--bc-content-primary)]"}`}
               >
                 <img
                   src={endMode === mode
@@ -827,10 +827,10 @@ function AdvancedSettings({
               </button>
               {/* 英文：文案比中文长，控件内联跟在单选项后，窄栏可换行，绝不压住文字 */}
               {locale === "en" && endMode === mode && mode === "指定时间" && (
-                <div className="flex flex-wrap items-center gap-[8px]">{endDateField}{endTimeField}{calendarMenu}</div>
+                <div className="flex flex-wrap items-center gap-[var(--bc-space-s2)]">{endDateField}{endTimeField}{calendarMenu}</div>
               )}
               {locale === "en" && endMode === mode && mode === "重复" && (
-                <div className="flex flex-wrap items-center gap-[8px]">{repeatField}{repeatProgress}</div>
+                <div className="flex flex-wrap items-center gap-[var(--bc-space-s2)]">{repeatField}{repeatProgress}</div>
               )}
             </div>
           ))}
@@ -852,7 +852,7 @@ function AdvancedSettings({
         </div>
         {/* 指定时间已过：与「当」同款红字（#FC5926 12/20px），点保存校验时才出现 */}
         {endTimeExpired && (
-          <span className="text-[12px] font-normal leading-[20px] tracking-[0.001em] text-[color:var(--bc-functional-error-default)]">
+          <span className="text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.001em] text-[color:var(--bc-functional-error-default)]">
             {t("时间已过，请选择一个未来的时间")}
           </span>
         )}
@@ -866,8 +866,8 @@ function AdvancedSettings({
           沿用设计系统里「已选 + 禁用」的浅主色 #C2DDFF（同设计稿里禁用的已选单选）。
           「仅一次」不渲染 */}
       {!hideEndAndMode && (
-      <div className="flex w-full flex-col gap-[8px] px-[12px]">
-        <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)]">{t("执行方式")}</span>
+      <div className="flex w-full flex-col gap-[var(--bc-space-s2)] px-[var(--bc-space-s3)]">
+        <span className="font-['TCloudNumber'] text-[length:var(--bc-font-size-number-s2)] font-normal leading-[var(--bc-line-height-number-h2)] text-[color:var(--bc-content-primary)]">{t("执行方式")}</span>
         <button
           type="button"
           role="checkbox"
@@ -875,7 +875,7 @@ function AdvancedSettings({
           aria-disabled={checkboxLocked || undefined}
           disabled={checkboxLocked}
           onClick={() => { if (!checkboxLocked) onNewSessionChange(!newSession); }}
-          className={`flex w-fit items-center gap-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] ${checkboxLocked
+          className={`flex w-fit items-center gap-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${checkboxLocked
             ? "cursor-not-allowed text-[color:var(--bc-content-quaternary)]"
             : "cursor-pointer text-[color:var(--bc-content-primary)]"}`}
         >
@@ -916,8 +916,8 @@ function AdvancedSettings({
       )}
 
       {/* 时区：256×32 下拉（#E6E6E6 描边） */}
-      <div className="flex w-full flex-col gap-[8px] px-[12px]">
-        <span className="font-['TCloudNumber'] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)]">{t("时区")}</span>
+      <div className="flex w-full flex-col gap-[var(--bc-space-s2)] px-[var(--bc-space-s3)]">
+        <span className="font-['TCloudNumber'] text-[length:var(--bc-font-size-number-s2)] font-normal leading-[var(--bc-line-height-number-h2)] text-[color:var(--bc-content-primary)]">{t("时区")}</span>
         <TimezoneSelect value={timezone} onChange={setTimezone} disabled={disabled} />
       </div>
     </div>
@@ -961,13 +961,13 @@ function CalendarMenu({ anchor, onClose, selected, onSelect }: {
   // 过期日期不可选：早于今天（0 点）的日期置灰、禁用；今天仍可选（可配未来时刻）
   const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
   return (
-    <OperationMenu anchor={anchor} gap={8} forceBelow className="rounded-[8px] bg-[var(--bc-bg-gray-container)] p-[16px] shadow-[0_0_12px_rgba(0,0,0,0.08)]" style={{ width: 288 }} onPointerDown={event => event.stopPropagation()}>
-      <div className="flex flex-col gap-[16px]">
-        <div className="flex items-center gap-[16px]">
+    <OperationMenu anchor={anchor} gap={8} forceBelow className="rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-s4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]" style={{ width: 288 }} onPointerDown={event => event.stopPropagation()}>
+      <div className="flex flex-col gap-[var(--bc-space-s4)]">
+        <div className="flex items-center gap-[var(--bc-space-s4)]">
           <button type="button" aria-label={t("上个月")} onClick={() => shiftMonth(-1)} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
             <img src="/assets/cal-left.svg" alt="" className="size-[16px]" />
           </button>
-          <span className="flex-1 text-center text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[color:var(--bc-content-primary)]">
+          <span className="flex-1 text-center text-[length:var(--bc-font-size-default-s3)] font-medium leading-[var(--bc-line-height-default-h3)] tracking-[0.016px] text-[color:var(--bc-content-primary)]">
             {locale === "en" ? new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(new Date(view.year, view.month - 1)) : `${view.year}年${view.month}月`}
           </span>
           <button type="button" aria-label={t("下个月")} onClick={() => shiftMonth(1)} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
@@ -975,10 +975,10 @@ function CalendarMenu({ anchor, onClose, selected, onSelect }: {
           </button>
         </div>
         <div className="h-[1px] w-full bg-[var(--bc-line-gray-light)]" />
-        <div ref={unlockScroll} className="flex flex-col gap-[16px]">
-          <div className="flex gap-[4px]">
+        <div ref={unlockScroll} className="flex flex-col gap-[var(--bc-space-s4)]">
+          <div className="flex gap-[var(--bc-space-s1)]">
             {(locale === "en" ? ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"] : ["日", "一", "二", "三", "四", "五", "六"]).map(label => (
-              <span key={label} className="flex-1 text-center text-[12px] leading-[18px] tracking-[0.012px] text-[color:var(--bc-content-quaternary)]">
+              <span key={label} className="flex-1 text-center text-[length:var(--bc-font-size-default-s1)] leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-quaternary)]">
                 {label}
               </span>
             ))}
@@ -1004,7 +1004,7 @@ function CalendarMenu({ anchor, onClose, selected, onSelect }: {
                     }}
                     className={`flex flex-1 justify-center ${isPast ? "cursor-not-allowed" : "cursor-pointer"}`}
                   >
-                    <span className={`flex h-[28px] w-[28px] items-center justify-center rounded-[32px]  text-[14px] leading-[22px] tracking-[0.014px] ${isPast
+                    <span className={`flex h-[28px] w-[28px] items-center justify-center rounded-[var(--bc-radius-full)]  text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${isPast
                       ? "text-[color:var(--bc-content-quaternary)]"
                       : isSelected
                         ? "bg-[#1e63f5] text-[rgba(255,255,255,0.9)]"
@@ -1041,7 +1041,7 @@ function YearDateChip({ month, day, year, onSelect, disabled = false }: {
         disabled={disabled}
         aria-disabled={disabled || undefined}
         onClick={event => { const trigger = event.currentTarget; setAnchor(current => current ? null : trigger); }}
-        className={`flex h-[32px] shrink-0 items-center justify-center gap-[8px] rounded-[4px] bg-[var(--bc-bg-gray-default)] px-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "cursor-pointer text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"}`}
+        className={`flex h-[32px] shrink-0 items-center justify-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-gray-default)] px-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "cursor-pointer text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"}`}
       >
         <span className="whitespace-nowrap">{locale === "en" ? `${month}/${day.replace("号", "")}${year !== undefined && year !== new Date().getFullYear() ? `/${year}` : ""}` : `${year !== undefined && year !== new Date().getFullYear() ? `${year}年` : ""}${month}月${day}`}</span>
         {/* Figma 9785:71155：月日 chip 同样带 down-small 箭头（16×16） */}

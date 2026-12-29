@@ -2,6 +2,23 @@
 
 具体组件的尺寸、颜色、交互规则。改 UI 前先读对应小节；新增稳定的设计规则时追加到这里。
 
+## Dimensions and typography tokens
+
+Use existing Figma Radius, Space and Typography variables with exact dimensions. The migration must preserve layout, responsive breakpoints and actual rendering.
+
+| Collection | CSS variable pattern | Values in px |
+| --- | --- | --- |
+| Radius | `--bc-radius-{none,r1,r2,r3,r4,r5,r6,r7,full}` | 0, 2, 4, 8, 12, 16, 20, 24, 999999 |
+| Space | `--bc-space-{none,s1,s2,s3,s4,s5,s6,s7,s8,s9}` | 0, 4, 8, 12, 16, 20, 24, 32, 48, 64 |
+| Default / Font Size | `--bc-font-size-default-s{1–7}` | 12, 14, 16, 20, 24, 32, 46 |
+| Default / Line Height | `--bc-line-height-default-{h1,h2,h3,h4,h5,h6,t7}` | 20, 22, 24, 28, 32, 42, 56 |
+| Number / Font Size | `--bc-font-size-number-s{1–7}` | 12, 14, 16, 18, 20, 24, 32 |
+| Number / Line Height | `--bc-line-height-number-h{1–7}` | 20, 22, 24, 26, 28, 32, 42 |
+
+Standard dropdown/operation menu option rows have zero inter-row gap (Space/None); group separators, panel padding and card grids retain their own specified spacing.
+
+Use the matching family for the actual font. Default and Number are independent. Retain intentional dimensional exceptions without an equal Figma primitive; do not round or change layouts. Width, height, breakpoints, icon geometry, author content and generated Workbench content are outside this migration. AI reply HTML typography and rich-text presentation follow the [separate HTML specification](https://www.figma.com/design/lozdW8OTkgL8sM546gweEm/AI-Chat-Component?node-id=2759-15863), not the shared UI typography scale. Body at chat-area width >= 560px is 16px/26px; below 560px it is 14px/24px, including sent user messages, while input text retains its own standard. Preserve the intentional 10px AI-generated-content disclaimer.
+
 ## Neutral color semantic tokens
 
 Source of truth: [Component / Color variables](https://www.figma.com/design/y21zbbghAbCSIgAX9OkYdi/Component?node-id=14328-811&view=variables). The neutral primitive palette remains solid. The semantic background and dynamic content colors below reference **Neutral Color/Gray15**, which is #181818 in Light and #FAFAFA in Dark, at the specified alpha. The Container remains the solid Neutral Color/base (#FFFFFF / #101010).
@@ -66,7 +83,7 @@ The Figma Background/Color/Full states remain solid and resolve the current bran
 
 Functional/Error, Functional/Success and Functional/Warming use Default and Low with the existing values (#FC5926 / #FFEEE9, #38E38A / #EBFCF3, #F3C63D / #FEF9EC respectively), unchanged in both modes. CSS uses `--bc-functional-{error,success,warning}-{default,low}`. Functional/Link/Default and Hover use `--bc-functional-link-default` (#1C61F1) and `--bc-functional-link-hover` (#4981F4). Background/Mask/Mask is `--bc-bg-mask`, black at 50% in both modes. Use the semantic color instead of whole-control opacity or a hard-coded hex when the intent matches.
 
-Email preview surfaces use Container and Line/Gray/Light; mail subject is 20px/28px, metadata 14px/22px, body 16px/26px, and attachment labels remain 14px/22px and metadata 12px/20px. The isolated email renderers receive resolved Content, Background and Line tokens from the host, never duplicated fixed default colors. Preserve body structure, safe HTML sandbox and attachment behavior.
+Email preview surfaces use Container and Line/Gray/Light; mail subject is 20px/28px, metadata 14px/22px, body 16px/26px, body H1–H6 heading typography and spacing reuse the independent AI reply HTML specification, and attachment labels remain 14px/22px and metadata 12px/20px. The isolated email renderers receive resolved Content, Background and Line tokens from the host, never duplicated fixed default colors. Preserve body structure, safe HTML sandbox and attachment behavior.
 
 Use Gray/Default for the application’s file preview canvas and drag destination surfaces, including uploads to an existing task; do not paint a second fill on top of a highlighted destination. Gray/Hover is for neutral interactive hover. Use Line rather than Background for separators and outlines. Do not interpret a fixed chart, document paper, illustration, or author-defined palette as a UI state.
 

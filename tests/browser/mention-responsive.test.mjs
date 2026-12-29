@@ -47,6 +47,7 @@ async function metrics(page) {
       placeholder: style("[data-input-placeholder]"),
       bubbles: [...document.querySelectorAll(".user-message > p")].map(el => ({ size: getComputedStyle(el).fontSize, line: getComputedStyle(el).lineHeight, text: el.textContent })),
       ai: style(".acrt"),
+      aiLine: document.querySelector(".acrt") ? getComputedStyle(document.querySelector(".acrt")).lineHeight : null,
       input: rows("[data-input-token]", true),
       sent: rows("[data-message-token]", false),
     };
@@ -75,9 +76,10 @@ async function checkWidths(page, demo, stage) {
       assert.ok(m.bubbles.some(bubble => bubble.text.includes("独立测试")));
       for (const bubble of m.bubbles) {
         assert.equal(bubble.size, narrow ? "14px" : "16px");
-        assert.equal(bubble.line, "26px");
+        assert.equal(bubble.line, narrow ? "24px" : "26px");
       }
       assert.equal(m.ai, narrow ? "14px" : "16px");
+      assert.equal(m.aiLine, narrow ? "24px" : "26px");
       assert.equal(m.placeholder, "16px");
     }
     if (process.env.MENTION_SCREENSHOTS_DIR && [561, 559].includes(viewport)) {

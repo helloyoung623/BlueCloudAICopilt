@@ -164,15 +164,15 @@ function LocalDeletionProcess({ stage, stopped, durationMs, summary, instant = f
   return (
     <div aria-label={t("删除审批")} data-testid="local-deletion-process"
       data-deletion-stage={stopped ? "stopped" : stage}
-      className="flex w-full max-w-[768px] flex-col gap-[12px]">
+      className="flex w-full max-w-[768px] flex-col gap-[var(--bc-space-s3)]">
       {completed && <ProcessDisclosure label={!hasMeasuredProcessDuration(durationMs) ? t("执行过程") : durationLabel(durationMs, locale === "en")} expanded={expanded} onToggle={() => setExpanded(value => !value)} />}
       {active ? (
-        <div className="flex flex-col gap-[12px] text-[14px] leading-[22px] text-[color:var(--bc-content-primary)]">
+        <div className="flex flex-col gap-[var(--bc-space-s3)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">
           <p><Typewriter instant={instant || !!reduced} text={t(summary || "正在处理删除请求")} speed={24} /></p>
           <ToolRows live stage={{ summary: "", actions: [{ label: status, icon: "react-check" }], pendingFrom: 0 }} />
         </div>
       ) : (!completed || expanded) && (
-        <div role="status" className="flex items-center gap-[8px] text-[14px] leading-[22px] text-[color:var(--bc-content-secondary)]">
+        <div role="status" className="flex items-center gap-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-secondary)]">
           <TaskIcon type={stopped || stage === "failed" ? "react-fail" : stage === "kept" ? "react-cancel" : stage === "needs-target" ? "clarify" : "react-check"} />
           {t(status)}
         </div>
@@ -239,7 +239,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
     return <WaitingIntentProcess intentBlocks={intentBlocks} waitingIntent={waitingIntent} rounds={rounds} instant={instant} />;
   }
   if (waitingApproval || waitingConfirmation) {
-    return <div role="status" className="text-[14px] leading-[22px]">
+    return <div role="status" className="text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)]">
       <ToolRows live stage={{ summary: "", actions: [{ label: waitingConfirmation ? "等待你的回答" : "正在等待审批", icon: waitingConfirmation ? toolIcon("ask_user_question") : "react-check" }], pendingFrom: 0 }} />
     </div>;
   }
@@ -249,7 +249,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
         : processStatus === "executed"
           ? "删除已执行，但后续处理失败"
           : "审批恢复失败，删除未执行且不可重试";
-    return <div role="status" aria-live="polite" className="w-full max-w-[768px] text-[14px] leading-[22px] text-[color:var(--bc-content-secondary)]">{t(label)}</div>;
+    return <div role="status" aria-live="polite" className="w-full max-w-[768px] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-secondary)]">{t(label)}</div>;
   }
 
   if (controlled && running && !rounds?.length && !summary && !progress?.shown) {

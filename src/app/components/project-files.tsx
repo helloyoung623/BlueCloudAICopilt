@@ -334,7 +334,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
     <div className="flex min-h-0 flex-1 flex-col" data-project-files={kind}>
       {visible.length > 0 ? (
         <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto">
-          <table className="w-full table-fixed border-collapse text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
+          <table className="w-full table-fixed border-collapse text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
             <colgroup>
               {columns.map(column => column.key === "name"
                 ? <col key={column.key} />
@@ -342,7 +342,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
             </colgroup>
             <thead>
               <tr className="h-[40px] text-[color:var(--bc-content-secondary)]">
-                {columns.map(column => <th key={column.key} className="sticky top-0 z-[2] bg-white px-[8px] text-left align-middle font-normal">{column.label}</th>)}
+                {columns.map(column => <th key={column.key} className="sticky top-0 z-[2] bg-white px-[var(--bc-space-s2)] text-left align-middle font-normal">{column.label}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -353,7 +353,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
                   const jumpTip = !jump ? "" : jump.provider === "SharePoint" ? t("去 SharePoint 查看") : t("去 OneDrive 查看");
                   const content: Record<string, ReactNode> = {
                     name: (
-                      <div className="flex min-w-0 items-center gap-[8px]">
+                      <div className="flex min-w-0 items-center gap-[var(--bc-space-s2)]">
                         <span className={`size-[24px] shrink-0 ${file.status === "disabled" ? "opacity-30" : ""}`}><img src={fileIconPath(file)} alt="" className="size-[24px] max-w-none" /></span>
                         <SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span {...open} className={`block min-w-0 truncate ${file.status === "disabled" ? "text-[color:var(--bc-content-quaternary)]" : ""}`}>{file.name}</span></SmallTip>
                         {jump && (
@@ -367,7 +367,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
                               rel="noopener noreferrer"
                               aria-label={jumpTip}
                               data-folder-jump={file.id}
-                              className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] opacity-0 transition-opacity hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:opacity-100 focus-visible:outline-none group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+                              className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] opacity-0 transition-opacity hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:opacity-100 focus-visible:outline-none group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100"
                             >
                               <img src="/assets/folder-open-link.svg" alt="" className="size-[16px]" />
                             </a>
@@ -375,7 +375,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
                         )}
                       </div>
                     ),
-                    status: <div className="flex items-center gap-[8px]"><img src={`/assets/${STATUS_ICONS[file.status]}.svg`} alt="" />{STATUS_LABELS[file.status]}</div>,
+                    status: <div className="flex items-center gap-[var(--bc-space-s2)]"><img src={`/assets/${STATUS_ICONS[file.status]}.svg`} alt="" />{STATUS_LABELS[file.status]}</div>,
                     owner: <SmallTip label={file.owner} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span className="inline-block max-w-full truncate align-bottom">{file.owner}</span></SmallTip>,
                     time: formatListTime(file.createdAt),
                     size: formatFileSize(file.blob ? file.blob.size : file.size),
@@ -391,13 +391,13 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
                     // 自身 border-t 用状态变体透明，下一行的 border-t（即灰底下方那条线）用相邻兄弟变体一起透明。
                     <tr key={file.id} onClick={rowClick} data-project-file={file.id} data-file-status={file.status} data-folder-row={file.isFolder ? "true" : undefined} className={`group ${open.role ? "cursor-pointer" : ""} border-t border-[var(--bc-line-gray-light)] hover:z-[1] focus-within:z-[1] hover:border-transparent focus-within:border-transparent [&:hover+tr]:border-transparent [&:focus-within+tr]:border-transparent ${menu?.id === file.id ? "z-[1] border-transparent [&+tr]:border-transparent" : ""}`}>
                       {cells.map((cell, cellIndex) => (
-                        <td key={cell.key} className={`h-[48px] px-[8px] transition-colors group-hover:bg-[var(--bc-bg-gray-hover)] group-focus-within:bg-[var(--bc-bg-gray-hover)] ${activeBg} ${cellIndex === 0 ? "rounded-l-[8px]" : ""} ${cellIndex === cells.length - 1 ? "relative rounded-r-[8px] pr-[32px]" : ""}`}>
+                        <td key={cell.key} className={`h-[48px] px-[var(--bc-space-s2)] transition-colors group-hover:bg-[var(--bc-bg-gray-hover)] group-focus-within:bg-[var(--bc-bg-gray-hover)] ${activeBg} ${cellIndex === 0 ? "rounded-l-[var(--bc-radius-r3)]" : ""} ${cellIndex === cells.length - 1 ? "relative rounded-r-[var(--bc-radius-r3)] pr-[var(--bc-space-s7)]" : ""}`}>
                           {cell.node}
                           {/* 与资料库表格的更多按钮（.library-row-action）保持同一套视觉：
                               #F2F2F2 底 + 左侧同色渐隐投影（盖住行文字、融进灰底），hover 时加深；
                               默认隐藏，行 hover / 键盘聚焦 / 菜单打开时显现，触屏设备常显。 */}
                           {cell.key === lastKey && (
-                            <button type="button" aria-label={`文件操作 ${file.name}`} aria-haspopup="menu" aria-expanded={menu?.id === file.id} onClick={event => setMenu(menu?.id === file.id ? null : { id: file.id, anchor: event.currentTarget })} className={`absolute top-1/2 right-[8px] flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[4px] bc-row-action-mask group-hover:visible group-focus-within:visible [@media(hover:none)]:visible ${menu?.id === file.id ? "visible" : "invisible"}`}>
+                            <button type="button" aria-label={`文件操作 ${file.name}`} aria-haspopup="menu" aria-expanded={menu?.id === file.id} onClick={event => setMenu(menu?.id === file.id ? null : { id: file.id, anchor: event.currentTarget })} className={`absolute top-1/2 right-[8px] flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] bc-row-action-mask group-hover:visible group-focus-within:visible [@media(hover:none)]:visible ${menu?.id === file.id ? "visible" : "invisible"}`}>
                               <img src="/assets/64110.svg" alt="" />
                             </button>
                           )}
@@ -411,18 +411,18 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
           </table>
         </div>
       ) : (
-        <div className={`flex flex-col items-center pt-[16px]`}>
+        <div className={`flex flex-col items-center pt-[var(--bc-space-s4)]`}>
           <img src="/assets/c0d09.png" alt="" className="size-[320px] max-w-full object-contain" />
-          <p className="-mt-[54px] pb-[32px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">{records.length ? "没有匹配的文件" : "暂无文件"}</p>
+          <p className="-mt-[54px] pb-[var(--bc-space-s7)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">{records.length ? "没有匹配的文件" : "暂无文件"}</p>
         </div>
       )}
       {menu && selected && (
         <OperationMenu ref={menuRef} anchor={menu.anchor} gap={8} role="menu" aria-label={source ? "来源文件操作" : "产物文件操作"} onKeyDown={event => {
           if (event.key === "Escape") { menu.anchor.focus(); setMenu(null); }
-        }} className="w-[192px] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
-          <div className="flex flex-col py-[4px]">
+        }} className="w-[192px] rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+          <div className="flex flex-col py-[var(--bc-space-s1)]">
             {actions.map(action => (
-              <button key={action} type="button" role="menuitem" disabled={downloading && action === "下载"} onClick={() => operate(action, selected)} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)] disabled:opacity-40">
+              <button key={action} type="button" role="menuitem" disabled={downloading && action === "下载"} onClick={() => operate(action, selected)} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)] disabled:opacity-40">
                 <img src={`/assets/${action === "停用" ? "415d1" : action === "启用" ? "c7dee" : action === "下载" ? "1d2af" : action === "删除" ? "5ff6b" : "d6cab"}.svg`} alt="" />{action}
               </button>
             ))}

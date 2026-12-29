@@ -128,7 +128,7 @@ function PickerImage({ file }: { file: ExampleFile }) {
     setPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [file.blob, file.url]);
-  return <img src={preview} alt="" className="size-[32px] shrink-0 rounded-[4px] object-cover" />;
+  return <img src={preview} alt="" className="size-[32px] shrink-0 rounded-[var(--bc-radius-r2)] object-cover" />;
 }
 
 export function AttachmentPicker({ source, hasProject, projectId, draftId, projectFiles, onSourceChange, attachments, onAddFiles, onRemove, onClose }: {
@@ -434,12 +434,12 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
           event.preventDefault();
         }
       }}
-      className="z-[350] flex h-[420px] max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] flex-col gap-[16px] overflow-hidden rounded-[20px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] pl-[16px] pr-0 pt-0 pb-[12px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+      className="z-[350] flex h-[420px] max-h-[var(--radix-popover-content-available-height)] w-[var(--radix-popover-trigger-width)] flex-col gap-[var(--bc-space-s4)] overflow-hidden rounded-[var(--bc-radius-r6)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] pl-[var(--bc-space-s4)] pr-[var(--bc-space-none)] pt-[var(--bc-space-none)] pb-[var(--bc-space-s3)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
       {/* 灰色分隔线做成独立的一层放在页签后面：原先把 border-b 挂在 tablist 上时，
           overflow-x-auto 会把页签的蓝线裁在分隔线上方，看着像灰线盖住了蓝线。 */}
-      <div className="relative shrink-0 pr-[16px]">
-        <div role="tablist" aria-label={t("文件来源")} className="flex h-[48px] gap-[24px] overflow-x-auto">
+      <div className="relative shrink-0 pr-[var(--bc-space-s4)]">
+        <div role="tablist" aria-label={t("文件来源")} className="flex h-[48px] gap-[var(--bc-space-s6)] overflow-x-auto">
           {(["Outlook", "OneDrive", "SharePoint", "项目资料", "产物"] as const).filter(tab => tab !== "项目资料" || hasProject).map(tab => (
             <button
               key={tab}
@@ -449,19 +449,19 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
               aria-selected={source === tab}
               aria-controls={`${id}-files`}
               onClick={() => changeTab(tab)}
-              className={`relative z-10 h-[48px] shrink-0 cursor-pointer border-b-2 bg-transparent p-0 text-[16px] leading-[24px] tracking-[0.016px] ${source === tab ? "border-[var(--bc-line-color-default)] font-medium text-[color:var(--bc-content-color-default)]" : "border-transparent font-normal text-[color:var(--bc-content-secondary)]"}`}
+              className={`relative z-10 h-[48px] shrink-0 cursor-pointer border-b-2 bg-transparent p-[var(--bc-space-none)] text-[length:var(--bc-font-size-default-s3)] leading-[var(--bc-line-height-default-h3)] tracking-[0.016px] ${source === tab ? "border-[var(--bc-line-color-default)] font-medium text-[color:var(--bc-content-color-default)]" : "border-transparent font-normal text-[color:var(--bc-content-secondary)]"}`}
             >
               {t(tab)}
             </button>
           ))}
         </div>
         {/* 分隔线右端要收在 16px 内边距处（Figma 9650:46400 面板 padding 左右各 16，页签下边框随内容宽）。
-            absolute 定位相对 padding box，父级的 pr-[16px] 管不到它，所以右侧必须显式 right-[16px]，
+            absolute 定位相对 padding box，父级的 pr-[var(--bc-space-s4)] 管不到它，所以右侧必须显式 right-[16px]，
             否则这条灰线会一路顶到面板右边圆角，看着像把页签栏和右侧封在一起。 */}
         <div aria-hidden className="pointer-events-none absolute bottom-0 left-0 right-[16px] h-px bg-[var(--bc-line-gray-default)]" />
       </div>
-      <div className="flex shrink-0 items-center gap-[12px] pr-[16px]">
-        <label className="flex h-[32px] min-w-0 flex-1 items-center gap-[8px] rounded-[8px] bg-[var(--bc-bg-gray-default)] pl-[8px] pr-[16px]">
+      <div className="flex shrink-0 items-center gap-[var(--bc-space-s3)] pr-[var(--bc-space-s4)]">
+        <label className="flex h-[32px] min-w-0 flex-1 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-default)] pl-[var(--bc-space-s2)] pr-[var(--bc-space-s4)]">
           <img src={queryFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"} alt="" className="size-[16px] shrink-0" />
           <input
             ref={searchRef}
@@ -471,7 +471,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
             onFocus={() => setQueryFocused(true)}
             onBlur={() => setQueryFocused(false)}
             placeholder={searchPlaceholder}
-            className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
+            className="min-w-0 flex-1 bg-transparent text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
           />
           {query && (
             <button type="button" aria-label={t("清空搜索")} onMouseDown={event => event.preventDefault()} onClick={() => setQuery("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
@@ -491,7 +491,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
               aria-expanded={mailboxOpen}
               aria-label={`${t("邮箱")}: ${t(OUTLOOK_MAILBOXES.find(item => item.value === mailbox)?.label ?? "收件箱")}`}
               onClick={() => setMailboxOpen(open => !open)}
-              className={`flex h-[28px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${mailboxOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
+              className={`flex h-[28px] shrink-0 cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${mailboxOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
             >
               {t(OUTLOOK_MAILBOXES.find(item => item.value === mailbox)?.label ?? "收件箱")}
               <img src="/assets/msg-fold-down.svg" alt="" className="size-[16px] shrink-0" />
@@ -510,9 +510,9 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
                     mailboxRef.current?.focus();
                   }
                 }}
-                className="w-[160px] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+                className="w-[160px] rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
               >
-                <div className="flex flex-col py-[4px]">
+                <div className="flex flex-col py-[var(--bc-space-s1)]">
                   {OUTLOOK_MAILBOXES.map(item => (
                     <button
                       key={item.value}
@@ -524,7 +524,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
                         setMailboxOpen(false);
                         setFullFilterOpen(false);
                       }}
-                      className={`flex h-[36px] w-full cursor-pointer items-center justify-between rounded-[8px] px-[8px] text-left text-[14px] leading-[22px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] ${mailbox === item.value ? "font-medium" : "font-normal"}`}
+                      className={`flex h-[36px] w-full cursor-pointer items-center justify-between rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] text-left text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] ${mailbox === item.value ? "font-medium" : "font-normal"}`}
                     >
                       {t(item.label)}
                       {mailbox === item.value && <img src="/assets/ecd73.svg" alt="" />}
@@ -558,13 +558,13 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
           />
         )}
       </div>
-      {/* 面板本体左内边距 16、右侧留给滚动条（pr-0），因此列表内容右侧再补 10px：
+      {/* 面板本体左内边距 16、右侧留给滚动条（pr-[var(--bc-space-none)]），因此列表内容右侧再补 10px：
           16px 减去 .outlook-scroll 的 6px 滚动条宽度，让行的底色左右同为 16px，滚动条仍贴最右。 */}
       <div id={`${id}-files`} role="tabpanel" aria-labelledby={`${id}-${source}`} className="outlook-scroll min-h-0 flex-1 overflow-y-auto pr-[calc(16px-6px)] [scrollbar-gutter:stable]">
         {showUnconnected ? (
-          <div role="status" className="flex flex-col items-center justify-center py-[24px]">
+          <div role="status" className="flex flex-col items-center justify-center py-[var(--bc-space-s6)]">
             <img src="/assets/c0d09.png" alt="" className="-mb-[34px] w-[200px] max-w-full object-contain" />
-            <p className="pb-[16px] text-center text-[14px] leading-[22px] text-[color:var(--bc-content-tertiary)]">
+            <p className="pb-[var(--bc-space-s4)] text-center text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)]">
               {t(source === "Outlook" ? "暂无邮件" : source === "SharePoint" ? "暂无站点" : "暂无文件")}
             </p>
           </div>
@@ -577,21 +577,21 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
             mailbox={mailbox}
           />
         ) : (
-        <div className="flex flex-col gap-[16px]">
+        <div className="flex flex-col gap-[var(--bc-space-s4)]">
           {/* 面包屑（Figma 9622:48275 / 9661:46705）：进入文件夹/站点后出现，12px，最后一级 0.88、其余 0.38、分隔符 0.26 */}
           {isCloudTree && cloudTrail.length > 0 && (
-            <nav aria-label={t("当前位置")} className="flex flex-wrap items-center gap-[8px] text-[12px] leading-[20px] tracking-[0.012px]">
-              <button type="button" onClick={() => navigateTrail([])} className="cursor-pointer text-[12px] font-normal leading-[20px] text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-primary)]">{t(source)}</button>
+            <nav aria-label={t("当前位置")} className="flex flex-wrap items-center gap-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s1)] leading-[var(--bc-line-height-default-h1)] tracking-[0.012px]">
+              <button type="button" onClick={() => navigateTrail([])} className="cursor-pointer text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-primary)]">{t(source)}</button>
               {cloudTrail.map((crumb, index) => (
-                <span key={crumb.id} className="flex items-center gap-[8px]">
-                  <span aria-hidden className="text-[12px] font-normal leading-[20px] text-[color:var(--bc-content-quaternary)]">/</span>
-                  <button type="button" onClick={() => navigateTrail(cloudTrail.slice(0, index + 1))} className={`cursor-pointer text-[12px] font-normal leading-[20px] ${index === cloudTrail.length - 1 ? "text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-primary)]"}`}>{crumb.name}</button>
+                <span key={crumb.id} className="flex items-center gap-[var(--bc-space-s2)]">
+                  <span aria-hidden className="text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] text-[color:var(--bc-content-quaternary)]">/</span>
+                  <button type="button" onClick={() => navigateTrail(cloudTrail.slice(0, index + 1))} className={`cursor-pointer text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] ${index === cloudTrail.length - 1 ? "text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-primary)]"}`}>{crumb.name}</button>
                 </span>
               ))}
             </nav>
           )}
           {/* 纵向列表行（Figma 9622:48234 等）：checkbox16 + 图标32 + [名称14/0.88、元信息12/0.6]，行 gap4、hover #F7F7F7、选中底 #F2F2F2 */}
-          <div className="flex flex-col gap-[4px]">
+          <div className="flex flex-col gap-[var(--bc-space-s1)]">
             {cloudVisibleEntries.map(entry => {
               const isFile = entry.kind === "file";
               const item = entry.real;
@@ -617,7 +617,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
                       openCloudEntry(entry);
                     }
                   }}
-                  className={`group flex w-full shrink-0 items-center gap-[8px] rounded-[8px] px-[8px] py-[8px] text-left font-normal outline-none focus-visible:ring-1 focus-visible:ring-[#1c61f1] ${entry.disabled ? "cursor-not-allowed" : "cursor-pointer"} ${selected ? "bg-[var(--bc-bg-gray-selected)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
+                  className={`group flex w-full shrink-0 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[var(--bc-space-s2)] text-left font-normal outline-none focus-visible:ring-1 focus-visible:ring-[#1c61f1] ${entry.disabled ? "cursor-not-allowed" : "cursor-pointer"} ${selected ? "bg-[var(--bc-bg-gray-selected)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
                 >
                   {entry.disabled ? (
                     <img src={CLOUD_UNCHECKED} alt="" className="size-[16px] shrink-0 opacity-40" />
@@ -627,7 +627,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
                       aria-label={`${t(selected ? "取消选择" : "选择")} ${entry.name}`}
                       aria-pressed={selected}
                       onClick={event => { event.stopPropagation(); openCloudEntry(entry, true); }}
-                      className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center p-0"
+                      className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center p-[var(--bc-space-none)]"
                     >
                       <img src={selected ? CLOUD_CHECKED : CLOUD_UNCHECKED} alt="" />
                     </button>
@@ -642,8 +642,8 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
                     )}
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className={`truncate text-[14px] leading-[22px] tracking-[0.014px] ${entry.disabled ? "text-[color:var(--bc-content-quaternary)]" : "text-[color:var(--bc-content-primary)]"}`}>{entry.name}</span>
-                    <span className={`truncate text-[12px] leading-[20px] tracking-[0.012px] ${entry.disabled ? "text-[color:var(--bc-content-quaternary)]" : "text-[color:var(--bc-content-secondary)]"}`}>{pending ? t("读取中") : entry.meta}</span>
+                    <span className={`truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${entry.disabled ? "text-[color:var(--bc-content-quaternary)]" : "text-[color:var(--bc-content-primary)]"}`}>{entry.name}</span>
+                    <span className={`truncate text-[length:var(--bc-font-size-default-s1)] leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] ${entry.disabled ? "text-[color:var(--bc-content-quaternary)]" : "text-[color:var(--bc-content-secondary)]"}`}>{pending ? t("读取中") : entry.meta}</span>
                   </span>
                   {/* 可下钻的条目（文件夹 / SharePoint 站点）hover 时右侧浮出 16px 右箭头（Figma 9622:48234 的 Direction right-large）。
                       平时不占视觉噪音，键盘聚焦时同样出现，方便只靠键盘的人知道这里能进。 */}
@@ -658,7 +658,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
                 </div>
               );
             })}
-            {!cloudVisibleEntries.length && <p className="py-[40px] text-center text-[14px] text-[color:var(--bc-content-tertiary)]">{t("没有匹配的文件")}</p>}
+            {!cloudVisibleEntries.length && <p className="py-[40px] text-center text-[length:var(--bc-font-size-default-s2)] text-[color:var(--bc-content-tertiary)]">{t("没有匹配的文件")}</p>}
           </div>
         </div>
         )}

@@ -27,7 +27,7 @@
    挂在主内容区最外层并盖满含顶栏的整块区域；页面容器保持白底或透明。 */
 
 .conversation-gutter {
-  padding-inline: 16px;
+  padding-inline: var(--bc-space-s4);
 }
 
 .conversation-content {
@@ -42,14 +42,14 @@
 
 @container home-greeting (width < 800px) {
   .home-greeting {
-    font-size: 24px;
-    line-height: 32px;
+    font-size: var(--bc-font-size-default-s5);
+    line-height: var(--bc-line-height-default-h5);
     letter-spacing: 0.024px;
   }
 }
 
 .conversation-messages {
-  padding-inline: 0;
+  padding-inline: var(--bc-space-none);
 }
 
 .user-message {
@@ -62,11 +62,11 @@
 
 @container chat-layout (width > 560px) {
   .conversation-gutter {
-    padding-inline: 24px;
+    padding-inline: var(--bc-space-s6);
   }
 
   .conversation-messages {
-    padding-inline: 16px;
+    padding-inline: var(--bc-space-s4);
   }
 
   .user-message {
@@ -78,10 +78,18 @@
   }
 }
 
-/* 已发送的用户正文跟随 chat-layout 断点；输入框、行高及间距保持原样。 */
+/* 聊天 HTML 正文独立于普通 UI 的文字 token。宽屏 16/26，窄屏 14/24。 */
+.chat-html-body {
+  --chat-html-size: 16px;
+  --chat-html-line-height: 26px;
+  font-size: var(--chat-html-size);
+  line-height: var(--chat-html-line-height);
+}
+/* 已发送的用户正文跟随 chat-layout 断点；输入框及外部间距保持原样。 */
 @container chat-layout (width < 560px) {
-  .user-message > p {
-    font-size: 14px;
+  .chat-html-body {
+    --chat-html-size: 14px;
+    --chat-html-line-height: 24px;
   }
 
   .user-message > p :is([data-message-token="skill"], [data-message-token="expert"], [data-message-token="connector"]) > img {
@@ -492,7 +500,7 @@
   width: 24px;
   height: 24px;
   /* SVG 的指尖在 (2, 2)，与选框角点及行内容的绘制前沿对齐。 */
-  margin: -2px 0 0 -2px;
+  margin: -2px var(--bc-space-none) var(--bc-space-none) -2px;
   background: var(--drawing-cursor) center / contain no-repeat;
 }
 [data-module-draw]::after { content: ""; top: 100%; left: 100%; }

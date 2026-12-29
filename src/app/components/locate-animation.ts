@@ -127,7 +127,7 @@ export function resolveRunLocateTarget(row: Element): { element: HTMLElement; re
 
 /**
  * 自动化运行记录图钉定位专用：AI 消息只高亮「正文 + 产物」容器（.ai-locate-body），
- * 容器已用 -m-8 / p-8 把底色四周外扩 8px，操作项与延展问题都在容器外、不进高亮。
+ * 容器已用 -m-8 / p-[var(--bc-space-s7)] 把底色四周外扩 8px，操作项与延展问题都在容器外、不进高亮。
  * 只有时间轴 / 资料库等其它定位入口仍走 flashLocatedMessageRow（整行或气泡）。
  * 用户消息没有正文容器，仍高亮气泡；都没有时退回整行。
  */

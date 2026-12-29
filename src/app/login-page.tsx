@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import ShapeWaves from "./components/shape-waves";
 import { enterApp } from "./login-session";
 import { startGoogleLogin, finishGoogleLogin } from "./model-store";
+import { Checkbox } from "./components/ui/checkbox";
 import { LoginAlternatives } from "./components/login-alternatives";
 import { ModelPasswordDialog } from "./dialogs/model-password-dialog";
 import { toast } from "./toast";
@@ -128,18 +129,13 @@ export default function LoginPage() {
           </button>
 
           <div className="login-agreement">
-            <button
-              type="button"
+            <Checkbox
+              appearance="icon"
               className="login-check"
-              role="checkbox"
-              aria-checked={agreed}
+              checked={agreed}
               aria-label={t("同意用户协议和隐私政策")}
-              onClick={() => setAgreed((value) => !value)}
-            >
-              <span className="login-check__box">
-                <img className="login-check__tick" src="/assets/login/login-checkbox-checked.svg" alt="" />
-              </span>
-            </button>
+              onCheckedChange={(value) => setAgreed(value === true)}
+            />
 
             <p className="login-agreement__text">
               {t("请阅读并同意")}
