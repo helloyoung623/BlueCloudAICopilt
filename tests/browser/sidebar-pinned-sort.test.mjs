@@ -59,6 +59,9 @@ test("演示: 标题无hover底、排序菜单与手动跨组插入/项目重排
    await page.waitForFunction(s=>getComputedStyle(document.querySelector(s)).opacity==="0",{},add);
    const rightmost=(await geometry(add)).x;
    await page.click("[data-sidebar-pinned-project='9001']");
+   await page.waitForSelector("[data-sidebar-pinned-project-task]");
+   assert.equal(await page.$(fold), null, "置顶项目单独展开时，普通项目分组没有折叠入口");
+   await page.click("[data-sidebar-drag-row='project:9002']");
    await page.waitForSelector(fold);
    await page.mouse.move(450,500);
    await page.waitForFunction(s=>getComputedStyle(document.querySelector(s)).opacity==="0",{},add);
@@ -99,6 +102,9 @@ test("演示: 标题无hover底、排序菜单与手动跨组插入/项目重排
    await page.evaluate(()=>document.documentElement.classList.remove("dark"));
    await page.click(fold);
    await page.waitForFunction(s=>!document.querySelector(s),{},fold);
+   assert.ok(await page.$("[data-sidebar-pinned-project-task]"), "普通项目折叠入口不应收起置顶项目");
+   await page.click("[data-sidebar-pinned-project='9001']");
+   await page.waitForFunction(()=>!document.querySelector("[data-sidebar-pinned-project-task]"));
    await page.hover(projectHeader);
    await page.waitForFunction(s=>getComputedStyle(document.querySelector(s)).opacity==="1",{},add);
    assert.equal((await geometry(add)).x,rightmost,"无折叠入口时加号占最右位置");
