@@ -1,3 +1,4 @@
+import { createCloudNavigationHandler } from "../../server/cloud-navigation.mjs";
 import { createCloudWorkbenchesHandler } from "../../server/cloud-workbenches.mjs";
 import { createCloudProjectsHandler } from "../../server/cloud-projects.mjs";
 import { createCloudProjectFilesHandler } from "../../server/cloud-project-files.mjs";
@@ -222,6 +223,12 @@ function createMockApi() {
     },
   });
   mock.cloudWorkbenches=new Map();
+  mock.navigationRows=new Map();
+  mock.handleCloudNavigation=createCloudNavigationHandler({secret:CLOUD_TEST_SECRET,store:{
+    async read(owner){if(mock.navigationFailRead)throw Error("mock navigation read failure");return mock.navigationRows.get(owner)??null},
+    async titles(owner,ids){return new Map(ids.flatMap(id=>{const row=mock.cloudWorkbenches.get(owner+"/"+id);return row&&!row.deleted?[[id,row.payload.title]]:[]}))},
+    async write(owner,revision,payload){const old=mock.navigationRows.get(owner);if((old?.revision??null)!==revision)return null;const n=revision===null?0:revision+1;mock.navigationRows.set(owner,{revision:n,payload:structuredClone(payload)});return n}
+  }});
   mock.handleCloudWorkbenches=createCloudWorkbenchesHandler({secret:CLOUD_TEST_SECRET,store:{
     async get(owner,id){return mock.cloudWorkbenches.get(owner+"/"+id)},
     async list(owner,after){return {rows:[...mock.cloudWorkbenches.entries()].filter(([key,row])=>key.startsWith(owner+"/")&&(!after||row.artifact_id>after)).map(([,row])=>row),next:null}},
@@ -788,7 +795,8 @@ export async function startApp(options = {}) {
     if (pathname === "/api/conversations") {
       if (!hub.mock) { res.writeHead(503).end(); return; }
       const isMemory=new URL(req.url||'/', 'http://127.0.0.1').searchParams.get('__bluecloud_memory')==='1';
-      void (isMemory?hub.mock.handleCloudMemory:hub.mock.handleCloudConversations)(req, res);
+      const isNavigation=new URL(req.url||"/", "http://127.0.0.1").searchParams.get("__bluecloud_navigation")==="1";
+      void (isMemory?hub.mock.handleCloudMemory:isNavigation?hub.mock.handleCloudNavigation:hub.mock.handleCloudConversations)(req, res);
       return;
     }
     if (pathname === "/api/chat") {

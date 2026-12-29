@@ -1,3 +1,4 @@
+import { flushAccountNavigation, pendingAccountNavigation } from "./workbench/cloud-navigation";
 import { cloudProjectsPending, flushCloudProjects } from "./projects/cloud-projects";
 import { cloudAutomationPending, flushCloudAutomation } from "./automation/cloud-automation";
 import { cloudHistoryPending, flushCloudHistory } from "./chat/cloud-conversations";
@@ -35,6 +36,7 @@ export async function logout() {
   if (cloudHistoryPending() && !(await flushCloudHistory())) return;
   if (cloudAutomationPending() && !(await flushCloudAutomation())) return;
   if (cloudProjectsPending() && !(await flushCloudProjects())) return;
+  if (pendingAccountNavigation() && !(await flushAccountNavigation())) return;
   localStorage.removeItem(LOGIN);
   clearModelAccess();
   clearDemoModelAccess();
