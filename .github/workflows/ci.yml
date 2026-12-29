@@ -30,6 +30,16 @@ jobs:
 
       - run: pnpm check
 
+      - name: 调度迁移与实际数据库回归（独立临时库）
+        run: |
+          set -euo pipefail
+          PG_BIN="$(pg_config --bindir)"
+          if [ ! -x "$PG_BIN/initdb" ] || [ ! -x "$PG_BIN/pg_ctl" ]; then
+            echo "::error::未找到本地 PostgreSQL 测试工具"
+            exit 1
+          fi
+          PATH="$PG_BIN:$PATH" node scripts/check-automation-scheduler.mjs
+
   discover-browser-tests:
     name: 发现浏览器测试
     runs-on: ubuntu-latest

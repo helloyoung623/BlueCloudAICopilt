@@ -5,9 +5,10 @@ import type { ScheduleState } from "../components/automation/types.ts";
 
 const pad2 = (value: number) => String(value).padStart(2, "0");
 
-export function buildDefaultOnceSchedule(now = new Date()): Pick<ScheduleState, "yearMonth" | "yearDay" | "time"> {
+export function buildDefaultOnceSchedule(now = new Date()): Pick<ScheduleState, "onceYear" | "yearMonth" | "yearDay" | "time"> {
   const rounded = new Date(Math.ceil((now.getTime() + 60_000) / 60_000) * 60_000);
   return {
+    onceYear: rounded.getFullYear(),
     yearMonth: rounded.getMonth() + 1,
     yearDay: `${rounded.getDate()}号`,
     time: `${pad2(rounded.getHours())}:${pad2(rounded.getMinutes())}`,

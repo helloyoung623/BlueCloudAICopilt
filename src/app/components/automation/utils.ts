@@ -159,7 +159,7 @@ export function describeSchedule(schedule: ScheduleState): string {
     case "每年":
       return `每年${schedule.yearMonth}月${schedule.yearDay} ${time}`;
     case "仅一次":
-      return `${schedule.yearMonth}月${schedule.yearDay} ${time}`;
+      return `${schedule.onceYear !== undefined ? `${schedule.onceYear}年` : ""}${schedule.yearMonth}月${schedule.yearDay} ${time}`;
     case "自定义": {
       const every = `每 ${schedule.customInterval} ${schedule.customUnit}`;
       if (schedule.customUnit === "分" || schedule.customUnit === "小时") return every;

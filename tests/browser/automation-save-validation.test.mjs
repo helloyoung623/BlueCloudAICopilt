@@ -9,7 +9,7 @@
 //   3. 「仅一次」默认时间：当前时间 + 60 秒向上取整到分钟；已结束任务从其他周期切回「仅一次」也套用。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clickText, sleep, waitForText, withPage } from "./harness.mjs";
+import { clickText, cloudTestToken, sleep, waitForText, withPage } from "./harness.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 
 let app;
@@ -51,11 +51,30 @@ const expiredHintCount = page => page.evaluate(() =>
   [...document.querySelectorAll("aside span")]
     .filter(item => item.children.length === 0 && (item.textContent || "").trim() === "时间已过，请选择一个未来的时间").length);
 
+// 日期面板打开在已选月份。临近月底时，未来日期可能已经到了下个月/下一年；
+// 使用面板真实翻月按钮移动到目标月份，不改变日期及过期校验断言。
+const navigateScheduleMonth = async (page, target) => {
+  const match = /^(\d{4})年(\d{1,2})月\d{1,2}日$/.exec(target);
+  assert.ok(match, `日期格式异常：${target}`);
+  const targetMonth = Number(match[1]) * 12 + Number(match[2]);
+  for (let i = 0; i < 24; i++) {
+    const label = await page.evaluate(() => [...document.querySelectorAll("button[aria-label]")].map(
+      node => node.getAttribute("aria-label")).find(value => /^\d{4}年\d{1,2}月\d{1,2}日$/.test(value || "")));
+    const current = /^(\d{4})年(\d{1,2})月/.exec(label || "");
+    assert.ok(current, "日期选择面板应该显示真实的年月日");
+    const delta = targetMonth - (Number(current[1]) * 12 + Number(current[2]));
+    if (!delta) return;
+    await page.click(`button[aria-label="${delta > 0 ? "下个月" : "上个月"}"]`);
+    await page.waitForFunction(previous => !document.querySelector(`button[aria-label="${previous}"]`), {}, label);
+  }
+  assert.fail(`无法通过日历按钮定位目标日期 ${target}`);
+};
+
 // 打开「当」里的月日 chip 日期面板并选中某一天（真实鼠标点击，贴近用户操作）
 const pickScheduleDay = async (page, target) => {
   const point = await page.evaluate(() => {
     const chip = [...document.querySelectorAll("aside button")]
-      .find(node => /^\d{1,2}月\d{1,2}号$/.test((node.textContent || "").trim()));
+      .find(node => /^(?:\d{4}年)?\d{1,2}月\d{1,2}号$/.test((node.textContent || "").trim()));
     if (!chip) return null;
     const rect = chip.getBoundingClientRect();
     return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
@@ -63,6 +82,7 @@ const pickScheduleDay = async (page, target) => {
   assert.ok(point, "应能找到排期日期 chip");
   await page.mouse.click(point.x, point.y);
   await sleep(500);
+  await navigateScheduleMonth(page, target);
   const picked = await page.evaluate(label => {
     const button = document.querySelector(`button[aria-label="${label}"]`);
     if (!button) return false;
@@ -264,6 +284,13 @@ test("仅一次过期：改排期即校验出红字 + 保存拦下；改成未�
     await sleep(600);
     assert.ok(await clickText(page, "已启用"), "应能切到「已启用」分组");
     await waitForText(page, "月度经营简报·新", 8000);
+    // 保存后重新打开，日历必须直接定位到真实保存的年份和已选日期。
+    assert.ok(await openTaskDetail(page, "月度经营简报·新"));
+    await waitForText(page, "高级设置", 8000);
+    const chipLabel = `${futureDay.getFullYear() !== now.getFullYear() ? `${futureDay.getFullYear()}年` : ""}${futureDay.getMonth()+1}月${futureDay.getDate()}号`;
+    assert.ok(await clickAsideButton(page, chipLabel), "重新打开时应回显已保存的日期");
+    await page.waitForSelector(`button[aria-label="${futureLabel}"]`);
+    assert.ok(await page.$eval(`button[aria-label="${futureLabel}"] span`, n => n.classList.contains("bg-[#1e63f5]")), "实际保存的年月日仍是选中态");
 
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
@@ -467,6 +494,7 @@ test("新建任务：仅一次时间过期实时校验并拦创建；改成未�
     assert.ok(point, "应能找到排期日期 chip");
     await page.mouse.click(point.x, point.y);
     await sleep(400);
+    await navigateScheduleMonth(page, futureLabel);
     assert.ok(await page.evaluate(label => {
       const button = document.querySelector(`button[aria-label="${label}"]`);
       if (!button || button.disabled) return false;
@@ -627,4 +655,45 @@ test("新建弹窗选「重复」不显示进度，创建后的任务详情显�
 
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
+});
+
+test("Google 单次任务年界编辑保存后重载仍选中真实年份", { timeout: 90000 }, async () => {
+  const owner="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+  await withPage(browser, app, async ({page,mock,errors}) => {
+    const startYear = new Date().getFullYear() + 1;
+    const title="跨年排期云端验证";
+    const task={id:"once-cross-year",title,prompt:title,cycle:"仅一次",description:"未来单次任务",status:"已启用",icon:"clock",
+      schedule:{cycle:"仅一次",onceYear:startYear,yearMonth:12,yearDay:"31号",time:"09:00",weekdays:[],monthDays:[],customInterval:1,customUnit:"天",customMonthDays:[]},records:[]};
+    mock.automationRows.set(owner,{revision:1,tasks:[task]});
+    mock.cloudRows.set(owner,{revision:1,conversations:[]});
+    await page.evaluate(({owner,token})=>{
+      localStorage.clear();
+      localStorage.setItem("wb:login-session","google:"+owner);
+      localStorage.setItem("wb:demo-mode","off");
+      localStorage.setItem("wb:model-access",JSON.stringify({token,expiresAt:Date.now()+3600000}));
+    },{owner,token:cloudTestToken(owner)});
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector('textarea[placeholder="描述任务"]',{timeout:15000});
+    assert.ok(await clickText(page,"自动化任务"));
+    await waitForText(page,title);
+    assert.ok(await openTaskDetail(page,title));
+    await waitForText(page,"高级设置");
+    const target=`${startYear+1}年1月1日`;
+    await pickScheduleDay(page,target);
+    assert.equal(await expiredHintCount(page),0);
+    assert.ok(await clickAsideButton(page,"保存"));
+    for(let i=0;i<50 && mock.automationRows.get(owner)?.tasks[0]?.schedule.onceYear!==startYear+1;i++) await sleep(100);
+    assert.deepEqual(mock.automationRows.get(owner)?.tasks[0]?.schedule,{...task.schedule,onceYear:startYear+1,yearMonth:1,yearDay:"1号"});
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector('textarea[placeholder="描述任务"]',{timeout:15000});
+    assert.ok(await clickText(page,"自动化任务"));
+    await waitForText(page,title);
+    assert.ok(await openTaskDetail(page,title));
+    await waitForText(page,"高级设置");
+    assert.ok(await clickAsideButton(page,`${startYear+1}年1月1号`));
+    await page.waitForSelector(`button[aria-label="${target}"]`);
+    assert.ok(await page.$eval(`button[aria-label="${target}"] span`,n=>n.classList.contains("bg-[#1e63f5]")));
+    assert.equal(mock.calls.length,0,"编辑时间无需模型请求");
+    assert.deepEqual(errors,[]);
+  }, {isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
 });

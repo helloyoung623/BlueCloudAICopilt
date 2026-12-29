@@ -15,6 +15,8 @@ export type ScheduleState = {
   cycle: Cycle;
   weekdays: string[];
   monthDays: string[];
+  // 仅一次显式选择的年份；老任务缺失时沿用历史年份解释，每年不使用此字段。
+  onceYear?: number;
   yearMonth: number;
   yearDay: string;
   time: string;
