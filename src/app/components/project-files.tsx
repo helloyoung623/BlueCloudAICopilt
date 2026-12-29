@@ -5,6 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "../toast";
 import { OperationMenu } from "./operation-menu";
+import { Dialog, DialogContent } from "./ui/dialog";
+import { FileDeleteConfirmation, fileDeleteDialogClass } from "./file-delete-confirmation";
 import { EXAMPLE_FILES } from "./attachment-picker";
 import { formatFileSize, getAttachmentExtension, getAttachmentValidationError } from "./attachment-tray";
 import { formatByExtension, matchFileFilters } from "./file-filter";
@@ -222,6 +224,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
   const [menu, setMenu] = useState<{ id: string; anchor: HTMLButtonElement } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const source = kind === "sources";
   const records = files[kind];
   const updateRecords = (next: ProjectFile[]) => onChange({ ...files, [kind]: next });
@@ -231,6 +234,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
     { query, formats, timeFilter, uploader, statuses },
   ));
   const selected = records.find(file => file.id === menu?.id);
+  const pendingDelete = records.find(file => file.id === pendingDeleteId);
 
   useEffect(() => {
     if (!menu) return;
@@ -274,7 +278,7 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
 
   const operate = (action: string, file: ProjectFile) => {
     if (action === "下载") void download(file);
-    else if (action === "删除") updateRecords(records.filter(item => item.id !== file.id));
+    else if (action === "删除") setPendingDeleteId(file.id);
     else if (action === "上传到项目资料") {
       // 与输入框选产物一致：进入文件导入面板，完成后由导入流程写入「来源」
       onUploadToProject?.(file);
@@ -429,6 +433,14 @@ export function ProjectFilesPanel({ kind, files, query, formats, timeFilter, sta
           </div>
         </OperationMenu>
       )}
+      <Dialog open={Boolean(pendingDelete)} onOpenChange={open => { if (!open) setPendingDeleteId(null); }}>
+        {pendingDelete && <DialogContent aria-describedby={undefined} className={fileDeleteDialogClass}>
+          <FileDeleteConfirmation name={pendingDelete.name} source={source} onConfirm={() => {
+            updateRecords(records.filter(item => item.id !== pendingDelete.id));
+            setPendingDeleteId(null);
+          }} />
+        </DialogContent>}
+      </Dialog>
     </div>
   );
 }

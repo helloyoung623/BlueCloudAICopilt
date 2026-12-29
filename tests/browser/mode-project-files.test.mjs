@@ -204,7 +204,7 @@ test("真实项目文件刷新后保留，且不会变成演示示例", { timeou
     await setMode(page, false);
     await createProject(page, "验收-持久化项目");
     await uploadSource(page, filePath);
-    await waitForText(page, "bluecloud-acceptance-real-file.txt", 12000);
+    await page.waitForFunction(name => document.querySelector('[data-project-files="sources"]')?.innerText.includes(name), { timeout: 12000 }, "bluecloud-acceptance-real-file.txt");
     const fileId = await waitForSavedFile(page, "bluecloud-acceptance-real-file.txt", Buffer.byteLength(content));
     const before = await blobInfo(page, fileId);
     assert.equal(before.sum, checksum(Buffer.from(content)), "写入内容必须与上传内容一致");
@@ -236,7 +236,7 @@ test("超过 512KB 的真实文件刷新后内容仍完整可读", { timeout: 18
     await setMode(page, false);
     await createProject(page, "验收-大文件项目");
     await uploadSource(page, filePath);
-    await waitForText(page, "bluecloud-acceptance-large.pdf", 15000);
+    await page.waitForFunction(name => document.querySelector('[data-project-files="sources"]')?.innerText.includes(name), { timeout: 15000 }, "bluecloud-acceptance-large.pdf");
     const fileId = await waitForSavedFile(page, "bluecloud-acceptance-large.pdf", bytes.length);
 
     const saved = await blobInfo(page, fileId);
@@ -269,7 +269,7 @@ test("小文件上传后切换模式再刷新，内容不会被元信息覆盖",
     await setMode(page, false);
     await createProject(page, "验收-切模式项目");
     await uploadSource(page, filePath);
-    await waitForText(page, "bluecloud-acceptance-switch.txt", 12000);
+    await page.waitForFunction(name => document.querySelector('[data-project-files="sources"]')?.innerText.includes(name), { timeout: 12000 }, "bluecloud-acceptance-switch.txt");
     const fileId = await waitForSavedFile(page, "bluecloud-acceptance-switch.txt", Buffer.byteLength(content));
 
     // 先刷新：此刻内存里只剩元信息（内容还在文件库），正是「切模式可能覆盖内容」的触发点。
@@ -379,6 +379,26 @@ test("从选择文件面板导入真实产物时带上真实内容", { timeout: 
     assert.ok(info, "导入的文件内容必须真的存进文件库");
     assert.equal(info.size, seedBytes.length);
     assert.equal(info.sum, checksum(seedBytes), "导入的字节必须与原产物一致");
+    // Existing seeded project artifact: cancel must not remove it; confirmation must.
+    await clickText(page, "产物");
+    const row = '[data-project-files="artifacts"] [data-project-file="seed-artifact-1"]';
+    await page.waitForSelector(row, {timeout:8000});
+    const openDelete = async () => {
+      await page.$eval(row+' button[aria-label^="文件操作"]', el=>el.click());
+      await page.waitForSelector('[role="menu"][aria-label="产物文件操作"]', {timeout:8000});
+      await page.$$eval('[role="menu"][aria-label="产物文件操作"] button', buttons=>buttons.find(b=>b.textContent.trim()==="删除").click());
+      await page.waitForSelector(DIALOG,{timeout:8000});
+    };
+    await openDelete();
+    assert.match(await page.$eval(DIALOG,el=>el.innerText),/确认删除“真实产物导入\.docx”吗？删除后将不可恢复。/);
+    assert.ok(await page.$(row),"确认前产物仍在");
+    await clickTextInDialog(page,"取消");
+    await page.waitForSelector(DIALOG,{hidden:true});
+    assert.ok(await page.$(row),"取消后产物仍在");
+    await openDelete();
+    await clickTextInDialog(page,"确定");
+    await page.waitForSelector(row,{hidden:true,timeout:8000});
+
   }, opts);
 });
 

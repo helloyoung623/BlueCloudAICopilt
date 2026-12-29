@@ -20,6 +20,8 @@ export type ImportTask = {
   projectId: number;
   /** 来源角标（OneDrive / SharePoint），Outlook / 产物 / 本地文件不显示 */
   badge?: string;
+  /** Local uploads must use actual persistence, never simulated cloud failures. */
+  localUpload?: boolean;
   status: ImportTaskStatus;
   /** 失败类型：upload = 上传失败，parse = 解析失败 */
   failKind?: "upload" | "parse";

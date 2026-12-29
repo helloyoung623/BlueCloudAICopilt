@@ -366,6 +366,8 @@ const englishTranslations: Record<string, string> = {
   "下载": "Download",
   "上传到项目": "Upload to project",
   "确定删除？": "Confirm delete?",
+  "确认删除？": "Confirm delete?",
+  "删除“{name}”吗？删除后，项目内所有成员将无法再引用此文件，且操作不可恢复。": "Delete “{name}”? All project members will no longer be able to reference this file. This action cannot be undone.",
   "确认删除文件": "Are you sure you want to delete “",
   "删除后将不可恢复。": "”? This action cannot be undone.",
   "文件名称不能为空": "File name cannot be empty",

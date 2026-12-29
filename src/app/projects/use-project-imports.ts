@@ -107,6 +107,22 @@ export function useProjectImports({
   const finishImportedFile = async (task: ImportTask, file: PickedFile, batchId?: string) => {
     const demo = getDemoMode();
     const switchSeq = modeSwitchSeq.current;
+    if (task.localUpload) {
+      const result = await commitDirectUpload(task.projectId, createCloudSourceFiles([file], { demo: false }));
+      if (result.stale || getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) {
+        settleImportBatch(batchId, false);
+        return;
+      }
+      if (!result.added.length) {
+        markImportFailed(task);
+        if (!result.saveFailed) toast.error(`${file.name} 内容未能保存，未加入来源`);
+        settleImportBatch(batchId, false);
+        return;
+      }
+      setImportTasks(current => current?.map(item => item.id === task.id ? { ...item, status: "done" } : item) ?? null);
+      settleImportBatch(batchId, true);
+      return;
+    }
     if (demo) {
       setImportTasks(current => current?.map(item => item.id === task.id ? { ...item, status: "done" } : item) ?? null);
       appendSourcesRef.current([file], task.projectId);
@@ -232,7 +248,7 @@ export function useProjectImports({
     ));
   };
 
-  const startFileImport = (files: PickedFile[], source: CloudSourceTab, projectId: number) => {
+  const startFileImport = (files: PickedFile[], source: CloudSourceTab | "local", projectId: number) => {
     // 演示两种失败态（9544:34251）的规则已抽到 projects/project-files.ts
     const demo = getDemoMode();
     // 真实模式没有内容（既没有 blob 也没有 url）的文件不算导入成功：
@@ -249,7 +265,7 @@ export function useProjectImports({
     tasks.forEach((task, index) => {
       importContentRef.current.set(task.id, files[index]);
       if (task.status !== "uploading") return;
-      scheduleImport(task, files[index], 1200 + index * 600, batchId);
+      scheduleImport(task, files[index], source === "local" ? 0 : 1200 + index * 600, batchId);
     });
     // 没有内容的文件立刻说清楚，不等本批其它文件跑完。
     if (contentless.length) {

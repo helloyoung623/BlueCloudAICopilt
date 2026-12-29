@@ -86,7 +86,7 @@ test("项目文件筛选：格式筛选只留匹配行，重置后恢复", { tim
       // 真实模式基线下的新建项目是空的，列表里就只有刚上传的三个文件。
       // 不等总数：只确认这三个名字真的进了列表，再按行数做后续比较。
       await page.waitForFunction(
-        () => ["report.pdf", "metrics.xlsx", "notes.txt"].every((name) => document.body.innerText.includes(name)),
+        () => ["report.pdf", "metrics.xlsx", "notes.txt"].every((name) => document.querySelector('[data-project-files="sources"]')?.innerText.includes(name)),
         { timeout: 10000 },
       );
       const baselineRows = await page.$$eval("tr[data-project-file]", (rows) => rows.length);

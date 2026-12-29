@@ -152,7 +152,7 @@ test("预置演示项目上传文件后示例来源仍在，刷新后也保留",
     assert.match(before, new RegExp(escapeForRegExp(DEMO_SOURCE_2)), "预置演示项目应显示补充示例来源");
 
     await uploadFile(page, filePath);
-    await waitForText(page, "bluecloud-demo-keep-examples.txt", 20000);
+    await page.waitForFunction(name => document.querySelector('[data-project-files="sources"]')?.innerText.includes(name), { timeout: 20000 }, "bluecloud-demo-keep-examples.txt");
 
     // 关键断言：上传只应「追加」，示例来源不能被替换掉。
     const afterUpload = await bodyText(page);
@@ -264,7 +264,7 @@ test("上传等待期间切模式：不写进另一个模式，原模式示例�
     // 演示模式上传走内存、不写 IndexedDB，也没有 IDB 写入等待窗口。
     // 本用例验证新的等价保证：演示上传不串进真实模式，切回演示后回到初始 mock。
     await uploadFile(page, filePath);
-    await waitForText(page, "bluecloud-mode-switch-upload.txt", 10000);
+    await page.waitForFunction(name => document.querySelector('[data-project-files="sources"]')?.innerText.includes(name), { timeout: 10000 }, "bluecloud-mode-switch-upload.txt");
     const pendingStored = await readStoredFiles(page, DEMO_PROJECTS_KEY);
     assert.equal(pendingStored.filter(file => file.name === "bluecloud-mode-switch-upload.txt").length, 0,
       "演示模式上传不应落盘");

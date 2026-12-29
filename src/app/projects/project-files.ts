@@ -68,7 +68,7 @@ type ProjectItemLike = { id: number; files?: ProjectFiles };
 // now/random 可注入，方便测试断言，不改动线上行为。
 export function buildImportTasks(
   files: PickedFile[],
-  source: CloudSourceTab,
+  source: CloudSourceTab | "local",
   projectId: number,
   options: { now?: () => number; random?: () => number } = {},
 ): ImportTask[] {
@@ -79,7 +79,7 @@ export function buildImportTasks(
       : undefined;
 
   return files.map((file, index) => {
-    const failed = index === 1
+    const failed = source === "local" ? null : index === 1
       ? { status: "failed" as const, failKind: "parse" as const }
       : index === 3 ? { status: "failed" as const, failKind: "upload" as const } : null;
     return {
@@ -88,6 +88,7 @@ export function buildImportTasks(
       size: file.size,
       projectId,
       ...(badge ? { badge } : {}),
+      ...(source === "local" ? { localUpload: true } : {}),
       ...(failed ?? { status: "uploading" as const }),
     };
   });

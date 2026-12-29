@@ -115,7 +115,6 @@ export function ProjectHomePage({
   onRequestDeleteTask,
   onSelectProject,
   onStartImport,
-  onCommitDirectUpload,
   onPersistProjectFiles,
   inputProps,
 }: {
@@ -130,7 +129,6 @@ export function ProjectHomePage({
   onRequestDeleteTask: (id: number) => void;
   onSelectProject: (id: number) => void;
   onStartImport: ComponentProps<typeof ProjectHomeView>["onStartImport"];
-  onCommitDirectUpload: ComponentProps<typeof ProjectHomeView>["onCommitDirectUpload"];
   /** 面板内非上传改动立即落盘（不经 250ms 防抖），保证刷新不丢 */
   onPersistProjectFiles?: ComponentProps<typeof ProjectHomeView>["onPersistProjectFiles"];
   inputProps: ComponentProps<typeof ProjectHomeView>["inputProps"];
@@ -140,7 +138,6 @@ export function ProjectHomePage({
       key={project.id}
       project={project}
       onStartImport={onStartImport}
-      onCommitDirectUpload={onCommitDirectUpload}
       onPersistProjectFiles={onPersistProjectFiles}
       configurationOpen={configurationOpen}
       compact={compact}

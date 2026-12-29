@@ -16,7 +16,7 @@ import { AvatarInitialText } from "../components/avatar-initial-text";
 import { ChatInput } from "../chat/ChatInput";
 import type { HistoryItem } from "../chat/types";
 import { formatListTime } from "../chat/message-time";
-import type { PickedFile, ProjectFile, ProjectItem } from "./types";
+import type { PickedFile, ProjectItem } from "./types";
 import { useLocale } from "../i18n";
 import { useDemoMode } from "../demo-mode";
 import { UsageNoticeBanner } from "../components/usage-notice-banner";
@@ -1011,7 +1011,7 @@ const UPLOAD_MENU_ITEMS: { label: string; icon: string; tab?: CloudSourceTab }[]
   { label: "从产物中添加", icon: "/assets/upload-menu-artifact.svg", tab: "产物" },
 ];
 
-function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask, onDeleteTask, onCreateProject, inputProps, onUpdateProject, onStartImport, onCommitDirectUpload, onPersistProjectFiles, configurationOpen, compact }: {
+function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask, onDeleteTask, onCreateProject, inputProps, onUpdateProject, onStartImport, onPersistProjectFiles, configurationOpen, compact }: {
   project: ProjectItem;
   configurationOpen: boolean;
   // 详情页宽度 < 800px：右侧配置边栏收起，指令 / 成员并入「配置」页签
@@ -1025,9 +1025,8 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
   inputProps: React.ComponentProps<typeof ChatInput>;
   onUpdateProject: (updates: Pick<ProjectItem, "instruction"> | Pick<ProjectItem, "members"> | Pick<ProjectItem, "files">) => void;
   // 文件导入会话挂在全局（App 根），浮窗不随项目页卸载而消失
-  onStartImport: (files: PickedFile[], source: CloudSourceTab, projectId: number) => void;
+  onStartImport: (files: PickedFile[], source: CloudSourceTab | "local", projectId: number) => void;
   // 直接上传：内容提交 + 追加来源 + 落盘由 App 层原子完成，写入失败如实返回
-  onCommitDirectUpload: (projectId: number, files: ProjectFile[]) => Promise<{ added: ProjectFile[]; failed: string[]; stale: boolean; saveFailed?: boolean }>;
   // 面板内非上传改动（改名 / 停用 / 删除）立即落盘（不等防抖），刷新不会丢
   onPersistProjectFiles?: (projectId: number, files: ProjectFiles) => void;
 }) {
@@ -1226,13 +1225,8 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
             event.target.value = "";
             if (errors.length) toast.error(errors.join("；"));
             if (!additions.length) return;
-            // 内容提交、追加来源、落盘由 App 层原子完成：写入失败会如实返回，
-            // 不会「列表里有、内容读不到」，切模式 / 并发期间也不会写错数据。
-            const { added, failed, stale, saveFailed } = await onCommitDirectUpload(project.id, additions);
-            if (stale) return;
-            // 项目数据本身写入失败时，App 已经提示了「项目数据保存失败」的原因，
-            // 这里不再补一条把它替换掉。
-            if (failed.length && !saveFailed) toast.error(failed.map(name => `${name} 内容未能保存，未加入来源`).join("；"));
+            // The import panel tracks the real local upload and its durable commit.
+            onStartImport(additions.map(file => ({ name: file.name, size: file.blob!.size, blob: file.blob })), "local", project.id);
           }} />
           {/* Figma 9484:51165：240 宽下拉，右上角对按钮右下角，逐项 44 高 */}
           {uploadMenuAnchor && (
