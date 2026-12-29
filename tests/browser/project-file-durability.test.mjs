@@ -129,8 +129,9 @@ test("上传完成后立即刷新，文件条目与内容都还在", { timeout: 
     await setMode(page, false);
     await createProject(page, "验收-立即刷新项目");
     await uploadSource(page, filePath);
+    await page.waitForSelector('section[aria-label="文件导入面板"]');
     // 关键：只等文件行出现，不等任何「已保存」轮询 —— 行出现即代表内容已提交且已落盘。
-    await waitForText(page, "bluecloud-durability-refresh.txt", 12000);
+    await page.waitForFunction(name => document.querySelector('[data-project-files="sources"]')?.innerText.includes(name), { timeout: 12000 }, "bluecloud-durability-refresh.txt");
     const files = await readRealFiles(page);
     const entry = files.find(file => file.name === "bluecloud-durability-refresh.txt");
     assert.ok(entry, "上传完成后应立即有落盘记录（不能等到防抖才写）");
@@ -159,7 +160,7 @@ test("上传完成后立刻切换模式，再切回来内容仍在", { timeout: 
     await setMode(page, false);
     await createProject(page, "验收-立即切模式项目");
     await uploadSource(page, filePath);
-    await waitForText(page, "bluecloud-durability-switch.txt", 12000);
+    await page.waitForFunction(name => document.querySelector('[data-project-files="sources"]')?.innerText.includes(name), { timeout: 12000 }, "bluecloud-durability-switch.txt");
     const entry = (await readRealFiles(page)).find(file => file.name === "bluecloud-durability-switch.txt");
     assert.ok(entry);
     assert.equal(entry.kind, "idb");
@@ -210,7 +211,9 @@ test("事务没提交就不算保存：明确提示且不写入来源", { timeou
     });
 
     await uploadSource(page, filePath);
+    await page.waitForSelector('section[aria-label="文件导入面板"]');
     await waitForText(page, "内容未能保存", 20000);
+    assert.match(await page.$eval('section[aria-label="文件导入面板"]',panel=>panel.innerText),/上传失败/);
     const text = await page.evaluate(() => document.body.innerText);
     assert.match(text, /bluecloud-transaction-abort\.pdf 内容未能保存/, "必须明确说明这个文件没保存");
     assert.doesNotMatch(text, /已添加 1 个文件到来源/, "不能提示导入成功");
@@ -380,7 +383,7 @@ test("小文件写入文件库失败后靠内联真正落盘，立即刷新内�
     });
 
     await uploadSource(page, filePath);
-    await waitForText(page, "bluecloud-inline-small.txt", 20000);
+    await page.waitForFunction(name => document.querySelector('[data-project-files="sources"]')?.innerText.includes(name), { timeout: 20000 }, "bluecloud-inline-small.txt");
 
     // 内联兜底成功：应进入来源，且不能提示「内容未能保存」。
     const bodyText = await page.evaluate(() => document.body.innerText);
@@ -476,8 +479,8 @@ test("并发上传两个文件：串行落盘后两个都在，不互相覆盖",
       }
     });
 
-    await waitForText(page, "并行文件A.txt", 20000);
-    await waitForText(page, "并行文件B.txt", 20000);
+    await page.waitForFunction(name => document.querySelector('[data-project-files="sources"]')?.innerText.includes(name), { timeout: 20000 }, "并行文件A.txt");
+    await page.waitForFunction(name => document.querySelector('[data-project-files="sources"]')?.innerText.includes(name), { timeout: 20000 }, "并行文件B.txt");
     // 等同步落盘完成（两个文件都应写进 localStorage）。
     await sleep(800);
     const stored = await readRealFiles(page);
@@ -612,7 +615,16 @@ test("Google 项目配置、文件字节与资料库归属：清空项目缓存�
       await page.waitForSelector('[data-project-file="'+entry.id+'"]');
       await page.evaluate(id=>document.querySelector('[data-project-file="'+id+'"] button[aria-label^="文件操作"]')?.click(),entry.id);
       assert.ok(await clickText(page,"删除"));
-      if(await page.$(DIALOG)) await clickTextInDialog(page,"确定");
+      await page.waitForSelector(DIALOG);
+      assert.match(await page.$eval(DIALOG, dialog => dialog.innerText), /项目内所有成员将无法再引用此文件，且操作不可恢复/);
+      assert.equal(project().files.sources.length,1,"确认前项目的源文件仍在");
+      await clickTextInDialog(page,"取消");
+      await page.waitForSelector(DIALOG,{hidden:true});
+      assert.equal(project().files.sources.length,1,"取消不能删除文件");
+      await page.evaluate(id=>document.querySelector('[data-project-file="'+id+'"] button[aria-label^="文件操作"]')?.click(),entry.id);
+      assert.ok(await clickText(page,"删除"));
+      await page.waitForSelector(DIALOG);
+      await clickTextInDialog(page,"确定");
       await wait(()=>project()?.files.sources.length===0);
       assert.equal(await page.evaluate(async id=>(await fetch("/api/project-files?id="+id,{headers:{Authorization:"Bearer "+JSON.parse(localStorage.getItem("wb:model-access")).token}})).status,entry.id),404);
     } finally { fs.unlinkSync(filePath); }

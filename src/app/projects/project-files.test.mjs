@@ -86,3 +86,10 @@ test("folder jump target carries the OneDrive / SharePoint variable and falls ba
   assert.equal(folderJumpTarget({ url: "/uploads/a.pdf" }), null, "普通文件没有跳转按钮");
   assert.equal(folderJumpTarget({ isFolder: true, url: "" }), null, "没有链接的文件夹不出现跳转按钮");
 });
+
+test("local uploads use the import panel without artificial failures or provider badges", () => {
+  const files = Array.from({length:4},(_,i)=>({name:`local-${i}.txt`,size:1}));
+  const tasks=buildImportTasks(files,"local",3);
+  assert.equal(tasks.length,4);
+  assert.ok(tasks.every(task=>task.localUpload && task.status==="uploading" && !task.badge && !task.failKind));
+});

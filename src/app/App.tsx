@@ -429,7 +429,7 @@ export default function App() {
     setProjects,
   });
   const {
-    importTimersRef, importContentRef, setImportTasks, startFileImport, commitDirectUpload,
+    importTimersRef, importContentRef, setImportTasks, startFileImport,
     importTasks, importCollapsed, setImportCollapsed, retryImportTask, retryFailedImports,
   } = useProjectImports({
     setProjects, modeSwitchSeq, projectsRef, persistProjects,
@@ -2549,7 +2549,6 @@ export default function App() {
                 onRequestDeleteTask={handleRequestDeleteChatTask}
                 onSelectProject={handleSelectProject}
                 onStartImport={startFileImport}
-                onCommitDirectUpload={commitDirectUpload}
                 onPersistProjectFiles={(projectId, files) => {
                   // 面板内非上传的文件改动（改名 / 停用 / 删除）立即落盘；写失败要明确提示。
                   const demo = getDemoMode();
