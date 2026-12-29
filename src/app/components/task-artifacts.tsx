@@ -324,7 +324,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
           gap={2}
           role="dialog"
           aria-label={t("产物")}
-          className={`flex w-[256px] flex-col gap-[12px] rounded-[8px] border border-[#f2f2f2] bg-white p-[12px] drop-shadow-[0_0_6px_rgba(0,0,0,0.08)] ${artifacts.length ? "items-start" : "items-center"}`}
+          className={`flex w-[256px] flex-col gap-[12px] rounded-[8px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[12px] drop-shadow-[0_0_6px_rgba(0,0,0,0.08)] ${artifacts.length ? "items-start" : "items-center"}`}
         >
           {artifacts.length ? artifacts.map(artifact => {
             const menuOpen = rowMenu?.artifact.id === artifact.id;
@@ -370,7 +370,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
           aria-label={t("文件操作")}
           onMouseEnter={() => { cancelCloseRowMenu(); cancelCloseProjectMenu(); }}
           onMouseLeave={deferCloseRowMenu}
-          className="w-[192px] rounded-[12px] border border-[#f2f2f2] bg-white p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[192px] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           {ARTIFACT_MENU_ACTIONS.map(action => {
             const isProject = action.label === "上传到项目";
@@ -410,7 +410,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
           aria-label={t("选择项目")}
           onMouseEnter={() => { cancelCloseProjectMenu(); cancelCloseRowMenu(); }}
           onMouseLeave={() => { deferCloseProjectMenu(); deferCloseRowMenu(); }}
-          className="w-[232px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[232px] overflow-hidden rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           <div className="flex max-h-[480px] flex-col overflow-y-auto py-[4px]">
             {projects.length === 0 && (

@@ -67,7 +67,7 @@ export function IntentAnsweredQuestions({ group, variant = "standalone" }: { gro
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(value => !value)}
-        className={`group flex w-fit max-w-full items-center gap-[8px] rounded-[4px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1e63f5] ${inProcess ? "text-[color:var(--bc-content-secondary)] transition-colors hover:text-[color:var(--bc-content-primary)] [&_path]:transition-[fill-opacity] hover:[&_path]:[fill-opacity:0.88]" : ""}`}
+        className={`group flex w-fit max-w-full items-center gap-[8px] rounded-[4px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--bc-line-color-default)] ${inProcess ? "text-[color:var(--bc-content-secondary)] transition-colors hover:text-[color:var(--bc-content-primary)] [&_path]:transition-[fill-opacity] hover:[&_path]:[fill-opacity:0.88]" : ""}`}
       >
         <img src="/assets/react-question.svg" alt="" className={`size-[16px] shrink-0 opacity-[0.38] ${inProcess ? "transition-opacity group-hover:opacity-[0.88] group-focus-visible:opacity-[0.88]" : ""}`} />
         <span className={`whitespace-nowrap text-[14px] font-normal leading-[22px] ${inProcess ? "" : "text-[color:var(--bc-content-primary)]"}`}>{t("用户已回答问题")}</span>
@@ -101,9 +101,9 @@ export function IntentConfirmationCard({ group, onChange, onSubmit, onCancel }: 
   const composing = useRef(false);
   const otherInput = useRef<HTMLInputElement>(null);
   if (group.questions.length > 4 || group.questions.some(exceedsOptionLimit)) {
-    return <section aria-label="确认问题" data-testid="intent-confirmation" className="w-full rounded-[16px] border border-[#e6e6e6] bg-white p-[16px]">
+    return <section aria-label="确认问题" data-testid="intent-confirmation" className="w-full rounded-[16px] border border-[var(--bc-line-gray-default)] bg-white p-[16px]">
       <p role="alert" className="text-[14px] text-[color:var(--bc-content-primary)]">此问题组超出数量限制，无法显示。请关闭后重新发起请求。</p>
-      <button type="button" onClick={onCancel} className="mt-[12px] rounded-[8px] border border-[#e6e6e6] px-[16px] py-[5px] text-[14px] font-normal">关闭</button>
+      <button type="button" onClick={onCancel} className="mt-[12px] rounded-[8px] border border-[var(--bc-line-gray-default)] px-[16px] py-[5px] text-[14px] font-normal">关闭</button>
     </section>;
   }
   const question = group.questions[group.current];
@@ -149,7 +149,7 @@ export function IntentConfirmationCard({ group, onChange, onSubmit, onCancel }: 
         event.preventDefault();
         if (answerValid && !event.repeat) finishOrAdvance(withAnswer({ ...answer, skipped: false }));
       }}
-      className="w-full overflow-hidden rounded-[16px] border border-[#e6e6e6] bg-white shadow-[0_0_12px_rgba(24,24,24,0.08)]"
+      className="w-full overflow-hidden rounded-[16px] border border-[var(--bc-line-gray-default)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(24,24,24,0.08)]"
     >
       <header className="flex items-center gap-[8px] p-[16px]">
         <h2 className="min-w-0 flex-1 text-[16px] font-medium leading-[24px] text-[color:var(--bc-content-primary)]">{question.title}</h2>
@@ -161,7 +161,7 @@ export function IntentConfirmationCard({ group, onChange, onSubmit, onCancel }: 
         <button type="button" aria-label="关闭确认问题" onClick={onCancel} className="rounded-[4px] p-[4px] hover:bg-[var(--bc-bg-gray-hover)]"><img src="/assets/question-close.svg" alt="" /></button>
       </header>
       {question.type === "text" ? (
-        <div className="px-[16px]"><textarea key={question.id} autoFocus aria-label="请输入回答" placeholder="请输入" value={answer.text} maxLength={2000} onChange={event => onChange(withAnswer({ ...answer, text: event.target.value, skipped: false }))} className="min-h-[72px] w-full rounded-[8px] border border-[#e6e6e6] p-[8px] text-[14px] leading-[22px] outline-none focus:border-[#1e63f5]" /></div>
+        <div className="px-[16px]"><textarea key={question.id} autoFocus aria-label="请输入回答" placeholder="请输入" value={answer.text} maxLength={2000} onChange={event => onChange(withAnswer({ ...answer, text: event.target.value, skipped: false }))} className="min-h-[72px] w-full rounded-[8px] border border-[var(--bc-line-gray-default)] p-[8px] text-[14px] leading-[22px] outline-none focus:border-[var(--bc-line-color-default)]" /></div>
       ) : (
         <div className={`flex flex-col gap-[4px] px-[8px] ${!showSkip && question.type === "single" ? "pb-[8px]" : ""}`}>
           {options.map((option, index) => question.type === "single" ? (
@@ -173,23 +173,23 @@ export function IntentConfirmationCard({ group, onChange, onSubmit, onCancel }: 
             <label key={option} className="flex min-h-[48px] cursor-pointer items-center gap-[8px] rounded-[8px] p-[8px] text-[14px] font-normal text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
               <span className="relative shrink-0">
                 <input type="checkbox" checked={answer.values.includes(option)} onChange={event => onChange(withAnswer({ ...answer, skipped: false, values: event.target.checked ? [...answer.values, option] : answer.values.filter(item => item !== option) }))} className="peer absolute inset-0 size-[16px] cursor-pointer opacity-0" />
-                <img src={answer.values.includes(option) ? "/assets/question-checkbox-checked.svg" : "/assets/question-checkbox.svg"} alt="" className="peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[#1e63f5]" />
+                <img src={answer.values.includes(option) ? "/assets/question-checkbox-checked.svg" : "/assets/question-checkbox.svg"} alt="" className="peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--bc-line-color-default)]" />
               </span>
               {option}
             </label>
           ))}
           {allowOther && <div onClick={() => otherInput.current?.focus()} className="flex min-h-[48px] cursor-text items-center gap-[8px] rounded-[8px] p-[8px] text-[14px] font-normal hover:bg-[var(--bc-bg-gray-hover)] focus-within:bg-[var(--bc-bg-gray-hover)]">
-            {question.type === "single" ? <span className="w-[16px] text-center font-['TCloudNumber:Regular'] text-[color:var(--bc-content-tertiary)]">{options.length + 1}</span> : <button type="button" aria-label="输入其他" onClick={() => otherInput.current?.focus()} className="shrink-0 rounded-[2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1e63f5]">
+            {question.type === "single" ? <span className="w-[16px] text-center font-['TCloudNumber:Regular'] text-[color:var(--bc-content-tertiary)]">{options.length + 1}</span> : <button type="button" aria-label="输入其他" onClick={() => otherInput.current?.focus()} className="shrink-0 rounded-[2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--bc-line-color-default)]">
               <img src={answer.otherSelected && answer.other.trim() ? "/assets/question-checkbox-checked.svg" : "/assets/question-checkbox.svg"} alt="" />
             </button>}
             <input ref={otherInput} aria-label="其他" placeholder="其他…" value={answer.other} maxLength={2000} onChange={event => onChange(withAnswer({ ...answer, values: question.type === "single" ? [] : answer.values, other: event.target.value, otherSelected: Boolean(event.target.value.trim()), skipped: false }))} className="min-w-0 flex-1 bg-transparent text-[14px] font-normal text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]" />
-            {question.type === "single" && Boolean(answer.other.trim()) && <button type="button" onClick={event => { event.stopPropagation(); finishOrAdvance(withAnswer({ ...answer, skipped: false })); }} className="rounded-[8px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#4788ff]">{actionLabel}</button>}
+            {question.type === "single" && Boolean(answer.other.trim()) && <button type="button" onClick={event => { event.stopPropagation(); finishOrAdvance(withAnswer({ ...answer, skipped: false })); }} className="rounded-[8px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]">{actionLabel}</button>}
           </div>}
         </div>
       )}
       {(showSkip || question.type !== "single") && <div className={`flex justify-end gap-[12px] px-[16px] pb-[16px] ${question.type === "single" ? "pt-[12px]" : "pt-[8px]"}`}>
-        {showSkip && <button type="button" onClick={() => finishOrAdvance(withAnswer({ ...blankAnswer(), skipped: true }))} className="rounded-[8px] border border-[#e6e6e6] px-[16px] py-[5px] text-[14px] font-normal hover:bg-[var(--bc-bg-gray-hover)]">跳过</button>}
-        {question.type !== "single" && <button type="button" disabled={!answerValid} onClick={() => finishOrAdvance(withAnswer({ ...answer, skipped: false }))} className="rounded-[8px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal text-white hover:bg-[#4788ff] disabled:bg-[#99c3ff] disabled:text-[color:var(--bc-content-fixed-white-secondary)]">{actionLabel}</button>}
+        {showSkip && <button type="button" onClick={() => finishOrAdvance(withAnswer({ ...blankAnswer(), skipped: true }))} className="rounded-[8px] border border-[var(--bc-line-gray-default)] px-[16px] py-[5px] text-[14px] font-normal hover:bg-[var(--bc-bg-gray-hover)]">跳过</button>}
+        {question.type !== "single" && <button type="button" disabled={!answerValid} onClick={() => finishOrAdvance(withAnswer({ ...answer, skipped: false }))} className="rounded-[8px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:text-[color:var(--bc-content-fixed-white-secondary)]">{actionLabel}</button>}
       </div>}
     </section>
   );

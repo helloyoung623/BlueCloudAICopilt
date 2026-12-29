@@ -41,7 +41,7 @@ export function mount(renderer: ViewerOptions["renderers"], worker: string, asse
   const options: ViewerOptions = {
     renderers: renderer, autoRenderers: false, styleIsolation: "none", theme: "light",
     fit: { mode: "scale-down", resize: "until-interaction" },
-    ui: { surfaceBackground: "#f7f7f7" }, toolbar: false, search: false, ai: false,
+    ui: { surfaceBackground: "transparent" }, toolbar: false, search: false, ai: false,
     docx: { visualPagination: true, worker: false, renderAltChunks: false, externalLinkPolicy: "block", externalResourcePolicy: "block" },
     presentation: { workerUrl, pptxMedia: false, pptxPlayback: { animations: false, transitions: false, autoAdvance: false } },
     spreadsheet: { worker: true, workerUrl },

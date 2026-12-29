@@ -86,7 +86,7 @@ export function WorkbenchResizeHandle({ ratio, onRatioChange, onResizingChange, 
       aria-valuemin={WORKBENCH_MIN_WIDTH}
       aria-valuenow={Math.round(ratio * 100)}
       tabIndex={0}
-      className="absolute right-[-4px] top-0 z-30 h-full w-[8px] cursor-col-resize touch-none focus-visible:outline-2 focus-visible:outline-[#1e63f5]"
+      className="absolute right-[-4px] top-0 z-30 h-full w-[8px] cursor-col-resize touch-none focus-visible:outline-2 focus-visible:outline-[var(--bc-line-color-default)]"
       onPointerEnter={() => setActive(true)}
       onPointerLeave={() => { if (!drag.current) setActive(false); }}
       onPointerDown={event => {

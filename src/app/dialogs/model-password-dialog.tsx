@@ -174,7 +174,7 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
           event.preventDefault();
           inputs.current[0]?.focus({ preventScroll: true });
         }}
-        className="w-[340px] max-w-[calc(100%-32px)] gap-0 overflow-hidden rounded-[12px] border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+        className="w-[340px] max-w-[calc(100%-32px)] gap-0 overflow-hidden rounded-[12px] border-0 bg-[var(--bc-bg-gray-container)] p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
       >
         <div className="mpd relative flex flex-col px-[24px] pb-[24px] pt-[16px]">
           {/* 弹窗外框与「重命名」弹窗一致：480 宽、16px 标题、右上角唯一的关闭按钮，不带底部按钮 */}

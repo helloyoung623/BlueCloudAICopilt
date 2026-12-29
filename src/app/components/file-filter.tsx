@@ -164,7 +164,7 @@ function DateRangeSheet({ value, open, onClose, onSelect }: {
 export function FilterResetRow({ onReset }: { onReset: () => void }) {
   const { t } = useLocale();
   return <>
-    <div aria-hidden className="mx-[8px] my-[4px] h-[1px] bg-[#f2f2f2]" />
+    <div aria-hidden className="mx-[8px] my-[4px] h-[1px] bg-[var(--bc-line-gray-light)]" />
     <button type="button" role="menuitem" onClick={onReset}
       className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
       <img src="/assets/msg-refresh.svg" alt="" className="size-[16px] shrink-0" />

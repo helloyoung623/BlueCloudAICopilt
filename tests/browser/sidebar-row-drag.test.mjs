@@ -108,7 +108,7 @@ async function dragTo(page, sourceHandle, resolveTarget, label, alsoCheck, expec
   assert.ok(b, `投放区 ${label} 应有可见尺寸`);
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
   await sleep(150);
-  const highlighted = await targetHandle.evaluate(node => node.className.includes("bg-[#f7f7f7]"));
+  const highlighted = await targetHandle.evaluate(node => node.className.includes("bg-[var(--bc-bg-gray-default)]"));
   assert.equal(highlighted, expectGray, `拖到 ${label} 时目标区灰底应为 ${expectGray}`);
   if (alsoCheck) await alsoCheck();
   await page.mouse.up();
@@ -169,7 +169,7 @@ test("整行拖拽：区域边界与任务跨组移动", { timeout: 150000 }, as
     const standalone = await rowByText(page, '[data-sidebar-drop-zone="tasks"]', TASK);
     const zoneA = await projectZone(page, PROJECT_A);
     await dragTo(page, standalone, () => projectZone(page, PROJECT_B), `项目「${PROJECT_B}」块`, async () => {
-      const aGray = await zoneA.evaluate(node => node.className.includes("bg-[#f7f7f7]"));
+      const aGray = await zoneA.evaluate(node => node.className.includes("bg-[var(--bc-bg-gray-default)]"));
       assert.equal(aGray, false, "拖到项目乙时，项目甲块不应变灰（每个项目各自是一个区域）");
     });
     await page.waitForFunction(
@@ -216,7 +216,7 @@ test("整行拖拽：区域边界与任务跨组移动", { timeout: 150000 }, as
     const pinnedProject = await rowByText(page, "[data-sidebar-pinned]", PROJECT_A);
     const zoneB = await projectZone(page, PROJECT_B);
     await dragTo(page, pinnedProject, () => page.$('[data-sidebar-drop-zone="projects"]'), "项目区（整块）", async () => {
-      const bGray = await zoneB.evaluate(node => node.className.includes("bg-[#f7f7f7]"));
+      const bGray = await zoneB.evaluate(node => node.className.includes("bg-[var(--bc-bg-gray-default)]"));
       assert.equal(bGray, false, "拖置顶项目回项目区时，单个项目块不应各自变灰（整块一个区）");
       const chevronOpacity = await page.$eval(
         '[data-sidebar-drop-zone="projects"] [data-sidebar-drop-ignore] svg',

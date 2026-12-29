@@ -56,7 +56,7 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
     <>
       <div ref={pickerRef} className="relative w-full px-[16px]">
         {menuOpen && (
-          <OperationMenu role="menu" gap={4} anchor={pickerRef.current?.querySelector("button") ?? null} className="flex w-[232px] flex-col overflow-y-auto rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+          <OperationMenu role="menu" gap={4} anchor={pickerRef.current?.querySelector("button") ?? null} className="flex w-[232px] flex-col overflow-y-auto rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
             <div className="flex max-h-[470px] w-full shrink-0 flex-col overflow-x-hidden overflow-y-auto py-[4px]">
               {projects.length === 0 && (
                 <div className="shrink-0 rounded-[8px] px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">
@@ -146,7 +146,7 @@ function HomeProjectPicker({ projects, selectedProjectId, onSelectProject, onCre
             gap={8}
             role="menu"
             aria-label={t("连接器")}
-            className="w-[232px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+            className="w-[232px] overflow-hidden rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
           >
             <ConnectorMenuPanel onManage={() => { setConnectorsOpen(false); onOpenConnectors?.(); }} />
           </OperationMenu>

@@ -261,6 +261,15 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
     });
     assert.equal(libCorners.first, "8px", "资料库 hover 背景首列应有 8px 圆角");
     assert.equal(libCorners.last, "8px", "资料库 hover 背景末列应有 8px 圆角");
+    const lines = () => libRow.evaluate(row => {
+      const current = row.querySelector("td"), next = row.nextElementSibling.querySelector("td");
+      return [getComputedStyle(current).borderTopColor,getComputedStyle(next).borderTopColor,current.getBoundingClientRect().height];
+    });
+    assert.deepEqual(await lines(),["rgba(0, 0, 0, 0)","rgba(0, 0, 0, 0)",48],"hover 隐藏上下线，保留行高");
+    await page.hover(".library-table thead th");
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('.library-table tbody tr[data-library-workbench="artifact-demo-preview"] td')).borderTopColor==="rgb(242, 242, 242)");
+    assert.deepEqual(await lines(),["rgb(242, 242, 242)","rgb(242, 242, 242)",48],"移开恢复两条线");
+
     // A library workbench row opens the existing workspace itself, not the file viewer.
     assert.equal(await libRow.evaluate(el=>getComputedStyle(el).cursor),"pointer");
     await page.click('.library-table tbody tr[data-library-workbench="artifact-demo-preview"] td.library-col-size');

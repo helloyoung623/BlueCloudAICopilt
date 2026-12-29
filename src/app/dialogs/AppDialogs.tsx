@@ -57,7 +57,7 @@ function DeleteProjectDialog({ open, onOpenChange, onConfirm }: {
           <button
             type="button"
             onClick={onConfirm}
-            className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1]"
+            className="cursor-pointer rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
           >
             {t("确定")}
           </button>
@@ -117,7 +117,7 @@ function DeleteChatTaskDialog({ open, onOpenChange, onConfirm }: {
               <button
                 type="button"
                 onClick={onConfirm}
-                className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1]"
+                className="cursor-pointer rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
               >
                 {t("确定")}
               </button>
@@ -208,7 +208,7 @@ function SearchDialog({ open, onClose, tasks, projects, onOpenTask, onOpenProjec
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/50"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-[var(--bc-bg-mask)]"
       onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}
     >
       <div

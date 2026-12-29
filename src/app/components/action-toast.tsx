@@ -21,7 +21,7 @@ export function showActionToast({
   const id = toast.custom(() => (
     <div
       data-action-toast
-      className="flex h-[44px] items-center gap-[8px] rounded-full border border-[#38e38a] bg-white pl-[8px] pr-[16px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+      className="flex h-[44px] items-center gap-[8px] rounded-full border border-[var(--bc-functional-success-default)] bg-white pl-[8px] pr-[16px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="shrink-0" aria-hidden>
         <circle cx="12" cy="12" r="10" fill="#38e38a" />
@@ -34,7 +34,7 @@ export function showActionToast({
         type="button"
         data-action-toast-action
         onClick={() => { toast.dismiss(id); onAction(); }}
-        className="-mx-[4px] shrink-0 cursor-pointer rounded-[4px] px-[4px] text-[14px] font-normal leading-[22px] text-[#1e63f5] transition-colors hover:bg-[var(--bc-bg-color-low-hover)]"
+        className="-mx-[4px] shrink-0 cursor-pointer rounded-[4px] px-[4px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-color-default)] transition-colors hover:bg-[var(--bc-bg-color-low-hover)]"
       >
         {actionLabel}
       </button>

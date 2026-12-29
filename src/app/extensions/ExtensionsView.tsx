@@ -63,7 +63,7 @@ function ExpertCard({ expert, onOpen, onAdd }: { expert: ExpertCardInfo; onOpen:
           onOpen();
         }
       }}
-      className="group flex min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border border-[#f2f2f2] p-[11px] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)] focus-visible:border-transparent focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
+      className="group flex min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border border-[var(--bc-line-gray-light)] p-[11px] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)] focus-visible:border-transparent focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
     >
       <span
         aria-hidden
@@ -104,7 +104,7 @@ function SkillCard({ skill, onOpen, onAdd }: { skill: SkillCardInfo; onOpen: () 
           onOpen();
         }
       }}
-      className="group flex min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border border-[#f2f2f2] p-[11px] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)] focus-visible:border-transparent focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
+      className="group flex min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border border-[var(--bc-line-gray-light)] p-[11px] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)] focus-visible:border-transparent focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
     >
       <img src={skill.icon} alt="" className="size-[40px] shrink-0 rounded-[8px]" style={{ backgroundColor: skillIconBackground(skill.icon) }} />
       <div className="min-w-0 flex-1">
@@ -268,7 +268,7 @@ export function ExtensionsView({ tab, onTabChange, onCreateWithAssistant, onUseE
                 type="button"
                 data-extensions-create=""
                 onClick={() => onCreateWithAssistant(kind)}
-                className="hidden shrink-0 cursor-pointer items-center justify-center gap-[8px] overflow-hidden rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] hover:bg-[#1554d1] min-[560px]:flex"
+                className="hidden shrink-0 cursor-pointer items-center justify-center gap-[8px] overflow-hidden rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] hover:bg-[var(--bc-bg-color-full-hover)] min-[560px]:flex"
               >
                 <img src="/assets/c136c.svg" alt="" className="shrink-0" />
                 <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)]">

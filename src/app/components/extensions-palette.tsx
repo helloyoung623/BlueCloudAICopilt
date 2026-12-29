@@ -240,7 +240,7 @@ export function ExtensionsPalette({
       role="dialog"
       data-extension-palette-shell=""
       aria-label={t("技能·专家·连接器")}
-      className="flex max-h-[420px] w-full flex-col gap-0 overflow-hidden rounded-[20px] border border-[#f2f2f2] bg-white shadow-[0_0_12px_rgba(24,24,24,0.08)]"
+      className="flex max-h-[420px] w-full flex-col gap-0 overflow-hidden rounded-[20px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(24,24,24,0.08)]"
     >
       {source === "menu" && <div data-extension-palette-search className="shrink-0 px-[16px] pt-[16px]">
         <label className="flex h-[32px] min-w-0 items-center gap-[8px] rounded-[8px] bg-[var(--bc-bg-gray-default)] pl-[8px] pr-[16px]">
@@ -292,9 +292,9 @@ export function ExtensionsPalette({
                   <span className="shrink-0 text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)]">{t(row.name)}</span>
                   {!connector && <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-tertiary)]">{t(row.description)}</span>}
                 </button>
-                {error && <span data-extension-connector-error className="flex shrink-0 items-center gap-[8px] rounded-[18px] bg-[#fef9ec] pl-[2px] pr-[8px]">
+                {error && <span data-extension-connector-error className="flex shrink-0 items-center gap-[8px] rounded-[18px] bg-[var(--bc-functional-warning-low)] pl-[2px] pr-[8px]">
                   <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />
-                  <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[#f3c63d]">{t("连接异常")}</span>
+                  <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-functional-warning-default)]">{t("连接异常")}</span>
                 </span>}
                 {connector && !connected && !error && <button type="button" aria-label={t("连接") + " " + t(connector.name)}
                   disabled={loadingId !== null} onClick={() => connect(connector)}

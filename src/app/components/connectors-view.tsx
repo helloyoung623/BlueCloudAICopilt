@@ -46,7 +46,7 @@ function ConnectorCard({
       }}
       className={
 `flex min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border p-[11px] transition-colors hover:bg-[var(--bc-bg-gray-hover)] hover:border-transparent focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:border-transparent focus-visible:outline-none
-${error ? "border-[#fde7b5]" : "border-[#f2f2f2]"}
+${error ? "border-[#fde7b5]" : "border-[var(--bc-line-gray-light)]"}
 `}
     >
       <img src={connector.cardIcon} alt="" className="size-[40px] shrink-0" />
@@ -55,9 +55,9 @@ ${error ? "border-[#fde7b5]" : "border-[#f2f2f2]"}
         <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">{t(connector.description)}</p>
       </div>
       {error && (
-        <span className="flex shrink-0 items-center gap-[8px] rounded-[18px] bg-[#fef9ec] pl-[2px] pr-[8px]">
+        <span className="flex shrink-0 items-center gap-[8px] rounded-[18px] bg-[var(--bc-functional-warning-low)] pl-[2px] pr-[8px]">
           <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />
-          <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[#f3c63d]">{t("连接异常")}</span>
+          <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-functional-warning-default)]">{t("连接异常")}</span>
         </span>
       )}
       {connected ? (
@@ -137,19 +137,19 @@ export function ConnectorDialog({
         </button>
 
         {error && (
-          <span className="flex shrink-0 items-center gap-[8px] rounded-[18px] bg-[#fef9ec] pl-[2px] pr-[8px]">
+          <span className="flex shrink-0 items-center gap-[8px] rounded-[18px] bg-[var(--bc-functional-warning-low)] pl-[2px] pr-[8px]">
             <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />
-            <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[#f3c63d]">{t("连接异常，请重新验证")}</span>
+            <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-functional-warning-default)]">{t("连接异常，请重新验证")}</span>
           </span>
         )}
 
         <div className="flex items-center gap-[16px]">
           {/* 左框：产品 logo；右框：要连接的连接器对象（Figma 10122:98024） */}
-          <div className="flex size-[80px] shrink-0 items-center justify-center rounded-[12px] border border-[#e6e6e6] bg-white">
+          <div className="flex size-[80px] shrink-0 items-center justify-center rounded-[12px] border border-[var(--bc-line-gray-default)] bg-white">
             <img src="/assets/connector-product-logo.svg" alt="" className="size-[56px]" />
           </div>
           <img src="/assets/connector-link.svg" alt="" className="size-[16px] shrink-0" />
-          <div className="flex size-[80px] shrink-0 items-center justify-center rounded-[12px] border border-[#e6e6e6] bg-white">
+          <div className="flex size-[80px] shrink-0 items-center justify-center rounded-[12px] border border-[var(--bc-line-gray-default)] bg-white">
             <img src={connector.icon} alt="" className="size-[56px]" />
           </div>
         </div>
@@ -167,7 +167,7 @@ export function ConnectorDialog({
                 <Fragment key={service.id}>
                   {index > 0 && (
                     <div className="relative h-0">
-                      <div className="absolute inset-x-0 top-0 h-px bg-[#f2f2f2]" />
+                      <div className="absolute inset-x-0 top-0 h-px bg-[var(--bc-line-gray-light)]" />
                     </div>
                   )}
                   <div data-m365-service={service.id} className="flex items-center gap-[8px]">
@@ -202,7 +202,7 @@ export function ConnectorDialog({
               type="button"
               disabled={verifying}
               onClick={onRevalidate}
-              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[15px] py-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] disabled:cursor-default disabled:hover:bg-white"
+              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[var(--bc-line-gray-default)] bg-white px-[15px] py-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] disabled:cursor-default disabled:hover:bg-white"
             >
               {verifying
                 ? <span className="block size-[16px] shrink-0 animate-spin rounded-full border-[1.5px] border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
@@ -212,7 +212,7 @@ export function ConnectorDialog({
             <button
               type="button"
               onClick={onDisconnect}
-              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[15px] py-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"
+              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[var(--bc-line-gray-default)] bg-white px-[15px] py-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"
             >
               <img src="/assets/connector-delete2.svg" alt="" className="size-[16px]" />
               {t("解除连接")}
@@ -223,7 +223,7 @@ export function ConnectorDialog({
             type="button"
             disabled={loading}
             onClick={onConnect}
-            className="flex cursor-pointer items-center gap-[8px] rounded-[8px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1] disabled:cursor-default disabled:bg-[#99c3ff]"
+            className="flex cursor-pointer items-center gap-[8px] rounded-[8px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] disabled:cursor-default disabled:bg-[var(--bc-bg-color-full-disabled)]"
           >
             {loading
               ? <>
@@ -341,7 +341,7 @@ export function ConnectorsPanel() {
           data-connector-more-menu=""
           role="menu"
           aria-label={t("连接器操作")}
-          className="w-[160px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[160px] overflow-hidden rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           <div className="flex w-full flex-col py-[4px]">
             <button

@@ -226,11 +226,11 @@ function WorkbenchPanel({
   const liveCount = doc ? doc.modules.reduce((sum, module) => sum + (module.metrics ?? []).filter(metric => metric.value).length, 0) : 0;
   return (
     <aside
-      className={`flex h-full min-h-0 w-full flex-col bg-white ${fullscreen || compact ? "" : "border-l border-[#f2f2f2]"}`}
+      className={`flex h-full min-h-0 w-full flex-col bg-white ${fullscreen || compact ? "" : "border-l border-[var(--bc-line-gray-light)]"}`}
       data-workbench-panel-fullscreen={fullscreen ? "" : undefined}
       data-workbench-panel-compact={compact ? "" : undefined}
     >
-      <div className="flex h-[48px] shrink-0 items-center justify-between gap-[8px] border-b border-[#f2f2f2] px-[16px]">
+      <div className="flex h-[48px] shrink-0 items-center justify-between gap-[8px] border-b border-[var(--bc-line-gray-light)] px-[16px]">
         <div className="flex min-w-0 flex-1 items-center gap-[8px]">
           {/* 窄屏铺满页：左侧返回箭头回到对话（Figma 11301:77566），等价于关闭面板 */}
           {compact && (
@@ -268,7 +268,7 @@ function WorkbenchPanel({
               value={draft.name}
               maxLength={WORKBENCH_NAME_MAX_LENGTH}
               onChange={event => setDraft({ ...draft, name: clampWorkbenchName(event.target.value) })}
-              className="min-w-0 flex-1 rounded-[4px] border border-[#e6e6e6] px-[4px] text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)] outline-none"
+              className="min-w-0 flex-1 rounded-[4px] border border-[var(--bc-line-gray-default)] px-[4px] text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)] outline-none"
             />
           ) : editingTitle ? (
             <input
@@ -286,7 +286,7 @@ function WorkbenchPanel({
                   setEditingTitle(false);
                 }
               }}
-              className="min-w-0 flex-1 rounded-[4px] border border-[#e6e6e6] px-[4px] text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)] outline-none"
+              className="min-w-0 flex-1 rounded-[4px] border border-[var(--bc-line-gray-default)] px-[4px] text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)] outline-none"
             />
           ) : (
             <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)]">
@@ -350,7 +350,7 @@ function WorkbenchPanel({
           role="menu"
           aria-label={t("关闭工作台")}
           data-workbench-close-confirm=""
-          className="w-[200px] overflow-visible rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[200px] overflow-visible rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           <div className="px-[8px] py-[6px] text-[12px] font-normal leading-[18px] text-[color:var(--bc-content-secondary)]">
             {t("有未保存的修改，关闭后会丢失。")}
@@ -382,7 +382,7 @@ function WorkbenchPanel({
       )}
       {editing && (
         <div
-          className="flex shrink-0 items-center justify-between border-b border-[#f2f2f2] px-[16px] py-[3px]"
+          className="flex shrink-0 items-center justify-between border-b border-[var(--bc-line-gray-light)] px-[16px] py-[3px]"
           data-workbench-edit-bar
           data-workbench-edit-state={dirty ? "dirty" : "saved"}
         >
@@ -408,7 +408,7 @@ function WorkbenchPanel({
               data-workbench-edit-save
               disabled={!dirty || saving}
               onClick={() => void commitDraft()}
-              className="cursor-pointer rounded-[4px] px-[6px] py-[2px] text-[12px] font-medium leading-[18px] text-[#1E63F5] hover:bg-[var(--bc-bg-gray-hover)] disabled:cursor-not-allowed disabled:text-[color:var(--bc-content-tertiary)] disabled:hover:bg-transparent"
+              className="cursor-pointer rounded-[4px] px-[6px] py-[2px] text-[12px] font-medium leading-[18px] text-[color:var(--bc-content-color-default)] hover:bg-[var(--bc-bg-gray-hover)] disabled:cursor-not-allowed disabled:text-[color:var(--bc-content-tertiary)] disabled:hover:bg-transparent"
             >
               {saving ? t("保存中") : t("保存")}
             </button>

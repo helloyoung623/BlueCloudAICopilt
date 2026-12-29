@@ -101,7 +101,7 @@ function AutomationTaskCard({ task, onOperate, onOpen, active }: {
           anchor={moreAnchor}
           gap={8}
           align="end"
-          className="flex w-[192px] flex-col rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="flex w-[192px] flex-col rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
           onClick={event => event.stopPropagation()}
           onPointerDown={event => event.stopPropagation()}
         >
@@ -159,7 +159,7 @@ function RunRecordList({ records, onLocate, canLocate }: { records: RunRecord[];
             <span className="size-[8px] shrink-0 rounded-full" style={{ backgroundColor: RUN_DOT_COLOR[record.status] }} />
             {/* 竖线：从本行圆点下沿一直到下一条圆点上沿（跨过 16px 行间距） */}
             {index < records.length - 1 && (
-              <span className="absolute left-[3.5px] top-[18px] bottom-[-26px] w-px bg-[#e6e6e6]" />
+              <span className="absolute left-[3.5px] top-[18px] bottom-[-26px] w-px bg-[var(--bc-line-gray-default)]" />
             )}
           </span>
           <div className="group flex min-w-0 flex-1 flex-col gap-[4px] rounded-[4px] px-[8px] py-[4px] hover:rounded-[8px] hover:bg-[var(--bc-bg-gray-hover)]">

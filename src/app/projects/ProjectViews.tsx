@@ -65,7 +65,7 @@ function TaskProjectMoveMenu({ projects, projectId, onMove, onCreate }: {
             setOpen(false);
             triggerRef.current?.focus();
           }
-        }} className="w-[232px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+        }} className="w-[232px] overflow-hidden rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
           <div className="flex max-h-[480px] flex-col overflow-y-auto py-[4px]">
             {targets.length === 0 ? (
               <div className="px-[8px] py-[11px] text-[14px] leading-[22px] text-[color:var(--bc-content-tertiary)]">{t("暂无项目")}</div>
@@ -134,7 +134,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="w-[720px] max-w-[calc(100%-32px)] gap-0 overflow-hidden rounded-[12px] border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+        className="w-[720px] max-w-[calc(100%-32px)] gap-0 overflow-hidden rounded-[12px] border-0 bg-[var(--bc-bg-gray-container)] p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
       >
         <form onSubmit={handleSubmit}>
           <div className="flex w-full flex-col gap-[4px] px-[24px] py-[16px]">
@@ -160,7 +160,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
                 {t("项目名称")}
               </span>
               <div className="px-[12px]">
-                <div className="flex h-[32px] w-full items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] px-[12px] focus-within:border-[#1e63f5]">
+                <div className="flex h-[32px] w-full items-center gap-[8px] rounded-[8px] border border-[var(--bc-line-gray-default)] px-[12px] focus-within:border-[var(--bc-line-color-default)]">
                   <input
                     autoFocus
                     required
@@ -182,7 +182,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
                 {t("简介")}
               </span>
               <div className="px-[12px]">
-                <div className="relative w-full overflow-hidden rounded-[8px] border border-[#e6e6e6] focus-within:border-[#1e63f5]">
+                <div className="relative w-full overflow-hidden rounded-[8px] border border-[var(--bc-line-gray-default)] focus-within:border-[var(--bc-line-color-default)]">
                   <textarea
                     value={description}
                     onChange={event => setDescription(event.target.value)}
@@ -208,7 +208,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
             <button
               type="submit"
               disabled={!name.trim()}
-              className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99C3FF] disabled:hover:bg-[#99C3FF]"
+              className="cursor-pointer rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] disabled:cursor-not-allowed disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:hover:bg-[var(--bc-bg-color-full-disabled)]"
             >
               {t("确定")}
             </button>
@@ -264,7 +264,7 @@ function TransferConfirmDialog({ member, onCancel, onConfirm }: {
                 {t("取消")}
               </button>
             </DialogClose>
-            <button type="button" onClick={onConfirm} className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1]">
+            <button type="button" onClick={onConfirm} className="cursor-pointer rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]">
               {t("确定")}
             </button>
           </div>
@@ -324,7 +324,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
       onKeyDown={event => {
         if (event.key === "Escape") { closeMenus(); anchor?.focus(); }
       }}
-      className="w-[192px] overflow-visible rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+      className="w-[192px] overflow-visible rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
       <div className="flex w-full flex-col py-[4px]">
         {onTogglePinned && (
@@ -369,7 +369,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
               className="w-[208px] overflow-hidden rounded-[8px] bg-white py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
             >
               <div className="bg-white px-[16px] py-[4px]">
-                <label className="flex h-[32px] items-center gap-[8px] border-b border-[#1e63f5]">
+                <label className="flex h-[32px] items-center gap-[8px] border-b border-[var(--bc-line-color-default)]">
                   <img src={memberSearchFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"} alt="" className="size-[16px] shrink-0" />
                   <input
                     autoFocus
@@ -481,7 +481,7 @@ function ProjectCard({ project, onOpen, onRename, onArchive, onDelete, onTransfe
         }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        className={`flex h-[74px] w-full cursor-pointer items-center gap-[12px] overflow-hidden rounded-[12px] border border-[#e6e6e6] p-[12px] text-left transition-colors ${
+        className={`flex h-[74px] w-full cursor-pointer items-center gap-[12px] overflow-hidden rounded-[12px] border border-[var(--bc-line-gray-default)] p-[12px] text-left transition-colors ${
           hovered || menuOpen ? "bg-[var(--bc-bg-gray-hover)]" : "bg-white"
         }`}
       >
@@ -635,7 +635,7 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
             <button
               type="button"
               onClick={() => setCreateProjectOpen(true)}
-              className="hidden shrink-0 cursor-pointer items-center justify-center gap-[8px] overflow-hidden rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] hover:bg-[#1554d1] min-[560px]:flex"
+              className="hidden shrink-0 cursor-pointer items-center justify-center gap-[8px] overflow-hidden rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] hover:bg-[var(--bc-bg-color-full-hover)] min-[560px]:flex"
             >
               <img src="/assets/c136c.svg" alt="" className="shrink-0" />
               <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)]">
@@ -792,7 +792,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                   key={project.id}
                   onMouseEnter={() => setHoveredCard(project.id)}
                   onMouseLeave={() => setHoveredCard(null)}
-                  className={`relative flex h-[72px] min-w-0 cursor-pointer items-center rounded-[12px] border border-[#e6e6e6] px-[12px] ${hoveredCard === project.id || cardMenu?.id === project.id ? "bg-[var(--bc-bg-gray-hover)]" : "bg-white"}`}
+                  className={`relative flex h-[72px] min-w-0 cursor-pointer items-center rounded-[12px] border border-[var(--bc-line-gray-default)] px-[12px] ${hoveredCard === project.id || cardMenu?.id === project.id ? "bg-[var(--bc-bg-gray-hover)]" : "bg-white"}`}
                 >
                   <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[8px] bg-[var(--bc-bg-gray-default)]">
                     <img src="/assets/e5ea3.svg" alt="" />
@@ -851,7 +851,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
           anchor={cardMenu.anchor}
           align="end"
           onKeyDown={event => { if (event.key === "Escape") { closeMenus(); cardMenu.anchor.focus(); } }}
-          className="w-[192px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[192px] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           <div className="flex w-full flex-col py-[4px]">
             <button type="button" role="menuitem" onClick={() => { onUnarchiveProject(menuProject.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
@@ -884,7 +884,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                   className="w-[208px] overflow-hidden rounded-[8px] bg-white py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
                 >
                   <div className="bg-white px-[16px] py-[4px]">
-                    <label className="flex h-[32px] items-center gap-[8px] border-b border-[#1e63f5]">
+                    <label className="flex h-[32px] items-center gap-[8px] border-b border-[var(--bc-line-color-default)]">
                       <img src={memberSearchFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"} alt="" className="size-[16px] shrink-0" />
                       <input
                         autoFocus
@@ -941,7 +941,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
           anchor={taskMenu.anchor}
           align="end"
           onKeyDown={event => { if (event.key === "Escape") { closeMenus(); taskMenu.anchor.focus(); } }}
-          className="w-[160px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[160px] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           <div className="flex w-full flex-col py-[4px]">
             <button type="button" role="menuitem" onClick={() => { onUnarchiveTask(menuTask.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
@@ -975,7 +975,7 @@ function ProjectConfigurationSections({ project, onEditInstruction, onAddMember 
   const { t } = useLocale();
   return (
     <>
-      <div className="relative flex flex-col gap-[8px] border-b border-[#e6e6e6] p-[16px]">
+      <div className="relative flex flex-col gap-[8px] border-b border-[var(--bc-line-gray-default)] p-[16px]">
         <p className="text-[14px] font-bold leading-[24px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("指令")}</p>
         <button type="button" aria-label={t("编辑指令")} onClick={onEditInstruction} className="absolute right-[16px] top-[16px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]">
           <img src="/assets/49891.svg" alt="" />
@@ -994,7 +994,7 @@ function ProjectConfigurationSections({ project, onEditInstruction, onAddMember 
             {project.members.slice(0, 8).map(member => (
               <span key={member.id} title={member.name} className="-mr-[8px] flex size-[24px] shrink-0 items-center justify-center rounded-full border border-white text-[12px] font-normal text-white" style={{ backgroundColor: member.color }}><AvatarInitialText name={member.name} /></span>
             ))}
-            {project.members.length > 8 && <span className="ml-[8px] rounded-full border border-[#ebf4ff] px-[4px] text-[12px] text-[#1e63f5]">+{project.members.length - 8}</span>}
+            {project.members.length > 8 && <span className="ml-[8px] rounded-full border border-[#ebf4ff] px-[4px] text-[12px] text-[color:var(--bc-content-color-default)]">+{project.members.length - 8}</span>}
           </div>
         ) : <p className=" text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">{t("协作者")}</p>}
       </div>
@@ -1212,7 +1212,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                   uploaderOptions={sourceOwners}
                 />
                 {tab === "来源" && (
-                  <button ref={filesUploadRef} type="button" aria-haspopup="menu" aria-expanded={Boolean(uploadMenuAnchor)} onClick={event => setUploadMenuAnchor(current => current ? null : event.currentTarget)} className="flex h-[32px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[4px] border border-[#1e63f5] px-[16px] text-[14px] font-normal leading-[22px] text-[#1e63f5] hover:bg-[var(--bc-bg-color-low-hover)]">
+                  <button ref={filesUploadRef} type="button" aria-haspopup="menu" aria-expanded={Boolean(uploadMenuAnchor)} onClick={event => setUploadMenuAnchor(current => current ? null : event.currentTarget)} className="flex h-[32px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[4px] border border-[var(--bc-line-color-default)] px-[16px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-color-default)] hover:bg-[var(--bc-bg-color-low-hover)]">
                     <img src="/assets/project-add-blue.svg" alt="" className="size-[16px] shrink-0" />
                     {t("上传文件")}
                     <img src="/assets/project-direction-down-blue.svg" alt="" className="size-[16px] shrink-0" />
@@ -1236,7 +1236,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
           }} />
           {/* Figma 9484:51165：240 宽下拉，右上角对按钮右下角，逐项 44 高 */}
           {uploadMenuAnchor && (
-            <OperationMenu ref={uploadMenuRef} anchor={uploadMenuAnchor} gap={8} align="end" role="menu" aria-label={t("上传文件方式")} className="w-[240px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+            <OperationMenu ref={uploadMenuRef} anchor={uploadMenuAnchor} gap={8} align="end" role="menu" aria-label={t("上传文件方式")} className="w-[240px] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
               <div className="flex flex-col py-[4px]">
                 {UPLOAD_MENU_ITEMS.map(item => (
                   <button key={item.label} type="button" role="menuitem" onClick={() => {
@@ -1265,7 +1265,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
             {tab === "配置" ? (
               // Figma 8819:63414：窄屏把指令 / 成员收进「配置」页签，卡片满宽、圆角 12、边框 #E6E6E6
               <div className="min-h-0 flex-1 overflow-y-auto pt-[16px]">
-                <div id="project-configuration" className="overflow-hidden rounded-[12px] border border-[#e6e6e6]">
+                <div id="project-configuration" className="overflow-hidden rounded-[12px] border border-[var(--bc-line-gray-default)]">
                   <ProjectConfigurationSections project={project} onEditInstruction={() => setInstructionOpen(true)} onAddMember={() => setMembersOpen(true)} />
                 </div>
               </div>
@@ -1316,13 +1316,13 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
       </div>
 
       {/* 宽屏：右侧常驻配置边栏（< 800px 时改为「配置」页签，见上方 tabpanel） */}
-      {configurationOpen && !compact && <div id="project-configuration" className="w-[320px] shrink-0 overflow-hidden rounded-[12px] border border-[#e6e6e6]">
+      {configurationOpen && !compact && <div id="project-configuration" className="w-[320px] shrink-0 overflow-hidden rounded-[12px] border border-[var(--bc-line-gray-default)]">
         <ProjectConfigurationSections project={project} onEditInstruction={() => setInstructionOpen(true)} onAddMember={() => setMembersOpen(true)} />
       </div>}
         {menuTask && taskMenu && (
           <OperationMenu ref={taskMenuRef} anchor={taskMenu.anchor} gap={4} role="menu" aria-label={t("项目任务操作")} onKeyDown={event => {
             if (event.key === "Escape") { taskMenu.anchor.focus(); setTaskMenu(null); }
-          }} className="w-[192px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+          }} className="w-[192px] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
             <div className="flex flex-col py-[4px]">
             {[
               { label: menuTask.pinned ? "取消置顶" : "置顶此对话", icon: menuTask.pinned ? "67fe6" : "4363a", action: () => onUpdateTask(menuTask.id, { pinned: !menuTask.pinned }) },
@@ -1371,11 +1371,11 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
             }} className="flex flex-col gap-[16px]">
               <label className="flex flex-col gap-[8px] text-[14px] font-normal">
                 {t("任务名称")}
-                <input autoFocus value={renamingTask?.title ?? ""} onChange={event => setRenamingTask(current => current ? { ...current, title: event.target.value } : null)} className="h-[40px] rounded-[8px] border border-[#e6e6e6] px-[12px] outline-none focus:border-[#1e63f5]" />
+                <input autoFocus value={renamingTask?.title ?? ""} onChange={event => setRenamingTask(current => current ? { ...current, title: event.target.value } : null)} className="h-[40px] rounded-[8px] border border-[var(--bc-line-gray-default)] px-[12px] outline-none focus:border-[var(--bc-line-color-default)]" />
               </label>
               <div className="flex justify-end gap-[8px]">
-                <button type="button" onClick={() => setRenamingTask(null)} className="cursor-pointer rounded-[8px] border border-[#e6e6e6] px-[16px] py-[8px] text-[14px] font-normal">{t("取消")}</button>
-                <button type="submit" disabled={!renamingTask?.title.trim()} className="cursor-pointer rounded-[8px] bg-[#1e63f5] px-[16px] py-[8px] text-[14px] font-normal text-white disabled:cursor-not-allowed disabled:opacity-40">{t("确定")}</button>
+                <button type="button" onClick={() => setRenamingTask(null)} className="cursor-pointer rounded-[8px] border border-[var(--bc-line-gray-default)] px-[16px] py-[8px] text-[14px] font-normal">{t("取消")}</button>
+                <button type="submit" disabled={!renamingTask?.title.trim()} className="cursor-pointer rounded-[8px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[8px] text-[14px] font-normal text-[color:var(--bc-content-fixed-white-primary)] disabled:cursor-not-allowed disabled:opacity-40">{t("确定")}</button>
               </div>
             </form>
           </DialogContent>

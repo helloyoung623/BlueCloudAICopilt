@@ -59,7 +59,7 @@ export function AnswerQuoteTray({ quotes, onRemove }: { quotes: AnswerQuote[]; o
         className="flex h-[30px] w-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] bg-[var(--bc-bg-gray-default)] text-[12px] leading-[14px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]">+{hidden.length}</button>
       {open && <OperationMenu ref={panel} anchor={trigger.current} align="end" gap={8} forceAbove maxHeight={420}
         data-answer-quote-panel onMouseEnter={show} onMouseLeave={hideSoon} onFocus={show} onBlur={hideSoon}
-        className="flex w-[240px] flex-col gap-[12px] rounded-[8px] border border-[#f2f2f2] bg-white p-[12px] shadow-[0_0_12px_rgba(24,24,24,0.08)]">
+        className="flex w-[240px] flex-col gap-[12px] rounded-[8px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[12px] shadow-[0_0_12px_rgba(24,24,24,0.08)]">
         {hidden.map(q => <QuoteCard key={q.id} quote={q} onRemove={onRemove} />)}
       </OperationMenu>}
     </>}

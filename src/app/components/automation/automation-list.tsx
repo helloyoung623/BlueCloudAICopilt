@@ -164,7 +164,7 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
               <button
                 type="button"
                 onClick={() => setCreateOpen(true)}
-                className={`shrink-0 cursor-pointer items-center justify-center gap-[8px] rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] hover:bg-[#1554d1] ${compactHeader ? "hidden" : "hidden min-[560px]:flex"}`}
+                className={`shrink-0 cursor-pointer items-center justify-center gap-[8px] rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] hover:bg-[var(--bc-bg-color-full-hover)] ${compactHeader ? "hidden" : "hidden min-[560px]:flex"}`}
               >
                 <img src="/assets/automation-create-add.svg" alt="" className="size-[16px] shrink-0" />
                 <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)]">{t("新建")}</span>

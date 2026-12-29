@@ -53,7 +53,7 @@ export function DeleteTaskDialog({ open, taskTitle, onOpenChange, onConfirm }: {
             <button
               type="button"
               onClick={onConfirm}
-              className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1]"
+              className="cursor-pointer rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
             >
               {t("确定")}
             </button>

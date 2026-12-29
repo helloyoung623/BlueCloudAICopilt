@@ -110,7 +110,7 @@ function UsageIndicator({ suspended = false }: { suspended?: boolean }) {
         <OperationMenu ref={panelRef} anchor={triggerRef.current} align="start" gap={8} role="dialog" aria-label={t("剩余用量")}
           portalContainer={triggerRef.current?.closest<HTMLElement>('[data-slot="sheet-content"]')}
           onMouseEnter={cancelClose} onMouseLeave={scheduleClose} onFocus={cancelClose} onBlur={scheduleClose}
-          className={`${locale === "en" ? "w-[256px]" : "w-[224px]"} rounded-[12px] border border-[#f2f2f2] bg-white px-[15px] py-[12px] shadow-[0_0_12px_rgba(24,24,24,0.08)]`}>
+          className={`${locale === "en" ? "w-[256px]" : "w-[224px]"} rounded-[12px] border border-[var(--bc-line-gray-light)] bg-white px-[15px] py-[12px] shadow-[0_0_12px_rgba(24,24,24,0.08)]`}>
           <div className="flex h-[32px] items-baseline justify-between gap-[4px]">
             <div className="flex items-baseline gap-[4px] whitespace-nowrap">
               <span className="font-['TCloudNumber:Regular'] text-[24px] font-bold leading-[32px] text-[color:var(--bc-content-primary)]">{remaining}%</span>
@@ -192,7 +192,7 @@ function MemoryModal({ onClose, memory }: { onClose: () => void; memory: ReturnT
                 type="button"
                 disabled={memory.busy}
                 onClick={() => { void memory.change("清空记忆"); }}
-                className="shrink-0 cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] leading-[22px] tracking-[0.014px] text-[#fc5926]"
+                className="shrink-0 cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-functional-error-default)]"
               >
                 {t("重置")}
               </button>
@@ -200,7 +200,7 @@ function MemoryModal({ onClose, memory }: { onClose: () => void; memory: ReturnT
                 type="button"
                 disabled
                 title={t("记忆暂不可用")}
-                className="shrink-0 cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] leading-[22px] tracking-[0.014px] text-[#1e63f5]"
+                className="shrink-0 cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-color-default)]"
               >
                 {t("导入")}
               </button>
@@ -235,7 +235,7 @@ function MemoryModal({ onClose, memory }: { onClose: () => void; memory: ReturnT
             </div>
             {updateStatus === "idle" && (
               <form onSubmit={addMemory} className="absolute bottom-0 left-0 flex w-full items-center bg-[rgba(255,255,255,0.01)] p-[16px]">
-                <div className="flex h-[40px] flex-1 items-center overflow-hidden rounded-full border border-[#e6e6e6] bg-white pl-[15px] pr-[7px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+                <div className="flex h-[40px] flex-1 items-center overflow-hidden rounded-full border border-[var(--bc-line-gray-default)] bg-white pl-[15px] pr-[7px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
                   <input
                     value={memoryInput}
                     onChange={event => setMemoryInput(event.target.value)}
@@ -248,7 +248,7 @@ function MemoryModal({ onClose, memory }: { onClose: () => void; memory: ReturnT
                     aria-label={t("提交记忆")}
                     disabled={!memoryInput.trim()}
                     className={`flex size-[24px] shrink-0 items-center justify-center rounded-full ${
-                      memoryInput.trim() ? "cursor-pointer bg-[#1e63f5]" : "cursor-default bg-[var(--bc-bg-gray-disabled)]"
+                      memoryInput.trim() ? "cursor-pointer bg-[var(--bc-bg-color-full-default)]" : "cursor-default bg-[var(--bc-bg-gray-disabled)]"
                     }`}
                   >
                     <img src={memoryInput.trim() ? "/assets/3b7df.svg" : "/assets/23b2e.svg"} alt="" />
@@ -273,7 +273,7 @@ function MemoryModal({ onClose, memory }: { onClose: () => void; memory: ReturnT
       {updateStatus === "success" && (
         <div
           role="status"
-          className="fixed top-[24px] z-[310] flex min-h-[44px] -translate-x-1/2 items-center gap-[8px] rounded-full border border-[#38e38a] bg-white py-[8px] pl-[8px] pr-[16px] shadow-[0_0_6px_rgba(0,0,0,0.08)]"
+          className="fixed top-[24px] z-[310] flex min-h-[44px] -translate-x-1/2 items-center gap-[8px] rounded-full border border-[var(--bc-functional-success-default)] bg-white py-[8px] pl-[8px] pr-[16px] shadow-[0_0_6px_rgba(0,0,0,0.08)]"
           style={{ left: "calc(50% + min(40px, 3vw))" }}
         >
           <img src="/assets/00c34.svg" alt="" className="shrink-0" />
@@ -320,7 +320,7 @@ const TaskOperationsMenu = forwardRef<HTMLDivElement, {
         onClose();
         anchor?.focus();
       }}
-      className="w-[192px] overflow-visible rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+      className="w-[192px] overflow-visible rounded-[12px] border border-[var(--bc-line-gray-light)] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
       <div className="flex flex-col py-[4px]">
         <button type="button" role="menuitem" onClick={() => { onTogglePin(); onClose(); }} className={itemClassName}>
@@ -402,7 +402,7 @@ function LogoutDialog({ open, onOpenChange, onConfirm }: {
               <button
                 type="button"
                 onClick={onConfirm}
-                className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1]"
+                className="cursor-pointer rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
               >
                 {t("确定")}
               </button>
@@ -462,7 +462,7 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
             </div>
           </div>
           <div className="px-[24px] pb-[24px]">
-            <div className="flex h-[32px] w-full items-center gap-[4px] rounded-[8px] border border-[#1e63f5] px-[8px]">
+            <div className="flex h-[32px] w-full items-center gap-[4px] rounded-[8px] border border-[var(--bc-line-color-default)] px-[8px]">
               <input
                 autoFocus
                 required
@@ -478,7 +478,7 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
               </span>
             </div>
           </div>
-          <div className="flex h-[68px] w-full items-center justify-end gap-[24px] border-t border-[#f2f2f2] px-[24px]">
+          <div className="flex h-[68px] w-full items-center justify-end gap-[24px] border-t border-[var(--bc-line-gray-light)] px-[24px]">
             <DialogClose asChild>
               <button
                 type="button"
@@ -490,7 +490,7 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
             <button
               type="submit"
               disabled={!value.trim()}
-              className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99C3FF] disabled:hover:bg-[#99C3FF]"
+              className="cursor-pointer rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] disabled:cursor-not-allowed disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:hover:bg-[var(--bc-bg-color-full-disabled)]"
             >
               {t("确定")}
             </button>
@@ -881,7 +881,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   const dragItemProps = (item: SidebarDragItem) => ({
     "data-sidebar-drag-row": item.key,
     "data-sidebar-file-drop-target": item.kind === "task" && fileDropTaskId === item.id ? "" : undefined,
-    style: item.kind === "task" && fileDropTaskId === item.id ? { backgroundColor: "#f7f7f7" } : undefined,
+    style: item.kind === "task" && fileDropTaskId === item.id ? { backgroundColor: "var(--bc-bg-gray-default)" } : undefined,
     onPointerDown: (event: React.PointerEvent) => beginDrag(event, item),
   });
   /** 拖拽中的原位行：不要灰底占位，只把标题文字压到 26% 灰（Figma 拖拽态）。 */
@@ -1010,7 +1010,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     if (projectTasks.some(task => pendingApprovalTaskIds.has(task.id))) {
       return (
         <span className="flex shrink-0 items-center px-[4px]">
-          <Badge className="rounded-[4px] border-0 bg-[var(--bc-bg-color-low-default)] px-[4px] py-[1px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#1e63f5]">
+          <Badge className="rounded-[4px] border-0 bg-[var(--bc-bg-color-low-default)] px-[4px] py-[1px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-color-default)]">
             {t("待确认")}
           </Badge>
         </span>
@@ -1059,7 +1059,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       return (
         <span className="flex shrink-0 items-center gap-[8px]">
           {showMore ? moreButton : <span className="flex items-center px-[4px]">
-            <Badge className="rounded-[4px] border-0 bg-[var(--bc-bg-color-low-default)] px-[4px] py-[1px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#1e63f5]">
+            <Badge className="rounded-[4px] border-0 bg-[var(--bc-bg-color-low-default)] px-[4px] py-[1px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-color-default)]">
               {t("待确认")}
             </Badge>
           </span>}
@@ -1107,7 +1107,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     <div
       data-sidebar-item-dragging={itemDragging ? "" : undefined}
       data-sidebar-file-dragging={fileDragging ? "" : undefined}
-      className={`relative shrink-0 self-stretch border-r border-[#f2f2f2] bg-white p-0 flex flex-col items-center${mobile ? " h-full min-h-0" : ""}`}
+      className={`relative shrink-0 self-stretch border-r border-[var(--bc-line-gray-light)] bg-white p-0 flex flex-col items-center${mobile ? " h-full min-h-0" : ""}`}
       style={{ width: mobile ? SIDEBAR_WIDTH_WIDE : sidebarWidth }}
     >
       {/* head —— 只有 logo / 搜索 / 新任务固定；新任务以下全部进入下方滚动区 */}
@@ -1325,7 +1325,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             onMouseLeave={deferCloseMoreNav}
             // 子面板默认离锚点 4px，设计稿是 8px（侧栏 228 → 面板 236）
             style={{ marginLeft: 4 }}
-            className="w-[192px] overflow-visible rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+            className="w-[192px] overflow-visible rounded-[12px] border border-[var(--bc-line-gray-light)] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
           >
             <div className="flex flex-col py-[4px]">
               {/* 折叠区：没显示在侧栏的导航项按编辑器里的顺序排在这里。
@@ -1393,7 +1393,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                   一个工作台都没加进导航时上面没有行，这条线就失去分组意义，直接隐藏。 */}
               {navCollapsed.length > 0 && (
                 <div className="px-[8px]" data-sidebar-more-divider aria-hidden>
-                  <div className="h-px w-full bg-[#f2f2f2]" />
+                  <div className="h-px w-full bg-[var(--bc-line-gray-light)]" />
                 </div>
               )}
 
@@ -1422,7 +1422,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         data-sidebar-drop-zone={manualPinned ? undefined : "pinned"}
       >
         {/* 分组标题：属于置顶投放区的一部分，拖拽命中时跟整块一起变灰（data-sidebar-drop-ignore 只用于压掉标题内的 hover 灰块） */}
-        <div className={`group sticky ${!itemDragging ? "top-[8px]" : "top-0"} z-20 flex w-full items-center p-0 transition-colors ${zoneClass("pinned") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"} ${stickyMaskClass("pinned")}`} data-sidebar-sticky-heading="pinned" data-sidebar-drop-ignore>
+        <div className={`group sticky ${!itemDragging ? "top-[8px]" : "top-0"} z-20 flex w-full items-center p-0 transition-colors ${zoneClass("pinned") ? "rounded-t-[8px] bg-transparent" : "bg-white"} ${stickyMaskClass("pinned")}`} data-sidebar-sticky-heading="pinned" data-sidebar-drop-ignore>
           <button
             type="button"
             aria-expanded={pinnedExpanded}
@@ -1645,7 +1645,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           data-sidebar-drop-zone={drag !== null ? "projects" : undefined}
         >
         {/* 分组标题吸顶：滚到「新任务」下方时固定，项目列表从标题底下滚过；命中本区时标题跟整块一起变灰 */}
-        <div className={`group sticky ${!itemDragging ? "top-[8px]" : "top-0"} z-20 m-0 flex w-full items-center p-0 transition-colors ${zoneClass("projects") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"} ${stickyMaskClass("projects")}`} data-sidebar-sticky-heading="projects" data-sidebar-drop-ignore>
+        <div className={`group sticky ${!itemDragging ? "top-[8px]" : "top-0"} z-20 m-0 flex w-full items-center p-0 transition-colors ${zoneClass("projects") ? "rounded-t-[8px] bg-transparent" : "bg-white"} ${stickyMaskClass("projects")}`} data-sidebar-sticky-heading="projects" data-sidebar-drop-ignore>
           <button
             type="button"
             aria-expanded={projectsExpanded}
@@ -1887,7 +1887,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       {(standaloneTasks.length > 0 || taskListEntries.length > 0) && (
       <div className={`flex w-full flex-col items-start rounded-[8px] transition-colors ${zoneClass("tasks")}`} data-sidebar-drop-zone="tasks">
         {/* 分组标题吸顶：升到顶部时把「项目」标题顶走，任务列表从其下方滚过；拖拽命中本区时标题跟整块一起变灰 */}
-        <div className={`group sticky ${!itemDragging ? "top-[8px]" : "top-0"} z-20 flex w-full shrink-0 items-center p-0 transition-colors ${zoneClass("tasks") ? "rounded-t-[8px] bg-[#f7f7f7]" : "bg-white"} ${stickyMaskClass("tasks")}`} data-sidebar-sticky-heading="tasks" data-sidebar-drop-ignore>
+        <div className={`group sticky ${!itemDragging ? "top-[8px]" : "top-0"} z-20 flex w-full shrink-0 items-center p-0 transition-colors ${zoneClass("tasks") ? "rounded-t-[8px] bg-transparent" : "bg-white"} ${stickyMaskClass("tasks")}`} data-sidebar-sticky-heading="tasks" data-sidebar-drop-ignore>
           <button
             type="button"
             aria-expanded={tasksExpanded}
@@ -2059,7 +2059,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           ref={profileMenuRef}
           role="menu"
           aria-label={t("用户菜单")}
-          className={`${locale === "en" ? "w-[224px]" : "w-[192px]"} overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]`}
+          className={`${locale === "en" ? "w-[224px]" : "w-[192px]"} overflow-hidden rounded-[12px] border border-[var(--bc-line-gray-light)] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]`}
         >
           <div className="flex w-full flex-col py-[4px]">
             <button
@@ -2120,7 +2120,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               <img src="/assets/89936.svg" alt="" className="size-[16px] shrink-0" />
               <span className="whitespace-nowrap font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("问题反馈")}</span>
             </button>
-            <div className="mx-[8px] h-px bg-[#f2f2f2]" />
+            <div className="mx-[8px] h-px bg-[var(--bc-line-gray-light)]" />
             <button
               type="button"
               role="menuitem"
@@ -2175,7 +2175,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           aria-label={t("语言")}
           onMouseEnter={openLanguagePanel}
           onMouseLeave={deferCloseLanguagePanel}
-          className="w-[168px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[168px] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-white px-[8px] py-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           {(["zh-CN", "en"] as const).map(option => {
             const selected = locale === option;

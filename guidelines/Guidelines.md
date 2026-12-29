@@ -48,6 +48,28 @@ Source: [Component / Color variables](https://www.figma.com/design/y21zbbghAbCSI
 Low Full/Hover low is retired; use Hover. Default is a low-emphasis brand surface; Hover is momentary, Selected is a persistent selection, and Pressed is the active pointer state. Disable retains the existing disabled semantics. Apply alpha only to the background paint, never to the whole control. Layer nested interaction backgrounds without painting the same background twice; for truly overlapping, masking or sticky surfaces, use an opaque Container bottom fill plus the appropriate Low Full color above it. Preserve existing borders, focus rings, data visualization, identity/illustration palettes, functional non-brand states, and **Background/Color/Full (solid brand buttons including their disabled fills)**. Migrate by semantic role, not by global replacement of hex values. Do not alter geometry, typography, or behavior.
 
 
+## Solid brand, line and interaction color tokens
+
+The Figma Background/Color/Full states remain solid and resolve the current brand P6, P5, P7 and P3 respectively. Use these existing semantic roles for high-emphasis buttons; do not use Low Full for a solid primary action.
+
+| Semantic token | CSS variable | Light (Blue) | Dark (Blue) |
+| --- | --- | --- | --- |
+| Background/Color/Full/Default | `--bc-bg-color-full-default` | #1E63F5 | #1B59DB |
+| Background/Color/Full/Hover | `--bc-bg-color-full-hover` | #4788FF | #417BE8 |
+| Background/Color/Full/Pressed | `--bc-bg-color-full-pressed` | #0E45CF | #6CA0F5 |
+| Background/Color/Full/Disable | `--bc-bg-color-full-disabled` | #99C3FF | #03268F |
+| Line/Gray/Light | `--bc-line-gray-light` | #F2F2F2 | #242424 |
+| Line/Gray/Default | `--bc-line-gray-default` | #E6E6E6 | #383838 |
+| Line/Gray/Dark | `--bc-line-gray-dark` | #C5C5C5 | #4B4B4B |
+| Line/Color/Default | `--bc-line-color-default` | P6 | P6 |
+| Content Dynamic/Color/Default | `--bc-content-color-default` | P6 | P6 |
+
+Functional/Error, Functional/Success and Functional/Warming use Default and Low with the existing values (#FC5926 / #FFEEE9, #38E38A / #EBFCF3, #F3C63D / #FEF9EC respectively), unchanged in both modes. CSS uses `--bc-functional-{error,success,warning}-{default,low}`. Functional/Link/Default and Hover use `--bc-functional-link-default` (#1C61F1) and `--bc-functional-link-hover` (#4981F4). Background/Mask/Mask is `--bc-bg-mask`, black at 50% in both modes. Use the semantic color instead of whole-control opacity or a hard-coded hex when the intent matches.
+
+Email preview surfaces use Container and Line/Gray/Light; mail subject is 20px/28px, metadata 14px/22px, body 16px/26px, and attachment labels remain 14px/22px and metadata 12px/20px. The isolated email renderers receive resolved Content, Background and Line tokens from the host, never duplicated fixed default colors. Preserve body structure, safe HTML sandbox and attachment behavior.
+
+Use Gray/Default for the application’s file preview canvas and drag destination surfaces, including uploads to an existing task; do not paint a second fill on top of a highlighted destination. Gray/Hover is for neutral interactive hover. Use Line rather than Background for separators and outlines. Do not interpret a fixed chart, document paper, illustration, or author-defined palette as a UI state.
+
 ## Color Base / fixed palette semantic tokens
 
 Eight palette hues remain fixed independently of the current brand theme. `Color Base/<Hue>/Base` is the original solid color; `Soft` and `Light` directly alias that hue's Base with independently editable alpha. Do not introduce an intermediate Alpha collection. The CSS variables use the pattern `--bc-color-base-<hue>-base`, `--bc-color-base-<hue>-soft`, and `--bc-color-base-<hue>-light` (`hue`: blue, cyan, green, red, yellow, violet, orange, gray). These are distinct from the dynamic brand Low Full states.

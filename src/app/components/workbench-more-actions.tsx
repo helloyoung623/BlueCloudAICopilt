@@ -208,7 +208,7 @@ export function WorkbenchMoreActions({
           role="menu"
           aria-label={t("更多")}
           {...{ [menuAttr]: "" }}
-          className="w-[192px] overflow-visible rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[192px] overflow-visible rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           <div className="flex flex-col py-[4px]">
             {moreItems.map(item => (
@@ -281,7 +281,7 @@ export function WorkbenchMoreActions({
                 setConfirmDelete(false);
                 onDelete?.();
               }}
-              className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1]"
+              className="cursor-pointer rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
             >
               {t("确定")}
             </button>

@@ -188,7 +188,7 @@ export function SelectFileDialog({ initialTab, projectFiles, onClose, onConfirm 
 
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent aria-describedby={undefined} className="flex max-h-[calc(100dvh-32px)] w-[720px] max-w-[calc(100%-32px)] flex-col gap-0 overflow-hidden rounded-[12px] border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden">
+      <DialogContent aria-describedby={undefined} className="flex max-h-[calc(100dvh-32px)] w-[720px] max-w-[calc(100%-32px)] flex-col gap-0 overflow-hidden rounded-[12px] border-0 bg-[var(--bc-bg-gray-container)] p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden">
         <div className="relative shrink-0 px-[24px] py-[16px]">
           <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[color:var(--bc-content-primary)]">{t("选择文件")}</DialogTitle>
           <DialogClose asChild>
@@ -201,11 +201,11 @@ export function SelectFileDialog({ initialTab, projectFiles, onClose, onConfirm 
         <div className="min-h-0 px-[24px]">
           <div className="flex h-[420px] min-h-0 flex-col gap-[16px]">
             {/* 云来源页签：整行 48 高（含底部 1px 分隔线），选中项 2px 蓝线压住分隔线 */}
-            <div role="tablist" aria-label={t("文件来源")} className="flex h-[48px] shrink-0 items-end gap-[24px] border-b border-[#e6e6e6]">
+            <div role="tablist" aria-label={t("文件来源")} className="flex h-[48px] shrink-0 items-end gap-[24px] border-b border-[var(--bc-line-gray-default)]">
               {CLOUD_SOURCE_TABS.map(item => (
-                <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); setSelected(new Set()); setQuery(""); setCloudKind("all"); setFormats([]); setTimeFilter(null); }} className={`relative flex h-full shrink-0 cursor-pointer items-center text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${tab === item ? "text-[#1e63f5]" : "text-[color:var(--bc-content-secondary)] hover:text-[color:var(--bc-content-primary)]"}`}>
+                <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); setSelected(new Set()); setQuery(""); setCloudKind("all"); setFormats([]); setTimeFilter(null); }} className={`relative flex h-full shrink-0 cursor-pointer items-center text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${tab === item ? "text-[color:var(--bc-content-color-default)]" : "text-[color:var(--bc-content-secondary)] hover:text-[color:var(--bc-content-primary)]"}`}>
                   <span className={tab === item ? "font-medium" : "font-normal"}>{t(item)}</span>
-                  {tab === item && <span aria-hidden className="absolute inset-x-0 bottom-[-1px] h-[2px] bg-[#1e63f5]" />}
+                  {tab === item && <span aria-hidden className="absolute inset-x-0 bottom-[-1px] h-[2px] bg-[var(--bc-line-color-default)]" />}
                 </button>
               ))}
             </div>
@@ -286,18 +286,18 @@ export function SelectFileDialog({ initialTab, projectFiles, onClose, onConfirm 
             <DialogClose asChild>
               <button type="button" className="rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]">{t("取消")}</button>
             </DialogClose>
-            <button type="button" disabled={selectedCount === 0} onClick={confirm} className="rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-white hover:bg-[#4788ff] active:bg-[#0e45cf] disabled:bg-[#99c3ff] disabled:text-[color:var(--bc-content-fixed-white-secondary)]">{t("确定")}</button>
+            <button type="button" disabled={selectedCount === 0} onClick={confirm} className="rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] active:bg-[var(--bc-bg-color-full-pressed)] disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:text-[color:var(--bc-content-fixed-white-secondary)]">{t("确定")}</button>
           </div>
         </div>
 
         {filterAnchor && (
-          <OperationMenu ref={filterMenuRef} anchor={filterAnchor} gap={8} align="end" role="menu" aria-label={t("筛选文件")} className="w-[168px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+          <OperationMenu ref={filterMenuRef} anchor={filterAnchor} gap={8} align="end" role="menu" aria-label={t("筛选文件")} className="w-[168px] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
             <div className="flex flex-col py-[4px]">
               {/* 云盘页签（OneDrive/SharePoint）与输入框一样按类型筛选；产物按格式；邮件只看时间 */}
               {isCloudTree && CLOUD_KIND_FILTERS.map(filter => {
                 const on = cloudKind === filter.value;
                 return (
-                  <button key={filter.value} type="button" role="menuitemradio" aria-checked={on} onClick={() => { setCloudKind(filter.value); setFilterAnchor(null); }} className={`flex w-full cursor-pointer rounded-[8px] px-[8px] py-[8px] text-left text-[14px] font-normal hover:bg-[var(--bc-bg-gray-hover)] ${on ? "text-[#1e63f5]" : "text-[color:var(--bc-content-primary)]"}`}>
+                  <button key={filter.value} type="button" role="menuitemradio" aria-checked={on} onClick={() => { setCloudKind(filter.value); setFilterAnchor(null); }} className={`flex w-full cursor-pointer rounded-[8px] px-[8px] py-[8px] text-left text-[14px] font-normal hover:bg-[var(--bc-bg-gray-hover)] ${on ? "text-[color:var(--bc-content-color-default)]" : "text-[color:var(--bc-content-primary)]"}`}>
                     {t(filter.label)}
                   </button>
                 );
@@ -310,7 +310,7 @@ export function SelectFileDialog({ initialTab, projectFiles, onClose, onConfirm 
                   </button>
                 );
               })}
-              <span aria-hidden className={`my-[4px] h-[1px] bg-[#f2f2f2] ${isOutlook || isCloudTree ? "hidden" : ""}`} />
+              <span aria-hidden className={`my-[4px] h-[1px] bg-[var(--bc-line-gray-light)] ${isOutlook || isCloudTree ? "hidden" : ""}`} />
               {!isCloudTree && TIME_OPTIONS.map(option => {
                 const recentDays = timeFilter?.kind === "recent" ? timeFilter.days : null;
                 const on = option.value === null ? timeFilter === null : option.value.kind === "recent" && recentDays === option.value.days;

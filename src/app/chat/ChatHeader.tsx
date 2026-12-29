@@ -62,7 +62,7 @@ function ChatHeader({ title, projectBreadcrumb, projectOverview, menuAction, act
             </div>
           ) : projectBreadcrumb ? (
             <div data-header-breadcrumb className="flex min-w-0 shrink items-center gap-[8px] px-[4px]">
-              <button type="button" onClick={projectBreadcrumb.onSelectProject} className="min-w-0 shrink cursor-pointer truncate rounded-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-primary)] focus-visible:outline-2 focus-visible:outline-[#1e63f5]">
+              <button type="button" onClick={projectBreadcrumb.onSelectProject} className="min-w-0 shrink cursor-pointer truncate rounded-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-primary)] focus-visible:outline-2 focus-visible:outline-[var(--bc-line-color-default)]">
                 {projectBreadcrumb.projectName}
               </button>
               <span aria-hidden className="shrink-0 text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-quaternary)]">/</span>

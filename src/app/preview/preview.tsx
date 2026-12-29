@@ -6,6 +6,7 @@ import { imageName, type PreviewRequest } from "./provider";
 import { PreviewTool, PreviewToolbar, PreviewDivider, PreviewHint, usePreviewHint } from "./preview-toolbar";
 
 import { loadRendererCode } from "./renderer-loader";
+import { previewThemeDeclarations } from "./preview-theme";
 
 const ImageViewer = lazy(() => import("./image-viewer"));
 
@@ -132,7 +133,7 @@ export default function Preview({ request, close, compact, fullscreen, fullscree
           // markup; remove link destinations and use a non-script opaque frame.
           const body = isText ? "<pre style=\"white-space:pre-wrap\">" + text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;") + "</pre>" : markdownToHtml(text.replace(/[ \t]+$/gm, "")).replace(/<a href="[^"]*">/g, "<a>");
           setSrc(`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-            <style>html{background:#f7f7f7}body{box-sizing:border-box;max-width:850px;margin:0 auto;padding:24px;background:white;min-height:100vh;font:14px/1.7 'PingFang SC',sans-serif;color:rgba(0,0,0,.88);overflow-wrap:anywhere}
+            <style>html{background:transparent}body{box-sizing:border-box;max-width:850px;margin:0 auto;padding:24px;background:white;min-height:100vh;font:14px/1.7 'PingFang SC',sans-serif;color:rgba(0,0,0,.88);overflow-wrap:anywhere}
             h3,h4,h5,h6{margin:1em 0 .5em}p{margin:0 0 1em}table{border-collapse:collapse;width:100%}td,th{border:1px solid #e6e6e6;padding:8px;text-align:left}th,pre,code{background:#f7f7f7}pre{padding:12px;overflow:auto}blockquote{border-left:3px solid #e6e6e6;padding-left:12px;margin-left:0}a{text-decoration:underline}</style>${body}`);
           return;
         }
@@ -157,7 +158,7 @@ export default function Preview({ request, close, compact, fullscreen, fullscree
         const nonce = crypto.randomUUID();
         setSrc(`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy"
           content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'nonce-${nonce}' 'wasm-unsafe-eval'; worker-src data:; style-src 'unsafe-inline'; img-src blob: data:; font-src blob: data:; connect-src blob: data:">
-          <style>html,body,#root{height:100%;margin:0;font:14px 'PingFang SC',sans-serif}.pptx-slideshow-button{display:none!important}${format === "pdf" ? ".pdfViewer{padding-top:23px!important;padding-bottom:72px!important}.pdfViewer .page{box-shadow:none!important;border-image:none!important}" : format === "docx" ? ".docx-wrapper{padding-bottom:72px!important}.docx-fit-viewer section.docx{box-shadow:none!important}" : format === "pptx" ? ".pptx-viewer-shell{padding-bottom:72px!important}.flyfish-pptx-content .slide{box-shadow:var(--shadow-l)!important}" : ""}${format === "pptx" ? shadowTokens : ""}</style>
+          <style>${format === "email" ? ":root{"+previewThemeDeclarations(pane.current ?? document.documentElement)+"}" : ""}html,body,#root{height:100%;margin:0;font:14px 'PingFang SC',sans-serif}.pptx-slideshow-button{display:none!important}${format === "pdf" ? ".pdfViewer{padding-top:23px!important;padding-bottom:72px!important}.pdfViewer .page{box-shadow:none!important;border-image:none!important}" : format === "docx" ? ".docx-wrapper{padding-bottom:72px!important}.docx-fit-viewer section.docx{box-shadow:none!important}" : format === "pptx" ? ".pptx-viewer-shell{padding-bottom:72px!important}.flyfish-pptx-content .slide{box-shadow:var(--shadow-l)!important}" : ""}${format === "pptx" ? shadowTokens : ""}</style>
           <div id="root"></div><script type="module" nonce="${nonce}">${code.replace(/<\/script/gi, "<\\/script")}</script>`);
       } catch (reason) {
         if (!signal.aborted) {
@@ -179,8 +180,8 @@ export default function Preview({ request, close, compact, fullscreen, fullscree
   useEffect(() => { if (info.ready || info.error || error) clearTimeout(timer.current); }, [info, error]);
   const { page = 1, total = 0 } = info;
   return <><aside ref={pane} onKeyDownCapture={event => { if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector('[role="dialog"], [role="menu"], dialog[open]')) { event.preventDefault(); event.stopPropagation(); dismiss(); } }} aria-label="文件预览" aria-hidden={child ? true : undefined} data-file-preview={child ? undefined : ""} data-compact={compact || undefined}
-    className={`relative ${child ? "hidden" : "flex"} h-full min-h-0 w-full flex-col bg-white text-sm text-[color:var(--bc-content-primary)] ${compact ? "" : fullscreenPhase === "off" ? "border-l border-[#f2f2f2]" : "border-l border-transparent"}`}>
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-[#f2f2f2] px-4 [&>button]:relative [&>button]:top-[0.5px]">
+    className={`relative ${child ? "hidden" : "flex"} h-full min-h-0 w-full flex-col bg-[var(--bc-bg-gray-container)] text-sm text-[color:var(--bc-content-primary)] ${compact ? "" : fullscreenPhase === "off" ? "border-l border-[var(--bc-line-gray-light)]" : "border-l border-transparent"}`}>
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--bc-line-gray-light)] px-4 [&>button]:relative [&>button]:top-[0.5px]">
         {compact && <Button label="返回" action={close}><img src="/assets/automation-back-left.svg" alt="" width={16} height={16} /></Button>}
         {!compact && fullscreen && navCollapsed && <button type="button" data-sidebar-expand-trigger onClick={onSidebarToggle} aria-label="展开侧边栏" className="relative ml-[4px] flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[var(--bc-bg-gray-hover)]"><img src="/assets/0c886.svg" alt="" className="size-[16px]" /></button>}
         <span className="min-w-0 flex-1 truncate font-medium" title={file?.name ?? request.names[index]}>{file?.name ?? request.names[index] ?? "文件预览"}</span>
@@ -189,7 +190,7 @@ export default function Preview({ request, close, compact, fullscreen, fullscree
         {!compact && <SmallTip label={fullscreen ? "退出全屏" : "全屏"}><button type="button" aria-label={fullscreen ? "退出全屏" : "全屏"} aria-pressed={fullscreen} onClick={onToggleFullscreen} className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"><img src={fullscreen ? "/assets/taskpanel-expand.svg" : "/assets/taskpanel-collapse.svg"} alt="" className="size-[16px]" /></button></SmallTip>}
         {!compact && (!fullscreen || request.embedded) && <ArtifactIconButton neutral label="关闭预览" icon="/assets/automation-close.svg" onClick={close} />}
       </header>
-      <div className="relative min-h-0 flex-1 bg-[var(--bc-bg-gray-default-opaque)]">
+      <div data-preview-surface className="relative min-h-0 flex-1 bg-[var(--bc-bg-gray-default)]">
         {request.kind === "image" ? <Suspense fallback={null}><ImageViewer request={request} onIndexChange={select} onDownloadFileChange={setImageFile} fullscreenPhase={fullscreenPhase} splitRatio={splitRatio} /></Suspense> : error || info.error ? <div role="alert" className="grid h-full place-items-center text-[color:var(--bc-content-secondary)]">{error || "文件解析失败，暂无法预览"}</div>
           : <>
             {!info.ready && <div role="status" aria-label="正在加载预览" data-testid="preview-loading" className="pointer-events-none absolute inset-0 z-[1] grid place-items-center bg-[var(--bc-bg-gray-default-opaque)]"><span aria-hidden className="preview-loading-spinner size-[16px] animate-spin motion-reduce:animate-none" /></div>}

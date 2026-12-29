@@ -41,10 +41,10 @@ export function PptPanel({ onClose }: { onClose: () => void }) {
   const src = slideImage(active);
   return (
     <div className="relative h-full shrink-0 w-[min(1000px,58%)] min-w-[420px] bg-white flex flex-col overflow-hidden">
-      <div aria-hidden className="absolute inset-0 pointer-events-none border-l border-solid border-[#f2f2f2]" />
+      <div aria-hidden className="absolute inset-0 pointer-events-none border-l border-solid border-[var(--bc-line-gray-light)]" />
       {/* header */}
       <div className="relative shrink-0 h-[48px] flex items-center gap-[10px] px-[16px] py-[8px]">
-        <div aria-hidden className="absolute inset-0 pointer-events-none border-b border-solid border-[#f2f2f2]" />
+        <div aria-hidden className="absolute inset-0 pointer-events-none border-b border-solid border-[var(--bc-line-gray-light)]" />
         <p className="flex-1 min-w-0 text-[14px] leading-[22px] tracking-[0.16px] text-[color:var(--bc-content-primary)] truncate">{t("PPT文件名称")}</p>
         <HeaderTextButton label={t("放映")} onClick={() => setPlaying(true)} path={svgPpt.p2d4a9180} viewBox="0 0 13.3333 13.3333" inset="8.33%" />
         <HeaderTextButton label={t("下载")} path={svgPpt.p29d50f00} viewBox="0 0 14.6683 12.6681" inset="8.32% 4.16% 12.5% 4.17%" />
@@ -63,7 +63,7 @@ export function PptPanel({ onClose }: { onClose: () => void }) {
             <SlideThumb key={i} index={i} active={i === active} onClick={() => setActive(i)} />
           ))}
         </div>
-        <div className="flex-1 min-w-0 bg-[#f7f7f7] flex flex-col items-center justify-center px-[16px] py-[8px]">
+        <div className="flex-1 min-w-0 bg-[var(--bc-bg-gray-default)] flex flex-col items-center justify-center px-[16px] py-[8px]">
           <div className="relative w-full max-h-full aspect-[85/48] rounded-[8px] shadow-[var(--shadow-l)]">
             <div aria-hidden className="absolute inset-0 pointer-events-none rounded-[8px] overflow-hidden">
               <div className="absolute inset-0 bg-white rounded-[8px]" />
