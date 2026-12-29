@@ -69,3 +69,17 @@ test('Rejects malformed, duplicate, oversized, or contradictory changes; missing
   const api = createCloudAutomationHandler({ secret: SECRET, now: () => now, store: null })
   assert.equal((await call(api, 'GET', token(A))).status, 503)
 })
+
+test('Explicit one-time schedule year is stored unchanged; invalid date rejected, legacy/yearly retained', async () => {
+  const api = createCloudAutomationHandler({ secret: SECRET, now: () => now, store: memoryStore() })
+  const auth=token(A)
+  const task=(year,month,day)=>({...c(1),schedule:{...c(1).schedule,cycle:'仅一次',onceYear:year,yearMonth:month,yearDay:day}})
+  const one=task(2027,1,'1号')
+  assert.equal((await call(api,'PUT',auth,{revision:0,upserts:[one],deletes:[]})).status,200)
+  assert.deepEqual((await call(api,'GET',auth)).result.tasks[0].schedule,one.schedule)
+  assert.equal(validAutomationChange({revision:1,upserts:[task(2028,2,'29号')],deletes:[]}),true)
+  assert.equal(validAutomationChange({revision:1,upserts:[task(2027,2,'29号')],deletes:[]}),false)
+  assert.equal(validAutomationChange({revision:1,upserts:[task("2027",1,'1号')],deletes:[]}),false)
+  assert.equal(validAutomationChange({revision:1,upserts:[task(undefined,1,'1号')],deletes:[]}),true)
+  assert.equal(validAutomationChange({revision:1,upserts:[{...one,schedule:{...one.schedule,cycle:'每年'}}],deletes:[]}),true)
+})

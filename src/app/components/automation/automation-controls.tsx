@@ -460,7 +460,7 @@ function ScheduleEditor({ schedule, onChange, disabled = false }: {
           if (value === "仅一次" && cycle !== "仅一次") {
             onChange({ cycle: value as Cycle, ...buildDefaultOnceSchedule() });
           } else {
-            onChange({ cycle: value as Cycle });
+            onChange({ cycle: value as Cycle, ...(cycle === "仅一次" ? { onceYear: undefined } : {}) });
           }
         }}
         disabled={disabled}
@@ -488,8 +488,8 @@ function ScheduleEditor({ schedule, onChange, disabled = false }: {
         <YearDateChip
           month={schedule.yearMonth}
           day={schedule.yearDay}
-          onMonthChange={yearMonth => onChange({ yearMonth })}
-          onDayChange={yearDay => onChange({ yearDay })}
+          year={cycle === "仅一次" ? schedule.onceYear : undefined}
+          onSelect={({ year, month, day }) => onChange({ yearMonth: month, yearDay: `${day}号`, ...(cycle === "仅一次" ? { onceYear: year } : {}) })}
           disabled={disabled}
         />
         {tail(true)}
@@ -1023,12 +1023,12 @@ function CalendarMenu({ anchor, onClose, selected, onSelect }: {
 }
 
 // 月日 chip：Figma 9783:70498「每年」弹窗里的「11月5号」，点击弹出上面共用的「选择日」面板。
-// 排期只有月日、没有年份，年份取今年作为面板定位与翻页起点，选中后只回写月与日。
-function YearDateChip({ month, day, onMonthChange, onDayChange, disabled = false }: {
+// 每年只回写月日；仅一次保留选定运行年份，再打开定位到实际年份。
+function YearDateChip({ month, day, year, onSelect, disabled = false }: {
   month: number;
   day: string;
-  onMonthChange: (month: number) => void;
-  onDayChange: (day: string) => void;
+  year?: number;
+  onSelect: (date: CalendarDate) => void;
   disabled?: boolean;
 }) {
   const { locale } = useLocale();
@@ -1043,18 +1043,15 @@ function YearDateChip({ month, day, onMonthChange, onDayChange, disabled = false
         onClick={event => { const trigger = event.currentTarget; setAnchor(current => current ? null : trigger); }}
         className={`flex h-[32px] shrink-0 items-center justify-center gap-[8px] rounded-[4px] bg-[#f7f7f7] px-[8px] text-[14px] font-normal leading-[22px] tracking-[0.014px] ${disabled ? `cursor-not-allowed ${DISABLED_TEXT}` : "cursor-pointer text-[rgba(0,0,0,0.88)] hover:bg-[#e6e6e6]"}`}
       >
-        <span className="whitespace-nowrap">{locale === "en" ? `${month}/${day.replace("号", "")}` : `${month}月${day}`}</span>
+        <span className="whitespace-nowrap">{locale === "en" ? `${month}/${day.replace("号", "")}${year !== undefined && year !== new Date().getFullYear() ? `/${year}` : ""}` : `${year !== undefined && year !== new Date().getFullYear() ? `${year}年` : ""}${month}月${day}`}</span>
         {/* Figma 9785:71155：月日 chip 同样带 down-small 箭头（16×16） */}
         <img src="/assets/automation-down-small.svg" alt="" className={`size-[16px] shrink-0 ${disabled ? "opacity-30" : ""}`} />
       </button>
       {anchor && <CalendarMenu
         anchor={anchor}
         onClose={() => setAnchor(null)}
-        selected={{ year: new Date().getFullYear(), month, day: parseInt(day) || 1 }}
-        onSelect={({ month: nextMonth, day: nextDay }) => {
-          if (nextMonth !== month) onMonthChange(nextMonth);
-          onDayChange(`${nextDay}号`);
-        }}
+        selected={{ year: year ?? new Date().getFullYear(), month, day: parseInt(day) || 1 }}
+        onSelect={onSelect}
       />}
     </Fragment>
   );

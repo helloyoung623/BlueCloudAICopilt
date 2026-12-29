@@ -67,3 +67,13 @@ test("演示种子：两条已结束任务的结束来源不同", () => {
   assert.equal(reachedEnd?.endConfig?.mode, "指定时间", "示例任务设置了结束时间");
   assert.ok(reachedEnd?.endConfig?.date.year !== undefined, "结束时间带日期");
 });
+
+test("仅一次显式年份跨年后仍为固定日期，闰年有效且非法日期不滚动", () => {
+  const future = schedule({onceYear: 2027, yearMonth: 1, yearDay: "1号", time: "00:01"});
+  assert.equal(isOnceScheduleExpired(future, new Date(2026, 11, 31, 23, 59)), false);
+  assert.equal(isOnceScheduleExpired(future, new Date(2027, 0, 1, 0, 1)), true);
+  assert.equal(isOnceScheduleExpired(future, new Date(2028, 0, 1, 0, 0)), true);
+  assert.equal(isOnceScheduleExpired(schedule({onceYear: 2028, yearMonth: 2, yearDay: "29号", time: "09:00"}), new Date(2028,1,28,12)), false);
+  assert.equal(isOnceScheduleExpired(schedule({onceYear: 2027, yearMonth: 2, yearDay: "29号", time: "09:00"}), new Date(2027,1,28,12)), true);
+  assert.equal(isOnceScheduleExpired(schedule({cycle: "每年", onceYear: 2026, yearMonth: 1, yearDay: "1号"}), new Date(2027,1,1)), false);
+});

@@ -28,6 +28,7 @@ try{
  await sql('insert into auth.users values ($1),($2)',[a,b])
  await insert(a,task('legacy'))
  await sql(readFileSync(new URL('../supabase/migrations/20261226145708_automation_scheduler.sql',import.meta.url),'utf8'))
+ await sql(readFileSync(new URL('../supabase/migrations/20261229025026_automation_once_schedule_year.sql',import.meta.url),'utf8'))
  for(const f of ['20261226141651_agent_jobs.sql','20261226141701_agent_job_queue_dispatch.sql','20261226143911_report_job_product.sql'])
    await sql(readFileSync(new URL('../supabase/migrations/'+f,import.meta.url),'utf8'))
  await sql(readFileSync(new URL('../docs/background-role.sql',import.meta.url),'utf8'))
@@ -94,6 +95,38 @@ try{
  const once=task('o',{schedule:{...annual.schedule,cycle:'仅一次'}})
  assert.equal(await due(once,'2026-01-01T00:00Z','2027-02-05T01:00Z'),null)
  assert.ok((await row('select bluecloud_scheduler.once_slot($1,$2)<$2::timestamptz as past',[JSON.stringify(once),'2026-03-01T00:00Z'])).past)
+ // Newly saved one-time dates keep an explicit year through the actual scheduler.
+ const crossYear=task('cross-year',{schedule:{...once.schedule,onceYear:2027,yearMonth:1,yearDay:'1号',time:'00:01'}})
+ const crossAnchor='2026-12-29T02:00:00Z', crossSlot='2026-12-31T16:01:00Z'
+ assert.equal(await due(crossYear,crossAnchor,'2026-12-30T16:01:00Z'),null)
+ assert.equal(await due(crossYear,crossAnchor,crossSlot),'wall:2027-01-01T00:01')
+ assert.equal(await due(crossYear,crossAnchor,'2027-12-31T16:01:00Z'),null)
+ assert.equal((await row('select bluecloud_scheduler.once_slot($1,$2) as at',[JSON.stringify(crossYear),crossAnchor])).at.toISOString(),'2026-12-31T16:01:00.000Z')
+ assert.equal((await row('select bluecloud_scheduler.expired($1,$2,$3) as expired',[JSON.stringify(crossYear),crossAnchor,'2026-12-31T16:05:00Z'])).expired,false)
+ assert.equal((await row('select bluecloud_scheduler.expired($1,$2,$3) as expired',[JSON.stringify(crossYear),crossAnchor,'2026-12-31T16:06:00Z'])).expired,true)
+ const leapDate=task('leap',{schedule:{...once.schedule,onceYear:2028,yearMonth:2,yearDay:'29号',time:'09:00'}})
+ assert.ok(await due(leapDate,'2026-01-01T00:00Z','2028-02-29T01:00Z'))
+ assert.equal(await due(leapDate,'2026-01-01T00:00Z','2028-02-28T01:00Z'),null)
+ assert.equal((await row('select bluecloud_scheduler.once_slot($1,$2) as at',[JSON.stringify({...leapDate,schedule:{...leapDate.schedule,onceYear:2027}}),'2026-01-01T00:00Z'])).at,null)
+ assert.ok(await due({...annual,schedule:{...annual.schedule,onceYear:2026}},'2026-01-01T00:00Z','2027-02-05T01:00Z'), 'annual continues to repeat regardless of onceYear')
+ // Actual discovery persists exactly one cross-year run and does not replay it.
+ // Roll back only this disposable fixture so the rest of the scheduler suite stays independent.
+ const crossClient=await pool.connect()
+ try {
+   await crossClient.query('begin')
+   await crossClient.query('insert into public.bluecloud_automation_tasks(owner_id,task_id,payload) values($1,$2,$3)',[a,crossYear.id,JSON.stringify(crossYear)])
+   await crossClient.query('update public.bluecloud_automation_tasks set scheduler_armed_at=$3 where owner_id=$1 and task_id=$2',[a,crossYear.id,crossAnchor])
+   await crossClient.query('select bluecloud_scheduler.discover($1)', ['2026-12-30T16:01:00Z'])
+   assert.equal((await crossClient.query('select count(*)::int n from bluecloud_scheduler.runs where owner_id=$1 and task_id=$2',[a,crossYear.id])).rows[0].n,0)
+   await crossClient.query('select bluecloud_scheduler.discover($1)', [crossSlot])
+   await crossClient.query('select bluecloud_scheduler.discover($1)', [crossSlot])
+   const discovered=(await crossClient.query('select scheduled_at,slot_key from bluecloud_scheduler.runs where owner_id=$1 and task_id=$2',[a,crossYear.id])).rows
+   assert.equal(discovered.length,1)
+   assert.equal(discovered[0].scheduled_at.toISOString(),'2026-12-31T16:01:00.000Z')
+   assert.equal(discovered[0].slot_key,'wall:2027-01-01T00:01')
+ } finally { await crossClient.query('rollback'); crossClient.release() }
+
+
  const pacific=task('dst',{timezone:'UTC-08:00•太平洋时间',schedule:{...daily.schedule,time:'01:30'}})
  const dst1=await due(pacific,'2026-01-01T00:00Z','2026-11-01T08:30Z')
  assert.ok(dst1);assert.equal(dst1,await due(pacific,'2026-01-01T00:00Z','2026-11-01T09:30Z'))

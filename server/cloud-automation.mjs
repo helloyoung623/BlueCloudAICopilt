@@ -28,6 +28,16 @@ export function validAutomationChange(body) {
   const ids = new Set()
   for (const c of body.upserts) {
     if (!c || !isId(c.id) || ids.has(c.id) || typeof c.title !== 'string' || typeof c.prompt !== 'string' || typeof c.description !== 'string' || typeof c.cycle !== 'string' || typeof c.icon !== 'string' || !['已启用','已暂停','已结束'].includes(c.status) || !c.schedule || typeof c.schedule.cycle !== 'string' || !Array.isArray(c.schedule.weekdays) || !Array.isArray(c.schedule.monthDays) || !Array.isArray(c.schedule.customMonthDays) || typeof c.schedule.time !== 'string') return false
+    if (c.schedule.cycle === "仅一次" && c.schedule.onceYear !== undefined) {
+      const { onceYear, yearMonth, yearDay, time } = c.schedule
+      const dayMatch = /^(\d{1,2})号$/.exec(yearDay ?? "")
+      if (!Number.isInteger(onceYear) || onceYear < 1000 || onceYear > 9999 ||
+          !Number.isInteger(yearMonth) || yearMonth < 1 || yearMonth > 12 ||
+          !dayMatch || !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time)) return false
+      const day = Number(dayMatch[1])
+      const date = new Date(Date.UTC(onceYear, yearMonth - 1, day))
+      if (date.getUTCFullYear() !== onceYear || date.getUTCMonth() + 1 !== yearMonth || date.getUTCDate() !== day) return false
+    }
     if (Buffer.byteLength(JSON.stringify(c)) > MAX_AUTOMATION_BYTES) return false
     if (c.records !== undefined && (!Array.isArray(c.records) || !c.records.every(m => m && isId(m.id) && ['成功','失败','未执行'].includes(m.status) && typeof m.text === 'string' && typeof m.time === 'string' && (m.conversationId === undefined || Number.isSafeInteger(m.conversationId)) && (m.messageIndex === undefined || (Number.isSafeInteger(m.messageIndex) && m.messageIndex >= 0))))) return false
     for (const k of ['sourceConversationId','targetConversationId']) if (c[k] !== undefined && (!Number.isSafeInteger(c[k]) || c[k] <= 0)) return false

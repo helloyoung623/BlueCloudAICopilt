@@ -10,7 +10,7 @@
   "automation-run-locate-evidence.test.mjs": 17.5,
   "automation-run-locate-per-record.test.mjs": 25.9,
   "automation-run-target.test.mjs": 16.7,
-  "automation-save-validation.test.mjs": 35.2,
+  "automation-save-validation.test.mjs": 48.0,
   "chat-auto-scroll-clamp.test.mjs": 12.3,
   "chat-auto-scroll.test.mjs": 34.7,
   "chat-long-history-render.test.mjs": 7.5,

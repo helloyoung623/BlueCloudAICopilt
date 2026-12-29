@@ -133,3 +133,10 @@ test("carries run target into meta without rewriting it", () => {
     newSessionEachRun: true,
   }, describeSchedule).meta, false);
 });
+
+test("once schedule exact year survives launch metadata and JSON transport", () => {
+  const schedule={...baseSchedule,cycle:"仅一次",onceYear:2027,yearMonth:1,yearDay:"1号"};
+  const launch=buildAutomationLaunch({schedule,prompt:"跨年任务",newSessionEachRun:false},describeSchedule);
+  assert.deepEqual(JSON.parse(JSON.stringify(launch)).meta.schedule,schedule);
+  assert.equal(launch.seed.cycle,"仅一次");
+});
