@@ -228,7 +228,7 @@ export function SelectFileDialog({ initialTab, projectFiles, onClose, onConfirm 
                   </button>
                 )}
               </label>
-              <button type="button" aria-label={t("筛选")} aria-haspopup="menu" aria-expanded={Boolean(filterAnchor)} onClick={event => setFilterAnchor(current => current ? null : event.currentTarget)} className={`flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)] ${formats.length || timeFilter || cloudKind !== "all" ? "bg-[#ebf4ff]" : ""}`}>
+              <button type="button" aria-label={t("筛选")} aria-haspopup="menu" aria-expanded={Boolean(filterAnchor)} onClick={event => setFilterAnchor(current => current ? null : event.currentTarget)} className={`flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)] ${formats.length || timeFilter || cloudKind !== "all" ? "bg-[var(--bc-bg-color-low-selected)]" : ""}`}>
                 <img src="/assets/project-filter.svg" alt="" className="size-[20px]" />
               </button>
             </div>

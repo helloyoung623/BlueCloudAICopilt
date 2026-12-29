@@ -34,7 +34,7 @@ export function showActionToast({
         type="button"
         data-action-toast-action
         onClick={() => { toast.dismiss(id); onAction(); }}
-        className="-mx-[4px] shrink-0 cursor-pointer rounded-[4px] px-[4px] text-[14px] font-normal leading-[22px] text-[#1e63f5] transition-colors hover:bg-[#ebf4ff]"
+        className="-mx-[4px] shrink-0 cursor-pointer rounded-[4px] px-[4px] text-[14px] font-normal leading-[22px] text-[#1e63f5] transition-colors hover:bg-[var(--bc-bg-color-low-hover)]"
       >
         {actionLabel}
       </button>

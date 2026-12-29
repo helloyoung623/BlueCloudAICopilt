@@ -108,6 +108,26 @@ test("未连接行的「连接」按钮 hover 有可见底色", { timeout: 90000
         });
       } finally {root.classList.toggle("dark",wasDark);probe.remove();}
     });
+    const brand = await page.evaluate(() => {
+      const root=document.documentElement, wasDark=root.classList.contains("dark");
+      const probe=document.createElement("span");document.body.append(probe);
+      try{return [false,true].map(dark=>{root.classList.toggle("dark",dark);return ["default","hover","selected","pressed","disabled"].map(state=>{probe.style.backgroundColor=`var(--bc-bg-color-low-${state})`;return getComputedStyle(probe).backgroundColor;});});}
+      finally {root.classList.toggle("dark",wasDark);probe.remove();}
+    });
+    assert.deepEqual(brand,[
+      [.08,.12,.10,.25,.08].map(a=>`rgba(30, 99, 245, ${a})`),
+      [.20,.28,.24,.40,.20].map(a=>`rgba(27, 89, 219, ${a})`),
+    ],"品牌 Low Full 五个状态必须精确采用 Figma P6 的 Light/Dark 透明度");
+    const palette = await page.evaluate(() => {
+      const root=document.documentElement, wasDark=root.classList.contains("dark");
+      const probe=document.createElement("span");document.body.append(probe);
+      try{return [false,true].map(dark=>{root.classList.toggle("dark",dark);return ["blue","cyan","green","red","yellow","violet","orange","gray"].map(hue=>["base","soft","light"].map(state=>{probe.style.backgroundColor=`var(--bc-color-base-${hue}-${state})`;return getComputedStyle(probe).backgroundColor;}));});}
+      finally {root.classList.toggle("dark",wasDark);probe.remove();}
+    });
+    const base=[[30,99,245],[19,194,194],[34,197,94],[245,34,45],[250,219,20],[139,92,246],[249,115,22],[94,94,94]];
+    const darkBase=[[27,89,219],[18,181,181],[34,197,94],[230,53,64],[250,165,30],[139,92,246],[249,115,22],[197,197,197]];
+    const expected=(colors,soft,light)=>colors.map(c=>[`rgb(${c.join(", ")})`,`rgba(${c.join(", ")}, ${soft})`,`rgba(${c.join(", ")}, ${light})`]);
+    assert.deepEqual(palette,[expected(base,.08,.25),expected(darkBase,.20,.40)],"八色 Base 保持原值，Soft/Light 在浅深模式独立引用同一基色");
     assert.deepEqual(modes, [
       {states:[.04,.06,.05,.15,.04].map(a=>`rgba(24, 24, 24, ${a})`),text:[.88,.60,.38,.26].map(a=>`rgba(24, 24, 24, ${a})`),base:"rgb(255, 255, 255)"},
       {states:[.09,.12,.10,.25,.09].map(a=>`rgba(250, 250, 250, ${a})`),text:[.92,.55,.36,.22].map(a=>`rgba(250, 250, 250, ${a})`),base:"rgb(16, 16, 16)"},

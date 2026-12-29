@@ -103,7 +103,7 @@ export function ArtifactIconButton({ label, icon, onClick, neutral = false, tran
         type="button"
         aria-label={label}
         onClick={onClick}
-        className={`flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] focus-visible:outline-none ${neutral ? "hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[#ebf4ff] focus-visible:bg-[#ebf4ff]"}`}
+        className={`flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] focus-visible:outline-none ${neutral ? "hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-color-low-hover)] focus-visible:bg-[var(--bc-bg-color-low-hover)]"}`}
       >
         <span aria-hidden className="relative size-[16px] shrink-0">
           <img alt="" className="absolute inset-0 block size-full max-w-none" src={icon} />
@@ -140,7 +140,7 @@ function ArtifactMoreButton({ open, onOpen, onLeave }: { open: boolean; onOpen: 
       onClick={event => onOpen(event.currentTarget)}
       className={cn(
         "flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] focus-visible:outline-none",
-        open ? "bg-[#ebf4ff]" : "hover:bg-[#ebf4ff] focus-visible:bg-[#ebf4ff]",
+        open ? "bg-[var(--bc-bg-color-low-hover)]" : "hover:bg-[var(--bc-bg-color-low-hover)] focus-visible:bg-[var(--bc-bg-color-low-hover)]",
       )}
     >
       <span aria-hidden className="relative size-[16px] shrink-0">

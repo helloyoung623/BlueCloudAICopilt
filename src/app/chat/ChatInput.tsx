@@ -252,7 +252,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
       className={`group ml-auto shrink-0 rounded-full border-0 bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-[#1e63f5] focus-visible:ring-offset-2 ${agentRunning || canSend ? "cursor-pointer" : "cursor-default"}`}
     >
       {agentRunning ? (
-        <div className="flex size-[30px] items-center justify-center rounded-full bg-[#ebf4ff] group-hover:bg-[#c2ddff] group-active:bg-[#99c3ff]">
+        <div className="flex size-[30px] items-center justify-center rounded-full bg-[var(--bc-bg-color-low-default)] group-hover:bg-[var(--bc-bg-color-low-hover)] group-active:bg-[var(--bc-bg-color-low-pressed)]">
           <span className="block size-[12px] rounded-[2px] bg-[#1e63f5]" />
         </div>
       ) : loading ? (

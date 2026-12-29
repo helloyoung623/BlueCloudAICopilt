@@ -31,7 +31,45 @@ Hover low and Disable Special have been retired. Use Hover and Disable instead. 
 
 Use the content token matching the semantic hierarchy for text or monochrome icons; apply alpha to the paint, not the element. For example, a title or main message uses Primary, secondary information uses Secondary, less prominent metadata uses Tertiary or Quaternary according to the design. Fixed white content on colored surfaces keeps its original visual value: `--bc-content-fixed-white-primary` 98%, Secondary 55%, Tertiary 36%, Quaternary 22% in both modes. Do not remap intentional fixed white or black to a dynamic neutral token. Preserve brand and functional colors, borders, shadows, illustrations, charts, and other distinct roles. Do not replace every matching hex value indiscriminately: select tokens by the property's role and the actual design. Do not change layout, typography, icon geometry, interaction behavior, or unrelated components.
 
-New and migrated components must use the shared CSS variables for these roles rather than hardcoded neutral colors or duplicate hover variants. Validate both themes, including nested hover, disabled controls and text readability; where existing components use an ambiguous color, confirm its intended role before migration. Brand Full and Low Full remain unchanged.
+New and migrated components must use the shared CSS variables for these roles rather than hardcoded neutral colors or duplicate hover variants. Validate both themes, including nested hover, disabled controls and text readability; where existing components use an ambiguous color, confirm its intended role before migration. Brand Full remains unchanged. Low Full is specified separately below.
+
+## Brand background / Low Full semantic tokens
+
+Source: [Component / Color variables](https://www.figma.com/design/y21zbbghAbCSIgAX9OkYdi/Component?node-id=14328-811&view=variables). Low Full directly references the current theme’s **P6** with independent alpha on the semantic variable. Do not introduce an intermediate P6 Alpha group or duplicate per-component tokens. Blue is the current product brand; other Figma themes retain their own P6 RGB values (Cyan, Green, Red). The web implementation uses the current brand RGB in `--bc-brand-p6-rgb`; changing the brand source should propagate through all Low Full states.
+
+| Figma semantic variable | CSS custom property | Light alpha | Dark alpha |
+| --- | --- | ---: | ---: |
+| Background/Color/Low Full/Default | `--bc-bg-color-low-default` | 8% | 20% |
+| Background/Color/Low Full/Hover | `--bc-bg-color-low-hover` | 12% | 28% |
+| Background/Color/Low Full/Selected | `--bc-bg-color-low-selected` | 10% | 24% |
+| Background/Color/Low Full/Pressed | `--bc-bg-color-low-pressed` | 25% | 40% |
+| Background/Color/Low Full/Disable | `--bc-bg-color-low-disabled` | 8% | 20% |
+
+Low Full/Hover low is retired; use Hover. Default is a low-emphasis brand surface; Hover is momentary, Selected is a persistent selection, and Pressed is the active pointer state. Disable retains the existing disabled semantics. Apply alpha only to the background paint, never to the whole control. Layer nested interaction backgrounds without painting the same background twice; for truly overlapping, masking or sticky surfaces, use an opaque Container bottom fill plus the appropriate Low Full color above it. Preserve existing borders, focus rings, data visualization, identity/illustration palettes, functional non-brand states, and **Background/Color/Full (solid brand buttons including their disabled fills)**. Migrate by semantic role, not by global replacement of hex values. Do not alter geometry, typography, or behavior.
+
+
+## Color Base / fixed palette semantic tokens
+
+Eight palette hues remain fixed independently of the current brand theme. `Color Base/<Hue>/Base` is the original solid color; `Soft` and `Light` directly alias that hue's Base with independently editable alpha. Do not introduce an intermediate Alpha collection. The CSS variables use the pattern `--bc-color-base-<hue>-base`, `--bc-color-base-<hue>-soft`, and `--bc-color-base-<hue>-light` (`hue`: blue, cyan, green, red, yellow, violet, orange, gray). These are distinct from the dynamic brand Low Full states.
+
+| Hue | Light Base | Dark Base |
+| --- | --- | --- |
+| Blue | #1E63F5 | #1B59DB |
+| Cyan | #13C2C2 | #12B5B5 |
+| Green | #22C55E | #22C55E |
+| Red | #F5222D | #E63540 |
+| Yellow | #FADB14 | #FAA51E |
+| Violet | #8B5CF6 | #8B5CF6 |
+| Orange | #F97316 | #F97316 |
+| Gray | #5E5E5E | #C5C5C5 |
+
+| Semantic | Light alpha | Dark alpha |
+| --- | ---: | ---: |
+| Base | 100% | 100% |
+| Soft | 8% | 20% |
+| Light | 25% | 40% |
+
+Use Soft for the corresponding fixed-hue identity background (e.g. skill/expert icon plates, inline token highlight, palette avatars) and Light for the stronger low-emphasis fixed-hue surface when explicitly used in a design. Do not assign the brand Low Full token to a fixed-hue palette: changing the brand must not recolor all seven independent skill colors. Keep logo art, icon paths, geometry, persisted palette metadata and contrast-specific foregrounds unchanged; move an embedded icon plate to the semantic CSS paint when necessary. Do not treat arbitrary chart, risk/status, focus-ring, custom avatar colors or Full disabled fills as Color Base simply because their hex resembles a palette hue.
 
 ## Operation menus
 
@@ -204,7 +242,7 @@ when returning to the project.
 Sidebar menu rows (`.menu cell`, Figma 101:1826) are 40px tall with 8px radius,
 8px vertical gap between children, and `8px 4px 8px 12px` padding, filling the
 216px content width. The "待确认" (Pending) badge is a 22px tall capsule with
-4px radius, `#EBF4FF` fill, `#1E63F5` 12px/20px regular text (0.012px
+4px radius, `var(--bc-bg-color-low-default)` fill, `#1E63F5` 12px/20px regular text (0.012px
 tracking), and 1px 4px padding, wrapped in an extra 4px horizontal padded slot
 so it sits 8px from the row's right edge.
 
@@ -276,8 +314,8 @@ The active send button is 30px with the centered 16px white arrow asset
 filters to create the active icon.
 
 The pause button is 30px with a centered 12px blue (`#1e63f5`) square and 2px
-corner radius. Default and hover backgrounds are `#ebf4ff`; the pressed
-background is `#99c3ff`.
+corner radius. Default, hover, and pressed backgrounds use the corresponding
+Low Full semantic variables.
 
 ## Automation execution-record locate
 

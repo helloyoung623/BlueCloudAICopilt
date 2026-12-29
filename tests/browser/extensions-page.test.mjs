@@ -52,6 +52,8 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
           id: card.getAttribute("data-skill-card"),
           icon: icon?.getAttribute("src"),
           iconSize: rect ? `${Math.round(rect.width)}x${Math.round(rect.height)}` : null,
+          iconBg: icon ? getComputedStyle(icon).backgroundColor : null,
+          iconRadius: icon ? getComputedStyle(icon).borderRadius : null,
           buttons: card.querySelectorAll("button").length,
           buttonOpacity: button ? getComputedStyle(button).opacity : null,
           buttonIcon: button?.querySelector("img")?.getAttribute("src"),
@@ -70,6 +72,8 @@ test("技能·专家·连接器：侧栏入口打开技能页，三个页签可�
     assert.ok(skills.every(skill => skill.icon?.startsWith("/assets/skill-icon-")), "技能卡片应带独立图标");
     assert.equal(skills.at(-1).icon, "/assets/skill-icon-01.svg", "第 8 个技能按 7 色循环回到第 1 色，不再使用灰色图标");
     assert.ok(skills.every(skill => skill.iconSize === "40x40"), "技能图标应为 40x40");
+    assert.deepEqual(skills.map(skill=>skill.iconBg),[[30,99,245],[19,194,194],[34,197,94],[245,34,45],[250,219,20],[139,92,246],[249,115,22],[30,99,245]].map(c=>`rgba(${c.join(", ")}, 0.08)`), "技能卡片保留七色顺序且使用 Soft 透明背景");
+    assert.ok(skills.every(skill=>skill.iconRadius==="8px"),"移出SVG底色后继续保留原8px圆角");
     assert.ok(skills.every(skill => skill.buttons === 1), "技能卡片右侧应有 1 个 hover 操作按钮");
     assert.ok(skills.every(skill => skill.buttonOpacity === "0"), "技能卡片操作按钮默认隐藏，不常显");
     assert.ok(

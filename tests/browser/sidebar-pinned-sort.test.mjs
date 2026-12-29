@@ -49,6 +49,29 @@ async function drag(page,source,target,edge="before",manual=true) {
   await page.waitForFunction(()=>!document.querySelector("[data-sidebar-drag-clone]"));
 }
 const opts={isolated:true,skipSplash:true};
+test("普通、待确认和置顶任务行的更多按钮不重复叠加行底色", async()=>{
+  await withPage(browser, app, async ({page}) => {
+    await page.waitForSelector('[data-sidebar-task-row]');
+    const rows=await page.$$eval('[data-sidebar-task-row]', nodes=>nodes.slice(0,7).map(node=>`[data-sidebar-task-row="${node.dataset.sidebarTaskRow}"]`));
+    assert.ok(rows.length>=4);
+    const pinned=await page.$('[data-sidebar-pinned-task]');
+    if(pinned) rows.push(await pinned.evaluate(node=>`[data-sidebar-pinned-task="${node.dataset.sidebarPinnedTask}"]`));
+    for(const sel of rows){
+      const row=await page.$(sel);
+      await row.evaluate(node=>node.scrollIntoView({block:"center"}));
+      const r=await row.boundingBox();
+      await page.mouse.move(r.x+20,r.y+r.height/2);
+      const more=`${sel} button[aria-label="任务更多操作"]`;
+      await page.waitForSelector(more,{visible:true});
+      const state=await page.$eval(more, b=>({bg:getComputedStyle(b).backgroundColor,slot:getComputedStyle(b.parentElement).backgroundColor,radius:getComputedStyle(b).borderRadius}));
+      assert.deepEqual(state,{bg:"rgba(0, 0, 0, 0)",slot:"rgba(0, 0, 0, 0)",radius:"4px"},sel);
+      await page.hover(more);
+      await page.waitForFunction(s=>getComputedStyle(document.querySelector(s)).backgroundColor==="rgba(24, 24, 24, 0.06)",{},more);
+      await page.mouse.move(4,4);
+    }
+  }, {isolated:true,skipSplash:true});
+});
+
 test("演示: 标题无hover底、排序菜单与手动跨组插入/项目重排、切回记忆、刷新还原",async()=>{
  await withPage(browser,app,async({page})=>{
    await page.waitForSelector("[data-sidebar-pinned-task='9101']");

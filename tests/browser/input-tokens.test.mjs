@@ -113,7 +113,7 @@ test("添加技能 / 专家 / 连接器：内联 token 颜色与图标一致、�
     assert.equal(tokens[0].gap, "4px", "图标与名称间距 4px");
     assert.equal(tokens[0].fontSize, "16px", "token 名称字号与输入框一致为 16px");
     assert.equal(tokens[0].left, 0, "输入框没有内容时添加，token 左侧不加 4px");
-    assert.equal(tokens[0].bgColor, "rgb(235, 244, 255)", "第 1 色技能 hover 背景为蓝色底 #EBF4FF");
+    assert.equal(tokens[0].bgColor, "rgba(30, 99, 245, 0.08)", "第 1 色技能 hover 背景为Color Base/Blue/Soft");
     assert.equal(tokens[0].bgRadius, "4px", "hover 背景圆角 4px");
     assert.equal(tokens[0].bgOpacity, "0", "未 hover 时不显示背景");
     assert.equal(tokens[0].bgOverflowLeft, 2, "hover 背景左侧外扩 2px");
@@ -132,7 +132,7 @@ test("添加技能 / 专家 / 连接器：内联 token 颜色与图标一致、�
     assert.equal(tokens[1].text, "钉钉专家");
     assert.equal(tokens[1].nameColor, "rgb(19, 194, 194)", "专家名称文字颜色与青色图标一致");
     assert.equal(tokens[1].color, tokens[1].nameColor);
-    assert.equal(tokens[1].bgColor, "rgb(230, 255, 251)", "专家 hover 背景与青色图标底色一致 #E6FFFB");
+    assert.equal(tokens[1].bgColor, "rgba(19, 194, 194, 0.08)", "专家 hover 背景与Color Base/Cyan/Soft 一致");
     assert.equal(tokens[1].leadingGap, 4, "输入框已有内容时，后续 token 左侧加 4px 间距");
 
     // 连接器：菜单「连接器」→ 大面板选 M365 → 名称用品牌蓝
@@ -144,7 +144,7 @@ test("添加技能 / 专家 / 连接器：内联 token 颜色与图标一致、�
     assert.equal(tokens[2].text, "M365");
     assert.equal(tokens[2].nameColor, "rgb(28, 97, 241)", "连接器名称文字使用品牌蓝");
     assert.equal(tokens[2].color, tokens[2].nameColor);
-    assert.equal(tokens[2].bgColor, "rgb(235, 244, 255)", "连接器 hover 背景固定为第一色蓝色");
+    assert.equal(tokens[2].bgColor, "rgba(30, 99, 245, 0.08)", "连接器 hover 背景固定为第一色蓝色");
     state = await inputValue(page);
     assert.ok(state.value.includes("M365 "), "连接器后自动补空格");
     await checkTwoStepBackspace(page, "M365");
@@ -559,7 +559,7 @@ test("输入 / 唤起大面板：选中后用 token 替换查询串", { timeout:
     assert.equal(tokens.length, 1);
     assert.equal(tokens[0].kind, "skill");
     assert.equal(tokens[0].nameColor, "rgb(245, 34, 45)", "第 4 个技能为红色，名称与图标同色");
-    assert.equal(tokens[0].bgColor, "rgb(254, 240, 240)", "红色技能 hover 背景为 #FEF0F0");
+    assert.equal(tokens[0].bgColor, "rgba(245, 34, 45, 0.08)", "红色技能 hover 背景为 Color Base/Red/Soft");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   }, opts);
 });

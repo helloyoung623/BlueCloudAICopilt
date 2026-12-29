@@ -1,3 +1,5 @@
+import { EXTENSION_PALETTE_BACKGROUNDS } from "../chat/input-tokens";
+
 /**
  * 「技能·专家·连接器」→ 技能页的卡片内容与详情弹窗内容
  * （列表 Figma 11155:68074，详情 Figma 11170:72160）。
@@ -8,11 +10,19 @@ export type SkillCardInfo = {
   id: string;
   name: string;
   description: string;
-  /** 左侧 40px 图标（含 8px 圆角底色，SVG 自带背景色） */
+  /** 左侧 40px 图标（底板在组件里使用 Color Base/Soft；SVG 保留原图形位置） */
   icon: string;
   /** 详情弹窗「工作方式」正文，段落之间用空行分隔 */
   howItWorks: string;
 };
+
+/** Existing icon artwork keeps its 40px viewBox; the plate is a separate semantic paint. */
+export function skillIconBackground(icon: string): string | undefined {
+  const match = /^\/assets\/skill-icon-0([1-8])\.svg$/.exec(icon);
+  if (!match) return undefined;
+  const index = Number(match[1]) - 1;
+  return index === 7 ? "var(--bc-color-base-gray-soft)" : EXTENSION_PALETTE_BACKGROUNDS[index];
+}
 
 export const SKILLS: SkillCardInfo[] = [
   {

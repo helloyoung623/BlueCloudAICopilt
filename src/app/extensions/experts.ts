@@ -1,3 +1,5 @@
+import { EXTENSION_PALETTE_BACKGROUNDS } from "../chat/input-tokens";
+
 /**
  * 「技能·专家·连接器」→ 专家页的卡片内容与详情弹窗内容
  * （列表 Figma 11137:66455，详情 Figma 11162:68864）。
@@ -35,10 +37,7 @@ const CAP_ICONS = [
   "/assets/palette-cap-06.svg",
   "/assets/palette-cap-07.svg",
 ];
-const CAP_ICON_BG = [
-  "#ebf4ff", "#e6fffb", "#f0fdf4", "#fef0f0",
-  "#fefce0", "#f5f3ff", "#fff7ed",
-];
+const CAP_ICON_BG = EXTENSION_PALETTE_BACKGROUNDS;
 
 export const EXPERTS: ExpertCardInfo[] = [
   {

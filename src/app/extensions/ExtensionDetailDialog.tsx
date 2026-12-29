@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { useLocale } from "../i18n";
 import { CONNECTORS } from "../components/connectors-store";
-import { SKILLS, type SkillCardInfo } from "./skills";
+import { skillIconBackground, SKILLS, type SkillCardInfo } from "./skills";
 import type { ExpertCardInfo } from "./experts";
 
 // 技能 / 专家详情弹窗（Figma 11170:72160 / 11162:68864）：
@@ -86,7 +86,7 @@ function DetailHeader({ icon, iconBg, title, enabled, onToggle, onClose }: {
           <img src={icon} alt="" className="size-[20px]" />
         </span>
       ) : (
-        <img src={icon} alt="" className="size-[40px] shrink-0" />
+        <img src={icon} alt="" className="size-[40px] shrink-0 rounded-[8px]" style={{ backgroundColor: skillIconBackground(icon) }} />
       )}
       <div className="flex items-center gap-[16px]">
         <DetailSwitch
@@ -242,7 +242,7 @@ export function ExpertDetailDialog({ expert, enabled, onToggle, onClose, onUnins
               data-extension-detail-skill-row={skill.id}
               className="flex w-full items-center gap-[12px] rounded-[12px]"
             >
-              <img src={skill.icon} alt="" className="size-[40px] shrink-0" />
+              <img src={skill.icon} alt="" className="size-[40px] shrink-0 rounded-[8px]" style={{ backgroundColor: skillIconBackground(skill.icon) }} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
                   {t(skill.name)}

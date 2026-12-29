@@ -1010,7 +1010,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     if (projectTasks.some(task => pendingApprovalTaskIds.has(task.id))) {
       return (
         <span className="flex shrink-0 items-center px-[4px]">
-          <Badge className="rounded-[4px] border-0 bg-[#ebf4ff] px-[4px] py-[1px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#1e63f5]">
+          <Badge className="rounded-[4px] border-0 bg-[var(--bc-bg-color-low-default)] px-[4px] py-[1px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#1e63f5]">
             {t("待确认")}
           </Badge>
         </span>
@@ -1019,7 +1019,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     const hasUnread = projectTasks.some(task => unreadTaskIds.has(task.id));
     const hasRunning = projectTasks.some(task => runningTaskIds.has(task.id));
     return (
-      <span className="flex size-[24px] shrink-0 items-center justify-center bg-[inherit]">
+      <span className="flex size-[24px] shrink-0 items-center justify-center bg-transparent">
         {renderStatusIcon(hasRunning && !hasUnread, hasUnread)}
       </span>
     );
@@ -1059,7 +1059,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       return (
         <span className="flex shrink-0 items-center gap-[8px]">
           {showMore ? moreButton : <span className="flex items-center px-[4px]">
-            <Badge className="rounded-[4px] border-0 bg-[#ebf4ff] px-[4px] py-[1px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#1e63f5]">
+            <Badge className="rounded-[4px] border-0 bg-[var(--bc-bg-color-low-default)] px-[4px] py-[1px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[#1e63f5]">
               {t("待确认")}
             </Badge>
           </span>}
@@ -1067,21 +1067,18 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         </span>
       );
     }
-    // 有状态图标 / 置顶标记：保留常驻 24px 槽位（信息本身要占地方），hover 时「...」覆盖其上
+    // 有状态图标 / 置顶标记：保留常驻 24px 槽位（信息本身要占地方），hover 时「...」替换该图标，不叠加半透明行底色
     if (status || pinIcon) {
       return (
-        <span className="relative flex size-[24px] shrink-0 items-center justify-center bg-[inherit]">
-          {status ?? pinIcon}
-          {showMore && (
-            <span className="absolute inset-0 flex items-center justify-center bg-[inherit]">{moreButton}</span>
-          )}
+        <span className="flex size-[24px] shrink-0 items-center justify-center bg-transparent">
+          {showMore ? moreButton : status ?? pinIcon}
         </span>
       );
     }
     // 无状态、未 hover：完全不占槽位，标题撑满整行；hover 时才渲染「...」把标题挤短
     if (showMore) {
       return (
-        <span className="flex size-[24px] shrink-0 items-center justify-center bg-[inherit]">{moreButton}</span>
+        <span className="flex size-[24px] shrink-0 items-center justify-center bg-transparent">{moreButton}</span>
       );
     }
     return null;

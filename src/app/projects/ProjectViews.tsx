@@ -647,7 +647,7 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
               type="button"
               aria-label={t("新建项目")}
               onClick={() => setCreateProjectOpen(true)}
-              className="hidden size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#ebf4ff] active:bg-[#99c3ff] max-[559px]:flex"
+              className="hidden size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-color-low-hover)] active:bg-[var(--bc-bg-color-low-pressed)] max-[559px]:flex"
             >
               <img src="/assets/project-add-circle.svg" alt="" className="size-[20px]" />
             </button>
@@ -1212,7 +1212,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                   uploaderOptions={sourceOwners}
                 />
                 {tab === "来源" && (
-                  <button ref={filesUploadRef} type="button" aria-haspopup="menu" aria-expanded={Boolean(uploadMenuAnchor)} onClick={event => setUploadMenuAnchor(current => current ? null : event.currentTarget)} className="flex h-[32px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[4px] border border-[#1e63f5] px-[16px] text-[14px] font-normal leading-[22px] text-[#1e63f5] hover:bg-[#ebf4ff]">
+                  <button ref={filesUploadRef} type="button" aria-haspopup="menu" aria-expanded={Boolean(uploadMenuAnchor)} onClick={event => setUploadMenuAnchor(current => current ? null : event.currentTarget)} className="flex h-[32px] shrink-0 cursor-pointer items-center gap-[8px] rounded-[4px] border border-[#1e63f5] px-[16px] text-[14px] font-normal leading-[22px] text-[#1e63f5] hover:bg-[var(--bc-bg-color-low-hover)]">
                     <img src="/assets/project-add-blue.svg" alt="" className="size-[16px] shrink-0" />
                     {t("上传文件")}
                     <img src="/assets/project-direction-down-blue.svg" alt="" className="size-[16px] shrink-0" />
