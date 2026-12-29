@@ -234,7 +234,7 @@ export function createChatRunCallbacks({
             const next = prev.map((message, i) => i === thinkingIndex
               ? { ...message, thinking: false, processDurationMs: Date.now() - processStarted, waitingIntentId: data.id }
               : message);
-            return [...next, { role: "ai", ...replyOrigin, text: intro, runId, intentConfirmation }];
+            return [...next, { role: "ai", ...replyOrigin, text: intro, runId, processDurationMs: Date.now() - processStarted, intentConfirmation }];
           }
           // 首轮就调过工具再弹卡（如 create_automation 缺参）：这条过程也要打上 waitingIntentId，
           // 让提交回答时沿用同一条过程，而不是另起第二条「用时 X 秒」。
@@ -242,7 +242,7 @@ export function createChatRunCallbacks({
             ? prev.map(message => message.role === "process" && message.runId === runId && message.thinking
               ? { ...message, thinking: false, processDurationMs: Date.now() - processStarted, waitingIntentId: data.id } : message)
             : prev.filter(message => !(message.role === "process" && message.runId === runId && message.thinking));
-          return [...next, { role: "ai", ...replyOrigin, text: intro, runId, intentConfirmation }];
+          return [...next, { role: "ai", ...replyOrigin, text: intro, runId, processDurationMs: Date.now() - processStarted, intentConfirmation }];
         });
         persistLocalApproval();
         return;

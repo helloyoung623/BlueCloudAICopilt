@@ -807,13 +807,9 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   // 项目 >= 10 时默认只显示前 5 个，点「更多项目」后显示全部；折叠判断用全部项目
   const projectsCollapsed = visibleSidebarProjects.length >= 10 && !projectsShowAll;
   const displayedSidebarProjects = projectsCollapsed ? visibleSidebarProjects.slice(0, 5) : visibleSidebarProjects;
-  // 「折叠所有项目」只在有项目处于展开态时出现；置顶区的项目也算（两处共用 expandedProjectIds）
-  const hasExpandedProjects = projectsExpanded && (
-    visibleSidebarProjects.some(project =>
-      expandedProjectIds.has(project.id) && projectTasksOf(project.id).length > 0) ||
-    (pinnedExpanded && pinnedEntries.some(entry =>
-      entry.kind === "project" && expandedProjectIds.has(entry.project.id) && projectTasksOf(entry.project.id).length > 0))
-  );
+  // 「项目」分组的入口只处理本组项目，置顶区展开状态独立保留。
+  const hasExpandedProjects = projectsExpanded && visibleSidebarProjects.some(project =>
+    expandedProjectIds.has(project.id) && projectTasksOf(project.id).length > 0);
   // 整行拖拽：只做跨组移动（置顶 / 归属项目 / 从置顶拖回普通区），组内顺序不变。
   // 任务拖进项目后取消置顶、回到该项目的展开列表；拖回普通任务区则脱离项目成为独立任务。
   const handleRowDrop = ({ item, zone }: SidebarDrop) => {
@@ -1421,7 +1417,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
 
       {/* 置顶分组（Figma 101:1826）：置顶的任务 + 项目共用一组，排在导航项之后、项目分组之前。
           置顶项从下方「任务 / 项目」分组移出，只在这里出现；组内有项目时任务行带聊天气泡图标，全是任务时都不带。
-          置顶项目可点行展开/收起其下任务，与普通项目共用 expandedProjectIds 和「折叠所有项目」。 */}
+          置顶项目可点行展开/收起其下任务，与普通项目共用 expandedProjectIds，但分组折叠各自独立。 */}
       {pinnedEntries.length > 0 && (
       <div
         className={`shrink-0 w-full pb-[16px] flex flex-col items-start rounded-[8px] transition-colors ${zoneClass("pinned")}`}
@@ -1685,7 +1681,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               <button
                 type="button"
                 aria-label={t("折叠所有项目")}
-                onClick={() => setExpandedProjectIds(new Set())}
+                onClick={() => setExpandedProjectIds(previous => new Set([...previous].filter(id => !visibleSidebarProjects.some(project => project.id === id))))}
                 className="absolute right-[4px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
               >
                 <img src="/assets/sidebar-collapse.svg" alt="" className="shrink-0" />

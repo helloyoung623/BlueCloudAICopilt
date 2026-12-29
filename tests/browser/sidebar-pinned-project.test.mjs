@@ -126,13 +126,19 @@ test("任务全置顶后项目行显示关闭态，取消置顶后仍可正常�
     await page.waitForSelector("[data-sidebar-pinned-project-task]", { timeout: 8000 });
     assert.match(await folderIcon(pinnedRow), /bf868\.svg$/, "再展开时须恢复展开图标");
 
-    // 折叠所有项目也要收起置顶区里展开的项目
-    assert.ok(await clickAria(page, "折叠所有项目"), "置顶项目展开时须出现折叠所有项目入口");
-    await page.waitForFunction(
-      () => document.querySelector("[data-sidebar-pinned-project]")?.getAttribute("aria-expanded") === "false",
-      { timeout: 8000 },
-    );
-    assert.equal(await page.$("[data-sidebar-pinned-project-task]"), null, "收起后不应再显示子任务");
+    assert.equal(await page.$('[aria-label="折叠所有项目"]'), null, "只有置顶区展开时不显示项目分组折叠按钮");
+    await hoverSidebarRow(page, OTHER_PROJECT);
+    assert.ok(await clickAria(page, `在${OTHER_PROJECT}中新建任务`));
+    assert.ok(await sendMessage(page, "普通项目折叠验证任务"));
+    await waitForText(page, "已收到：普通项目折叠验证任务", 10000);
+    await waitForIdle(page);
+    const otherRow = await projectRow(page, OTHER_PROJECT);
+    await waitOpen(otherRow);
+    assert.ok(await clickAria(page, "折叠所有项目"));
+    await waitClosed(otherRow);
+    await waitOpen(pinnedRow);
+    assert.ok(await page.$("[data-sidebar-pinned-project-task]"), "普通区折叠不能影响置顶区任务");
+    assert.equal(await page.$('[aria-label="折叠所有项目"]'), null);
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });

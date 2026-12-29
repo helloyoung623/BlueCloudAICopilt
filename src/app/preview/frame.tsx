@@ -42,7 +42,7 @@ export function mount(renderer: ViewerOptions["renderers"], worker: string, asse
     renderers: renderer, autoRenderers: false, styleIsolation: "none", theme: "light",
     fit: { mode: "scale-down", resize: "until-interaction" },
     ui: { surfaceBackground: "#f7f7f7" }, toolbar: false, search: false, ai: false,
-    docx: { worker: false, renderAltChunks: false, externalLinkPolicy: "block", externalResourcePolicy: "block" },
+    docx: { visualPagination: true, worker: false, renderAltChunks: false, externalLinkPolicy: "block", externalResourcePolicy: "block" },
     presentation: { workerUrl, pptxMedia: false, pptxPlayback: { animations: false, transitions: false, autoAdvance: false } },
     spreadsheet: { worker: true, workerUrl },
     pdf: { assetBaseUrl: "https://local.invalid/", cjkFontFallback: false, toolbar: false, zoomToolbar: false, navigation: false },

@@ -8,11 +8,11 @@ let app;
 let browser;
 setupBrowserFixture(fixture => { ({ app, browser } = fixture); });
 
-async function ask(mock, page, questions, text) {
+async function ask(mock, page, questions, text, continuation) {
   mock.hold();
   assert.ok(await sendMessage(page, "帮我规划一次活动"));
   const session = await mock.waitForSession();
-  session.write(`event: run.end\ndata: ${JSON.stringify({ text, questionRequired: { id: "question-test", questions } })}\n\n`);
+  session.write(`event: run.end\ndata: ${JSON.stringify({ text, questionRequired: { id: "question-test", questions, ...(continuation ? { continuation } : {}) } })}\n\n`);
   session.endStream();
   await page.waitForSelector('[data-testid="intent-confirmation"]');
   mock.normal();
@@ -233,7 +233,7 @@ test("多题可切换和跳过，刷新恢复草稿，最终统一提交", { tim
     assert.ok(await clickSidebarTask(page, "帮我规划一次活动"));
     await page.waitForSelector('[data-testid="intent-confirmation"]');
     await waitForText(page, "待确认");
-    await waitForText(page, "正在等待确认");
+    await waitForText(page, "等待你的回答");
     assert.equal(await page.$eval('input[type="checkbox"]', node => node.checked), true);
     assert.equal(await page.$eval('input[aria-label="其他"]', node => node.value), "投资者");
     await clickText(page, "下一题");
@@ -256,7 +256,7 @@ test("模型给出的其他选项变成输入框，待确认状态在提交后�
   await withPage(browser, app, async ({ page, mock, errors }) => {
     await startInRealMode(page);
     await ask(mock, page, [{ id: "0", title: "活动用途", type: "single", options: ["路演", "其他"], allowOther: false }]);
-    await waitForText(page, "正在等待确认");
+    await waitForText(page, "等待你的回答");
     await waitForText(page, "待确认");
     assert.equal(await page.$$eval('[data-question-option]', nodes => nodes.length), 1);
     const other = await page.$('input[aria-label="其他"]');
@@ -272,7 +272,7 @@ test("模型给出的其他选项变成输入框，待确认状态在提交后�
     await page.waitForFunction(() => document.body.textContent?.includes("已收到："));
     assert.equal(mock.calls.length, 2);
     assert.match(mock.calls[1].userText, /活动用途\n产品发布/);
-    assert.equal(await page.evaluate(() => document.body.textContent.includes("正在等待确认")), false);
+    assert.equal(await page.evaluate(() => document.body.textContent.includes("等待你的回答")), false);
     assert.equal(await page.evaluate(() => document.body.textContent.includes("待确认")), false);
     assert.deepEqual(errors, []);
   });
@@ -465,15 +465,43 @@ test("审批恢复后仍可显示结构化确认问题", { timeout: 90000 }, asy
 test("关闭问题不发送新消息，刷新后不再出现", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     await startInRealMode(page);
-    await ask(mock, page, [{ id: "0", title: "请说明要求", type: "text", options: [], allowOther: false }]);
+    await ask(mock, page, [{ id: "0", title: "请说明要求", type: "text", options: [], allowOther: false }], undefined, { token: "test-client-continuation", source: "clarification" });
+    await waitForText(page, "等待你的回答");
     await page.click('[aria-label="关闭确认问题"]');
+    await page.waitForSelector('[data-process-phase="closed"]');
+    assert.match(await page.$eval('[data-process-phase="closed"]',node=>node.textContent),/用时 \d+ 秒/);
+    await page.click('[data-process-phase="closed"] button[aria-expanded="false"]');
+    await waitForText(page, "已取消回答");
+    await waitForText(page,"由于未收到回答，无法继续处理");
+    assert.equal(mock.calls.length,1);
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector(CHAT_TEXTAREA);
     assert.ok(await clickSidebarTask(page, "帮我规划一次活动"));
     assert.equal(await page.$('[data-testid="intent-confirmation"]'), null);
+    await page.waitForSelector('[data-process-phase="closed"]');
+    await page.click('[data-process-phase="closed"] button[aria-expanded="false"]');
+    await waitForText(page,"已取消回答");
     assert.equal(mock.calls.length, 1);
     assert.deepEqual(errors, []);
   });
+});
+
+test("演示意图关闭后保留收起过程、无真实调用", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    assert.ok(await clickSidebarTask(page, "意图确认演示（单个问题）"));
+    await page.waitForSelector('[data-testid="intent-confirmation"]');
+    await waitForText(page, "等待你的回答");
+    await page.click('[aria-label="关闭确认问题"]');
+    await page.waitForSelector('[data-process-phase="closed"]');
+    assert.match(await page.$eval('[data-process-phase="closed"]', node => node.textContent), /用时 \d+ 秒/);
+    assert.equal(await page.$('[data-testid="intent-confirmation"]'), null);
+    await page.click('[data-process-phase="closed"] button[aria-expanded="false"]');
+    await waitForText(page, "已取消回答");
+    assert.equal(mock.calls.length, 0);
+    await startInRealMode(page);
+    assert.equal(await page.$('[data-intent-status="cancelled"]'), null);
+    assert.deepEqual(errors, []);
+  }, { isolated: true, skipSplash: true });
 });
 
 test("提交回答后并入执行过程，过程内可展开回答详情且刷新后保留", { timeout: 90000 }, async () => {
@@ -638,7 +666,7 @@ test("多轮意图确认沿用同一条执行过程，前几轮回答与等待�
     await waitForText(page, "目标受众");
     await waitForText(page, "好的，再确认一下受众。");
 
-    // 等待第二轮确认期间：第一轮的回答记录、第二轮引导文案与「正在等待确认」全部在同一条过程里，
+    // 等待第二轮确认期间：第一轮的回答记录、第二轮引导文案与「等待你的回答」全部在同一条过程里，
     // 不再出现过程外的独立「用户已回答问题」或重复引导文案
     const waiting = await page.evaluate(() => {
       const process = document.querySelector('[data-testid="process-waiting-intent"]');
@@ -653,7 +681,7 @@ test("多轮意图确认沿用同一条执行过程，前几轮回答与等待�
         introCount: count("好的，我先确认活动用途。"),
         nextIntroCount: count("好的，再确认一下受众。"),
         answeredLabelCount: count("用户已回答问题"),
-        waitingInside: Boolean(process && process.textContent?.includes("正在等待确认")),
+        waitingInside: Boolean(process && process.textContent?.includes("等待你的回答")),
         nextIntroInsideProcess: Boolean(process && process.textContent?.includes("好的，再确认一下受众。")),
         introInsideProcess: Boolean(process && process.textContent?.includes("好的，我先确认活动用途。")),
       };
@@ -780,7 +808,7 @@ test("首轮调过工具再弹卡时，等待态与提交后都只保留一条�
     assert.equal(await page.$$eval('[data-process-phase="closed"]', nodes => nodes.length), 0);
     const waitingText = await page.$eval('[data-testid="process-waiting-intent"]', node => node.textContent);
     assert.match(waitingText, /好的，我先确认一下任务的执行条件。/);
-    assert.match(waitingText, /正在等待确认/);
+    assert.match(waitingText, /等待你的回答/);
 
     // 提交 08:00 后 Agent 继续执行：整条流程只留一条「用时 X 秒」过程
     mock.hold();
@@ -900,7 +928,7 @@ test("弹卡时序：引导文案打完、等待态行出现后，卡片再错�
         const process = document.querySelector('[data-testid="process-waiting-intent"]');
         const introEl = process?.querySelector('[data-testid="process-waiting-intro"]');
         if (order.introAt === null && introEl && introEl.textContent === intro) order.introAt = now;
-        if (order.waitingAt === null && process && process.textContent.includes("正在等待确认")) order.waitingAt = now;
+        if (order.waitingAt === null && process && process.textContent.includes("等待你的回答")) order.waitingAt = now;
         if (order.cardAt === null && document.querySelector('[data-testid="intent-confirmation"]')) order.cardAt = now;
       };
       const observer = new MutationObserver(check);

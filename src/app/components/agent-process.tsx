@@ -116,7 +116,7 @@ export function ToolLoading({ text }: { text: string }) {
 // 执行中由界面补「正在」；已经带时态的文案不再重复加。
 export function runningActionText(label: string) {
   const action = label.includes("；") ? label.split("；").slice(1).join("；").trim() : label;
-  return /^(正在|已)/.test(action) ? action : `正在${action}`;
+  return /^(正在|已)/.test(action) || action === "等待你的回答" ? action : `正在${action}`;
 }
 
 type Action = AgentStage["actions"][number];

@@ -87,7 +87,7 @@ function ChatTimeline({ rounds, durationMs, ...props }: Omit<AgentProcessProps, 
 // 卡片由 ChatView 在更晚一点（错帧）挂出，形成「回复 → 工具行 → 确认卡」的先后层次。
 function WaitingIntentProcess({ intentBlocks, waitingIntent, rounds, instant = false }: {
   intentBlocks?: ReactNode[];
-  waitingIntent: { intro: string; pending: boolean };
+  waitingIntent: { intro: string; pending: boolean; cancelled?: boolean };
   rounds?: AgentRound[];
   instant?: boolean;
 }) {
@@ -100,7 +100,7 @@ function WaitingIntentProcess({ intentBlocks, waitingIntent, rounds, instant = f
     <PriorIntentStages rounds={rounds} />
     <p data-testid="process-waiting-intro" className="whitespace-pre-wrap"><Typewriter instant={skip} text={waitingIntent.intro} speed={24} onDone={() => setIntroDone(true)} /></p>
     {waitingIntent.pending && introDone && <div role="status">
-      <ToolRows live stage={{ summary: "", actions: [{ label: "正在等待确认", icon: toolIcon("ask_user_question") }], pendingFrom: 0 }} />
+      <ToolRows live stage={{ summary: "", actions: [{ label: "等待你的回答", icon: toolIcon("ask_user_question") }], pendingFrom: 0 }} />
     </div>}
   </div>;
 }
@@ -181,7 +181,7 @@ function LocalDeletionProcess({ stage, stopped, durationMs, summary, instant = f
   );
 }
 
-function ExecutionProcess({ running, stopped = false, waitingApproval = false, waitingConfirmation = false, connectorRequest, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, durationMs, intentBlocks, waitingIntent, onProgress, variant = "requirement", preset: customPreset, onGoalDone, onVisibleStageAction }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; waitingConfirmation?: boolean; connectorRequest?: Message["connectorRequest"]; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; durationMs?: number; intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean }; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void; onVisibleStageAction?: (round: number) => void }) {
+function ExecutionProcess({ running, stopped = false, waitingApproval = false, waitingConfirmation = false, connectorRequest, processStatus, localDeletionStage, instant = false, progress, controlled = false, summary, rounds, durationMs, intentBlocks, waitingIntent, onProgress, variant = "requirement", preset: customPreset, onGoalDone, onVisibleStageAction }: { running: boolean; stopped?: boolean; waitingApproval?: boolean; waitingConfirmation?: boolean; connectorRequest?: Message["connectorRequest"]; processStatus?: "failed" | "executed" | "unknown"; localDeletionStage?: LocalDeletionStage; instant?: boolean; progress?: { shown: number; batchStart: number }; controlled?: boolean; summary?: string; rounds?: AgentRound[]; durationMs?: number; intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean; cancelled?: boolean }; onProgress?: (p: { shown: number; batchStart: number }) => void; variant?: ProcessVariant; preset?: ProcessPreset; onGoalDone?: () => void; onVisibleStageAction?: (round: number) => void }) {
   const { t } = useLocale();
   const preset = customPreset ?? PROCESS_PRESETS[variant];
   const reduced = useReducedMotion();
@@ -209,6 +209,13 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
 
   if (connectorRequest) {
     const connector = CONNECTORS.find(item => item.id === connectorRequest.connectorId);
+    if (connector && !running && (connectorRequest.status === "cancelled" || connectorRequest.status === "connected")) {
+      const stages: AgentStage[] = [
+        { actions: [], after: <><PriorIntentStages rounds={rounds} /><ConnectorRequestRecord connector={connector} request={connectorRequest} /></> },
+        ...(connectorRequest.status === "connected" ? [{ title: "撰写邮件回复", actions: CONNECTOR_DEMO_STEPS.slice(0, connectorRequest.continuationProgress ?? 0).map(action => ({ ...action })) }] : []),
+      ];
+      return <div data-testid="process-connector-request"><AgentProcess stages={stages} running={false} instant={instant} stopped={stopped} durationMs={durationMs} intro={intentBlocks} onClosed={onGoalDone} accelerateOnCompletion /></div>;
+    }
     if (connector) return <div className={PROCESS_LAYOUT} data-testid="process-connector-request">
       {intentBlocks}
       <PriorIntentStages rounds={rounds} />
@@ -225,12 +232,15 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
   if (localDeletionStage) return <LocalDeletionProcess stage={localDeletionStage} stopped={stopped} durationMs={durationMs} summary={summary} instant={instant} />;
   // 同一任务的 Agent 流程中途再发起一轮意图确认：前面已回答的记录、这轮引导文案与等待态
   // 全部收在过程里，不铺成过程外的独立消息；回答后继续沿用这条过程，最终收起成「用时 X 秒」。
+  if (waitingIntent?.cancelled) {
+    return <AgentProcess stages={[{ actions: [], after: <><PriorIntentStages rounds={rounds} /><p className="whitespace-pre-wrap">{waitingIntent.intro}</p><ToolRows stage={{ actions: [{ label: "已取消回答", icon: "react-fail" }] }} /></> }]} running={false} instant={instant} durationMs={durationMs} intro={intentBlocks} onClosed={onGoalDone} accelerateOnCompletion />;
+  }
   if (waitingIntent) {
     return <WaitingIntentProcess intentBlocks={intentBlocks} waitingIntent={waitingIntent} rounds={rounds} instant={instant} />;
   }
   if (waitingApproval || waitingConfirmation) {
     return <div role="status" className="text-[14px] leading-[22px]">
-      <ToolRows live stage={{ summary: "", actions: [{ label: waitingConfirmation ? "正在等待确认" : "正在等待审批", icon: waitingConfirmation ? toolIcon("ask_user_question") : "react-check" }], pendingFrom: 0 }} />
+      <ToolRows live stage={{ summary: "", actions: [{ label: waitingConfirmation ? "等待你的回答" : "正在等待审批", icon: waitingConfirmation ? toolIcon("ask_user_question") : "react-check" }], pendingFrom: 0 }} />
     </div>;
   }
   if (processStatus) {
@@ -268,7 +278,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
 // 同一次 PPT 从需求到最后结果持续使用同一 AgentProcess 实例；已完成阶段及其确认记录按原序追加。
 function PptRunProcess({ items, waitingIntent, intentBlocks, finished, onProgress, onClosed }: {
   items: { message: Message; index: number; after?: ReactNode }[];
-  waitingIntent?: { intro: string; pending: boolean };
+  waitingIntent?: { intro: string; pending: boolean; cancelled?: boolean };
   intentBlocks?: ReactNode[];
   finished: boolean;
   onProgress?: (index: number, p: { shown: number; batchStart: number }) => void;
@@ -302,7 +312,7 @@ function PptRunProcess({ items, waitingIntent, intentBlocks, finished, onProgres
   if (waitingIntent?.pending) stages.push({
     actions: [],
     after: <div data-testid="process-waiting-intent" role="status">
-      <ToolRows live stage={{ summary: "", actions: [{ label: "正在等待确认", icon: toolIcon("ask_user_question") }], pendingFrom: 0 }} />
+      <ToolRows live stage={{ summary: "", actions: [{ label: "等待你的回答", icon: toolIcon("ask_user_question") }], pendingFrom: 0 }} />
     </div>,
   });
   const durationMs = items.every(({ message }) => hasMeasuredProcessDuration(message.processDurationMs))

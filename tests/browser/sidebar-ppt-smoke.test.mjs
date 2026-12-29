@@ -23,7 +23,7 @@ test("PPT 需求确认弹层真实点击后自动编排大纲并进入页面生�
     await page.waitForFunction(() => {
       const nodes = document.querySelectorAll("[data-chat-scroll] [data-process-phase]");
       const group = [...(nodes[0]?.querySelectorAll("button[aria-expanded]") ?? [])].find(button => button.innerText.includes("完成需求梳理"));
-      return nodes.length === 1 && group?.getAttribute("aria-expanded") === "false" && nodes[0].innerText.includes("正在等待确认") && !nodes[0].innerText.includes("读取项目背景与参考资料");
+      return nodes.length === 1 && group?.getAttribute("aria-expanded") === "false" && nodes[0].innerText.includes("等待你的回答") && !nodes[0].innerText.includes("读取项目背景与参考资料");
     }, { timeout: 15000 });
     // 窄屏浮层可覆盖工具标题；不穿透浮层模拟点击。确认后从实际可见标题展开完整记录，
     // 宽屏等待阶段真实点击展开的覆盖由双模式实测补足。

@@ -106,6 +106,7 @@ export type ConnectorRequest = {
   demo: boolean;
   attempt?: number;
   continuationProgress?: number;
+  continuationStartedAt?: number;
   status: "pending" | "connecting" | "connected" | "cancelled" | "failed";
 };
 
@@ -147,6 +148,7 @@ export type Message = {
   // 这条执行过程正在等待用户回答的下一轮意图确认 id：等待期间引导文案与等待态都收在过程里，
   // 对应的确认消息不单独渲染；回答后继续沿用这条过程。
   waitingIntentId?: string;
+  cancelledIntentId?: string;
   // 前面几轮「已回答但还没收尾」累积的过程耗时，最终收起时与最后一轮耗时相加。
   intentElapsedMs?: number;
   // 用户发送或助手结束回复的毫秒时间戳；缺少时间的历史消息保留占位。
