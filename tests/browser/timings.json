@@ -32,7 +32,7 @@
   "home-suggestions.test.mjs": 12,
   "initial-thinking-loader.test.mjs": 5.3,
   "input-tokens.test.mjs": 30.3,
-  "intent-confirmation.test.mjs": 49.6,
+  "intent-confirmation.test.mjs": 51.0,
   "library-locate-edge.test.mjs": 6.6,
   "library-locate-legacy.test.mjs": 9.4,
   "library-locate-ppt.test.mjs": 28.7,

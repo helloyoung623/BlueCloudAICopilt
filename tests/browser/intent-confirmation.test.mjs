@@ -8,11 +8,11 @@ let app;
 let browser;
 setupBrowserFixture(fixture => { ({ app, browser } = fixture); });
 
-async function ask(mock, page, questions, text) {
+async function ask(mock, page, questions, text, continuation) {
   mock.hold();
   assert.ok(await sendMessage(page, "帮我规划一次活动"));
   const session = await mock.waitForSession();
-  session.write(`event: run.end\ndata: ${JSON.stringify({ text, questionRequired: { id: "question-test", questions } })}\n\n`);
+  session.write(`event: run.end\ndata: ${JSON.stringify({ text, questionRequired: { id: "question-test", questions, ...(continuation ? { continuation } : {}) } })}\n\n`);
   session.endStream();
   await page.waitForSelector('[data-testid="intent-confirmation"]');
   mock.normal();
@@ -465,7 +465,7 @@ test("审批恢复后仍可显示结构化确认问题", { timeout: 90000 }, asy
 test("关闭问题不发送新消息，刷新后不再出现", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({ page, mock, errors }) => {
     await startInRealMode(page);
-    await ask(mock, page, [{ id: "0", title: "请说明要求", type: "text", options: [], allowOther: false }]);
+    await ask(mock, page, [{ id: "0", title: "请说明要求", type: "text", options: [], allowOther: false }], undefined, { token: "test-client-continuation", source: "clarification" });
     await waitForText(page, "等待你的回答");
     await page.click('[aria-label="关闭确认问题"]');
     await page.waitForSelector('[data-process-phase="closed"]');
@@ -484,6 +484,24 @@ test("关闭问题不发送新消息，刷新后不再出现", { timeout: 90000 
     assert.equal(mock.calls.length, 1);
     assert.deepEqual(errors, []);
   });
+});
+
+test("演示意图关闭后保留收起过程、无真实调用", { timeout: 90000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    assert.ok(await clickSidebarTask(page, "意图确认演示（单个问题）"));
+    await page.waitForSelector('[data-testid="intent-confirmation"]');
+    await waitForText(page, "等待你的回答");
+    await page.click('[aria-label="关闭确认问题"]');
+    await page.waitForSelector('[data-process-phase="closed"]');
+    assert.match(await page.$eval('[data-process-phase="closed"]', node => node.textContent), /用时 \d+ 秒/);
+    assert.equal(await page.$('[data-testid="intent-confirmation"]'), null);
+    await page.click('[data-process-phase="closed"] button[aria-expanded="false"]');
+    await waitForText(page, "已取消回答");
+    assert.equal(mock.calls.length, 0);
+    await startInRealMode(page);
+    assert.equal(await page.$('[data-intent-status="cancelled"]'), null);
+    assert.deepEqual(errors, []);
+  }, { isolated: true, skipSplash: true });
 });
 
 test("提交回答后并入执行过程，过程内可展开回答详情且刷新后保留", { timeout: 90000 }, async () => {
