@@ -149,31 +149,31 @@ export function OutlookEmailList({ emails, isSelected, onToggle, narrow, mailbox
   // 行间距 4px：Figma 10534:55188 列表容器 column gap=4。
   // 没有间距时，相邻两行同时选中（#F2F2F2 圆角块）会拼成一条长条，看起来像一整块。
   return (
-    <div className={`flex flex-col gap-[4px] ${className}`}>
+    <div className={`flex flex-col gap-[var(--bc-space-s1)] ${className}`}>
       {emails.map(email => {
         const selected = isSelected(email);
         const name = emailPersonName(email, mailbox);
         // 整行是一块可点区域：hover #F7F7F7、选中 #F2F2F2、圆角 8，和云盘 / 项目文件行同一套反馈。
         // 高度用 min-h + padding 撑开，不写死 h-64 / h-48 —— 字号或正文换行时文字不会被行底裁掉。
-        const rowClass = `flex w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[8px] text-left font-normal outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-[#1c61f1] ${selected ? "bg-[var(--bc-bg-gray-selected)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`;
+        const rowClass = `flex w-full shrink-0 cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[var(--bc-space-s2)] text-left font-normal outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-[#1c61f1] ${selected ? "bg-[var(--bc-bg-gray-selected)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`;
         return narrow ? (
           <button
             key={email.id}
             type="button"
             aria-pressed={selected}
             onClick={() => onToggle(email)}
-            className={`${rowClass} flex-col !items-stretch gap-[4px]`}
+            className={`${rowClass} flex-col !items-stretch gap-[var(--bc-space-s1)]`}
           >
-            <span className="flex min-w-0 items-center gap-[8px]">
+            <span className="flex min-w-0 items-center gap-[var(--bc-space-s2)]">
               <EmailCheckbox checked={selected} />
-              <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{name}</span>
-              <span className="shrink-0 text-[12px] leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-secondary)]">{email.time}</span>
+              <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{name}</span>
+              <span className="shrink-0 text-[length:var(--bc-font-size-default-s1)] leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-secondary)]">{email.time}</span>
             </span>
-            <span className="flex min-w-0 pl-[24px]">
-              <span className="max-w-[480px] min-w-0 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{email.title}</span>
+            <span className="flex min-w-0 pl-[var(--bc-space-s6)]">
+              <span className="max-w-[480px] min-w-0 truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{email.title}</span>
             </span>
-            <span className="flex min-w-0 pl-[24px]">
-              <span className="min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">{email.body}</span>
+            <span className="flex min-w-0 pl-[var(--bc-space-s6)]">
+              <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">{email.body}</span>
             </span>
           </button>
         ) : (
@@ -185,21 +185,21 @@ export function OutlookEmailList({ emails, isSelected, onToggle, narrow, mailbox
             className={`${rowClass} min-h-[64px]`}
           >
             <EmailCheckbox checked={selected} />
-            <span className="flex size-[48px] shrink-0 items-center justify-center rounded-full text-[20px] font-normal leading-[28px]" style={{ background: email.avatarBg, color: email.avatarColor }}>{email.avatar}</span>
-            <span className="flex min-w-0 flex-1 flex-col gap-[4px] py-[2px]">
-              <span className="flex min-w-0 items-baseline gap-[12px]">
-                <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{name}</span>
-                <span className="shrink-0 text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">{email.time}</span>
+            <span className="flex size-[48px] shrink-0 items-center justify-center rounded-[var(--bc-radius-full)] text-[length:var(--bc-font-size-default-s4)] font-normal leading-[var(--bc-line-height-default-h4)]" style={{ background: email.avatarBg, color: email.avatarColor }}>{email.avatar}</span>
+            <span className="flex min-w-0 flex-1 flex-col gap-[var(--bc-space-s1)] py-[2px]">
+              <span className="flex min-w-0 items-baseline gap-[var(--bc-space-s3)]">
+                <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{name}</span>
+                <span className="shrink-0 text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">{email.time}</span>
               </span>
-              <span className="flex min-w-0 items-baseline gap-[8px]">
-                <span className="max-w-[480px] min-w-0 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{email.title}</span>
-                <span className="min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">{email.body}</span>
+              <span className="flex min-w-0 items-baseline gap-[var(--bc-space-s2)]">
+                <span className="max-w-[480px] min-w-0 truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{email.title}</span>
+                <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">{email.body}</span>
               </span>
             </span>
           </button>
         );
       })}
-      {!emails.length && <p className="py-[40px] text-center text-[14px] text-[color:var(--bc-content-tertiary)]">{t("没有匹配的邮件")}</p>}
+      {!emails.length && <p className="py-[40px] text-center text-[length:var(--bc-font-size-default-s2)] text-[color:var(--bc-content-tertiary)]">{t("没有匹配的邮件")}</p>}
     </div>
   );
 }

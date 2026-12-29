@@ -18,33 +18,33 @@ export function DeleteTaskDialog({ open, taskTitle, onOpenChange, onConfirm }: {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="w-[480px] max-w-[calc(100%-32px)] gap-0 overflow-hidden rounded-[8px] border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+        className="w-[480px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-r3)] border-0 bg-white p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
       >
-        <div className="flex items-center gap-[8px] px-[16px] pt-[24px]">
+        <div className="flex items-center gap-[var(--bc-space-s2)] px-[var(--bc-space-s4)] pt-[var(--bc-space-s6)]">
           <img src="/assets/dialog-delete-icon.svg" alt="" className="size-[24px] shrink-0" />
-          <DialogTitle className="min-w-0 flex-1 truncate text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
+          <DialogTitle className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s4)] font-medium leading-[var(--bc-line-height-default-h4)] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
             {locale === "en" ? "Delete this task?" : "确定删除？"}
           </DialogTitle>
           <DialogClose asChild>
             <button
               type="button"
               aria-label={t("关闭删除任务弹窗")}
-              className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
+              className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <img src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
             </button>
           </DialogClose>
         </div>
-        <p className="px-[16px] pb-0 pl-[48px] pt-[16px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
+        <p className="px-[var(--bc-space-s4)] pb-[var(--bc-space-none)] pl-[var(--bc-space-s8)] pt-[var(--bc-space-s4)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
           {locale === "en"
             ? `Are you sure you want to delete “${taskTitle}”? This action cannot be undone. It will no longer run automatically.`
             : `确定要删除「${taskTitle}」吗？此操作无法撤销。删除后不再自动执行。`}
         </p>
-        <div className="flex items-center justify-end gap-[24px] px-[16px] pb-[16px] pt-[16px]">
+        <div className="flex items-center justify-end gap-[var(--bc-space-s6)] px-[var(--bc-space-s4)] pb-[var(--bc-space-s4)] pt-[var(--bc-space-s4)]">
           <DialogClose asChild>
             <button
               type="button"
-              className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
+              className="cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               {t("取消")}
             </button>
@@ -53,7 +53,7 @@ export function DeleteTaskDialog({ open, taskTitle, onOpenChange, onConfirm }: {
             <button
               type="button"
               onClick={onConfirm}
-              className="cursor-pointer rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
+              className="cursor-pointer rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
             >
               {t("确定")}
             </button>

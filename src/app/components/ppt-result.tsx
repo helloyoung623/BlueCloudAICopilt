@@ -42,12 +42,12 @@ function FileIcon() {
 
 function PptFileCard({ onOpen }: { onOpen: () => void }) {
   return (
-    <div data-testid="ppt-result-file" className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-[12px] w-full">
-      <button onClick={onOpen} className="col-start-1 h-[50px] bg-[var(--bc-bg-gray-default)] hover:bg-[var(--bc-bg-gray-hover)] transition-colors rounded-[8px] flex items-center gap-[8px] px-[8px] text-left cursor-pointer">
+    <div data-testid="ppt-result-file" className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-[var(--bc-space-s3)] w-full">
+      <button onClick={onOpen} className="col-start-1 h-[50px] bg-[var(--bc-bg-gray-default)] hover:bg-[var(--bc-bg-gray-hover)] transition-colors rounded-[var(--bc-radius-r3)] flex items-center gap-[var(--bc-space-s2)] px-[var(--bc-space-s2)] text-left cursor-pointer">
         <FileIcon />
         <div className="flex-1 min-w-0 flex flex-col">
-          <p className="text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] truncate font-normal">{PPT_FILE_NAME}</p>
-          <p className="text-[12px] leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)] truncate font-normal">PPT · 36M</p>
+          <p className="text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] truncate font-normal">{PPT_FILE_NAME}</p>
+          <p className="text-[length:var(--bc-font-size-default-s1)] leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-tertiary)] truncate font-normal">PPT · 36M</p>
         </div>
       </button>
     </div>
@@ -59,10 +59,10 @@ export function PptResultMessage({ onOpen, visibleChars = PPT_RESULT_TEXT_LENGTH
 }) {
   const [first, second] = PPT_RESULT_PARAGRAPHS;
   return (
-    <div className="w-full flex flex-col gap-[12px]">
-      <div className="w-full flex flex-col gap-[12px]">
-        <div data-testid="ppt-result-answer" className="text-[16px] leading-[26px] tracking-[0.16px] text-[color:var(--bc-content-primary)]">
-          <p className="mb-0">{first.slice(0, visibleChars)}</p>
+    <div className="w-full flex flex-col gap-[var(--bc-space-s3)]">
+      <div className="w-full flex flex-col gap-[var(--bc-space-s3)]">
+        <div data-testid="ppt-result-answer" className="chat-html-body tracking-[0.16px] text-[color:var(--bc-content-primary)]">
+          <p className="mb-[var(--bc-space-none)]">{first.slice(0, visibleChars)}</p>
           {visibleChars > first.length && <p>{second.slice(0, visibleChars - first.length)}</p>}
         </div>
         {showFile && <PptFileCard onOpen={onOpen} />}

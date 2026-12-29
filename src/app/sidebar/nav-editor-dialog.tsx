@@ -349,7 +349,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
     <>
       <img src={entry.icon} alt="" className={`size-[16px] shrink-0 ${dim ? "opacity-30" : ""}`} />
       <span
-        className={`min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${
+        className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${
           dim ? "text-[color:var(--bc-content-quaternary)]" : clone ? "text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-primary)]"
         }`}
       >
@@ -362,7 +362,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
           aria-label={t("取消导航")}
           data-nav-row-remove={entry.id}
           onClick={() => removeNavWorkbench(entry.workbenchId as string)}
-          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] opacity-0 pointer-events-none transition-[opacity,background-color] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:opacity-100 focus-visible:pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto"
+          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] opacity-0 pointer-events-none transition-[opacity,background-color] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:opacity-100 focus-visible:pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto"
         >
           <img src="/assets/workbench-menu-unsubscribe.svg" alt="" className="size-[16px]" />
         </button>
@@ -382,7 +382,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
         aria-label={t("拖动排序")}
         data-nav-row-drag={entry.id}
         onPointerDown={event => beginDrag(event, entry, index)}
-        className="flex size-[24px] shrink-0 cursor-grab touch-none items-center justify-center rounded-[4px] active:cursor-grabbing"
+        className="flex size-[24px] shrink-0 cursor-grab touch-none items-center justify-center rounded-[var(--bc-radius-r2)] active:cursor-grabbing"
       >
         <img src="/assets/nav-drag-vertical.svg" alt="" className="size-[16px]" />
       </button>
@@ -394,14 +394,14 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
         key={entry.id}
         data-nav-row={entry.id}
         data-nav-row-index={index}
-        className={`group relative flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] ${
+        className={`group relative flex h-[44px] w-full items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[var(--bc-space-none)] ${
           isDragged
             ? "bg-[var(--bc-bg-gray-default)]"
             : `transition-colors duration-150 ${drag ? "" : "hover:bg-[var(--bc-bg-gray-hover)]"}`
         }`}
       >
         {isDragged ? (
-          <div aria-hidden data-nav-drag-origin className="flex w-full items-center gap-[8px]">
+          <div aria-hidden data-nav-drag-origin className="flex w-full items-center gap-[var(--bc-space-s2)]">
             {rowInner(
               entry,
               // 原位占位卡片：前面的项图标保留（dim 时 opacity-30 淡显），
@@ -431,12 +431,12 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
         // 设计稿弹窗比视口中心右移 40px（内容区避开侧栏），用独立的 translate 属性叠加，
         // 不吃 keyframes 里的 transform，入场动画照常
         style={{ translate: "min(40px, 3vw) 0" }}
-        className={`nav-editor-in w-[320px] max-w-[calc(100vw-32px)] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[8px] shadow-[0_0_12px_rgba(0,0,0,0.08)] ${
+        className={`nav-editor-in w-[320px] max-w-[calc(100vw-32px)] rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-s2)] shadow-[0_0_12px_rgba(0,0,0,0.08)] ${
           drag ? "select-none" : ""
         }`}
       >
-        <div className="flex h-[32px] items-center justify-between pl-[8px] pr-[4px]">
-          <h2 id="nav-editor-title" className="text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
+        <div className="flex h-[32px] items-center justify-between pl-[var(--bc-space-s2)] pr-[var(--bc-space-s1)]">
+          <h2 id="nav-editor-title" className="text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
             {t("自定义导航")}
           </h2>
           <button
@@ -444,7 +444,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
             aria-label={t("关闭")}
             data-nav-editor-close
             onClick={onClose}
-            className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] transition-colors hover:bg-[var(--bc-bg-gray-hover)]"
+            className="flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] transition-colors hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <img src="/assets/nav-editor-close.svg" alt="" className="size-[16px]" />
           </button>
@@ -457,7 +457,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
           {displayed.length > 0 && (
             <p
               data-nav-col-title="shown"
-              className="select-none px-[8px] pt-[12px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]"
+              className="select-none px-[var(--bc-space-s2)] pt-[var(--bc-space-s3)] text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]"
             >
               {t("展示")}（{displayed.length}/{NAV_MAX_DISPLAYED}）
             </p>
@@ -466,14 +466,14 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
 
           {/* 原本一个都没展示时（Figma 10460:69682）：展示区的位置换成虚线落区，收起区照常列在下面 */}
           {displayed.length === 0 && (
-            <div className="px-[8px] pb-[8px] pt-[12px]">
+            <div className="px-[var(--bc-space-s2)] pb-[var(--bc-space-s2)] pt-[var(--bc-space-s3)]">
               <div
                 data-nav-shown-drop=""
-                className={`flex h-[44px] items-center justify-center rounded-[8px] border border-dashed transition-colors duration-150 ${
+                className={`flex h-[44px] items-center justify-center rounded-[var(--bc-radius-r3)] border border-dashed transition-colors duration-150 ${
                   dropToShown ? "border-[var(--bc-line-color-default)] bg-[var(--bc-bg-gray-default)]" : "border-[var(--bc-line-gray-dark)] bg-[var(--bc-bg-gray-default)]"
                 }`}
               >
-                <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
+                <span className="text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
                   {locale === "en" ? "Drag here to show" : t("拖动到这将直接展示")}
                 </span>
               </div>
@@ -483,15 +483,15 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
           {/* 收起区按原始布局判断是否为空：原本有项（含拖动中原位还留着 ghost 的那一项）
               就照常出「收起」标题；只有原本一个都没有才换成虚线落区（Figma 10447:69538）。 */}
           {collapsed.length === 0 ? (
-            <div className="px-[8px] pb-[8px] pt-[12px]">
+            <div className="px-[var(--bc-space-s2)] pb-[var(--bc-space-s2)] pt-[var(--bc-space-s3)]">
               <div
                 data-nav-fold-zone=""
                 data-nav-fold-empty="true"
-                className={`flex h-[44px] items-center justify-center rounded-[8px] border border-dashed transition-colors duration-150 ${
+                className={`flex h-[44px] items-center justify-center rounded-[var(--bc-radius-r3)] border border-dashed transition-colors duration-150 ${
                   dropToCollapsed ? "border-[var(--bc-line-color-default)] bg-[var(--bc-bg-gray-default)]" : "border-[var(--bc-line-gray-dark)] bg-[var(--bc-bg-gray-default)]"
                 }`}
               >
-                <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
+                <span className="text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
                   {locale === "en" ? "Drag here to collapse" : t("拖动到这将其收起")}
                 </span>
               </div>
@@ -500,7 +500,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
             <>
               <p
                 data-nav-col-title="collapsed"
-                className="select-none px-[8px] pt-[12px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]"
+                className="select-none px-[var(--bc-space-s2)] pt-[var(--bc-space-s3)] text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]"
               >
                 {locale === "en" ? "Collapsed" : "收起"}
               </p>
@@ -534,7 +534,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
           }}
         >
           <div
-            className={`${drag ? "nav-drag-lift" : ""} flex h-full w-full items-center gap-[8px] rounded-[8px] bg-[rgba(255,255,255,0.8)] px-[8px] py-[11px] shadow-[0_2px_6px_rgba(0,0,0,0.06),0_10px_28px_rgba(0,0,0,0.12)]`}
+            className={`${drag ? "nav-drag-lift" : ""} flex h-full w-full items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] bg-[rgba(255,255,255,0.8)] px-[var(--bc-space-s2)] py-[11px] shadow-[0_2px_6px_rgba(0,0,0,0.06),0_10px_28px_rgba(0,0,0,0.12)]`}
           >
             {rowInner(
               (drag ? dragging : settle?.entry) as NavEntry,

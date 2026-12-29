@@ -25,31 +25,31 @@ function DeleteProjectDialog({ open, onOpenChange, onConfirm }: {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="w-[480px] max-w-[calc(100%-32px)] gap-0 overflow-hidden rounded-[8px] border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+        className="w-[480px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-r3)] border-0 bg-white p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
       >
-        <div className="flex items-center gap-[8px] px-[16px] pt-[24px]">
+        <div className="flex items-center gap-[var(--bc-space-s2)] px-[var(--bc-space-s4)] pt-[var(--bc-space-s6)]">
           <img src="/assets/dialog-delete-icon.svg" alt="" className="size-[24px] shrink-0" />
-          <DialogTitle className="min-w-0 flex-1 text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
+          <DialogTitle className="min-w-0 flex-1 text-[length:var(--bc-font-size-default-s4)] font-medium leading-[var(--bc-line-height-default-h4)] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
             {t("确定要删除此项目吗？")}
           </DialogTitle>
           <DialogClose asChild>
             <button
               type="button"
               aria-label={`${t("关闭")} ${t("删除项目")} ${t("弹窗")}`}
-              className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
+              className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <img src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
             </button>
           </DialogClose>
         </div>
-        <p className="px-[16px] pb-0 pl-[48px] pt-[16px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
+        <p className="px-[var(--bc-space-s4)] pb-[var(--bc-space-none)] pl-[var(--bc-space-s8)] pt-[var(--bc-space-s4)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
           {t("删除后项目将被永久删除，项目内所有任务及产物，且不可恢复。")}
         </p>
-        <div className="flex items-center justify-end gap-[24px] px-[16px] pb-[16px] pt-[16px]">
+        <div className="flex items-center justify-end gap-[var(--bc-space-s6)] px-[var(--bc-space-s4)] pb-[var(--bc-space-s4)] pt-[var(--bc-space-s4)]">
           <DialogClose asChild>
             <button
               type="button"
-              className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
+              className="cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               {t("取消")}
             </button>
@@ -57,7 +57,7 @@ function DeleteProjectDialog({ open, onOpenChange, onConfirm }: {
           <button
             type="button"
             onClick={onConfirm}
-            className="cursor-pointer rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
+            className="cursor-pointer rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
           >
             {t("确定")}
           </button>
@@ -83,32 +83,32 @@ function DeleteChatTaskDialog({ open, onOpenChange, onConfirm }: {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="w-[480px] max-w-[calc(100%-32px)] gap-0 overflow-hidden rounded-[8px] border-0 bg-white p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+        className="w-[480px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-r3)] border-0 bg-white p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
       >
-        <div className="flex flex-col gap-[16px] px-[16px] pt-[24px]">
-          <div className="flex items-center gap-[8px]">
+        <div className="flex flex-col gap-[var(--bc-space-s4)] px-[var(--bc-space-s4)] pt-[var(--bc-space-s6)]">
+          <div className="flex items-center gap-[var(--bc-space-s2)]">
             <img src="/assets/dialog-delete-icon.svg" alt="" className="size-[24px] shrink-0" />
-            <DialogTitle className="min-w-0 flex-1 truncate text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
+            <DialogTitle className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s4)] font-medium leading-[var(--bc-line-height-default-h4)] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
               {t("确定删除此任务？")}
             </DialogTitle>
             <DialogClose asChild>
               <button
                 type="button"
                 aria-label={`${t("关闭")} ${t("删除任务")} ${t("弹窗")}`}
-                className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
               </button>
             </DialogClose>
           </div>
-          <p className="pl-[32px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
+          <p className="pl-[var(--bc-space-s7)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
             {t("删除后，聊天记录将不可恢复。")}
           </p>
-          <div className="flex items-center justify-end gap-[24px] pb-[16px] pt-[16px]">
+          <div className="flex items-center justify-end gap-[var(--bc-space-s6)] pb-[var(--bc-space-s4)] pt-[var(--bc-space-s4)]">
             <DialogClose asChild>
               <button
                 type="button"
-                className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 {t("取消")}
               </button>
@@ -117,7 +117,7 @@ function DeleteChatTaskDialog({ open, onOpenChange, onConfirm }: {
               <button
                 type="button"
                 onClick={onConfirm}
-                className="cursor-pointer rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
+                className="cursor-pointer rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
               >
                 {t("确定")}
               </button>
@@ -219,23 +219,23 @@ function SearchDialog({ open, onClose, tasks, projects, onOpenTask, onOpenProjec
           const target = event.target as HTMLElement;
           if (!target.closest("input, button")) inputRef.current?.blur();
         }}
-        className="flex h-[560px] w-[800px] max-w-[calc(100vw-32px)] flex-col gap-[8px] overflow-hidden rounded-[12px] bg-white pb-[16px] pt-[16px]"
+        className="flex h-[560px] w-[800px] max-w-[calc(100vw-32px)] flex-col gap-[var(--bc-space-s2)] overflow-hidden rounded-[var(--bc-radius-r4)] bg-white pb-[var(--bc-space-s4)] pt-[var(--bc-space-s4)]"
       >
         {/* 标题 / 搜索框 / Tab —— 设计稿 Frame 1182，内容左右各内缩 16px → 768 宽 */}
-        <div className="flex shrink-0 flex-col gap-[12px] px-[16px]">
+        <div className="flex shrink-0 flex-col gap-[var(--bc-space-s3)] px-[var(--bc-space-s4)]">
           <div className="flex h-[32px] items-center justify-between">
-            <span className="text-[16px] leading-[24px] tracking-[0.016px] text-[color:var(--bc-content-primary)]">{t("搜索")}</span>
+            <span className="text-[length:var(--bc-font-size-default-s3)] leading-[var(--bc-line-height-default-h3)] tracking-[0.016px] text-[color:var(--bc-content-primary)]">{t("搜索")}</span>
             <button
               type="button"
               aria-label={`${t("关闭")} ${t("搜索")}`}
               onClick={onClose}
-              className="flex size-[32px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
+              className="flex size-[32px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <img alt="" className="size-[20px]" src="/assets/search-dialog-close.svg" />
             </button>
           </div>
           {/* Search Input：激活仅放大镜 icon 由灰变蓝，圆角 / 背景 / 占位色保持不变 */}
-          <div className="flex h-[32px] items-center gap-[8px] rounded-[8px] bg-[var(--bc-bg-gray-default)] px-[8px]">
+          <div className="flex h-[32px] items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-default)] px-[var(--bc-space-s2)]">
             <img
               alt=""
               className="size-[16px] shrink-0"
@@ -248,7 +248,7 @@ function SearchDialog({ open, onClose, tasks, projects, onOpenTask, onOpenProjec
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
               placeholder={t("搜索")}
-              className="h-[22px] min-w-0 flex-1 border-0 bg-transparent p-0 font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-tertiary)]"
+              className="h-[22px] min-w-0 flex-1 border-0 bg-transparent p-[var(--bc-space-none)] font-normal text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-tertiary)]"
             />
             {query && (
               <button
@@ -263,14 +263,14 @@ function SearchDialog({ open, onClose, tasks, projects, onOpenTask, onOpenProjec
             )}
           </div>
           {/* Tab「Tag-2」Size=M：Hover=true+Selected=false (9436:38023) → #F2F2F2/r4 */}
-          <div className="flex h-[32px] items-center gap-[16px]">
+          <div className="flex h-[32px] items-center gap-[var(--bc-space-s4)]">
             {(["任务", "项目"] as const).map(item => (
               <button
                 key={item}
                 type="button"
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => setTab(item)}
-                className={`flex h-[32px] cursor-pointer items-center rounded-[4px] px-[8px] font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${tab === item ? "bg-[var(--bc-bg-gray-selected)]" : "bg-transparent hover:bg-[var(--bc-bg-gray-hover)]"}`}
+                className={`flex h-[32px] cursor-pointer items-center rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s2)] font-normal text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${tab === item ? "bg-[var(--bc-bg-gray-selected)]" : "bg-transparent hover:bg-[var(--bc-bg-gray-hover)]"}`}
               >
                 {t(item)}
               </button>
@@ -283,8 +283,8 @@ function SearchDialog({ open, onClose, tasks, projects, onOpenTask, onOpenProjec
             <img alt={t("未找到任何结果")} className="size-[240px]" src="/assets/search-dialog-empty.png" />
           </div>
         ) : (
-          <div ref={listRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto px-[8px]">
-            <div className="flex flex-col gap-[8px]">
+          <div ref={listRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto px-[var(--bc-space-s2)]">
+            <div className="flex flex-col gap-[var(--bc-space-s2)]">
               {visible.map(item => (
                 <div
                   key={item.key}
@@ -302,22 +302,22 @@ function SearchDialog({ open, onClose, tasks, projects, onOpenTask, onOpenProjec
                     if (tab === "任务") onOpenTask(item.id);
                     else onOpenProject(item.id);
                   }}
-                  className="group flex h-[40px] cursor-pointer items-center justify-between rounded-[8px] px-[8px] hover:bg-[var(--bc-bg-gray-hover)]"
+                  className="group flex h-[40px] cursor-pointer items-center justify-between rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] hover:bg-[var(--bc-bg-gray-hover)]"
                 >
-                  <span className="min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{item.title}</span>
-                  {item.time && <span className="shrink-0 text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-quaternary)] group-hover:hidden">{item.time}</span>}
+                  <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{item.title}</span>
+                  {item.time && <span className="shrink-0 text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-quaternary)] group-hover:hidden">{item.time}</span>}
                   <button
                     type="button"
                     aria-label={`${t("更多操作")}: ${item.title}`}
                     onClick={event => event.stopPropagation()}
-                    className="hidden size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] group-hover:flex"
+                    className="hidden size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] group-hover:flex"
                   >
                     <img alt="" className="size-[16px]" src="/assets/search-dialog-more.svg" />
                   </button>
                 </div>
               ))}
               {showNoMore && (
-                <div className="flex h-[32px] items-center justify-center text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-quaternary)]">{t("没有更多了")}</div>
+                <div className="flex h-[32px] items-center justify-center text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-quaternary)]">{t("没有更多了")}</div>
               )}
             </div>
           </div>

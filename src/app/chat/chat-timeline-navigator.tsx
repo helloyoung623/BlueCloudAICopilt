@@ -246,7 +246,7 @@ function ChatTimelineNavigator({ scrollRef, rounds, onJump }: ChatTimelineNaviga
             右缘与容器对齐，容器由 24px 向左展开到 248px，故卡片只需淡入 + 微滑。 */}
         <div
           aria-hidden
-          className={`ctn-animated pointer-events-none absolute inset-0 origin-right rounded-[12px] border border-[var(--ctn-border)] bg-[var(--ctn-surface)] shadow-[0_0_12px_0_rgba(0,0,0,0.08)] transition-[opacity,transform] ease-out ${expanded ? "translate-x-0 opacity-100" : "translate-x-[8px] opacity-0"}`}
+          className={`ctn-animated pointer-events-none absolute inset-0 origin-right rounded-[var(--bc-radius-r4)] border border-[var(--ctn-border)] bg-[var(--ctn-surface)] shadow-[0_0_12px_0_rgba(0,0,0,0.08)] transition-[opacity,transform] ease-out ${expanded ? "translate-x-0 opacity-100" : "translate-x-[8px] opacity-0"}`}
           style={{ transitionDuration: `${TIMELINE_EXPAND_DURATION}ms` }}
         />
 
@@ -254,7 +254,7 @@ function ChatTimelineNavigator({ scrollRef, rounds, onJump }: ChatTimelineNaviga
             行 = [提问文本 | gap 8px | 刻度]，逐行水平对齐且只有一处纵向滚动条。 */}
         <div
           ref={trackRef}
-          className={`ctn-animated relative flex flex-col overflow-y-auto overflow-x-hidden transition-[padding] ease-out ${expanded ? "px-[8px] py-[8px]" : "p-0"}`}
+          className={`ctn-animated relative flex flex-col overflow-y-auto overflow-x-hidden transition-[padding] ease-out ${expanded ? "px-[var(--bc-space-s2)] py-[var(--bc-space-s2)]" : "p-[var(--bc-space-none)]"}`}
           style={{ maxHeight: `${TIMELINE_MAX_HEIGHT_VH}vh`, transitionDuration: `${TIMELINE_EXPAND_DURATION}ms` }}
         >
           {rounds.map((round, index) => {
@@ -272,14 +272,14 @@ function ChatTimelineNavigator({ scrollRef, rounds, onJump }: ChatTimelineNaviga
                 onClick={() => handleJump(index)}
                 onMouseEnter={() => setHoveredIndex(index)}
                 onMouseLeave={() => setHoveredIndex(null)}
-                className={`ctn-animated group relative flex w-full shrink-0 items-center justify-end gap-[8px] rounded-[8px] transition-[height,padding,background-color] ${isHovered && expanded ? "bg-[var(--ctn-row-hover)]" : "bg-transparent"} ${expanded ? "px-[8px]" : "px-0"}`}
+                className={`ctn-animated group relative flex w-full shrink-0 items-center justify-end gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] transition-[height,padding,background-color] ${isHovered && expanded ? "bg-[var(--ctn-row-hover)]" : "bg-transparent"} ${expanded ? "px-[var(--bc-space-s2)]" : "px-[var(--bc-space-none)]"}`}
                 style={{ height: `${rowHeight}px`, transitionDuration: `${TIMELINE_EXPAND_DURATION}ms` }}
               >
                 {/* 提问文本（Text Regular/T2 14/22，0.38；激活 T2 Medium/0.88）。
                     Figma：文字节点 horizontal=fill + textAlign=LEFT → 占满行内剩余宽度、短文本靠左，
                     不是 shrink-to-fit 贴刻度。收起时 width 归零隐藏，展开时 flex-1 撑满并单行省略。 */}
                 <span
-                  className={`ctn-animated min-w-0 overflow-hidden whitespace-nowrap text-left text-[14px] leading-[22px] tracking-[0.001em] text-ellipsis transition-[opacity,color,font-weight] ease-out ${expanded ? "flex-1 translate-x-0 opacity-100" : "w-0 flex-none -translate-x-[8px] opacity-0"} ${isActive ? "font-medium text-[var(--ctn-text-active)]" : "font-normal text-[var(--ctn-text)]"}`}
+                  className={`ctn-animated min-w-0 overflow-hidden whitespace-nowrap text-left text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.001em] text-ellipsis transition-[opacity,color,font-weight] ease-out ${expanded ? "flex-1 translate-x-0 opacity-100" : "w-0 flex-none -translate-x-[8px] opacity-0"} ${isActive ? "font-medium text-[var(--ctn-text-active)]" : "font-normal text-[var(--ctn-text)]"}`}
                   style={{ transitionDuration: `${TIMELINE_EXPAND_DURATION}ms` }}
                 >
                   {round.label}

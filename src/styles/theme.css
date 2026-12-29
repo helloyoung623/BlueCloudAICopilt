@@ -1,6 +1,55 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  /* Figma Radius, Space and Typography — exact design primitive sizes. */
+  --bc-radius-none: 0px;
+  --bc-radius-r1: 2px;
+  --bc-radius-r2: 4px;
+  --bc-radius-r3: 8px;
+  --bc-radius-r4: 12px;
+  --bc-radius-r5: 16px;
+  --bc-radius-r6: 20px;
+  --bc-radius-r7: 24px;
+  --bc-radius-full: 999999px;
+  --bc-space-none: 0px;
+  --bc-space-s1: 4px;
+  --bc-space-s2: 8px;
+  --bc-space-s3: 12px;
+  --bc-space-s4: 16px;
+  --bc-space-s5: 20px;
+  --bc-space-s6: 24px;
+  --bc-space-s7: 32px;
+  --bc-space-s8: 48px;
+  --bc-space-s9: 64px;
+  --bc-font-size-default-s1: 12px;
+  --bc-font-size-default-s2: 14px;
+  --bc-font-size-default-s3: 16px;
+  --bc-font-size-default-s4: 20px;
+  --bc-font-size-default-s5: 24px;
+  --bc-font-size-default-s6: 32px;
+  --bc-font-size-default-s7: 46px;
+  --bc-line-height-default-h1: 20px;
+  --bc-line-height-default-h2: 22px;
+  --bc-line-height-default-h3: 24px;
+  --bc-line-height-default-h4: 28px;
+  --bc-line-height-default-h5: 32px;
+  --bc-line-height-default-h6: 42px;
+  --bc-line-height-default-t7: 56px;
+  --bc-font-size-number-s1: 12px;
+  --bc-font-size-number-s2: 14px;
+  --bc-font-size-number-s3: 16px;
+  --bc-font-size-number-s4: 18px;
+  --bc-font-size-number-s5: 20px;
+  --bc-font-size-number-s6: 24px;
+  --bc-font-size-number-s7: 32px;
+  --bc-line-height-number-h1: 20px;
+  --bc-line-height-number-h2: 22px;
+  --bc-line-height-number-h3: 24px;
+  --bc-line-height-number-h4: 26px;
+  --bc-line-height-number-h5: 28px;
+  --bc-line-height-number-h6: 32px;
+  --bc-line-height-number-h7: 42px;
+
   /* Figma Component / Color semantic variables. See guidelines/Guidelines.md. */
   --bc-neutral-gray15-rgb: 24 24 24;
   /* Brand P6 is the source; Low Full applies independent semantic alpha. */
@@ -81,7 +130,7 @@
   --bc-content-secondary: rgb(var(--bc-neutral-gray15-rgb) / 60%);
   --bc-content-tertiary: rgb(var(--bc-neutral-gray15-rgb) / 38%);
   --bc-content-quaternary: rgb(var(--bc-neutral-gray15-rgb) / 26%);
-  --font-size: 16px;
+  --font-size: var(--bc-font-size-default-s3);
   --background: var(--bc-bg-gray-container);
   --foreground: var(--bc-content-primary);
   --card: #ffffff;
@@ -273,7 +322,7 @@ html.dark[data-os="win"] {
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
   --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-md: var(--bc-radius-r3);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
   --color-sidebar: var(--sidebar);

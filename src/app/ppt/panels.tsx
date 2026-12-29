@@ -38,7 +38,7 @@ function PptGenerationToggle({ selected, onChange, borderless = false }: { selec
       onClick={() => onChange(!selected)}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className={`shrink-0 box-border flex items-center gap-[4px] rounded-full px-[8px] py-[4px] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--bc-line-color-default)] focus-visible:ring-offset-2 ${borderless ? "border-0" : "border"} ${
+      className={`shrink-0 box-border flex items-center gap-[var(--bc-space-s1)] rounded-[var(--bc-radius-full)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--bc-line-color-default)] focus-visible:ring-offset-2 ${borderless ? "border-0" : "border"} ${
         selected
           ? `${borderless ? "" : "border-transparent"} bg-[var(--bc-bg-color-low-selected)] text-[color:var(--bc-content-color-default)]`
           : `${borderless ? "" : "border-[var(--bc-line-gray-light)]"} text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]`
@@ -57,7 +57,7 @@ function PptGenerationToggle({ selected, onChange, borderless = false }: { selec
           </svg>
         )}
       </span>
-      <span className="whitespace-nowrap text-[14px] leading-[22px] tracking-[0.014px] font-normal">{t("PPT生成")}</span>
+      <span className="whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] font-normal">{t("PPT生成")}</span>
     </button>
   );
 }
@@ -77,7 +77,7 @@ function WorkbenchToggle({ selected, onChange, borderless = false }: { selected:
       onClick={() => onChange(!selected)}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className={`shrink-0 box-border flex items-center gap-[4px] rounded-full px-[8px] py-[4px] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--bc-line-color-default)] focus-visible:ring-offset-2 ${borderless ? "border-0" : "border"} ${
+      className={`shrink-0 box-border flex items-center gap-[var(--bc-space-s1)] rounded-[var(--bc-radius-full)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--bc-line-color-default)] focus-visible:ring-offset-2 ${borderless ? "border-0" : "border"} ${
         selected
           ? `${borderless ? "" : "border-transparent"} bg-[var(--bc-bg-color-low-selected)] text-[color:var(--bc-content-color-default)]`
           : `${borderless ? "" : "border-[var(--bc-line-gray-light)]"} text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]`
@@ -95,7 +95,7 @@ function WorkbenchToggle({ selected, onChange, borderless = false }: { selected:
           </svg>
         )}
       </span>
-      <span className="whitespace-nowrap text-[14px] leading-[22px] tracking-[0.014px] font-normal">{t("构建工作台")}</span>
+      <span className="whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] font-normal">{t("构建工作台")}</span>
     </button>
   );
 }

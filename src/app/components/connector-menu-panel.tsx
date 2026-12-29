@@ -49,23 +49,23 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
   };
 
   return (
-    <div className="flex w-full flex-col py-[4px]">
+    <div className="flex w-full flex-col py-[var(--bc-space-s1)]">
       {rows.map(item => {
         const connected = isConnected(state, item.id);
         const enabled = isEnabled(state, item.id);
         const error = isError(state, item.id);
         const loading = loadingId === item.id;
         return (
-          <div key={item.id} role="menuitem" className={`relative flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] hover:bg-[var(--bc-bg-gray-hover)] ${error ? "z-20" : ""}`}>
+          <div key={item.id} role="menuitem" className={`relative flex h-[44px] w-full items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] hover:bg-[var(--bc-bg-gray-hover)] ${error ? "z-20" : ""}`}>
             <img src={item.icon} alt="" style={{ width: item.iconSize, height: item.iconSize }} className="shrink-0" />
-            <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t(item.name)}</span>
+            <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t(item.name)}</span>
                         {error ? (
               <SmallTip
                 side="top"
                 align="end"
                 hoverable
                 ariaLabel={t("连接异常，请重新验证")}
-                className="flex items-center gap-[8px]"
+                className="flex items-center gap-[var(--bc-space-s2)]"
                 label={
                   <>
                     <span>{t("连接异常，请重新验证")}</span>
@@ -73,7 +73,7 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                       type="button"
                       disabled={verifyingId === item.id}
                       onClick={() => verify(item.id)}
-                      className="cursor-pointer rounded-[4px] px-[4px] py-[2px] text-[12px] font-normal leading-[20px] text-[color:var(--bc-content-color-default)] transition-colors hover:bg-[var(--bc-bg-color-low-hover)] disabled:cursor-default disabled:opacity-60"
+                      className="cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[2px] text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] text-[color:var(--bc-content-color-default)] transition-colors hover:bg-[var(--bc-bg-color-low-hover)] disabled:cursor-default disabled:opacity-60"
                     >
                       {verifyingId === item.id ? t("验证中") : t("验证")}
                     </button>
@@ -84,10 +84,10 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                 <button
                   type="button"
                   aria-label={t("连接异常") + " " + t(item.name)}
-                  className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0 focus-visible:outline-none"
+                  className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-[var(--bc-space-none)] focus-visible:outline-none"
                 >
                   {verifyingId === item.id
-                    ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
+                    ? <span className="block size-[14px] animate-spin rounded-[var(--bc-radius-full)] border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
                     : <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />}
                 </button>
               </SmallTip>
@@ -98,7 +98,7 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                 aria-checked={enabled}
                 aria-label={`${t(enabled ? "关闭" : "启用")} ${t(item.name)}`}
                 onClick={() => toggleConnectorEnabled(item.id)}
-                className="flex shrink-0 cursor-pointer items-center border-0 bg-transparent p-0"
+                className="flex shrink-0 cursor-pointer items-center border-0 bg-transparent p-[var(--bc-space-none)]"
               >
                 <img src={enabled ? "/assets/connector-switch-on.svg" : "/assets/connector-switch-off.svg"} alt="" className="h-[12px] w-[24px]" />
               </button>
@@ -107,25 +107,25 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                 type="button"
                 disabled={loading}
                 onClick={() => connect(item.id, item.name)}
-                className={`flex h-[24px] translate-x-[4px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent px-[4px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-tertiary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] disabled:cursor-default disabled:hover:bg-transparent ${locale === "en" ? "w-[64px]" : "w-[40px]"}`}
+                className={`flex h-[24px] translate-x-[4px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] bg-transparent px-[var(--bc-space-s1)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] disabled:cursor-default disabled:hover:bg-transparent ${locale === "en" ? "w-[64px]" : "w-[40px]"}`}
               >
                 {loading
-                  ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
+                  ? <span className="block size-[14px] animate-spin rounded-[var(--bc-radius-full)] border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
                   : t("连接")}
               </button>
             )}
           </div>
         );
       })}
-      <div role="separator" className="mx-[8px] h-px bg-[var(--bc-line-gray-light)]" />
+      <div role="separator" className="mx-[var(--bc-space-s2)] h-px bg-[var(--bc-line-gray-light)]" />
       <button
         type="button"
         role="menuitem"
         onClick={onManage}
-        className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left font-normal hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"
+        className="flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] text-left font-normal hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"
       >
         <img src="/assets/connector-manage-icon.svg" alt="" className="size-[16px] shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("管理连接器")}</span>
+        <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("管理连接器")}</span>
       </button>
     </div>
   );

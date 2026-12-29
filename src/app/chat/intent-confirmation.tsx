@@ -67,22 +67,22 @@ export function IntentAnsweredQuestions({ group, variant = "standalone" }: { gro
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(value => !value)}
-        className={`group flex w-fit max-w-full items-center gap-[8px] rounded-[4px] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--bc-line-color-default)] ${inProcess ? "text-[color:var(--bc-content-secondary)] transition-colors hover:text-[color:var(--bc-content-primary)] [&_path]:transition-[fill-opacity] hover:[&_path]:[fill-opacity:0.88]" : ""}`}
+        className={`group flex w-fit max-w-full items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r2)] text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--bc-line-color-default)] ${inProcess ? "text-[color:var(--bc-content-secondary)] transition-colors hover:text-[color:var(--bc-content-primary)] [&_path]:transition-[fill-opacity] hover:[&_path]:[fill-opacity:0.88]" : ""}`}
       >
         <img src="/assets/react-question.svg" alt="" className={`size-[16px] shrink-0 opacity-[0.38] ${inProcess ? "transition-opacity group-hover:opacity-[0.88] group-focus-visible:opacity-[0.88]" : ""}`} />
-        <span className={`whitespace-nowrap text-[14px] font-normal leading-[22px] ${inProcess ? "" : "text-[color:var(--bc-content-primary)]"}`}>{t("用户已回答问题")}</span>
+        <span className={`whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] ${inProcess ? "" : "text-[color:var(--bc-content-primary)]"}`}>{t("用户已回答问题")}</span>
         <span aria-hidden className={`flex shrink-0 transition-[opacity,transform] ${open ? "rotate-90 opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"}`}>
           <TaskIcon type="chevron" expanded={false} />
         </span>
       </button>
       {open && (
-        <div data-testid="intent-answer-detail" className="mt-[8px] ml-[24px] flex flex-col gap-[16px] rounded-[12px] bg-[var(--bc-bg-gray-default)] px-[16px] py-[12px]">
+        <div data-testid="intent-answer-detail" className="mt-[var(--bc-space-s2)] ml-[var(--bc-space-s6)] flex flex-col gap-[var(--bc-space-s4)] rounded-[var(--bc-radius-r4)] bg-[var(--bc-bg-gray-default)] px-[var(--bc-space-s4)] py-[var(--bc-space-s3)]">
           {answers.map(({ question, answer }) => (
-            <div key={question.id} className="flex flex-col gap-[4px]">
-              <p className="text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)] [overflow-wrap:anywhere]">{question.title}</p>
+            <div key={question.id} className="flex flex-col gap-[var(--bc-space-s1)]">
+              <p className="text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] [overflow-wrap:anywhere]">{question.title}</p>
               {answer.skipped
-                ? <p className="text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-tertiary)]">{t("跳过")}</p>
-                : <p className="whitespace-pre-wrap text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)] [overflow-wrap:anywhere]">{answer.text}</p>}
+                ? <p className="text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)]">{t("跳过")}</p>
+                : <p className="whitespace-pre-wrap text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] [overflow-wrap:anywhere]">{answer.text}</p>}
             </div>
           ))}
         </div>
@@ -101,9 +101,9 @@ export function IntentConfirmationCard({ group, onChange, onSubmit, onCancel }: 
   const composing = useRef(false);
   const otherInput = useRef<HTMLInputElement>(null);
   if (group.questions.length > 4 || group.questions.some(exceedsOptionLimit)) {
-    return <section aria-label="确认问题" data-testid="intent-confirmation" className="w-full rounded-[16px] border border-[var(--bc-line-gray-default)] bg-white p-[16px]">
-      <p role="alert" className="text-[14px] text-[color:var(--bc-content-primary)]">此问题组超出数量限制，无法显示。请关闭后重新发起请求。</p>
-      <button type="button" onClick={onCancel} className="mt-[12px] rounded-[8px] border border-[var(--bc-line-gray-default)] px-[16px] py-[5px] text-[14px] font-normal">关闭</button>
+    return <section aria-label="确认问题" data-testid="intent-confirmation" className="w-full rounded-[var(--bc-radius-r5)] border border-[var(--bc-line-gray-default)] bg-white p-[var(--bc-space-s4)]">
+      <p role="alert" className="text-[length:var(--bc-font-size-default-s2)] text-[color:var(--bc-content-primary)]">此问题组超出数量限制，无法显示。请关闭后重新发起请求。</p>
+      <button type="button" onClick={onCancel} className="mt-[var(--bc-space-s3)] rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-s4)] py-[5px] text-[length:var(--bc-font-size-default-s2)] font-normal">关闭</button>
     </section>;
   }
   const question = group.questions[group.current];
@@ -149,28 +149,28 @@ export function IntentConfirmationCard({ group, onChange, onSubmit, onCancel }: 
         event.preventDefault();
         if (answerValid && !event.repeat) finishOrAdvance(withAnswer({ ...answer, skipped: false }));
       }}
-      className="w-full overflow-hidden rounded-[16px] border border-[var(--bc-line-gray-default)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(24,24,24,0.08)]"
+      className="w-full overflow-hidden rounded-[var(--bc-radius-r5)] border border-[var(--bc-line-gray-default)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(24,24,24,0.08)]"
     >
-      <header className="flex items-center gap-[8px] p-[16px]">
-        <h2 className="min-w-0 flex-1 text-[16px] font-medium leading-[24px] text-[color:var(--bc-content-primary)]">{question.title}</h2>
-        {multi && <div className="flex items-center gap-[4px]" aria-label="问题进度">
-          <button type="button" aria-label="上一个问题" disabled={group.current === 0} onClick={() => onChange({ ...group, current: group.current - 1 })} className="rounded-[4px] p-[4px] hover:bg-[var(--bc-bg-gray-hover)]"><img src={group.current === 0 ? "/assets/question-up.svg" : "/assets/question-up-active.svg"} alt="" /></button>
-          <span className="text-[14px] leading-[22px]">{group.current + 1}/{group.questions.length}</span>
-          <button type="button" aria-label="下一个问题" disabled={group.current === group.questions.length - 1} onClick={() => onChange({ ...group, current: group.current + 1 })} className="rounded-[4px] p-[4px] hover:bg-[var(--bc-bg-gray-hover)]"><img src={group.current === group.questions.length - 1 ? "/assets/question-down-disabled.svg" : "/assets/question-down.svg"} alt="" /></button>
+      <header className="flex items-center gap-[var(--bc-space-s2)] p-[var(--bc-space-s4)]">
+        <h2 className="min-w-0 flex-1 text-[length:var(--bc-font-size-default-s3)] font-medium leading-[var(--bc-line-height-default-h3)] text-[color:var(--bc-content-primary)]">{question.title}</h2>
+        {multi && <div className="flex items-center gap-[var(--bc-space-s1)]" aria-label="问题进度">
+          <button type="button" aria-label="上一个问题" disabled={group.current === 0} onClick={() => onChange({ ...group, current: group.current - 1 })} className="rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)]"><img src={group.current === 0 ? "/assets/question-up.svg" : "/assets/question-up-active.svg"} alt="" /></button>
+          <span className="text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)]">{group.current + 1}/{group.questions.length}</span>
+          <button type="button" aria-label="下一个问题" disabled={group.current === group.questions.length - 1} onClick={() => onChange({ ...group, current: group.current + 1 })} className="rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)]"><img src={group.current === group.questions.length - 1 ? "/assets/question-down-disabled.svg" : "/assets/question-down.svg"} alt="" /></button>
         </div>}
-        <button type="button" aria-label="关闭确认问题" onClick={onCancel} className="rounded-[4px] p-[4px] hover:bg-[var(--bc-bg-gray-hover)]"><img src="/assets/question-close.svg" alt="" /></button>
+        <button type="button" aria-label="关闭确认问题" onClick={onCancel} className="rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)]"><img src="/assets/question-close.svg" alt="" /></button>
       </header>
       {question.type === "text" ? (
-        <div className="px-[16px]"><textarea key={question.id} autoFocus aria-label="请输入回答" placeholder="请输入" value={answer.text} maxLength={2000} onChange={event => onChange(withAnswer({ ...answer, text: event.target.value, skipped: false }))} className="min-h-[72px] w-full rounded-[8px] border border-[var(--bc-line-gray-default)] p-[8px] text-[14px] leading-[22px] outline-none focus:border-[var(--bc-line-color-default)]" /></div>
+        <div className="px-[var(--bc-space-s4)]"><textarea key={question.id} autoFocus aria-label="请输入回答" placeholder="请输入" value={answer.text} maxLength={2000} onChange={event => onChange(withAnswer({ ...answer, text: event.target.value, skipped: false }))} className="min-h-[72px] w-full rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] p-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] outline-none focus:border-[var(--bc-line-color-default)]" /></div>
       ) : (
-        <div className={`flex flex-col gap-[4px] px-[8px] ${!showSkip && question.type === "single" ? "pb-[8px]" : ""}`}>
+        <div className={`flex flex-col gap-[var(--bc-space-s1)] px-[var(--bc-space-s2)] ${!showSkip && question.type === "single" ? "pb-[var(--bc-space-s2)]" : ""}`}>
           {options.map((option, index) => question.type === "single" ? (
-            <button type="button" key={option} data-question-option={index} aria-pressed={answer.values.includes(option)} onClick={() => selectSingle(option)} className={`group flex min-h-[48px] w-full items-center gap-[8px] rounded-[8px] p-[8px] text-left text-[14px] font-normal text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] ${answer.values.includes(option) ? "bg-[var(--bc-bg-gray-selected)]" : ""}`}>
+            <button type="button" key={option} data-question-option={index} aria-pressed={answer.values.includes(option)} onClick={() => selectSingle(option)} className={`group flex min-h-[48px] w-full items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] p-[var(--bc-space-s2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] ${answer.values.includes(option) ? "bg-[var(--bc-bg-gray-selected)]" : ""}`}>
               <span className="w-[16px] text-center font-['TCloudNumber:Regular'] text-[color:var(--bc-content-tertiary)]">{index + 1}</span><span className="min-w-0 flex-1">{option}</span>
               <img src={multi ? "/assets/question-next.svg" : "/assets/question-enter.svg"} alt="" className="invisible group-hover:visible group-focus-visible:visible" />
             </button>
           ) : (
-            <label key={option} className="flex min-h-[48px] cursor-pointer items-center gap-[8px] rounded-[8px] p-[8px] text-[14px] font-normal text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
+            <label key={option} className="flex min-h-[48px] cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] p-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] font-normal text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
               <span className="relative shrink-0">
                 <input type="checkbox" checked={answer.values.includes(option)} onChange={event => onChange(withAnswer({ ...answer, skipped: false, values: event.target.checked ? [...answer.values, option] : answer.values.filter(item => item !== option) }))} className="peer absolute inset-0 size-[16px] cursor-pointer opacity-0" />
                 <img src={answer.values.includes(option) ? "/assets/question-checkbox-checked.svg" : "/assets/question-checkbox.svg"} alt="" className="peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--bc-line-color-default)]" />
@@ -178,18 +178,18 @@ export function IntentConfirmationCard({ group, onChange, onSubmit, onCancel }: 
               {option}
             </label>
           ))}
-          {allowOther && <div onClick={() => otherInput.current?.focus()} className="flex min-h-[48px] cursor-text items-center gap-[8px] rounded-[8px] p-[8px] text-[14px] font-normal hover:bg-[var(--bc-bg-gray-hover)] focus-within:bg-[var(--bc-bg-gray-hover)]">
-            {question.type === "single" ? <span className="w-[16px] text-center font-['TCloudNumber:Regular'] text-[color:var(--bc-content-tertiary)]">{options.length + 1}</span> : <button type="button" aria-label="输入其他" onClick={() => otherInput.current?.focus()} className="shrink-0 rounded-[2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--bc-line-color-default)]">
+          {allowOther && <div onClick={() => otherInput.current?.focus()} className="flex min-h-[48px] cursor-text items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] p-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] font-normal hover:bg-[var(--bc-bg-gray-hover)] focus-within:bg-[var(--bc-bg-gray-hover)]">
+            {question.type === "single" ? <span className="w-[16px] text-center font-['TCloudNumber:Regular'] text-[color:var(--bc-content-tertiary)]">{options.length + 1}</span> : <button type="button" aria-label="输入其他" onClick={() => otherInput.current?.focus()} className="shrink-0 rounded-[var(--bc-radius-r1)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--bc-line-color-default)]">
               <img src={answer.otherSelected && answer.other.trim() ? "/assets/question-checkbox-checked.svg" : "/assets/question-checkbox.svg"} alt="" />
             </button>}
-            <input ref={otherInput} aria-label="其他" placeholder="其他…" value={answer.other} maxLength={2000} onChange={event => onChange(withAnswer({ ...answer, values: question.type === "single" ? [] : answer.values, other: event.target.value, otherSelected: Boolean(event.target.value.trim()), skipped: false }))} className="min-w-0 flex-1 bg-transparent text-[14px] font-normal text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]" />
-            {question.type === "single" && Boolean(answer.other.trim()) && <button type="button" onClick={event => { event.stopPropagation(); finishOrAdvance(withAnswer({ ...answer, skipped: false })); }} className="rounded-[8px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]">{actionLabel}</button>}
+            <input ref={otherInput} aria-label="其他" placeholder="其他…" value={answer.other} maxLength={2000} onChange={event => onChange(withAnswer({ ...answer, values: question.type === "single" ? [] : answer.values, other: event.target.value, otherSelected: Boolean(event.target.value.trim()), skipped: false }))} className="min-w-0 flex-1 bg-transparent text-[length:var(--bc-font-size-default-s2)] font-normal text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]" />
+            {question.type === "single" && Boolean(answer.other.trim()) && <button type="button" onClick={event => { event.stopPropagation(); finishOrAdvance(withAnswer({ ...answer, skipped: false })); }} className="rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]">{actionLabel}</button>}
           </div>}
         </div>
       )}
-      {(showSkip || question.type !== "single") && <div className={`flex justify-end gap-[12px] px-[16px] pb-[16px] ${question.type === "single" ? "pt-[12px]" : "pt-[8px]"}`}>
-        {showSkip && <button type="button" onClick={() => finishOrAdvance(withAnswer({ ...blankAnswer(), skipped: true }))} className="rounded-[8px] border border-[var(--bc-line-gray-default)] px-[16px] py-[5px] text-[14px] font-normal hover:bg-[var(--bc-bg-gray-hover)]">跳过</button>}
-        {question.type !== "single" && <button type="button" disabled={!answerValid} onClick={() => finishOrAdvance(withAnswer({ ...answer, skipped: false }))} className="rounded-[8px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:text-[color:var(--bc-content-fixed-white-secondary)]">{actionLabel}</button>}
+      {(showSkip || question.type !== "single") && <div className={`flex justify-end gap-[var(--bc-space-s3)] px-[var(--bc-space-s4)] pb-[var(--bc-space-s4)] ${question.type === "single" ? "pt-[var(--bc-space-s3)]" : "pt-[var(--bc-space-s2)]"}`}>
+        {showSkip && <button type="button" onClick={() => finishOrAdvance(withAnswer({ ...blankAnswer(), skipped: true }))} className="rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-s4)] py-[5px] text-[length:var(--bc-font-size-default-s2)] font-normal hover:bg-[var(--bc-bg-gray-hover)]">跳过</button>}
+        {question.type !== "single" && <button type="button" disabled={!answerValid} onClick={() => finishOrAdvance(withAnswer({ ...answer, skipped: false }))} className="rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[5px] text-[length:var(--bc-font-size-default-s2)] font-normal text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:text-[color:var(--bc-content-fixed-white-secondary)]">{actionLabel}</button>}
       </div>}
     </section>
   );

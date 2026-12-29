@@ -27,14 +27,14 @@ export function UsageNoticeBanner() {
       role="status"
       aria-live="polite"
       data-usage-notice={usageNotice}
-      className={`mx-auto w-full px-[12px] py-[8px] shadow-[0_0_12px_rgba(24,24,24,0.08)] ${expired ? "rounded-[12px]" : "rounded-[16px]"}`}
+      className={`mx-auto w-full px-[var(--bc-space-s3)] py-[var(--bc-space-s2)] shadow-[0_0_12px_rgba(24,24,24,0.08)] ${expired ? "rounded-[var(--bc-radius-r4)]" : "rounded-[var(--bc-radius-r5)]"}`}
       style={{ background: "linear-gradient(90deg, rgba(254, 249, 236, 1) 0%, rgba(255, 255, 255, 1) 100%)" }}
     >
-      <div className="flex items-center gap-[8px]">
+      <div className="flex items-center gap-[var(--bc-space-s2)]">
         <img src={expired ? "/assets/plan-expired.svg" : "/assets/usage-exhausted.svg"} alt="" width="16" height="16" className="size-[16px] shrink-0" />
-        <span className="min-w-0 flex-1 text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)]">{title}</span>
+        <span className="min-w-0 flex-1 text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{title}</span>
       </div>
-      <p className="pl-[24px] text-[12px] font-normal leading-[20px] text-[color:var(--bc-content-tertiary)]">{description}</p>
+      <p className="pl-[var(--bc-space-s6)] text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] text-[color:var(--bc-content-tertiary)]">{description}</p>
     </div>
   );
 }

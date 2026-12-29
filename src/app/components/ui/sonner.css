@@ -27,15 +27,15 @@
   min-width: 113px;
   max-width: 100%;
   min-height: 44px;
-  padding: 8px 16px 8px 8px;
-  gap: 8px;
+  padding: var(--bc-space-s2) var(--bc-space-s4) var(--bc-space-s2) var(--bc-space-s2);
+  gap: var(--bc-space-s2);
   border: 1px solid #1e63f5;
-  border-radius: 999999px;
+  border-radius: var(--bc-radius-full);
   background: white;
   color: var(--bc-content-primary);
   box-shadow: 0 0 4px rgba(0, 0, 0, 0.08);
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--bc-font-size-default-s2);
+  line-height: var(--bc-line-height-default-h2);
   letter-spacing: 0.014px;
 }
 
@@ -58,7 +58,7 @@
 .toaster [data-sonner-toast][data-styled='true'] [data-icon] {
   width: 24px;
   height: 24px;
-  margin: 0;
+  margin: var(--bc-space-none);
 }
 
 .toaster [data-icon] .sonner-loader {
@@ -72,26 +72,26 @@
 
 .toaster [data-sonner-toast][data-styled='true'] [data-title] {
   font-weight: 400;
-  line-height: 22px;
+  line-height: var(--bc-line-height-default-h2);
 }
 
 .toaster [data-sonner-toast][data-styled='true'] [data-description] {
   color: var(--bc-content-secondary);
-  line-height: 22px;
+  line-height: var(--bc-line-height-default-h2);
 }
 
 .toaster [data-sonner-toast][data-styled='true']:has([data-button], [data-close-button]) {
   min-width: 178px;
-  padding-right: 8px;
+  padding-right: var(--bc-space-s2);
   box-shadow: 0 0 6px rgba(0, 0, 0, 0.08);
 }
 
 .toaster [data-sonner-toast][data-styled='true'] [data-button] {
   height: auto;
   min-height: 28px;
-  margin: 0 0 0 24px;
-  padding: 3px 4px;
-  border-radius: 4px;
+  margin: var(--bc-space-none) var(--bc-space-none) var(--bc-space-none) var(--bc-space-s6);
+  padding: 3px var(--bc-space-s1);
+  border-radius: var(--bc-radius-r2);
   background: transparent;
   color: #1e63f5;
   font: inherit;
@@ -100,7 +100,7 @@
 }
 
 .toaster [data-sonner-toast][data-styled='true'] [data-button] ~ [data-button] {
-  margin-left: 0;
+  margin-left: var(--bc-space-none);
 }
 
 .toaster [data-sonner-toast][data-styled='true'] [data-close-button] {
@@ -109,16 +109,16 @@
   flex-shrink: 0;
   width: 24px;
   height: 24px;
-  margin-left: 24px;
-  padding: 4px;
+  margin-left: var(--bc-space-s6);
+  padding: var(--bc-space-s1);
   border: none;
-  border-radius: 4px;
+  border-radius: var(--bc-radius-r2);
   background: transparent;
   transform: none;
 }
 
 .toaster [data-sonner-toast][data-styled='true']:has([data-button]) [data-close-button] {
-  margin-left: 0;
+  margin-left: var(--bc-space-none);
 }
 
 .toaster [data-sonner-toast][data-styled='true'] [data-button]:hover,

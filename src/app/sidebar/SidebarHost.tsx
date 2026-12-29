@@ -44,7 +44,7 @@ export function SidebarHost({ isMobile, sidebarOpen, foldAnimating = false, onDr
         <SheetContent
           side="left"
           aria-describedby={undefined}
-          className="max-w-full gap-0 border-0 p-0 shadow-none [&>button]:hidden"
+          className="max-w-full gap-[var(--bc-space-none)] border-0 p-[var(--bc-space-none)] shadow-none [&>button]:hidden"
           style={{ width: SIDEBAR_WIDTH_WIDE }}
         >
           <SheetTitle className="sr-only">{t("导航")}</SheetTitle>

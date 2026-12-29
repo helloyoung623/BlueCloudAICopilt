@@ -2273,7 +2273,7 @@ export default function App() {
       {/* main content: header always at App level so sidebar can never affect it */}
       <div
         ref={detailContentRef}
-        className="chat-layout relative z-20 flex min-h-0 min-w-[320px] flex-1 flex-col bg-white p-0"
+        className="chat-layout relative z-20 flex min-h-0 min-w-[320px] flex-1 flex-col bg-white p-[var(--bc-space-none)]"
 
       >
         {/* 首页背景层（点阵 + 开场 5s shader 光效）：挂在主内容区最外层，absolute inset-0

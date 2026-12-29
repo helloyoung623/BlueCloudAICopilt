@@ -1,8 +1,8 @@
 .library-surface {
   font-family: var(--app-font-sans);
-  font-size: 14px;
+  font-size: var(--bc-font-size-default-s2);
   font-weight: 400;
-  line-height: 22px;
+  line-height: var(--bc-line-height-default-h2);
   letter-spacing: 0.014px;
   color: var(--bc-content-primary);
 }
@@ -24,30 +24,29 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
-  padding: 0 24px;
+  padding: var(--bc-space-none) var(--bc-space-s6);
   container: library / inline-size;
 }
 
 /* 页头（标题 + 搜索 + 筛选）复用项目页共享 ListPageHeader，样式与交互以项目页为准 */
-.library-filter-trigger { position: relative; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 4px; }
+.library-filter-trigger { position: relative; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: var(--bc-radius-r2); }
 .library-filter-trigger:hover { background: var(--bc-bg-gray-hover); }
 .library-filter-trigger.library-filter-active { background: var(--bc-bg-color-low-selected); }
 /* 生效字段数角标：只出现在支持筛选且有条件的层级，数字按字段（格式/时间/状态/上传人）计 */
-.library-filter-badge { position: absolute; top: -4px; right: -4px; display: flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #1e63f5; color: #fff; font-size: 10px; line-height: 16px; font-weight: var(--font-weight-medium); }
-.library-filter-title { padding: 4px 8px 0; font-size: 14px; font-weight: var(--font-weight-medium); line-height: 22px; letter-spacing: 0.014px; color: var(--bc-content-primary); }
+.library-filter-title { padding: var(--bc-space-s1) var(--bc-space-s2) var(--bc-space-none); font-size: var(--bc-font-size-default-s2); font-weight: var(--font-weight-medium); line-height: var(--bc-line-height-default-h2); letter-spacing: 0.014px; color: var(--bc-content-primary); }
 
 /* 列表向右延伸抵消 .library-view 的右内边距 → 滚动条贴视口最右缘 */
 .library-list { display: flex; flex: 1; flex-direction: column; min-height: 0; margin-right: -24px; overflow: hidden; container: library-list / inline-size; }
 /* 用等量 padding-right 抵消延伸量，表格居中基准不变，与页头保持对齐 */
-.library-scroll { min-height: 0; flex: 1; overflow-y: auto; padding-right: 24px; }
-.library-table { width: 100%; max-width: 960px; margin: 0 auto; table-layout: fixed; border-collapse: collapse; text-align: left; }
+.library-scroll { min-height: 0; flex: 1; overflow-y: auto; padding-right: var(--bc-space-s6); }
+.library-table { width: 100%; max-width: 960px; margin: var(--bc-space-none) auto; table-layout: fixed; border-collapse: collapse; text-align: left; }
 .library-table .library-col-source,
 .library-table .library-col-time,
 .library-table .library-col-size { width: 168px; }
-.library-table th { height: 40px; padding: 0 8px; font-weight: 400; color: var(--bc-content-secondary); }
+.library-table th { height: 40px; padding: var(--bc-space-none) var(--bc-space-s2); font-weight: 400; color: var(--bc-content-secondary); }
 /* 表头固定在滚动容器顶部，只有下面的数据行滚动 */
 .library-table thead th { position: sticky; top: 0; z-index: 2; background: var(--bc-bg-gray-container); }
-.library-table td { height: 48px; padding: 0 8px; border-top: 1px solid var(--bc-line-gray-light); }
+.library-table td { height: 48px; padding: var(--bc-space-none) var(--bc-space-s2); border-top: 1px solid var(--bc-line-gray-light); }
 .library-table tbody tr { position: relative; }
 /* hover / 聚焦 / 菜单打开：整行铺 #F2F2F2 + 8px 圆角（Figma 9234:27120 hover bg，替代旧的投影）。
    border-collapse 下圆角落在首末 td 上；白底操作按钮的渐隐同步改成 #F2F2F2，避免在灰底上露出白边。 */
@@ -62,11 +61,11 @@
 }
 .library-table tbody tr:hover td:first-child,
 .library-table tbody tr:focus-within td:first-child,
-.library-table tbody tr[data-menu-open] td:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+.library-table tbody tr[data-menu-open] td:first-child { border-top-left-radius: var(--bc-radius-r3); border-bottom-left-radius: var(--bc-radius-r3); }
 .library-table tbody tr:hover td:last-child,
 .library-table tbody tr:focus-within td:last-child,
-.library-table tbody tr[data-menu-open] td:last-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
-.library-filename { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.library-table tbody tr[data-menu-open] td:last-child { border-top-right-radius: var(--bc-radius-r3); border-bottom-right-radius: var(--bc-radius-r3); }
+.library-filename { display: flex; min-width: 0; align-items: center; gap: var(--bc-space-s2); }
 .library-row-action {
   position: absolute;
   right: 8px;
@@ -77,7 +76,7 @@
   width: 24px;
   height: 24px;
   transform: translateY(-50%);
-  border-radius: 4px;
+  border-radius: var(--bc-radius-r2);
   background: var(--bc-bg-gray-hover-opaque);
   box-shadow: -8px 0 8px var(--bc-bg-gray-hover-opaque);
   opacity: 0;
@@ -89,7 +88,7 @@
 
 .library-empty { position: absolute; top: calc(50% - 154px); left: 50%; display: flex; flex-direction: column; align-items: center; width: min(320px, 100%); transform: translate(-50%, -50%); pointer-events: none; }
 .library-empty > img { width: 320px; max-width: 100%; height: auto; margin-bottom: -54px; object-fit: contain; }
-.library-empty > span { padding-bottom: 32px; color: var(--bc-content-tertiary); font-family: var(--app-font-sans); font-weight: var(--font-weight-medium); }
+.library-empty > span { padding-bottom: var(--bc-space-s7); color: var(--bc-content-tertiary); font-family: var(--app-font-sans); font-weight: var(--font-weight-medium); }
 
 /* 无结果时的恢复操作：按钮排在插图下方，样式沿用项目里的主按钮（#1e63f5 / hover #4788ff / active #0e45cf）。
    按钮比纯文案多出一行，把整体定位下移 16px，插图仍然落在原来的视觉位置。 */
@@ -99,8 +98,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 5px 16px;
-  border-radius: 4px;
+  padding: 5px var(--bc-space-s4);
+  border-radius: var(--bc-radius-r2);
   background: var(--bc-bg-color-full-default);
   color: var(--bc-content-fixed-white-primary);
 }
@@ -109,9 +108,9 @@
 /* 焦点环画在按钮外侧，蓝色按钮上才看得见（盖过 .library-surface button 的内描边规则） */
 .library-surface button.library-empty-action:focus-visible { outline: 2px solid var(--bc-line-color-default); outline-offset: 2px; }
 
-.library-filter-menu { width: 240px; padding: 8px; border-radius: 12px; background: white; font-family: var(--app-font-sans); box-shadow: inset 0 0 0 1px #f2f2f2, 0 0 12px rgba(0, 0, 0, 0.08); }
-.library-filter-heading { padding: 12px 8px 0; font-size: 12px; line-height: 20px; letter-spacing: 0.012px; color: var(--bc-content-tertiary); }
-.library-filter-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 44px; padding: 11px 8px; border-radius: 8px; text-align: left; }
+.library-filter-menu { width: 240px; padding: var(--bc-space-s2); border-radius: var(--bc-radius-r4); background: white; font-family: var(--app-font-sans); box-shadow: inset 0 0 0 1px #f2f2f2, 0 0 12px rgba(0, 0, 0, 0.08); }
+.library-filter-heading { padding: var(--bc-space-s3) var(--bc-space-s2) var(--bc-space-none); font-size: var(--bc-font-size-default-s1); line-height: var(--bc-line-height-default-h1); letter-spacing: 0.012px; color: var(--bc-content-tertiary); }
+.library-filter-item { display: flex; align-items: center; justify-content: space-between; gap: var(--bc-space-s2); width: 100%; height: 44px; padding: var(--bc-space-none) var(--bc-space-s2); border-radius: var(--bc-radius-r3); text-align: left; }
 .library-filter-item:hover,
 .library-value-row:hover,
 .library-value-row:focus-within { background: var(--bc-bg-gray-hover); }
@@ -120,14 +119,14 @@
 /* 「已选值」行：自定义时间 / 上传人 共用同一套交互（Figma 10045:64279）
    —— 选中后行内显示摘要 + 对勾，hover / 聚焦时右侧出现「编辑 + 删除」，
    文字让出 64px 由操作区覆盖，避免两者重叠。 */
-.library-value-row { position: relative; border-radius: 8px; }
-.library-value-text { padding-right: 32px; }
+.library-value-row { position: relative; border-radius: var(--bc-radius-r3); }
+.library-value-text { padding-right: var(--bc-space-s7); }
 .library-value-check { position: absolute; right: 8px; top: 14px; pointer-events: none; }
-.library-value-actions { position: absolute; right: 8px; top: 10px; display: flex; gap: 4px; visibility: hidden; background: var(--bc-bg-gray-hover-opaque); }
-.library-value-actions button { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 4px; border-radius: 4px; }
+.library-value-actions { position: absolute; right: 8px; top: 10px; display: flex; gap: var(--bc-space-s1); visibility: hidden; background: var(--bc-bg-gray-hover-opaque); }
+.library-value-actions button { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: var(--bc-space-s1); border-radius: var(--bc-radius-r2); }
 .library-value-actions button:hover { background: var(--bc-bg-gray-hover); }
 .library-value-row[data-selected]:hover .library-value-text,
-.library-value-row[data-selected]:focus-within .library-value-text { padding-right: 64px; font-weight: 400; }
+.library-value-row[data-selected]:focus-within .library-value-text { padding-right: var(--bc-space-s9); font-weight: 400; }
 .library-value-row:hover .library-value-actions,
 .library-value-row:focus-within .library-value-actions { visibility: visible; }
 .library-value-row[data-selected]:hover .library-value-check,
@@ -140,23 +139,23 @@
 .library-value-row[data-editing] .library-value-actions button:hover { background: transparent; }
 
 /* 上传人「选择成员」面板（Figma 10045:64210）：搜索框 + 成员胶囊列表 */
-.library-owner-picker { width: 240px; padding: 4px 8px 8px; border-radius: 12px; background: white; font-family: var(--app-font-sans); box-shadow: inset 0 0 0 1px #f2f2f2, 0 0 12px rgba(0, 0, 0, 0.08); }
-.library-owner-search { display: flex; align-items: center; gap: 8px; height: 32px; margin: 4px 8px 8px; border-bottom: 1px solid #e6e6e6; }
+.library-owner-picker { width: 240px; padding: var(--bc-space-s1) var(--bc-space-s2) var(--bc-space-s2); border-radius: var(--bc-radius-r4); background: white; font-family: var(--app-font-sans); box-shadow: inset 0 0 0 1px #f2f2f2, 0 0 12px rgba(0, 0, 0, 0.08); }
+.library-owner-search { display: flex; align-items: center; gap: var(--bc-space-s2); height: 32px; margin: var(--bc-space-s1) var(--bc-space-s2) var(--bc-space-s2); border-bottom: 1px solid #e6e6e6; }
 .library-owner-search:focus-within { border-bottom-color: #1e63f5; }
-.library-owner-search input { min-width: 0; flex: 1; background: transparent; font-size: 14px; line-height: 22px; font-weight: 400; letter-spacing: 0.014px; color: var(--bc-content-primary); outline: none; }
+.library-owner-search input { min-width: 0; flex: 1; background: transparent; font-size: var(--bc-font-size-default-s2); line-height: var(--bc-line-height-default-h2); font-weight: 400; letter-spacing: 0.014px; color: var(--bc-content-primary); outline: none; }
 .library-owner-search input::placeholder { color: var(--bc-content-quaternary); font-weight: 400; }
 .library-owner-list { max-height: 264px; overflow-y: auto; }
-.library-owner-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 44px; padding: 10px 8px; border-radius: 8px; }
+.library-owner-option { display: flex; align-items: center; justify-content: space-between; gap: var(--bc-space-s2); width: 100%; height: 44px; padding: 10px var(--bc-space-s2); border-radius: var(--bc-radius-r3); }
 .library-owner-option:hover { background: var(--bc-bg-gray-hover); }
-.library-owner-empty { padding: 10px 8px; font-size: 14px; line-height: 22px; color: var(--bc-content-tertiary); }
+.library-owner-empty { padding: 10px var(--bc-space-s2); font-size: var(--bc-font-size-default-s2); line-height: var(--bc-line-height-default-h2); color: var(--bc-content-tertiary); }
 /* 双月并排浮层（Figma 9830:74921 / 9849:42184） */
 .library-calendar-popover {
   display: flex;
   align-items: stretch;
   width: max-content;
-  padding: 0;
+  padding: var(--bc-space-none);
   background: white;
-  border-radius: 8px;
+  border-radius: var(--bc-radius-r3);
   box-shadow: 0 0 12px rgba(0, 0, 0, 0.08);
   overflow: hidden;
 }
@@ -164,21 +163,21 @@
   width: 288px;
   box-sizing: border-box;
   flex-shrink: 0;
-  padding: 16px;
+  padding: var(--bc-space-s4);
 }
 .library-cal-month + .library-cal-month { border-left: 1px solid #f2f2f2; }
 .library-cal-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-bottom: 12px;
+  gap: var(--bc-space-s2);
+  padding-bottom: var(--bc-space-s3);
 }
 .library-cal-head > span {
   flex: 1;
   font-family: var(--app-font-sans);
-  font-size: 16px;
+  font-size: var(--bc-font-size-default-s3);
   font-weight: var(--font-weight-medium);
-  line-height: 24px;
+  line-height: var(--bc-line-height-default-h3);
   text-align: center;
   white-space: nowrap;
 }
@@ -191,12 +190,12 @@
   flex-shrink: 0;
 }
 .library-cal-divider { height: 1px; background: #f2f2f2; }
-.library-cal-weekdays { display: flex; width: 100%; margin-top: 8px; }
+.library-cal-weekdays { display: flex; width: 100%; margin-top: var(--bc-space-s2); }
 .library-cal-weekdays > span {
   flex: 1;
-  font-size: 12px;
+  font-size: var(--bc-font-size-default-s1);
   font-weight: 400;
-  line-height: 18px;
+  line-height: var(--bc-line-height-default-h1);
   color: var(--bc-content-quaternary);
   text-align: center;
 }
@@ -214,10 +213,10 @@
   display: flex;
   flex-direction: column;
   max-height: calc(100% - 24px);
-  padding: 16px;
+  padding: var(--bc-space-s4);
   overflow-y: auto;
   background: white;
-  border-radius: 16px 16px 0 0;
+  border-radius: var(--bc-radius-r5) var(--bc-radius-r5) var(--bc-radius-none) var(--bc-radius-none);
   box-shadow: 0 0 12px rgba(0, 0, 0, 0.08);
   animation: library-date-slide-up 180ms ease-out;
 }
@@ -226,29 +225,29 @@
   to { transform: translateY(0); opacity: 1; }
 }
 .library-date-sheet-head { position: relative; display: flex; align-items: center; justify-content: center; height: 32px; flex-shrink: 0; }
-.library-date-sheet-title { font-family: var(--app-font-sans); font-size: 14px; font-weight: var(--font-weight-medium); line-height: 22px; color: var(--bc-content-primary); }
-.library-date-close { position: absolute; right: 0; top: 0; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 4px; }
+.library-date-sheet-title { font-family: var(--app-font-sans); font-size: var(--bc-font-size-default-s2); font-weight: var(--font-weight-medium); line-height: var(--bc-line-height-default-h2); color: var(--bc-content-primary); }
+.library-date-close { position: absolute; right: 0; top: 0; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--bc-radius-r2); }
 .library-date-close:hover { background: var(--bc-bg-gray-hover); }
 .library-date-close img { width: 20px; height: 20px; }
-.library-date-weekdays { display: flex; width: 100%; flex-shrink: 0; margin-top: 16px; }
-.library-date-weekdays > span { flex: 1; font-family: var(--app-font-sans); font-size: 12px; font-weight: 400; line-height: 18px; color: var(--bc-content-quaternary); text-align: center; }
+.library-date-weekdays { display: flex; width: 100%; flex-shrink: 0; margin-top: var(--bc-space-s4); }
+.library-date-weekdays > span { flex: 1; font-family: var(--app-font-sans); font-size: var(--bc-font-size-default-s1); font-weight: 400; line-height: var(--bc-line-height-default-h1); color: var(--bc-content-quaternary); text-align: center; }
 .library-date-months { display: flex; flex-direction: column; width: 100%; }
-.library-date-month-block { padding: 16px 0; }
+.library-date-month-block { padding: var(--bc-space-s4) var(--bc-space-none); }
 .library-date-month-block + .library-date-month-block { border-top: 1px solid #f2f2f2; }
-.library-date-month-title { margin-bottom: 16px; font-family: var(--app-font-sans); font-size: 14px; font-weight: var(--font-weight-medium); line-height: 22px; color: var(--bc-content-primary); }
+.library-date-month-title { margin-bottom: var(--bc-space-s4); font-family: var(--app-font-sans); font-size: var(--bc-font-size-default-s2); font-weight: var(--font-weight-medium); line-height: var(--bc-line-height-default-h2); color: var(--bc-content-primary); }
 .library-calendar-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .library-calendar-week { display: flex; width: 100%; }
-.library-calendar-week + .library-calendar-week { margin-top: 4px; }
-.library-calendar-cell { position: relative; flex: 1; min-width: 0; height: 40px; padding: 0; text-align: center; }
+.library-calendar-week + .library-calendar-week { margin-top: var(--bc-space-s1); }
+.library-calendar-cell { position: relative; flex: 1; min-width: 0; height: 40px; padding: var(--bc-space-none); text-align: center; }
 .library-calendar-day {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
   height: 40px;
-  padding: 0;
-  border-radius: 0;
-  font-size: 14px;
+  padding: var(--bc-space-none);
+  border-radius: var(--bc-radius-none);
+  font-size: var(--bc-font-size-default-s2);
   color: var(--bc-content-primary);
 }
 /* hover：设计稿 Figma 9421:108342，#E6E6E6 正圆（半径 18px，与选中蓝圆一致）。
@@ -257,7 +256,7 @@
 .library-calendar-day:hover { background: radial-gradient(circle at 50% 50%, var(--bc-bg-gray-hover) 0 18px, transparent 18px); }
 /* 范围中间：浅蓝连续条 */
 .library-range-middle,
-.library-range-middle:hover { border-radius: 0; background: var(--bc-bg-color-low-selected); color: var(--bc-content-primary); }
+.library-range-middle:hover { border-radius: var(--bc-radius-none); background: var(--bc-bg-color-low-selected); color: var(--bc-content-primary); }
 /* 起止两天：蓝色实心圆盖在半边浅蓝衔接条之上。
    react-day-picker 会给范围内所有日期加 day_selected，故不能用它画圆，
    否则整段范围都会变成蓝圆点。这里用叠加渐变只在起止日画圆。 */
@@ -284,23 +283,23 @@
 .library-day-today:not(.library-day-selected) { color: #1e63f5; }
 
 @container library-list (width < 824px) {
-  .library-table tbody tr:is(:hover, :focus-within, [data-menu-open]) td.library-col-time { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+  .library-table tbody tr:is(:hover, :focus-within, [data-menu-open]) td.library-col-time { border-top-right-radius: var(--bc-radius-r3); border-bottom-right-radius: var(--bc-radius-r3); }
   .library-table .library-col-size { display: none; }
 }
 @container library-list (width < 656px) {
-  .library-table tbody tr:is(:hover, :focus-within, [data-menu-open]) td.library-col-source { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+  .library-table tbody tr:is(:hover, :focus-within, [data-menu-open]) td.library-col-source { border-top-right-radius: var(--bc-radius-r3); border-bottom-right-radius: var(--bc-radius-r3); }
   .library-table .library-col-time { display: none; }
 }
 @container library-list (width < 488px) {
-  .library-table tbody tr:is(:hover, :focus-within, [data-menu-open]) td:first-child { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+  .library-table tbody tr:is(:hover, :focus-within, [data-menu-open]) td:first-child { border-top-right-radius: var(--bc-radius-r3); border-bottom-right-radius: var(--bc-radius-r3); }
   .library-table .library-col-source { display: none; }
-  .library-filename { padding-right: 32px; }
+  .library-filename { padding-right: var(--bc-space-s7); }
 }
 @media (hover: none) {
   .library-row-action { opacity: 1; }
 }
 @media (max-width: 599px) {
-  .library-view { padding-inline: 16px; }
+  .library-view { padding-inline: var(--bc-space-s4); }
   .library-list { margin-right: -16px; }
-  .library-scroll { padding-right: 16px; }
+  .library-scroll { padding-right: var(--bc-space-s4); }
 }

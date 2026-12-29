@@ -71,7 +71,7 @@ function RangeCalendarPopover({ value, placement, containerRef, onSelect }: {
   const grid = (shownMonth: Date, index: number) => <Calendar
     mode="range" month={shownMonth} onMonthChange={next => setMonth(addMonths(next, -index))}
     selected={selected} onDayClick={chooseDay} locale={locale === "en" ? enUS : zhCN} weekStartsOn={0} showOutsideDays={false}
-    className="p-0" fixedWeeks classNames={CALENDAR_CLASSNAMES} />;
+    className="p-[var(--bc-space-none)]" fixedWeeks classNames={CALENDAR_CLASSNAMES} />;
   return createPortal(
     <div ref={containerRef} role="dialog" aria-label={t("选择日期")} className="library-surface library-calendar-popover"
       style={{ position: "fixed", left: placement.left, top, zIndex: 400 }}>
@@ -148,7 +148,7 @@ function DateRangeSheet({ value, open, onClose, onSelect }: {
             <div key={index} className="library-date-month-block">
               <div className="library-date-month-title">{locale === "en" ? format(shownMonth, "MMMM yyyy", { locale: enUS }) : format(shownMonth, "yyyy年M月")}</div>
               <Calendar mode="range" month={shownMonth} onMonthChange={next => setMonth(addMonths(next, -index))} selected={selected} onDayClick={chooseDay} locale={locale === "en" ? enUS : zhCN} weekStartsOn={0} showOutsideDays={false}
-                className="p-0" fixedWeeks classNames={CALENDAR_CLASSNAMES} />
+                className="p-[var(--bc-space-none)]" fixedWeeks classNames={CALENDAR_CLASSNAMES} />
             </div>
           ))}
         </div>
@@ -164,9 +164,9 @@ function DateRangeSheet({ value, open, onClose, onSelect }: {
 export function FilterResetRow({ onReset }: { onReset: () => void }) {
   const { t } = useLocale();
   return <>
-    <div aria-hidden className="mx-[8px] my-[4px] h-[1px] bg-[var(--bc-line-gray-light)]" />
+    <div aria-hidden className="mx-[var(--bc-space-s2)] my-[var(--bc-space-s1)] h-[1px] bg-[var(--bc-line-gray-light)]" />
     <button type="button" role="menuitem" onClick={onReset}
-      className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
+      className="flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
       <img src="/assets/msg-refresh.svg" alt="" className="size-[16px] shrink-0" />
       <span>{t("重置筛选项")}</span>
     </button>
@@ -175,7 +175,7 @@ export function FilterResetRow({ onReset }: { onReset: () => void }) {
 
 // 筛选按钮 + 菜单 + 日期浮层/抽屉，资料库与项目「来源 / 产物」共用，
 // 保证字段、选中态、hover、点击响应与键盘行为完全一致。
-export function FileFilterButton({ active = true, selectedFormats, onFormatsChange, formatOptions = FILE_FORMATS, timeFilter, onTimeFilterChange, statuses, onStatusesChange, uploader, onUploaderChange, uploaderOptions, uploaderLabel = "上传人", uploaderEmptyLabel = "其他人", showSelfOption = true, ariaLabel = "筛选", onOpenChange, menuTitle, showCount = false }: {
+export function FileFilterButton({ active = true, selectedFormats, onFormatsChange, formatOptions = FILE_FORMATS, timeFilter, onTimeFilterChange, statuses, onStatusesChange, uploader, onUploaderChange, uploaderOptions, uploaderLabel = "上传人", uploaderEmptyLabel = "其他人", showSelfOption = true, ariaLabel = "筛选", onOpenChange, menuTitle }: {
   // 页面切走后传 false，自动收起菜单与日期层，避免浮层残留在隐藏页面上
   active?: boolean;
   selectedFormats: FileFormat[];
@@ -187,7 +187,6 @@ export function FileFilterButton({ active = true, selectedFormats, onFormatsChan
   // 菜单标题：SharePoint 站点内显示「筛选 · {站点名}」，提示条件只作用于当前站点
   menuTitle?: string;
   // 有生效条件时在图标右上角显示角标，数字=生效字段个数（附件面板各层级使用）
-  showCount?: boolean;
   timeFilter: TimeFilter;
   onTimeFilterChange: (next: TimeFilter) => void;
   // 「状态」这一组只有项目「来源」需要（文件有启用 / 停用态）；不传 onStatusesChange 时整组不渲染
@@ -228,9 +227,6 @@ export function FileFilterButton({ active = true, selectedFormats, onFormatsChan
   const hasUploader = Boolean(uploader && onUploaderChange);
   const hasStatus = Boolean(statuses && onStatusesChange);
   const hasFilters = hasActiveFileFilters(selectedFormats, timeFilter, uploader, statuses);
-  // 角标数按「字段」计而不是按选项个数计：格式/更新时间/状态/上传人各算一个字段
-  const activeFieldCount = Number(selectedFormats.length > 0) + Number(timeFilter !== null)
-    + Number(Boolean(statuses?.length)) + Number(isUploaderFilterActive(uploader));
   // 展开「选择成员」：与「自定义」日期一致，点击触发、点击外部或 Esc 收起，
   // 打开期间保持显示（支持连续多选，选完一个人不会自动消失）。
   // 搜索框默认就是激活态（Figma 9421:107428 Status=激活）：先置 focused 让下划线/放大镜立刻变蓝，
@@ -343,7 +339,6 @@ export function FileFilterButton({ active = true, selectedFormats, onFormatsChan
       closeCalendar();
     }}       className={`library-filter-trigger ${hasFilters ? "library-filter-active" : ""}`}>
       <img src={hasFilters ? "/assets/88901.svg" : "/assets/filter-btn.svg"} alt="" />
-      {showCount && activeFieldCount > 0 && <span aria-hidden className="library-filter-badge">{activeFieldCount}</span>}
     </button>
     {open && <OperationMenu
       ref={menuRef}

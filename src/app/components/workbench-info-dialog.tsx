@@ -88,19 +88,19 @@ export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="w-[720px] max-w-[calc(100%-32px)] gap-0 overflow-visible rounded-[12px] border-0 bg-[var(--bc-bg-gray-container)] p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+        className="w-[720px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] overflow-visible rounded-[var(--bc-radius-r4)] border-0 bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
       >
         <form onSubmit={submit}>
           {/* 标题 */}
-          <div className="flex items-center justify-between px-[24px] py-[16px]">
-            <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
+          <div className="flex items-center justify-between px-[var(--bc-space-s6)] py-[var(--bc-space-s4)]">
+            <DialogTitle className="text-[length:var(--bc-font-size-default-s3)] font-medium leading-[var(--bc-line-height-default-h3)] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
               {t("编辑信息")}
             </DialogTitle>
             <DialogClose asChild>
               <button
                 type="button"
                 aria-label={t("关闭编辑信息弹窗")}
-                className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src="/assets/search-dialog-close.svg" alt="" className="size-[16px]" />
               </button>
@@ -108,28 +108,28 @@ export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm 
           </div>
 
           {/* 名称字段：图标面板打开时底部让出空间，避免盖住取消 / 确定 */}
-          <div className="px-[12px] pt-[16px]">
-            <div className={iconPanelOpen ? "pb-[120px]" : "pb-[24px]"}>
-              <p className="pl-[12px] text-[14px] font-medium leading-[22px] tracking-[0.001em] text-[color:var(--bc-content-secondary)]">
+          <div className="px-[var(--bc-space-s3)] pt-[var(--bc-space-s4)]">
+            <div className={iconPanelOpen ? "pb-[120px]" : "pb-[var(--bc-space-s6)]"}>
+              <p className="pl-[var(--bc-space-s3)] text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] tracking-[0.001em] text-[color:var(--bc-content-secondary)]">
                 {t("名称")}
               </p>
-              <div className="relative flex items-center gap-[8px] px-[12px] pt-[8px]">
+              <div className="relative flex items-center gap-[var(--bc-space-s2)] px-[var(--bc-space-s3)] pt-[var(--bc-space-s2)]">
                 <button
                   ref={iconButtonRef}
                   type="button"
                   aria-label={t("选择图标")}
                   aria-expanded={iconPanelOpen}
                   onClick={() => setIconPanelOpen(open => !open)}
-                  className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[var(--bc-line-gray-default)] bg-white hover:bg-[var(--bc-bg-gray-hover)]"
+                  className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] bg-white hover:bg-[var(--bc-bg-gray-hover)]"
                 >
                   <img src={workbenchIconSrc(draftIcon)} alt="" className="size-[16px]" />
                 </button>
                 {iconPanelOpen && (
                   <div
                     data-workbench-icon-panel=""
-                    className="absolute left-[12px] top-[44px] z-[60] rounded-[8px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[16px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+                    className="absolute left-[12px] top-[44px] z-[60] rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-s4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
                   >
-                    <div className="grid grid-cols-8 gap-[12px]">
+                    <div className="grid grid-cols-8 gap-[var(--bc-space-s3)]">
                       {WORKBENCH_ICONS.map(item => (
                         <button
                           key={item.id}
@@ -138,7 +138,7 @@ export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm 
                           aria-label={t(item.label)}
                           aria-pressed={draftIcon === item.id}
                           onClick={() => { setDraftIcon(item.id); setIconPanelOpen(false); }}
-                          className={`flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)] ${draftIcon === item.id ? "bg-[var(--bc-bg-gray-hover)]" : ""}`}
+                          className={`flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)] ${draftIcon === item.id ? "bg-[var(--bc-bg-gray-hover)]" : ""}`}
                         >
                           <img src={item.src} alt="" className="size-[16px]" />
                         </button>
@@ -146,7 +146,7 @@ export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm 
                     </div>
                   </div>
                 )}
-                <div className="flex h-[32px] min-w-0 flex-1 items-center gap-[8px] rounded-[8px] border border-[var(--bc-line-gray-default)] px-[12px] focus-within:border-[var(--bc-line-color-default)]">
+                <div className="flex h-[32px] min-w-0 flex-1 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-s3)] focus-within:border-[var(--bc-line-color-default)]">
                   <input
                     autoFocus
                     value={draftName}
@@ -154,9 +154,9 @@ export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm 
                     maxLength={WORKBENCH_NAME_MAX_LENGTH}
                     placeholder={t("请输入工作台名称")}
                     aria-label={t("工作台名称")}
-                    className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
+                    className="min-w-0 flex-1 bg-transparent text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
                   />
-                  <span className="shrink-0 text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-tertiary)]">
+                  <span className="shrink-0 text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)]">
                     {Array.from(draftName).length}/{WORKBENCH_NAME_MAX_LENGTH}
                   </span>
                 </div>
@@ -165,11 +165,11 @@ export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm 
           </div>
 
           {/* 底部操作区 */}
-          <div className="flex items-center justify-end gap-[24px] border-t border-[var(--bc-line-gray-light)] px-[24px] py-[24px]">
+          <div className="flex items-center justify-end gap-[var(--bc-space-s6)] border-t border-[var(--bc-line-gray-light)] px-[var(--bc-space-s6)] py-[var(--bc-space-s6)]">
             <DialogClose asChild>
               <button
                 type="button"
-                className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 {t("取消")}
               </button>
@@ -177,7 +177,7 @@ export function WorkbenchInfoDialog({ open, onOpenChange, name, icon, onConfirm 
             <button
               type="submit"
               disabled={!valid}
-              className={`cursor-pointer rounded-[4px] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] ${
+              className={`cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s4)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] ${
                 valid
                   ? "bg-[var(--bc-bg-color-full-default)] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
                   : "cursor-not-allowed bg-[var(--bc-bg-color-full-disabled)] text-[color:var(--bc-content-fixed-white-secondary)]"

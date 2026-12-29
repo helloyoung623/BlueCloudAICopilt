@@ -188,30 +188,30 @@ export function SelectFileDialog({ initialTab, projectFiles, onClose, onConfirm 
 
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent aria-describedby={undefined} className="flex max-h-[calc(100dvh-32px)] w-[720px] max-w-[calc(100%-32px)] flex-col gap-0 overflow-hidden rounded-[12px] border-0 bg-[var(--bc-bg-gray-container)] p-0 shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden">
-        <div className="relative shrink-0 px-[24px] py-[16px]">
-          <DialogTitle className="text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[color:var(--bc-content-primary)]">{t("选择文件")}</DialogTitle>
+      <DialogContent aria-describedby={undefined} className="flex max-h-[calc(100dvh-32px)] w-[720px] max-w-[calc(100%-32px)] flex-col gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-r4)] border-0 bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden">
+        <div className="relative shrink-0 px-[var(--bc-space-s6)] py-[var(--bc-space-s4)]">
+          <DialogTitle className="text-[length:var(--bc-font-size-default-s3)] font-medium leading-[var(--bc-line-height-default-h3)] tracking-[0.016px] text-[color:var(--bc-content-primary)]">{t("选择文件")}</DialogTitle>
           <DialogClose asChild>
-            <button type="button" aria-label={t("关闭选择文件弹窗")} className="absolute right-[24px] top-[16px] flex size-[24px] items-center justify-center rounded-[4px] outline-none hover:bg-[var(--bc-bg-gray-hover)]">
+            <button type="button" aria-label={t("关闭选择文件弹窗")} className="absolute right-[24px] top-[16px] flex size-[24px] items-center justify-center rounded-[var(--bc-radius-r2)] outline-none hover:bg-[var(--bc-bg-gray-hover)]">
               <img src="/assets/f802d.svg" alt="" />
             </button>
           </DialogClose>
         </div>
 
-        <div className="min-h-0 px-[24px]">
-          <div className="flex h-[420px] min-h-0 flex-col gap-[16px]">
+        <div className="min-h-0 px-[var(--bc-space-s6)]">
+          <div className="flex h-[420px] min-h-0 flex-col gap-[var(--bc-space-s4)]">
             {/* 云来源页签：整行 48 高（含底部 1px 分隔线），选中项 2px 蓝线压住分隔线 */}
-            <div role="tablist" aria-label={t("文件来源")} className="flex h-[48px] shrink-0 items-end gap-[24px] border-b border-[var(--bc-line-gray-default)]">
+            <div role="tablist" aria-label={t("文件来源")} className="flex h-[48px] shrink-0 items-end gap-[var(--bc-space-s6)] border-b border-[var(--bc-line-gray-default)]">
               {CLOUD_SOURCE_TABS.map(item => (
-                <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); setSelected(new Set()); setQuery(""); setCloudKind("all"); setFormats([]); setTimeFilter(null); }} className={`relative flex h-full shrink-0 cursor-pointer items-center text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${tab === item ? "text-[color:var(--bc-content-color-default)]" : "text-[color:var(--bc-content-secondary)] hover:text-[color:var(--bc-content-primary)]"}`}>
+                <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); setSelected(new Set()); setQuery(""); setCloudKind("all"); setFormats([]); setTimeFilter(null); }} className={`relative flex h-full shrink-0 cursor-pointer items-center text-[length:var(--bc-font-size-default-s3)] leading-[var(--bc-line-height-default-h3)] tracking-[0.016px] transition-colors ${tab === item ? "text-[color:var(--bc-content-color-default)]" : "text-[color:var(--bc-content-secondary)] hover:text-[color:var(--bc-content-primary)]"}`}>
                   <span className={tab === item ? "font-medium" : "font-normal"}>{t(item)}</span>
                   {tab === item && <span aria-hidden className="absolute inset-x-0 bottom-[-1px] h-[2px] bg-[var(--bc-line-color-default)]" />}
                 </button>
               ))}
             </div>
 
-            <div className="flex shrink-0 items-center gap-[12px]">
-              <label className="flex h-[32px] min-w-0 flex-1 items-center gap-[8px] rounded-[8px] bg-[var(--bc-bg-gray-default)] pl-[8px] pr-[16px]">
+            <div className="flex shrink-0 items-center gap-[var(--bc-space-s3)]">
+              <label className="flex h-[32px] min-w-0 flex-1 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-default)] pl-[var(--bc-space-s2)] pr-[var(--bc-space-s4)]">
                 <img src={queryFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"} alt="" className="size-[16px] shrink-0" />
                 <input
                   aria-label={t("搜索文件名称")}
@@ -220,7 +220,7 @@ export function SelectFileDialog({ initialTab, projectFiles, onClose, onConfirm 
                   onChange={event => setQuery(event.target.value)}
                   onFocus={() => setQueryFocused(true)}
                   onBlur={() => setQueryFocused(false)}
-                  className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
+                  className="min-w-0 flex-1 bg-transparent text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
                 />
                 {query && (
                   <button type="button" aria-label={t("清空搜索")} onMouseDown={event => event.preventDefault()} onClick={() => setQuery("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
@@ -228,16 +228,16 @@ export function SelectFileDialog({ initialTab, projectFiles, onClose, onConfirm 
                   </button>
                 )}
               </label>
-              <button type="button" aria-label={t("筛选")} aria-haspopup="menu" aria-expanded={Boolean(filterAnchor)} onClick={event => setFilterAnchor(current => current ? null : event.currentTarget)} className={`flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)] ${formats.length || timeFilter || cloudKind !== "all" ? "bg-[var(--bc-bg-color-low-selected)]" : ""}`}>
+              <button type="button" aria-label={t("筛选")} aria-haspopup="menu" aria-expanded={Boolean(filterAnchor)} onClick={event => setFilterAnchor(current => current ? null : event.currentTarget)} className={`flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)] ${formats.length || timeFilter || cloudKind !== "all" ? "bg-[var(--bc-bg-color-low-selected)]" : ""}`}>
                 <img src="/assets/project-filter.svg" alt="" className="size-[20px]" />
               </button>
             </div>
 
             <div ref={setListEl} className="min-h-0 flex-1 overflow-y-auto">
               {!isDemoMode && (isOutlook || isCloudTree || !visibleArtifacts.length) ? (
-                <div role="status" className="flex h-full flex-col items-center justify-center py-[24px]">
+                <div role="status" className="flex h-full flex-col items-center justify-center py-[var(--bc-space-s6)]">
                   <img src="/assets/c0d09.png" alt="" className="-mb-[34px] w-[200px] max-w-full object-contain" />
-                  <p className="pb-[16px] text-center text-[14px] leading-[22px] text-[color:var(--bc-content-tertiary)]">
+                  <p className="pb-[var(--bc-space-s4)] text-center text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)]">
                     {t(isOutlook ? "暂无邮件" : tab === "SharePoint" ? "暂无站点" : "暂无文件")}
                   </p>
                 </div>
@@ -258,46 +258,46 @@ export function SelectFileDialog({ initialTab, projectFiles, onClose, onConfirm 
                   onOpenFile={entry => toggle(entry.id)}
                 />
               ) : (
-              <div className="flex flex-col gap-[4px]">
+              <div className="flex flex-col gap-[var(--bc-space-s1)]">
               {visibleArtifacts.length ? visibleArtifacts.map(entry => {
                 const checked = selected.has(entry.id);
                 return (
-                  <button key={entry.id} type="button" role="checkbox" aria-checked={checked} disabled={entry.disabled} onClick={() => toggle(entry.id)} className={`flex w-full shrink-0 items-center gap-[8px] rounded-[8px] px-[8px] py-[8px] text-left transition-colors disabled:cursor-not-allowed ${checked ? "bg-[var(--bc-bg-gray-selected)]" : entry.disabled ? "" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}>
+                  <button key={entry.id} type="button" role="checkbox" aria-checked={checked} disabled={entry.disabled} onClick={() => toggle(entry.id)} className={`flex w-full shrink-0 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[var(--bc-space-s2)] text-left transition-colors disabled:cursor-not-allowed ${checked ? "bg-[var(--bc-bg-gray-selected)]" : entry.disabled ? "" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}>
                     <img src={checked ? "/assets/checkbox-checked.svg" : "/assets/checkbox-unchecked.svg"} alt="" className={`size-[16px] shrink-0 ${entry.disabled ? "opacity-0" : ""}`} />
                     <span className="flex size-[32px] shrink-0 items-center justify-center">
                       <img src={entry.icon} alt="" className="size-[32px] shrink-0 object-contain" />
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className={`truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${entry.disabled ? "text-[color:var(--bc-content-quaternary)]" : "text-[color:var(--bc-content-primary)]"}`}>{entry.name}</span>
-                      <span className={`truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] ${entry.disabled ? "text-[color:var(--bc-content-quaternary)]" : "text-[color:var(--bc-content-secondary)]"}`}>{entry.meta}</span>
+                      <span className={`truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${entry.disabled ? "text-[color:var(--bc-content-quaternary)]" : "text-[color:var(--bc-content-primary)]"}`}>{entry.name}</span>
+                      <span className={`truncate text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] ${entry.disabled ? "text-[color:var(--bc-content-quaternary)]" : "text-[color:var(--bc-content-secondary)]"}`}>{entry.meta}</span>
                     </span>
                   </button>
                 );
-              }) : <p role="status" className="px-[8px] py-[24px] text-center text-[14px] leading-[22px] text-[color:var(--bc-content-tertiary)]">{t("没有匹配的文件")}</p>}
+              }) : <p role="status" className="px-[var(--bc-space-s2)] py-[var(--bc-space-s6)] text-center text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)]">{t("没有匹配的文件")}</p>}
               </div>
               )}
             </div>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center justify-between gap-[24px] px-[24px] py-[24px]">
-          <span aria-live="polite" className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{locale === "en" ? `${selectedCount} ${t("已选择文件")}` : `已选择${selectedCount}个文件`}</span>
-          <div className="flex shrink-0 items-center gap-[24px]">
+        <div className="flex shrink-0 items-center justify-between gap-[var(--bc-space-s6)] px-[var(--bc-space-s6)] py-[var(--bc-space-s6)]">
+          <span aria-live="polite" className="text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{locale === "en" ? `${selectedCount} ${t("已选择文件")}` : `已选择${selectedCount}个文件`}</span>
+          <div className="flex shrink-0 items-center gap-[var(--bc-space-s6)]">
             <DialogClose asChild>
-              <button type="button" className="rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]">{t("取消")}</button>
+              <button type="button" className="rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]">{t("取消")}</button>
             </DialogClose>
-            <button type="button" disabled={selectedCount === 0} onClick={confirm} className="rounded-[4px] bg-[var(--bc-bg-color-full-default)] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] active:bg-[var(--bc-bg-color-full-pressed)] disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:text-[color:var(--bc-content-fixed-white-secondary)]">{t("确定")}</button>
+            <button type="button" disabled={selectedCount === 0} onClick={confirm} className="rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] active:bg-[var(--bc-bg-color-full-pressed)] disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:text-[color:var(--bc-content-fixed-white-secondary)]">{t("确定")}</button>
           </div>
         </div>
 
         {filterAnchor && (
-          <OperationMenu ref={filterMenuRef} anchor={filterAnchor} gap={8} align="end" role="menu" aria-label={t("筛选文件")} className="w-[168px] rounded-[12px] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
-            <div className="flex flex-col py-[4px]">
+          <OperationMenu ref={filterMenuRef} anchor={filterAnchor} gap={8} align="end" role="menu" aria-label={t("筛选文件")} className="w-[168px] rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+            <div className="flex flex-col py-[var(--bc-space-s1)]">
               {/* 云盘页签（OneDrive/SharePoint）与输入框一样按类型筛选；产物按格式；邮件只看时间 */}
               {isCloudTree && CLOUD_KIND_FILTERS.map(filter => {
                 const on = cloudKind === filter.value;
                 return (
-                  <button key={filter.value} type="button" role="menuitemradio" aria-checked={on} onClick={() => { setCloudKind(filter.value); setFilterAnchor(null); }} className={`flex w-full cursor-pointer rounded-[8px] px-[8px] py-[8px] text-left text-[14px] font-normal hover:bg-[var(--bc-bg-gray-hover)] ${on ? "text-[color:var(--bc-content-color-default)]" : "text-[color:var(--bc-content-primary)]"}`}>
+                  <button key={filter.value} type="button" role="menuitemradio" aria-checked={on} onClick={() => { setCloudKind(filter.value); setFilterAnchor(null); }} className={`flex w-full cursor-pointer rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[var(--bc-space-s2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal hover:bg-[var(--bc-bg-gray-hover)] ${on ? "text-[color:var(--bc-content-color-default)]" : "text-[color:var(--bc-content-primary)]"}`}>
                     {t(filter.label)}
                   </button>
                 );
@@ -305,17 +305,17 @@ export function SelectFileDialog({ initialTab, projectFiles, onClose, onConfirm 
               {!isOutlook && !isCloudTree && FILE_FORMATS.map(format => {
                 const on = formats.includes(format);
                 return (
-                  <button key={format} type="button" role="menuitemcheckbox" aria-checked={on} onClick={() => setFormats(current => on ? current.filter(item => item !== format) : [...current, format])} className="flex w-full cursor-pointer items-center justify-between rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
+                  <button key={format} type="button" role="menuitemcheckbox" aria-checked={on} onClick={() => setFormats(current => on ? current.filter(item => item !== format) : [...current, format])} className="flex w-full cursor-pointer items-center justify-between rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
                     {t(format)}{on && <img src="/assets/ecd73.svg" alt="" />}
                   </button>
                 );
               })}
-              <span aria-hidden className={`my-[4px] h-[1px] bg-[var(--bc-line-gray-light)] ${isOutlook || isCloudTree ? "hidden" : ""}`} />
+              <span aria-hidden className={`my-[var(--bc-space-s1)] h-[1px] bg-[var(--bc-line-gray-light)] ${isOutlook || isCloudTree ? "hidden" : ""}`} />
               {!isCloudTree && TIME_OPTIONS.map(option => {
                 const recentDays = timeFilter?.kind === "recent" ? timeFilter.days : null;
                 const on = option.value === null ? timeFilter === null : option.value.kind === "recent" && recentDays === option.value.days;
                 return (
-                  <button key={option.label} type="button" role="menuitemradio" aria-checked={on} onClick={() => setTimeFilter(option.value)} className="flex w-full cursor-pointer items-center justify-between rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
+                  <button key={option.label} type="button" role="menuitemradio" aria-checked={on} onClick={() => setTimeFilter(option.value)} className="flex w-full cursor-pointer items-center justify-between rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
                     {option.label}{on && <img src="/assets/ecd73.svg" alt="" />}
                   </button>
                 );

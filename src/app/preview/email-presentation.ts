@@ -1,6 +1,7 @@
 import type { emailRenderer } from "@file-viewer/renderer-email";
 import { getAttachmentIcon } from "../components/attachment-file-icon";
 import { previewThemeDeclarations } from "./preview-theme";
+import { htmlHeadingStyle } from "../components/html-heading-style";
 
 // Estimate natural height from the renderer's already-sanitized HTML. The
 // measurement tree contains only safe text/structural tags, never source CSS,
@@ -10,7 +11,7 @@ import { previewThemeDeclarations } from "./preview-theme";
 function measureMailHtml(source: string, width: number) {
   const parsed = new DOMParser().parseFromString(source,"text/html");
   const measure = document.createElement("div");
-  Object.assign(measure.style,{ position:"fixed", left:"-10000px", top:"0", visibility:"hidden", width:width+"px", padding:"18px 0", fontFamily:"var(--app-font-sans)", fontSize:"16px", lineHeight:"26px", overflowWrap:"anywhere", boxSizing:"border-box" });
+  Object.assign(measure.style,{ position:"fixed", left:"-10000px", top:"0", visibility:"hidden", width:width+"px", padding:"18px 0", fontFamily:"var(--app-font-sans)", fontSize:"var(--bc-font-size-default-s3)", lineHeight:"26px", overflowWrap:"anywhere", boxSizing:"border-box" });
   const shadow = measure.attachShadow({mode:"closed"});
   const body = document.createElement("div");
   const allowed = new Set("p div span br h1 h2 h3 h4 h5 h6 ul ol li table thead tbody tr td th blockquote pre code strong em b i u s a hr".split(" "));
@@ -28,7 +29,10 @@ function measureMailHtml(source: string, width: number) {
     for(const child of node.childNodes)copy(child,next);
   }
   for(const child of parsed.body.childNodes)copy(child,body);
-  shadow.append(body); document.body.append(measure);
+  const headingStyle = document.createElement("style");
+  headingStyle.textContent = htmlHeadingStyle(".mail-reading-body");
+  body.className = "mail-reading-body";
+  shadow.append(headingStyle, body); document.body.append(measure);
   const result=Math.ceil(measure.getBoundingClientRect().height);
   measure.remove();
   return Math.min(2400,Math.max(54,result+4,complex?280:0));
@@ -40,21 +44,21 @@ export function applyEmailPresentation(icons: Record<string, string>) {
   const style = document.createElement("style");
   style.textContent = `
     .file-viewer-web-content:has(.email-viewer) { background:var(--bc-bg-gray-container)!important; }
-    .email-viewer { --mail-content-padding:22px; width:100%!important; max-width:800px!important; margin-inline:auto!important; padding-inline:var(--mail-content-padding)!important; font-family:var(--app-font-sans)!important; color:var(--bc-content-primary)!important; font-size:16px; line-height:26px; background:var(--bc-bg-gray-container)!important; overflow-y:auto!important; }
-    .email-viewer .email-header { padding-inline:0!important; background:var(--bc-bg-gray-container)!important; border-color:var(--bc-line-gray-light)!important; }
-    .email-viewer .email-header h2 { color:var(--bc-content-primary)!important; font-size:20px!important; line-height:28px!important; font-weight:500!important; }
+    .email-viewer { --mail-content-padding:22px; width:100%!important; max-width:800px!important; margin-inline:auto!important; padding-inline:var(--mail-content-padding)!important; font-family:var(--app-font-sans)!important; color:var(--bc-content-primary)!important; font-size:var(--bc-font-size-default-s3); line-height:26px; background:var(--bc-bg-gray-container)!important; overflow-y:auto!important; }
+    .email-viewer .email-header { padding-inline:var(--bc-space-none)!important; background:var(--bc-bg-gray-container)!important; border-color:var(--bc-line-gray-light)!important; }
+    .email-viewer .email-header h2 { color:var(--bc-content-primary)!important; font-size:var(--bc-font-size-default-s4)!important; line-height:var(--bc-line-height-default-h4)!important; font-weight:500!important; }
     .email-viewer .email-meta { grid-template-columns:1fr!important; }
-    .email-viewer .email-meta p { color:var(--bc-content-primary)!important; font-size:14px!important; line-height:22px!important; }
+    .email-viewer .email-meta p { color:var(--bc-content-primary)!important; font-size:var(--bc-font-size-default-s2)!important; line-height:var(--bc-line-height-default-h2)!important; }
     .email-viewer .email-meta strong { color:var(--bc-content-secondary)!important; font-weight:400!important; }
     .email-viewer .email-body { display:flex!important; flex:none!important; flex-direction:column!important; background:var(--bc-bg-gray-container)!important; min-height:0!important; }
     .email-viewer .email-sidebar { display:none!important; }
     .email-viewer .message-panel,.email-viewer .email-message-content { display:block!important; min-height:0!important; }
     .email-viewer .email-html { display:block!important; height:var(--mail-html-height,280px)!important; }
-    .email-viewer .email-text { height:auto!important; padding-inline:0!important; overflow:visible!important; background:var(--bc-bg-gray-container)!important; color:var(--bc-content-primary)!important; font-family:var(--app-font-sans)!important; font-size:16px!important; line-height:26px!important; }
-    .email-viewer .attachment-panel { display:grid!important; --mail-columns:3; grid-template-columns:repeat(var(--mail-columns),minmax(0,1fr)); gap:8px; border-top:1px solid var(--bc-line-gray-light); padding-block:14px; overflow:visible!important; background:var(--bc-bg-gray-container)!important; }
+    .email-viewer .email-text { height:auto!important; padding-inline:var(--bc-space-none)!important; overflow:visible!important; background:var(--bc-bg-gray-container)!important; color:var(--bc-content-primary)!important; font-family:var(--app-font-sans)!important; font-size:var(--bc-font-size-default-s3)!important; line-height:26px!important; }
+    .email-viewer .attachment-panel { display:grid!important; --mail-columns:3; grid-template-columns:repeat(var(--mail-columns),minmax(0,1fr)); gap:var(--bc-space-s2); border-top:1px solid var(--bc-line-gray-light); padding-block:var(--bc-space-s4); overflow:visible!important; background:var(--bc-bg-gray-container)!important; }
     .email-viewer .attachment-panel[hidden] { display:none!important; }
-    .email-viewer .attachment-title { grid-column:1/-1; margin-bottom:0!important; color:var(--bc-content-primary)!important; font-size:14px!important; line-height:22px!important; }
-    .email-viewer .email-notices { background:var(--bc-functional-warning-low)!important; color:var(--bc-content-primary)!important; font-size:14px!important; line-height:22px!important; }
+    .email-viewer .attachment-title { grid-column:1/-1; margin-bottom:var(--bc-space-none)!important; color:var(--bc-content-primary)!important; font-size:var(--bc-font-size-default-s2)!important; line-height:var(--bc-line-height-default-h2)!important; }
+    .email-viewer .email-notices { background:var(--bc-functional-warning-low)!important; color:var(--bc-content-primary)!important; font-size:var(--bc-font-size-default-s2)!important; line-height:var(--bc-line-height-default-h2)!important; }
     .email-viewer .attachment-title>span,.email-viewer .attachment-empty { display:none!important; }
     .email-viewer .attachment-panel[data-attachment-count="1"] { --mail-columns:1; }
     .email-viewer .attachment-panel[data-attachment-count="2"] { --mail-columns:2; }
@@ -63,12 +67,12 @@ export function applyEmailPresentation(icons: Record<string, string>) {
     .email-viewer .body-tabs,.email-viewer .email-header>span,.email-viewer .attachment-preview { display:none!important; }
     .email-viewer .message-panel.has-attachment-preview { grid-template-rows:minmax(0,1fr)!important; }
     .email-viewer[data-no-readable-body] .email-message-content>.email-text { display:none!important; }
-    .email-viewer .attachment-item { display:grid!important; width:100%; height:56px!important; min-height:56px!important; grid-template-columns:32px minmax(0,1fr)!important; grid-template-rows:22px 20px!important; column-gap:8px!important; row-gap:0!important; align-content:center; margin-bottom:0!important; padding:0 8px!important; border:0!important; border-radius:8px!important; background:var(--bc-bg-gray-default)!important; box-shadow:none!important; font-weight:400!important; }
+    .email-viewer .attachment-item { display:grid!important; width:100%; height:56px!important; min-height:56px!important; grid-template-columns:32px minmax(0,1fr)!important; grid-template-rows:22px 20px!important; column-gap:var(--bc-space-s2)!important; row-gap:var(--bc-space-none)!important; align-content:center; margin-bottom:var(--bc-space-none)!important; padding:var(--bc-space-none) var(--bc-space-s2)!important; border:0!important; border-radius:var(--bc-radius-r3)!important; background:var(--bc-bg-gray-default)!important; box-shadow:none!important; font-weight:400!important; }
     .email-viewer .attachment-item:hover,.email-viewer .attachment-item.active { background:var(--bc-bg-gray-hover)!important; box-shadow:none!important; }
-    .email-viewer .attachment-item>span { grid-column:1; grid-row:1 / span 2!important; width:32px!important; height:32px!important; background:none!important; border-radius:0!important; }
+    .email-viewer .attachment-item>span { grid-column:1; grid-row:1 / span 2!important; width:32px!important; height:32px!important; background:none!important; border-radius:var(--bc-radius-none)!important; }
     .email-viewer .attachment-item>span svg { display:block; max-width:32px; max-height:32px; }
-    .email-viewer .attachment-item>strong { grid-column:2;grid-row:1;font-size:14px!important;line-height:22px!important;letter-spacing:.014px;font-weight:400!important;color:var(--bc-content-primary)!important; }
-    .email-viewer .attachment-item>em { grid-column:2;grid-row:2;font-size:12px!important;line-height:20px!important;letter-spacing:.012px;font-weight:400!important;font-style:normal;color:var(--bc-content-tertiary)!important; }
+    .email-viewer .attachment-item>strong { grid-column:2;grid-row:1;font-size:var(--bc-font-size-default-s2)!important;line-height:var(--bc-line-height-default-h2)!important;letter-spacing:.014px;font-weight:400!important;color:var(--bc-content-primary)!important; }
+    .email-viewer .attachment-item>em { grid-column:2;grid-row:2;font-size:var(--bc-font-size-default-s1)!important;line-height:var(--bc-line-height-default-h1)!important;letter-spacing:.012px;font-weight:400!important;font-style:normal;color:var(--bc-content-tertiary)!important; }
   `;
   document.head.append(style);
   let activeHtml: HTMLIFrameElement | undefined;
@@ -84,11 +88,10 @@ export function applyEmailPresentation(icons: Record<string, string>) {
     // Apply the app's reading typography while retaining structure and author emphasis.
     const readingStyle=`<style>:root{${tokens}}
       html,body{background:var(--bc-bg-gray-container)!important}
-      body{padding-inline:0!important;font-family:var(--app-font-sans)!important;font-size:16px!important;line-height:26px!important;color:var(--bc-content-primary)!important}
+      body{padding-inline:var(--bc-space-none)!important;font-family:var(--app-font-sans)!important;font-size:var(--bc-font-size-default-s3)!important;line-height:26px!important;color:var(--bc-content-primary)!important}
       body :where(*){color:var(--bc-content-primary)!important}
       body a,body a *{color:var(--bc-functional-link-default)!important}
-      body h1{font-size:24px;line-height:32px}body h2{font-size:20px;line-height:28px}
-      body h3{font-size:18px;line-height:26px}body h4,body h5,body h6{font-size:16px;line-height:24px}
+      ${htmlHeadingStyle("body")}
       body hr,body table,body td,body th{border-color:var(--bc-line-gray-light)!important}
       body blockquote{border-color:var(--bc-line-gray-default)!important}
       </style>`;
