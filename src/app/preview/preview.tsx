@@ -5,15 +5,10 @@ import { triggerDownload } from "../chat/report-file";
 import { imageName, type PreviewRequest } from "./provider";
 import { PreviewTool, PreviewToolbar, PreviewDivider, PreviewHint, usePreviewHint } from "./preview-toolbar";
 
+import { loadRendererCode } from "./renderer-loader";
+
 const ImageViewer = lazy(() => import("./image-viewer"));
-const frames = {
-  image: () => import("virtual:preview/image"),
-  pdf: () => import("virtual:preview/pdf"),
-  docx: () => import("virtual:preview/docx"),
-  pptx: () => import("virtual:preview/pptx"),
-  xlsx: () => import("virtual:preview/xlsx"),
-  email: () => import("virtual:preview/email"),
-};
+
 
 class UnsupportedPreviewError extends Error {}
 
@@ -152,7 +147,7 @@ export default function Preview({ request, close, compact, fullscreen, fullscree
           setInfo({ ready: true });
           return;
         }
-        const code = (await frames[format]()).default;
+        const code = await loadRendererCode(format);
         if (signal.aborted || !request.current()) return;
         // Some renderers measure only once. Let the existing split animation
         // finish before they compute the initial fit from the iframe width.

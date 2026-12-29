@@ -44,6 +44,7 @@ export default defineConfig({
 // it needs neither same-origin privileges nor network access at render time.
 function previewFrames(): import('vite').Plugin {
   const notices = new Map<string, string>()
+  let production = false
   const renderers: Record<string, string> = {
     image: 'const renderer = undefined',
     pdf: 'import renderer from "@file-viewer/renderer-pdf"',
@@ -54,17 +55,25 @@ function previewFrames(): import('vite').Plugin {
   }
   return {
     name: 'private-preview',
+    configResolved(config) { production = config.command === 'build' },
     generateBundle() {
       const source = [...notices].sort(([a], [b]) => a.localeCompare(b))
         .map(([name, text]) => name + '\n' + text).join('\n\n')
       if (source) this.emitFile({ type: 'asset', fileName: 'preview-licenses.txt', source })
     },
     resolveId(id) {
-      if (id.startsWith('virtual:preview/') && Object.prototype.hasOwnProperty.call(renderers, id.split('/')[1])) return '\0' + id
+      if (id === 'virtual:preview/manifest' || (id.startsWith('virtual:preview/') && Object.prototype.hasOwnProperty.call(renderers, id.split('/')[1]))) return '\0' + id
     },
     async load(id) {
       if (!id.startsWith('\0virtual:preview/')) return
       const format = id.split('/')[1]
+      if (format === 'manifest') {
+        if (!production) return 'export default {}'
+        const kinds = Object.keys(renderers)
+        // Include only hashed public source URLs in the authenticated entry.
+        // No renderer source or network request is introduced on startup.
+        return kinds.map(kind => `import {url as ${kind}} from "virtual:preview/${kind}";`).join('') + `export default {${kinds.join(',')}};`
+      }
       const { build } = await import('esbuild')
       const { readFileSync, readdirSync } = await import('node:fs')
       const { createRequire } = await import('node:module')
@@ -121,7 +130,12 @@ function previewFrames(): import('vite').Plugin {
       this.addWatchFile(path.resolve(__dirname, 'src/app/preview/frame.tsx'))
       this.addWatchFile(path.resolve(__dirname, 'src/app/preview/ppt-navigation.tsx'))
       this.addWatchFile(path.resolve(__dirname, 'src/app/components/ppt-slide-thumb.tsx'))
-      return 'export default ' + JSON.stringify(result.outputFiles[0].text)
+      if (production) {
+        // Same isolated renderer source, now fetched as an abortable static asset.
+        const ref = this.emitFile({ type: 'asset', name: `preview-renderer-${format}.js`, source: result.outputFiles[0].text })
+        return `export const url = import.meta.ROLLUP_FILE_URL_${ref}; export default "";`
+      }
+      return 'export const url = undefined; export default ' + JSON.stringify(result.outputFiles[0].text)
     },
   }
 }

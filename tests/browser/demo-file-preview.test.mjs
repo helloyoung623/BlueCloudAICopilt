@@ -367,3 +367,47 @@ test("旧演示会话补邮件锚点，旧文件显示真实大小，加载只�
     assert.equal(mock.calls.length,0);
   },{...options,isolated:true});
 });
+
+test("冷预览按需并行、单格式悬停可中止、暖开复用且不读取私有内容", { timeout: 30000 }, async () => {
+  await withPage(browser, app, async ({ page, mock, errors }) => {
+    mock.previewAssets = true;
+    const renderer = /\/assets\/preview-renderer-(pdf|docx|pptx|xlsx|email|image)-[^/]+\.js$/;
+    assert.deepEqual(await page.evaluate(() => performance.getEntriesByType("resource").filter(r => /\/assets\/preview-renderer-/.test(r.name)).map(r => r.name)), []);
+    await openLibrary(page);
+    await page.mouse.move(10, 10);
+    const requests = [], failed = [];
+    page.on("request", request => requests.push(request.url()));
+    page.on("requestfailed", request => failed.push(request.url()));
+    const pdfSelector = ".library-view " + preview("项目方案.pdf");
+    const sheetSelector = ".library-view " + preview("数据统计.xlsx");
+    await page.hover(pdfSelector);
+    await page.mouse.move(10, 10);
+    await new Promise(resolve => setTimeout(resolve, 240));
+    assert.equal(requests.filter(url => renderer.test(url)).length, 0);
+    const client = await page.createCDPSession();
+    await client.send("Network.emulateNetworkConditions", { offline: false, latency: 40, downloadThroughput: 2000000, uploadThroughput: 500000 });
+    const preheat = page.waitForRequest(request => /\/preview-renderer-pdf-/.test(request.url()));
+    await page.hover(pdfSelector);
+    await preheat;
+    assert.equal(requests.filter(url => /\/assets\/demo-files\//.test(url)).length, 0, "悬停不读取文件内容");
+    await page.mouse.move(10, 10);
+    await new Promise(resolve => setTimeout(resolve, 80));
+    assert.ok(failed.some(url => /\/preview-renderer-pdf-/.test(url)), "离开后正在加载的错格式公开代码中止");
+    await page.click(sheetSelector);
+    await withPreviewFrame(page, frame => frame.waitForSelector(".sheet-tab", { timeout: 15000 }).then(() => true));
+    assert.equal(requests.filter(url => /\/preview-renderer-xlsx-/.test(url)).length, 1);
+    assert.equal(requests.filter(url => /\/assets\/demo-files\//.test(url)).length, 1);
+    assert.ok(requests.findIndex(url => /\/preview-renderer-xlsx-/.test(url)) < requests.findIndex(url => /\/assets\/demo-files\//.test(url)), "真实点击并行启动公开代码加载，不再等待文件读取");
+    await close(page);
+    await page.click(sheetSelector);
+    await withPreviewFrame(page, frame => frame.waitForSelector(".sheet-tab", { timeout: 10000 }).then(() => true));
+    assert.equal(requests.filter(url => /\/preview-renderer-xlsx-/.test(url)).length, 1, "热开复用代码，不重新下载");
+    await close(page);
+    await client.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await page.click(pdfSelector);
+    await withPreviewFrame(page, frame => frame.waitForSelector(".pdfViewer canvas", { timeout: 15000 }).then(() => true));
+    assert.equal(requests.filter(url => /\/preview-renderer-pdf-/.test(url)).length, 2, "被取消的预热不会毒化后续真实点击");
+    assert.deepEqual(errors, []);
+    assert.equal(mock.calls.length, 0);
+  }, options);
+});
