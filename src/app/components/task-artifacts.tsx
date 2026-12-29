@@ -77,7 +77,7 @@ export function SmallTip({ label, side = "bottom", children, className, open: op
             aria-label={ariaLabel}
             onPointerEnter={cancelClose}
             onPointerLeave={transientAnchor ? () => { cancelClose(); setOpen(false); } : scheduleClose}
-            className={cn("relative z-[500] rounded-[4px] bg-[#181818] px-[8px] py-[4px] text-[12px] font-normal leading-[20px] tracking-[0.012px] whitespace-nowrap text-[rgba(255,255,255,0.98)] drop-shadow-[0_0_12px_rgba(0,0,0,0.08)]", className)}
+            className={cn("relative z-[500] rounded-[4px] bg-[#181818] px-[8px] py-[4px] text-[12px] font-normal leading-[20px] tracking-[0.012px] whitespace-nowrap text-[color:var(--bc-content-fixed-white-primary)] drop-shadow-[0_0_12px_rgba(0,0,0,0.08)]", className)}
           >
             {label}
             {/* 箭头用组件自带的 453fe.svg，与编辑/复制/删除等提示一致。
@@ -103,7 +103,7 @@ export function ArtifactIconButton({ label, icon, onClick, neutral = false, tran
         type="button"
         aria-label={label}
         onClick={onClick}
-        className={`flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] focus-visible:outline-none ${neutral ? "hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]" : "hover:bg-[#ebf4ff] focus-visible:bg-[#ebf4ff]"}`}
+        className={`flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] focus-visible:outline-none ${neutral ? "hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[#ebf4ff] focus-visible:bg-[#ebf4ff]"}`}
       >
         <span aria-hidden className="relative size-[16px] shrink-0">
           <img alt="" className="absolute inset-0 block size-full max-w-none" src={icon} />
@@ -157,8 +157,8 @@ function ArtifactFileInfo({ artifact, onIconSettled }: { artifact: TaskArtifact;
         <img alt="" className="absolute inset-0 block size-full max-w-none" src={ARTIFACT_ICONS[artifact.extension]} onLoad={onIconSettled} onError={onIconSettled} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col items-start whitespace-nowrap font-normal">
-        <span className="w-full truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{artifact.name}</span>
-        <span className="w-full truncate text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">
+        <span className="w-full truncate text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{artifact.name}</span>
+        <span className="w-full truncate text-[12px] leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">
           {ARTIFACT_LABELS[artifact.extension]} · {artifact.size}
         </span>
       </span>
@@ -172,7 +172,7 @@ export function ArtifactFileCard({ artifact, onDownload }: { artifact: TaskArtif
   const [iconSettled, setIconSettled] = useState(false);
   const open = preview({ artifact });
   return (
-    <div {...open} style={{ visibility: iconSettled ? undefined : "hidden" }} data-artifact-id={artifact.id} className={`group flex h-[50px] min-w-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] transition-colors ${open.role ? "cursor-pointer" : ""}`}>
+    <div {...open} style={{ visibility: iconSettled ? undefined : "hidden" }} data-artifact-id={artifact.id} className={`group flex h-[50px] min-w-0 items-center gap-[8px] rounded-[8px] bg-[var(--bc-bg-gray-default)] px-[8px] transition-colors ${open.role ? "cursor-pointer" : ""}`}>
       <ArtifactFileInfo artifact={artifact} onIconSettled={() => setIconSettled(true)} />
       <span className="hidden group-hover:flex group-focus-visible:flex group-has-[:focus-visible]:flex">
         <ArtifactIconButton transientAnchor label={t("下载")} icon="/assets/2aa92.svg" onClick={() => onDownload(artifact)} />
@@ -309,7 +309,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen(current => !current)}
-          className={`flex size-[24px] shrink-0 cursor-pointer items-start overflow-clip rounded-[4px] border p-[3px] ${open ? "border-white bg-[#f2f2f2]" : "border-transparent hover:bg-[#f7f7f7]"}`}
+          className={`flex size-[24px] shrink-0 cursor-pointer items-start overflow-clip rounded-[4px] border p-[3px] ${open ? "border-white bg-[var(--bc-bg-gray-hover)]" : "border-transparent hover:bg-[var(--bc-bg-gray-hover)]"}`}
         >
           <span aria-hidden className="relative size-[16px] shrink-0">
             <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/2e4bf.svg" />
@@ -333,7 +333,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
                 key={artifact.id}
                 data-artifact-id={artifact.id}
                 data-menu-open={menuOpen || undefined}
-                className="group flex h-[56px] w-full shrink-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px]"
+                className="group flex h-[56px] w-full shrink-0 items-center gap-[8px] rounded-[8px] bg-[var(--bc-bg-gray-default)] px-[8px]"
               >
                 <ArtifactFileInfo artifact={artifact} />
                 {/* 菜单打开时指针已经离开这一行：强制保留两个按钮，否则锚点卸载、菜单跟着消失 */}
@@ -356,7 +356,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
               <div className="relative mb-[-22px] size-[200px] shrink-0 overflow-clip">
                 <img alt="" className="pointer-events-none absolute inset-0 size-full max-w-none object-cover" src="/assets/c0d09.png" />
               </div>
-              <p className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("暂无文件")}</p>
+              <p className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">{t("暂无文件")}</p>
             </div>
           )}
         </OperationMenu>
@@ -390,8 +390,8 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
                   chooseArtifactAction(action.label, rowMenu.artifact);
                 }}
                 className={cn(
-                  "flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] focus-visible:bg-[#f2f2f2] focus-visible:outline-none",
-                  submenuOpen ? "bg-[#f2f2f2]" : "hover:bg-[#f2f2f2]",
+                  "flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none",
+                  submenuOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]",
                 )}
               >
                 <img src={`/assets/${action.icon}.svg`} alt="" className="shrink-0" />
@@ -414,7 +414,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
         >
           <div className="flex max-h-[480px] flex-col overflow-y-auto py-[4px]">
             {projects.length === 0 && (
-              <div className="px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t("暂无项目")}</div>
+              <div className="px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">{t("暂无项目")}</div>
             )}
             {projects.map(project => (
               <button
@@ -422,7 +422,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
                 type="button"
                 role="menuitem"
                 onClick={() => chooseArtifactAction("上传到项目", rowMenu.artifact, project.id)}
-                className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f7f7f7] focus-visible:bg-[#f7f7f7] focus-visible:outline-none"
+                className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
               >
                 <img src="/assets/d95df.svg" alt="" className="shrink-0" />
                 <span className="min-w-0 flex-1 truncate" title={project.name}>{project.name}</span>
@@ -438,7 +438,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
                 setOpen(false);
                 onCreateProject?.();
               }}
-              className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f7f7f7] focus-visible:bg-[#f7f7f7] focus-visible:outline-none"
+              className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
             >
               <img src="/assets/eede2.svg" alt="" className="shrink-0" />{t("新建项目")}
             </button>

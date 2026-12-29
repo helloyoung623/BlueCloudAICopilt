@@ -1,9 +1,30 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  /* Figma Component / Color semantic variables. See guidelines/Guidelines.md. */
+  --bc-neutral-gray15-rgb: 24 24 24;
+  --bc-content-fixed-white-primary: rgb(255 255 255 / 98%);
+  --bc-content-fixed-white-secondary: rgb(255 255 255 / 55%);
+  --bc-content-fixed-white-tertiary: rgb(255 255 255 / 36%);
+  --bc-content-fixed-white-quaternary: rgb(255 255 255 / 22%);
+  --bc-bg-gray-container: #ffffff;
+  --bc-bg-gray-spotlight: rgb(var(--bc-neutral-gray15-rgb));
+  --bc-bg-gray-default-alpha: 4%;
+  --bc-bg-gray-default: rgb(var(--bc-neutral-gray15-rgb) / var(--bc-bg-gray-default-alpha));
+  --bc-bg-gray-default-opaque: color-mix(in srgb, var(--bc-bg-gray-spotlight) var(--bc-bg-gray-default-alpha), var(--bc-bg-gray-container));
+  --bc-bg-gray-hover-alpha: 6%;
+  --bc-bg-gray-hover: rgb(var(--bc-neutral-gray15-rgb) / var(--bc-bg-gray-hover-alpha));
+  --bc-bg-gray-hover-opaque: color-mix(in srgb, var(--bc-bg-gray-spotlight) var(--bc-bg-gray-hover-alpha), var(--bc-bg-gray-container));
+  --bc-bg-gray-selected: rgb(var(--bc-neutral-gray15-rgb) / 5%);
+  --bc-bg-gray-pressed: rgb(var(--bc-neutral-gray15-rgb) / 15%);
+  --bc-bg-gray-disabled: rgb(var(--bc-neutral-gray15-rgb) / 4%);
+  --bc-content-primary: rgb(var(--bc-neutral-gray15-rgb) / 88%);
+  --bc-content-secondary: rgb(var(--bc-neutral-gray15-rgb) / 60%);
+  --bc-content-tertiary: rgb(var(--bc-neutral-gray15-rgb) / 38%);
+  --bc-content-quaternary: rgb(var(--bc-neutral-gray15-rgb) / 26%);
   --font-size: 16px;
-  --background: #ffffff;
-  --foreground: oklch(0.145 0 0);
+  --background: var(--bc-bg-gray-container);
+  --foreground: var(--bc-content-primary);
   --card: #ffffff;
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
@@ -45,8 +66,24 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
+  --bc-neutral-gray15-rgb: 250 250 250;
+  --bc-bg-gray-container: #101010;
+  --bc-bg-gray-spotlight: rgb(var(--bc-neutral-gray15-rgb));
+  --bc-bg-gray-default-alpha: 9%;
+  --bc-bg-gray-default: rgb(var(--bc-neutral-gray15-rgb) / var(--bc-bg-gray-default-alpha));
+  --bc-bg-gray-default-opaque: color-mix(in srgb, var(--bc-bg-gray-spotlight) var(--bc-bg-gray-default-alpha), var(--bc-bg-gray-container));
+  --bc-bg-gray-hover-alpha: 12%;
+  --bc-bg-gray-hover: rgb(var(--bc-neutral-gray15-rgb) / var(--bc-bg-gray-hover-alpha));
+  --bc-bg-gray-hover-opaque: color-mix(in srgb, var(--bc-bg-gray-spotlight) var(--bc-bg-gray-hover-alpha), var(--bc-bg-gray-container));
+  --bc-bg-gray-selected: rgb(var(--bc-neutral-gray15-rgb) / 10%);
+  --bc-bg-gray-pressed: rgb(var(--bc-neutral-gray15-rgb) / 25%);
+  --bc-bg-gray-disabled: rgb(var(--bc-neutral-gray15-rgb) / 9%);
+  --bc-content-primary: rgb(var(--bc-neutral-gray15-rgb) / 92%);
+  --bc-content-secondary: rgb(var(--bc-neutral-gray15-rgb) / 55%);
+  --bc-content-tertiary: rgb(var(--bc-neutral-gray15-rgb) / 36%);
+  --bc-content-quaternary: rgb(var(--bc-neutral-gray15-rgb) / 22%);
+  --background: var(--bc-bg-gray-container);
+  --foreground: var(--bc-content-primary);
   --card: oklch(0.145 0 0);
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.145 0 0);
@@ -264,4 +301,14 @@ html.dark[data-os="win"] {
   .app-shell {
     transition: none;
   }
+}
+
+/* Two-fill compositing of a hover overlay with an opaque container, only for
+   row actions whose backplate must obscure text below. No extra semantic color. */
+.bc-row-action-mask {
+  background-color: var(--bc-bg-gray-hover-opaque);
+  box-shadow: -8px 0 8px var(--bc-bg-gray-hover-opaque);
+}
+.bc-row-action-mask:hover, .bc-row-action-mask:focus-visible {
+  background-image: linear-gradient(var(--bc-bg-gray-hover), var(--bc-bg-gray-hover));
 }

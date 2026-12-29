@@ -171,6 +171,11 @@ async function messageRowFor(page, fileName) {
     const animation = card.getAnimations()[0];
     const keyframes = animation?.effect?.getKeyframes?.() ?? [];
     const colors = keyframes.map(frame => frame.backgroundColor);
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--bc-bg-gray-default)";
+    card.append(probe);
+    const restColor = getComputedStyle(probe).backgroundColor;
+    probe.remove();
     return {
       index: Number(row.dataset.messageIndex),
       artifactId: card.dataset.artifactId ?? null,
@@ -178,7 +183,7 @@ async function messageRowFor(page, fileName) {
       animating: Boolean(animation),
       // 浅蓝 → 灰 → 浅蓝 → 灰：两次闪烁，只作用在卡片上
       blink: colors.filter(color => /235, 244, 255|#EBF4FF/i.test(color ?? "")).length >= 2
-        && colors.some(color => /247, 247, 247|#f7f7f7/i.test(color ?? "")),
+        && colors.filter(color => color === restColor || color === "var(--bc-bg-gray-default)").length >= 2,
       rowAnimating: row.getAnimations().length > 0,
     };
   }, fileName);

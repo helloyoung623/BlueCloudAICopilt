@@ -472,6 +472,7 @@ test("关闭问题不发送新消息，刷新后不再出现", { timeout: 90000 
     assert.match(await page.$eval('[data-process-phase="closed"]',node=>node.textContent),/用时 \d+ 秒/);
     await page.click('[data-process-phase="closed"] button[aria-expanded="false"]');
     await waitForText(page, "已取消回答");
+    assert.equal(await page.$eval('[data-tool-icon="react-cancel"] img', img => img.getAttribute("src")), "/assets/react-cancel.svg");
     await waitForText(page,"由于未收到回答，无法继续处理");
     assert.equal(mock.calls.length,1);
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -481,6 +482,7 @@ test("关闭问题不发送新消息，刷新后不再出现", { timeout: 90000 
     await page.waitForSelector('[data-process-phase="closed"]');
     await page.click('[data-process-phase="closed"] button[aria-expanded="false"]');
     await waitForText(page,"已取消回答");
+    assert.equal(await page.$eval('[data-tool-icon="react-cancel"] img', img => img.getAttribute("src")), "/assets/react-cancel.svg");
     assert.equal(mock.calls.length, 1);
     assert.deepEqual(errors, []);
   });
@@ -497,6 +499,7 @@ test("演示意图关闭后保留收起过程、无真实调用", { timeout: 900
     assert.equal(await page.$('[data-testid="intent-confirmation"]'), null);
     await page.click('[data-process-phase="closed"] button[aria-expanded="false"]');
     await waitForText(page, "已取消回答");
+    assert.equal(await page.$eval('[data-tool-icon="react-cancel"] img', img => img.getAttribute("src")), "/assets/react-cancel.svg");
     assert.equal(mock.calls.length, 0);
     await startInRealMode(page);
     assert.equal(await page.$('[data-intent-status="cancelled"]'), null);
@@ -569,7 +572,7 @@ test("提交回答后并入执行过程，过程内可展开回答详情且刷�
         }))),
       };
     });
-    assert.equal(detail.background, "rgb(247, 247, 247)");
+    assert.equal(detail.background, "rgba(24, 24, 24, 0.04)");
     assert.equal(detail.borderRadius, "12px");
     assert.equal(detail.marginLeft, "24px");
     assert.equal(detail.padding, "12px 16px 12px 16px");

@@ -202,6 +202,7 @@ test("拒绝删除文件保留内容，同名文件不会生成审批", { timeou
     await page.click(disclosure);
     await page.waitForSelector(`${disclosure}[aria-expanded="true"]`);
     assert.equal(await page.$eval(`${completed} [role="status"]`, node => node.textContent), "拒绝删除");
+    assert.equal(await page.$eval(`${completed} [data-tool-icon="react-cancel"] img`, img=>img.getAttribute("src")), "/assets/react-cancel.svg");
     assert.deepEqual(await storedProjectFileNames(page), ["项目方案.pdf", "保留.pdf"]);
     await seedProjectFiles(page, true);
     assert.ok(await clickSidebarTask(page, control.title));

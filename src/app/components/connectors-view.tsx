@@ -45,14 +45,14 @@ function ConnectorCard({
         }
       }}
       className={
-`flex min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border p-[11px] transition-colors hover:bg-[#f2f2f2] hover:border-transparent focus-visible:bg-[#f2f2f2] focus-visible:border-transparent focus-visible:outline-none 
+`flex min-w-0 cursor-pointer items-center gap-[12px] rounded-[12px] border p-[11px] transition-colors hover:bg-[var(--bc-bg-gray-hover)] hover:border-transparent focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:border-transparent focus-visible:outline-none
 ${error ? "border-[#fde7b5]" : "border-[#f2f2f2]"}
 `}
     >
       <img src={connector.cardIcon} alt="" className="size-[40px] shrink-0" />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(connector.name)}</p>
-        <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{t(connector.description)}</p>
+        <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t(connector.name)}</p>
+        <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">{t(connector.description)}</p>
       </div>
       {error && (
         <span className="flex shrink-0 items-center gap-[8px] rounded-[18px] bg-[#fef9ec] pl-[2px] pr-[8px]">
@@ -66,7 +66,7 @@ ${error ? "border-[#fde7b5]" : "border-[#f2f2f2]"}
           aria-label={`${t(connector.name)}${t("更多")}`}
           title={t("更多")}
           onClick={event => { event.stopPropagation(); onMoreClick(event.currentTarget); }}
-          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6]"
+          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"
         >
           <img src="/assets/connector-more.svg" alt="" className="size-[16px]" />
         </button>
@@ -77,7 +77,7 @@ ${error ? "border-[#fde7b5]" : "border-[#f2f2f2]"}
             aria-label={`${t("连接")} ${t(connector.name)}`}
             disabled={loading}
             onClick={event => { event.stopPropagation(); onConnect(); }}
-            className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] disabled:cursor-default disabled:hover:bg-transparent"
+            className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] disabled:cursor-default disabled:hover:bg-transparent"
           >
             {loading
               ? <span className="block size-[14px] animate-spin rounded-full border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
@@ -131,7 +131,7 @@ export function ConnectorDialog({
           type="button"
           aria-label={t("关闭")}
           onClick={onClose}
-          className="absolute right-[12px] top-[12px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#f2f2f2] hover:shadow-[inset_0_0_0_1px_#ffffff] focus-visible:bg-[#f2f2f2] focus-visible:shadow-[inset_0_0_0_1px_#ffffff]"
+          className="absolute right-[12px] top-[12px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[var(--bc-bg-gray-hover)] hover:shadow-[inset_0_0_0_1px_#ffffff] focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:shadow-[inset_0_0_0_1px_#ffffff]"
         >
           <img src="/assets/connector-modal-close.svg" alt="" className="size-[16px]" />
         </button>
@@ -156,7 +156,7 @@ export function ConnectorDialog({
 
         <div className="flex w-full flex-col items-center gap-[8px]">
           <h2 id="connector-dialog-title" className="text-[20px] font-medium leading-[28px] tracking-[0.02px] text-black">{t("连接")} {t(connector.name)}</h2>
-          <p className="text-center text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">{t(connector.detail)}</p>
+          <p className="text-center text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">{t(connector.detail)}</p>
         </div>
 
         {isM365 && (
@@ -202,7 +202,7 @@ export function ConnectorDialog({
               type="button"
               disabled={verifying}
               onClick={onRevalidate}
-              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[15px] py-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2] disabled:cursor-default disabled:hover:bg-white"
+              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[15px] py-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] disabled:cursor-default disabled:hover:bg-white"
             >
               {verifying
                 ? <span className="block size-[16px] shrink-0 animate-spin rounded-full border-[1.5px] border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
@@ -212,7 +212,7 @@ export function ConnectorDialog({
             <button
               type="button"
               onClick={onDisconnect}
-              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[15px] py-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
+              className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[15px] py-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"
             >
               <img src="/assets/connector-delete2.svg" alt="" className="size-[16px]" />
               {t("解除连接")}
@@ -223,7 +223,7 @@ export function ConnectorDialog({
             type="button"
             disabled={loading}
             onClick={onConnect}
-            className="flex cursor-pointer items-center gap-[8px] rounded-[8px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1] disabled:cursor-default disabled:bg-[#99c3ff]"
+            className="flex cursor-pointer items-center gap-[8px] rounded-[8px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1] disabled:cursor-default disabled:bg-[#99c3ff]"
           >
             {loading
               ? <>
@@ -348,7 +348,7 @@ export function ConnectorsPanel() {
               type="button"
               role="menuitem"
               onClick={() => disconnect(moreConnector)}
-              className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
+              className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"
             >
               <img src="/assets/connector-menu-delete.svg" alt="" className="size-[16px] shrink-0" />
               <span className="min-w-0 flex-1 truncate">{t("解除连接")}</span>
@@ -357,7 +357,7 @@ export function ConnectorsPanel() {
               type="button"
               role="menuitem"
               onClick={() => revalidate(moreConnector.id)}
-              className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
+              className="flex h-[44px] w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"
             >
               <img src="/assets/connector-menu-refresh.svg" alt="" className="size-[16px] shrink-0" />
               <span className="min-w-0 flex-1 truncate">{t("重新验证")}</span>

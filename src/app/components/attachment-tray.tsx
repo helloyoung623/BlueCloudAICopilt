@@ -145,7 +145,7 @@ export function AttachmentTile({
         {attachment.previewUrl ? (
           <img src={attachment.previewUrl} alt={attachment.name} className="size-full rounded-[8px] border border-[#f2f2f2] object-cover" />
         ) : (
-          <div className="size-full rounded-[8px] border border-[#f2f2f2] bg-[#f7f7f7]" />
+          <div className="size-full rounded-[8px] border border-[#f2f2f2] bg-[var(--bc-bg-gray-default)]" />
         )}
         {label && (
           <div className={`absolute inset-0 flex flex-col items-center justify-center gap-[4px] rounded-[8px] bg-black/45 text-[11px] text-white ${hasError ? "bg-[#fff4f0]/95 text-[#fc5926]" : ""}`}>
@@ -172,7 +172,7 @@ export function AttachmentTile({
   return (
     <div
       {...open}
-      className={`attachment-file group relative flex h-[56px] min-w-0 shrink-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] px-[8px] ${compact ? "w-full" : ""} ${open.role ? "cursor-pointer" : ""}`}
+      className={`attachment-file group relative flex h-[56px] min-w-0 shrink-0 items-center gap-[8px] rounded-[8px] bg-[var(--bc-bg-gray-default)] px-[8px] ${compact ? "w-full" : ""} ${open.role ? "cursor-pointer" : ""}`}
       style={compact ? undefined : { width: fileWidth }}
       title={`${attachment.name}${label ? ` · ${label}` : ""}`}
     >
@@ -188,14 +188,14 @@ export function AttachmentTile({
         </span>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{attachment.name}</span>
+        <span className="truncate text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{attachment.name}</span>
         {isPending ? (
           <span className="flex min-w-0 items-center gap-[4px] text-[12px] leading-[20px] tracking-[0.012px] text-[#1e63f5]">
             <img src="/assets/attachment-loading.svg" alt="" width="16" height="16" className="shrink-0" />
             <span className="truncate">{label}</span>
           </span>
         ) : (
-          <span className={`truncate text-[12px] leading-[20px] tracking-[0.012px] ${hasError ? "text-[#fc5926]" : "text-[rgba(0,0,0,0.38)]"}`}>
+          <span className={`truncate text-[12px] leading-[20px] tracking-[0.012px] ${hasError ? "text-[#fc5926]" : "text-[color:var(--bc-content-tertiary)]"}`}>
             {label ?? attachment.subtitle ?? `${attachment.extension.toUpperCase()} · ${formatFileSize(attachment.size)}`}
           </span>
         )}
@@ -336,7 +336,7 @@ export function AttachmentTray({
             aria-label={`查看另外 ${hiddenAttachments.length} 个附件`}
             aria-expanded={overflowOpen}
             onClick={() => setOverflowOpen(open => !open)}
-            className={`flex h-[56px] w-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] bg-[#f7f7f7] text-[12px] ${trayError ? "text-[#fc5926]" : "text-[rgba(0,0,0,0.6)]"}`}
+            className={`flex h-[56px] w-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[8px] bg-[var(--bc-bg-gray-default)] text-[12px] ${trayError ? "text-[#fc5926]" : "text-[color:var(--bc-content-secondary)]"}`}
           >
             {trayLoading && !trayError ? <LoaderCircle size={16} className="animate-spin" /> : `+${hiddenAttachments.length}`}
           </button>
@@ -407,7 +407,7 @@ export function MessageAttachments({ attachments }: { attachments: ChatAttachmen
         />
       ))}
       {hiddenCount > 0 && (
-        <div className="flex h-[56px] w-[32px] shrink-0 items-center justify-center rounded-[8px] bg-[#f7f7f7] text-center text-[12px] leading-[14px] text-[rgba(0,0,0,0.6)]">
+        <div className="flex h-[56px] w-[32px] shrink-0 items-center justify-center rounded-[8px] bg-[var(--bc-bg-gray-default)] text-center text-[12px] leading-[14px] text-[color:var(--bc-content-secondary)]">
           +{hiddenCount}
         </div>
       )}

@@ -232,7 +232,7 @@ test("模拟 Google 私有报告卡片、资料库和项目来源，拒绝迟到
     for (const label of ["下载原文件", "全屏", "关闭预览"]) {
       const control = '[data-file-preview] header [aria-label="' + label + '"]';
       await page.hover(control);
-      assert.equal(await page.$eval(control, el => getComputedStyle(el).backgroundColor), "rgb(242, 242, 242)");
+      assert.equal(await page.$eval(control, el => getComputedStyle(el).backgroundColor), "rgba(24, 24, 24, 0.06)");
     }
 
     assert.ok(headerIcons.every(icon => Math.abs(icon.darkest - 31) <= 2));

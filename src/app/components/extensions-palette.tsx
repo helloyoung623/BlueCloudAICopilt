@@ -243,13 +243,13 @@ export function ExtensionsPalette({
       className="flex max-h-[420px] w-full flex-col gap-0 overflow-hidden rounded-[20px] border border-[#f2f2f2] bg-white shadow-[0_0_12px_rgba(24,24,24,0.08)]"
     >
       {source === "menu" && <div data-extension-palette-search className="shrink-0 px-[16px] pt-[16px]">
-        <label className="flex h-[32px] min-w-0 items-center gap-[8px] rounded-[8px] bg-[#f7f7f7] pl-[8px] pr-[16px]">
+        <label className="flex h-[32px] min-w-0 items-center gap-[8px] rounded-[8px] bg-[var(--bc-bg-gray-default)] pl-[8px] pr-[16px]">
           <img src={searchFocused ? "/assets/search-dialog-search.svg" : "/assets/extension-palette-search.svg"} alt="" className="size-[16px] shrink-0" />
           <input ref={searchRef} value={menuQuery} onChange={event=>setMenuQuery(event.target.value)}
             onFocus={()=>setSearchFocused(true)} onBlur={()=>setSearchFocused(false)}
             onKeyDown={event=>{if(event.key==="Enter" && !event.nativeEvent.isComposing) event.preventDefault()}}
             aria-label={t("搜索技能、专家或连接器")} placeholder={t("搜索技能、专家或连接器")}
-            className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(24,24,24,0.88)] outline-none placeholder:text-[rgba(24,24,24,0.38)]" />
+            className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-tertiary)]" />
           {menuQuery && <button type="button" aria-label={t("清空搜索")} onMouseDown={event=>event.preventDefault()} onClick={()=>{setMenuQuery("");searchRef.current?.focus({preventScroll:true})}} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
             <img src="/assets/f802d.svg" alt="" className="size-[12px]" />
           </button>}
@@ -258,7 +258,7 @@ export function ExtensionsPalette({
       <div ref={scrollRef} data-extension-palette-scroll className="min-h-0 overflow-y-auto [overflow-anchor:none]" onScroll={syncStuck}>
       {/* 搜索区与组列表无额外间距；列表可以独立滚动，吸顶标题不会覆盖搜索。 */}
       <div className={`relative flex flex-col gap-[12px] px-[8px] pb-[8px] ${source === "slash" ? "pt-[8px]" : ""}`}>
-        {!hasResult && <div className="py-[24px] text-center text-[14px] leading-[22px] text-[rgba(24,24,24,0.6)]" role="status">{t("未找到任何结果")}</div>}
+        {!hasResult && <div className="py-[24px] text-center text-[14px] leading-[22px] text-[color:var(--bc-content-secondary)]" role="status">{t("未找到任何结果")}</div>}
         {groups.map(group => group.rows.length > 0 && (
           <div
             key={group.tab}
@@ -270,10 +270,10 @@ export function ExtensionsPalette({
               ? "top-[8px] my-[8px] before:pointer-events-none before:absolute before:inset-x-0 before:-top-[8px] before:h-[8px] before:bg-white after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-[8px] after:h-[8px] after:bg-white"
               : "top-0"}`}>
               <div data-extension-palette-header={group.tab} className="flex h-[32px] w-full items-center gap-[4px] rounded-[8px] px-[8px]">
-                <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] text-[rgba(24,24,24,0.6)]">{t(group.label)}</span>
+                <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-secondary)]">{t(group.label)}</span>
                 {onManage && <SmallTip label={t("管理" + group.label)} side="top">
                   <button type="button" aria-label={t("管理" + group.label)} onClick={() => { onClose(); onManage(group.tab); }}
-                    className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]">
+                    className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]">
                     <img src="/assets/extension-palette-manage.svg" alt="" className="size-[16px]" />
                   </button>
                 </SmallTip>}
@@ -285,12 +285,12 @@ export function ExtensionsPalette({
               const error = connector ? isError(connectorState, connector.id) : false;
               const needsDetails = !!connector && (!connected || error);
               const rowAction = () => needsDetails && connector ? setDialog(connector) : activate(row);
-              return <div key={row.id} data-extension-palette-row={row.id} onClick={event => { if (!(event.target as Element).closest("button")) rowAction(); }} className="group flex h-[44px] w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] hover:bg-[#f2f2f2] focus-within:bg-[#f2f2f2]">
+              return <div key={row.id} data-extension-palette-row={row.id} onClick={event => { if (!(event.target as Element).closest("button")) rowAction(); }} className="group flex h-[44px] w-full shrink-0 cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] hover:bg-[var(--bc-bg-gray-hover)] focus-within:bg-[var(--bc-bg-gray-hover)]">
                 <button type="button" onClick={rowAction} aria-label={needsDetails && connector ? t(connector.name) + t("详情") : undefined}
                   className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-[8px] text-left focus-visible:outline-none">
                   <img src={row.icon} alt="" className="size-[16px] shrink-0" />
-                  <span className="shrink-0 text-[14px] font-normal leading-[22px] text-[rgba(24,24,24,0.88)]">{t(row.name)}</span>
-                  {!connector && <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] text-[rgba(24,24,24,0.38)]">{t(row.description)}</span>}
+                  <span className="shrink-0 text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)]">{t(row.name)}</span>
+                  {!connector && <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-tertiary)]">{t(row.description)}</span>}
                 </button>
                 {error && <span data-extension-connector-error className="flex shrink-0 items-center gap-[8px] rounded-[18px] bg-[#fef9ec] pl-[2px] pr-[8px]">
                   <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />
@@ -298,7 +298,7 @@ export function ExtensionsPalette({
                 </span>}
                 {connector && !connected && !error && <button type="button" aria-label={t("连接") + " " + t(connector.name)}
                   disabled={loadingId !== null} onClick={() => connect(connector)}
-                  className="flex h-[28px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] px-[4px] text-[14px] font-normal leading-[22px] text-[rgba(24,24,24,0.38)] hover:bg-[#e6e6e6] focus-visible:bg-[#e6e6e6] disabled:cursor-default disabled:hover:bg-transparent">
+                  className="flex h-[28px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] px-[4px] text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-tertiary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] disabled:cursor-default disabled:hover:bg-transparent">
                   {loadingId === connector.id ? <span aria-label={t("授权中")} className="block size-[14px] animate-spin rounded-full border-2 border-black/15 border-t-black/60" /> : t("连接")}
                 </button>}
               </div>;

@@ -8,7 +8,7 @@ import { useLocale } from "../i18n";
 
 // 执行过程里一种步骤图标的语义键；界面只用它选图标，不显示 type 文字。
 export type ToolKind = "clock" | "search" | "read" | "extract" | "analyze" | "generate" | "check" | "summarize" | "execute" | "fail" | "chevron"
-  | "memory" | "clarify" | "terminal" | "think" | "skill" | "react-read" | "react-analyze" | "react-generate" | "react-check" | "react-summarize" | "react-execute" | "react-fail";
+  | "memory" | "clarify" | "terminal" | "think" | "skill" | "react-read" | "react-analyze" | "react-generate" | "react-check" | "react-summarize" | "react-execute" | "react-fail" | "react-cancel";
 
 // 已注册工具以实际调用名为准。旧事件和扩展工具保留其显式图标。
 const toolIcons = new Map(Object.entries(TOOL_ICONS));
@@ -46,7 +46,7 @@ export type AgentProcessProps = {
   onVisibleStageAction?: (round: number) => void;
 };
 
-export const PROCESS_LAYOUT = "flex w-full max-w-[768px] flex-col gap-[12px] text-[14px] leading-[22px] text-black/85 [overflow-wrap:anywhere]";
+export const PROCESS_LAYOUT = "flex w-full max-w-[768px] flex-col gap-[12px] text-[14px] leading-[22px] text-[color:var(--bc-content-primary)] [overflow-wrap:anywhere]";
 export const PROCESS_ANSWER_SPACING = "mt-[12px]";
 
 // 用时和工具组折叠入口的统一 hover 反馈：
@@ -55,14 +55,14 @@ export const PROCESS_ANSWER_SPACING = "mt-[12px]";
 // 而这里 button 本身就是 hover 目标，用 group-hover 不会命中。
 // Chevron 的 fill-opacity 是 SVG presentation attribute，CSS 声明可覆盖它。
 const DISCLOSURE_LABEL_CLASS = "text-[14px] leading-[22px] tracking-[0.014px] whitespace-nowrap font-normal";
-const DISCLOSURE_TRIGGER_CLASS = "flex self-start items-center text-left text-[rgba(0,0,0,0.38)] transition-colors hover:text-[rgba(0,0,0,0.88)] [&_path]:transition-[fill-opacity] hover:[&_path]:[fill-opacity:0.88]";
+const DISCLOSURE_TRIGGER_CLASS = "flex self-start items-center text-left text-[color:var(--bc-content-tertiary)] transition-colors hover:text-[color:var(--bc-content-primary)] [&_path]:transition-[fill-opacity] hover:[&_path]:[fill-opacity:0.88]";
 
 const REACT_ICONS: Partial<Record<ToolKind, string>> = {
   memory: "/assets/react-memory.svg", clarify: "/assets/react-clarify.svg", terminal: "/assets/react-terminal.svg",
   think: "/assets/react-think.svg", skill: "/assets/react-skill.svg", "react-read": "/assets/react-read.svg",
   "react-analyze": "/assets/react-analyze.svg", "react-generate": "/assets/react-generate.svg",
   "react-check": "/assets/react-check.svg", "react-summarize": "/assets/react-summarize.svg",
-  "react-execute": "/assets/react-execute.svg", "react-fail": "/assets/react-fail.svg",
+  "react-execute": "/assets/react-execute.svg", "react-fail": "/assets/react-fail.svg", "react-cancel": "/assets/react-cancel.svg",
 };
 export function TaskIcon({ type, expanded = false }: { type: ToolKind; expanded?: boolean }) {
   const wrap = (content: React.ReactNode) => <span data-tool-icon={type} className="relative size-[16px] shrink-0 overflow-hidden">{content}</span>;
@@ -70,6 +70,9 @@ export function TaskIcon({ type, expanded = false }: { type: ToolKind; expanded?
     <path d="M8 1.33a6.67 6.67 0 1 0 0 13.34A6.67 6.67 0 0 0 8 1.33Zm0 1.34a5.33 5.33 0 1 1 0 10.66A5.33 5.33 0 0 1 8 2.67ZM7.33 4.67h1.34V8h2.66v1.33h-4Z" fill="black" fillOpacity="0.38" fillRule="evenodd" />
   </svg>);
   const reactSrc = REACT_ICONS[type];
+  // Figma 9140:34485 already contains Gray15 at 38% opacity. Do not apply
+  // the generic external icon opacity a second time.
+  if (type === "react-cancel" && reactSrc) return wrap(<img src={reactSrc} alt="" className="absolute inset-0 size-[16px]" />);
   // 外部 SVG 的 path 不继承按钮样式，在图片层控制透明度，与内联图标保持一致。
   if (reactSrc) return wrap(<img src={reactSrc} alt="" className="absolute inset-0 size-[16px] opacity-[0.38] transition-opacity group-hover/stage:opacity-[0.88]" />);
   if (type === "search") return wrap(<svg className="absolute inset-[4.16%_7.02%_7.02%_8.33%]" viewBox="0 0 13.543 14.2102" fill="none" preserveAspectRatio="none"><path d={svgProgress.p3b5d3c00} fill="black" fillOpacity="0.38"/><path d={svgProgress.p313b1700} fill="black" fillOpacity="0.38"/></svg>);
@@ -120,7 +123,7 @@ export function runningActionText(label: string) {
 }
 
 type Action = AgentStage["actions"][number];
-const failed = (action: Action) => action.icon === "fail" || action.icon === "react-fail";
+const failed = (action: Action) => action.icon === "fail" || action.icon === "react-fail" || action.icon === "react-cancel";
 
 function completedLabel(action: Action) {
   return failed(action) ? action.label : action.label.replace(/^(正在|已经|已)/, "");
@@ -165,7 +168,7 @@ export function ToolRows({ stage, live, stopped }: { stage: AgentStage; live?: b
     {stage.actions.map((action, i) => {
       const pending = i >= (stage.pendingFrom ?? stage.actions.length);
       const loading = live && pending && !failed(action);
-      return <div key={i} className="flex items-start gap-[8px] text-black/55">
+      return <div key={i} className="flex items-start gap-[8px] text-[color:var(--bc-content-secondary)]">
         <span className="mt-[3px] flex shrink-0">{loading ? <RadarArcLoader /> : <TaskIcon type={action.icon} />}</span>
         {loading ? <ToolLoading text={t(runningActionText(action.label))} />
           : <span className="min-w-0 [overflow-wrap:anywhere]">{t(stopped && pending ? action.label : completedLabel(action))}</span>}
@@ -184,7 +187,7 @@ export function StageRecord({ stage, stopped }: { stage: AgentStage; stopped: bo
     {stage.summary && <p>{t(stage.summary)}</p>}
     {actions.length === 0 ? null : actions.length === 1 ? <ToolRows stage={stage} stopped={stopped} /> : <>
       <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)}
-        className={`${stage.drawingGroup ? DISCLOSURE_TRIGGER_CLASS.replace("text-[rgba(0,0,0,0.38)]", "text-black/55") : DISCLOSURE_TRIGGER_CLASS} group/stage gap-[8px] max-w-full`}>
+        className={`${stage.drawingGroup ? DISCLOSURE_TRIGGER_CLASS.replace("text-[color:var(--bc-content-tertiary)]", "text-[color:var(--bc-content-secondary)]") : DISCLOSURE_TRIGGER_CLASS} group/stage gap-[8px] max-w-full`}>
         <TaskIcon type={selected.icon} />
         <span className="min-w-0 text-[14px] leading-[22px] font-normal [overflow-wrap:anywhere]">{t(stopped && !failed(selected) ? "已停止生成" : title)}</span>
         <span aria-hidden className={`flex shrink-0 ${open ? "opacity-100" : "opacity-0 group-hover/stage:opacity-100 group-focus-visible/stage:opacity-100"}`}>
@@ -211,7 +214,7 @@ export function AgentProcess({ stages, running, stopped = false, instant = false
     if (empty && !active) closed.current?.();
   }, [empty, active]);
   if (empty && stopped) return <div className={PROCESS_LAYOUT} data-process-phase="closed">
-    <span role="status" className={`${DISCLOSURE_LABEL_CLASS} text-[rgba(0,0,0,0.38)]`}>{t("已停止生成")}</span>
+    <span role="status" className={`${DISCLOSURE_LABEL_CLASS} text-[color:var(--bc-content-tertiary)]`}>{t("已停止生成")}</span>
   </div>;
   if (empty) return active ? <div className={PROCESS_LAYOUT}>{intro}<ThinkingLoader /></div> : null;
   return <StageTimeline stages={records} running={active} stopped={stopped} instant={instant}

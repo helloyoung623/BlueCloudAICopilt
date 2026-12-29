@@ -61,7 +61,7 @@ function SlidePanel({ visible, onClose, children }: {
 function CloseBtn({ onClick, label }: { onClick: () => void; label: string }) {
   const { t } = useLocale();
   return (
-    <button onClick={onClick} aria-label={t(label)} className="w-[24px] h-[24px] flex items-center justify-center rounded-[4px] hover:bg-[#f7f7f7] shrink-0 cursor-pointer">
+    <button onClick={onClick} aria-label={t(label)} className="w-[24px] h-[24px] flex items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)] shrink-0 cursor-pointer">
       <svg width="11" height="11" viewBox="0 0 10.371 10.371" fill="none">
         <path d={svgPanel.p28244cc0} fill="black" fillOpacity="0.88" />
       </svg>
@@ -93,7 +93,7 @@ function OptionItem({ label, selected, onClick }: { label: string; selected: boo
     <div onClick={onClick} className="relative rounded-[8px] cursor-pointer min-w-0">
       <div aria-hidden className={`absolute inset-0 rounded-[8px] border pointer-events-none ${selected ? "border-[#1e63f5]" : "border-[#e6e6e6]"}`} />
       <div className="flex items-center px-[12px] py-[8px] gap-[10px]">
-        <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] whitespace-nowrap">{t(label)}</span>
+        <span className="text-[14px] leading-[22px] text-[color:var(--bc-content-primary)] whitespace-nowrap">{t(label)}</span>
       </div>
     </div>
   );
@@ -105,7 +105,7 @@ function GridItem({ label, selected, onClick }: { label: string; selected: boole
     <div onClick={onClick} className="relative rounded-[8px] cursor-pointer">
       <div aria-hidden className={`absolute inset-0 rounded-[8px] border pointer-events-none ${selected ? "border-[#1e63f5]" : "border-[#e6e6e6]"}`} />
       <div className="px-[12px] py-[8px]">
-        <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] whitespace-nowrap">{t(label)}</span>
+        <span className="text-[14px] leading-[22px] text-[color:var(--bc-content-primary)] whitespace-nowrap">{t(label)}</span>
       </div>
     </div>
   );
@@ -154,17 +154,17 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection
       {/* header */}
       <div className="shrink-0 px-[16px] pt-[16px] pb-[8px]">
         <div className="flex items-center justify-between">
-          <span className="text-[16px] font-medium leading-[24px] text-[rgba(0,0,0,0.88)]">{t("确认制作需求")}</span>
+          <span className="text-[16px] font-medium leading-[24px] text-[color:var(--bc-content-primary)]">{t("确认制作需求")}</span>
           <CloseBtn label="关闭需求确认" onClick={onClose} />
         </div>
-        <p className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)] mt-[2px]">{t("确保 AI 生成的方向符合您的预期")}</p>
+        <p className="text-[14px] leading-[22px] text-[color:var(--bc-content-secondary)] mt-[2px]">{t("确保 AI 生成的方向符合您的预期")}</p>
       </div>
 
       {/* body */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto min-h-0 px-[16px] pb-[16px] flex flex-col gap-[16px]">
         {/* 视觉风格 */}
         <div className="flex flex-col gap-[12px]">
-          <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{t("视觉风格")}</span>
+          <span className="text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)]">{t("视觉风格")}</span>
           <div className="grid grid-cols-2 gap-[12px] @min-[520px]:grid-cols-3">
             <OptionItem label="科技现代" selected={style === "科技现代"} onClick={() => setStyle("科技现代")} />
             <OptionItem label="商务风"   selected={style === "商务风"}   onClick={() => setStyle("商务风")} />
@@ -178,9 +178,9 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection
                 type="button"
                 ref={moreStylesTriggerRef}
                 onClick={openMoreStyles}
-                className={`relative flex w-full items-center justify-between rounded-[8px] px-[12px] py-[8px] text-left cursor-pointer ${moreStylesOpen ? "bg-[#f7f7f7]" : "bg-white"}`}
+                className={`relative flex w-full items-center justify-between rounded-[8px] px-[12px] py-[8px] text-left cursor-pointer ${moreStylesOpen ? "bg-[var(--bc-bg-gray-hover)]" : "bg-white"}`}
               >
-                <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)]">{t("更多")}</span>
+                <span className="text-[14px] leading-[22px] text-[color:var(--bc-content-primary)]">{t("更多")}</span>
                 <svg width="10" height="12" viewBox="0 0 5.30321 9.19243" fill="none" className="-scale-x-100"><path d={svgPanel.p5e65780} fill="black" fillOpacity="0.38" /></svg>
                 <span aria-hidden className="absolute inset-0 rounded-[8px] border border-[#e6e6e6] pointer-events-none" />
               </button>
@@ -196,7 +196,7 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection
                       type="button"
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={() => { setStyle(option); setMoreStylesOpen(false); }}
-                      className={`flex w-full items-center justify-between rounded-[8px] px-[8px] py-[11px] text-left text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] transition-colors ${style === option ? "" : "hover:bg-[#f7f7f7]"}`}
+                      className={`flex w-full items-center justify-between rounded-[8px] px-[8px] py-[11px] text-left text-[14px] leading-[22px] text-[color:var(--bc-content-primary)] transition-colors ${style === option ? "" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
                     >
                       <span>{t(option)}</span>
                       {style === option && <span aria-hidden className="text-[16px] leading-[16px] text-[#1e63f5]">✓</span>}
@@ -210,7 +210,7 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection
 
         {/* 演示场景 */}
         <div className="flex flex-col gap-[12px]">
-          <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{t("演示场景（可多选）")}</span>
+          <span className="text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)]">{t("演示场景（可多选）")}</span>
           <div className="grid grid-cols-2 gap-[12px] @min-[520px]:grid-cols-3">
             {["商业路演", "内部汇报", "其他"].map(s => (
               <OptionItem key={s} label={s} selected={scenes.includes(s)} onClick={() => toggle(scenes, s, setScenes)} />
@@ -220,7 +220,7 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection
 
         {/* 受众对象 */}
         <div className="flex flex-col gap-[12px]">
-          <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{t("受众对象（可多选）")}</span>
+          <span className="text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)]">{t("受众对象（可多选）")}</span>
           <div className="grid grid-cols-2 gap-[12px] @min-[520px]:grid-cols-3">
             {["投资人", "管理层", "客户", "团队成员", "其他"].map(s => (
               <GridItem key={s} label={s} selected={audience.includes(s)} onClick={() => toggle(audience, s, setAudience)} />
@@ -230,7 +230,7 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection
 
         {/* 页数 */}
         <div className="flex flex-col gap-[12px]">
-          <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{t("页数")}</span>
+          <span className="text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)]">{t("页数")}</span>
           <div className="grid grid-cols-2 gap-[12px] @min-[520px]:grid-cols-3">
             {(["5～8页", "8～12页", "12～18页"] as PptPageCount[]).map(s => (
               <OptionItem key={s} label={s} selected={pages === s} onClick={() => setPages(s as "5～8页" | "8～12页" | "12～18页")} />
@@ -240,10 +240,10 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection
 
         {/* 补充说明 */}
         <div className="flex flex-col gap-[12px]">
-          <span className="text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.88)]">{t("其他需求")}</span>
+          <span className="text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-primary)]">{t("其他需求")}</span>
           <div className="relative rounded-[8px] h-[40px]">
             <div aria-hidden className="absolute inset-0 rounded-[8px] border border-[#e6e6e6] pointer-events-none" />
-            <input className="w-full h-full px-[12px] text-[14px] leading-[22px] placeholder:text-[rgba(0,0,0,0.26)] bg-transparent outline-none" placeholder={t("请输入您想强调的关键数据、特定观点或特殊要求…")} value={notes} onChange={event => onSelectionChange({ notes: event.target.value })} />
+            <input className="w-full h-full px-[12px] text-[14px] leading-[22px] placeholder:text-[color:var(--bc-content-quaternary)] bg-transparent outline-none" placeholder={t("请输入您想强调的关键数据、特定观点或特殊要求…")} value={notes} onChange={event => onSelectionChange({ notes: event.target.value })} />
           </div>
         </div>
       </div>
@@ -272,9 +272,9 @@ function VisualizationSubmenu({ onSelect, anchor, onMouseEnter, onMouseLeave }: 
           key={style}
           type="button"
           onClick={event => { event.stopPropagation(); onSelect(style); }}
-          className="flex w-full items-center justify-between rounded-[8px] px-[8px] py-[7px] text-left hover:bg-[#f7f7f7]"
+          className="flex w-full items-center justify-between rounded-[8px] px-[8px] py-[7px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
         >
-          <span className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)]">{t(style)}</span>
+          <span className="text-[14px] leading-[22px] text-[color:var(--bc-content-primary)]">{t(style)}</span>
           {index === 0 && <span className="text-[#1e63f5]">✓</span>}
         </button>
       ))}
@@ -308,30 +308,30 @@ function PresentationMenu({ mode, onChange, onClose, anchor }: {
       <button
         type="button"
         onClick={event => { event.stopPropagation(); onChange("smart"); onClose(); }}
-        className="flex w-full items-start gap-[8px] rounded-[8px] p-[8px] text-left hover:bg-[#f7f7f7]"
+        className="flex w-full items-start gap-[8px] rounded-[8px] p-[8px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
       >
         <span className={`mt-[5px] flex size-[16px] shrink-0 items-center justify-center rounded-full border ${mode === "smart" ? "border-[#1e63f5]" : "border-[rgba(0,0,0,0.26)]"}`}>
           {mode === "smart" && <span className="size-[8px] rounded-full bg-[#1e63f5]" />}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)]">{t("智能呈现")}</span>
-          <span className="block text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)] font-normal">{t("AI 综合内容，自动匹配最佳呈现方式")}</span>
+          <span className="block text-[14px] leading-[22px] text-[color:var(--bc-content-primary)]">{t("智能呈现")}</span>
+          <span className="block text-[14px] leading-[22px] text-[color:var(--bc-content-secondary)] font-normal">{t("AI 综合内容，自动匹配最佳呈现方式")}</span>
         </span>
       </button>
       <div ref={visualRef} className="relative" onMouseEnter={openVisualMenu} onMouseLeave={deferCloseVisualMenu}>
         <button
           type="button"
           onClick={event => { event.stopPropagation(); onChange("visual"); onClose(); }}
-          className="flex w-full items-start gap-[8px] rounded-[8px] p-[8px] text-left hover:bg-[#f7f7f7]"
+          className="flex w-full items-start gap-[8px] rounded-[8px] p-[8px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <span className={`mt-[5px] flex size-[16px] shrink-0 items-center justify-center rounded-full border ${mode === "visual" ? "border-[#1e63f5]" : "border-[rgba(0,0,0,0.26)]"}`}>
             {mode === "visual" && <span className="size-[8px] rounded-full bg-[#1e63f5]" />}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)]">{t("可视化呈现")}</span>
-            <span className="block max-w-[220px] break-words pr-[8px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)] font-normal">{t("把数据、流程和知识概念转成直观图表可视化")}</span>
+            <span className="block text-[14px] leading-[22px] text-[color:var(--bc-content-primary)]">{t("可视化呈现")}</span>
+            <span className="block max-w-[220px] break-words pr-[8px] text-[14px] leading-[22px] text-[color:var(--bc-content-secondary)] font-normal">{t("把数据、流程和知识概念转成直观图表可视化")}</span>
           </span>
-          <span className="mt-[5px] text-[rgba(0,0,0,0.26)]">›</span>
+          <span className="mt-[5px] text-[color:var(--bc-content-quaternary)]">›</span>
         </button>
         {visualHovered && <VisualizationSubmenu anchor={visualRef.current?.querySelector("button") ?? null} onMouseEnter={openVisualMenu} onMouseLeave={deferCloseVisualMenu} onSelect={() => { onChange("visual"); onClose(); }} />}
       </div>
@@ -353,20 +353,20 @@ function OutlinePageCard({ page, presentation, onPresentationChange }: {
 
   return (
     <div
-      className="bg-[#f7f7f7] relative rounded-[8px] shrink-0 w-full"
+      className="bg-[var(--bc-bg-gray-default)] relative rounded-[8px] shrink-0 w-full"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => { setHovered(false); if (!menuOpen) setMenuOpen(false); }}
     >
       <div className="flex flex-col gap-[8px] items-start p-[8px]">
         <div className="relative w-full min-h-[20px]">
-          <p className="font-normal leading-[20px] text-[12px] text-[rgba(0,0,0,0.38)] tracking-[0.012px] whitespace-nowrap">{locale === "en" ? page.pageLabel.replace("第", "Page ").replace("页", "") : page.pageLabel}</p>
+          <p className="font-normal leading-[20px] text-[12px] text-[color:var(--bc-content-tertiary)] tracking-[0.012px] whitespace-nowrap">{locale === "en" ? page.pageLabel.replace("第", "Page ").replace("页", "") : page.pageLabel}</p>
           {showControl && (
             <div className="absolute right-0 top-0 z-10">
               <button
                 ref={presentationTriggerRef}
                 type="button"
                 onClick={event => { event.stopPropagation(); setMenuOpen(value => !value); }}
-                className={`flex items-center gap-[8px] rounded-[4px] bg-white px-[8px] py-px text-[14px] leading-[22px] tracking-[0.014px] transition-colors ${presentation === "visual" ? "text-[#1e63f5]" : "text-[rgba(0,0,0,0.88)]"}`}
+                className={`flex items-center gap-[8px] rounded-[4px] bg-white px-[8px] py-px text-[14px] leading-[22px] tracking-[0.014px] transition-colors ${presentation === "visual" ? "text-[#1e63f5]" : "text-[color:var(--bc-content-primary)]"}`}
               >
                 {presentation === "visual" && <span className="text-[#1e63f5]">▣</span>}
                 <span className="font-normal">{label}</span>
@@ -378,11 +378,11 @@ function OutlinePageCard({ page, presentation, onPresentationChange }: {
             </div>
           )}
         </div>
-        <p className="font-medium leading-[24px] text-[16px] text-[rgba(0,0,0,0.88)] w-full">{page.title}</p>
+        <p className="font-medium leading-[24px] text-[16px] text-[color:var(--bc-content-primary)] w-full">{page.title}</p>
         {page.content.type === "text" ? (
-          <p className="leading-[22px] text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">{page.content.text}</p>
+          <p className="leading-[22px] text-[14px] text-[color:var(--bc-content-primary)] tracking-[0.014px] w-full">{page.content.text}</p>
         ) : (
-          <ul className="list-disc leading-[22px] text-[14px] text-[rgba(0,0,0,0.88)] tracking-[0.014px] w-full">
+          <ul className="list-disc leading-[22px] text-[14px] text-[color:var(--bc-content-primary)] tracking-[0.014px] w-full">
             {page.content.items.map((item, i) => (
               <li key={i} className="ms-[21px]">{item}</li>
             ))}
@@ -437,16 +437,16 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
       {/* header — matches Frame4 from design */}
       <div className="shrink-0 bg-[rgba(255,255,255,0.5)] px-[16px] pt-[16px] pb-[12px]">
         <div className="flex items-center justify-between w-full">
-          <p className="text-[16px] font-medium leading-[24px] text-[rgba(0,0,0,0.88)] tracking-[0.016px]">{t("PPT大纲")}</p>
+          <p className="text-[16px] font-medium leading-[24px] text-[color:var(--bc-content-primary)] tracking-[0.016px]">{t("PPT大纲")}</p>
           <CloseBtn label="关闭大纲" onClick={onClose} />
         </div>
-        <p className="text-[14px] leading-[22px] text-[rgba(0,0,0,0.6)] tracking-[0.014px] mt-[2px] w-full">{t("AI将依据此大纲生成PPT，请核对")}</p>
+        <p className="text-[14px] leading-[22px] text-[color:var(--bc-content-secondary)] tracking-[0.014px] mt-[2px] w-full">{t("AI将依据此大纲生成PPT，请核对")}</p>
       </div>
 
       {/* body — scrollable page cards, matches Frame7 */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto min-h-0 px-[16px] py-[12px] flex flex-col gap-[12px]">
         {isRegenerating ? (
-          <div className="flex items-center justify-center py-[40px] gap-[8px] text-[14px] text-[rgba(0,0,0,0.38)]">
+          <div className="flex items-center justify-center py-[40px] gap-[8px] text-[14px] text-[color:var(--bc-content-tertiary)]">
             <span className="animate-spin w-[16px] h-[16px] border-2 border-[#1e63f5] border-t-transparent rounded-full inline-block" />
             {t("AI 正在优化大纲…")}
           </div>
@@ -471,13 +471,13 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
             value={aiEditText}
             onChange={e => setAiEditText(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter") handleAiSubmit(); if (e.key === "Escape") setShowAiEdit(false); }}
-            className="flex-1 text-[14px] leading-[22px] text-[rgba(0,0,0,0.88)] placeholder:text-[rgba(0,0,0,0.26)] outline-none bg-transparent"
+            className="flex-1 text-[14px] leading-[22px] text-[color:var(--bc-content-primary)] placeholder:text-[color:var(--bc-content-quaternary)] outline-none bg-transparent"
             placeholder={t("描述你的修改需求，Enter 确认…")}
           />
           <button onClick={() => setShowAiEdit(false)}
-            className="text-[13px] text-[rgba(0,0,0,0.38)] px-[8px] py-[3px] cursor-pointer hover:text-[rgba(0,0,0,0.6)]">{t("取消")}</button>
+            className="text-[13px] text-[color:var(--bc-content-tertiary)] px-[8px] py-[3px] cursor-pointer hover:text-[color:var(--bc-content-secondary)]">{t("取消")}</button>
           <button onClick={handleAiSubmit} disabled={!aiEditText.trim()}
-            className={`text-[13px] leading-[20px] px-[12px] py-[3px] rounded-[6px] transition-colors cursor-pointer ${aiEditText.trim() ? "bg-[#1e63f5] text-white" : "bg-[#f2f2f2] text-[rgba(0,0,0,0.26)]"}`}
+            className={`text-[13px] leading-[20px] px-[12px] py-[3px] rounded-[6px] transition-colors cursor-pointer ${aiEditText.trim() ? "bg-[#1e63f5] text-white" : "bg-[var(--bc-bg-gray-disabled)] text-[color:var(--bc-content-quaternary)]"}`}
           >{t("生成")}</button>
         </div>
       )}
@@ -488,16 +488,16 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
           <div aria-hidden className="min-w-[140px] flex-1" />
           {/* AI编辑 button */}
           <button onClick={handleAiEditClick}
-            className="relative flex items-center gap-[8px] px-[16px] py-[5px] rounded-[8px] cursor-pointer hover:bg-[#f7f7f7] transition-colors">
+            className="relative flex items-center gap-[8px] px-[16px] py-[5px] rounded-[8px] cursor-pointer hover:bg-[var(--bc-bg-gray-hover)] transition-colors">
             <div aria-hidden className="absolute inset-0 rounded-[8px] border border-[#e6e6e6] pointer-events-none" />
             <svg width="16" height="16" viewBox="0 0 14 14.6644" fill="none" className="shrink-0">
               <path d={svgOutline.p3fbfc4c0} fill="black" fillOpacity="0.88" />
             </svg>
-            <span className="text-[14px] leading-[22px] font-normal text-[rgba(0,0,0,0.88)] tracking-[0.014px] whitespace-nowrap">{t("AI编辑")}</span>
+            <span className="text-[14px] leading-[22px] font-normal text-[color:var(--bc-content-primary)] tracking-[0.014px] whitespace-nowrap">{t("AI编辑")}</span>
           </button>
           {/* 确认 button */}
           <button onClick={handleConfirm}
-            className="bg-[#1e63f5] text-[rgba(255,255,255,0.98)] text-[14px] font-normal leading-[22px] tracking-[0.014px] px-[16px] py-[5px] rounded-[8px] cursor-pointer hover:opacity-90 transition-opacity">
+            className="bg-[#1e63f5] text-[color:var(--bc-content-fixed-white-primary)] text-[14px] font-normal leading-[22px] tracking-[0.014px] px-[16px] py-[5px] rounded-[8px] cursor-pointer hover:opacity-90 transition-opacity">
             {t("确认")}
           </button>
         </div>

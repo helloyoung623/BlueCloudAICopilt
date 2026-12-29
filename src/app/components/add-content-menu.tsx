@@ -46,9 +46,9 @@ const PLACEHOLDER_ITEMS: PlaceholderItem[] = [
 const ACCEPT = ".png,.jpg,.jpeg,.webp,.pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.html,.eml,.msg";
 
 const ROW_CLASS = "flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left font-normal";
-const ROW_IDLE_CLASS = "hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]";
-const ROW_ACTIVE_CLASS = "bg-[#f2f2f2]";
-const LABEL_CLASS = "min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]";
+const ROW_IDLE_CLASS = "hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]";
+const ROW_ACTIVE_CLASS = "bg-[var(--bc-bg-gray-hover)]";
+const LABEL_CLASS = "min-w-0 flex-1 truncate text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]";
 const MENU_CLASS = "overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]";
 const SEPARATOR_CLASS = "mx-[8px] h-px bg-[#f2f2f2]";
 
@@ -177,7 +177,7 @@ export function AddContentMenu({
             if (extensionsOpen) { onCloseExtensions?.(); setTipOpen(false); return; }
             setMenuOpen(!open);
           }}
-          className={`flex size-[30px] cursor-pointer items-center justify-center rounded-full border-0 ${open || extensionsOpen ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}
+          className={`flex size-[30px] cursor-pointer items-center justify-center rounded-full border-0 ${open || extensionsOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
         >
           {/* 展开时 + 顺时针转 45° 变「×」：用同一个图标转出来，不换切图，收起时自然转回 */}
           <img src={iconSrc} alt="" className={`${iconClassName ?? ""} transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "rotate-45" : ""}`} />

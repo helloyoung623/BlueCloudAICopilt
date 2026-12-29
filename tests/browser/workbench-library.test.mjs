@@ -253,7 +253,7 @@ test("演示模式：资料库最上方是两条 mock 工作台；默认导航�
     await libRow.hover();
     await page.waitForFunction(() => {
       const cell = document.querySelector('.library-table tbody tr[data-library-workbench="artifact-demo-preview"] td');
-      return cell && getComputedStyle(cell).backgroundColor === "rgb(242, 242, 242)";
+      return cell && getComputedStyle(cell).backgroundColor === "rgba(24, 24, 24, 0.06)";
     }, { timeout: 5000 });
     const libCorners = await libRow.evaluate(node => {
       const cells = [...node.querySelectorAll("td")];

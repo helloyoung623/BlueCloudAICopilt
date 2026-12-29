@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  LOCATE_CARD_REST_BG,
+  LOCATE_BUBBLE_REST_BG,
   LOCATE_SURFACE_REST_BG,
   resolveRunLocateTarget,
 } from "./locate-animation.ts";
@@ -35,7 +35,7 @@ test("用户消息：无正文容器时高亮气泡，静止底色用气泡灰",
   const { row } = fakeRow({ bubble });
   const target = resolveRunLocateTarget(row);
   assert.equal(target.element, bubble);
-  assert.equal(target.restColor, LOCATE_CARD_REST_BG, "气泡静止色应为卡片灰");
+  assert.equal(target.restColor, LOCATE_BUBBLE_REST_BG, "气泡静止色应为卡片灰");
 });
 
 test("两者都没有：退回整行，避免定位没有任何反馈", () => {

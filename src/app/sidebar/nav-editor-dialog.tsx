@@ -350,7 +350,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
       <img src={entry.icon} alt="" className={`size-[16px] shrink-0 ${dim ? "opacity-30" : ""}`} />
       <span
         className={`min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] ${
-          dim ? "text-[rgba(0,0,0,0.26)]" : clone ? "text-[rgba(0,0,0,0.8)]" : "text-[rgba(0,0,0,0.88)]"
+          dim ? "text-[color:var(--bc-content-quaternary)]" : clone ? "text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-primary)]"
         }`}
       >
         {entry.label}
@@ -362,7 +362,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
           aria-label={t("取消导航")}
           data-nav-row-remove={entry.id}
           onClick={() => removeNavWorkbench(entry.workbenchId as string)}
-          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] opacity-0 pointer-events-none transition-[opacity,background-color] hover:bg-[#e6e6e6] focus-visible:opacity-100 focus-visible:pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto"
+          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] opacity-0 pointer-events-none transition-[opacity,background-color] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:opacity-100 focus-visible:pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto"
         >
           <img src="/assets/workbench-menu-unsubscribe.svg" alt="" className="size-[16px]" />
         </button>
@@ -397,7 +397,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
         className={`group relative flex h-[44px] w-full items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] ${
           isDragged
             ? "bg-[#f7f7f7]"
-            : `transition-colors duration-150 ${drag ? "" : "hover:bg-[#f7f7f7]"}`
+            : `transition-colors duration-150 ${drag ? "" : "hover:bg-[var(--bc-bg-gray-hover)]"}`
         }`}
       >
         {isDragged ? (
@@ -436,7 +436,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
         }`}
       >
         <div className="flex h-[32px] items-center justify-between pl-[8px] pr-[4px]">
-          <h2 id="nav-editor-title" className="text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+          <h2 id="nav-editor-title" className="text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
             {t("自定义导航")}
           </h2>
           <button
@@ -444,7 +444,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
             aria-label={t("关闭")}
             data-nav-editor-close
             onClick={onClose}
-            className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] transition-colors hover:bg-[#f7f7f7]"
+            className="flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] transition-colors hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <img src="/assets/nav-editor-close.svg" alt="" className="size-[16px]" />
           </button>
@@ -457,7 +457,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
           {displayed.length > 0 && (
             <p
               data-nav-col-title="shown"
-              className="select-none px-[8px] pt-[12px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]"
+              className="select-none px-[8px] pt-[12px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]"
             >
               {t("展示")}（{displayed.length}/{NAV_MAX_DISPLAYED}）
             </p>
@@ -473,7 +473,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
                   dropToShown ? "border-[#1E63F5] bg-[#f7f7f7]" : "border-[#c5c5c5] bg-[#f7f7f7]"
                 }`}
               >
-                <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+                <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
                   {locale === "en" ? "Drag here to show" : t("拖动到这将直接展示")}
                 </span>
               </div>
@@ -491,7 +491,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
                   dropToCollapsed ? "border-[#1E63F5] bg-[#f7f7f7]" : "border-[#c5c5c5] bg-[#f7f7f7]"
                 }`}
               >
-                <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+                <span className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
                   {locale === "en" ? "Drag here to collapse" : t("拖动到这将其收起")}
                 </span>
               </div>
@@ -500,7 +500,7 @@ export function NavEditorDialog({ open, onClose,cloudWorkbenchSources }: { open:
             <>
               <p
                 data-nav-col-title="collapsed"
-                className="select-none px-[8px] pt-[12px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]"
+                className="select-none px-[8px] pt-[12px] text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]"
               >
                 {locale === "en" ? "Collapsed" : "收起"}
               </p>

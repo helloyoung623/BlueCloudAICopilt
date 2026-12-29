@@ -39,7 +39,7 @@ const metricSchema = z.object({
 function WorkbenchPage({ purpose, children }: { purpose?: string; children?: ReactNode }) {
   return (
     <div className="@container flex min-w-0 flex-col" data-workbench-preview>
-      {purpose && <p className="mb-[12px] text-[13px] font-normal leading-[20px] text-[rgba(0,0,0,0.6)]">{purpose}</p>}
+      {purpose && <p className="mb-[12px] text-[13px] font-normal leading-[20px] text-[color:var(--bc-content-secondary)]">{purpose}</p>}
       {/* 分栏够宽（≥440px）排两列；模块超过两个、且 ≥820px 才排三列 */}
       <div className={workbenchGridClass(Children.toArray(children).length)}>{children}</div>
     </div>

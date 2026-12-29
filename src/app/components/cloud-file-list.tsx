@@ -216,11 +216,11 @@ export function CloudFileList({
     <div className={`flex flex-col gap-[16px] ${className}`}>
       {trail.length > 0 && (
         <nav aria-label={t("当前位置")} className="flex flex-wrap items-center gap-[8px] text-[12px] leading-[20px] tracking-[0.012px]">
-          <button type="button" onClick={() => setTrail([])} className="cursor-pointer text-[12px] font-normal leading-[20px] text-[rgba(0,0,0,0.38)] hover:text-[rgba(0,0,0,0.88)]">{t(source)}</button>
+          <button type="button" onClick={() => setTrail([])} className="cursor-pointer text-[12px] font-normal leading-[20px] text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-primary)]">{t(source)}</button>
           {trail.map((crumb, index) => (
             <span key={crumb.id} className="flex items-center gap-[8px]">
-              <span aria-hidden className="text-[12px] font-normal leading-[20px] text-[rgba(0,0,0,0.26)]">/</span>
-              <button type="button" onClick={() => setTrail(current => current.slice(0, index + 1))} className={`cursor-pointer text-[12px] font-normal leading-[20px] ${index === trail.length - 1 ? "text-[rgba(0,0,0,0.88)]" : "text-[rgba(0,0,0,0.38)] hover:text-[rgba(0,0,0,0.88)]"}`}>{crumb.name}</button>
+              <span aria-hidden className="text-[12px] font-normal leading-[20px] text-[color:var(--bc-content-quaternary)]">/</span>
+              <button type="button" onClick={() => setTrail(current => current.slice(0, index + 1))} className={`cursor-pointer text-[12px] font-normal leading-[20px] ${index === trail.length - 1 ? "text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-primary)]"}`}>{crumb.name}</button>
             </span>
           ))}
         </nav>
@@ -247,7 +247,7 @@ export function CloudFileList({
                   open(entry);
                 }
               }}
-              className={`flex w-full shrink-0 items-center gap-[8px] rounded-[8px] px-[8px] py-[8px] text-left font-normal outline-none focus-visible:ring-1 focus-visible:ring-[#1c61f1] ${entry.disabled ? "cursor-not-allowed" : "cursor-pointer"} ${selected ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}
+              className={`flex w-full shrink-0 items-center gap-[8px] rounded-[8px] px-[8px] py-[8px] text-left font-normal outline-none focus-visible:ring-1 focus-visible:ring-[#1c61f1] ${entry.disabled ? "cursor-not-allowed" : "cursor-pointer"} ${selected ? "bg-[var(--bc-bg-gray-selected)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
             >
               {entry.disabled ? (
                 <img src={CLOUD_UNCHECKED} alt="" className="size-[16px] shrink-0 opacity-40" />
@@ -266,13 +266,13 @@ export function CloudFileList({
                 <img src={entry.icon} alt="" className={entry.bigFolderIcon ? "size-[40px] max-w-none shrink-0" : "size-[32px] shrink-0 object-contain"} />
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className={`truncate text-[14px] leading-[22px] tracking-[0.014px] ${entry.disabled ? "text-[rgba(0,0,0,0.26)]" : "text-[rgba(0,0,0,0.88)]"}`}>{entry.name}</span>
-                <span className={`truncate text-[12px] leading-[20px] tracking-[0.012px] ${entry.disabled ? "text-[rgba(0,0,0,0.26)]" : "text-[rgba(0,0,0,0.6)]"}`}>{pending ? t("读取中") : entry.meta}</span>
+                <span className={`truncate text-[14px] leading-[22px] tracking-[0.014px] ${entry.disabled ? "text-[color:var(--bc-content-quaternary)]" : "text-[color:var(--bc-content-primary)]"}`}>{entry.name}</span>
+                <span className={`truncate text-[12px] leading-[20px] tracking-[0.012px] ${entry.disabled ? "text-[color:var(--bc-content-quaternary)]" : "text-[color:var(--bc-content-secondary)]"}`}>{pending ? t("读取中") : entry.meta}</span>
               </span>
             </div>
           );
         })}
-        {!visible.length && <p className="py-[40px] text-center text-[14px] text-[rgba(0,0,0,0.38)]">{t("没有匹配的文件")}</p>}
+        {!visible.length && <p className="py-[40px] text-center text-[14px] text-[color:var(--bc-content-tertiary)]">{t("没有匹配的文件")}</p>}
       </div>
     </div>
   );

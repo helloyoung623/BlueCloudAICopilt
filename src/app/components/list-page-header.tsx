@@ -33,7 +33,7 @@ export function ListPageSearch({ value, onValueChange, placeholder, ariaLabel, n
   return (
     <>
       {/* 常规 256 宽；空间不足时（如自动化详情展开后列表列变窄）允许收缩到 160，避免整行溢出被右侧详情栏盖住 */}
-      <div className={`ml-auto h-[32px] w-[256px] min-w-[160px] shrink items-center gap-[8px] rounded-[4px] bg-[#f7f7f7] pl-[8px] pr-[16px] ${forceNarrow ? "hidden" : "hidden min-[800px]:flex"}`}>
+      <div className={`ml-auto h-[32px] w-[256px] min-w-[160px] shrink items-center gap-[8px] rounded-[4px] bg-[var(--bc-bg-gray-default)] pl-[8px] pr-[16px] ${forceNarrow ? "hidden" : "hidden min-[800px]:flex"}`}>
         <img src={searchIcon} alt="" className="size-[16px] shrink-0" />
         <input
           value={value}
@@ -42,7 +42,7 @@ export function ListPageSearch({ value, onValueChange, placeholder, ariaLabel, n
           onBlur={() => setFocused(false)}
           placeholder={placeholder}
           aria-label={ariaLabel}
-          className="min-w-0 flex-1 bg-transparent font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+          className="min-w-0 flex-1 bg-transparent font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
         />
         {value && (
           <button
@@ -57,7 +57,7 @@ export function ListPageSearch({ value, onValueChange, placeholder, ariaLabel, n
       </div>
       <div className={`flex min-w-0 flex-1 items-center justify-end gap-[12px] ${forceNarrow ? "" : "min-[800px]:hidden"}`}>
         {open ? (
-          <div className="flex h-[32px] min-w-0 flex-1 items-center gap-[8px] rounded-[4px] bg-[#f7f7f7] pl-[8px] pr-[8px]">
+          <div className="flex h-[32px] min-w-0 flex-1 items-center gap-[8px] rounded-[4px] bg-[var(--bc-bg-gray-default)] pl-[8px] pr-[8px]">
             <img src={searchIcon} alt="" className="size-[16px] shrink-0" />
             <input
               ref={narrowSearchInputRef}
@@ -71,7 +71,7 @@ export function ListPageSearch({ value, onValueChange, placeholder, ariaLabel, n
               }}
               placeholder={narrowPlaceholder}
               aria-label={ariaLabel}
-              className="min-w-0 flex-1 bg-transparent font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+              className="min-w-0 flex-1 bg-transparent font-normal text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
             />
             {value && (
               <button
@@ -90,7 +90,7 @@ export function ListPageSearch({ value, onValueChange, placeholder, ariaLabel, n
             type="button"
             aria-label={ariaLabel}
             onClick={() => setOpen(true)}
-            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2] active:bg-[#dcdcdc]"
+            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)] active:bg-[var(--bc-bg-gray-pressed)]"
           >
             <img src="/assets/project-search-btn.svg" alt="" className="size-[20px]" />
           </button>
@@ -116,7 +116,7 @@ export function ListPageHeader({ title, query, onQueryChange, searchPlaceholder,
 }) {
   return (
     <header className={`flex shrink-0 items-center gap-[12px] pl-0 pr-0 pt-0 ${pbClass}`}>
-      <h1 className="min-w-fit shrink-0 text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[rgba(0,0,0,0.88)]">
+      <h1 className="min-w-fit shrink-0 text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[color:var(--bc-content-primary)]">
         {title}
       </h1>
       <ListPageSearch

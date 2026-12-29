@@ -4,7 +4,7 @@
   font-weight: 400;
   line-height: 22px;
   letter-spacing: 0.014px;
-  color: rgba(0, 0, 0, 0.88);
+  color: var(--bc-content-primary);
 }
 
 .library-surface button,
@@ -30,11 +30,11 @@
 
 /* 页头（标题 + 搜索 + 筛选）复用项目页共享 ListPageHeader，样式与交互以项目页为准 */
 .library-filter-trigger { position: relative; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 4px; }
-.library-filter-trigger:hover { background: #f2f2f2; }
+.library-filter-trigger:hover { background: var(--bc-bg-gray-hover); }
 .library-filter-trigger.library-filter-active { background: #ebf4ff; }
 /* 生效字段数角标：只出现在支持筛选且有条件的层级，数字按字段（格式/时间/状态/上传人）计 */
 .library-filter-badge { position: absolute; top: -4px; right: -4px; display: flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #1e63f5; color: #fff; font-size: 10px; line-height: 16px; font-weight: var(--font-weight-medium); }
-.library-filter-title { padding: 4px 8px 0; font-size: 14px; font-weight: var(--font-weight-medium); line-height: 22px; letter-spacing: 0.014px; color: rgba(0, 0, 0, 0.88); }
+.library-filter-title { padding: 4px 8px 0; font-size: 14px; font-weight: var(--font-weight-medium); line-height: 22px; letter-spacing: 0.014px; color: var(--bc-content-primary); }
 
 /* 列表向右延伸抵消 .library-view 的右内边距 → 滚动条贴视口最右缘 */
 .library-list { display: flex; flex: 1; flex-direction: column; min-height: 0; margin-right: -24px; overflow: hidden; container: library-list / inline-size; }
@@ -44,7 +44,7 @@
 .library-table .library-col-source,
 .library-table .library-col-time,
 .library-table .library-col-size { width: 168px; }
-.library-table th { height: 40px; padding: 0 8px; font-weight: 400; color: rgba(0, 0, 0, 0.6); }
+.library-table th { height: 40px; padding: 0 8px; font-weight: 400; color: var(--bc-content-secondary); }
 /* 表头固定在滚动容器顶部，只有下面的数据行滚动 */
 .library-table thead th { position: sticky; top: 0; z-index: 2; background: #fff; }
 .library-table td { height: 48px; padding: 0 8px; border-top: 1px solid #f2f2f2; }
@@ -53,7 +53,7 @@
    border-collapse 下圆角落在首末 td 上；白底操作按钮的渐隐同步改成 #F2F2F2，避免在灰底上露出白边。 */
 .library-table tbody tr:hover td,
 .library-table tbody tr:focus-within td,
-.library-table tbody tr[data-menu-open] td { background: #f2f2f2; }
+.library-table tbody tr[data-menu-open] td { background: var(--bc-bg-gray-hover); }
 .library-table tbody tr:hover td:first-child,
 .library-table tbody tr:focus-within td:first-child,
 .library-table tbody tr[data-menu-open] td:first-child { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
@@ -72,18 +72,18 @@
   height: 24px;
   transform: translateY(-50%);
   border-radius: 4px;
-  background: #f2f2f2;
-  box-shadow: -8px 0 8px #f2f2f2;
+  background: var(--bc-bg-gray-hover-opaque);
+  box-shadow: -8px 0 8px var(--bc-bg-gray-hover-opaque);
   opacity: 0;
 }
 .library-table tr:hover .library-row-action,
 .library-table tr:focus-within .library-row-action,
 .library-table tr[data-menu-open] .library-row-action { opacity: 1; }
-.library-row-action:hover { background: #e6e6e6; }
+.library-row-action:hover, .library-row-action:focus-visible { background-image: linear-gradient(var(--bc-bg-gray-hover), var(--bc-bg-gray-hover)); }
 
 .library-empty { position: absolute; top: calc(50% - 154px); left: 50%; display: flex; flex-direction: column; align-items: center; width: min(320px, 100%); transform: translate(-50%, -50%); pointer-events: none; }
 .library-empty > img { width: 320px; max-width: 100%; height: auto; margin-bottom: -54px; object-fit: contain; }
-.library-empty > span { padding-bottom: 32px; color: rgba(0, 0, 0, 0.38); font-family: var(--app-font-sans); font-weight: var(--font-weight-medium); }
+.library-empty > span { padding-bottom: 32px; color: var(--bc-content-tertiary); font-family: var(--app-font-sans); font-weight: var(--font-weight-medium); }
 
 /* 无结果时的恢复操作：按钮排在插图下方，样式沿用项目里的主按钮（#1e63f5 / hover #4788ff / active #0e45cf）。
    按钮比纯文案多出一行，把整体定位下移 16px，插图仍然落在原来的视觉位置。 */
@@ -104,11 +104,11 @@
 .library-surface button.library-empty-action:focus-visible { outline: 2px solid #1e63f5; outline-offset: 2px; }
 
 .library-filter-menu { width: 240px; padding: 8px; border-radius: 12px; background: white; font-family: var(--app-font-sans); box-shadow: inset 0 0 0 1px #f2f2f2, 0 0 12px rgba(0, 0, 0, 0.08); }
-.library-filter-heading { padding: 12px 8px 0; font-size: 12px; line-height: 20px; letter-spacing: 0.012px; color: rgba(0, 0, 0, 0.38); }
+.library-filter-heading { padding: 12px 8px 0; font-size: 12px; line-height: 20px; letter-spacing: 0.012px; color: var(--bc-content-tertiary); }
 .library-filter-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 44px; padding: 11px 8px; border-radius: 8px; text-align: left; }
 .library-filter-item:hover,
 .library-value-row:hover,
-.library-value-row:focus-within { background: #f2f2f2; }
+.library-value-row:focus-within { background: var(--bc-bg-gray-hover); }
 .library-filter-item[aria-checked="true"],
 .library-value-row[data-selected] .library-value-text { font-weight: var(--font-weight-medium); }
 /* 「已选值」行：自定义时间 / 上传人 共用同一套交互（Figma 10045:64279）
@@ -117,9 +117,9 @@
 .library-value-row { position: relative; border-radius: 8px; }
 .library-value-text { padding-right: 32px; }
 .library-value-check { position: absolute; right: 8px; top: 14px; pointer-events: none; }
-.library-value-actions { position: absolute; right: 8px; top: 10px; display: flex; gap: 4px; visibility: hidden; background: #f2f2f2; }
+.library-value-actions { position: absolute; right: 8px; top: 10px; display: flex; gap: 4px; visibility: hidden; background: var(--bc-bg-gray-hover-opaque); }
 .library-value-actions button { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 4px; border-radius: 4px; }
-.library-value-actions button:hover { background: white; }
+.library-value-actions button:hover { background: var(--bc-bg-gray-hover); }
 .library-value-row[data-selected]:hover .library-value-text,
 .library-value-row[data-selected]:focus-within .library-value-text { padding-right: 64px; font-weight: 400; }
 .library-value-row:hover .library-value-actions,
@@ -137,12 +137,12 @@
 .library-owner-picker { width: 240px; padding: 4px 8px 8px; border-radius: 12px; background: white; font-family: var(--app-font-sans); box-shadow: inset 0 0 0 1px #f2f2f2, 0 0 12px rgba(0, 0, 0, 0.08); }
 .library-owner-search { display: flex; align-items: center; gap: 8px; height: 32px; margin: 4px 8px 8px; border-bottom: 1px solid #e6e6e6; }
 .library-owner-search:focus-within { border-bottom-color: #1e63f5; }
-.library-owner-search input { min-width: 0; flex: 1; background: transparent; font-size: 14px; line-height: 22px; font-weight: 400; letter-spacing: 0.014px; color: rgba(0, 0, 0, 0.88); outline: none; }
-.library-owner-search input::placeholder { color: rgba(0, 0, 0, 0.26); font-weight: 400; }
+.library-owner-search input { min-width: 0; flex: 1; background: transparent; font-size: 14px; line-height: 22px; font-weight: 400; letter-spacing: 0.014px; color: var(--bc-content-primary); outline: none; }
+.library-owner-search input::placeholder { color: var(--bc-content-quaternary); font-weight: 400; }
 .library-owner-list { max-height: 264px; overflow-y: auto; }
 .library-owner-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 44px; padding: 10px 8px; border-radius: 8px; }
-.library-owner-option:hover { background: #f2f2f2; }
-.library-owner-empty { padding: 10px 8px; font-size: 14px; line-height: 22px; color: rgba(0, 0, 0, 0.38); }
+.library-owner-option:hover { background: var(--bc-bg-gray-hover); }
+.library-owner-empty { padding: 10px 8px; font-size: 14px; line-height: 22px; color: var(--bc-content-tertiary); }
 /* 双月并排浮层（Figma 9830:74921 / 9849:42184） */
 .library-calendar-popover {
   display: flex;
@@ -191,7 +191,7 @@
   font-size: 12px;
   font-weight: 400;
   line-height: 18px;
-  color: rgba(0, 0, 0, 0.26);
+  color: var(--bc-content-quaternary);
   text-align: center;
 }
 
@@ -220,16 +220,16 @@
   to { transform: translateY(0); opacity: 1; }
 }
 .library-date-sheet-head { position: relative; display: flex; align-items: center; justify-content: center; height: 32px; flex-shrink: 0; }
-.library-date-sheet-title { font-family: var(--app-font-sans); font-size: 14px; font-weight: var(--font-weight-medium); line-height: 22px; color: rgba(0, 0, 0, 0.88); }
+.library-date-sheet-title { font-family: var(--app-font-sans); font-size: 14px; font-weight: var(--font-weight-medium); line-height: 22px; color: var(--bc-content-primary); }
 .library-date-close { position: absolute; right: 0; top: 0; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 4px; }
-.library-date-close:hover { background: #f2f2f2; }
+.library-date-close:hover { background: var(--bc-bg-gray-hover); }
 .library-date-close img { width: 20px; height: 20px; }
 .library-date-weekdays { display: flex; width: 100%; flex-shrink: 0; margin-top: 16px; }
-.library-date-weekdays > span { flex: 1; font-family: var(--app-font-sans); font-size: 12px; font-weight: 400; line-height: 18px; color: rgba(0, 0, 0, 0.26); text-align: center; }
+.library-date-weekdays > span { flex: 1; font-family: var(--app-font-sans); font-size: 12px; font-weight: 400; line-height: 18px; color: var(--bc-content-quaternary); text-align: center; }
 .library-date-months { display: flex; flex-direction: column; width: 100%; }
 .library-date-month-block { padding: 16px 0; }
 .library-date-month-block + .library-date-month-block { border-top: 1px solid #f2f2f2; }
-.library-date-month-title { margin-bottom: 16px; font-family: var(--app-font-sans); font-size: 14px; font-weight: var(--font-weight-medium); line-height: 22px; color: rgba(0, 0, 0, 0.88); }
+.library-date-month-title { margin-bottom: 16px; font-family: var(--app-font-sans); font-size: 14px; font-weight: var(--font-weight-medium); line-height: 22px; color: var(--bc-content-primary); }
 .library-calendar-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .library-calendar-week { display: flex; width: 100%; }
 .library-calendar-week + .library-calendar-week { margin-top: 4px; }
@@ -243,15 +243,15 @@
   padding: 0;
   border-radius: 0;
   font-size: 14px;
-  color: rgba(0, 0, 0, 0.88);
+  color: var(--bc-content-primary);
 }
 /* hover：设计稿 Figma 9421:108342，#E6E6E6 正圆（半径 18px，与选中蓝圆一致）。
    用 radial-gradient 画圆，避免 sheet 撑满后格子变宽时 border-radius 拉成椭圆。
    range 起止/中间的:hover 变体在下方单独覆盖，不受此规则影响。 */
-.library-calendar-day:hover { background: radial-gradient(circle at 50% 50%, #e6e6e6 0 18px, transparent 18px); }
+.library-calendar-day:hover { background: radial-gradient(circle at 50% 50%, var(--bc-bg-gray-hover) 0 18px, transparent 18px); }
 /* 范围中间：浅蓝连续条 */
 .library-range-middle,
-.library-range-middle:hover { border-radius: 0; background: #ebf4ff; color: rgba(0, 0, 0, 0.88); }
+.library-range-middle:hover { border-radius: 0; background: #ebf4ff; color: var(--bc-content-primary); }
 /* 起止两天：蓝色实心圆盖在半边浅蓝衔接条之上。
    react-day-picker 会给范围内所有日期加 day_selected，故不能用它画圆，
    否则整段范围都会变成蓝圆点。这里用叠加渐变只在起止日画圆。 */

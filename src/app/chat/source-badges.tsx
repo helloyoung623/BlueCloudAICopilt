@@ -57,7 +57,7 @@ export function SourceBadges({ sources }: { sources: AgentSource[] }) {
           />
         ))}
       </div>
-      <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">{sources.length}{t("个来源")}</span>
+      <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">{sources.length}{t("个来源")}</span>
     </div>
   );
 }

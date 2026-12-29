@@ -206,7 +206,7 @@ test("仅一次过期：改排期即校验出红字 + 保存拦下；改成未�
       return { disabled: button.disabled, color: text ? getComputedStyle(text).color.replace(/\s/g, "") : null };
     }, yesterdayLabel);
     assert.equal(pastState?.disabled, true, "过期日期不可选（按钮 disabled）");
-    assert.equal(pastState?.color, "rgba(0,0,0,0.26)", "过期日期置灰");
+    assert.equal(pastState?.color, "rgba(24,24,24,0.26)", "过期日期置灰");
     const todayDisabled = await page.evaluate(label => {
       const button = document.querySelector(`button[aria-label="${label}"]`);
       return button ? button.disabled : null;

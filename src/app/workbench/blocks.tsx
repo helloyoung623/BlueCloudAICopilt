@@ -22,7 +22,7 @@ export function FieldsBlock({ items }: { items: string[] }) {
       {items.map((item, index) => (
         <li
           key={`${item}-${index}`}
-          className="max-w-full truncate rounded-[6px] bg-[#f7f7f7] px-[8px] py-[3px] text-[12px] font-normal leading-[18px] text-[rgba(0,0,0,0.6)]"
+          className="max-w-full truncate rounded-[6px] bg-[var(--bc-bg-gray-default)] px-[8px] py-[3px] text-[12px] font-normal leading-[18px] text-[color:var(--bc-content-secondary)]"
         >
           {item}
         </li>
@@ -43,7 +43,7 @@ export function TableBlock({ columns, rows }: { columns: string[]; rows: string[
               <th
                 key={`${column}-${index}`}
                 scope="col"
-                className="whitespace-nowrap px-[8px] py-[6px] text-[11px] font-medium leading-[16px] text-[rgba(0,0,0,0.6)]"
+                className="whitespace-nowrap px-[8px] py-[6px] text-[11px] font-medium leading-[16px] text-[color:var(--bc-content-secondary)]"
               >
                 {column}
               </th>
@@ -56,7 +56,7 @@ export function TableBlock({ columns, rows }: { columns: string[]; rows: string[
               {row.map((cell, cellIndex) => (
                 <td
                   key={cellIndex}
-                  className="max-w-[160px] truncate px-[8px] py-[7px] text-[12px] font-normal leading-[18px] tabular-nums text-[rgba(0,0,0,0.88)]"
+                  className="max-w-[160px] truncate px-[8px] py-[7px] text-[12px] font-normal leading-[18px] tabular-nums text-[color:var(--bc-content-primary)]"
                   title={cell || undefined}
                 >
                   {cell || "—"}
@@ -82,9 +82,9 @@ export function ListBlock({ entries }: { entries: { title: string; meta?: string
             className={`mt-[6px] size-[6px] shrink-0 rounded-full ${STATUS_DOT[entry.status ?? ""] ?? "bg-[#d0d0d0]"}`}
           />
           <div className="flex min-w-0 flex-1 flex-col">
-            <span className="min-w-0 truncate text-[12.5px] font-normal leading-[18px] text-[rgba(0,0,0,0.88)]">{entry.title}</span>
+            <span className="min-w-0 truncate text-[12.5px] font-normal leading-[18px] text-[color:var(--bc-content-primary)]">{entry.title}</span>
             {entry.meta && (
-              <span className="min-w-0 truncate text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">{entry.meta}</span>
+              <span className="min-w-0 truncate text-[11px] font-normal leading-[16px] text-[color:var(--bc-content-tertiary)]">{entry.meta}</span>
             )}
           </div>
         </li>
@@ -103,8 +103,8 @@ export function ProgressBlock({ bars }: { bars: { label: string; value: number }
         return (
           <li key={`${bar.label}-${index}`} className="flex min-w-0 flex-col gap-[4px]">
             <div className="flex min-w-0 items-baseline justify-between gap-[8px]">
-              <span className="min-w-0 truncate text-[12px] font-normal leading-[18px] text-[rgba(0,0,0,0.6)]">{bar.label}</span>
-              <span className="shrink-0 text-[12px] font-medium leading-[18px] tabular-nums text-[rgba(0,0,0,0.88)]">{value}%</span>
+              <span className="min-w-0 truncate text-[12px] font-normal leading-[18px] text-[color:var(--bc-content-secondary)]">{bar.label}</span>
+              <span className="shrink-0 text-[12px] font-medium leading-[18px] tabular-nums text-[color:var(--bc-content-primary)]">{value}%</span>
             </div>
             <div className="h-[4px] w-full overflow-hidden rounded-full bg-[#f2f2f2]">
               <div className="h-full rounded-full bg-[#1E63F5]" style={{ width: `${value}%` }} />
@@ -127,12 +127,12 @@ export function TimelineBlock({ events }: { events: { time: string; title: strin
           <span aria-hidden className="absolute -left-[14px] top-[6px] size-[7px] rounded-full border border-white bg-[#c8c8c8]" />
           <div className="flex min-w-0 items-baseline gap-[8px]">
             {event.time && (
-              <span className="shrink-0 text-[11px] font-normal leading-[16px] tabular-nums text-[rgba(0,0,0,0.38)]">{event.time}</span>
+              <span className="shrink-0 text-[11px] font-normal leading-[16px] tabular-nums text-[color:var(--bc-content-tertiary)]">{event.time}</span>
             )}
-            <span className="min-w-0 truncate text-[12.5px] font-normal leading-[18px] text-[rgba(0,0,0,0.88)]">{event.title}</span>
+            <span className="min-w-0 truncate text-[12.5px] font-normal leading-[18px] text-[color:var(--bc-content-primary)]">{event.title}</span>
           </div>
           {event.detail && (
-            <span className="min-w-0 truncate pl-[0] text-[11px] font-normal leading-[16px] text-[rgba(0,0,0,0.38)]">{event.detail}</span>
+            <span className="min-w-0 truncate pl-[0] text-[11px] font-normal leading-[16px] text-[color:var(--bc-content-tertiary)]">{event.detail}</span>
           )}
         </li>
       ))}

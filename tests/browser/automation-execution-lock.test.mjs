@@ -42,7 +42,7 @@ const fieldValue = (page, label) => page.evaluate(needle => {
   return node?.parentElement?.querySelector("button")?.textContent?.trim() ?? null;
 }, label);
 
-/** 只读时复选框文字颜色（按设计稿：禁用态整行变灰 rgba(0,0,0,0.26)）。返回值归一化掉空格。 */
+/** 只读时复选框文字颜色（按设计稿：禁用态整行变灰 rgba(24,24,24,0.26)）。返回值归一化掉空格。 */
 const checkBoxTextColor = page => page.evaluate(() => {
   const box = [...document.querySelectorAll('[role="checkbox"]')]
     .find(node => (node.textContent || "").includes("每次执行都新建任务"));
@@ -110,8 +110,8 @@ test("执行方式：触发过的任务只读、没跑过的仍可切换，运�
     assert.equal(morning.disabled, true, "跑过的任务复选框应只读");
     assert.equal(morning.cursor, "not-allowed", "只读时鼠标应为 not-allowed");
     assert.equal(await fieldValue(page, "运行于"), "每日早报", "「运行于」应显示具体任务，而不是「新建一个任务」");
-    // 按设计稿：只读时整行进禁用态 —— 文字也是灰的（rgba(0,0,0,0.26)），方框换成禁用态图标
-    assert.equal((await checkBoxTextColor(page))?.replace(/\s/g, ""), "rgba(0,0,0,0.26)", "只读时复选框文字应是设计稿的禁用灰");
+    // 按设计稿：只读时整行进禁用态 —— 文字也是灰的（rgba(24,24,24,0.26)），方框换成禁用态图标
+    assert.equal((await checkBoxTextColor(page))?.replace(/\s/g, ""), "rgba(24,24,24,0.26)", "只读时复选框文字应是设计稿的禁用灰");
     assert.equal(await checkBoxIcon(page), "/assets/automation-checkbox-disabled-off.svg", "只读且未勾选时用设计稿的禁用态方框");
 
     // 跑过的任务落点已定：下拉里不再给「新建一个任务」，也没有它下面那条分隔线
@@ -143,7 +143,7 @@ test("执行方式：触发过的任务只读、没跑过的仍可切换，运�
     const feedback = await checkBox(page);
     assert.equal(feedback.checked, true, "种子任务应勾选「每次执行都新建任务」");
     assert.equal(feedback.disabled, true, "勾选过的任务触发后同样只读");
-    assert.equal((await checkBoxTextColor(page))?.replace(/\s/g, ""), "rgba(0,0,0,0.26)", "勾选态的只读同样变灰");
+    assert.equal((await checkBoxTextColor(page))?.replace(/\s/g, ""), "rgba(24,24,24,0.26)", "勾选态的只读同样变灰");
     assert.equal(await checkBoxIcon(page), "#C2DDFF", "勾选态禁用用设计系统的浅主色方框");
     assert.equal(await fieldValue(page, "项目"), "客户调研", "勾了新会话的任务落点走「项目」");
     assert.equal(await fieldValue(page, "运行于"), null, "勾了新会话时不再显示「运行于」");
@@ -206,9 +206,9 @@ test("执行方式：触发过的任务只读、没跑过的仍可切换，运�
     });
     assert.ok(endedForm, "应渲染详情栏");
     assert.equal(endedForm.titleDisabled, false, "已结束任务的名称输入框可编辑");
-    assert.equal(endedForm.titleColor, "rgba(0,0,0,0.88)", "已结束任务的名称文字是正常颜色");
+    assert.equal(endedForm.titleColor, "rgba(24,24,24,0.88)", "已结束任务的名称文字是正常颜色");
     assert.equal(endedForm.promptDisabled, false, "已结束任务的指令输入框可编辑");
-    assert.equal(endedForm.promptColor, "rgba(0,0,0,0.88)", "已结束任务的指令文字是正常颜色");
+    assert.equal(endedForm.promptColor, "rgba(24,24,24,0.88)", "已结束任务的指令文字是正常颜色");
     assert.ok(endedForm.scheduleButtons > 0, "排期 chip 应照常展示");
     assert.equal(endedForm.scheduleAnyDisabled, false, "已结束任务的排期 chip 可点击");
     assert.equal(endedForm.hasSave, true, "已结束的任务仍显示保存按钮");

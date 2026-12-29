@@ -53,7 +53,7 @@ function TaskProjectMoveMenu({ projects, projectId, onMove, onCreate }: {
           event.preventDefault();
           openMenu();
         }
-      }} className={`flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] ${open ? "bg-[#f2f2f2]" : "hover:bg-[#f7f7f7]"}`}>
+      }} className={`flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] ${open ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}>
         <img src="/assets/1d8f2.svg" alt="" className="shrink-0" />
         <span className="min-w-0 flex-1">{t("移动到项目")}</span>
         <img src="/assets/fb6a4.svg" alt="" className="shrink-0" />
@@ -68,19 +68,19 @@ function TaskProjectMoveMenu({ projects, projectId, onMove, onCreate }: {
         }} className="w-[232px] overflow-hidden rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
           <div className="flex max-h-[480px] flex-col overflow-y-auto py-[4px]">
             {targets.length === 0 ? (
-              <div className="px-[8px] py-[11px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">{t("暂无项目")}</div>
+              <div className="px-[8px] py-[11px] text-[14px] leading-[22px] text-[color:var(--bc-content-tertiary)]">{t("暂无项目")}</div>
             ) : targets.map(project => (
-              <button key={project.id} type="button" role="menuitem" onClick={() => onMove(project.id)} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]">
+              <button key={project.id} type="button" role="menuitem" onClick={() => onMove(project.id)} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]">
                 <img src="/assets/d95df.svg" alt="" className="shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{project.name}</span>
               </button>
             ))}
             <div className="relative h-px w-full"><img src="/assets/4b9c6.svg" alt="" className="absolute left-0 top-0" /></div>
-            <button type="button" role="menuitem" onClick={onCreate} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]">
+            <button type="button" role="menuitem" onClick={onCreate} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]">
               <img src="/assets/eede2.svg" alt="" className="shrink-0" />{t("新建项目")}
             </button>
             {projectId !== undefined && (
-              <button type="button" role="menuitem" onClick={() => onMove(undefined)} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[#f7f7f7]">
+              <button type="button" role="menuitem" onClick={() => onMove(undefined)} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]">
                 <img src="/assets/6ec2b.svg" alt="" className="shrink-0" />{t("从项目中移出")}
               </button>
             )}
@@ -139,14 +139,14 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
         <form onSubmit={handleSubmit}>
           <div className="flex w-full flex-col gap-[4px] px-[24px] py-[16px]">
             <div className="relative h-[24px] w-full">
-              <DialogTitle className=" text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">
+              <DialogTitle className=" text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[color:var(--bc-content-primary)]">
                 {t(editing ? "编辑项目信息" : "新建项目")}
               </DialogTitle>
               <DialogClose asChild>
                 <button
                   type="button"
                   aria-label={t(editing ? "关闭编辑项目信息弹窗" : "关闭新建项目弹窗")}
-                  className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]"
+                  className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
                 >
                   <img src="/assets/f802d.svg" alt="" />
                 </button>
@@ -156,7 +156,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
 
           <div className="flex w-full flex-col items-start px-[12px] pt-[16px]">
             <label className="flex w-full flex-col gap-[8px] pb-[24px]">
-              <span className="pl-[12px] text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+              <span className="pl-[12px] text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
                 {t("项目名称")}
               </span>
               <div className="px-[12px]">
@@ -168,9 +168,9 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
                     value={name}
                     onChange={event => setName(event.target.value)}
                     placeholder={t("请输入项目名称")}
-                    className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+                    className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
                   />
-                  <span className="shrink-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
+                  <span className="shrink-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">
                     {name.length}/30
                   </span>
                 </div>
@@ -178,7 +178,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
             </label>
 
             <label className="flex w-full flex-col gap-[8px] pb-[24px]">
-              <span className="pl-[12px] text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)]">
+              <span className="pl-[12px] text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
                 {t("简介")}
               </span>
               <div className="px-[12px]">
@@ -188,7 +188,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
                     onChange={event => setDescription(event.target.value)}
                     maxLength={100}
                     placeholder={t("请描述项目简介")}
-                    className="block h-[78px] w-full resize-none bg-white p-[12px] pb-[24px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+                    className="block h-[78px] w-full resize-none bg-white p-[12px] pb-[24px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
                   />
                   <img src="/assets/166cb.svg" alt="" className="pointer-events-none absolute bottom-[4px] right-[4px]" />
                 </div>
@@ -200,7 +200,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
             <DialogClose asChild>
               <button
                 type="button"
-                className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]"
+                className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 {t("取消")}
               </button>
@@ -208,7 +208,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
             <button
               type="submit"
               disabled={!name.trim()}
-              className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99C3FF] disabled:hover:bg-[#99C3FF]"
+              className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1] disabled:cursor-not-allowed disabled:bg-[#99C3FF] disabled:hover:bg-[#99C3FF]"
             >
               {t("确定")}
             </button>
@@ -244,27 +244,27 @@ function TransferConfirmDialog({ member, onCancel, onConfirm }: {
           {/* 标题：警告图标 + 标题 + 关闭 */}
           <div className="flex w-full items-center gap-[8px]">
             <img src="/assets/transfer-warning.svg" alt="" className="size-[24px] shrink-0" />
-            <DialogTitle className="min-w-0 flex-1 text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
+            <DialogTitle className="min-w-0 flex-1 text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
               {t("确定移交要移交此项目吗？")}
             </DialogTitle>
             <DialogClose asChild>
-              <button type="button" aria-label={t("关闭移交确认弹窗")} className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
+              <button type="button" aria-label={t("关闭移交确认弹窗")} className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]">
                 <img src="/assets/f802d.svg" alt="" />
               </button>
             </DialogClose>
           </div>
           {/* 正文：与标题文字左对齐（16 + 24 + 8 = 48） */}
-          <p className="pl-[32px] text-[14px] font-normal leading-[22px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
+          <p className="pl-[32px] text-[14px] font-normal leading-[22px] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
             {t("确定要将此项目及其关联资源移交给 ")}{member}{t(" 吗？移交后您将失去管理权限")}
           </p>
           {/* 按钮：取消 / 确定 */}
           <div className="flex w-full items-center justify-end gap-[24px] py-[16px]">
             <DialogClose asChild>
-              <button type="button" className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f7f7f7]">
+              <button type="button" className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]">
                 {t("取消")}
               </button>
             </DialogClose>
-            <button type="button" onClick={onConfirm} className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1]">
+            <button type="button" onClick={onConfirm} className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1]">
               {t("确定")}
             </button>
           </div>
@@ -332,20 +332,20 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
             type="button"
             role="menuitem"
             onClick={() => { onTogglePinned(project.id, !project.pinned); closeMenus(); }}
-            className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
+            className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <img src={project.pinned ? "/assets/67fe6.svg" : "/assets/4363a.svg"} alt="" className="shrink-0" />
-            <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t(project.pinned ? "取消置顶项目" : "置顶此项目")}</span>
+            <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t(project.pinned ? "取消置顶项目" : "置顶此项目")}</span>
           </button>
         )}
         <button
           type="button"
           role="menuitem"
           onClick={() => { onEdit(); closeMenus(); }}
-          className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
+          className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <img src="/assets/e2b81.svg" alt="" className="shrink-0" />
-          <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("编辑项目信息")}</span>
+          <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("编辑项目信息")}</span>
         </button>
         <div className="relative" onMouseEnter={openTransfer} onMouseLeave={deferCloseTransfer}>
           <button
@@ -355,10 +355,10 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
             aria-expanded={transferOpen}
             ref={transferTriggerRef}
             onClick={openTransfer}
-            className={`flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left ${transferOpen ? "bg-[#f7f7f7]" : "hover:bg-[#f7f7f7]"}`}
+            className={`flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left ${transferOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
           >
             <img src="/assets/65325.svg" alt="" className="shrink-0" />
-            <span className="min-w-0 flex-1 text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("移交项目")}</span>
+            <span className="min-w-0 flex-1 text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("移交项目")}</span>
             <img src="/assets/fb6a4.svg" alt="" className="shrink-0" />
           </button>
           {transferOpen && (
@@ -378,7 +378,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
                     onFocus={() => setMemberSearchFocused(true)}
                     onBlur={() => setMemberSearchFocused(false)}
                     placeholder={t("搜索")}
-                    className="min-w-0 flex-1 bg-transparent text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+                    className="min-w-0 flex-1 bg-transparent text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
                   />
                   {memberSearch && (
                     <button type="button" aria-label={t("清空搜索")} onMouseDown={event => event.preventDefault()} onClick={() => setMemberSearch("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
@@ -394,19 +394,19 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
                     type="button"
                     role="menuitem"
                     onClick={() => { onTransfer?.(member); closeMenus(); }}
-                    className="flex w-[192px] cursor-pointer items-center rounded-[8px] px-[8px] py-[10px] hover:bg-[#f7f7f7]"
+                    className="flex w-[192px] cursor-pointer items-center rounded-[8px] px-[8px] py-[10px] hover:bg-[var(--bc-bg-gray-hover)]"
                   >
-                    <span className="flex h-[24px] max-w-[144px] items-center gap-[4px] rounded-[16px] bg-[#f7f7f7] pl-[2px] pr-[8px]">
-                      <span className="flex size-[20px] shrink-0 items-center justify-center rounded-full bg-[#1e63f5] text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(255,255,255,0.98)]">
+                    <span className="flex h-[24px] max-w-[144px] items-center gap-[4px] rounded-[16px] bg-[var(--bc-bg-gray-default)] pl-[2px] pr-[8px]">
+                      <span className="flex size-[20px] shrink-0 items-center justify-center rounded-full bg-[#1e63f5] text-[12px] leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-fixed-white-primary)]">
                         <AvatarInitialText name={member} />
                       </span>
-                      <span className="truncate text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.6)]">
+                      <span className="truncate text-[12px] leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-secondary)]">
                         {member}
                       </span>
                     </span>
                   </button>
                 ))}
-                {members.length === 0 && <p className="px-[8px] py-[10px] text-[14px] text-[rgba(0,0,0,0.38)]">{t("没有匹配的成员")}</p>}
+                {members.length === 0 && <p className="px-[8px] py-[10px] text-[14px] text-[color:var(--bc-content-tertiary)]">{t("没有匹配的成员")}</p>}
               </div>
             </OperationMenu>
           )}
@@ -415,19 +415,19 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
           type="button"
           role="menuitem"
           onClick={() => { onArchive(); closeMenus(); }}
-          className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
+          className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <img src="/assets/ae0d0.svg" alt="" className="shrink-0" />
-          <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("归档")}</span>
+          <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("归档")}</span>
         </button>
         <button
           type="button"
           role="menuitem"
           onClick={() => { onDelete(); closeMenus(); }}
-          className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]"
+          className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />
-          <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("删除")}</span>
+          <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("删除")}</span>
         </button>
       </div>
     </OperationMenu>
@@ -466,7 +466,7 @@ function ProjectCard({ project, onOpen, onRename, onArchive, onDelete, onTransfe
         <button type="button" aria-label={t("项目操作")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={event => {
           setMenuAnchor(event.currentTarget);
           setMenuOpen(open => !open);
-        }} className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] p-[4px] hover:bg-[#f7f7f7]">
+        }} className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] p-[4px] hover:bg-[var(--bc-bg-gray-hover)]">
           <img src="/assets/f8bb9.svg" alt="" />
         </button>
       ) : <div
@@ -482,17 +482,17 @@ function ProjectCard({ project, onOpen, onRename, onArchive, onDelete, onTransfe
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         className={`flex h-[74px] w-full cursor-pointer items-center gap-[12px] overflow-hidden rounded-[12px] border border-[#e6e6e6] p-[12px] text-left transition-colors ${
-          hovered || menuOpen ? "bg-[#e6e6e6]" : "bg-white"
+          hovered || menuOpen ? "bg-[var(--bc-bg-gray-hover)]" : "bg-white"
         }`}
       >
-        <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[8px] bg-[#f7f7f7]">
+        <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[8px] bg-[var(--bc-bg-gray-default)]">
           <img src="/assets/0fc4d.svg" alt="" className="shrink-0" />
         </div>
         <div className="flex min-w-0 flex-1 flex-col items-start justify-center ">
-          <p className="w-full truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+          <p className="w-full truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
             {project.name}
           </p>
-          <p className="w-full truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">
+          <p className="w-full truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">
             {project.description || t("暂无描述")}
           </p>
         </div>
@@ -507,7 +507,7 @@ function ProjectCard({ project, onOpen, onRename, onArchive, onDelete, onTransfe
               setMenuAnchor(event.currentTarget);
               setMenuOpen(open => !open);
             }}
-            className="flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[rgba(0,0,0,0.06)]"
+            className="flex size-[24px] shrink-0 cursor-pointer items-start rounded-[4px] p-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <img src="/assets/bbe3b.svg" alt="" className="shrink-0" />
           </button>
@@ -556,7 +556,7 @@ function ProjectHeaderMenu({ project, onEdit, onTransfer, onArchive, onDelete }:
 function ProjectConfigurationToggle({ panelOpen, onTogglePanel }: { panelOpen: boolean; onTogglePanel: () => void }) {
   const { t } = useLocale();
   return (
-    <button type="button" aria-label={t(panelOpen ? "收起右侧边栏" : "展开右侧边栏")} aria-expanded={panelOpen} aria-controls="project-configuration" onClick={onTogglePanel} className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
+    <button type="button" aria-label={t(panelOpen ? "收起右侧边栏" : "展开右侧边栏")} aria-expanded={panelOpen} aria-controls="project-configuration" onClick={onTogglePanel} className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]">
       <img src="/assets/a8ef3.svg" alt="" />
     </button>
   );
@@ -586,7 +586,7 @@ function TagTabs<T extends string>({ items, active, onChange }: {
           type="button"
           onClick={() => onChange(item)}
           aria-pressed={active === item}
-          className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[16px] font-normal text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${active === item ? "rounded-[8px] bg-[#f7f7f7] text-[rgba(0,0,0,0.88)]" : "rounded-[4px] bg-transparent text-[rgba(0,0,0,0.6)] hover:rounded-[8px] hover:bg-[#f2f2f2]"}`}
+          className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[16px] font-normal text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${active === item ? "rounded-[8px] bg-[var(--bc-bg-gray-selected)] text-[color:var(--bc-content-primary)]" : "rounded-[4px] bg-transparent text-[color:var(--bc-content-secondary)] hover:rounded-[8px] hover:bg-[var(--bc-bg-gray-hover)]"}`}
         >
           {t(item)}
         </button>
@@ -638,7 +638,7 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
               className="hidden shrink-0 cursor-pointer items-center justify-center gap-[8px] overflow-hidden rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] hover:bg-[#1554d1] min-[560px]:flex"
             >
               <img src="/assets/c136c.svg" alt="" className="shrink-0" />
-              <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)]">
+              <span className="whitespace-nowrap text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)]">
                 {t("新建项目")}
               </span>
             </button>
@@ -662,7 +662,7 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
                   <img src="/assets/projects-empty-design.png" alt={t("暂无项目")} className="size-[320px] max-w-none object-cover" />
                 </div>
                 <div className="flex w-full flex-col items-center justify-center gap-[4px] pb-[32px]">
-                  <p className="whitespace-nowrap text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
+                  <p className="whitespace-nowrap text-[14px] font-medium leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">
                     {t("暂无项目")}
                   </p>
                 </div>
@@ -770,17 +770,17 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
   const emptyState = (text: string) => (
     <div className="flex flex-col items-center pt-[32px]">
       <img src="/assets/archive-empty.png" alt="" className="h-[260px] max-w-full object-contain" />
-      <p className="pb-[24px] text-[14px] font-medium leading-[22px] text-[rgba(0,0,0,0.38)]">{text}</p>
+      <p className="pb-[24px] text-[14px] font-medium leading-[22px] text-[color:var(--bc-content-tertiary)]">{text}</p>
     </div>
   );
 
   return (
     <main className="relative min-h-0 flex-1 overflow-y-auto bg-transparent px-[16px] min-[800px]:px-[24px]">
       <div className="mx-auto flex min-h-full w-full max-w-[960px] flex-col pb-[40px]">
-        <h1 className="flex h-[44px] items-end pb-[16px] pt-[20px] text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[rgba(0,0,0,0.88)]">{t("归档数据")}</h1>
+        <h1 className="flex h-[44px] items-end pb-[16px] pt-[20px] text-[20px] font-medium leading-[28px] tracking-[0.02px] text-[color:var(--bc-content-primary)]">{t("归档数据")}</h1>
         <div role="tablist" aria-label={t("归档数据")} className="flex shrink-0 items-center gap-[16px]">
           {(["任务", "项目"] as const).map(item => (
-            <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); closeMenus(); }} className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[16px] font-normal text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${tab === item ? "rounded-[8px] bg-[#f7f7f7] text-[rgba(0,0,0,0.88)]" : "rounded-[8px] bg-transparent text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"}`}>{t(item)}</button>
+            <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); closeMenus(); }} className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[16px] font-normal text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${tab === item ? "rounded-[8px] bg-[var(--bc-bg-gray-selected)] text-[color:var(--bc-content-primary)]" : "rounded-[8px] bg-transparent text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"}`}>{t(item)}</button>
           ))}
         </div>
         {tab === "项目" ? (
@@ -792,14 +792,14 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                   key={project.id}
                   onMouseEnter={() => setHoveredCard(project.id)}
                   onMouseLeave={() => setHoveredCard(null)}
-                  className={`relative flex h-[72px] min-w-0 cursor-pointer items-center rounded-[12px] border border-[#e6e6e6] px-[12px] ${hoveredCard === project.id || cardMenu?.id === project.id ? "bg-[#e6e6e6]" : "bg-white"}`}
+                  className={`relative flex h-[72px] min-w-0 cursor-pointer items-center rounded-[12px] border border-[#e6e6e6] px-[12px] ${hoveredCard === project.id || cardMenu?.id === project.id ? "bg-[var(--bc-bg-gray-hover)]" : "bg-white"}`}
                 >
-                  <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[8px] bg-[#f7f7f7]">
+                  <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[8px] bg-[var(--bc-bg-gray-default)]">
                     <img src="/assets/e5ea3.svg" alt="" />
                   </div>
                   <div className="ml-[12px] min-w-0 flex-1">
-                    <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{project.name}</p>
-                    <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{project.description || t("暂无描述")}</p>
+                    <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{project.name}</p>
+                    <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">{project.description || t("暂无描述")}</p>
                   </div>
                   <button
                     type="button"
@@ -807,7 +807,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                     aria-haspopup="menu"
                     aria-expanded={cardMenu?.id === project.id}
                     onClick={event => { event.stopPropagation(); const target = event.currentTarget; setCardMenu(menu => menu?.id === project.id ? null : { id: project.id, anchor: target }); setTransferSubmenuOpen(false); }}
-                    className={`flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[rgba(0,0,0,0.06)] ${hoveredCard === project.id || cardMenu?.id === project.id ? "opacity-100" : "opacity-0 focus:opacity-100"}`}
+                    className={`flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)] ${hoveredCard === project.id || cardMenu?.id === project.id ? "opacity-100" : "opacity-0 focus:opacity-100"}`}
                   >
                     <img src="/assets/bbe3b.svg" alt="" />
                   </button>
@@ -824,17 +824,17 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                 tabIndex={0}
                 onClick={() => onSelectTask(task.id)}
                 onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectTask(task.id); } }}
-                className="group relative flex h-[40px] cursor-pointer items-center gap-[16px] rounded-[8px] px-[8px] hover:bg-[#f2f2f2]"
+                className="group relative flex h-[40px] cursor-pointer items-center gap-[16px] rounded-[8px] px-[8px] hover:bg-[var(--bc-bg-gray-hover)]"
               >
-                <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.88)]">{task.title}</span>
-                <span className="shrink-0 text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.26)] transition-opacity group-hover:opacity-0">{formatArchiveTime(task.createdAt)}</span>
+                <span className="min-w-0 flex-1 truncate text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-primary)]">{task.title}</span>
+                <span className="shrink-0 text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-quaternary)] transition-opacity group-hover:opacity-0">{formatArchiveTime(task.createdAt)}</span>
                 <button
                   type="button"
                   aria-label={`${task.title}${t("归档操作")}`}
                   aria-haspopup="menu"
                   aria-expanded={taskMenu?.id === task.id}
                   onClick={event => { event.stopPropagation(); const target = event.currentTarget; setTaskMenu(menu => menu?.id === task.id ? null : { id: task.id, anchor: target }); }}
-                  className={`absolute right-[8px] top-1/2 flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[4px] transition-opacity hover:bg-[rgba(0,0,0,0.06)] focus:opacity-100 ${taskMenu?.id === task.id ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+                  className={`absolute right-[8px] top-1/2 flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[4px] transition-opacity hover:bg-[var(--bc-bg-gray-hover)] focus:opacity-100 ${taskMenu?.id === task.id ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
                 >
                   <img src="/assets/bbe3b.svg" alt="" />
                 </button>
@@ -854,13 +854,13 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
           className="w-[192px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           <div className="flex w-full flex-col py-[4px]">
-            <button type="button" role="menuitem" onClick={() => { onUnarchiveProject(menuProject.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
+            <button type="button" role="menuitem" onClick={() => { onUnarchiveProject(menuProject.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
               <img src="/assets/ae0d0.svg" alt="" className="shrink-0" />
-              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("取消归档")}</span>
+              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("取消归档")}</span>
             </button>
-            <button type="button" role="menuitem" onClick={() => { setEditingProject(menuProject); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
+            <button type="button" role="menuitem" onClick={() => { setEditingProject(menuProject); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
               <img src="/assets/e2b81.svg" alt="" className="shrink-0" />
-              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("编辑项目信息")}</span>
+              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("编辑项目信息")}</span>
             </button>
             <div className="relative" onMouseEnter={openTransfer} onMouseLeave={deferCloseTransfer}>
               <button
@@ -870,10 +870,10 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                 aria-expanded={transferSubmenuOpen}
                 ref={transferTriggerRef}
                 onClick={openTransfer}
-                className={`flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left ${transferSubmenuOpen ? "bg-[#f7f7f7]" : "hover:bg-[#f7f7f7]"}`}
+                className={`flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left ${transferSubmenuOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
               >
                 <img src="/assets/65325.svg" alt="" className="shrink-0" />
-                <span className="min-w-0 flex-1 text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("移交项目")}</span>
+                <span className="min-w-0 flex-1 text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("移交项目")}</span>
                 <img src="/assets/fb6a4.svg" alt="" className="shrink-0" />
               </button>
               {transferSubmenuOpen && (
@@ -893,7 +893,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                         onFocus={() => setMemberSearchFocused(true)}
                         onBlur={() => setMemberSearchFocused(false)}
                         placeholder={t("搜索")}
-                        className="min-w-0 flex-1 bg-transparent text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+                        className="min-w-0 flex-1 bg-transparent text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
                       />
                       {memberSearch && (
                         <button type="button" aria-label={t("清空搜索")} onMouseDown={event => event.preventDefault()} onClick={() => setMemberSearch("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
@@ -909,26 +909,26 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                         type="button"
                         role="menuitem"
                         onClick={() => { onTransferProject(menuProject.id, member); closeMenus(); }}
-                        className="flex w-[192px] cursor-pointer items-center rounded-[8px] px-[8px] py-[10px] hover:bg-[#f7f7f7]"
+                        className="flex w-[192px] cursor-pointer items-center rounded-[8px] px-[8px] py-[10px] hover:bg-[var(--bc-bg-gray-hover)]"
                       >
-                        <span className="flex h-[24px] max-w-[144px] items-center gap-[4px] rounded-[16px] bg-[#f7f7f7] pl-[2px] pr-[8px]">
-                          <span className="flex size-[20px] shrink-0 items-center justify-center rounded-full bg-[#1e63f5] text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(255,255,255,0.98)]">
+                        <span className="flex h-[24px] max-w-[144px] items-center gap-[4px] rounded-[16px] bg-[var(--bc-bg-gray-default)] pl-[2px] pr-[8px]">
+                          <span className="flex size-[20px] shrink-0 items-center justify-center rounded-full bg-[#1e63f5] text-[12px] leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-fixed-white-primary)]">
                             <AvatarInitialText name={member} />
                           </span>
-                          <span className="truncate text-[12px] leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.6)]">
+                          <span className="truncate text-[12px] leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-secondary)]">
                             {member}
                           </span>
                         </span>
                       </button>
                     ))}
-                    {members.length === 0 && <p className="px-[8px] py-[10px] text-[14px] text-[rgba(0,0,0,0.38)]">{t("没有匹配的成员")}</p>}
+                    {members.length === 0 && <p className="px-[8px] py-[10px] text-[14px] text-[color:var(--bc-content-tertiary)]">{t("没有匹配的成员")}</p>}
                   </div>
                 </OperationMenu>
               )}
             </div>
-            <button type="button" role="menuitem" onClick={() => { onDeleteProject(menuProject.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
+            <button type="button" role="menuitem" onClick={() => { onDeleteProject(menuProject.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
               <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />
-              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("删除")}</span>
+              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("删除")}</span>
             </button>
           </div>
         </OperationMenu>
@@ -944,13 +944,13 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
           className="w-[160px] rounded-[12px] border border-[#f2f2f2] bg-white px-[8px] py-[4px] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           <div className="flex w-full flex-col py-[4px]">
-            <button type="button" role="menuitem" onClick={() => { onUnarchiveTask(menuTask.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
+            <button type="button" role="menuitem" onClick={() => { onUnarchiveTask(menuTask.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
               <img src="/assets/ae0d0.svg" alt="" className="shrink-0" />
-              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("取消归档")}</span>
+              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("取消归档")}</span>
             </button>
-            <button type="button" role="menuitem" onClick={() => { onDeleteTask(menuTask.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[#f7f7f7]">
+            <button type="button" role="menuitem" onClick={() => { onDeleteTask(menuTask.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
               <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />
-              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("删除")}</span>
+              <span className=" text-[14px] leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("删除")}</span>
             </button>
           </div>
         </OperationMenu>
@@ -976,17 +976,17 @@ function ProjectConfigurationSections({ project, onEditInstruction, onAddMember 
   return (
     <>
       <div className="relative flex flex-col gap-[8px] border-b border-[#e6e6e6] p-[16px]">
-        <p className="text-[14px] font-bold leading-[24px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("指令")}</p>
-        <button type="button" aria-label={t("编辑指令")} onClick={onEditInstruction} className="absolute right-[16px] top-[16px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
+        <p className="text-[14px] font-bold leading-[24px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("指令")}</p>
+        <button type="button" aria-label={t("编辑指令")} onClick={onEditInstruction} className="absolute right-[16px] top-[16px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]">
           <img src="/assets/49891.svg" alt="" />
         </button>
-        <p className={`break-words whitespace-pre-wrap text-[12px] font-normal leading-[20px] tracking-[0.012px] ${project.instruction ? "text-[rgba(0,0,0,0.88)]" : "text-[rgba(0,0,0,0.38)]"}`}>
+        <p className={`break-words whitespace-pre-wrap text-[12px] font-normal leading-[20px] tracking-[0.012px] ${project.instruction ? "text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-tertiary)]"}`}>
           {project.instruction || t("设定项目背景与规范，让 AI 与你高效协作")}
         </p>
       </div>
       <div className="relative flex flex-col gap-[8px] p-[16px]">
-        <p className="text-[14px] font-bold leading-[24px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">{t("成员")}</p>
-        <button type="button" aria-label={t("添加成员")} onClick={onAddMember} className="absolute right-[16px] top-[16px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f7f7f7]">
+        <p className="text-[14px] font-bold leading-[24px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("成员")}</p>
+        <button type="button" aria-label={t("添加成员")} onClick={onAddMember} className="absolute right-[16px] top-[16px] flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]">
           <img src="/assets/49891.svg" alt="" />
         </button>
         {project.members?.length ? (
@@ -996,7 +996,7 @@ function ProjectConfigurationSections({ project, onEditInstruction, onAddMember 
             ))}
             {project.members.length > 8 && <span className="ml-[8px] rounded-full border border-[#ebf4ff] px-[4px] text-[12px] text-[#1e63f5]">+{project.members.length - 8}</span>}
           </div>
-        ) : <p className=" text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{t("协作者")}</p>}
+        ) : <p className=" text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">{t("协作者")}</p>}
       </div>
     </>
   );
@@ -1147,12 +1147,12 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
       <div className="flex h-full min-w-0 flex-1 flex-col items-center">
         <div className="relative flex min-h-0 w-full flex-1 flex-col">
           <div className="flex h-[48px] shrink-0 items-center gap-[12px]">
-            <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[8px] bg-[#f7f7f7]">
+            <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[8px] bg-[var(--bc-bg-gray-default)]">
               <img src="/assets/e5ea3.svg" alt="" />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[16px] font-bold leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">{project.name}</p>
-              <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">{project.description || t("暂无简介")}</p>
+              <p className="truncate text-[16px] font-bold leading-[24px] tracking-[0.016px] text-[color:var(--bc-content-primary)]">{project.name}</p>
+              <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">{project.description || t("暂无简介")}</p>
             </div>
           </div>
           {/* Figma 9234:27120 / 9393:81788：Tag-2 胶囊 Tab（65x36 选中 r8 文字 0.88 / 默认 r4 文字 0.6，
@@ -1160,18 +1160,18 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
           <div ref={filesToolbarRef} className="mt-[16px] flex h-[36px] shrink-0 items-center justify-between gap-[16px]">
             <div ref={filesTabsRef} role="tablist" aria-label={t("项目内容")} className="flex shrink-0 items-center gap-[16px]">
               {(compact ? (["任务", "来源", "产物", "配置"] as const) : (["任务", "来源", "产物"] as const)).map(item => (
-                <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); setFilesQuery(""); setTaskMenu(null); setUploadMenuAnchor(null); }} className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[16px] font-normal text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${tab === item ? "rounded-[8px] bg-[#f7f7f7] text-[rgba(0,0,0,0.88)]" : "rounded-[8px] bg-transparent text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"}`}>{t(item)}</button>
+                <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); setFilesQuery(""); setTaskMenu(null); setUploadMenuAnchor(null); }} className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[16px] font-normal text-[16px] leading-[24px] tracking-[0.016px] transition-colors ${tab === item ? "rounded-[8px] bg-[var(--bc-bg-gray-selected)] text-[color:var(--bc-content-primary)]" : "rounded-[8px] bg-transparent text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"}`}>{t(item)}</button>
               ))}
             </div>
             {(tab === "来源" || tab === "产物") && (
               <div className={`flex min-w-0 items-center gap-[16px] ${filesSearchCollapsed && filesSearchOpen ? "flex-1" : "shrink-0"}`}>
                 {filesSearchCollapsed && !filesSearchOpen ? (
                   // 收起态：32x32 搜索图标按钮，点击展开输入框（与列表页搜索交互一致）
-                  <button type="button" aria-label={t("搜索文件名称")} aria-expanded={false} onClick={() => setFilesSearchOpen(true)} className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2] active:bg-[#dcdcdc]">
+                  <button type="button" aria-label={t("搜索文件名称")} aria-expanded={false} onClick={() => setFilesSearchOpen(true)} className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)] active:bg-[var(--bc-bg-gray-pressed)]">
                     <img src="/assets/project-search-btn.svg" alt="" className="size-[20px]" />
                   </button>
                 ) : (
-                  <label className={`flex h-[32px] min-w-0 items-center gap-[8px] rounded-[4px] bg-[#f7f7f7] pl-[8px] pr-[8px] ${filesSearchCollapsed ? "flex-1" : "w-[256px] shrink-0"} ${filesSearchFocused ? "" : "pr-[16px]"}`}>
+                  <label className={`flex h-[32px] min-w-0 items-center gap-[8px] rounded-[4px] bg-[var(--bc-bg-gray-default)] pl-[8px] pr-[8px] ${filesSearchCollapsed ? "flex-1" : "w-[256px] shrink-0"} ${filesSearchFocused ? "" : "pr-[16px]"}`}>
                     <img
                       src={filesSearchFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"}
                       alt=""
@@ -1189,7 +1189,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                         setFilesSearchFocused(false);
                         if (filesSearchCollapsed && !filesQuery) setFilesSearchOpen(false);
                       }}
-                      className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] outline-none placeholder:text-[rgba(0,0,0,0.26)]"
+                      className="min-w-0 flex-1 bg-transparent text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
                     />
                     {filesQuery && (
                       <button type="button" aria-label={t("清空搜索")} onMouseDown={event => event.preventDefault()} onClick={() => setFilesQuery("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
@@ -1243,7 +1243,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                     setUploadMenuAnchor(null);
                     if (item.tab) setSelectFileTab(item.tab);
                     else uploadInputRef.current?.click();
-                  }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f7f7f7]">
+                  }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
                     <img src={item.icon} alt="" className="size-[16px] shrink-0" />
                     {t(item.label)}
                   </button>
@@ -1276,16 +1276,16 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
             ) : orderedTasks.length > 0 ? (
               <div className="mx-auto flex w-full max-w-[800px] flex-col gap-[8px]">
                 {orderedTasks.map(task => (
-                  <div key={task.id} data-project-task={task.id} className={`group flex min-h-[40px] shrink-0 items-center gap-[12px] rounded-[8px] px-[8px] py-[8px] hover:bg-[#f2f2f2] focus-within:bg-[#f2f2f2] ${taskMenu?.id === task.id ? "bg-[#f2f2f2]" : ""}`}>
-                    <button type="button" onClick={() => onSelectTask(task.id)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-[12px] bg-transparent p-0 text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+                  <div key={task.id} data-project-task={task.id} className={`group flex min-h-[40px] shrink-0 items-center gap-[12px] rounded-[8px] px-[8px] py-[8px] hover:bg-[var(--bc-bg-gray-hover)] focus-within:bg-[var(--bc-bg-gray-hover)] ${taskMenu?.id === task.id ? "bg-[var(--bc-bg-gray-hover)]" : ""}`}>
+                    <button type="button" onClick={() => onSelectTask(task.id)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-[12px] bg-transparent p-0 text-left text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
                       <span className="truncate">{task.title}</span>
                       {task.pinned && <img src="/assets/896b2.svg" alt={t("已置顶")} className="shrink-0" />}
                     </button>
                     <div className="relative flex h-[24px] min-w-[24px] shrink-0 items-center justify-end">
-                      <time className={`text-[14px] font-normal leading-[22px] text-[rgba(0,0,0,0.26)] group-hover:invisible group-focus-within:invisible max-sm:hidden ${taskMenu?.id === task.id ? "invisible" : ""}`}>
+                      <time className={`text-[14px] font-normal leading-[22px] text-[color:var(--bc-content-quaternary)] group-hover:invisible group-focus-within:invisible max-sm:hidden ${taskMenu?.id === task.id ? "invisible" : ""}`}>
                         {formatListTime(task.createdAt)}
                       </time>
-                      <button type="button" aria-label={`${t("任务操作")} ${task.title}`} aria-haspopup="menu" aria-expanded={taskMenu?.id === task.id} onClick={event => setTaskMenu(taskMenu?.id === task.id ? null : { id: task.id, anchor: event.currentTarget })} className={`absolute right-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#e6e6e6] group-hover:visible group-focus-within:visible [@media(hover:none)]:visible ${taskMenu?.id === task.id ? "visible" : "invisible"}`}>
+                      <button type="button" aria-label={`${t("任务操作")} ${task.title}`} aria-haspopup="menu" aria-expanded={taskMenu?.id === task.id} onClick={event => setTaskMenu(taskMenu?.id === task.id ? null : { id: task.id, anchor: event.currentTarget })} className={`absolute right-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)] group-hover:visible group-focus-within:visible [@media(hover:none)]:visible ${taskMenu?.id === task.id ? "visible" : "invisible"}`}>
                         <img src="/assets/bfc6f.svg" alt="" />
                       </button>
                     </div>
@@ -1293,7 +1293,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                 ))}
               </div>
             ) : (
-              <div className="flex min-h-[240px] flex-col items-center justify-center py-[24px] text-[14px] leading-[22px] text-[rgba(0,0,0,0.38)]">
+              <div className="flex min-h-[240px] flex-col items-center justify-center py-[24px] text-[14px] leading-[22px] text-[color:var(--bc-content-tertiary)]">
                 <img src="/assets/b7105.png" alt="" className="size-[180px] object-cover" />
                 <p className="font-medium">{t("暂无项目任务")}</p>
                 <p>{t("快去输入问题发起新的咨询")}</p>
@@ -1311,7 +1311,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
           </div>}
         </div>
         <div className="h-[20px] shrink-0 p-[4px] opacity-0">
-          <span className="text-[10px] text-[rgba(0,0,0,0.26)]">{t("内容由AI生成，请注意核实")}</span>
+          <span className="text-[10px] text-[color:var(--bc-content-quaternary)]">{t("内容由AI生成，请注意核实")}</span>
         </div>
       </div>
 
@@ -1328,7 +1328,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
               { label: menuTask.pinned ? "取消置顶" : "置顶此对话", icon: menuTask.pinned ? "67fe6" : "4363a", action: () => onUpdateTask(menuTask.id, { pinned: !menuTask.pinned }) },
               { label: "重命名", icon: "e2b81", action: () => setRenamingTask({ id: menuTask.id, title: menuTask.title }) },
             ].map(item => (
-              <button key={item.label} type="button" role="menuitem" onClick={() => { item.action(); setTaskMenu(null); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] hover:bg-[#f7f7f7]">
+              <button key={item.label} type="button" role="menuitem" onClick={() => { item.action(); setTaskMenu(null); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] hover:bg-[var(--bc-bg-gray-hover)]">
                 <img src={`/assets/${item.icon}.svg`} alt="" className="shrink-0" />{t(item.label)}
               </button>
             ))}
@@ -1345,7 +1345,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                 setTaskMenu(null);
               }}
             />
-            <button type="button" role="menuitem" onClick={() => { onDeleteTask(menuTask.id); setTaskMenu(null); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] hover:bg-[#f7f7f7]">
+            <button type="button" role="menuitem" onClick={() => { onDeleteTask(menuTask.id); setTaskMenu(null); }} className="flex w-full cursor-pointer items-center gap-[8px] rounded-[8px] px-[8px] py-[11px] text-left text-[14px] font-normal leading-[22px] hover:bg-[var(--bc-bg-gray-hover)]">
               <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />{t("删除")}
             </button>
             </div>

@@ -256,11 +256,11 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
           <span className="block size-[12px] rounded-[2px] bg-[#1e63f5]" />
         </div>
       ) : loading ? (
-        <div className="flex size-[30px] items-center justify-center rounded-full bg-[#f2f2f2]" aria-hidden>
+        <div className="flex size-[30px] items-center justify-center rounded-full bg-[var(--bc-bg-gray-disabled)]" aria-hidden>
           <img src="/assets/send-loading.svg" alt="" className="size-[16px] animate-spin" />
         </div>
       ) : (
-        <div className={`flex size-[30px] items-center justify-center overflow-hidden rounded-full ${canSend ? "bg-[#1e63f5] group-hover:bg-[#4788ff] group-active:bg-[#0e45cf]" : "bg-[#f2f2f2]"}`}>
+        <div className={`flex size-[30px] items-center justify-center overflow-hidden rounded-full ${canSend ? "bg-[#1e63f5] group-hover:bg-[#4788ff] group-active:bg-[#0e45cf]" : "bg-[var(--bc-bg-gray-disabled)]"}`}>
           <img src={canSend ? "/assets/051ee.svg" : "/assets/9b290.svg"} alt="" className="size-[16px]" />
         </div>
       )}
@@ -753,7 +753,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
             <div
               ref={mirrorRef}
               data-input-mirror
-              className="pointer-events-none relative z-20 min-h-[22px] select-none whitespace-pre-wrap break-words text-[16px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]"
+              className="pointer-events-none relative z-20 min-h-[22px] select-none whitespace-pre-wrap break-words text-[16px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]"
             >
               {parts.map(part => {
                 if (part.type === "text") {
@@ -885,7 +885,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
                 if (files.length) onAddFiles(files);
               }}
               placeholder={t(placeholder)} rows={1}
-              className={`absolute inset-0 z-10 block h-full min-h-[22px] w-full resize-none overflow-hidden bg-transparent p-0 text-[16px] font-normal leading-[22px] tracking-[0.014px] text-transparent caret-transparent outline-none selection:bg-transparent selection:text-transparent ${composing ? "opacity-0" : ""} ${showSlashHint ? "placeholder:text-transparent" : "placeholder:text-[rgba(0,0,0,0.26)]"}`}
+              className={`absolute inset-0 z-10 block h-full min-h-[22px] w-full resize-none overflow-hidden bg-transparent p-0 text-[16px] font-normal leading-[22px] tracking-[0.014px] text-transparent caret-transparent outline-none selection:bg-transparent selection:text-transparent ${composing ? "opacity-0" : ""} ${showSlashHint ? "placeholder:text-transparent" : "placeholder:text-[color:var(--bc-content-quaternary)]"}`}
             />
             {focused && caret && (
               // 光标放在 overflow-hidden 的独立覆盖层里：自绘光标比行盒低 1px，
@@ -901,7 +901,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
             )}
             {/* 原生 placeholder 无法嵌入图标，用覆盖层实现「文字 + 4px + 斜杠图标 + 4px + 文字」 */}
             {showSlashHint && value === "" && (
-              <div data-input-placeholder className="pointer-events-none absolute left-0 top-0 z-40 flex h-[22px] w-full items-center gap-[4px] whitespace-nowrap text-[16px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]" aria-hidden>
+              <div data-input-placeholder className="pointer-events-none absolute left-0 top-0 z-40 flex h-[22px] w-full items-center gap-[4px] whitespace-nowrap text-[16px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-quaternary)]" aria-hidden>
                 <span>{slashPrefix}</span>
                 <img src="/assets/input-slash.svg" alt="" className={`size-[18px] shrink-0${slashIconTightLeft ? " -ml-[4px]" : ""}`} />
                 <span>{t("调用技能、专家或连接器")}</span>
@@ -909,7 +909,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
             )}
             {/* 输入单个 / 唤起大面板、尚未输入过滤词时，/ 后面显示搜索占位文字；面板收起后一并隐藏 */}
             {showSlashHint && value === "/" && palette?.source === "slash" && (
-              <div className="pointer-events-none absolute left-0 top-0 z-40 flex h-[22px] w-full items-center whitespace-nowrap text-[16px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.26)]" aria-hidden>
+              <div className="pointer-events-none absolute left-0 top-0 z-40 flex h-[22px] w-full items-center whitespace-nowrap text-[16px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-quaternary)]" aria-hidden>
                 <span className="invisible">/</span>
                 <span>{t("搜索技能、专家或连接器")}</span>
               </div>

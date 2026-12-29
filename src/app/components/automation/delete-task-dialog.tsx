@@ -22,20 +22,20 @@ export function DeleteTaskDialog({ open, taskTitle, onOpenChange, onConfirm }: {
       >
         <div className="flex items-center gap-[8px] px-[16px] pt-[24px]">
           <img src="/assets/dialog-delete-icon.svg" alt="" className="size-[24px] shrink-0" />
-          <DialogTitle className="min-w-0 flex-1 truncate text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[rgba(0,0,0,0.88)]">
+          <DialogTitle className="min-w-0 flex-1 truncate text-[20px] font-medium leading-[28px] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
             {locale === "en" ? "Delete this task?" : "确定删除？"}
           </DialogTitle>
           <DialogClose asChild>
             <button
               type="button"
               aria-label={t("关闭删除任务弹窗")}
-              className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[#f2f2f2]"
+              className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[4px] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <img src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
             </button>
           </DialogClose>
         </div>
-        <p className="px-[16px] pb-0 pl-[48px] pt-[16px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+        <p className="px-[16px] pb-0 pl-[48px] pt-[16px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
           {locale === "en"
             ? `Are you sure you want to delete “${taskTitle}”? This action cannot be undone. It will no longer run automatically.`
             : `确定要删除「${taskTitle}」吗？此操作无法撤销。删除后不再自动执行。`}
@@ -44,7 +44,7 @@ export function DeleteTaskDialog({ open, taskTitle, onOpenChange, onConfirm }: {
           <DialogClose asChild>
             <button
               type="button"
-              className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.6)] hover:bg-[#f2f2f2]"
+              className="cursor-pointer rounded-[4px] px-[4px] py-[3px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               {t("取消")}
             </button>
@@ -53,7 +53,7 @@ export function DeleteTaskDialog({ open, taskTitle, onOpenChange, onConfirm }: {
             <button
               type="button"
               onClick={onConfirm}
-              className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1]"
+              className="cursor-pointer rounded-[4px] bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1]"
             >
               {t("确定")}
             </button>

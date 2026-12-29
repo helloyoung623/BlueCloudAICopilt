@@ -85,6 +85,11 @@ test("拒绝：请求 decision=reject、不执行工具、审批卡消失且不�
     assert.equal(mock.resumeCalls[0].body.decision, "reject");
     assert.equal(mock.resumeCalls[0].body.scope, "once");
     assert.equal(await page.$('[data-testid="deletion-approval-card"]'), null, "拒绝后不应再有可提交审批卡");
+    await page.waitForSelector('[data-process-phase="closed"] button[aria-expanded="false"]');
+    await page.click('[data-process-phase="closed"] button[aria-expanded="false"]');
+    await page.waitForSelector('[data-tool-icon="react-cancel"] img');
+    assert.equal(await page.$eval('[data-tool-icon="react-cancel"] img', img=>img.getAttribute("src")), "/assets/react-cancel.svg");
+
     assert.deepEqual(errors, []);
   });
 });

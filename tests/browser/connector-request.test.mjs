@@ -117,6 +117,7 @@ test("失败独立演示：返回后完整等待15秒，Toast及原卡片恢复�
     await page.click(closed+' button[aria-expanded="false"]');
     await page.waitForSelector(record+'[data-status="cancelled"]');
     assert.match(await page.$eval(record,e=>e.textContent),/用户已取消连接 M365/);
+    assert.equal(await page.$eval(record+' [data-tool-icon="react-cancel"] img', img=>img.getAttribute("src")), "/assets/react-cancel.svg");
     assert.deepEqual(await page.$$eval('[data-testid="process-connector-request"] button[aria-expanded]',nodes=>nodes.map(e=>e.getAttribute("aria-expanded"))),["true","false"]);
     // The standalone cancellation action remains visible; expanding the tool group never hides it.
     await page.click(closed+' button[aria-expanded="false"]');

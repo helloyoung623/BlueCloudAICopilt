@@ -98,7 +98,7 @@ function DetailHeader({ icon, iconBg, title, enabled, onToggle, onClose }: {
           type="button"
           aria-label={t("关闭")}
           onClick={onClose}
-          className="flex size-[32px] cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
+          className="flex size-[32px] cursor-pointer items-center justify-center rounded-[4px] bg-transparent hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"
         >
           <img src="/assets/connector-modal-close.svg" alt="" className="size-[20px]" />
         </button>
@@ -111,10 +111,10 @@ function DetailTitle({ id, title, description }: { id: string; title: string; de
   const { t } = useLocale();
   return (
     <div className="flex w-full flex-col gap-[4px]">
-      <h2 id={id} className="text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(0,0,0,0.88)]">
+      <h2 id={id} className="text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[color:var(--bc-content-primary)]">
         {t(title)}
       </h2>
-      <p className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.38)]">
+      <p className="text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">
         {t(description)}
       </p>
     </div>
@@ -132,7 +132,7 @@ function DetailFooter({ enabled, onUninstall, onUse }: {
       <button
         type="button"
         onClick={onUninstall}
-        className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[15px] py-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] hover:bg-[#f2f2f2] focus-visible:bg-[#f2f2f2]"
+        className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border border-[#e6e6e6] bg-white px-[15px] py-[4px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"
       >
         {t("卸载")}
       </button>
@@ -140,7 +140,7 @@ function DetailFooter({ enabled, onUninstall, onUse }: {
         type="button"
         disabled={!enabled}
         onClick={onUse}
-        className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border-0 bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(255,255,255,0.98)] hover:bg-[#1554d1] focus-visible:bg-[#1554d1] disabled:cursor-default disabled:bg-[#99c3ff] disabled:text-[rgba(255,255,255,0.55)] disabled:hover:bg-[#99c3ff]"
+        className="flex cursor-pointer items-center gap-[8px] rounded-[8px] border-0 bg-[#1e63f5] px-[16px] py-[5px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[#1554d1] focus-visible:bg-[#1554d1] disabled:cursor-default disabled:bg-[#99c3ff] disabled:text-[color:var(--bc-content-fixed-white-secondary)] disabled:hover:bg-[#99c3ff]"
       >
         {t("使用")}
       </button>
@@ -169,7 +169,7 @@ export function SkillDetailDialog({ skill, enabled, onToggle, onClose, onUninsta
       <DetailTitle id="skill-detail-title" title={skill.name} description={skill.description} />
       <div
         data-extension-detail-body=""
-        className="w-full rounded-[8px] bg-[#f7f7f7] p-[12px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]"
+        className="w-full rounded-[8px] bg-[var(--bc-bg-gray-default)] p-[12px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]"
       >
         <p className="font-medium">{t("工作方式")}</p>
         <p className="mt-[10px] whitespace-pre-line">{t(skill.howItWorks)}</p>
@@ -207,7 +207,7 @@ export function ExpertDetailDialog({ expert, enabled, onToggle, onClose, onUnins
       <DetailTitle id="expert-detail-title" title={expert.name} description={expert.description} />
       <div
         data-extension-detail-body=""
-        className="w-full rounded-[8px] bg-[#f7f7f7] p-[12px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]"
+        className="w-full rounded-[8px] bg-[var(--bc-bg-gray-default)] p-[12px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]"
       >
         <p className="whitespace-pre-line">{t(expert.detail)}</p>
       </div>
@@ -222,10 +222,10 @@ export function ExpertDetailDialog({ expert, enabled, onToggle, onClose, onUnins
             >
               <img src={connector.cardIcon} alt="" className="size-[40px] shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+                <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
                   {t(connector.name)}
                 </p>
-                <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">
+                <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">
                   {t(connector.description)}
                 </p>
               </div>
@@ -244,10 +244,10 @@ export function ExpertDetailDialog({ expert, enabled, onToggle, onClose, onUnins
             >
               <img src={skill.icon} alt="" className="size-[40px] shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)]">
+                <p className="truncate text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
                   {t(skill.name)}
                 </p>
-                <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[rgba(0,0,0,0.38)]">
+                <p className="truncate text-[12px] font-normal leading-[20px] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">
                   {t(skill.description)}
                 </p>
               </div>

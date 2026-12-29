@@ -15,8 +15,8 @@ import type { ReactNode } from "react";
  */
 
 const TONE_TITLE: Record<string, string> = {
-  normal: "text-[rgba(0,0,0,0.88)]",
-  muted: "text-[rgba(0,0,0,0.6)]",
+  normal: "text-[color:var(--bc-content-primary)]",
+  muted: "text-[color:var(--bc-content-secondary)]",
   alert: "text-[#d93025]",
 };
 
@@ -86,7 +86,7 @@ export function Section({
               )}
             </div>
             {description && (
-              <p className="min-w-0 text-[12px] font-normal leading-[18px] text-[rgba(0,0,0,0.6)]">{description}</p>
+              <p className="min-w-0 text-[12px] font-normal leading-[18px] text-[color:var(--bc-content-secondary)]">{description}</p>
             )}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-[8px]">{actions}</div>}

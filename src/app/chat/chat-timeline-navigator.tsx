@@ -34,20 +34,20 @@ const JUMP_SETTLE_FALLBACK_MS = 600; // onDone 未回调时的兜底解锁时间
 // 刻度 C5C5C5 / 激活 5E5E5E。集中在这里，避免散落硬编码；暗色主题下跟随变量覆盖。
 const TIMELINE_TOKENS = `
 [data-chat-timeline-nav] {
-  --ctn-text: rgba(0, 0, 0, 0.38);
-  --ctn-text-active: rgba(0, 0, 0, 0.88);
+  --ctn-text: var(--bc-content-tertiary);
+  --ctn-text-active: var(--bc-content-primary);
   --ctn-surface: #ffffff;
   --ctn-border: #f2f2f2;
-  --ctn-row-hover: #f2f2f2;
+  --ctn-row-hover: var(--bc-bg-gray-hover);
   --ctn-tick: #c5c5c5;
   --ctn-tick-active: #5e5e5e;
 }
 .dark [data-chat-timeline-nav] {
-  --ctn-text: rgba(255, 255, 255, 0.45);
-  --ctn-text-active: rgba(255, 255, 255, 0.9);
+  --ctn-text: var(--bc-content-tertiary);
+  --ctn-text-active: var(--bc-content-primary);
   --ctn-surface: oklch(0.205 0 0);
   --ctn-border: oklch(0.3 0 0);
-  --ctn-row-hover: oklch(0.269 0 0);
+  --ctn-row-hover: var(--bc-bg-gray-hover);
   --ctn-tick: oklch(0.55 0 0);
   --ctn-tick-active: oklch(0.8 0 0);
 }

@@ -8,7 +8,7 @@
   overflow: hidden;
   background: #ffffff;
   font-family: var(--app-font-sans);
-  color: rgba(0, 0, 0, 0.88);
+  color: var(--bc-content-primary);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -62,7 +62,7 @@
   font-weight: var(--font-weight-medium);
   letter-spacing: 0.001em;
   text-align: center;
-  color: rgba(0, 0, 0, 0.88);
+  color: var(--bc-content-primary);
 }
 
 .login-card__brand {
@@ -245,7 +245,7 @@
   line-height: 20px;
   font-weight: 400;
   letter-spacing: 0.001em;
-  color: rgba(0, 0, 0, 0.88);
+  color: var(--bc-content-primary);
 }
 
 .login-agreement__link {
@@ -360,7 +360,7 @@
   font-size: 14px;
   line-height: 22px;
   letter-spacing: 0.1px;
-  color: #181818e0;
+  color: var(--bc-content-primary);
 }
 .login-alternatives button {
   display: flex;

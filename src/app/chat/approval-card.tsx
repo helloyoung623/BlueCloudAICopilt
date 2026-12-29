@@ -45,12 +45,12 @@ export function DeletionApprovalCard({
       </header>
 
       <div className="flex w-full flex-col gap-[4px] rounded-t-[12px] bg-white p-[16px]">
-        <p className="m-0 break-words text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[rgba(24,24,24,0.88)]">
+        <p className="m-0 break-words text-[16px] font-medium leading-[24px] tracking-[0.016px] text-[color:var(--bc-content-primary)]">
           允许删除{subject}吗？
         </p>
         <p
           id="deletion-approval-description"
-          className="m-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(24,24,24,0.6)]"
+          className="m-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-secondary)]"
         >
           {description ?? "删除后将不可恢复，请谨慎审批；你也可以拒绝"}
         </p>
@@ -63,7 +63,7 @@ export function DeletionApprovalCard({
           size="sm"
           disabled={disabled}
           onClick={onReject}
-          className="h-[32px] min-w-[60px] rounded-[8px] border-[#e6e6e6] bg-white px-[16px] py-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(24,24,24,0.88)] hover:bg-[#f7f7f7]"
+          className="h-[32px] min-w-[60px] rounded-[8px] border-[#e6e6e6] bg-white px-[16px] py-0 text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"
         >
           拒绝
         </Button>
@@ -80,14 +80,14 @@ export function DeletionApprovalCard({
                 <DropdownMenuItem
                   disabled={disabled}
                   onSelect={() => onApprove("once")}
-                  className="h-[44px] cursor-pointer rounded-[8px] px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] focus:bg-[#f2f2f2] focus:text-[rgba(0,0,0,0.88)]"
+                  className="h-[44px] cursor-pointer rounded-[8px] px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] focus:bg-[var(--bc-bg-gray-hover)] focus:text-[color:var(--bc-content-primary)]"
                 >
                   允许本次
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={disabled}
                   onSelect={() => onApprove("conversation")}
-                  className="h-[44px] cursor-pointer rounded-[8px] px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[rgba(0,0,0,0.88)] focus:bg-[#f2f2f2] focus:text-[rgba(0,0,0,0.88)]"
+                  className="h-[44px] cursor-pointer rounded-[8px] px-[8px] py-[11px] text-[14px] font-normal leading-[22px] tracking-[0.014px] text-[color:var(--bc-content-primary)] focus:bg-[var(--bc-bg-gray-hover)] focus:text-[color:var(--bc-content-primary)]"
                 >
                   允许此对话
                 </DropdownMenuItem>

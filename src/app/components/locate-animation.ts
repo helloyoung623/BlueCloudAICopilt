@@ -10,7 +10,9 @@
 /** 定位高亮色：与导航定位消息的高亮一致，不要在这里之外再硬编码别的蓝。 */
 export const LOCATE_FLASH_BG = "#EBF4FF";
 /** 文件卡片 / 聊天气泡未高亮时的底灰。 */
-export const LOCATE_CARD_REST_BG = "#f7f7f7";
+export const LOCATE_CARD_REST_BG = "var(--bc-bg-gray-default)";
+/** The bubble and its fold gradient must be opaque. */
+export const LOCATE_BUBBLE_REST_BG = "var(--bc-bg-gray-default-opaque)";
 /** 行内没有气泡时（例如落在 AI 产物行）退回整行闪烁，未高亮时就是页面白底。 */
 export const LOCATE_SURFACE_REST_BG = "#ffffff";
 /** 一次完整闪烁（两次呼吸）的时长。 */
@@ -111,7 +113,7 @@ export function flashLocatedFileCard(card: Element | null | undefined): boolean 
 export function flashLocatedMessageRow(row: Element | null | undefined): boolean {
   if (!row) return false;
   const bubble = row.querySelector<HTMLElement>(".user-message");
-  return blink(bubble ?? (row as HTMLElement), bubble ? LOCATE_CARD_REST_BG : LOCATE_SURFACE_REST_BG);
+  return blink(bubble ?? (row as HTMLElement), bubble ? LOCATE_BUBBLE_REST_BG : LOCATE_SURFACE_REST_BG);
 }
 
 /** 运行记录图钉定位的闪烁目标：AI 消息取「正文 + 产物」容器，用户消息取气泡，都没有则整行。 */
@@ -119,7 +121,7 @@ export function resolveRunLocateTarget(row: Element): { element: HTMLElement; re
   const body = row.querySelector<HTMLElement>(".ai-locate-body");
   if (body) return { element: body, restColor: LOCATE_SURFACE_REST_BG };
   const bubble = row.querySelector<HTMLElement>(".user-message");
-  if (bubble) return { element: bubble, restColor: LOCATE_CARD_REST_BG };
+  if (bubble) return { element: bubble, restColor: LOCATE_BUBBLE_REST_BG };
   return { element: row as HTMLElement, restColor: LOCATE_SURFACE_REST_BG };
 }
 

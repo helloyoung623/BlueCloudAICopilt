@@ -295,6 +295,7 @@ const englishTranslations: Record<string, string> = {
   "正在等待确认": "Waiting for confirmation",
   "等待你的回答": "Waiting for your answer",
   "已取消回答": "Answer cancelled",
+  "已取消授权": "Authorization cancelled",
   "由于未收到回答，无法继续处理": "Unable to continue without your answer",
   "等待你连接 {name}": "Waiting for you to connect {name}",
   "正在等你连接 {name}…": "Waiting for you to connect {name}…",

@@ -162,7 +162,9 @@ export function applyExecutionEvent(event: AgentEvent, {
           const action = roundActions[activeIndex];
           const label = finalLabel || action.label;
           roundActions[activeIndex] = event.data.ok === false
-            ? { label: /失败|未完成|未能|已拒绝/.test(label) ? label : `${label}失败`, icon: "react-fail" }
+            ? event.data.approvalStatus === "rejected" || event.data.approvalDecision === "reject"
+              ? { label: /已取消|已拒绝/.test(label) ? label : "已取消授权", icon: "react-cancel" }
+              : { label: /失败|未完成|未能|已拒绝/.test(label) ? label : `${label}失败`, icon: "react-fail" }
             : { ...action, label };
         }
         rounds[target] = { ...targetRound, actions: roundActions, progress: { shown: targetRound.progress.shown, batchStart: Math.min(activeIndex + 1, targetRound.progress.shown) } };

@@ -89,6 +89,28 @@ test("首页选择项目即时切换三场景推荐，取消项目恢复原组�
   await withPage(browser, app, async ({ page, mock }) => {
     await waitForHome(page);
     const original = await ids(page);
+    // The picker overlaps the animated dot pattern. Its gray state must use an opaque
+    // Container + Default composite rather than a transparent fill over moving dots.
+    const pickerColors = await page.evaluate(() => {
+      const button = [...document.querySelectorAll('[data-home-view] button[aria-haspopup="menu"]')]
+        .find(node => node.textContent.trim() === "选择项目");
+      const picker = button.parentElement;
+      const root = document.documentElement;
+      const wasDark = root.classList.contains("dark");
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext("2d");
+      try {
+        return [false, true].map(dark => {
+          root.classList.toggle("dark", dark);
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = getComputedStyle(picker).backgroundColor;
+          ctx.fillRect(0, 0, 1, 1);
+          return [...ctx.getImageData(0, 0, 1, 1).data];
+        });
+      } finally { root.classList.toggle("dark", wasDark); }
+    });
+    assert.deepEqual(pickerColors, [[246, 246, 246, 255], [37, 37, 37, 255]], "项目和连接器工具栏不应透出点阵，且保持主题灰色");
     const pick = async (role, text) => {
       assert.ok(await clickSelector(page, PICKER_TRIGGER));
       const selector = `[role="${role}"]`;
