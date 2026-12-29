@@ -291,7 +291,7 @@ export function useWorkbench({
     closeWorkbenchPanel({ instant: true });
     applyWorkbenchDoc(null);
     refreshRecentArtifacts();
-    toast(t("工作台已删除"));
+    toast.success(t("删除成功"));
   }, [workbenchArtifactId, workbenchSpec, setMessages, applyWorkbenchDoc, refreshRecentArtifacts, closeWorkbenchPanel, t]);
 
   // 回答下方工作台卡片自己的「更多 → 编辑信息」：同步消息卡片、导航与 Artifact 元数据；
@@ -362,7 +362,7 @@ export function useWorkbench({
       return { ...msg, workbench: { name: wb.name, date: wb.date, deleted: true } };
     }));
     refreshRecentArtifacts();
-    toast(t("工作台已删除"));
+    toast.success(t("删除成功"));
   }, [setMessages, artifactStore, removeNavWorkbench, removeWorkbenchSource, workbenchArtifactId, workbenchSpec, closeWorkbenchPanel, applyWorkbenchDoc, refreshRecentArtifacts, t]);
 
   // 保存草稿：追加一版（历史不动），标题变了再同步元数据；调用方拿到 Promise 才知道成功与否。

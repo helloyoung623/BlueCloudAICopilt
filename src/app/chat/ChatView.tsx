@@ -154,7 +154,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
         className={`ac-bg group/card relative flex w-full shrink-0 items-center gap-[var(--bc-space-s2)] overflow-hidden rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-default)] p-[var(--bc-space-s2)] text-left transition-colors ${deleted ? "cursor-default" : "cursor-pointer hover:bg-[var(--bc-bg-gray-hover)] data-[menu-open=true]:bg-[var(--bc-bg-gray-hover)]"}${instant ? " ac-static" : ""}`}
       >
         <KubaiIcon
-          name={kubaiNameFromUrl(automation.iconUrl)}
+          name={kubaiNameFromUrl(automation.iconUrl) || automation.icon}
           src={automation.iconUrl}
           fallbackSrc={automationIconSrc(automation.icon)}
           size={32}

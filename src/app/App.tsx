@@ -429,7 +429,7 @@ export default function App() {
     setProjects,
   });
   const {
-    importTimersRef, importContentRef, setImportTasks, startFileImport,
+    importTimersRef, importContentRef, setImportTasks, startFileImport, deleteProjectFile,
     importTasks, importCollapsed, setImportCollapsed, retryImportTask, retryFailedImports,
   } = useProjectImports({
     setProjects, modeSwitchSeq, projectsRef, persistProjects,
@@ -1335,7 +1335,7 @@ export default function App() {
         : msg),
     })));
     refreshRecentArtifacts();
-    toast(t("工作台已删除"));
+    toast.success(t("删除成功"));
   };
   const downloadWorkbenchFromLibrary = async (file: LibraryFile) => {
     const id = file.workbenchId;
@@ -2003,6 +2003,7 @@ export default function App() {
     setFilePreview(active => active?.reportId === artifact.id ? null : active);
     markCloudReportCatalogDeleted(owner,artifact.id);
     setHistory(items=>items.map(item=>({...item,messages:item.messages.map(message=>message.artifacts?.some(a=>a.id===artifact.id)?{...message,artifacts:message.artifacts.filter(a=>a.id!==artifact.id)}:message)})));
+    toast.success(t("删除成功"));
   };
   useEffect(() => {
     if (!reportAccount || !libraryOpen) return;
@@ -2549,6 +2550,7 @@ export default function App() {
                 onRequestDeleteTask={handleRequestDeleteChatTask}
                 onSelectProject={handleSelectProject}
                 onStartImport={startFileImport}
+                onDeleteProjectFile={deleteProjectFile}
                 onPersistProjectFiles={(projectId, files) => {
                   // 面板内非上传的文件改动（改名 / 停用 / 删除）立即落盘；写失败要明确提示。
                   const demo = getDemoMode();

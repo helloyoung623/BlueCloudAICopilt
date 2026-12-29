@@ -1011,7 +1011,7 @@ const UPLOAD_MENU_ITEMS: { label: string; icon: string; tab?: CloudSourceTab }[]
   { label: "从产物中添加", icon: "/assets/upload-menu-artifact.svg", tab: "产物" },
 ];
 
-function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask, onDeleteTask, onCreateProject, inputProps, onUpdateProject, onStartImport, onPersistProjectFiles, configurationOpen, compact }: {
+function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask, onDeleteTask, onCreateProject, inputProps, onUpdateProject, onStartImport, onDeleteProjectFile, onPersistProjectFiles, configurationOpen, compact }: {
   project: ProjectItem;
   configurationOpen: boolean;
   // 详情页宽度 < 800px：右侧配置边栏收起，指令 / 成员并入「配置」页签
@@ -1026,6 +1026,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
   onUpdateProject: (updates: Pick<ProjectItem, "instruction"> | Pick<ProjectItem, "members"> | Pick<ProjectItem, "files">) => void;
   // 文件导入会话挂在全局（App 根），浮窗不随项目页卸载而消失
   onStartImport: (files: PickedFile[], source: CloudSourceTab | "local", projectId: number) => void;
+  onDeleteProjectFile: (projectId: number, kind: keyof ProjectFiles, fileId: string) => Promise<boolean>;
   // 直接上传：内容提交 + 追加来源 + 落盘由 App 层原子完成，写入失败如实返回
   // 面板内非上传改动（改名 / 停用 / 删除）立即落盘（不等防抖），刷新不会丢
   onPersistProjectFiles?: (projectId: number, files: ProjectFiles) => void;
@@ -1264,7 +1265,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                 </div>
               </div>
             ) : tab !== "任务" ? (
-              <ProjectFilesPanel key={tab} kind={tab === "来源" ? "sources" : "artifacts"} files={projectFiles} query={filesQuery} formats={tab === "来源" ? sourceFormats : artifactFormats} timeFilter={tab === "来源" ? sourceTimeFilter : artifactTimeFilter} statuses={tab === "来源" ? sourceStatuses : undefined} uploader={tab === "来源" ? sourceUploader : undefined} onChange={files => onUpdateProject({ files })} onUploadToProject={async file => { const blob=file.blob ?? (file.cloudContent ? await downloadCloudProjectFile(file.id) : null); onStartImport([blob
+              <ProjectFilesPanel key={tab} kind={tab === "来源" ? "sources" : "artifacts"} files={projectFiles} query={filesQuery} formats={tab === "来源" ? sourceFormats : artifactFormats} timeFilter={tab === "来源" ? sourceTimeFilter : artifactTimeFilter} statuses={tab === "来源" ? sourceStatuses : undefined} uploader={tab === "来源" ? sourceUploader : undefined} onChange={files => onUpdateProject({ files })} onDeleteFile={fileId => onDeleteProjectFile(project.id, tab === "来源" ? "sources" : "artifacts", fileId)} onUploadToProject={async file => { const blob=file.blob ?? (file.cloudContent ? await downloadCloudProjectFile(file.id) : null); onStartImport([blob
                 ? { name: file.name, size: blob.size, blob }
                 : { name: file.name, size: file.size ?? 0, ...(file.url ? { url: file.url } : {}) }], "产物", project.id); }} />
             ) : orderedTasks.length > 0 ? (
