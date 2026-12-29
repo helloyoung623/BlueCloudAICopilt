@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import type { PageSpec } from "./spec";
 import { getDemoMode, loadJSON, saveJSON, scopedKey, subscribeDemoMode } from "../mode-data.ts";
+import { cloudConversationAccount } from "../chat/cloud-conversations.ts";
+import { loadAccountNavigation, queueAccountNavigation, refreshAccountNavigation, type NavigationState } from "./cloud-navigation.ts";
 import { DEMO_DEFAULT_NAV_WORKBENCH, DEMO_WORKBENCHES } from "./demo-workbench-data.ts";
 
 /**
@@ -324,15 +326,17 @@ export function clampWorkbenchName(value: string) {
 
 /** 「编辑信息」提交图标：卡片与侧栏导航项一起变。 */
 export function setNavWorkbenchIcon(id: string, icon: string) {
+  const itemChanged = items.some(entry => entry.id === id && entry.icon !== icon);
+  if (icons[id] === icon && !itemChanged) return;
   if (icons[id] !== icon) {
     icons = { ...icons, [id]: icon };
     emitIcons();
   }
-  if (items.some(entry => entry.id === id && entry.icon !== icon)) {
+  if (itemChanged) {
     items = items.map(entry => entry.id === id ? { ...entry, icon } : entry);
-    persist();
     emit();
   }
+  persist();
 }
 
 /** 编辑信息后同步导航面板里的名字和图标。 */
@@ -361,11 +365,25 @@ const NAV_STORAGE_KEY = "bluecloud.nav-workbenches";
 type NavPersisted = { items: NavWorkbench[]; layout: NavLayout; icons: Record<string, string> };
 
 function persist() {
-  saveJSON(scopedKey(NAV_STORAGE_KEY), { items, layout, icons } satisfies NavPersisted);
+  const state={ items, layout, icons } satisfies NavPersisted;
+  if (!getDemoMode() && cloudConversationAccount()) { queueAccountNavigation(state); return; }
+  saveJSON(scopedKey(NAV_STORAGE_KEY), state);
+}
+
+export function loadCloudNavigation() {
+  const owner=cloudConversationAccount();
+  if(!owner||getDemoMode())return Promise.resolve();
+  const legacy=loadJSON<NavPersisted>(NAV_STORAGE_KEY);
+  return loadAccountNavigation(legacy && Array.isArray(legacy.items) && Array.isArray(legacy.layout?.order) && legacy.icons ? legacy : null, (state:NavigationState|null)=>{
+    if(getDemoMode()||cloudConversationAccount()!==owner)return;
+    const next=state??defaultNavState();
+    items=next.items;layout=normalizeLayout(next.layout);icons=next.icons;
+    emitIcons();emit();
+  });
 }
 
 function hydrate() {
-  const persisted = loadJSON<Partial<NavPersisted>>(scopedKey(NAV_STORAGE_KEY));
+  const persisted = !getDemoMode() && cloudConversationAccount() ? null : loadJSON<Partial<NavPersisted>>(scopedKey(NAV_STORAGE_KEY));
   if (persisted && Array.isArray(persisted.items) && Array.isArray(persisted.layout?.order)) {
     items = persisted.items;
     layout = normalizeLayout(persisted.layout as NavLayout);
@@ -385,3 +403,4 @@ function hydrate() {
 // 模块加载时先按当前模式读取；切换模式时重新读取并同步到侧栏。
 hydrate();
 subscribeDemoMode(hydrate);
+if(typeof window!=="undefined")window.addEventListener("focus",()=>void refreshAccountNavigation());

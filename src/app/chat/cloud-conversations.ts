@@ -1,7 +1,7 @@
 import { RevisionReceipt } from "./revision-receipt.ts";
 import type { HistoryItem } from "./types";
-import { getModelToken } from "../model-store";
-import { currentToastDismissal, toast } from "../toast";
+import { getModelToken } from "../model-store.ts";
+import { currentToastDismissal, toast } from "../toast.ts";
 
 type Page = { ok: true; revision: number; conversations: HistoryItem[]; next: number | null };
 type Snapshot = { revision: number; conversations: HistoryItem[] };
