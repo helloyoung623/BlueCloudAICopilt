@@ -1,7 +1,9 @@
 // Explicit, bounded background public research. This is not a replay of a
 // foreground agent graph. Only public search and source reads may run here.
-import { executeTool } from './tools.mjs'
+import { executeTool,isBroadTodayNewsRequest,TODAY_NEWS_QUERIES,uniqueNewsResults } from './tools.mjs'
 import { readPage, validateTarget } from './web-reader.mjs'
+import { reviewNamedFinance } from './company-facts.mjs'
+import { researchTaskProfile,forbidsWebResearch } from './research-task-profile.mjs'
 import { researchFacets } from './research-rounds.mjs'
 import { comparisonPlan } from './search-batch.mjs'
 import { reportSearchQuery, deriveReportTitle, buildReportPrompt, parseReportJson, normalizeReportDetailed, fallbackReport } from './report-build.mjs'
@@ -29,20 +31,21 @@ export function researchQuestion(raw) {
 export function makeResearchPayload(question, context, modelIds) {
   if (!question || question.length>500 || !Number.isSafeInteger(context?.conversationId) || !Number.isSafeInteger(context?.runId)
       || !modelIds.length || !modelIds.every(id=>['zhipu','deepseek'].includes(id))
-      || /https?:\/\/|附件|本地|私有|不要联网|禁止搜索|仅依据|只依据|发送邮件|删除|执行命令/.test(question)) return null
+      || forbidsWebResearch(question) || /https?:\/\/|附件|本地|私有|不要联网|禁止搜索|仅依据|只依据|发送邮件|删除|执行命令/.test(question)) return null
   const comparison=comparisonPlan(question)
   const base=reportSearchQuery(question)
   if(!base) return null
-  const subjects=comparison?.subjects ?? [base]
-  const facets=researchFacets(question)
+  const today=isBroadTodayNewsRequest(question)
+  const subjects=today?[...TODAY_NEWS_QUERIES]:comparison?.subjects ?? [base]
+  const facets=[...new Set([...researchFacets(question),...(comparison?.dimensions??[])])]
   const focus=[...new Set([...facets,'官方资料','原始数据','独立研究','实际案例','局限与风险','最新进展'])]
-  const queries=[...new Set(comparison?.queries ?? [base,base+' 官方资料',base+' 独立研究'])]
+  const queries=[...new Set(today?TODAY_NEWS_QUERIES:comparison?.queries ?? [base,base+' 官方资料',base+' 独立研究'])]
   // Initial work is small. Additional search branches only open after reading
   // real evidence and finding a gap; scope sets a separate finite cost guard.
   const maxSearches=Math.min(24,Math.max(6,subjects.length*(3+facets.length)))
   const maxReads=Math.min(MAX_READS,Math.max(6,subjects.length*(4+facets.length)))
   return {type:'public-research-v1',question,conversationId:context.conversationId,runId:context.runId,
-    modelIds:[...modelIds],queries,subjects,facets,focus,maxSearches,maxReads,receipts:[],sources:[],stage:'search',formats:['md']}
+    modelIds:[...modelIds],today,queries,subjects,facets,focus,maxSearches,maxReads,receipts:[],sources:[],stage:'search',formats:['md']}
 }
 
 function publicSource(raw) {
@@ -61,7 +64,7 @@ export function researchGaps(payload) {
   for(const subject of payload.subjects){
     const related=payload.sources.filter(s=>s.query===subject||s.query?.startsWith(subject+' '))
     const bodies=related.filter(s=>s.body)
-    const domains=new Set(bodies.map(s=>new URL(s.url).hostname))
+    const domains=new Set(bodies.map(s=>new URL(s.url).hostname.replace(/^www\./,'')))
     const corpus=bodies.map(s=>s.body).join(' ')
     if(domains.size<2)gaps.push({subject,focus:'独立研究'})
     if(!bodies.length)gaps.push({subject,focus:'官方资料'})
@@ -94,6 +97,7 @@ function checked(payload) {
   if(Buffer.byteLength(JSON.stringify(payload))>MAX_STATE_BYTES)throw Error('research checkpoint too large')
   return payload
 }
+function reportProfile(question){return researchTaskProfile({lastUserContent:'深度调研 '+question,intentMode:'research',reportFormats:['md']})}
 async function synthesize(question,sources,modelIds,attempt,signal) {
   const id=modelIds[Math.min(attempt-1,modelIds.length-1)]
   const config=id==='zhipu'?loadModelConfig():loadDeepSeekConfig()
@@ -102,7 +106,7 @@ async function synthesize(question,sources,modelIds,attempt,signal) {
   try {
     const result=await fetchUpstream(config.baseUrl+'/chat/completions',{method:'POST',
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.apiKey},
-      body:JSON.stringify({model:config.model,messages:buildReportPrompt({question,sources}),stream:false,temperature:0.3,max_tokens:3000}),signal},
+      body:JSON.stringify({model:config.model,messages:buildReportPrompt({question,sources,profile:reportProfile(question)}),stream:false,temperature:0.3,max_tokens:reportProfile(question).reportMaxTokens}),signal},
       meter.transportOptions)
     if(!result.ok)throw Error('model unavailable')
     const data=await result.json()
@@ -120,11 +124,13 @@ export async function advanceResearch(job, {search=executeTool,reader=readPage,a
   if(payload.stage==='search'){
     const query=payload.queries[receipts.filter(r=>r.kind==='search').length]
     if(!query)throw Error('invalid search checkpoint')
-    const result=await search('web_search',{query,count:8},
-      {signal,searchTimeoutMs:15000,access:{allows:name=>name==='web_search'}})
+    const result=await search('web_search',{query,count:8,...(payload.today?{freshness:'today'}:{})},
+      {signal,searchTimeoutMs:15000,userText:payload.today&&!TODAY_NEWS_QUERIES.includes(query)?query:question,
+        access:{allows:name=>name==='web_search'}})
     signal.throwIfAborted()
     if(!result.ok && job.attempts<3) throw Error('public search unavailable')
-    const items=result.output?.results??[]
+    const rawItems=result.output?.results??[]
+    const items=payload.today?uniqueNewsResults([...sources,...rawItems]).filter(s=>!sources.includes(s)):rawItems
     const old=new Set(sources.map(s=>s.url))
     // Round-robin breadth: reserve at least two entries for every query.
     const added=items.map(publicSource).filter(Boolean).filter(s=>{if(old.has(s.url))return false;old.add(s.url);return true}).slice(0,Math.max(2,Math.min(4, Math.floor((SOURCE_LIMIT-sources.length)/Math.max(1,payload.queries.length-receipts.length)))))
@@ -158,14 +164,14 @@ export async function advanceResearch(job, {search=executeTool,reader=readPage,a
     try {
       const raw=await answer(question,sources,payload.modelIds,job.attempts,signal)
       signal.throwIfAborted()
-      report=normalizeReportDetailed(parseReportJson(raw),{question,sources}).report
+      report=normalizeReportDetailed(parseReportJson(raw),{question,sources,profile:reportProfile(question),reviewFacts:reviewNamedFinance(question,sources)}).report
     }catch(error){
       // A transient upstream failure keeps the durable receipts and retries this
       // stage only. On the bounded final attempt, an honest partial report is
       // preferable to discarding gathered evidence.
       if(job.attempts<3||signal.aborted)throw error
     }
-    if(!report)report=fallbackReport({question,sources})
+    if(!report)report=fallbackReport({question,sources,profile:{...reportProfile(question),sources:sources.length}})
     const progress=researchProgress(payload)
     const gaps=researchGaps(payload)
     if(gaps.length)report.complete=false

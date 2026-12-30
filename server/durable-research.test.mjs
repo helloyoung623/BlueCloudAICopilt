@@ -93,3 +93,18 @@ test('worker stage deadline preserves lease and invocation checkpoint reserves',
   assert.equal(researchStepTimeout({available_at:new Date(now+120000)},now-95000,now),5000)
   assert.equal(researchStepTimeout({available_at:new Date(now+19000)},now,now),0)
 })
+
+test('durable route inherits broader news queries, freshness, strict no-web contract and competitor dimensions from merged research profiles',async()=>{
+  assert.equal(makeResearchPayload('办公软件；不要搜索网络',context,['zhipu']),null)
+  const payload=makeResearchPayload('今天发生了什么大事',context,['zhipu'])
+  assert.equal(payload.today,true)
+  assert.equal(payload.queries.length,5)
+  await advanceResearch({payload,attempts:1},{search:async(_,args,ctx)=>{
+    assert.equal(args.freshness,'today')
+    assert.match(args.query,/今日 国内/)
+    assert.equal(ctx.userText,'今天发生了什么大事')
+    return {ok:true,output:{results:[]}}
+  }})
+  const vendor=makeResearchPayload('调研 A、B 和 C 的功能、权限审批、产物交付',context,['zhipu'])
+  assert.ok(vendor.facets.includes('权限审批'))
+})
