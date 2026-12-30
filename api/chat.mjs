@@ -1,5 +1,6 @@
 // Vercel Serverless：/api/chat → server/index.mjs 的 handleChat（SSE 流式）。
 // Vercel 的 Node runtime 提供真正的 Node http req/res，可直接复用本地服务端逻辑。
+import { handleDesktopInference, DESKTOP_INFERENCE_HEADER } from '../server/desktop-inference.mjs'
 import { handleChat, getStartupErrors } from '../server/index.mjs'
 import { checkBodySize, getClientIp, readLimit, DEFAULT_MAX_BODY_BYTES } from '../server/guards.mjs'
 
@@ -37,6 +38,8 @@ export default async function handler(req, res) {
     res.end(JSON.stringify({ error: size.error }))
     return
   }
+
+  if (req.headers?.[DESKTOP_INFERENCE_HEADER] === '1') return handleDesktopInference(req,res)
 
   // Serverless 入口必须持有整条 SSE 的生命周期，包括超时后的文件渲染与收尾。
   return handleChat(req, res).catch(error => {
