@@ -208,12 +208,71 @@ test("密码输入：IME 组字不抢焦点、不重复填入，普通字母数�
   }, loginOptions);
 });
 
+const loadingToast = '[data-sonner-toast][data-type="loading"]';
+
+async function assertLoginLoadingToast(page) {
+  await page.waitForSelector(loadingToast,{visible:true});
+  await page.waitForSelector(DIALOG,{hidden:true});
+  await page.waitForFunction(selector=>{
+    const toast=document.querySelector(selector),button=document.querySelector(".login-submit");
+    if(!toast||!button)return false;
+    const tr=toast.getBoundingClientRect(),br=button.getBoundingClientRect();
+    return button.disabled && tr.bottom<=br.top && br.top-tr.bottom<=20;
+  },{},loadingToast);
+  assert.deepEqual(await page.$eval(".login-submit",button=>({
+    disabled:button.disabled,state:button.dataset.state,label:button.textContent.trim(),
+    msIcon:!!button.querySelector(".login-submit__icon"),spinner:!!button.querySelector(".login-submit__spinner"),
+  })),{disabled:true,state:"locked",label:"使用微软账号登录",msIcon:true,spinner:false});
+  assert.equal(await page.$eval(loadingToast,toast=>toast.textContent.trim()),"登录中");
+  assert.ok(await page.$(loadingToast+" .toast-loading-icon"));
+}
+
+test("小屏Google校验后关闭密码卡片，现有Loading Toast在微软Disabled按钮上方；回调失败清掉Loading",async()=>{
+  await withPage(browser,app,async({page,mock})=>{
+    await page.setViewport({width:390,height:844,deviceScaleFactor:1,isMobile:true,hasTouch:true});
+    mock.modelDelayMs=1000;
+    mock.googleRedirectDelayMs=2500;
+    mock.googleCallback=app.url+"login.html?code=invalid-synthetic-code";
+    await openGoogle(page);
+    const verified=page.waitForResponse(r=>r.url().endsWith("/api/model")&&r.status()===200);
+    await page.keyboard.type("123456");
+    await page.waitForSelector(".mpd-row.is-busy");
+    assert.ok(await page.$(DIALOG));
+    assert.equal(await page.$(loadingToast),null,"校验未通过不能出现登录Loading");
+    await verified;const verifiedAt=Date.now();
+    await page.waitForFunction(()=>{const d=document.querySelector('[role="dialog"]');return !d||d.dataset.state==="closed";});
+    const closeMs=Date.now()-verifiedAt;
+    assert.ok(closeMs<850,"无需额外等待勾动画，实际关闭="+closeMs+"ms");
+    await assertLoginLoadingToast(page);
+    assert.equal(await page.evaluate(()=>location.search),"");
+    if(process.env.LOGIN_TOAST_PREVIEW_DIR)await page.screenshot({path:process.env.LOGIN_TOAST_PREVIEW_DIR+"/small.png"});
+    await page.waitForFunction(()=>document.body.innerText.includes("谷歌授权失败或已过期"));
+    await page.waitForSelector(loadingToast,{hidden:true});
+    assert.equal(await page.$eval(".login-submit",button=>button.disabled),false);
+    assert.equal(await page.evaluate(()=>localStorage.getItem("wb:model-access")),null);
+  },loginOptions);
+});
+
 test("密码成功跳转授权，模拟 Supabase 回调后才进入真实模式，刷新有效，过期回登录页", async () => {
   await withPage(browser, app, async ({ page, mock }) => {
     mock.googleCallback = app.url + "login.html?code=test-code";
+    mock.modelDelayMs=1000;
+    mock.googleRedirectDelayMs=2500;
+    await page.setViewport({width:1200,height:800});
+    await page.waitForFunction(()=>{const card=document.querySelector(".login-card");return card&&getComputedStyle(card).opacity==="1";});
     await openGoogle(page);
+    const verified=page.waitForResponse(r=>r.url().endsWith("/api/model")&&r.status()===200);
     await page.keyboard.type("123456", { delay: 40 });
-    await page.waitForSelector(".is-merge");
+    await page.waitForSelector(".mpd-row.is-busy");
+    assert.ok(await page.$(DIALOG));
+    assert.equal(await page.$(loadingToast),null);
+    await verified;const verifiedAt=Date.now();
+    await page.waitForFunction(()=>{const d=document.querySelector('[role="dialog"]');return !d||d.dataset.state==="closed";});
+    const closeMs=Date.now()-verifiedAt;
+    assert.ok(closeMs<850,"无需额外等待勾动画，实际关闭="+closeMs+"ms");
+    await assertLoginLoadingToast(page);
+    assert.equal(await page.evaluate(()=>location.search),"");
+    assert.equal(await page.$(".is-merge"),null);
     assert.equal(await page.evaluate(() => localStorage.getItem("wb:model-access")), null);
     await page.waitForSelector("[data-home-view]", { timeout: 12000 });
     assert.equal(await page.evaluate(() => localStorage.getItem("wb:login-session")), "google:test");
@@ -225,6 +284,19 @@ test("密码成功跳转授权，模拟 Supabase 回调后才进入真实模式�
     await page.waitForSelector(".login-alternatives");
     assert.equal(await page.evaluate(() => localStorage.getItem("wb:model-access")), null);
   }, loginOptions);
+});
+
+test("大屏Google授权回调等待时原卡片立即可见，Loading Toast不浮在空白页面",async()=>{
+  await withPage(browser,app,async({page,mock})=>{
+    await page.setViewport({width:1200,height:800});
+    mock.modelDelayMs=3000;
+    await page.goto(app.url+"login.html?code=test-code",{waitUntil:"domcontentloaded"});
+    await assertLoginLoadingToast(page);
+    assert.equal(await page.$eval(".login-card",card=>getComputedStyle(card).opacity),"1");
+    assert.equal(await page.$eval(".login-card",card=>getComputedStyle(card).animationName),"none");
+    if(process.env.LOGIN_TOAST_PREVIEW_DIR)await page.screenshot({path:process.env.LOGIN_TOAST_PREVIEW_DIR+"/large.png"});
+    await page.waitForSelector("[data-home-view]",{timeout:12000});
+  },loginOptions);
 });
 
 test("Google 登录后退出，清除本机凭证并回到登录页", async () => {

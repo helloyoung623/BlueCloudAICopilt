@@ -34,6 +34,8 @@ test("未登录真实入口只下载登录需要的JS，不装载工作台与聊
     await sleep(250);
     assert.equal(await page.$(CHAT_TEXTAREA),null);
     assert.match(await page.title(),/登录/);
+    assert.equal(await page.$eval(".login-card",card=>getComputedStyle(card).animationName),"login-card-in","非Google首次登录保留原卡片入场动画");
+    assert.equal(await page.$eval(".login-page",el=>el.hasAttribute("data-skip-card-entrance")),false);
     const initial=await jsResources(page);
     console.log("login-entry-js",JSON.stringify(initial));
     assert.ok(initial.count>0 && initial.raw>0);
