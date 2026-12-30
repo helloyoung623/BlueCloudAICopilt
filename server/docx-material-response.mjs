@@ -4,9 +4,9 @@ const plain=value=>typeof value==='string'&&Boolean(value.trim())&&!/[\x00-\x08\
 const exact=(o,keys)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k))
 const anchorPattern=/^(?:P[1-9]\d{0,4}|T[1-9]\d{0,4}R[1-9]\d{0,4}C[1-9]\d{0,4}P[1-9]\d{0,4})$/
 export function validateDocxMaterial(item,remaining){
-  const d=item?.docx
+  const d=item?.docx,partial=d?.truncated===true
   if(!/\.docx$/i.test(item?.name??'')||/[\\/]/u.test(item.name)||item.text!==undefined||item.pdf!==undefined||item.error!==undefined
-    ||!exact(d,['coverage','blocks'])||d.coverage!=='body_text_only'||!Array.isArray(d.blocks)||!d.blocks.length||d.blocks.length>500)return null
+    ||!exact(d,['coverage','blocks',...(partial?['truncated','reason','unreadFrom']:[])])||d.coverage!=='body_text_only'||!Array.isArray(d.blocks)||!d.blocks.length||d.blocks.length>500)return null
   let chars=0
   const seen=new Set(),blocks=[]
   for(const b of d.blocks){
@@ -14,12 +14,13 @@ export function validateDocxMaterial(item,remaining){
     seen.add(b.anchor);chars+=b.text.length;if(chars>Math.min(12000,remaining))return null
     blocks.push({anchor:b.anchor,text:b.text})
   }
-  return {chars,docx:{coverage:'body_text_only',blocks}}
+  if(partial&&(!['chars','blocks'].includes(d.reason)||typeof d.unreadFrom!=='string'||!anchorPattern.test(d.unreadFrom)||seen.has(d.unreadFrom)||(d.reason==='blocks'&&blocks.length!==500)))return null
+  return {chars,docx:{coverage:'body_text_only',blocks,...(partial?{truncated:true,reason:d.reason,unreadFrom:d.unreadFrom}:{})}}
 }
 const label=doc=>`「${doc.name}」(${doc.source==='project'?'项目资料':'附件'})`
 const anchorLabel=a=>{const p=/^P(\d+)$/.exec(a);if(p)return `正文段落 ${p[1]}`;const t=/^T(\d+)R(\d+)C(\d+)P(\d+)$/.exec(a);return t?`表格 ${t[1]} 行 ${t[2]} 列 ${t[3]} 段落 ${t[4]}`:''}
 export function docxCoverageNotes(documents){
-  return documents.filter(d=>d.docx).map(doc=>`${label(doc)}：取得支持范围内的正文段落、简单表格单元格文字；未还原物理页、版式、页眉页脚、批注、图像或其他部分，不代表完整文件。`)
+  return documents.filter(d=>d.docx).map(doc=>`${label(doc)}：取得支持范围内的正文段落、简单表格单元格文字；未还原物理页、版式、页眉页脚、批注、图像或其他部分，不代表完整文件。${doc.docx.truncated?`受读取上限限制，从${anchorLabel(doc.docx.unreadFrom)}起未完成读取。`:''}`)
 }
 export function docxMixedInput(documents){
   return documents.map((d,i)=>({documentIndex:i+1,name:d.name,source:d.source,...(d.docx?{docx:d.docx}:d.pdf?{pdf:d.pdf}:{text:d.text})}))

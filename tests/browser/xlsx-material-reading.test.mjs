@@ -1,3 +1,4 @@
+import JSZip from 'jszip'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {Readable} from 'node:stream'
@@ -71,7 +72,10 @@ test('演示真实上传Excel只在发送时启动独立worker，真实sheet/A1�
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);await forceExistingDemo403(page);const worker=trackWorkers(page),{input,requests,responses}=await realChat(t,mock),file=fixtures(t);
   const allWorkers=[];page.on('workercreated',w=>allWorkers.push(w.url()))
   assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(r=>/xlsx-material-worker|docx-material-worker|pdf-material-worker/.test(r.name))),false)
-  await attach(page,[file('合成.xlsx',valid)],['合成.xlsx'])
+  const zip=await JSZip.loadAsync(valid);
+  zip.file('xl/media/synthetic.bin',Buffer.alloc(256*1024),{compression:'STORE'});
+  const bytes=await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'});assert.ok(bytes.length>65536);
+  await attach(page,[file('合成.xlsx',bytes)],['合成.xlsx'])
   assert.equal(worker.created.length,0);assert.equal(input.length,0);assert.equal(requests.length,0)
   assert.ok(await sendMessage(page,'总结附件'));await waitForText(page,'合成分析结果',15000);await waitForText(page,'999',15000);await waitForText(page,'结果未知',15000);await waitForIdle(page);await sleep(100)
   assert.deepEqual(responses,[403,200]);assert.equal(requests.length,1);assert.deepEqual(input[0].materials,input[1].materials)
@@ -131,5 +135,23 @@ test('只有未保存缓存的Excel公式：真实Google入口不调用模型、
   await attach(page,[file('缓存缺失.xlsx',unknownOnly)],['缓存缺失.xlsx']);assert.ok(await sendMessage(page,'总结附件'))
   await waitForText(page,'没有可核对的实际单元格值，未推断公式结果',15000);await waitForIdle(page)
   assert.equal(input.length,1);assert.equal(requests.length,0);assert.ok(input[0].materials.entries[0].xlsx.sheets.every(s=>s.cells.every(c=>c.kind==='unknown'&&c.formulaCache==='missing'&&!Object.hasOwn(c,'value'))));assert.deepEqual(errors,[])
+ },googleOpts)
+})
+
+test('大 Excel 真实读取到预算边界，未读单元格不得冒充完整结果',{timeout:90000},async t=>{
+ await withPage(browser,app,async({page,mock,errors})=>{
+  await login(page);const {input,requests}=await realChat(t,mock),file=fixtures(t)
+  const zip=await JSZip.loadAsync(valid),path='xl/worksheets/sheet1.xml'
+  const sheet=await zip.file(path).async('string')
+  const rows=Array.from({length:197},(_,i)=>{const r=i+5;return '<row r="'+r+'"><c r="A'+r+'" t="inlineStr"><is><t>'+ (r===201?'UNREAD VALUE':'row '+r) +'</t></is></c></row>'}).join('')
+  zip.file(path,sheet.replace('</sheetData>',rows+'</sheetData>'))
+  zip.file('xl/media/synthetic.bin',Buffer.alloc(128*1024),{compression:'STORE'});
+  const bytes=await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'});assert.ok(bytes.length>65536);
+  await attach(page,[file('大文件.xlsx',bytes)],['大文件.xlsx']);assert.ok(await sendMessage(page,'总结附件'))
+  await waitForText(page,'未完成读取',15000);await waitForText(page,'合成分析结果',15000);await waitForIdle(page)
+  const result=input.at(-1).materials.entries[0].xlsx
+  assert.equal(result.truncated,true);assert.equal(result.reason,'cells');assert.equal(result.unreadFrom.cell,'A201')
+  assert.equal(result.sheets[0].cells.at(-1).address,'A200');assert.equal(requests.length,1)
+  assert.doesNotMatch(JSON.stringify(requests),/UNREAD VALUE/);assert.deepEqual(errors,[])
  },googleOpts)
 })

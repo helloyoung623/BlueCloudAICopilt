@@ -1,3 +1,4 @@
+import JSZip from 'jszip'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {Readable} from 'node:stream'
@@ -56,7 +57,10 @@ test('演示模式真实上传Word，只有发送才启动专用worker，段落�
  await withPage(browser,app,async({page,mock,errors})=>{
   await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);await forceExistingDemo403(page);const worker=trackWorkers(page),{input,requests,responses}=await realChat(t,mock),file=fixtures(t);
   assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(r=>r.name.includes('docx-material-worker'))),false)
-  const bytes=await sample();await attach(page,[file('合成.docx',bytes)],['合成.docx'])
+  const zip=await JSZip.loadAsync(await sample());
+  zip.file('word/media/synthetic.bin',Buffer.alloc(256*1024),{compression:'STORE'});
+  const bytes=await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'});assert.ok(bytes.length>65536);
+  await attach(page,[file('合成.docx',bytes)],['合成.docx'])
   assert.equal(worker.created.length,0);assert.equal(input.length,0);assert.equal(requests.length,0)
   assert.ok(await sendMessage(page,'总结附件'));await waitForText(page,'合成分析结果',15000);await waitForText(page,'第二段',15000);await waitForIdle(page);await sleep(100)
   assert.deepEqual(responses,[403,200]);assert.equal(requests.length,1);assert.deepEqual(input[0].materials,input[1].materials)
@@ -108,4 +112,19 @@ test('Word读取中暂停或切换账号模式，不发旧正文/调用模型且
   assert.ok(await sendMessage(page,'总结附件'));await switched;await sleep(350)
   assert.equal(workers.created.length,2);assert.equal(workers.destroyed.length,2);assert.equal(input.length,0);assert.equal(requests.length,0);assert.deepEqual(errors,[])
  },demoOpts)
+})
+
+test('大 Word 真实读取到预算边界，模型只看到已读段落且用户得到未读范围',{timeout:90000},async t=>{
+ await withPage(browser,app,async({page,mock,errors})=>{
+  await login(page);const {input,requests}=await realChat(t,mock),file=fixtures(t)
+  const zip=await JSZip.loadAsync(await pack(Array.from({length:501},(_,i)=>p('段落'+(i+1)))));
+  zip.file('word/media/synthetic.bin',Buffer.alloc(128*1024),{compression:'STORE'});
+  const bytes=await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'});assert.ok(bytes.length>65536);
+  await attach(page,[file('大文件.docx',bytes)],['大文件.docx']);assert.ok(await sendMessage(page,'总结附件'))
+  await waitForText(page,'未完成读取',15000);await waitForText(page,'合成分析结果',15000);await waitForIdle(page)
+  const result=input.at(-1).materials.entries[0].docx
+  assert.equal(result.truncated,true);assert.equal(result.reason,'blocks');assert.equal(result.unreadFrom,'P501')
+  assert.equal(result.blocks.length,500);assert.equal(result.blocks.at(-1).anchor,'P500')
+  assert.equal(requests.length,1);assert.doesNotMatch(JSON.stringify(requests),/段落501/);assert.deepEqual(errors,[])
+ },googleOpts)
 })

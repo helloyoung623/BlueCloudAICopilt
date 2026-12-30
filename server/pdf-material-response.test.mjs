@@ -56,3 +56,11 @@ test('one existing model call on PDF only; model interpretation is not proof, re
  const tool=await materialTurn(docs,{text:'anything',toolCalls:[{}]});assert.equal(tool.requests.length,1);assert.match(tool.end.plainText,/未能取得可核对/)
  const unsupported=await materialTurn(docs,reply,{unsupported:true});assert.equal(unsupported.requests.length,0);assert.match(unsupported.end.plainText,/未生成报告文件/)
 })
+
+test('shared page limit reports exact unread suffix without claiming completeness',()=>{
+ const pages=Array.from({length:120},(_,i)=>({page:i+1,status:'text',text:'page '+(i+1)}))
+ const item={name:'larger.pdf',source:'attachment',pdf:{pageCount:121,pages,coverage:'partial',reason:'pages',unreadFrom:121}}
+ assert.ok(validatePdfMaterial(item,12000))
+ assert.equal(validatePdfMaterial({...item,pdf:{...item.pdf,pages:pages.slice(0,119),unreadFrom:120}},12000),null)
+ assert.equal(validatePdfMaterial({...item,pdf:{...item.pdf,pages:[...pages,{page:121,status:'text',text:'must not exceed budget'}],coverage:'complete',reason:'text_only',unreadFrom:undefined}},12000),null)
+})

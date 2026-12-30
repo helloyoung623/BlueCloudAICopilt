@@ -24,9 +24,9 @@ function normalizeCell(c){
   return {address:c.address,kind,value,...(hasCache?{formulaCache:'stored'}:{})}
 }
 export function validateXlsxMaterial(item,remaining){
-  const x=item?.xlsx
+  const x=item?.xlsx,partial=x?.truncated===true
   if(!/\.xlsx$/i.test(item?.name??'')||/[\\/]/u.test(item.name)||item.text!==undefined||item.pdf!==undefined||item.docx!==undefined||item.error!==undefined
-    ||!exact(x,['coverage','formulaPolicy','excludedHiddenSheets','sheets'])||x.coverage!=='visible_cells_only'||x.formulaPolicy!==formulaPolicy||!bounded(x.excludedHiddenSheets,0,127)
+    ||!exact(x,['coverage','formulaPolicy','excludedHiddenSheets','sheets',...(partial?['truncated','reason','unreadFrom']:[])])||x.coverage!=='visible_cells_only'||x.formulaPolicy!==formulaPolicy||!bounded(x.excludedHiddenSheets,0,127)
     ||!Array.isArray(x.sheets)||x.sheets.length<1||x.sheets.length>5||x.sheets.length+x.excludedHiddenSheets>128)return null
   let chars=0,totalCells=0
   const names=new Set(),sheets=[]
@@ -45,7 +45,14 @@ export function validateXlsxMaterial(item,remaining){
     sheets.push({name:s.name,cells,excludedHidden:{...s.excludedHidden}})
   }
   if(!totalCells)return null
-  return {chars,xlsx:{coverage:'visible_cells_only',formulaPolicy,excludedHiddenSheets:x.excludedHiddenSheets,sheets}}
+  if(partial){
+    const u=x.unreadFrom
+    if(!['chars','cells'].includes(x.reason)||!exact(u,['sheet','cell'])||typeof u.sheet!=='string'||typeof u.cell!=='string'||!/^([A-Z]{1,3})([1-9]\d{0,6})$/.test(u.cell))return null
+    const idx=sheets.findIndex(s=>s.name===u.sheet);
+    if(idx<0||sheets[idx].cells.some(c=>c.address===u.cell)||sheets.slice(idx+1).some(s=>s.cells.length))return null
+    const order=addressOrder(u.cell);if(order&&sheets[idx].cells.some(c=>addressOrder(c.address)>=order))return null
+  }
+  return {chars,xlsx:{coverage:'visible_cells_only',formulaPolicy,excludedHiddenSheets:x.excludedHiddenSheets,sheets,...(partial?{truncated:true,reason:x.reason,unreadFrom:{...x.unreadFrom}}:{})}}
 }
 const label=doc=>`「${doc.name}」(${doc.source==='project'?'项目资料':'附件'})`
 const wordAnchor=a=>{const p=/^P(\d+)$/.exec(a);if(p)return `正文段落 ${p[1]}`;const t=/^T(\d+)R(\d+)C(\d+)P(\d+)$/.exec(a);return t?`表格 ${t[1]} 行 ${t[2]} 列 ${t[3]} 段落 ${t[4]}`:''}
@@ -54,6 +61,7 @@ export function xlsxCoverageNotes(documents){
   return documents.filter(doc=>doc.xlsx).flatMap(doc=>{
     const {sheets,excludedHiddenSheets}=doc.xlsx
     const notes=[`${label(doc)}：取得 ${sheets.length} 个可见工作表中按行列显隐标记取得的受支持单元格原值，不还原版式、样式遮盖、图表、日期/货币显示或完整工作簿。公式只读已保存缓存（可能过时），不执行、不重算。${excludedHiddenSheets?`已排除 ${excludedHiddenSheets} 个隐藏工作表。`:''}`]
+    if(doc.xlsx.truncated)notes.push(`受读取上限限制，从工作表「${doc.xlsx.unreadFrom.sheet}」 ${doc.xlsx.unreadFrom.cell} 起未完成读取。`)
     for(const s of sheets){
       const h=s.excludedHidden
       if(h.rows||h.columnRanges||h.cells)notes.push(`工作表「${s.name}」排除隐藏行 ${h.rows}、隐藏列范围 ${h.columnRanges}、对应实际单元格 ${h.cells}。`)

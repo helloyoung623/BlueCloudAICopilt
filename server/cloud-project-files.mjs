@@ -1,9 +1,10 @@
+import { PROJECT_STORAGE_MAX_BYTES, materialFileByteLimit } from "../src/app/chat/material-capacity.mjs";
 import { createClient } from '@supabase/supabase-js'
 import { createHash } from 'node:crypto'
 import { authenticatedChatOwner } from './cloud-conversations.mjs'
 import { loadModelSwitch, parseEnvFile } from './env.mjs'
 
-const MAX_BYTES = 2_500_000
+const MAX_BYTES = PROJECT_STORAGE_MAX_BYTES
 const MAX_BODY = 3_400_000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const BUCKET = 'bluecloud-project-files'
@@ -35,8 +36,8 @@ export function readableProjectFile(project, row, id, scope) {
   if (!files) return false
   const matches = file => file.id === id && file.kind === 'cloud'
   if (!scope) return [...(files.sources ?? []), ...(files.artifacts ?? [])].some(matches)
-  if (project.archived || Number(row.project_id) !== scope.projectId || Number(row.size_bytes) > (scope.preview ? MAX_BYTES : 65536)) return false
-  return files[scope.group]?.some(file => matches(file) && !file.isFolder && file.status === 'enabled') === true
+  if (project.archived || Number(row.project_id) !== scope.projectId || Number(row.size_bytes) > MAX_BYTES) return false
+  return files[scope.group]?.some(file => matches(file) && !file.isFolder && file.status === 'enabled' && (scope.preview || Number(row.size_bytes) <= materialFileByteLimit(file.name))) === true
 }
 function supabaseStore() {
   const env=parseEnvFile()

@@ -1,3 +1,4 @@
+import { materialFileByteLimit, materialTurnLimits, PROJECT_STORAGE_MAX_BYTES } from "./material-capacity.mjs";
 import type { ChatAttachment } from "../components/attachment-tray";
 import type { ProjectFile, ProjectItem } from "../projects/types";
 import { extractBrowserXlsx, hasXlsxSignature, type XlsxMaterial } from "./xlsx-material-browser.ts";
@@ -49,10 +50,9 @@ type Candidate = {
   error?: Failure;
 };
 
-const MAX_FILES = 10;
-const MAX_BYTES = 64 * 1024;
-const MAX_CHARS = 12000;
-const MAX_TOTAL = 24000;
+const MAX_FILES = materialTurnLimits.documents;
+const MAX_CHARS = materialTurnLimits.chars;
+const MAX_TOTAL = materialTurnLimits.totalChars;
 
 const supportedSource = /\.(txt|md|csv)$/i;
 
@@ -74,7 +74,7 @@ export function canSuggestProjectSources(project: ProjectItem, demo: boolean, cl
     if (demo ? file.cloudContent : !file.cloudContent) return false;
     ids.add(file.id);
     const size = demo ? file.blob?.size : file.size ?? file.blob?.size;
-    if (!size || !Number.isSafeInteger(size) || size < 0 || size > Math.min(MAX_CHARS, remaining, MAX_BYTES)
+    if (!size || !Number.isSafeInteger(size) || size < 0 || size > Math.min(MAX_CHARS, remaining, materialFileByteLimit(file.name))
       || (file.blob && file.size !== undefined && file.blob.size !== file.size)) return false;
     remaining -= size;
   }
@@ -175,14 +175,15 @@ function candidates(ctx: Context): Candidate[] {
   return selected;
 }
 
-async function read(candidate: Candidate, ctx: Context, remaining: number): Promise<Reading> {
+async function read(candidate: Candidate, ctx: Context, remaining: number, byteBudget: { remaining: number }): Promise<Reading> {
   const { name, projectFile: file, group, error } = candidate;
   if (error) return { error };
   const pdf = /\.pdf$/i.test(name);
   const docx = /\.docx$/i.test(name);
   const xlsx = /\.xlsx$/i.test(name);
   if (!supportedSource.test(name) && !pdf && !docx && !xlsx) return { error: "unsupported" };
-  if (!remaining || (file?.size ?? file?.blob?.size ?? 0) > MAX_BYTES) return { error: "limit" };
+  const byteLimit = Math.min(materialFileByteLimit(name), file?.cloudContent ? PROJECT_STORAGE_MAX_BYTES : Infinity, byteBudget.remaining);
+  if (!remaining || (candidate.file?.size ?? file?.size ?? file?.blob?.size ?? 0) > byteLimit) return { error: "limit" };
   if (file?.contentMissing || file?.contentPending) return { error: "unavailable" };
   let blob = candidate.file;
   if (file && group && ctx.projectId !== undefined) {
@@ -192,7 +193,8 @@ async function read(candidate: Candidate, ctx: Context, remaining: number): Prom
     } else if (!file.cloudContent) blob = file.blob;
   }
   if (!blob?.size) return { error: "missing" };
-  if (blob.size > MAX_BYTES) return { error: "limit" };
+  if (blob.size > byteLimit) return { error: "limit" };
+  byteBudget.remaining -= blob.size;
   const bytes = await blob.arrayBuffer();
   if (bytes.byteLength !== blob.size) return { error: "invalid" };
   if (pdf) {
@@ -250,14 +252,15 @@ export async function collectMaterials(ctx: Context): Promise<ChatMaterials | un
   check();
   if (list.length > MAX_FILES) return { demo: ctx.demo, owner: ctx.demo ? null : ctx.owner,
     entries: [{ name: "资料", source: "attachment", error: "limit" }] };
-  const deadline = AbortSignal.timeout(10000);
+  const deadline = AbortSignal.timeout(materialTurnLimits.deadlineMs);
   const scoped = { ...ctx, signal: AbortSignal.any([ctx.signal, deadline]) };
   let remaining = MAX_TOTAL;
+  const byteBudget = { remaining: materialTurnLimits.bytes };
   const entries: Entry[] = [];
   for (const item of list) {
     check();
     const result = deadline.aborted ? { error: "unavailable" as const }
-      : await read(item, scoped, remaining).catch(() => ({ error: "invalid" as const }));
+      : await read(item, scoped, remaining, byteBudget).catch(() => ({ error: "invalid" as const }));
     check();
     if ("text" in result) remaining -= result.text.length;
     if ("pdf" in result) remaining -= result.pdf.pages.reduce((sum, page) => sum + (page.status === "text" ? page.text.length : 0), 0);

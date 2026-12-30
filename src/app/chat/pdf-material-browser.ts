@@ -1,22 +1,24 @@
+import { materialFileBytes, materialPdfLimits, materialTurnLimits } from "./material-capacity.mjs";
 // Bounded, byte-only extraction in a dedicated, local Vite worker. The heavy
 // PDF.js module and worker asset are loaded only after a valid PDF is selected.
 // No fake worker, OCR, layout rendering, active scripts, embedded files or URLs.
-export const PDF_LIMITS = Object.freeze({bytes:65536,pages:20,chars:12000,items:4096,deadlineMs:3000});
+export const PDF_LIMITS = Object.freeze({bytes:materialFileBytes.pdf,pages:materialPdfLimits.pages,chars:materialTurnLimits.chars,items:materialPdfLimits.items,deadlineMs:materialTurnLimits.parseMs});
 export type PdfPage = {page:number;status:"text";text:string}|{page:number;status:"no_text"|"unreadable"};
-export type PdfMaterial = {pageCount:number;pages:PdfPage[];coverage:"complete"|"partial";reason:"text_only"|"some_pages_unreadable"|"items"|"chars";unreadFrom?:number};
+export type PdfMaterial = {pageCount:number;pages:PdfPage[];coverage:"complete"|"partial";reason:"text_only"|"some_pages_unreadable"|"items"|"chars"|"pages";unreadFrom?:number};
 type Failure = {status:"invalid"|"unsupported"|"limit"|"not_readable"|"cancelled"|"unavailable";reason:string};
 type ExtractResult = Failure|{status:"complete"|"partial";material:PdfMaterial};
-class NoExternalResources { async fetch():Promise<never>{throw new Error("PDF external resources disabled");} }
+export class NoExternalResources { async fetch():Promise<never>{throw new Error("PDF external resources disabled");} }
 const failure=(status:Failure["status"],reason:string):Failure=>({status,reason});
 export function hasPdfSignature(bytes:Uint8Array){return bytes.length>=8&&/^%PDF-[12]\.\d$/u.test(String.fromCharCode(...bytes.subarray(0,8)));}
 
-async function readPages(doc:import("pdfjs-dist").PDFDocumentProxy,remaining:number,signal:AbortSignal):Promise<ExtractResult>{
-  const pageCount=doc.numPages,pages:PdfPage[]=[];let items=PDF_LIMITS.items;
+export async function readPages(doc:import("pdfjs-dist").PDFDocumentProxy,remaining:number,signal:AbortSignal,limits?:{pages:number;items:number}):Promise<ExtractResult>{
+  const pageCount=doc.numPages,pages:PdfPage[]=[];let items=limits?.items??PDF_LIMITS.items;
   const result=(coverage:PdfMaterial["coverage"],reason:PdfMaterial["reason"],unreadFrom?:number):ExtractResult=>({status:coverage,material:{pageCount,pages,coverage,reason,...(unreadFrom?{unreadFrom}:{})}});
   if(await doc.getPermissions()!==null)return failure("unsupported","encrypted");
   if(!Number.isSafeInteger(pageCount)||pageCount<1)return failure("invalid","invalid_pages");
-  if(pageCount>PDF_LIMITS.pages)return failure("limit","pages");
+  if(!limits&&pageCount>PDF_LIMITS.pages)return failure("limit","pages");
   for(let number=1;number<=pageCount;number++){
+    if(limits&&number>limits.pages)return pages.some(p=>p.status==="text")?result("partial","pages",number):failure("limit","pages");
     signal.throwIfAborted();let page:import("pdfjs-dist").PDFPageProxy|undefined,reader:ReadableStreamDefaultReader|undefined,text="";
     try{
       page=await doc.getPage(number);
@@ -70,7 +72,7 @@ export function extractBrowserPdf(bytes:Uint8Array,{signal,current,remainingChar
         task=loadingTask;
         const doc=await loadingTask.promise;
         if(settled||!current()){onAbort();return;}
-        const result=await readPages(doc,remainingChars,controller.signal);
+        const result=await readPages(doc,remainingChars,controller.signal,materialPdfLimits);
         if(!current())onAbort();else if(!settled)finish(result);
       }catch(error){if(!settled)finish((error as {name?:string})?.name==="PasswordException"?failure("unsupported","encrypted"):failure("invalid","parse_failed"));}
     })();

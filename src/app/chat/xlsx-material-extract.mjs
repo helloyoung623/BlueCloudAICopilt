@@ -53,13 +53,13 @@ function workbook(text){
  if(!sheets.length||sheets.length>128)fail("sheet count");
  return sheets
 }
-function sharedStrings(text){
+function sharedStrings(text,limits){
  const strings=[];let current=null;
  xml(text,(t,s)=>{
   if(s.length===1&&!is(t,"sst"))fail("shared strings root");
   if(t.uri!==S)fail("unsupported shared strings namespace");
   if(is(t,"si")){
-   if(s.length!==2||current!==null||strings.length>=1000)fail("shared string limit");
+   if(s.length!==2||current!==null||strings.length>=(limits?.strings??1000))fail("shared string limit");
    current="";
   }
  },(t)=>{if(is(t,"si")){strings.push(current);current=null}},(value,s)=>{
@@ -67,7 +67,7 @@ function sharedStrings(text){
  if(current!==null&&is(last,"t")&&(is(parent,"si")||is(parent,"r")&&is(s.at(-3),"si"))){
   if(!clean(value)||current.length+value.length>12000)fail("shared string limit");current+=value
  }
- });
+ },limits);
  return strings
 }
 function columnNumber(letters){let n=0;for(const ch of letters)n=n*26+ch.charCodeAt(0)-64;return n}
@@ -95,7 +95,8 @@ function scalar(c,strings){
  if(!clean(value)||value.length>12000)fail("invalid cell text");
  return {kind,value,...(c.formula?{formulaCache:"stored"}:{})}
 }
-function worksheet(text,strings,budget){
+function worksheet(text,strings,budget,sheet){
+ const {limits}=budget;
  const cells=[],hiddenColumns=[],columnRanges=[];let row=0,lastCol=0,cell=null,rowHidden=false,hiddenRows=0,hiddenCells=0,sheetData=0;
  xml(text,(t,s)=>{
   if(s.length===1&&!is(t,"worksheet"))fail("worksheet root");
@@ -135,10 +136,16 @@ function worksheet(text,strings,budget){
    if(cell.hidden){hiddenCells++;cell=null;return}
    const value=scalar(cell,strings);
    if(value){
-    if(row>200||cell.col>40||++budget.cells>500)fail("visible cell limit");
+    if(row>(limits?.rows??200)||cell.col>(limits?.columns??40)||++budget.cells>(limits?.cells??500)){
+      if(!limits)fail("visible cell limit");
+      budget.cut??={truncated:true,reason:"cells",unreadFrom:{sheet,cell:cell.address}};
+    }
     budget.chars+=(value.value?.length??0);
-    if(budget.chars>budget.maxChars)fail("text limit");
-    cells.push({address:cell.address,...value})
+    if(budget.chars>budget.maxChars){
+      if(!limits)fail("text limit");
+      budget.cut??={truncated:true,reason:"chars",unreadFrom:{sheet,cell:cell.address}};
+    }
+    if(!budget.cut)cells.push({address:cell.address,...value})
    }
    cell=null;
   }
@@ -147,16 +154,16 @@ function worksheet(text,strings,budget){
   if(s.length===5&&is(s.at(-1),"v"))cell.value+=value;
   else if(cell.inline!==null&&is(s.at(-1),"t")&&(s.length===6&&is(s.at(-2),"is")||s.length===7&&is(s.at(-2),"r")&&is(s.at(-3),"is")))cell.inline+=value;
   if((cell.value?.length??0)>12000||(cell.inline?.length??0)>12000)fail("cell text limit");
- });
+ },limits);
  if(sheetData!==1)fail("missing sheet data");
  return {cells,excludedHidden:{rows:hiddenRows,columnRanges:hiddenColumns.length,cells:hiddenCells}}
 }
-export async function readXlsx(a,maxChars=12000){
- if(!Number.isInteger(maxChars)||maxChars<1||maxChars>12000)fail("text limit");
- const dir=directory(a),selected=new Set();let selectedBytes=0;
+export async function readXlsx(a,maxChars=12000,limits){
+ if(!Number.isInteger(maxChars)||maxChars<1||maxChars>(limits?.chars??12000))fail("text limit");
+ const dir=directory(a,limits),selected=new Set();let selectedBytes=0;
  const read=async name=>{
   if(!selected.has(name)){selected.add(name);selectedBytes+=dir.get(name)?.us??0}
-  if(selectedBytes>512*1024)fail("selected XML limit");
+  if(selectedBytes>(limits?.selected??512*1024))fail("selected XML limit");
   return part(a,dir,name);
  };
  const types=contentTypes(await read("[Content_Types].xml"));
@@ -167,13 +174,13 @@ export async function readXlsx(a,maxChars=12000){
  const sheets=workbook(await read("xl/workbook.xml"));
  const relationships=rels(await read("xl/_rels/workbook.xml.rels"));
  const visible=sheets.filter(s=>s.state==="visible");
- if(!visible.length||visible.length>5)fail("visible sheet limit");
+ if(!visible.length||visible.length>(limits?.sheets??5))fail("visible sheet limit");
  const stringRel=[...relationships.values()].filter(r=>r.type===O+"/sharedStrings");
  if(stringRel.length>1)fail("sharedStrings ambiguity");
  let strings=[];
  if(stringRel.length){
   if(!["sharedStrings.xml","/xl/sharedStrings.xml"].includes(stringRel[0].target)||types.get("/xl/sharedStrings.xml")!==typeBase+"sharedStrings+xml")fail("unsupported sharedStrings relationship");
-  strings=sharedStrings(await read("xl/sharedStrings.xml"));
+  strings=sharedStrings(await read("xl/sharedStrings.xml"),limits);
  }
  // Validate the package identity of hidden sheets too, but never inflate
  // their worksheet data. Ambiguous paths cannot turn a hidden sheet visible.
@@ -185,12 +192,12 @@ export async function readXlsx(a,maxChars=12000){
   if(paths.has(path)||types.get("/"+path)!==typeBase+"worksheet+xml"||!dir.has(path))fail("ambiguous worksheet");
   paths.add(path);sheetPaths.set(s.id,path);
  }
- const results=[],budget={cells:0,chars:0,maxChars};
+ const results=[],budget={cells:0,chars:0,maxChars,limits};
  for(const s of visible){
   const path=sheetPaths.get(s.id),relPath=path.replace(/\/([^/]+)$/,"/_rels/$1.rels");
   if(dir.has(relPath))fail("unsupported worksheet link");
-  results.push({name:s.name,...worksheet(await read(path),strings,budget)});
+  results.push({name:s.name,...worksheet(await read(path),strings,budget,s.name)});
  }
- if(!results.some(s=>s.cells.length))fail("no readable cells");
- return {coverage:"visible_cells_only",formulaPolicy:"stored_cache_may_be_stale_no_recalculation",excludedHiddenSheets:sheets.length-visible.length,sheets:results};
+ if(!results.some(s=>s.cells.length))fail(budget.cut?"visible cell limit":"no readable cells");
+ return {coverage:"visible_cells_only",formulaPolicy:"stored_cache_may_be_stale_no_recalculation",excludedHiddenSheets:sheets.length-visible.length,sheets:results,...budget.cut};
 }

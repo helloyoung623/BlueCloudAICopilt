@@ -31,7 +31,7 @@ test('服务端严格校验材料数量、格式、长度、账号和模式，�
 
 test('项目下载在签名账号内按项目和分类检查当前可用性，普通下载仍保留原行为', async () => {
   const id = randomUUID()
-  const project = { files: { sources: [{ id, status: 'enabled', kind: 'cloud' }], artifacts: [] } }
+  const project = { files: { sources: [{ id, name: 'sample.txt', status: 'enabled', kind: 'cloud' }], artifacts: [] } }
   const row = { project_id: 1, size_bytes: 5 }
   const handler = createCloudProjectFilesHandler({ secret, store: {
     get(user, key, request) {
