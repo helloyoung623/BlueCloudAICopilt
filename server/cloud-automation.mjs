@@ -78,7 +78,7 @@ function supabaseStore() {
 
 export function createCloudAutomationHandler({ secret = loadModelSwitch().secret, now = Date.now, store = supabaseStore() } = {}) {
   return async (req, res) => {
-    if (new URL(req.url || "/", "http://localhost").searchParams.get("scheduler") === "tick") {
+    if (["tick","research-sweep"].includes(new URL(req.url || "/", "http://localhost").searchParams.get("scheduler"))) {
       const { createSchedulerHandler } = await import("./automation-scheduler.mjs");
       return createSchedulerHandler()(req,res);
     }

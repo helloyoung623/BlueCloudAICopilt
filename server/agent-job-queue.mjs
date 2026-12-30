@@ -60,3 +60,18 @@ export async function consumeJobMessage(message, store, reports, options) {
 export function queueRetry(error) {
   return { afterSeconds: error instanceof JobPending ? error.seconds : 60 }
 }
+
+// A private scheduler wake sends only durable job IDs. It never claims,
+// executes, retries a failed business stage, or calls a model.
+export async function sweepResearchOutbox(store,notify=createJobNotifier(store)) {
+  const jobs=await store.pendingResearchDispatch(2)
+  let accepted=0,unresolved=0
+  for(const job of jobs){
+    try{
+      const result=await notify(job.owner_id,job)
+      if(result==='accepted')accepted++
+      else if(result!=='not_needed')unresolved++
+    }catch{unresolved++}
+  }
+  return {accepted,unresolved}
+}

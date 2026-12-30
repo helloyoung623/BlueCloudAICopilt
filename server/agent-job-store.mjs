@@ -116,12 +116,27 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
     async canRenderScheduled(job) {
       return (await one('select bluecloud_scheduler.can_render_report_job($1) as ok',[job.id]))?.ok===true
     },
+    // Scheduler-only: recover accepted delivery that has stalled without
+    // progress, or a committed admission that never got its first queue ack.
+    // Do not wake terminal work or jobs with an active database lease.
+    async pendingResearchDispatch(limit=2) {
+      const bounded=Math.max(1,Math.min(2,Number.isInteger(limit)?limit:2))
+      const {rows}=await pool.query(`select id,owner_id,state from bluecloud_jobs.runs
+        where state in ('queued','running') and available_at<=clock_timestamp()
+          and product_context ? 'researchProgress'
+          and (dispatch_sent_at is null or
+            greatest(dispatch_sent_at,updated_at)<=clock_timestamp()-interval '15 minutes')
+        order by coalesce(dispatch_sent_at,created_at),id limit $1`,[bounded])
+      return rows
+    },
     async dispatch(owner,id) {
       // An accepted message has a finite 24-hour TTL. A new explicit wake
       // after that period may safely create another notification generation.
       const rotated = await one(`update bluecloud_jobs.runs set dispatch_id=gen_random_uuid(),dispatch_sent_at=null
         where owner_id=$1 and id=$2 and state in ('queued','running')
-          and dispatch_sent_at<=clock_timestamp()-interval '1 day'
+          and ((coalesce(product_context ? 'researchProgress',false)=false and dispatch_sent_at<=clock_timestamp()-interval '1 day') or
+            (product_context ? 'researchProgress' and dispatch_sent_at is not null and available_at<=clock_timestamp() and
+             greatest(dispatch_sent_at,updated_at)<=clock_timestamp()-interval '15 minutes'))
         returning id,dispatch_id,dispatch_sent_at`, [owner,id])
       return rotated ?? one(`select id,dispatch_id,dispatch_sent_at from bluecloud_jobs.runs
         where owner_id=$1 and id=$2 and state in ('queued','running')`, [owner,id])

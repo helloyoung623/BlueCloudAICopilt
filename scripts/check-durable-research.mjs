@@ -15,28 +15,42 @@ try{
   started=true
   Object.assign(process.env,{DATABASE_URL:'postgresql://postgres@localhost:'+port+'/postgres?host='+encodeURIComponent(dir),DATABASE_CA_CERT:'',
     AGENT_JOBS:'1',AGENT_JOB_QUEUE:'vercel',AGENT_REPORT_JOBS:'1',AGENT_LONG_RESEARCH:'1',VERCEL:'0',
-    AGENT_APPROVAL_PERSISTENCE:'0',AGENT_METRICS:'0',MODEL_SWITCH_SECRET:secret,MODEL_SWITCH_PASSWORD:'483927',
+    AUTOMATION_SCHEDULER:'1',AUTOMATION_SCHEDULER_SECRET:secret,AGENT_APPROVAL_PERSISTENCE:'0',AGENT_METRICS:'0',MODEL_SWITCH_SECRET:secret,MODEL_SWITCH_PASSWORD:'483927',
     ZHIPU_API_KEY:'offline-fixture-only',ZHIPU_BASE_URL:'https://fixture.invalid',DEEPSEEK_API_KEY:'',
     UPSTASH_REDIS_REST_URL:'',UPSTASH_REDIS_REST_TOKEN:'',BRAVE_SEARCH_API_KEY:''})
   const {handleChat}=await import('../server/index.mjs')
   const {issueModelToken}=await import('../server/model-access.mjs')
   const {jobStore}=await import('../server/agent-job-store.mjs')
   const {createAgentJobsHandler}=await import('../server/agent-jobs.mjs')
-  const {createJobNotifier,consumeJobMessage}=await import('../server/agent-job-queue.mjs')
-  const {advanceResearch}=await import('../server/durable-research.mjs')
+  const {createJobNotifier,consumeJobMessage,sweepResearchOutbox}=await import('../server/agent-job-queue.mjs')
+  const {createSchedulerHandler}=await import('../server/automation-scheduler.mjs')
+  const {advanceResearch,makeResearchPayload,researchProduct}=await import('../server/durable-research.mjs')
   await pool.query('create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key)')
   for(const file of ['20261226141651_agent_jobs.sql','20261226141701_agent_job_queue_dispatch.sql'])await pool.query(readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'))
   await pool.query('create role service_role; create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit int,allowed_mime_types text[]); create table storage.objects(bucket_id text)')
   await pool.query(readFileSync(new URL('../supabase/migrations/20261226124859_cloud_generated_reports.sql',import.meta.url),'utf8'))
   await pool.query('alter table public.bluecloud_generated_reports add column deleted_at timestamptz')
   await pool.query(readFileSync(new URL('../supabase/migrations/20261226143911_report_job_product.sql',import.meta.url),'utf8'))
+  // Verify the least-privilege worker can update the existing JSONB progress
+  // column (the existing optional role needs this extra column grant).
+  await pool.query(`create role isolated_research_worker noinherit nobypassrls;
+    grant usage on schema bluecloud_jobs to isolated_research_worker;
+    grant select on bluecloud_jobs.runs to isolated_research_worker;
+    grant update(state,payload,files,pending,attempts,lease,available_at,updated_at,dispatch_id,dispatch_sent_at,product_context)
+      on bluecloud_jobs.runs to isolated_research_worker;
+    create policy isolated_research_read on bluecloud_jobs.runs for select to isolated_research_worker using(true);
+    create policy isolated_research_update on bluecloud_jobs.runs for update to isolated_research_worker using(true) with check(true)`)
   const a=randomUUID(),b=randomUUID(),key=randomUUID()
   await pool.query('insert into auth.users values($1),($2)',[a,b])
   const store=jobStore(pool,{queueDispatch:true}),messages=[]
-  const notify=createJobNotifier(store,{send:async(_,data)=>{messages.push(data)}})
+  let notifyFailure=false
+  const notify=createJobNotifier(store,{send:async(_,data)=>{if(notifyFailure)throw Error('temporary queue outage');messages.push(data)}})
   const api=createAgentJobsHandler({secret,store,notify,productEnabled:true})
+  const scheduler=createSchedulerHandler({env:process.env,makeStore:()=>{throw Error('research sweep must not run automation')},
+    makeResearchStore:()=>store,sweepResearch:jobs=>sweepResearchOutbox(jobs,notify)})
   server=createServer((req,res)=>{
     if(req.url.startsWith('/api/chat'))void handleChat(req,res).catch(()=>res.end())
+    else if(req.url.startsWith('/api/automation'))void scheduler(req,res)
     else void api(req,res)
   })
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
@@ -63,9 +77,44 @@ try{
   assert.equal(repeated.headers.get('X-Quota-Remaining'),null,'existing job is replayed without another quota debit')
   assert.match(await repeated.text(),new RegExp(key))
   assert.equal((await list()).jobs.length,1)
-  await notify(a,await store.get(a,id))
-  await notify(a,await store.get(a,id))
+  // Initial dispatch has failed and the browser response has already ended.
+  // The authenticated scheduler independently discovers the committed job.
+  const unrelated=(await store.enqueue(b,randomUUID(),{conversationId:7,runId:1,formats:['md'],
+    report:{title:'普通报告',sections:[{heading:'普通',points:[{text:'不由调研补扫派发',sources:[1]}]}]},sources:[{index:1,title:'资料',url:'https://site.org/'}]},
+    {conversationId:7,title:'普通报告',formats:['md']})).job
+  const sweep=token=>fetch(base+'/api/automation?scheduler=research-sweep',{method:'POST',headers:{authorization:'Bearer '+token}})
+  assert.equal((await sweep(token(a))).status,401)
+  notifyFailure=true
+  const failedSweep=await sweep(secret)
+  assert.equal(failedSweep.status,503)
+  assert.deepEqual(await failedSweep.json(),{ok:false,accepted:0,unresolved:1})
+  assert.equal(messages.length,0)
+  notifyFailure=false
+  const first=await (await sweep(secret)).json()
+  assert.deepEqual(first,{ok:true,accepted:1,unresolved:0})
+  assert.deepEqual(await (await sweep(secret)).json(),{ok:true,accepted:0,unresolved:0})
   assert.equal(messages.length,1)
+  assert.equal(messages[0].jobId,id)
+  assert.equal((await store.get(b,unrelated.id)).state,'queued')
+  assert.equal((await pool.query('select dispatch_sent_at from bluecloud_jobs.runs where id=$1',[unrelated.id])).rows[0].dispatch_sent_at,null)
+  let dispatch=(await pool.query('select dispatch_id,dispatch_sent_at from bluecloud_jobs.runs where id=$1',[id])).rows[0]
+  // A delivered job with an active lease must not be woken again even if
+  // dispatch and progress look stale. Once expired it can rotate safely.
+  const leased=await store.claim(id)
+  await pool.query("update bluecloud_jobs.runs set dispatch_sent_at=now()-interval '16 minutes',updated_at=now()-interval '16 minutes' where id=$1",[id])
+  assert.deepEqual(await (await sweep(secret)).json(),{ok:true,accepted:0,unresolved:0})
+  await pool.query("update bluecloud_jobs.runs set available_at=now()-interval '1 second' where id=$1",[id])
+  assert.deepEqual(await (await sweep(secret)).json(),{ok:true,accepted:1,unresolved:0})
+  const rotated=(await pool.query('select dispatch_id from bluecloud_jobs.runs where id=$1',[id])).rows[0]
+  assert.notEqual(rotated.dispatch_id,dispatch.dispatch_id)
+  assert.equal(await store.researchCheckpoint(leased,{payload:leased.payload,progress:{}}),undefined)
+  assert.deepEqual(await (await sweep(secret)).json(),{ok:true,accepted:0,unresolved:0})
+  assert.equal(messages.length,2)
+  // Model an accepted message older than its full 24h TTL, then prove that
+  // the same scheduler also rediscovers it without a client.
+  await pool.query("update bluecloud_jobs.runs set dispatch_sent_at=now()-interval '25 hours',updated_at=now()-interval '25 hours' where id=$1",[id])
+  assert.deepEqual(await (await sweep(secret)).json(),{ok:true,accepted:1,unresolved:0})
+  assert.equal(messages.length,3)
   const seen=new Set(), read=new Set(), files=new Map()
   let aggregate=0
   const deps={
@@ -84,7 +133,34 @@ try{
   // committed receipts are read from actual PostgreSQL, not JS mocks.
   while(!['succeeded','failed','cancelled'].includes((await store.get(a,id)).state)){
     if(count++>40)throw Error('too many callbacks')
-    try{await consumeJobMessage(messages[0],jobStore(pool,{queueDispatch:true}),reports,options)}catch(error){assert.match(error.message,/additional work/)}
+    if(count===1){
+      const worker=await pool.connect()
+      try{
+        await worker.query('set role isolated_research_worker')
+        const scoped=jobStore({query:(...args)=>worker.query(...args)},{queueDispatch:true})
+        try{await consumeJobMessage(messages[0],scoped,reports,options)}catch(error){assert.match(error.message,/additional work/)}
+        assert.equal((await worker.query("select jsonb_array_length(payload->'receipts') as n from bluecloud_jobs.runs where id=$1",[id])).rows[0].n,1)
+      }finally{worker.release(true)}
+    }else try{await consumeJobMessage(messages[0],jobStore(pool,{queueDispatch:true}),reports,options)}catch(error){assert.match(error.message,/additional work/)}
+    if(count===2){
+      const before=(await pool.query('select payload from bluecloud_jobs.runs where id=$1',[id])).rows[0].payload
+      const script=`import {createHash} from 'node:crypto';
+        import {jobPool,jobStore} from './server/agent-job-store.mjs';
+        import {consumeJobMessage} from './server/agent-job-queue.mjs';
+        import {advanceResearch} from './server/durable-research.mjs';
+        const pool=jobPool(),store=jobStore(pool,{queueDispatch:true});
+        try {await consumeJobMessage({jobId:process.argv[1]},store,null,{research:(job,options)=>advanceResearch(job,{...options,
+          search:async(_,args)=>({ok:true,output:{results:[{title:'产品公开功能',url:'https://child'+createHash('sha256').update(args.query).digest('hex').slice(0,8)+'.org/a',snippet:'提供文档编辑功能。'}]}}),
+          reader:async()=>({text:'产品提供文档编辑功能，以及多人协作。'})})})}
+        catch(error){if(!error.message.includes('additional work'))throw error}
+        finally{await pool.end()}`
+      execFileSync(process.execPath,['--input-type=module','-e',script,id],{env:process.env})
+      const after=(await pool.query('select payload from bluecloud_jobs.runs where id=$1',[id])).rows[0].payload
+      assert.equal(after.receipts.length,before.receipts.length+1)
+      assert.deepEqual(after.receipts.slice(0,before.receipts.length),before.receipts)
+      assert.deepEqual(after.sources.slice(0,before.sources.length),before.sources)
+      aggregate+=40000
+    }
     if(count===3){
       // A task whose persisted creation is already over an hour old still
       // resumes from its fenced checkpoint; invocation time, not task age, limits each callback.
@@ -101,7 +177,7 @@ try{
   assert.equal(files.size,1)
   const file=[...files.values()][0]
   assert.match(file.bytes.toString(),/文档编辑功能/)
-  await consumeJobMessage(messages[0],store,reports,options)
+  for(const delivery of messages)await consumeJobMessage(delivery,store,reports,options)
   assert.equal(files.size,1)
   const delivered=(await list()).jobs.find(job=>job.id===id)
   assert.equal(delivered.state,'succeeded')
@@ -118,6 +194,37 @@ try{
   assert.equal(await store.researchCheckpoint(claim,{payload:claim.payload,progress:{}}),undefined)
   await consumeJobMessage({jobId:second.id},store,reports,options)
   assert.equal((await store.get(a,second.id)).state,'cancelled')
+  assert.deepEqual(await (await sweep(secret)).json(),{ok:true,accepted:0,unresolved:0})
+  // Cancel after research has produced a verified report payload, but before
+  // file rendering/publication. This is the actual same job state machine.
+  const key3=randomUUID()
+  assert.equal((await send({...body,reportExport:{conversationId:9,key:key3}})).status,200)
+  const third=(await list()).jobs.find(job=>job.request_key===key3)
+  const extraDeps={
+    search:async(_,args)=>({ok:true,output:{results:[{title:'公开功能',url:'https://cancel'+Buffer.from(args.query).toString('hex').slice(0,20)+'.org/a',snippet:'提供文档编辑功能。'}]}}),
+    reader:deps.reader,answer:async()=>JSON.stringify({title:'办公软件',summary:'提供文档编辑功能。',sections:[{heading:'功能',points:[{text:'提供文档编辑功能。',sources:[1]}]}]})
+  }
+  for(let i=0;i<40&&(await store.get(a,third.id)).step!=='render';i++){
+    try {await consumeJobMessage({jobId:third.id},store,reports,{research:(job,options)=>advanceResearch(job,{...extraDeps,...options})})}
+    catch(error){assert.match(error.message,/additional work/)}
+  }
+  assert.equal((await store.get(a,third.id)).step,'render')
+  const cancelBeforePublish=await fetch(base+'/api/agent-jobs?id='+third.id+'&action=cancel',{method:'POST',headers:{authorization:'Bearer '+token(a)}})
+  assert.equal(cancelBeforePublish.status,200)
+  await consumeJobMessage({jobId:third.id},store,reports,options)
+  assert.equal(files.size,1)
+  assert.deepEqual(await (await sweep(secret)).json(),{ok:true,accepted:0,unresolved:0})
+  // At most two backlog notifications per heartbeat and terminal rows never
+  // reappear. No stage is executed by this administrative route.
+  const backlog=[]
+  for(let i=0;i<3;i++){
+    const payload=makeResearchPayload('公开办公软件',{conversationId:11,runId:i},['zhipu'])
+    backlog.push((await store.enqueue(b,randomUUID(),payload,researchProduct(payload))).job)
+  }
+  assert.deepEqual(await (await sweep(secret)).json(),{ok:true,accepted:2,unresolved:0})
+  assert.deepEqual(await (await sweep(secret)).json(),{ok:true,accepted:1,unresolved:0})
+  for(const job of backlog){assert.equal((await store.get(b,job.id)).state,'queued');await store.cancel(b,job.id)}
+  assert.deepEqual(await (await sweep(secret)).json(),{ok:true,accepted:0,unresolved:0})
   console.log('Durable research: actual chat/API/database/queue callback passed; '+count+' callbacks, simulated aggregate '+Math.round(aggregate/1000)+'s; offline evidence and one real MD export.')
 }finally{
   server?.close()
