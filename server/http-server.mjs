@@ -1,3 +1,4 @@
+import { handleDesktopInference, DESKTOP_INFERENCE_HEADER } from './desktop-inference.mjs'
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
@@ -186,6 +187,7 @@ createServer((req, res) => {
   if (req.method === 'POST' && url === '/api/chat') {
     const size = checkBodySize(req, MAX_BODY_BYTES)
     if (!size.ok) { sendJson(res, size.status, { error: size.error }); return }
+    if (req.headers?.[DESKTOP_INFERENCE_HEADER] === '1') { void handleDesktopInference(req,res); return }
     // 限流不再在这里按 IP 粗拦：统一交给 handleChat 里的加权配额
     // （短窗防抖 + 每日积分，按人/凭证计费，且能跨实例共享）。
     handleChat(req, res).catch(error => {

@@ -12,13 +12,17 @@
 // 这里只放纯策略，不碰网络与模型：便于单测覆盖「预算怎么分、什么时候必须收口」。
 import { readLimit } from './guards.mjs'
 
-// 部署的函数时限（api/chat.mjs 的 maxDuration = 60）。不假设升级套餐。
-export const PLATFORM_MAX_DURATION_MS = 60_000
+// Hobby + Fluid Compute: foreground chat and resume are explicitly configured for 300s.
+export const PLATFORM_MAX_DURATION_MS = 300_000
 // guard 要早于平台时限，才能把「超时」变成一条 run.error，而不是被平台直接掐断连接。
-export const PLATFORM_SAFE_MS = 58_000
+export const PLATFORM_SAFE_MS = 295_000
 
 // 报告轮次整轮预算：从 handleChat 开始计时。
-export const REPORT_TURN_BUDGET_MS = readLimit(process.env.REPORT_TURN_BUDGET_MS, 55_000)
+export const REPORT_TURN_BUDGET_MS = Math.min(readLimit(process.env.REPORT_TURN_BUDGET_MS, 290_000), PLATFORM_SAFE_MS - 2_000)
+// Scheduled work still runs on the existing 75s scheduler/60s queue path.
+export function resolveReportTurnBudgetMs({ scheduled = false } = {}) {
+  return scheduled ? Math.min(REPORT_TURN_BUDGET_MS, 55_000) : REPORT_TURN_BUDGET_MS
+}
 // 留给报告阶段的固定预算：报告 JSON 整理（≤25s）+ 三份文件渲染与下发（<3s）。
 // 检索与草稿阶段都不能动这部分。
 export const REPORT_RESERVE_MS = readLimit(process.env.REPORT_RESERVE_MS, 22_000)
@@ -29,7 +33,7 @@ export const REPORT_MIN_AGENT_MS = readLimit(process.env.REPORT_MIN_AGENT_MS, 5_
 // 不能把留给报告整理的那段也吃掉。默认按 12s（一次完整检索）。
 export const REPORT_FORCED_SEARCH_MS = readLimit(process.env.REPORT_FORCED_SEARCH_MS, 12_000)
 
-/** 是否跑在 Vercel（有 60s 函数时限）。本地 npm run serve 没有这一层，保留宽松 guard。 */
+/** 是否跑在 Vercel（前台聊天有 300s 函数时限）。 */
 export function isVercelRuntime(env = process.env) {
   return env.VERCEL === '1' || Boolean(env.VERCEL_ENV)
 }
@@ -38,10 +42,10 @@ export function isVercelRuntime(env = process.env) {
  * 整轮兜底 guard：到点主动 abort，让主流程发 run.error。
  * 线上必须 ≤ PLATFORM_SAFE_MS，否则平台先杀函数，兜底形同虚设。
  */
-export function resolveTurnGuardMs({ workbenchRound = false, reportRound = false, vercel = isVercelRuntime() } = {}) {
-  const configured = workbenchRound
-    ? 180_000
-    : reportRound ? REPORT_TURN_BUDGET_MS + 2_000 : 90_000
+export function resolveTurnGuardMs({ reportRound = false, scheduled = false, vercel = isVercelRuntime() } = {}) {
+  // Foreground turns finish as soon as a result is ready; 295s is a ceiling, not a delay.
+  // Scheduled turns retain their separate existing deadline.
+  const configured = reportRound ? resolveReportTurnBudgetMs({ scheduled }) + 2_000 : scheduled ? 58_000 : PLATFORM_SAFE_MS
   return vercel ? Math.min(configured, PLATFORM_SAFE_MS) : configured
 }
 

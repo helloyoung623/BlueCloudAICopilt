@@ -6,11 +6,11 @@
   "regions": ["hkg1"],
   "functions": {
     "api/chat.mjs": {
-      "maxDuration": 60,
+      "maxDuration": 300,
       "includeFiles": "server/**"
     },
     "api/chat-resume.mjs": {
-      "maxDuration": 60,
+      "maxDuration": 300,
       "includeFiles": "server/**"
     },
     "api/automation.mjs": {

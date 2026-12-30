@@ -44,7 +44,7 @@ import {
   REPORT_FORCED_SEARCH_MS,
   REPORT_MIN_AGENT_MS,
   REPORT_RESERVE_MS,
-  REPORT_TURN_BUDGET_MS,
+  resolveReportTurnBudgetMs,
   resolveTurnGuardMs,
 } from './turn-budget.mjs'
 import { parseTurn } from './chat/parse-turn.mjs'
@@ -127,8 +127,9 @@ export function createRunContext(scope) {
     get messages() { return scope.messages },
     get ctx() { return ctx },
   })
+  const reportBudgetMs = scope.reportBudgetMs ?? resolveReportTurnBudgetMs({ scheduled: Boolean(scope.scheduledReportPrepare) })
   const { runReportTurn, runFormatQuestion } = createReportTurnHandlers({
-    res, controller, modelConfigs, state, sse, reportPlan, turnStartedAt, REPORT_MODEL_MAX_MS, REPORT_MIN_MODEL_MS,
+    res, controller, modelConfigs, state, sse, reportPlan, turnStartedAt, REPORT_MODEL_MAX_MS, REPORT_MIN_MODEL_MS, reportBudgetMs,
     get reportExport() { return scope.reportExport },
     get scheduledReportPrepare() { return scope.scheduledReportPrepare },
     get ctx() { return ctx },
@@ -136,7 +137,7 @@ export function createRunContext(scope) {
 
   // 运行时上下文：res / AbortController / 模型配置（含 API Key）/ 函数一律走 ctx，不进图状态。
   let requestStartedAt = turnStartedAt
-  const guardMs = resolveTurnGuardMs({ reportRound })
+  const guardMs = scope.guardMs ?? resolveTurnGuardMs({ reportRound })
   const ctx = {
     res,
     toolRemainingMs: () => guardMs - (Date.now() - requestStartedAt),
@@ -191,7 +192,7 @@ export function createRunContext(scope) {
     // 报告轮次的预算：图里据此决定「还能不能再来一轮检索/草稿」。
     // 非报告轮次调用方不会读它，节点完全走原路径（黄金快照不受影响）。
     reportRound,
-    reportRemainingMs: () => REPORT_TURN_BUDGET_MS - (Date.now() - requestStartedAt),
+    reportRemainingMs: () => reportBudgetMs - (Date.now() - requestStartedAt),
     reportReserveMs: REPORT_RESERVE_MS,
     reportMinAgentMs: REPORT_MIN_AGENT_MS,
     reportForcedSearchMs: REPORT_FORCED_SEARCH_MS,
@@ -390,14 +391,15 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
   // 模型请求硬超时：Vercel 函数机房（境外）连 open.bigmodel.cn 可能长期无响应，
   // 不兜底的话前端会永远停在「正在思考」。到时主动 abort，由主流程 catch 发 run.error。
   // 工作台轮次要连做两次结构化生成（首次 + 一次修复），这个模型出 JSON 又慢，
-  // 本地整轮给到 180s（线上仍会被压到 58s 的平台安全线）：每次调用自己也有超时，
+  // 前台整轮最多 295s，留 5s 给平台收尾；定时任务仍有独立预算：每次调用自己也有超时，
   // 这里只是防止整轮吊死。
   let upstreamTimedOut = false
-  const guardMs = resolveTurnGuardMs({ workbenchRound, reportRound: reportRound || Boolean(materialReport) })
+  const reportBudgetMs = resolveReportTurnBudgetMs({ scheduled: Boolean(scheduledOwner) })
+  const guardMs = resolveTurnGuardMs({ workbenchRound, reportRound: reportRound || Boolean(materialReport), scheduled: Boolean(scheduledOwner) })
   const upstreamGuard = setTimeout(() => {
     upstreamTimedOut = true
-    controller.abort(new Error('模型服务响应超时，请稍后重试'))
-  }, guardMs)
+    controller.abort(new Error('任务执行时间已达本轮上限，请稍后重试'))
+  }, Math.max(1, guardMs - (Date.now() - turnStartedAt)))
   let closed = false
   let paused = false
   let activeRes = res
@@ -435,7 +437,7 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
   const lastUserContent = lastUserText
 
   const ctx = createRunContext({
-    res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, workbenchPlan, automationSeed,
+    res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, workbenchPlan, automationSeed, guardMs, reportBudgetMs,
     reportFormats, reportRound, skillToolOn, activeTools, lastUserContent, messages,
     reportExport,
     scheduledReportPrepare: scheduledOwner&&reportRound&&typeof scheduledReportPrepare==='function' ? scheduledReportPrepare : null,
@@ -547,7 +549,7 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
     // 「上游没响应」「我们自己的截止时间掐断」「提前断流」这几种情况。
     sse(res, 'run.error', {
       code: upstreamTimedOut ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_FAILED',
-      message: upstreamTimedOut ? '模型服务响应超时，请稍后重试' : describeUpstreamError(error, modelConfig?.baseUrl),
+      message: upstreamTimedOut ? '任务执行时间已达本轮上限，请稍后重试' : describeUpstreamError(error, modelConfig?.baseUrl),
       ...(error?.diagnostic ? { diagnostic: error.diagnostic } : {}),
     })
   } finally {

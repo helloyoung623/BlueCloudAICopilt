@@ -13,6 +13,7 @@ import {
   isVercelRuntime,
   reportSearchTimeoutMs,
   resolveTurnGuardMs,
+  resolveReportTurnBudgetMs,
   shouldForceSearchForReport,
   shouldStopAgentForReport,
 } from './turn-budget.mjs'
@@ -28,11 +29,11 @@ test('整轮 guard 在 Vercel 上必须早于平台时限，否则兜底永远�
   assert.ok(PLATFORM_SAFE_MS < PLATFORM_MAX_DURATION_MS, '安全线要小于平台时限，留出收尾时间')
 })
 
-test('本地（无平台时限）保留原来的宽松 guard，不改变开发体验', () => {
+test('前台和本地使用新的上限，定时任务仍保留独立的旧预算', () => {
   assert.equal(isVercelRuntime({}), false)
-  assert.equal(resolveTurnGuardMs({ vercel: false }), 90_000)
+  assert.equal(resolveTurnGuardMs({ vercel: false }), 295_000)
   assert.equal(resolveTurnGuardMs({ reportRound: true, vercel: false }), REPORT_TURN_BUDGET_MS + 2_000)
-  assert.equal(resolveTurnGuardMs({ workbenchRound: true, vercel: false }), 180_000)
+  assert.equal(resolveTurnGuardMs({ workbenchRound: true, vercel: false }), 295_000)
   assert.equal(isVercelRuntime({ VERCEL: '1' }), true)
   assert.equal(isVercelRuntime({ VERCEL_ENV: 'preview' }), true)
 })
@@ -82,8 +83,14 @@ test('强制补搜索之前必须先看剩余预算，不能吃报告预留', ()
   assert.equal(shouldForceSearchForReport({ remainingMs: 100_000, reserveMs: 22_000 }), true)
 })
 
-test('默认常量按 60s 部署时限设计', () => {
-  assert.equal(REPORT_TURN_BUDGET_MS, 55_000)
+test('默认前台 5 分钟时限留出收尾，定时任务的预算不变', () => {
+  assert.equal(PLATFORM_MAX_DURATION_MS, 300_000)
+  assert.equal(PLATFORM_SAFE_MS, 295_000)
+  assert.equal(REPORT_TURN_BUDGET_MS, 290_000)
+  assert.equal(resolveTurnGuardMs({vercel:true}),295_000)
+  assert.equal(resolveTurnGuardMs({vercel:true,scheduled:true}),58_000)
+  assert.equal(resolveReportTurnBudgetMs({scheduled:true}),55_000)
+  assert.equal(resolveTurnGuardMs({vercel:true,scheduled:true,reportRound:true}),57_000)
   assert.equal(REPORT_RESERVE_MS, 22_000)
   assert.ok(REPORT_RESERVE_MS < REPORT_TURN_BUDGET_MS)
 })

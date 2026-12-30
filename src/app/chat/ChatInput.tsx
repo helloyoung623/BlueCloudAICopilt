@@ -33,6 +33,9 @@ import {
   type InputTokenStyle,
 } from "./input-tokens";
 import type { DraftEditHint } from "./draft-edit";
+import { useDictation, nativeDictation } from "./dictation";
+import { DictationButton, DictationWave } from "./DictationControls";
+import { toast } from "../toast";
 
 // 内联 token 的 id 必须全局唯一：切任务会重挂载输入框，组件内的计数器会归零，
 // 新加的 token 会和草稿里存着的旧 token 撞同一个 id —— 删除其中一个会连带删掉另一个。
@@ -306,7 +309,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
   showSlashHint?: boolean;
   placeholder?: string;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const slashPrefix = t("描述任务；");
   // 中文全角标点（；）字身右侧自带留白，图标左侧不再叠加 4px；英文半角分号保留 4px
   const slashIconTightLeft = /[，。；：、！？]$/.test(slashPrefix.trimEnd());
@@ -338,6 +341,41 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
   // token 由上层（App）跟草稿一起保管：切到别的任务再回来，标记还是彩色的。
   const lastValueRef = useRef(value);
   const pendingCaretRef = useRef<number | null>(null);
+  const dictationBaseline = useRef<{ value: string; tokens: InputToken[] } | null>(null);
+  const dictation = useDictation({
+    draftId, lang: locale === "en" ? "en-US" : "zh-CN",
+    onText(text) {
+      const base = dictationBaseline.current;
+      if (!base) return;
+      const separator = base.value && text && !/\s$/.test(base.value) ? " " : "";
+      const next = base.value + separator + text;
+      lastValueRef.current = next;
+      pendingCaretRef.current = next.length;
+      onChange(next, base.tokens);
+    },
+    onCancel() {
+      const base = dictationBaseline.current;
+      if (!base) return;
+      lastValueRef.current = base.value;
+      pendingCaretRef.current = base.value.length;
+      onChange(base.value, base.tokens);
+      dictationBaseline.current = null;
+    },
+    onError(code) {
+      const message = ["not-allowed", "service-not-allowed", "permission-denied"].includes(code)
+        ? nativeDictation() ? "请在系统设置中开启麦克风及语音识别权限" : "请在浏览器网站设置中开启麦克风权限"
+        : code === "audio-capture" ? "未检测到可用麦克风" : code === "network" ? "浏览器语音识别服务连接失败，请重试" : code === "no-speech" ? "未识别到语音，请重试" : code === "unavailable" ? "当前设备暂不支持听写" : "听写失败，请重试";
+      toast.error(t(message));
+    },
+  });
+  const beginDictation = () => {
+    dictationBaseline.current = { value, tokens };
+    setPalette(null);
+    setAttachmentSource(null);
+    textareaRef.current?.focus();
+    dictation.start();
+  };
+
   const mountedRef = useRef(false);
   // 预填（技能 / 专家页点「创建」→ 首页输入框）：把文本里的助手名称渲染成内联 token，光标停在末尾
   const prefillAppliedRef = useRef(false);
@@ -448,6 +486,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
   }, [rememberSelection]);
 
   const updateValue = (nextValue: string, nextTokens?: InputToken[], hint?: DraftEditHint) => {
+    if (dictation.active) dictation.commit();
     const previous = lastValueRef.current;
     lastValueRef.current = nextValue;
     onChange(nextValue, nextTokens ?? reconcileTokens(previous, nextValue, tokens), hint);
@@ -659,11 +698,11 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
 
   // fromInput：这次发送的文字来自输入框。发送完成后只回收这一份，
   // 其他来源的发送（推荐问题、自动化延迟发送、重试）不会碰输入框里的草稿。
-  const sendInput = () => onSend(value, attachments, {
+  const sendInput = () => { dictation.commit(); return onSend(value, attachments, {
     fromInput: true,
     ...(tokens.length ? { inputTokens: tokens } : {}),
     ...(answerQuotes.length ? { answerQuotes } : {}),
-  });
+  }); };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || composing) return;
@@ -715,6 +754,21 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
       if (canSend) sendInput();
     }
   };
+
+  const addMenu = () => (
+        <AddContentMenu
+          onCancelDictation={dictation.active ? dictation.cancel : undefined}
+          hasProject={hasProject}
+          onAddFiles={onAddFiles}
+          onSelectSource={setAttachmentSource}
+          onOpenChange={open => { if (open) { setAttachmentSource(null); setPalette(null); } }}
+          onOpenConnectors={onOpenConnectors}
+          onOpenExtensions={openPalette}
+          extensionsOpen={palette !== null && paletteVisible}
+          onCloseExtensions={closePalette}
+          menuClassName="w-[240px]"
+        />
+  );
 
   return (
     <Popover open={attachmentSource !== null} onOpenChange={open => {
@@ -918,19 +972,10 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
         </div>
         <div className="h-[36px] shrink-0" />
       </div>
-      <div ref={toolbarRef} className="flex shrink-0 items-center gap-[var(--bc-space-s7)] px-[var(--bc-space-s2)] pb-[var(--bc-space-s2)] pr-[46px]">
-        <div className="relative flex min-w-0 items-center gap-[var(--bc-space-s2)]">
-        <AddContentMenu
-          hasProject={hasProject}
-          onAddFiles={onAddFiles}
-          onSelectSource={setAttachmentSource}
-          onOpenChange={open => { if (open) { setAttachmentSource(null); setPalette(null); } }}
-          onOpenConnectors={onOpenConnectors}
-          onOpenExtensions={openPalette}
-          extensionsOpen={palette !== null && paletteVisible}
-          onCloseExtensions={closePalette}
-          menuClassName="w-[240px]"
-        />
+      <div ref={toolbarRef} className="flex shrink-0 items-center gap-[var(--bc-space-s7)] px-[var(--bc-space-s2)] pb-[var(--bc-space-s2)] pr-[84px]">
+        <div className={`relative flex min-w-0 items-center gap-[var(--bc-space-s2)] ${dictation.active ? "flex-1" : ""}`}>
+        {addMenu()}
+        {dictation.active ? <DictationWave levels={dictation.levels} /> : <>
         {/* PPT 生成与构建工作台互斥：选中一个时另一个消失，取消选中后两个都回来；对话页不显示 */}
         {showModeTools && !workbenchMode && (
           <div className="shrink-0">
@@ -956,10 +1001,12 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
             />
           </div>
         )}
+        </>}
         </div>
       </div>
       {/* 发送按钮绝对定位在输入框右下角内侧：工具栏再挤也不会把按钮挤到边框外 */}
-      <div className="absolute bottom-[8px] right-[8px]">
+      <div className="absolute bottom-[8px] right-[8px] flex items-center gap-[var(--bc-space-s2)]">
+        <DictationButton kind={dictation.active ? "done" : "mic"} onClick={dictation.active ? dictation.finish : beginDictation} finishing={dictation.finishing} loading={dictation.loading} />
         <SendButton
           canSend={canSend}
           agentRunning={agentRunning}
