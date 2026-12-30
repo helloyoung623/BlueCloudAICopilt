@@ -35,6 +35,19 @@ function fallbackReason(error) {
   return '模型调用失败'
 }
 
+// Fixed non-sensitive diagnostics; never record the provider's original text.
+function modelFailureReason(error) {
+  const code=error?.code
+  if(['MODEL_CALL_TIMEOUT','STREAM_ENDED_EARLY','EMPTY_MODEL_RESPONSE'].includes(code))return code
+  if(code===429)return 'HTTP_429'
+  if(code===401||code===403)return 'HTTP_AUTH'
+  if(code===404)return 'HTTP_404'
+  if(typeof code==='number'&&code>=400&&code<500)return 'HTTP_4XX'
+  if(typeof code==='number'&&code>=500&&code<600)return 'HTTP_5XX'
+  if(error instanceof TypeError||error?.cause?.code||['ECONNRESET','ECONNREFUSED','ETIMEDOUT','ENOTFOUND','EAI_AGAIN','UND_ERR_SOCKET'].includes(code))return 'NETWORK'
+  return 'MODEL_OTHER'
+}
+
 // 模型调用共用调用方传入的 state 与实时 ctx；不复制运行状态或 usage。
 export function createModelClient(scope) {
   const { res, controller, modelConfigs, modelIds, state, sse, MODEL_CALL_TIMEOUT_MS, LONG_MODEL_CALL_TIMEOUT_MS = MODEL_CALL_TIMEOUT_MS, scheduled = false } = scope
@@ -183,7 +196,7 @@ export function createModelClient(scope) {
           elapsedMs: Date.now() - callStartedAt,
           firstByteMs: firstByteAt ? firstByteAt - callStartedAt : null,
           receivedBytes,
-          ...(error.code === 'MODEL_CALL_TIMEOUT' ? { reason: 'MODEL_CALL_TIMEOUT' } : {}),
+          reason: modelFailureReason(error),
         }
       }
       throw error
@@ -307,6 +320,11 @@ export function createModelClient(scope) {
 
   /** 自检不通过：让模型只重写正文（不带工具），按真实执行结果把话说回来。 */
   async function rewriteAnswer(previous, verdict, conversation) {
+    // One shared short correction window across candidate models. Keep time
+    // for deterministic partial delivery instead of losing the whole turn.
+    const left=()=>scope.ctx?.toolRemainingMs?.()??Infinity
+    const maximum=scheduled?10_000:20_000
+    const deadline=Date.now()+Math.min(maximum,Math.max(0,left()-8_000))
     const { text } = await callModel({
       messages: [
         ...conversation,
@@ -314,6 +332,7 @@ export function createModelClient(scope) {
         { role: 'user', content: buildRewritePrompt(verdict) },
       ],
       tools: undefined, longAnswer: true,
+      budget:{remainingMs:()=>deadline-Date.now(),reserveMs:0,minAgentMs:800,modelTimeoutMs:maximum},
     })
     return stripPlanJson(text).trim()
   }

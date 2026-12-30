@@ -1,7 +1,7 @@
 // 风险策略采用 fail-closed：只有明确登记的工具允许通过策略检查。
 export const TOOL_RISK = Object.freeze({
   ask_user_question: 'interactive', get_current_time: 'read', calculate: 'read', get_weather: 'read', web_search: 'read', read_url: 'read',
-  stock_quote: 'read', create_automation: 'write', create_workbench: 'write', load_skill: 'read',
+  stock_quote: 'read', data_compute: 'read', create_automation: 'write', create_workbench: 'write', load_skill: 'read',
   debug_delete_note: 'dangerous',
 })
 export function riskOf(name) { return typeof name === 'string' && Object.hasOwn(TOOL_RISK, name) ? TOOL_RISK[name] : 'unclassified' }

@@ -485,12 +485,12 @@ function IntentConfirmationMessage({ msg, index, className, advance, instant = f
   const { t } = useLocale();
   const reduced = useReducedMotion();
   const group = msg.intentConfirmation!;
-  const introText = msg.plainText || (msg.text || "").replace(/<[^>]*>/g, "").trim() || t("好的，我先确认几个细节。");
+  const introText = group.intro ?? (msg.plainText || (msg.text || "").replace(/<[^>]*>/g, "").trim() || t("好的，我先确认几个细节。"));
   useEffect(() => { advance(index); }, [advance, index]);
   return (
     <div data-message-index={index} data-intent-status={group.status} className={`flex w-full flex-col ${className}`}>
       <div className="flex flex-col gap-[10px] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">
-        <p className="whitespace-pre-wrap"><Typewriter instant={instant || !!reduced} text={introText} speed={24} /></p>
+        {introText && <p className="whitespace-pre-wrap"><Typewriter instant={instant || !!reduced} text={introText} speed={24} /></p>}
         {group.status === "pending" && <ExecutionProcess running={false} waitingConfirmation instant />}
         {group.status === "completed" && <IntentAnsweredQuestions group={group} />}
       </div>
@@ -655,6 +655,12 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
   }, [recommendationKey, isLastAi, actionsShown, onRecommendationsShown]);
   const autoAdvance = msg.role === "user" || (msg.role === "result" && !shouldType) || (msg.role === "ai" && (Boolean(msg.thinking) || Boolean(msg.streaming)));
   useEffect(() => { if (autoAdvance) advance(index); }, [autoAdvance, advance, index]);
+  if (msg.role === "user" && msg.hidden && msg.sendState) {
+    return <div role="status" data-testid="intent-submit-failure" className="flex w-full items-center gap-[var(--bc-space-8)] text-[length:var(--bc-font-size-default-s2)] text-[color:var(--bc-content-secondary)]">
+      <SendStateTip state={msg.sendState} retryable={retryable} onRetry={()=>onRetryMessage?.(index)} />
+      <span>{t("回答提交失败")}</span>
+    </div>;
+  }
   if (msg.role === "user") {
     return (
       <div className="group/user flex w-full flex-col items-end">
@@ -1427,7 +1433,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
     if (!rounds.length) return EMPTY_INTENT_BLOCKS;
     return rounds.flatMap((round, i) => [
     ...(round.precedingRounds?.length ? [<PriorIntentStages key={`intent-stages-${round.group.id}`} rounds={round.precedingRounds} />] : []),
-    ...(round.group.pptRequirement ? [] : [<p key={`intent-intro-${i}`} className="whitespace-pre-wrap">{introTextOf(round.intro)}</p>]),
+    ...(round.group.pptRequirement || round.group.intro==="" ? [] : [<p key={`intent-intro-${i}`} className="whitespace-pre-wrap">{round.group.intro??introTextOf(round.intro)}</p>]),
     <IntentAnsweredQuestions key={`intent-answered-${i}`} group={round.group} variant="process" />,
     ]);
   };
@@ -1441,7 +1447,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
     const id = message.waitingIntentId ?? message.cancelledIntentId;
     if (!id) return undefined;
     const owner = intentOwners.get(id);
-    return { intro: introTextOf(owner?.text), pending: owner?.intentConfirmation?.status === "pending", cancelled: Boolean(message.cancelledIntentId) };
+    return { intro: owner?.intentConfirmation?.intro??introTextOf(owner?.text), pending: owner?.intentConfirmation?.status === "pending", cancelled: Boolean(message.cancelledIntentId) };
   };
   // 间距：执行过程/任务完成 → 回答 = 12px（Figma _AIMessage 内部 gap，紧凑贴合）；其余消息之间 = 32px
   const timeline = buildMessageTimeline(messages, isCollapsedMessage, livePptResults);
@@ -1483,14 +1489,14 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
   const pendingIntentMessage = [...messages].reverse().find(message => message.intentConfirmation?.status === "pending");
   const pendingIntentConfirmation = pendingIntentMessage?.intentConfirmation;
   const pendingIntentIntro = pendingIntentMessage
-    ? (pendingIntentMessage.plainText || (pendingIntentMessage.text || "").replace(/<[^>]*>/g, "").trim() || t("好的，我先确认几个细节。"))
+    ? (pendingIntentConfirmation?.intro??(pendingIntentMessage.plainText || (pendingIntentMessage.text || "").replace(/<[^>]*>/g, "").trim() || t("好的，我先确认几个细节。")))
     : "";
   // 记录已经允许挂出卡片的意图 id：新卡片就绪前不渲染，避免先挂出卡片再隐身闪一下。
   const prefersReducedMotion = useReducedMotion();
   const [readyIntentCardId, setReadyIntentCardId] = useState<string | null>(null);
   useEffect(() => {
     if (!pendingIntentConfirmation || pendingIntentConfirmation.pptRequirement) return;
-    if (pendingIntentMessage?.instant || prefersReducedMotion) { setReadyIntentCardId(pendingIntentConfirmation.id); return; }
+    if (pendingIntentMessage?.instant || prefersReducedMotion || !pendingIntentIntro) { setReadyIntentCardId(pendingIntentConfirmation.id); return; }
     const delay = pendingIntentIntro.length * INTENT_TYPEWRITER_MS + INTENT_CARD_APPEAR_GAP_MS;
     const timer = window.setTimeout(() => setReadyIntentCardId(pendingIntentConfirmation.id), delay);
     return () => window.clearTimeout(timer);
@@ -1539,7 +1545,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
                   );
                 }
                 // 隐藏消息（意图确认的自动回答）：照常进入请求与历史，但不铺成用户气泡；
-                // 发送失败时照常显示，保住失败提示与重试入口。
+                // 发送失败时只显示状态，保住重试入口而不重复渲染回答气泡。
                 if (msg.hidden && !msg.sendState) return (
                   <HiddenMessageReveal key={`${conversationId ?? "draft"}-${i}-hidden`} index={i} advance={advance} />
                 );

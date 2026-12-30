@@ -28,6 +28,7 @@ export type ReportFileEvent = {
   size?: unknown;
   base64?: unknown;
   demo?: unknown;
+  dataTaskReceipt?: unknown;
 };
 
 export function isReportExtension(value: unknown): value is ReportExtension {
@@ -79,7 +80,7 @@ export function storeReportFile(event: ReportFileEvent, cloud?: { owner: string;
   const pending = cloud
     ? (async () => {
         if (event.demo || blob.size > 2_500_000 || cloudConversationAccount() !== cloud.owner || isCloudReportDeleted(cloud.owner,id)) return false;
-        const body = JSON.stringify({ id, name, format, base64, conversationId: cloud.conversationId, runId: cloud.runId });
+        const body = JSON.stringify({ id, name, format, base64, conversationId: cloud.conversationId, runId: cloud.runId, ...(typeof event.dataTaskReceipt === "string" ? { dataTaskReceipt: event.dataTaskReceipt } : {}) });
         // 同一份不可变文件允许一次网络失败重试，避免另生成一份、浪费用户额度。
         for (let attempt = 0; attempt < 2; attempt++) {
           if (getDemoMode() || cloudConversationAccount() !== cloud.owner) return false;

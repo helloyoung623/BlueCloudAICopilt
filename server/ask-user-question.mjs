@@ -17,7 +17,7 @@ export const ASK_USER_QUESTION_TOOL = {
             type: 'object',
             properties: {
               title: { type: 'string', description: '清晰的问题或需要确认的事项。' },
-              type: { type: 'string', enum: ['single', 'multiple', 'text'], description: '单个选择用 single；多个选择用 multiple；需要较长自由描述时用 text。查询天气缺城市时用 single 提供几个城市并允许其他。' },
+              type: { type: 'string', enum: ['single', 'multiple', 'text'], description: '单个选择用 single；多个选择或用户可同时勾选多个候选答案时用 multiple。候选项逐个放进 options，不能用逗号把候选堆在标题或 text 输入里；仅无法确定合理候选或确实需要自由描述时用 text。查询天气缺城市时用 single 提供几个城市并允许其他。' },
               options: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 5, description: '单选或多选的候选答案，不包括其他；连同其他最多 5 个选项，允许其他时最多提供 4 个候选答案。' },
               allowOther: { type: 'boolean', description: '选项题是否允许填写其他答案；其他也占用一个选项名额。' },
             },
@@ -40,6 +40,15 @@ export function plainClarificationQuestion(text) {
   return question
 }
 
+export function questionChoiceType(question) {
+  if(question?.type !== 'text' || !Array.isArray(question.options) || !question.options.some(o=>typeof o==='string'&&o.trim()))return question?.type
+  // The model explicitly returned candidates. Respect a clearly multi-select
+  // question even if it incorrectly labelled the schema as text; don't parse
+  // arbitrary commas in open-ended user input.
+  if(/多选|多个|多项|哪些|哪几|选择.{0,6}几|select multiple|choose multiple/i.test(question.title??''))return 'multiple'
+  if(/单选|选一个|选一项|哪个|哪一|哪座|哪种|choose one|select one/i.test(question.title??''))return 'single'
+  return 'text'
+}
 export function parseQuestionGroup(raw) {
   const data = typeof raw === 'string' ? JSON.parse(raw) : raw
   if (!data || !Array.isArray(data.questions) || data.questions.length < 1 || data.questions.length > 4) {
@@ -53,7 +62,8 @@ export function parseQuestionGroup(raw) {
     if (question.allowOther !== undefined && typeof question.allowOther !== 'boolean') {
       throw new Error('确认问题的其他选项无效')
     }
-    if (question.type === 'text') return { id: String(index), title, type: 'text', options: [], allowOther: false }
+    const type=questionChoiceType(question)
+    if (type === 'text') return { id: String(index), title, type: 'text', options: [], allowOther: false }
     if (!Array.isArray(question.options) || question.options.length < 1 || question.options.length > 5) {
       throw new Error('确认问题的选项数量必须为 1 至 5 个（包括其他）')
     }
@@ -66,7 +76,7 @@ export function parseQuestionGroup(raw) {
     if (regularOptions.length + Number(allowOther) > 5) {
       throw new Error('确认问题的选项数量必须为 1 至 5 个（包括其他）')
     }
-    return { id: String(index), title, type: question.type, options: regularOptions, allowOther }
+    return { id: String(index), title, type, options: regularOptions, allowOther }
   })
 }
 

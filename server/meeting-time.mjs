@@ -161,9 +161,12 @@ export function meetingTimeTurn(input) {
     if (input.continuation.source !== 'clarification' || input.continuation.known?.deterministicMeeting !== true) return null
     if (input.continuation.skipped) return { skipped: true }
     const answer = input.continuation.answers?.['0']?.text
-    // The full replacement request must actually occur in the user's current
-    // submission. Never reconstruct a time or city from a model/history.
-    if (typeof answer !== 'string' || !answer.trim() || !String(question ?? '').includes(answer.trim())) {
+    // Generic card routing preserves the original question in lastUserContent.
+    // The verified replacement must still occur in the actual current user
+    // submission, not an older user message or a model-generated summary.
+    const last=input.messages?.at(-1)
+    const submitted=input.messages?.length ? (last?.role==='user'?last.content:'') : question
+    if (typeof answer !== 'string' || !answer.trim() || !String(submitted ?? '').includes(answer.trim())) {
       return { clarification: '请完整重述来源城市、日期、时刻和目标城市。' }
     }
     question = answer.trim()

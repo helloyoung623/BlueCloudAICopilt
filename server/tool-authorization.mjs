@@ -1,3 +1,4 @@
+import {DATA_COMPUTE_NAME,dataTaskExecutionEnabled,dataTaskProductionEnabled} from './data-task-policy.mjs'
 import { continuesAutomationCreation, detectIntent, requestsAutomationCreation } from './intent.mjs'
 import { riskOf, testToolsEnabled } from './tool-policy.mjs'
 import { userUrls } from './web-reader.mjs'
@@ -7,6 +8,8 @@ import { forbidsWebResearch, forbidsAllWeb } from './research-task-profile.mjs'
 const scheduledReads = new Set(['get_current_time', 'calculate', 'get_weather', 'web_search', 'read_url', 'stock_quote'])
 export function modeAllows(name, input) {
   const risk = riskOf(name)
+  if(name===DATA_COMPUTE_NAME)return dataTaskExecutionEnabled()&&(!dataTaskProductionEnabled()||input.dataTaskProduction===true)&&input.dataTaskMode===true&&!input.scheduled&&!input.automationRun&&!input.automationSeed&&!input.demoMode&&!input.operationUnconfirmed&&!input.continuation
+  if(input.dataTaskMode===true)return false
   if (risk === 'unclassified' || (input.operationUnconfirmed && risk !== 'read')) return false
   if (input.scheduled) return risk === 'read' && scheduledReads.has(name)
   if (name === 'create_automation' && input.automationRun) return false
@@ -38,6 +41,7 @@ export function toolAccess(state, ctx = {}) {
     && modeAllows(name, input) && (!readOnly || riskOf(name) === 'read')
     && (name !== 'web_search' || !forbidsWebResearch(text))
     && (name !== 'load_skill' || ctx.skillToolEnabled === true)
+    && (name !== DATA_COMPUTE_NAME || (ctx.dataTaskEnabled===true&&(!input.dataTaskProduction||ctx.dataTaskLeaseVerified===true)&&typeof ctx.runAuthorizedDataTask==='function'))
   const mayCreate = enabled('create_automation') && !flags.automationBlocked
     && (!input.continuation || input.continuation.source === 'automation')
   const automationRequested = mayCreate

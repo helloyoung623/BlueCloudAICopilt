@@ -32,13 +32,13 @@ export type AgentEvent =
   | { type: "verify.start"; data: { attempt: number; label: string; summary?: string; title?: string } }
   | { type: "verify.retry"; data: { attempt: number; label: string; summary?: string; title?: string; note?: string } }
   | { type: "verify.check"; data: { reviewed: boolean; label: string } }
-  | { type: "verify.result"; data: { ok: boolean; retried?: boolean; note?: string } }
+  | { type: "verify.result"; data: { ok: boolean; retried?: boolean; note?: string; delivery?: "partial" | "failed" | "unknown" } }
   | { type: "answer.start"; data: Record<string, never> }
   | { type: "message.delta"; data: { text: string } }
   // 调研报告文件：正文之前下发，字节已经随事件带下来（base64），前端落到本机后再挂卡片。
-  | { type: "report.file"; data: { id: string; name: string; format: "docx" | "pdf" | "md"; mime: string; size: number; base64: string; demo?: boolean } }
+  | { type: "report.file"; data: { id: string; name: string; format: "docx" | "pdf" | "md"; mime: string; size: number; base64: string; demo?: boolean; dataTaskReceipt?: string } }
   | { type: "answer.end"; data: {sources?:AgentSource[];reportJobKey?:string} }
-  | { type: "run.end"; data: { text?: string; plainText?: string; usage?: unknown; sources?: AgentSource[]; followUps?: string[]; reportJobKey?:string; reportJobExisting?:boolean; questionRequired?: { id: string; questions: IntentQuestion[]; continuation?: { token: string; fields?: string[]; source?: string } } } }
+  | { type: "run.end"; data: { text?: string; plainText?: string; usage?: unknown; sources?: AgentSource[]; followUps?: string[]; reportJobKey?:string; reportJobExisting?:boolean; questionRequired?: { id: string; questions: IntentQuestion[]; intro?: string; continuation?: { token: string; fields?: string[]; source?: string } } } }
   | { type: "run.error"; data: { code?: string | number; message?: string; outcome?: "not_executed" | "executed" | "unknown"; retryable?: boolean } }
   | { type: string; data: Record<string, unknown> };
 
@@ -68,6 +68,9 @@ export type StreamChatOptions = {
   canSendMaterials?: () => boolean;
   operationUnconfirmed?: boolean;
   reportExport?: { conversationId: number; key: string };
+  dataTaskExport?: { conversationId: number; operationId: string };
+  dataTaskOperation?: { conversationId: number; operationId: string };
+  dataTaskScopeCurrent?: () => boolean;
   onEvent: (event: AgentEvent) => void;
 };
 
@@ -109,11 +112,11 @@ async function consumeSseResponse(response: Response, signal: AbortSignal, onEve
 export async function streamChat(options: StreamChatOptions): Promise<void> {
   const { messages, runId, signal, model, modelToken, demoMode, automationRun, automationSeed, workbench, continuation, conversationKey, reportExport, onEvent } = options
   const send = async (token?: string) => {
-    if ((options.turnContext && !options.contextCurrent?.()) || (options.materials && !options.canSendMaterials?.())) throw new DOMException("Aborted", "AbortError");
+    if ((options.turnContext && !options.contextCurrent?.()) || (options.materials && !options.canSendMaterials?.()) || (options.dataTaskOperation && !options.dataTaskScopeCurrent?.())) throw new DOMException("Aborted", "AbortError");
     try {
       return await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages, runId, ...(options.answerQuotes?.length ? { answerQuotes: options.answerQuotes } : {}), ...(options.turnContext ? { turnContext: options.turnContext } : {}), ...(options.personalMemoryRequest ? { personalMemoryRequest: options.personalMemoryRequest } : {}), ...(options.materials ? { materials: options.materials } : {}), ...(options.operationUnconfirmed ? { operationUnconfirmed: true } : {}), ...(model ? { model } : {}), ...(token ? { modelToken: token } : {}), ...(automationRun ? { automationRun: true } : {}), ...(automationSeed ? { automationSeed } : {}), ...(workbench ? { workbench: true } : {}), ...(continuation ? { continuation } : {}), ...(conversationKey ? { conversationKey } : {}), ...(reportExport ? { reportExport } : {}) }),
+        body: JSON.stringify({ messages, runId, ...(options.answerQuotes?.length ? { answerQuotes: options.answerQuotes } : {}), ...(options.turnContext ? { turnContext: options.turnContext } : {}), ...(options.personalMemoryRequest ? { personalMemoryRequest: options.personalMemoryRequest } : {}), ...(options.materials ? { materials: options.materials } : {}), ...(options.materials && options.dataTaskExport && !options.operationUnconfirmed ? { dataTaskExport: options.dataTaskExport } : {}), ...(options.dataTaskOperation && !options.operationUnconfirmed ? { dataTaskOperation: options.dataTaskOperation } : {}), ...(options.operationUnconfirmed ? { operationUnconfirmed: true } : {}), ...(model ? { model } : {}), ...(token ? { modelToken: token } : {}), ...(automationRun ? { automationRun: true } : {}), ...(automationSeed ? { automationSeed } : {}), ...(workbench ? { workbench: true } : {}), ...(continuation ? { continuation } : {}), ...(conversationKey ? { conversationKey } : {}), ...(reportExport ? { reportExport } : {}) }),
         signal,
       })
     } catch (error) {

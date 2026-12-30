@@ -369,7 +369,7 @@ test('双模型：第一个模型超时后换模型，但换模型不能吃掉�
   assert.equal(events.filter(event => event.event === 'run.error').length, 0)
   assert.ok(events.some(event => event.event === 'model.fallback'), '确实发生了换模型，应如实下发 model.fallback')
   assert.equal(events.filter(event => event.event === 'report.file').length, 1, '拿到资料就该出文件')
-  assert.match(textOf(events), /可下载 Word 文件/)
+  assert.doesNotMatch(textOf(events), /可下载 Word 文件|已根据本轮/)
 })
 
 test('双模型：预算已不够再试一次时，不再调用第二个模型，直接带已有资料进报告', async () => {
@@ -407,8 +407,8 @@ test('超时后强制补搜索也要看剩余预算：不够就不搜，如实�
   assert.equal(events.filter(event => event.event === 'report.file').length, 0, '没有资料不能出文件')
   assert.equal(events.filter(event => event.event === 'run.error').length, 0)
   // 区分「根本没执行检索」与「执行了但没结果」：这里是前者，不能说成「没有检索到资料」。
-  assert.match(textOf(events), /没有真正执行检索/)
-  assert.doesNotMatch(textOf(events), /没有检索到可确认的资料/)
+  assert.match(textOf(events), /本次检索未执行/)
+  assert.doesNotMatch(textOf(events), /未检索到可引用的资料/)
 })
 
 test('单模型：草稿超时后直接进报告，不发 model.fallback', async () => {
@@ -435,7 +435,7 @@ test('搜索失败 + 草稿超时：如实说明没有资料，不出文件', as
   assert.equal(events.filter(event => event.event === 'run.error').length, 0, '搜索失败不该被「模型调用超时」盖掉')
   assert.equal(reportCalls.length, 0)
   assert.equal(events.filter(event => event.event === 'report.file').length, 0)
-  assert.match(textOf(events), /没有检索到可确认的资料/)
+  assert.match(textOf(events), /未检索到可引用的资料/)
 })
 
 test('用户主动停止：不降级、不出文件、不发 run.error', async () => {
@@ -614,8 +614,8 @@ test('检索被剩余预算取消且没有任何来源：说明「检索没跑�
   assert.equal(reportCalls.length, 0, '没有资料就不该调模型整理报告')
   assert.equal(events.filter(event => event.event === 'report.file').length, 0, '没有资料不能出文件')
   assert.equal(events.filter(event => event.event === 'run.error').length, 0, '检索被预算取消不是接口错误')
-  assert.match(textOf(events), /检索没有在剩余时间内跑完/)
-  assert.doesNotMatch(textOf(events), /没有检索到可确认的资料/, '不能把「检索没跑完」说成「搜了没结果」')
+  assert.match(textOf(events), /检索没有在本次执行时间内完成/)
+  assert.doesNotMatch(textOf(events), /未检索到可引用的资料/, '不能把「检索没跑完」说成「搜了没结果」')
 })
 
 // ── 第九轮：同一次响应里的两次 web_search 必须各自重算预算 ────────────────────
@@ -655,7 +655,7 @@ test('同一响应两次 web_search：第一次成功、第二次慢，第二次
     `报告整理应在 ${RESERVE_DEADLINE_MS}ms 之前开始，实际 ${reportCalls[0].at}ms`,
   )
   assert.equal(events.filter(event => event.event === 'report.file').length, 1, '已拿到的资料应生成可下载文件')
-  assert.match(textOf(events), /可下载 Word 文件/)
+  assert.doesNotMatch(textOf(events), /可下载 Word 文件|已根据本轮/)
   assert.ok(elapsedMs < BUDGET_MS, `整轮应在预算内收尾，实际 ${elapsedMs}ms`)
 })
 
@@ -675,7 +675,7 @@ test('同一响应两次 web_search：第一次慢失败、第二次可支配时
   assert.equal(events.filter(event => event.event === 'run.error').length, 0)
   assert.equal(reportCalls.length, 0, '没有资料就不该调模型整理报告')
   assert.equal(events.filter(event => event.event === 'report.file').length, 0, '没有资料不能出文件')
-  assert.match(textOf(events), /检索没有在剩余时间内跑完/)
+  assert.match(textOf(events), /检索没有在本次执行时间内完成/)
   assert.ok(elapsedMs < BUDGET_MS)
 })
 
@@ -742,7 +742,7 @@ test('报告搜索：Google 抛原生 TimeoutError 后回退 Bing，照常整理
   assert.equal(events.filter(event => event.event === 'run.error').length, 0)
   assert.equal(reportCalls.length, 1, 'Bing 拿到来源后报告整理必须发生')
   assert.equal(events.filter(event => event.event === 'report.file').length, 1, '应生成可下载文件')
-  assert.match(textOf(events), /可下载 Word 文件/)
+  assert.doesNotMatch(textOf(events), /可下载 Word 文件|已根据本轮/)
   const runEnd = events.find(event => event.event === 'run.end')
   assert.ok(runEnd.data.sources.some(source => source.url === 'https://example.com/bing-fallback'))
 })
@@ -801,7 +801,7 @@ test('时效性③ 只拿到旧资料：聊天正文和下载文件都说明时�
   const file = fileTextOf(events)
   assert.match(chat, /只能反映当时的情况，不能代表当前现状/, '聊天正文要说清旧资料的时间局限')
   assert.match(file, /只能反映当时的情况，不能代表当前现状/, '下载文件也要说清，不能只在网页上提示')
-  assert.match(chat, /没有补充未经检索证实的新资料/, '明说不伪造新资料')
+  assert.doesNotMatch(chat, /没有补充未经检索证实的新资料/, '具体年份限制保留，省略固定承诺')
   assert.equal(events.filter(event => event.event === 'run.error').length, 0)
 })
 
@@ -826,7 +826,7 @@ test('时效性⑤ 检索失败：不出报告、不伪造资料，如实说明�
 
   assert.equal(reportCalls.length, 0, '没资料时不能调模型整理报告')
   assert.equal(events.filter(event => event.event === 'report.file').length, 0, '没资料不能出文件')
-  assert.match(textOf(events), /没有检索到可确认的资料/)
+  assert.match(textOf(events), /未检索到可引用的资料/)
   assert.equal(events.filter(event => event.event === 'run.error').length, 0)
 })
 
@@ -964,7 +964,7 @@ test('时效性⑬ 当年+旧+无日期混合：正文与文件分别说明旧�
   assert.match(file, /早于 \d{4} 年/, '下载文件也要说明旧资料的局限')
   assert.match(file, /未标注发布时间/, '下载文件也要说明无日期资料的局限')
   // 发布时间只是来源标注的时间，不等于内容已经核实。
-  assert.match(chat, /发布时间.*不等于.*核实|发布时间.*不代表.*核实/, '不能把发布时间等同于内容已核实')
+  assert.doesNotMatch(chat, /已核实其真实性|已确认无误/, '不能把发布时间等同于内容已核实')
   assert.match(file, /发布时间.*不等于.*核实|发布时间.*不代表.*核实/)
   assert.doesNotMatch(chat, /全部资料.*早于|所有资料.*早于/, '三类来源混合时不能断言全部是旧资料')
   assert.equal(events.filter(event => event.event === 'run.error').length, 0)
@@ -1183,7 +1183,7 @@ test('时效性㉒ 整理只给跨年拼接句：如实降级为资料标题', a
   })
 
   const chat = textOf(events)
-  assert.match(chat, /只列本轮检索到的资料标题/)
+  assert.match(chat, /只整理出资料清单/)
   assert.doesNotMatch(chat, /2023 年到 2025 年销量由 800 万辆增至 1100 万辆 \[1\]\[3\]/)
   assert.equal(events.filter(event => event.event === 'report.file').length, 1)
 })

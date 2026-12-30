@@ -332,18 +332,17 @@ test('fallbackReport：只列真实来源标题，草稿（哪怕写着「一万
     draft: '2026 年国内大模型市场规模达到一万亿元。具体幅度以官方公告为准。短。',
   })
   assert.equal(report.complete, false)
-  assert.equal(report.title, '国内大模型市场规模 调研报告')
+  assert.equal(report.title, '国内大模型市场规模 资料清单')
   assert.deepEqual(report.sections.map(section => section.heading), ['检索到的资料（仅标题，未读取正文）'])
   assert.deepEqual(report.sections[0].points.map(point => point.text), SOURCES.map(source => source.title))
   assert.deepEqual(report.sections[0].points.map(point => point.sources), [[1], [2], [3]])
   // 摘要固定说明没完成归纳，绝不摘抄草稿，更不会出现被否定的那句。
   assert.doesNotMatch(report.summary, /一万亿元|近期|具体幅度/)
-  assert.match(report.summary, /没有完成可核对的归纳/)
-  assert.match(report.limitations[0], /结构化整理没有完成/)
+  assert.match(report.summary, /未能形成有依据/)
+  assert.match(report.limitations[0], /尚未完成资料归纳/)
   assert.ok(report.limitations.includes(REPORT_BASIS_NOTE))
-  // 草稿只能进「未核实」并且带明确前缀。
-  assert.deepEqual(report.uncertain.map(item => item.split('：')[0]), ['未核实（助手草稿，未能对应到检索资料）', '未核实（助手草稿，未能对应到检索资料）'])
-  assert.match(report.uncertain[0], /一万亿元/)
+  assert.deepEqual(report.uncertain, [])
+  assert.doesNotMatch(JSON.stringify(report), /一万亿元|具体幅度/)
 })
 
 test('deriveReportTitle：去掉请求前缀，补「调研报告」，空话兜底', () => {
@@ -355,32 +354,24 @@ test('deriveReportTitle：去掉请求前缀，补「调研报告」，空话兜
   assert.equal(deriveReportTitle('最近三个月的行业情况。'), '最近三个月的行业情况 调研报告')
 })
 
-test('renderReportHtml：带 [n]、依据范围说明、参考来源、转义 HTML，演示模式有横幅', () => {
+test('renderReportHtml：结论优先，真实来源具名引用，文件编号不进聊天，保留具体限制', () => {
   const report = normalizeReport({
     title: '价格 <script>alert(1)</script> 报告',
     summary: '多家厂商将旗舰模型 API 价格下调约 50%。',
     sections: [{ heading: '价格变化', points: [{ text: '多家厂商将旗舰模型 API 价格下调约 50% <b>相关报道</b>', sources: [1] }] }],
     limitations: ['没有拿到官方定价页面'],
   }, { question: 'q', sources: SOURCES })
-  assert.ok(report, '示例要点应能通过证据核对')
+  assert.ok(report)
   const html = renderReportHtml(report, { sources: SOURCES, formats: ['docx', 'pdf'] })
-  assert.match(html, /已根据本轮检索到的标题与摘要整理成/)
-  assert.match(html, /可下载 Word \/ PDF 文件/)
-  assert.ok(html.includes(REPORT_BASIS_NOTE))
-  assert.match(html, /<li>多家厂商将旗舰模型 API 价格下调约 50% &lt;b&gt;相关报道&lt;\/b&gt; \[1\]<\/li>/)
-  assert.match(html, /<h3>参考来源<\/h3>/)
-  assert.match(html, /<li>国产大模型价格战持续，多家厂商下调 API 价格<\/li>/)
-  assert.match(html, /来源编号与上文 \[n\] 一一对应/)
-  // 依据说明里会出现「不代表已核实其真实性」，所以只禁止「声称已核实」的说法。
-  assert.match(html, /不代表已核实其真实性/)
-  assert.doesNotMatch(html, /已核实(?:的)?(?:结论|事实)|经核实|已确认无误/)
-  assert.doesNotMatch(html, /<script>/)
-  assert.match(html, /&lt;script&gt;/)
-  assert.doesNotMatch(html, /演示模式/, '真实来源不该有演示横幅')
-
+  assert.ok(html.startsWith('<h3>结论摘要</h3>'))
+  assert.ok(html.includes('&lt;b&gt;相关报道&lt;/b&gt;'))
+  assert.ok(html.includes('<a href="https://example.com/price">国产大模型价格战持续，多家厂商下调 API 价格</a>'))
+  assert.match(html, /未读取网页正文/)
+  assert.match(html, /没有拿到官方定价页面/)
+  assert.doesNotMatch(html, /已根据本轮|可下载|参考来源|来源编号|\[\d+\]|<script>|演示模式/)
   const demoHtml = renderReportHtml(report, { sources: SOURCES, demo: true, formats: [] })
   assert.match(demoHtml, /【演示模式】/)
-  assert.match(demoHtml, /不要当作正式结论或对外引用/)
+  assert.match(demoHtml, /不应作为正式依据/)
   assert.doesNotMatch(demoHtml, /可下载/)
 })
 
@@ -408,11 +399,9 @@ test('normalizeReport：资料没说幅度时，「三倍 / 百分之九 / 一�
     assert.match(report.summary, /官方回应价格战/)
 
     const html = renderReportHtml(report, { sources: PRICE_SOURCES })
-    const noteIndex = html.indexOf('资料不足（[1]')
-    const claimIndex = html.indexOf(claim)
-    assert.ok(noteIndex >= 0, `应给出资料不足说明：${html}`)
-    assert.ok(claimIndex > noteIndex, `编造的幅度只能出现在资料不足清单里：${claim}`)
-    assert.doesNotMatch(html, new RegExp(`<li>${claim} \\[1\\]</li>`))
+    assert.match(html, /现有资料未提供「(?:三倍|百分之九|一半)」的依据/)
+    assert.ok(!html.includes(claim), '不能复述不实草稿')
+    assert.doesNotMatch(html, /\[\d+\]/)
   }
 })
 
@@ -495,8 +484,8 @@ test('normalizeReport：资料写「下降20%」时「上涨20%」不能当结�
   assert.doesNotMatch(body, /<li>国产大模型价格上涨20% \[1\]<\/li>/)
   const summary = /<h3>结论摘要<\/h3><p>([\s\S]*?)<\/p>/.exec(body)?.[1] ?? ''
   assert.doesNotMatch(summary, /上涨/, '摘要不能沿用相反结论')
-  assert.match(body, /国产大模型价格下降20%/, '兜底报告要列出可追溯的来源原文标题')
-  assert.match(body, /未核实（助手草稿/, '草稿里的相反说法只能进未核实')
+  assert.match(body, /只整理出资料清单，尚不能形成有依据的调研结论/)
+  assert.doesNotMatch(body, /未核实（助手草稿|国产大模型价格上涨20%/)
 })
 
 test('normalizeReport：相反的说法进「资料不足」，同段其他有依据的要点保留', () => {
@@ -523,7 +512,9 @@ test('normalizeReport：相反的说法进「资料不足」，同段其他有�
 
   const body = renderReportHtml(report, { sources })
   assert.doesNotMatch(body, /<li>国产大模型价格上涨20% \[1\]<\/li>/)
-  assert.match(body, /资料不足与不确定之处/)
+  assert.match(body, /资料限制/)
+  assert.match(body, /现有资料原文为「国产大模型价格下降20%」/)
+  assert.doesNotMatch(body, /国产大模型价格上涨20%/)
 })
 
 test('normalizeReport：要点有依据但摘要方向相反时，摘要改用已通过要点拼句', () => {
@@ -714,6 +705,6 @@ test('真实报告入口把复杂度容量传给模型请求、证据校验、�
     const text=Buffer.from(file.base64,'base64').toString('utf8')
     assert.equal((text.match(/^## 维护专题/gm)??[]).length,expected)
     assert.match(text,new RegExp('\\['+profile.sources+'\\] 设备维护资料 '+profile.sources))
-    if(expected===10)assert.match(answer.text,new RegExp('设备维护资料 \\['+profile.sources+'\\]'))
+    if(expected===10)assert.ok(answer.text.includes('https://example.invalid/capacity/'+profile.sources))
   }
 })

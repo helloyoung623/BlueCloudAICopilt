@@ -1,3 +1,4 @@
+import { evidenceOfPage, publicToolProjection, relevantPassages } from './evidence-context.mjs'
 import { executionBudget } from './execution-budget.mjs'
 import { toolAccess } from './tool-authorization.mjs'
 import { readPage, validateTarget } from './web-reader.mjs'
@@ -55,7 +56,9 @@ export function articleExcerpt(page,item,limit) {
   if(matches<2 && !(title.length>=8&&text.includes(title)&&matches>=1))return null
   const extra=(title?text.replaceAll(title,''):text).replaceAll(summary,'')
   if(extra.length<80)return null
-  return {url:item.url,text:page.text.slice(0,limit),truncated:Boolean(page.truncated||page.text.length>limit)}
+  const selected=relevantPassages(evidenceOfPage(page),item.title+' '+(item.summary??''),limit)
+  return {url:item.url,text:selected.text,truncated:Boolean(page.truncated||selected.omitted),sources:[{title:item.title,url:item.url,kind:'web'}],
+    ...(page.archive?{archive:page.archive}:{}),...(selected.omitted?{passages:selected.ranges,originalChars:selected.originalChars}:{})}
 }
 
 export function newsArticleNote(log) {
@@ -93,7 +96,7 @@ export async function readNewsArticles(ctx,state,{reader=readPage}={}) {
     if(stopped()||!access.allows('read_url',{url:item.url}))return {ok:false,output:{error:'本次阅读未执行'}}
     return budget.run('read_url',{url:item.url},{access,searchTimeoutMs:timeoutMs},async(_name,args,options)=>{
       try {
-        const page=await reader(args.url,{signal:options.toolSignal,timeoutMs:options.searchTimeoutMs,maxTimeoutMs:profile.readTimeoutMs,maxChars:profile.pageChars})
+        const page=await reader(args.url,{signal:options.toolSignal,timeoutMs:options.searchTimeoutMs,maxTimeoutMs:profile.readTimeoutMs,maxChars:profile.pageChars,retainText:true})
         const excerpt=articleExcerpt(page,item,profile.excerptChars)
         return excerpt?{ok:true,output:excerpt}:{ok:false,output:{error:'无法确认网页与该报道匹配，仅使用摘要'}}
       } catch {return {ok:false,output:{error:'未能读取网页正文，仅使用摘要'}}}
@@ -107,7 +110,7 @@ export async function readNewsArticles(ctx,state,{reader=readPage}={}) {
     ctx.emit('tool.result',{callId:call.id,name:'read_url',round,label:labels[i],ok:Boolean(result.ok),
       output:result.ok?{url:item.url,characters:output.text.length,truncated:output.truncated}:output})
     log.push({name:'read_url',ok:Boolean(result.ok),output,raw:call.function.arguments,newsArticle:true})
-    conversation.push({role:'tool',tool_call_id:call.id,content:JSON.stringify(output)})
+    conversation.push({role:'tool',tool_call_id:call.id,content:JSON.stringify(result.ok?publicToolProjection(output):output)})
   })
   return {execution:budget.snapshot(),toolLog:log,conversation,step:round+1}
 }

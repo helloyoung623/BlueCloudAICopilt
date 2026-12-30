@@ -62,7 +62,7 @@ test('material report produces real Markdown, DOCX and PDF with literal provenan
   const actual=prepareMaterialExtracts(raw(point(1,dangerous,'P1')),bundle({...docx,docx:{...docx.docx,blocks:[{anchor:'P1',text:dangerous}]}}))
   const {report,sources}=actual
   const rendered=renderReportHtml(report,{sources,demo:true,formats:['docx','md','pdf']})
-  assert.match(rendered,/材料文字|实际读取的材料/)
+  assert.match(rendered,/仅依据提供的材料，未联网核验/)
   assert.match(rendered,/P1/)
   assert.match(rendered,/&lt;img/)
   assert.doesNotMatch(rendered,/<img|实时检索|完整链接/)

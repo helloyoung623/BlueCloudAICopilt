@@ -26,12 +26,12 @@ function textStream(text) {
   return sseStream({ content: text })
 }
 
-async function runChat(body, { modelScript }) {
+async function runChat(body, { modelScript, externalFetch }) {
   const originalFetch = globalThis.fetch
   let streamCalls = 0
   globalThis.fetch = async (input, options) => {
     const url = new URL(input)
-    const payload = JSON.parse(options.body ?? '{}')
+    const payload = JSON.parse(options?.body ?? '{}')
     if (url.hostname === 'icons.kubai.design') return Response.json({ data: [] })
     if (url.hostname === 'localhost') {
       if (!payload.stream) {
@@ -42,6 +42,7 @@ async function runChat(body, { modelScript }) {
       }
       return modelScript(streamCalls++, payload)
     }
+    if(externalFetch)return externalFetch(url,options)
     throw new Error(`Unexpected request: ${url.hostname}`)
   }
   try {
@@ -188,4 +189,85 @@ test('「立即执行」与新建任务弹窗不受影响', async () => {
   assert.equal(dialog.some(e => e.data?.questionRequired), false)
   assert.equal(dialog.find(e => e.event === 'tool.result')?.data.output.created, true)
   assert.equal(dialog.find(e => e.event === 'tool.result')?.data.output.automation.time, '09:00')
+})
+
+
+test('普通意图结构化多选续接真实内部入口：保留原调研任务、确认选项、拒绝重复追问',async()=>{
+ const original='请按我先确认的景点类型整理近期重庆和北京景点开放动态成表格'
+ const title='希望包含哪些类型的景点？'
+ const q={title,type:'text',options:['自然风光','历史文化','美术馆'],allowOther:true}
+ const first=await runChat({messages:[{role:'user',content:original}]},{
+   modelScript:()=>toolCallStream('ask_user_question',{questions:[q]})
+ })
+ const card=first.at(-1).data.questionRequired
+ assert.ok(card,JSON.stringify(first))
+ assert.equal(card.questions[0].type,'multiple')
+ assert.deepEqual(card.questions[0].options,q.options)
+ assert.equal(card.intro,'')
+ assert.equal(first.at(-1).data.text,title)
+ const signed=readContinuationToken(card.continuation.token)
+ assert.equal(signed.originalRequest,original)
+ const body={messages:[
+   {role:'user',content:original},{role:'assistant',content:first.at(-1).data.text},
+   {role:'user',content:title+'\n自然风光、历史文化'}
+ ],continuation:{token:card.continuation.token,answers:{'0':{values:['自然风光','历史文化'],text:'',other:'',otherSelected:false,skipped:false}}}}
+ let repeated=false,sawTask=false
+ const outcome=await runChat(body,{modelScript:(_n,payload)=>{
+   const summary=payload.messages.find(m=>m.role==='user'&&m.content.includes('confirmedAnswers'))
+   if(summary){assert.ok(summary.content.includes(original));assert.ok(summary.content.includes('自然风光'));assert.ok(summary.content.includes('历史文化'));sawTask=true}
+   if(!repeated&&summary){repeated=true;return toolCallStream('ask_user_question',{questions:[q]})}
+   return textStream('<p>已依据选中的自然风光、历史文化整理重庆和北京的景点表格。</p>')
+ }})
+ assert.equal(outcome.find(e=>e.event==='intent.mode')?.data.mode,'research')
+ assert.ok(sawTask);assert.ok(repeated)
+ assert.equal(outcome.some(e=>e.data?.questionRequired),false,'不能再次弹出已回答的相同问题')
+ assert.equal(outcome.some(e=>e.event==='run.error'),false)
+ assert.match(outcome.find(e=>e.event==='run.end')?.data?.text,/自然风光、历史文化/)
+ const invalid=await runChat({...body,continuation:{...body.continuation,token:card.continuation.token+'invalid'}},{modelScript:()=>{throw Error('invalid answer must not call provider')}})
+ assert.equal(invalid.length,0)
+ const mismatched=await runChat({...body,continuation:{...body.continuation,answers:{'0':{values:['自然风光','伪造候选']}}}},{modelScript:()=>{throw Error('unlisted answer must not call provider')}})
+ assert.equal(mismatched.length,0)
+})
+
+
+test('实际聊天入口的已签名时间与天气确认完整重述可继续执行，不再原地重复发卡',async()=>{
+ const cases=[
+  {original:'北京时间9点，伦敦几点',filled:'北京时间2026-12-30 09:00，伦敦几点',kind:'deterministicMeeting',expected:/伦敦 2026-12-30 01:00/},
+  {original:'对比北京和上海的天气',filled:'对比当前北京和上海的气温，哪个城市更热',kind:'deterministicWeather',expected:/上海的所选气温最高（20°C）/},
+ ]
+ for(const item of cases){
+  let modelCalls=0
+  const weatherRequests=[]
+  const modelScript=()=>{modelCalls++;throw Error('deterministic exact turn must not call main model')}
+  const externalFetch=async u=>{
+   weatherRequests.push(u.hostname)
+   if(u.hostname==='geocoding-api.open-meteo.com'){
+     const name=u.searchParams.get('name'),beijing=name==='Beijing, China'
+     assert.ok(beijing||name==='Shanghai, China',name)
+     return Response.json({results:[{name:beijing?'北京':'上海',country:'中国',latitude:beijing?40:31,longitude:beijing?116:121,population:100}]})
+   }
+   assert.equal(u.hostname,'api.open-meteo.com')
+   assert.equal(u.searchParams.get('forecast_days'),'1')
+   const temp=u.searchParams.get('latitude')==='40'?10:20
+   return Response.json({timezone:'Asia/Shanghai',current:{time:'2026-12-30T12:00',temperature_2m:temp,weather_code:0},daily:{time:['2026-12-30'],temperature_2m_max:[temp+5],temperature_2m_min:[temp-5],weather_code:[0],precipitation_probability_max:[0]}})
+  }
+  const first=await runChat({messages:[{role:'user',content:item.original}]},{modelScript,externalFetch})
+  const end=first.at(-1).data,card=end.questionRequired
+  assert.ok(card,JSON.stringify(first));assert.equal(card.questions[0].type,'text')
+  assert.equal(readContinuationToken(card.continuation.token).known[item.kind],true)
+  assert.equal(readContinuationToken(card.continuation.token).originalRequest,item.original)
+  const body={messages:[{role:'user',content:item.original},{role:'assistant',content:end.text},{role:'user',content:card.questions[0].title+'\n'+item.filled}],
+    continuation:{token:card.continuation.token,answers:{'0':{text:item.filled,values:[],other:'',otherSelected:false,skipped:false}}}}
+  const second=await runChat(body,{modelScript,externalFetch})
+  assert.equal(second.some(e=>e.data?.questionRequired),false,JSON.stringify(second))
+  assert.equal(second.some(e=>e.event==='run.error'),false,JSON.stringify(second))
+  assert.match(second.at(-1).data.text,item.expected)
+  assert.equal(second.filter(e=>e.event==='tool.call').length,item.kind==='deterministicWeather'?2:0)
+  assert.equal(weatherRequests.length,item.kind==='deterministicWeather'?4:0)
+  if(item.kind==='deterministicWeather')assert.equal(second.find(e=>e.event==='verify.result')?.data.ok,true)
+  assert.equal(modelCalls,0)
+  const modified=await runChat({...body,messages:[...body.messages.slice(0,-1),{role:'user',content:'其他无关内容'}]},{modelScript,externalFetch})
+  assert.deepEqual(modified,[],'结构化回答同真实当前提交不匹配时禁止续接')
+  assert.equal(modelCalls,0)
+ }
 })

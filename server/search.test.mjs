@@ -417,3 +417,16 @@ test('分类搜索实际使用指定新闻关键词，Google纯标题不能冒�
     assert.match(result.output.notice,/发布时间不等于事件发生时间/)
   }finally{globalThis.fetch=original}
 })
+
+test('Google RSS preserves real article URL and publisher hints, diversifies by publisher homepage without inventing original links',async()=>{
+  const original=globalThis.fetch
+  const item=(id,publisher,home)=>'<item><title>独立标题 '+id+'</title><link>https://news.google.com/articles/'+id+'</link><source url="'+home+'">'+publisher+'</source><description>这是该报道提供的独立摘要内容，用于公开资料检索。</description></item>'
+  globalThis.fetch=async()=>new Response('<rss><channel>'+item('one','媒体甲','https://publisher-one.org/a')+item('two','甲媒体别名','https://publisher-one.org/b')+item('three','媒体乙','https://publisher-two.org')+'</channel></rss>')
+  try{
+    const r=await executeTool('web_search',{query:'公开趋势',count:2})
+    assert.equal(r.ok,true)
+    assert.deepEqual(r.output.results.map(x=>x.url),['https://news.google.com/articles/one','https://news.google.com/articles/three'])
+    assert.deepEqual(r.output.results.map(x=>x.publisherHomepage),['https://publisher-one.org','https://publisher-two.org'])
+    assert.deepEqual(r.output.sources.map(x=>x.url),r.output.results.map(x=>x.url))
+  }finally{globalThis.fetch=original}
+})

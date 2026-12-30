@@ -96,7 +96,8 @@ test('业务结果与流状态并存，日志不带正文、查询、参数，�
     assert.equal(logs.length, Number(enabled))
     if (enabled) {
       const row = JSON.parse(logs[0])
-      assert.equal(row.outcome, 'completed')
+      assert.equal(row.streamOutcome, 'completed')
+      assert.equal(row.outcome, 'error')
       assert.deepEqual(row.taskOutcome, taskOutcomeOf(res))
       assert.doesNotMatch(logs[0], /sensitive|private|本次处理结果/)
     }

@@ -7,6 +7,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { stripHtml } from './clarification.mjs'
 import { requestsAutomationCreation } from './intent.mjs'
+import { isOtherOption } from '../src/app/chat/intent-options.mjs'
+import { riskOf } from './tool-policy.mjs'
 
 const TOKEN_TTL_MS = 30 * 60 * 1000
 let processSecret = null
@@ -26,7 +28,9 @@ export function signContinuationToken(payload) {
 
 export function readContinuationToken(token) {
   try {
-    const [body, signature] = String(token ?? '').split('.')
+    const parts=String(token ?? '').split('.')
+    if(parts.length!==2)return null
+    const [body,signature]=parts
     if (!body || !signature) return null
     const expected = createHmac('sha256', signingSecret()).update(body).digest()
     const supplied = Buffer.from(signature, 'base64url')
@@ -48,6 +52,49 @@ function answerValues(answer) {
   return values.filter(value => value !== '其他' && value !== '已跳过')
 }
 
+// New generic question cards carry a signed original request and explicit
+// question schema, rather than treating the flattened answer as a new task.
+export function clarificationContinuation(state, questions, intro) {
+  const previous=state?.input?.continuation
+  const original=previous?.originalRequest??state?.input?.lastUserContent
+  if(typeof original!=='string'||!original.trim()||original.length>20000)return {}
+  const priorEffect=previous?.priorEffect===true||state?.toolLog?.some(entry=>riskOf(entry.name)!=='read'&&(entry.ok||entry.approvalId&&entry.notExecuted!==true))
+  return { originalRequest:original, questionSchema:questions, cardIntro:stripHtml(intro),
+    ...(typeof state?.input?.approvalOwner==='string'?{owner:state.input.approvalOwner}:{}),
+    ...(priorEffect?{priorEffect:true}:{}),
+    confirmedAnswers:Array.isArray(previous?.confirmedAnswers)?previous.confirmedAnswers:[] }
+}
+function canonicalAnswers(questions, raw, skipped) {
+  if(!Array.isArray(questions)||questions.length===0||questions.length>4||!raw||typeof raw!=='object'||Array.isArray(raw))return null
+  if(Object.keys(raw).some(id=>!questions.some(q=>q.id===id)))return null
+  const records=[]
+  for(const q of questions){
+    const a=raw[q.id]
+    if(!a||typeof a!=='object')return null
+    if(a.skipped===true){records.push({title:q.title,skipped:true});continue}
+    const values=a.values??[]
+    if(!Array.isArray(values)||values.some(v=>typeof v!=='string')||new Set(values).size!==values.length)return null
+    const other=a.otherSelected===true&&typeof a.other==='string'?a.other.trim():''
+    const text=typeof a.text==='string'?a.text.trim():''
+    if(q.type==='text'){
+      if(!text||text.length>2000||values.length||other)return null
+      records.push({title:q.title,text})
+    }else{
+      if(text||values.some(v=>!q.options?.includes(v)||isOtherOption(v))||other.length>2000||(other&&!q.allowOther))return null
+      const chosen=[...values,...(other?[other]:[])]
+      if(!chosen.length||(q.type==='single'&&chosen.length!==1))return null
+      records.push({title:q.title,values:chosen})
+    }
+  }
+  if(records.some(r=>r.skipped)!==skipped)return null
+  return records
+}
+const normalizedTitle=title=>stripHtml(title).replace(/[。？?！!：:、，,。\s]/g,'').toLowerCase()
+export function remainingClarificationQuestions(questions, continuation) {
+  const done=new Set((continuation?.confirmedAnswers??[]).filter(a=>!a.skipped).map(a=>normalizedTitle(a.title)))
+  return questions.filter(q=>!done.has(normalizedTitle(q.title)))
+}
+
 /** 结构化提交是否与会话状态吻合：卡片确实存在、回答确实发出、之前确实有真实任务请求。 */
 export function verifyContinuationSubmission(body, messages = []) {
   const sub = body?.continuation
@@ -60,10 +107,23 @@ export function verifyContinuationSubmission(body, messages = []) {
   if (last?.role !== 'user' || preceding?.role !== 'assistant') return null
   const assistantText = stripHtml(preceding.content)
   // 上一条助手必须确实是一条确认/追问（而不是随意一句正常回答）
-  if (!/[?？]/.test(assistantText) && !/确认|选择|补充|提供/.test(assistantText)) return null
+  if (typeof token.cardIntro==='string') {
+    if(assistantText!==token.cardIntro)return null
+  } else if (!/[?？]/.test(assistantText) && !/确认|选择|补充|提供/.test(assistantText)) return null
   const userText = String(last.content ?? '')
   const skipped = sub.skipped === true
-  if (skipped) {
+  let confirmedAnswers
+  if(Array.isArray(token.questionSchema)){
+    const records=canonicalAnswers(token.questionSchema,sub.answers,skipped)
+    if(!records)return null
+    const expected=records.map(r=>r.title+'\n'+(r.skipped?'已跳过':r.text??r.values.join('、'))).join('\n\n')
+    // Historical deterministic resolver tests / clients send a single explicit
+    // text answer without the title. The signed question and exact text still
+    // establish correspondence, and cannot smuggle a different response.
+    if(userText.trim()!==expected.trim()&&!(records.length===1&&records[0].text&&userText.trim()===records[0].text))return null
+    confirmedAnswers=[...(Array.isArray(token.confirmedAnswers)?token.confirmedAnswers:[]),...records]
+    if(JSON.stringify(confirmedAnswers).length>40000)return null
+  } else if (skipped) {
     if (!/跳过|无法创建|不能创建/.test(userText)) return null
   } else {
     const answers = sub.answers && typeof sub.answers === 'object' ? sub.answers : {}
@@ -76,6 +136,10 @@ export function verifyContinuationSubmission(body, messages = []) {
   if (token.source === 'automation' && !hadRequest) return null
   return {
     ...token,
+    ...(token.source==='clarification'?{
+      originalRequest:typeof token.originalRequest==='string'?token.originalRequest:String(list.at(-3)?.role==='user'?list.at(-3).content:''),
+      confirmedAnswers:confirmedAnswers??Object.entries(sub.answers??{}).map(([id,a])=>({title: id,values:answerValues(a),skipped:a?.skipped===true})),
+    }:{}),
     answers: sub.answers && typeof sub.answers === 'object' ? sub.answers : {},
     skipped,
   }

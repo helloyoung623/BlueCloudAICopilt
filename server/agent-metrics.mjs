@@ -125,6 +125,10 @@ export async function observeRun(route, res, run, {
       case 'tool.result':
         if (data?.ok === true) row.toolOk++
         if (data?.ok === false) row.toolFailed++
+        if(data?.name==='read_url'&&['article','aggregate','failed'].includes(data.output?.readStatus)){
+          row.readPages??={article:0,aggregate:0,failed:0}
+          row.readPages[data.output.readStatus]++
+        }
         if (data?.name === 'report' && Array.isArray(data.output?.failed)) row.reportFormatsFailed += data.output.failed.length
         break
       case 'report.file': row.reportFiles++; break
@@ -133,10 +137,10 @@ export async function observeRun(route, res, run, {
         row.outcome = 'error'
         // Only fixed classifications plus scalar timing; never log model
         // identifiers, URLs, response bodies, user text or raw errors.
-        if (data?.diagnostic?.reason === 'MODEL_CALL_TIMEOUT') {
+        if (['MODEL_CALL_TIMEOUT','STREAM_ENDED_EARLY','EMPTY_MODEL_RESPONSE','HTTP_429','HTTP_AUTH','HTTP_404','HTTP_4XX','HTTP_5XX','NETWORK','MODEL_OTHER'].includes(data?.diagnostic?.reason)) {
           const d = data.diagnostic
           row.modelFailure = {
-            reason: 'MODEL_CALL_TIMEOUT',
+            reason: d.reason,
             ...(MODEL_PHASES.has(d.phase) ? { phase: d.phase } : {}),
             ...Object.fromEntries(['elapsedMs','firstByteMs','receivedBytes']
               .filter(key => validCount(d[key]) || (key === 'firstByteMs' && d[key] === null))
@@ -185,6 +189,9 @@ export async function observeRun(route, res, run, {
       const outcome = task.finish(res.statusCode)
       outcomes.set(res, outcome)
       row.taskOutcome = outcome
+      // SSE end means transport completion, not an accomplished task.
+      if(row.outcome==='completed'&&outcome.status==='partial'){row.streamOutcome='completed';row.outcome='partial'}
+      if(row.outcome==='completed'&&['failed','unsupported'].includes(outcome.status)){row.streamOutcome='completed';row.outcome='error'}
     }
     if (enabled && started) {
       try {

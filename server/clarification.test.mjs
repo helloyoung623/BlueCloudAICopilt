@@ -93,3 +93,39 @@ test('判定提示词明确排除顺带追问、反问句和引用里的问句',
   assert.match(messages[1].content, /希望每天几点执行/)
   assert.match(messages[1].content, /create_automation/)
 })
+
+test('公开简单并列清单以分组作列头，详细字段不强制转置且保留引用', async()=>{
+  const {publicDiscoveryListColumns,pivotPublicDiscoveryList}=await import('./clarification.mjs')
+  assert.deepEqual(publicDiscoveryListColumns('重庆和北京的景点整理成表格'),['重庆','北京'])
+  assert.deepEqual(publicDiscoveryListColumns('整理上海和杭州的博物馆，给我一个表格'),['上海','杭州'])
+  assert.deepEqual(publicDiscoveryListColumns('重庆和北京的景点整理成表格，注明门票、开放时间'),[])
+  assert.deepEqual(publicDiscoveryListColumns('重庆和北京的景点整理成表格，列名为城市、景点'),[])
+  const table='<table><thead><tr><th>城市</th><th>景点</th></tr></thead><tbody><tr><td>重庆</td><td>洪崖洞 [1]</td></tr><tr><td>北京</td><td><a href="https://example.invalid/bj">故宫</a> [2]</td></tr><tr><td>重庆</td><td>大足石刻 [3]</td></tr></tbody></table>'
+  const result=pivotPublicDiscoveryList(table,['重庆','北京'])
+  assert.match(result,/<th>重庆<\/th><th>北京<\/th>/)
+  assert.match(result,/<td>洪崖洞 \[1\]<\/td><td><a href="https:\/\/example.invalid\/bj">故宫<\/a> \[2\]<\/td>/)
+  assert.match(result,/<td>大足石刻 \[3\]<\/td><td><\/td>/)
+  assert.equal(pivotPublicDiscoveryList(table,[]),table)
+  const complex=table.replace('<th>景点</th>','<th>景点</th><th>门票</th>')
+  assert.equal(pivotPublicDiscoveryList(complex,['重庆','北京']),complex)
+  const sourced=table.replace('<td>重庆</td>','<td>重庆 [1]</td>')
+  assert.equal(pivotPublicDiscoveryList(sourced,['重庆','北京']),sourced)
+})
+
+test('只合并真正相邻、相同列头且结构简单的列表表格；证据分隔标题保持', async()=>{
+  const {pivotPublicDiscoveryList}=await import('./clarification.mjs')
+  const a='<table><thead><tr><th>甲地区</th><th>乙地区</th></tr></thead><tbody><tr><td>甲馆 [1]</td><td>乙馆 [2]</td></tr></tbody></table>'
+  const b='<table><thead><tr><th>甲地区</th><th>乙地区</th></tr></thead><tbody><tr><td><a href="https://example.invalid/source">丙馆 [3]</a></td><td>丁馆 [4]</td></tr></tbody></table>'
+  const groups=['甲地区','乙地区']
+  const merged=pivotPublicDiscoveryList(a+'\n\n'+b,groups)
+  assert.equal((merged.match(/<table>/g)||[]).length,1)
+  assert.match(merged,/<td>甲馆 \[1\]<\/td><td>乙馆 \[2\]<\/td><\/tr><tr><td><a href="https:\/\/example.invalid\/source">丙馆 \[3\]<\/a><\/td><td>丁馆 \[4\]<\/td>/)
+  // The real validation output had a sourcing explanation AND a heading
+  // separating sourced results from common-knowledge suggestions.
+  const meaningful='\n<p>说明：上述两处由同一篇报道支持。</p>\n<h3>常识性补充（非本轮检索所得，仅供参考）</h3>\n'
+  assert.equal(pivotPublicDiscoveryList(a+meaningful+b,groups),a+meaningful+b)
+  const complex=b.replace('<td>丁馆 [4]</td>','<td colspan="2">丁馆 [4]</td>')
+  assert.equal(pivotPublicDiscoveryList(a+'\n'+complex,groups),a+'\n'+complex)
+  const mismatch=b.replace('<th>乙地区</th>','<th>其他地区</th>')
+  assert.equal(pivotPublicDiscoveryList(a+'\n'+mismatch,groups),a+'\n'+mismatch)
+})

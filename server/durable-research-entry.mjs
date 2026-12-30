@@ -47,8 +47,8 @@ export async function submitDurableResearch(input,{jobs=configuredStore(),notify
 }
 export function emitDurableResearch(res,sse,key,result,runId){
   const text=result.error?'<p>'+result.error+'</p>':result.delivery==='pending'?
-    '<p>后台深度调研任务已保存，但通知尚未确认。请使用重试入口恢复任务。</p>':
-    result.job?.state==='cancelled'?'<p>此后台调研任务已取消。</p>':result.job?.state==='failed'?'<p>此后台调研尚未完成，请使用重试入口。</p>':result.job?.state==='succeeded'?'<p>此后台调研任务已完成，请查看本会话中的报告文件。</p>':'<p>后台深度调研已提交。关闭网页不影响已经通知的任务；进度和研究报告会保留在本会话。</p>'
+    '<p>调研任务已保存，暂未确认启动。可以重试。</p>':
+    result.job?.state==='cancelled'?'<p>调研已取消。</p>':result.job?.state==='failed'?'<p>调研未完成，可以重试。</p>':result.job?.state==='succeeded'?'<p>调研已完成。</p>':'<p>已开始后台调研。关闭页面后仍会继续。</p>'
   const data={text,plainText:htmlToPlain(text),usage:null,sources:[],followUps:[],...(result.job?{reportJobKey:key}:{})}
   sse(res,'run.start',{runId})
   if(result.error)observeEvent(res,'task.signal','unknown')

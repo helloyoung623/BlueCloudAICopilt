@@ -1,3 +1,6 @@
+import {openProductionDataTaskLease} from './data-task-production.mjs'
+import {productionDataTaskCharge} from './data-task-policy.mjs'
+import {prepareDataTaskTurn,bindDataTask} from './data-task-agent.mjs'
 import { withAnswerQuotes } from '../src/app/chat/answer-quotes.mjs'
 import { validContext, historyNote } from './turn-context.mjs'
 import { explicitMemoryTextTurn, memoryForTurn, PERSONAL_MEMORY_UNAVAILABLE_ANSWER } from './memory-use.mjs'
@@ -5,7 +8,7 @@ import { observeAgentRun, observeEvent } from './agent-metrics.mjs'
 import { authenticatedChatOwner } from './cloud-conversations.mjs'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
-import { loadModelConfig, loadModelSwitch, loadModelRouteConfig, validateModelConfig, validateModelSwitch, checkEnvFileSafety } from './env.mjs'
+import { loadModelConfig, loadModelSwitch, loadModelRouteConfig, loadQuotaConfig, validateModelConfig, validateModelSwitch, checkEnvFileSafety } from './env.mjs'
 import { resolveChatModels, decodeModelToken } from './model-access.mjs'
 import {
   QUOTA_MODE,
@@ -165,6 +168,8 @@ export function createRunContext(scope) {
     toolNames: new Set(activeTools.map(tool => tool.function.name)),
     automationSeed,
     callModel,
+    callDataTaskModelOnce: async ({messages,tools,maxTokens,temperature,timeoutMs})=>
+      callModelOnce(modelConfigs[0],{messages,tools,maxTokens,temperature,timeoutMs}),
     reviewResearch: async (messages,{profile,remainingMs}={}) => {
       // 复杂检索的资料核查需要更长推理窗口；只在实际可用研究时间内分配，
       // 所有候选模型共享截止时间，不挤占最终回答/报告预留。
@@ -264,6 +269,12 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
     sendJson(res, 403, { error: selection.error }); return
   }
   const demoMode = selection.scope === 'demo'
+  if(body.continuation&&(!continuation||(typeof continuation.owner==='string'&&continuation.owner!==owner))){
+    sendJson(res,400,{code:'INVALID_INTENT_CONTINUATION',error:'确认信息已失效，请重新发起原任务。',outcome:'not_executed',retryable:false});return
+  }
+  if(continuation?.priorEffect===true){
+    sendJson(res,409,{code:'INTENT_PRIOR_EFFECT',error:'原任务可能已执行写入，为避免重复操作，请确认已有结果后重新发起后续任务。',outcome:'unknown',retryable:false});return
+  }
   if (body.turnContext !== undefined && !validContext(body.turnContext, owner, demoMode, body.reportExport)) {
     sendJson(res, 400, { error: '上下文不可用', outcome: 'not_executed', retryable: false }); return
   }
@@ -282,6 +293,7 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
     ? materialReportRequest(rawLastUserText) : null
   const unsupportedDelivery = reading && !materialReport && (reportPlan.wants || workbenchPlan.mode !== 'none'
     || /(?:生成|导出|制作|创建|下载|输出).{0,16}(?:报告|工作台|PDF|Word|docx)/i.test(rawLastUserText))
+  const dataTask=prepareDataTaskTurn({req,body,owner,demoMode,scheduledOwner,materials,materialReport,reading,pasted,workbenchPlan,automationSeed,continuation,reportRound,rawLastUserText,intent})
   const operationUnconfirmed = body.operationUnconfirmed === true
   if (operationUnconfirmed && needsSavedOperation({
     reportRound: reportRound || Boolean(materialReport), workbenchRound, workbenchNeedsClarify, intentMode: intent.mode, automationSeed,
@@ -350,36 +362,71 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
     reportRound: Boolean(durable) || reportRound || Boolean(materialReport),
     workbenchRound,
     // 纯格式追问和完全缺少可读资料时不调用模型，不扣积分，仍受短窗防抖约束。
-    formatQuestionOnly: !durable && (reportNeedsFormatChoice || unsupportedDelivery || materials?.documents.length === 0),
+    formatQuestionOnly: !durable && (dataTask ? !dataTask.prepared?.ok||(dataTask.requiresMaterials&&!dataTask.prepared.metadata.length) : reportNeedsFormatChoice || unsupportedDelivery || materials?.documents.length === 0),
   })
   const quotaSubject = owner ? {key:`account:${owner}`,issued:false,ip:null} : resolveQuotaSubject(req, { secret: resolveQuotaSubjectSecret() })
   if (quotaSubject.issued && quotaSubject.cookieValue) {
     // 第一次来还没有匿名身份：发一个签过名的 HttpOnly Cookie，下次就按人计费。
     res.setHeader?.('Set-Cookie', buildSubjectCookie(quotaSubject.cookieValue))
   }
-  const quota = await getQuotaStore().consume({
-    subject: quotaSubject.key,
-    mode: quotaMode,
-    points: roundQuota.points,
-    // 演示模式还要按 IP 兜一层（防止删掉匿名 Cookie 换身份刷额度）。
-    ip: quotaSubject.ip,
-  })
-  if (!quota.ok) {
-    res.setHeader?.('Retry-After', String(quota.retryAfterSec))
-    sendJson(res, 429, {
-      code: quota.reason === 'burst'
-        ? 'QUOTA_BURST'
-        : quota.reason === 'daily-ip-cap' ? 'QUOTA_DAILY_IP_CAP' : 'QUOTA_DAILY_EXCEEDED',
-      error: quota.error,
-      remainingPoints: quota.remainingPoints,
-      dailyLimit: quota.dailyLimit,
-      resetAt: quota.resetAt,
+  let dataLease=null
+  if(dataTask?.production){
+    if(!dataTask.prepared?.ok||(dataTask.requiresMaterials&&!dataTask.prepared.metadata.length)){
+      sendJson(res,400,{code:'DATA_COMPUTE_INVALID_INPUT',error:'本轮没有可用于计算的授权数据，未执行。',outcome:'not_executed',retryable:false});return
+    }
+    const charge=productionDataTaskCharge(roundQuota.points,loadQuotaConfig().limits.full)
+    if(!dataTask.leaseScope||!charge||quotaMode!==QUOTA_MODE.FULL||quotaSubject.key!=='account:'+owner){
+      sendJson(res,503,{code:'DATA_COMPUTE_UNAVAILABLE',error:'本轮数据计算无法确认额度或已保存任务，未执行计算。',outcome:'not_executed',retryable:false});return
+    }
+    // Same original per-round point weight, admitted and charged once in the
+    // private PG lease transaction. Deliberately DO NOT also consume the
+    // process-local/full-chat quota; those counters are not a shared ledger.
+    let admissionClosed=false
+    const admissionClose=()=>{admissionClosed=true}
+    res.once?.('close',admissionClose)
+    dataLease=await openProductionDataTaskLease(dataTask,{charge})
+    res.removeListener?.('close',admissionClose)
+    if(admissionClosed||res.destroyed||req.aborted){if(dataLease.ok)await dataLease.finish('cancelled');return}
+    if(!dataLease.ok){
+      const limited=['busy','quota_daily','quota_burst'].includes(dataLease.status)
+      const info=dataLease.status==='quota_daily'?'本账号今天的数据计算额度已用完。':
+        dataLease.status==='quota_burst'?'数据计算请求过于频繁，请稍后另发任务。':
+        dataLease.status==='busy'?'数据计算正在使用，请稍后另发任务。':'未能取得本轮数据计算的有效执行凭证，未执行。'
+      sendJson(res,limited?429:503,{code:limited?'DATA_COMPUTE_LIMIT':'DATA_COMPUTE_UNAVAILABLE',error:info,outcome:'not_executed',retryable:dataLease.status==='busy'||dataLease.status==='quota_burst'});return
+    }
+    if(!dataLease.charged||dataLease.charged.points!==roundQuota.points){
+      await dataLease.finish('failed')
+      sendJson(res,503,{code:'DATA_COMPUTE_UNAVAILABLE',error:'未确认本轮数据计算额度，未执行。',outcome:'not_executed',retryable:false});return
+    }
+    res.once?.('close',()=>{void dataLease.finish('cancelled')})
+    // This is a stricter computation-only allowance, not the ordinary model
+    // meter. Never mislabel this balance as all-product remaining points.
+    res.setHeader?.('X-Data-Task-Remaining-Points',String(dataLease.charged.remainingPoints))
+    res.setHeader?.('X-Data-Task-Remaining-Calls',String(dataLease.charged.remainingCalls))
+  }else{
+    const quota = await getQuotaStore().consume({
+      subject: quotaSubject.key,
+      mode: quotaMode,
+      points: roundQuota.points,
+      // 演示模式还要按 IP 兜一层（防止删掉匿名 Cookie 换身份刷额度）。
+      ip: quotaSubject.ip,
     })
-    return
+    if (!quota.ok) {
+      res.setHeader?.('Retry-After', String(quota.retryAfterSec))
+      sendJson(res, 429, {
+        code: quota.reason === 'burst'
+          ? 'QUOTA_BURST'
+          : quota.reason === 'daily-ip-cap' ? 'QUOTA_DAILY_IP_CAP' : 'QUOTA_DAILY_EXCEEDED',
+        error: quota.error,
+        remainingPoints: quota.remainingPoints,
+        dailyLimit: quota.dailyLimit,
+        resetAt: quota.resetAt,
+      })
+      return
+    }
+    res.setHeader?.('X-Quota-Remaining', String(quota.remainingPoints))
+    res.setHeader?.('X-Quota-Limit', String(quota.dailyLimit))
   }
-  // 轻量响应头：前端想显示剩余额度时直接读，不用改协议。
-  res.setHeader?.('X-Quota-Remaining', String(quota.remainingPoints))
-  res.setHeader?.('X-Quota-Limit', String(quota.dailyLimit))
   if(durable){
     const result=await submitDurableResearch(durable)
     res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'})
@@ -449,7 +496,7 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
   // 正是线上「无限正在思考」且 45s 超时兜底看似没生效的根因。客户端断开必然伴随 res close。
   res.on('close', close)
 
-  const toolMode = { ...(operationUnconfirmed ? { operationUnconfirmed } : {}), scheduled: Boolean(scheduledOwner), automationRun: body.automationRun === true, demoMode }
+  const toolMode = { ...(operationUnconfirmed ? { operationUnconfirmed } : {}), scheduled: Boolean(scheduledOwner), automationRun: body.automationRun === true, demoMode, ...(dataTask?{dataTaskMode:true,dataTaskProduction:dataTask.production}: {}) }
   const skillToolOn = !scheduledOwner && skillToolEnabled()
   const activeTools = selectToolSchemas(toolMode, skillToolOn)
   // 新建自动化任务弹窗发起的一轮：四项条件在弹窗里已经填齐。
@@ -520,6 +567,17 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
   const threadId = randomUUID()
   let checkpoint
   try {
+    if(dataTask){
+      const bound=bindDataTask(ctx,dataTask,{leaseSession:dataLease})
+      ctx.dataTaskUnavailable=bound.unavailable
+      const scopedInput={dataTaskMode:true,dataTaskProduction:dataTask.production,messages:[{role:'user',content:dataTask.question}],lastUserContent:dataTask.question,
+        intentMode:'chat',activeToolNames:activeTools.map(tool=>tool.function.name),demoMode:false}
+      // No saver/checkpoint: private material and rendered result remain in
+      // the request closure; no approval/resume, history or personal memory.
+      try{await buildChatGraph(ctx).invoke(initialChatState(scopedInput,bound.conversation),{recursionLimit:RECURSION_LIMIT})}
+      finally{await ctx.disposeDataTask()}
+      return
+    }
     if (materials && materialReport) {
       await runMaterialReport(ctx, rawLastUserText, materialReport, materials, { demo: demoMode })
       return
@@ -594,6 +652,7 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
     })
   } finally {
     clearTimeout(upstreamGuard)
+    if(dataLease)await dataLease.finish(closed?'cancelled':'failed')
     if (checkpoint?.persistent && !paused) await releaseCheckpoint(checkpoint.saver, threadId)
     try { res.end() } catch { /* 已断开 */ }
   }

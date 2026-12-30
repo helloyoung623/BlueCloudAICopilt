@@ -287,3 +287,14 @@ test('model timeout diagnostics are allowlisted and never include error bodies o
   assert.deepEqual(row.modelFailure, {reason:'MODEL_CALL_TIMEOUT',phase:'chat',elapsedMs:60_104,firstByteMs:null,receivedBytes:0})
   assert.doesNotMatch(JSON.stringify(row),/PRIVATE/)
 })
+
+test('fixed HTTP/network/empty model classifications are recorded with no raw provider details', async()=>{
+  for(const reason of ['HTTP_429','HTTP_AUTH','HTTP_404','HTTP_4XX','HTTP_5XX','NETWORK','EMPTY_MODEL_RESPONSE','STREAM_ENDED_EARLY','MODEL_OTHER']){
+    const [row]=await replay([['run.start'],['run.error',{message:'PRIVATE',diagnostic:{reason,phase:'chat',elapsedMs:12,receivedBytes:0,raw:'PRIVATE'}}]])
+    assert.equal(row.modelFailure.reason,reason)
+    assert.doesNotMatch(JSON.stringify(row),/PRIVATE/)
+  }
+  const [row]=await replay([['run.start'],['run.error',{diagnostic:{reason:'PRIVATE'}}]])
+  assert.equal(row.modelFailure,undefined)
+  assert.doesNotMatch(JSON.stringify(row),/PRIVATE/)
+})

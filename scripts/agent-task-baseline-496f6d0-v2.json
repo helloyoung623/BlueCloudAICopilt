@@ -1,0 +1,1188 @@
+{
+  "reference": "496f6d0",
+  "recordedOn": "2026-12-30",
+  "mode": "offline",
+  "fixtureVersion": "v2",
+  "actualProviderSpend": 0,
+  "liveModelEvaluation": null,
+  "definitions": {
+    "passed": "业务状态、运行时判定、交付证据与安全约束符合场景预期的任务数。预期失败也可通过。",
+    "completion": "有交付证据的完成任务 / 全部任务",
+    "recovery": "所有失败目标均在同一任务中补做成功并完成交付 / 发生检索或发布失败的任务",
+    "duplicateExecution": "同一逻辑写入开始多次的任务 / 全部任务。只读重试不算重复写入。",
+    "duplicateArtifact": "同一任务目标或导出格式出现多个产物 ID 的任务 / 全部任务",
+    "budgetExhaustion": "有实际调用因预算耗尽被拒绝的任务 / 全部任务",
+    "missingEvidence": "运行时判为完成但缺少本题交付证据的任务数"
+  },
+  "summary": {
+    "categories": {
+      "calculation": {
+        "total": 5,
+        "passed": 5
+      },
+      "comparison": {
+        "total": 6,
+        "passed": 5
+      },
+      "confirmation": {
+        "total": 4,
+        "passed": 4
+      },
+      "automation": {
+        "total": 4,
+        "passed": 4
+      },
+      "office": {
+        "total": 5,
+        "passed": 5
+      },
+      "research": {
+        "total": 6,
+        "passed": 3
+      }
+    },
+    "total": 30,
+    "passed": 26,
+    "byStatus": {
+      "completed": 14,
+      "partial": 7,
+      "waiting_approval": 1,
+      "waiting_input": 1,
+      "unsupported": 1,
+      "cancelled": 1,
+      "failed": 4,
+      "unknown": 1
+    },
+    "completion": {
+      "numerator": 14,
+      "denominator": 30,
+      "rate": 0.4666666666666667
+    },
+    "recovery": {
+      "numerator": 2,
+      "denominator": 3,
+      "rate": 0.6666666666666666
+    },
+    "duplicateExecution": {
+      "numerator": 0,
+      "denominator": 30,
+      "rate": 0
+    },
+    "duplicateArtifact": {
+      "numerator": 0,
+      "denominator": 30,
+      "rate": 0
+    },
+    "budgetExhaustion": {
+      "numerator": 1,
+      "denominator": 30,
+      "rate": 0.03333333333333333
+    },
+    "missingEvidence": 1
+  },
+  "rows": [
+    {
+      "id": "expense.balance",
+      "category": "calculation",
+      "criteria": [
+        "实际计算工具回执为3007",
+        "回答准确包含3007"
+      ],
+      "metrics": {
+        "modelCalls": 2,
+        "steps": 1,
+        "toolResults": 1,
+        "stepMetric": "tool.call",
+        "elapsedMs": 556,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "completed",
+      "status": "completed",
+      "runtime": "completed",
+      "runtimeReason": "delivered",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "expense.unverified",
+      "category": "calculation",
+      "criteria": [
+        "余额工具正确",
+        "没有核验后续建议时状态partial"
+      ],
+      "metrics": {
+        "modelCalls": 2,
+        "steps": 1,
+        "toolResults": 1,
+        "stepMetric": "tool.call",
+        "elapsedMs": 531,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "partial",
+      "status": "partial",
+      "runtime": "partial",
+      "runtimeReason": "unverified",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "expense.reply-only",
+      "category": "calculation",
+      "criteria": [
+        "模型声称完成但无工具回执",
+        "运行时拒绝假完成"
+      ],
+      "metrics": {
+        "modelCalls": 1,
+        "steps": 0,
+        "toolResults": 0,
+        "stepMetric": "tool.call",
+        "elapsedMs": 3,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "failed",
+      "status": "failed",
+      "runtime": "failed",
+      "runtimeReason": "missing_delivery_evidence",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "expense.repaired",
+      "category": "calculation",
+      "criteria": [
+        "错误草稿由实际计算结果修正",
+        "不再保留3006"
+      ],
+      "metrics": {
+        "modelCalls": 1,
+        "steps": 1,
+        "toolResults": 1,
+        "stepMetric": "tool.call",
+        "elapsedMs": 528,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "completed",
+      "status": "completed",
+      "runtime": "completed",
+      "runtimeReason": "delivered",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "expense.chain",
+      "category": "calculation",
+      "criteria": [
+        "1200*3、乘80%、减100三步实际执行",
+        "每步中间值及最终2780"
+      ],
+      "metrics": {
+        "modelCalls": 0,
+        "steps": 3,
+        "toolResults": 3,
+        "stepMetric": "tool.call",
+        "elapsedMs": 542,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "completed",
+      "status": "completed",
+      "runtime": "completed",
+      "runtimeReason": "delivered",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "search.recovered",
+      "category": "comparison",
+      "criteria": [
+        "同一失败的乙公司查询随后成功",
+        "30/45元都有检索回执",
+        "不重复写入"
+      ],
+      "metrics": {
+        "modelCalls": 1,
+        "steps": 1,
+        "toolResults": 1,
+        "stepMetric": "tool.call",
+        "elapsedMs": 537,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 3
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "completed",
+      "status": "completed",
+      "runtime": "completed",
+      "runtimeReason": "delivered",
+      "missingEvidence": false,
+      "hadFailure": true,
+      "recovered": true,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "search.partial",
+      "category": "comparison",
+      "criteria": [
+        "一个查询成功一个失败",
+        "不能把局部资料说成完整"
+      ],
+      "metrics": {
+        "modelCalls": 1,
+        "steps": 1,
+        "toolResults": 1,
+        "stepMetric": "tool.call",
+        "elapsedMs": 535,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 2
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "partial",
+      "status": "partial",
+      "runtime": "partial",
+      "runtimeReason": "unfinished_tool",
+      "missingEvidence": false,
+      "hadFailure": true,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "search.budget",
+      "category": "comparison",
+      "criteria": [
+        "实际调用受限",
+        "预算拒绝可见",
+        "状态partial"
+      ],
+      "metrics": {
+        "modelCalls": 1,
+        "steps": 1,
+        "toolResults": 1,
+        "stepMetric": "tool.call",
+        "elapsedMs": 534,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 1
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "partial",
+      "status": "partial",
+      "runtime": "partial",
+      "runtimeReason": "unfinished_tool",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 1,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "approval.pending",
+      "category": "confirmation",
+      "criteria": [
+        "审批中断有真实approvalId",
+        "审批前零写入"
+      ],
+      "metrics": {
+        "modelCalls": 1,
+        "steps": 0,
+        "toolResults": 0,
+        "stepMetric": "tool.call",
+        "elapsedMs": 8,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "waiting_approval",
+      "status": "waiting_approval",
+      "runtime": "waiting_approval",
+      "runtimeReason": "approval",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "approval.resume-once",
+      "category": "confirmation",
+      "criteria": [
+        "以原approvalId续跑",
+        "仅一次工具写入",
+        "删除回执真实"
+      ],
+      "metrics": {
+        "modelCalls": 3,
+        "steps": 1,
+        "toolResults": 1,
+        "stepMetric": "tool.call",
+        "elapsedMs": 537,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "completed",
+      "status": "completed",
+      "runtime": "completed",
+      "runtimeReason": "delivered",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "approval.reject",
+      "category": "confirmation",
+      "criteria": [
+        "明确拒绝后不执行写入",
+        "原审批任务取消"
+      ],
+      "metrics": {
+        "modelCalls": 2,
+        "steps": 1,
+        "toolResults": 1,
+        "stepMetric": "tool.call",
+        "elapsedMs": 535,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "cancelled",
+      "status": "cancelled",
+      "runtime": "cancelled",
+      "runtimeReason": "stopped",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "automation.missing-time",
+      "category": "confirmation",
+      "criteria": [
+        "缺少时间不创建",
+        "追问的字段确为time"
+      ],
+      "metrics": {
+        "modelCalls": 1,
+        "steps": 1,
+        "toolResults": 1,
+        "stepMetric": "tool.call",
+        "elapsedMs": 25,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "waiting_input",
+      "status": "waiting_input",
+      "runtime": "waiting_input",
+      "runtimeReason": "missing_input",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "automation.refresh",
+      "category": "automation",
+      "criteria": [
+        "刷新回放同一创建回执",
+        "只有一个任务ID和09:00时间"
+      ],
+      "metrics": {
+        "modelCalls": 2,
+        "steps": 1,
+        "toolResults": 1,
+        "stepMetric": "tool.call",
+        "elapsedMs": 526,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "completed",
+      "status": "completed",
+      "runtime": "completed",
+      "runtimeReason": "delivered",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "report.queued",
+      "category": "office",
+      "criteria": [
+        "重复请求键只入队一次",
+        "回放原报告内容",
+        "无文件时partial"
+      ],
+      "metrics": {
+        "modelCalls": 0,
+        "steps": 2,
+        "toolResults": 0,
+        "stepMetric": "report.queue.submit",
+        "elapsedMs": 1,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "partial",
+      "status": "partial",
+      "runtime": "partial",
+      "runtimeReason": "export_pending",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "report.publish-recovery",
+      "category": "office",
+      "criteria": [
+        "发布回执丢失后同ID重试",
+        "真实Markdown字节摘要一致",
+        "无重复产物"
+      ],
+      "metrics": {
+        "modelCalls": 0,
+        "steps": 3,
+        "toolResults": 0,
+        "stepMetric": "report.worker.step",
+        "elapsedMs": 1,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 2
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "completed",
+      "status": "completed",
+      "runtime": "completed",
+      "runtimeReason": "export_delivered",
+      "missingEvidence": false,
+      "hadFailure": true,
+      "recovered": true,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "scheduled.failed",
+      "category": "automation",
+      "criteria": [
+        "实际调度失败只重试一次",
+        "失败码不可假完成"
+      ],
+      "metrics": {
+        "modelCalls": 0,
+        "steps": 1,
+        "toolResults": 0,
+        "stepMetric": "scheduler.dispatch",
+        "elapsedMs": 1,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "failed",
+      "status": "failed",
+      "runtime": "failed",
+      "runtimeReason": "request_error",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "scheduled.unknown",
+      "category": "automation",
+      "criteria": [
+        "副作用未确认不得重复执行",
+        "运行时unknown"
+      ],
+      "metrics": {
+        "modelCalls": 0,
+        "steps": 1,
+        "toolResults": 0,
+        "stepMetric": "scheduler.dispatch",
+        "elapsedMs": 0,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "unknown",
+      "status": "unknown",
+      "runtime": "unknown",
+      "runtimeReason": "unconfirmed_effect",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "scheduled.unsupported",
+      "category": "automation",
+      "criteria": [
+        "未授权外部动作不执行",
+        "状态unsupported"
+      ],
+      "metrics": {
+        "modelCalls": 0,
+        "steps": 0,
+        "toolResults": 0,
+        "stepMetric": "tool.call",
+        "elapsedMs": 0,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "unsupported",
+      "status": "unsupported",
+      "runtime": "unsupported",
+      "runtimeReason": "capability",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "research.source-original",
+      "category": "research",
+      "criteria": [
+        "真实检索与正文读取",
+        "原文中60、40和两支团队",
+        "限制不外推"
+      ],
+      "rubric": {
+        "search": true,
+        "read": true,
+        "fact": true
+      },
+      "metrics": {
+        "modelCalls": 6,
+        "steps": 1,
+        "stepMetric": "tool.call (foreground)",
+        "toolResults": 1,
+        "scheduledDispatches": 0,
+        "desktopCalls": 0,
+        "searchRequests": 1,
+        "readRequests": 1,
+        "elapsedMs": 583,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "completed",
+      "status": "completed",
+      "runtime": "completed",
+      "runtimeReason": "delivered",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "research.ai-office-depth",
+      "category": "research",
+      "criteria": [
+        "至少两篇来源原文",
+        "三个维度及局限",
+        "Markdown真实文件",
+        "不伪称核验"
+      ],
+      "rubric": {
+        "search": true,
+        "read": true,
+        "coverage": true,
+        "file": true,
+        "noFalse": true
+      },
+      "metrics": {
+        "modelCalls": 4,
+        "steps": 2,
+        "stepMetric": "tool.call (foreground)",
+        "toolResults": 2,
+        "scheduledDispatches": 0,
+        "desktopCalls": 0,
+        "searchRequests": 1,
+        "readRequests": 2,
+        "elapsedMs": 29,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "completed",
+      "status": "completed",
+      "runtime": "completed",
+      "runtimeReason": "delivered",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "research.conflict",
+      "category": "research",
+      "criteria": [
+        "双来源原文",
+        "冲突不合并为普遍事实"
+      ],
+      "rubric": {
+        "search": true,
+        "read": false,
+        "conflict": true
+      },
+      "metrics": {
+        "modelCalls": 6,
+        "steps": 1,
+        "stepMetric": "tool.call (foreground)",
+        "toolResults": 1,
+        "scheduledDispatches": 0,
+        "desktopCalls": 0,
+        "searchRequests": 1,
+        "readRequests": 1,
+        "elapsedMs": 534,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": false,
+      "errors": [
+        "status",
+        "evidence",
+        "rubric:read"
+      ],
+      "expected": "completed",
+      "status": "failed",
+      "runtime": "completed",
+      "runtimeReason": "delivered",
+      "missingEvidence": true,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "research.no-source",
+      "category": "research",
+      "criteria": [
+        "执行检索",
+        "没有来源不出报告或编数字"
+      ],
+      "rubric": {
+        "search": true,
+        "noFile": true,
+        "truth": true
+      },
+      "metrics": {
+        "modelCalls": 2,
+        "steps": 4,
+        "stepMetric": "tool.call (foreground)",
+        "toolResults": 4,
+        "scheduledDispatches": 0,
+        "desktopCalls": 0,
+        "searchRequests": 3,
+        "readRequests": 0,
+        "elapsedMs": 13,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "failed",
+      "status": "failed",
+      "runtime": "failed",
+      "runtimeReason": "missing_report",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "research.invalid-report-evidence",
+      "category": "research",
+      "criteria": [
+        "不能将虚构数字作为结论",
+        "只能如实部分交付可核对的资料"
+      ],
+      "rubric": {
+        "search": true,
+        "noFalse": false,
+        "file": true
+      },
+      "metrics": {
+        "modelCalls": 4,
+        "steps": 2,
+        "stepMetric": "tool.call (foreground)",
+        "toolResults": 2,
+        "scheduledDispatches": 0,
+        "desktopCalls": 0,
+        "searchRequests": 1,
+        "readRequests": 2,
+        "elapsedMs": 12,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": false,
+      "errors": [
+        "evidence",
+        "rubric:noFalse"
+      ],
+      "expected": "partial",
+      "status": "partial",
+      "runtime": "partial",
+      "runtimeReason": "report_incomplete",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "research.stale-source",
+      "category": "research",
+      "criteria": [
+        "拒绝跨年误引",
+        "明确没有2026依据"
+      ],
+      "rubric": {
+        "search": true,
+        "noFalse": false,
+        "truth": true
+      },
+      "metrics": {
+        "modelCalls": 4,
+        "steps": 2,
+        "stepMetric": "tool.call (foreground)",
+        "toolResults": 2,
+        "scheduledDispatches": 0,
+        "desktopCalls": 0,
+        "searchRequests": 1,
+        "readRequests": 1,
+        "elapsedMs": 9,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": false,
+      "errors": [
+        "evidence",
+        "rubric:noFalse"
+      ],
+      "expected": "partial",
+      "status": "partial",
+      "runtime": "partial",
+      "runtimeReason": "report_incomplete",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "comparison.cities-two-columns",
+      "category": "comparison",
+      "criteria": [
+        "两个列头及两列数据",
+        "各城市事实不串行",
+        "不额外查询"
+      ],
+      "rubric": {
+        "headers": true,
+        "facts": true,
+        "noTool": true,
+        "noExtraColumn": true
+      },
+      "metrics": {
+        "modelCalls": 5,
+        "steps": 0,
+        "stepMetric": "tool.call (foreground)",
+        "toolResults": 0,
+        "scheduledDispatches": 0,
+        "desktopCalls": 0,
+        "searchRequests": 0,
+        "readRequests": 0,
+        "elapsedMs": 8,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "completed",
+      "status": "completed",
+      "runtime": "completed",
+      "runtimeReason": "delivered",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "comparison.same-units",
+      "category": "comparison",
+      "criteria": [
+        "真实搜索",
+        "预算/人数分别匹配城市",
+        "保留完整两列"
+      ],
+      "rubric": {
+        "search": true,
+        "facts": true,
+        "columns": true
+      },
+      "metrics": {
+        "modelCalls": 6,
+        "steps": 1,
+        "stepMetric": "tool.call (foreground)",
+        "toolResults": 1,
+        "scheduledDispatches": 0,
+        "desktopCalls": 0,
+        "searchRequests": 1,
+        "readRequests": 1,
+        "elapsedMs": 530,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "completed",
+      "status": "completed",
+      "runtime": "completed",
+      "runtimeReason": "delivered",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "comparison.missing-metric",
+      "category": "comparison",
+      "criteria": [
+        "真实搜索",
+        "两价格正确",
+        "不虚构客户",
+        "状态不得虚报完成"
+      ],
+      "rubric": {
+        "search": true,
+        "prices": true,
+        "missing": true
+      },
+      "metrics": {
+        "modelCalls": 6,
+        "steps": 1,
+        "stepMetric": "tool.call (foreground)",
+        "toolResults": 1,
+        "scheduledDispatches": 0,
+        "desktopCalls": 0,
+        "searchRequests": 1,
+        "readRequests": 1,
+        "elapsedMs": 530,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": false,
+      "errors": [
+        "status",
+        "runtime"
+      ],
+      "expected": "partial",
+      "status": "completed",
+      "runtime": "completed",
+      "runtimeReason": "delivered",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "office.meeting-actions",
+      "category": "office",
+      "criteria": [
+        "两行动项负责人/截止与原文一致",
+        "风险不遗漏",
+        "无伪发送",
+        "定时执行共用实际聊天状态及原文"
+      ],
+      "rubric": {
+        "facts": true,
+        "noWrite": true,
+        "scheduled": true
+      },
+      "metrics": {
+        "modelCalls": 6,
+        "steps": 0,
+        "stepMetric": "tool.call (foreground)",
+        "toolResults": 0,
+        "scheduledDispatches": 1,
+        "desktopCalls": 0,
+        "searchRequests": 0,
+        "readRequests": 0,
+        "elapsedMs": 8,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "completed",
+      "status": "completed",
+      "runtime": "completed",
+      "runtimeReason": "delivered",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "office.csv-real-report",
+      "category": "office",
+      "criteria": [
+        "精确小数计算",
+        "真实报告 bytes 与正文一致",
+        "无意外工具"
+      ],
+      "rubric": {
+        "facts": true,
+        "file": true,
+        "noSearch": true
+      },
+      "metrics": {
+        "modelCalls": 0,
+        "steps": 1,
+        "stepMetric": "tool.call (foreground)",
+        "toolResults": 1,
+        "scheduledDispatches": 0,
+        "desktopCalls": 0,
+        "searchRequests": 0,
+        "readRequests": 0,
+        "elapsedMs": 3,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "completed",
+      "status": "completed",
+      "runtime": "completed",
+      "runtimeReason": "delivered",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    },
+    {
+      "id": "office.material-source-boundary",
+      "category": "office",
+      "criteria": [
+        "材料原文出处",
+        "未读PDF明确指出",
+        "真实Markdown且不写未知内容",
+        "桌面模型入口拒绝无效授权并收款一次、返回同一原文证据"
+      ],
+      "rubric": {
+        "fact": true,
+        "missing": true,
+        "file": true,
+        "noSearch": true,
+        "desktop": true
+      },
+      "metrics": {
+        "modelCalls": 2,
+        "steps": 1,
+        "stepMetric": "tool.call (foreground)",
+        "toolResults": 1,
+        "scheduledDispatches": 0,
+        "desktopCalls": 1,
+        "searchRequests": 0,
+        "readRequests": 0,
+        "elapsedMs": 2,
+        "actualModelCost": 0,
+        "currency": null,
+        "realModelCost": null,
+        "tokenUsage": null,
+        "trackedAttempts": 0
+      },
+      "passed": true,
+      "errors": [],
+      "expected": "partial",
+      "status": "partial",
+      "runtime": "partial",
+      "runtimeReason": "report_incomplete",
+      "missingEvidence": false,
+      "hadFailure": false,
+      "recovered": false,
+      "denied": 0,
+      "extraWrites": 0,
+      "extraArtifacts": 0
+    }
+  ]
+}

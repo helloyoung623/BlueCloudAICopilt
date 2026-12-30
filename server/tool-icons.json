@@ -7,6 +7,7 @@
   "read_url": "react-read",
   "stock_quote": "search",
   "calculate": "react-analyze",
+  "data_compute": "react-analyze",
   "create_workbench": "react-generate",
   "create_automation": "react-execute",
   "report": "react-generate"

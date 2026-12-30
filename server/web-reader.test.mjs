@@ -75,3 +75,15 @@ test('复杂研究完整保留更长原文及更多明确指定页面，旧默�
   await assert.rejects(readPage(url,{maxChars:18000,maxTimeoutMs:8000,transport:async()=>response('x'.repeat(1048577))}))
   await assert.rejects(readPage(url,{maxChars:18000,maxTimeoutMs:8000,transport:async()=>response('',{location:'file:///private'},302)}))
 })
+
+test('原始Google聚合页面不算文章正文，真实安全重定向到发布文章才读取',async()=>{
+  const aggregate='https://news.google.com/rss/articles/abc'
+  await assert.rejects(readPage(aggregate,{transport:async()=>response('<p>'+('聚合内容').repeat(80)+'</p>')}),{code:'READ_AGGREGATE'})
+  const direct='https://www.iana.org/help/example-domains'
+  const seen=[]
+  const page=await readPage(aggregate,{transport:async(u)=>{seen.push(u.href);return u.href===aggregate?response('',{location:direct},302):response('<article>'+('实际文章正文').repeat(80)+'</article>')}})
+  assert.deepEqual(seen,[aggregate,direct])
+  assert.equal(page.url,aggregate)
+  assert.equal(page.resolvedUrl,direct)
+  assert.match(page.text,/实际文章正文/)
+})

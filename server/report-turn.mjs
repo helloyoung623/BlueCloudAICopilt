@@ -1,3 +1,4 @@
+import { modelContext } from './turn-context.mjs'
 import { TODAY_NEWS_QUERIES } from './tools.mjs'
 import { newsArticleNote } from './news-article-read.mjs'
 import { randomUUID } from 'node:crypto'
@@ -28,9 +29,9 @@ const MAX_REPORT_FILE_BYTES = 1_500_000
 // ・skipped：这一轮根本没有执行检索
 // ・no-results：检索跑完了，但没有可确认的结果
 const NO_SOURCE_ANSWER = {
-  interrupted: '<p>这一轮检索没有在剩余时间内跑完（不是搜索没有结果），所以没有生成调研报告。可以稍后重试，或把问题问得更短更具体一点。</p>',
-  skipped: '<p>这一轮没有真正执行检索，所以没有生成调研报告。可以稍后重试，我会先检索资料再整理。</p>',
-  'no-results': '<p>本轮没有检索到可确认的资料，所以没有生成调研报告。可以换一个更具体的关键词，或稍后重试；我不会凭记忆补一份没有来源的报告。</p>',
+  interrupted: '<p>检索没有在本次执行时间内完成，未生成报告。可以稍后重试。</p>',
+  skipped: '<p>本次检索未执行，未生成报告。可以重试。</p>',
+  'no-results': '<p>未检索到可引用的资料，未生成报告。</p>',
 }
 
 /**
@@ -92,7 +93,7 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
       usage: null,
       sources: [],
       followUps: [],
-      questionRequired: { id, questions, continuation: { token: signContinuationToken({ id, source: 'format-choice' }) } },
+      questionRequired: { id, questions,intro:'', continuation: { token: signContinuationToken({ id, source: 'format-choice' }) } },
     })
   }
 
@@ -102,11 +103,13 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
    * 迭代 modelConfigs 只是沿用现有降级顺序，不新增模型；请求里只有当前模型的配置。
    */
   async function requestReportJson({ question, sources, draft, demo, companyCoverage, profile }) {
-    const messagesForReport = buildReportPrompt({ question, sources, draft, demo, profile })
+    let messagesForReport
+    try{messagesForReport=buildReportPrompt({ question, sources, draft, demo, profile })}catch(error){if(error?.code==='CONTEXT_LIMIT')return '';throw error}
     if(companyCoverage)messagesForReport.push({
       role:'user',
       content:'【本轮企业调研维度提示】请逐项整理下列固定维度，但必须以此前提供的本轮来源原文/摘要为准。编号仅是候选依据，不代表独立性、真实性或充分性。没有依据的维度只列入限制，不得编造正文要点。遇到已列明的冲突，只如实保留不同来源的差异及未核实状态，不选定单一数值。'+JSON.stringify(companyCoverage.dimensions.map(d=>({dimension:d.label,coverage:d.status,candidateSourceIds:d.sources,...(d.conflicts?{conflicts:d.conflicts,...(d.additionalConflicts?{additionalConflicts:d.additionalConflicts}:{})}:{})}))),
     })
+    try{messagesForReport=modelContext(messagesForReport)}catch(error){if(error?.code==='CONTEXT_LIMIT')return '';throw error}
     for (const modelConfig of modelConfigs) {
       const remaining = turnRemainingMs()
       if (remaining < REPORT_MIN_MODEL_MS) break
@@ -216,9 +219,9 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
       if (reviewed.length) sse(res, 'task.progress', { tasks: reviewed })
       const longGaps=!comparison && (profile.deep || String(question??'').length>160) ? describeTaskGaps(reviewed,{longRequest:true}) : null
       const gapNotes=longGaps?[
-        ...(longGaps.missing.length?['本轮资料未能充分覆盖：'+longGaps.missing.join('、')]:[]),
-        ...(longGaps.hasUnverified?[longGaps.unverified.length?'尚未核实以下内容是否完整：'+longGaps.unverified.join('、'):'部分要求未完成核验，尚无法确认全部交付']:[]),
-      ]:reviewed.filter(t => !comparison && t.status === 'missing').map(t => '本轮资料未能充分覆盖：' + t.goal)
+        ...(longGaps.missing.length?['资料尚未覆盖：'+longGaps.missing.join('、')]:[]),
+        ...(longGaps.hasUnverified?[longGaps.unverified.length?'尚未确认完整覆盖：'+longGaps.unverified.join('、'):'部分要求未完成核验，尚无法确认全部交付']:[]),
+      ]:reviewed.filter(t => !comparison && t.status === 'missing').map(t => '资料尚未覆盖：' + t.goal)
       const newsGaps=state.flags?.todayNewsBatch?TODAY_NEWS_QUERIES.filter(q=>!log.some(t=>t.ok&&t.output?.category===q&&t.output?.results?.length)):[]
       if(newsGaps.length)report.complete=false
       const notes = [
@@ -318,15 +321,11 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
       if(companyCoverage&&limitation)answer+='<p>'+String(limitation).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>'
     } else {
       answer = renderReportHtml(report, { sources, demo, formats: files.map(file => file.format), pendingExport:scheduledPreparation })
-      // The queue is not a user-facing feature. The original answer is
-      // unchanged; the original downloadable format sentence is projected
-      // from actual ready-file metadata by the client.
+      // File cards and their verified status are separate from report content.
       if (background && !background.accepted && !background.uncertain) failed.push(...formats);
       if (failed.length) {
         const names = failed.map(format => REPORT_FORMAT_LABELS[format] ?? format).join('、')
-        answer += files.length
-          ? `<p>${names} 格式这次没有生成成功，其他格式和上面的内容照常可用。</p>`
-          : `<p>${names} 格式这次都没有生成成功，报告内容以上面的正文为准。</p>`
+        answer += `<p>${names} 文件未生成成功。</p>`
       }
     }
 

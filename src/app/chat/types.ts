@@ -83,6 +83,8 @@ export type IntentConfirmation = {
   status: "pending" | "completed" | "cancelled";
   // 服务端签发的结构化续接凭证：提交卡片时回传，不再依赖上一条助手消息的文字判断意图。
   continuation?: IntentContinuation;
+  /** Server may deliberately omit redundant intro; question text remains in history. */
+  intro?: string;
 };
 // 一轮意图确认的回答记录：引导文案 + 用户回答的完整确认组，按轮次顺序挂在同一条执行过程上。
 // 每次确认前的工具记录与该确认一起归档；服务端下一次请求的 round 会重新从 0 开始。
@@ -137,7 +139,7 @@ export type Message = {
   approval?: ApprovalMessage;
   intentConfirmation?: IntentConfirmation;
   // 意图确认提交后自动发出的回答消息：仍进入请求上下文与历史，但不渲染成用户气泡——
-  // 回答折叠在 Agent 执行过程的「用户已回答问题」详情里（发送失败时照常显示，保留重试入口）。
+  // 回答折叠在 Agent 执行过程的「用户已回答问题」详情里（失败仅显示状态及重试，不把答案变成新消息）。
   hidden?: boolean;
   // 确认完成后归属到本轮执行过程的意图确认记录与引导文案：作为过程里的步骤展示，
   // 不再单独占一条消息（过程被移除时旧消息自动回退独立展示）。

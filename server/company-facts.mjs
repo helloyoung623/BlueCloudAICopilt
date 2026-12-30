@@ -100,7 +100,7 @@ export function checkCompanyAnswer(plan, sources, plain, question) {
   if (corrections.size) notes.push('更正后的数据来自本轮已读取的原文。')
   const missing=breadth.dimensions.filter(d=>d.status!=='supported').map(d=>d.label)
   if (missing.length) notes.push('以下维度缺少可交叉对照的不同来源正文：'+missing.join('、')+'。')
-  return {complete:!notes.length, note:notes.join(''),
+  return {complete:!notes.length, note:notes.join(''), corrections:[...corrections],
     replacement:result.ok && causal.ok ? null : [...result.text.split('\n'), ...corrections].filter(Boolean).map(s=>'<p>'+escape(s)+'</p>').join('')}
 }
 

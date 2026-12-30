@@ -3,7 +3,7 @@ import { cloudConversationAccount, saveCloudHistoryNow } from "./cloud-conversat
 import { useRef } from "react";
 import { currentModelRequest, ensureDemoModelResult } from "../model-store";
 import { toast } from "../toast";
-import type { HistoryItem, IntentQuestion, LocalDeletionStage, Message } from "./types";
+import type { HistoryItem, IntentQuestion, IntentConfirmation, LocalDeletionStage, Message } from "./types";
 import { findLastIndex } from "./conversation-state";
 import {
   claimLocalConversationDeletionDecision, removeApprovedLocalProjectFile,
@@ -311,9 +311,9 @@ export function useApprovalDecisions({
             const next = prev.map(message => message.role === "ai" && message.streaming && message.runId === targetRunId ? { ...message, streaming: false, bodyDone: true, followUps: Array.isArray(data.followUps) ? data.followUps as string[] : [], followUpsReady: true, at: Date.now(), instant: true } : message)
               .map(message => message.role === "process" && message.runId === targetRunId ? { ...message, thinking: false, waitingApproval: false, processDurationMs: (message.processDurationMs ?? 0) + Date.now() - resumeStarted, processStatus: undefined } : message);
             if (!data.questionRequired) return next;
-            const question = data.questionRequired as { id: string; questions: IntentQuestion[] };
+            const question = data.questionRequired as { id: string; questions: IntentQuestion[]; intro?: string; continuation?: IntentConfirmation["continuation"] };
             const intro = typeof data.text === "string" && data.text.trim() ? data.text : "好的，我先确认几个细节。";
-            return [...next, { role: "ai", ...replyOrigin, text: intro, runId: targetRunId, intentConfirmation: { id: question.id, questions: question.questions, answers: {}, current: 0, status: "pending" } }];
+            return [...next, { role: "ai", ...replyOrigin, text: intro, runId: targetRunId, intentConfirmation: { id: question.id, questions: question.questions, answers: {}, current: 0, status: "pending",...(typeof question.intro==="string"?{intro:question.intro}:{}),...(question.continuation?{continuation:question.continuation}:{}) } }];
           });
           if (data.questionRequired) persistLocalApproval();
         }

@@ -1,3 +1,4 @@
+import {isDataTaskFileId,verifyDataTaskFileReceipt,dataTaskFileCurrent} from './data-task-file-receipt.mjs'
 import { createClient } from '@supabase/supabase-js'
 import { createHash } from 'node:crypto'
 import { authenticatedChatOwner } from './cloud-conversations.mjs'
@@ -64,7 +65,9 @@ function supabaseStore(client) {
     return data
   }
   return {
-    async put(owner,file) {
+    async put(owner,file,{current}={}) {
+      const scoped=typeof current==='function'
+      if(scoped&&!await current())return false
       const row = {owner_id:owner,file_id:file.id,conversation_id:file.conversationId,run_id:file.runId,name:file.name,format:file.format,sha256:file.digest,size_bytes:file.bytes.length,...(file.reportRequestKey?{report_request_key:file.reportRequestKey}:{}),...(file.scheduledRunId?{scheduled_run_id:file.scheduledRunId}:{})}
       // Reserve immutable metadata first. A retry can repair a pending upload without overwriting another file.
       const {error} = await table().upsert(row,{onConflict:'owner_id,file_id',ignoreDuplicates:true})
@@ -73,12 +76,32 @@ function supabaseStore(client) {
       // A published filename is mutable metadata. A retry must still match all
       // immutable fields and cannot change the current name, bytes or source.
       if (!old || old.deleted_at || (old.scheduled_run_id??null)!==(file.scheduledRunId??null) || Object.entries(row).some(([k,v]) => (k !== 'name' || !old.ready) && String(old[k]) !== String(v))) return false
-      if (old.ready) return true
+      if (old.ready) return !scoped||await current()
       const object = owner + '/' + file.id
+      // Scoped data files are new, immutable and unpublished. Tombstone only a
+      // pending reservation before cleanup so another already-ready file is
+      // never removed by an old request. A failed verification is no write grant.
+      const abandon = async ready => {
+        const {data,error}=await table().update({ready:false,deleted_at:new Date().toISOString()})
+          .eq('owner_id',owner).eq('file_id',file.id).eq('sha256',file.digest).eq('ready',ready).is('deleted_at',null).select('file_id').maybeSingle()
+        if(error)throw Error('data file cleanup metadata failed')
+        if(data){const {error:cleanup}=await client.storage.from(BUCKET).remove([object]);if(cleanup)throw Error('data file cleanup failed')}
+        return false
+      }
+      if(scoped&&!await current())return abandon(false)
       const {error: uploadError} = await client.storage.from(BUCKET).upload(object,file.bytes,{contentType:file.mime,upsert:true})
       if (uploadError) throw Error('storage unavailable')
-      const {data: finalized,error: updateError} = await table().update({ready:true}).eq('owner_id',owner).eq('file_id',file.id).eq('sha256',file.digest).is('deleted_at',null).select('file_id').maybeSingle()
+      if(scoped&&!await current())return abandon(false)
+      let finalize=table().update({ready:true}).eq('owner_id',owner).eq('file_id',file.id).eq('sha256',file.digest).is('deleted_at',null)
+      if(scoped)finalize=finalize.eq('ready',false)
+      const {data: finalized,error: updateError} = await finalize.select('file_id').maybeSingle()
       if (updateError) throw Error('metadata finalize failed')
+      if(scoped){
+        if(!finalized){const same=await read(owner,file.id);return !!same?.ready&&!same.deleted_at&&same.sha256===file.digest&&await current()}
+        // This request alone performed pending→ready. Never clean a prior
+        // ready artifact on a retry, even if the task is subsequently deleted.
+        if(!await current())return abandon(true)
+      }
       if (!finalized) {
         const {error:cleanup} = await client.storage.from(BUCKET).remove([object])
         if(file.scheduledRunId&&cleanup)throw Error('scheduled upload cleanup failed')
@@ -130,7 +153,7 @@ function supabaseStore(client) {
   }
 }
 
-export function createCloudGeneratedReportsHandler({secret=loadModelSwitch().secret,now=Date.now,store=supabaseStore()}={}) {
+export function createCloudGeneratedReportsHandler({secret=loadModelSwitch().secret,now=Date.now,store=supabaseStore(),verifyDataFile=dataTaskFileCurrent}={}) {
   return async (req,res) => {
     const auth = req.headers.authorization
     const owner = authenticatedChatOwner(typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7) : null,secret,now())
@@ -171,7 +194,15 @@ export function createCloudGeneratedReportsHandler({secret=loadModelSwitch().sec
       try { body=await readBody(req) } catch { return json(res,413,{ok:false}) }
       const file=validatedReport(body)
       if (!file) return json(res,400,{ok:false})
-      if (!await store.put(owner,file)) return json(res,409,{ok:false})
+      let options
+      if(isDataTaskFileId(file.id)||Object.hasOwn(body,'dataTaskReceipt')){
+        const proof=verifyDataTaskFileReceipt(body.dataTaskReceipt,owner,file,{secret,now:now()})
+        if(!proof)return json(res,409,{ok:false})
+        const current=async()=>await verifyDataFile(proof,{now:now()})===true
+        if(!await current())return json(res,409,{ok:false})
+        options={current}
+      }
+      if (!await store.put(owner,file,options)) return json(res,409,{ok:false})
       return json(res,200,{ok:true})
     } catch { return json(res,503,{ok:false}) }
   }

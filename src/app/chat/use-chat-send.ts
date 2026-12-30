@@ -146,8 +146,13 @@ export function useChatSend({
     // 重试：沿用原用户消息重新跑任务，不追加新消息，也不碰输入框
     const retryFrom = typeof options?.retryFrom === "number" ? options.retryFrom : undefined;
     const isRetry = retryFrom !== undefined;
-    const isIntentAnswer = Boolean(options?.intentConfirmationId) || (retryFrom !== undefined
-      && retryConversation?.messages[retryFrom - 1]?.intentConfirmation?.status === "completed");
+    const retryCard=retryFrom!==undefined&&original?.hidden ? retryConversation?.messages[retryFrom-1]?.intentConfirmation : undefined;
+    const isIntentAnswer = Boolean(options?.intentConfirmationId) || retryCard?.status === "completed";
+    // A failed submission remains a response to the same signed card. Never
+    // resend only its internal flattened answer as a new independent task.
+    const intentContinuation=options?.continuation ?? (retryCard?.status==="completed"&&retryCard.continuation
+      ? {token:retryCard.continuation.token,answers:retryCard.answers,skipped:retryCard.questions.some(q=>retryCard.answers[q.id]?.skipped)}
+      : undefined);
     const usesDemoUsage = () => getDemoMode() && !isRetry && !options?.automationRun && !options?.launch;
     const blockedUsageMessage = () => usageNotice === "expired" ? t("套餐已过期") : t("演示用量已用完，刷新页面后可继续提问");
     if (usesDemoUsage() && !hasDemoUsage()) {
@@ -380,7 +385,8 @@ export function useChatSend({
         seed: launchRequest.seed, meta: { ...launchRequest.meta, attachments: undefined },
       } } : {}),
     };
-    const processText = text || "处理上传的文件";
+    const intentCardIndex=isIntentAnswer?ownerMessages.findIndex(m=>m.intentConfirmation?.id===(options?.intentConfirmationId??retryCard?.id)):-1;
+    const processText = (intentCardIndex>=0?ownerMessages.slice(0,intentCardIndex).reverse().find(m=>m.role==="user"&&!m.hidden)?.text:undefined) || text || "处理上传的文件";
     // 同一会话里发起新一轮前，先把上一轮没收尾的残留收掉：断开旧请求、保留已收到的正文、
     // 把没跑完的执行过程标记为「已停止生成」。否则旧轮次会一直转圈，正文也永远打不完。
     // 正文已经发完的上一轮例外：不掐断它的连接，让服务端把剩下的部分（推荐追问）发完；
@@ -543,7 +549,7 @@ export function useChatSend({
       // 这里只负责把收尾结果写回消息和自动化卡片缓存。
       startChatRequest({
         generationRuns, convId, runId, apiMessages, modelRequest, demoMode, automationRun,
-        launchRequest, workbenchRun: isWorkbenchRun(), options, conversationStore, reportExport, sameScope,
+        launchRequest, workbenchRun: isWorkbenchRun(), options:{...options,continuation:intentContinuation}, conversationStore, reportExport, sameScope,
         reportOwner, operation, setOperationConfirmed: confirmed => { operationConfirmed = confirmed; },
         projectId, project, projectsRef, text, sentAttachments, accountAtSend, t,
         contextScope, summary, answerQuotes,
