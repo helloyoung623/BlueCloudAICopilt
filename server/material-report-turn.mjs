@@ -68,6 +68,6 @@ export async function runMaterialReport(ctx,question,request,bundle,{demo=false,
   if(stopped())return
   if(file)ctx.emit('report.file',file)
   else ctx.taskSignal('incomplete')
-  const answer=renderReportHtml(report,{sources,demo,formats:file?[format]:[]})+(file?'':'<p>本次报告文件未生成成功；上面的内容仍可阅读。</p>')
+  const answer=renderReportHtml(report,{sources,demo,formats:file?[format]:[]})+(file?'':'<p>报告文件未生成成功。</p>')
   finish(answer)
 }

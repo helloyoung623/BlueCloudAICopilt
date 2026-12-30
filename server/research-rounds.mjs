@@ -1,3 +1,4 @@
+import { publicToolProjection } from './evidence-context.mjs'
 import { requirementTurn, requirementRun } from './requirements-evidence.mjs'
 import { industryTurn, industryRun } from './industry-evidence.mjs'
 import { marketTurn, marketRun } from './market-evidence.mjs'
@@ -26,8 +27,21 @@ function previousQuery(entry) {
 
 // 行业问题往往把多个指标写在一句话中。缺少明确指标时，模型不可用也能做定向补查。
 export function researchFacets(question) {
-  return FOCUSES.filter(term => question.includes(term) && !(term === '价格' && question.includes('价格战')))
-    .sort((a, b) => question.indexOf(a) - question.indexOf(b))
+  const facets=FOCUSES.filter(term => question.includes(term) && !(term === '价格' && question.includes('价格战')))
+  // A requested customer dimension can be written simply as “定价和客户”.
+  // Do not treat unrelated phrases like 客户需求/客户服务 as named customers.
+  if (!facets.includes('典型客户') && /比较|对比|调研|研究|核实|查证/u.test(question)
+      && /(?:[、和与及并]|的)\s*客户(?=[，。；、和与及\s]|$)|客户(?:名单|有哪些|是谁)/u.test(question)) facets.push('典型客户')
+  const position=term=>question.indexOf(term==='典型客户'&&!question.includes(term)?'客户':term)
+  return facets.sort((a,b)=>position(a)-position(b))
+}
+
+// A reviewer can assess relevance, but cannot certify an explicit
+// cross-source check without at least two different retrieved originals.
+// This is a minimum, not proof of independent publishers or matching scope.
+const explicitCrossSource = question => /(?:核对|核实|查证|比较|对比|验证)\s*(?:不同|多个|多方|独立)(?:的)?(?:来源|资料|证据)|交叉(?:验证|核实|核对)|相互印证|多来源(?:核查|验证|比较)|(?:不同|多个|多方|独立)(?:的)?来源.{0,30}(?:冲突|矛盾|比较|核对)/u.test(question)
+function originalCount(sources) {
+  return new Set(sources.filter(s=>s.url&&!s.demo&&s.body?.trim()).map(s=>s.body.trim().replace(/\s+/g,' '))).size
 }
 
 // A title can guide page selection but never discharges a requested metric.
@@ -35,7 +49,7 @@ const concrete = new Set(['市场规模','市场份额','定价','典型客户']
 function rankPages(sources, facets) {
   const score = s => {
     const hint = s.title+' '+s.snippet
-    return facets.filter(f=>hint.includes(f)).length*2 + Number(/统计公报|原始数据|年度报告|官方公告/.test(s.title))
+    return facets.filter(f=>hint.includes(f==='典型客户'?'客户':f)).length*2 + Number(/统计公报|原始数据|年度报告|官方公告/.test(s.title))
   }
   // Keep the original source order and citation indices intact.
   return [...sources].sort((a,b)=>score(b)-score(a))
@@ -63,7 +77,7 @@ export function allowsResearch(state, ctx = {}) {
       || isBroadTodayNewsRequest(question) || forbidsWebResearch(question)) return false
   if (!report) {
     if (!state.toolLog.some(t => t.name === 'web_search') && !companyResearchPlan(state.input) && !comparisonTurn(state.input) && !marketTurn(state.input) && !industryTurn(state.input) && !requirementTurn(state.input)) return false
-    if (intentMode !== 'research' && !/联网搜索|多轮搜索|补充检索|查证|交叉验证|对比|比较/.test(question)) return false
+    if (intentMode !== 'research' && !/联网搜索|多轮搜索|补充检索|查证|交叉验证|对比|比较/.test(question) && !explicitCrossSource(question)) return false
   }
   return !/https?:\/\//i.test(question) || /联网|搜索|检索|其他来源/.test(question)
 }
@@ -122,7 +136,7 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
   let stopReason = 'attempts'
   const base = company?.subject || state.input.reportQuery || reportSearchQuery(question)
   const attempted = new Set(log.filter(t => t.name === 'read_url').map(t => t.output?.url || (()=>{try{return JSON.parse(t.raw)?.url}catch{return ''}})()).filter(Boolean))
-  let sources = collectReportSources(log, profile)
+  let sources = collectReportSources(log, profile, question)
   let step = state.step
   let limitation = ''
   let changed = false
@@ -133,28 +147,37 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
     const targets = batch.filter(s => access.canReadSource(s.url) && !s.demo && !s.body && !attempted.has(s.url))
       .slice(0, Math.max(0, Math.min(limit, profile.pages - attempted.size, budget.remaining())))
     for (const s of targets) attempted.add(s.url)
-    const enriched = await enrichSources(targets, { signal: ctx.signal, timeoutMs, maxPages:profile.pages, excerptChars:profile.excerptChars }, async url => {
+    const enriched = await enrichSources(targets, { signal: ctx.signal, timeoutMs, maxPages:profile.pages, excerptChars:profile.excerptChars, question }, async url => {
       if (!budget.canRun('read_url',{url})) return null
       const finish = evidenceRun?.begin?.(url)
-      const result = await budget.run('read_url', { url }, { searchTimeoutMs: Math.min(timeoutMs, remaining()) },
+      const args={url},round=step++,callId='research-read-'+round,name='read_url',label='读取网页正文'
+      ctx.emit('tool.call',{callId,name,label,icon:TOOL_META[name].icon,running:'正在'+label,round,args})
+      const result = await budget.run(name, args, { searchTimeoutMs: Math.min(timeoutMs, remaining()) },
         async (_, args, options) => ({
-          ok: true, output: await reader(args.url, { signal: options.toolSignal, timeoutMs: options.searchTimeoutMs, maxTimeoutMs:profile.readTimeoutMs, maxChars:profile.pageChars }),
+          ok: true, output: await reader(args.url, { signal: options.toolSignal, timeoutMs: options.searchTimeoutMs, maxTimeoutMs:profile.readTimeoutMs, maxChars:profile.pageChars, question, retainText:true }),
         }))
       finish?.(result)
-      return result.ok ? result.output : null
+      const status=result.ok&&result.output?.text?'article':result.output?.code==='READ_AGGREGATE'?'aggregate':'failed'
+      const output={...result.output,url,readStatus:status}
+      const logged={name,raw:JSON.stringify(args),...result,ok:status==='article',output}
+      log.push(logged)
+      ctx.emit('tool.result',{callId,name,label,ok:logged.ok,round,output:publicToolProjection(output)})
+      return logged.ok?output:null
     })
-    enriched.forEach((s, i) => { if (s.body) targets[i].body = s.body })
+    enriched.forEach((s, i) => { if (s.body) Object.assign(targets[i],s) })
   }
 
   const enabled = allowsResearch(state, ctx) && Boolean(base) && (Boolean(company) || Boolean(evidenceRun) || Boolean(ctx.reviewResearch))
   if(company && !enabled)stopReason=stopped()?'stopped':!budget.remaining()||remaining()<1500?'budget':'unavailable'
   const facets = researchFacets(question)
+  const crossSource=explicitCrossSource(question)
+  const needsOriginals=()=>crossSource&&originalCount(sources)<2
   const subject = base.replace(/^(?:调研|研究|分析)(?:一下)?/u, '').split(/的(?=.{0,6}(?:定价|市场|客户|价格|案例|风险))|[、，,]/)[0].trim() || base
   if (enabled && (market || industry || requirements)) {
     const preferred=evidenceRun.candidate(sources,attempted)
     if (preferred) await read([preferred],1)
   } else if (!market && !industry && !requirements && (enabled || (report && allowsResearch(state,ctx)))) {
-    await read(rankPages(sources,facets), enabled ? (profile.deep ? 2 : 1) : profile.pages)
+    await read(rankPages(sources,facets), enabled ? (profile.deep || crossSource ? 2 : 1) : profile.pages)
   }
   const initialMissing = !log.some(t => t.name === 'web_search') && !sources.length
   const max = profile.supplementRounds + (initialMissing ? 1 : 0)
@@ -163,6 +186,10 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
   for (let i = 0; enabled && !stopped() && budget.remaining() && i < max; i++) {
     const first = initialMissing && i === 0
     if (remaining() < (first ? 2000 : 6000)) { stopReason='budget'; break }
+    if(!evidenceRun&&!company&&needsOriginals()&&attempted.size<profile.pages){
+      await read(rankPages(sources,facets),Math.min(2,profile.pages-attempted.size))
+      if(stopped()||!budget.remaining())break
+    }
     const unknown = missingFacets(facets, sources)
     if (!evidenceRun && !company && !unknown.length) {
       const gaps = bodyGaps(facets,sources)
@@ -206,9 +233,9 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
       if(!query){stopReason='duplicate';break}
     }else{
       const decision = uncovered ? { focus: uncovered } : sources.length ? await review(ctx, state, sources, queries, profile, remaining) : null
-      if (stopped() || decision?.sufficient) { reviewedSufficient=Boolean(decision?.sufficient); break }
-      if (!decision && sources.length >= 2) break
-      query = first ? resolveSearchQueryTime(base, question) : nextQuery(decision, question, subject, seen)
+      if (stopped() || (decision?.sufficient&&!needsOriginals())) { reviewedSufficient=Boolean(decision?.sufficient); break }
+      if (!decision && sources.length >= 2 && !needsOriginals()) break
+      query = first ? resolveSearchQueryTime(base, question) : nextQuery(needsOriginals()?{focus:'独立研究'}:decision, question, subject, seen)
     }
     if (!query || remaining() < 1500) {stopReason='budget';break}
     seen.add(normalize(query))
@@ -228,7 +255,7 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
     ctx.emit('tool.result', { callId, name, label, ok: result.ok, output: result.output, round: step++ })
     const entry = { name, raw: JSON.stringify(args), ...result }
     log.push(entry)
-    const fresh = collectReportSources([entry], profile).filter(s => {
+    const fresh = collectReportSources([entry], profile, question).filter(s => {
       if (known.has(key(s))) return false
       known.add(key(s))
       return true
@@ -264,6 +291,8 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
   if (report && allowsResearch(state,ctx) && (!profile.deep || !reviewedSufficient || bodyGaps(facets,sources).length)) await read(rankPages(sources,facets), profile.pages)
   const missing = enabled && !company ? bodyGaps(facets,sources) : []
   if (missing.length) limitation += '已读取的正文不足以确认以下指标或案例：' + missing.join('、') + '。'
+  const missingOriginals=enabled&&!company&&needsOriginals()
+  if(missingOriginals)limitation+='未取得两份不同的可读原文，无法完成跨来源核对。'
   if(company){
     const coverage=companyCoverage(company,sources)
     if(stopped())stopReason='stopped'
@@ -273,5 +302,5 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
     limitation += companyCoverageNote(coverage,stopReason)
     return {execution:budget.snapshot(),sources,log,step,changed,limitation,companyCoverage:coverage}
   }
-  return { execution: budget.snapshot(), sources, log, step, changed, limitation, insufficient:missing.length>0 }
+  return { execution: budget.snapshot(), sources, log, step, changed, limitation, insufficient:missing.length>0 || missingOriginals }
 }

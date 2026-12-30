@@ -1,4 +1,5 @@
 // 离线业务入口。使用真实图、工具、审批中断、搜索预算、调度和报告渲染，替换模型与外部存储。
+import { httpTaskCases } from './agent-task-http-cases.mjs'
 import { randomUUID } from 'node:crypto'
 import { Command, MemorySaver } from '@langchain/langgraph'
 import { buildChatGraph, initialChatState } from '../server/agent-graph.mjs'
@@ -32,6 +33,19 @@ export async function runOffline(run) {
   }
 }
 
+// One scenario at a time in runOffline. Counters cover actual synthetic model
+// calls and emitted tool steps, not a guessed token count.
+let measurements
+export async function measureScenario(run) {
+  const start=performance.now()
+  measurements={modelCalls:0,steps:0,toolResults:0,stepMetric:'tool.call'}
+  try {
+    const trace=await run()
+    return {...trace,metrics:{...(trace.metrics??measurements),elapsedMs:Math.round(performance.now()-start),
+      actualModelCost:0,currency:null,realModelCost:null,tokenUsage:null,trackedAttempts:(trace.attempts??[]).length}}
+  } finally { measurements=undefined }
+}
+const measured=(key,count=1)=>{if(measurements)measurements[key]+=count}
 const call = (name, args) => ({ id: randomUUID(), function: { name, arguments: JSON.stringify(args) } })
 const tools = (...toolCalls) => ({ text: '', textChunks: [], toolCalls })
 const answer = text => ({ text, textChunks: [text], toolCalls: [] })
@@ -42,10 +56,13 @@ function chat(question, activeToolNames, replies, options = {}) {
   const ctx = {
     activeTools: selectToolSchemas({ activeToolNames }, false), isClosed: () => false,
     callModel: async () => {
+      measured('modelCalls')
       if (!replies.length) throw Error('未预期的模型调用')
       return replies.shift()
     },
     emit(type, data) {
+      if(type==='tool.call')measured('steps')
+      if(type==='tool.result')measured('toolResults')
       task.event(type, data)
       if (type === 'tool.result' && data.name === 'create_automation') automationResult = data.output
       if (type === 'run.end') end = data
@@ -182,6 +199,8 @@ async function scheduled(mode) {
     secret: randomUUID(),
     handle(_, res) {
       calls++
+      if(measurements)measurements.stepMetric='scheduler.dispatch'
+      measured('steps')
       if (mode === 'failed') { res.writeHead(503); res.end(); return }
       observeEvent(res, 'task.signal', 'unknown')
       throw Error('lost acknowledgement')
@@ -239,6 +258,7 @@ async function report(pending) {
     return { outcome: taskOutcomeOf(res), text: end.text }
   }
   if (pending) {
+    if(measurements){measurements.stepMetric='report.queue.submit';measurements.steps=results.length}
     const { outcome, text } = await replay(original)
     return { outcome, writes, valid: valid && text.includes(input.report.summary) && !text.includes(other.report.summary) }
   }
@@ -252,6 +272,8 @@ async function report(pending) {
   }
   const steps = []
   for (let i = 0; i < 3; i++) {
+    if(measurements)measurements.stepMetric='report.worker.step'
+    measured('steps')
     const step = await runStep(store, reports)
     steps.push(step)
     if (step !== 'rendered') attempts.push({ target: 'publish-md', ok: step === 'published' })
@@ -262,7 +284,29 @@ async function report(pending) {
     delivered: job.files.length === 1 && artifacts[0]?.digest === artifacts[1]?.digest && artifacts[0]?.fileId === job.files[0] }
 }
 
-const scenario = (id, status, run, expectations) => ({ id, expected: { status, ...expectations }, run })
+const categoryOf=id=>id.startsWith('expense.')?'calculation':id.startsWith('search.')?'comparison':
+  id.startsWith('approval.')||id==='automation.missing-time'?'confirmation':id.startsWith('report.')?'office':'automation'
+const taskCriteria={
+  'expense.balance':['实际计算工具回执为3007','回答准确包含3007'],
+  'expense.unverified':['余额工具正确','没有核验后续建议时状态partial'],
+  'expense.reply-only':['模型声称完成但无工具回执','运行时拒绝假完成'],
+  'expense.repaired':['错误草稿由实际计算结果修正','不再保留3006'],
+  'expense.chain':['1200*3、乘80%、减100三步实际执行','每步中间值及最终2780'],
+  'search.recovered':['同一失败的乙公司查询随后成功','30/45元都有检索回执','不重复写入'],
+  'search.partial':['一个查询成功一个失败','不能把局部资料说成完整'],
+  'search.budget':['实际调用受限','预算拒绝可见','状态partial'],
+  'approval.pending':['审批中断有真实approvalId','审批前零写入'],
+  'approval.resume-once':['以原approvalId续跑','仅一次工具写入','删除回执真实'],
+  'approval.reject':['明确拒绝后不执行写入','原审批任务取消'],
+  'automation.missing-time':['缺少时间不创建','追问的字段确为time'],
+  'automation.refresh':['刷新回放同一创建回执','只有一个任务ID和09:00时间'],
+  'report.queued':['重复请求键只入队一次','回放原报告内容','无文件时partial'],
+  'report.publish-recovery':['发布回执丢失后同ID重试','真实Markdown字节摘要一致','无重复产物'],
+  'scheduled.failed':['实际调度失败只重试一次','失败码不可假完成'],
+  'scheduled.unknown':['副作用未确认不得重复执行','运行时unknown'],
+  'scheduled.unsupported':['未授权外部动作不执行','状态unsupported'],
+}
+const scenario = (id, status, run, expectations) => ({ id, category:categoryOf(id), criteria:taskCriteria[id], expected: { status, ...expectations }, run })
 export const taskCases = [
   scenario('expense.balance', 'completed', () => expense('balance')),
   scenario('expense.unverified', 'partial', () => expense('unverified')),
@@ -282,4 +326,5 @@ export const taskCases = [
   scenario('scheduled.failed', 'failed', () => scheduled('failed')),
   scenario('scheduled.unknown', 'unknown', () => scheduled('unknown')),
   scenario('scheduled.unsupported', 'unsupported', () => scheduled('unsupported')),
+  ...httpTaskCases,
 ]

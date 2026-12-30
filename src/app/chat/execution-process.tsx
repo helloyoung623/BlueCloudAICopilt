@@ -93,12 +93,12 @@ function WaitingIntentProcess({ intentBlocks, waitingIntent, rounds, instant = f
 }) {
   const reduced = useReducedMotion();
   const skip = instant || !!reduced;
-  const [introDone, setIntroDone] = useState(skip);
-  useEffect(() => { if (skip) setIntroDone(true); }, [skip]);
+  const [introDone, setIntroDone] = useState(skip||!waitingIntent.intro);
+  useEffect(() => { if (skip||!waitingIntent.intro) setIntroDone(true); }, [skip,waitingIntent.intro]);
   return <div data-testid="process-waiting-intent" data-process-phase="waiting" className={PROCESS_LAYOUT}>
     {intentBlocks}
     <PriorIntentStages rounds={rounds} />
-    <p data-testid="process-waiting-intro" className="whitespace-pre-wrap"><Typewriter instant={skip} text={waitingIntent.intro} speed={24} onDone={() => setIntroDone(true)} /></p>
+    {waitingIntent.intro && <p data-testid="process-waiting-intro" className="whitespace-pre-wrap"><Typewriter instant={skip} text={waitingIntent.intro} speed={24} onDone={() => setIntroDone(true)} /></p>}
     {waitingIntent.pending && introDone && <div role="status">
       <ToolRows live stage={{ summary: "", actions: [{ label: "等待你的回答", icon: toolIcon("ask_user_question") }], pendingFrom: 0 }} />
     </div>}
@@ -233,7 +233,7 @@ function ExecutionProcess({ running, stopped = false, waitingApproval = false, w
   // 同一任务的 Agent 流程中途再发起一轮意图确认：前面已回答的记录、这轮引导文案与等待态
   // 全部收在过程里，不铺成过程外的独立消息；回答后继续沿用这条过程，最终收起成「用时 X 秒」。
   if (waitingIntent?.cancelled) {
-    return <AgentProcess stages={[{ actions: [], after: <><PriorIntentStages rounds={rounds} /><p className="whitespace-pre-wrap">{waitingIntent.intro}</p><ToolRows stage={{ actions: [{ label: "已取消回答", icon: "react-cancel" }] }} /></> }]} running={false} instant={instant} durationMs={durationMs} intro={intentBlocks} onClosed={onGoalDone} accelerateOnCompletion />;
+    return <AgentProcess stages={[{ actions: [], after: <><PriorIntentStages rounds={rounds} />{waitingIntent.intro && <p className="whitespace-pre-wrap">{waitingIntent.intro}</p>}<ToolRows stage={{ actions: [{ label: "已取消回答", icon: "react-cancel" }] }} /></> }]} running={false} instant={instant} durationMs={durationMs} intro={intentBlocks} onClosed={onGoalDone} accelerateOnCompletion />;
   }
   if (waitingIntent) {
     return <WaitingIntentProcess intentBlocks={intentBlocks} waitingIntent={waitingIntent} rounds={rounds} instant={instant} />;

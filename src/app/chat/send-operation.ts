@@ -44,7 +44,7 @@ export function automationSlots(operation: ReturnType<typeof sendOperation>, con
 export function readOnlyChat(request: StreamChatOptions): StreamChatOptions {
   const reject = () => { throw new Error("聊天记录未保存到云端，请重试。"); };
   if (request.automationSeed || request.workbench || request.automationRun || request.continuation) reject();
-  return { ...request, operationUnconfirmed: true, reportExport: undefined, conversationKey: undefined,
+  return { ...request, operationUnconfirmed: true, reportExport: undefined, dataTaskExport: undefined, dataTaskOperation: undefined, dataTaskScopeCurrent: undefined, conversationKey: undefined,
     onEvent(event) {
       if (["report.file", "workbench.build", "workbench.preview", "approval.required"].includes(event.type)
         || (event.type === "intent.mode" && ["automation", "workbench"].includes(String(event.data.mode)))

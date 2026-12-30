@@ -111,6 +111,7 @@ test("run.error 之后连接抛错，也不再补发失败提示", async () => {
 test("同会话新一轮开始后，旧请求的迟到事件和服务收尾都不生效", async () => {
   const s = setup();
   s.controller.begin(1, 8);
+  s.emit({ type: "report.file", data: { id:"old-data",dataTaskReceipt:"synthetic",base64:"QQ==" } });
   s.emit({ type: "run.end", data: { text: "迟到的正文" } });
   await tick();
   assert.equal(s.events.length, 0, "旧轮次事件不应再映射成消息");
@@ -210,6 +211,7 @@ test("旧请求迟到的 finally 只摘自己的连接，不碰新一轮的连�
 test("停止后迟到事件被丢弃，也不会弹失败提示", async () => {
   const s = setup();
   s.controller.stop(1);
+  s.emit({ type: "report.file", data: { id:"cancelled-data",dataTaskReceipt:"synthetic",base64:"QQ==" } });
   s.emit({ type: "answer.end", data: {} });
   await tick();
   assert.equal(s.events.length, 0);

@@ -70,8 +70,8 @@ test('deep explicit corporate chat research uses four distinct targeted searches
  assert.equal(model.filter(b=>JSON.stringify(b.messages).includes('检索覆盖检查')).length,0)
  assert.equal(events.some(e=>e.event==='report.file'),false)
  const answer=events.find(e=>e.event==='run.end')?.data.text
- assert.match(answer,/本轮企业调研覆盖/);assert.match(answer,/资料未覆盖/);assert.match(answer,/收口原因/)
- assert.match(answer,/资料数据不一致：2025年营收.*尚未核实/)
+ assert.match(answer,/检索摘要/);assert.match(answer,/以下方面仍缺少可靠资料/);assert.doesNotMatch(answer,/本轮企业调研覆盖|收口原因/)
+ assert.match(answer,/资料数据不一致：2025年营收.*无法确认哪一个数字正确/)
 })
 
 test('ordinary research blocks a conflicting invented amount before streaming any text',async t=>{

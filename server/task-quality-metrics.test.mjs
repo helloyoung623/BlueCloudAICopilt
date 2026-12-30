@@ -242,7 +242,11 @@ test('actual business observer emits one request fact, preserving original event
     const {row,count,outcome}=await observedRequest(item.events)
     assert.equal(count,1)
     assert.equal(row.event,'agent.run.v1')
-    assert.equal(row.outcome,item.legacy)
+    // Keep transport completion observable, but failed/partial delivery
+    // must no longer be counted as successful.
+    assert.equal(row.streamOutcome??row.outcome,item.legacy)
+    if(outcome.status==='failed')assert.equal(row.outcome,'error')
+    if(outcome.status==='partial')assert.equal(row.outcome,'partial')
     assert.deepEqual(row.taskOutcome,outcome)
     assert.deepEqual(row.requestObservation,{
       version:1, scope:'request', status:item.status, clientPersistence:'not_observed',modelCoverage:'known_empty',

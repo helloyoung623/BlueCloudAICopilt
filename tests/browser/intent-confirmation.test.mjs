@@ -191,7 +191,10 @@ test("提交后模型失败时保留回答并显示错误", { timeout: 90000 }, 
     session.write('event: run.error\ndata: {"message":"服务暂时不可用"}\n\n');
     session.endStream();
     await waitForText(page, "服务暂时不可用");
-    await waitForText(page, "活动用途？");
+    await page.waitForSelector('[data-testid="intent-submit-failure"]');
+    assert.deepEqual(await page.$$eval(".user-message",nodes=>nodes.map(n=>n.textContent.trim())),["帮我规划一次活动"]);
+    await page.click('[data-testid="intent-answered"] button');
+    await waitForText(page,"活动用途？");
     assert.equal(mock.calls.length, 2);
     assert.match(mock.calls[1].userText, /活动用途？\n模拟失败/);
     mock.normal();
@@ -1073,7 +1076,7 @@ test("意图续跑失败仍按原语义允许重试：确认答案保留，旧�
     emit(first, "tool.call", call);
     emit(first, "tool.result", { ...call, ok: true, output: {} });
     emit(first, "run.end", { text: "好的，请确认范围。", questionRequired: { id: "retry-clarification",
-      questions: [{ id: "0", title: "确认范围", type: "single", options: ["内部", "外部"], allowOther: false }] } });
+      questions: [{ id: "0", title: "确认范围", type: "single", options: ["内部", "外部"], allowOther: false }],intro:"",continuation:{token:"signed-retry-fixture",source:"clarification"} } });
     first.endStream();
     await page.waitForSelector('[data-testid="intent-confirmation"]');
     await waitForText(page, "搜索历史资料");
@@ -1083,13 +1086,16 @@ test("意图续跑失败仍按原语义允许重试：确认答案保留，旧�
     emit(failed, "run.error", { message: "续跑失败，服务暂时不可用" });
     failed.endStream();
     await waitForText(page, "续跑失败，服务暂时不可用");
-    await waitForText(page, "确认范围");
+    await page.waitForSelector('[data-testid="intent-submit-failure"]');
+    assert.deepEqual(await page.$$eval(".user-message",nodes=>nodes.map(n=>n.textContent.trim())),["确认后重试验收"]);
+    assert.equal(mock.calls[1].body.continuation.token,"signed-retry-fixture");
     const retry = await openRetryTip(page);
     assert.ok(retry);
     mock.hold();
     await retry.click();
     const resumed = await mock.waitForSession();
     assert.match(mock.calls[2].userText, /确认范围\n内部/);
+    assert.deepEqual(mock.calls[2].body.continuation,mock.calls[1].body.continuation);
     emit(resumed, "plan.summary", { text: "重新核对结果", title: "结果核对", round: 0 });
     const nextCall = { ...call, label: "搜索重试资料" };
     emit(resumed, "tool.call", nextCall);
@@ -1107,3 +1113,35 @@ test("意图续跑失败仍按原语义允许重试：确认答案保留，旧�
     assert.deepEqual(errors, []);
   });
 });
+
+
+test("真实通用卡多选保留两个选择和原任务，省略固定开头", {timeout:90000},async()=>{
+ await withPage(browser,app,async({page,mock,errors})=>{
+  await startInRealMode(page)
+  mock.hold()
+  const original="请根据我选择的类型整理重庆与北京的景点成表格"
+  assert.ok(await sendMessage(page,original))
+  const first=await mock.waitForSession()
+  const title="希望包含哪些类型的景点？"
+  const question={id:"0",title,type:"multiple",options:["自然风光","历史文化","美术馆"],allowOther:true}
+  first.write('event: run.end\ndata: '+JSON.stringify({text:title,questionRequired:{id:"multi-place",questions:[question],intro:"",continuation:{source:"clarification",token:"signed-multi-fixture"}}})+'\n\n')
+  first.endStream()
+  await page.waitForSelector('[data-testid="intent-confirmation"]')
+  assert.equal(await page.$('[data-testid="intent-confirmation"] textarea'),null)
+  assert.equal(await page.$eval('[data-testid="intent-confirmation"] h2',el=>el.textContent),title)
+  assert.ok(!(await page.$eval('[data-intent-status="pending"]',el=>el.textContent)).includes("好的，我先确认"))
+  assert.ok(!(await page.$eval('[data-intent-status="pending"]',el=>el.textContent)).includes(title),"无信息开场应不重复题目")
+  mock.hold()
+  const boxes=await page.$$('[data-testid="intent-confirmation"] input[type="checkbox"]')
+  assert.equal(boxes.length,3);await boxes[0].click();await boxes[1].click()
+  assert.ok(await clickText(page,"提交"))
+  const next=await mock.waitForSession()
+  assert.deepEqual(mock.calls[1].body.messages.slice(-3).map(m=>m.content),[original,title,title+"\n自然风光、历史文化"])
+  assert.deepEqual(mock.calls[1].body.continuation.answers["0"].values,["自然风光","历史文化"])
+  assert.equal(mock.calls[1].body.continuation.token,"signed-multi-fixture")
+  next.beginAnswer("已按两个确认类型整理。");next.finish()
+  await waitForText(page,"已按两个确认类型整理。")
+  assert.deepEqual(await page.$$eval(".user-message",nodes=>nodes.map(n=>n.textContent.trim())),[original])
+  assert.deepEqual(errors,[])
+ })
+})

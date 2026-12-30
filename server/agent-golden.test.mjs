@@ -440,7 +440,7 @@ const SCENARIOS = [
       assert.equal(files[0].data.format, 'pdf')
       assert.match(files[0].data.name, /\.pdf$/)
       const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
-      assert.match(text, /可下载 PDF 文件/)
+      assert.doesNotMatch(text, /可下载 PDF 文件|已根据本轮/)
     },
   },
   {
@@ -478,7 +478,7 @@ const SCENARIOS = [
       assert.equal(files.length, 1, '只生成用户点的那一种格式')
       assert.equal(files[0].data.format, 'pdf')
       const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
-      assert.match(text, /可下载 PDF 文件/)
+      assert.doesNotMatch(text, /可下载 PDF 文件|已根据本轮/)
     },
   },
   {
@@ -502,7 +502,7 @@ const SCENARIOS = [
       const files = events.filter(event => event.event === 'report.file')
       assert.equal(files.length, 1, '应直接生成报告')
       assert.equal(files[0].data.format, 'pdf')
-      assert.match(text, /可下载 PDF 文件/)
+      assert.doesNotMatch(text, /可下载 PDF 文件|已根据本轮/)
       assert.ok(modelRequests.length >= 3, '检索 + 草稿 + 报告整理都应发生')
 
       // 发给模型的最后一条说明要保留主题，并且不能复述「不要 PDF」。
@@ -574,8 +574,9 @@ const SCENARIOS = [
     assert: ({ events }) => {
       const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
       assert.doesNotMatch(text, /<li>国产大模型价格上涨20% \[1\]<\/li>/, '方向相反的说法不能当结论')
-      assert.match(text, /与资料原文相反/, '要写明资料原文是怎么说的')
-      assert.match(text, /国产大模型价格下降20% \[1\]/, '来源原文标题照旧列出，读者可自行核对')
+      assert.match(text, /现有资料原文为「国产大模型价格下降20%」|尚不能形成有依据的调研结论/, '不得假装形成结论')
+      assert.doesNotMatch(text,/国产大模型价格上涨20%/)
+      assert.ok(events.some(e=>e.event==='run.end'&&e.data.sources?.some(source=>source.url==='https://example.com/down')), '真实来源仍保留可追溯')
       const summaryHtml = /<h3>结论摘要<\/h3><p>([\s\S]*?)<\/p>/.exec(text)?.[1] ?? ''
       assert.doesNotMatch(summaryHtml, /上涨/, '摘要同样不能沿用相反结论')
       assert.ok(events.some(event => event.event === 'report.file'), '兜底报告仍可下载')
@@ -608,7 +609,7 @@ const SCENARIOS = [
     assert: ({ events, modelRequests }) => {
       const text = events.filter(event => event.event === 'message.delta').map(event => event.data.text).join('')
       assert.doesNotMatch(text, /上涨三倍 \[1\]/)
-      assert.match(text, /资料不足（\[1\] 的标题\/摘要里没有出现「三倍」）/)
+      assert.match(text, /现有资料未提供「三倍」的依据/); assert.doesNotMatch(text,/国产大模型价格上涨三倍/)
       const summaryHtml = /<h3>结论摘要<\/h3><p>([\s\S]*?)<\/p>/.exec(text)?.[1] ?? ''
       assert.doesNotMatch(summaryHtml, /三倍/, '结论摘要不能沿用编造的幅度')
       assert.ok(events.some(event => event.event === 'report.file'), '其他要点仍有依据，文件照常生成')
@@ -783,7 +784,8 @@ test('报告补搜的新资料进入整理提示、引用和唯一一份文件�
   assert.equal(events.filter(e => e.event === 'report.file').length, 1)
   const end = events.find(e => e.event === 'run.end').data
   assert.equal(end.sources[2].url, 'https://example.com/pricing')
-  assert.match(end.text, /定价为30元 \[3\]/)
+  assert.match(end.text, /定价为30元（来源：<a href="https:\/\/example.com\/pricing">/)
+  assert.doesNotMatch(end.text, /\[3\]/)
 })
 
 test('普通联网对比补搜后撤下工具，新证据进入最终回答和来源列表', async () => {

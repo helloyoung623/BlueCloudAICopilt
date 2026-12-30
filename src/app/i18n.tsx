@@ -6,6 +6,7 @@ export type Locale = "zh-CN" | "en";
 const STORAGE_KEY = "wb:locale";
 
 const englishTranslations: Record<string, string> = {
+  "回答提交失败": "Could not submit answers",
   "听写": "Dictation",
   "正在聆听...": "Listening...",
   "请在浏览器网站设置中开启麦克风权限": "Allow microphone access in your browser site settings",

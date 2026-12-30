@@ -557,3 +557,158 @@ test('单次调用超时后预算不足时不继续消耗工具保留时间', as
     assert.equal(calls,1)
   } finally {globalThis.fetch=original}
 })
+
+test('真实聊天：网页读取失败后只补查一次不同来源，校验仍不通过仅交付带来源的真实摘要', async()=>{
+  const query='星河协作 公开价格'
+  const requests=[],readUrls=[]
+  const tool=(name,args)=>toolCallStream({index:0,id:'fixture-'+name,type:'function',function:{name,arguments:JSON.stringify(args)}})
+  const result=await runChat({
+    prompt:'请联网查证星河协作的公开价格',
+    model:'zhipu',
+    zhipuChat(n,init){
+      const body=JSON.parse(init.body)
+      if(n===1)return tool('web_search',{query})
+      if(n===2)return tool('read_url',{url:'https://example.invalid/price'})
+      assert.ok(!body.tools?.length,'恢复后只进行一次收口生成')
+      return deltaStream({content:'<p>我已发送给供应商，星河协作的确认价格是999万元，并且已完成付款。</p>'})
+    },
+    externalFetch(url){
+      requests.push(url.searchParams.get('q'))
+      const second=requests.length>1
+      const title=second?'星河协作官方资料补充':'星河协作价格资料'
+      const path=second?'other':'price'
+      return new Response('<rss><channel><item><title>'+title+'</title><link>https://example.invalid/'+path+'</link><description>公开资料说明该产品目前未披露实际成交价格，具体订阅条件需以官方正式公告为准。</description></item></channel></rss>')
+    },
+  })
+  const results=result.events.filter(e=>e.event==='tool.result')
+  const reads=results.filter(e=>e.data.name==='read_url')
+  assert.equal(reads.length,1)
+  assert.equal(reads[0].data.ok,false)
+  assert.deepEqual(requests,[query,query+' 官方资料'])
+  assert.deepEqual(result.chatCalls,['zhipu','zhipu','zhipu'])
+  const verify=result.events.find(e=>e.event==='verify.result')?.data
+  assert.equal(verify.ok,false)
+  assert.equal(verify.delivery,'partial')
+  const answer=result.events.find(e=>e.event==='run.end')?.data.text
+  assert.match(answer,/该产品目前未披露实际成交价格/)
+  assert.match(answer,/检索摘要/)
+  assert.match(answer,/网页原文未读到/)
+  assert.doesNotMatch(answer,/999万元|已发送给供应商|已完成付款|有一项没能核对通过|暂缓相关决策结论/)
+  assert.ok(result.events.some(e=>e.event==='verify.start'&&e.data.label==='根据已有资料撰写回答'))
+})
+
+test('真实聊天：模型声称已执行未授权操作且修订仍失败，不能交付原稿或者标完成', async()=>{
+  const result=await runChat({
+    prompt:'帮我给同事发邮件',
+    model:'zhipu',
+    zhipuChat:()=>deltaStream({content:'<p>我已发送给同事一封邮件，付款也已经完成。</p>'}),
+  })
+  const end=result.events.find(e=>e.event==='run.end')?.data
+  assert.ok(end)
+  assert.doesNotMatch(end.text,/已发送给同事|付款也已经完成|下面是按现有依据整理的内容/)
+  assert.ok(result.events.some(e=>e.event==='verify.result'&&e.data.ok===false))
+})
+
+// Match the real provider's strict chat-completions schema: synthetic
+// assistant calls must include type and every call has exactly one response.
+function validProviderToolTranscript(messages) {
+  const seen=new Set(),pending=new Set()
+  for(const message of messages){
+    if(message.role==='tool'){
+      if(!pending.delete(message.tool_call_id))return false
+      continue
+    }
+    if(pending.size)return false
+    for(const call of message.tool_calls??[]){
+      if(message.role!=='assistant'||call.type!=='function'||!call.id||seen.has(call.id)
+         ||typeof call.function?.name!=='string'||typeof call.function?.arguments!=='string')return false
+      seen.add(call.id);pending.add(call.id)
+    }
+  }
+  return pending.size===0&&seen.size>=2
+}
+test('严格供应商工具消息验证：漏 type、漏回执、重复回执均拒绝',()=>{
+  const call=(id,type='function')=>({id,type,function:{name:'web_search',arguments:'{}'}})
+  const frame=[{role:'assistant',tool_calls:[call('a'),call('b')]},{role:'tool',tool_call_id:'a',content:'{}'},{role:'tool',tool_call_id:'b',content:'{}'}]
+  assert.equal(validProviderToolTranscript(frame),true)
+  assert.equal(validProviderToolTranscript([{...frame[0],tool_calls:[{...call('a'),type:undefined},call('b')]},...frame.slice(1)]),false)
+  assert.equal(validProviderToolTranscript(frame.slice(0,2)),false)
+  assert.equal(validProviderToolTranscript([...frame,frame[2]]),false)
+})
+
+test('真实聊天：重庆和北京的景点整理成表格，逐城检索真实公开资料，不要求用户提供景点名', async()=>{
+  const queries=[]
+  const result=await runChat({prompt:'重庆和北京的景点整理成表格',model:'zhipu',
+    externalFetch(url){
+      const q=url.searchParams.get('q');queries.push(q)
+      const city=q.includes('重庆')?'重庆':'北京',name=city==='重庆'?'洪崖洞':'故宫'
+      return new Response('<rss><channel><item><title>'+name+'</title><link>https://example.invalid/'+(city==='重庆'?'cq':'bj')+'</link><description>'+name+'是'+city+'公开旅游资料介绍的一处代表性景点，具体开放安排请查询官方公告。</description></item>'+(city==='重庆'?'<item><title>大足石刻</title><link>https://example.invalid/dazu</link><description>重庆公开旅游介绍说明大足石刻是历史文化景点。</description></item>':'')+'</channel></rss>')
+    },
+    zhipuChat(_n,init){
+      const b=JSON.parse(init.body)
+      if(!validProviderToolTranscript(b.messages))return new Response(JSON.stringify({error:{message:'invalid synthetic tool schema: type and matching results required'}}),{status:400})
+      assert.ok(b.messages.some(m=>m.role==='tool'&&m.content.includes('洪崖洞')))
+      assert.ok(b.messages.some(m=>m.role==='tool'&&m.content.includes('故宫')))
+      assert.ok(b.messages.some(m=>m.role==='tool'&&m.content.includes('大足石刻')))
+      assert.ok(b.messages.some(m=>m.content?.includes('重庆、北京')&&m.content.includes('各组作为表头')))
+      // Simulate a model that ignores the layout instruction: the server still pivots the safe two-column table.
+      return deltaStream({content:'<table><thead><tr><th>城市</th><th>景点</th></tr></thead><tbody><tr><td>重庆</td><td>洪崖洞</td></tr><tr><td>北京</td><td>故宫</td></tr><tr><td>重庆</td><td>大足石刻</td></tr></tbody></table>'})
+    },
+  })
+  assert.equal(queries.length,2)
+  assert.ok(queries.some(q=>q.includes('重庆'))&&queries.some(q=>q.includes('北京')))
+  assert.equal(result.events.filter(e=>e.event==='tool.result'&&e.data.ok).flatMap(e=>e.data.output?.searches??[]).filter(x=>x.ok).length,2)
+  assert.ok(!result.events.some(e=>e.event==='run.end'&&e.data.questionRequired))
+  const end=result.events.find(e=>e.event==='run.end')?.data
+  assert.ok(end,JSON.stringify(result.events.filter(e=>e.event==='run.error')))
+  assert.match(end?.text,/<th>重庆<\/th><th>北京<\/th>/)
+  assert.match(end?.text,/<tr><td>洪崖洞<\/td><td>故宫<\/td><\/tr><tr><td>大足石刻<\/td><td><\/td><\/tr>/)
+  assert.equal(end.sources.length,3)
+  assert.doesNotMatch(end.text,/<td>重庆<\/td>|<td>北京<\/td>/)
+})
+
+test('真实聊天：无明确地点的景点请求仍可询问城市，不能擅自选城市', async()=>{
+  const question={title:'请问您希望查询哪个城市的景点？',type:'text',options:[]}
+  const result=await runChat({prompt:'帮我整理景点成表格',model:'zhipu',
+    zhipuChat:()=>toolCallStream({index:0,id:'missing-city',type:'function',function:{name:'ask_user_question',arguments:JSON.stringify({questions:[question]})}}),
+    externalFetch(){assert.fail('不能擅自检索')},
+  })
+  assert.ok(result.events.some(e=>e.event==='run.end'&&e.data.questionRequired))
+  assert.ok(!result.events.some(e=>e.event==='tool.call'))
+})
+
+test('真实聊天：指定两城的公共博物馆公开调研同样不要求用户提供馆名', async()=>{
+  const queries=[]
+  const result=await runChat({prompt:'整理上海和杭州的博物馆，给我一个表格',model:'zhipu',externalFetch(url){
+    const q=url.searchParams.get('q');queries.push(q)
+    const name=q.includes('上海')?'上海博物馆':'杭州博物馆'
+    return new Response('<rss><channel><item><title>'+name+'</title><link>https://example.invalid/'+(q.includes('上海')?'sh':'hz')+'</link><description>公开资料介绍'+name+'的馆藏陈列与历史文化特色，具体参观信息请查询官方说明。</description></item></channel></rss>')
+  },zhipuChat(_n,init){
+    const b=JSON.parse(init.body)
+    if(!validProviderToolTranscript(b.messages))return new Response(JSON.stringify({error:{message:'invalid synthetic tool schema: type and matching results required'}}),{status:400})
+    assert.ok(b.messages.some(m=>m.role==='tool'&&m.content.includes('上海博物馆')))
+    assert.ok(b.messages.some(m=>m.role==='tool'&&m.content.includes('杭州博物馆')))
+    return deltaStream({content:'<table><tr><td>上海博物馆</td></tr><tr><td>杭州博物馆</td></tr></table>'})
+  }})
+  assert.equal(queries.length,2)
+  assert.ok(!result.events.some(e=>e.event==='run.end'&&e.data.questionRequired))
+  assert.match(result.events.find(e=>e.event==='run.end')?.data.text,/<table>[\s\S]*上海博物馆[\s\S]*杭州博物馆/)
+})
+
+test('真实聊天：公开检索后模型自标常识性补充，有限补查后仍无证据则只交付有依据表格',async()=>{
+  const queries=[]
+  const result=await runChat({prompt:'重庆和北京的景点整理成表格',model:'zhipu',externalFetch(url){
+    const q=url.searchParams.get('q');queries.push(q)
+    const city=q.includes('重庆')?'重庆':'北京',name=city==='重庆'?'洪崖洞':'故宫'
+    return new Response('<rss><channel><item><title>'+name+'</title><link>https://example.invalid/'+(city==='重庆'?'cq':'bj')+'</link><description>'+name+'属于'+city+'的公开旅游景点。</description></item></channel></rss>')
+  },zhipuChat(){
+    return deltaStream({content:'<table><thead><tr><th>重庆</th><th>北京</th></tr></thead><tbody><tr><td>洪崖洞</td><td>故宫</td></tr></tbody></table><h3>常识性补充（非本轮检索所得，仅供参考）</h3><table><tbody><tr><td>未检索景点甲</td><td>未检索景点乙</td></tr></tbody></table>'})
+  }})
+  assert.equal(queries.length,4,JSON.stringify(result.events.filter(e=>e.event==='run.error'||e.event==='run.end')))
+  assert.equal(new Set(queries).size,4)
+  const end=result.events.find(e=>e.event==='run.end')?.data
+  assert.match(end?.text,/洪崖洞[\s\S]*故宫/)
+  assert.doesNotMatch(end.text,/未检索景点甲|未检索景点乙|常识性补充/)
+  assert.match(end.text,/尚无本轮检索依据/)
+  assert.ok(result.events.some(e=>e.event==='verify.result'&&e.data.delivery==='partial'&&e.data.ok===false))
+})

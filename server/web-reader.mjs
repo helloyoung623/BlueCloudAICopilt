@@ -1,3 +1,4 @@
+import { archivePublicText, evidenceOfPage, relevantPassages } from './evidence-context.mjs'
 import { lookup } from 'node:dns/promises'
 import { get as httpGet } from 'node:http'
 import { get as httpsGet } from 'node:https'
@@ -65,22 +66,28 @@ export function extractText(html) {
   return chunks.join(' ').replace(/\s+/g, ' ').trim()
 }
 
+const isAggregator = url => /^(?:news\.google\.com|consent\.google\.com)$/i.test(url.hostname) || (/^(?:www\.)?bing\.com$/i.test(url.hostname) && /^\/news(?:\/|$)/i.test(url.pathname))
 const pageLimit=value=>Math.max(0,Number.isFinite(value)?Math.floor(value):3)
 const boundedLimit=(value,fallback,ceiling)=>Math.max(1,Math.min(ceiling,Number.isFinite(value)?Math.floor(value):fallback))
 
-export async function readPage(raw, { signal, timeoutMs = 5000, maxTimeoutMs = 5000, maxChars = 12000, transport = request } = {}) {
+export async function readPage(raw, { signal, timeoutMs = 5000, maxTimeoutMs = 5000, maxChars = 12000, question, retainText = false, transport = request } = {}) {
   const deadline = AbortSignal.timeout(boundedLimit(timeoutMs, 5000, boundedLimit(maxTimeoutMs,5000,8000)))
   const characters=boundedLimit(maxChars,12000,18000)
   const stop = signal ? AbortSignal.any([signal, deadline]) : deadline
   let url = validateTarget(raw)
+  const startsAggregate=isAggregator(url)
+  const secretParam=/^(?:access[_-]?token|auth(?:orization)?|api[_-]?key|token|session(?:id)?|sig(?:nature)?|password|credential|secret|code)$/i
+  let publicArchive=retainText&&![...url.searchParams.keys()].some(key=>secretParam.test(key))
   for (let hop = 0; hop <= 3; hop++) {
     stop.throwIfAborted()
     const res = await transport(url, stop)
     try {
       if ([301,302,303,307,308].includes(res.statusCode) && res.headers.location) {
         url = validateTarget(new URL(res.headers.location, url).href)
+        publicArchive=publicArchive&&![...url.searchParams.keys()].some(key=>secretParam.test(key))
         continue
       }
+      if(isAggregator(url)||(startsAggregate&&url.pathname==='/'))throw Object.assign(new Error('只取得聚合页，未读取发布者文章正文'),{code:'READ_AGGREGATE'})
       const type = res.headers['content-type'] ?? ''
       if (res.statusCode !== 200 || !/^text\/(html|plain)\b/i.test(type)) throw new Error('没有可读取的公开文本')
       const chunks = []
@@ -95,7 +102,12 @@ export async function readPage(raw, { signal, timeoutMs = 5000, maxTimeoutMs = 5
       const body = new TextDecoder(charset).decode(Buffer.concat(chunks))
       const text = /^text\/html/i.test(type) ? extractText(body) : body.trim()
       if (text.length < 40) throw new Error('网页可读内容不足')
-      return { url: raw, text: text.slice(0, characters), truncated: text.length > characters }
+      if(!retainText&&!question)return { url: raw, ...(url.href!==raw?{resolvedUrl:url.href}:{}), text: text.slice(0, characters), truncated: text.length > characters }
+      const selection=relevantPassages(text,question,characters)
+      const archive=publicArchive?archivePublicText(text):null
+      return {url:raw,...(url.href!==raw?{resolvedUrl:url.href}:{}),text:selection.text,truncated:selection.omitted,
+        ...(selection.omitted?{passages:selection.ranges,originalChars:text.length}:{}),
+        ...(archive?{archive}:{fullTextRetained:false})}
     } finally {
       res.destroy()
     }
@@ -110,6 +122,11 @@ export async function enrichSources(sources, options, reader = readPage) {
   const pages = await Promise.all(candidates.map(s => reader(s.url, options).catch(() => null)))
   return sources.map(s => {
     const page = pages[candidates.indexOf(s)]
-    return page ? { ...s, body: page.text.slice(0, boundedLimit(options.excerptChars,4000,8000)) } : s
+    if(!page)return s
+    const text=evidenceOfPage(page)
+    const chars=boundedLimit(options.excerptChars,4000,8000)
+    const selected=options.question?relevantPassages(text,options.question,chars):{text:page.text.slice(0,chars)}
+    return {...s,body:selected.text,...(page.archive?{archive:page.archive}:{}),...(selected.omitted?{bodyRanges:selected.ranges,bodyOriginalChars:selected.originalChars}:{}),
+      ...(page.fullTextRetained===false?{fullTextRetained:false}:{})}
   })
 }

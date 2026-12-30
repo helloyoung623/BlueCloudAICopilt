@@ -1,3 +1,4 @@
+import { publicToolProjection } from './evidence-context.mjs'
 import { requirementGoals } from './requirements-evidence.mjs'
 import { industryGoals } from './industry-evidence.mjs'
 import { marketGoals } from './market-evidence.mjs'
@@ -46,10 +47,10 @@ const roleOf=goal=>hard.test(goal)?'must':soft.test(goal)?'prefer':delivery.test
 
 // The planner can label spans, never rewrite the request. Only punctuation
 // and spaces may be left between spans. Keep all metadata advisory.
-function readPlan(result,question,profile={deep:false}) {
+function readPlan(result,question,profile={deep:false},minimum=2) {
   const limit=profile.deep?12:6, maxGoal=profile.deep?160:100;
   const {objects=[],tasks}=result??{}
-  if (!Array.isArray(tasks) || tasks.length<2 || tasks.length>limit || !Array.isArray(objects) || objects.length>limit ||
+  if (!Array.isArray(tasks) || tasks.length<minimum || tasks.length>limit || !Array.isArray(objects) || objects.length>limit ||
       objects.some(o=>typeof o!=='string' || !o.trim() || o.length>40 || !question.includes(o)) ||
       new Set(objects).size!==objects.length) return
   const parsed=[]
@@ -101,11 +102,33 @@ function sourcePlan(question,profile={deep:false}) {
   })
 }
 
-export async function planTasks(ctx, question, report = false) {
+// Broad conjunctions are advisory, not proof of multiple deliverables.
+// Explicit dependencies, constraints, comparison, distinct sentences and
+// external reads retain mandatory server planning and evidence checks.
+export function advisoryPlanCandidate(question) {
+  const text=String(question??'').trim()
+  return needsPlan(text)&&text.length<=100&&/(?:以及|并且|同时)/.test(text)
+    &&!/[，,；;。！？!?\n]|然后|最后|先|再|据此|基于|之后|在此基础上|如果|若|除非|条件|比较|对比|读取|查询|搜索|计算|删除|创建|发送|更新|下载|上传/.test(text)
+    &&!hard.test(text)&&!soft.test(text)&&!userUrls(text).length
+    &&!/(?:以及|并且|同时)(?:[\s]*)(?:分析|总结|列出|给出|提出|生成|计算|推荐|解释|写|整理|设计|展示)/.test(text)
+}
+// Long/multi-span ordinary prompts may need a checklist even when none of
+// the old conjunctions fire. This is an offer, not a requirement or authority.
+export function autonomousPlanCandidate(question) {
+  const text=String(question??'').trim()
+  return !needsPlan(text)&&text.length>=70&&text.length<=600&&/[。；;\n]/.test(text)
+    &&!userUrls(text).length&&!hard.test(text)&&!soft.test(text)
+}
+export function validateTaskListProposal(result,question,profile={deep:false},{allowSingle=false}={}) {
+  const parsed=readPlan(result,question,profile,allowSingle?1:2)
+  if(parsed?.length===1&&(parsed[0].kind==='must'||parsed[0].kind==='prefer'||parsed[0].objects.length>1))return null
+  return parsed??null
+}
+export async function planTasks(ctx, question, report = false, {advisory=false}={}) {
   const profile=planProfile(ctx,question,report);
-  const result = await ask(ctx, (profile.deep?'只提取用户原话中需要交付的2至12项。':'只提取用户原话中需要交付的2至6项。')+'按原文顺序逐段连续摘录，所有文字均须覆盖，只能省略段间标点和空格。对象含版本照抄。否定、例外与条件保留在同一段。硬要求must、偏好prefer、目标goal、依赖前文的交付deliver分别列出。anchor是该段中可在答复核对的核心名词原文。dependsOn只填原文明示依赖的在前编号，从1开始，偏好不作为前提。不作答、不增加条件或权限。格式 {"objects":["对象"],"tasks":[{"goal":"原话","kind":"goal","anchor":"名词","dependsOn":[]}]}', { question, report })
-  const parsed=readPlan(result,question,profile)
-  if (parsed) return parsed
+  const result = await ask(ctx, (advisory?'提取用户原话中需要交付的1至6项；如果连接词仅连接同一个交付物中的内容，不要强行拆成多项。':profile.deep?'只提取用户原话中需要交付的2至12项。':'只提取用户原话中需要交付的2至6项。')+'按原文顺序逐段连续摘录，所有文字均须覆盖，只能省略段间标点和空格。对象含版本照抄。否定、例外与条件保留在同一段。硬要求must、偏好prefer、目标goal、依赖前文的交付deliver分别列出。anchor是该段中可在答复核对的核心名词原文。dependsOn只填原文明示依赖的在前编号，从1开始，偏好不作为前提。不作答、不增加条件或权限。格式 {"objects":["对象"],"tasks":[{"goal":"原话","kind":"goal","anchor":"名词","dependsOn":[]}]}', { question, report })
+  const parsed=validateTaskListProposal(result,question,profile,{allowSingle:advisory})
+  if (parsed) return advisory&&parsed.length===1?[]:parsed
   if (profile.deep || question.length>160 || hard.test(question) || soft.test(question) || (Array.isArray(result?.tasks) && result.tasks.some(t=>t && typeof t==='object'))) return sourcePlan(question,profile)
   // Legacy callers may still return bare strings. Discard ungrounded paraphrases.
   const legacy=result?.tasks
@@ -234,7 +257,7 @@ export async function reviewTasks(ctx, state, answer) {
   const tasks = state.tasks ?? []
   if (!tasks.length) return []
   const tools = state.toolLog.map(t => ({ name: t.name, ok: t.ok && t.output?.created !== false,
-    result: JSON.stringify(t.output)?.slice(0, 450) }))
+    result: JSON.stringify(t.name==='read_url'?publicToolProjection(t.output):t.output)?.slice(0, 450) }))
   const normalized=answer.replace(/<\/(?:p|li|div)>|<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g, ' ')
   const report=Boolean(state.input.reportFormats?.length)
   const profile=planProfile(ctx,state.input.lastUserContent,report)

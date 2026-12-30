@@ -21,9 +21,11 @@ export function planTurn({ body, messages, lastUserMessageIndex, rawLastUserText
   // （「重点分析价格趋势」）都留在原话里，后面的意图判定、检索主题、报告标题与提示词都用它。
   // 以前把「用 PDF」拼回原话、再删掉原话里的格式小句，整句会被删掉（「但不要Word…」是同一句），
   // 主题和要求一起丢，于是又去追问格式、或者干脆进不了报告流程。
+  const continuation = verifyContinuationSubmission(body, messages)
+  const continuedOriginal = continuation?.source==='clarification' && continuation.originalRequest
   const reportPlan = resolveReportPlan(
-    pasted?.question ?? rawLastUserText,
-    !pasted && lastUserMessageIndex === messages.length - 1 ? messages : [],
+    pasted?.question ?? (continuedOriginal || rawLastUserText),
+    !continuedOriginal && !pasted && lastUserMessageIndex === messages.length - 1 ? messages : [],
   )
   if (reportPlan.answer) {
     // 模型看到的历史最后一句只是「用 PDF」，容易只回「好的」：补一句系统说明。
@@ -35,7 +37,6 @@ export function planTurn({ body, messages, lastUserMessageIndex, rawLastUserText
   }
   // 意图确认卡片提交时回传结构化标记：验签 + 会话状态校验，
   // 续接授权不再靠上一条助手消息的文字正则。
-  const continuation = verifyContinuationSubmission(body, messages)
   /** @type {any} */
   let continuationSeed = null
   let continuationSkipped = false

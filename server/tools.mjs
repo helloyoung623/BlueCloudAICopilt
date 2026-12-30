@@ -1,3 +1,4 @@
+import {DATA_COMPUTE_NAME,dataTaskExecutionEnabled} from './data-task-policy.mjs'
 import TOOL_ICONS from './tool-icons.json' with { type: 'json' }
 import { readPage } from './web-reader.mjs'
 // Agent 工具注册表：模型自主选择工具，服务端负责执行。
@@ -128,6 +129,7 @@ export const TOOL_META = {
   read_url: { label: '读取网页正文', icon: TOOL_ICONS.read_url, running: '正在读取网页正文' },
   get_current_time: { label: '获取当前日期与时间', icon: TOOL_ICONS.get_current_time, running: '正在获取日期与时间' },
   calculate: { label: '计算数学表达式', icon: TOOL_ICONS.calculate, running: '正在计算表达式' },
+  data_compute: { label:'分析本轮授权数据', icon:TOOL_ICONS.data_compute, running:'正在分析本轮授权数据' },
   get_weather: { label: '获取指定地点天气', icon: TOOL_ICONS.get_weather, running: '正在查询天气' },
   web_search: { label: '搜索最新信息', icon: TOOL_ICONS.web_search, running: '正在联网检索信息' },
   stock_quote: { label: '查询股票行情', icon: TOOL_ICONS.stock_quote, running: '正在查询实时行情' },
@@ -434,6 +436,7 @@ function diverseNewsResults(results,limit) {
   const publishers=new Set(),head=[],rest=[]
   for(const item of items) {
     let publisher=item.publisher
+    if(item.publisherHomepage){try{publisher=new URL(item.publisherHomepage).hostname.toLowerCase().replace(/^www\./,'')}catch{}}
     if(!publisher)try{publisher=new URL(item.url).hostname}catch{}
     if(publishers.has(publisher))rest.push(item)
     else{publishers.add(publisher);head.push(item)}
@@ -654,7 +657,10 @@ async function googleNewsSearch(searchQuery, limit, { today, headlines, ...searc
   const results = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, item]) => {
     let title = decodeXmlText(/<title>([\s\S]*?)<\/title>/.exec(item)?.[1])
     const link = decodeXmlText(/<link>([\s\S]*?)<\/link>/.exec(item)?.[1])
-    const source = decodeXmlText(/<source(?:\s[^>]*)?>([\s\S]*?)<\/source>/.exec(item)?.[1])
+    const source = decodeXmlText(/<source(?:\s[^>]*)?>([\s\S]*?)<\/source>/.exec(item)?.[1]).slice(0,160)
+    // RSS publisher homepage is an attribution hint, never an article URL.
+    let publisherHomepage
+    try{const candidate=new URL(decodeXmlText(/<source\s+[^>]*?url=["']([^"']+)["']/i.exec(item)?.[1]));if(/^https?:$/.test(candidate.protocol)&&!candidate.username&&!candidate.password&&!candidate.port&&candidate.hostname.includes('.'))publisherHomepage=candidate.origin}catch{}
     if (source && title.endsWith(` - ${source}`)) title = title.slice(0, -source.length - 3)
     const pubDate = decodeXmlText(/<pubDate>([\s\S]*?)<\/pubDate>/.exec(item)?.[1])
     const date = new Date(pubDate)
@@ -666,11 +672,11 @@ async function googleNewsSearch(searchQuery, limit, { today, headlines, ...searc
     const excerpt = searchOptions.requireSummary ? substantiveNewsExcerpt(description,title,source)
       : description.length >= 30 && !description.includes(title) ? description : ''
     const snippet = [time ? `发布时间：${time}` : '', excerpt].filter(Boolean).join('；')
-    return { title, url: link, snippet, publishedAt: pubDate, ...(searchOptions.requireSummary?{publisher:source,summary:excerpt}:{}) }
+    return { title, url: link, snippet, publishedAt: pubDate, ...(source?{publisher:source}:{}),...(publisherHomepage?{publisherHomepage}:{}),...(searchOptions.requireSummary?{summary:excerpt}:{}) }
   })
   const filtered = searchOptions.requireSummary
     ? diverseNewsResults(currentNewsResults(results.filter(item=>item.summary),today,100),limit)
-    : currentNewsResults(results,today,limit)
+    : results.some(item=>item.publisher||item.publisherHomepage)?diverseNewsResults(currentNewsResults(results,today,100),limit):currentNewsResults(results,today,limit)
   if (!filtered.length) throw new Error(today ? '没有符合今日发布时间及摘要要求的新闻结果' : '没有返回有效新闻结果')
   return filtered
 }
@@ -744,6 +750,9 @@ const STOCK_TOOL = {
 }
 
 // web_search 无 key 时使用新闻源，stock_quote 使用腾讯财经（免 key）。
+const DATA_COMPUTE_TOOL={type:'function',function:{name:DATA_COMPUTE_NAME,
+  description:'对本轮已授权数据运行一次受限纯计算。code 是同步 JavaScript 函数体，inputs 为服务器选择的只读数据快照；返回 {tables:[{title?,headers,rows}],text?} 或 {text:string}。inputIds 仅填真实本轮结构信息中的 d1…d10；无材料纯计算填空数组。不得读取未授权文件、联网、调用外部资源或生成文件。文件交付由宿主完成。',
+  parameters:{type:'object',additionalProperties:false,required:['code','inputIds'],properties:{code:{type:'string',maxLength:16384},inputIds:{type:'array',maxItems:10,items:{type:'string'}}}}}}
 const TEST_DELETE_TOOL = { type: 'function', function: { name: TEST_DANGEROUS_TOOL_NAME, description: '【测试专用】删除一条测试笔记；无真实副作用，仅用于验证审批流程。', parameters: { type: 'object', properties: { noteId: { type: 'string' } }, required: ['noteId'] } } }
 export const READ_URL_TOOL = { type: 'function', function: {
   name: 'read_url',
@@ -769,7 +778,7 @@ export const LOAD_SKILL_TOOL = {
 // 注册时校验风险和 schema 一一对应；保持原模型工具顺序。
 const schemas = [
   ASK_USER_QUESTION_TOOL, TIME_TOOL, CALC_TOOL, WEATHER_TOOL, STOCK_TOOL, WEB_SEARCH_TOOL,
-  CREATE_AUTOMATION_TOOL, WORKBENCH_TOOL, TEST_DELETE_TOOL, LOAD_SKILL_TOOL, READ_URL_TOOL,
+  CREATE_AUTOMATION_TOOL, WORKBENCH_TOOL, TEST_DELETE_TOOL, LOAD_SKILL_TOOL, READ_URL_TOOL, DATA_COMPUTE_TOOL,
 ]
 const registry = new Map(schemas.map(schema => [schema.function.name, {
   schema, risk: assertToolAllowed(schema.function.name),
@@ -803,6 +812,8 @@ function validValue(value, schema) {
 export function validToolArgs(name, args) {
   const entry = registry.get(name)
   if (!entry || !validValue(args, entry.schema.function.parameters)) return false
+  if(name===DATA_COMPUTE_NAME)return Buffer.byteLength(args.code,'utf8')<=16384&&args.inputIds.length<=10&&
+    new Set(args.inputIds).size===args.inputIds.length&&args.inputIds.every(id=>/^d(?:[1-9]|10)$/.test(id))
   if (name === 'get_weather' && args.days !== undefined) return Number.isInteger(args.days) && args.days >= 1 && args.days <= 7
   if (name === 'web_search' && args.count !== undefined) return Number.isInteger(args.count) && args.count >= 1 && args.count <= 8
   return true
@@ -1101,12 +1112,16 @@ export async function executeTool(name, args, context = {}) {
       if (String(input.noteId ?? '').includes('__test_fail__')) return { ok: false, output: { error: '测试删除工具模拟失败' } }
       return { ok: true, output: { deleted: true, noteId: String(input.noteId ?? '') } }
     }
+    if(name===DATA_COMPUTE_NAME){
+      if(!dataTaskExecutionEnabled()||!context.access||typeof context.runAuthorizedDataTask!=='function')return toolNotAllowed()
+      return await context.runAuthorizedDataTask(input,{signal,timeoutMs:context.searchTimeoutMs})
+    }
     if (name === 'read_url') {
       if (!context.readableUrls?.includes(input.url) || !context.canRead) {
         return { ok: false, output: { error: '只可在本轮读取额度内访问用户或搜索结果提供的网址' } }
       }
       try {
-        const page = await readPage(input.url, { signal, timeoutMs: context.searchTimeoutMs, maxTimeoutMs: context.readPageTimeoutMs, maxChars: context.readPageChars })
+        const page = await readPage(input.url, { signal, timeoutMs: context.searchTimeoutMs, maxTimeoutMs: context.readPageTimeoutMs, maxChars: context.readPageChars, question: context.userText, retainText:true })
         return { ok: true, output: { ...page, sources: [{ title: new URL(page.url).hostname, url: page.url, kind: 'web' }] } }
       } catch {
         return { ok: false, output: { error: '未能读取网页正文，请说明资料限制，不能声称已读。' } }

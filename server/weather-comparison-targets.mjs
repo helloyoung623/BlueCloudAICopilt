@@ -80,7 +80,11 @@ export function weatherComparisonTurn(input) {
     if (input.continuation.source!=='clarification' || input.continuation.known?.deterministicWeather!==true) return null
     if (input.continuation.skipped) return {skipped:true}
     const answer=input.continuation.answers?.['0']?.text
-    if (typeof answer!=='string' || !answer.trim() || !String(question??'').includes(answer.trim()))
+    // Original task routing and the actual signed current submission are now
+    // separate. Check only the last real user message (never historical text).
+    const last=input.messages?.at(-1)
+    const submitted=input.messages?.length ? (last?.role==='user'?last.content:'') : question
+    if (typeof answer!=='string' || !answer.trim() || !String(submitted??'').includes(answer.trim()))
       return {incomplete:true,text:'请完整重述要比较的城市、时间范围及气温指标。'}
     question=answer.trim()
   }

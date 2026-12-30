@@ -201,8 +201,8 @@ test('演示凭证使用实时检索：正文和三种报告文件不被误标�
   assert.equal(reports.length, 1)
   assert.equal(JSON.parse(reports[0].messages[1].content).demo, false)
   assert.doesNotMatch(textOf(events), /【演示模式】|本报告在演示环境生成/)
-  assert.match(textOf(events), /没有读取网页正文/)
-  assert.match(textOf(events), /不代表已核实其真实性/)
+  assert.match(textOf(events), /未读取(?:网页)?正文/)
+  assert.doesNotMatch(textOf(events), /已核实其真实性|已确认无误/)
 
   const files = events.filter(event => event.event === 'report.file').map(event => event.data)
   assert.deepEqual(files.map(file => file.format).sort(), ['docx', 'md', 'pdf'])
@@ -233,7 +233,7 @@ test('草稿那次调用超时：不把整轮判死，用已检索到的资料�
   const payload = JSON.parse(reports[0].messages[1].content)
   assert.equal(payload.draft, '', '没有拿到完整草稿时，报告整理不应收到半截草稿')
   assert.match(payload.question, /新能源/)
-  assert.match(textOf(events), /可下载 Word 文件/)
+  assert.doesNotMatch(textOf(events), /可下载 Word 文件|已根据本轮/)
   assert.ok(elapsedMs < 6000, `不应等到整轮预算耗尽才收尾，实际耗时 ${elapsedMs}ms`)
 })
 
@@ -245,7 +245,7 @@ test('草稿超时且一条资料都没有：如实说明没检索到资料，�
 
   assert.equal(events.filter(event => event.event === 'run.error').length, 0, '搜索失败也不该用「模型调用超时」盖掉真正原因')
   assert.equal(events.filter(event => event.event === 'report.file').length, 0, '没有资料就不能生成文件')
-  assert.match(textOf(events), /没有检索到可确认的资料/)
+  assert.match(textOf(events), /未检索到可引用的资料/)
 })
 
 test('连「要不要检索」那次调用就超时：用问题主题补一次现有检索，再出报告', async () => {
@@ -280,7 +280,7 @@ for (const reportDelay of ['', 'headers', 'body']) {
     assert.equal(files.length, 1)
     assert.equal(Buffer.from(files[0].data.base64, 'base64').subarray(0, 2).toString(), 'PK')
     if (reportDelay) {
-      assert.match(textOf(result.events), /没有完成可核对的归纳/)
+      assert.match(textOf(result.events), /尚不能形成有依据的调研结论/)
       assert.ok(result.elapsedMs < 6000, `报告超时必须收尾：${result.elapsedMs}ms`)
     }
   })
@@ -296,7 +296,7 @@ test('已开启后台入口但未配置持久任务库：保留真实报告正�
     const result=await runTurn({messages,reportExport,modelToken:issueModelToken({secret:SECRET,userId:randomUUID()})})
     assert.equal(result.events.filter(event=>event.event==='run.end').length,1)
     assert.equal(result.events.filter(event=>event.event==='report.file').length,0)
-    assert.match(textOf(result.events),/Word 格式这次都没有生成成功，报告内容以上面的正文为准。/)
+    assert.match(textOf(result.events),/Word 文件未生成成功。/)
     assert.doesNotMatch(textOf(result.events),/后台导出/)
     assert.match(textOf(result.events),/新能源/)
     const demo=await runTurn({messages,reportExport})

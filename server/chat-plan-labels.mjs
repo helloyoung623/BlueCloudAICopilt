@@ -79,6 +79,7 @@ const INTENT_TOPIC = {
   get_weather: '天气查询',
   get_current_time: '时间查询',
   calculate: '算式计算',
+  data_compute: '数据计算',
   web_search: '资料检索',
   read_url: '阅读网页',
   stock_quote: '行情查询',
@@ -92,6 +93,7 @@ const TOOL_INTENT_TYPE = {
   stock_quote: 'read',
   get_current_time: 'read',
   calculate: 'run',
+  data_compute: 'run',
   create_automation: 'execute',
   create_workbench: 'generate',
 }

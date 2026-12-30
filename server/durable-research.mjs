@@ -1,3 +1,4 @@
+import { archivePublicText,archiveMetadata,evidenceOfPage,relevantPassages } from './evidence-context.mjs'
 // Explicit, bounded background public research. This is not a replay of a
 // foreground agent graph. Only public search and source reads may run here.
 import { executeTool,isBroadTodayNewsRequest,TODAY_NEWS_QUERIES,uniqueNewsResults } from './tools.mjs'
@@ -118,6 +119,7 @@ async function synthesize(question,sources,modelIds,attempt,signal) {
 }
 
 export async function advanceResearch(job, {search=executeTool,reader=readPage,answer=synthesize,signal=AbortSignal.timeout(90000)}={}) {
+  signal.throwIfAborted()
   const payload=structuredClone(job.payload)
   if(payload?.type!=='public-research-v1')throw Error('unknown research checkpoint')
   let {sources,receipts,question}=payload
@@ -141,14 +143,26 @@ export async function advanceResearch(job, {search=executeTool,reader=readPage,a
     const url=sources.find(s=>!receipts.some(r=>r.kind==='read'&&r.url===s.url))?.url
     if(url){
       let page
-      try{page=await reader(url,{signal,timeoutMs:5000})}catch{}
+      try{page=await reader(url,{signal,timeoutMs:5000,question,retainText:true})}catch{}
       signal.throwIfAborted()
-      const body=typeof page?.text==='string'?clean(page.text,2000):''
-      receipts.push({kind:'read',url,ok:Boolean(body),truncated:Boolean(page?.truncated || page?.text?.length>2000)})
+      const full=evidenceOfPage(page)
+      const selected=relevantPassages(full,question,2000)
+      const body=selected.text
+      receipts.push({kind:'read',url,ok:Boolean(body),truncated:Boolean(page?.truncated || selected.omitted)})
       if(body){
         const source=sources.find(s=>s.url===url)
         source.body=body
-        if(Buffer.byteLength(JSON.stringify(payload))>MAX_STATE_BYTES){delete source.body;receipts.at(-1).ok=false;receipts.at(-1).truncated=true}
+        source.bodyRanges=selected.ranges
+        source.bodyOriginalChars=selected.originalChars
+        const archive=page?.archive??(!page?.truncated&&page?.fullTextRetained!==false?archivePublicText(full):null)
+        if(archive)source.archive=archive
+        if(Buffer.byteLength(JSON.stringify(payload))>MAX_STATE_BYTES)delete source.archive
+        receipts.at(-1).fullRetained=!!source.archive
+        if(source.archive)receipts.at(-1).evidence=archiveMetadata(source.archive)
+        if(Buffer.byteLength(JSON.stringify(payload))>MAX_STATE_BYTES){
+          delete source.body;delete source.bodyRanges;delete source.bodyOriginalChars
+          receipts.at(-1).ok=false;receipts.at(-1).truncated=true
+        }
       }
     }
     const reads=receipts.filter(r=>r.kind==='read').length
@@ -173,6 +187,8 @@ export async function advanceResearch(job, {search=executeTool,reader=readPage,a
     }
     if(!report)report=fallbackReport({question,sources,profile:{...reportProfile(question),sources:sources.length}})
     const progress=researchProgress(payload)
+    const notRetained=receipts.filter(r=>r.kind==='read'&&r.ok&&r.fullRetained===false).length
+    if(notRetained)report.limitations=[...(report.limitations??[]),`另有 ${notRetained} 篇正文因检查点容量只保留相关摘录，未保存完整可读文本。`]
     const gaps=researchGaps(payload)
     if(gaps.length)report.complete=false
     report.limitations=[...(report.limitations??[]),...gaps.slice(0,6).map(g=>`${g.subject} 的${g.focus}仍缺少足够独立正文依据。`),`共检索 ${progress.searches.length} 次，取得 ${progress.sources} 条去重资料；成功读取 ${progress.readSuccess}/${progress.reads} 篇网页摘录。未读正文的资料仅依据摘要。`]

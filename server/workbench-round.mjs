@@ -144,7 +144,7 @@ export function createWorkbenchRoundHandlers(scope) {
           usage: scope.ctx.usage,
           sources: [],
           followUps: [],
-          questionRequired: { id, questions: verdict.questions, continuation: { token: signContinuationToken({ id, source: 'clarification' }) } },
+          questionRequired: { id, questions: verdict.questions,intro:'', continuation: { token: signContinuationToken({ id, source: 'clarification' }) } },
         })
         return
       }
@@ -204,7 +204,7 @@ export function createWorkbenchRoundHandlers(scope) {
       usage: null,
       sources: [],
       followUps: [],
-      questionRequired: { id, questions, continuation: { token: signContinuationToken({ id, source: 'workbench' }) } },
+      questionRequired: { id, questions,intro:'', continuation: { token: signContinuationToken({ id, source: 'workbench' }) } },
     })
   }
 

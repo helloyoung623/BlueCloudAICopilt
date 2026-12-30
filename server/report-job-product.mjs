@@ -27,7 +27,7 @@ export function preparedReportPayload(context, { report, sources, formats }) {
     report: { title: report.title, summary: report.summary, sections: report.sections,
       uncertain: report.uncertain ?? [], limitations: report.limitations ?? [], complete: report.complete === true },
     sources: sources.map(source => ({ index: source.index, title: source.title, url: source.url,
-      ...(source.body ? { body: true } : {}), ...(source.demo ? { demo: true } : {}) })),
+      ...(source.body ? { body: true } : {}), ...(source.fullTextRetained===false?{fullTextRetained:false}:{}), ...(source.demo ? { demo: true } : {}) })),
   }
   if (Buffer.byteLength(JSON.stringify(payload)) > 96 * 1024) return null
   return payload

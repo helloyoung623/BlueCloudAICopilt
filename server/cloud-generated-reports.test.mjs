@@ -180,3 +180,39 @@ test('scheduled publication marker is internal only; transient ready conflict ca
  assert.equal(mock.objects.has(A+'/'+stale.id),false,'permanent guard rejection removes only unpublished object')
  assert.ok(mock.objects.has(key),'other finalized file remains')
 })
+
+test('reserved data artifact receipt: exact owner/operation/run/hash/type/expiry, current operation, idempotence and legacy v4 unchanged',async()=>{
+ const {renderDataTaskArtifact}=await import('./data-task-contract.mjs')
+ const {issueDataTaskFileReceipt}=await import('./data-task-file-receipt.mjs')
+ const scope={owner:A,conversationId:5,operationId:'eeeeeeee-eeee-4eee-aeee-eeeeeeeeeeee',runId:8,demo:false}
+ const artifact=renderDataTaskArtifact({...scope,result:{text:'合成计算为5'}}).file
+ assert.equal(artifact.id[14],'8')
+ const receipt=issueDataTaskFileReceipt({file:artifact,scope,question:'测试计算',secret,now})
+ const body={...artifact,conversationId:scope.conversationId,runId:scope.runId,dataTaskReceipt:receipt}
+ const mock=isolatedReportClient();let fresh=true,time=now
+ const handler=createCloudGeneratedReportsHandler({secret,now:()=>time,store:generatedReportStore(mock.client),verifyDataFile:async proof=>{assert.equal(proof.owner,A);assert.equal(proof.operationId,scope.operationId);return fresh}})
+ for(const bad of [{...body,dataTaskReceipt:undefined},{...body,dataTaskReceipt:receipt+'tamper'},{...body,runId:9},{...body,conversationId:6},{...body,base64:Buffer.from('wrong').toString('base64')},{...body,name:'other.md'}])assert.equal((await call(handler,'PUT',token(A),bad)).status,409)
+ assert.equal((await call(handler,'PUT',token(B),body)).status,409)
+ time=now+120_001;assert.equal((await call(handler,'PUT',issueModelToken({secret,now:time,userId:A}),body)).status,409);time=now
+ fresh=false;assert.equal((await call(handler,'PUT',token(A),body)).status,409);assert.equal(mock.uploads(),0);assert.equal(mock.rows.size,0)
+ fresh=true;assert.equal((await call(handler,'PUT',token(A),body)).status,200);assert.equal((await call(handler,'PUT',token(A),body)).status,200);assert.equal(mock.uploads(),1)
+ fresh=false;assert.equal((await call(handler,'PUT',token(A),body)).status,409);assert.equal(mock.rows.get(A+'/'+artifact.id).ready,true);assert.equal(mock.objects.has(A+'/'+artifact.id),true)
+ assert.equal((await call(handler,'PUT',token(A),report)).status,200,'legacy v4 unchanged')
+});
+
+test('data operation replaced during first upload or final ready transition: no stale ready or bytes, previously ready data retained',async()=>{
+ const {renderDataTaskArtifact}=await import('./data-task-contract.mjs')
+ const {issueDataTaskFileReceipt}=await import('./data-task-file-receipt.mjs')
+ for(const stage of ['upload','finalize']){
+   const scope={owner:A,conversationId:5,operationId:'eeeeeeee-eeee-4eee-aeee-eeeeeeeeeeee',runId:8,demo:false}
+   const file=renderDataTaskArtifact({...scope,result:{text:'虚构结果'}}).file
+   const body={...file,conversationId:scope.conversationId,runId:scope.runId,dataTaskReceipt:issueDataTaskFileReceipt({file,scope,question:'测试',secret,now})}
+   const mock=isolatedReportClient();let fresh=true
+   if(stage==='finalize')mock.interleaveUpdate(()=>{fresh=false})
+   const handler=createCloudGeneratedReportsHandler({secret,now:()=>now,store:generatedReportStore(mock.client),verifyDataFile:async()=>fresh&&(stage!=='upload'||mock.uploads()===0)})
+   assert.equal((await call(handler,'PUT',token(A),body)).status,409)
+   assert.equal(mock.uploads(),1);assert.equal(mock.objects.has(A+'/'+file.id),false)
+   assert.equal(mock.rows.get(A+'/'+file.id).ready,false);assert.ok(mock.rows.get(A+'/'+file.id).deleted_at)
+   assert.equal((await call(handler,'GET',token(A),null,'/api/generated-reports?id='+file.id)).status,404)
+ }
+});

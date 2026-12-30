@@ -1,3 +1,4 @@
+import { evidenceOfPage, relevantPassages, fitEvidenceSources } from './evidence-context.mjs'
 import { reviewCausality } from './industry-evidence.mjs'
 /**
  * 调研报告的内容层：来源收集、提示词、模型输出的结构化校验、兜底报告、聊天正文渲染。
@@ -48,10 +49,11 @@ export const MATERIAL_REPORT_DEMO_NOTE = '本报告在演示环境生成，依�
 export function reportBasis(sources = []) {
   if (isMaterialReportSources(sources)) return '本报告依据本轮明确选择并读取的材料文字及实际程序统计整理，没有联网核验；编号表示对应材料及读取位置，不代表资料事实已独立核实。'
   const read = sources.filter(s => s.body).map(s => '[' + s.index + ']')
-  return read.length ? '本报告依据检索标题、摘要和来源 ' + read.join('、') + ' 的网页正文摘录整理。编号表示资料对应关系，不代表已核实真实性。' : REPORT_BASIS_NOTE
+  const incomplete=sources.filter(s=>s.body&&s.fullTextRetained===false).map(s=>'['+s.index+']')
+  return read.length ? '本报告依据检索标题、摘要和来源 ' + read.join('、') + ' 的网页正文摘录整理。编号表示资料对应关系，不代表已核实真实性。'+(incomplete.length?'受原文保留容量限制，来源 '+incomplete.join('、')+' 仅保留相关摘录，未保存完整可读文本。':'') : REPORT_BASIS_NOTE
 }
 
-export function collectReportSources(toolLog, profile) {
+export function collectReportSources(toolLog, profile, question) {
   const sourceLimit = profile?.sources ?? MAX_SOURCES
   const snippetChars = profile?.deep ? 600 : 240
   const excerptChars = profile?.excerptChars ?? 4000
@@ -59,7 +61,7 @@ export function collectReportSources(toolLog, profile) {
   const seen = new Set()
   const log = Array.isArray(toolLog) ? toolLog : []
   const pages = new Map(log.filter(t => t?.ok && t.name === 'read_url' && t.output?.text)
-    .map(t => [t.output.url, t.output.text.slice(0, excerptChars)]))
+    .map(t => {const full=evidenceOfPage(t.output);const selected=question?relevantPassages(full,question,excerptChars):{text:t.output.text.slice(0,excerptChars)};return [t.output.url,{body:selected.text,...(t.output.archive?{archive:t.output.archive}:{}),...(t.output.fullTextRetained===false?{fullTextRetained:false}:{}),...(selected.omitted?{bodyRanges:selected.ranges,bodyOriginalChars:selected.originalChars}:{})}]}))
   // 同批的多个对象轮流取一条，避免靠前的检索先占满全部来源编号。
   let includedBatches = false
   for (const entry of log) {
@@ -92,8 +94,10 @@ export function collectReportSources(toolLog, profile) {
         index: list.length + 1,
         title: clip(title, 80),
         url,
+        ...(clean(item?.publisher)?{publisher:clip(clean(item.publisher),160)}:{}),
+        ...(clean(item?.publisherHomepage)?{publisherHomepage:clean(item.publisherHomepage)}:{}),
         snippet: clip(snippet, snippetChars),
-        ...(pages.has(url) ? { body: pages.get(url) } : {}),
+        ...(pages.has(url) ? pages.get(url) : {}),
         // 时效说明只按真正进入报告的来源算，因此发布时间必须随来源一起带过来。
         // 摘要里的「发布时间：…」前缀上面已剥掉，这里保留原始值给时效判断用。
         publishedAt: clean(item?.publishedAt),
@@ -464,7 +468,7 @@ export function buildReportPrompt({ question, sources, draft, demo = false, prof
   // 500 characters. Keep the existing bounded input for ordinary/scheduled work.
   const questionChars = profile?.deep ? 2400 : 500
   const draftChars = profile?.deep ? 8000 : 4000
-  const sourceLines = (sources ?? []).map(source =>
+  const sourceLines = fitEvidenceSources(sources,question,64000).map(source =>
     `[${source.index}] ${source.title}${source.url ? ` — ${source.url}` : '（演示数据，无链接）'}${source.snippet ? `\n摘要：${source.snippet}` : ''}${source.body ? '\n网页正文摘录：' + source.body : ''}`)
   const system = [
     `${REPORT_PROMPT_MARK}你是调研报告的整理者。用户的问题、检索到的资料和助手草稿都会以 JSON 给你。`,
@@ -696,79 +700,129 @@ export function normalizeReport(parsed, options) {
 }
 
 /**
- * 兜底报告：结构化整理没成功时，只列出真实来源的标题，**不把草稿当结论**。
- * 草稿句子只能进「未核实」；摘要固定说明没做归纳，绝不摘抄草稿。
- * notes 是结构化整理时被拦下的说法（例如「与资料原文相反」），原样列在最前面。
+ * 结构化整理失败只交付真实资料清单，不能把助手草稿当成报告内容。
+ * 被拒绝的证据核对说明仍留在文件中供审查，聊天只说明具体缺口。
  */
-export function fallbackReport({ question, sources, draft, notes = [], profile }) {
+export function fallbackReport({ question, sources, notes = [], profile }) {
   const list = Array.isArray(sources) ? sources : []
-  // 草稿是 HTML：列表里只要文字，别把 <p> 一起转义出来。
-  const sentences = clean(String(draft ?? '').replace(/<[^>]*>/g, ' '))
-    .split(/(?<=[。！？!?])/)
-    .map(item => clean(item))
-    .filter(item => item.length >= 6)
-    .slice(0, MAX_LIMITATIONS)
   const points = list.slice(0, profile?.sources ?? MAX_SOURCES).map(source => ({
     text: clip(source.title, profile?.reportPointChars ?? MAX_POINT_CHARS),
     sources: [source.index],
   }))
-  const sections = points.length ? [{ heading: sources.some(s => s.body) ? '检索到的资料（仅列标题）' : '检索到的资料（仅标题，未读取正文）', points }] : []
+  const sections = points.length ? [{ heading: list.some(s => s.body) ? '检索到的资料（仅列标题）' : '检索到的资料（仅标题，未读取正文）', points }] : []
   const blocked = (Array.isArray(notes) ? notes : []).map(item => clip(clean(item), 200)).filter(Boolean)
-  const unverified = [
-    ...blocked,
-    ...sentences.map(text => `未核实（助手草稿，未能对应到检索资料）：${clip(text, 120)}`),
-  ].slice(0, MAX_LIMITATIONS)
+  const title = deriveReportTitle(question).replace(/(?:调研)?报告$/, '资料清单').trim() || '资料清单'
   return {
-    title: deriveReportTitle(question),
-    summary: '本轮没有完成可核对的归纳，因此不给出结论摘要；下面只列本轮检索到的资料标题，助手草稿里的说法都没有对应到这些资料。',
+    title,
+    summary: '本轮未能形成有依据的调研结论；本文件仅为检索资料清单。',
     sections,
-    uncertain: unverified,
-    limitations: ['结构化整理没有完成：以下只列出本轮检索到的资料标题，未做分节归纳。', reportBasis(sources)],
+    uncertain: blocked.slice(0, MAX_LIMITATIONS),
+    limitations: ['尚未完成资料归纳，不能据此形成调研结论。', reportBasis(list)],
     complete: false,
   }
 }
 
-/** 聊天正文（结构化 HTML）：依据范围 → 结论摘要 → 分节要点（带 [n]）→ 资料不足 → 参考来源。 */
-export function renderReportHtml(report, { sources, demo = false, formats = [], pendingExport = false } = {}) {
+// Chat conveys the result directly; the downloadable report retains numbered
+// citations and the full source list. The existing source badge is just a
+// count, so use ordinary safe rich-text source links next to supported facts.
+function chatSourceLabel(source, material) {
+  const title=clean(source?.title)
+  return material ? title.replace(/^(?:资料|材料)\d+\s*·\s*/u,'') : clip(title,32)
+}
+function chatSourceLinks(ids,list,material) {
+  const entries=[...new Set(Array.isArray(ids)?ids:[])].map(id=>list.find(s=>s.index===id)??(list[id-1]?.index==null?list[id-1]:undefined)).filter(Boolean)
+  if(!entries.length)return ''
+  const refs=entries.map(source=>{
+    const label=escapeHtml(chatSourceLabel(source,material))
+    if(!label)return ''
+    // Only link actual known web sources. Never synthesize a URL for local
+    // material or demo sources and never render untrusted protocols.
+    let url
+    try {const parsed=new URL(source.url);if(['https:','http:'].includes(parsed.protocol))url=parsed.href}catch{}
+    return url&&!material?'<a href="'+escapeHtml(url)+'">'+label+'</a>':label
+  }).filter(Boolean)
+  return refs.length?'（来源：'+refs.join('、')+'）':''
+}
+function chatPointText(point) {
+  // Models occasionally include their citation markers in the text as well
+  // as in sources. Remove only a trailing marker already represented by a
+  // confirmed source association; other bracketed data is not a citation.
+  const ids=new Set(point.sources??[])
+  return clean(point.text).replace(/\s*((?:\[\d+\]\s*)+)$/u,(whole,marks)=>
+    Array.from(marks.matchAll(/\[(\d+)\]/g),m=>Number(m[1])).every(id=>ids.has(id))?'':whole)
+}
+function chatSummary(text) {
+  return clean(text)
+    .replace(/（以上取自下列带来源编号[^）]*(?:）|$)/u,'')
+    .trim()
+}
+function sourceListOnly(report) {
+  // Also recognize previously persisted prepared-report payloads from the old
+  // fallback (no new queue state/schema required).
+  return report?.complete===false && report.sections?.length>0 &&
+    report.sections.every(section=>/^检索到的资料（仅(?:列标题|标题，未读取正文)）$/u.test(section.heading))
+}
+function chatLimitation(note,list,material) {
+  const value=clean(note).replace(/；(?:资料标注的)?发布时间不等于内容已经核实[；，][\s\S]*$/u,'。').replace(/；这里只按资料原样列出[\s\S]*$/u,'。')
+  if(!value || value===reportBasis(list) || value===REPORT_BASIS_NOTE ||
+    /^(?:本报告依据检索标题、摘要和来源 |本报告只依据本轮检索结果的标题与摘要整理|本报告依据本轮明确选择并读取的材料文字及实际程序统计整理|编号与本轮材料及读取位置一一对应|结构化整理没有完成：以下只列出本轮检索到的资料标题|尚未完成资料归纳，不能据此形成调研结论|未核实（助手草稿|部分要求未完成核验，尚无法确认全部交付)/u.test(value))return ''
+  if(value==='仅依据当前提交并读取的材料文字；没有联网核验、不推断未读取的内容。')return '仅依据提供的材料，未联网核验。'
+  if(/^(?:与资料原文相反|资料不足|未能核实)（/u.test(value)){
+    // The old explanatory suffix repeats the rejected model claim. Do not
+    // re-amplify it. Keep the concrete reason/evidence gap instead.
+    const reason=/^(?:与资料原文相反|资料不足|未能核实)（([\s\S]*?)）：/u.exec(value)?.[1]??''
+    const quotes=/原文写的是([\s\S]+)$/u.exec(reason)?.[1]
+    if(quotes)return '现有资料原文为'+quotes+'，不支持相反说法。'
+    const missing=/没有出现「([^」]+)」/u.exec(reason)?.[1]
+    if(missing)return '现有资料未提供「'+missing+'」的依据。'
+    if(/跨年对比/.test(reason))return '未取得同口径的跨年对比数据，无法确认年份、数值与指标的对应关系。'
+    if(/数字、年份是否对应同一事实/.test(reason))return '现有资料无法确认数字、年份与指标的对应关系。'
+    if(/未知或未公布/.test(reason))return '对应资料尚未公布具体数值。'
+    if(/不能据此判断全文/.test(reason))return '仅凭已取得的标题、摘要或摘录，无法判断全文是否包含相关内容。'
+    return '部分说法缺少本轮资料的直接依据。'
+  }
+  // Preserve concrete limitations, but use named sources when the normalized
+  // report contains citation markers in its limitation text.
+  return value.replace(/\[(\d+)\]/g,(marker,n)=>{
+    const source=list.find(s=>s.index===Number(n))
+    return source?'「'+chatSourceLabel(source,material)+'」':marker
+  })
+}
+function chatScope(list,material) {
+  if(!list.length||material)return ''
+  const bodies=list.filter(s=>s.body).length
+  if(!bodies)return '本次仅取得资料标题或摘要，未读取网页正文。'
+  if(bodies<list.length)return `其中 ${list.length-bodies} 条资料只取得标题或摘要；其余为正文摘录。`
+  return '所用网页资料为正文摘录，未覆盖全文。'
+}
+/** Chat answer starts from the result, never an export/status announcement. */
+export function renderReportHtml(report, { sources, demo = false } = {}) {
   const list = Array.isArray(sources) ? sources : []
   const parts = []
   const material = isMaterialReportSources(list)
-  if (demo && material) {
-    parts.push('<p><strong>【演示模式】</strong>'+MATERIAL_REPORT_DEMO_NOTE+'</p>')
-  } else if (demo) {
-    parts.push('<p><strong>【演示模式】</strong>本报告在演示环境生成，内容取自实时检索结果的标题与摘要，未经人工复核，请不要当作正式结论或对外引用。</p>')
-  }
-  const formatNames = formats.filter(Boolean).map(format => ({ docx: 'Word', pdf: 'PDF', md: 'Markdown' }[format] ?? format))
-  if (material) parts.push(`<p>已根据本轮实际读取的材料整理成《${escapeHtml(report.title)}》${formatNames.length ? `，可下载 ${formatNames.join(' / ')} 文件` : ''}。</p>`)
-  else parts.push(`<p>已根据本轮检索到的${list.some(s => s.body) ? '资料' : '标题与摘要'}整理成《${escapeHtml(report.title)}》${formatNames.length ? `，可下载 ${formatNames.join(' / ')} 文件` : ''}。</p>`)
-  parts.push(`<p>${escapeHtml(reportBasis(list))}</p>`)
-  if (report.summary) {
-    parts.push('<h3>结论摘要</h3>')
-    parts.push(`<p>${escapeHtml(report.summary)}</p>`)
-  }
-  for (const section of report.sections) {
-    parts.push(`<h3>${escapeHtml(section.heading)}</h3>`)
-    parts.push('<ul>')
-    for (const point of section.points) {
-      const marks = point.sources.map(index => `[${index}]`).join('')
-      parts.push(`<li>${escapeHtml(point.text)} ${marks}</li>`)
+  const fallback=sourceListOnly(report)
+  if(fallback){
+    parts.push('<p>本轮只整理出资料清单，尚不能形成有依据的调研结论。</p>')
+  }else{
+    const summary=chatSummary(report?.summary)
+    // Local extracts/CSV are shown directly rather than explaining how the
+    // model selected the text or how the program calculated it.
+    const materialPreamble=material&&/^(?:以下统计由程序根据本轮 CSV 数据实际计算。|由模型按本轮要求选择原文摘录，引用均与提交的文字核对；不代表逐条事实已独立核实。)$/u.test(summary)
+    if(summary&&!materialPreamble)parts.push('<h3>结论摘要</h3><p>'+escapeHtml(summary)+'</p>')
+    for (const section of report?.sections??[]) {
+      const points=Array.isArray(section.points)?section.points:[]
+      if(!points.length)continue
+      parts.push(`<h3>${escapeHtml(section.heading)}</h3><ul>`)
+      for (const point of points) parts.push(`<li>${escapeHtml(chatPointText(point))}${chatSourceLinks(point.sources,list,material)}</li>`)
+      parts.push('</ul>')
     }
-    parts.push('</ul>')
+    if(!parts.length)parts.push('<p>现有资料还不足以形成有依据的调研结论。</p>')
   }
-  const notes = [...report.uncertain, ...report.limitations]
-  if (notes.length) {
-    parts.push('<h3>资料不足与不确定之处</h3>')
-    parts.push('<ul>')
-    for (const note of notes) parts.push(`<li>${escapeHtml(note)}</li>`)
-    parts.push('</ul>')
-  }
-  if (list.length) {
-    parts.push('<h3>参考来源</h3>')
-    parts.push('<ol>')
-    for (const source of list) parts.push(`<li>${escapeHtml(source.title)}</li>`)
-    parts.push('</ol>')
-    if (material) parts.push('<p>编号与本轮材料及读取位置一一对应。</p>')
-    else parts.push(pendingExport?'<p>来源编号与上文 [n] 一一对应。</p>':'<p>来源编号与上文 [n] 一一对应；完整链接见下载文件的「参考来源」。</p>')
-  }
+  const scope=chatScope(list,material)
+  const notes=[...new Set([...(report?.uncertain??[]),...(report?.limitations??[])].map(note=>chatLimitation(note,list,material)).filter(Boolean))]
+  if(scope&&!notes.some(note=>note===scope||(!list.some(s=>s.body)&&/未读取(?:网页)?正文|没有读取(?:网页)?正文/.test(note))))notes.push(scope)
+  // Keep a short, accurate demo disclosure, without an unrelated opening.
+  if(demo)notes.push(material?'【演示模式】依据所提供材料，未独立核验。':'【演示模式】包含演示资料，不应作为正式依据。')
+  if(notes.length)parts.push('<h3>资料限制</h3><ul>'+[...new Set(notes)].map(note=>'<li>'+escapeHtml(note)+'</li>').join('')+'</ul>')
   return parts.join('')
 }

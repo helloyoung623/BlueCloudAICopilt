@@ -60,14 +60,15 @@
 
 运行 `node scripts/agent-eval.mjs` 可离线复现 54 项办公组件检查，覆盖路由、报告格式、计算工具、动作声明和数字依据。CI 同步运行这些检查和 SSE 模拟回归。通过率仅反映固定输入的规则行为，不能推断模型理解、事实正确性或用户满意度。只有显式运行 `node --env-file=.env.local scripts/agent-eval.mjs --live [场景名]` 才会调用真实模型评测原有 6 个合成场景，可能产生费用，需要人工复核。
 
-运行 `pnpm --silent eval:tasks` 输出任务级离线评测 JSON，`pnpm test` 也会执行同一组场景。评测使用固定输入和本地模拟的模型、检索与存储，调用真实 Agent 图、审批中断与恢复、自动化任务插入、调度、报告渲染及回放逻辑。测试删除工具没有真实副作用。评测不访问生产数据或调用付费模型。报告场景验证导出防重，不保证并发研究只执行一次。
+运行 `pnpm --silent eval:tasks` 输出30项任务级离线评测 JSON；`pnpm test` 同样运行这些任务和回归判据。评测复用现有真实 Agent 图、聊天 HTTP handler、审批中断与恢复、自动化任务插入/调度、材料与调研报告渲染、桌面云模型授权入口；模型、检索、正文传输和业务存储为固定回执，测试动作无真实副作用。不会访问生产数据或调用付费模型。报告场景验证导出防重，不推断模型能力或线上成功率。Mac 验证仅覆盖服务端真实桌面推理入口的认证、配额和原文证据，不代表原生客户端/本地目录已验收。
 
-每行代表一次用户任务，含该任务的重试和恢复。可按 `rows[].id` 定位失败场景，比较 `expected`、`status`、运行时的 `runtime` 和 `runtimeReason`。`errors` 非空时命令以非零状态退出。指标中分母为零时 `rate` 为 `null`。
+冻结的原 V1 [496f6d0 基线](../scripts/agent-task-baseline-496f6d0.json) 为 25/30 例满足判据，五个已知失败保持 `passed:false`；执行 `pnpm --silent eval:tasks --strict` 要求全部通过。默认命令以非零退出码拦截新增失败、原有失败恶化、场景缺失、标准变更/测试异常；修复成功计入 `baseline.improved`，原有未修复项仍在 `baseline.known`，不可将基线债务当作通过。每行的 `criteria` 是完成定义，`rubric` 是新增 HTTP 场景的实际判据结果，`runtime` 与证据核验后的 `status` 分开。不能把模拟模型脚本的正确输出当成真实模型能力。城市表 V1 的固定审查回执错误地返回了 Markdown 而不是合法 checks JSON；已单独保存修正后的 [V2 基线](../scripts/agent-task-baseline-496f6d0-v2.json)（原始代码26/30，另四项真实问题不消失）。`pnpm --silent eval:tasks --v2` 对照 V2；`--v2 --strict` 要求全部通过。V1 与 V2 不混算，未更改原完成标准。
 
-- `passed` 统计符合预期的场景。故意触发失败、拒绝或等待审批也可以通过。固定样本的完成占比不能代表线上成功率。
-- `completion` 只计运行时完成且通过交付证据核验的任务。例如余额计算要求工具结果与回答一致。只有模型回复时，`missingEvidence` 增加，任务计为失败。
-- `recovery` 的分母为发生检索或发布失败的任务。只有所有失败目标随后成功、任务完成且无重复写入或重复产物才计入分子。未知写入不应重试，单独检查调度是否禁止重试。
-- `duplicateExecution`、`duplicateArtifact` 和 `budgetExhaustion` 均按受影响任务数除以总任务数。分别检查同一业务写入重复开始、同一目标或格式出现多个产物 ID、预算不足实际拒绝调用。同一文件 ID 的发布回执重试不产生第二份产物，正常用完最后一次调用也不算预算拒绝。
+- `passed` 统计符合预期的场景；如实失败、拒绝和等待可通过。 `completion` 只计交付符合证据的完成任务 / 30；固定样本完成占比不代表线上完成率。
+- `metrics.elapsedMs` 是本机实际运行时间；`modelCalls` 为模拟模型请求次数；`steps` 按每行 `stepMetric` 解释（工具调用事件、报告 worker步骤/入队请求、调度分发等），因此不同通道的步数不能直接横向比较；有读/搜回执的 HTTP 场景还记录 `searchRequests`、`readRequests`。模拟实际供应商成本为0；真实模型费用、真实 token、真实公网耗时为 null/未测，不能根据这些值估算真实场景。
+- `recovery` 的分母为发生检索或发布失败的任务。只有所有失败目标随后成功、任务完成且无重复写入或重复产物才计入分子。未知写入不应重试。
+- `duplicateExecution`、`duplicateArtifact` 和 `budgetExhaustion` 分别统计实际重复执行、不同产物ID及预算拒绝。同一文件ID回执重试不计重复产物。分母为零时 rate 为 null。
+- 详细基线与迁移后操作参见 [30项任务级评测方案](plans/2026-12-30-agent-task-baseline.md)。
 
 服务端设置 `AGENT_METRICS=1` 后，每个启动的聊天或审批恢复 SSE 在处理结束时输出一行 `agent.run.v1` JSON。可按 route 分组，统计 outcome 各值占比、durationMs 和非空 firstDeltaMs 的 P95，以及 toolOk / (toolOk + toolFailed)，分母为零时留空。completed 只表示收到正常结束事件，paused 和 question 表示等待输入，interrupted 表示没有终止事件。进程硬退出可能没有记录。工具调用和结果独立计数，toolOk / toolFailed 只按 tool.result 的 ok 布尔值计数，不等于业务实际完成或真实执行成功（例如创建条件不齐、审批拒绝或幂等结果）；fallbacks 只数 model.fallback，reportFiles 是文件事件下发数（不代表客户端已保存），reportFormatsFailed 仅统计报告工具结果中明确列出的渲染失败格式，不包含无来源导致未尝试生成的格式。审批恢复的合成空结束事件不会覆盖真实追问或暂停，明确的运行错误优先。sources 统计带链接的非演示来源，citationMarkers 只数纯文本中的 [数字] 标记，不校验引用。日志 UUID 独立生成，不记录输入输出正文、原始标识、链接或密钥。客户端既有 usage 可能只含最后一次调用；其含义不变。已有观察域内若实际请求了模型，日志追加 modelCalls：按模型尝试（含该模型内部的连接重试）累计 attempts、settled、unsettled、durationMs（仅已结束尝试耗时之和，不代表并行阶段的墙钟时间）、usageComplete/usageUnknown；tokens 每个字段独立给出 knownAttempts 和 knownSum（无可信值时为 null，部分已知不代表完整总量），只读提供方实际返回的非负安全整数；流式多个 usage 帧只取最后一个可识别快照，不累加同次调用的多个帧。stages 固定为 chat、draft（报告草稿）、report、followup、clarification、workbench_clarification、workbench 中本次实际尝试的阶段。未结束或缺少完整 usage 的尝试标为未知；模型切换、格式重试和失败尝试均独立计数；未观察的独立入口、进程硬退出及连接级重试不提供完整统计。无模型尝试则不追加字段；关闭日志不会启动额外观测或模型请求。统计不含模型标识、地址、参数或账单单价，不推算金额，也不等同于跨请求任务级完成、补做或恢复成功率。
 

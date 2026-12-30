@@ -124,11 +124,15 @@ test('Google资料报告渲染已成功但云端写失败：正文可读，不�
   await waitForText(page,'云端文件保存失败',15000)
   await waitForText(page,'真实材料用于失败保存验证。',15000)
   await waitForIdle(page)
+  // The send button can be idle before the progressive answer has fully
+  // revealed its final file-state paragraph. Wait for the actual visible
+  // terminal status, not the old redundant success preamble.
+  await page.waitForFunction(()=>document.querySelector('[data-chat-scroll]')?.innerText.includes('PDF 文件已生成，尚未确认保存。'),{timeout:15000})
   assert.equal(inputs.length,1);assert.equal(requests.length,1);assert.equal(files.length,1)
   assert.equal(mock.cloudReports.size,0)
   assert.equal((await page.$$('[data-artifact-id="'+files[0].id+'"]')).length,0)
   const body=await page.$eval('[data-chat-scroll]',e=>e.innerText)
-  assert.match(body,/已生成 PDF 文件/)
+  assert.match(body,/PDF 文件已生成，尚未确认保存。/)
   assert.doesNotMatch(body,/可下载 PDF/)
   assert.deepEqual(errors,[])
  },googleOpts)

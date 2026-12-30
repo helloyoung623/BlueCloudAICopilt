@@ -1,13 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { evaluateTasks, scoreTask, summarize } from './agent-task-eval.mjs'
+import { evaluateTasks, scoreTask, summarize, compareBaseline, readBaseline } from './agent-task-eval.mjs'
 import { runOffline } from './agent-task-cases.mjs'
 
 test('离线业务场景逐项验收，仅有回复、待审批和导出入队均不计完成', async () => {
-  const { rows, summary } = await evaluateTasks()
-  assert.deepEqual(rows.filter(row => !row.passed), [])
-  assert.equal(new Set(rows.map(row => row.id)).size, 18)
-  assert.equal(summary.total, 18)
+  const { rows, summary:all } = await evaluateTasks()
+  const baseline=compareBaseline(rows,readBaseline().rows)
+  assert.deepEqual(baseline.regression, [])
+  assert.equal(new Set(rows.map(row => row.id)).size, 30)
+  assert.equal(all.total, 30)
+  assert.deepEqual(Object.fromEntries(Object.entries(all.categories).map(([key,v])=>[key,v.total])),{calculation:5,comparison:6,confirmation:4,automation:4,office:5,research:6})
+  for(const row of rows){assert.ok(row.criteria?.length);assert.ok(Number.isFinite(row.metrics?.elapsedMs));assert.equal(row.metrics.actualModelCost,0);assert.equal(row.metrics.realModelCost,null)}
+  const summary=summarize(rows.slice(0,18));
+  assert.deepEqual(rows.slice(0,18).filter(row=>!row.passed),[])
   assert.deepEqual(summary.byStatus, {
     completed: 7, partial: 4, waiting_approval: 1, waiting_input: 1,
     cancelled: 1, unsupported: 1, failed: 2, unknown: 1,
@@ -91,4 +96,41 @@ test('无效证据、未恢复目标、无效恢复均不得进入完成或恢�
   assert.deepEqual(summary.completion, { numerator: 0, denominator: 3, rate: 0 })
   assert.deepEqual(summary.recovery, { numerator: 0, denominator: 2, rate: 0 })
   assert.equal(summary.byStatus.completed, 0)
+})
+
+test('冻结的30例基线：既有失败保持不通过，新失败、缺失场景、降低验收标准均判回归',()=>{
+  const old=readBaseline().rows
+  assert.equal(old.length,30)
+  assert.equal(old.filter(r=>r.passed).length,25)
+  assert.equal(old.filter(r=>!r.passed).length,5)
+  const same=compareBaseline(old,old);assert.equal(same.ok,true);assert.equal(same.known.length,5)
+  const good=old.find(row=>row.passed)
+  const bad=old.find(row=>!row.passed)
+  const replace=(row,patch)=>old.map(r=>r.id===row.id?{...r,...patch}:r)
+  assert.equal(compareBaseline(replace(good,{passed:false,errors:['evidence']}),old).ok,false)
+  assert.equal(compareBaseline(replace(bad,{errors:[...bad.errors,'rubric:new']}),old).ok,false)
+  assert.equal(compareBaseline(replace(bad,{runtime:'unknown'}),old).ok,false)
+  assert.equal(compareBaseline(replace(bad,{criteria:[]}),old).ok,false)
+  assert.equal(compareBaseline(old.slice(1),old).ok,false)
+  assert.equal(compareBaseline(replace(bad,{passed:true,errors:[],status:bad.expected,runtime:bad.expected}),old).improved[0],bad.id)
+})
+
+test('v2仅修正城市表review回执：原标准相同、原版26/30、当前无新增回归',async()=>{
+  const v1=readBaseline('v1'),v2=readBaseline('v2')
+  assert.equal(v1.summary.passed,25)
+  assert.equal(v2.summary.passed,26)
+  assert.deepEqual(v2.rows.map(({id,expected,criteria})=>({id,expected,criteria})),v1.rows.map(({id,expected,criteria})=>({id,expected,criteria})))
+  assert.deepEqual(v2.rows.filter(r=>!r.passed).map(r=>r.id),v1.rows.filter(r=>!r.passed&&!r.id.includes('cities-two-columns')).map(r=>r.id))
+  const current=await evaluateTasks({fixtureVersion:'v2'})
+  assert.deepEqual(compareBaseline(current.rows,v2.rows).regression,[])
+})
+test('v2固定review回执不得接受错误表格或缺少检查项',async()=>{
+  const {fixtureTableReview}=await import('./agent-task-http-cases.mjs')
+  const goals=['仅依据合成资料：重庆预算120元、12人','北京预算240元、24人','列出严格两列','列头是重庆和北京','不增加指标列','每列两项']
+  const tasks=goals.map((goal,i)=>({id:i+1,goal}))
+  const answer='| 重庆 | 北京 |\n| --- | --- |\n| 预算120元 | 预算240元 |\n| 12人 | 24人 |'
+  const data={answer,tasks,tools:[]}
+  assert.ok(fixtureTableReview(data).checks.every(c=>c.done))
+  for(const invalid of [{...data,answer:answer.replace('240','999')},{...data,tasks:tasks.slice(1)},{...data,tools:[{name:'web_search'}]}])
+    assert.ok(fixtureTableReview(invalid).checks.every(c=>!c.done))
 })

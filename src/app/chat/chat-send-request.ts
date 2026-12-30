@@ -1,3 +1,4 @@
+import { dataTaskExportRequest, dataTaskOperationRequest } from "./data-task-export.mjs";
 import type { AnswerQuote } from "./answer-quotes.mjs";
 import type { MutableRefObject } from "react";
 import { streamChat } from "../agent-client";
@@ -124,8 +125,20 @@ export function startChatRequest({
         if (materials) {
           if (!inScope()) throw new Error(t("模式已切换，请重新发送"));
           markMaterialTurn();
-          request = { ...request, materials, canSendMaterials: inScope, reportExport: undefined };
+          // Private materials never enter the durable report queue. A distinct
+          // locator carries only the saved operation identity for explicit
+          // Markdown output; it is independently checked by the server.
+          const dataTaskExport = dataTaskExportRequest({text,owner:reportOwner,demo:demoMode,
+            operationUnconfirmed:request.operationUnconfirmed,conversationId:convId,operationId:operation.operationId});
+          request = { ...request, materials, canSendMaterials: inScope, reportExport: undefined,
+            ...(dataTaskExport ? { dataTaskExport } : {}) };
         }
+      }
+      if (!launchRequest && !request.workbench && !request.continuation && !automationRun && current()) {
+        const structuredData=!!request.materials?.entries.some(item=>"xlsx" in item||/\.csv$/i.test(item.name));
+        const dataTaskOperation=dataTaskOperationRequest({text,structuredData,owner:reportOwner,demo:demoMode,
+          operationUnconfirmed:request.operationUnconfirmed,conversationId:convId,operationId:operation.operationId});
+        if(dataTaskOperation)request={...request,dataTaskOperation,dataTaskScopeCurrent:current};
       }
       if (memoryRequested && !request.materials && current()) request = { ...request, personalMemoryRequest: { conversationId: convId, operationId: operation.operationId } };
       return streamChat(request);

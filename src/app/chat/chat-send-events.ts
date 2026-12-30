@@ -96,9 +96,9 @@ export function createChatRunCallbacks({
   const generatedReportFormats: ReportExtension[] = [];
   let inlineReportReceived = false;
   let pendingReportFormats: ReportExtension[] = [];
-  const reportText = (text: string, artifacts: Message["artifacts"] = []) => inlineReportReceived
-    ? inlineReportText(text, generatedReportFormats, artifacts)
-    : pendingReportFormats.length ? backgroundReportText(text, pendingReportFormats) : text;
+  const reportText = (text: string, artifacts: Message["artifacts"] = [], sources?:Message["sources"]) => inlineReportReceived
+    ? inlineReportText(text, generatedReportFormats, artifacts, sources)
+    : pendingReportFormats.length ? backgroundReportText(text, pendingReportFormats, sources) : text;
   // 结果自检结论：verify.result 在 answer.start 之前就到，先存着，建消息时带上
   let verifyState: Message["verify"];
 
@@ -222,8 +222,8 @@ export function createChatRunCallbacks({
       if (event.data.questionRequired) {
         // 需要用户确认/追问时不开工作台分栏，等确认提交后再进入构建流程
         clearWorkbenchIntent();
-        const data = event.data.questionRequired as { id: string; questions: IntentQuestion[]; continuation?: IntentConfirmation["continuation"] };
-        const intentConfirmation: IntentConfirmation = { id: data.id, questions: data.questions, answers: {}, current: 0, status: "pending", ...(data.continuation ? { continuation: data.continuation } : {}) };
+        const data = event.data.questionRequired as { id: string; questions: IntentQuestion[]; intro?: string; continuation?: IntentConfirmation["continuation"] };
+        const intentConfirmation: IntentConfirmation = { id: data.id, questions: data.questions, answers: {}, current: 0, status: "pending", ...(typeof data.intro==="string"?{intro:data.intro}:{}), ...(data.continuation ? { continuation: data.continuation } : {}) };
         applyToConversation(convId, prev => {
           const intro = typeof event.data.text === "string" && event.data.text.trim() ? event.data.text : "好的，我先确认几个细节。";
           const thinkingIndex = findLastIndex(prev, message => message.role === "process" && message.thinking);
@@ -249,11 +249,11 @@ export function createChatRunCallbacks({
       }
       const rawFinalText = typeof event.data.text === "string" && event.data.text ? event.data.text : fullText;
       const reportArtifacts = takeReadyReportFiles(readyReportFiles, reportOwner);
-      const finalText = reportText(rawFinalText,reportArtifacts);
-      const plainText = finalText!==rawFinalText ? reportPlainText(finalText)
-        : typeof event.data.plainText === "string" && event.data.plainText ? event.data.plainText : undefined;
       // 来源只有服务端真实下发且非空时才落到消息；无来源的回答不带此字段，徽标不显示。
       const sources = Array.isArray(event.data.sources) && event.data.sources.length ? event.data.sources : undefined;
+      const finalText = reportText(rawFinalText,reportArtifacts,sources);
+      const plainText = finalText!==rawFinalText ? reportPlainText(finalText)
+        : typeof event.data.plainText === "string" && event.data.plainText ? event.data.plainText : undefined;
       // 推荐追问由服务端按当前回答生成；没有就不显示，不再兜底到万金油模板。
       const followUps = Array.isArray(event.data.followUps)
         ? event.data.followUps.filter((q): q is string => typeof q === "string" && Boolean(q.trim())).slice(0, 3)

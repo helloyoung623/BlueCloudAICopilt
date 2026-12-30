@@ -41,7 +41,7 @@ const SAMPLE_PAGE = {
   },
 }
 
-async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, workbench = false, automationRun = false, spec, specFailThen = null, news = false, reviewFails = false, reviewEmptyOnce = false, capture = null, newsRequests = null, scheduled = false }) {
+async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, workbench = false, automationRun = false, spec, specFailThen = null, news = false, reviewFails = false, reviewEmptyOnce = false, capture = null, newsRequests = null, scheduled = false, deltas = null }) {
   const originalFetch = globalThis.fetch
   let modelCalls = 0
   let specCalls = 0
@@ -78,7 +78,7 @@ async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, wor
         return modelStream({content:answer})
       }
       const content = modelCalls >= 3 ? (reviewEmptyOnce && modelCalls === 3 ? '' : checkedAnswer) : answer
-      return modelStream(modelCalls === 1 ? firstDelta : { content })
+      return modelStream(deltas?.[modelCalls-1] ?? (modelCalls === 1 ? firstDelta : { content }))
     }
     if (url.hostname === 'geocoding-api.open-meteo.com') {
       return Response.json({ results: [{ name: '北京', latitude: 39.9, longitude: 116.4 }] })
@@ -371,8 +371,8 @@ test('今日新闻基于新闻摘要生成总结，而不是用标题列表替�
   const plan = events.find(event => event.event === 'plan.summary').data
   assert.match(plan.text, /^分开检索国内、国际、科技、经济和公共事件/)
   assert.deepEqual(events.filter(e => e.event.startsWith('tool.') || e.event.startsWith('verify.')).map(e => e.event),
-    ['tool.call', 'tool.result', 'verify.start', 'verify.check', 'verify.result'])
-  assert.match(events.find(e => e.event === 'verify.start').data.summary, /核对摘要/)
+    ['tool.call', 'tool.result', 'verify.start', 'verify.start', 'verify.check', 'verify.result'])
+  assert.match(events.find(e => e.event === 'verify.start' && e.data.title === '新闻摘要校对').data.summary, /核对摘要/)
   assert.equal(events.find(e => e.event === 'verify.check').data.reviewed, true)
 })
 
@@ -524,4 +524,86 @@ test('分类搜索只有同一篇报道时，仅一次旧摘要源兜底，明�
   assert.equal(result.sources.length,1)
   assert.match(result.text,/以下分类检索未获得足够的独立摘要/)
   assert.match(result.text,/不能据此判断今天没有相关事件/)
+})
+
+test('用户明确要 JSON 时原样交付含 title/summary 的合法 JSON，不当成模型漏执行计划', async () => {
+  const capture=[]
+  const payload=JSON.stringify({title:'项目概览',summary:'虚构示例',tasks:['补充需求']})
+  const events=await runChat({prompt:'请直接提供项目概览 JSON 对象示例',firstDelta:{content:payload},
+    answer:'无关的第二次回答',capture})
+  assert.equal(events.filter(e=>e.event==='tool.call').length,0)
+  assert.ok(events.some(e=>e.event==='run.end'&&e.data.plainText?.includes('虚构示例')),JSON.stringify(events))
+  assert.ok(!capture.some(b=>JSON.stringify(b.messages).includes('刚才只输出了计划 JSON')))
+})
+
+test('正常工具概念介绍不触发补调用；真正推迟实时任务的草稿仍有限重试', async () => {
+  const educational=[]
+  const explanation=await runChat({prompt:'请解释什么是设计工具',firstDelta:{content:'<p>设计工具用于创建与维护设计稿。</p>'},
+    answer:'不应重新执行',capture:educational})
+  assert.ok(explanation.some(e=>e.event==='run.end'&&e.data.plainText?.includes('设计工具用于')))
+  assert.ok(!educational.some(b=>JSON.stringify(b.messages).includes('回答在「提工具」')))
+  const deferred=[]
+  const events=await runChat({prompt:'北京明天的天气怎么样',firstDelta:{content:'<p>需要我调用工具来获取天气吗？</p>'},
+    answer:'<p>本轮无法确认天气。</p>',capture:deferred})
+  assert.equal(deferred.filter(b=>JSON.stringify(b.messages).includes('回答在「提工具」')).length>0,true)
+  assert.ok(events.some(e=>e.event==='run.end'))
+})
+
+test('真实能力菜单决定是否重试；缺失邮件读取能力不假装完成，天气工具实际可用可补查', async () => {
+  const missing=[]
+  const events=await runChat({prompt:'汇总未读邮件',automationRun:true,firstDelta:{content:'<p>当前没有接入真实邮件读取工具，无法汇总未读邮件。</p>'},
+    answer:'<p>好的。</p>',capture:missing})
+  assert.ok(events.some(e=>e.event==='run.end'&&e.data.plainText?.includes('无法汇总未读邮件')))
+  assert.ok(!missing.some(b=>JSON.stringify(b.messages).includes('回答在「提工具」')))
+  const available=[]
+  const weather=await runChat({prompt:'北京明天天气怎么样',firstDelta:{content:'<p>没有接入天气查询工具，无法查询天气。</p>'},
+    answer:'<p>暂时无法确认天气。</p>',capture:available})
+  assert.ok(available.some(b=>JSON.stringify(b.messages).includes('回答在「提工具」')))
+  assert.ok(weather.some(e=>e.event==='run.end'))
+})
+
+test('任务清单控制：没有旧触发词的普通长任务可主动声明和有限修订，业务工具菜单不扩大', async()=>{
+  const goals=['整理团队会议材料，会议背景是三名同事讨论下月的产品体验目标，已经决定周四提交设计草稿',
+    '拟定交付内容，负责人为甲乙丙三人，描述各自需要准备的材料与未完成事项']
+  const prompt=goals.join('。')
+  const {needsPlan,autonomousPlanCandidate}=await import('./task-plan.mjs')
+  assert.equal(needsPlan(prompt),false)
+  assert.equal(autonomousPlanCandidate(prompt),true)
+  const proposal={objects:[],tasks:goals.map((goal,i)=>({goal,kind:'goal',anchor:i?'交付内容':'会议材料',dependsOn:[]}))}
+  const update={...proposal,tasks:proposal.tasks.map((t,i)=>({...t,anchor:i?'负责人':'设计草稿'}))}
+  const capture=[]
+  const events=await runChat({prompt,firstDelta:{},answer:'<p>根据会议材料，周四提交设计草稿；负责人甲乙丙三人尚需补充各自材料。</p>',capture,
+    deltas:[{tool_calls:[toolCall(0,'set_task_list',proposal)]},{tool_calls:[{...toolCall(0,'set_task_list',update),id:'control-update'}]},
+      {content:'<p>设计草稿周四提交；负责人甲乙丙需分别确认材料。</p>'}]})
+  const listed=[...new Set(capture)].filter(b=>(b.tools??[]).some(t=>t.function.name==='set_task_list'))
+  assert.equal(listed.length,2)
+  assert.ok(capture.some(b=>b.messages.some(m=>m.role==='tool'&&m.content.includes('"accepted":true'))))
+  assert.ok(events.some(e=>e.event==='task.progress'&&e.data.tasks.length===2&&e.data.tasks.every(t=>t.status==='pending')))
+  assert.ok(!events.some(e=>e.event==='tool.call'&&e.data.name==='set_task_list'))
+  assert.ok(!events.some(e=>e.event==='run.error'))
+  assert.ok(events.some(e=>e.event==='run.end'))
+  // When ordinary models do not need a checklist, no extra mandatory plan or
+  // second invocation is introduced for this newly offered path.
+  const noControl=[]
+  await runChat({prompt,firstDelta:{content:'<p>已整理会议材料与交付事项。</p>'},answer:'不应额外请求',capture:noControl})
+  assert.equal([...new Set(noControl)].filter(b=>b.stream).length,1)
+  const simple=[]
+  await runChat({prompt:'你好',firstDelta:{content:'<p>你好。</p>'},answer:'不应额外请求',capture:simple})
+  assert.ok(simple.every(b=>!(b.tools??[]).some(t=>t.function.name==='set_task_list')))
+})
+
+test('任务清单控制拒绝伪完成、未展示或与业务调用混合；不产生任何副作用',async()=>{
+  const prompt='请写一篇关于团队协作以及沟通的短文'
+  const proposal={objects:[],tasks:[{goal:prompt,kind:'goal',anchor:'短文',dependsOn:[]}]}
+  const cases=[
+    {prompt,firstDelta:{tool_calls:[toolCall(0,'set_task_list', {...proposal,tasks:[{...proposal.tasks[0],status:'done'}]})]}},
+    {prompt:'你好',firstDelta:{tool_calls:[toolCall(0,'set_task_list',proposal)]}},
+    {prompt,firstDelta:{tool_calls:[toolCall(0,'set_task_list',proposal),toolCall(1,'calculate',{expression:'2+2'})]}},
+  ]
+  for(const c of cases){
+    const events=await runChat({...c,answer:'<p>已起草。</p>'})
+    assert.ok(!events.some(e=>e.event==='tool.call'))
+    assert.ok(!events.some(e=>e.event==='task.progress'&&e.data.tasks.some(t=>t.status==='done')))
+    assert.ok(events.some(e=>e.event==='run.error'||e.event==='run.end'))
+  }
 })

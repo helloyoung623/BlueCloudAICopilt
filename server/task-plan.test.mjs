@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { needsPlan, planTasks, reviewTasks, describeTaskGaps } from './task-plan.mjs'
+import { needsPlan, advisoryPlanCandidate, planTasks, reviewTasks, describeTaskGaps } from './task-plan.mjs'
 
 test('简单请求跳过规划，模型不可用时保留原始目标，不能误报完成', async () => {
   const question = '计算净利润，然后分析风险'
@@ -187,3 +187,17 @@ test("短文本但明确深度任务允许7项规划，完整性审阅能看到�
  await reviewTasks({...ctx,taskJson:async(messages)=>{seen=JSON.parse(messages[1].content);return '{"checks":[]}' }},{input:{lastUserContent:question},tasks,toolLog:[]},'证据'.repeat(5500)+'末尾实际建议');
  assert.ok(seen.answer.includes('末尾实际建议'));
 });
+
+test('单一交付的连接词交给语义任务清单判断，不强拆；错误或遗漏的清单仍走保守回退',async()=>{
+  const question='请写一篇关于团队协作以及沟通的短文'
+  assert.equal(needsPlan(question),true)
+  assert.equal(advisoryPlanCandidate(question),true)
+  const proposal={objects:[],tasks:[{goal:question,kind:'goal',anchor:'短文',dependsOn:[]}]}
+  assert.deepEqual(await planTasks({isClosed:()=>false,taskJson:async()=>JSON.stringify(proposal)},question,false,{advisory:true}),[])
+  for(const invalid of [{...proposal,tasks:[{...proposal.tasks[0],goal:'请写一篇关于团队协作'}]},{...proposal,objects:['团队协作','沟通']}]){
+    assert.ok((await planTasks({isClosed:()=>false,taskJson:async()=>JSON.stringify(invalid)},question,false,{advisory:true})).length>0)
+  }
+  for(const mandatory of ['计算利润以及分析风险','整理资料并且发送邮件','写计划以及最后给出建议','读取网页以及总结结论','比较产品以及成本','写短文以及必须提及风险']){
+    assert.equal(advisoryPlanCandidate(mandatory),false,mandatory)
+  }
+})

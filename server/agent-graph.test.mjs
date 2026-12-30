@@ -654,7 +654,7 @@ test('验收持续缺项只补做一次，未证实的发送声明不能随回�
   assert.equal(calls, 2)
   const answer = ctxCalled.emit.at(-1).payload.text
   assert.doesNotMatch(answer, /已发送/)
-  assert.match(answer, /未能确认完成/)
+  assert.match(answer, /还缺少/)
 })
 
 test('明确要求读网页时先执行真实工具，非公网地址失败时不能编造内容', async () => {
@@ -887,7 +887,7 @@ test('ordinary single quote and mixed requests preserve their different original
   const result=await weatherGraph(q,{names:[],callModel:async()=>{modelCalls++;return {text:'正常回答',textChunks:['正常回答'],toolCalls:[]}}})
   assert.equal(modelCalls,expected);assert.equal(result.calls.length,0);assert.equal(result.state.weatherExecution,undefined)
   if(expected===1)assert.equal(result.answer,'正常回答')
-  else assert.match(result.answer,/无法确认完成：查询 usAAPL 和 usMSFT 股价.*以下要求未能确认完成：查询 usAAPL 和 usMSFT 股价、并解释投资风险/)
+  else assert.match(result.answer,/无法确认完成：查询 usAAPL 和 usMSFT 股价.*还缺少：查询 usAAPL 和 usMSFT 股价、并解释投资风险/)
  }
 })
 
@@ -921,7 +921,7 @@ test('自由表达的优先级进入执行清单，偏好不能触发补做，�
     assert.equal(state.toolLog.length,0)
     assert.equal(state.tasks.at(-1).status,missing===1?'missing':'done')
     if(missing===1) {
-      assert.match(ctxCalled.emit.at(-1).payload.text,/未能确认完成.*必须支持本地部署.*选型结论/)
+      assert.match(ctxCalled.emit.at(-1).payload.text,/还缺少.*必须支持本地部署.*选型结论/)
       assert.doesNotMatch(ctxCalled.emit.at(-1).payload.text,/选型结论为青舟/)
     }
   }
@@ -947,7 +947,7 @@ test('未通过的禁止条件不能以另一种表述留在最终正文',async(
   })
   await buildChatGraph(ctx).invoke(initialChatState({lastUserContent:question,activeToolNames:[]},[{role:'user',content:question}]))
   const answer=ctxCalled.emit.at(-1).payload.text
-  assert.match(answer,/未能确认完成.*不得包含未登记机构/)
+  assert.match(answer,/还缺少.*不得包含未登记机构/)
   assert.doesNotMatch(answer,/。包含未登记机构|海风协会/)
 })
 
@@ -997,8 +997,8 @@ for(const spec of partialExamples){
       const r=await partialRun(spec,{drop})
       assert.equal(r.status,'partial')
       assert.ok(r.answer.includes(spec[1]))
-      assert.match(r.answer,/前提未核实/)
-      assert.doesNotMatch(r.answer,/为甲|为乙/)
+      assert.match(r.answer,/还缺少/)
+      assert.doesNotMatch(r.answer,/前提未核实|暂缓相关决策结论|为甲|为乙/)
       assert.deepEqual(r.tasks.map(t=>t.status),['done','missing','missing','missing'])
       assert.deepEqual([r.plans,r.drafts,r.reviews,r.tools],[1,2,2,0])
     }
@@ -1009,7 +1009,7 @@ test('no independent proof, fabricated evidence and cropped exception are not pa
     const r=await partialRun(partialExamples[1],opts)
     assert.equal(r.status,'failed')
     assert.doesNotMatch(r.answer,/为六点|为九点|为甲|为乙/)
-    assert.match(r.answer,/未能确认完成/)
+    assert.match(r.answer,/还缺少/)
   }
 })
 test('cancellation interrupts before any repair or partial delivery',async()=>{
@@ -1048,8 +1048,8 @@ test('长研究答复末尾列具体未覆盖维度，不复制用户全文，�
   })
   const state=await buildChatGraph(ctx).invoke(initialChatState({lastUserContent:question,activeToolNames:[]},[{role:'system',content:''},{role:'user',content:question}]))
   const end=ctxCalled.emit.findLast(e=>e.event==='run.end')?.payload.text
-  assert.match(end,/以下要求未能确认完成：权限审批、产物交付/)
-  assert.match(end,/核验|核实/)
+  assert.match(end,/还缺少：权限审批、产物交付/)
+  assert.match(end,/可靠依据|核验|核实/)
   assert.doesNotMatch(end,/帮我做一份面向企业办公场景/)
   assert.ok(state.tasks.some(t=>t.status!=='done'))
 })

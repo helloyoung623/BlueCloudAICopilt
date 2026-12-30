@@ -212,7 +212,7 @@ export function applyExecutionEvent(event: AgentEvent, {
       const last = rounds[rounds.length - 1];
       const actions = [...last.actions];
       if (event.data.ok === false && actions.length) {
-        actions[actions.length - 1] = { label: "回答未通过校验", icon: "react-fail" };
+        actions[actions.length - 1] = { label: event.data.delivery === "partial" ? "仅保留有依据的结果" : event.data.delivery === "failed" ? "未取得可靠结果" : "回答未通过校验", icon: "react-fail" };
       }
       rounds[rounds.length - 1] = { ...last, actions, progress: { shown: actions.length, batchStart: actions.length } };
       next[idx] = { ...next[idx], rounds };
