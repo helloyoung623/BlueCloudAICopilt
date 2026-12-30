@@ -5,6 +5,7 @@ import { isCloudReportDeleted, readCloudReportBlob, readLocalReport } from "../c
 import type { ChatAttachment } from "../components/attachment-tray";
 import type { TaskArtifact } from "../components/task-artifacts";
 import { getDemoMode } from "../mode-data";
+import { isProjectDemoFileAssetUrl, projectDemoAssetUrl } from "../components/project-demo-file-catalog";
 import { getModelToken } from "../model-store";
 import { downloadCloudProjectFile } from "../projects/cloud-project-files";
 import { getFileContent } from "../projects/file-content-store";
@@ -21,15 +22,22 @@ const Context = createContext<Trigger>(() => ({}));
 export const usePreview = () => useContext(Context);
 export const imageName = /\.(png|jpe?g|webp)$/i;
 const nameOf = (source: Source) => ("artifact" in source ? source.artifact : "attachment" in source ? source.attachment : source.file).name;
+// 项目「来源 / 产物」与演示产物卡片的静态合成文件：只在演示模式下可预览。
+const isDemoProjectAsset = (file: ProjectFile) => getDemoMode() && isProjectDemoFileAssetUrl(file.url);
+const demoProjectArtifactUrl = (id: string) => getDemoMode() ? projectDemoAssetUrl(id) : null;
 
 function available(source: Source) {
   if (!/\.(pdf|docx|xlsx|pptx|md|eml|msg)$/i.test(nameOf(source)) && !imageName.test(nameOf(source))) return false;
   if ("artifact" in source) {
     // 演示模式原有的示例文件：字节在演示模式的浏览器文件库里，按需取回。
-    if (isDemoFileArtifactId(source.artifact.id)) return true;
+    if (isDemoFileArtifactId(source.artifact.id) || demoProjectArtifactUrl(source.artifact.id)) return true;
     return ["report", "cloud-report"].includes(source.artifact.source ?? "");
   }
-  if ("file" in source) return !source.file.isFolder && !source.file.url && !!(source.file.blob || source.file.cloudContent || source.file.contentPending || source.file.contentMissing);
+  if ("file" in source) {
+    if (source.file.isFolder) return false;
+    if (isDemoProjectAsset(source.file)) return true;
+    return !source.file.url && !!(source.file.blob || source.file.cloudContent || source.file.contentPending || source.file.contentMissing);
+  }
   const a = source.attachment;
   return a.status === "ready" && !!(a.projectScope || (!a.origin && a.file instanceof File && a.file.size));
 }
@@ -39,6 +47,12 @@ async function read(source: Source, scope: Scope, signal: AbortSignal): Promise<
   if ("artifact" in source) {
     const { artifact } = source;
     if (isDemoFileArtifactId(artifact.id)) return owner ? null : ensureDemoFileBytes(artifact.id);
+    const demoUrl = demoProjectArtifactUrl(artifact.id);
+    if (demoUrl) {
+      if (owner) return null;
+      const response = await fetch(demoUrl, { signal });
+      return response.ok ? response.blob() : null;
+    }
     if (artifact.source === "report") return owner ? null : readLocalReport(artifact);
     if (!owner || isCloudReportDeleted(owner, artifact.id)) return null;
     const blob = await readCloudReportBlob(artifact, owner, signal);
@@ -56,11 +70,18 @@ async function read(source: Source, scope: Scope, signal: AbortSignal): Promise<
     return file ? read({ file, group }, scope, signal) : null;
   }
   const { file, group } = source;
-  if (!project || project.archived || file.isFolder || file.status !== "enabled" ||
-      !project.files?.[group].some(f => f.id === file.id && f.name === file.name && f.status === "enabled")) return null;
+  // 演示模式的项目可能没有落盘 files，界面用 DEMO_PROJECT_FILES 兜底；静态合成资源只读且仅演示可见，
+  // 列表里「停用」的样例也应能打开查看内容，不受真实模式 enabled 校验影响。
+  const demoAsset = isDemoProjectAsset(file);
+  const listed = demoAsset || Boolean(project?.files?.[group]?.some(f => f.id === file.id && f.name === file.name && f.status === "enabled"));
+  if (!project || project.archived || file.isFolder || !listed || (file.status !== "enabled" && !demoAsset)) return null;
   if (file.cloudContent) {
     const token = getModelToken();
     return owner && token && !demo ? downloadCloudProjectFile(file.id, { projectId: project.id, group, signal, owner, token, preview: true }) : null;
+  }
+  if (isDemoProjectAsset(file)) {
+    const response = await fetch(file.url!, { signal });
+    return response.ok ? response.blob() : null;
   }
   return owner ? null : file.blob ?? (file.contentPending ? getFileContent(file.id) : null);
 }

@@ -8,6 +8,8 @@
 // 纯数据 + 纯函数，不依赖 React / localStorage，浏览器与 Node 单测都能直接导入。
 
 import type { TaskArtifact } from "../components/task-artifacts.tsx";
+import { formatFileSize } from "../components/file-size.ts";
+import { PROJECT_DEMO_FILE_ASSETS } from "../components/project-demo-file-catalog.ts";
 
 // 每日早报：08:30 首跑
 const MORNING_REPORT = `## 每日早报
@@ -176,7 +178,12 @@ const GENERIC_REPORT = `## 执行结果
 // 演示产物：每周经营复盘 23:09 那轮除正文外还产出一份文件卡片。
 // 用来演示运行记录图钉定位时，高亮同时包住正文与产物（操作项在容器外）。
 const WEEKLY_REVIEW_ARTIFACTS: TaskArtifact[] = [
-  { id: "demo-artifact-weekly-review", name: "本周经营复盘.xlsx", extension: "xlsx", size: "238 KB" },
+  {
+    id: "demo-artifact-weekly-review",
+    name: "本周经营复盘.xlsx",
+    extension: "xlsx",
+    size: formatFileSize(PROJECT_DEMO_FILE_ASSETS["demo-artifact-weekly-review"].bytes),
+  },
 ];
 
 /** 演示任务 id + 运行时刻 → 该次执行的模拟结果。同一任务多次执行给出不同版本更贴近真实。 */
