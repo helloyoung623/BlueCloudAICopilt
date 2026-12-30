@@ -632,3 +632,85 @@ test("Google 项目配置、文件字节与资料库归属：清空项目缓存�
     } finally { fs.unlinkSync(filePath); }
   },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
 });
+
+test("导入面板：移除进行中及失败项只影响对应记录，重试和成功来源保持原逻辑", {timeout:90000}, async()=>{
+ await withPage(browser,app,async({page,errors})=>{
+  const name="验收-导入任务移除";
+  await page.evaluate(name=>{
+   localStorage.setItem("wb:demo-mode","off");
+   localStorage.setItem("bluecloud.app.projects",JSON.stringify([{id:99821,name,instruction:"",files:{sources:[],artifacts:Array.from({length:4},(_,i)=>({
+    id:'cancel-import-artifact-'+i,name:'导入验收-'+(i+1)+'.pdf',owner:"我",createdAt:Date.now()-i,status:"enabled",kind:"url",url:"/assets/demo-files/demo-file-01.pdf",size:1024
+   }))}}]));
+  },name);
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.waitForSelector(CHAT_TEXTAREA,{timeout:10000});
+  await openProject(page,name);await clickText(page,"来源");
+  assert.ok(await clickText(page,"上传文件"));assert.ok(await clickText(page,"从产物中添加"));
+  await page.waitForSelector(DIALOG);
+  const selected=await page.$$eval(DIALOG+' [role="checkbox"]',rows=>{const targets=rows.filter(row=>row.textContent.includes('导入验收-'));targets.forEach(row=>row.click());return targets.length});
+  assert.equal(selected,4);await clickTextInDialog(page,"确定");
+  const panel='section[aria-label="文件导入面板"]';
+  await page.waitForFunction(selector=>document.querySelector(selector)?.querySelectorAll('[data-import-task]').length===4,{},panel);
+  assert.equal(await page.$(panel+' button[aria-label="关闭文件导入面板"]'),null);
+  const tasks=await page.$$eval(panel+' [data-import-task]',rows=>rows.map(r=>({id:r.dataset.importTask,status:r.dataset.importStatus,name:r.querySelector('span.min-w-0>span').textContent,desc:r.innerText})));
+  const cancelled=tasks.filter(t=>t.status==='uploading').at(-1);
+  assert.ok(cancelled);
+  const retry=tasks.find(t=>t.desc.includes('解析失败')),failed=tasks.find(t=>t.desc.includes('上传失败'));
+  assert.ok(retry&&failed);
+  const row=id=>panel+' [data-import-task="'+id+'"]';
+  await page.hover(row(cancelled.id));
+  await page.click(row(cancelled.id)+' button[aria-label^="移除附件"]');
+  await page.waitForSelector(row(cancelled.id),{hidden:true});
+  await page.hover(row(failed.id));await page.click(row(failed.id)+' button[aria-label^="移除附件"]');
+  await page.waitForSelector(row(failed.id),{hidden:true});
+  await page.click(row(retry.id)+' button[aria-label^="重试"]');
+  await page.waitForSelector(row(retry.id)+'[data-import-status="uploading"]');
+  assert.equal(await page.$(panel+' button[aria-label="关闭文件导入面板"]'),null);
+  await page.waitForSelector(row(retry.id)+'[data-import-status="done"]',{timeout:10000});
+  await sleep(3000); // both original timers and retried import had time to finish.
+  const current=await page.$$eval(panel+' [data-import-task]',rows=>rows.map(r=>({status:r.dataset.importStatus,name:r.querySelector('span.min-w-0>span').textContent,remove:!!r.querySelector('button[aria-label^="移除附件"]')})));
+  assert.equal(current.length,2);assert.ok(current.every(r=>r.status==='done'&&!r.remove));
+  const files=await readRealFiles(page);const actual=files.filter(f=>f.projectName===name).map(f=>f.name).sort();
+  assert.deepEqual(actual,current.map(r=>r.name).sort());
+  assert.ok(!actual.includes(cancelled.name)&&!actual.includes(failed.name));
+  const sources=await page.$eval('[data-project-files="sources"]',el=>el.innerText);
+  assert.ok(!sources.includes(cancelled.name)&&!sources.includes(failed.name));
+  assert.ok(await page.$(panel+' button[aria-label="关闭文件导入面板"]'));
+  await page.click(panel+' button[aria-label="关闭文件导入面板"]');
+  await page.waitForSelector(panel,{hidden:true});
+  const after=await readRealFiles(page);assert.deepEqual(after.filter(f=>f.projectName===name).map(f=>f.name).sort(),actual);
+  assert.deepEqual(errors,[]);
+ },opts);
+});
+
+test("真实本地导入：已开始写入内容但未提交项目元信息时取消，不会迟到写入来源", {timeout:90000}, async()=>{
+ await withPage(browser,app,async({page,errors})=>{
+  const fixture=path.join(os.tmpdir(),"bluecloud-import-cancel-before-publish.txt");
+  fs.writeFileSync(fixture,"仅用于本地测试的虚构文件");
+  try{
+   await setMode(page,false);await createProject(page,"验收-本地导入取消");
+   await page.evaluate(()=>{
+    const original=IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put=function(...args){
+      const tx=this.transaction,complete=tx.oncomplete;
+      if(this.name==='blobs'&&complete&&!window.__importCancelStage){
+        window.__importCancelStage=true;
+        tx.oncomplete=function(event){setTimeout(()=>complete.call(this,event),2000)};
+      }
+      return original.apply(this,args);
+    };
+   });
+   await uploadSource(page,fixture);
+   await page.waitForFunction(()=>window.__importCancelStage===true);
+   const row='[data-import-status="uploading"]';
+   await page.waitForSelector(row);
+   await page.hover(row);await page.click(row+' button[aria-label^="移除附件"]');
+   await page.waitForSelector('section[aria-label="文件导入面板"]',{hidden:true});
+   await sleep(2500);
+   assert.doesNotMatch(await page.$eval('[data-project-files="sources"]',el=>el.innerText),/bluecloud-import-cancel-before-publish\.txt/);
+   assert.ok(!(await readRealFiles(page)).some(f=>f.name==='bluecloud-import-cancel-before-publish.txt'));
+   assert.doesNotMatch(await page.evaluate(()=>document.body.innerText),/已添加 1 个文件到来源/);
+   assert.deepEqual(errors,[]);
+  }finally{fs.unlinkSync(fixture)}
+ },opts);
+});
