@@ -26,6 +26,17 @@ export function resolveReportTurnBudgetMs({ scheduled = false } = {}) {
 // 留给报告阶段的固定预算：报告 JSON 整理（≤25s）+ 三份文件渲染与下发（<3s）。
 // 检索与草稿阶段都不能动这部分。
 export const REPORT_RESERVE_MS = readLimit(process.env.REPORT_RESERVE_MS, 22_000)
+// Foreground research preserves a synthesis window proportional to its larger
+// deadline. Explicit overrides and the existing scheduled-report budget are unchanged.
+export function resolveReportReserveMs({remainingBudget=REPORT_TURN_BUDGET_MS, scheduled=false}={}) {
+  if(scheduled || process.env.REPORT_RESERVE_MS !== undefined || remainingBudget <= 55_000) return REPORT_RESERVE_MS
+  return Math.max(REPORT_RESERVE_MS, Math.min(124_000, Math.floor(remainingBudget * .42)))
+}
+export const FOREGROUND_FINAL_RESERVE_MS = 45_000
+export function foregroundModelCallMs({requestedMs, remainingMs, reserveMs=0}) {
+  const cap=Math.max(1,requestedMs)
+  return Number.isFinite(remainingMs)?Math.max(1,Math.min(cap,remainingMs-reserveMs)):cap
+}
 // 再做一轮「检索 → 草稿」至少要这么多时间；不够就别再调模型，直接带着已有资料收口。
 export const REPORT_MIN_AGENT_MS = readLimit(process.env.REPORT_MIN_AGENT_MS, 5_000)
 // 「工具决策那次调用就超时」时要不要强制补一次搜索：搜索有自己的一套超时

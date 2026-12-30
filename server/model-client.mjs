@@ -2,7 +2,7 @@ import { startModelAttempt } from './agent-metrics.mjs'
 import { modelContext } from './turn-context.mjs'
 import { withModelFallback } from './model-access.mjs'
 import { fetchUpstream, describeUpstreamResponse } from './upstream.mjs'
-import { agentCallTimeoutMs, shouldStopAgentForReport } from './turn-budget.mjs'
+import { agentCallTimeoutMs, shouldStopAgentForReport, foregroundModelCallMs } from './turn-budget.mjs'
 import { buildRewritePrompt } from './verify.mjs'
 import { NEWS_CHECK_SYSTEM_PROMPT } from './chat-prompts.mjs'
 import { htmlToPlain, stripPlanJson } from './chat-text.mjs'
@@ -34,7 +34,9 @@ function fallbackReason(error) {
 
 // 模型调用共用调用方传入的 state 与实时 ctx；不复制运行状态或 usage。
 export function createModelClient(scope) {
-  const { res, controller, modelConfigs, modelIds, state, sse, MODEL_CALL_TIMEOUT_MS } = scope
+  const { res, controller, modelConfigs, modelIds, state, sse, MODEL_CALL_TIMEOUT_MS, LONG_MODEL_CALL_TIMEOUT_MS = MODEL_CALL_TIMEOUT_MS, scheduled = false } = scope
+  let preferredModel = modelConfigs[0]
+  const blockedForTurn = new Set()
   /** 用指定模型配置调一次模型（流式），把这一轮的正文 chunk 收进 textChunks，把 tool_calls 按 index 拼完整。
    * messages / tools 必须显式传入（节点里传 state.conversation），不再读闭包里的 conversation / activeTools。 */
   async function callModelOnce(modelConfig, options = {}) {
@@ -48,7 +50,7 @@ export function createModelClient(scope) {
     // 「我们自己掐断的一次调用」（可以带着已有资料降级）与「上游 4xx/5xx」（必须如实报错）。
     const callTimer = setTimeout(
       () => callController.abort(Object.assign(new Error('模型调用超时'), { code: 'MODEL_CALL_TIMEOUT' })),
-      options.timeoutMs ?? MODEL_CALL_TIMEOUT_MS,
+      foregroundModelCallMs({requestedMs:options.timeoutMs ?? MODEL_CALL_TIMEOUT_MS,remainingMs:scope.ctx?.toolRemainingMs?.()}),
     )
     const signal = typeof AbortSignal.any === 'function'
       ? AbortSignal.any([controller.signal, callController.signal])
@@ -180,7 +182,7 @@ export function createModelClient(scope) {
    * 非报告轮次不传 budget，行为与之前完全一致（仍然只有 isAborted / onFallback）。
    */
   async function callModel(options = {}) {
-    const { budget, ...callOptions } = options
+    const { budget, longAnswer = false, reserveMs = 0, ...callOptions } = options
     const budgetBlocksNextAttempt = () => Boolean(budget)
       && shouldStopAgentForReport({
         remainingMs: budget.remainingMs(),
@@ -192,7 +194,12 @@ export function createModelClient(scope) {
     // 401 / 500 / 断流不能被内部的 AGENT_BUDGET_EXHAUSTED 盖掉（盖上就等于把真实错误伪装成
     // 「预算不足、正常降级」）。只有上一次是被我们自己的截止时间掐断时，才允许走降级。
     let lastAttemptError = null
-    return withModelFallback(modelConfigs, candidate => {
+    const allowed = modelConfigs.filter(candidate=>!blockedForTurn.has(candidate))
+    const candidates = allowed.length ? allowed : modelConfigs
+    const ordered = preferredModel && candidates.includes(preferredModel)
+      ? [preferredModel,...candidates.filter(candidate=>candidate!==preferredModel)]
+      : candidates
+    return withModelFallback(ordered, candidate => {
       const attemptOptions = { ...callOptions }
       if (budget) {
         // 第一次尝试由图上先判；这里只拦「失败后还要换下一个模型」的重复消费。
@@ -208,10 +215,22 @@ export function createModelClient(scope) {
           reserveMs: budget.reserveMs,
           modelTimeoutMs: budget.modelTimeoutMs,
         })
+      } else {
+        attemptOptions.timeoutMs = foregroundModelCallMs({
+          requestedMs: callOptions.timeoutMs ?? (longAnswer ? LONG_MODEL_CALL_TIMEOUT_MS : MODEL_CALL_TIMEOUT_MS),
+          remainingMs: scope.ctx?.toolRemainingMs?.(),
+          reserveMs: scheduled ? 0 : reserveMs,
+        })
       }
       attempt += 1
-      return callModelOnce(candidate, attemptOptions).catch(error => {
+      return callModelOnce(candidate, attemptOptions).then(result => {
+        // Keep the successful fallback for the rest of this turn rather than
+        // repeating the same failing preferred provider on every tool round.
+        preferredModel = candidate
+        return result
+      }).catch(error => {
         lastAttemptError = error
+        if ([401,403,404].includes(error?.code)) blockedForTurn.add(candidate)
         throw error
       })
     }, {
@@ -237,7 +256,7 @@ export function createModelClient(scope) {
         { role: 'assistant', content: htmlToPlain(previous) },
         { role: 'user', content: buildRewritePrompt(verdict) },
       ],
-      tools: undefined,
+      tools: undefined, longAnswer: true,
     })
     return stripPlanJson(text).trim()
   }

@@ -14,6 +14,8 @@ import {
   reportSearchTimeoutMs,
   resolveTurnGuardMs,
   resolveReportTurnBudgetMs,
+  foregroundModelCallMs,
+  resolveReportReserveMs,
   shouldForceSearchForReport,
   shouldStopAgentForReport,
 } from './turn-budget.mjs'
@@ -102,3 +104,13 @@ test('检索的时间上限 = 剩余预算 - 报告预留，不把预留交给�
   assert.equal(reportSearchTimeoutMs({ remainingMs: 20_000, reserveMs: 22_000 }), 0)
   assert.equal(reportSearchTimeoutMs({ remainingMs: 100, reserveMs: 22_000 }), 0)
 })
+
+test('dynamic foreground model call budgets respect 60/120s ceilings and remaining time',()=>{
+  assert.equal(foregroundModelCallMs({requestedMs:60_000,remainingMs:295_000,reserveMs:45_000}),60_000);
+  assert.equal(foregroundModelCallMs({requestedMs:120_000,remainingMs:240_000,reserveMs:45_000}),120_000);
+  assert.equal(foregroundModelCallMs({requestedMs:120_000,remainingMs:65_000,reserveMs:45_000}),20_000);
+  assert.equal(foregroundModelCallMs({requestedMs:120_000,remainingMs:12_000}),12_000);
+  assert.equal(foregroundModelCallMs({requestedMs:60_000,remainingMs:0}),1);
+  assert.equal(resolveReportReserveMs({remainingBudget:55_000,scheduled:true}),22_000);
+  assert.ok(resolveReportReserveMs({remainingBudget:290_000})>=120_000);
+});

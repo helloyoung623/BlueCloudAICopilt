@@ -1,3 +1,4 @@
+import { markdownToHtml, hasMarkdownStructure, mapFencedCode } from "../src/app/components/markdown-to-html.mjs"
 // run.end 的 text 给正文渲染（HTML），plainText 给复制按钮，避免把标签复制出去。
 export function htmlToPlain(html) {
   return String(html ?? '')
@@ -20,7 +21,11 @@ export function htmlToPlain(html) {
 export function plainToHtml(text) {
   const raw = String(text ?? '').trim()
   if (!raw) return ''
-  if (/<(p|h[1-6]|ul|ol|li|div|br|table|strong|em|span|a)\b/i.test(raw)) return raw
+  // A fenced code example can contain literal HTML. Only HTML outside a fence
+  // selects the preformatted HTML path. Mixed HTML is normalized in the renderer.
+  const outsideFences = mapFencedCode(raw, (block,lang) => /^(?:html|htm|markdown|md|)$/.test(lang) && /<(?:table|p|h[1-6]|ul|ol|blockquote)\b/i.test(block) ? block : '')
+  if (/<(p|h[1-6]|ul|ol|li|div|br|table|strong|em|span|a)\b/i.test(outsideFences)) return raw
+  if (hasMarkdownStructure(raw)) return markdownToHtml(raw)
   const escape = (value) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   const blocks = []
   let list = null
