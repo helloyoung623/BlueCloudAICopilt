@@ -64,7 +64,7 @@ const FILE_ICONS: Record<OneDriveFile["kind"], string> = {
   pdf: "/assets/attachment-pdf.svg",
   pptx: "/assets/fe2e1.svg",
   site: "/assets/card-file-folder.png",
-  docx: "/assets/card-file-pdf.svg",
+  docx: "/assets/attachment-word.svg",
   xlsx: "/assets/attachment-excel.svg",
 };
 

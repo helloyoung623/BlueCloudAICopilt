@@ -168,7 +168,7 @@ test("资料库与 #256 基线一致，原样例能真的打开，各类格式�
       await settled(page);
       await page.waitForSelector('[data-file-preview] [aria-label="下一页"]', { timeout: 25000 });
       await page.click('[data-file-preview] [aria-label="下一页"]');
-      await waitForText(page, "2 / 3");
+      await waitForText(page, "2 / 4");
       // 3) 下载的字节与仓库里的原始文件一致
       await downloadOriginal(page);
       const fromLibrary = await waitForDownload(dir, "项目方案.pdf");
@@ -201,7 +201,7 @@ test("资料库与 #256 基线一致，原样例能真的打开，各类格式�
         const tabs = await frame.evaluate(() => [...document.querySelectorAll(".sheet-tab")].map(tab => tab.textContent ?? "")).catch(() => []);
         return tabs.length ? tabs : null;
       });
-      assert.deepEqual(sheetTabs, ["概览", "明细", "汇总"]);
+      assert.deepEqual(sheetTabs, ["概览", "明细", "里程碑", "风险与行动"]);
       await withPreviewFrame(page, async frame => {
         const clicked = await frame.evaluate(() => {
           const tab = document.querySelector(".sheet-tab:not(.active)");
@@ -245,8 +245,8 @@ test("资料库与 #256 基线一致，原样例能真的打开，各类格式�
         assert.equal(info.attachments, attachments, `${name} 的附件数量不对`);
         await close(page);
       };
-      await mailView("合同审阅邮件.eml", "Synthetic mail with two attachments", "Two actual attachments.", 2);
-      await mailView("合同审阅来函.msg", "Synthetic MSG preview", "Synthetic MSG body.", 1);
+      await mailView("合同审阅邮件.eml", "合同审阅请求", "关键指标与明细如下", 2);
+      await mailView("合同审阅来函.msg", "合同审阅来函", "关键指标与明细如下", 1);
       // 7) 追加的行同样能定位到来源任务消息
       await openRowMenu(page, "合同审阅邮件.eml");
       assert.ok(await clickText(page, "定位到消息位置"));

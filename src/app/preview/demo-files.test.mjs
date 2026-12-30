@@ -71,7 +71,7 @@ test("Office 文件里有真正的工作表 / 幻灯片 / 正文部件", async (
   for (const file of DEMO_FILES.filter(item => item.name.endsWith(".xlsx"))) {
     const parts = await zipEntries(readFileSync(join(assetsDir, file.slug)));
     assert.ok(parts.includes("xl/workbook.xml"), `${file.name} 缺少工作簿部件`);
-    assert.equal(parts.filter(part => /^xl\/worksheets\/sheet\d+\.xml$/.test(part)).length, 3, `${file.name} 的工作表数量不对`);
+    assert.ok(parts.filter(part => /^xl\/worksheets\/sheet\d+\.xml$/.test(part)).length >= 3, `${file.name} 的工作表数量不足`);
     assert.ok(parts.includes("xl/sharedStrings.xml"), `${file.name} 缺少共享字符串表`);
   }
 });

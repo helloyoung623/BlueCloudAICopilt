@@ -10,6 +10,7 @@ import { getDemoMode } from "../mode-data";
 import { getModelToken } from "../model-store";
 import { toast } from "../toast";
 import { formatFileSize } from "../components/attachment-tray";
+import { projectDemoAssetUrl } from "../components/project-demo-file-catalog";
 import type { TaskArtifact } from "../components/task-artifacts";
 import { getFileContent, putFileContent } from "../projects/file-content-store";
 import { isDemoFileArtifactId } from "../preview/demo-files";
@@ -172,6 +173,15 @@ export async function downloadTaskArtifact(artifact: TaskArtifact): Promise<"ok"
   if (isDemoFileArtifactId(artifact.id)) {
     const blob = await ensureDemoFileBytes(artifact.id);
     if (!blob?.size) return "missing";
+    triggerDownload(blob, artifact.name);
+    return "ok";
+  }
+  const demoAssetUrl = getDemoMode() ? projectDemoAssetUrl(artifact.id) : null;
+  if (demoAssetUrl) {
+    const response = await fetch(demoAssetUrl);
+    if (!response.ok) return "missing";
+    const blob = await response.blob();
+    if (!blob.size) return "missing";
     triggerDownload(blob, artifact.name);
     return "ok";
   }

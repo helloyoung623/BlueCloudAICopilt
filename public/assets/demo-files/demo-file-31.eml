@@ -1,24 +1,51 @@
-From: Synthetic Sender <sender@example.invalid>
-To: Synthetic Recipient <recipient@example.invalid>
-Date: Thu, 24 Dec 2026 09:30:00 +0000
-Subject: Synthetic mail with two attachments
+From: 韩静怡 <sender@example.invalid>
+To: 云岚科技项目评审组 <recipient@example.invalid>
+Date: Thu, 24 Dec 2026 09:30:00 +0800
+Subject: 合同审阅请求：服务采购合同（虚构样本）（虚构示例）
+Message-ID: <1798104600000-demo@example.invalid>
 MIME-Version: 1.0
-Content-Type: multipart/mixed; boundary="two"
+Content-Type: multipart/mixed; boundary="yl-demo-boundary"
 
---two
+--yl-demo-boundary
 Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
 
-Two actual attachments.
---two
-Content-Type: text/plain; name="note.txt"
-Content-Disposition: attachment; filename="note.txt"
+云岚科技项目评审组 各位同事：
+
+关于「服务采购合同（虚构样本）」（2026 年度）的审阅与同步事项如下：
+
+现将年度服务合同审阅稿发给大家，请重点核对服务范围、交付节点与付款条件：
+
+1. 保留 10% 尾款至 Q4 复盘验收后支付。
+2. 补充保密期限与争议解决地点条款。
+3. 所有合同主体与金额均为虚构示例。
+
+关键指标与明细如下（虚构演示数据）：
+・合同金额：本期 86 万元，目标 90 万元，变化 -4.4%
+・服务周期：本期 12 个月，目标 12 个月，变化 一致
+・交付节点：本期 4 个，目标 4 个，变化 一致
+・审阅意见：本期 5 条，目标 —，变化 已闭环
+
+待办与责任分工：
+・补充保密与争议条款（沈砚，2026-01-30）
+・附验收单模板（韩静怡，2026-01-31）
+・完成签署归档（吴敏，2026-02-02）
+
+附件为同主题的正式文件，可直接打开查看完整正文与表格。本邮件及附件均为虚构示例，不含真实业务资料。
+
+顺祝工作顺利
+韩静怡
+云岚科技 · 2026 年度
+--yl-demo-boundary
+Content-Type: text/plain; charset=UTF-8; name="合同审阅邮件.txt"
+Content-Disposition: attachment; filename="合同审阅邮件.txt"
 Content-Transfer-Encoding: base64
 
-U3ludGhldGljIGF0dGFjaG1lbnQsIG5vIGNvbmZpZGVudGlhbCBjb250ZW50Lgo=
---two
-Content-Type: application/pdf; name="report.pdf"
-Content-Disposition: attachment; filename="report.pdf"
+5ZCI5ZCM5a6h6ZiF6YKu5Lu2CuS6keWymuenkeaKgO+8iOiZmuaehOa8lOekuuS8geS4mu+8iQrmnI3liqHph4fotK3lkIjlkIzvvIjomZrmnoTmoLfmnKzvvIkKCuiZmuaehOeahOS6keWymuenkeaKgOS4jua+hOaYjuWSqOivou+8iOiZmuaehOacjeWKoeWVhu+8ieS5i+mXtOeahOW5tOW6puWSqOivouS4juS6pOS7mOacjeWKoeWQiOWQjOagt+acrO+8jOeUqOS6juWQiOWQjOWuoemYheS4juW9kuaho+a8lOekuuOAggoK5piO56Gu5pyN5Yqh6IyD5Zu044CB5Lqk5LuY6IqC54K544CB6aqM5pS25qCH5YeG44CB5LuY5qy+5p2h5Lu25LiO5L+d5a+G5LmJ5Yqh77yM5L6/5LqO5rOV5Yqh5a6h6ZiF5rWB56iL5ryU56S644CCCg==
+--yl-demo-boundary
+Content-Type: text/plain; charset=UTF-8; name="关键指标.txt"
+Content-Disposition: attachment; filename="关键指标.txt"
 Content-Transfer-Encoding: base64
 
-JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUiA2IDAgUl0gL0NvdW50IDIgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA0IDAgUiA+PiA+PiAvQ29udGVudHMgNSAwIFIgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggNTMgPj4Kc3RyZWFtCkJUIC9GMSAxOCBUZiA2NCA3MDAgVGQgKFN5bnRoZXRpYyBhdHRhY2hlZCBQREYpIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKNiAwIG9iago8PCAvVHlwZSAvUGFnZSAvUGFyZW50IDIgMCBSIC9NZWRpYUJveCBbMCAwIDYxMiA3OTJdIC9SZXNvdXJjZXMgPDwgL0ZvbnQgPDwgL0YxIDQgMCBSID4+ID4+IC9Db250ZW50cyA1IDAgUiA+PgplbmRvYmoKeHJlZgowIDcKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDEyMSAwMDAwMCBuIAowMDAwMDAwMjQ3IDAwMDAwIG4gCjAwMDAwMDAzMTcgMDAwMDAgbiAKMDAwMDAwMDQyMCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDcgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjU0NgolJUVPRgo=
---two--
+5ZCI5ZCM6YeR6aKdCTg2IOS4h+WFgwk5MCDkuIflhYMJLTQuNCUK5pyN5Yqh5ZGo5pyfCTEyIOS4quaciAkxMiDkuKrmnIgJ5LiA6Ie0CuS6pOS7mOiKgueCuQk0IOS4qgk0IOS4qgnkuIDoh7QK5a6h6ZiF5oSP6KeBCTUg5p2hCeKAlAnlt7Lpl63njq8K
+--yl-demo-boundary--
