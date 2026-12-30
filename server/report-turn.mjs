@@ -68,7 +68,7 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
   const { res, controller, modelConfigs, state, sse, reportPlan, turnStartedAt, REPORT_MODEL_MAX_MS, REPORT_MIN_MODEL_MS } = scope
   // ── 调研报告轮次：草稿 → 结构化报告 → 渲染文件 → 正文 ──────────────────────
   // 与工作台轮次同一套写法：重活留在闭包里，图状态里只有可序列化数据。
-  const turnRemainingMs = () => REPORT_TURN_BUDGET_MS - (Date.now() - turnStartedAt)
+  const turnRemainingMs = () => (scope.reportBudgetMs ?? REPORT_TURN_BUDGET_MS) - (Date.now() - turnStartedAt)
 
   async function runFormatQuestion() {
     const answer = buildFormatQuestion(reportPlan.excludedFormats, reportPlan.formatCandidates)
