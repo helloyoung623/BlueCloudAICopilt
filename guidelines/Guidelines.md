@@ -8,14 +8,18 @@ Use existing Figma Radius, Space and Typography variables with exact dimensions.
 
 | Collection | CSS variable pattern | Values in px |
 | --- | --- | --- |
-| Radius | `--bc-radius-{none,r1,r2,r3,r4,r5,r6,r7,full}` | 0, 2, 4, 8, 12, 16, 20, 24, 999999 |
-| Space | `--bc-space-{none,s1,s2,s3,s4,s5,s6,s7,s8,s9}` | 0, 4, 8, 12, 16, 20, 24, 32, 48, 64 |
+| Radius | `--bc-radius-{none,2,4,6,8,12,16,20,24,full}` | 0, 2, 4, 6, 8, 12, 16, 20, 24, 999999 |
+| Space | `--bc-space-{none,4,8,12,16,20,24,32,48,64}` | 0, 4, 8, 12, 16, 20, 24, 32, 48, 64 |
 | Default / Font Size | `--bc-font-size-default-s{1–7}` | 12, 14, 16, 20, 24, 32, 46 |
 | Default / Line Height | `--bc-line-height-default-{h1,h2,h3,h4,h5,h6,t7}` | 20, 22, 24, 28, 32, 42, 56 |
 | Number / Font Size | `--bc-font-size-number-s{1–7}` | 12, 14, 16, 18, 20, 24, 32 |
 | Number / Line Height | `--bc-line-height-number-h{1–7}` | 20, 22, 24, 26, 28, 32, 42 |
 
-Standard dropdown/operation menu option rows have zero inter-row gap (Space/None); group separators, panel padding and card grids retain their own specified spacing.
+Radius and Space names match actual pixel values from Figma (e.g. `radius-8`, `space-8` → `--bc-radius-8`, `--bc-space-8`). Names are values, not ordinal positions; new values never renumber existing tokens. The 6px radius is available for new design decisions; existing components retain their original values.
+
+Nested concentric corners may use a component-local derived value: outer radius = inner effective radius + uniform inset (e.g. 6px + 8px = 14px). Do not add derived values to the global primitive scale or force them onto the nearest token. A capsule uses its effective radius (half its shorter dimension), not the full-token sentinel.
+
+Standard dropdown/operation menu option rows have zero inter-row gap (space-none); group separators, panel padding and card grids retain their own specified spacing.
 
 Use the matching family for the actual font. Default and Number are independent. Retain intentional dimensional exceptions without an equal Figma primitive; do not round or change layouts. Width, height, breakpoints, icon geometry, author content and generated Workbench content are outside this migration. AI reply HTML typography and rich-text presentation follow the [separate HTML specification](https://www.figma.com/design/lozdW8OTkgL8sM546gweEm/AI-Chat-Component?node-id=2759-15863), not the shared UI typography scale. Body at chat-area width >= 560px is 16px/26px; below 560px it is 14px/24px, including sent user messages, while input text retains its own standard. Preserve the intentional 10px AI-generated-content disclaimer.
 

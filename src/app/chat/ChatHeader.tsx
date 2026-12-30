@@ -22,28 +22,28 @@ function ChatHeader({ title, projectBreadcrumb, projectOverview, menuAction, act
 }) {
   const { t } = useLocale();
   return (
-    <div data-chat-header className={`relative z-30 flex h-[48px] min-h-[48px] w-full shrink-0 items-center bg-transparent px-[var(--bc-space-s4)] py-[var(--bc-space-s2)] ${projectOverview ? "gap-[var(--bc-space-s2)]" : "gap-[var(--bc-space-s3)]"}`}>
+    <div data-chat-header className={`relative z-30 flex h-[48px] min-h-[48px] w-full shrink-0 items-center bg-transparent px-[var(--bc-space-16)] py-[var(--bc-space-8)] ${projectOverview ? "gap-[var(--bc-space-8)]" : "gap-[var(--bc-space-12)]"}`}>
       {(mobile || !sidebarOpen) && (
-        <div className={`flex shrink-0 items-center gap-[var(--bc-space-s2)] ${mobile ? "" : "ml-[var(--bc-space-s1)]"}`}>
+        <div className={`flex shrink-0 items-center gap-[var(--bc-space-8)] ${mobile ? "" : "ml-[var(--bc-space-4)]"}`}>
           {mobile ? (
             <>
               <SheetTrigger asChild>
-                <button type="button" data-sidebar-expand-trigger aria-label={t("展开导航")} className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)]">
+                <button type="button" data-sidebar-expand-trigger aria-label={t("展开导航")} className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]">
                   <img alt="" src="/assets/81b0c.svg" />
                 </button>
               </SheetTrigger>
-              <button type="button" onClick={onNewChat} aria-label={t("新建对话")} className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)]">
+              <button type="button" onClick={onNewChat} aria-label={t("新建对话")} className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]">
                 <img alt="" src="/assets/200cc.svg" />
               </button>
             </>
           ) : (
             <>
-              <button data-sidebar-expand-trigger className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)]" onClick={onSidebarToggle} aria-label={t("展开侧边栏")}>
+              <button data-sidebar-expand-trigger className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]" onClick={onSidebarToggle} aria-label={t("展开侧边栏")}>
                 <span aria-hidden className="relative size-[16px] shrink-0">
                   <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/0c886.svg" />
                 </span>
               </button>
-              <button className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)]" onClick={onNewChat} aria-label={t("新建对话")}>
+              <button className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]" onClick={onNewChat} aria-label={t("新建对话")}>
                 <span aria-hidden className="relative size-[16px] shrink-0">
                   <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/a4798.svg" />
                 </span>
@@ -53,16 +53,16 @@ function ChatHeader({ title, projectBreadcrumb, projectOverview, menuAction, act
         </div>
       )}
       {(projectOverview || projectBreadcrumb || title || menuAction) && (
-        <div data-header-title-group className="flex min-w-0 shrink items-center gap-[var(--bc-space-s2)]">
+        <div data-header-title-group className="flex min-w-0 shrink items-center gap-[var(--bc-space-8)]">
           {projectOverview ? (
-            <div data-header-breadcrumb className="flex min-w-0 shrink items-center gap-[var(--bc-space-s2)] px-[var(--bc-space-s1)]">
+            <div data-header-breadcrumb className="flex min-w-0 shrink items-center gap-[var(--bc-space-8)] px-[var(--bc-space-4)]">
               <button type="button" onClick={projectOverview.onOpenProjects} className="shrink-0 cursor-pointer bg-transparent p-[var(--bc-space-none)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-primary)]">{t("项目")}</button>
               <span aria-hidden className="shrink-0 text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-quaternary)]">/</span>
               <span data-header-title className="min-w-0 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{projectOverview.name}</span>
             </div>
           ) : projectBreadcrumb ? (
-            <div data-header-breadcrumb className="flex min-w-0 shrink items-center gap-[var(--bc-space-s2)] px-[var(--bc-space-s1)]">
-              <button type="button" onClick={projectBreadcrumb.onSelectProject} className="min-w-0 shrink cursor-pointer truncate rounded-[var(--bc-radius-r2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-primary)] focus-visible:outline-2 focus-visible:outline-[var(--bc-line-color-default)]">
+            <div data-header-breadcrumb className="flex min-w-0 shrink items-center gap-[var(--bc-space-8)] px-[var(--bc-space-4)]">
+              <button type="button" onClick={projectBreadcrumb.onSelectProject} className="min-w-0 shrink cursor-pointer truncate rounded-[var(--bc-radius-4)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-primary)] focus-visible:outline-2 focus-visible:outline-[var(--bc-line-color-default)]">
                 {projectBreadcrumb.projectName}
               </button>
               <span aria-hidden className="shrink-0 text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-quaternary)]">/</span>
@@ -134,7 +134,7 @@ function TaskHeaderMenu({ task, projects, setHistory, setProjects, onRequestDele
   };
 
   return (
-    <div className="relative z-10 flex shrink-0 items-center gap-[var(--bc-space-s2)]">
+    <div className="relative z-10 flex shrink-0 items-center gap-[var(--bc-space-8)]">
       <button
         ref={triggerRef}
         type="button"
@@ -142,7 +142,7 @@ function TaskHeaderMenu({ task, projects, setHistory, setProjects, onRequestDele
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         onClick={() => setMenuOpen(open => !open)}
-        className={`flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)] ${menuOpen ? "bg-[var(--bc-bg-gray-hover)]" : ""}`}
+        className={`flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)] ${menuOpen ? "bg-[var(--bc-bg-gray-hover)]" : ""}`}
       >
         <span aria-hidden className="relative size-[16px] shrink-0">
           <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/bbe3b.svg" />

@@ -38,7 +38,7 @@ function PptGenerationToggle({ selected, onChange, borderless = false }: { selec
       onClick={() => onChange(!selected)}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className={`shrink-0 box-border flex items-center gap-[var(--bc-space-s1)] rounded-[var(--bc-radius-full)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--bc-line-color-default)] focus-visible:ring-offset-2 ${borderless ? "border-0" : "border"} ${
+      className={`shrink-0 box-border flex items-center gap-[var(--bc-space-4)] rounded-[var(--bc-radius-full)] px-[var(--bc-space-8)] py-[var(--bc-space-4)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--bc-line-color-default)] focus-visible:ring-offset-2 ${borderless ? "border-0" : "border"} ${
         selected
           ? `${borderless ? "" : "border-transparent"} bg-[var(--bc-bg-color-low-selected)] text-[color:var(--bc-content-color-default)]`
           : `${borderless ? "" : "border-[var(--bc-line-gray-light)]"} text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]`
@@ -77,7 +77,7 @@ function WorkbenchToggle({ selected, onChange, borderless = false }: { selected:
       onClick={() => onChange(!selected)}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className={`shrink-0 box-border flex items-center gap-[var(--bc-space-s1)] rounded-[var(--bc-radius-full)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--bc-line-color-default)] focus-visible:ring-offset-2 ${borderless ? "border-0" : "border"} ${
+      className={`shrink-0 box-border flex items-center gap-[var(--bc-space-4)] rounded-[var(--bc-radius-full)] px-[var(--bc-space-8)] py-[var(--bc-space-4)] cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[var(--bc-line-color-default)] focus-visible:ring-offset-2 ${borderless ? "border-0" : "border"} ${
         selected
           ? `${borderless ? "" : "border-transparent"} bg-[var(--bc-bg-color-low-selected)] text-[color:var(--bc-content-color-default)]`
           : `${borderless ? "" : "border-[var(--bc-line-gray-light)]"} text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]`

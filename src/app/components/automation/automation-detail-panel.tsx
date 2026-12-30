@@ -174,7 +174,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
       data-resizing={dragging ? "true" : undefined}
       data-automation-dirty={dirty ? "true" : undefined}
       style={folded ? panelStyle : page ? pageStyle : panelStyle}
-      className={`flex shrink-0 flex-col gap-[var(--bc-space-s3)] bg-white data-[resizing=true]:select-none ${page
+      className={`flex shrink-0 flex-col gap-[var(--bc-space-12)] bg-white data-[resizing=true]:select-none ${page
         ? "z-40"
         : overlay
           ? "absolute inset-y-0 right-0 z-20 w-[320px] border-l border-[var(--bc-line-gray-light)] shadow-[-8px_0_24px_rgba(0,0,0,0.08)]"
@@ -200,14 +200,14 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           48 高、左 16 / 右 8 内边距；图标按钮统一 32×32、图标 20×20、按钮间距 8px，
           标题占满剩余宽度靠右排按钮。< 640 铺满态换成「左箭头返回 + 标题 + 暂停 + 更多」
           （Figma 10038:61163），返回箭头等价于关闭：回到任务列表 */}
-      <header className="flex h-[48px] shrink-0 items-center gap-[var(--bc-space-s2)] border-b border-[var(--bc-line-gray-light)] py-[var(--bc-space-s2)] pl-[var(--bc-space-s4)] pr-[var(--bc-space-s2)]">
+      <header className="flex h-[48px] shrink-0 items-center gap-[var(--bc-space-8)] border-b border-[var(--bc-line-gray-light)] py-[var(--bc-space-8)] pl-[var(--bc-space-16)] pr-[var(--bc-space-8)]">
         {page && (
           <button
             type="button"
             aria-label={t("返回任务列表")}
             title={t("返回")}
             onClick={onClose}
-            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <img src="/assets/automation-back-left.svg" alt="" className="size-[20px]" />
           </button>
@@ -222,7 +222,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             aria-label={t(task.status === "已暂停" ? "启用任务" : "暂停任务")}
             title={t(task.status === "已暂停" ? "启用" : "暂停")}
             onClick={() => onOperate(task.status === "已暂停" ? "启用" : "暂停", task)}
-            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <img
               src={task.status === "已暂停" ? "/assets/automation-start.svg" : "/assets/automation-pause.svg"}
@@ -236,7 +236,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           aria-label={t("更多操作")}
           title={t("更多")}
           onClick={event => { const trigger = event.currentTarget; setMoreAnchor(current => current ? null : trigger); }}
-          className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+          className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <img src="/assets/automation-more.svg" alt="" className="size-[20px]" />
         </button>
@@ -246,7 +246,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             aria-label={t("关闭详情")}
             title={t("关闭")}
             onClick={onClose}
-            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             {/* 关闭图标用 0.88 的深色版：与左侧「暂停 / 更多」两个 20px 0.88 图标同色，
                 公共的 f802d.svg 是 0.6，只适合弹窗标题栏 */}
@@ -259,17 +259,17 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             anchor={moreAnchor}
             gap={8}
             align="end"
-            className="flex w-[192px] flex-col rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+            className="flex w-[192px] flex-col rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-8)] py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
             onClick={event => event.stopPropagation()}
             onPointerDown={event => event.stopPropagation()}
           >
-            <div className="flex flex-col gap-[var(--bc-space-none)] py-[var(--bc-space-s1)]">
+            <div className="flex flex-col gap-[var(--bc-space-none)] py-[var(--bc-space-4)]">
               {TASK_OPERATIONS.map(operation => (
                 <button
                   key={operation.label}
                   type="button"
                   onClick={() => { setMoreAnchor(null); onOperate(operation.label, task); }}
-                  className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"
+                  className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"
                 >
                   <img src={`/assets/${operation.icon}`} alt="" className="size-[16px] shrink-0" />
                   <span className="whitespace-nowrap">{t(operation.label)}</span>
@@ -283,16 +283,16 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
       {/* 内容区（Figma 9908:45459）：左右 4px，Tab 与下方内容间距 12（= 侧栏 gap 12）；
           详情 Tab 内部的各区块之间仍保持 24，由内层容器控制。
           铺满态按 640 稿（Figma 10038:61168）把 Tab 与下方内容的间距放大到 24 */}
-      <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto px-[var(--bc-space-s1)] pb-[var(--bc-space-s6)] [scrollbar-width:thin] [&::-webkit-scrollbar-thumb]:rounded-[var(--bc-radius-full)] [&::-webkit-scrollbar-thumb]:bg-[rgba(0,0,0,0.2)] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-[8px] ${page ? "gap-[var(--bc-space-s6)]" : "gap-[var(--bc-space-s3)]"}`}>
+      <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto px-[var(--bc-space-4)] pb-[var(--bc-space-24)] [scrollbar-width:thin] [&::-webkit-scrollbar-thumb]:rounded-[var(--bc-radius-full)] [&::-webkit-scrollbar-thumb]:bg-[rgba(0,0,0,0.2)] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-[8px] ${page ? "gap-[var(--bc-space-24)]" : "gap-[var(--bc-space-12)]"}`}>
         {/* 详情 / 执行记录（Figma 9904:43410 Tag-2 Size=M） */}
-        <div className="flex shrink-0 items-center gap-[var(--bc-space-s4)] px-[var(--bc-space-s3)]">
+        <div className="flex shrink-0 items-center gap-[var(--bc-space-16)] px-[var(--bc-space-12)]">
           {DETAIL_TABS.map(item => (
             <button
               key={item}
               type="button"
               onClick={() => setTab(item)}
               aria-pressed={tab === item}
-              className={`flex h-[32px] shrink-0 cursor-pointer items-center gap-[10px] rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s2)]  text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${tab === item ? "bg-[var(--bc-bg-gray-selected)] text-[color:var(--bc-content-primary)]" : "bg-transparent text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"}`}
+              className={`flex h-[32px] shrink-0 cursor-pointer items-center gap-[10px] rounded-[var(--bc-radius-4)] px-[var(--bc-space-8)]  text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${tab === item ? "bg-[var(--bc-bg-gray-selected)] text-[color:var(--bc-content-primary)]" : "bg-transparent text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"}`}
             >
               {t(item)}
             </button>
@@ -303,21 +303,21 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
           task.records?.length ? (
             <RunRecordList records={task.records} onLocate={onLocateRun} canLocate={canLocateRun} />
           ) : (
-            <div className="flex flex-1 flex-col items-center pt-[var(--bc-space-s9)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)]">
+            <div className="flex flex-1 flex-col items-center pt-[var(--bc-space-64)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)]">
               {t("暂无执行记录")}
             </div>
           )
         ) : (
-          <div className="flex flex-col gap-[var(--bc-space-s6)]">
+          <div className="flex flex-col gap-[var(--bc-space-24)]">
             {/* 自动化任务名称（Figma 9899:37780 FormCell）：32 高描边框 + 右下字数 2/30 */}
-            <div className="flex flex-col gap-[var(--bc-space-s2)]">
-              <div className="flex items-center gap-[var(--bc-space-s2)] pl-[var(--bc-space-s3)]">
+            <div className="flex flex-col gap-[var(--bc-space-8)]">
+              <div className="flex items-center gap-[var(--bc-space-8)] pl-[var(--bc-space-12)]">
                 <span className=" text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
                   {t("自动化任务名称")}
                 </span>
               </div>
-              <div className="px-[var(--bc-space-s3)]">
-                <div className="flex h-[32px] items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-s2)] focus-within:border-[var(--bc-line-color-default)]">
+              <div className="px-[var(--bc-space-12)]">
+                <div className="flex h-[32px] items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-8)] focus-within:border-[var(--bc-line-color-default)]">
                   <input
                     value={draft.title}
                     maxLength={30}
@@ -334,9 +334,9 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             </div>
 
             {/* 当：条件 chip 组（窄栏里自然折行，与设计稿两行一致） */}
-            <div className="flex flex-col gap-[var(--bc-space-s3)] px-[var(--bc-space-s3)]">
+            <div className="flex flex-col gap-[var(--bc-space-12)] px-[var(--bc-space-12)]">
               <span className={label}>{t("当")}</span>
-              <div className="flex flex-wrap items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] bg-white px-[var(--bc-space-s3)] py-[var(--bc-space-s2)]">
+              <div className="flex flex-wrap items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-default)] bg-white px-[var(--bc-space-12)] py-[var(--bc-space-8)]">
                 <img src="/assets/automation-time-range.svg" alt="" className="size-[16px] shrink-0" />
                 <ScheduleEditor
                   schedule={draft.schedule}
@@ -355,12 +355,12 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
             </div>
 
             {/* 就：Chat Input（Figma 9897:37323） */}
-            <div className="flex flex-col gap-[var(--bc-space-s3)] px-[var(--bc-space-s3)]">
+            <div className="flex flex-col gap-[var(--bc-space-12)] px-[var(--bc-space-12)]">
               <span className={label}>{t("就")}</span>
               <Popover open={attachmentSource !== null} onOpenChange={next => { if (!next) setAttachmentSource(null); }}>
                 <PopoverAnchor asChild>
-                  <div className="flex w-full flex-col overflow-hidden rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] bg-white focus-within:border-[var(--bc-line-color-default)]">
-                    <div className="flex max-h-[132px] min-h-0 flex-col gap-[var(--bc-space-s2)] overflow-y-auto px-[var(--bc-space-s3)] pb-[var(--bc-space-s3)] pt-[var(--bc-space-s3)]">
+                  <div className="flex w-full flex-col overflow-hidden rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-default)] bg-white focus-within:border-[var(--bc-line-color-default)]">
+                    <div className="flex max-h-[132px] min-h-0 flex-col gap-[var(--bc-space-8)] overflow-y-auto px-[var(--bc-space-12)] pb-[var(--bc-space-12)] pt-[var(--bc-space-12)]">
                       <AttachmentTray attachments={attachments} onRemove={removeAttachment} />
                       <textarea
                         rows={1}
@@ -370,7 +370,7 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
                         className="block min-h-[22px] w-full shrink-0 resize-none bg-transparent text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)] [field-sizing:content]"
                       />
                     </div>
-                    <div className="flex items-center gap-[var(--bc-space-s2)] p-[var(--bc-space-s2)]">
+                    <div className="flex items-center gap-[var(--bc-space-8)] p-[var(--bc-space-8)]">
                       <AddContentMenu
                         hasProject={false}
                         onAddFiles={addFiles}
@@ -396,15 +396,15 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
               </Popover>
             </div>
 
-            {/* 高级设置（折叠）。与弹窗同一套几何：AdvancedSettings 内部各区块自带 px-[var(--bc-space-s3)]，
+            {/* 高级设置（折叠）。与弹窗同一套几何：AdvancedSettings 内部各区块自带 px-[var(--bc-space-12)]，
                 所以本容器不再加左右内边距，否则会与上面的「当/就」标签和标题文字错开；
-                标题按钮用 ml-[var(--bc-space-s2)] + px-[var(--bc-space-s1)] 让文字落在 12px 处，与下方「结束时间/执行方式/时区」同一左线。 */}
-            <div className="flex flex-col gap-[var(--bc-space-s6)]">
+                标题按钮用 ml-[var(--bc-space-8)] + px-[var(--bc-space-4)] 让文字落在 12px 处，与下方「结束时间/执行方式/时区」同一左线。 */}
+            <div className="flex flex-col gap-[var(--bc-space-24)]">
               <button
                 type="button"
                 aria-expanded={advOpen}
                 onClick={() => setAdvOpen(current => !current)}
-                className="ml-[var(--bc-space-s2)] flex w-fit cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="ml-[var(--bc-space-8)] flex w-fit cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <span>{t("高级设置")}</span>
                 <img
@@ -465,12 +465,12 @@ export function AutomationDetailPanel({ task, onClose, onOperate, onChange, onLo
       {/* 底部按钮条（Figma 9925:54837）：内边距 16、右对齐、gap 24；
           保存按钮 32 高 r4，无改动时禁用 #99C3FF + 55% 白字，改过变 #1E63F5 可点；
           点保存才把草稿写回任务，成功后 toast「保存成功」 */}
-      <div className="flex shrink-0 items-center justify-end gap-[var(--bc-space-s6)] p-[var(--bc-space-s4)]">
+      <div className="flex shrink-0 items-center justify-end gap-[var(--bc-space-24)] p-[var(--bc-space-16)]">
         <button
           type="button"
           disabled={!dirty}
           onClick={handleSave}
-          className="cursor-pointer rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] transition-colors hover:bg-[var(--bc-bg-color-full-hover)] disabled:cursor-not-allowed disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:text-[color:var(--bc-content-fixed-white-secondary)] disabled:hover:bg-[var(--bc-bg-color-full-disabled)]"
+          className="cursor-pointer rounded-[var(--bc-radius-4)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-16)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] transition-colors hover:bg-[var(--bc-bg-color-full-hover)] disabled:cursor-not-allowed disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:text-[color:var(--bc-content-fixed-white-secondary)] disabled:hover:bg-[var(--bc-bg-color-full-disabled)]"
         >
           {t("保存")}
         </button>

@@ -27,9 +27,9 @@ export function CloudHistoryGate({ children }: { children: ReactNode }) {
   if (!owner) return <>{children}</>;
   if (!error && ready === owner && animatedOwner === owner) return <>{children}</>;
   if (!error) return <LogoSplash key={owner + ":" + attempt} loadingLabel="正在加载云端数据…" onDone={() => setAnimatedOwner(owner)} />;
-  return <main className="flex h-screen w-full flex-col items-center justify-center gap-[var(--bc-space-s3)] bg-background text-foreground" aria-live="polite">
+  return <main className="flex h-screen w-full flex-col items-center justify-center gap-[var(--bc-space-12)] bg-background text-foreground" aria-live="polite">
     <p className="text-sm">{error}</p>
-    {error && <div className="flex gap-[var(--bc-space-s2)]">
+    {error && <div className="flex gap-[var(--bc-space-8)]">
       <Button variant="outline" onClick={() => void logout()}>退出登录</Button>
       <Button onClick={() => { setAnimatedOwner(null); setError(""); retry(n => n + 1); }}>重试</Button>
     </div>}

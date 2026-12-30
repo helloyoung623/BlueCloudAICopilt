@@ -67,7 +67,7 @@ export default function LoginPage() {
     if (!button) return;
     const card = button.closest(".login-card");
     const update = () => {
-      const gap = Number.parseFloat(getComputedStyle(button).getPropertyValue("--bc-space-s2")) || 8;
+      const gap = Number.parseFloat(getComputedStyle(button).getPropertyValue("--bc-space-8")) || 8;
       setLoadingBottom(Math.max(0, window.innerHeight - button.getBoundingClientRect().top + gap));
     };
     update();

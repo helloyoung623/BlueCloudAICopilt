@@ -213,19 +213,19 @@ export function CloudFileList({
   };
 
   return (
-    <div className={`flex flex-col gap-[var(--bc-space-s4)] ${className}`}>
+    <div className={`flex flex-col gap-[var(--bc-space-16)] ${className}`}>
       {trail.length > 0 && (
-        <nav aria-label={t("当前位置")} className="flex flex-wrap items-center gap-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s1)] leading-[var(--bc-line-height-default-h1)] tracking-[0.012px]">
+        <nav aria-label={t("当前位置")} className="flex flex-wrap items-center gap-[var(--bc-space-8)] text-[length:var(--bc-font-size-default-s1)] leading-[var(--bc-line-height-default-h1)] tracking-[0.012px]">
           <button type="button" onClick={() => setTrail([])} className="cursor-pointer text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-primary)]">{t(source)}</button>
           {trail.map((crumb, index) => (
-            <span key={crumb.id} className="flex items-center gap-[var(--bc-space-s2)]">
+            <span key={crumb.id} className="flex items-center gap-[var(--bc-space-8)]">
               <span aria-hidden className="text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] text-[color:var(--bc-content-quaternary)]">/</span>
               <button type="button" onClick={() => setTrail(current => current.slice(0, index + 1))} className={`cursor-pointer text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] ${index === trail.length - 1 ? "text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-tertiary)] hover:text-[color:var(--bc-content-primary)]"}`}>{crumb.name}</button>
             </span>
           ))}
         </nav>
       )}
-      <div className="flex flex-col gap-[var(--bc-space-s1)]">
+      <div className="flex flex-col gap-[var(--bc-space-4)]">
         {visible.map(entry => {
           const selected = isSelected(entry);
           const pending = pendingName === entry.name;
@@ -247,7 +247,7 @@ export function CloudFileList({
                   open(entry);
                 }
               }}
-              className={`flex w-full shrink-0 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[var(--bc-space-s2)] text-left font-normal outline-none focus-visible:ring-1 focus-visible:ring-[#1c61f1] ${entry.disabled ? "cursor-not-allowed" : "cursor-pointer"} ${selected ? "bg-[var(--bc-bg-gray-selected)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
+              className={`flex w-full shrink-0 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[var(--bc-space-8)] text-left font-normal outline-none focus-visible:ring-1 focus-visible:ring-[#1c61f1] ${entry.disabled ? "cursor-not-allowed" : "cursor-pointer"} ${selected ? "bg-[var(--bc-bg-gray-selected)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
             >
               {entry.disabled ? (
                 <img src={CLOUD_UNCHECKED} alt="" className="size-[16px] shrink-0 opacity-40" />

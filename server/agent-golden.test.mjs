@@ -100,6 +100,9 @@ const SAMPLE_REPORT = {
 // research-intent 不是今日新闻，固定一个旧时间即可。
 const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
 const published = new Date(`${day}T00:00:00+08:00`).toUTCString()
+// RSS search fixtures expose the same dynamic today timestamp in the localized
+// snippet, in addition to ISO/RFC forms. Normalize only its exact fixture text.
+const publishedLocal = new Date(published).toLocaleString('zh-CN', {timeZone:'Asia/Shanghai'})
 function rss(pubDate) {
   return `<rss><channel>
     <item><title>某国官员回应相关传闻</title><link>https://example.com/story</link><pubDate>${pubDate}</pubDate><description>官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。</description></item>
@@ -120,9 +123,14 @@ function externalFetch(url) {
 function normalizeText(text) {
   return String(text ?? '')
     .replace(/【当前时间】[^。]*。/g, '【当前时间】X。')
+    .split('发布时间：'+publishedLocal).join('发布时间：<TODAY_LOCAL>')
     .split(published).join('<TODAY>')
     .split(day).join('<TODAY>')
 }
+test('仅归一化今日RSS固定夹具的本地发布时间，不忽略其他日期',()=>{
+  assert.equal(normalizeText('发布时间：'+publishedLocal),'发布时间：<TODAY_LOCAL>')
+  assert.equal(normalizeText('发布时间：2024/1/1 08:00:00'),'发布时间：2024/1/1 08:00:00')
+})
 const sha12 = (text) => createHash('sha256').update(normalizeText(text)).digest('hex').slice(0, 12)
 
 function normalizeRequest(body) {

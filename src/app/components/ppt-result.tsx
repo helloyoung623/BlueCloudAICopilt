@@ -42,8 +42,8 @@ function FileIcon() {
 
 function PptFileCard({ onOpen }: { onOpen: () => void }) {
   return (
-    <div data-testid="ppt-result-file" className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-[var(--bc-space-s3)] w-full">
-      <button onClick={onOpen} className="col-start-1 h-[50px] bg-[var(--bc-bg-gray-default)] hover:bg-[var(--bc-bg-gray-hover)] transition-colors rounded-[var(--bc-radius-r3)] flex items-center gap-[var(--bc-space-s2)] px-[var(--bc-space-s2)] text-left cursor-pointer">
+    <div data-testid="ppt-result-file" className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-[var(--bc-space-12)] w-full">
+      <button onClick={onOpen} className="col-start-1 h-[50px] bg-[var(--bc-bg-gray-default)] hover:bg-[var(--bc-bg-gray-hover)] transition-colors rounded-[var(--bc-radius-8)] flex items-center gap-[var(--bc-space-8)] px-[var(--bc-space-8)] text-left cursor-pointer">
         <FileIcon />
         <div className="flex-1 min-w-0 flex flex-col">
           <p className="text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] truncate font-normal">{PPT_FILE_NAME}</p>
@@ -59,8 +59,8 @@ export function PptResultMessage({ onOpen, visibleChars = PPT_RESULT_TEXT_LENGTH
 }) {
   const [first, second] = PPT_RESULT_PARAGRAPHS;
   return (
-    <div className="w-full flex flex-col gap-[var(--bc-space-s3)]">
-      <div className="w-full flex flex-col gap-[var(--bc-space-s3)]">
+    <div className="w-full flex flex-col gap-[var(--bc-space-12)]">
+      <div className="w-full flex flex-col gap-[var(--bc-space-12)]">
         <div data-testid="ppt-result-answer" className="chat-html-body tracking-[0.16px] text-[color:var(--bc-content-primary)]">
           <p className="mb-[var(--bc-space-none)]">{first.slice(0, visibleChars)}</p>
           {visibleChars > first.length && <p>{second.slice(0, visibleChars - first.length)}</p>}

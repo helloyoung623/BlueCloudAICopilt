@@ -26,16 +26,16 @@ export function SplitButton({
   onClick: () => void
 }) {
   return (
-    <div className={cn("flex h-[32px] items-stretch overflow-hidden rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-color-full-default)]", className)}>
+    <div className={cn("flex h-[32px] items-stretch overflow-hidden rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-color-full-default)]", className)}>
       <Button
         type="button"
         disabled={disabled}
         onClick={onClick}
-        className="h-[32px] flex-1 rounded-[var(--bc-radius-none)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s3)] py-[var(--bc-space-none)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] active:bg-[var(--bc-bg-color-full-pressed)]"
+        className="h-[32px] flex-1 rounded-[var(--bc-radius-none)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-12)] py-[var(--bc-space-none)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] active:bg-[var(--bc-bg-color-full-pressed)]"
       >
         {children}
       </Button>
-      <span aria-hidden="true" className="my-[var(--bc-space-s2)] w-px shrink-0 bg-white/30" />
+      <span aria-hidden="true" className="my-[var(--bc-space-8)] w-px shrink-0 bg-white/30" />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
@@ -52,7 +52,7 @@ export function SplitButton({
           align="end"
           side="top"
           sideOffset={8}
-          className="w-[160px] min-w-[160px] rounded-[var(--bc-radius-r4)] border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-s2)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[160px] min-w-[160px] rounded-[var(--bc-radius-12)] border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-8)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           {menu}
         </DropdownMenuContent>

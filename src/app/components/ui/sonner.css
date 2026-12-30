@@ -27,8 +27,8 @@
   min-width: 113px;
   max-width: 100%;
   min-height: 44px;
-  padding: var(--bc-space-s2) var(--bc-space-s4) var(--bc-space-s2) var(--bc-space-s2);
-  gap: var(--bc-space-s2);
+  padding: var(--bc-space-8) var(--bc-space-16) var(--bc-space-8) var(--bc-space-8);
+  gap: var(--bc-space-8);
   border: 1px solid var(--bc-line-color-default);
   border-radius: var(--bc-radius-full);
   background: var(--bc-bg-gray-container);
@@ -82,16 +82,16 @@
 
 .toaster [data-sonner-toast][data-styled='true']:has([data-button], [data-close-button]) {
   min-width: 178px;
-  padding-right: var(--bc-space-s2);
+  padding-right: var(--bc-space-8);
   box-shadow: 0 0 6px rgba(0, 0, 0, 0.08);
 }
 
 .toaster [data-sonner-toast][data-styled='true'] [data-button] {
   height: auto;
   min-height: 28px;
-  margin: var(--bc-space-none) var(--bc-space-none) var(--bc-space-none) var(--bc-space-s6);
-  padding: 3px var(--bc-space-s1);
-  border-radius: var(--bc-radius-r2);
+  margin: var(--bc-space-none) var(--bc-space-none) var(--bc-space-none) var(--bc-space-24);
+  padding: 3px var(--bc-space-4);
+  border-radius: var(--bc-radius-4);
   background: transparent;
   color: var(--bc-content-color-default);
   font: inherit;
@@ -109,10 +109,10 @@
   flex-shrink: 0;
   width: 24px;
   height: 24px;
-  margin-left: var(--bc-space-s6);
-  padding: var(--bc-space-s1);
+  margin-left: var(--bc-space-24);
+  padding: var(--bc-space-4);
   border: none;
-  border-radius: var(--bc-radius-r2);
+  border-radius: var(--bc-radius-4);
   background: transparent;
   transform: none;
 }

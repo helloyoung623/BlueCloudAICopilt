@@ -43,7 +43,7 @@ function IconButton({ icon, label, onClick }: { icon: string; label: string; onC
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+      className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
     >
       <img src={icon} alt="" className="size-[16px]" />
     </button>
@@ -56,7 +56,7 @@ function RowStatusLine({ task }: { task: ImportTask }) {
   const { t } = useLocale();
   if (task.status === "uploading" || task.status === "processing") {
     return (
-      <span className="flex items-center gap-[var(--bc-space-s1)]">
+      <span className="flex items-center gap-[var(--bc-space-4)]">
         <img src="/assets/attachment-loading.svg" alt="" className="size-[16px] animate-spin" />
         <span className="text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] text-[color:var(--bc-content-color-default)]">{t(task.status === "processing" ? "解析中" : "上传中")}</span>
       </span>
@@ -85,7 +85,7 @@ function TaskRow({ task, onRetry, onRemove }: { task: ImportTask; onRetry: (id: 
     <div
       data-import-task={task.id}
       data-import-status={task.status}
-      className={`group relative flex h-[56px] shrink-0 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] transition-colors bg-[var(--bc-bg-gray-default)] ${removable ? "hover:bg-[var(--bc-bg-gray-hover)]" : ""}`}
+      className={`group relative flex h-[56px] shrink-0 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] transition-colors bg-[var(--bc-bg-gray-default)] ${removable ? "hover:bg-[var(--bc-bg-gray-hover)]" : ""}`}
     >
       <span className="relative flex size-[32px] shrink-0 items-center justify-center">
         <img src={getAttachmentIcon((task.name.split(".").pop() ?? "").toLowerCase())} alt="" className="size-[32px]" />
@@ -101,7 +101,7 @@ function TaskRow({ task, onRetry, onRemove }: { task: ImportTask; onRetry: (id: 
           type="button"
           aria-label={`${t("重试")} ${task.name}`}
           onClick={() => onRetry(task.id)}
-          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <img src={HEAD_ICONS.refresh} alt="" className="size-[16px]" />
         </button>
@@ -118,7 +118,7 @@ function TaskRow({ task, onRetry, onRemove }: { task: ImportTask; onRetry: (id: 
           aria-label={`${t("移除附件")} ${task.name}`}
           title={t("移除附件")}
           onClick={() => onRemove(task.id)}
-          className="pointer-events-none absolute -right-[var(--bc-space-s2)] -top-[var(--bc-space-s2)] z-10 flex size-[16px] cursor-pointer items-center justify-center border-0 bg-transparent p-[var(--bc-space-none)] opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
+          className="pointer-events-none absolute -right-[var(--bc-space-8)] -top-[var(--bc-space-8)] z-10 flex size-[16px] cursor-pointer items-center justify-center border-0 bg-transparent p-[var(--bc-space-none)] opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
         >
           <img src="/assets/attachment-remove-hover.svg" alt="" width="16" height="16" className="block" />
         </button>
@@ -155,9 +155,9 @@ export function ImportTaskPanel({ tasks, collapsed, onToggleCollapsed, onRetry, 
     return (
       <section
         aria-label={t("文件导入面板")}
-        className="fixed bottom-[var(--bc-space-s6)] right-[var(--bc-space-s6)] z-50 flex w-[256px] flex-col rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+        className="fixed bottom-[var(--bc-space-24)] right-[var(--bc-space-24)] z-50 flex w-[256px] flex-col rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
       >
-        <div className="flex items-center gap-[var(--bc-space-s3)] px-[var(--bc-space-s4)] py-[var(--bc-space-s2)]">
+        <div className="flex items-center gap-[var(--bc-space-12)] px-[var(--bc-space-16)] py-[var(--bc-space-8)]">
           <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{title}</span>
           <IconButton icon={HEAD_ICONS.expand} label={t("展开文件导入面板")} onClick={onToggleCollapsed} />
         </div>
@@ -168,19 +168,19 @@ export function ImportTaskPanel({ tasks, collapsed, onToggleCollapsed, onRetry, 
   return (
     <section
       aria-label={t("文件导入面板")}
-      className="fixed bottom-[var(--bc-space-s6)] right-[var(--bc-space-s6)] z-50 flex max-h-[400px] w-[360px] flex-col rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+      className="fixed bottom-[var(--bc-space-24)] right-[var(--bc-space-24)] z-50 flex max-h-[400px] w-[360px] flex-col rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
-      <div className="flex shrink-0 items-center gap-[var(--bc-space-s3)] px-[var(--bc-space-s4)] py-[var(--bc-space-s2)]">
+      <div className="flex shrink-0 items-center gap-[var(--bc-space-12)] px-[var(--bc-space-16)] py-[var(--bc-space-8)]">
         <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{title}</span>
         {hasFailed && <IconButton icon={HEAD_ICONS.refresh} label={t("全部重试")} onClick={onRetryAll} />}
         <IconButton icon={HEAD_ICONS.collapse} label={t("收起文件导入面板")} onClick={onToggleCollapsed} />
         {/* 关闭按钮仅当队列中无上传中/处理中任务时显示 */}
         {!importing && <IconButton icon={HEAD_ICONS.close} label={t("关闭文件导入面板")} onClick={onClose} />}
       </div>
-      <div ref={listRef} className="-mt-[var(--bc-space-s1)] min-h-0 flex-1 overflow-y-auto">
+      <div ref={listRef} className="-mt-[var(--bc-space-4)] min-h-0 flex-1 overflow-y-auto">
         {/* 真实卡片仍距头部 4px；滚动视口向上扩 4px、内垫同步加 4px，
               避免首行悬浮移除图标被 scroll 容器裁掉。 */}
-        <div className="flex flex-col gap-[var(--bc-space-s3)] px-[var(--bc-space-s4)] pt-[var(--bc-space-s2)] pb-[var(--bc-space-s4)]">
+        <div className="flex flex-col gap-[var(--bc-space-12)] px-[var(--bc-space-16)] pt-[var(--bc-space-8)] pb-[var(--bc-space-16)]">
           {tasks.map(task => <TaskRow key={task.id} task={task} onRetry={onRetry} onRemove={onRemove} />)}
         </div>
       </div>

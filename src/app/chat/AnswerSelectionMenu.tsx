@@ -73,8 +73,8 @@ export function AnswerSelectionMenu({ scope, onQuote }: { scope: string; onQuote
     try { await navigator.clipboard.writeText(selected.text); toast.success(t("已复制")); dismiss(); }
     catch { toast.error(t("复制失败")); }
   };
-  const buttonClass = "flex h-[28px] cursor-pointer items-center gap-[var(--bc-space-s2)] whitespace-nowrap rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]";
-  return createPortal(<div ref={ref} data-answer-selection-menu role="toolbar" className="fixed z-[400] flex items-center gap-[var(--bc-space-s4)] rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s3)] py-[var(--bc-space-s2)] shadow-[0_0_12px_rgba(24,24,24,0.08)]"
+  const buttonClass = "flex h-[28px] cursor-pointer items-center gap-[var(--bc-space-8)] whitespace-nowrap rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]";
+  return createPortal(<div ref={ref} data-answer-selection-menu role="toolbar" className="fixed z-[400] flex items-center gap-[var(--bc-space-16)] rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-12)] py-[var(--bc-space-8)] shadow-[0_0_12px_rgba(24,24,24,0.08)]"
     style={{ left: position.left, top: position.top, visibility: position.ready ? "visible" : "hidden" }} onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()}>
     <button className={buttonClass} type="button" onClick={() => { onQuote({ text: selected.text, sourceMessageId: selected.sourceMessageId }); dismiss(); requestInputFocus(); }}>
       <img src="/assets/answer-quote-add.svg" alt="" className="size-[16px]" />{t("添加到对话")}

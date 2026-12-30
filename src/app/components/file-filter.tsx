@@ -164,9 +164,9 @@ function DateRangeSheet({ value, open, onClose, onSelect }: {
 export function FilterResetRow({ onReset }: { onReset: () => void }) {
   const { t } = useLocale();
   return <>
-    <div aria-hidden className="mx-[var(--bc-space-s2)] my-[var(--bc-space-s1)] h-[1px] bg-[var(--bc-line-gray-light)]" />
+    <div aria-hidden className="mx-[var(--bc-space-8)] my-[var(--bc-space-4)] h-[1px] bg-[var(--bc-line-gray-light)]" />
     <button type="button" role="menuitem" onClick={onReset}
-      className="flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
+      className="flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
       <img src="/assets/msg-refresh.svg" alt="" className="size-[16px] shrink-0" />
       <span>{t("重置筛选项")}</span>
     </button>

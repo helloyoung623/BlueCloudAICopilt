@@ -110,22 +110,22 @@ function UsageIndicator({ suspended = false }: { suspended?: boolean }) {
         <OperationMenu ref={panelRef} anchor={triggerRef.current} align="start" gap={8} role="dialog" aria-label={t("剩余用量")}
           portalContainer={triggerRef.current?.closest<HTMLElement>('[data-slot="sheet-content"]')}
           onMouseEnter={cancelClose} onMouseLeave={scheduleClose} onFocus={cancelClose} onBlur={scheduleClose}
-          className={`${locale === "en" ? "w-[256px]" : "w-[224px]"} rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-white px-[calc(var(--bc-space-s4)_-_1px)] py-[var(--bc-space-s3)] shadow-[0_0_12px_rgba(24,24,24,0.08)]`}>
-          <div className="flex h-[32px] items-baseline justify-between gap-[var(--bc-space-s1)]">
-            <div className="flex items-baseline gap-[var(--bc-space-s1)] whitespace-nowrap">
+          className={`${locale === "en" ? "w-[256px]" : "w-[224px]"} rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-white px-[calc(var(--bc-space-16)_-_1px)] py-[var(--bc-space-12)] shadow-[0_0_12px_rgba(24,24,24,0.08)]`}>
+          <div className="flex h-[32px] items-baseline justify-between gap-[var(--bc-space-4)]">
+            <div className="flex items-baseline gap-[var(--bc-space-4)] whitespace-nowrap">
               <span className="font-['TCloudNumber:Regular'] text-[length:var(--bc-font-size-number-s6)] font-bold leading-[var(--bc-line-height-number-h6)] text-[color:var(--bc-content-primary)]">{remaining}%</span>
               <span className="text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">{t("剩余")}</span>
             </div>
             <button type="button" onClick={() => toast.info(t("用量中心暂未开放"))}
-              className="flex shrink-0 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[2px] text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
+              className="flex shrink-0 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[2px] text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
               <span>{t("用量中心")}</span>
               <img src="/assets/usage-center-external.svg" alt="" width="12" height="12" />
             </button>
           </div>
-          <div className="mt-[var(--bc-space-s2)] h-[6px] overflow-hidden rounded-[var(--bc-radius-full)] bg-[#dcdcdc]">
+          <div className="mt-[var(--bc-space-8)] h-[6px] overflow-hidden rounded-[var(--bc-radius-full)] bg-[#dcdcdc]">
             <div data-usage-progress className="h-full rounded-[var(--bc-radius-full)]" style={{ width: `${remaining}%`, backgroundColor: color }} />
           </div>
-          <p className="mt-[var(--bc-space-s2)] whitespace-nowrap text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">
+          <p className="mt-[var(--bc-space-8)] whitespace-nowrap text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">
             {t("已使用{percent}%，{date}重置用量").replace("{percent}", String(100 - remaining)).replace("{date}", formattedResetDate)}
           </p>
         </OperationMenu>
@@ -159,7 +159,7 @@ function MemoryModal({ onClose, memory }: { onClose: () => void; memory: ReturnT
         role="dialog"
         aria-modal="true"
         aria-labelledby="memory-title"
-        className="fixed bottom-0 flex h-[calc(100vh-72px)] max-h-[828px] w-[min(800px,calc(100vw-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-t-[var(--bc-radius-r5)] bg-white"
+        className="fixed bottom-0 flex h-[calc(100vh-72px)] max-h-[828px] w-[min(800px,calc(100vw-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-t-[var(--bc-radius-16)] bg-white"
         style={{ left: "calc(50% + min(40px, 3vw))" }}
       >
         <header className="relative h-[76px] shrink-0">
@@ -173,16 +173,16 @@ function MemoryModal({ onClose, memory }: { onClose: () => void; memory: ReturnT
             type="button"
             aria-label={t("关闭记忆管理")}
             onClick={onClose}
-            className="absolute right-[24px] top-[24px] flex size-[32px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+            className="absolute right-[24px] top-[24px] flex size-[32px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <img src="/assets/30367.svg" alt="" />
           </button>
         </header>
 
-        <div className="flex shrink-0 items-center gap-[var(--bc-space-s3)] px-[var(--bc-space-s6)]">
+        <div className="flex shrink-0 items-center gap-[var(--bc-space-12)] px-[var(--bc-space-24)]">
           <div className="min-w-0 flex-1">
             <p className=" text-[length:var(--bc-font-size-default-s3)] font-semibold leading-[var(--bc-line-height-default-h3)] tracking-[0.016px] text-[color:var(--bc-content-primary)]">{t("允许记忆")}</p>
-            <p className="mt-[var(--bc-space-s1)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
+            <p className="mt-[var(--bc-space-4)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
               {t(memory.demo ? "演示记忆只在本次演示中显示，不参与模型回答。" : "允许 AI 使用您明确保存的个人回答偏好。")}
             </p>
           </div>
@@ -192,7 +192,7 @@ function MemoryModal({ onClose, memory }: { onClose: () => void; memory: ReturnT
                 type="button"
                 disabled={memory.busy}
                 onClick={() => { void memory.change("清空记忆"); }}
-                className="shrink-0 cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-functional-error-default)]"
+                className="shrink-0 cursor-pointer rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-functional-error-default)]"
               >
                 {t("重置")}
               </button>
@@ -200,7 +200,7 @@ function MemoryModal({ onClose, memory }: { onClose: () => void; memory: ReturnT
                 type="button"
                 disabled
                 title={t("记忆暂不可用")}
-                className="shrink-0 cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-color-default)]"
+                className="shrink-0 cursor-pointer rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-color-default)]"
               >
                 {t("导入")}
               </button>
@@ -221,21 +221,21 @@ function MemoryModal({ onClose, memory }: { onClose: () => void; memory: ReturnT
 
         {memory.available && (
           <>
-            <div className="mt-[var(--bc-space-s4)] min-h-0 flex-1 overflow-y-auto px-[var(--bc-space-s6)] pb-[72px]">
+            <div className="mt-[var(--bc-space-16)] min-h-0 flex-1 overflow-y-auto px-[var(--bc-space-24)] pb-[72px]">
               {memories.map((memory, index) => (
-                <div key={`${memory.title}-${index}`} className="mb-[var(--bc-space-s6)]">
+                <div key={`${memory.title}-${index}`} className="mb-[var(--bc-space-24)]">
                   <p className=" text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
                     {memory.title}
                   </p>
-                  <p className="mt-[var(--bc-space-s3)] break-words text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
+                  <p className="mt-[var(--bc-space-12)] break-words text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
                     {memory.content}
                   </p>
                 </div>
               ))}
             </div>
             {updateStatus === "idle" && (
-              <form onSubmit={addMemory} className="absolute bottom-0 left-0 flex w-full items-center bg-[rgba(255,255,255,0.01)] p-[var(--bc-space-s4)]">
-                <div className="flex h-[40px] flex-1 items-center overflow-hidden rounded-[var(--bc-radius-full)] border border-[var(--bc-line-gray-default)] bg-white pl-[calc(var(--bc-space-s4)_-_1px)] pr-[calc(var(--bc-space-s2)_-_1px)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+              <form onSubmit={addMemory} className="absolute bottom-0 left-0 flex w-full items-center bg-[rgba(255,255,255,0.01)] p-[var(--bc-space-16)]">
+                <div className="flex h-[40px] flex-1 items-center overflow-hidden rounded-[var(--bc-radius-full)] border border-[var(--bc-line-gray-default)] bg-white pl-[calc(var(--bc-space-16)_-_1px)] pr-[calc(var(--bc-space-8)_-_1px)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
                   <input
                     value={memoryInput}
                     onChange={event => setMemoryInput(event.target.value)}
@@ -259,7 +259,7 @@ function MemoryModal({ onClose, memory }: { onClose: () => void; memory: ReturnT
             {updateStatus === "updating" && (
               <div
                 role="status"
-                className="absolute bottom-[32px] left-1/2 flex min-h-[44px] -translate-x-1/2 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-full)] bg-white py-[var(--bc-space-s2)] pl-[var(--bc-space-s2)] pr-[var(--bc-space-s4)] shadow-[0_0_6px_rgba(0,0,0,0.08)]"
+                className="absolute bottom-[32px] left-1/2 flex min-h-[44px] -translate-x-1/2 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-full)] bg-white py-[var(--bc-space-8)] pl-[var(--bc-space-8)] pr-[var(--bc-space-16)] shadow-[0_0_6px_rgba(0,0,0,0.08)]"
               >
                 <img src="/assets/34657.svg" alt="" className="shrink-0 animate-spin" />
                 <span className="whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
@@ -273,7 +273,7 @@ function MemoryModal({ onClose, memory }: { onClose: () => void; memory: ReturnT
       {updateStatus === "success" && (
         <div
           role="status"
-          className="fixed top-[24px] z-[310] flex min-h-[44px] -translate-x-1/2 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-full)] border border-[var(--bc-functional-success-default)] bg-white py-[var(--bc-space-s2)] pl-[var(--bc-space-s2)] pr-[var(--bc-space-s4)] shadow-[0_0_6px_rgba(0,0,0,0.08)]"
+          className="fixed top-[24px] z-[310] flex min-h-[44px] -translate-x-1/2 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-full)] border border-[var(--bc-functional-success-default)] bg-white py-[var(--bc-space-8)] pl-[var(--bc-space-8)] pr-[var(--bc-space-16)] shadow-[0_0_6px_rgba(0,0,0,0.08)]"
           style={{ left: "calc(50% + min(40px, 3vw))" }}
         >
           <img src="/assets/00c34.svg" alt="" className="shrink-0" />
@@ -305,7 +305,7 @@ const TaskOperationsMenu = forwardRef<HTMLDivElement, {
   onClose: () => void;
 }>(({ anchor, task, projects, align, gap, onTogglePin, onRename, onMove, onCreateProject, onArchive, onDelete, onClose }, ref) => {
   const { t } = useLocale();
-  const itemClassName = "flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]";
+  const itemClassName = "flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]";
   const labelClassName = "whitespace-nowrap  font-normal text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]";
   return (
     <OperationMenu
@@ -320,9 +320,9 @@ const TaskOperationsMenu = forwardRef<HTMLDivElement, {
         onClose();
         anchor?.focus();
       }}
-      className="w-[192px] overflow-visible rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-white px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+      className="w-[192px] overflow-visible rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-white px-[var(--bc-space-8)] py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
-      <div className="flex flex-col py-[var(--bc-space-s1)]">
+      <div className="flex flex-col py-[var(--bc-space-4)]">
         <button type="button" role="menuitem" onClick={() => { onTogglePin(); onClose(); }} className={itemClassName}>
           <img src={task.pinned ? "/assets/67fe6.svg" : "/assets/4363a.svg"} alt="" className="shrink-0" />
           <span className={labelClassName}>{t(task.pinned ? "取消置顶" : "置顶此对话")}</span>
@@ -368,10 +368,10 @@ function LogoutDialog({ open, onOpenChange, onConfirm }: {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="w-[480px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-r3)] border-0 bg-white p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+        className="w-[480px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-8)] border-0 bg-white p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
       >
-        <div className="flex flex-col gap-[var(--bc-space-s4)] px-[var(--bc-space-s4)] pt-[var(--bc-space-s6)]">
-          <div className="flex items-center gap-[var(--bc-space-s2)]">
+        <div className="flex flex-col gap-[var(--bc-space-16)] px-[var(--bc-space-16)] pt-[var(--bc-space-24)]">
+          <div className="flex items-center gap-[var(--bc-space-8)]">
             <img src="/assets/c6dca.svg" alt="" className="size-[24px] shrink-0" />
             <DialogTitle className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s4)] font-medium leading-[var(--bc-line-height-default-h4)] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
               {t("确认退出登录？")}
@@ -380,20 +380,20 @@ function LogoutDialog({ open, onOpenChange, onConfirm }: {
               <button
                 type="button"
                 aria-label={t("关闭退出登录弹窗")}
-                className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
               </button>
             </DialogClose>
           </div>
-          <p className="pl-[var(--bc-space-s7)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
+          <p className="pl-[var(--bc-space-32)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
             {t("退出登录不会丢失任何数据，你仍可以登录此账号。")}
           </p>
-          <div className="flex items-center justify-end gap-[var(--bc-space-s6)] pb-[var(--bc-space-s4)] pt-[var(--bc-space-s4)]">
+          <div className="flex items-center justify-end gap-[var(--bc-space-24)] pb-[var(--bc-space-16)] pt-[var(--bc-space-16)]">
             <DialogClose asChild>
               <button
                 type="button"
-                className="cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="cursor-pointer rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 {t("取消")}
               </button>
@@ -402,7 +402,7 @@ function LogoutDialog({ open, onOpenChange, onConfirm }: {
               <button
                 type="button"
                 onClick={onConfirm}
-                className="cursor-pointer rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
+                className="cursor-pointer rounded-[var(--bc-radius-4)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-16)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
               >
                 {t("确定")}
               </button>
@@ -442,10 +442,10 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="w-[480px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-r4)] border-0 bg-white p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+        className="w-[480px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-12)] border-0 bg-white p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
       >
         <form onSubmit={submit}>
-          <div className="flex flex-col gap-[var(--bc-space-s1)] px-[var(--bc-space-s6)] pb-[var(--bc-space-s4)] pt-[var(--bc-space-s4)]">
+          <div className="flex flex-col gap-[var(--bc-space-4)] px-[var(--bc-space-24)] pb-[var(--bc-space-16)] pt-[var(--bc-space-16)]">
             <div className="relative h-[24px] w-full">
               <DialogTitle className=" text-[length:var(--bc-font-size-default-s3)] font-medium leading-[var(--bc-line-height-default-h3)] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
                 {t("重命名")}
@@ -454,15 +454,15 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
                 <button
                   type="button"
                   aria-label={t("关闭重命名弹窗")}
-                  className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+                  className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
                 >
                   <img src="/assets/f802d.svg" alt="" className="size-[16px]" />
                 </button>
               </DialogClose>
             </div>
           </div>
-          <div className="px-[var(--bc-space-s6)] pb-[var(--bc-space-s6)]">
-            <div className="flex h-[32px] w-full items-center gap-[var(--bc-space-s1)] rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-color-default)] px-[var(--bc-space-s2)]">
+          <div className="px-[var(--bc-space-24)] pb-[var(--bc-space-24)]">
+            <div className="flex h-[32px] w-full items-center gap-[var(--bc-space-4)] rounded-[var(--bc-radius-8)] border border-[var(--bc-line-color-default)] px-[var(--bc-space-8)]">
               <input
                 autoFocus
                 required
@@ -478,11 +478,11 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
               </span>
             </div>
           </div>
-          <div className="flex h-[68px] w-full items-center justify-end gap-[var(--bc-space-s6)] border-t border-[var(--bc-line-gray-light)] px-[var(--bc-space-s6)]">
+          <div className="flex h-[68px] w-full items-center justify-end gap-[var(--bc-space-24)] border-t border-[var(--bc-line-gray-light)] px-[var(--bc-space-24)]">
             <DialogClose asChild>
               <button
                 type="button"
-                className="cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="cursor-pointer rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 {t("取消")}
               </button>
@@ -490,7 +490,7 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
             <button
               type="submit"
               disabled={!value.trim()}
-              className="cursor-pointer rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] disabled:cursor-not-allowed disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:hover:bg-[var(--bc-bg-color-full-disabled)]"
+              className="cursor-pointer rounded-[var(--bc-radius-4)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-16)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] disabled:cursor-not-allowed disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:hover:bg-[var(--bc-bg-color-full-disabled)]"
             >
               {t("确定")}
             </button>
@@ -1009,8 +1009,8 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   const renderProjectStatus = (projectTasks: SidebarTask[]) => {
     if (projectTasks.some(task => pendingApprovalTaskIds.has(task.id))) {
       return (
-        <span className="flex shrink-0 items-center px-[var(--bc-space-s1)]">
-          <Badge className="rounded-[var(--bc-radius-r2)] border-0 bg-[var(--bc-bg-color-low-default)] px-[var(--bc-space-s1)] py-[1px] text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-color-default)]">
+        <span className="flex shrink-0 items-center px-[var(--bc-space-4)]">
+          <Badge className="rounded-[var(--bc-radius-4)] border-0 bg-[var(--bc-bg-color-low-default)] px-[var(--bc-space-4)] py-[1px] text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-color-default)]">
             {t("待确认")}
           </Badge>
         </span>
@@ -1047,7 +1047,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           setMenuId(taskId);
           setHoverId(taskId);
         }}
-        className="flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+        className="flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
       >
         <svg width="3" height="12" viewBox="0 0 2.66667 12" fill="none">
           <path d={svgSidebar.p19c91c80} fill="black" fillOpacity="0.38" />
@@ -1057,9 +1057,9 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
     const showMore = isHover || hasMenu;
     if (pendingApprovalTaskIds.has(taskId)) {
       return (
-        <span className="flex shrink-0 items-center gap-[var(--bc-space-s2)]">
-          {showMore ? moreButton : <span className="flex items-center px-[var(--bc-space-s1)]">
-            <Badge className="rounded-[var(--bc-radius-r2)] border-0 bg-[var(--bc-bg-color-low-default)] px-[var(--bc-space-s1)] py-[1px] text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-color-default)]">
+        <span className="flex shrink-0 items-center gap-[var(--bc-space-8)]">
+          {showMore ? moreButton : <span className="flex items-center px-[var(--bc-space-4)]">
+            <Badge className="rounded-[var(--bc-radius-4)] border-0 bg-[var(--bc-bg-color-low-default)] px-[var(--bc-space-4)] py-[1px] text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-color-default)]">
               {t("待确认")}
             </Badge>
           </span>}
@@ -1121,13 +1121,13 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           />
         </div>
         {/* 窄版操作项组：logo 上方（y=12），随拖宽淡出到 0% */}
-        <div aria-hidden={layoutT > 0.5 ? true : undefined} className="absolute left-[20px] top-[12px] flex items-center gap-[var(--bc-space-s2)]" style={{ opacity: 1 - layoutT, pointerEvents: layoutT > 0.5 ? "none" : undefined }}>
+        <div aria-hidden={layoutT > 0.5 ? true : undefined} className="absolute left-[20px] top-[12px] flex items-center gap-[var(--bc-space-8)]" style={{ opacity: 1 - layoutT, pointerEvents: layoutT > 0.5 ? "none" : undefined }}>
           {/* sidebar toggle (close) */}
           <button
             type="button"
             onClick={onClose}
             aria-label={layoutT > 0.5 ? undefined : t("收起侧边栏")}
-            className="flex size-[24px] cursor-pointer items-start rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)]"
+            className="flex size-[24px] cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <span className="relative h-full min-w-px flex-1">
               <img alt="" className="absolute inset-0 block size-full max-w-none" src={mobile ? "/assets/a8ef3.svg" : "/assets/0c886.svg"} />
@@ -1138,7 +1138,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             type="button"
             aria-label={layoutT > 0.5 ? undefined : t("搜索")}
             onClick={onSearch}
-            className="flex size-[24px] cursor-pointer items-start rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)]"
+            className="flex size-[24px] cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <span className="relative h-full min-w-px flex-1">
               <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/ed737.svg" />
@@ -1146,13 +1146,13 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           </button>
         </div>
         {/* 宽版操作项组：logo 右边（Figma x=204/y=16，距右 12px），随拖宽淡入到 100% */}
-        <div aria-hidden={layoutT > 0.5 ? undefined : true} className="absolute right-[12px] top-[16px] flex items-center gap-[var(--bc-space-s2)]" style={{ opacity: layoutT, pointerEvents: layoutT > 0.5 ? undefined : "none" }}>
+        <div aria-hidden={layoutT > 0.5 ? undefined : true} className="absolute right-[12px] top-[16px] flex items-center gap-[var(--bc-space-8)]" style={{ opacity: layoutT, pointerEvents: layoutT > 0.5 ? undefined : "none" }}>
           {/* search button */}
           <button
             type="button"
             aria-label={layoutT > 0.5 ? t("搜索") : undefined}
             onClick={onSearch}
-            className="flex size-[24px] cursor-pointer items-start rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)]"
+            className="flex size-[24px] cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <span className="relative h-full min-w-px flex-1">
               <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/ed737.svg" />
@@ -1163,7 +1163,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             type="button"
             onClick={onClose}
             aria-label={layoutT > 0.5 ? t(mobile ? "关闭侧边栏" : "收起侧边栏") : undefined}
-            className="flex size-[24px] cursor-pointer items-start rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)]"
+            className="flex size-[24px] cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <span className="relative h-full min-w-px flex-1">
               <img alt="" className="absolute inset-0 block size-full max-w-none" src={mobile ? "/assets/automation-close.svg" : "/assets/0c886.svg"} />
@@ -1174,7 +1174,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         <button
           type="button"
           onClick={onNewChat}
-          className={`absolute left-[12px] right-[12px] flex h-[40px] cursor-pointer items-center gap-[var(--bc-space-s2)] overflow-clip rounded-[var(--bc-radius-r3)] py-[var(--bc-space-s2)] pl-[var(--bc-space-s3)] pr-[var(--bc-space-s1)] transition-colors ${
+          className={`absolute left-[12px] right-[12px] flex h-[40px] cursor-pointer items-center gap-[var(--bc-space-8)] overflow-clip rounded-[var(--bc-radius-8)] py-[var(--bc-space-8)] pl-[var(--bc-space-12)] pr-[var(--bc-space-4)] transition-colors ${
             !projectListOpen && !automationOpen && !libraryOpen && !extensionsOpen && activeId === null && activeProjectId === null ? "bg-[var(--bc-bg-gray-selected)]" : "hover:bg-[var(--bc-bg-gray-hover)]"
           }`}
           style={{ top: newChatTop }}
@@ -1200,10 +1200,10 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
       )}
 
       {/* 滚动区域：新任务以下所有内容（导航 / 项目 / 任务）整体滚动；容器铺满 240px，滚动条贴侧栏最右侧 */}
-      <div ref={scrollRef} onScroll={handleSidebarScroll} className="sidebar-scroll flex min-h-0 w-full flex-1 flex-col overflow-y-auto px-[var(--bc-space-s3)]">
+      <div ref={scrollRef} onScroll={handleSidebarScroll} className="sidebar-scroll flex min-h-0 w-full flex-1 flex-col overflow-y-auto px-[var(--bc-space-12)]">
         {/* 导航项：顺序和显示数量来自「更多 → 自定义导航」（默认 3 个 + 更多）。
             「新任务」在上面的固定 head 里，不参与排序；「更多」永远最后一项，收纳折叠的导航项 */}
-        <div className="flex w-full shrink-0 flex-col pb-[var(--bc-space-s3)]" data-sidebar-nav data-sidebar-nondrop>
+        <div className="flex w-full shrink-0 flex-col pb-[var(--bc-space-12)]" data-sidebar-nav data-sidebar-nondrop>
           {navDisplayed.map(entry => {
             const active = navEntryActive(entry);
             const handleNavClick = entry.workbenchId
@@ -1227,14 +1227,14 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                   data-sidebar-nav-item={entry.id}
                   data-active={active ? "" : undefined}
                   aria-current={active ? "page" : undefined}
-                  className={`group relative flex h-[40px] w-full items-center gap-[var(--bc-space-s2)] overflow-clip rounded-[var(--bc-radius-r3)] py-[var(--bc-space-s2)] pl-[var(--bc-space-s3)] pr-[var(--bc-space-s1)] transition-colors ${
+                  className={`group relative flex h-[40px] w-full items-center gap-[var(--bc-space-8)] overflow-clip rounded-[var(--bc-radius-8)] py-[var(--bc-space-8)] pl-[var(--bc-space-12)] pr-[var(--bc-space-4)] transition-colors ${
                     active ? "bg-[var(--bc-bg-gray-selected)]" : "hover:bg-[var(--bc-bg-gray-hover)]"
                   }`}
                 >
                   <button
                     type="button"
                     onClick={handleClick}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-[var(--bc-space-s2)] text-left"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-[var(--bc-space-8)] text-left"
                   >
                     <span className="relative size-[16px] shrink-0">
                       <img alt="" className="absolute inset-0 block size-full max-w-none" src={entry.icon} />
@@ -1252,7 +1252,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     aria-label={t("取消导航")}
                     data-sidebar-nav-remove={entry.workbenchId}
                     onClick={() => removeNavWorkbench(entry.workbenchId as string)}
-                    className="absolute right-[4px] top-1/2 flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] opacity-0 pointer-events-none transition-opacity hover:bg-[var(--bc-bg-gray-hover)] focus-visible:opacity-100 focus-visible:pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto"
+                    className="absolute right-[4px] top-1/2 flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] opacity-0 pointer-events-none transition-opacity hover:bg-[var(--bc-bg-gray-hover)] focus-visible:opacity-100 focus-visible:pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto"
                   >
                     <img src="/assets/workbench-menu-unsubscribe.svg" alt="" className="size-[16px]" />
                   </button>
@@ -1265,7 +1265,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 type="button"
                 data-sidebar-nav-item={entry.id}
                 onClick={handleClick}
-                className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] overflow-clip rounded-[var(--bc-radius-r3)] py-[var(--bc-space-s2)] pl-[var(--bc-space-s3)] pr-[var(--bc-space-s1)] transition-colors ${
+                className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] overflow-clip rounded-[var(--bc-radius-8)] py-[var(--bc-space-8)] pl-[var(--bc-space-12)] pr-[var(--bc-space-4)] transition-colors ${
                   active ? "bg-[var(--bc-bg-gray-selected)]" : "hover:bg-[var(--bc-bg-gray-hover)]"
                 }`}
               >
@@ -1293,7 +1293,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             onMouseLeave={itemDragging ? undefined : deferCloseMoreNav}
             onClick={openMoreNav}
             data-active={(itemDragging ? moreNavBold : moreNavActive) ? "" : undefined}
-            className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] overflow-clip rounded-[var(--bc-radius-r3)] py-[var(--bc-space-s2)] pl-[var(--bc-space-s3)] pr-[var(--bc-space-s1)] transition-colors ${
+            className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] overflow-clip rounded-[var(--bc-radius-8)] py-[var(--bc-space-8)] pl-[var(--bc-space-12)] pr-[var(--bc-space-4)] transition-colors ${
               (itemDragging ? moreNavBold : moreNavActive) ? "bg-[var(--bc-bg-gray-selected)]" : "hover:bg-[var(--bc-bg-gray-hover)]"
             }`}
           >
@@ -1325,9 +1325,9 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             onMouseLeave={deferCloseMoreNav}
             // 子面板默认离锚点 4px，设计稿是 8px（侧栏 228 → 面板 236）
             style={{ marginLeft: 4 }}
-            className="w-[192px] overflow-visible rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-white px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+            className="w-[192px] overflow-visible rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-white px-[var(--bc-space-8)] py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
           >
-            <div className="flex flex-col py-[var(--bc-space-s1)]">
+            <div className="flex flex-col py-[var(--bc-space-4)]">
               {/* 折叠区：没显示在侧栏的导航项按编辑器里的顺序排在这里。
                   自定义工作台点开对应 Artifact，行尾「取消导航」只在 hover 该行时出现（设计稿 10444:69362） */}
               {navCollapsed.map(entry => entry.workbenchId ? (() => {
@@ -1336,7 +1336,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 return (
                 <div
                   key={entry.id}
-                  className={`group relative flex w-full items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] ${
+                  className={`group relative flex w-full items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[11px] ${
                     rowActive ? "bg-[var(--bc-bg-gray-selected)]" : "hover:bg-[var(--bc-bg-gray-hover)]"
                   }`}
                   data-nav-workbench={entry.workbenchId}
@@ -1349,7 +1349,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     data-active={rowActive ? "" : undefined}
                     aria-current={navEntryActive(entry) ? "page" : undefined}
                     onClick={() => { setMoreNavOpen(false); onOpenWorkbench?.(entry.workbenchId as string); }}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-[var(--bc-space-s2)] text-left"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-[var(--bc-space-8)] text-left"
                   >
                     <img src={entry.icon} alt="" className="size-[16px] shrink-0" />
                     {/* 默认文字撑满容器（取消按钮绝对定位、不占位）；hover 出行尾按钮时右侧留 30px 让位 */}
@@ -1360,7 +1360,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     aria-label={t("取消导航")}
                     data-nav-workbench-remove
                     onClick={() => removeNavWorkbench(entry.workbenchId as string)}
-                    className="absolute right-[8px] top-1/2 flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] opacity-0 pointer-events-none transition-opacity hover:bg-[var(--bc-bg-gray-hover)] focus-visible:opacity-100 focus-visible:pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto"
+                    className="absolute right-[8px] top-1/2 flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] opacity-0 pointer-events-none transition-opacity hover:bg-[var(--bc-bg-gray-hover)] focus-visible:opacity-100 focus-visible:pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto"
                   >
                     <img src="/assets/workbench-menu-unsubscribe.svg" alt="" className="size-[16px]" />
                   </button>
@@ -1380,7 +1380,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     else if (entry.id === "library") onOpenLibrary();
                     else if (entry.id === "extensions") onOpenExtensions();
                   }}
-                  className={`flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] ${
+                  className={`flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] ${
                     navEntryActive(entry) ? "bg-[var(--bc-bg-gray-selected)] font-medium" : "font-normal hover:bg-[var(--bc-bg-gray-hover)]"
                   }`}
                 >
@@ -1392,7 +1392,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               {/* 分组分隔线：「工作台条目之后、自定义导航之前」，1px #F2F2F2，左右各缩进 8px（10444:69362）。
                   一个工作台都没加进导航时上面没有行，这条线就失去分组意义，直接隐藏。 */}
               {navCollapsed.length > 0 && (
-                <div className="px-[var(--bc-space-s2)]" data-sidebar-more-divider aria-hidden>
+                <div className="px-[var(--bc-space-8)]" data-sidebar-more-divider aria-hidden>
                   <div className="h-px w-full bg-[var(--bc-line-gray-light)]" />
                 </div>
               )}
@@ -1403,7 +1403,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 role="menuitem"
                 data-sidebar-nav-customize
                 onClick={() => { setMoreNavOpen(false); setNavEditorOpen(true); }}
-                className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src="/assets/workbench-nav-custom.svg" alt="" className="size-[16px] shrink-0" />
                 <span className="whitespace-nowrap">{t("自定义导航")}</span>
@@ -1417,17 +1417,17 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           置顶项目可点行展开/收起其下任务，与普通项目共用 expandedProjectIds，但分组折叠各自独立。 */}
       {pinnedEntries.length > 0 && (
       <div
-        className={`shrink-0 w-full pb-[var(--bc-space-s4)] flex flex-col items-start rounded-[var(--bc-radius-r3)] transition-colors ${zoneClass("pinned")}`}
+        className={`shrink-0 w-full pb-[var(--bc-space-16)] flex flex-col items-start rounded-[var(--bc-radius-8)] transition-colors ${zoneClass("pinned")}`}
         data-sidebar-pinned
         data-sidebar-drop-zone={manualPinned ? undefined : "pinned"}
       >
         {/* 分组标题：属于置顶投放区的一部分，拖拽命中时跟整块一起变灰（data-sidebar-drop-ignore 只用于压掉标题内的 hover 灰块） */}
-        <div className={`group sticky ${!itemDragging ? "top-[8px]" : "top-0"} z-20 flex w-full items-center p-[var(--bc-space-none)] transition-colors ${zoneClass("pinned") ? "rounded-t-[var(--bc-radius-r3)] bg-transparent" : "bg-white"} ${stickyMaskClass("pinned")}`} data-sidebar-sticky-heading="pinned" data-sidebar-drop-ignore>
+        <div className={`group sticky ${!itemDragging ? "top-[8px]" : "top-0"} z-20 flex w-full items-center p-[var(--bc-space-none)] transition-colors ${zoneClass("pinned") ? "rounded-t-[var(--bc-radius-8)] bg-transparent" : "bg-white"} ${stickyMaskClass("pinned")}`} data-sidebar-sticky-heading="pinned" data-sidebar-drop-ignore>
           <button
             type="button"
             aria-expanded={pinnedExpanded}
             onClick={() => setPinnedExpanded(expanded => !expanded)}
-            className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s1)] rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s3)] py-[var(--spacing)] pr-[36px] text-left"
+            className="flex w-full cursor-pointer items-center gap-[var(--bc-space-4)] rounded-[var(--bc-radius-4)] px-[var(--bc-space-12)] py-[var(--spacing)] pr-[36px] text-left"
           >
             <span className="text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">{t("置顶")}</span>
             <svg
@@ -1442,7 +1442,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           <button type="button" aria-label={t("置顶排序")} aria-haspopup="menu"
             aria-expanded={Boolean(pinnedSortAnchor)} data-sidebar-pinned-sort-trigger
             onClick={event => setPinnedSortAnchor(pinnedSortAnchor ? null : event.currentTarget)}
-            className={`absolute right-[4px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] transition-opacity hover:bg-[var(--bc-bg-gray-hover)] focus-visible:opacity-100 focus-visible:pointer-events-auto ${pinnedSortAnchor ? "bg-[var(--bc-bg-gray-hover)]" : !itemDragging ? "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto" : "opacity-0 pointer-events-none"}`}>
+            className={`absolute right-[4px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] transition-opacity hover:bg-[var(--bc-bg-gray-hover)] focus-visible:opacity-100 focus-visible:pointer-events-auto ${pinnedSortAnchor ? "bg-[var(--bc-bg-gray-hover)]" : !itemDragging ? "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto" : "opacity-0 pointer-events-none"}`}>
             <img src="/assets/workbench-nav-more.svg" alt="" className="size-[16px] opacity-[0.43]" />
           </button>
           {pinnedSortAnchor && <PinnedSortMenu anchor={pinnedSortAnchor} mode={pinnedSort.mode}
@@ -1474,7 +1474,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     onMouseLeave={() => { if (menuId !== item.id) setHoverPinnedTaskId(null); }}
                     onClick={() => { onSelect(item.id); setMenuId(null); }}
                     onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(item.id); setMenuId(null); } }}
-                    className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] overflow-hidden rounded-[var(--bc-radius-r3)] py-[var(--bc-space-s2)] pl-[var(--bc-space-s3)] pr-[var(--bc-space-s1)] text-left transition-colors ${isDragOrigin(key) ? "" : isActive ? "bg-[var(--bc-bg-gray-selected)]" : hoverBg(isHover)}`}
+                    className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] overflow-hidden rounded-[var(--bc-radius-8)] py-[var(--bc-space-8)] pl-[var(--bc-space-12)] pr-[var(--bc-space-4)] text-left transition-colors ${isDragOrigin(key) ? "" : isActive ? "bg-[var(--bc-bg-gray-selected)]" : hoverBg(isHover)}`}
                   >
                     {showPinnedTaskIcon(entry, hasPinnedProject) && (
                       <img src="/assets/sidebar-task-chat.svg" alt="" className={`shrink-0 ${dragOriginIcon(key)}`} />
@@ -1515,7 +1515,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 <div
                   key={key}
                   data-sidebar-pinned-entry={key}
-                  className={`w-full rounded-[var(--bc-radius-r3)] transition-colors ${zoneClass(`pinned-project:${project.id}`)}`}
+                  className={`w-full rounded-[var(--bc-radius-8)] transition-colors ${zoneClass(`pinned-project:${project.id}`)}`}
                   data-sidebar-drop-zone={`pinned-project:${project.id}`}
                 >
                   <div
@@ -1536,7 +1536,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                       event.preventDefault();
                       togglePinnedProject();
                     }}
-                    className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] overflow-hidden rounded-[var(--bc-radius-r3)] py-[var(--bc-space-s2)] pl-[var(--bc-space-s3)] pr-[var(--bc-space-s1)] text-left transition-colors ${isDragOrigin(key) ? "" : hoverBg(isHover)}`}
+                    className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] overflow-hidden rounded-[var(--bc-radius-8)] py-[var(--bc-space-8)] pl-[var(--bc-space-12)] pr-[var(--bc-space-4)] text-left transition-colors ${isDragOrigin(key) ? "" : hoverBg(isHover)}`}
                   >
                     <img src={isProjectExpanded ? "/assets/bf868.svg" : "/assets/6bcaa.svg"} alt="" className={`shrink-0 ${dragOriginIcon(key)}`} />
                     <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${dragOriginText(key)}`}>
@@ -1556,7 +1556,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                             setProjectMenuId(project.id);
                             setHoverPinnedProjectId(project.id);
                           }}
-                          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+                          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
                         >
                           <svg width="3" height="12" viewBox="0 0 2.66667 12" fill="none">
                             <path d={svgSidebar.p19c91c80} fill="black" fillOpacity="0.38" />
@@ -1570,7 +1570,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                             setProjectMenuId(null);
                             onNewProjectTask(project.id);
                           }}
-                          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+                          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
                         >
                           <img src="/assets/49891.svg" alt="" />
                         </button>
@@ -1600,7 +1600,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                           onSelect(task.id);
                           setMenuId(null);
                         }}
-                        className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] overflow-hidden rounded-[var(--bc-radius-r3)] py-[var(--bc-space-s2)] pl-[36px] pr-[var(--bc-space-s1)] text-left transition-colors ${isDragOrigin(`task:${task.id}`) ? "" : isTaskActive ? "bg-[var(--bc-bg-gray-selected)]" : hoverBg(isTaskHover)}`}
+                        className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] overflow-hidden rounded-[var(--bc-radius-8)] py-[var(--bc-space-8)] pl-[36px] pr-[var(--bc-space-4)] text-left transition-colors ${isDragOrigin(`task:${task.id}`) ? "" : isTaskActive ? "bg-[var(--bc-bg-gray-selected)]" : hoverBg(isTaskHover)}`}
                       >
                         <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${dragOriginText(`task:${task.id}`)} ${isTaskActive ? "font-medium" : "font-normal"}`}>
                           {task.title}
@@ -1610,7 +1610,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     );
                   })}
                   {isProjectExpanded && projectTasks.length >= 10 && (
-                    <div className="flex w-full flex-col items-start px-[var(--bc-space-s7)] pb-[var(--bc-space-s2)]">
+                    <div className="flex w-full flex-col items-start px-[var(--bc-space-32)] pb-[var(--bc-space-8)]">
                       <button
                         type="button"
                         aria-label={tasksCollapsed ? `展开${project.name}的全部任务` : `收起${project.name}的任务`}
@@ -1620,7 +1620,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                           else next.add(project.id);
                           return next;
                         })}
-                        className="cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)] hover:bg-[var(--bc-bg-gray-hover)]"
+                        className="cursor-pointer rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)] hover:bg-[var(--bc-bg-gray-hover)]"
                       >
                         {t(tasksCollapsed ? "更多任务" : "收起")}
                       </button>
@@ -1637,20 +1637,20 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
 
       {/* projects */}
       {visibleSidebarProjects.length > 0 && (
-      <div className="shrink-0 w-full pb-[var(--bc-space-s4)] flex flex-col items-start">
+      <div className="shrink-0 w-full pb-[var(--bc-space-16)] flex flex-col items-start">
         {/* 项目分组整块就是「拖出置顶」的投放区：置顶项目拖回来时整块变灰，
             与「任务」区（置顶任务拖回普通任务）的反馈保持一致；项目块之间的落点不再各自点亮 */}
         <div
-          className={`flex w-full flex-col items-start rounded-[var(--bc-radius-r3)] transition-colors ${zoneClass("projects")}`}
+          className={`flex w-full flex-col items-start rounded-[var(--bc-radius-8)] transition-colors ${zoneClass("projects")}`}
           data-sidebar-drop-zone={drag !== null ? "projects" : undefined}
         >
         {/* 分组标题吸顶：滚到「新任务」下方时固定，项目列表从标题底下滚过；命中本区时标题跟整块一起变灰 */}
-        <div className={`group sticky ${!itemDragging ? "top-[8px]" : "top-0"} z-20 m-[var(--bc-space-none)] flex w-full items-center p-[var(--bc-space-none)] transition-colors ${zoneClass("projects") ? "rounded-t-[var(--bc-radius-r3)] bg-transparent" : "bg-white"} ${stickyMaskClass("projects")}`} data-sidebar-sticky-heading="projects" data-sidebar-drop-ignore>
+        <div className={`group sticky ${!itemDragging ? "top-[8px]" : "top-0"} z-20 m-[var(--bc-space-none)] flex w-full items-center p-[var(--bc-space-none)] transition-colors ${zoneClass("projects") ? "rounded-t-[var(--bc-radius-8)] bg-transparent" : "bg-white"} ${stickyMaskClass("projects")}`} data-sidebar-sticky-heading="projects" data-sidebar-drop-ignore>
           <button
             type="button"
             aria-expanded={projectsExpanded}
             onClick={() => setProjectsExpanded(expanded => !expanded)}
-            className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s1)] rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s3)] py-[var(--spacing)] pr-[36px] text-left"
+            className="flex w-full cursor-pointer items-center gap-[var(--bc-space-4)] rounded-[var(--bc-radius-4)] px-[var(--bc-space-12)] py-[var(--spacing)] pr-[36px] text-left"
           >
             <span className="text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">{t("项目")}</span>
             <svg
@@ -1667,7 +1667,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               type="button"
               aria-label={t("新建项目")}
               onClick={() => setCreateProjectOpen(true)}
-              className={`absolute ${hasExpandedProjects ? "right-[36px]" : "right-[4px]"} top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)] transition-opacity ${itemDragging ? "opacity-0 pointer-events-none" : mobile ? "" : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto"}`}
+              className={`absolute ${hasExpandedProjects ? "right-[36px]" : "right-[4px]"} top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)] transition-opacity ${itemDragging ? "opacity-0 pointer-events-none" : mobile ? "" : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto"}`}
             >
               <img src="/assets/project-add.svg" alt="" className="shrink-0" />
             </button>
@@ -1679,7 +1679,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 type="button"
                 aria-label={t("折叠所有项目")}
                 onClick={() => setExpandedProjectIds(previous => new Set([...previous].filter(id => !visibleSidebarProjects.some(project => project.id === id))))}
-                className="absolute right-[4px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="absolute right-[4px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src="/assets/sidebar-collapse.svg" alt="" className="shrink-0" />
               </button>
@@ -1687,12 +1687,12 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           )}
         </div>
         {projectsExpanded && visibleSidebarProjects.length === 0 && (
-          <div className="flex w-full flex-col items-start p-[var(--bc-space-s2)]">
+          <div className="flex w-full flex-col items-start p-[var(--bc-space-8)]">
             <button
               type="button"
               aria-label={t("新建项目")}
               onClick={() => setCreateProjectOpen(true)}
-              className="flex cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[3px] hover:bg-[var(--bc-bg-gray-hover)]"
+              className="flex cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[3px] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <img src="/assets/4fe43.svg" alt="" className="shrink-0" />
               <span className="whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("新建项目")}</span>
@@ -1718,7 +1718,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               return (
                 <div
                   key={project.id}
-                  className={`w-full rounded-[var(--bc-radius-r3)] transition-colors ${zoneClass(`project:${project.id}`)}`}
+                  className={`w-full rounded-[var(--bc-radius-8)] transition-colors ${zoneClass(`project:${project.id}`)}`}
                   data-sidebar-drop-zone={`project:${project.id}`}
                 >
                   <div
@@ -1756,7 +1756,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                         });
                       }
                     }}
-                    className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] overflow-hidden rounded-[var(--bc-radius-r3)] py-[var(--bc-space-s2)] pl-[var(--bc-space-s3)] pr-[var(--bc-space-s1)] text-left transition-colors ${isDragOrigin(`project:${project.id}`) ? "" : isActiveProjectHome ? "bg-[var(--bc-bg-gray-selected)]" : hoverBg(isProjectHover)}`}
+                    className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] overflow-hidden rounded-[var(--bc-radius-8)] py-[var(--bc-space-8)] pl-[var(--bc-space-12)] pr-[var(--bc-space-4)] text-left transition-colors ${isDragOrigin(`project:${project.id}`) ? "" : isActiveProjectHome ? "bg-[var(--bc-bg-gray-selected)]" : hoverBg(isProjectHover)}`}
                   >
                     <img src={isProjectExpanded ? "/assets/bf868.svg" : "/assets/6bcaa.svg"} alt="" className={`shrink-0 ${dragOriginIcon(`project:${project.id}`)}`} />
                     <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${dragOriginText(`project:${project.id}`)}`}>
@@ -1787,7 +1787,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                             setProjectMenuId(project.id);
                             setHoverProjectId(project.id);
                           }}
-                          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+                          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
                         >
                           <svg width="3" height="12" viewBox="0 0 2.66667 12" fill="none">
                             <path d={svgSidebar.p19c91c80} fill="black" fillOpacity="0.38" />
@@ -1801,7 +1801,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                             setProjectMenuId(null);
                             onNewProjectTask(project.id);
                           }}
-                          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+                          className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
                         >
                           <img src="/assets/49891.svg" alt="" />
                         </button>
@@ -1832,7 +1832,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                             setMenuId(null);
                           }
                         }}
-                        className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] overflow-hidden rounded-[var(--bc-radius-r3)] py-[var(--bc-space-s2)] pl-[36px] pr-[var(--bc-space-s1)] text-left transition-colors ${isDragOrigin(`task:${task.id}`) ? "" : isTaskActive ? "bg-[var(--bc-bg-gray-selected)]" : hoverBg(isTaskHover)}`}
+                        className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] overflow-hidden rounded-[var(--bc-radius-8)] py-[var(--bc-space-8)] pl-[36px] pr-[var(--bc-space-4)] text-left transition-colors ${isDragOrigin(`task:${task.id}`) ? "" : isTaskActive ? "bg-[var(--bc-bg-gray-selected)]" : hoverBg(isTaskHover)}`}
                       >
                         <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${dragOriginText(`task:${task.id}`)} ${isTaskActive ? "font-medium" : "font-normal"}`}>
                           {task.title}
@@ -1842,9 +1842,9 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     );
                   })}
                   {/* 去掉上方的 pt-[10px]：这层留白把按钮和上一行任务隔开，悬停底色看着悬空；
-                      下方 pb-[var(--bc-space-s2)] 保留，左右缩进用来和任务文字对齐 */}
+                      下方 pb-[var(--bc-space-8)] 保留，左右缩进用来和任务文字对齐 */}
                   {isProjectExpanded && projectTasks.length >= 10 && (
-                    <div className="flex w-full flex-col items-start px-[var(--bc-space-s7)] pb-[var(--bc-space-s2)]">
+                    <div className="flex w-full flex-col items-start px-[var(--bc-space-32)] pb-[var(--bc-space-8)]">
                       <button
                         type="button"
                         aria-label={tasksCollapsed ? `展开${project.name}的全部任务` : `收起${project.name}的任务`}
@@ -1854,7 +1854,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                           else next.add(project.id);
                           return next;
                         })}
-                        className="cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)] hover:bg-[var(--bc-bg-gray-hover)]"
+                        className="cursor-pointer rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)] hover:bg-[var(--bc-bg-gray-hover)]"
                       >
                         {t(tasksCollapsed ? "更多任务" : "收起")}
                       </button>
@@ -1866,12 +1866,12 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             {/* 项目 >= 10 时折叠，点「更多项目 / 收起」切换全部（Figma 101:1826） */}
             {/* 设计稿：「更多项目」与项目图标左对齐（缩进 12px），不同于「更多任务」与任务文字对齐（36px） */}
             {visibleSidebarProjects.length >= 10 && (
-              <div className="flex w-full flex-col items-start px-[var(--bc-space-s2)] pb-[var(--bc-space-s2)]">
+              <div className="flex w-full flex-col items-start px-[var(--bc-space-8)] pb-[var(--bc-space-8)]">
                 <button
                   type="button"
                   aria-label={t(projectsCollapsed ? "展开全部项目" : "收起部分项目")}
                   onClick={() => setProjectsShowAll(showAll => !showAll)}
-                  className="cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)] hover:bg-[var(--bc-bg-gray-hover)]"
+                  className="cursor-pointer rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)] hover:bg-[var(--bc-bg-gray-hover)]"
                 >
                   {t(projectsCollapsed ? "更多项目" : "收起")}
                 </button>
@@ -1885,14 +1885,14 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
 
       {/* tasks */}
       {(standaloneTasks.length > 0 || taskListEntries.length > 0) && (
-      <div className={`flex w-full flex-col items-start rounded-[var(--bc-radius-r3)] transition-colors ${zoneClass("tasks")}`} data-sidebar-drop-zone="tasks">
+      <div className={`flex w-full flex-col items-start rounded-[var(--bc-radius-8)] transition-colors ${zoneClass("tasks")}`} data-sidebar-drop-zone="tasks">
         {/* 分组标题吸顶：升到顶部时把「项目」标题顶走，任务列表从其下方滚过；拖拽命中本区时标题跟整块一起变灰 */}
-        <div className={`group sticky ${!itemDragging ? "top-[8px]" : "top-0"} z-20 flex w-full shrink-0 items-center p-[var(--bc-space-none)] transition-colors ${zoneClass("tasks") ? "rounded-t-[var(--bc-radius-r3)] bg-transparent" : "bg-white"} ${stickyMaskClass("tasks")}`} data-sidebar-sticky-heading="tasks" data-sidebar-drop-ignore>
+        <div className={`group sticky ${!itemDragging ? "top-[8px]" : "top-0"} z-20 flex w-full shrink-0 items-center p-[var(--bc-space-none)] transition-colors ${zoneClass("tasks") ? "rounded-t-[var(--bc-radius-8)] bg-transparent" : "bg-white"} ${stickyMaskClass("tasks")}`} data-sidebar-sticky-heading="tasks" data-sidebar-drop-ignore>
           <button
             type="button"
             aria-expanded={tasksExpanded}
             onClick={() => setTasksExpanded(expanded => !expanded)}
-            className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s1)] rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s3)] py-[var(--spacing)] text-left"
+            className="flex w-full cursor-pointer items-center gap-[var(--bc-space-4)] rounded-[var(--bc-radius-4)] px-[var(--bc-space-12)] py-[var(--spacing)] text-left"
           >
             <span className="text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">{t("任务")}</span>
             <svg
@@ -1913,7 +1913,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 return (
                   <div key={`ghost:${task.id}`} className="relative pointer-events-none" aria-hidden data-sidebar-task-ghost={task.id} data-sidebar-task-ghost-title={task.title} data-task-index={index}>
                     <div className="sidebar-task-row-exit overflow-hidden">
-                      <div className="w-full h-[40px] rounded-[var(--bc-radius-r3)] flex items-center gap-[var(--bc-space-s2)] pl-[var(--bc-space-s3)] pr-[var(--bc-space-s1)] py-[var(--bc-space-s2)] text-left">
+                      <div className="w-full h-[40px] rounded-[var(--bc-radius-8)] flex items-center gap-[var(--bc-space-8)] pl-[var(--bc-space-12)] pr-[var(--bc-space-4)] py-[var(--bc-space-8)] text-left">
                         <p className="sidebar-task-title-exit flex-1 min-w-0 text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] truncate" data-ghost-title={task.title} />
                       </div>
                     </div>
@@ -1938,7 +1938,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     onMouseLeave={() => { if (menuId !== item.id) setHoverId(null); }}
                     onClick={() => { onSelect(item.id); setMenuId(null); }}
                     onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { onSelect(item.id); setMenuId(null); } }}
-                    className={`w-full h-[40px] rounded-[var(--bc-radius-r3)] flex items-center gap-[var(--bc-space-s2)] pl-[var(--bc-space-s3)] pr-[var(--bc-space-s1)] py-[var(--bc-space-s2)] text-left transition-colors cursor-pointer
+                    className={`w-full h-[40px] rounded-[var(--bc-radius-8)] flex items-center gap-[var(--bc-space-8)] pl-[var(--bc-space-12)] pr-[var(--bc-space-4)] py-[var(--bc-space-8)] text-left transition-colors cursor-pointer
                       ${isDragOrigin(`task:${item.id}`) ? "" : isActive ? "bg-[var(--bc-bg-gray-selected)]" : hoverBg(isHover)}`}
                   >
                     <p className={`flex-1 min-w-0 text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] truncate ${isActive ? "font-medium" : ""} ${isEntering ? "sidebar-task-title-enter" : ""} ${dragOriginText(`task:${item.id}`)}`}>{item.title}</p>
@@ -1967,7 +1967,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             transform: `translate3d(${cloneOffsetRef.current.x}px, ${cloneOffsetRef.current.y}px, 0)`,
           }}
         >
-          <div className="sidebar-drag-lift flex h-full w-full items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] bg-[rgba(255,255,255,0.86)] px-[var(--bc-space-s3)] py-[var(--bc-space-s2)] shadow-[0_2px_6px_rgba(0,0,0,0.06),0_10px_28px_rgba(0,0,0,0.12)]">
+          <div className="sidebar-drag-lift flex h-full w-full items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] bg-[rgba(255,255,255,0.86)] px-[var(--bc-space-12)] py-[var(--bc-space-8)] shadow-[0_2px_6px_rgba(0,0,0,0.06),0_10px_28px_rgba(0,0,0,0.12)]">
             <img src={drag.icon} alt="" className="size-[16px] shrink-0 opacity-80" />
             <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
               {drag.title}
@@ -2059,9 +2059,9 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           ref={profileMenuRef}
           role="menu"
           aria-label={t("用户菜单")}
-          className={`${locale === "en" ? "w-[224px]" : "w-[192px]"} overflow-hidden rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-white px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]`}
+          className={`${locale === "en" ? "w-[224px]" : "w-[192px]"} overflow-hidden rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-white px-[var(--bc-space-8)] py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]`}
         >
-          <div className="flex w-full flex-col py-[var(--bc-space-s1)]">
+          <div className="flex w-full flex-col py-[var(--bc-space-4)]">
             <button
               ref={memoryRowRef}
               type="button"
@@ -2072,11 +2072,11 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               onMouseLeave={deferCloseMemoryPanel}
               onFocus={openMemoryPanel}
               onClick={() => { setProfileMenuOpen(false); setMemoryPanelOpen(false); setMemoryOpen(true); }}
-              className={`flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${memoryPanelOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
+              className={`flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${memoryPanelOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
             >
               <img src="/assets/7ba18.svg" alt="" className="size-[16px] shrink-0" />
               <span className="min-w-0 flex-1 whitespace-nowrap font-normal text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("记忆")}</span>
-              <span className="flex shrink-0 items-center gap-[var(--bc-space-s1)]">
+              <span className="flex shrink-0 items-center gap-[var(--bc-space-4)]">
                 <span className="whitespace-nowrap font-normal text-[length:var(--bc-font-size-default-s1)] leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-secondary)]">{t(memoryEnabled ? "已开启" : "已关闭")}</span>
                 <img src="/assets/c29c9.svg" alt="" className="size-[16px] shrink-0" />
               </span>
@@ -2085,7 +2085,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               type="button"
               role="menuitem"
               onClick={() => { setProfileMenuOpen(false); onOpenArchive(); }}
-              className="flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]"
+              className="flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0" aria-hidden>
                 {/* 图形本体的可视范围是 13.333×12（x 0~13.333，y 2~14），
@@ -2105,7 +2105,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               onMouseLeave={deferCloseLanguagePanel}
               onFocus={openLanguagePanel}
               onClick={openLanguagePanel}
-              className={`flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${languagePanelOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
+              className={`flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${languagePanelOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
             >
               <img src="/assets/language-globe.svg" alt="" className="size-[16px] shrink-0" />
               <span className="min-w-0 flex-1 whitespace-nowrap text-[color:var(--bc-content-primary)]">{t("语言")}</span>
@@ -2115,17 +2115,17 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               type="button"
               role="menuitem"
               onClick={() => setProfileMenuOpen(false)}
-              className="flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]"
+              className="flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <img src="/assets/89936.svg" alt="" className="size-[16px] shrink-0" />
               <span className="whitespace-nowrap font-normal text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("问题反馈")}</span>
             </button>
-            <div className="mx-[var(--bc-space-s2)] h-px bg-[var(--bc-line-gray-light)]" />
+            <div className="mx-[var(--bc-space-8)] h-px bg-[var(--bc-line-gray-light)]" />
             <button
               type="button"
               role="menuitem"
               onClick={() => { setProfileMenuOpen(false); setLogoutConfirmOpen(true); }}
-              className="flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]"
+              className="flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <img src="/assets/9a53a.svg" alt="" className="size-[16px] shrink-0" />
               <span className="whitespace-nowrap font-normal text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("退出登录")}</span>
@@ -2142,7 +2142,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           aria-label={t("记忆")}
           onMouseEnter={openMemoryPanel}
           onMouseLeave={deferCloseMemoryPanel}
-          className="w-[192px] rounded-[var(--bc-radius-r4)] bg-white p-[var(--bc-space-s4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[192px] rounded-[var(--bc-radius-12)] bg-white p-[var(--bc-space-16)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           <div className="flex h-[24px] items-center justify-between">
             <img src="/assets/7ba18.svg" alt="" className="size-[24px] shrink-0" />
@@ -2158,9 +2158,9 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               <img src={memoryEnabled ? "/assets/07533.svg" : "/assets/29026.svg"} alt="" className="h-[20px] w-[40px]" />
             </button>
           </div>
-          <div className="mt-[var(--bc-space-s3)] w-[160px]">
+          <div className="mt-[var(--bc-space-12)] w-[160px]">
             <p className=" text-[length:var(--bc-font-size-default-s3)] font-semibold leading-[var(--bc-line-height-default-h3)] tracking-[0.016px] text-[color:var(--bc-content-primary)]">{t("允许记忆")}</p>
-            <p className="mt-[var(--bc-space-s1)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
+            <p className="mt-[var(--bc-space-4)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
               {t(memory.demo ? "演示记忆只在本次演示中显示，不参与模型回答。" : "允许 AI 使用您明确保存的个人回答偏好。")}
             </p>
           </div>
@@ -2175,7 +2175,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           aria-label={t("语言")}
           onMouseEnter={openLanguagePanel}
           onMouseLeave={deferCloseLanguagePanel}
-          className="w-[168px] rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-white px-[var(--bc-space-s2)] py-[var(--bc-space-s2)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[168px] rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-white px-[var(--bc-space-8)] py-[var(--bc-space-8)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           {(["zh-CN", "en"] as const).map(option => {
             const selected = locale === option;
@@ -2190,7 +2190,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                   setLocale(option);
                   setLanguagePanelOpen(false);
                 }}
-                className={`flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] text-left text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] ${selected ? "font-medium" : "font-normal"}`}
+                className={`flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] ${selected ? "font-medium" : "font-normal"}`}
               >
                 <span className="min-w-0 flex-1 whitespace-nowrap">{t(label)}</span>
                 {selected && <img src="/assets/language-selected.svg" alt="" className="size-[16px] shrink-0" />}
@@ -2200,7 +2200,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
         </OperationMenu>
       )}
 
-      <div data-sidebar-nondrop className="shrink-0 flex w-full items-center px-[var(--bc-space-s3)] py-[var(--bc-space-s2)] bg-white">
+      <div data-sidebar-nondrop className="shrink-0 flex w-full items-center px-[var(--bc-space-12)] py-[var(--bc-space-8)] bg-white">
         <button
           ref={profileTriggerRef}
           type="button"
@@ -2214,7 +2214,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             setProjectMenuId(null);
             setProfileMenuOpen(open => !open);
           }}
-          className="flex h-[32px] flex-1 min-w-0 cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s3)] py-[var(--bc-space-s1)] text-left"
+          className="flex h-[32px] flex-1 min-w-0 cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-12)] py-[var(--bc-space-4)] text-left"
         >
           <UserAvatar name={profile.displayName} seed={profile.avatarSeed} size={24} className="shrink-0" />
           <span className="min-w-0 w-fit grow-0 basis-auto truncate whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{profile.displayName}</span>

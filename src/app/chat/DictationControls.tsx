@@ -27,7 +27,7 @@ export function DictationWave({ levels }: { levels: number[] }) {
     return () => observer.disconnect();
   }, []);
   const visible = levels.slice(-count);
-  return <div ref={ref} data-dictation-wave aria-hidden className="flex h-[24px] min-w-0 flex-1 items-center justify-end gap-[var(--bc-space-s1)] overflow-hidden">
+  return <div ref={ref} data-dictation-wave aria-hidden className="flex h-[24px] min-w-0 flex-1 items-center justify-end gap-[var(--bc-space-4)] overflow-hidden">
     {Array.from({ length: count }, (_, i) => {
       const level = visible[i - (count - visible.length)] ?? 0;
       return <span key={i} className="w-[2px] shrink-0 rounded-full motion-safe:transition-[height,background-color] motion-safe:duration-75"

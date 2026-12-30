@@ -79,7 +79,7 @@ export function SmallTip({ label, side = "bottom", children, className, open: op
             aria-label={ariaLabel}
             onPointerEnter={cancelClose}
             onPointerLeave={transientAnchor ? () => { cancelClose(); setOpen(false); } : scheduleClose}
-            className={cn("relative z-[500] rounded-[var(--bc-radius-r2)] bg-[#181818] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] whitespace-nowrap text-[color:var(--bc-content-fixed-white-primary)] drop-shadow-[0_0_12px_rgba(0,0,0,0.08)]", className)}
+            className={cn("relative z-[500] rounded-[var(--bc-radius-4)] bg-[#181818] px-[var(--bc-space-8)] py-[var(--bc-space-4)] text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] whitespace-nowrap text-[color:var(--bc-content-fixed-white-primary)] drop-shadow-[0_0_12px_rgba(0,0,0,0.08)]", className)}
           >
             {label}
             {/* 箭头用组件自带的 453fe.svg，与编辑/复制/删除等提示一致。
@@ -105,7 +105,7 @@ export function ArtifactIconButton({ label, icon, onClick, neutral = false, tran
         type="button"
         aria-label={label}
         onClick={onClick}
-        className={`flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] focus-visible:outline-none ${neutral ? "hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-color-low-hover)] focus-visible:bg-[var(--bc-bg-color-low-hover)]"}`}
+        className={`flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] focus-visible:outline-none ${neutral ? "hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-color-low-hover)] focus-visible:bg-[var(--bc-bg-color-low-hover)]"}`}
       >
         <span aria-hidden className="relative size-[16px] shrink-0">
           <img alt="" className="absolute inset-0 block size-full max-w-none" src={icon} />
@@ -141,7 +141,7 @@ function ArtifactMoreButton({ open, onOpen, onLeave }: { open: boolean; onOpen: 
       onMouseLeave={onLeave}
       onClick={event => onOpen(event.currentTarget)}
       className={cn(
-        "flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] focus-visible:outline-none",
+        "flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] focus-visible:outline-none",
         open ? "bg-[var(--bc-bg-color-low-hover)]" : "hover:bg-[var(--bc-bg-color-low-hover)] focus-visible:bg-[var(--bc-bg-color-low-hover)]",
       )}
     >
@@ -174,7 +174,7 @@ export function ArtifactFileCard({ artifact, onDownload }: { artifact: TaskArtif
   const [iconSettled, setIconSettled] = useState(false);
   const open = preview({ artifact });
   return (
-    <div {...open} style={{ visibility: iconSettled ? undefined : "hidden" }} data-artifact-id={artifact.id} className={`group flex h-[50px] min-w-0 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-default)] px-[var(--bc-space-s2)] transition-colors ${open.role ? "cursor-pointer" : ""}`}>
+    <div {...open} style={{ visibility: iconSettled ? undefined : "hidden" }} data-artifact-id={artifact.id} className={`group flex h-[50px] min-w-0 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-gray-default)] px-[var(--bc-space-8)] transition-colors ${open.role ? "cursor-pointer" : ""}`}>
       <ArtifactFileInfo artifact={artifact} onIconSettled={() => setIconSettled(true)} />
       <span className="hidden group-hover:flex group-focus-visible:flex group-has-[:focus-visible]:flex">
         <ArtifactIconButton transientAnchor label={t("下载")} icon="/assets/2aa92.svg" onClick={() => onDownload(artifact)} />
@@ -311,7 +311,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen(current => !current)}
-          className={`flex size-[24px] shrink-0 cursor-pointer items-start overflow-clip rounded-[var(--bc-radius-r2)] border p-[3px] ${open ? "border-white bg-[var(--bc-bg-gray-hover)]" : "border-transparent hover:bg-[var(--bc-bg-gray-hover)]"}`}
+          className={`flex size-[24px] shrink-0 cursor-pointer items-start overflow-clip rounded-[var(--bc-radius-4)] border p-[3px] ${open ? "border-white bg-[var(--bc-bg-gray-hover)]" : "border-transparent hover:bg-[var(--bc-bg-gray-hover)]"}`}
         >
           <span aria-hidden className="relative size-[16px] shrink-0">
             <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/2e4bf.svg" />
@@ -326,7 +326,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
           gap={2}
           role="dialog"
           aria-label={t("产物")}
-          className={`flex w-[256px] flex-col gap-[var(--bc-space-s3)] rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-s3)] drop-shadow-[0_0_6px_rgba(0,0,0,0.08)] ${artifacts.length ? "items-start" : "items-center"}`}
+          className={`flex w-[256px] flex-col gap-[var(--bc-space-12)] rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-12)] drop-shadow-[0_0_6px_rgba(0,0,0,0.08)] ${artifacts.length ? "items-start" : "items-center"}`}
         >
           {artifacts.length ? artifacts.map(artifact => {
             const menuOpen = rowMenu?.artifact.id === artifact.id;
@@ -335,14 +335,14 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
                 key={artifact.id}
                 data-artifact-id={artifact.id}
                 data-menu-open={menuOpen || undefined}
-                className="group flex h-[56px] w-full shrink-0 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-default)] px-[var(--bc-space-s2)]"
+                className="group flex h-[56px] w-full shrink-0 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-gray-default)] px-[var(--bc-space-8)]"
               >
                 <ArtifactFileInfo artifact={artifact} />
                 {/* 菜单打开时指针已经离开这一行：强制保留两个按钮，否则锚点卸载、菜单跟着消失 */}
                 <span
                   onMouseEnter={cancelCloseRowMenu}
                   onMouseLeave={deferCloseRowMenu}
-                  className={cn("items-center gap-[var(--bc-space-s2)]", menuOpen ? "flex" : "hidden group-hover:flex group-focus-within:flex")}
+                  className={cn("items-center gap-[var(--bc-space-8)]", menuOpen ? "flex" : "hidden group-hover:flex group-focus-within:flex")}
                 >
                   <ArtifactIconButton label={t("定位到消息位置")} icon="/assets/b120a.svg" onClick={() => { setRowMenu(null); setOpen(false); onLocate(artifact); }} />
                   <ArtifactMoreButton
@@ -372,7 +372,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
           aria-label={t("文件操作")}
           onMouseEnter={() => { cancelCloseRowMenu(); cancelCloseProjectMenu(); }}
           onMouseLeave={deferCloseRowMenu}
-          className="w-[192px] rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-s2)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[192px] rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-8)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           {ARTIFACT_MENU_ACTIONS.map(action => {
             const isProject = action.label === "上传到项目";
@@ -392,7 +392,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
                   chooseArtifactAction(action.label, rowMenu.artifact);
                 }}
                 className={cn(
-                  "flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none",
+                  "flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none",
                   submenuOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]",
                 )}
               >
@@ -412,11 +412,11 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
           aria-label={t("选择项目")}
           onMouseEnter={() => { cancelCloseProjectMenu(); cancelCloseRowMenu(); }}
           onMouseLeave={() => { deferCloseProjectMenu(); deferCloseRowMenu(); }}
-          className="w-[232px] overflow-hidden rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[232px] overflow-hidden rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-8)] py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
-          <div className="flex max-h-[480px] flex-col overflow-y-auto py-[var(--bc-space-s1)]">
+          <div className="flex max-h-[480px] flex-col overflow-y-auto py-[var(--bc-space-4)]">
             {projects.length === 0 && (
-              <div className="px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">{t("暂无项目")}</div>
+              <div className="px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">{t("暂无项目")}</div>
             )}
             {projects.map(project => (
               <button
@@ -424,7 +424,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
                 type="button"
                 role="menuitem"
                 onClick={() => chooseArtifactAction("上传到项目", rowMenu.artifact, project.id)}
-                className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
+                className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
               >
                 <img src="/assets/d95df.svg" alt="" className="shrink-0" />
                 <span className="min-w-0 flex-1 truncate" title={project.name}>{project.name}</span>
@@ -440,7 +440,7 @@ export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects 
                 setOpen(false);
                 onCreateProject?.();
               }}
-              className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
+              className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
             >
               <img src="/assets/eede2.svg" alt="" className="shrink-0" />{t("新建项目")}
             </button>

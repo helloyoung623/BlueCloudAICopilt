@@ -153,7 +153,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
           event.preventDefault();
           onOpen?.(automation.taskId);
         }}
-        className={`ac-bg group/card relative flex w-full shrink-0 items-center gap-[var(--bc-space-s2)] overflow-hidden rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-default)] p-[var(--bc-space-s2)] text-left transition-colors ${deleted ? "cursor-default" : "cursor-pointer hover:bg-[var(--bc-bg-gray-hover)] data-[menu-open=true]:bg-[var(--bc-bg-gray-hover)]"}${instant ? " ac-static" : ""}`}
+        className={`ac-bg group/card relative flex w-full shrink-0 items-center gap-[var(--bc-space-8)] overflow-hidden rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-gray-default)] p-[var(--bc-space-8)] text-left transition-colors ${deleted ? "cursor-default" : "cursor-pointer hover:bg-[var(--bc-bg-gray-hover)] data-[menu-open=true]:bg-[var(--bc-bg-gray-hover)]"}${instant ? " ac-static" : ""}`}
       >
         <KubaiIcon
           name={kubaiNameFromUrl(automation.iconUrl) || automation.icon}
@@ -162,7 +162,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
           size={32}
           className="ac-icon"
         />
-        <div className="flex min-w-0 flex-1 flex-col gap-[var(--bc-space-s1)]">
+        <div className="flex min-w-0 flex-1 flex-col gap-[var(--bc-space-4)]">
           <span className={`ac-title truncate  text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${deleted ? "text-[color:var(--bc-content-quaternary)] line-through" : "text-[color:var(--bc-content-primary)]"}`}>
             {automation.title}
           </span>
@@ -172,7 +172,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
         </div>
         {/* 右侧操作项：与自动化任务列表卡片一致（默认隐藏，hover 卡片或菜单展开时显现） */}
         {actionable && (
-          <div className="flex shrink-0 items-center gap-[var(--bc-space-s2)] opacity-0 transition-opacity group-hover/card:opacity-100 group-data-[menu-open=true]/card:opacity-100">
+          <div className="flex shrink-0 items-center gap-[var(--bc-space-8)] opacity-0 transition-opacity group-hover/card:opacity-100 group-data-[menu-open=true]/card:opacity-100">
             <button
               type="button"
               aria-label={`${t(paused ? "启用" : "暂停")} ${automation.title}`}
@@ -181,7 +181,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
                 event.stopPropagation();
                 onOperate?.(paused ? "启用" : "暂停", automation.taskId);
               }}
-              className="flex size-[32px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+              className="flex size-[32px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <img src={paused ? "/assets/automation-start.svg" : "/assets/automation-pause.svg"} alt="" className="size-[20px]" />
             </button>
@@ -193,7 +193,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
                 event.stopPropagation();
                 setMoreAnchor(current => current ? null : event.currentTarget);
               }}
-              className="flex size-[32px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+              className="flex size-[32px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <img src="/assets/automation-more.svg" alt="" className="size-[20px]" />
             </button>
@@ -213,11 +213,11 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
           anchor={moreAnchor}
           gap={8}
           align="end"
-          className="flex w-[192px] flex-col rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="flex w-[192px] flex-col rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-8)] py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
           onClick={event => event.stopPropagation()}
           onPointerDown={event => event.stopPropagation()}
         >
-          <div className="flex flex-col gap-[var(--bc-space-none)] py-[var(--bc-space-s1)]">
+          <div className="flex flex-col gap-[var(--bc-space-none)] py-[var(--bc-space-4)]">
             {TASK_OPERATIONS.map(operation => (
               <button
                 key={operation.label}
@@ -227,7 +227,7 @@ function AutomationCard({ automation, onOpen, onOperate, instant = false }: {
                   setMoreAnchor(null);
                   onOperate?.(operation.label, automation.taskId);
                 }}
-                className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="flex h-[40px] shrink-0 cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src={`/assets/${operation.icon}`} alt="" className="size-[16px] shrink-0" />
                 <span className="whitespace-nowrap">{t(operation.label)}</span>
@@ -277,10 +277,10 @@ function WorkbenchCard({ workbench, onOpen, onRename, onDelete, instant = false,
         event.preventDefault();
         onOpen?.(workbench);
       }}
-      className={`group/workbench-card flex h-[56px] w-full items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-default)] px-[var(--bc-space-s3)] py-[var(--bc-space-none)] text-left transition-colors ${deleted ? "cursor-default" : "cursor-pointer hover:bg-[var(--bc-bg-gray-hover)] data-[menu-open=true]:bg-[var(--bc-bg-gray-hover)]"}`}
+      className={`group/workbench-card flex h-[56px] w-full items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-gray-default)] px-[var(--bc-space-12)] py-[var(--bc-space-none)] text-left transition-colors ${deleted ? "cursor-default" : "cursor-pointer hover:bg-[var(--bc-bg-gray-hover)] data-[menu-open=true]:bg-[var(--bc-bg-gray-hover)]"}`}
     >
       {/* 白底 32 方块 + 16 图标（Figma 10310:68244 里的 Icon 层），不再是蓝青渐变 */}
-      <span aria-hidden data-workbench-card-icon className="flex size-[32px] shrink-0 items-center justify-center rounded-[var(--bc-radius-r3)] bg-white">
+      <span aria-hidden data-workbench-card-icon className="flex size-[32px] shrink-0 items-center justify-center rounded-[var(--bc-radius-8)] bg-white">
         <img src={workbenchIconSrc(iconId)} alt="" className="size-[16px]" />
       </span>
       {/* 标准 14/22 + 12/20，行间无额外间距，56 高卡片内垂直居中 */}
@@ -367,7 +367,7 @@ function UserMessageText({ text, inputTokens }: Pick<Message, "text" | "inputTok
             <span
               key={token.id}
               data-message-token={token.kind}
-              className="inline-flex items-center gap-[var(--bc-space-s1)] whitespace-nowrap align-top tracking-[0.014px]"
+              className="inline-flex items-center gap-[var(--bc-space-4)] whitespace-nowrap align-top tracking-[0.014px]"
               style={{ color: token.color }}
             >
               <img src={token.icon} alt="" draggable={false} className="size-[18px] shrink-0" />
@@ -378,13 +378,13 @@ function UserMessageText({ text, inputTokens }: Pick<Message, "text" | "inputTok
       </p>
       {overflow && collapsed && (
         <div
-          className="absolute inset-x-0 bottom-0 flex flex-col gap-[10px] rounded-b-[var(--bc-radius-r3)] pl-[var(--bc-space-s2)] pr-[var(--bc-space-s3)] pb-[var(--bc-space-s2)] pt-[var(--bc-space-s7)]"
+          className="absolute inset-x-0 bottom-0 flex flex-col gap-[10px] rounded-b-[var(--bc-radius-8)] pl-[var(--bc-space-8)] pr-[var(--bc-space-12)] pb-[var(--bc-space-8)] pt-[var(--bc-space-32)]"
           style={{ background: USER_FADE_GRADIENT }}
         >
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            className="flex w-fit cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] transition-colors hover:bg-[var(--bc-bg-gray-hover)]"
+            className="flex w-fit cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-4)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] transition-colors hover:bg-[var(--bc-bg-gray-hover)]"
           >
             {t("展开")}
             <img src="/assets/msg-fold-down.svg" alt="" className="size-[16px]" />
@@ -396,7 +396,7 @@ function UserMessageText({ text, inputTokens }: Pick<Message, "text" | "inputTok
           <button
             type="button"
             onClick={() => setExpanded(false)}
-            className="-ml-[var(--bc-space-s1)] flex w-fit cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] transition-colors hover:bg-[var(--bc-bg-gray-hover)]"
+            className="-ml-[var(--bc-space-4)] flex w-fit cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-4)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] transition-colors hover:bg-[var(--bc-bg-gray-hover)]"
           >
             {t("收起")}
             <img src="/assets/msg-fold-up.svg" alt="" className="size-[16px]" />
@@ -441,7 +441,7 @@ function SendStateTip({ state, retryable = false, onRetry }: { state: "failed" |
       onOpenChange={handleOpenChange}
       ariaLabel={t(state === "failed" ? "发送失败" : "信息提示")}
       label={state === "failed" ? (
-        <span className="flex items-center gap-[var(--bc-space-s2)]">
+        <span className="flex items-center gap-[var(--bc-space-8)]">
           <span>{t("发送失败")}</span>
           {canRetry && (
             <Button
@@ -453,7 +453,7 @@ function SendStateTip({ state, retryable = false, onRetry }: { state: "failed" |
               onPointerUp={() => { pressRetryRef.current = false; }}
               onPointerLeave={() => { pressRetryRef.current = false; }}
               onClick={() => { pressRetryRef.current = false; setOpen(false); onRetry?.(); }}
-              className="h-[24px] rounded-[var(--bc-radius-r2)] bg-transparent px-[var(--bc-space-s1)] py-[2px] text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-color-default)] transition-colors hover:bg-[var(--bc-bg-color-low-hover)] hover:text-[color:var(--bc-content-color-default)] active:bg-[var(--bc-bg-color-low-pressed)] focus-visible:ring-0 focus-visible:ring-offset-0"
+              className="h-[24px] rounded-[var(--bc-radius-4)] bg-transparent px-[var(--bc-space-4)] py-[2px] text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-color-default)] transition-colors hover:bg-[var(--bc-bg-color-low-hover)] hover:text-[color:var(--bc-content-color-default)] active:bg-[var(--bc-bg-color-low-pressed)] focus-visible:ring-0 focus-visible:ring-offset-0"
             >
               {t("重试")}
             </Button>
@@ -510,14 +510,14 @@ function AiMessageActions({ copied, onCopy, sources, timeLabel, isLastAi, should
               data-testid={testId}
               style={{ animation: shouldType ? undefined : "none" }}
               // 操作项距回答统一 12px（容器 gap），卡片回答与其它回答一致
-              className={`ac-actions flex items-center gap-[var(--bc-space-s2)] transition-opacity ${isLastAi ? "" : "opacity-0 group-hover/ai:opacity-100"}`}
+              className={`ac-actions flex items-center gap-[var(--bc-space-8)] transition-opacity ${isLastAi ? "" : "opacity-0 group-hover/ai:opacity-100"}`}
             >
               <SmallTip label={t(copied ? "已复制" : "复制")} side="top">
                 <button
                   type="button"
                   aria-label={t("复制")}
                   onClick={onCopy}
-                  className="flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] opacity-60 transition-colors hover:bg-[var(--bc-bg-gray-hover)] hover:opacity-100"
+                  className="flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] opacity-60 transition-colors hover:bg-[var(--bc-bg-gray-hover)] hover:opacity-100"
                 >
                   <img src={copied ? "/assets/msg-copy-success.svg" : "/assets/msg-copy.svg"} alt="" className={copied ? "size-[16px]" : "size-[24px]"} />
                 </button>
@@ -545,11 +545,11 @@ function BackgroundResearchProgress({job}:{job:ReportJob}) {
     progress.stage==="search"?"检索公开资料":progress.stage==="read"?"读取公开原文":
     progress.stage==="synthesize"?"整理并核对研究结果":"生成研究报告";
   const actions=progress.searches.map(r=>({icon:r.ok?"search" as const:"fail" as const,label:r.query+"（"+(r.ok?r.count+" 条":"未取得资料")+"）"}));
-  return <div className="flex flex-col gap-[var(--bc-space-s2)]">
+  return <div className="flex flex-col gap-[var(--bc-space-8)]">
     <AgentProcess key={job.id} running={running} stopped={job.state==="cancelled"} instant
       stages={[{summary:summary+" · "+progress.searches.length+"/"+progress.queryTotal+" 次检索，"+progress.readSuccess+"/"+progress.reads+" 篇正文",actions}]}/>
     {running&&<button type="button" aria-label={t("取消")} disabled={cancelling}
-      className="self-start cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] text-[length:var(--bc-font-size-default-s2)] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)] disabled:cursor-not-allowed"
+      className="self-start cursor-pointer rounded-[var(--bc-radius-4)] px-[var(--bc-space-8)] py-[var(--bc-space-4)] text-[length:var(--bc-font-size-default-s2)] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)] disabled:cursor-not-allowed"
       onClick={()=>{const owner=cloudConversationAccount();if(!owner)return;setCancelling(true);void actOnReportJob(owner,job.id,"cancel").catch(()=>toast.error(t("未能取消，可能正在交付报告，请刷新后检查"))).finally(()=>setCancelling(false));}}>{t("取消")}</button>}
   </div>;
 }
@@ -661,24 +661,24 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
         {/* 附件区（Figma 9369:50206「引用slot → .上传区」）：独立于气泡、位于气泡上方；响应式规则与输入框 AttachmentTray 完全一致 */}
         {!!msg.answerQuotes?.length && <AnswerQuoteTray quotes={msg.answerQuotes} />}
         {msg.attachments && msg.attachments.length > 0 && <MessageAttachments attachments={msg.attachments} />}
-        <div className="flex w-full items-center justify-end gap-[var(--bc-space-s3)]">
+        <div className="flex w-full items-center justify-end gap-[var(--bc-space-12)]">
           {/* 发送状态图标（Figma 9369:50206）：红色感叹号=发送失败，info=信息提示；位于气泡左侧。
               hover 图标才出 SmallTip；重试按钮在提示里，用户之后再发新对话时旧消息不再提供重试。 */}
           {msg.sendState && <SendStateTip state={msg.sendState} retryable={retryable} onRetry={() => onRetryMessage?.(index)} />}
           {/* 底色取自 --user-bubble-bg：定位闪烁时同一变量既驱动气泡底色，也驱动底部渐变遮罩，
               折叠态的下半截不会停在旧底色上。 */}
           <div
-            className="user-message relative min-w-0 px-[var(--bc-space-s3)] py-[var(--bc-space-s2)] rounded-tl-[var(--bc-radius-r3)] rounded-br-[var(--bc-radius-r3)] rounded-bl-[var(--bc-radius-r3)]"
+            className="user-message relative min-w-0 px-[var(--bc-space-12)] py-[var(--bc-space-8)] rounded-tl-[var(--bc-radius-8)] rounded-br-[var(--bc-radius-8)] rounded-bl-[var(--bc-radius-8)]"
             style={{ backgroundColor: "var(--user-bubble-bg, var(--bc-bg-gray-default-opaque))" }}
           >
             {msg.text && <UserMessageText text={msg.text} inputTokens={msg.inputTokens} />}
           </div>
         </div>
         {/* 用户消息操作项（Figma 917:11666）：编辑 / 复制，hover 消息（含状态图标）时显示，右对齐；图标 hover 复用 SmallTip */}
-        <div className="flex items-center justify-end gap-[var(--bc-space-s2)] pt-[var(--bc-space-s3)] opacity-0 transition-opacity group-hover/user:opacity-100">
+        <div className="flex items-center justify-end gap-[var(--bc-space-8)] pt-[var(--bc-space-12)] opacity-0 transition-opacity group-hover/user:opacity-100">
           {/* 发送时间：在三个图标左侧，随操作项一起 hover 出现；统一格式 YYYY-MM-DD HH:mm，空值显示 -- 占位 */}
           {timeLabel && (
-            <span className="mr-[var(--bc-space-s1)] whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)] tabular-nums">
+            <span className="mr-[var(--bc-space-4)] whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)] tabular-nums">
               {timeLabel}
             </span>
           )}
@@ -687,7 +687,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
               type="button"
               aria-label={t("编辑")}
               onClick={() => onEditMessage?.(index)}
-              className="flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] opacity-60 transition-colors hover:bg-[var(--bc-bg-gray-hover)] hover:opacity-100"
+              className="flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] opacity-60 transition-colors hover:bg-[var(--bc-bg-gray-hover)] hover:opacity-100"
             >
               <img src="/assets/msg-edit.svg" alt="" className="size-[16px]" />
             </button>
@@ -697,7 +697,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
               type="button"
               aria-label={t("复制")}
               onClick={handleCopy}
-              className="flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] opacity-60 transition-colors hover:bg-[var(--bc-bg-gray-hover)] hover:opacity-100"
+              className="flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] opacity-60 transition-colors hover:bg-[var(--bc-bg-gray-hover)] hover:opacity-100"
             >
               {/* Figma 2459:8219 .copy Icon：默认 copy-line，点击复制后切 success（勾） */}
               <img src={copied ? "/assets/msg-copy-success.svg" : "/assets/msg-copy-user.svg"} alt="" className="size-[16px]" />
@@ -717,14 +717,14 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
   return (
     <div className="group/ai w-full max-w-[768px]">
       {msg.thinking ? (
-        <div className="flex items-center gap-[6px] py-[var(--bc-space-s1)]">
+        <div className="flex items-center gap-[6px] py-[var(--bc-space-4)]">
           {[0, 200, 400].map(d => <span key={d} className="w-[6px] h-[6px] rounded-[var(--bc-radius-full)] bg-[rgba(0,0,0,0.26)] inline-block" style={{ animation: `blink 1s ${d}ms step-end infinite` }} />)}
         </div>
       ) : (
-        <div className="flex w-full flex-col gap-[var(--bc-space-s3)]">
+        <div className="flex w-full flex-col gap-[var(--bc-space-12)]">
           {/* 运行记录图钉定位的高亮范围：只包正文 + 产物，操作项 / 延展问题都在容器外。
-              -m-[var(--bc-space-s2)] + p-[var(--bc-space-s2)] 让定位闪烁的底色四周外扩 8px，但正文与产物位置不动；r8 与卡片圆角一致。 */}
-          <div className="ai-locate-body -m-[var(--bc-space-s2)] flex flex-col gap-[var(--bc-space-s3)] rounded-[var(--bc-radius-r3)] p-[var(--bc-space-s2)]">
+              -m-[var(--bc-space-8)] + p-[var(--bc-space-8)] 让定位闪烁的底色四周外扩 8px，但正文与产物位置不动；r8 与卡片圆角一致。 */}
+          <div className="ai-locate-body -m-[var(--bc-space-8)] flex flex-col gap-[var(--bc-space-12)] rounded-[var(--bc-radius-8)] p-[var(--bc-space-8)]">
           {/* 所有 AI 回复正文统一走 Figma 2759:15863 HTML 标签样式：模型给 HTML 就用 HTML，
               给 markdown 就归一化成白名单标签（如 1. 2. 3. → <ol><li>）。
               打字期间按可见字符数截断 HTML 逐字揭示，标签结构始终完整，富文本样式不退化。 */}
@@ -751,7 +751,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
             <WorkbenchCard workbench={msg.workbench} onOpen={onOpenWorkbench} onRename={onRenameWorkbenchCard} onDelete={onDeleteWorkbenchCard} instant={localInstant} />
           )}
           {bodyFinished && textDone && msg.artifacts && msg.artifacts.length > 0 && (
-            <div className="artifact-grid grid w-full gap-[var(--bc-space-s3)]">
+            <div className="artifact-grid grid w-full gap-[var(--bc-space-12)]">
               {msg.artifacts.map(artifact => <ArtifactFileCard key={artifact.id} artifact={artifact} onDownload={onDownloadArtifact} />)}
             </div>
           )}
@@ -761,7 +761,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
           {actionsShown && <AiMessageActions copied={copied} onCopy={handleCopy} sources={msg.sources} timeLabel={timeLabel} isLastAi={isLastAi} shouldType={shouldType} />}
           {/* 延展问题（Figma 9925:54837 / 9787:71282）：白底、#F2F2F2 描边、r8、p 8/12；hover 变 #F2F2F2 灰底并去描边；短问句贴内容宽，长问句自动撑满换行。仅消息流末尾（最新）AI 回答显示推荐问题，发新消息后旧回答的推荐问题消失 */}
           {msg.followUps && isLastAi && actionsShown && (
-            <div className="flex flex-col gap-[var(--bc-space-s3)]">
+            <div className="flex flex-col gap-[var(--bc-space-12)]">
               {msg.followUps.map((question, qi) => (
                 <button
                   key={question}
@@ -769,7 +769,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
                   onClick={() => onFollowUp?.(question)}
                   // 本轮新回答播放错峰入场；历史消息直接呈现
                   style={{ animation: shouldType ? `followUpIn 320ms cubic-bezier(0.22,1,0.36,1) ${qi * 110}ms both` : "none" }}
-                  className="w-fit max-w-full cursor-pointer rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-light)] bg-white px-[var(--bc-space-s3)] py-[var(--bc-space-s2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)]"
+                  className="w-fit max-w-full cursor-pointer rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-light)] bg-white px-[var(--bc-space-12)] py-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)]"
                 >
                   {question}
                 </button>
@@ -1446,7 +1446,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
   // 间距：执行过程/任务完成 → 回答 = 12px（Figma _AIMessage 内部 gap，紧凑贴合）；其余消息之间 = 32px
   const timeline = buildMessageTimeline(messages, isCollapsedMessage, livePptResults);
   const spacingBefore = (i: number): string => timeline.spacing[i] === "process-answer"
-    ? PROCESS_ANSWER_SPACING : timeline.spacing[i] === "separate" ? "mt-[var(--bc-space-s7)]" : "";
+    ? PROCESS_ANSWER_SPACING : timeline.spacing[i] === "separate" ? "mt-[var(--bc-space-32)]" : "";
   // 操作项常显、推荐问题都只看「最后一条消息」：
   // 用户一发新消息，旧回答立即降为 hover 显示、推荐问题也消失。
   const lastAiIndex = messages.length - 1;
@@ -1510,12 +1510,12 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
       {/* 时间轴定位层：relative 只包住对话滚动区（不含输入框），导航条 right-0 + top-1/2 贴右边缘垂直居中 */}
       <div className="relative min-h-0 flex-1">
         <div ref={scrollRef} data-chat-scroll data-conversation-id={conversationId ?? "draft"} onScroll={handleScroll} className="h-full min-h-0 overflow-y-auto [overflow-anchor:none]">
-          <div className="conversation-gutter min-h-full pt-[var(--bc-space-s4)]">
+          <div className="conversation-gutter min-h-full pt-[var(--bc-space-16)]">
           <div className="conversation-content mx-auto w-full">
             {/* 底部留白 80px：输入框是滚动区外面的兄弟节点（结构上不重叠），
                 但这 80px 还要避开悬浮在输入框上方的「回到底部」按钮（40px 高 + 距输入框 32px），
                 免得最新一行字压在它下面。 */}
-            <div ref={contentRef} className="conversation-messages flex flex-col pt-[var(--bc-space-s4)] pb-[80px]"
+            <div ref={contentRef} className="conversation-messages flex flex-col pt-[var(--bc-space-16)] pb-[80px]"
               onClickCapture={event => {
                 // 主动展开查看明细时保留阅读位置。滚回底部或发新消息时恢复跟随。
                 if (!(event.target instanceof Element) || !event.target.closest('[data-process-phase] button[aria-expanded="false"]')) return;
@@ -1598,14 +1598,14 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
                         data-testid="approval-verification-status"
                         data-approval-id={approval.approvalId}
                         data-approval-status={approval.status}
-                        className="mt-[var(--bc-space-s2)] flex w-full max-w-[768px] flex-wrap items-center gap-x-[var(--bc-space-s3)] gap-y-[var(--bc-space-s2)] rounded-[var(--bc-radius-r5)] border border-[var(--bc-line-gray-default)] bg-white p-[var(--bc-space-s4)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-secondary)]"
+                        className="mt-[var(--bc-space-8)] flex w-full max-w-[768px] flex-wrap items-center gap-x-[var(--bc-space-12)] gap-y-[var(--bc-space-8)] rounded-[var(--bc-radius-16)] border border-[var(--bc-line-gray-default)] bg-white p-[var(--bc-space-16)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-secondary)]"
                       >
                         <span>{approvalNotice}</span>
                         {["verify_failed", "in_progress", "unknown", "unavailable"].includes(approval.status) && onRetryApprovalVerification && (
                           <button
                             type="button"
                             onClick={() => onRetryApprovalVerification(conversationId ?? -1, approval.approvalId)}
-                            className="rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s3)] py-[5px] text-[length:var(--bc-font-size-default-s2)] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
+                            className="rounded-[var(--bc-radius-4)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-12)] py-[5px] text-[length:var(--bc-font-size-default-s2)] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
                           >
                             重新查询
                           </button>
@@ -1618,7 +1618,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
               {/* 侧栏打开即在对话下方挂工作台卡片：不等定稿、不等正文打完；
                   定稿后消息里带真实 workbench 卡片，这里自动撤掉，避免重复。 */}
               {liveWorkbenchCard && (confirmedCardRun===undefined ? !messages.some(m=>m.workbench) : visibleWorkbenchResult!==confirmedCardRun) && (
-                <div ref={confirmedCardRun===undefined ? undefined : confirmedCardRef} className={`w-full ${messages[messages.length - 1]?.role === "process" || messages[messages.length - 1]?.role === "ai" ? "mt-[var(--bc-space-s3)]" : "mt-[var(--bc-space-s7)]"}`}>
+                <div ref={confirmedCardRun===undefined ? undefined : confirmedCardRef} className={`w-full ${messages[messages.length - 1]?.role === "process" || messages[messages.length - 1]?.role === "ai" ? "mt-[var(--bc-space-12)]" : "mt-[var(--bc-space-32)]"}`}>
                   <WorkbenchCard
                     workbench={liveWorkbenchCard.generating
                       ? { ...liveWorkbenchCard, date: t("生成中") }
@@ -1658,7 +1658,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
                 onReject={() => onResolveDeletionApproval?.(pendingDeletionApproval, "reject", "once")}
               />
             ) : (
-              <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-[var(--bc-space-s4)] text-sm text-amber-950">
+              <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-[var(--bc-space-16)] text-sm text-amber-950">
                 无法安全识别待删除目标，操作已阻止。请重新描述目标后再试。
               </div>
             )}
@@ -1737,7 +1737,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
       </div>
       )}
       {showInput && usageNotice === null && <AnswerSelectionMenu key={quoteScope} scope={quoteScope} onQuote={onAddAnswerQuote} />}
-      <div className="shrink-0 flex items-center justify-center p-[var(--bc-space-s1)]">
+      <div className="shrink-0 flex items-center justify-center p-[var(--bc-space-4)]">
         <span className="text-[10px] text-[color:var(--bc-content-quaternary)]">{t("内容由AI生成，请注意核实")}</span>
       </div>
     </div>

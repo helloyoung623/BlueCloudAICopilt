@@ -44,7 +44,7 @@ export function createPptNavigation(file:File, native:NativePptx, workerUrl:stri
   const rail=document.createElement("nav");
   rail.className="ppt-file-navigation";
   rail.setAttribute("aria-label","幻灯片缩略图");
-  rail.style.cssText=`display:none;box-sizing:border-box;flex:0 0 ${PPT_NAV_WIDTH}px;width:${PPT_NAV_WIDTH}px;overflow:auto;background:#fff;padding:var(--bc-space-s3);flex-direction:column;gap:var(--bc-space-s3);align-items:flex-start`;
+  rail.style.cssText=`display:none;box-sizing:border-box;flex:0 0 ${PPT_NAV_WIDTH}px;width:${PPT_NAV_WIDTH}px;overflow:auto;background:#fff;padding:var(--bc-space-12);flex-direction:column;gap:var(--bc-space-12);align-items:flex-start`;
   rootElement.before(layout);
   layout.append(rail,rootElement);
   rootElement.style.cssText="min-width:0;flex:1 1 0;overflow:hidden;height:100%";

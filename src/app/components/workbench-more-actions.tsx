@@ -194,7 +194,7 @@ export function WorkbenchMoreActions({
             aria-expanded={moreOpen}
             data-workbench-more={scope === "panel" ? "" : undefined}
             data-workbench-card-more={scope === "card" ? "" : undefined}
-            className={`flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)] ${triggerClassName}`}
+            className={`flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)] ${triggerClassName}`}
           >
             <img src="/assets/automation-more.svg" alt="" className="size-[16px]" />
           </button>
@@ -208,9 +208,9 @@ export function WorkbenchMoreActions({
           role="menu"
           aria-label={t("更多")}
           {...{ [menuAttr]: "" }}
-          className="w-[192px] overflow-visible rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[192px] overflow-visible rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-8)] py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
-          <div className="flex flex-col py-[var(--bc-space-s1)]">
+          <div className="flex flex-col py-[var(--bc-space-4)]">
             {moreItems.map(item => (
               <button
                 key={item.id}
@@ -222,7 +222,7 @@ export function WorkbenchMoreActions({
                   closeMore();
                   item.onSelect();
                 }}
-                className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src={item.icon} alt="" className="size-[16px] shrink-0" />
                 <span className="whitespace-nowrap text-[color:var(--bc-content-primary)]">{item.label}</span>
@@ -245,9 +245,9 @@ export function WorkbenchMoreActions({
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent
           aria-describedby={undefined}
-          className="w-[480px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-r3)] border-0 bg-white p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+          className="w-[480px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-8)] border-0 bg-white p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
         >
-          <div className="flex items-center gap-[var(--bc-space-s2)] px-[var(--bc-space-s4)] pt-[var(--bc-space-s6)]">
+          <div className="flex items-center gap-[var(--bc-space-8)] px-[var(--bc-space-16)] pt-[var(--bc-space-24)]">
             <img src="/assets/workbench-delete-error.svg" alt="" className="size-[24px] shrink-0" />
             <DialogTitle className="min-w-0 flex-1 text-[length:var(--bc-font-size-default-s4)] font-medium leading-[var(--bc-line-height-default-h4)] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
               {t("确定删除？")}
@@ -256,20 +256,20 @@ export function WorkbenchMoreActions({
               <button
                 type="button"
                 aria-label={t("关闭删除工作台弹窗")}
-                className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
               </button>
             </DialogClose>
           </div>
-          <p className="px-[var(--bc-space-s4)] pb-[var(--bc-space-none)] pl-[var(--bc-space-s7)] pt-[var(--bc-space-s4)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
+          <p className="px-[var(--bc-space-16)] pb-[var(--bc-space-none)] pl-[var(--bc-space-32)] pt-[var(--bc-space-16)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
             {t("确认删除“{name}”吗？删除后将不可恢复。").replace("{name}", name || t("工作台"))}
           </p>
-          <div className="flex items-center justify-end gap-[var(--bc-space-s6)] px-[var(--bc-space-s4)] pb-[var(--bc-space-s4)] pt-[var(--bc-space-s4)]">
+          <div className="flex items-center justify-end gap-[var(--bc-space-24)] px-[var(--bc-space-16)] pb-[var(--bc-space-16)] pt-[var(--bc-space-16)]">
             <DialogClose asChild>
               <button
                 type="button"
-                className="cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="cursor-pointer rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 {t("取消")}
               </button>
@@ -281,7 +281,7 @@ export function WorkbenchMoreActions({
                 setConfirmDelete(false);
                 onDelete?.();
               }}
-              className="cursor-pointer rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
+              className="cursor-pointer rounded-[var(--bc-radius-4)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-16)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]"
             >
               {t("确定")}
             </button>

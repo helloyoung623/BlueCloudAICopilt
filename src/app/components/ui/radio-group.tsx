@@ -13,7 +13,7 @@ function RadioGroup({
   return (
     <RadioGroupPrimitive.Root
       data-slot="radio-group"
-      className={cn("grid gap-[var(--bc-space-s3)]", className)}
+      className={cn("grid gap-[var(--bc-space-12)]", className)}
       {...props}
     />
   );
