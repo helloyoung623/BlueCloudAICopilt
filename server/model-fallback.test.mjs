@@ -439,3 +439,19 @@ test('工作台两模型都无输出时明确报告失败', async () => {
   assert.equal(result.events.find(e => e.event === 'workbench.build')?.data.debug.failed, true)
   assert.match(result.events.find(e => e.event === 'run.end')?.data.text, /工作台生成失败/)
 })
+
+test('多轮工具任务遇到永久模型错误后，本轮成功备选继续完成，不反复调用不可用模型',async()=>{
+ const {createModelClient}=await import('./model-client.mjs');
+ const a={model:'deepseek-test',baseUrl:'https://a.example',apiKey:'fixture'},b={model:'zhipu-test',baseUrl:'https://b.example',apiKey:'fixture'};
+ const res=new EventEmitter(),calls=[],events=[];
+ const original=globalThis.fetch;
+ globalThis.fetch=async url=>{calls.push(new URL(url).hostname);return new URL(url).hostname==='a.example'?new Response('not found',{status:404}):deltaStream({content:'ok'});};
+ try{
+  let remaining=295_000;
+  const c=createModelClient({res,controller:new AbortController(),modelConfigs:[a,b],modelIds:['deepseek','zhipu'],state:{closed:false},ctx:{toolRemainingMs:()=>remaining},sse:(_res,name,data)=>events.push({name,data}),MODEL_CALL_TIMEOUT_MS:60_000,LONG_MODEL_CALL_TIMEOUT_MS:120_000});
+  await c.callModel({messages:[{role:'user',content:'公开合成测试'}],reserveMs:45_000});
+  remaining=180_000;
+  await c.callModel({messages:[{role:'user',content:'继续完成'}],longAnswer:true});
+  assert.deepEqual(calls,['a.example','b.example','b.example']);assert.equal(events.filter(x=>x.name==='model.fallback').length,1);
+ }finally{globalThis.fetch=original;}
+});

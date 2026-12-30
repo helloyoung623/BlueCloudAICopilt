@@ -520,7 +520,8 @@ export function buildChatGraph(ctx, options = {}) {
 
     let capped = state.capped
     let nextConversation = conversation
-    if (step >= MAX_AGENT_STEPS || (!state.capped && !budget.remaining())) {
+    if (step >= MAX_AGENT_STEPS || (!state.capped && !budget.remaining()) ||
+        (!ctx.scheduled && !state.input.reportFormats?.length && !state.capped && !current && state.toolLog.some(t=>t.ok) && typeof ctx.toolRemainingMs==="function" && ctx.toolRemainingMs() < 55_000)) {
       capped = true
       nextConversation = [...conversation, {
         role: 'user',
@@ -613,6 +614,10 @@ export function buildChatGraph(ctx, options = {}) {
           messages: promptMessages,
           tools,
           phase: reportRound ? 'draft' : 'chat',
+          // Research synthesis can need a longer answer window. Tool decisions
+          // reserve time for a conclusion; all retries recalculate the deadline.
+          longAnswer: !reportRound && (capped || (planned && !current) || state.toolLog.length >= 3),
+          reserveMs: !reportRound && tools?.length ? 45_000 : 0,
           // 报告轮次把预算策略交给 callModel：每次尝试前重算「剩余 - 预留」，
           // 不会把同一个截止时间重复用在每个候选模型上。
           ...(reportBudget ? { budget: reportBudget } : {}),

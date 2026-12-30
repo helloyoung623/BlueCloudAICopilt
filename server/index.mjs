@@ -43,7 +43,7 @@ import { reportExportContext, findExistingPreparedReport, verifiedExportState } 
 import {
   REPORT_FORCED_SEARCH_MS,
   REPORT_MIN_AGENT_MS,
-  REPORT_RESERVE_MS,
+  resolveReportReserveMs,
   resolveReportTurnBudgetMs,
   resolveTurnGuardMs,
 } from './turn-budget.mjs'
@@ -62,8 +62,9 @@ const httpConfig = readHttpServerConfig(import.meta.url)
 
 // 单次模型调用的超时：只 abort 这一次调用，触发降级到下一个模型，而不是 abort 整轮。
 // 整轮另有 upstreamGuard 兜底；两者用不同的 AbortSignal 区分，避免「单模型超时」被误判成「用户停止」。
-// 默认 25s；本地测试可用 CHAT_MODEL_CALL_TIMEOUT_MS 调短。
-const MODEL_CALL_TIMEOUT_MS = readLimit(process.env.CHAT_MODEL_CALL_TIMEOUT_MS, 25_000)
+// 前台普通 60s，复杂回答最多 120s；每次仍由整轮剩余时间约束。
+const MODEL_CALL_TIMEOUT_MS = readLimit(process.env.CHAT_MODEL_CALL_TIMEOUT_MS, 60_000)
+const LONG_MODEL_CALL_TIMEOUT_MS = readLimit(process.env.CHAT_LONG_MODEL_CALL_TIMEOUT_MS, Math.min(120_000, MODEL_CALL_TIMEOUT_MS * 2))
 
 // ── 调研报告（第二期）─────────────────────────────────────────────────────────
 // 报告轮次的技能：正文在报告轮次显式追加（when 留空），因为「资讯」和「调研」同属 research 意图，
@@ -73,7 +74,7 @@ const REPORT_SKILL_NAME = 'research-report'
 // 这里只取常量，避免把「预算怎么分」散落在流程代码里。
 // 报告轮次：草稿 + 检索 只能用掉「总预算 - 报告阶段预留」，见 REPORT_RESERVE_MS。
 // 两个值允许用环境变量等比缩小 —— 集成测试要用可控时间跑完整条链路，线上仍用默认值。
-const REPORT_MODEL_MAX_MS = readLimit(process.env.REPORT_MODEL_MAX_MS, 25_000)
+const REPORT_MODEL_MAX_MS = readLimit(process.env.REPORT_MODEL_MAX_MS, LONG_MODEL_CALL_TIMEOUT_MS)
 const REPORT_MIN_MODEL_MS = readLimit(process.env.REPORT_MIN_MODEL_MS, 9_000)
 const config = loadModelConfig()
 const validation = validateModelConfig(config)
@@ -116,8 +117,12 @@ const MAX_AGENT_STEPS = 12
 export function createRunContext(scope) {
   const { res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, workbenchPlan = null, automationSeed,
     reportFormats, reportRound, skillToolOn, activeTools, lastUserContent, state } = scope
+  const scheduled = Boolean(scope.scheduled)
+  const activeModelTimeoutMs = scheduled ? Math.min(MODEL_CALL_TIMEOUT_MS,25_000) : MODEL_CALL_TIMEOUT_MS
+  const activeLongTimeoutMs = scheduled ? Math.min(LONG_MODEL_CALL_TIMEOUT_MS,25_000) : LONG_MODEL_CALL_TIMEOUT_MS
   const { callModelOnce, callModel, rewriteAnswer, checkNewsSummary } = createModelClient({
-    res, controller, modelConfigs, modelIds, state, sse, MODEL_CALL_TIMEOUT_MS,
+    res, controller, modelConfigs, modelIds, state, sse, MODEL_CALL_TIMEOUT_MS:activeModelTimeoutMs,
+    LONG_MODEL_CALL_TIMEOUT_MS:activeLongTimeoutMs, scheduled,
     get ctx() { return ctx },
   })
 
@@ -129,7 +134,7 @@ export function createRunContext(scope) {
   })
   const reportBudgetMs = scope.reportBudgetMs ?? resolveReportTurnBudgetMs({ scheduled: Boolean(scope.scheduledReportPrepare) })
   const { runReportTurn, runFormatQuestion } = createReportTurnHandlers({
-    res, controller, modelConfigs, state, sse, reportPlan, turnStartedAt, REPORT_MODEL_MAX_MS, REPORT_MIN_MODEL_MS, reportBudgetMs,
+    res, controller, modelConfigs, state, sse, reportPlan, turnStartedAt, REPORT_MODEL_MAX_MS:scheduled ? Math.min(REPORT_MODEL_MAX_MS,25_000) : REPORT_MODEL_MAX_MS, REPORT_MIN_MODEL_MS, reportBudgetMs,
     get reportExport() { return scope.reportExport },
     get scheduledReportPrepare() { return scope.scheduledReportPrepare },
     get ctx() { return ctx },
@@ -193,10 +198,12 @@ export function createRunContext(scope) {
     // 非报告轮次调用方不会读它，节点完全走原路径（黄金快照不受影响）。
     reportRound,
     reportRemainingMs: () => reportBudgetMs - (Date.now() - requestStartedAt),
-    reportReserveMs: REPORT_RESERVE_MS,
+    reportReserveMs: resolveReportReserveMs({remainingBudget:reportBudgetMs,scheduled}),
     reportMinAgentMs: REPORT_MIN_AGENT_MS,
     reportForcedSearchMs: REPORT_FORCED_SEARCH_MS,
-    modelCallTimeoutMs: MODEL_CALL_TIMEOUT_MS,
+    modelCallTimeoutMs: activeModelTimeoutMs,
+    longModelCallTimeoutMs: activeLongTimeoutMs,
+    scheduled,
   }
 
   return ctx
@@ -437,7 +444,7 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
   const lastUserContent = lastUserText
 
   const ctx = createRunContext({
-    res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, workbenchPlan, automationSeed, guardMs, reportBudgetMs,
+    res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, workbenchPlan, automationSeed, guardMs, reportBudgetMs, scheduled:Boolean(scheduledOwner),
     reportFormats, reportRound, skillToolOn, activeTools, lastUserContent, messages,
     reportExport,
     scheduledReportPrepare: scheduledOwner&&reportRound&&typeof scheduledReportPrepare==='function' ? scheduledReportPrepare : null,

@@ -2,7 +2,7 @@ import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Copy, Download } from "lucide-react";
 import { useLocale } from "../i18n";
-import { markdownToHtml } from "./markdown-to-html.ts";
+import { markdownToHtml, hasMarkdownStructure, markdownTableAt, mapFencedCode } from "./markdown-to-html.ts";
 import { SmallTip } from "./task-artifacts";
 import { htmlHeadingStyle } from "./html-heading-style";
 
@@ -39,7 +39,7 @@ function RichCopyButton({ text, label }: { text: string; label: string }) {
 
 type TokenType = "comment" | "keyword" | "fn" | "var" | "string" | "number";
 
-const ALLOWED_INLINE = new Set(["strong", "b", "del", "s", "code", "a", "br"]);
+const ALLOWED_INLINE = new Set(["strong", "b", "em", "i", "del", "s", "code", "a", "br"]);
 
 // 非内容标签：连同文本子节点一并丢弃。既不执行，也不把源码暴露成可见文本
 // （否则示例里的 <script>探针会变成图片下方一行 "window.__ACRT_XSS__ = 1"）。
@@ -116,6 +116,9 @@ function parseNodes(nodes: Node[], prefix: string, t: (text: string) => string):
       case "strong": case "b":
         out.push(<strong key={key}>{kids}</strong>);
         break;
+      case "em": case "i":
+        out.push(<em key={key}>{kids}</em>);
+        break;
       case "del": case "s":
         out.push(<del key={key}>{kids}</del>);
         break;
@@ -123,7 +126,7 @@ function parseNodes(nodes: Node[], prefix: string, t: (text: string) => string):
         out.push(<br key={key} />);
         break;
       case "ol": case "ul":
-        out.push(createElement(tag, { key, className: tag === "ol" ? "acrt-ol" : "acrt-ul" }, kids));
+        out.push(createElement(tag, { key, className: tag === "ol" ? "acrt-ol" : "acrt-ul", ...(tag === "ol" ? { start: positiveInt(el.getAttribute("start")) } : {}) }, kids));
         break;
       case "li":
         out.push(<li key={key}>{kids}</li>);
@@ -405,9 +408,9 @@ function markdownLinksInHtml(html: string): string {
   return changed ? doc.body.innerHTML : html;
 }
 
-const HTML_TAG_RE = /<\/?(?:p|h[1-6]|ol|ul|li|strong|b|del|s|code|pre|blockquote|hr|table|thead|tbody|tfoot|tr|th|td|a|br|div|span)\b/i;
+const HTML_TAG_RE = /<\/?(?:p|h[1-6]|ol|ul|li|strong|b|em|i|del|s|code|pre|blockquote|hr|table|thead|tbody|tfoot|tr|th|td|a|br|div|span)\b/i;
 const ANSWER_FENCE_LANGS = new Set(["", "html", "htm", "markdown", "md"]);
-const INLINE_HTML_TAGS = new Set(["A", "STRONG", "B", "DEL", "S", "CODE", "BR"]);
+const INLINE_HTML_TAGS = new Set(["A", "STRONG", "B", "EM", "I", "DEL", "S", "CODE", "BR"]);
 
 /**
  * 剥掉模型误包在回答外面的 Markdown 代码围栏（```html / ``` 等）。
@@ -428,7 +431,13 @@ function stripAnswerFences(src: string): string {
     const inline = line.match(/^(.*?)```(html|htm)\s*$/i);
     const solo = line.match(/^\s*```([A-Za-z0-9#+-]*)\s*$/);
     const lang = (inline?.[2] ?? solo?.[1])?.toLowerCase();
-    if (lang === undefined || !ANSWER_FENCE_LANGS.has(lang)) { out.push(line); i += 1; continue; }
+    if (lang === undefined) { out.push(line); i += 1; continue; }
+    if (!ANSWER_FENCE_LANGS.has(lang)) {
+      out.push(line); i++;
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) out.push(lines[i++]);
+      if (i < lines.length) out.push(lines[i++]);
+      continue;
+    }
     const body: string[] = [];
     i += 1;
     while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) { body.push(lines[i]); i += 1; }
@@ -492,13 +501,76 @@ function wrapLooseTextInParagraphs(html: string): string {
  *  - 纯文本 → 走 plainTextToHtml
  * 回答外层误加的 ```html / ``` 围栏先剥掉；HTML 分支里顶层裸文本收进 <p>。
  */
+
+// Legacy server replies may have wrapped each Markdown table row/fence in <p>.
+// Recover only clearly structured runs of ordinary paragraphs, preserving safe
+// inline markup and keeping existing HTML tables/code blocks untouched.
+function normalizeWrappedMarkdown(html: string): string {
+  if (!/\||```|&gt;|(?:^|>)#/.test(html)) return html;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const serial = (node: Node): string | null => {
+    if (node.nodeType === 3) return node.textContent ?? "";
+    if (node.nodeType !== 1) return null;
+    const el = node as Element;
+    if (el.tagName === "BR") return "\n";
+    const parts = Array.from(node.childNodes).map(serial);
+    if (parts.some(p => p === null)) return null;
+    const text = parts.join("");
+    if (["STRONG","B"].includes(el.tagName)) return `**${text}**`;
+    if (["EM","I"].includes(el.tagName)) return `*${text}*`;
+    if (["DEL","S"].includes(el.tagName)) return `~~${text}~~`;
+    if (el.tagName === "CODE") return `\`${text}\``;
+    if (el.tagName === "A") {
+      const href = safeHref(el.getAttribute("href"));
+      return href && /^https?:\/\//.test(href) ? `[${text}](${href})` : null;
+    }
+    return null;
+  };
+  const paragraph = (el: Element): string | null => {
+    if (el.tagName !== "P") return null;
+    const pieces = Array.from(el.childNodes).map(serial);
+    return pieces.some(p=>p===null) ? null : pieces.join("");
+  };
+  let changed = false;
+  for (const first of Array.from(doc.body.children)) {
+    if (!first.isConnected || first.tagName !== "P") continue;
+    const firstText = paragraph(first);
+    if (firstText === null || !/^[\s]*[|>#`]/.test(firstText) && !firstText.includes("|")) continue;
+    const run: Element[] = [first], paragraphs = [firstText];
+    let n=first.nextElementSibling;
+    while(n && n.tagName==="P"){
+      const text=paragraph(n);if(text===null)break;
+      // Stop at the first non-table paragraph for pipe-only runs. Do not
+      // absorb explanatory prose or convert ordinary existing paragraph gaps.
+      if (!firstText.includes("```") && firstText.includes("|") && !text.includes("|") && text.trim()) break;
+      if (/^\s*#/.test(firstText) && !/^\s*#/.test(text)) break;
+      if (/^\s*>/.test(firstText) && !/^\s*>/.test(text)) break;
+      run.push(n);paragraphs.push(text);
+      if (firstText.includes("```") && /(?:^|\n)\s*```\s*$/.test(text) && !/^\s*```[A-Za-z0-9#+-]+/.test(text)) break;
+      n=n.nextElementSibling;
+    }
+    const raw=paragraphs.join(firstText.includes("```")||/^\s*>/.test(firstText)?"\n":"\n\n");
+    const lines=raw.split("\n");
+    if (!lines.some((_,i)=>markdownTableAt(lines,i)) && !/^\s*(?:```|#{1,6}\s+|>)/.test(raw)) continue;
+    const fragment=doc.createElement("template");
+    fragment.innerHTML=markdownToHtml(raw); // output is escaped and mapped by RichText whitelist
+    first.replaceWith(fragment.content);
+    run.slice(1).forEach(el=>el.remove());changed=true;
+  }
+  return changed?doc.body.innerHTML:html;
+}
+
 export function normalizeAiHtml(raw: string): string {
   const s = stripAnswerFences((raw ?? "").trim());
   if (!s) return "";
   // 出现白名单块级/行内标签就当作 HTML（不合法的属性会被 RichText 忽略）
-  if (HTML_TAG_RE.test(s)) return markdownLinksInHtml(dashedParagraphsToLists(wrapLooseTextInParagraphs(s)));
-  // 明显的 markdown 结构才转换，纯文本仍走原逻辑（避免把含「1.」的普通句子误转成列表）
-  if (/^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```|\|.*\|)/m.test(s)) return markdownToHtml(s);
+  // Literal HTML inside explicit code fences is not a real reply tag.
+  const outsideFences = mapFencedCode(s, () => "");
+  if (HTML_TAG_RE.test(outsideFences)) {
+    const protectedCode = mapFencedCode(s, block => markdownToHtml(block));
+    return markdownLinksInHtml(dashedParagraphsToLists(normalizeWrappedMarkdown(wrapLooseTextInParagraphs(protectedCode))));
+  }
+  if (hasMarkdownStructure(s)) return markdownToHtml(s);
   return markdownLinksInHtml(plainTextToHtml(s));
 }
 

@@ -5879,7 +5879,7 @@
         ]
       },
       {
-        "model": "deepseek-v4.1-flash-1017",
+        "model": "glm-4-flash",
         "tools": null,
         "tool_choice": "auto",
         "max_tokens": 160,
