@@ -1,3 +1,4 @@
+import { setTimeout as waitFor } from 'node:timers/promises'
 import { startModelAttempt } from './agent-metrics.mjs'
 import { modelContext } from './turn-context.mjs'
 import { withModelFallback } from './model-access.mjs'
@@ -28,6 +29,7 @@ function fallbackReason(error) {
   const code = error?.code
   if (code === 'STREAM_ENDED_EARLY') return '模型响应提前结束'
   if (code === 'EMPTY_MODEL_RESPONSE') return '模型返回空内容'
+  if (code === 429) return '模型访问繁忙'
   if (typeof code === 'number' && code >= 400) return '模型服务返回错误'
   return '模型调用失败'
 }
@@ -37,6 +39,15 @@ export function createModelClient(scope) {
   const { res, controller, modelConfigs, modelIds, state, sse, MODEL_CALL_TIMEOUT_MS, LONG_MODEL_CALL_TIMEOUT_MS = MODEL_CALL_TIMEOUT_MS, scheduled = false } = scope
   let preferredModel = modelConfigs[0]
   const blockedForTurn = new Set()
+  // At most two bounded pauses per foreground turn; never spin against a provider limit.
+  let rateRetries = 0
+  const limitedUntil = new Map()
+  const rateDelay = (header, now=Date.now()) => {
+    if (header == null || !String(header).trim()) return null
+    const seconds=Number(header)
+    const ms=Number.isFinite(seconds) ? seconds*1000 : Date.parse(header)-now
+    return Number.isFinite(ms) && ms>=0 ? Math.max(250,ms) : null
+  }
   /** 用指定模型配置调一次模型（流式），把这一轮的正文 chunk 收进 textChunks，把 tool_calls 按 index 拼完整。
    * messages / tools 必须显式传入（节点里传 state.conversation），不再读闭包里的 conversation / activeTools。 */
   async function callModelOnce(modelConfig, options = {}) {
@@ -84,6 +95,7 @@ export function createModelClient(scope) {
         const detail = await upstream.text().catch(() => '')
         const error = new Error(describeUpstreamResponse(upstream.status, detail))
         error.code = upstream.status
+        if (upstream.status===429) error.retryAfterMs=rateDelay(upstream.headers.get('Retry-After'))
         throw error
       }
 
@@ -199,7 +211,7 @@ export function createModelClient(scope) {
     const ordered = preferredModel && candidates.includes(preferredModel)
       ? [preferredModel,...candidates.filter(candidate=>candidate!==preferredModel)]
       : candidates
-    return withModelFallback(ordered, candidate => {
+    const runCandidate = candidate => {
       const attemptOptions = { ...callOptions }
       if (budget) {
         // 第一次尝试由图上先判；这里只拦「失败后还要换下一个模型」的重复消费。
@@ -231,9 +243,11 @@ export function createModelClient(scope) {
       }).catch(error => {
         lastAttemptError = error
         if ([401,403,404].includes(error?.code)) blockedForTurn.add(candidate)
+        if (error?.code===429) limitedUntil.set(candidate,Date.now()+(error.retryAfterMs??Math.min(20_000,5_000*2**rateRetries)))
         throw error
       })
-    }, {
+    }
+    const fallbackOptions = {
       isAborted: () => state.closed || controller.signal.aborted,
       onFallback: (fromConfig, toConfig, error) => {
         if (state.closed || controller.signal.aborted) return
@@ -245,7 +259,27 @@ export function createModelClient(scope) {
           reason: fallbackReason(error),
         })
       },
-    })
+    }
+    try { return await withModelFallback(ordered, runCandidate, fallbackOptions) }
+    catch (firstError) {
+      let error=firstError
+      // A 429 is rejected before a model result; resuming this call never repeats a tool.
+      while (!scheduled && error?.code===429 && rateRetries<2 && !fallbackOptions.isAborted()) {
+        const eligible=ordered.filter(c=>!blockedForTurn.has(c)&&limitedUntil.has(c))
+          .sort((a,b)=>limitedUntil.get(a)-limitedUntil.get(b))
+        const candidate=eligible[0]
+        if (!candidate) break
+        const delay=Math.max(250,limitedUntil.get(candidate)-Date.now())
+        const left=budget ? budget.remainingMs()-budget.reserveMs : (scope.ctx?.toolRemainingMs?.()??0)-reserveMs
+        // Respect explicit Retry-After even if it exceeds the remaining budget: do not retry early.
+        if (delay>60_000 || !Number.isFinite(left) || left-delay<10_000) break
+        rateRetries+=1
+        try { await waitFor(delay,undefined,{signal:controller.signal}) } catch { throw error }
+        if(fallbackOptions.isAborted()) throw error
+        try { return await runCandidate(candidate) } catch (next) { error=next }
+      }
+      throw error
+    }
   }
 
   /** 自检不通过：让模型只重写正文（不带工具），按真实执行结果把话说回来。 */

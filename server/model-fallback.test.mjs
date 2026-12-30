@@ -455,3 +455,34 @@ test('多轮工具任务遇到永久模型错误后，本轮成功备选继续�
   assert.deepEqual(calls,['a.example','b.example','b.example']);assert.equal(events.filter(x=>x.name==='model.fallback').length,1);
  }finally{globalThis.fetch=original;}
 });
+
+test('短暂的 429 在两模型均限流后等待 Retry-After，保留原轮次并恢复回答',async()=>{
+ const busy=()=>new Response(JSON.stringify({error:{message:'模型访问量过大'}}),{status:429,headers:{'Retry-After':'0'}});
+ const result=await runChat({prompt:'你好',zhipuChat:n=>n===1?busy():deltaStream({content:'<p>恢复后的完整回答</p>'}),deepseekChat:n=>n===1?busy():deltaStream({content:'<p>恢复后的完整回答</p>'})});
+ assert.equal(result.chatCalls.length,3);
+ assert.match(result.events.find(e=>e.event==='run.end')?.data.text,/恢复后的完整回答/);
+ assert.ok(!result.events.some(e=>e.event==='run.error'));
+});
+
+test('429 的 Retry-After 超过时间预算时不提前重试、不伪造成功',async()=>{
+ const {createModelClient}=await import('./model-client.mjs');
+ const a={model:'only-test',baseUrl:'https://a.example',apiKey:'fixture'};
+ const original=globalThis.fetch;let calls=0;
+ globalThis.fetch=async()=>{calls++;return new Response('rate limited',{status:429,headers:{'Retry-After':'120'}});};
+ try{
+  const client=createModelClient({res:new EventEmitter(),controller:new AbortController(),modelConfigs:[a],modelIds:['only'],state:{closed:false},ctx:{toolRemainingMs:()=>30_000},sse:()=>{},MODEL_CALL_TIMEOUT_MS:60_000});
+  await assert.rejects(client.callModel({messages:[{role:'user',content:'公开合成测试'}]}),{code:429});assert.equal(calls,1);
+ }finally{globalThis.fetch=original;}
+});
+
+test('限流等待时用户取消，无额外请求',async()=>{
+ const {createModelClient}=await import('./model-client.mjs');
+ const a={model:'only-test',baseUrl:'https://a.example',apiKey:'fixture'};
+ const original=globalThis.fetch;let calls=0;
+ globalThis.fetch=async()=>{calls++;return new Response('rate limited',{status:429,headers:{'Retry-After':'5'}});};
+ const controller=new AbortController();const abort=setTimeout(()=>controller.abort(),50);
+ try{
+  const client=createModelClient({res:new EventEmitter(),controller,modelConfigs:[a],modelIds:['only'],state:{closed:false},ctx:{toolRemainingMs:()=>100_000},sse:()=>{},MODEL_CALL_TIMEOUT_MS:60_000});
+  await assert.rejects(client.callModel({messages:[{role:'user',content:'公开合成测试'}]}),{code:429});assert.equal(calls,1);
+ }finally{clearTimeout(abort);globalThis.fetch=original;}
+});

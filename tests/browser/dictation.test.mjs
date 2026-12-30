@@ -43,6 +43,20 @@ test("听写：原始图标与交互、音量波形、取消保留草稿、完�
   await page.waitForFunction(()=>!!window.dictationFixture.recognition);
   await page.evaluate(()=>{window.dictationFixture.level=.15;window.dictationFixture.recognition.onresult({results:[[{transcript:"这是听写"}]]});});
   await page.waitForFunction(sel=>document.querySelector(sel).value==="草稿 这是听写",{},CHAT_TEXTAREA);
+  assert.equal(await page.$eval(CHAT_TEXTAREA,el=>el.readOnly),true);
+  assert.equal(await page.$eval(CHAT_TEXTAREA,el=>getComputedStyle(el).cursor),"not-allowed");
+  assert.equal(await page.$eval(send,el=>el.disabled),true);
+  const colors=await page.evaluate(()=>{
+    const mirror=document.querySelector('[data-input-mirror]');
+    const pending=mirror.querySelector('[data-dictation-pending]');
+    const existing=mirror.querySelector('[data-part-start]:not([data-dictation-pending])');
+    const probe=document.createElement('span');probe.style.color='var(--bc-content-secondary)';mirror.append(probe);
+    const result={pending:pending.textContent,old:existing.textContent,pendingColor:getComputedStyle(pending).color,oldColor:getComputedStyle(existing).color,primary:getComputedStyle(mirror).color,secondary:getComputedStyle(probe).color};probe.remove();return result;
+  });
+  assert.equal(colors.old,"草稿");assert.equal(colors.pending," 这是听写");assert.equal(colors.oldColor,colors.primary);assert.equal(colors.pendingColor,colors.secondary);
+  await page.type(CHAT_TEXTAREA,"禁止手动输入");
+  await page.keyboard.press('Backspace');
+  assert.equal(await page.$eval(CHAT_TEXTAREA,el=>el.value),"草稿 这是听写");
   await page.waitForFunction(()=>[...document.querySelectorAll("[data-dictation-wave] span")].some(el=>parseInt(el.style.height)>6));
   assert.equal(await page.$eval("[data-dictation-wave]",el=>getComputedStyle(el).columnGap),"4px");
   await page.hover(cancel);
@@ -57,6 +71,8 @@ test("听写：原始图标与交互、音量波形、取消保留草稿、完�
   assert.equal(await page.$(mic),null);
   await page.click(cancel);
   await page.waitForFunction(sel=>document.querySelector(sel).value==="草稿",{},CHAT_TEXTAREA);
+  assert.equal(await page.$eval(CHAT_TEXTAREA,el=>el.readOnly),false);
+  assert.equal(await page.$("[data-dictation-pending]"),null);
   assert.ok(await addHandle.$eval("img",el=>!el.classList.contains("rotate-45")));
   await page.click(mic);await page.waitForSelector(done);
   await page.waitForFunction(()=>window.dictationFixture.count===2);
@@ -64,6 +80,8 @@ test("听写：原始图标与交互、音量波形、取消保留草稿、完�
   await page.waitForFunction(sel=>document.querySelector(sel).value==="草稿 完成文本",{},CHAT_TEXTAREA);
   await page.click(done);await page.waitForSelector(mic);
   assert.equal(await page.$eval(CHAT_TEXTAREA,el=>el.value),"草稿 完成文本");
+  assert.equal(await page.$("[data-dictation-pending]"),null);
+  assert.equal(await page.$eval(CHAT_TEXTAREA,el=>el.readOnly),false);
   assert.equal(await page.$('[data-dictation=done] img[src="/assets/send-loading.svg"]'),null);
   await page.evaluate(()=>window.dictationFixture.delay=true);
   const micBox=await page.$eval(mic,el=>el.getBoundingClientRect().left);
