@@ -155,7 +155,7 @@ export function ImportTaskPanel({ tasks, collapsed, onToggleCollapsed, onRetry, 
     return (
       <section
         aria-label={t("文件导入面板")}
-        className="fixed bottom-[32px] right-[32px] z-50 flex w-[256px] flex-col rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+        className="fixed bottom-[var(--bc-space-s6)] right-[var(--bc-space-s6)] z-50 flex w-[256px] flex-col rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
       >
         <div className="flex items-center gap-[var(--bc-space-s3)] px-[var(--bc-space-s4)] py-[var(--bc-space-s2)]">
           <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{title}</span>
@@ -168,7 +168,7 @@ export function ImportTaskPanel({ tasks, collapsed, onToggleCollapsed, onRetry, 
   return (
     <section
       aria-label={t("文件导入面板")}
-      className="fixed bottom-[32px] right-[32px] z-50 flex max-h-[400px] w-[360px] flex-col rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+      className="fixed bottom-[var(--bc-space-s6)] right-[var(--bc-space-s6)] z-50 flex max-h-[400px] w-[360px] flex-col rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
       <div className="flex shrink-0 items-center gap-[var(--bc-space-s3)] px-[var(--bc-space-s4)] py-[var(--bc-space-s2)]">
         <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{title}</span>

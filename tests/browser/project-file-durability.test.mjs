@@ -651,6 +651,8 @@ test("导入面板：移除进行中及失败项只影响对应记录，重试�
   assert.equal(selected,4);await clickTextInDialog(page,"确定");
   const panel='section[aria-label="文件导入面板"]';
   await page.waitForFunction(selector=>document.querySelector(selector)?.querySelectorAll('[data-import-task]').length===4,{},panel);
+  const margin=()=>page.$eval(panel,el=>{const r=el.getBoundingClientRect();return {right:window.innerWidth-r.right,bottom:window.innerHeight-r.bottom}});
+  assert.deepEqual(await margin(),{right:24,bottom:24});
   assert.equal(await page.$(panel+' button[aria-label="关闭文件导入面板"]'),null);
   const tasks=await page.$$eval(panel+' [data-import-task]',rows=>rows.map(r=>({id:r.dataset.importTask,status:r.dataset.importStatus,name:r.querySelector('span.min-w-0>span').textContent,desc:r.innerText})));
   const cancelled=tasks.filter(t=>t.status==='uploading').at(-1);
@@ -676,6 +678,12 @@ test("导入面板：移除进行中及失败项只影响对应记录，重试�
   const sources=await page.$eval('[data-project-files="sources"]',el=>el.innerText);
   assert.ok(!sources.includes(cancelled.name)&&!sources.includes(failed.name));
   assert.ok(await page.$(panel+' button[aria-label="关闭文件导入面板"]'));
+  await page.click(panel+' button[aria-label="收起文件导入面板"]');
+  await page.waitForSelector(panel+' button[aria-label="展开文件导入面板"]');
+  assert.deepEqual(await margin(),{right:24,bottom:24});
+  await page.click(panel+' button[aria-label="展开文件导入面板"]');
+  await page.waitForSelector(panel+' button[aria-label="关闭文件导入面板"]');
+  assert.deepEqual(await margin(),{right:24,bottom:24});
   await page.click(panel+' button[aria-label="关闭文件导入面板"]');
   await page.waitForSelector(panel,{hidden:true});
   const after=await readRealFiles(page);assert.deepEqual(after.filter(f=>f.projectName===name).map(f=>f.name).sort(),actual);
