@@ -890,3 +890,147 @@ test('ordinary single quote and mixed requests preserve their different original
   else assert.match(result.answer,/无法确认完成：查询 usAAPL 和 usMSFT 股价.*以下要求未能确认完成：查询 usAAPL 和 usMSFT 股价、并解释投资风险/)
  }
 })
+
+test('自由表达的优先级进入执行清单，偏好不能触发补做，硬要求缺失只补一次',async()=>{
+  const question='比较青舟和云岭，必须支持本地部署，最好有离线编辑，最后给出选型结论'
+  const plan={objects:['青舟','云岭'],tasks:question.split('，').map((goal,i)=>({
+    goal,kind:['goal','must','prefer','deliver'][i],anchor:['比较','本地部署','离线编辑','选型结论'][i],dependsOn:i===3?[1,2]:[]
+  }))}
+  for(const missing of [-1,2,1]){
+    const lines=['比较结果为青舟符合而云岭不符合','青舟支持本地部署','青舟含离线编辑','选型结论为青舟']
+    let drafts=0,plans=0,reviews=0
+    const {ctx,ctxCalled}=fakeCtx({
+      taskJson:async messages=>{
+        const data=JSON.parse(messages[1].content)
+        if(!data.tasks){plans++;return JSON.stringify(plan)}
+        reviews++
+        return JSON.stringify({checks:lines.map((evidence,i)=>({id:i+1,done:true,evidence}))})
+      },
+      callModel:async ({messages})=>{
+        drafts++
+        assert.match(JSON.stringify(messages.map(m=>m.content).join(' ')),/dependsOn/)
+        const text=lines.filter((_,i)=>i!==missing).join('。')+'。'
+        return {text,textChunks:[text],toolCalls:[]}
+      }
+    })
+    const state=await buildChatGraph(ctx).invoke(initialChatState({lastUserContent:question,activeToolNames:[]},
+      [{role:'system',content:''},{role:'user',content:question}]))
+    assert.equal(plans,1)
+    assert.equal(drafts,missing===1?2:1)
+    assert.equal(reviews,drafts)
+    assert.equal(state.toolLog.length,0)
+    assert.equal(state.tasks.at(-1).status,missing===1?'missing':'done')
+    if(missing===1) {
+      assert.match(ctxCalled.emit.at(-1).payload.text,/未能确认完成.*必须支持本地部署.*选型结论/)
+      assert.doesNotMatch(ctxCalled.emit.at(-1).payload.text,/选型结论为青舟/)
+    }
+  }
+})
+
+test('普通寒暄不调用结构化规划或复核',async()=>{
+  let structured=0,answers=0
+  const {ctx}=fakeCtx({taskJson:async()=>{structured++;return '{}'},callModel:async()=>{
+    answers++;return {text:'你好！',textChunks:['你好！'],toolCalls:[]}
+  }})
+  const state=await buildChatGraph(ctx).invoke(initialChatState({lastUserContent:'你好',activeToolNames:[]},[{role:'user',content:'你好'}]))
+  assert.deepEqual([structured,answers,state.toolLog.length],[0,1,0])
+})
+test('未通过的禁止条件不能以另一种表述留在最终正文',async()=>{
+  const question='梳理海桥展会的参展资格，不得包含未登记机构，优先考虑公益组织，据此列出候选名单'
+  const plan={objects:['海桥展会'],tasks:question.split('，').map((goal,i)=>({
+    goal,kind:['goal','must','prefer','deliver'][i],anchor:['参展资格','未登记机构','公益组织','候选名单'][i],dependsOn:i===3?[1,2]:[]
+  }))}
+  const lines=['海桥展会参展资格限登记机构','包含未登记机构','优先公益组织','候选名单为海风协会']
+  const {ctx,ctxCalled}=fakeCtx({
+    taskJson:async messages=>JSON.stringify(JSON.parse(messages[1].content).tasks?{checks:lines.map((evidence,i)=>({id:i+1,evidence,done:true}))}:plan),
+    callModel:async()=>({text:'<p>'+lines.join('。')+'。</p>',textChunks:[],toolCalls:[]})
+  })
+  await buildChatGraph(ctx).invoke(initialChatState({lastUserContent:question,activeToolNames:[]},[{role:'user',content:question}]))
+  const answer=ctxCalled.emit.at(-1).payload.text
+  assert.match(answer,/未能确认完成.*不得包含未登记机构/)
+  assert.doesNotMatch(answer,/。包含未登记机构|海风协会/)
+})
+
+import {createTaskOutcome} from './task-outcome.mjs'
+
+const partialExamples=[
+  ['会址','会址为滨河馆','必须有无障碍通道','无障碍通道','场地选择','参会安排'],
+  ['开馆时间','开馆时间为九点，周三除外','不得包含闭馆日','闭馆日','可选日期','参观计划'],
+  ['文件格式','文件格式为纯文本','必须支持本地部署','本地部署','候选产品','迁移建议']
+]
+async function partialRun([label,source,hard,anchor,decision,downstream],options={}){
+  const goals=[options.goal??'从“'+source+'”摘录'+label,hard,'据此列出'+decision,'最后给出'+downstream]
+  const question=goals.join('，')
+  const plan={objects:[],tasks:goals.map((goal,i)=>({goal,kind:['goal','must','deliver','deliver'][i],
+    anchor:[label,anchor,decision,downstream][i],dependsOn:[[],[],[2],[3]][i]}))}
+  const claim=options.claim??source
+  const proofs=[claim,anchor+'已确认',decision+'为甲',downstream+'为乙']
+  let plans=0,reviews=0,drafts=0
+  const controller=new AbortController()
+  const outcome=createTaskOutcome()
+  const {ctx}=fakeCtx({
+    signal:controller.signal,
+    taskSignal:name=>outcome.event('task.signal',name),
+    taskJson:async messages=>{
+      const data=JSON.parse(messages[1].content)
+      if(!data.tasks){plans++;return JSON.stringify(plan)}
+      reviews++
+      if(options.cancel){controller.abort();outcome.event('task.signal','cancelled')}
+      return JSON.stringify({checks:proofs.map((evidence,i)=>({id:i+1,done:true,evidence}))})
+    },
+    callModel:async()=>{
+      drafts++
+      const first=options.noEvidence || (options.drop && drafts>1)?'内容待核实':drafts>1 && options.changed?options.changed:claim
+      const text='<p>'+first+'。</p><p>'+proofs.slice(options.fixed && drafts>1?1:2).join('。')+'。</p>'
+      return {text,textChunks:[],toolCalls:[]}
+    }
+  })
+  let answer=''
+  ctx.emit=(event,data)=>{outcome.event(event,data);if(event==='run.end')answer=data.text}
+  const state=await buildChatGraph(ctx).invoke(initialChatState({lastUserContent:question,activeToolNames:[]},
+    [{role:'system',content:''},{role:'user',content:question}]))
+  return {question,answer,tasks:state.tasks,status:outcome.finish().status,plans,reviews,drafts,tools:state.toolLog.length}
+}
+for(const spec of partialExamples){
+  test('independent source survives a failed prerequisite and its dependents '+spec[0],async()=>{
+    for(const drop of [false,true]){
+      const r=await partialRun(spec,{drop})
+      assert.equal(r.status,'partial')
+      assert.ok(r.answer.includes(spec[1]))
+      assert.match(r.answer,/前提未核实/)
+      assert.doesNotMatch(r.answer,/为甲|为乙/)
+      assert.deepEqual(r.tasks.map(t=>t.status),['done','missing','missing','missing'])
+      assert.deepEqual([r.plans,r.drafts,r.reviews,r.tools],[1,2,2,0])
+    }
+  })
+}
+test('no independent proof, fabricated evidence and cropped exception are not partial successes',async()=>{
+  for(const opts of [{noEvidence:true},{claim:'开馆时间为六点'},{claim:'开馆时间为九点'}]){
+    const r=await partialRun(partialExamples[1],opts)
+    assert.equal(r.status,'failed')
+    assert.doesNotMatch(r.answer,/为六点|为九点|为甲|为乙/)
+    assert.match(r.answer,/未能确认完成/)
+  }
+})
+test('cancellation interrupts before any repair or partial delivery',async()=>{
+  const r=await partialRun(partialExamples[0],{cancel:true})
+  assert.equal(r.status,'cancelled')
+  assert.equal(r.answer,'')
+  assert.deepEqual([r.drafts,r.reviews,r.tools],[1,1,0])
+})
+test('do not reuse a disputed first draft; never mark a dropped excerpt delivered on a successful repair',async()=>{
+  const disputed=await partialRun(partialExamples[0],{changed:'会址改为西馆'})
+  assert.equal(disputed.status,'failed')
+  assert.doesNotMatch(disputed.answer,/西馆|滨河馆/)
+  const repaired=await partialRun(partialExamples[0],{drop:true,fixed:true})
+  assert.ok(repaired.answer.includes('会址为滨河馆') || repaired.tasks[0].status==='missing')
+  assert.notEqual(repaired.status,'completed')
+})
+test('independent input may be a labelled value; a counterexample must not be promoted',async()=>{
+  const r=await partialRun(partialExamples[2],{goal:'提取文件格式（原文：文件格式为纯文本）'})
+  assert.equal(r.status,'partial')
+  assert.match(r.answer,/文件格式为纯文本/)
+  const bad=await partialRun(partialExamples[2],{goal:'纠正反例“文件格式为纯文本”并提取文件格式'})
+  assert.equal(bad.status,'failed')
+  assert.doesNotMatch(bad.answer,/文件格式为纯文本/)
+})

@@ -51,3 +51,67 @@ for(const demo of [true,false])test(`真实Chrome ${demo?'演示':'Google'}：�
   assert.ok(queries.every(q=>q.startsWith('星桐科技 ')));assert.deepEqual(errors,[])
  },demo?{isolated:true,skipSplash:true}:opts)
 })
+
+test('真实Chrome：财务比较只有检索摘要时，聊天和报告均明确缺项', {timeout:90000},async t=>{
+  const env={MODEL_SWITCH_SECRET:secret,MODEL_SWITCH_PASSWORD:'483927',ZHIPU_API_KEY:'offline-company-browser-test',
+    ZHIPU_BASE_URL:'https://zhipu.test',DEEPSEEK_API_KEY:'',BRAVE_SEARCH_API_KEY:'',AGENT_APPROVAL_PERSISTENCE:'0',
+    AGENT_REPORT_JOBS:'0',AGENT_METRICS:'0',UPSTASH_REDIS_REST_URL:'',UPSTASH_REDIS_REST_TOKEN:''}
+  const previous=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]))
+  Object.assign(process.env,env)
+  t.after(()=>{for(const [k,v] of Object.entries(previous))v===undefined?delete process.env[k]:process.env[k]=v})
+  const queries=[]
+  t.mock.method(globalThis,'fetch',async url=>{
+    const u=new URL(url)
+    if(u.hostname==='news.google.com'){
+      queries.push(u.searchParams.get('q'))
+      if (u.searchParams.get('q').includes('市场规模')) {
+        return new Response('<rss><channel><item><title>青岚2025年市场规模为50亿元</title><link>https://example.org/stat</link><description>青岚2025年市场份额为20%。</description></item></channel></rss>')
+      }
+      return new Response('<rss><channel><item><title>合成财务资料</title><link>https://example.org/finance</link><description>青岚2025年营收为10亿元。松岳2025年营收为7亿元。</description></item></channel></rss>')
+    }
+    assert.equal(u.hostname,'zhipu.test')
+    return Response.json({choices:[{message:{content:'{"questions":[]}'}}]})
+  })
+  const {handleChat}=await import('../../server/index.mjs')
+  await withPage(browser,app,async({page,mock,errors})=>{
+    mock.offlineCompanyFavicon=true
+    mock.handleChat=async(req,res)=>{
+      const chunks=[]
+      for await(const c of req)chunks.push(c)
+      const body=JSON.parse(Buffer.concat(chunks).toString())
+      body.modelToken=issueModelToken({secret,scope:'demo'})
+      await handleChat(Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]),
+        {headers:req.headers,method:req.method,socket:req.socket}),res)
+    }
+    for(const suffix of ['', '，生成 Markdown 报告']){
+      const start=queries.length
+      assert.ok(await sendMessage(page,'核实青岚和松岳2025年营收差异及原因'+suffix))
+      if(suffix)await page.waitForSelector('[data-artifact-id]',{timeout:15000})
+      await waitForText(page,'无法计算完整差额',15000)
+      await waitForIdle(page)
+      assert.ok(queries.slice(start).some(q=>q.startsWith('松岳 ')))
+      assert.doesNotMatch(await page.evaluate(()=>document.body.innerText),/高出3亿元/)
+    }
+    const before=queries.length
+    assert.ok(await sendMessage(page,'核实青岚2025年的市场规模和市场份额'))
+    await waitForText(page,'青岚2025年市场规模未能确认',15000)
+    await waitForText(page,'青岚2025年市场份额未能确认',15000)
+    await waitForIdle(page)
+    assert.ok(queries.slice(before).every(q=>q.includes('青岚') && q.includes('2025年')))
+    assert.ok(queries.length>before)
+    assert.ok(await sendMessage(page,'储能行业需求增长背后的原因和风险是什么？'))
+    await waitForText(page,'同期变化不能证明因果',15000)
+    await waitForIdle(page)
+    assert.ok(await sendMessage(page,'青岚2025年比2024年市场规模和市场份额变了多少？'))
+    await waitForText(page,'市场规模变化无法比较',15000)
+    await waitForText(page,'市场份额变化无法比较',15000)
+    await waitForIdle(page)
+    assert.ok(await sendMessage(page,'青岚图书馆的到馆量从2022年到2025年呈什么趋势？'))
+    await waitForText(page,'无法判断完整趋势',15000)
+    await waitForIdle(page)
+    assert.ok(await sendMessage(page,'对比星舟基础版和青岚基础版是否支持离线编辑、批量导出，哪个同时满足？'))
+    await waitForText(page,'暂不作完整选择',15000)
+    await waitForIdle(page)
+    assert.deepEqual(errors,[])
+  },{isolated:true,skipSplash:true})
+})

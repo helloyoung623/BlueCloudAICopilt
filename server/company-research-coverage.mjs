@@ -36,7 +36,7 @@ function matchingClause(text,subject,claim){
 // Only an explicitly named period, identical metric and identical monetary
 // unit are comparable. No date inference, FX/unit conversion, growth rates,
 // ranges/estimates, or interpretation of different accounting metrics.
-function explicitFinanceClaims(text,subject) {
+export function explicitFinanceClaims(text,subject) {
   const literal=subject.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
   const prefix=new RegExp('^\\s*'+literal+'(?:的)?\\s*','iu')
   const pattern=/^(20\d{2}年(?:第[一二三四1234]季度|上半年|下半年|全年)?)(?:的)?\s*(营业收入|营收|净利润|利润|收入|毛利|经营现金流)\s*(?:为|达到|达|是|共计|合计|[:：=])?\s*(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*((?:万亿|亿|万|千)?(?:美元|人民币|元|欧元|港元))\s*$/u
@@ -55,6 +55,24 @@ function explicitFinanceClaims(text,subject) {
   }
   return claims
 }
+// Inherit the named entity and period only across adjacent financial
+// clauses in one sentence, never across another entity or a new sentence.
+export function financePassages(text,subject) {
+  const result=[]
+  for (const sentence of split(text)) {
+    if (rejectClause.test(sentence)) continue
+    let prior
+    for (const part of sentence.split(/，|,(?!\d{3}(?:\D|$))/)) {
+      const clause=part.trim()
+      const inherited=prior && /^(?:营业收入|营收|收入|净利润|利润|毛利|经营现金流)/.test(clause)
+      const [fact]=explicitFinanceClaims(inherited ? subject+prior.period+clause : clause,subject)
+      if (fact) result.push(fact)
+      prior=fact
+    }
+  }
+  return result
+}
+
 const MAX_CONFLICT_HINTS=6
 function financeConflicts(matches) {
   const groups=new Map()
@@ -74,7 +92,7 @@ function financeConflicts(matches) {
   }
   return conflicts
 }
-function hostOf(value) {
+export function hostOf(value) {
   try {
     const u=new URL(value)
     if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return ''

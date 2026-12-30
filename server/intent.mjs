@@ -1,3 +1,7 @@
+import { requirementGoals } from './requirements-evidence.mjs'
+import { industryGoals } from './industry-evidence.mjs'
+import { marketGoals } from './market-evidence.mjs'
+import { comparisonGoals } from './finance-comparison-plan.mjs'
 /**
  * 一句话意图判定（轻量规则层，供服务端与测试共用）。
  *
@@ -91,7 +95,7 @@ export function detectIntent(text) {
   }
 
   // 研究：明确的调研说法，或「时间 + 资讯类名词」。
-  if (RESEARCH_STRONG.test(raw)) return { mode: 'research', reason: 'research:strong' }
+  if (RESEARCH_STRONG.test(raw) || comparisonGoals(raw) || marketGoals(raw) || industryGoals(raw) || requirementGoals(raw)) return { mode: 'research', reason: 'research:strong' }
   if (RESEARCH_TIME.test(raw) && RESEARCH_NOUN.test(raw)) return { mode: 'research', reason: 'research:time+news' }
 
   return { mode: 'chat', reason: 'default' }

@@ -73,3 +73,222 @@ test('ordinary explicit corporate research uses one bounded search cycle and one
  assert.match(answer,/本轮企业调研覆盖/);assert.match(answer,/资料未覆盖/);assert.match(answer,/收口原因/)
  assert.match(answer,/资料数据不一致：2025年营收.*尚未核实/)
 })
+
+test('ordinary research blocks a conflicting invented amount before streaming any text',async t=>{
+  let streamed=0
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    const u=new URL(url)
+    if(u.hostname==='news.google.com')return response()
+    assert.equal(u.hostname,'zhipu.test')
+    if(!JSON.parse(init.body).stream)return Response.json({choices:[{message:{content:'{"questions":[]}'}}]})
+    streamed++
+    const content='<p>'+sentence+'。星桐科技2025年营收为99亿元。</p>'
+    return new Response('data: '+JSON.stringify({choices:[{delta:{content},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n')
+  })
+  const req=Object.assign(Readable.from([Buffer.from(JSON.stringify({model:'zhipu',
+    modelToken:issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,scope:'demo'}),
+    messages:[{role:'user',content:'深入调查星桐科技公司'}]}))]),{method:'POST',headers:{},socket:{remoteAddress:'127.0.0.1'}})
+  const chunks=[]
+  const res=Object.assign(new EventEmitter(),{writeHead(){},write(chunk){chunks.push(String(chunk));return true},end(){},setHeader(){}})
+  await handleChat(req,res)
+  const events=parseSse(chunks)
+  assert.equal(streamed,1)
+  assert.equal(events.some(e=>e.event==='run.error'),false)
+  assert.equal(events.find(e=>e.event==='verify.result').data.ok,false)
+  for(const text of [events.filter(e=>e.event==='message.delta').map(e=>e.data.text).join(''),events.find(e=>e.event==='run.end').data.plainText]){
+    assert.doesNotMatch(text,/99亿元/)
+    assert.match(text,/未能与引用的原文对应/)
+    assert.match(text,/主营合成设备/)
+    assert.match(text,/资料数据不一致/)
+  }
+})
+
+for (const report of [false,true]) test('real comparison '+(report?'report':'chat')+' cannot use unread snippets for a gap',async t=>{
+  const queries=[]
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    const u=new URL(url)
+    if(u.hostname==='news.google.com'){
+      queries.push(u.searchParams.get('q'))
+      return new Response('<rss><channel><item><title>合成财务资料</title><link>https://example.org/finance</link><description>青岚2025年营收为10亿元。松岳2025年营收为7亿元。</description></item></channel></rss>')
+    }
+    assert.equal(u.hostname,'zhipu.test')
+    return Response.json({choices:[{message:{content:'{"questions":[]}'}}]})
+  })
+  const content='核实青岚和松岳2025年营收差异及原因'+(report?'，生成 Markdown 报告':'')
+  const req=Object.assign(Readable.from([Buffer.from(JSON.stringify({model:'zhipu',
+    modelToken:issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,scope:'demo'}),
+    messages:[{role:'user',content}]}))]),{method:'POST',headers:{},socket:{remoteAddress:'127.0.0.1'}})
+  const chunks=[]
+  const res=Object.assign(new EventEmitter(),{writeHead(){},write(chunk){chunks.push(String(chunk));return true},end(){},setHeader(){}})
+  await handleChat(req,res)
+  const events=parseSse(chunks)
+  assert.equal(events.some(e=>e.event==='run.error'),false)
+  const tasks=events.filter(e=>e.event==='task.progress').at(-1)?.data.tasks
+  assert.deepEqual(tasks?.map(t=>t.status),['missing','missing','missing','missing'])
+  assert.ok(queries.some(q=>q.startsWith('青岚 ')) && queries.some(q=>q.startsWith('松岳 ')))
+  assert.ok(queries.length<=3)
+  const file=events.find(e=>e.event==='report.file')?.data
+  assert.equal(Boolean(file),report)
+  const texts=[events.find(e=>e.event==='run.end')?.data.plainText]
+  if (report) {
+    assert.equal(file.format,'md')
+    texts.push(Buffer.from(file.base64,'base64').toString())
+  }
+  for(const text of texts){
+    assert.match(text,/无法计算完整差额/)
+    assert.match(text,/差异原因未能确认/)
+    assert.doesNotMatch(text,/高出3亿元/)
+  }
+})
+
+for (const report of [false,true]) test('industry evidence '+(report?'report':'chat')+' cannot infer causes from snippets',async t=>{
+  const queries=[]
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    const u=new URL(url)
+    if(u.hostname==='news.google.com'){
+      queries.push(u.searchParams.get('q'))
+      return new Response('<rss><channel><item><title>行业动态</title><link>https://example.org/finance</link><description>储能行业需求增长主要源于供应商扩大产能。</description></item></channel></rss>')
+    }
+    assert.equal(u.hostname,'zhipu.test')
+    return Response.json({choices:[{message:{content:'{"questions":[]}'}}]})
+  })
+  const content='储能行业需求增长背后的原因和风险'+(report?'，生成 Markdown 报告':'')
+  const req=Object.assign(Readable.from([Buffer.from(JSON.stringify({model:'zhipu',
+    modelToken:issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,scope:'demo'}),
+    messages:[{role:'user',content}]}))]),{method:'POST',headers:{},socket:{remoteAddress:'127.0.0.1'}})
+  const chunks=[]
+  const res=Object.assign(new EventEmitter(),{writeHead(){},write(chunk){chunks.push(String(chunk));return true},end(){},setHeader(){}})
+  await handleChat(req,res)
+  const events=parseSse(chunks)
+  assert.equal(events.some(e=>e.event==='run.error'),false)
+  const tasks=events.filter(e=>e.event==='task.progress').at(-1)?.data.tasks
+  assert.deepEqual(tasks?.map(t=>t.status),['missing','missing','missing'])
+  assert.ok(queries.length && queries.every(q=>q.startsWith('储能行业 ') && !q.includes('供应商')))
+  assert.ok(queries.length<=3)
+  const file=events.find(e=>e.event==='report.file')?.data
+  assert.equal(Boolean(file),report)
+  const texts=[events.find(e=>e.event==='run.end')?.data.plainText]
+  if (report) {
+    assert.equal(file.format,'md')
+    texts.push(Buffer.from(file.base64,'base64').toString())
+  }
+  for(const text of texts){
+    assert.match(text,/不能证明因果/)
+    assert.match(text,/未找到正文/)
+    assert.doesNotMatch(text,/主要源于供应商扩大产能/)
+  }
+})
+
+for (const report of [false,true]) test('two-year market '+(report?'report':'chat')+' cannot calculate from unread snippets',async t=>{
+  const queries=[]
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    const u=new URL(url)
+    if(u.hostname==='news.google.com'){
+      queries.push(u.searchParams.get('q'))
+      return new Response('<rss><channel><item><title>青岚市场</title><link>https://example.org/finance</link><description>按全国零售额口径，青岚2024年市场规模为10亿元。按全国零售额口径，青岚2025年市场规模为12亿元。</description></item></channel></rss>')
+    }
+    assert.equal(u.hostname,'zhipu.test')
+    return Response.json({choices:[{message:{content:'{"questions":[]}'}}]})
+  })
+  const content='青岚2025年比2024年市场规模和市场份额变了多少'+(report?'，生成 Markdown 报告':'')
+  const req=Object.assign(Readable.from([Buffer.from(JSON.stringify({model:'zhipu',
+    modelToken:issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,scope:'demo'}),
+    messages:[{role:'user',content}]}))]),{method:'POST',headers:{},socket:{remoteAddress:'127.0.0.1'}})
+  const chunks=[]
+  const res=Object.assign(new EventEmitter(),{writeHead(){},write(chunk){chunks.push(String(chunk));return true},end(){},setHeader(){}})
+  await handleChat(req,res)
+  const events=parseSse(chunks)
+  assert.equal(events.some(e=>e.event==='run.error'),false)
+  const tasks=events.filter(e=>e.event==='task.progress').at(-1)?.data.tasks
+  assert.deepEqual(tasks?.map(t=>t.status),Array(6).fill('missing'))
+  assert.ok(queries.length && queries.every(q=>q.startsWith('青岚 ') && q.includes('2024年') && q.includes('2025年')))
+  assert.ok(queries.length<=3)
+  const file=events.find(e=>e.event==='report.file')?.data
+  assert.equal(Boolean(file),report)
+  const texts=[events.find(e=>e.event==='run.end')?.data.plainText]
+  if (report) {
+    assert.equal(file.format,'md')
+    texts.push(Buffer.from(file.base64,'base64').toString())
+  }
+  for(const text of texts){
+    assert.match(text,/市场规模变化无法比较/)
+    assert.match(text,/市场份额变化无法比较/)
+    assert.doesNotMatch(text,/增加2亿元/)
+  }
+})
+
+for (const report of [false,true]) test('annual series '+(report?'report':'chat')+' cannot calculate from unread snippets',async t=>{
+  const queries=[]
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    const u=new URL(url)
+    if(u.hostname==='news.google.com'){
+      queries.push(u.searchParams.get('q'))
+      return new Response('<rss><channel><item><title>青岚图书馆</title><link>https://example.org/finance</link><description>青岚图书馆的到馆量。统计口径：主馆入馆。2022年为10人次。2023年为11人次。2024年为12人次。2025年为13人次。</description></item></channel></rss>')
+    }
+    assert.equal(u.hostname,'zhipu.test')
+    return Response.json({choices:[{message:{content:'{"questions":[]}'}}]})
+  })
+  const content='青岚图书馆的到馆量从2022年到2025年呈什么趋势'+(report?'，生成 Markdown 报告':'')
+  const req=Object.assign(Readable.from([Buffer.from(JSON.stringify({model:'zhipu',
+    modelToken:issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,scope:'demo'}),
+    messages:[{role:'user',content}]}))]),{method:'POST',headers:{},socket:{remoteAddress:'127.0.0.1'}})
+  const chunks=[]
+  const res=Object.assign(new EventEmitter(),{writeHead(){},write(chunk){chunks.push(String(chunk));return true},end(){},setHeader(){}})
+  await handleChat(req,res)
+  const events=parseSse(chunks)
+  assert.equal(events.some(e=>e.event==='run.error'),false)
+  const tasks=events.filter(e=>e.event==='task.progress').at(-1)?.data.tasks
+  assert.deepEqual(tasks?.map(t=>t.status),Array(5).fill('missing'))
+  assert.ok(queries.length && queries.every(q=>q.startsWith('青岚图书馆 ') && q.includes('2024年') && q.includes('2025年')))
+  assert.ok(queries.length<=3)
+  const file=events.find(e=>e.event==='report.file')?.data
+  assert.equal(Boolean(file),report)
+  const texts=[events.find(e=>e.event==='run.end')?.data.plainText]
+  if (report) {
+    assert.equal(file.format,'md')
+    texts.push(Buffer.from(file.base64,'base64').toString())
+  }
+  for(const text of texts){
+    assert.match(text,/无法判断完整趋势/)
+    assert.match(text,/2023年缺少可核对的正文/)
+    assert.doesNotMatch(text,/逐年上升|13人次/)
+  }
+})
+
+for (const report of [false,true]) test('requirements '+(report?'report':'chat')+' cannot decide from unread snippets',async t=>{
+  const queries=[]
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    const u=new URL(url)
+    if(u.hostname==='news.google.com'){
+      queries.push(u.searchParams.get('q'))
+      return new Response('<rss><channel><item><title>星舟基础版</title><link>https://example.org/finance</link><description>星舟基础版支持离线编辑。星舟基础版支持批量导出。</description></item></channel></rss>')
+    }
+    assert.equal(u.hostname,'zhipu.test')
+    return Response.json({choices:[{message:{content:'{"questions":[]}'}}]})
+  })
+  const content='对比星舟基础版和青岚基础版是否支持离线编辑、批量导出，哪个同时满足'+(report?'，生成 Markdown 报告':'')
+  const req=Object.assign(Readable.from([Buffer.from(JSON.stringify({model:'zhipu',
+    modelToken:issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,scope:'demo'}),
+    messages:[{role:'user',content}]}))]),{method:'POST',headers:{},socket:{remoteAddress:'127.0.0.1'}})
+  const chunks=[]
+  const res=Object.assign(new EventEmitter(),{writeHead(){},write(chunk){chunks.push(String(chunk));return true},end(){},setHeader(){}})
+  await handleChat(req,res)
+  const events=parseSse(chunks)
+  assert.equal(events.some(e=>e.event==='run.error'),false)
+  const tasks=events.filter(e=>e.event==='task.progress').at(-1)?.data.tasks
+  assert.deepEqual(tasks?.map(t=>t.status),Array(5).fill('missing'))
+  assert.ok(queries.length && queries.every(q=>/^(星舟|青岚)基础版 /.test(q) && q.includes('离线编辑') && q.includes('批量导出')))
+  assert.ok(queries.length<=3)
+  const file=events.find(e=>e.event==='report.file')?.data
+  assert.equal(Boolean(file),report)
+  const texts=[events.find(e=>e.event==='run.end')?.data.plainText]
+  if (report) {
+    assert.equal(file.format,'md')
+    texts.push(Buffer.from(file.base64,'base64').toString())
+  }
+  for(const text of texts){
+    assert.match(text,/暂不作完整选择/)
+    assert.match(text,/批量导出：正文未确认/)
+    assert.doesNotMatch(text,/同时满足全部要求的对象/)
+  }
+})
