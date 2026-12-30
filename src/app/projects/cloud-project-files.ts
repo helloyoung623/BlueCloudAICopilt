@@ -14,16 +14,16 @@ async function base64Of(blob: Blob) {
   for(let i=0;i<bytes.length;i+=8192) binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
   return btoa(binary);
 }
-export async function uploadCloudProjectFile(projectId: number, file: ProjectFile): Promise<boolean> {
+export async function uploadCloudProjectFile(projectId: number, file: ProjectFile, signal?:AbortSignal): Promise<boolean> {
   const owner=cloudConversationAccount(), token=getModelToken();
-  if (!owner || !token || getDemoMode() || !file.blob?.size || file.blob.size>MAX_FILE_BYTES) return false;
+  if (signal?.aborted || !owner || !token || getDemoMode() || !file.blob?.size || file.blob.size>MAX_FILE_BYTES) return false;
   const blob=file.blob;
   const task=(async()=>{
     const body=JSON.stringify({id:file.id,projectId,mime:blob.type,base64:await base64Of(blob)});
     for(let attempt=0;attempt<2;attempt++) {
-      if(getDemoMode() || cloudConversationAccount()!==owner) return false;
+      if(signal?.aborted || getDemoMode() || cloudConversationAccount()!==owner) return false;
       try {
-        const response=await fetch("/api/project-files",{method:"PUT",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body,signal:AbortSignal.timeout(30_000)});
+        const response=await fetch("/api/project-files",{method:"PUT",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body,signal:signal ? AbortSignal.any([signal,AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000)});
         if(response.ok) return (await response.json()).ok===true;
         if(response.status<500) return false;
       } catch { /* retry same object */ }
