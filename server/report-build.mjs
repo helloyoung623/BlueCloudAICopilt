@@ -1,3 +1,4 @@
+import { reviewCausality } from './industry-evidence.mjs'
 /**
  * 调研报告的内容层：来源收集、提示词、模型输出的结构化校验、兜底报告、聊天正文渲染。
  *
@@ -586,11 +587,24 @@ function summaryIsSupported(summary, sources, points) {
  * - 没有任何有效要点的分节丢弃；全部丢弃时 report 为 null，uncertain 仍然保留，
  *   调用方可以把它交给 fallbackReport —— 用户能看到说法被拦下的原因。
  */
-export function normalizeReportDetailed(parsed, { question, sources }) {
+export function normalizeReportDetailed(parsed, { question, sources, reviewFacts }) {
   const total = Array.isArray(sources) ? sources.length : 0
   if (!parsed || typeof parsed !== 'object' || total === 0) return { report: null, uncertain: [] }
 
-  const title = clip(clean(parsed.title) || deriveReportTitle(question), MAX_TITLE_CHARS)
+  let incomplete = false
+  let unsupportedCause = false
+  function accept(text, ids) {
+    if (!reviewCausality(question,sources,text,ids).ok) {
+      unsupportedCause = true
+      incomplete = true
+      return false
+    }
+    if (!reviewFacts || reviewFacts(text, ids).ok) return true
+    incomplete = true
+    return false
+  }
+  const proposedTitle = clip(clean(parsed.title), MAX_TITLE_CHARS)
+  const title = proposedTitle && accept(proposedTitle) ? proposedTitle : deriveReportTitle(question)
   const uncertain = []
   const sections = []
   const passedPoints = []
@@ -599,7 +613,8 @@ export function normalizeReportDetailed(parsed, { question, sources }) {
   for (const section of rawSections) {
     if (sections.length >= MAX_SECTIONS) break
     if (!section || typeof section !== 'object') continue
-    const heading = clip(clean(section.heading), 40)
+    const proposedHeading = clip(clean(section.heading), 40)
+    const heading = accept(proposedHeading) ? proposedHeading : ''
     const points = []
     const rawPoints = Array.isArray(section.points) ? section.points : []
     for (const point of rawPoints) {
@@ -616,6 +631,7 @@ export function normalizeReportDetailed(parsed, { question, sources }) {
         }
         continue
       }
+      if (!accept(text, unique)) continue
       const citedSources = unique.map(index => sources[index - 1]).filter(Boolean)
       if (/市场规模|市场份额/.test(heading) && /(?:访问量|月活|日活|活跃用户|流量排名)/.test(text)
           && !/(?:市场规模|市场份额|市占率)[^。]{0,40}\d[\d,.]*\s*(?:[%％]|[万亿]*(?:元|美元))/.test(text)) {
@@ -634,17 +650,18 @@ export function normalizeReportDetailed(parsed, { question, sources }) {
     sections.push({ heading: heading || `第 ${sections.length + 1} 部分`, points })
   }
 
-  if (!sections.length) return { report: null, uncertain: uncertain.slice(0, MAX_LIMITATIONS) }
+  const factNote = () => unsupportedCause ? '部分归因缺少引用正文依据，已略去。同期变化不能证明因果。' : '部分数字缺少匹配的来源正文或存在冲突，未能核实，已略去。'
+  if (!sections.length) return { report: null, uncertain: (incomplete ? [factNote(), ...uncertain] : uncertain).slice(0, MAX_LIMITATIONS) }
 
   const limitations = (Array.isArray(parsed.limitations) ? parsed.limitations : [])
     .map(item => clip(clean(item), 120))
-    .filter(Boolean)
+    .filter(item => item && accept(item))
     .slice(0, MAX_LIMITATIONS)
 
   const modelSummary = clip(clean(parsed.summary), MAX_SUMMARY_CHARS)
   // 摘要不能比正文更「大胆」：模型原句过不了核对时，改用已通过的要点拼一句，并说明来源。
   const derivedPoints = [...new Set(passedPoints.map(point => point.text))].slice(0, 3)
-  const summary = summaryIsSupported(modelSummary, sources, passedPoints)
+  const summary = accept(modelSummary) && summaryIsSupported(modelSummary, sources, passedPoints)
     ? modelSummary
     : clip(`${derivedPoints.join('；')}（以上取自下列带来源编号的要点）`, MAX_SUMMARY_CHARS)
 
@@ -654,8 +671,8 @@ export function normalizeReportDetailed(parsed, { question, sources }) {
       summary,
       sections,
       uncertain: uncertain.slice(0, MAX_LIMITATIONS),
-      limitations,
-      complete: true,
+      limitations: incomplete ? [factNote(), ...limitations] : limitations,
+      complete: !incomplete,
     },
     uncertain: uncertain.slice(0, MAX_LIMITATIONS),
   }

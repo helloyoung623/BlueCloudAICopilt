@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { observeEvent, startModelAttempt } from './agent-metrics.mjs'
 import { reviewTasks } from './task-plan.mjs'
 import { researchRounds } from './research-rounds.mjs'
+import { companyFacts, reviewNamedFinance } from './company-facts.mjs'
 import { companyResearchPlan, companyReportGaps } from './company-research-coverage.mjs'
 import TOOL_ICONS from './tool-icons.json' with { type: 'json' }
 import { htmlToPlain } from './chat-text.mjs'
@@ -154,7 +155,8 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
     const formats = (Array.isArray(state.input.reportFormats) ? state.input.reportFormats : [])
       .filter(format => REPORT_FORMATS.includes(format))
     const question = state.input.lastUserContent
-    const { sources, step, log, changed, limitation, companyCoverage } = await researchRounds(scope.ctx, state)
+    const { sources, step, log, changed, limitation, insufficient, companyCoverage, comparison: finance, market, industry } = await researchRounds(scope.ctx, state)
+    const comparison = finance ?? market ?? industry
     if (controller.signal.aborted || scope.ctx.isClosed()) return
     // 增补后资料编号可能变化，结构化整理必须直接引用新的来源列表。
     const draft = changed ? '' : state.final?.answer ?? ''
@@ -177,13 +179,17 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
       args: { formats },
     })
 
+    const facts = companyCoverage && companyFacts(companyResearchPlan(state.input), sources)
     let report = null
-    if (sources.length) {
+    if (comparison) {
+      if (sources.length) report=comparison.report
+      else sse(res,'task.progress',{tasks:comparison.tasks})
+    } else if (sources.length) {
       const raw = await requestReportJson({ question, sources, draft, demo, companyCoverage })
       if (state.closed) return
       let blocked = []
       if (raw) {
-        const normalized = normalizeReportDetailed(parseReportJson(raw), { question, sources })
+        const normalized = normalizeReportDetailed(parseReportJson(raw), { question, sources, reviewFacts: facts?.review ?? reviewNamedFinance(question, sources) })
         report = normalized.report
         blocked = normalized.uncertain
       }
@@ -198,14 +204,15 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
     // 趋势问法说明年份字样的局限，不能把发布时间或年份字样当成逐年数据。
     let fullyReviewed = false
     if (report) {
-      const reviewed = await reviewTasks(scope.ctx, { ...state, toolLog: log }, JSON.stringify({
+      if (insufficient) report.complete=false
+      const reviewed = comparison?.tasks ?? await reviewTasks(scope.ctx, { ...state, toolLog: log }, JSON.stringify({
         summary: report.summary, sections: report.sections, formats,
       }))
       fullyReviewed = reviewed.every(t=>t.status==='done')
       if (reviewed.length) sse(res, 'task.progress', { tasks: reviewed })
       const notes = [
         ...(limitation ? [limitation] : []),
-        ...reviewed.filter(t => t.status === 'missing').map(t => '本轮资料未能充分覆盖：' + t.goal),
+        ...reviewed.filter(t => !comparison && t.status === 'missing').map(t => '本轮资料未能充分覆盖：' + t.goal),
         ...reportFreshnessNote({ question, sources }),
         ...reportTrendCoverageNote({ question, sources }),
       ]
@@ -214,7 +221,8 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
       if(companyCoverage){
         const gaps=companyReportGaps(companyResearchPlan(state.input),companyCoverage,report)
         if(gaps.length)report.limitations=[...(report.limitations??[]),'正文中未找到与对应来源相匹配的维度要点：'+gaps.join('、')+'。']
-        if(!companyCoverage.complete||gaps.length)report.complete=false
+        if (!facts.breadth.complete) report.limitations.push('部分维度缺少不同来源正文，不能据此认定已经交叉核实。')
+        if(!companyCoverage.complete || gaps.length || !facts.breadth.complete) report.complete=false
       }
     }
     if (state.closed) return

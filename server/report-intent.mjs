@@ -1,3 +1,7 @@
+import { requirementGoals } from './requirements-evidence.mjs'
+import { industryGoals } from './industry-evidence.mjs'
+import { marketGoals } from './market-evidence.mjs'
+import { comparisonGoals } from './finance-comparison-plan.mjs'
 /**
  * 「这一轮要不要出调研报告」的判定层，以及报告格式的解析。
  *
@@ -133,10 +137,11 @@ export function detectReportRequest(text) {
   if (!raw) return { wants: false, formats: [], formatChoice: 'none', formatCandidates: [], reason: 'empty' }
 
   const oralNewsReport = hasOralNewsReport(raw)
-  const hasNoun = REPORT_NOUN.test(raw) || REPORT_SITUATION.test(raw) || oralNewsReport
+  const comparisonReport = /报告[。！？?]*$/.test(raw) && Boolean(comparisonGoals(raw) || marketGoals(raw) || industryGoals(raw) || requirementGoals(raw))
+  const hasNoun = comparisonReport || REPORT_NOUN.test(raw) || REPORT_SITUATION.test(raw) || oralNewsReport
   if (!hasNoun) return { wants: false, formats: [], formatChoice: 'none', formatCandidates: [], reason: 'no-research-word' }
   if (REPORT_CONCEPT.some(pattern => pattern.test(raw))) return { wants: false, formats: [], formatChoice: 'none', formatCandidates: [], reason: 'concept-or-method' }
-  if (!REPORT_ASK.test(raw) && !REPORT_ASK_LEAD.test(raw) && !oralNewsReport) return { wants: false, formats: [], formatChoice: 'none', formatCandidates: [], reason: 'no-request' }
+  if (!REPORT_ASK.test(raw) && !REPORT_ASK_LEAD.test(raw) && !oralNewsReport && !comparisonReport) return { wants: false, formats: [], formatChoice: 'none', formatCandidates: [], reason: 'no-request' }
   const format = resolveReportFormats(raw)
   return {
     wants: true,
