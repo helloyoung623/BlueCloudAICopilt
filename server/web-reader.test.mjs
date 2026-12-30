@@ -56,3 +56,22 @@ test('仅明确要求阅读时预取，不因网址本身的单词或否定指�
   assert.deepEqual(requestedPages('不要打开 ' + url), [])
   assert.deepEqual(requestedPages(url + '/read'), [])
 })
+
+test('复杂研究完整保留更长原文及更多明确指定页面，旧默认和网页安全边界保持', async()=>{
+  const long='<article>'+'真实来源正文。'.repeat(4000)+'</article>'
+  const expanded=await readPage(url,{maxChars:18000,maxTimeoutMs:8000,timeoutMs:8000,transport:async()=>response(long)})
+  assert.equal(expanded.text.length,18000);assert.equal(expanded.truncated,true)
+  const ordinary=await readPage(url,{transport:async()=>response(long)})
+  assert.equal(ordinary.text.length,12000)
+  const candidates=Array.from({length:12},(_,i)=>({url:url+'/'+i,title:'材料'+i}))
+  const request='请阅读 '+candidates.map(s=>s.url).join(' ')
+  assert.equal(requestedPages(request).length,3)
+  assert.equal(requestedPages(request,10).length,10)
+  assert.equal(requestedPages(request,0).length,0)
+  let count=0
+  const enriched=await enrichSources(candidates,{timeoutMs:8000,maxPages:10,excerptChars:8000},async()=>{count++;return expanded})
+  assert.equal(count,10)
+  assert.equal(enriched.filter(s=>s.body?.length===8000).length,10)
+  await assert.rejects(readPage(url,{maxChars:18000,maxTimeoutMs:8000,transport:async()=>response('x'.repeat(1048577))}))
+  await assert.rejects(readPage(url,{maxChars:18000,maxTimeoutMs:8000,transport:async()=>response('',{location:'file:///private'},302)}))
+})

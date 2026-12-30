@@ -105,3 +105,48 @@ test("嵌套列表保留父子关系，有序列表保留实际起始序号",()=
  assert.match(html,/<ul><li>首项<ul><li>子项<\/li><li>另一子项<\/li><\/ul><\/li><li>第二项<\/li><\/ul>/);
  assert.match(html,/<ol start="3"><li>第三步<\/li><li>第四步<\/li><\/ol>/);
 });
+
+test("粗斜体、下划线强调与混合嵌套标记得到真实行内元素",()=>{
+  const html=markdownToHtml("__粗体__、_斜体_、***粗斜体***、**粗 *斜***、*斜 **粗***");
+  assert.equal(html,"<p><strong>粗体</strong>、<em>斜体</em>、<strong><em>粗斜体</em></strong>、<strong>粗 <em>斜</em></strong>、<em>斜 <strong>粗</strong></em></p>");
+  assert.equal(markdownToHtml("field_name_id；2*3=6；3*4=12"),"<p>field_name_id；2*3=6；3*4=12</p>");
+  assert.match(markdownToHtml("\\*字面\\*；\x60__代码__\x60"),/<span data-acrt-literal="">\*<\/span>字面<span data-acrt-literal="">\*<\/span>；<code>__代码__<\/code>/);
+});
+
+test("单列表、显式简短表格行和周报模板省略号保留原意，不生成虚构单元格内容",()=>{
+  assert.match(markdownToHtml("| 标题 |\n| --- |\n| 实际文字 |"),/<th>标题<\/th>.*<td>实际文字<\/td>/);
+  const html=markdownToHtml("| 日期 | 项目 | 工作 |\n| --- | --- | --- |\n| ... | ... | ... |\n| ... |\n\n备注：A | B | C");
+  assert.match(html,/<tr><td>\.\.\.<\/td><td>\.\.\.<\/td><td>\.\.\.<\/td><\/tr><tr><td>\.\.\.<\/td><td><\/td><td><\/td><\/tr>/);
+  assert.match(html,/<\/table><p>备注：A \| B \| C<\/p>/);
+});
+
+test("波浪线围栏内容不被再次格式化，段落分隔的历史列表保持序号",()=>{
+  assert.match(markdownToHtml("~~~js\nconst a = '__文字__';\n~~~\n\n3. 第一项\n\n4. 第二项"),/<pre><code class="language-js">const a = '__文字__';<\/code><\/pre><ol start="3"><li>第一项<\/li><li>第二项<\/li><\/ol>/);
+});
+
+test("行内反引号里的 HTML 是代码，不应被服务器误当成真实 HTML",async()=>{
+ const {plainToHtml}=await import("../../../server/chat-text.mjs");
+ assert.equal(plainToHtml('选择 \x60<div>\x60 或 \x60<a href="sample">\x60'),'<p>选择 <code>&lt;div&gt;</code> 或 <code>&lt;a href=&quot;sample&quot;&gt;</code></p>');
+});
+
+test("历史 HTML 段落包住的代码围栏不应被行内代码保护器错误吞并",async()=>{
+ const {mapInlineCode}=await import("./markdown-to-html.mjs");
+ const src="<p>\x60\x60\x60js</p><p>const a = 'x';</p><p>\x60\x60\x60</p>";
+ assert.equal(mapInlineCode(src,()=>"replaced"),src);
+});
+
+test("中文紧贴井号标题、Setext标题、中文编号、项目符号和带勾选状态的清单",async()=>{
+ const {plainToHtml}=await import("../../../server/chat-text.mjs");
+ const raw="###工作计划\n概要\n===\n1、第一项\n2、第二项\n• 补充内容\n- [x] 已完成\n- [ ] 待处理";
+ const html=plainToHtml(raw);
+ assert.match(html,/<h5>工作计划<\/h5><h3>概要<\/h3>/);
+ assert.match(html,/<ol><li>第一项<\/li><li>第二项<\/li><\/ol>/);
+ assert.match(html,/<li>补充内容<\/li><li data-task="done">已完成<\/li><li data-task="pending">待处理<\/li>/);
+});
+test("嵌套引用支持列表，链接带括号及标题不漏出符号",async()=>{
+ const {plainToHtml}=await import("../../../server/chat-text.mjs");
+ const html=plainToHtml('> **标题**\n> - 内容\n> - 详细\n\n[资料](https://example.test/wiki/A_(B))\n[链接](https://example.test/a "说明")');
+ assert.match(html,/<blockquote><p><strong>标题<\/strong><\/p><ul><li>内容<\/li><li>详细<\/li><\/ul><\/blockquote>/);
+ assert.match(html,/<a href="https:\/\/example.test\/wiki\/A_\(B\)">资料<\/a>/);
+ assert.match(html,/<a href="https:\/\/example.test\/a">链接<\/a>/);
+});

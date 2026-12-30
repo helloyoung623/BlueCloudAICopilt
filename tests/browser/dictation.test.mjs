@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CHAT_TEXTAREA, withPage } from "./harness.mjs";
+import { withPage } from "./harness.mjs";
+const CHAT_TEXTAREA = "[data-chat-input-editor] textarea";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
 let app,browser;
 setupBrowserFixture(fixture=>({app,browser}=fixture));
@@ -45,7 +46,7 @@ test("听写：原始图标与交互、音量波形、取消保留草稿、完�
   await page.waitForFunction(sel=>document.querySelector(sel).value==="草稿 这是听写",{},CHAT_TEXTAREA);
   assert.equal(await page.$eval(CHAT_TEXTAREA,el=>el.readOnly),true);
   assert.equal(await page.$eval(CHAT_TEXTAREA,el=>getComputedStyle(el).cursor),"not-allowed");
-  assert.equal(await page.$eval(send,el=>el.disabled),true);
+  assert.equal(await page.$eval(send,el=>el.disabled),false);
   const colors=await page.evaluate(()=>{
     const mirror=document.querySelector('[data-input-mirror]');
     const pending=mirror.querySelector('[data-dictation-pending]');
@@ -102,5 +103,95 @@ test("听写：原始图标与交互、音量波形、取消保留草稿、完�
   await page.waitForSelector(mic);
   assert.equal(await page.$(cancel),null);
   assert.ok(await page.evaluate(()=>window.dictationFixture.stopped>=2));
+ },{skipSplash:true});
+});
+
+test("连续听写：空草稿提示、识别段修订和重启累计、取消不写入过期事件", {timeout:90000},async()=>{
+ await withPage(browser,app,async({page})=>{
+  await page.waitForSelector(CHAT_TEXTAREA);
+  await page.evaluate(()=>{
+   window.speechFixture={streams:0,released:0,runs:[]};
+   Object.defineProperty(navigator.mediaDevices,"getUserMedia",{configurable:true,value:async()=>{
+     const f=window.speechFixture;f.streams++;
+     return {getTracks:()=>[{stop(){f.released++;}}]};
+   }});
+   window.AudioContext=class {
+     state="running";createAnalyser(){return {fftSize:16,getFloatTimeDomainData(samples){samples.fill(.04);}};}
+     createMediaStreamSource(){return {connect(){}};}resume(){return Promise.resolve();}close(){this.state="closed";return Promise.resolve();}
+   };
+   window.SpeechRecognition=class {
+     start(...args){if(args.length || this.continuous!==false)throw new Error("Use native mic with segmented recognition");window.speechFixture.runs.push(this);this.onstart?.();}
+     stop(){this.onend?.();}
+     abort(){}
+   };
+   window.emitSegments=(values,resultIndex=0)=>{
+     const engine=window.speechFixture.runs.at(-1);
+     engine.onresult?.({resultIndex,results:values.map(([transcript,isFinal])=>Object.assign([{transcript}],{isFinal}))});
+   };
+  });
+  const mic='[data-dictation=mic]', cancel='[data-dictation=cancel]', done='[data-dictation=done]';
+  const getValue=()=>page.$eval(CHAT_TEXTAREA,el=>el.value);
+  const waitValue=text=>page.waitForFunction((sel,value)=>document.querySelector(sel).value===value,{},CHAT_TEXTAREA,text);
+  const original=await page.$eval(CHAT_TEXTAREA,el=>el.placeholder);
+  await page.click(mic);await page.waitForSelector(done);
+  assert.equal(await page.$eval(CHAT_TEXTAREA,el=>el.placeholder),"正在聆听...");
+  assert.notEqual(await page.$eval(CHAT_TEXTAREA,el=>getComputedStyle(el,"::placeholder").color),"rgba(0, 0, 0, 0)");
+  assert.equal(await page.$("[data-input-placeholder]"),null);
+  assert.equal(await getValue(),"");
+  assert.equal(await page.$eval('button[aria-label="发送消息"]',el=>el.disabled),true);
+  await page.waitForFunction(()=>window.speechFixture.runs.length===1);
+  await page.evaluate(()=>window.emitSegments([["第一段会议记录",false]]));
+  await waitValue("第一段会议记录");
+  await page.evaluate(()=>window.emitSegments([["第一段会议纪要。",true],["第二段",false]]));
+  await waitValue("第一段会议纪要。第二段");
+  await page.evaluate(()=>window.emitSegments([["第一段会议纪要。",true],["第二段继续听写。",false]],1));
+  await waitValue("第一段会议纪要。第二段继续听写。");
+  // A naturally ended recognition engine must not end the UI or reacquire the mic.
+  await page.evaluate(()=>window.speechFixture.runs[0].onend?.());
+  await page.waitForFunction(()=>window.speechFixture.runs.length===2);
+  assert.equal(await page.$eval(CHAT_TEXTAREA,el=>el.readOnly),true);
+  assert.equal(await page.evaluate(()=>window.speechFixture.streams),1);
+  assert.equal(await getValue(),"第一段会议纪要。第二段继续听写。");
+  await page.evaluate(()=>window.emitSegments([["第三段有新",false]]));
+  await waitValue("第一段会议纪要。第二段继续听写。第三段有新");
+  await page.evaluate(()=>window.emitSegments([["第三段有新内容。",true]]));
+  await waitValue("第一段会议纪要。第二段继续听写。第三段有新内容。");
+  await page.evaluate(()=>{const e=window.speechFixture.runs.at(-1);e.onerror?.({error:"no-speech"});e.onend?.();});
+  await page.waitForFunction(()=>window.speechFixture.runs.length===3);
+  await page.evaluate(()=>window.emitSegments([["第四段仍然保留。",true]]));
+  await waitValue("第一段会议纪要。第二段继续听写。第三段有新内容。第四段仍然保留。");
+  await page.evaluate(()=>window.speechFixture.runs.at(-1).onerror?.({error:"network"}));
+  await page.waitForFunction(()=>window.speechFixture.runs.length===4);
+  assert.equal(await page.$eval(CHAT_TEXTAREA,el=>el.readOnly),true);
+  await waitValue("第一段会议纪要。第二段继续听写。第三段有新内容。第四段仍然保留。");
+  await page.click(done);await page.waitForSelector(mic);
+  assert.equal(await getValue(),"第一段会议纪要。第二段继续听写。第三段有新内容。第四段仍然保留。");
+  assert.equal(await page.$eval(CHAT_TEXTAREA,el=>el.placeholder),original);
+  assert.equal(await page.evaluate(()=>window.speechFixture.released),1);
+  const committed=await getValue();
+
+  await page.click(mic);await page.waitForSelector(cancel);
+  await page.waitForFunction(()=>window.speechFixture.runs.length===5);
+  await page.evaluate(()=>{const e=window.speechFixture.runs.at(-1);window.late=e.onresult;window.emitSegments([["临时文字",false]]);});
+  await waitValue(committed+" 临时文字");
+  await page.click(cancel);await page.waitForSelector(mic);
+  await waitValue(committed);
+  await page.evaluate(()=>window.late?.({results:[[{transcript:"迟到文字"}]]}));
+  assert.equal(await getValue(),committed);
+  assert.equal(await page.evaluate(()=>window.speechFixture.released),2);
+
+  // Send the already-visible draft during listening, without a separate Done click.
+  await page.click(mic);await page.waitForSelector(cancel);
+  await page.waitForFunction(()=>window.speechFixture.runs.length===6);
+  await page.evaluate(()=>{const e=window.speechFixture.runs.at(-1);window.lateSend=e.onresult;window.emitSegments([["直接发送本次听写",false]]);});
+  const sent=committed+" 直接发送本次听写";
+  await waitValue(sent);
+  const send='button[aria-label="发送消息"]';
+  assert.equal(await page.$eval(send,el=>el.disabled),false);
+  await page.click(send);
+  await page.waitForFunction(text=>document.querySelector(".user-message")?.textContent.includes(text),{},sent);
+  await page.evaluate(()=>window.lateSend?.({results:[[{transcript:"迟到文字"}]]}));
+  assert.equal(await page.evaluate(()=>window.speechFixture.released),3);
+  assert.equal(await page.$("[data-dictation=cancel]"),null);
  },{skipSplash:true});
 });

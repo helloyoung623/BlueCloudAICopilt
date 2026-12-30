@@ -35,3 +35,30 @@ test("历史回复的段落表格、未包空行Markdown、流式最终回复均
  });
 });
 
+
+test("每列至少 160px，八列周报横向滚动且最后的真实省略号行不丢失", {timeout:90000}, async()=>{
+ await withPage(browser,app,async({page,mock,errors})=>{
+  const prompt="检查八列表格";
+  const columns=["报告日期","项目名称","本周完成工作","下周工作计划","团队动态","遇到的问题","建议与改进","下周重点关注"];
+  const row=cells=>"| "+cells.join(" | ")+" |";
+  const raw=["团队周报",row(columns),row(columns.map(()=> "---")),row(columns.map(x=>"["+x+"]")),row(columns.map(()=>"..."))].join("\n");
+  mock.hold();assert.ok(await sendMessage(page,prompt));
+  const session=await mock.waitForSession();
+  assert.equal(session.beginAnswer(plainToHtml(raw)),true);
+  assert.equal(session.finish(),true);
+  await page.waitForFunction(()=>document.querySelector(".acrt-table tbody tr:last-child")?.cells.length===8 && document.querySelector(".acrt-table tbody tr:last-child")?.textContent==="........................",{timeout:20000});
+  await waitForIdle(page);
+  const info=await page.evaluate(()=>{
+   const table=document.querySelector(".acrt-table"),wrap=table.closest(".acrt-table-wrap"),block=table.closest(".acrt-table-block");
+   const headerWidths=[...table.tHead.rows[0].cells].map(cell=>cell.getBoundingClientRect().width),bodyWidths=[...table.tBodies[0].rows[0].cells].map(cell=>cell.getBoundingClientRect().width);
+   const last=[...table.tBodies[0].rows[1].cells].map(cell=>cell.textContent);
+   wrap.scrollLeft=wrap.scrollWidth;return {headerWidths,bodyWidths,last,client:wrap.clientWidth,scrollWidth:wrap.scrollWidth,scrollLeft:wrap.scrollLeft,blockWidth:block.getBoundingClientRect().width,viewport:document.documentElement.clientWidth};
+  });
+  assert.ok(info.headerWidths.every(width=>width>=159.5),JSON.stringify(info));
+  assert.ok(info.bodyWidths.every(width=>width>=159.5),JSON.stringify(info));
+  assert.deepEqual(info.last,columns.map(()=>"..."));
+  assert.ok(info.scrollWidth>info.client && info.scrollLeft>0,JSON.stringify(info));
+  assert.ok(info.blockWidth<=info.viewport,JSON.stringify(info));
+  assert.deepEqual(errors,[]);
+ });
+});

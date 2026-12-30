@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { buildAutomation } from './tools.mjs'
 import { riskOf } from './tool-policy.mjs'
+import { researchTaskProfile } from './research-task-profile.mjs'
 
 // 与模型步数分开计数。每次真正派发（包括批内子调用、补读及重试）各占一次。
 export const EXECUTION_LIMITS = Object.freeze({ calls: 12, parallel: 5, retries: 2, fallbacks: 3, pages: 3, timeoutMs: 16000 })
@@ -34,7 +35,7 @@ function failure(name, reason, notExecuted = true) {
 
 // 每个节点从上一节点的快照继续。只把计数和动作摘要放进图，永远不序列化计时器或控制器。
 export function executionBudget(ctx, state) {
-  const limits = { ...EXECUTION_LIMITS, ...ctx.executionLimits }
+  const limits = { ...EXECUTION_LIMITS, ...researchTaskProfile(state.input, { scheduled: Boolean(ctx.scheduled) }), ...ctx.executionLimits }
   const fallbackText = state.input.automationSeed ? '' : state.input.lastUserContent
   const prior = state.execution ?? {}
   const log = state.toolLog ?? []
@@ -47,7 +48,11 @@ export function executionBudget(ctx, state) {
   const fallbacks = new Set(prior.fallbacks)
   const snapshot = () => ({ used, pages, retired, fallbacks: [...fallbacks], writes: [...writes], failures: [...failures], retried: [...retried] })
   const stopped = () => ctx.isClosed?.() || ctx.signal?.aborted
-  const remainingMs = () => Math.min(ctx.toolRemainingMs?.() ?? Infinity,
+  // Large batches must leave time to synthesize a response even if queued
+  // tools would otherwise keep running until the entire HTTP deadline.
+  const finalReserveMs = !state.input.reportFormats?.length && limits.deep && ctx.toolRemainingMs
+    ? (ctx.executionLimits?.finalReserveMs ?? ((ctx.scheduled || state.input.scheduled) ? 30000 : 45000)) : 0
+  const remainingMs = () => Math.min((ctx.toolRemainingMs?.() ?? Infinity) - finalReserveMs,
     state.input.reportFormats?.length && ctx.reportRemainingMs ? ctx.reportRemainingMs() - (ctx.reportReserveMs ?? 0) : Infinity)
   const remaining = () => state.capped || retired >= limits.parallel || stopped() || remainingMs() <= 0 ? 0 : Math.max(0, limits.calls - used)
   const canRetry = key => !stopped() && remainingMs() > 0 && retried.size < limits.retries && !retried.has(key) && !fallbacks.has(key)

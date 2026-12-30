@@ -164,16 +164,21 @@ export function createRunContext(scope) {
     toolNames: new Set(activeTools.map(tool => tool.function.name)),
     automationSeed,
     callModel,
-    reviewResearch: async messages => {
-      // 复用主模型降级链，所有候选模型共用一个检查窗口。
-      const deadline = Date.now() + 4000
+    reviewResearch: async (messages,{profile,remainingMs}={}) => {
+      // 复杂检索的资料核查需要更长推理窗口；只在实际可用研究时间内分配，
+      // 所有候选模型共享截止时间，不挤占最终回答/报告预留。
+      const maximum = profile?.deep ? (scheduled ? 10_000 : 18_000) : 4_000
+      const deadline = Date.now() + Math.max(0,Math.min(maximum,remainingMs?.()??Infinity))
+      if(deadline-Date.now()<800)return ''
       return (await callModel({
         messages, temperature: 0, maxTokens: 160,
-        budget: { remainingMs: () => deadline - Date.now(), reserveMs: 0, minAgentMs: 800, modelTimeoutMs: 4000 },
+        budget: { remainingMs: () => Math.min(deadline-Date.now(),remainingMs?.()??Infinity), reserveMs: 0, minAgentMs: 800, modelTimeoutMs: maximum },
       })).text
     },
-    taskJson: async messages => (await callModelOnce(modelConfigs[0], {
-      messages, timeoutMs: 4000, maxTokens: 450, temperature: 0,
+    taskJson: async (messages, options={}) => (await callModelOnce(modelConfigs[0], {
+      messages,
+      timeoutMs: options.longRequest && (!scheduled || options.scheduledDeep) ? Math.max(1, Math.min(scheduled ? 8000 : 12_000, options.timeoutMs??12_000)) : 4000,
+      maxTokens: options.longRequest && (!scheduled || options.scheduledDeep) ? Math.max(450,Math.min(scheduled?1000:1800,options.maxTokens??1200)) : 450, temperature: 0,
     })).text,
     rewriteAnswer,
     checkNewsSummary,
@@ -215,17 +220,25 @@ export async function handleChat(req, res) {
 
 // Only the trusted scheduler calls this exported internal entry; never a
 // request-body flag. A short scoped credential cannot be used in public chat.
-export async function handleScheduledChat(req,res,owner,{prepareReport}={}) {
-  return observeAgentRun('automation-scheduled',res,()=>runChat(req,res,{scheduledOwner:owner,scheduledReportPrepare:prepareReport}))
+export async function handleScheduledChat(req,res,owner,{prepareReport,scheduledGuardLimitMs,scheduledGuardDeadlineMs}={}) {
+  return observeAgentRun('automation-scheduled',res,()=>runChat(req,res,{scheduledOwner:owner,scheduledReportPrepare:prepareReport,scheduledGuardLimitMs,scheduledGuardDeadlineMs}))
 }
 
-async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=null}={}) {
+async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=null,scheduledGuardLimitMs,scheduledGuardDeadlineMs}={}) {
   if (process.env.AGENT_APPROVAL_PERSISTENCE === '1' && !hasApprovalPersistence()) {
     sendJson(res, 503, { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', error: '已启用审批持久化但 DATABASE_URL 缺失，普通聊天与危险操作均不可用' })
     return
   }
   // 整轮预算起点：报告阶段要按「函数还能跑多久」决定是否还值得再调一次模型。
   const turnStartedAt = Date.now()
+  // A cold dynamic import can consume part of the scheduler's deadline before
+  // this handler is entered. Never start a model if the trusted capture already
+  // expired, or let a relative budget extend beyond that absolute deadline.
+  if(scheduledOwner&&Number.isFinite(scheduledGuardDeadlineMs)){
+    const remaining=scheduledGuardDeadlineMs-turnStartedAt
+    if(remaining<=0){sendJson(res,503,{code:'SCHEDULED_BUDGET_EXHAUSTED',error:'后台任务执行时间不足'});return}
+    scheduledGuardLimitMs=Math.min(Number.isFinite(scheduledGuardLimitMs)?scheduledGuardLimitMs:Infinity,remaining)
+  }
   const turn = await parseTurn(req)
   if (turn.reject) {
     sendJson(res, turn.reject.status, turn.reject.body); return
@@ -401,8 +414,8 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
   // 前台整轮最多 295s，留 5s 给平台收尾；定时任务仍有独立预算：每次调用自己也有超时，
   // 这里只是防止整轮吊死。
   let upstreamTimedOut = false
-  const reportBudgetMs = resolveReportTurnBudgetMs({ scheduled: Boolean(scheduledOwner) })
-  const guardMs = resolveTurnGuardMs({ workbenchRound, reportRound: reportRound || Boolean(materialReport), scheduled: Boolean(scheduledOwner) })
+  const reportBudgetMs = resolveReportTurnBudgetMs({ scheduled: Boolean(scheduledOwner),scheduledGuardLimitMs })
+  const guardMs = resolveTurnGuardMs({ workbenchRound, reportRound: reportRound || Boolean(materialReport), scheduled: Boolean(scheduledOwner),scheduledGuardLimitMs })
   const upstreamGuard = setTimeout(() => {
     upstreamTimedOut = true
     controller.abort(new Error('任务执行时间已达本轮上限，请稍后重试'))

@@ -1,5 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { AgentEvent } from "../agent-client";
+import { runDurationText } from "../automation/run-preview.ts";
 import type { AutomationLaunch } from "../automation/launch";
 import { condenseAutomationTitle } from "../automation-title";
 import type { AutomationTask, ScheduleState } from "../components/automation/types";
@@ -98,6 +99,7 @@ export function takePreviousAutomationCard({ previousRunId, convId, pendingAutom
 type AutomationRunInput = AutomationRefs & ReturnType<typeof prepareAutomationReplay> & {
   convId: number;
   runId: number;
+  processStarted: number;
   operation: ReturnType<typeof sendOperation>;
   pendingRunRecord: MutableRefObject<Map<number, { taskId: string; messageIndex: number; recordId?: string }>>;
   conversationStore: Pick<ConversationStore, "getState">;
@@ -113,7 +115,7 @@ type AutomationRunInput = AutomationRefs & ReturnType<typeof prepareAutomationRe
 
 // 每个真实run的唯一业务闭包，沿用原 Map 和动作/回执引用，不创建第二份状态。
 export function createAutomationRun({
-  convId, runId, operation, pendingAutomation, launchAutomation, pendingRunRecord,
+  convId, runId, processStarted, operation, pendingAutomation, launchAutomation, pendingRunRecord,
   conversationStore, applyTasks, applyToConversation, clearProcessAndFail, persistLocalApproval,
   sameScope, markSave, cloudOwner, demoMode,
   automationActions, replayAutomation, receipts, nextAutomationId,
@@ -133,7 +135,7 @@ export function createAutomationRun({
     applyTasks(current => current.map(item => (item.id !== pending.taskId ? item : {
       ...item,
       records: (item.records ?? []).map(record => record.conversationId === convId && record.messageIndex === pending.messageIndex
-        ? { ...record, text, messageIndex: answerIndex }
+        ? { ...record, text, duration: runDurationText(Date.now() - processStarted), messageIndex: answerIndex }
         : record),
     })));
   };
@@ -145,7 +147,7 @@ export function createAutomationRun({
     applyTasks(current => current.map(item => (item.id !== pending.taskId ? item : {
       ...item,
       records: (item.records ?? []).map(record => record.conversationId === convId && record.messageIndex === pending.messageIndex
-        ? { ...record, status: "失败", text: `本轮执行失败：${reason}` }
+        ? { ...record, status: "失败", text: `本轮执行失败：${runResultPreview(reason)}`, duration: runDurationText(Date.now() - processStarted) }
         : record),
     })));
   };

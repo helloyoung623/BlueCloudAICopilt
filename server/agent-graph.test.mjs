@@ -1034,3 +1034,96 @@ test('independent input may be a labelled value; a counterexample must not be pr
   assert.equal(bad.status,'failed')
   assert.doesNotMatch(bad.answer,/文件格式为纯文本/)
 })
+
+test('长研究答复末尾列具体未覆盖维度，不复制用户全文，不把复核失败当作通过',async()=>{
+  const question='帮我做一份面向企业办公场景的 AI Agent 竞品研究，对比 Microsoft 365 Copilot、ChatGPT Business 和 Claude Team。重点关注它们如何完成复杂跨应用任务，而不仅是聊天能力。\n\n请自行拆解研究任务，从官网、官方文档和实际产品案例搜集证据，逐一比较：文件与知识库访问、跨应用执行、任务规划、权限审批、自动化以及产物交付。明确哪些功能已正式可用、哪些仍有限制或处于预览阶段。对存在冲突或找不到证据的信息，继续查证，不要自行补全。\n\n最后结合我们的企业办公智能体产品，给出 3 个最值得优先改进的能力、实际用户场景、实现难点和优先级，并为关键结论附上可打开的原始来源链接。不要只给功能列表，要给出有依据的产品决策。'
+  const {ctx,ctxCalled}=fakeCtx({
+    taskJson:async messages=>{
+      const data=JSON.parse(messages[1].content)
+      if(!data.tasks) return 'invalid'
+      const target=data.tasks.find(t=>t.goal.includes('权限审批'))
+      return JSON.stringify({checks:[{id:target.id,done:false,missing:['权限审批','产物交付']}]})
+    },
+    callModel:async()=>({text:'<p>已经取得部分文件访问资料，其余尚待核实。</p>',textChunks:[],toolCalls:[]})
+  })
+  const state=await buildChatGraph(ctx).invoke(initialChatState({lastUserContent:question,activeToolNames:[]},[{role:'system',content:''},{role:'user',content:question}]))
+  const end=ctxCalled.emit.findLast(e=>e.event==='run.end')?.payload.text
+  assert.match(end,/以下要求未能确认完成：权限审批、产物交付/)
+  assert.match(end,/核验|核实/)
+  assert.doesNotMatch(end,/帮我做一份面向企业办公场景/)
+  assert.ok(state.tasks.some(t=>t.status!=='done'))
+})
+
+test('今日新闻正文阶段只读本轮允许的代表文章、真实网页匹配后才交给复核，定时最多两篇',async()=>{
+  const {readPage}=await import('./web-reader.mjs')
+  const {Readable}=await import('node:stream')
+  const {TODAY_NEWS_QUERIES}=await import('./tools.mjs')
+  const summary='合成测试报道说明相关工作目前正在调查中，确认结果后会公开进一步安排，现阶段未得出最终结论。'
+  const article='这是用于验证新闻内容阅读的合成网页资料。该报道进一步描述了调查流程和相关部门所作出的具体安排，报道强调结论需要等待后续核验。此段为额外正文，不属于搜索摘要，仅用于确认程序确实能够读取网页文字而非复制标题。'
+  const sources=[
+    {title:'国内代表报道合成标题',url:'https://publisher-one.news-site.com/articles/one',summary,publisher:'媒体一'},
+    {title:'国际代表报道合成标题',url:'https://publisher-two.news-site.com/articles/two',summary,publisher:'媒体二'},
+    {title:'科技代表报道合成标题',url:'https://publisher-three.news-site.com/articles/three',summary,publisher:'媒体三'},
+    {title:'未经授权的合成来源',url:'https://publisher-four.news-site.com/articles/four',summary,publisher:'媒体四'},
+    {title:'含访问凭证的合成来源',url:'https://publisher-five.news-site.com/articles/five?access_token=synthetic',summary,publisher:'媒体五'},
+  ]
+  for(const scheduled of [false,true]) {
+    let checked=0
+    const requests=[]
+    const {ctx,ctxCalled}=fakeCtx({
+      scheduled,toolRemainingMs:()=>90_000,reportRemainingMs:()=>90_000,
+      callModel:async ({messages,tools})=>{
+        assert.equal(tools,undefined)
+        assert.ok(messages.some(m=>m.role==='tool'&&String(m.content).includes(article.slice(0,30))))
+        return {text:'<p>报道目前正在调查中，尚未得出最终结论。</p>',textChunks:[],toolCalls:[]}
+      },
+      checkNewsSummary:async (_draft,log)=>{
+        checked++
+        const reads=log.filter(t=>t.newsArticle===true&&t.name==='read_url')
+        assert.equal(reads.length,scheduled?2:3)
+        assert.equal(reads.filter(t=>t.ok).length,2)
+        assert.ok(reads.filter(t=>t.ok).every(t=>t.output.text.includes(article.slice(0,30))))
+        return '<ul><li>报道表示调查仍在进行，结论尚未公示。</li></ul>'
+      },
+    })
+    const state=initialChatState({scheduled,lastUserContent:'今天发生了哪些大事？',activeToolNames:['web_search']},[{role:'user',content:'今天发生了哪些大事？'}])
+    state.flags={...state.flags,todayNewsBatch:true,todayNewsFallback:true,researchChecked:true}
+    state.step=1
+    state.toolLog=sources.map((item,i)=>({name:'web_search',ok:true,output:{category:TODAY_NEWS_QUERIES[i],results:[item]}}))
+    state.collectedSources=sources.filter((_,i)=>i!==3).map(({title,url})=>({title,url,kind:'web'}))
+    const reader=(url,options)=>readPage(url,{...options,transport:async target=>{
+      requests.push(target.href)
+      const item=sources.find(s=>s.url===target.href)
+      assert.ok(item)
+      const body='<html><article><h1>'+item.title+'</h1><p>'+item.summary+'</p><p>'+article.repeat(2)+'</p></article></html>'
+      const response=Readable.from([Buffer.from(target.hostname.startsWith('publisher-three')?'登录后阅读。'+body:body)])
+      response.statusCode=200;response.headers={'content-type':'text/html; charset=utf-8'}
+      return response
+    }})
+    await buildChatGraph(ctx,{newsArticleReader:reader}).invoke(state)
+    assert.deepEqual(requests,sources.slice(0,scheduled?2:3).map(s=>s.url))
+    assert.equal(checked,1)
+    const content=ctxCalled.emit.findLast(e=>e.event==='run.end')?.payload.text
+    assert.match(content,/实际读取并匹配了 2 篇公开新闻网页的正文摘录/)
+    assert.match(content,/其余报道仅依据摘要/)
+    assert.match(content,/报道发布时间不一定是事件发生时间/)
+    assert.equal(ctxCalled.emit.filter(e=>e.event==='tool.call'&&e.payload.name==='read_url').length,scheduled?2:3)
+  }
+})
+
+test('今日新闻阅读预算不足或用户禁止联网时零请求，已读标记不冒充摘要',async()=>{
+  const {readNewsArticles,newsArticleNote,articleExcerpt}=await import('./news-article-read.mjs')
+  const item={title:'合成新闻标题',url:'https://publisher-one.news-site.com/articles/one',summary:'这是用于演示的真实额外摘要信息。'}
+  for(const question of ['今天发生了哪些大事？','今天发生了哪些大事？不要联网']) {
+    const state=initialChatState({lastUserContent:question,activeToolNames:['web_search']},[])
+    state.toolLog=[{name:'web_search',ok:true,output:{results:[item]}}]
+    state.collectedSources=[{title:item.title,url:item.url,kind:'web'}]
+    const ctx=fakeCtx({toolRemainingMs:()=>question.includes('不要')?90_000:19_999}).ctx
+    const result=await readNewsArticles(ctx,state,{reader:async()=>assert.fail('本轮不应发送网页请求')})
+    assert.equal(result.toolLog.length,1)
+    assert.match(newsArticleNote(result.toolLog),/仅依据今日发布的报道摘要/)
+  }
+  assert.equal(articleExcerpt({url:item.url,text:'无相关内容'.repeat(100)},item,4000),null)
+  assert.equal(articleExcerpt({url:item.url,text:(item.title+item.summary).repeat(15)},item,4000),null)
+  assert.equal(articleExcerpt({url:item.url,text:(item.title+item.summary).repeat(8)+' 登录后阅读。'},item,4000),null)
+})

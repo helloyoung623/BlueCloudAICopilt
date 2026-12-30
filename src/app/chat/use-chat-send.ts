@@ -521,7 +521,7 @@ export function useChatSend({
         settleRunRecord, failRunRecord, isAutomationRejected, handleAutomationToolResult,
         completeAutomation, readPendingCard, clearPendingCards, takePendingCard,
       } = createAutomationRun({
-        convId, runId, operation, pendingAutomation, launchAutomation, pendingRunRecord,
+        convId, runId, processStarted, operation, pendingAutomation, launchAutomation, pendingRunRecord,
         conversationStore, applyTasks, applyToConversation, clearProcessAndFail, persistLocalApproval,
         sameScope, markSave: saveEvidence.mark, cloudOwner: reportOwner, demoMode,
         ...automationReplay,

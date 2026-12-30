@@ -1,6 +1,7 @@
 import { continuesAutomationCreation, detectIntent, requestsAutomationCreation } from './intent.mjs'
 import { riskOf, testToolsEnabled } from './tool-policy.mjs'
 import { userUrls } from './web-reader.mjs'
+import { forbidsWebResearch, forbidsAllWeb } from './research-task-profile.mjs'
 
 // 模式只取服务端校验过的身份及入口。模型可见的 schema 是候选集，执行还要核对意图和来源。
 const scheduledReads = new Set(['get_current_time', 'calculate', 'get_weather', 'web_search', 'read_url', 'stock_quote'])
@@ -32,9 +33,10 @@ export function toolAccess(state, ctx = {}) {
   const names = new Set(Array.isArray(input.activeToolNames) ? input.activeToolNames : [])
   const text = input.lastUserContent ?? ''
   const readOnly = flags.repair || toolLog.some(t => t.name === 'read_url' && t.ok)
-  const urls = userUrls(text)
+  const urls = forbidsAllWeb(text) ? [] : userUrls(text)
   const enabled = name => names.has(name) && (!ctx.toolNames || ctx.toolNames.has(name))
     && modeAllows(name, input) && (!readOnly || riskOf(name) === 'read')
+    && (name !== 'web_search' || !forbidsWebResearch(text))
     && (name !== 'load_skill' || ctx.skillToolEnabled === true)
   const mayCreate = enabled('create_automation') && !flags.automationBlocked
     && (!input.continuation || input.continuation.source === 'automation')
@@ -47,7 +49,7 @@ export function toolAccess(state, ctx = {}) {
   const canReadSource = url => enabled('web_search') && typeof url === 'string' && Boolean(url)
   const readableUrls = [...urls, ...collectedSources.filter(s => s.kind === 'web' && canReadSource(s.url)).map(s => s.url)]
   function allows(name, args) {
-    if (name === 'read_url') return modeAllows(name, input)
+    if (name === 'read_url') return modeAllows(name, input) && !forbidsAllWeb(text)
       && (args ? readableUrls.includes(args.url) : readableUrls.length > 0)
     if (!enabled(name)) return false
     if (name === 'create_automation') return automationAllowed

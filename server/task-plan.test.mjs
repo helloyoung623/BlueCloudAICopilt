@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { needsPlan, planTasks, reviewTasks } from './task-plan.mjs'
+import { needsPlan, planTasks, reviewTasks, describeTaskGaps } from './task-plan.mjs'
 
 test('简单请求跳过规划，模型不可用时保留原始目标，不能误报完成', async () => {
   const question = '计算净利润，然后分析风险'
@@ -111,3 +111,79 @@ test('repeating instructions or quoting unrelated prose is not coverage',async()
   data.checks.forEach(c=>{c.evidence='已全部完成'})
   assert.ok((await simulate(data)).reviewed.every(t=>t.status==='missing'))
 })
+
+const longResearch = '帮我做一份面向企业办公场景的 AI Agent 竞品研究，对比 Microsoft 365 Copilot、ChatGPT Business 和 Claude Team。重点关注它们如何完成复杂跨应用任务，而不仅是聊天能力。\n\n请自行拆解研究任务，从官网、官方文档和实际产品案例搜集证据，逐一比较：文件与知识库访问、跨应用执行、任务规划、权限审批、自动化以及产物交付。明确哪些功能已正式可用、哪些仍有限制或处于预览阶段。对存在冲突或找不到证据的信息，继续查证，不要自行补全。\n\n最后结合我们的企业办公智能体产品，给出 3 个最值得优先改进的能力、实际用户场景、实现难点和优先级，并为关键结论附上可打开的原始来源链接。不要只给功能列表，要给出有依据的产品决策。'
+
+test('长企业竞品研究的规划模型 JSON 不完整时，保留各完整要求而不是前五片段加整个尾部', async()=>{
+  const options=[]
+  const ctx={isClosed:()=>false,toolRemainingMs:()=>100_000,reportRemainingMs:()=>100_000,taskJson:async(_messages,o)=>{options.push(o);return '{"tasks":['}}
+  const tasks=await planTasks(ctx,longResearch)
+  assert.ok(tasks.length>=7)
+  assert.ok(tasks.some(t=>t.goal.includes('文件与知识库访问、跨应用执行、任务规划、权限审批、自动化以及产物交付')))
+  assert.ok(tasks.some(t=>t.goal.includes('实现难点和优先级')&&t.kind==='deliver'))
+  assert.ok(tasks.some(t=>t.goal.includes('不要自行补全')&&t.kind==='must'))
+  const clean=s=>s.replace(/[。！？!?\s]+/g,'')
+  assert.equal(clean(tasks.map(t=>t.goal).join('')),clean(longResearch))
+  assert.deepEqual(options,[{longRequest:true,scheduledDeep:false,maxTokens:1800,timeoutMs:12_000}])
+})
+
+test('明确缺项仅显示原要求中的具体维度，并区分复核不可靠或虚构维度', async()=>{
+  const ctx={isClosed:()=>false,taskJson:async()=> 'invalid'}
+  const tasks=await planTasks(ctx,longResearch)
+  const target=tasks.find(t=>t.goal.includes('权限审批'))
+  const other=tasks.find(t=>t.goal.includes('正式可用'))
+  const reviewed=await reviewTasks({...ctx,taskJson:async()=>JSON.stringify({checks:[
+    {id:target.id,done:false,missing:['权限审批','产物交付','不存在的需求','帮我做一份面向企业办公场景的 AI Agent 竞品研究']},
+    {id:other.id,done:true,evidence:'没有出现的虚构证据'},
+  ]})},{tasks,toolLog:[],input:{lastUserContent:longResearch}},'<p>这里只提供经过核实的部分文件访问情况。</p>')
+  assert.equal(reviewed[target.id-1].status,'missing')
+  assert.equal(reviewed[other.id-1].status,'missing')
+  const summary=describeTaskGaps(reviewed,{longRequest:true})
+  assert.deepEqual(summary.missing,['权限审批','产物交付'])
+  assert.equal(summary.hasUnverified,true)
+  assert.doesNotMatch(JSON.stringify(summary),/帮我做一份|不存在的需求|虚构证据/)
+})
+
+test('长研究复核可看到原来10000字之后的有效证据；真正截断时不冒充具体缺项', async()=>{
+  const ctx={isClosed:()=>false,taskJson:async()=> 'invalid'}
+  const tasks=await planTasks(ctx,longResearch)
+  const target=tasks.find(t=>t.goal.includes('正式可用'))
+  const evidence='正式可用范围已列出，预览阶段有单独说明'
+  let reviewInput
+  const reviewer={...ctx,taskJson:async(messages)=>{reviewInput=JSON.parse(messages[1].content);return JSON.stringify({checks:[{id:target.id,done:true,evidence}]})}}
+  const reviewed=await reviewTasks(reviewer,{tasks,toolLog:[],input:{lastUserContent:longResearch}},'甲'.repeat(10_001)+evidence)
+  assert.ok(reviewInput.answer.includes(evidence))
+  assert.equal(reviewed[target.id-1].status,'done')
+  const truncated=await reviewTasks({...ctx,taskJson:async(messages)=>{
+    reviewInput=JSON.parse(messages[1].content)
+    return JSON.stringify({checks:[{id:target.id,done:false,missing:['正式可用']}]})
+  }},{tasks,toolLog:[],input:{lastUserContent:longResearch}},'甲'.repeat(24_001)+evidence)
+  assert.equal(reviewInput.answerTruncated,true)
+  assert.equal(truncated[target.id-1].status,'missing')
+  assert.equal(truncated[target.id-1].reviewState,'unverified')
+  assert.ok(!describeTaskGaps(truncated,{longRequest:true}).missing.includes('正式可用'))
+})
+
+test('长任务结构化检查预算不足时不额外消耗时间，也不宣布全部完成', async()=>{
+  let attempts=0
+  const ctx={isClosed:()=>false,toolRemainingMs:()=>5_500,reportRemainingMs:()=>100_000,taskJson:async()=>{attempts++;return '{}'}}
+  const tasks=await planTasks(ctx,longResearch)
+  const reviewed=await reviewTasks(ctx,{tasks,toolLog:[],input:{lastUserContent:longResearch}},'已有部分答案。')
+  assert.equal(attempts,0)
+  assert.ok(reviewed.every(t=>t.status!=='done'))
+  assert.deepEqual(describeTaskGaps(reviewed,{longRequest:true}).missing,[])
+})
+
+test("短文本但明确深度任务允许7项规划，完整性审阅能看到长答复后段",async()=>{
+ const goals=['深入研究企业AI','比较费用','分析权限','核对证据','识别风险','检查自动化','列出建议'];
+ const question=goals.join('。')+'。';
+ const opts=[];
+ const ctx={isClosed:()=>false,toolRemainingMs:()=>100000,reportRemainingMs:()=>100000,
+   taskJson:async(messages,o)=>{opts.push(o);return JSON.stringify({objects:[],tasks:goals.map(goal=>({goal,kind:'goal',anchor:goal.slice(-2),dependsOn:[]}))})}};
+ const tasks=await planTasks(ctx,question);
+ assert.equal(tasks.length,7);
+ assert.equal(opts[0].maxTokens,1800);
+ let seen;
+ await reviewTasks({...ctx,taskJson:async(messages)=>{seen=JSON.parse(messages[1].content);return '{"checks":[]}' }},{input:{lastUserContent:question},tasks,toolLog:[]},'证据'.repeat(5500)+'末尾实际建议');
+ assert.ok(seen.answer.includes('末尾实际建议'));
+});

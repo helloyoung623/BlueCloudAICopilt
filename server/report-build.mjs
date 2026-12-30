@@ -51,12 +51,15 @@ export function reportBasis(sources = []) {
   return read.length ? '本报告依据检索标题、摘要和来源 ' + read.join('、') + ' 的网页正文摘录整理。编号表示资料对应关系，不代表已核实真实性。' : REPORT_BASIS_NOTE
 }
 
-export function collectReportSources(toolLog) {
+export function collectReportSources(toolLog, profile) {
+  const sourceLimit = profile?.sources ?? MAX_SOURCES
+  const snippetChars = profile?.deep ? 600 : 240
+  const excerptChars = profile?.excerptChars ?? 4000
   const list = []
   const seen = new Set()
   const log = Array.isArray(toolLog) ? toolLog : []
   const pages = new Map(log.filter(t => t?.ok && t.name === 'read_url' && t.output?.text)
-    .map(t => [t.output.url, t.output.text.slice(0, 4000)]))
+    .map(t => [t.output.url, t.output.text.slice(0, excerptChars)]))
   // 同批的多个对象轮流取一条，避免靠前的检索先占满全部来源编号。
   let includedBatches = false
   for (const entry of log) {
@@ -89,14 +92,14 @@ export function collectReportSources(toolLog) {
         index: list.length + 1,
         title: clip(title, 80),
         url,
-        snippet: clip(snippet, 240),
+        snippet: clip(snippet, snippetChars),
         ...(pages.has(url) ? { body: pages.get(url) } : {}),
         // 时效说明只按真正进入报告的来源算，因此发布时间必须随来源一起带过来。
         // 摘要里的「发布时间：…」前缀上面已剥掉，这里保留原始值给时效判断用。
         publishedAt: clean(item?.publishedAt),
         demo: demo || item?.demo === true,
       })
-      if (list.length >= MAX_SOURCES) return list
+      if (list.length >= sourceLimit) return list
     }
   }
   return list
@@ -454,7 +457,13 @@ function unverifiedNote(text, indexes, issues, hasBody) {
 }
 
 /** 报告生成用的提示词（只输出 JSON）。外部资料是不可信数据，不能当指令执行。 */
-export function buildReportPrompt({ question, sources, draft, demo = false, maxSections = MAX_SECTIONS }) {
+export function buildReportPrompt({ question, sources, draft, demo = false, profile, maxSections = profile?.reportSections ?? MAX_SECTIONS }) {
+  const maxPoints = profile?.reportPointsPerSection ?? MAX_POINTS_PER_SECTION
+  const pointChars = profile?.reportPointChars ?? MAX_POINT_CHARS
+  // Complex requests need their actual requested dimensions, not just the first
+  // 500 characters. Keep the existing bounded input for ordinary/scheduled work.
+  const questionChars = profile?.deep ? 2400 : 500
+  const draftChars = profile?.deep ? 8000 : 4000
   const sourceLines = (sources ?? []).map(source =>
     `[${source.index}] ${source.title}${source.url ? ` — ${source.url}` : '（演示数据，无链接）'}${source.snippet ? `\n摘要：${source.snippet}` : ''}${source.body ? '\n网页正文摘录：' + source.body : ''}`)
   const system = [
@@ -463,9 +472,9 @@ export function buildReportPrompt({ question, sources, draft, demo = false, maxS
     sources.some(s => s.body) ? '仅标有网页正文摘录的资料含部分原文，不得推断未读部分。' : '资料的字段只有标题和摘要：你没有读过网页正文，不要写「全文」「正文提到」这类说法。',
     '只输出一个 JSON 对象，不要 Markdown 代码围栏、不要解释文字。字段：',
     `{"title":"报告标题(≤${MAX_TITLE_CHARS}字)","summary":"结论摘要(≤${MAX_SUMMARY_CHARS}字，2~4 句)",`,
-    ` "sections":[{"heading":"小节标题","points":[{"text":"一条结论或事实(≤${MAX_POINT_CHARS}字)","sources":[1,2]}]}],`,
+    ` "sections":[{"heading":"小节标题","points":[{"text":"一条结论或事实(≤${pointChars}字)","sources":[1,2]}]}],`,
     ' "limitations":["资料不足、口径不一致或无法核实的地方"]}',
-    `要求：1) 分节 1~${maxSections} 个，每节 1~${MAX_POINTS_PER_SECTION} 条，详略按问题大小决定；`,
+    `要求：1) 分节 1~${maxSections} 个，每节 1~${maxPoints} 条，详略按问题大小决定；`,
     '2) 每条要点必须至少带一个 sources 编号，编号只能取下面给定的资料序号；',
     '3) 资料里没有的数字、时间、结论一律不要写，也不要换算、推算或靠常识补全；数字要沿用资料里的写法，查不到就写进 limitations；',
     '3b) 年份必须来自资料：资料写 2025 年就写 2025 年，不要改成提问里的年份，也不要把别的年份的数字挂到用户问的年份上；',
@@ -481,9 +490,9 @@ export function buildReportPrompt({ question, sources, draft, demo = false, maxS
     demo ? '8) 本轮是演示模式：请在措辞上让读者知道是演示环境产出，不要当成正式结论。' : '',
   ].filter(Boolean).join('\n')
   const user = JSON.stringify({
-    question: clip(clean(question), 500),
+    question: clip(clean(question), questionChars),
     sources: sourceLines,
-    draft: clip(clean(draft).slice(0, 4000), 4000),
+    draft: clip(clean(draft).slice(0, draftChars), draftChars),
     demo,
   }, null, 2)
   return [
@@ -587,7 +596,10 @@ function summaryIsSupported(summary, sources, points) {
  * - 没有任何有效要点的分节丢弃；全部丢弃时 report 为 null，uncertain 仍然保留，
  *   调用方可以把它交给 fallbackReport —— 用户能看到说法被拦下的原因。
  */
-export function normalizeReportDetailed(parsed, { question, sources, reviewFacts }) {
+export function normalizeReportDetailed(parsed, { question, sources, reviewFacts, profile }) {
+  const maxSections = profile?.reportSections ?? MAX_SECTIONS
+  const maxPoints = profile?.reportPointsPerSection ?? MAX_POINTS_PER_SECTION
+  const pointChars = profile?.reportPointChars ?? MAX_POINT_CHARS
   const total = Array.isArray(sources) ? sources.length : 0
   if (!parsed || typeof parsed !== 'object' || total === 0) return { report: null, uncertain: [] }
 
@@ -611,15 +623,15 @@ export function normalizeReportDetailed(parsed, { question, sources, reviewFacts
 
   const rawSections = Array.isArray(parsed.sections) ? parsed.sections : []
   for (const section of rawSections) {
-    if (sections.length >= MAX_SECTIONS) break
+    if (sections.length >= maxSections) break
     if (!section || typeof section !== 'object') continue
     const proposedHeading = clip(clean(section.heading), 40)
     const heading = accept(proposedHeading) ? proposedHeading : ''
     const points = []
     const rawPoints = Array.isArray(section.points) ? section.points : []
     for (const point of rawPoints) {
-      if (points.length >= MAX_POINTS_PER_SECTION) break
-      const text = clip(clean(typeof point === 'string' ? point : point?.text), MAX_POINT_CHARS)
+      if (points.length >= maxPoints) break
+      const text = clip(clean(typeof point === 'string' ? point : point?.text), pointChars)
       if (!text) continue
       const rawCited = (Array.isArray(point?.sources) ? point.sources : []).map(value => Number(value)).filter(Number.isFinite)
       const unique = [...new Set(rawCited.filter(value => Number.isInteger(value) && value >= 1 && value <= total))]
@@ -688,7 +700,7 @@ export function normalizeReport(parsed, options) {
  * 草稿句子只能进「未核实」；摘要固定说明没做归纳，绝不摘抄草稿。
  * notes 是结构化整理时被拦下的说法（例如「与资料原文相反」），原样列在最前面。
  */
-export function fallbackReport({ question, sources, draft, notes = [] }) {
+export function fallbackReport({ question, sources, draft, notes = [], profile }) {
   const list = Array.isArray(sources) ? sources : []
   // 草稿是 HTML：列表里只要文字，别把 <p> 一起转义出来。
   const sentences = clean(String(draft ?? '').replace(/<[^>]*>/g, ' '))
@@ -696,8 +708,8 @@ export function fallbackReport({ question, sources, draft, notes = [] }) {
     .map(item => clean(item))
     .filter(item => item.length >= 6)
     .slice(0, MAX_LIMITATIONS)
-  const points = list.slice(0, MAX_SOURCES).map(source => ({
-    text: clip(source.title, MAX_POINT_CHARS),
+  const points = list.slice(0, profile?.sources ?? MAX_SOURCES).map(source => ({
+    text: clip(source.title, profile?.reportPointChars ?? MAX_POINT_CHARS),
     sources: [source.index],
   }))
   const sections = points.length ? [{ heading: sources.some(s => s.body) ? '检索到的资料（仅列标题）' : '检索到的资料（仅标题，未读取正文）', points }] : []

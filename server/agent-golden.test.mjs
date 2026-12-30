@@ -312,10 +312,10 @@ const SCENARIOS = [
   },
   {
     name: 'news-summary',
+    external: url => ['news.google.com','www.bing.com'].includes(url.hostname) ? new Response(RSS_TODAY) : externalFetch(url),
     body: { model: 'deepseek', modelToken: FULL_TOKEN, messages: [{ role: 'user', content: '今天有什么新闻' }] },
     chat: i => {
-      if (i === 0) return stream(toolDelta([{ id: 'nw-1', name: 'web_search', args: { query: '今日新闻', freshness: 'today' } }]), 'tool_calls')
-      if (i === 1) return stream({ content: '<p>某国官员称，调查已经结束。</p>' })
+      if (i === 0) return stream({ content: '<p>某国官员称，调查已经结束。</p>' })
       return stream({ content: '<ul><li>某国官员称正在调查相关传闻，核实后将公布结果。</li></ul>' })
     },
   },
@@ -815,3 +815,36 @@ test('选中 AI 摘录：真实聊天处理器将完整选区传到模型并保�
   assert.ok(request.messages.some(m=>m.role==='assistant'&&m.content==='前文。蓝色适合。后文。'))
   assert.match(request.messages[0].content,/不是|仅是本轮参考数据/)
 })
+
+test('真实普通聊天入口：三个独立竞品首搜并发，精准补查后合并回答', async () => {
+ const question='帮我做一份面向企业办公场景的 AI Agent 竞品研究，对比 Microsoft 365 Copilot、ChatGPT Business 和 Claude Team。重点关注它们如何完成复杂跨应用任务，而不仅是聊天能力。\n\n请自行拆解研究任务，从官网、官方文档和实际产品案例搜集证据，逐一比较：文件与知识库访问、跨应用执行、任务规划、权限审批、自动化以及产物交付。明确哪些功能已正式可用、哪些仍有限制或处于预览阶段。对存在冲突或找不到证据的信息，继续查证，不要自行补全。\n\n最后结合我们的企业办公智能体产品，给出 3 个最值得优先改进的能力、实际用户场景、实现难点和优先级，并为关键结论附上可打开的原始来源链接。不要只给功能列表，要给出有依据的产品决策。';
+ const subjects=['Microsoft 365 Copilot','ChatGPT Business','Claude Team'];
+ const initial=[],supplement=[],waiting=[];
+ const {events,rawRequests}=await runScenario({
+  body:{model:'deepseek',modelToken:FULL_TOKEN,messages:[{role:'user',content:question}]},
+  chat:()=>stream({content:'<p>对比 Microsoft 365 Copilot、ChatGPT Business 和 Claude Team：已查文件知识库访问、跨应用执行、任务规划、权限审批、自动化与产物交付。建议优先考虑真实场景中的权限控制、跨应用执行和文件交付，具体功能与限制仍应根据原始依据确认。</p>'},'stop'),
+  external:async url=>{
+   if(url.hostname!=='news.google.com')return externalFetch(url);
+   const q=url.searchParams.get('q')??'';
+   const index=subjects.findIndex(x=>q.includes(x));
+   assert.ok(index>=0,q);
+   const extra=q.includes('权限审批');
+   const snippet='用于测试的独立公开产品资料，涵盖文件知识库访问、跨应用执行、任务规划、自动化、产物交付与功能支持。'+(index!==2||extra?'权限审批':'');
+   const response=()=>new Response('<rss><channel><item><title>'+subjects[index]+'产品资料'+(extra?'审批':'能力')+'</title><link>https://example.com/competitor-'+index+(extra?'-approval':'')+'</link><pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate><description>'+snippet+'</description></item></channel></rss>');
+   if(extra){supplement.push(q);return response();}
+   initial.push(q);
+   return new Promise(resolve=>{waiting.push(()=>resolve(response()));if(waiting.length===3)waiting.forEach(fn=>fn());});
+  },
+ });
+ assert.equal(initial.length,3);
+ assert.equal(supplement.length,1);
+ assert.match(supplement[0],/Claude Team.*权限审批/);
+ const searches=events.filter(e=>e.event==='tool.call'&&e.data.name==='web_search');
+ assert.equal(searches.length,2);
+ assert.ok(searches[0].data.label.includes('Microsoft 365 Copilot')&&searches[0].data.label.includes('ChatGPT Business')&&searches[0].data.label.includes('Claude Team'));
+ assert.ok(!events.filter(e=>e.event==='plan.summary').some(e=>e.data.text?.includes('再补充一些')));
+ const final=events.find(e=>e.event==='run.end');
+ assert.match(final.data.text,/Microsoft 365 Copilot/);
+ assert.equal(final.data.sources.filter(x=>x.kind==='web').length,4);
+ assert.ok(rawRequests.some(r=>r.stream===true&&r.messages.at(-1)?.content?.includes('并行检索')&&!r.tools?.some(t=>t.function?.name==='web_search')));
+});

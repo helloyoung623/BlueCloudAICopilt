@@ -7,6 +7,7 @@ const STORAGE_KEY = "wb:locale";
 
 const englishTranslations: Record<string, string> = {
   "听写": "Dictation",
+  "正在聆听...": "Listening...",
   "请在浏览器网站设置中开启麦克风权限": "Allow microphone access in your browser site settings",
   "请在系统设置 → 键盘中开启听写": "Turn on Dictation in System Settings → Keyboard",
   "请在系统设置中开启麦克风及语音识别权限": "Enable microphone and speech recognition in System Settings",

@@ -388,12 +388,57 @@ function broadNewsRequest(text) {
   const remaining = String(text ?? '')
     .replace(/(?:整理成|生成|输出|导出|做成|写成|形成)\s*(?:一份|一个)?\s*(?:Word|docx|PDF|Markdown|md)?\s*(?:报告|文档|文件)/gi, '')
     .replace(/附上(?:检索)?来源/g, '')
-    .replace(/今天|今日|最近|最新|新闻|资讯|要闻|头条|大事情|大事|事件|发生|值得关注|重要|重大|有哪些|有那些|哪一些|有什么|有啥|哪些|那些|什么事|什么|啥事|分析研究|研究分析|调研分析|分析调研|调研|总结|汇总|概括|整理|列出|主要|简要|重点|了|的|请|帮我|查一下|看看|介绍|告诉我|一下|情况|吗|呢|并|和|与|以及|[\s，。？！、,.?!]/g, '')
+    .replace(/今天|今日|最近|最新|新闻|资讯|要闻|头条|大事情|大事|事件|发生|值得关注|重要|重大|有哪些|有那些|哪一些|有什么|有啥|哪些|那些|什么事|什么|啥事|分析研究|研究分析|调研分析|分析调研|调研|总结|汇总|概括|整理|梳理|查询|查找|搜集|收集|搜索|列出|概览|主要|简要|重点|了|的|请|帮我|查一下|看看|介绍|告诉我|一下|情况|吗|呢|并|和|与|以及|[\s，。？！、,.?!]/g, '')
   return !remaining
 }
 
 export function isBroadTodayNewsRequest(text) {
   return todayNewsRequest(text) && broadNewsRequest(text)
+}
+
+// For broad (not topic/source/date-specific) today requests, each real query
+// receives its own tool budget and visible search event. No invented topics.
+export const TODAY_NEWS_QUERIES = Object.freeze([
+  '今日 国内 重要新闻',
+  '今日 国际 重大事件',
+  '今日 科技 产业 重要进展',
+  '今日 经济 金融 重要新闻',
+  '今日 重大公共事件 民生',
+])
+export function uniqueNewsResults(results) {
+  const urls=new Set(),titles=new Set()
+  return results.filter(item=>{
+    if(!item?.url||!item.title)return false
+    let url=item.url
+    try {
+      const parsed=new URL(url)
+      parsed.hash=''
+      for(const key of [...parsed.searchParams.keys()]) if(/^utm_|^(?:fbclid|gclid)$/i.test(key))parsed.searchParams.delete(key)
+      url=parsed.href
+    } catch {return false}
+    const title=String(item.title).replace(/（[^（）]*(?:·|\d{4}[/-])[^（）]*）$/,'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+    if(urls.has(url)||titles.has(title))return false
+    urls.add(url);titles.add(title)
+    return true
+  })
+}
+function substantiveNewsExcerpt(value,title,publisher='') {
+  let excerpt=String(value??'').replace(/\s*Continue reading(?:\.\.\.|…).*/i,'').trim()
+  for(const label of [title,publisher]) if(label)excerpt=excerpt.replaceAll(label,'').trim()
+  // A title and publisher string, timestamp alone or a repeated headline do
+  // not provide usable context. Keep actual source-provided extra material.
+  return excerpt.replace(/[\s\p{P}]/gu,'').length>=12 ? excerpt.slice(0,1000) : ''
+}
+function diverseNewsResults(results,limit) {
+  const items=uniqueNewsResults(results)
+  const publishers=new Set(),head=[],rest=[]
+  for(const item of items) {
+    let publisher=item.publisher
+    if(!publisher)try{publisher=new URL(item.url).hostname}catch{}
+    if(publishers.has(publisher))rest.push(item)
+    else{publishers.add(publisher);head.push(item)}
+  }
+  return [...head,...rest].slice(0,limit)
 }
 
 function isPublishedToday(value, now = new Date()) {
@@ -470,14 +515,15 @@ async function webSearch(query, count = 5, options = {}) {
   const today = todayNewsRequest(userText)
     || (options.freshness === 'today' && !userText)
     || (options.freshness === 'today' && /今天|今日/.test(userText) && !/历史|往年|年前/.test(userText))
-  const headlines = today && broadNewsRequest(userText || searchQuery)
+  const category = today && broadNewsRequest(userText || searchQuery) && TODAY_NEWS_QUERIES.includes(String(query).trim())
+  const headlines = today && broadNewsRequest(userText || searchQuery) && !category
   const limit = Math.min(8, Math.max(1, Number(count) || 5))
   // timeoutMs 是「这次检索总共能用多久」，不传则沿用原来的单来源 8s（普通聊天行为不变）。
   const rawTimeout = options.timeoutMs
   const deadline = rawTimeout === undefined || rawTimeout === null || !Number.isFinite(Number(rawTimeout))
     ? null
     : Date.now() + Math.max(0, Number(rawTimeout))
-  const searchOptions = { deadline, signal: options.signal ?? null, takeFallback: options.takeFallback }
+  const searchOptions = { deadline, signal: options.signal ?? null, takeFallback: options.takeFallback, requireSummary: category }
   let summarySearch = null
   let results
   try {
@@ -494,8 +540,9 @@ async function webSearch(query, count = 5, options = {}) {
   return {
     query: searchQuery,
     results,
-    ...(today ? { notice: headlines
-      ? '以下是北京时间今天发布的报道及新闻源提供的摘要，不是全文；发布时间不等于事件发生时间。仅据摘要总结，无法确认的时间和细节不要推测。'
+    ...(category?{category:searchQuery}:{}),
+    ...(today ? { notice: headlines || category
+      ? '以下是北京时间今天发布的报道及新闻源提供的摘要，不是全文；发布时间不等于事件发生时间。根据摘要说明可确认的背景、进展和影响，无法确认的时间和细节不要推测。'
       : '以下是北京时间今天发布的报道；发布时间不等于事件发生时间，只有标题不能确认事件发生日期或正文细节。' } : {}),
     ...(summarySearch?.warnings.length ? { warnings: summarySearch.warnings } : {}),
     sources: results.map(item => ({ title: item.title, url: item.url, kind: 'web' })),
@@ -521,7 +568,7 @@ async function newsSummaries(limit, searchOptions = {}) {
         .replace(/\s*Continue reading(?:\.\.\.|…).*$/i, '').trim().slice(0, 1000)
       return { title, url, publishedAt, snippet, publisher: feed.name }
     })
-    return currentNewsResults(items.filter(item => item.snippet.length >= 30), true, limit)
+    return currentNewsResults(items.filter(item => substantiveNewsExcerpt(item.snippet,item.title,item.publisher)), true, limit)
   }))
   const warnings = settled.filter(result => result.status === 'rejected')
     .map(result => result.reason?.message ?? '新闻源请求失败')
@@ -545,7 +592,7 @@ async function newsSummaries(limit, searchOptions = {}) {
     if (interrupted) throw interrupted.reason
     throw new Error(`没有获取到今天可用于总结的新闻摘要${warnings.length ? `：${warnings.join('；')}` : ''}`)
   }
-  return { results, warnings }
+  return { results:uniqueNewsResults(results), warnings }
 }
 
 async function braveSearch(searchQuery, limit, today, searchOptions = {}) {
@@ -565,8 +612,11 @@ async function braveSearch(searchQuery, limit, today, searchOptions = {}) {
     url: item.url,
     snippet: item.description,
     publishedAt: item.page_age,
+    ...(searchOptions.requireSummary?{publisher:item.profile?.name??'',summary:substantiveNewsExcerpt(item.description,item.title,item.profile?.name)}:{}),
   }))
-  return currentNewsResults(results, today, limit)
+  return searchOptions.requireSummary
+    ? diverseNewsResults(currentNewsResults(results.filter(item=>item.summary),today,100),limit)
+    : currentNewsResults(results, today, limit)
 }
 
 async function newsSearch(searchQuery, limit, options) {
@@ -613,12 +663,15 @@ async function googleNewsSearch(searchQuery, limit, { today, headlines, ...searc
     // 只有确实带来新信息（≥30 字且不含标题）才当摘要用：调研报告要按标题/摘要核对依据，
     // 没有摘要时只能靠标题，而被重复的标题补进去只会让「字面重合」虚高。
     const description = decodeXmlText(/<description>([\s\S]*?)<\/description>/.exec(item)?.[1])
-    const excerpt = description.length >= 30 && !description.includes(title) ? description : ''
+    const excerpt = searchOptions.requireSummary ? substantiveNewsExcerpt(description,title,source)
+      : description.length >= 30 && !description.includes(title) ? description : ''
     const snippet = [time ? `发布时间：${time}` : '', excerpt].filter(Boolean).join('；')
-    return { title, url: link, snippet, publishedAt: pubDate }
+    return { title, url: link, snippet, publishedAt: pubDate, ...(searchOptions.requireSummary?{publisher:source,summary:excerpt}:{}) }
   })
-  const filtered = currentNewsResults(results, today, limit)
-  if (!filtered.length) throw new Error(today ? '没有符合今日发布时间的新闻结果' : '没有返回有效新闻结果')
+  const filtered = searchOptions.requireSummary
+    ? diverseNewsResults(currentNewsResults(results.filter(item=>item.summary),today,100),limit)
+    : currentNewsResults(results,today,limit)
+  if (!filtered.length) throw new Error(today ? '没有符合今日发布时间及摘要要求的新闻结果' : '没有返回有效新闻结果')
   return filtered
 }
 
@@ -642,9 +695,14 @@ async function bingSearch(searchQuery, limit, today, searchOptions = {}) {
     const source = decodeXmlText(/<News:Source>([\s\S]*?)<\/News:Source>/.exec(item)?.[1])
     const time = pubDate ? new Date(pubDate).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : ''
     const label = source ? `${title}（${source}${time ? ' · ' + time : ''}）` : title
-    return { title: label, url: realUrl ? decodeURIComponent(realUrl) : rawLink, snippet: time ? `${time} ${snippet}` : snippet, publishedAt: pubDate }
+    const summary=searchOptions.requireSummary?substantiveNewsExcerpt(snippet,title,source):''
+    return { title: searchOptions.requireSummary?title:label, url: realUrl ? decodeURIComponent(realUrl) : rawLink,
+      snippet: time ? `${time} ${searchOptions.requireSummary?summary:snippet}` : snippet, publishedAt: pubDate,
+      ...(searchOptions.requireSummary?{publisher:source,summary}:{}) }
   })
-  const filtered = currentNewsResults(results, today, limit)
+  const filtered = searchOptions.requireSummary
+    ? diverseNewsResults(currentNewsResults(results.filter(item=>item.summary),today,100),limit)
+    : currentNewsResults(results,today,limit)
   if (!filtered.length) throw new Error(today ? 'Bing 新闻没有符合今日发布时间的结果' : 'Bing 新闻搜索没有返回结果')
   return filtered
 }
@@ -1045,10 +1103,10 @@ export async function executeTool(name, args, context = {}) {
     }
     if (name === 'read_url') {
       if (!context.readableUrls?.includes(input.url) || !context.canRead) {
-        return { ok: false, output: { error: '只可读取本轮用户或搜索结果提供的网址，每轮最多三次' } }
+        return { ok: false, output: { error: '只可在本轮读取额度内访问用户或搜索结果提供的网址' } }
       }
       try {
-        const page = await readPage(input.url, { signal, timeoutMs: context.searchTimeoutMs })
+        const page = await readPage(input.url, { signal, timeoutMs: context.searchTimeoutMs, maxTimeoutMs: context.readPageTimeoutMs, maxChars: context.readPageChars })
         return { ok: true, output: { ...page, sources: [{ title: new URL(page.url).hostname, url: page.url, kind: 'web' }] } }
       } catch {
         return { ok: false, output: { error: '未能读取网页正文，请说明资料限制，不能声称已读。' } }

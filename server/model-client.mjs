@@ -7,6 +7,7 @@ import { agentCallTimeoutMs, shouldStopAgentForReport, foregroundModelCallMs } f
 import { buildRewritePrompt } from './verify.mjs'
 import { NEWS_CHECK_SYSTEM_PROMPT } from './chat-prompts.mjs'
 import { htmlToPlain, stripPlanJson } from './chat-text.mjs'
+import { uniqueNewsResults } from './tools.mjs'
 
 /**
  * fetch 抛出时 error.message 只有一句「fetch failed」，真正原因藏在 error.cause 里
@@ -41,6 +42,9 @@ export function createModelClient(scope) {
   const blockedForTurn = new Set()
   // At most two bounded pauses per foreground turn; never spin against a provider limit.
   let rateRetries = 0
+  // One extra attempt per foreground turn after all authorized fallback models
+  // fail and the last model merely times out. No new tool dispatch, no new provider.
+  let timeoutRecoveryUsed = false
   const limitedUntil = new Map()
   const rateDelay = (header, now=Date.now()) => {
     if (header == null || !String(header).trim()) return null
@@ -106,7 +110,7 @@ export function createModelClient(scope) {
       let finishReason = null
       let sawDone = false
 
-      for await (const chunk of upstream.body) {
+      modelStream: for await (const chunk of upstream.body) {
         if (state.closed) break
         if (!firstByteAt) firstByteAt = Date.now()
         receivedBytes += chunk.length
@@ -117,7 +121,7 @@ export function createModelClient(scope) {
           const line = raw.trim()
           if (!line.startsWith('data:')) continue
           const data = line.slice(5).trim()
-          if (data === '[DONE]') { sawDone = true; meter.streamDone(); continue }
+          if (data === '[DONE]') { sawDone = true; meter.streamDone(); break modelStream }
           if (!data) continue
           let parsed
           try { parsed = JSON.parse(data) } catch { meter.streamMalformed(); continue }
@@ -148,6 +152,8 @@ export function createModelClient(scope) {
         }
       }
 
+      if (callController.signal.aborted && !controller.signal.aborted) throw callController.signal.reason
+
       // 流提前结束：既没收到 [DONE] 也没收到 finish_reason，且不是主动停止 / 整轮超时 →
       // 视为上游异常断流，抛错让 withModelFallback 换模型，绝不把半截内容当成功返回。
       if (!sawDone && finishReason === null && !controller.signal.aborted) {
@@ -166,6 +172,9 @@ export function createModelClient(scope) {
       }
       return { text, textChunks, toolCalls: calls, finishReason }
     } catch (error) {
+      // undici/stream adapters may throw a generic AbortError instead of the
+      // timer's reason. Distinguish the local attempt deadline from a stopped turn.
+      if (callController.signal.aborted && !controller.signal.aborted) error = callController.signal.reason
       // 补一条诊断：这次调用在哪个阶段、跑了多久、上游有没有开始吐字节。
       // 报告轮次靠 phase 区分「草稿被掐断」（可降级）与「报告整理超时」（走兜底报告）。
       if (error && typeof error === 'object' && !error.diagnostic) {
@@ -174,6 +183,7 @@ export function createModelClient(scope) {
           elapsedMs: Date.now() - callStartedAt,
           firstByteMs: firstByteAt ? firstByteAt - callStartedAt : null,
           receivedBytes,
+          ...(error.code === 'MODEL_CALL_TIMEOUT' ? { reason: 'MODEL_CALL_TIMEOUT' } : {}),
         }
       }
       throw error
@@ -206,6 +216,7 @@ export function createModelClient(scope) {
     // 401 / 500 / 断流不能被内部的 AGENT_BUDGET_EXHAUSTED 盖掉（盖上就等于把真实错误伪装成
     // 「预算不足、正常降级」）。只有上一次是被我们自己的截止时间掐断时，才允许走降级。
     let lastAttemptError = null
+    let lastAttemptCandidate = null
     const allowed = modelConfigs.filter(candidate=>!blockedForTurn.has(candidate))
     const candidates = allowed.length ? allowed : modelConfigs
     const ordered = preferredModel && candidates.includes(preferredModel)
@@ -235,6 +246,7 @@ export function createModelClient(scope) {
         })
       }
       attempt += 1
+      lastAttemptCandidate = candidate
       return callModelOnce(candidate, attemptOptions).then(result => {
         // Keep the successful fallback for the rest of this turn rather than
         // repeating the same failing preferred provider on every tool round.
@@ -263,6 +275,17 @@ export function createModelClient(scope) {
     try { return await withModelFallback(ordered, runCandidate, fallbackOptions) }
     catch (firstError) {
       let error=firstError
+      // Reports/scheduled runs retain their separate policies. A one-model
+      // foreground chat used to terminate at precisely the first call deadline.
+      // Retry just this buffered call once if another useful call fits; all
+      // receipts and authorization context remain untouched.
+      const recoveryLeft = (scope.ctx?.toolRemainingMs?.() ?? 0) - reserveMs
+      if (!scheduled && !budget && !timeoutRecoveryUsed && error?.code === 'MODEL_CALL_TIMEOUT'
+          && lastAttemptCandidate && !fallbackOptions.isAborted()
+          && Number.isFinite(recoveryLeft) && recoveryLeft >= 10_000) {
+        timeoutRecoveryUsed = true
+        try { return await runCandidate(lastAttemptCandidate) } catch (next) { error = next }
+      }
       // A 429 is rejected before a model result; resuming this call never repeats a tool.
       while (!scheduled && error?.code===429 && rateRetries<2 && !fallbackOptions.isAborted()) {
         const eligible=ordered.filter(c=>!blockedForTurn.has(c)&&limitedUntil.has(c))
@@ -296,8 +319,13 @@ export function createModelClient(scope) {
   }
 
   async function checkNewsSummary(previous, log, question, conversation) {
-    const sources = log.filter(entry => entry.name === 'web_search' && entry.ok)
-      .flatMap(entry => entry.output?.results ?? [])
+    const sources = uniqueNewsResults(log.filter(entry => entry.name === 'web_search' && entry.ok)
+      .flatMap(entry => (entry.output?.results ?? []).map(item=>({...item,...(entry.output?.category?{category:entry.output.category}:{})}))))
+    const articleBodies=new Map(log.filter(entry=>entry.name==='read_url'&&entry.newsArticle===true&&entry.ok&&entry.output?.text).map(entry=>[entry.output.url,entry.output]))
+    for(const source of sources){
+      const body=articleBodies.get(source.url)
+      if(body){source.body=body.text;source.bodyTruncated=body.truncated}
+    }
     const options = {
       messages: [
         { role: 'system', content: NEWS_CHECK_SYSTEM_PROMPT },
