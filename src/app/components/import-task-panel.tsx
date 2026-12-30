@@ -43,7 +43,7 @@ function IconButton({ icon, label, onClick }: { icon: string; label: string; onC
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+      className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
     >
       <img src={icon} alt="" className="size-[16px]" />
     </button>
@@ -56,7 +56,7 @@ function RowStatusLine({ task }: { task: ImportTask }) {
   const { t } = useLocale();
   if (task.status === "uploading") {
     return (
-      <span className="flex items-center gap-[var(--bc-space-s1)]">
+      <span className="flex items-center gap-[var(--bc-space-4)]">
         <img src="/assets/attachment-loading.svg" alt="" className="size-[16px] animate-spin" />
         <span className="text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] text-[color:var(--bc-content-color-default)]">{t("上传中")}</span>
       </span>
@@ -82,7 +82,7 @@ function TaskRow({ task, onRetry }: { task: ImportTask; onRetry: (id: string) =>
   const failed = task.status === "failed";
   return (
     <div
-      className={`flex h-[56px] shrink-0 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] transition-colors ${failed ? "bg-[var(--bc-bg-gray-default)] hover:bg-[var(--bc-bg-gray-hover)]" : "bg-[var(--bc-bg-gray-default)]"}`}
+      className={`flex h-[56px] shrink-0 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] transition-colors ${failed ? "bg-[var(--bc-bg-gray-default)] hover:bg-[var(--bc-bg-gray-hover)]" : "bg-[var(--bc-bg-gray-default)]"}`}
     >
       <span className="relative flex size-[32px] shrink-0 items-center justify-center">
         <img src={getAttachmentIcon((task.name.split(".").pop() ?? "").toLowerCase())} alt="" className="size-[32px]" />
@@ -98,14 +98,14 @@ function TaskRow({ task, onRetry }: { task: ImportTask; onRetry: (id: string) =>
           type="button"
           aria-label={`${t("重试")} ${task.name}`}
           onClick={() => onRetry(task.id)}
-          className="mr-[var(--bc-space-s1)] flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+          className="mr-[var(--bc-space-4)] flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <img src={HEAD_ICONS.refresh} alt="" className="size-[16px]" />
         </button>
       )}
       {/* 完成行：右侧完成图标（9540:10217），与重试图标同一右侧基线 */}
       {task.status === "done" && (
-        <span className="mr-[var(--bc-space-s1)] flex size-[24px] shrink-0 items-center justify-center">
+        <span className="mr-[var(--bc-space-4)] flex size-[24px] shrink-0 items-center justify-center">
           <img src={HEAD_ICONS.done} alt={t("已完成")} className="size-[16px]" />
         </span>
       )}
@@ -140,9 +140,9 @@ export function ImportTaskPanel({ tasks, collapsed, onToggleCollapsed, onRetry, 
     return (
       <section
         aria-label={t("文件导入面板")}
-        className="fixed bottom-[32px] right-[32px] z-50 flex w-[256px] flex-col rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+        className="fixed bottom-[32px] right-[32px] z-50 flex w-[256px] flex-col rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
       >
-        <div className="flex items-center gap-[var(--bc-space-s3)] px-[var(--bc-space-s4)] py-[var(--bc-space-s2)]">
+        <div className="flex items-center gap-[var(--bc-space-12)] px-[var(--bc-space-16)] py-[var(--bc-space-8)]">
           <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{title}</span>
           <IconButton icon={HEAD_ICONS.expand} label={t("展开文件导入面板")} onClick={onToggleCollapsed} />
         </div>
@@ -153,9 +153,9 @@ export function ImportTaskPanel({ tasks, collapsed, onToggleCollapsed, onRetry, 
   return (
     <section
       aria-label={t("文件导入面板")}
-      className="fixed bottom-[32px] right-[32px] z-50 flex max-h-[400px] w-[360px] flex-col rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+      className="fixed bottom-[32px] right-[32px] z-50 flex max-h-[400px] w-[360px] flex-col rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
-      <div className="flex shrink-0 items-center gap-[var(--bc-space-s3)] px-[var(--bc-space-s4)] py-[var(--bc-space-s2)]">
+      <div className="flex shrink-0 items-center gap-[var(--bc-space-12)] px-[var(--bc-space-16)] py-[var(--bc-space-8)]">
         <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{title}</span>
         {hasFailed && <IconButton icon={HEAD_ICONS.refresh} label={t("全部重试")} onClick={onRetryAll} />}
         <IconButton icon={HEAD_ICONS.collapse} label={t("收起文件导入面板")} onClick={onToggleCollapsed} />
@@ -164,7 +164,7 @@ export function ImportTaskPanel({ tasks, collapsed, onToggleCollapsed, onRetry, 
       </div>
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
         {/* 列表上内边距 4px（Figma 9540:10224 / 9544:34255：padding 4px 16px 16px） */}
-        <div className="flex flex-col gap-[var(--bc-space-s3)] px-[var(--bc-space-s4)] pt-[var(--bc-space-s1)] pb-[var(--bc-space-s4)]">
+        <div className="flex flex-col gap-[var(--bc-space-12)] px-[var(--bc-space-16)] pt-[var(--bc-space-4)] pb-[var(--bc-space-16)]">
           {tasks.map(task => <TaskRow key={task.id} task={task} onRetry={onRetry} />)}
         </div>
       </div>

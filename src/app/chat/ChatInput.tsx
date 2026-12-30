@@ -253,7 +253,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
     >
       {agentRunning ? (
         <div className="flex size-[30px] items-center justify-center rounded-[var(--bc-radius-full)] bg-[var(--bc-bg-color-low-default)] group-hover:bg-[var(--bc-bg-color-low-hover)] group-active:bg-[var(--bc-bg-color-low-pressed)]">
-          <span className="block size-[12px] rounded-[var(--bc-radius-r1)] bg-[#1e63f5]" />
+          <span className="block size-[12px] rounded-[var(--bc-radius-2)] bg-[#1e63f5]" />
         </div>
       ) : loading ? (
         <div className="flex size-[30px] items-center justify-center rounded-[var(--bc-radius-full)] bg-[var(--bc-bg-gray-disabled)]" aria-hidden>
@@ -727,9 +727,9 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
       </div>
     )}
     <PopoverAnchor asChild>
-    <div ref={cardRef} className={`relative isolate flex w-full flex-col overflow-hidden rounded-[var(--bc-radius-r6)] border border-[var(--bc-line-gray-default)] bg-[var(--bc-bg-gray-container)] ${shadowed ? "shadow-[0_0_12px_rgba(0,0,0,0.08)]" : "shadow-none"}`} style={{ maxHeight: cardMaxHeight }}>
+    <div ref={cardRef} className={`relative isolate flex w-full flex-col overflow-hidden rounded-[var(--bc-radius-20)] border border-[var(--bc-line-gray-default)] bg-[var(--bc-bg-gray-container)] ${shadowed ? "shadow-[0_0_12px_rgba(0,0,0,0.08)]" : "shadow-none"}`} style={{ maxHeight: cardMaxHeight }}>
       <div
-        className="flex min-h-0 flex-1 flex-col px-[var(--bc-space-s3)] pt-[var(--bc-space-s3)] pb-[var(--bc-space-s3)]"
+        className="flex min-h-0 flex-1 flex-col px-[var(--bc-space-12)] pt-[var(--bc-space-12)] pb-[var(--bc-space-12)]"
         onPointerDown={event => {
           const target = event.target as HTMLElement;
           if (target.tagName === "TEXTAREA" || target.closest("button")) return;
@@ -782,7 +782,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
                     data-input-token={token.kind}
                     data-token-start={token.start}
                     data-token-end={token.end}
-                    className="group relative pointer-events-auto inline-flex h-[22px] cursor-text items-center gap-[var(--bc-space-s1)] whitespace-nowrap align-top"
+                    className="group relative pointer-events-auto inline-flex h-[22px] cursor-text items-center gap-[var(--bc-space-4)] whitespace-nowrap align-top"
                     style={{ color: token.color }}
                     onMouseDown={event => {
                       if (event.button !== 0) return;
@@ -804,7 +804,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
                     <span
                       aria-hidden
                       data-token-hover-bg
-                      className="pointer-events-none absolute inset-y-0 -left-[2px] -right-[2px] rounded-[var(--bc-radius-r2)] opacity-0 transition-opacity duration-100 group-hover:opacity-100"
+                      className="pointer-events-none absolute inset-y-0 -left-[2px] -right-[2px] rounded-[var(--bc-radius-4)] opacity-0 transition-opacity duration-100 group-hover:opacity-100"
                       style={{ backgroundColor: tokenHoverBackground(token) }}
                     />
                     {/* hover 整个 token（含 icon/logo）出现同色 close 图标，覆盖在 icon 位置；点两下才删除 */}
@@ -901,9 +901,9 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
             )}
             {/* 原生 placeholder 无法嵌入图标，用覆盖层实现「文字 + 4px + 斜杠图标 + 4px + 文字」 */}
             {showSlashHint && value === "" && (
-              <div data-input-placeholder className="pointer-events-none absolute left-0 top-0 z-40 flex h-[22px] w-full items-center gap-[var(--bc-space-s1)] whitespace-nowrap text-[length:var(--bc-font-size-default-s3)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-quaternary)]" aria-hidden>
+              <div data-input-placeholder className="pointer-events-none absolute left-0 top-0 z-40 flex h-[22px] w-full items-center gap-[var(--bc-space-4)] whitespace-nowrap text-[length:var(--bc-font-size-default-s3)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-quaternary)]" aria-hidden>
                 <span>{slashPrefix}</span>
-                <img src="/assets/input-slash.svg" alt="" className={`size-[18px] shrink-0${slashIconTightLeft ? " -ml-[var(--bc-space-s1)]" : ""}`} />
+                <img src="/assets/input-slash.svg" alt="" className={`size-[18px] shrink-0${slashIconTightLeft ? " -ml-[var(--bc-space-4)]" : ""}`} />
                 <span>{t("调用技能、专家或连接器")}</span>
               </div>
             )}
@@ -918,8 +918,8 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
         </div>
         <div className="h-[36px] shrink-0" />
       </div>
-      <div ref={toolbarRef} className="flex shrink-0 items-center gap-[var(--bc-space-s7)] px-[var(--bc-space-s2)] pb-[var(--bc-space-s2)] pr-[46px]">
-        <div className="relative flex min-w-0 items-center gap-[var(--bc-space-s2)]">
+      <div ref={toolbarRef} className="flex shrink-0 items-center gap-[var(--bc-space-32)] px-[var(--bc-space-8)] pb-[var(--bc-space-8)] pr-[46px]">
+        <div className="relative flex min-w-0 items-center gap-[var(--bc-space-8)]">
         <AddContentMenu
           hasProject={hasProject}
           onAddFiles={onAddFiles}

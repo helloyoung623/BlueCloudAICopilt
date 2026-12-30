@@ -33,7 +33,7 @@ export function ListPageSearch({ value, onValueChange, placeholder, ariaLabel, n
   return (
     <>
       {/* 常规 256 宽；空间不足时（如自动化详情展开后列表列变窄）允许收缩到 160，避免整行溢出被右侧详情栏盖住 */}
-      <div className={`ml-auto h-[32px] w-[256px] min-w-[160px] shrink items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-gray-default)] pl-[var(--bc-space-s2)] pr-[var(--bc-space-s4)] ${forceNarrow ? "hidden" : "hidden min-[800px]:flex"}`}>
+      <div className={`ml-auto h-[32px] w-[256px] min-w-[160px] shrink items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-4)] bg-[var(--bc-bg-gray-default)] pl-[var(--bc-space-8)] pr-[var(--bc-space-16)] ${forceNarrow ? "hidden" : "hidden min-[800px]:flex"}`}>
         <img src={searchIcon} alt="" className="size-[16px] shrink-0" />
         <input
           value={value}
@@ -55,9 +55,9 @@ export function ListPageSearch({ value, onValueChange, placeholder, ariaLabel, n
           </button>
         )}
       </div>
-      <div className={`flex min-w-0 flex-1 items-center justify-end gap-[var(--bc-space-s3)] ${forceNarrow ? "" : "min-[800px]:hidden"}`}>
+      <div className={`flex min-w-0 flex-1 items-center justify-end gap-[var(--bc-space-12)] ${forceNarrow ? "" : "min-[800px]:hidden"}`}>
         {open ? (
-          <div className="flex h-[32px] min-w-0 flex-1 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-gray-default)] pl-[var(--bc-space-s2)] pr-[var(--bc-space-s2)]">
+          <div className="flex h-[32px] min-w-0 flex-1 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-4)] bg-[var(--bc-bg-gray-default)] pl-[var(--bc-space-8)] pr-[var(--bc-space-8)]">
             <img src={searchIcon} alt="" className="size-[16px] shrink-0" />
             <input
               ref={narrowSearchInputRef}
@@ -90,7 +90,7 @@ export function ListPageSearch({ value, onValueChange, placeholder, ariaLabel, n
             type="button"
             aria-label={ariaLabel}
             onClick={() => setOpen(true)}
-            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)] active:bg-[var(--bc-bg-gray-pressed)]"
+            className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)] active:bg-[var(--bc-bg-gray-pressed)]"
           >
             <img src="/assets/project-search-btn.svg" alt="" className="size-[20px]" />
           </button>
@@ -101,7 +101,7 @@ export function ListPageSearch({ value, onValueChange, placeholder, ariaLabel, n
 }
 
 // 列表页页头：标题 20px/28 Medium + 共享搜索 + 操作按钮插槽（响应式由插槽内按钮自行控制）
-export function ListPageHeader({ title, query, onQueryChange, searchPlaceholder, searchAriaLabel, narrowSearchPlaceholder, pbClass = "pb-[var(--bc-space-s4)]", compactSearch = false, children }: {
+export function ListPageHeader({ title, query, onQueryChange, searchPlaceholder, searchAriaLabel, narrowSearchPlaceholder, pbClass = "pb-[var(--bc-space-16)]", compactSearch = false, children }: {
   title: string;
   query: string;
   onQueryChange: (value: string) => void;
@@ -115,7 +115,7 @@ export function ListPageHeader({ title, query, onQueryChange, searchPlaceholder,
   children?: React.ReactNode;
 }) {
   return (
-    <header className={`flex shrink-0 items-center gap-[var(--bc-space-s3)] pl-[var(--bc-space-none)] pr-[var(--bc-space-none)] pt-[var(--bc-space-none)] ${pbClass}`}>
+    <header className={`flex shrink-0 items-center gap-[var(--bc-space-12)] pl-[var(--bc-space-none)] pr-[var(--bc-space-none)] pt-[var(--bc-space-none)] ${pbClass}`}>
       <h1 className="min-w-fit shrink-0 text-[length:var(--bc-font-size-default-s4)] font-medium leading-[var(--bc-line-height-default-h4)] tracking-[0.02px] text-[color:var(--bc-content-primary)]">
         {title}
       </h1>

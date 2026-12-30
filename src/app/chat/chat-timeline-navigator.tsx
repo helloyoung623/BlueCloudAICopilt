@@ -246,7 +246,7 @@ function ChatTimelineNavigator({ scrollRef, rounds, onJump }: ChatTimelineNaviga
             右缘与容器对齐，容器由 24px 向左展开到 248px，故卡片只需淡入 + 微滑。 */}
         <div
           aria-hidden
-          className={`ctn-animated pointer-events-none absolute inset-0 origin-right rounded-[var(--bc-radius-r4)] border border-[var(--ctn-border)] bg-[var(--ctn-surface)] shadow-[0_0_12px_0_rgba(0,0,0,0.08)] transition-[opacity,transform] ease-out ${expanded ? "translate-x-0 opacity-100" : "translate-x-[8px] opacity-0"}`}
+          className={`ctn-animated pointer-events-none absolute inset-0 origin-right rounded-[var(--bc-radius-12)] border border-[var(--ctn-border)] bg-[var(--ctn-surface)] shadow-[0_0_12px_0_rgba(0,0,0,0.08)] transition-[opacity,transform] ease-out ${expanded ? "translate-x-0 opacity-100" : "translate-x-[8px] opacity-0"}`}
           style={{ transitionDuration: `${TIMELINE_EXPAND_DURATION}ms` }}
         />
 
@@ -254,7 +254,7 @@ function ChatTimelineNavigator({ scrollRef, rounds, onJump }: ChatTimelineNaviga
             行 = [提问文本 | gap 8px | 刻度]，逐行水平对齐且只有一处纵向滚动条。 */}
         <div
           ref={trackRef}
-          className={`ctn-animated relative flex flex-col overflow-y-auto overflow-x-hidden transition-[padding] ease-out ${expanded ? "px-[var(--bc-space-s2)] py-[var(--bc-space-s2)]" : "p-[var(--bc-space-none)]"}`}
+          className={`ctn-animated relative flex flex-col overflow-y-auto overflow-x-hidden transition-[padding] ease-out ${expanded ? "px-[var(--bc-space-8)] py-[var(--bc-space-8)]" : "p-[var(--bc-space-none)]"}`}
           style={{ maxHeight: `${TIMELINE_MAX_HEIGHT_VH}vh`, transitionDuration: `${TIMELINE_EXPAND_DURATION}ms` }}
         >
           {rounds.map((round, index) => {
@@ -272,7 +272,7 @@ function ChatTimelineNavigator({ scrollRef, rounds, onJump }: ChatTimelineNaviga
                 onClick={() => handleJump(index)}
                 onMouseEnter={() => setHoveredIndex(index)}
                 onMouseLeave={() => setHoveredIndex(null)}
-                className={`ctn-animated group relative flex w-full shrink-0 items-center justify-end gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] transition-[height,padding,background-color] ${isHovered && expanded ? "bg-[var(--ctn-row-hover)]" : "bg-transparent"} ${expanded ? "px-[var(--bc-space-s2)]" : "px-[var(--bc-space-none)]"}`}
+                className={`ctn-animated group relative flex w-full shrink-0 items-center justify-end gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] transition-[height,padding,background-color] ${isHovered && expanded ? "bg-[var(--ctn-row-hover)]" : "bg-transparent"} ${expanded ? "px-[var(--bc-space-8)]" : "px-[var(--bc-space-none)]"}`}
                 style={{ height: `${rowHeight}px`, transitionDuration: `${TIMELINE_EXPAND_DURATION}ms` }}
               >
                 {/* 提问文本（Text Regular/T2 14/22，0.38；激活 T2 Medium/0.88）。

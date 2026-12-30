@@ -40,7 +40,7 @@ function ExtensionUseButton({ name, actionAttr, onUse }: {
           event.stopPropagation();
           onUse();
         }}
-        className="pointer-events-none flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none hover:bg-[var(--bc-bg-gray-hover)]"
+        className="pointer-events-none flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none hover:bg-[var(--bc-bg-gray-hover)]"
       >
         <img src="/assets/200cc.svg" alt="" className="size-[16px]" />
       </button>
@@ -63,11 +63,11 @@ function ExpertCard({ expert, onOpen, onAdd }: { expert: ExpertCardInfo; onOpen:
           onOpen();
         }
       }}
-      className="group flex min-w-0 cursor-pointer items-center gap-[var(--bc-space-s3)] rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] p-[calc(var(--bc-space-s3)_-_1px)] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)] focus-visible:border-transparent focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
+      className="group flex min-w-0 cursor-pointer items-center gap-[var(--bc-space-12)] rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] p-[calc(var(--bc-space-12)_-_1px)] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)] focus-visible:border-transparent focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
     >
       <span
         aria-hidden
-        className="flex size-[40px] shrink-0 items-center justify-center rounded-[var(--bc-radius-r3)]"
+        className="flex size-[40px] shrink-0 items-center justify-center rounded-[var(--bc-radius-8)]"
         style={{ backgroundColor: expert.iconBg }}
       >
         <img src={expert.icon} alt="" className="size-[20px]" />
@@ -104,9 +104,9 @@ function SkillCard({ skill, onOpen, onAdd }: { skill: SkillCardInfo; onOpen: () 
           onOpen();
         }
       }}
-      className="group flex min-w-0 cursor-pointer items-center gap-[var(--bc-space-s3)] rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] p-[calc(var(--bc-space-s3)_-_1px)] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)] focus-visible:border-transparent focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
+      className="group flex min-w-0 cursor-pointer items-center gap-[var(--bc-space-12)] rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] p-[calc(var(--bc-space-12)_-_1px)] transition-colors hover:border-transparent hover:bg-[var(--bc-bg-gray-hover)] focus-visible:border-transparent focus-visible:bg-[var(--bc-bg-gray-hover)] focus-visible:outline-none"
     >
-      <img src={skill.icon} alt="" className="size-[40px] shrink-0 rounded-[var(--bc-radius-r3)]" style={{ backgroundColor: skillIconBackground(skill.icon) }} />
+      <img src={skill.icon} alt="" className="size-[40px] shrink-0 rounded-[var(--bc-radius-8)]" style={{ backgroundColor: skillIconBackground(skill.icon) }} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
           {t(skill.name)}
@@ -133,7 +133,7 @@ function ExtensionsEmpty({ label }: { label: string }) {
         <div className="mb-[-80px] size-[320px] shrink-0 overflow-hidden">
           <img src="/assets/projects-empty-design.png" alt={t(label)} className="size-[320px] max-w-none object-cover" />
         </div>
-        <div className="flex w-full flex-col items-center justify-center gap-[var(--bc-space-s1)] pb-[var(--bc-space-s7)]">
+        <div className="flex w-full flex-col items-center justify-center gap-[var(--bc-space-4)] pb-[var(--bc-space-32)]">
           <p className="whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">
             {t(label)}
           </p>
@@ -225,15 +225,15 @@ export function ExtensionsView({ tab, onTabChange, onCreateWithAssistant, onUseE
     : (kind === "skill" ? "暂无技能" : "暂无专家");
 
   return (
-    <main className="relative min-h-0 flex-1 overflow-y-auto bg-white px-[var(--bc-space-s4)] [scrollbar-gutter:stable] min-[800px]:px-[var(--bc-space-s6)] min-[800px]:pt-[var(--bc-space-s8)]">
+    <main className="relative min-h-0 flex-1 overflow-y-auto bg-white px-[var(--bc-space-16)] [scrollbar-gutter:stable] min-[800px]:px-[var(--bc-space-24)] min-[800px]:pt-[var(--bc-space-48)]">
       <div className="mx-auto flex min-h-full w-full max-w-[960px] flex-col pb-[40px]">
         {/* 页头：左侧页签，右侧搜索 + 创建按钮（与项目列表页的 ListPageHeader 同一套响应式交互） */}
         {/* 固定 48px 高（32 内容 + 16 底部间距）：切换到无搜索/创建按钮的「连接器」页签时高度不变，避免整页上下抖动 */}
-        <header className="flex h-[48px] shrink-0 items-center gap-[var(--bc-space-s3)] pb-[var(--bc-space-s4)]">
+        <header className="flex h-[48px] shrink-0 items-center gap-[var(--bc-space-12)] pb-[var(--bc-space-16)]">
           <div
             role="tablist"
             aria-label={t("技能·专家·连接器")}
-            className="flex min-w-fit shrink-0 items-center gap-[var(--bc-space-s6)]"
+            className="flex min-w-fit shrink-0 items-center gap-[var(--bc-space-24)]"
           >
             {EXTENSIONS_TABS.map(item => {
               const selected = activeTab.id === item.id;
@@ -268,7 +268,7 @@ export function ExtensionsView({ tab, onTabChange, onCreateWithAssistant, onUseE
                 type="button"
                 data-extensions-create=""
                 onClick={() => onCreateWithAssistant(kind)}
-                className="hidden shrink-0 cursor-pointer items-center justify-center gap-[var(--bc-space-s2)] overflow-hidden rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[5px] hover:bg-[var(--bc-bg-color-full-hover)] min-[560px]:flex"
+                className="hidden shrink-0 cursor-pointer items-center justify-center gap-[var(--bc-space-8)] overflow-hidden rounded-[var(--bc-radius-4)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-16)] py-[5px] hover:bg-[var(--bc-bg-color-full-hover)] min-[560px]:flex"
               >
                 <img src="/assets/c136c.svg" alt="" className="shrink-0" />
                 <span className="whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)]">
@@ -281,7 +281,7 @@ export function ExtensionsView({ tab, onTabChange, onCreateWithAssistant, onUseE
                 aria-label={t(createLabel)}
                 data-extensions-create-compact=""
                 onClick={() => onCreateWithAssistant(kind)}
-                className="hidden size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-color-low-hover)] active:bg-[var(--bc-bg-color-low-pressed)] max-[559px]:flex"
+                className="hidden size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-color-low-hover)] active:bg-[var(--bc-bg-color-low-pressed)] max-[559px]:flex"
               >
                 <img src="/assets/project-add-circle.svg" alt="" className="size-[20px]" />
               </button>
@@ -299,7 +299,7 @@ export function ExtensionsView({ tab, onTabChange, onCreateWithAssistant, onUseE
             visibleSkills.length === 0 ? (
               <ExtensionsEmpty label={emptyLabel} />
             ) : (
-              <div className="grid grid-cols-1 gap-[var(--bc-space-s4)] min-[640px]:grid-cols-2">
+              <div className="grid grid-cols-1 gap-[var(--bc-space-16)] min-[640px]:grid-cols-2">
                 {visibleSkills.map(skill => (
                   <SkillCard
                     key={skill.id}
@@ -315,7 +315,7 @@ export function ExtensionsView({ tab, onTabChange, onCreateWithAssistant, onUseE
             visibleExperts.length === 0 ? (
               <ExtensionsEmpty label={emptyLabel} />
             ) : (
-              <div className="grid grid-cols-1 gap-[var(--bc-space-s4)] min-[640px]:grid-cols-2">
+              <div className="grid grid-cols-1 gap-[var(--bc-space-16)] min-[640px]:grid-cols-2">
                 {visibleExperts.map(expert => (
                   <ExpertCard
                     key={expert.id}

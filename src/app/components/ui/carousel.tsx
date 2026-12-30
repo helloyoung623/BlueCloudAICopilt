@@ -163,7 +163,7 @@ function CarouselItem({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="carousel-item"
       className={cn(
         "min-w-0 shrink-0 grow-0 basis-full",
-        orientation === "horizontal" ? "pl-[var(--bc-space-s4)]" : "pt-[var(--bc-space-s4)]",
+        orientation === "horizontal" ? "pl-[var(--bc-space-16)]" : "pt-[var(--bc-space-16)]",
         className,
       )}
       {...props}

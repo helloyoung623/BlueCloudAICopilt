@@ -35,7 +35,7 @@ function SlidePanel({ visible, onClose, children }: {
   return (
     <div
       // @container：弹层宽度随对话区变化，内容按容器宽度换行（窄了改两列）
-      className="@container fixed left-1/2 z-50 flex flex-col bg-white rounded-[var(--bc-radius-r5)]"
+      className="@container fixed left-1/2 z-50 flex flex-col bg-white rounded-[var(--bc-radius-16)]"
       style={{
         // 弹层贴在「对话区」（侧栏右边那块）里：
         //   --nav-width = 左侧导航占掉的宽度（收起时 0）
@@ -61,7 +61,7 @@ function SlidePanel({ visible, onClose, children }: {
 function CloseBtn({ onClick, label }: { onClick: () => void; label: string }) {
   const { t } = useLocale();
   return (
-    <button onClick={onClick} aria-label={t(label)} className="w-[24px] h-[24px] flex items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)] shrink-0 cursor-pointer">
+    <button onClick={onClick} aria-label={t(label)} className="w-[24px] h-[24px] flex items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)] shrink-0 cursor-pointer">
       <svg width="11" height="11" viewBox="0 0 10.371 10.371" fill="none">
         <path d={svgPanel.p28244cc0} fill="black" fillOpacity="0.88" />
       </svg>
@@ -76,9 +76,9 @@ function PanelFooter({ onConfirm }: {
 }) {
   const { t } = useLocale();
   return (
-    <div className="shrink-0 px-[var(--bc-space-s4)] py-[var(--bc-space-s4)] flex flex-wrap items-center gap-[var(--bc-space-s4)] bg-[rgba(255,255,255,0.92)] border-t border-[var(--bc-line-gray-light)]">
+    <div className="shrink-0 px-[var(--bc-space-16)] py-[var(--bc-space-16)] flex flex-wrap items-center gap-[var(--bc-space-16)] bg-[rgba(255,255,255,0.92)] border-t border-[var(--bc-line-gray-light)]">
       <div aria-hidden className="min-w-[140px] flex-1" />
-      <button onClick={onConfirm} className="bg-[var(--bc-bg-color-full-default)] text-[color:var(--bc-content-fixed-white-primary)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] font-normal px-[var(--bc-space-s4)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] rounded-[var(--bc-radius-r3)] cursor-pointer hover:opacity-90 transition-opacity">
+      <button onClick={onConfirm} className="bg-[var(--bc-bg-color-full-default)] text-[color:var(--bc-content-fixed-white-primary)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] font-normal px-[var(--bc-space-16)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] rounded-[var(--bc-radius-8)] cursor-pointer hover:opacity-90 transition-opacity">
         {t("确认")}
       </button>
     </div>
@@ -90,9 +90,9 @@ function PanelFooter({ onConfirm }: {
 function OptionItem({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
   const { t } = useLocale();
   return (
-    <div onClick={onClick} className="relative rounded-[var(--bc-radius-r3)] cursor-pointer min-w-0">
-      <div aria-hidden className={`absolute inset-0 rounded-[var(--bc-radius-r3)] border pointer-events-none ${selected ? "border-[var(--bc-line-color-default)]" : "border-[var(--bc-line-gray-default)]"}`} />
-      <div className="flex items-center px-[var(--bc-space-s3)] py-[var(--bc-space-s2)] gap-[10px]">
+    <div onClick={onClick} className="relative rounded-[var(--bc-radius-8)] cursor-pointer min-w-0">
+      <div aria-hidden className={`absolute inset-0 rounded-[var(--bc-radius-8)] border pointer-events-none ${selected ? "border-[var(--bc-line-color-default)]" : "border-[var(--bc-line-gray-default)]"}`} />
+      <div className="flex items-center px-[var(--bc-space-12)] py-[var(--bc-space-8)] gap-[10px]">
         <span className="text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] whitespace-nowrap">{t(label)}</span>
       </div>
     </div>
@@ -102,9 +102,9 @@ function OptionItem({ label, selected, onClick }: { label: string; selected: boo
 function GridItem({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
   const { t } = useLocale();
   return (
-    <div onClick={onClick} className="relative rounded-[var(--bc-radius-r3)] cursor-pointer">
-      <div aria-hidden className={`absolute inset-0 rounded-[var(--bc-radius-r3)] border pointer-events-none ${selected ? "border-[var(--bc-line-color-default)]" : "border-[var(--bc-line-gray-default)]"}`} />
-      <div className="px-[var(--bc-space-s3)] py-[var(--bc-space-s2)]">
+    <div onClick={onClick} className="relative rounded-[var(--bc-radius-8)] cursor-pointer">
+      <div aria-hidden className={`absolute inset-0 rounded-[var(--bc-radius-8)] border pointer-events-none ${selected ? "border-[var(--bc-line-color-default)]" : "border-[var(--bc-line-gray-default)]"}`} />
+      <div className="px-[var(--bc-space-12)] py-[var(--bc-space-8)]">
         <span className="text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] whitespace-nowrap">{t(label)}</span>
       </div>
     </div>
@@ -152,7 +152,7 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection
   return (
     <SlidePanel visible={visible} onClose={onClose}>
       {/* header */}
-      <div className="shrink-0 px-[var(--bc-space-s4)] pt-[var(--bc-space-s4)] pb-[var(--bc-space-s2)]">
+      <div className="shrink-0 px-[var(--bc-space-16)] pt-[var(--bc-space-16)] pb-[var(--bc-space-8)]">
         <div className="flex items-center justify-between">
           <span className="text-[length:var(--bc-font-size-default-s3)] font-medium leading-[var(--bc-line-height-default-h3)] text-[color:var(--bc-content-primary)]">{t("确认制作需求")}</span>
           <CloseBtn label="关闭需求确认" onClick={onClose} />
@@ -161,11 +161,11 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection
       </div>
 
       {/* body */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto min-h-0 px-[var(--bc-space-s4)] pb-[var(--bc-space-s4)] flex flex-col gap-[var(--bc-space-s4)]">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto min-h-0 px-[var(--bc-space-16)] pb-[var(--bc-space-16)] flex flex-col gap-[var(--bc-space-16)]">
         {/* 视觉风格 */}
-        <div className="flex flex-col gap-[var(--bc-space-s3)]">
+        <div className="flex flex-col gap-[var(--bc-space-12)]">
           <span className="text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{t("视觉风格")}</span>
-          <div className="grid grid-cols-2 gap-[var(--bc-space-s3)] @min-[520px]:grid-cols-3">
+          <div className="grid grid-cols-2 gap-[var(--bc-space-12)] @min-[520px]:grid-cols-3">
             <OptionItem label="科技现代" selected={style === "科技现代"} onClick={() => setStyle("科技现代")} />
             <OptionItem label="商务风"   selected={style === "商务风"}   onClick={() => setStyle("商务风")} />
             <OptionItem label="XXX"      selected={style === "XXX"}      onClick={() => setStyle("XXX")} />
@@ -178,15 +178,15 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection
                 type="button"
                 ref={moreStylesTriggerRef}
                 onClick={openMoreStyles}
-                className={`relative flex w-full items-center justify-between rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s3)] py-[var(--bc-space-s2)] text-left cursor-pointer ${moreStylesOpen ? "bg-[var(--bc-bg-gray-hover)]" : "bg-white"}`}
+                className={`relative flex w-full items-center justify-between rounded-[var(--bc-radius-8)] px-[var(--bc-space-12)] py-[var(--bc-space-8)] text-left cursor-pointer ${moreStylesOpen ? "bg-[var(--bc-bg-gray-hover)]" : "bg-white"}`}
               >
                 <span className="text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{t("更多")}</span>
                 <svg width="10" height="12" viewBox="0 0 5.30321 9.19243" fill="none" className="-scale-x-100"><path d={svgPanel.p5e65780} fill="black" fillOpacity="0.38" /></svg>
-                <span aria-hidden className="absolute inset-0 rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] pointer-events-none" />
+                <span aria-hidden className="absolute inset-0 rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-default)] pointer-events-none" />
               </button>
               {moreStylesOpen && (
                 <OperationMenu anchor={moreStylesTriggerRef.current}
-                  className="w-[192px] rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s2)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+                  className="w-[192px] rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-8)] py-[var(--bc-space-8)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
                   onMouseEnter={openMoreStyles}
                   onMouseLeave={deferCloseMoreStyles}
                 >
@@ -196,7 +196,7 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection
                       type="button"
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={() => { setStyle(option); setMoreStylesOpen(false); }}
-                      className={`flex w-full items-center justify-between rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] transition-colors ${style === option ? "" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
+                      className={`flex w-full items-center justify-between rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] transition-colors ${style === option ? "" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
                     >
                       <span>{t(option)}</span>
                       {style === option && <span aria-hidden className="text-[length:var(--bc-font-size-default-s3)] leading-[16px] text-[color:var(--bc-content-color-default)]">✓</span>}
@@ -209,9 +209,9 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection
         </div>
 
         {/* 演示场景 */}
-        <div className="flex flex-col gap-[var(--bc-space-s3)]">
+        <div className="flex flex-col gap-[var(--bc-space-12)]">
           <span className="text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{t("演示场景（可多选）")}</span>
-          <div className="grid grid-cols-2 gap-[var(--bc-space-s3)] @min-[520px]:grid-cols-3">
+          <div className="grid grid-cols-2 gap-[var(--bc-space-12)] @min-[520px]:grid-cols-3">
             {["商业路演", "内部汇报", "其他"].map(s => (
               <OptionItem key={s} label={s} selected={scenes.includes(s)} onClick={() => toggle(scenes, s, setScenes)} />
             ))}
@@ -219,9 +219,9 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection
         </div>
 
         {/* 受众对象 */}
-        <div className="flex flex-col gap-[var(--bc-space-s3)]">
+        <div className="flex flex-col gap-[var(--bc-space-12)]">
           <span className="text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{t("受众对象（可多选）")}</span>
-          <div className="grid grid-cols-2 gap-[var(--bc-space-s3)] @min-[520px]:grid-cols-3">
+          <div className="grid grid-cols-2 gap-[var(--bc-space-12)] @min-[520px]:grid-cols-3">
             {["投资人", "管理层", "客户", "团队成员", "其他"].map(s => (
               <GridItem key={s} label={s} selected={audience.includes(s)} onClick={() => toggle(audience, s, setAudience)} />
             ))}
@@ -229,9 +229,9 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection
         </div>
 
         {/* 页数 */}
-        <div className="flex flex-col gap-[var(--bc-space-s3)]">
+        <div className="flex flex-col gap-[var(--bc-space-12)]">
           <span className="text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{t("页数")}</span>
-          <div className="grid grid-cols-2 gap-[var(--bc-space-s3)] @min-[520px]:grid-cols-3">
+          <div className="grid grid-cols-2 gap-[var(--bc-space-12)] @min-[520px]:grid-cols-3">
             {(["5～8页", "8～12页", "12～18页"] as PptPageCount[]).map(s => (
               <OptionItem key={s} label={s} selected={pages === s} onClick={() => setPages(s as "5～8页" | "8～12页" | "12～18页")} />
             ))}
@@ -239,11 +239,11 @@ function RequirementPanel({ visible, onClose, onConfirm, initialPages, selection
         </div>
 
         {/* 补充说明 */}
-        <div className="flex flex-col gap-[var(--bc-space-s3)]">
+        <div className="flex flex-col gap-[var(--bc-space-12)]">
           <span className="text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{t("其他需求")}</span>
-          <div className="relative rounded-[var(--bc-radius-r3)] h-[40px]">
-            <div aria-hidden className="absolute inset-0 rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] pointer-events-none" />
-            <input className="w-full h-full px-[var(--bc-space-s3)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] placeholder:text-[color:var(--bc-content-quaternary)] bg-transparent outline-none" placeholder={t("请输入您想强调的关键数据、特定观点或特殊要求…")} value={notes} onChange={event => onSelectionChange({ notes: event.target.value })} />
+          <div className="relative rounded-[var(--bc-radius-8)] h-[40px]">
+            <div aria-hidden className="absolute inset-0 rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-default)] pointer-events-none" />
+            <input className="w-full h-full px-[var(--bc-space-12)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] placeholder:text-[color:var(--bc-content-quaternary)] bg-transparent outline-none" placeholder={t("请输入您想强调的关键数据、特定观点或特殊要求…")} value={notes} onChange={event => onSelectionChange({ notes: event.target.value })} />
           </div>
         </div>
       </div>
@@ -266,13 +266,13 @@ function VisualizationSubmenu({ onSelect, anchor, onMouseEnter, onMouseLeave }: 
   const { t } = useLocale();
   const styles = ["智能匹配", "折线图", "柱状图", "饼图"];
   return (
-    <OperationMenu submenu anchor={anchor} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave} className="w-[168px] rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s2)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+    <OperationMenu submenu anchor={anchor} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave} className="w-[168px] rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-8)] py-[var(--bc-space-8)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
       {styles.map((style, index) => (
         <button
           key={style}
           type="button"
           onClick={event => { event.stopPropagation(); onSelect(style); }}
-          className="flex w-full items-center justify-between rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[7px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
+          className="flex w-full items-center justify-between rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[7px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <span className="text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{t(style)}</span>
           {index === 0 && <span className="text-[color:var(--bc-content-color-default)]">✓</span>}
@@ -304,11 +304,11 @@ function PresentationMenu({ mode, onChange, onClose, anchor }: {
     if (closeVisualTimer.current) clearTimeout(closeVisualTimer.current);
   }, []);
   return (
-    <OperationMenu anchor={anchor} className="w-[304px] rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s2)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+    <OperationMenu anchor={anchor} className="w-[304px] rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-8)] py-[var(--bc-space-8)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
       <button
         type="button"
         onClick={event => { event.stopPropagation(); onChange("smart"); onClose(); }}
-        className="flex w-full items-start gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] p-[var(--bc-space-s2)] text-left hover:bg-[var(--bc-bg-gray-hover)]"
+        className="flex w-full items-start gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] p-[var(--bc-space-8)] text-left hover:bg-[var(--bc-bg-gray-hover)]"
       >
         <span className={`mt-[5px] flex size-[16px] shrink-0 items-center justify-center rounded-[var(--bc-radius-full)] border ${mode === "smart" ? "border-[var(--bc-line-color-default)]" : "border-[rgba(0,0,0,0.26)]"}`}>
           {mode === "smart" && <span className="size-[8px] rounded-[var(--bc-radius-full)] bg-[#1e63f5]" />}
@@ -322,14 +322,14 @@ function PresentationMenu({ mode, onChange, onClose, anchor }: {
         <button
           type="button"
           onClick={event => { event.stopPropagation(); onChange("visual"); onClose(); }}
-          className="flex w-full items-start gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] p-[var(--bc-space-s2)] text-left hover:bg-[var(--bc-bg-gray-hover)]"
+          className="flex w-full items-start gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] p-[var(--bc-space-8)] text-left hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <span className={`mt-[5px] flex size-[16px] shrink-0 items-center justify-center rounded-[var(--bc-radius-full)] border ${mode === "visual" ? "border-[var(--bc-line-color-default)]" : "border-[rgba(0,0,0,0.26)]"}`}>
             {mode === "visual" && <span className="size-[8px] rounded-[var(--bc-radius-full)] bg-[#1e63f5]" />}
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{t("可视化呈现")}</span>
-            <span className="block max-w-[220px] break-words pr-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-secondary)] font-normal">{t("把数据、流程和知识概念转成直观图表可视化")}</span>
+            <span className="block max-w-[220px] break-words pr-[var(--bc-space-8)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-secondary)] font-normal">{t("把数据、流程和知识概念转成直观图表可视化")}</span>
           </span>
           <span className="mt-[5px] text-[color:var(--bc-content-quaternary)]">›</span>
         </button>
@@ -353,11 +353,11 @@ function OutlinePageCard({ page, presentation, onPresentationChange }: {
 
   return (
     <div
-      className="bg-[var(--bc-bg-gray-default)] relative rounded-[var(--bc-radius-r3)] shrink-0 w-full"
+      className="bg-[var(--bc-bg-gray-default)] relative rounded-[var(--bc-radius-8)] shrink-0 w-full"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => { setHovered(false); if (!menuOpen) setMenuOpen(false); }}
     >
-      <div className="flex flex-col gap-[var(--bc-space-s2)] items-start p-[var(--bc-space-s2)]">
+      <div className="flex flex-col gap-[var(--bc-space-8)] items-start p-[var(--bc-space-8)]">
         <div className="relative w-full min-h-[20px]">
           <p className="font-normal leading-[var(--bc-line-height-default-h1)] text-[length:var(--bc-font-size-default-s1)] text-[color:var(--bc-content-tertiary)] tracking-[0.012px] whitespace-nowrap">{locale === "en" ? page.pageLabel.replace("第", "Page ").replace("页", "") : page.pageLabel}</p>
           {showControl && (
@@ -366,7 +366,7 @@ function OutlinePageCard({ page, presentation, onPresentationChange }: {
                 ref={presentationTriggerRef}
                 type="button"
                 onClick={event => { event.stopPropagation(); setMenuOpen(value => !value); }}
-                className={`flex items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r2)] bg-white px-[var(--bc-space-s2)] py-px text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] transition-colors ${presentation === "visual" ? "text-[color:var(--bc-content-color-default)]" : "text-[color:var(--bc-content-primary)]"}`}
+                className={`flex items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-4)] bg-white px-[var(--bc-space-8)] py-px text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] transition-colors ${presentation === "visual" ? "text-[color:var(--bc-content-color-default)]" : "text-[color:var(--bc-content-primary)]"}`}
               >
                 {presentation === "visual" && <span className="text-[color:var(--bc-content-color-default)]">▣</span>}
                 <span className="font-normal">{label}</span>
@@ -435,7 +435,7 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
   return (
     <SlidePanel visible={visible} onClose={onClose}>
       {/* header — matches Frame4 from design */}
-      <div className="shrink-0 bg-[rgba(255,255,255,0.5)] px-[var(--bc-space-s4)] pt-[var(--bc-space-s4)] pb-[var(--bc-space-s3)]">
+      <div className="shrink-0 bg-[rgba(255,255,255,0.5)] px-[var(--bc-space-16)] pt-[var(--bc-space-16)] pb-[var(--bc-space-12)]">
         <div className="flex items-center justify-between w-full">
           <p className="text-[length:var(--bc-font-size-default-s3)] font-medium leading-[var(--bc-line-height-default-h3)] text-[color:var(--bc-content-primary)] tracking-[0.016px]">{t("PPT大纲")}</p>
           <CloseBtn label="关闭大纲" onClick={onClose} />
@@ -444,9 +444,9 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
       </div>
 
       {/* body — scrollable page cards, matches Frame7 */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto min-h-0 px-[var(--bc-space-s4)] py-[var(--bc-space-s3)] flex flex-col gap-[var(--bc-space-s3)]">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto min-h-0 px-[var(--bc-space-16)] py-[var(--bc-space-12)] flex flex-col gap-[var(--bc-space-12)]">
         {isRegenerating ? (
-          <div className="flex items-center justify-center py-[40px] gap-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] text-[color:var(--bc-content-tertiary)]">
+          <div className="flex items-center justify-center py-[40px] gap-[var(--bc-space-8)] text-[length:var(--bc-font-size-default-s2)] text-[color:var(--bc-content-tertiary)]">
             <span className="animate-spin w-[16px] h-[16px] border-2 border-[var(--bc-line-color-default)] border-t-transparent rounded-[var(--bc-radius-full)] inline-block" />
             {t("AI 正在优化大纲…")}
           </div>
@@ -462,7 +462,7 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
 
       {/* AI edit inline input (shown when AI编辑 clicked) */}
       {showAiEdit && (
-        <div className="shrink-0 px-[var(--bc-space-s4)] py-[10px] border-t border-[var(--bc-line-gray-light)] flex items-center gap-[var(--bc-space-s2)] bg-[#fafafa]">
+        <div className="shrink-0 px-[var(--bc-space-16)] py-[10px] border-t border-[var(--bc-line-gray-light)] flex items-center gap-[var(--bc-space-8)] bg-[#fafafa]">
           <svg width="16" height="16" viewBox="0 0 14 14.6644" fill="none" className="shrink-0">
             <path d={svgOutline.p3fbfc4c0} fill="black" fillOpacity="0.6" />
           </svg>
@@ -475,21 +475,21 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
             placeholder={t("描述你的修改需求，Enter 确认…")}
           />
           <button onClick={() => setShowAiEdit(false)}
-            className="text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)] px-[var(--bc-space-s2)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] cursor-pointer hover:text-[color:var(--bc-content-secondary)]">{t("取消")}</button>
+            className="text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)] px-[var(--bc-space-8)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] cursor-pointer hover:text-[color:var(--bc-content-secondary)]">{t("取消")}</button>
           <button onClick={handleAiSubmit} disabled={!aiEditText.trim()}
-            className={`text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] px-[var(--bc-space-s3)] py-[calc((26px_-_var(--bc-line-height-default-h2))_/_2)] rounded-[6px] transition-colors cursor-pointer ${aiEditText.trim() ? "bg-[var(--bc-bg-color-full-default)] text-[color:var(--bc-content-fixed-white-primary)]" : "bg-[var(--bc-bg-gray-disabled)] text-[color:var(--bc-content-quaternary)]"}`}
+            className={`text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] px-[var(--bc-space-12)] py-[calc((26px_-_var(--bc-line-height-default-h2))_/_2)] rounded-[6px] transition-colors cursor-pointer ${aiEditText.trim() ? "bg-[var(--bc-bg-color-full-default)] text-[color:var(--bc-content-fixed-white-primary)]" : "bg-[var(--bc-bg-gray-disabled)] text-[color:var(--bc-content-quaternary)]"}`}
           >{t("生成")}</button>
         </div>
       )}
 
       {/* footer — AI编辑 | 确认 */}
       <div className="shrink-0 bg-[rgba(255,255,255,0.5)] border-t border-[var(--bc-line-gray-light)]">
-        <div className="flex flex-wrap items-center gap-[var(--bc-space-s3)] px-[var(--bc-space-s4)] py-[var(--bc-space-s4)]">
+        <div className="flex flex-wrap items-center gap-[var(--bc-space-12)] px-[var(--bc-space-16)] py-[var(--bc-space-16)]">
           <div aria-hidden className="min-w-[140px] flex-1" />
           {/* AI编辑 button */}
           <button onClick={handleAiEditClick}
-            className="relative flex items-center gap-[var(--bc-space-s2)] px-[var(--bc-space-s4)] py-[5px] rounded-[var(--bc-radius-r3)] cursor-pointer hover:bg-[var(--bc-bg-gray-hover)] transition-colors">
-            <div aria-hidden className="absolute inset-0 rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] pointer-events-none" />
+            className="relative flex items-center gap-[var(--bc-space-8)] px-[var(--bc-space-16)] py-[5px] rounded-[var(--bc-radius-8)] cursor-pointer hover:bg-[var(--bc-bg-gray-hover)] transition-colors">
+            <div aria-hidden className="absolute inset-0 rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-default)] pointer-events-none" />
             <svg width="16" height="16" viewBox="0 0 14 14.6644" fill="none" className="shrink-0">
               <path d={svgOutline.p3fbfc4c0} fill="black" fillOpacity="0.88" />
             </svg>
@@ -497,7 +497,7 @@ function OutlinePanel({ visible, onClose, onConfirm }: {
           </button>
           {/* 确认 button */}
           <button onClick={handleConfirm}
-            className="bg-[var(--bc-bg-color-full-default)] text-[color:var(--bc-content-fixed-white-primary)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] px-[var(--bc-space-s4)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] rounded-[var(--bc-radius-r3)] cursor-pointer hover:opacity-90 transition-opacity">
+            className="bg-[var(--bc-bg-color-full-default)] text-[color:var(--bc-content-fixed-white-primary)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] px-[var(--bc-space-16)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] rounded-[var(--bc-radius-8)] cursor-pointer hover:opacity-90 transition-opacity">
             {t("确认")}
           </button>
         </div>

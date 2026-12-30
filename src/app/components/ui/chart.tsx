@@ -188,7 +188,7 @@ function ChartTooltipContent({
             <div
               key={item.dataKey}
               className={cn(
-                "[&>svg]:text-muted-foreground flex w-full flex-wrap items-stretch gap-[var(--bc-space-s2)] [&>svg]:h-2.5 [&>svg]:w-2.5",
+                "[&>svg]:text-muted-foreground flex w-full flex-wrap items-stretch gap-[var(--bc-space-8)] [&>svg]:h-2.5 [&>svg]:w-2.5",
                 indicator === "dot" && "items-center",
               )}
             >
@@ -202,7 +202,7 @@ function ChartTooltipContent({
                     !hideIndicator && (
                       <div
                         className={cn(
-                          "shrink-0 rounded-[var(--bc-radius-r1)] border-(--color-border) bg-(--color-bg)",
+                          "shrink-0 rounded-[var(--bc-radius-2)] border-(--color-border) bg-(--color-bg)",
                           {
                             "h-2.5 w-2.5": indicator === "dot",
                             "w-1": indicator === "line",
@@ -270,8 +270,8 @@ function ChartLegendContent({
   return (
     <div
       className={cn(
-        "flex items-center justify-center gap-[var(--bc-space-s4)]",
-        verticalAlign === "top" ? "pb-[var(--bc-space-s3)]" : "pt-[var(--bc-space-s3)]",
+        "flex items-center justify-center gap-[var(--bc-space-16)]",
+        verticalAlign === "top" ? "pb-[var(--bc-space-12)]" : "pt-[var(--bc-space-12)]",
         className,
       )}
     >
@@ -290,7 +290,7 @@ function ChartLegendContent({
               <itemConfig.icon />
             ) : (
               <div
-                className="h-2 w-2 shrink-0 rounded-[var(--bc-radius-r1)]"
+                className="h-2 w-2 shrink-0 rounded-[var(--bc-radius-2)]"
                 style={{
                   backgroundColor: item.color,
                 }}

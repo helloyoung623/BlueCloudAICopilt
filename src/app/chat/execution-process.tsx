@@ -164,15 +164,15 @@ function LocalDeletionProcess({ stage, stopped, durationMs, summary, instant = f
   return (
     <div aria-label={t("删除审批")} data-testid="local-deletion-process"
       data-deletion-stage={stopped ? "stopped" : stage}
-      className="flex w-full max-w-[768px] flex-col gap-[var(--bc-space-s3)]">
+      className="flex w-full max-w-[768px] flex-col gap-[var(--bc-space-12)]">
       {completed && <ProcessDisclosure label={!hasMeasuredProcessDuration(durationMs) ? t("执行过程") : durationLabel(durationMs, locale === "en")} expanded={expanded} onToggle={() => setExpanded(value => !value)} />}
       {active ? (
-        <div className="flex flex-col gap-[var(--bc-space-s3)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">
+        <div className="flex flex-col gap-[var(--bc-space-12)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">
           <p><Typewriter instant={instant || !!reduced} text={t(summary || "正在处理删除请求")} speed={24} /></p>
           <ToolRows live stage={{ summary: "", actions: [{ label: status, icon: "react-check" }], pendingFrom: 0 }} />
         </div>
       ) : (!completed || expanded) && (
-        <div role="status" className="flex items-center gap-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-secondary)]">
+        <div role="status" className="flex items-center gap-[var(--bc-space-8)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-secondary)]">
           <TaskIcon type={stopped || stage === "failed" ? "react-fail" : stage === "kept" ? "react-cancel" : stage === "needs-target" ? "clarify" : "react-check"} />
           {t(status)}
         </div>

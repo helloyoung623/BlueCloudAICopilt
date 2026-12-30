@@ -60,7 +60,7 @@ export function openDemoConnectorAuthorization(options: {
     d.title = options.title;
     d.documentElement.lang = document.documentElement.lang;
     const main = d.createElement("main");
-    main.style.cssText = "font:var(--bc-font-size-default-s2) system-ui,sans-serif;display:flex;flex-direction:column;gap:var(--bc-space-s4);width:min(360px,calc(100% - 48px));margin:var(--bc-space-s7) auto;color:#181818";
+    main.style.cssText = "font:var(--bc-font-size-default-s2) system-ui,sans-serif;display:flex;flex-direction:column;gap:var(--bc-space-16);width:min(360px,calc(100% - 48px));margin:var(--bc-space-32) auto;color:#181818";
     const title = d.createElement("h1");
     title.textContent = options.title;
     title.style.cssText = "font-size:var(--bc-font-size-default-s4);margin:var(--bc-space-none);font-weight:500";
@@ -68,12 +68,12 @@ export function openDemoConnectorAuthorization(options: {
     description.textContent = options.description;
     description.style.cssText = "margin:var(--bc-space-none);color:#666;line-height:1.6";
     const buttons = d.createElement("div");
-    buttons.style.cssText = "display:flex;gap:var(--bc-space-s3);flex-wrap:wrap";
+    buttons.style.cssText = "display:flex;gap:var(--bc-space-12);flex-wrap:wrap";
     for (const outcome of ["success", "timeout"] as const) {
       const button = d.createElement("button");
       button.type = "button"; button.textContent = outcome === "success" ? options.successLabel : options.failureLabel;
       button.dataset.outcome = outcome;
-      button.style.cssText = "border:0;border-radius:var(--bc-radius-r3);padding:9px var(--bc-space-s4);cursor:pointer;font:inherit;color:white;background:" + (outcome === "success" ? "#1e63f5" : "#e53e3e");
+      button.style.cssText = "border:0;border-radius:var(--bc-radius-8);padding:9px var(--bc-space-16);cursor:pointer;font:inherit;color:white;background:" + (outcome === "success" ? "#1e63f5" : "#e53e3e");
       button.addEventListener("click", () => {
         if (disposed || !options.current()) { cleanup(); return; }
         confirmed = outcome === "success";

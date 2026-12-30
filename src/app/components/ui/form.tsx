@@ -80,7 +80,7 @@ function FormItem({ className, ...props }: React.ComponentProps<"div">) {
     <FormItemContext.Provider value={{ id }}>
       <div
         data-slot="form-item"
-        className={cn("grid gap-[var(--bc-space-s2)]", className)}
+        className={cn("grid gap-[var(--bc-space-8)]", className)}
         {...props}
       />
     </FormItemContext.Provider>

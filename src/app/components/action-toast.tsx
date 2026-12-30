@@ -21,7 +21,7 @@ export function showActionToast({
   const id = toast.custom(() => (
     <div
       data-action-toast
-      className="flex h-[44px] items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-full)] border border-[var(--bc-functional-success-default)] bg-[var(--bc-bg-gray-container)] pl-[var(--bc-space-s2)] pr-[var(--bc-space-s4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+      className="flex h-[44px] items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-full)] border border-[var(--bc-functional-success-default)] bg-[var(--bc-bg-gray-container)] pl-[var(--bc-space-8)] pr-[var(--bc-space-16)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" className="shrink-0" aria-hidden>
         <circle cx="12" cy="12" r="10" fill="var(--bc-functional-success-default)" />
@@ -34,7 +34,7 @@ export function showActionToast({
         type="button"
         data-action-toast-action
         onClick={() => { toast.dismiss(id); onAction(); }}
-        className="-mx-[var(--bc-space-s1)] shrink-0 cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-color-default)] transition-colors hover:bg-[var(--bc-bg-color-low-hover)]"
+        className="-mx-[var(--bc-space-4)] shrink-0 cursor-pointer rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-color-default)] transition-colors hover:bg-[var(--bc-bg-color-low-hover)]"
       >
         {actionLabel}
       </button>

@@ -4,7 +4,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--bc-space-s6);
+  padding: var(--bc-space-24);
   overflow: hidden;
   background: #ffffff;
   font-family: var(--app-font-sans);
@@ -24,12 +24,12 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--bc-space-s9);
+  gap: var(--bc-space-64);
   box-sizing: border-box;
   width: 456px;
   max-width: 100%;
-  padding: var(--bc-space-s6) var(--bc-space-s7) var(--bc-space-s7);
-  border-radius: var(--bc-radius-r5);
+  padding: var(--bc-space-24) var(--bc-space-32) var(--bc-space-32);
+  border-radius: var(--bc-radius-16);
   border: 0;
   background: rgba(255, 255, 255, 0.74);
   backdrop-filter: blur(30px) saturate(1.05);
@@ -93,20 +93,20 @@
   display: flex;
   flex-direction: column;
   align-self: stretch;
-  gap: var(--bc-space-s6);
+  gap: var(--bc-space-24);
 }
 
 .login-submit {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--bc-space-s2);
+  gap: var(--bc-space-8);
   align-self: stretch;
   box-sizing: border-box;
   height: 40px;
-  padding: var(--bc-space-s2) var(--bc-space-s6);
+  padding: var(--bc-space-8) var(--bc-space-24);
   border: 0;
-  border-radius: var(--bc-radius-r2);
+  border-radius: var(--bc-radius-4);
   background: #1e63f5;
   color: rgba(255, 255, 255, 0.98);
   font-family: inherit;
@@ -178,7 +178,7 @@
 .login-agreement {
   display: flex;
   align-items: flex-start;
-  gap: var(--bc-space-s2);
+  gap: var(--bc-space-8);
   align-self: stretch;
 }
 
@@ -211,7 +211,7 @@
 .login-agreement__link:focus-visible {
   outline: 2px solid rgba(30, 99, 245, 0.45);
   outline-offset: 1px;
-  border-radius: var(--bc-radius-r1);
+  border-radius: var(--bc-radius-2);
 }
 
 /* 窄屏（<800px）：Figma 244:216 —— 品牌区居中于上半屏，操作区贴底 */
@@ -225,7 +225,7 @@
     max-width: none;
     height: 100%;
     padding: 32px 32px clamp(16px, 8vh, 56px);
-    gap: var(--bc-space-s6);
+    gap: var(--bc-space-24);
     justify-content: space-between;
     overflow: hidden;
     border: 0;
@@ -264,15 +264,15 @@
     width: 100%;
     max-width: 480px;
     margin: var(--bc-space-none) auto;
-    gap: var(--bc-space-s4);
+    gap: var(--bc-space-16);
   }
 }
 
 /* 超窄/矮屏兜底 */
 @media (max-width: 480px) {
   .login-card {
-    padding-left: var(--bc-space-s6);
-    padding-right: var(--bc-space-s6);
+    padding-left: var(--bc-space-24);
+    padding-right: var(--bc-space-24);
   }
 
   .login-card__mark {
@@ -322,12 +322,12 @@
   position: absolute;
   right: 0;
   bottom: 100%;
-  padding-bottom: var(--bc-space-s3);
+  padding-bottom: var(--bc-space-12);
 }
 .login-alternatives__items {
   width: 160px;
-  padding: var(--bc-space-s2);
-  border-radius: var(--bc-radius-r4);
+  padding: var(--bc-space-8);
+  border-radius: var(--bc-radius-12);
   border: 1px solid #f2f2f2;
   background: white;
   box-shadow: 0 0 12px #00000014;
@@ -335,9 +335,9 @@
 }
 .login-alternatives__items button {
   width: 100%;
-  padding: 11px var(--bc-space-s2);
-  gap: var(--bc-space-s2);
-  border-radius: var(--bc-radius-r3);
+  padding: 11px var(--bc-space-8);
+  gap: var(--bc-space-8);
+  border-radius: var(--bc-radius-8);
 }
 .login-alternatives__items button:is(:hover, :focus-visible) {
   background: #f5f5f5;

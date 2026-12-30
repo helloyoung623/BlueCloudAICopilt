@@ -45,12 +45,12 @@ const PLACEHOLDER_ITEMS: PlaceholderItem[] = [
 
 const ACCEPT = ".png,.jpg,.jpeg,.webp,.pdf,.ppt,.pptx,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.html,.eml,.msg";
 
-const ROW_CLASS = "flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left font-normal";
+const ROW_CLASS = "flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[11px] text-left font-normal";
 const ROW_IDLE_CLASS = "hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]";
 const ROW_ACTIVE_CLASS = "bg-[var(--bc-bg-gray-hover)]";
 const LABEL_CLASS = "min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]";
-const MENU_CLASS = "overflow-hidden rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]";
-const SEPARATOR_CLASS = "mx-[var(--bc-space-s2)] h-px bg-[var(--bc-line-gray-light)]";
+const MENU_CLASS = "overflow-hidden rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-8)] py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]";
+const SEPARATOR_CLASS = "mx-[var(--bc-space-8)] h-px bg-[var(--bc-line-gray-light)]";
 
 export function AddContentMenu({
   hasProject,
@@ -205,7 +205,7 @@ export function AddContentMenu({
           aria-label={t("添加内容")}
           className={`${widthClass} ${MENU_CLASS}`}
         >
-          <div className="flex w-full flex-col py-[var(--bc-space-s1)]">
+          <div className="flex w-full flex-col py-[var(--bc-space-4)]">
             <button
               ref={filesRowRef}
               type="button"
@@ -289,7 +289,7 @@ export function AddContentMenu({
             onMouseLeave={deferCloseSubmenu}
             className={`${widthClass} ${MENU_CLASS}`}
           >
-            <div className="flex w-full flex-col py-[var(--bc-space-s1)]">
+            <div className="flex w-full flex-col py-[var(--bc-space-4)]">
               <button
                 type="button"
                 role="menuitem"

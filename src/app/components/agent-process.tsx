@@ -46,8 +46,8 @@ export type AgentProcessProps = {
   onVisibleStageAction?: (round: number) => void;
 };
 
-export const PROCESS_LAYOUT = "flex w-full max-w-[768px] flex-col gap-[var(--bc-space-s3)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] [overflow-wrap:anywhere]";
-export const PROCESS_ANSWER_SPACING = "mt-[var(--bc-space-s3)]";
+export const PROCESS_LAYOUT = "flex w-full max-w-[768px] flex-col gap-[var(--bc-space-12)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] [overflow-wrap:anywhere]";
+export const PROCESS_ANSWER_SPACING = "mt-[var(--bc-space-12)]";
 
 // 用时和工具组折叠入口的统一 hover 反馈：
 // 文字与 chevron 一起从 0.38 加深到正文色 0.88，和下方正文文案保持一致。
@@ -164,11 +164,11 @@ export function durationLabel(elapsed: number, english: boolean) {
 
 export function ToolRows({ stage, live, stopped }: { stage: AgentStage; live?: boolean; stopped?: boolean }) {
   const { t } = useLocale();
-  return <div className="flex flex-col gap-[var(--bc-space-s3)]">
+  return <div className="flex flex-col gap-[var(--bc-space-12)]">
     {stage.actions.map((action, i) => {
       const pending = i >= (stage.pendingFrom ?? stage.actions.length);
       const loading = live && pending && !failed(action);
-      return <div key={i} className="flex items-start gap-[var(--bc-space-s2)] text-[color:var(--bc-content-secondary)]">
+      return <div key={i} className="flex items-start gap-[var(--bc-space-8)] text-[color:var(--bc-content-secondary)]">
         <span className="mt-[3px] flex shrink-0">{loading ? <RadarArcLoader /> : <TaskIcon type={action.icon} />}</span>
         {loading ? <ToolLoading text={t(runningActionText(action.label))} />
           : <span className="min-w-0 [overflow-wrap:anywhere]">{t(stopped && pending ? action.label : completedLabel(action))}</span>}
@@ -183,11 +183,11 @@ export function StageRecord({ stage, stopped }: { stage: AgentStage; stopped: bo
   const { actions } = stage;
   const title = actions.length > 1 ? stageTitle(stage) : "";
   const selected = actions.find(failed) ?? actions.find(action => completedLabel(action) === title) ?? actions[0];
-  return <div className="flex flex-col gap-[var(--bc-space-s3)]">
+  return <div className="flex flex-col gap-[var(--bc-space-12)]">
     {stage.summary && <p>{t(stage.summary)}</p>}
     {actions.length === 0 ? null : actions.length === 1 ? <ToolRows stage={stage} stopped={stopped} /> : <>
       <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)}
-        className={`${stage.drawingGroup ? DISCLOSURE_TRIGGER_CLASS.replace("text-[color:var(--bc-content-tertiary)]", "text-[color:var(--bc-content-secondary)]") : DISCLOSURE_TRIGGER_CLASS} group/stage gap-[var(--bc-space-s2)] max-w-full`}>
+        className={`${stage.drawingGroup ? DISCLOSURE_TRIGGER_CLASS.replace("text-[color:var(--bc-content-tertiary)]", "text-[color:var(--bc-content-secondary)]") : DISCLOSURE_TRIGGER_CLASS} group/stage gap-[var(--bc-space-8)] max-w-full`}>
         <TaskIcon type={selected.icon} />
         <span className="min-w-0 text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] font-normal [overflow-wrap:anywhere]">{t(stopped && !failed(selected) ? "已停止生成" : title)}</span>
         <span aria-hidden className={`flex shrink-0 ${open ? "opacity-100" : "opacity-0 group-hover/stage:opacity-100 group-focus-visible/stage:opacity-100"}`}>
@@ -296,16 +296,16 @@ function StageTimeline({ stages, running, instant, stopped, durationMs, intro, o
     {closed && <ProcessDisclosure label={label} expanded={open} onToggle={() => setOpen(v => !v)} />}
     {(!closed || open) && <motion.div initial={false} animate={{ height: finishing ? 22 : "auto", opacity: finishing ? 0 : 1 }}
       transition={{ duration: 0.2 }} onAnimationComplete={() => { if (finishing) setPhase("closed"); }}
-      className="flex flex-col gap-[var(--bc-space-s3)] overflow-hidden">
+      className="flex flex-col gap-[var(--bc-space-12)] overflow-hidden">
       {intro}
       {history.map((record, i) => <StageRecord key={i} stage={record} stopped={stopped && i === stages.length - 1} />)}
-      {!closed && phase !== "pause" && <div key={`live-${current}`} className="flex flex-col gap-[var(--bc-space-s3)]">
+      {!closed && phase !== "pause" && <div key={`live-${current}`} className="flex flex-col gap-[var(--bc-space-12)]">
         {stage.summary && <p><Typewriter instant={skip} text={t(stage.summary)} speed={24} step={Math.ceil(1 / completionPace)} onDone={() => setTyped(true)} /></p>}
         {ready && !(stage.after && count === 0 && !running) && <motion.div initial={false} animate={{ height: folding ? 22 : "auto", opacity: folding ? 0 : 1 }}
           transition={{ duration: folding ? Math.max(0.016, 0.2 * completionPace) : 0.2 }} onAnimationComplete={() => { if (folding) setPhase("pause"); }} className="overflow-hidden">
           <ToolRows stage={{ ...stage, actions: stage.actions.slice(0, skip ? count : shown) }} live={running && !next} />
           {running && !next && (skip || shown === count) && (stage.pendingFrom ?? stage.actions.length) >= count &&
-            <div className={count ? "mt-[var(--bc-space-s3)]" : ""}><ThinkingLoader /></div>}
+            <div className={count ? "mt-[var(--bc-space-12)]" : ""}><ThinkingLoader /></div>}
         </motion.div>}
         {ready && (skip || shown >= count) && stage.after}
       </div>}
@@ -344,7 +344,7 @@ export function Typewriter({ text, speed = 30, step = 1, className, onDone, inst
 
 export function ProcessDisclosure({ label, expanded, onToggle }: { label: string; expanded: boolean; onToggle: () => void }) {
   return (
-    <button type="button" aria-expanded={expanded} onClick={onToggle} className={`${DISCLOSURE_TRIGGER_CLASS} gap-[var(--bc-space-s1)]`}>
+    <button type="button" aria-expanded={expanded} onClick={onToggle} className={`${DISCLOSURE_TRIGGER_CLASS} gap-[var(--bc-space-4)]`}>
       <span className={DISCLOSURE_LABEL_CLASS}>{label}</span>
       <TaskIcon type="chevron" expanded={expanded} />
     </button>

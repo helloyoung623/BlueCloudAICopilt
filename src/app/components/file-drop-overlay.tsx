@@ -12,9 +12,9 @@ const FILE_LIMIT_LINES = [
 export function FileDropOverlay() {
   const { t } = useLocale();
   return <div data-file-drop-overlay className="pointer-events-none absolute inset-0 z-[100] flex items-center justify-center bg-white/[0.012] backdrop-blur-[35px]">
-    <div className="flex max-w-full flex-col items-center gap-[var(--bc-space-s4)] px-[var(--bc-space-s3)] text-center">
+    <div className="flex max-w-full flex-col items-center gap-[var(--bc-space-16)] px-[var(--bc-space-12)] text-center">
       <img alt="" src="/assets/file-drop-upload.svg" width={80} height={80} className="shrink-0" />
-      <div className="flex flex-col items-center gap-[var(--bc-space-s2)]">
+      <div className="flex flex-col items-center gap-[var(--bc-space-8)]">
         <p className="text-[length:var(--bc-font-size-default-s4)] font-medium leading-[var(--bc-line-height-default-h4)] tracking-[0.02px] text-[color:var(--bc-content-primary)]">{t("松手即可上传文件")}</p>
         <div className="text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
           <p>{t("支持以下文件格式及大小：")}</p>

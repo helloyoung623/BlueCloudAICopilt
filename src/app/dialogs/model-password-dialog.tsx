@@ -174,9 +174,9 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
           event.preventDefault();
           inputs.current[0]?.focus({ preventScroll: true });
         }}
-        className="w-[340px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-r4)] border-0 bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+        className="w-[340px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-12)] border-0 bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
       >
-        <div className="mpd relative flex flex-col px-[var(--bc-space-s6)] pb-[var(--bc-space-s6)] pt-[var(--bc-space-s4)]">
+        <div className="mpd relative flex flex-col px-[var(--bc-space-24)] pb-[var(--bc-space-24)] pt-[var(--bc-space-16)]">
           {/* 弹窗外框与「重命名」弹窗一致：480 宽、16px 标题、右上角唯一的关闭按钮，不带底部按钮 */}
           <div className="relative h-[24px] w-full">
             <DialogTitle className="text-[length:var(--bc-font-size-default-s3)] font-medium leading-[var(--bc-line-height-default-h3)] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
@@ -186,13 +186,13 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
               <button
                 type="button"
                 aria-label={t("关闭输入密码弹窗")}
-                className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <img src="/assets/f802d.svg" alt="" className="size-[16px]" />
               </button>
             </DialogClose>
           </div>
-          <div className="mpd-wrap mt-[var(--bc-space-s6)]">
+          <div className="mpd-wrap mt-[var(--bc-space-24)]">
             <div className={rowClass} role="group" aria-label={t("6 位密码")}>
               {digits.map((digit, index) => (
                 <div

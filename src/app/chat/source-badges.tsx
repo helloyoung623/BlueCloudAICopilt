@@ -23,7 +23,7 @@ function SourceBadge({ source, index }: { source: AgentSource; index: number }) 
   return (
     // Figma 的 -8px gap 用负 margin 实现（CSS gap 不支持负值），后一个徽标叠在前一个上面。
     <span
-      className={`relative flex size-[20px] shrink-0 items-center justify-center rounded-[var(--bc-radius-full)] bg-white ${index > 0 ? "-ml-[var(--bc-space-s2)]" : ""}`}
+      className={`relative flex size-[20px] shrink-0 items-center justify-center rounded-[var(--bc-radius-full)] bg-white ${index > 0 ? "-ml-[var(--bc-space-8)]" : ""}`}
       style={{ zIndex: index + 1 }}
     >
       {isFavicon && (
@@ -47,7 +47,7 @@ export function SourceBadges({ sources }: { sources: AgentSource[] }) {
   if (!sources.length) return null;
   const badges = visibleSources(sources);
   return (
-    <div className="flex items-center gap-[var(--bc-space-s1)] px-[var(--bc-space-s1)]" aria-label={`${sources.length}${t("个来源")}`}>
+    <div className="flex items-center gap-[var(--bc-space-4)] px-[var(--bc-space-4)]" aria-label={`${sources.length}${t("个来源")}`}>
       <div className="flex items-center">
         {badges.map((source, index) => (
           <SourceBadge

@@ -240,10 +240,10 @@ export function ExtensionsPalette({
       role="dialog"
       data-extension-palette-shell=""
       aria-label={t("技能·专家·连接器")}
-      className="flex max-h-[420px] w-full flex-col gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-r6)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(24,24,24,0.08)]"
+      className="flex max-h-[420px] w-full flex-col gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-20)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] shadow-[0_0_12px_rgba(24,24,24,0.08)]"
     >
-      {source === "menu" && <div data-extension-palette-search className="shrink-0 px-[var(--bc-space-s4)] pt-[var(--bc-space-s4)]">
-        <label className="flex h-[32px] min-w-0 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-default)] pl-[var(--bc-space-s2)] pr-[var(--bc-space-s4)]">
+      {source === "menu" && <div data-extension-palette-search className="shrink-0 px-[var(--bc-space-16)] pt-[var(--bc-space-16)]">
+        <label className="flex h-[32px] min-w-0 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-gray-default)] pl-[var(--bc-space-8)] pr-[var(--bc-space-16)]">
           <img src={searchFocused ? "/assets/search-dialog-search.svg" : "/assets/extension-palette-search.svg"} alt="" className="size-[16px] shrink-0" />
           <input ref={searchRef} value={menuQuery} onChange={event=>setMenuQuery(event.target.value)}
             onFocus={()=>setSearchFocused(true)} onBlur={()=>setSearchFocused(false)}
@@ -257,8 +257,8 @@ export function ExtensionsPalette({
       </div>}
       <div ref={scrollRef} data-extension-palette-scroll className="min-h-0 overflow-y-auto [overflow-anchor:none]" onScroll={syncStuck}>
       {/* 搜索区与组列表无额外间距；列表可以独立滚动，吸顶标题不会覆盖搜索。 */}
-      <div className={`relative flex flex-col gap-[var(--bc-space-s3)] px-[var(--bc-space-s2)] pb-[var(--bc-space-s2)] ${source === "slash" ? "pt-[var(--bc-space-s2)]" : ""}`}>
-        {!hasResult && <div className="py-[var(--bc-space-s6)] text-center text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-secondary)]" role="status">{t("未找到任何结果")}</div>}
+      <div className={`relative flex flex-col gap-[var(--bc-space-12)] px-[var(--bc-space-8)] pb-[var(--bc-space-8)] ${source === "slash" ? "pt-[var(--bc-space-8)]" : ""}`}>
+        {!hasResult && <div className="py-[var(--bc-space-24)] text-center text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-secondary)]" role="status">{t("未找到任何结果")}</div>}
         {groups.map(group => group.rows.length > 0 && (
           <div
             key={group.tab}
@@ -267,13 +267,13 @@ export function ExtensionsPalette({
           >
             {/* 分组标题滚动吸顶后才加 8px 上下 margin（用伪元素白底覆盖 margin 区，避免滚动内容透出） */}
             <div className={`sticky z-10 bg-white ${stuck[group.tab]
-              ? "top-[8px] my-[var(--bc-space-s2)] before:pointer-events-none before:absolute before:inset-x-0 before:-top-[8px] before:h-[8px] before:bg-white after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-[8px] after:h-[8px] after:bg-white"
+              ? "top-[8px] my-[var(--bc-space-8)] before:pointer-events-none before:absolute before:inset-x-0 before:-top-[8px] before:h-[8px] before:bg-white after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-[8px] after:h-[8px] after:bg-white"
               : "top-0"}`}>
-              <div data-extension-palette-header={group.tab} className="flex h-[32px] w-full items-center gap-[var(--bc-space-s1)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)]">
+              <div data-extension-palette-header={group.tab} className="flex h-[32px] w-full items-center gap-[var(--bc-space-4)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)]">
                 <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-secondary)]">{t(group.label)}</span>
                 {onManage && <SmallTip label={t("管理" + group.label)} side="top">
                   <button type="button" aria-label={t("管理" + group.label)} onClick={() => { onClose(); onManage(group.tab); }}
-                    className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]">
+                    className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]">
                     <img src="/assets/extension-palette-manage.svg" alt="" className="size-[16px]" />
                   </button>
                 </SmallTip>}
@@ -285,20 +285,20 @@ export function ExtensionsPalette({
               const error = connector ? isError(connectorState, connector.id) : false;
               const needsDetails = !!connector && (!connected || error);
               const rowAction = () => needsDetails && connector ? setDialog(connector) : activate(row);
-              return <div key={row.id} data-extension-palette-row={row.id} onClick={event => { if (!(event.target as Element).closest("button")) rowAction(); }} className="group flex h-[44px] w-full shrink-0 cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] hover:bg-[var(--bc-bg-gray-hover)] focus-within:bg-[var(--bc-bg-gray-hover)]">
+              return <div key={row.id} data-extension-palette-row={row.id} onClick={event => { if (!(event.target as Element).closest("button")) rowAction(); }} className="group flex h-[44px] w-full shrink-0 cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] hover:bg-[var(--bc-bg-gray-hover)] focus-within:bg-[var(--bc-bg-gray-hover)]">
                 <button type="button" onClick={rowAction} aria-label={needsDetails && connector ? t(connector.name) + t("详情") : undefined}
-                  className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-[var(--bc-space-s2)] text-left focus-visible:outline-none">
+                  className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-[var(--bc-space-8)] text-left focus-visible:outline-none">
                   <img src={row.icon} alt="" className="size-[16px] shrink-0" />
                   <span className="shrink-0 text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{t(row.name)}</span>
                   {!connector && <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)]">{t(row.description)}</span>}
                 </button>
-                {error && <span data-extension-connector-error className="flex shrink-0 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-full)] bg-[var(--bc-functional-warning-low)] pl-[2px] pr-[var(--bc-space-s2)]">
+                {error && <span data-extension-connector-error className="flex shrink-0 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-full)] bg-[var(--bc-functional-warning-low)] pl-[2px] pr-[var(--bc-space-8)]">
                   <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />
                   <span className="text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-functional-warning-default)]">{t("连接异常")}</span>
                 </span>}
                 {connector && !connected && !error && <button type="button" aria-label={t("连接") + " " + t(connector.name)}
                   disabled={loadingId !== null} onClick={() => connect(connector)}
-                  className="flex h-[28px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] disabled:cursor-default disabled:hover:bg-transparent">
+                  className="flex h-[28px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)] disabled:cursor-default disabled:hover:bg-transparent">
                   {loadingId === connector.id ? <span aria-label={t("授权中")} className="block size-[14px] animate-spin rounded-[var(--bc-radius-full)] border-2 border-black/15 border-t-black/60" /> : t("连接")}
                 </button>}
               </div>;

@@ -116,16 +116,16 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
     <>
       <div className="relative flex min-h-0 flex-1">
         {/* 导航收起态：本页没有全局顶栏，顶栏收起态自带的两个入口只能由页面自己补。
-            与 ChatHeader 收起态逐一对齐：同图标、同 24px 尺寸、同 p-[var(--bc-space-s1)] 内边距、
+            与 ChatHeader 收起态逐一对齐：同图标、同 24px 尺寸、同 p-[var(--bc-space-4)] 内边距、
             同 hover #f7f7f7、同 8px 间距、同 top-[12px]；左边距与展开导航窄版按钮一致（20px）。
             放在滚动容器外层，滚列表时不会跟着滚走。 */}
         {navCollapsed && (
-          <div className="absolute top-[12px] left-[20px] z-30 flex items-center gap-[var(--bc-space-s2)]">
+          <div className="absolute top-[12px] left-[20px] z-30 flex items-center gap-[var(--bc-space-8)]">
             <button
               type="button"
               onClick={onSidebarToggle}
               aria-label={t("展开侧边栏")}
-              className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)]"
+              className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <span aria-hidden className="relative size-[16px] shrink-0">
                 <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/0c886.svg" />
@@ -135,7 +135,7 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
               type="button"
               onClick={onNewChat}
               aria-label={t("新建对话")}
-              className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)]"
+              className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]"
             >
               <span aria-hidden className="relative size-[16px] shrink-0">
                 <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/a4798.svg" />
@@ -146,11 +146,11 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
         {/* 详情并排时列表占剩余宽度。并排条件由 use-detail-panel-width 按「内容区实际宽度」判断：
             够 640（320 列表 + 320 详情）就并排，不够就让详情铺满内容区当整页详情（不浮起来）。
             窗口变窄时先由 App 收起左侧导航腾出 240，而不是把两栏都压到 320 以下。 */}
-        <main ref={mainRef} className={`relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-white px-[var(--bc-space-s4)] ${narrowPadding ? "" : "min-[800px]:px-[var(--bc-space-s6)]"}`}>
+        <main ref={mainRef} className={`relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-white px-[var(--bc-space-16)] ${narrowPadding ? "" : "min-[800px]:px-[var(--bc-space-24)]"}`}>
           {/* 桌面（Figma 9937:57105）无全局顶栏：列表列自身留顶部间距；<800px 保留 ChatHeader，只留常规 16px，避免双倍空白 */}
           {/* 顶部 48px 取自 Figma 9872:63167「内容区」padding-top 48（列顶 → 标题行顶）。
               导航收起时按钮占 12~36px，仍在 48px 之上，不会压住标题。 */}
-          <div className="mx-auto flex min-h-full w-full max-w-[960px] flex-col min-[800px]:pt-[var(--bc-space-s8)]">
+          <div className="mx-auto flex min-h-full w-full max-w-[960px] flex-col min-[800px]:pt-[var(--bc-space-48)]">
             <ListPageHeader
               title={t("自动化任务")}
               query={query}
@@ -164,7 +164,7 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
               <button
                 type="button"
                 onClick={() => setCreateOpen(true)}
-                className={`shrink-0 cursor-pointer items-center justify-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[5px] hover:bg-[var(--bc-bg-color-full-hover)] ${compactHeader ? "hidden" : "hidden min-[560px]:flex"}`}
+                className={`shrink-0 cursor-pointer items-center justify-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-4)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-16)] py-[5px] hover:bg-[var(--bc-bg-color-full-hover)] ${compactHeader ? "hidden" : "hidden min-[560px]:flex"}`}
               >
                 <img src="/assets/automation-create-add.svg" alt="" className="size-[16px] shrink-0" />
                 <span className="whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)]">{t("新建")}</span>
@@ -176,7 +176,7 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
                 type="button"
                 aria-label={t("新建")}
                 onClick={() => setCreateOpen(true)}
-                className={`size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-color-low-hover)] active:bg-[var(--bc-bg-color-low-pressed)] ${compactHeader ? "flex" : "hidden max-[559px]:flex"}`}
+                className={`size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-color-low-hover)] active:bg-[var(--bc-bg-color-low-pressed)] ${compactHeader ? "flex" : "hidden max-[559px]:flex"}`}
               >
                 <img src="/assets/project-add-circle.svg" alt="" className="size-[20px]" />
               </button>
@@ -187,7 +187,7 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
             {/* 内容区：有数据显示任务卡片列表（含 hover 操作项），无数据显示空态 */}
             {/* 卡片间距 4px：Figma 9872:63167 卡片一 y=148、高 64，卡片二 y=216 → 216-(148+64)=4 */}
             {visibleTasks.length > 0 ? (
-              <div className="flex w-full flex-col gap-[var(--bc-space-s1)] pb-[var(--bc-space-s6)]">
+              <div className="flex w-full flex-col gap-[var(--bc-space-4)] pb-[var(--bc-space-24)]">
                 {visibleTasks.map(task => (
                   <AutomationTaskCard
                     key={task.id}

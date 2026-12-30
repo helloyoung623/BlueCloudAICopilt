@@ -53,7 +53,7 @@ function TaskProjectMoveMenu({ projects, projectId, onMove, onCreate }: {
           event.preventDefault();
           openMenu();
         }
-      }} className={`flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${open ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}>
+      }} className={`flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${open ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}>
         <img src="/assets/1d8f2.svg" alt="" className="shrink-0" />
         <span className="min-w-0 flex-1">{t("移动到项目")}</span>
         <img src="/assets/fb6a4.svg" alt="" className="shrink-0" />
@@ -65,22 +65,22 @@ function TaskProjectMoveMenu({ projects, projectId, onMove, onCreate }: {
             setOpen(false);
             triggerRef.current?.focus();
           }
-        }} className="w-[232px] overflow-hidden rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
-          <div className="flex max-h-[480px] flex-col overflow-y-auto py-[var(--bc-space-s1)]">
+        }} className="w-[232px] overflow-hidden rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-8)] py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+          <div className="flex max-h-[480px] flex-col overflow-y-auto py-[var(--bc-space-4)]">
             {targets.length === 0 ? (
-              <div className="px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)]">{t("暂无项目")}</div>
+              <div className="px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)]">{t("暂无项目")}</div>
             ) : targets.map(project => (
-              <button key={project.id} type="button" role="menuitem" onClick={() => onMove(project.id)} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]">
+              <button key={project.id} type="button" role="menuitem" onClick={() => onMove(project.id)} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]">
                 <img src="/assets/d95df.svg" alt="" className="shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{project.name}</span>
               </button>
             ))}
             <div className="relative h-px w-full"><img src="/assets/4b9c6.svg" alt="" className="absolute left-0 top-0" /></div>
-            <button type="button" role="menuitem" onClick={onCreate} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]">
+            <button type="button" role="menuitem" onClick={onCreate} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]">
               <img src="/assets/eede2.svg" alt="" className="shrink-0" />{t("新建项目")}
             </button>
             {projectId !== undefined && (
-              <button type="button" role="menuitem" onClick={() => onMove(undefined)} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]">
+              <button type="button" role="menuitem" onClick={() => onMove(undefined)} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]">
                 <img src="/assets/6ec2b.svg" alt="" className="shrink-0" />{t("从项目中移出")}
               </button>
             )}
@@ -134,10 +134,10 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="w-[720px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-r4)] border-0 bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
+        className="w-[720px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] overflow-hidden rounded-[var(--bc-radius-12)] border-0 bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[calc(100%-32px)] [&>button]:hidden"
       >
         <form onSubmit={handleSubmit}>
-          <div className="flex w-full flex-col gap-[var(--bc-space-s1)] px-[var(--bc-space-s6)] py-[var(--bc-space-s4)]">
+          <div className="flex w-full flex-col gap-[var(--bc-space-4)] px-[var(--bc-space-24)] py-[var(--bc-space-16)]">
             <div className="relative h-[24px] w-full">
               <DialogTitle className=" text-[length:var(--bc-font-size-default-s3)] font-medium leading-[var(--bc-line-height-default-h3)] tracking-[0.016px] text-[color:var(--bc-content-primary)]">
                 {t(editing ? "编辑项目信息" : "新建项目")}
@@ -146,7 +146,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
                 <button
                   type="button"
                   aria-label={t(editing ? "关闭编辑项目信息弹窗" : "关闭新建项目弹窗")}
-                  className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]"
+                  className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
                 >
                   <img src="/assets/f802d.svg" alt="" />
                 </button>
@@ -154,13 +154,13 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
             </div>
           </div>
 
-          <div className="flex w-full flex-col items-start px-[var(--bc-space-s3)] pt-[var(--bc-space-s4)]">
-            <label className="flex w-full flex-col gap-[var(--bc-space-s2)] pb-[var(--bc-space-s6)]">
-              <span className="pl-[var(--bc-space-s3)] text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
+          <div className="flex w-full flex-col items-start px-[var(--bc-space-12)] pt-[var(--bc-space-16)]">
+            <label className="flex w-full flex-col gap-[var(--bc-space-8)] pb-[var(--bc-space-24)]">
+              <span className="pl-[var(--bc-space-12)] text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
                 {t("项目名称")}
               </span>
-              <div className="px-[var(--bc-space-s3)]">
-                <div className="flex h-[32px] w-full items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-s3)] focus-within:border-[var(--bc-line-color-default)]">
+              <div className="px-[var(--bc-space-12)]">
+                <div className="flex h-[32px] w-full items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-12)] focus-within:border-[var(--bc-line-color-default)]">
                   <input
                     autoFocus
                     required
@@ -177,18 +177,18 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
               </div>
             </label>
 
-            <label className="flex w-full flex-col gap-[var(--bc-space-s2)] pb-[var(--bc-space-s6)]">
-              <span className="pl-[var(--bc-space-s3)] text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
+            <label className="flex w-full flex-col gap-[var(--bc-space-8)] pb-[var(--bc-space-24)]">
+              <span className="pl-[var(--bc-space-12)] text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)]">
                 {t("简介")}
               </span>
-              <div className="px-[var(--bc-space-s3)]">
-                <div className="relative w-full overflow-hidden rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] focus-within:border-[var(--bc-line-color-default)]">
+              <div className="px-[var(--bc-space-12)]">
+                <div className="relative w-full overflow-hidden rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-default)] focus-within:border-[var(--bc-line-color-default)]">
                   <textarea
                     value={description}
                     onChange={event => setDescription(event.target.value)}
                     maxLength={100}
                     placeholder={t("请描述项目简介")}
-                    className="block h-[78px] w-full resize-none bg-white p-[var(--bc-space-s3)] pb-[var(--bc-space-s6)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
+                    className="block h-[78px] w-full resize-none bg-white p-[var(--bc-space-12)] pb-[var(--bc-space-24)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] outline-none placeholder:text-[color:var(--bc-content-quaternary)]"
                   />
                   <img src="/assets/166cb.svg" alt="" className="pointer-events-none absolute bottom-[4px] right-[4px]" />
                 </div>
@@ -196,11 +196,11 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
             </label>
           </div>
 
-          <div className="flex h-[80px] w-full items-center justify-end gap-[var(--bc-space-s6)] px-[var(--bc-space-s6)]">
+          <div className="flex h-[80px] w-full items-center justify-end gap-[var(--bc-space-24)] px-[var(--bc-space-24)]">
             <DialogClose asChild>
               <button
                 type="button"
-                className="cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="cursor-pointer rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 {t("取消")}
               </button>
@@ -208,7 +208,7 @@ function CreateProjectDialog({ open, onOpenChange, onCreate, editProject, onEdit
             <button
               type="submit"
               disabled={!name.trim()}
-              className="cursor-pointer rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] disabled:cursor-not-allowed disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:hover:bg-[var(--bc-bg-color-full-disabled)]"
+              className="cursor-pointer rounded-[var(--bc-radius-4)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-16)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)] disabled:cursor-not-allowed disabled:bg-[var(--bc-bg-color-full-disabled)] disabled:hover:bg-[var(--bc-bg-color-full-disabled)]"
             >
               {t("确定")}
             </button>
@@ -238,33 +238,33 @@ function TransferConfirmDialog({ member, onCancel, onConfirm }: {
     <Dialog open={member !== null} onOpenChange={open => { if (!open) onCancel(); }}>
       <DialogContent
         aria-describedby={undefined}
-        className="w-[480px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] rounded-[var(--bc-radius-r3)] border-0 bg-white p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[480px] [&>button]:hidden"
+        className="w-[480px] max-w-[calc(100%-32px)] gap-[var(--bc-space-none)] rounded-[var(--bc-radius-8)] border-0 bg-white p-[var(--bc-space-none)] shadow-[0_0_12px_rgba(0,0,0,0.08)] sm:max-w-[480px] [&>button]:hidden"
       >
-        <div className="flex w-full flex-col gap-[var(--bc-space-s4)] px-[var(--bc-space-s4)] pt-[var(--bc-space-s6)]">
+        <div className="flex w-full flex-col gap-[var(--bc-space-16)] px-[var(--bc-space-16)] pt-[var(--bc-space-24)]">
           {/* 标题：警告图标 + 标题 + 关闭 */}
-          <div className="flex w-full items-center gap-[var(--bc-space-s2)]">
+          <div className="flex w-full items-center gap-[var(--bc-space-8)]">
             <img src="/assets/transfer-warning.svg" alt="" className="size-[24px] shrink-0" />
             <DialogTitle className="min-w-0 flex-1 text-[length:var(--bc-font-size-default-s4)] font-medium leading-[var(--bc-line-height-default-h4)] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
               {t("确定移交要移交此项目吗？")}
             </DialogTitle>
             <DialogClose asChild>
-              <button type="button" aria-label={t("关闭移交确认弹窗")} className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]">
+              <button type="button" aria-label={t("关闭移交确认弹窗")} className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]">
                 <img src="/assets/f802d.svg" alt="" />
               </button>
             </DialogClose>
           </div>
           {/* 正文：与标题文字左对齐（16 + 24 + 8 = 48） */}
-          <p className="pl-[var(--bc-space-s7)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
+          <p className="pl-[var(--bc-space-32)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.001em] text-[color:var(--bc-content-primary)]">
             {t("确定要将此项目及其关联资源移交给 ")}{member}{t(" 吗？移交后您将失去管理权限")}
           </p>
           {/* 按钮：取消 / 确定 */}
-          <div className="flex w-full items-center justify-end gap-[var(--bc-space-s6)] py-[var(--bc-space-s4)]">
+          <div className="flex w-full items-center justify-end gap-[var(--bc-space-24)] py-[var(--bc-space-16)]">
             <DialogClose asChild>
-              <button type="button" className="cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s1)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]">
+              <button type="button" className="cursor-pointer rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]">
                 {t("取消")}
               </button>
             </DialogClose>
-            <button type="button" onClick={onConfirm} className="cursor-pointer rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]">
+            <button type="button" onClick={onConfirm} className="cursor-pointer rounded-[var(--bc-radius-4)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-16)] py-[calc((32px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)] hover:bg-[var(--bc-bg-color-full-hover)]">
               {t("确定")}
             </button>
           </div>
@@ -324,15 +324,15 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
       onKeyDown={event => {
         if (event.key === "Escape") { closeMenus(); anchor?.focus(); }
       }}
-      className="w-[192px] overflow-visible rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+      className="w-[192px] overflow-visible rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-8)] py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
     >
-      <div className="flex w-full flex-col py-[var(--bc-space-s1)]">
+      <div className="flex w-full flex-col py-[var(--bc-space-4)]">
         {onTogglePinned && (
           <button
             type="button"
             role="menuitem"
             onClick={() => { onTogglePinned(project.id, !project.pinned); closeMenus(); }}
-            className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
+            className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <img src={project.pinned ? "/assets/67fe6.svg" : "/assets/4363a.svg"} alt="" className="shrink-0" />
             <span className=" text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t(project.pinned ? "取消置顶项目" : "置顶此项目")}</span>
@@ -342,7 +342,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
           type="button"
           role="menuitem"
           onClick={() => { onEdit(); closeMenus(); }}
-          className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
+          className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <img src="/assets/e2b81.svg" alt="" className="shrink-0" />
           <span className=" text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("编辑项目信息")}</span>
@@ -355,7 +355,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
             aria-expanded={transferOpen}
             ref={transferTriggerRef}
             onClick={openTransfer}
-            className={`flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left ${transferOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
+            className={`flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[11px] text-left ${transferOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
           >
             <img src="/assets/65325.svg" alt="" className="shrink-0" />
             <span className="min-w-0 flex-1 text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("移交项目")}</span>
@@ -366,10 +366,10 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
               role="menu"
               onMouseEnter={openTransfer}
               onMouseLeave={deferCloseTransfer}
-              className="w-[208px] overflow-hidden rounded-[var(--bc-radius-r3)] bg-white py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+              className="w-[208px] overflow-hidden rounded-[var(--bc-radius-8)] bg-white py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
             >
-              <div className="bg-white px-[var(--bc-space-s4)] py-[var(--bc-space-s1)]">
-                <label className="flex h-[32px] items-center gap-[var(--bc-space-s2)] border-b border-[var(--bc-line-color-default)]">
+              <div className="bg-white px-[var(--bc-space-16)] py-[var(--bc-space-4)]">
+                <label className="flex h-[32px] items-center gap-[var(--bc-space-8)] border-b border-[var(--bc-line-color-default)]">
                   <img src={memberSearchFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"} alt="" className="size-[16px] shrink-0" />
                   <input
                     autoFocus
@@ -387,16 +387,16 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
                   )}
                 </label>
               </div>
-              <div className="max-h-[480px] overflow-y-auto px-[var(--bc-space-s2)] py-[var(--bc-space-s1)]">
+              <div className="max-h-[480px] overflow-y-auto px-[var(--bc-space-8)] py-[var(--bc-space-4)]">
                 {members.map((member, index) => (
                   <button
                     key={`${member}-${index}`}
                     type="button"
                     role="menuitem"
                     onClick={() => { onTransfer?.(member); closeMenus(); }}
-                    className="flex w-[192px] cursor-pointer items-center rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[10px] hover:bg-[var(--bc-bg-gray-hover)]"
+                    className="flex w-[192px] cursor-pointer items-center rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[10px] hover:bg-[var(--bc-bg-gray-hover)]"
                   >
-                    <span className="flex h-[24px] max-w-[144px] items-center gap-[var(--bc-space-s1)] rounded-[var(--bc-radius-r5)] bg-[var(--bc-bg-gray-default)] pl-[2px] pr-[var(--bc-space-s2)]">
+                    <span className="flex h-[24px] max-w-[144px] items-center gap-[var(--bc-space-4)] rounded-[var(--bc-radius-16)] bg-[var(--bc-bg-gray-default)] pl-[2px] pr-[var(--bc-space-8)]">
                       <span className="flex size-[20px] shrink-0 items-center justify-center rounded-[var(--bc-radius-full)] bg-[#1e63f5] text-[length:var(--bc-font-size-default-s1)] leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-fixed-white-primary)]">
                         <AvatarInitialText name={member} />
                       </span>
@@ -406,7 +406,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
                     </span>
                   </button>
                 ))}
-                {members.length === 0 && <p className="px-[var(--bc-space-s2)] py-[10px] text-[length:var(--bc-font-size-default-s2)] text-[color:var(--bc-content-tertiary)]">{t("没有匹配的成员")}</p>}
+                {members.length === 0 && <p className="px-[var(--bc-space-8)] py-[10px] text-[length:var(--bc-font-size-default-s2)] text-[color:var(--bc-content-tertiary)]">{t("没有匹配的成员")}</p>}
               </div>
             </OperationMenu>
           )}
@@ -415,7 +415,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
           type="button"
           role="menuitem"
           onClick={() => { onArchive(); closeMenus(); }}
-          className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
+          className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <img src="/assets/ae0d0.svg" alt="" className="shrink-0" />
           <span className=" text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("归档")}</span>
@@ -424,7 +424,7 @@ function ProjectActionsMenu({ project, anchor, gap = 0, onClose, onEdit, onArchi
           type="button"
           role="menuitem"
           onClick={() => { onDelete(); closeMenus(); }}
-          className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
+          className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]"
         >
           <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />
           <span className=" text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("删除")}</span>
@@ -466,7 +466,7 @@ function ProjectCard({ project, onOpen, onRename, onArchive, onDelete, onTransfe
         <button type="button" aria-label={t("项目操作")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={event => {
           setMenuAnchor(event.currentTarget);
           setMenuOpen(open => !open);
-        }} className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)]">
+        }} className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]">
           <img src="/assets/f8bb9.svg" alt="" />
         </button>
       ) : <div
@@ -481,11 +481,11 @@ function ProjectCard({ project, onOpen, onRename, onArchive, onDelete, onTransfe
         }}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
-        className={`flex h-[74px] w-full cursor-pointer items-center gap-[var(--bc-space-s3)] overflow-hidden rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-default)] p-[var(--bc-space-s3)] text-left transition-colors ${
+        className={`flex h-[74px] w-full cursor-pointer items-center gap-[var(--bc-space-12)] overflow-hidden rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-default)] p-[var(--bc-space-12)] text-left transition-colors ${
           hovered || menuOpen ? "bg-[var(--bc-bg-gray-hover)]" : "bg-white"
         }`}
       >
-        <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-default)]">
+        <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-gray-default)]">
           <img src="/assets/0fc4d.svg" alt="" className="shrink-0" />
         </div>
         <div className="flex min-w-0 flex-1 flex-col items-start justify-center ">
@@ -507,7 +507,7 @@ function ProjectCard({ project, onOpen, onRename, onArchive, onDelete, onTransfe
               setMenuAnchor(event.currentTarget);
               setMenuOpen(open => !open);
             }}
-            className="flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-r2)] p-[var(--bc-space-s1)] hover:bg-[var(--bc-bg-gray-hover)]"
+            className="flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <img src="/assets/bbe3b.svg" alt="" className="shrink-0" />
           </button>
@@ -540,7 +540,7 @@ function ProjectHeaderMenu({ project, onEdit, onTransfer, onArchive, onDelete }:
   const { t } = useLocale();
   const [editOpen, setEditOpen] = useState(false);
   return (
-    <div className="relative flex shrink-0 items-center gap-[var(--bc-space-s2)]">
+    <div className="relative flex shrink-0 items-center gap-[var(--bc-space-8)]">
       <ProjectCard project={project} menuOnly onOpen={() => {}} onRename={() => setEditOpen(true)} onTransfer={onTransfer} onArchive={onArchive} onDelete={onDelete} />
       <CreateProjectDialog
         open={editOpen}
@@ -556,7 +556,7 @@ function ProjectHeaderMenu({ project, onEdit, onTransfer, onArchive, onDelete }:
 function ProjectConfigurationToggle({ panelOpen, onTogglePanel }: { panelOpen: boolean; onTogglePanel: () => void }) {
   const { t } = useLocale();
   return (
-    <button type="button" aria-label={t(panelOpen ? "收起右侧边栏" : "展开右侧边栏")} aria-expanded={panelOpen} aria-controls="project-configuration" onClick={onTogglePanel} className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]">
+    <button type="button" aria-label={t(panelOpen ? "收起右侧边栏" : "展开右侧边栏")} aria-expanded={panelOpen} aria-controls="project-configuration" onClick={onTogglePanel} className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]">
       <img src="/assets/a8ef3.svg" alt="" />
     </button>
   );
@@ -579,14 +579,14 @@ function TagTabs<T extends string>({ items, active, onChange }: {
 }) {
   const { t } = useLocale();
   return (
-    <div className="flex shrink-0 items-center gap-[var(--bc-space-s4)] pb-[var(--bc-space-s4)]">
+    <div className="flex shrink-0 items-center gap-[var(--bc-space-16)] pb-[var(--bc-space-16)]">
       {items.map(item => (
         <button
           key={item}
           type="button"
           onClick={() => onChange(item)}
           aria-pressed={active === item}
-          className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[var(--bc-space-s4)] font-normal text-[length:var(--bc-font-size-default-s3)] leading-[var(--bc-line-height-default-h3)] tracking-[0.016px] transition-colors ${active === item ? "rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-selected)] text-[color:var(--bc-content-primary)]" : "rounded-[var(--bc-radius-r2)] bg-transparent text-[color:var(--bc-content-secondary)] hover:rounded-[var(--bc-radius-r3)] hover:bg-[var(--bc-bg-gray-hover)]"}`}
+          className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[var(--bc-space-16)] font-normal text-[length:var(--bc-font-size-default-s3)] leading-[var(--bc-line-height-default-h3)] tracking-[0.016px] transition-colors ${active === item ? "rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-gray-selected)] text-[color:var(--bc-content-primary)]" : "rounded-[var(--bc-radius-4)] bg-transparent text-[color:var(--bc-content-secondary)] hover:rounded-[var(--bc-radius-8)] hover:bg-[var(--bc-bg-gray-hover)]"}`}
         >
           {t(item)}
         </button>
@@ -623,7 +623,7 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
 
   return (
     <>
-      <main className="relative min-h-0 flex-1 overflow-y-auto bg-white px-[var(--bc-space-s4)] min-[800px]:px-[var(--bc-space-s6)]">
+      <main className="relative min-h-0 flex-1 overflow-y-auto bg-white px-[var(--bc-space-16)] min-[800px]:px-[var(--bc-space-24)]">
         <div className="mx-auto flex min-h-full w-full max-w-[960px] flex-col">
           <ListPageHeader
             title={t("项目")}
@@ -635,7 +635,7 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
             <button
               type="button"
               onClick={() => setCreateProjectOpen(true)}
-              className="hidden shrink-0 cursor-pointer items-center justify-center gap-[var(--bc-space-s2)] overflow-hidden rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[5px] hover:bg-[var(--bc-bg-color-full-hover)] min-[560px]:flex"
+              className="hidden shrink-0 cursor-pointer items-center justify-center gap-[var(--bc-space-8)] overflow-hidden rounded-[var(--bc-radius-4)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-16)] py-[5px] hover:bg-[var(--bc-bg-color-full-hover)] min-[560px]:flex"
             >
               <img src="/assets/c136c.svg" alt="" className="shrink-0" />
               <span className="whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-fixed-white-primary)]">
@@ -647,7 +647,7 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
               type="button"
               aria-label={t("新建项目")}
               onClick={() => setCreateProjectOpen(true)}
-              className="hidden size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-color-low-hover)] active:bg-[var(--bc-bg-color-low-pressed)] max-[559px]:flex"
+              className="hidden size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-color-low-hover)] active:bg-[var(--bc-bg-color-low-pressed)] max-[559px]:flex"
             >
               <img src="/assets/project-add-circle.svg" alt="" className="size-[20px]" />
             </button>
@@ -661,7 +661,7 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
                 <div className="mb-[-80px] size-[320px] shrink-0 overflow-hidden">
                   <img src="/assets/projects-empty-design.png" alt={t("暂无项目")} className="size-[320px] max-w-none object-cover" />
                 </div>
-                <div className="flex w-full flex-col items-center justify-center gap-[var(--bc-space-s1)] pb-[var(--bc-space-s7)]">
+                <div className="flex w-full flex-col items-center justify-center gap-[var(--bc-space-4)] pb-[var(--bc-space-32)]">
                   <p className="whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-tertiary)]">
                     {t("暂无项目")}
                   </p>
@@ -669,7 +669,7 @@ function ProjectListView({ projects, onCreateProject, onSelectProject, onEditPro
               </div>
             </div>
           ) : (
-            <div className="grid gap-[var(--bc-space-s4)] overflow-visible pb-[var(--bc-space-s6)] [grid-template-columns:repeat(auto-fill,minmax(min(288px,100%),1fr))]">
+            <div className="grid gap-[var(--bc-space-16)] overflow-visible pb-[var(--bc-space-24)] [grid-template-columns:repeat(auto-fill,minmax(min(288px,100%),1fr))]">
               {/* 卡片最小宽度 288（设计规则）：列数由可用宽度自动决定，不再按窗口断点写死 3/2/1 列。
                   960 内容宽 → 3 列（309），880 → 2 列（432），不足 2×288+16 时落 1 列；
                   极窄（内容 < 288+内边距）时用 min() 兜底，避免横向溢出。 */}
@@ -768,36 +768,36 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
   };
 
   const emptyState = (text: string) => (
-    <div className="flex flex-col items-center pt-[var(--bc-space-s7)]">
+    <div className="flex flex-col items-center pt-[var(--bc-space-32)]">
       <img src="/assets/archive-empty.png" alt="" className="h-[260px] max-w-full object-contain" />
-      <p className="pb-[var(--bc-space-s6)] text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)]">{text}</p>
+      <p className="pb-[var(--bc-space-24)] text-[length:var(--bc-font-size-default-s2)] font-medium leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)]">{text}</p>
     </div>
   );
 
   return (
-    <main className="relative min-h-0 flex-1 overflow-y-auto bg-transparent px-[var(--bc-space-s4)] min-[800px]:px-[var(--bc-space-s6)]">
+    <main className="relative min-h-0 flex-1 overflow-y-auto bg-transparent px-[var(--bc-space-16)] min-[800px]:px-[var(--bc-space-24)]">
       <div className="mx-auto flex min-h-full w-full max-w-[960px] flex-col pb-[40px]">
-        <h1 className="flex h-[44px] items-end pb-[var(--bc-space-s4)] pt-[var(--bc-space-s5)] text-[length:var(--bc-font-size-default-s4)] font-medium leading-[var(--bc-line-height-default-h4)] tracking-[0.02px] text-[color:var(--bc-content-primary)]">{t("归档数据")}</h1>
-        <div role="tablist" aria-label={t("归档数据")} className="flex shrink-0 items-center gap-[var(--bc-space-s4)]">
+        <h1 className="flex h-[44px] items-end pb-[var(--bc-space-16)] pt-[var(--bc-space-20)] text-[length:var(--bc-font-size-default-s4)] font-medium leading-[var(--bc-line-height-default-h4)] tracking-[0.02px] text-[color:var(--bc-content-primary)]">{t("归档数据")}</h1>
+        <div role="tablist" aria-label={t("归档数据")} className="flex shrink-0 items-center gap-[var(--bc-space-16)]">
           {(["任务", "项目"] as const).map(item => (
-            <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); closeMenus(); }} className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[var(--bc-space-s4)] font-normal text-[length:var(--bc-font-size-default-s3)] leading-[var(--bc-line-height-default-h3)] tracking-[0.016px] transition-colors ${tab === item ? "rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-selected)] text-[color:var(--bc-content-primary)]" : "rounded-[var(--bc-radius-r3)] bg-transparent text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"}`}>{t(item)}</button>
+            <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); closeMenus(); }} className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[var(--bc-space-16)] font-normal text-[length:var(--bc-font-size-default-s3)] leading-[var(--bc-line-height-default-h3)] tracking-[0.016px] transition-colors ${tab === item ? "rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-gray-selected)] text-[color:var(--bc-content-primary)]" : "rounded-[var(--bc-radius-8)] bg-transparent text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"}`}>{t(item)}</button>
           ))}
         </div>
         {tab === "项目" ? (
           archivedProjects.length > 0 ? (
-            <div className="mt-[var(--bc-space-s4)] grid gap-[var(--bc-space-s4)] [grid-template-columns:repeat(auto-fill,minmax(min(288px,100%),1fr))]">
+            <div className="mt-[var(--bc-space-16)] grid gap-[var(--bc-space-16)] [grid-template-columns:repeat(auto-fill,minmax(min(288px,100%),1fr))]">
               {/* 与项目列表同一套最小宽度规则：卡片不低于 288，列数由可用宽度自动决定 */}
               {archivedProjects.map(project => (
                 <div
                   key={project.id}
                   onMouseEnter={() => setHoveredCard(project.id)}
                   onMouseLeave={() => setHoveredCard(null)}
-                  className={`relative flex h-[72px] min-w-0 cursor-pointer items-center rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-s3)] ${hoveredCard === project.id || cardMenu?.id === project.id ? "bg-[var(--bc-bg-gray-hover)]" : "bg-white"}`}
+                  className={`relative flex h-[72px] min-w-0 cursor-pointer items-center rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-12)] ${hoveredCard === project.id || cardMenu?.id === project.id ? "bg-[var(--bc-bg-gray-hover)]" : "bg-white"}`}
                 >
-                  <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-default)]">
+                  <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-gray-default)]">
                     <img src="/assets/e5ea3.svg" alt="" />
                   </div>
-                  <div className="ml-[var(--bc-space-s3)] min-w-0 flex-1">
+                  <div className="ml-[var(--bc-space-12)] min-w-0 flex-1">
                     <p className="truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{project.name}</p>
                     <p className="truncate text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">{project.description || t("暂无描述")}</p>
                   </div>
@@ -807,7 +807,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                     aria-haspopup="menu"
                     aria-expanded={cardMenu?.id === project.id}
                     onClick={event => { event.stopPropagation(); const target = event.currentTarget; setCardMenu(menu => menu?.id === project.id ? null : { id: project.id, anchor: target }); setTransferSubmenuOpen(false); }}
-                    className={`flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)] ${hoveredCard === project.id || cardMenu?.id === project.id ? "opacity-100" : "opacity-0 focus:opacity-100"}`}
+                    className={`flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)] ${hoveredCard === project.id || cardMenu?.id === project.id ? "opacity-100" : "opacity-0 focus:opacity-100"}`}
                   >
                     <img src="/assets/bbe3b.svg" alt="" />
                   </button>
@@ -816,7 +816,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
             </div>
           ) : emptyState(t("暂无归档项目"))
         ) : archivedTasks.length > 0 ? (
-          <div className="mt-[var(--bc-space-s4)] flex flex-col">
+          <div className="mt-[var(--bc-space-16)] flex flex-col">
             {archivedTasks.map(task => (
               <div
                 key={task.id}
@@ -824,7 +824,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                 tabIndex={0}
                 onClick={() => onSelectTask(task.id)}
                 onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelectTask(task.id); } }}
-                className="group relative flex h-[40px] cursor-pointer items-center gap-[var(--bc-space-s4)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] hover:bg-[var(--bc-bg-gray-hover)]"
+                className="group relative flex h-[40px] cursor-pointer items-center gap-[var(--bc-space-16)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
                 <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)]">{task.title}</span>
                 <span className="shrink-0 text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-quaternary)] transition-opacity group-hover:opacity-0">{formatArchiveTime(task.createdAt)}</span>
@@ -834,7 +834,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                   aria-haspopup="menu"
                   aria-expanded={taskMenu?.id === task.id}
                   onClick={event => { event.stopPropagation(); const target = event.currentTarget; setTaskMenu(menu => menu?.id === task.id ? null : { id: task.id, anchor: target }); }}
-                  className={`absolute right-[8px] top-1/2 flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] transition-opacity hover:bg-[var(--bc-bg-gray-hover)] focus:opacity-100 ${taskMenu?.id === task.id ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+                  className={`absolute right-[8px] top-1/2 flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] transition-opacity hover:bg-[var(--bc-bg-gray-hover)] focus:opacity-100 ${taskMenu?.id === task.id ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
                 >
                   <img src="/assets/bbe3b.svg" alt="" />
                 </button>
@@ -851,14 +851,14 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
           anchor={cardMenu.anchor}
           align="end"
           onKeyDown={event => { if (event.key === "Escape") { closeMenus(); cardMenu.anchor.focus(); } }}
-          className="w-[192px] rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[192px] rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-8)] py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
-          <div className="flex w-full flex-col py-[var(--bc-space-s1)]">
-            <button type="button" role="menuitem" onClick={() => { onUnarchiveProject(menuProject.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
+          <div className="flex w-full flex-col py-[var(--bc-space-4)]">
+            <button type="button" role="menuitem" onClick={() => { onUnarchiveProject(menuProject.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
               <img src="/assets/ae0d0.svg" alt="" className="shrink-0" />
               <span className=" text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("取消归档")}</span>
             </button>
-            <button type="button" role="menuitem" onClick={() => { setEditingProject(menuProject); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
+            <button type="button" role="menuitem" onClick={() => { setEditingProject(menuProject); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
               <img src="/assets/e2b81.svg" alt="" className="shrink-0" />
               <span className=" text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("编辑项目信息")}</span>
             </button>
@@ -870,7 +870,7 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                 aria-expanded={transferSubmenuOpen}
                 ref={transferTriggerRef}
                 onClick={openTransfer}
-                className={`flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left ${transferSubmenuOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
+                className={`flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[11px] text-left ${transferSubmenuOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
               >
                 <img src="/assets/65325.svg" alt="" className="shrink-0" />
                 <span className="min-w-0 flex-1 text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("移交项目")}</span>
@@ -881,10 +881,10 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                   role="menu"
                   onMouseEnter={openTransfer}
                   onMouseLeave={deferCloseTransfer}
-                  className="w-[208px] overflow-hidden rounded-[var(--bc-radius-r3)] bg-white py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+                  className="w-[208px] overflow-hidden rounded-[var(--bc-radius-8)] bg-white py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
                 >
-                  <div className="bg-white px-[var(--bc-space-s4)] py-[var(--bc-space-s1)]">
-                    <label className="flex h-[32px] items-center gap-[var(--bc-space-s2)] border-b border-[var(--bc-line-color-default)]">
+                  <div className="bg-white px-[var(--bc-space-16)] py-[var(--bc-space-4)]">
+                    <label className="flex h-[32px] items-center gap-[var(--bc-space-8)] border-b border-[var(--bc-line-color-default)]">
                       <img src={memberSearchFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"} alt="" className="size-[16px] shrink-0" />
                       <input
                         autoFocus
@@ -902,16 +902,16 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                       )}
                     </label>
                   </div>
-                  <div className="max-h-[480px] overflow-y-auto px-[var(--bc-space-s2)] py-[var(--bc-space-s1)]">
+                  <div className="max-h-[480px] overflow-y-auto px-[var(--bc-space-8)] py-[var(--bc-space-4)]">
                     {members.map((member, index) => (
                       <button
                         key={`${member}-${index}`}
                         type="button"
                         role="menuitem"
                         onClick={() => { onTransferProject(menuProject.id, member); closeMenus(); }}
-                        className="flex w-[192px] cursor-pointer items-center rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[10px] hover:bg-[var(--bc-bg-gray-hover)]"
+                        className="flex w-[192px] cursor-pointer items-center rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[10px] hover:bg-[var(--bc-bg-gray-hover)]"
                       >
-                        <span className="flex h-[24px] max-w-[144px] items-center gap-[var(--bc-space-s1)] rounded-[var(--bc-radius-r5)] bg-[var(--bc-bg-gray-default)] pl-[2px] pr-[var(--bc-space-s2)]">
+                        <span className="flex h-[24px] max-w-[144px] items-center gap-[var(--bc-space-4)] rounded-[var(--bc-radius-16)] bg-[var(--bc-bg-gray-default)] pl-[2px] pr-[var(--bc-space-8)]">
                           <span className="flex size-[20px] shrink-0 items-center justify-center rounded-[var(--bc-radius-full)] bg-[#1e63f5] text-[length:var(--bc-font-size-default-s1)] leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-fixed-white-primary)]">
                             <AvatarInitialText name={member} />
                           </span>
@@ -921,12 +921,12 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
                         </span>
                       </button>
                     ))}
-                    {members.length === 0 && <p className="px-[var(--bc-space-s2)] py-[10px] text-[length:var(--bc-font-size-default-s2)] text-[color:var(--bc-content-tertiary)]">{t("没有匹配的成员")}</p>}
+                    {members.length === 0 && <p className="px-[var(--bc-space-8)] py-[10px] text-[length:var(--bc-font-size-default-s2)] text-[color:var(--bc-content-tertiary)]">{t("没有匹配的成员")}</p>}
                   </div>
                 </OperationMenu>
               )}
             </div>
-            <button type="button" role="menuitem" onClick={() => { onDeleteProject(menuProject.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
+            <button type="button" role="menuitem" onClick={() => { onDeleteProject(menuProject.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
               <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />
               <span className=" text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("删除")}</span>
             </button>
@@ -941,14 +941,14 @@ function ArchiveView({ projects, tasks, onUnarchiveProject, onEditProject, onTra
           anchor={taskMenu.anchor}
           align="end"
           onKeyDown={event => { if (event.key === "Escape") { closeMenus(); taskMenu.anchor.focus(); } }}
-          className="w-[160px] rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
+          className="w-[160px] rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-8)] py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
-          <div className="flex w-full flex-col py-[var(--bc-space-s1)]">
-            <button type="button" role="menuitem" onClick={() => { onUnarchiveTask(menuTask.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
+          <div className="flex w-full flex-col py-[var(--bc-space-4)]">
+            <button type="button" role="menuitem" onClick={() => { onUnarchiveTask(menuTask.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
               <img src="/assets/ae0d0.svg" alt="" className="shrink-0" />
               <span className=" text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("取消归档")}</span>
             </button>
-            <button type="button" role="menuitem" onClick={() => { onDeleteTask(menuTask.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
+            <button type="button" role="menuitem" onClick={() => { onDeleteTask(menuTask.id); closeMenus(); }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[11px] text-left hover:bg-[var(--bc-bg-gray-hover)]">
               <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />
               <span className=" text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("删除")}</span>
             </button>
@@ -975,26 +975,26 @@ function ProjectConfigurationSections({ project, onEditInstruction, onAddMember 
   const { t } = useLocale();
   return (
     <>
-      <div className="relative flex flex-col gap-[var(--bc-space-s2)] border-b border-[var(--bc-line-gray-default)] p-[var(--bc-space-s4)]">
+      <div className="relative flex flex-col gap-[var(--bc-space-8)] border-b border-[var(--bc-line-gray-default)] p-[var(--bc-space-16)]">
         <p className="text-[length:var(--bc-font-size-default-s2)] font-bold leading-[var(--bc-line-height-default-h3)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("指令")}</p>
-        <button type="button" aria-label={t("编辑指令")} onClick={onEditInstruction} className="absolute right-[16px] top-[16px] flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]">
+        <button type="button" aria-label={t("编辑指令")} onClick={onEditInstruction} className="absolute right-[16px] top-[16px] flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]">
           <img src="/assets/49891.svg" alt="" />
         </button>
         <p className={`break-words whitespace-pre-wrap text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] ${project.instruction ? "text-[color:var(--bc-content-primary)]" : "text-[color:var(--bc-content-tertiary)]"}`}>
           {project.instruction || t("设定项目背景与规范，让 AI 与你高效协作")}
         </p>
       </div>
-      <div className="relative flex flex-col gap-[var(--bc-space-s2)] p-[var(--bc-space-s4)]">
+      <div className="relative flex flex-col gap-[var(--bc-space-8)] p-[var(--bc-space-16)]">
         <p className="text-[length:var(--bc-font-size-default-s2)] font-bold leading-[var(--bc-line-height-default-h3)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("成员")}</p>
-        <button type="button" aria-label={t("添加成员")} onClick={onAddMember} className="absolute right-[16px] top-[16px] flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)]">
+        <button type="button" aria-label={t("添加成员")} onClick={onAddMember} className="absolute right-[16px] top-[16px] flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]">
           <img src="/assets/49891.svg" alt="" />
         </button>
         {project.members?.length ? (
-          <div className="flex items-center py-[var(--bc-space-s1)]">
+          <div className="flex items-center py-[var(--bc-space-4)]">
             {project.members.slice(0, 8).map(member => (
-              <span key={member.id} title={member.name} className="-mr-[var(--bc-space-s2)] flex size-[24px] shrink-0 items-center justify-center rounded-[var(--bc-radius-full)] border border-white text-[length:var(--bc-font-size-default-s1)] font-normal text-white" style={{ backgroundColor: member.color }}><AvatarInitialText name={member.name} /></span>
+              <span key={member.id} title={member.name} className="-mr-[var(--bc-space-8)] flex size-[24px] shrink-0 items-center justify-center rounded-[var(--bc-radius-full)] border border-white text-[length:var(--bc-font-size-default-s1)] font-normal text-white" style={{ backgroundColor: member.color }}><AvatarInitialText name={member.name} /></span>
             ))}
-            {project.members.length > 8 && <span className="ml-[var(--bc-space-s2)] rounded-[var(--bc-radius-full)] border border-[#ebf4ff] px-[var(--bc-space-s1)] text-[length:var(--bc-font-size-default-s1)] text-[color:var(--bc-content-color-default)]">+{project.members.length - 8}</span>}
+            {project.members.length > 8 && <span className="ml-[var(--bc-space-8)] rounded-[var(--bc-radius-full)] border border-[#ebf4ff] px-[var(--bc-space-4)] text-[length:var(--bc-font-size-default-s1)] text-[color:var(--bc-content-color-default)]">+{project.members.length - 8}</span>}
           </div>
         ) : <p className=" text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">{t("协作者")}</p>}
       </div>
@@ -1143,11 +1143,11 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
   }, [compact, tab]);
 
   return (
-    <div className="flex min-h-0 flex-1 items-start gap-[var(--bc-space-s4)] bg-white px-[var(--bc-space-s4)]">
+    <div className="flex min-h-0 flex-1 items-start gap-[var(--bc-space-16)] bg-white px-[var(--bc-space-16)]">
       <div className="flex h-full min-w-0 flex-1 flex-col items-center">
         <div className="relative flex min-h-0 w-full flex-1 flex-col">
-          <div className="flex h-[48px] shrink-0 items-center gap-[var(--bc-space-s3)]">
-            <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-default)]">
+          <div className="flex h-[48px] shrink-0 items-center gap-[var(--bc-space-12)]">
+            <div className="flex size-[48px] shrink-0 items-center justify-center rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-gray-default)]">
               <img src="/assets/e5ea3.svg" alt="" />
             </div>
             <div className="min-w-0 flex-1">
@@ -1157,21 +1157,21 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
           </div>
           {/* Figma 9234:27120 / 9393:81788：Tag-2 胶囊 Tab（65x36 选中 r8 文字 0.88 / 默认 r4 文字 0.6，
               hover 参照 Tag 变体 r8 #F2F2F2），右侧同行放 Search Input 256x32 + 筛选 32x32 +（来源）上传 141x32 */}
-          <div ref={filesToolbarRef} className="mt-[var(--bc-space-s4)] flex h-[36px] shrink-0 items-center justify-between gap-[var(--bc-space-s4)]">
-            <div ref={filesTabsRef} role="tablist" aria-label={t("项目内容")} className="flex shrink-0 items-center gap-[var(--bc-space-s4)]">
+          <div ref={filesToolbarRef} className="mt-[var(--bc-space-16)] flex h-[36px] shrink-0 items-center justify-between gap-[var(--bc-space-16)]">
+            <div ref={filesTabsRef} role="tablist" aria-label={t("项目内容")} className="flex shrink-0 items-center gap-[var(--bc-space-16)]">
               {(compact ? (["任务", "来源", "产物", "配置"] as const) : (["任务", "来源", "产物"] as const)).map(item => (
-                <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); setFilesQuery(""); setTaskMenu(null); setUploadMenuAnchor(null); }} className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[var(--bc-space-s4)] font-normal text-[length:var(--bc-font-size-default-s3)] leading-[var(--bc-line-height-default-h3)] tracking-[0.016px] transition-colors ${tab === item ? "rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-gray-selected)] text-[color:var(--bc-content-primary)]" : "rounded-[var(--bc-radius-r3)] bg-transparent text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"}`}>{t(item)}</button>
+                <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => { setTab(item); setFilesQuery(""); setTaskMenu(null); setUploadMenuAnchor(null); }} className={`flex h-[36px] shrink-0 cursor-pointer items-center px-[var(--bc-space-16)] font-normal text-[length:var(--bc-font-size-default-s3)] leading-[var(--bc-line-height-default-h3)] tracking-[0.016px] transition-colors ${tab === item ? "rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-gray-selected)] text-[color:var(--bc-content-primary)]" : "rounded-[var(--bc-radius-8)] bg-transparent text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)]"}`}>{t(item)}</button>
               ))}
             </div>
             {(tab === "来源" || tab === "产物") && (
-              <div className={`flex min-w-0 items-center gap-[var(--bc-space-s4)] ${filesSearchCollapsed && filesSearchOpen ? "flex-1" : "shrink-0"}`}>
+              <div className={`flex min-w-0 items-center gap-[var(--bc-space-16)] ${filesSearchCollapsed && filesSearchOpen ? "flex-1" : "shrink-0"}`}>
                 {filesSearchCollapsed && !filesSearchOpen ? (
                   // 收起态：32x32 搜索图标按钮，点击展开输入框（与列表页搜索交互一致）
-                  <button type="button" aria-label={t("搜索文件名称")} aria-expanded={false} onClick={() => setFilesSearchOpen(true)} className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)] active:bg-[var(--bc-bg-gray-pressed)]">
+                  <button type="button" aria-label={t("搜索文件名称")} aria-expanded={false} onClick={() => setFilesSearchOpen(true)} className="flex size-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)] active:bg-[var(--bc-bg-gray-pressed)]">
                     <img src="/assets/project-search-btn.svg" alt="" className="size-[20px]" />
                   </button>
                 ) : (
-                  <label className={`flex h-[32px] min-w-0 items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r2)] bg-[var(--bc-bg-gray-default)] pl-[var(--bc-space-s2)] pr-[var(--bc-space-s2)] ${filesSearchCollapsed ? "flex-1" : "w-[256px] shrink-0"} ${filesSearchFocused ? "" : "pr-[var(--bc-space-s4)]"}`}>
+                  <label className={`flex h-[32px] min-w-0 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-4)] bg-[var(--bc-bg-gray-default)] pl-[var(--bc-space-8)] pr-[var(--bc-space-8)] ${filesSearchCollapsed ? "flex-1" : "w-[256px] shrink-0"} ${filesSearchFocused ? "" : "pr-[var(--bc-space-16)]"}`}>
                     <img
                       src={filesSearchFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"}
                       alt=""
@@ -1212,7 +1212,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                   uploaderOptions={sourceOwners}
                 />
                 {tab === "来源" && (
-                  <button ref={filesUploadRef} type="button" aria-haspopup="menu" aria-expanded={Boolean(uploadMenuAnchor)} onClick={event => setUploadMenuAnchor(current => current ? null : event.currentTarget)} className="flex h-[32px] shrink-0 cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r2)] border border-[var(--bc-line-color-default)] px-[var(--bc-space-s4)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-color-default)] hover:bg-[var(--bc-bg-color-low-hover)]">
+                  <button ref={filesUploadRef} type="button" aria-haspopup="menu" aria-expanded={Boolean(uploadMenuAnchor)} onClick={event => setUploadMenuAnchor(current => current ? null : event.currentTarget)} className="flex h-[32px] shrink-0 cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-4)] border border-[var(--bc-line-color-default)] px-[var(--bc-space-16)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-color-default)] hover:bg-[var(--bc-bg-color-low-hover)]">
                     <img src="/assets/project-add-blue.svg" alt="" className="size-[16px] shrink-0" />
                     {t("上传文件")}
                     <img src="/assets/project-direction-down-blue.svg" alt="" className="size-[16px] shrink-0" />
@@ -1231,14 +1231,14 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
           }} />
           {/* Figma 9484:51165：240 宽下拉，右上角对按钮右下角，逐项 44 高 */}
           {uploadMenuAnchor && (
-            <OperationMenu ref={uploadMenuRef} anchor={uploadMenuAnchor} gap={8} align="end" role="menu" aria-label={t("上传文件方式")} className="w-[240px] rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
-              <div className="flex flex-col py-[var(--bc-space-s1)]">
+            <OperationMenu ref={uploadMenuRef} anchor={uploadMenuAnchor} gap={8} align="end" role="menu" aria-label={t("上传文件方式")} className="w-[240px] rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-8)] py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+              <div className="flex flex-col py-[var(--bc-space-4)]">
                 {UPLOAD_MENU_ITEMS.map(item => (
                   <button key={item.label} type="button" role="menuitem" onClick={() => {
                     setUploadMenuAnchor(null);
                     if (item.tab) setSelectFileTab(item.tab);
                     else uploadInputRef.current?.click();
-                  }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
+                  }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
                     <img src={item.icon} alt="" className="size-[16px] shrink-0" />
                     {t(item.label)}
                   </button>
@@ -1256,11 +1256,11 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
           )}
           {/* Figma 9234:27120：Tag-2 底边 y=100（y64 + 高36），Item List 顶边 y=116 → 页签行与列表间距 16px。
               「任务」页签另有自己的 12px，「配置」页签内层已带 16px，都不能再叠这一层，否则间距翻倍。 */}
-          <div role="tabpanel" aria-label={t(tab)} className={`min-h-0 flex-1 ${tab === "任务" ? "-mx-[var(--bc-space-s2)] overflow-y-auto pt-[var(--bc-space-s3)]" : tab === "配置" ? "flex flex-col" : "flex flex-col pt-[var(--bc-space-s4)]"}`}>
+          <div role="tabpanel" aria-label={t(tab)} className={`min-h-0 flex-1 ${tab === "任务" ? "-mx-[var(--bc-space-8)] overflow-y-auto pt-[var(--bc-space-12)]" : tab === "配置" ? "flex flex-col" : "flex flex-col pt-[var(--bc-space-16)]"}`}>
             {tab === "配置" ? (
               // Figma 8819:63414：窄屏把指令 / 成员收进「配置」页签，卡片满宽、圆角 12、边框 #E6E6E6
-              <div className="min-h-0 flex-1 overflow-y-auto pt-[var(--bc-space-s4)]">
-                <div id="project-configuration" className="overflow-hidden rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-default)]">
+              <div className="min-h-0 flex-1 overflow-y-auto pt-[var(--bc-space-16)]">
+                <div id="project-configuration" className="overflow-hidden rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-default)]">
                   <ProjectConfigurationSections project={project} onEditInstruction={() => setInstructionOpen(true)} onAddMember={() => setMembersOpen(true)} />
                 </div>
               </div>
@@ -1269,10 +1269,10 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                 ? { name: file.name, size: blob.size, blob }
                 : { name: file.name, size: file.size ?? 0, ...(file.url ? { url: file.url } : {}) }], "产物", project.id); }} />
             ) : orderedTasks.length > 0 ? (
-              <div className="mx-auto flex w-full max-w-[800px] flex-col gap-[var(--bc-space-s2)]">
+              <div className="mx-auto flex w-full max-w-[800px] flex-col gap-[var(--bc-space-8)]">
                 {orderedTasks.map(task => (
-                  <div key={task.id} data-project-task={task.id} className={`group flex min-h-[40px] shrink-0 items-center gap-[var(--bc-space-s3)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[var(--bc-space-s2)] hover:bg-[var(--bc-bg-gray-hover)] focus-within:bg-[var(--bc-bg-gray-hover)] ${taskMenu?.id === task.id ? "bg-[var(--bc-bg-gray-hover)]" : ""}`}>
-                    <button type="button" onClick={() => onSelectTask(task.id)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-[var(--bc-space-s3)] bg-transparent p-[var(--bc-space-none)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
+                  <div key={task.id} data-project-task={task.id} className={`group flex min-h-[40px] shrink-0 items-center gap-[var(--bc-space-12)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[var(--bc-space-8)] hover:bg-[var(--bc-bg-gray-hover)] focus-within:bg-[var(--bc-bg-gray-hover)] ${taskMenu?.id === task.id ? "bg-[var(--bc-bg-gray-hover)]" : ""}`}>
+                    <button type="button" onClick={() => onSelectTask(task.id)} className="flex min-w-0 flex-1 cursor-pointer items-center gap-[var(--bc-space-12)] bg-transparent p-[var(--bc-space-none)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
                       <span className="truncate">{task.title}</span>
                       {task.pinned && <img src="/assets/896b2.svg" alt={t("已置顶")} className="shrink-0" />}
                     </button>
@@ -1280,7 +1280,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                       <time className={`text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-quaternary)] group-hover:invisible group-focus-within:invisible max-sm:hidden ${taskMenu?.id === task.id ? "invisible" : ""}`}>
                         {formatListTime(task.createdAt)}
                       </time>
-                      <button type="button" aria-label={`${t("任务操作")} ${task.title}`} aria-haspopup="menu" aria-expanded={taskMenu?.id === task.id} onClick={event => setTaskMenu(taskMenu?.id === task.id ? null : { id: task.id, anchor: event.currentTarget })} className={`absolute right-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-r2)] hover:bg-[var(--bc-bg-gray-hover)] group-hover:visible group-focus-within:visible [@media(hover:none)]:visible ${taskMenu?.id === task.id ? "visible" : "invisible"}`}>
+                      <button type="button" aria-label={`${t("任务操作")} ${task.title}`} aria-haspopup="menu" aria-expanded={taskMenu?.id === task.id} onClick={event => setTaskMenu(taskMenu?.id === task.id ? null : { id: task.id, anchor: event.currentTarget })} className={`absolute right-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)] group-hover:visible group-focus-within:visible [@media(hover:none)]:visible ${taskMenu?.id === task.id ? "visible" : "invisible"}`}>
                         <img src="/assets/bfc6f.svg" alt="" />
                       </button>
                     </div>
@@ -1288,14 +1288,14 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                 ))}
               </div>
             ) : (
-              <div className="flex min-h-[240px] flex-col items-center justify-center py-[var(--bc-space-s6)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)]">
+              <div className="flex min-h-[240px] flex-col items-center justify-center py-[var(--bc-space-24)] text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-tertiary)]">
                 <img src="/assets/b7105.png" alt="" className="size-[180px] object-cover" />
                 <p className="font-medium">{t("暂无项目任务")}</p>
                 <p>{t("快去输入问题发起新的咨询")}</p>
               </div>
             )}
           </div>
-          {tab === "任务" && <div className="mx-auto w-full max-w-[800px] shrink-0 px-[var(--bc-space-s4)] pt-[var(--bc-space-s4)] max-sm:px-[var(--bc-space-none)]">
+          {tab === "任务" && <div className="mx-auto w-full max-w-[800px] shrink-0 px-[var(--bc-space-16)] pt-[var(--bc-space-16)] max-sm:px-[var(--bc-space-none)]">
             {usageNotice !== null ? <UsageNoticeBanner /> : (
             <ChatInput
               {...inputProps}
@@ -1305,25 +1305,25 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
             )}
           </div>}
         </div>
-        <div className="h-[20px] shrink-0 p-[var(--bc-space-s1)] opacity-0">
+        <div className="h-[20px] shrink-0 p-[var(--bc-space-4)] opacity-0">
           <span className="text-[10px] text-[color:var(--bc-content-quaternary)]">{t("内容由AI生成，请注意核实")}</span>
         </div>
       </div>
 
       {/* 宽屏：右侧常驻配置边栏（< 800px 时改为「配置」页签，见上方 tabpanel） */}
-      {configurationOpen && !compact && <div id="project-configuration" className="w-[320px] shrink-0 overflow-hidden rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-default)]">
+      {configurationOpen && !compact && <div id="project-configuration" className="w-[320px] shrink-0 overflow-hidden rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-default)]">
         <ProjectConfigurationSections project={project} onEditInstruction={() => setInstructionOpen(true)} onAddMember={() => setMembersOpen(true)} />
       </div>}
         {menuTask && taskMenu && (
           <OperationMenu ref={taskMenuRef} anchor={taskMenu.anchor} gap={4} role="menu" aria-label={t("项目任务操作")} onKeyDown={event => {
             if (event.key === "Escape") { taskMenu.anchor.focus(); setTaskMenu(null); }
-          }} className="w-[192px] rounded-[var(--bc-radius-r4)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
-            <div className="flex flex-col py-[var(--bc-space-s1)]">
+          }} className="w-[192px] rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] px-[var(--bc-space-8)] py-[var(--bc-space-4)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+            <div className="flex flex-col py-[var(--bc-space-4)]">
             {[
               { label: menuTask.pinned ? "取消置顶" : "置顶此对话", icon: menuTask.pinned ? "67fe6" : "4363a", action: () => onUpdateTask(menuTask.id, { pinned: !menuTask.pinned }) },
               { label: "重命名", icon: "e2b81", action: () => setRenamingTask({ id: menuTask.id, title: menuTask.title }) },
             ].map(item => (
-              <button key={item.label} type="button" role="menuitem" onClick={() => { item.action(); setTaskMenu(null); }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] hover:bg-[var(--bc-bg-gray-hover)]">
+              <button key={item.label} type="button" role="menuitem" onClick={() => { item.action(); setTaskMenu(null); }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] hover:bg-[var(--bc-bg-gray-hover)]">
                 <img src={`/assets/${item.icon}.svg`} alt="" className="shrink-0" />{t(item.label)}
               </button>
             ))}
@@ -1340,7 +1340,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
                 setTaskMenu(null);
               }}
             />
-            <button type="button" role="menuitem" onClick={() => { onDeleteTask(menuTask.id); setTaskMenu(null); }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-s2)] rounded-[var(--bc-radius-r3)] px-[var(--bc-space-s2)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] hover:bg-[var(--bc-bg-gray-hover)]">
+            <button type="button" role="menuitem" onClick={() => { onDeleteTask(menuTask.id); setTaskMenu(null); }} className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] hover:bg-[var(--bc-bg-gray-hover)]">
               <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />{t("删除")}
             </button>
             </div>
@@ -1356,21 +1356,21 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
           }}
         />
         <Dialog open={renamingTask !== null} onOpenChange={open => { if (!open) setRenamingTask(null); }}>
-          <DialogContent aria-describedby={undefined} className="w-[400px] max-w-[calc(100vw-32px)] rounded-[var(--bc-radius-r5)] p-[var(--bc-space-s6)]">
+          <DialogContent aria-describedby={undefined} className="w-[400px] max-w-[calc(100vw-32px)] rounded-[var(--bc-radius-16)] p-[var(--bc-space-24)]">
             <DialogTitle>{t("重命名任务")}</DialogTitle>
             <form onSubmit={event => {
               event.preventDefault();
               if (!renamingTask?.title.trim()) return;
               onUpdateTask(renamingTask.id, { title: renamingTask.title.trim() });
               setRenamingTask(null);
-            }} className="flex flex-col gap-[var(--bc-space-s4)]">
-              <label className="flex flex-col gap-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] font-normal">
+            }} className="flex flex-col gap-[var(--bc-space-16)]">
+              <label className="flex flex-col gap-[var(--bc-space-8)] text-[length:var(--bc-font-size-default-s2)] font-normal">
                 {t("任务名称")}
-                <input autoFocus value={renamingTask?.title ?? ""} onChange={event => setRenamingTask(current => current ? { ...current, title: event.target.value } : null)} className="h-[40px] rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-s3)] outline-none focus:border-[var(--bc-line-color-default)]" />
+                <input autoFocus value={renamingTask?.title ?? ""} onChange={event => setRenamingTask(current => current ? { ...current, title: event.target.value } : null)} className="h-[40px] rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-12)] outline-none focus:border-[var(--bc-line-color-default)]" />
               </label>
-              <div className="flex justify-end gap-[var(--bc-space-s2)]">
-                <button type="button" onClick={() => setRenamingTask(null)} className="cursor-pointer rounded-[var(--bc-radius-r3)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-s4)] py-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] font-normal">{t("取消")}</button>
-                <button type="submit" disabled={!renamingTask?.title.trim()} className="cursor-pointer rounded-[var(--bc-radius-r3)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-s4)] py-[var(--bc-space-s2)] text-[length:var(--bc-font-size-default-s2)] font-normal text-[color:var(--bc-content-fixed-white-primary)] disabled:cursor-not-allowed disabled:opacity-40">{t("确定")}</button>
+              <div className="flex justify-end gap-[var(--bc-space-8)]">
+                <button type="button" onClick={() => setRenamingTask(null)} className="cursor-pointer rounded-[var(--bc-radius-8)] border border-[var(--bc-line-gray-default)] px-[var(--bc-space-16)] py-[var(--bc-space-8)] text-[length:var(--bc-font-size-default-s2)] font-normal">{t("取消")}</button>
+                <button type="submit" disabled={!renamingTask?.title.trim()} className="cursor-pointer rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-color-full-default)] px-[var(--bc-space-16)] py-[var(--bc-space-8)] text-[length:var(--bc-font-size-default-s2)] font-normal text-[color:var(--bc-content-fixed-white-primary)] disabled:cursor-not-allowed disabled:opacity-40">{t("确定")}</button>
               </div>
             </form>
           </DialogContent>

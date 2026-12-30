@@ -16,24 +16,24 @@ function Calendar({
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
-      className={cn("p-[var(--bc-space-s3)]", className)}
+      className={cn("p-[var(--bc-space-12)]", className)}
       classNames={{
-        months: "flex flex-col sm:flex-row gap-[var(--bc-space-s2)]",
-        month: "flex flex-col gap-[var(--bc-space-s4)]",
-        caption: "flex justify-center pt-[var(--bc-space-s1)] relative items-center w-full",
+        months: "flex flex-col sm:flex-row gap-[var(--bc-space-8)]",
+        month: "flex flex-col gap-[var(--bc-space-16)]",
+        caption: "flex justify-center pt-[var(--bc-space-4)] relative items-center w-full",
         caption_label: "text-sm font-medium",
-        nav: "flex items-center gap-[var(--bc-space-s1)]",
+        nav: "flex items-center gap-[var(--bc-space-4)]",
         nav_button: cn(
           buttonVariants({ variant: "outline" }),
           "size-7 bg-transparent p-[var(--bc-space-none)] opacity-50 hover:opacity-100",
         ),
         nav_button_previous: "absolute left-1",
         nav_button_next: "absolute right-1",
-        table: "w-full border-collapse space-x-[var(--bc-space-s1)]",
+        table: "w-full border-collapse space-x-[var(--bc-space-4)]",
         head_row: "flex",
         head_cell:
           "text-muted-foreground rounded-md w-8 font-normal text-[0.8rem]",
-        row: "flex w-full mt-[var(--bc-space-s2)]",
+        row: "flex w-full mt-[var(--bc-space-8)]",
         cell: cn(
           "relative p-[var(--bc-space-none)] text-center text-sm focus-within:relative focus-within:z-20 [&:has([aria-selected])]:bg-accent [&:has([aria-selected].day-range-end)]:rounded-r-md",
           props.mode === "range"
