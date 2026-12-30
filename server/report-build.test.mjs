@@ -595,3 +595,125 @@ test('单个产品月访问量不作为市场规模结论', () => {
   assert.equal(result.report, null)
   assert.match(result.uncertain[0], /访问量/)
 })
+
+const CAPACITY_INPUT = {deep:true,sources:24,excerptChars:8000,reportSections:10,reportPointsPerSection:8,reportPointChars:600,reportMaxTokens:6000}
+const CAPACITY_CLAIM='设备维护流程和培训要求'
+const CAPACITY_LONG_POINT=CAPACITY_CLAIM.repeat(46)
+const capacityLog = () => {
+  const entries = Array.from({length:26}, (_,i)=>({
+    title: '设备维护资料 ' + (i+1),url:'https://example.invalid/capacity/'+(i+1),
+    snippet:'占'.repeat(300)+CAPACITY_CLAIM+'占'.repeat(900),
+  }))
+  return [searchLog(entries), {name:'read_url',ok:true,output:{url:entries[0].url,text:'占'.repeat(4300)+CAPACITY_LONG_POINT+'占'.repeat(5000)}}]
+}
+
+test('深度报告保留24条真实编号来源和更完整摘录，普通报告继续限制12条',()=>{
+  const ordinary=collectReportSources(capacityLog())
+  const deep=collectReportSources(capacityLog(),CAPACITY_INPUT)
+  assert.equal(ordinary.length,12)
+  assert.equal(ordinary[0].snippet.length,240)
+  assert.equal(ordinary[0].body.length,4000)
+  assert.doesNotMatch(ordinary[0].snippet,new RegExp(CAPACITY_CLAIM))
+  assert.doesNotMatch(ordinary[0].body,new RegExp(CAPACITY_CLAIM))
+  assert.equal(deep.length,24)
+  assert.equal(deep[0].snippet.length,600)
+  assert.equal(deep[0].body.length,8000)
+  assert.match(deep[0].snippet,new RegExp(CAPACITY_CLAIM))
+  assert.match(deep[0].body,new RegExp(CAPACITY_LONG_POINT))
+  assert.deepEqual(deep.map(s=>s.index),Array.from({length:24},(_,i)=>i+1))
+  assert.ok(deep.every(s=>s.url==='https://example.invalid/capacity/'+s.index))
+  assert.equal(fallbackReport({question:'维护报告',sources:deep,profile:CAPACITY_INPUT}).sections[0].points.length,24)
+})
+
+test('报告整理的深度容量贯穿提示词与校验，仍拦截无来源或错数字的要点',()=>{
+  const list=collectReportSources(capacityLog(),CAPACITY_INPUT)
+  const question='设备维护调研'+('要求分析培训与执行措施。'.repeat(100))+'最后必须给出独立建议'
+  const draft='草稿'+('维护措施'.repeat(1200))+'尾部草稿'
+  const [deepSystem,deepUser]=buildReportPrompt({question,sources:list,draft,profile:CAPACITY_INPUT})
+  const [ordinarySystem,ordinaryUser]=buildReportPrompt({question,sources:list.slice(0,12),draft})
+  assert.match(deepSystem.content,/分节 1~10 个，每节 1~8 条/)
+  assert.match(deepSystem.content,/一条结论或事实\(≤600字\)/)
+  assert.match(ordinarySystem.content,/分节 1~6 个，每节 1~8 条/)
+  assert.match(ordinarySystem.content,/一条结论或事实\(≤400字\)/)
+  assert.match(deepSystem.content,/每条要点必须至少带一个 sources 编号/)
+  assert.equal(JSON.parse(deepUser.content).question,question)
+  assert.equal(JSON.parse(deepUser.content).draft,draft)
+  assert.equal(JSON.parse(deepUser.content).sources.length,24)
+  assert.match(JSON.parse(deepUser.content).sources[23],/^\[24\]/)
+  assert.equal(JSON.parse(ordinaryUser.content).question.length,500)
+  assert.equal(JSON.parse(ordinaryUser.content).draft.length,4000)
+  const bad={text:'设备维护费用达到999999万元',sources:[1]}
+  const unsupported={text:CAPACITY_CLAIM,sources:[99]}
+  const expanded={title:'设备维护',summary:CAPACITY_CLAIM,sections:Array.from({length:11},(_,i)=>({
+    heading:'维护维度'+i,points:[bad,unsupported,
+      ...Array.from({length:9},()=>({text:CAPACITY_LONG_POINT,sources:i===0?[1]:[i+13]}))]
+  }))}
+  const deep=normalizeReportDetailed(expanded,{question,sources:list,profile:CAPACITY_INPUT})
+  assert.equal(deep.report.sections.length,10)
+  assert.ok(deep.report.sections.every(s=>s.points.length===8))
+  assert.equal(deep.report.sections[0].points[0].text,CAPACITY_LONG_POINT)
+  assert.ok(CAPACITY_LONG_POINT.length>400 && CAPACITY_LONG_POINT.length<=600)
+  assert.deepEqual(deep.report.sections.at(-1).points[0].sources,[22])
+  assert.ok(deep.uncertain.some(note=>note.includes('999999')))
+  assert.ok(deep.uncertain.some(note=>note.includes('来源编号不在本轮检索结果内')))
+  assert.ok(!deep.report.sections.some(s=>s.points.some(p=>p.text.includes('999999')||p.sources.includes(99))))
+  // The same validated inputs passed with no profile still use the old
+  // structure limits. Do not turn a model assertion into evidence.
+  const ordinary=normalizeReportDetailed(expanded,{question,sources:list})
+  assert.equal(ordinary.report.sections.length,6)
+  assert.equal(ordinary.report.sections[0].points.length,8)
+  assert.equal(ordinary.report.sections[0].points[0].text.length,400)
+})
+
+test('真实报告入口把复杂度容量传给模型请求、证据校验、正文与可下载文件', async t=>{
+  const {createReportTurnHandlers}=await import('./report-turn.mjs')
+  const {initialChatState}=await import('./agent-graph.mjs')
+  const {researchTaskProfile}=await import('./research-task-profile.mjs')
+  const complexQuestion='请深度调研设备维护管理，综合多个独立来源，系统分析维护流程、培训制度、检查方法、执行措施、服务规范、管理建议、交付标准，并形成调研报告。'
+  const scenarios=[
+    {question:'设备维护调研报告',scheduled:false,deep:false},
+    {question:complexQuestion,scheduled:false,deep:true},
+    {question:complexQuestion,scheduled:true},
+  ]
+  let requestBody
+  const claim='设备维护资料'
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(url,'https://model.invalid/chat/completions')
+    requestBody=JSON.parse(options.body)
+    const sourceCount=JSON.parse(requestBody.messages[1].content).sources.length
+    const content=JSON.stringify({title:claim,summary:claim,sections:Array.from({length:10},(_,i)=>({
+      heading:'维护专题'+(i+1),points:[{text:claim,sources:[i===9?sourceCount:i+1]}]
+    }))})
+    return Response.json({choices:[{message:{content}}]})
+  })
+  for(const item of scenarios){
+    const state=initialChatState({activeToolNames:[],lastUserContent:item.question,reportFormats:['md'],
+      ...(item.deep===false?{}:{intentMode:'research'}),scheduled:item.scheduled},[])
+    const profile=researchTaskProfile(state.input,{scheduled:item.scheduled})
+    if(item.deep!==undefined)assert.equal(profile.deep,item.deep)
+    if(!profile.deep)assert.equal(profile.reportMaxTokens,3000)
+    if(item.deep===true)assert.equal(profile.reportMaxTokens,6000)
+    const events=[]
+    const controller=new AbortController()
+    const ctx={isClosed:()=>false,reportRemainingMs:()=>0,reportReserveMs:0,signal:controller.signal,scheduled:item.scheduled}
+    const cfg={model:'m',apiKey:'test',baseUrl:'https://model.invalid'}
+    const {runReportTurn}=createReportTurnHandlers({ctx,controller,modelConfigs:[cfg],state:{closed:false},
+      sse:(_res,type,data)=>events.push([type,data]),turnStartedAt:Date.now(),REPORT_MIN_MODEL_MS:1,REPORT_MODEL_MAX_MS:5000})
+    state.toolLog=capacityLog()
+    requestBody=null
+    await runReportTurn(state)
+    assert.ok(requestBody,'报告必须进入结构化整理的真实入口')
+    assert.equal(requestBody.max_tokens,profile.reportMaxTokens)
+    assert.equal(JSON.parse(requestBody.messages[1].content).sources.length,profile.sources)
+    const expected=Math.min(10,profile.reportSections)
+    const answer=events.find(([kind])=>kind==='run.end')?.[1]
+    const file=events.find(([kind])=>kind==='report.file')?.[1]
+    assert.ok(file && file.size>0 && file.size<=1_500_000)
+    assert.equal(answer.sources.length,profile.sources)
+    assert.equal((answer.text.match(/<h3>维护专题/g)??[]).length,expected)
+    const text=Buffer.from(file.base64,'base64').toString('utf8')
+    assert.equal((text.match(/^## 维护专题/gm)??[]).length,expected)
+    assert.match(text,new RegExp('\\['+profile.sources+'\\] 设备维护资料 '+profile.sources))
+    if(expected===10)assert.match(answer.text,new RegExp('设备维护资料 \\['+profile.sources+'\\]'))
+  }
+})

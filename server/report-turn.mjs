@@ -1,7 +1,10 @@
+import { TODAY_NEWS_QUERIES } from './tools.mjs'
+import { newsArticleNote } from './news-article-read.mjs'
 import { randomUUID } from 'node:crypto'
 import { observeEvent, startModelAttempt } from './agent-metrics.mjs'
-import { reviewTasks } from './task-plan.mjs'
+import { reviewTasks, describeTaskGaps } from './task-plan.mjs'
 import { researchRounds } from './research-rounds.mjs'
+import { researchTaskProfile } from './research-task-profile.mjs'
 import { companyFacts, reviewNamedFinance } from './company-facts.mjs'
 import { companyResearchPlan, companyReportGaps } from './company-research-coverage.mjs'
 import TOOL_ICONS from './tool-icons.json' with { type: 'json' }
@@ -68,7 +71,7 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
   const { res, controller, modelConfigs, state, sse, reportPlan, turnStartedAt, REPORT_MODEL_MAX_MS, REPORT_MIN_MODEL_MS } = scope
   // ── 调研报告轮次：草稿 → 结构化报告 → 渲染文件 → 正文 ──────────────────────
   // 与工作台轮次同一套写法：重活留在闭包里，图状态里只有可序列化数据。
-  const turnRemainingMs = () => REPORT_TURN_BUDGET_MS - (Date.now() - turnStartedAt)
+  const turnRemainingMs = () => (scope.reportBudgetMs ?? REPORT_TURN_BUDGET_MS) - (Date.now() - turnStartedAt)
 
   async function runFormatQuestion() {
     const answer = buildFormatQuestion(reportPlan.excludedFormats, reportPlan.formatCandidates)
@@ -98,8 +101,8 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
    * 由调用方退回 fallbackReport —— 绝不把半截内容当报告。
    * 迭代 modelConfigs 只是沿用现有降级顺序，不新增模型；请求里只有当前模型的配置。
    */
-  async function requestReportJson({ question, sources, draft, demo, companyCoverage }) {
-    const messagesForReport = buildReportPrompt({ question, sources, draft, demo })
+  async function requestReportJson({ question, sources, draft, demo, companyCoverage, profile }) {
+    const messagesForReport = buildReportPrompt({ question, sources, draft, demo, profile })
     if(companyCoverage)messagesForReport.push({
       role:'user',
       content:'【本轮企业调研维度提示】请逐项整理下列固定维度，但必须以此前提供的本轮来源原文/摘要为准。编号仅是候选依据，不代表独立性、真实性或充分性。没有依据的维度只列入限制，不得编造正文要点。遇到已列明的冲突，只如实保留不同来源的差异及未核实状态，不选定单一数值。'+JSON.stringify(companyCoverage.dimensions.map(d=>({dimension:d.label,coverage:d.status,candidateSourceIds:d.sources,...(d.conflicts?{conflicts:d.conflicts,...(d.additionalConflicts?{additionalConflicts:d.additionalConflicts}:{})}:{})}))),
@@ -126,7 +129,7 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
             messages: messagesForReport,
             stream: false,
             temperature: 0.3,
-            max_tokens: 3000,
+            max_tokens: profile.reportMaxTokens,
           }),
           signal,
         }, meter.transportOptions)
@@ -155,7 +158,8 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
     const formats = (Array.isArray(state.input.reportFormats) ? state.input.reportFormats : [])
       .filter(format => REPORT_FORMATS.includes(format))
     const question = state.input.lastUserContent
-    const { sources, step, log, changed, limitation, insufficient, companyCoverage, comparison: finance, market, industry } = await researchRounds(scope.ctx, state)
+    const profile = researchTaskProfile(state.input, { scheduled: Boolean(scope.ctx.scheduled || scope.scheduledReportPrepare) })
+    const { sources, step, log, changed, limitation, insufficient, companyCoverage, comparison: finance, market, industry } = await researchRounds(scope.ctx, state, { profile })
     const comparison = finance ?? market ?? industry
     if (controller.signal.aborted || scope.ctx.isClosed()) return
     // 增补后资料编号可能变化，结构化整理必须直接引用新的来源列表。
@@ -185,18 +189,18 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
       if (sources.length) report=comparison.report
       else sse(res,'task.progress',{tasks:comparison.tasks})
     } else if (sources.length) {
-      const raw = await requestReportJson({ question, sources, draft, demo, companyCoverage })
+      const raw = await requestReportJson({ question, sources, draft, demo, companyCoverage, profile })
       if (state.closed) return
       let blocked = []
       if (raw) {
-        const normalized = normalizeReportDetailed(parseReportJson(raw), { question, sources, reviewFacts: facts?.review ?? reviewNamedFinance(question, sources) })
+        const normalized = normalizeReportDetailed(parseReportJson(raw), { question, sources, reviewFacts: facts?.review ?? reviewNamedFinance(question, sources), profile })
         report = normalized.report
         blocked = normalized.uncertain
       }
       // 结构化整理没成（超时 / 格式不对 / 来源编号全对不上）：退回「只列真实来源」的兜底报告，
       // 正文会说明没完成归纳，绝不编造结论；被证据核对拦下的说法（例如「与资料原文相反」）
       // 连同原因一起列进「资料不足与不确定之处」，不要因为退回兜底就把原因丢掉。
-      if (!report) report = fallbackReport({ question, sources, draft, notes: blocked })
+      if (!report) report = fallbackReport({ question, sources, draft, notes: blocked, profile })
     }
     // 时效性：只按**真正进入报告的来源**说清时间局限。这一步在确定性的服务端收口做，
     // 不依赖整理模型「自愿」写进 limitations —— 聊天正文和下载文件共用同一份 report。
@@ -210,9 +214,18 @@ export function createReportTurnHandlers(scope, { store, notify } = {}) {
       }))
       fullyReviewed = reviewed.every(t=>t.status==='done')
       if (reviewed.length) sse(res, 'task.progress', { tasks: reviewed })
+      const longGaps=!comparison && (profile.deep || String(question??'').length>160) ? describeTaskGaps(reviewed,{longRequest:true}) : null
+      const gapNotes=longGaps?[
+        ...(longGaps.missing.length?['本轮资料未能充分覆盖：'+longGaps.missing.join('、')]:[]),
+        ...(longGaps.hasUnverified?[longGaps.unverified.length?'尚未核实以下内容是否完整：'+longGaps.unverified.join('、'):'部分要求未完成核验，尚无法确认全部交付']:[]),
+      ]:reviewed.filter(t => !comparison && t.status === 'missing').map(t => '本轮资料未能充分覆盖：' + t.goal)
+      const newsGaps=state.flags?.todayNewsBatch?TODAY_NEWS_QUERIES.filter(q=>!log.some(t=>t.ok&&t.output?.category===q&&t.output?.results?.length)):[]
+      if(newsGaps.length)report.complete=false
       const notes = [
         ...(limitation ? [limitation] : []),
-        ...reviewed.filter(t => !comparison && t.status === 'missing').map(t => '本轮资料未能充分覆盖：' + t.goal),
+        ...(newsGaps.length?['下列分类尚未取得足够的独立摘要，不能据此判断今日没有相关事件：'+newsGaps.join('、')]:[]),
+        ...(state.flags?.todayNewsBatch?[newsArticleNote(log)]:[]),
+        ...gapNotes,
         ...reportFreshnessNote({ question, sources }),
         ...reportTrendCoverageNote({ question, sources }),
       ]

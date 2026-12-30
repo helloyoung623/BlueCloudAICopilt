@@ -415,7 +415,7 @@ test("demo artifacts are real TaskArtifact-shaped", () => {
   const seed = buildDemoLibrarySources(files);
   const artifacts = seed.conversations.flatMap(item => item.messages.flatMap(message => message.artifacts ?? []));
   assert.ok(artifacts.length > 0, "seed should include AI artifacts");
-  const allowed = new Set(["pdf", "docx", "xlsx", "pptx", "html", "eml"]);
+  const allowed = new Set(["pdf", "docx", "xlsx", "pptx", "html", "eml", "msg", "md", "png", "jpeg"]);
   for (const artifact of artifacts) {
     assert.equal(typeof artifact.id, "string");
     assert.equal(typeof artifact.name, "string");

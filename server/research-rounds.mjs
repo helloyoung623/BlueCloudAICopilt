@@ -4,7 +4,8 @@ import { marketTurn, marketRun } from './market-evidence.mjs'
 import { comparisonTurn } from './finance-comparison-plan.mjs'
 import { comparisonRun } from './finance-comparison.mjs'
 import { executionBudget } from './execution-budget.mjs'
-import { collectReportSources, MAX_SOURCES, reportSearchQuery } from './report-build.mjs'
+import { researchTaskProfile, forbidsWebResearch } from './research-task-profile.mjs'
+import { collectReportSources, reportSearchQuery } from './report-build.mjs'
 import { resolveSearchQueryTime } from './report-freshness.mjs'
 import { toolAccess } from './tool-authorization.mjs'
 import { TOOL_META, executeTool, validToolArgs, isBroadTodayNewsRequest } from './tools.mjs'
@@ -59,7 +60,7 @@ export function allowsResearch(state, ctx = {}) {
   const { lastUserContent: question, reportFormats, intentMode } = state.input
   const report = reportFormats?.length > 0
   if (!executionBudget(ctx, state).remaining() || state.final?.skipResearch || !toolAccess(state, ctx).allows('web_search') || state.capped || state.flags?.reportSearchForced
-      || isBroadTodayNewsRequest(question) || /(?:不要|不必|禁止|无需|不用|别|不允许)(?:再|额外)?(?:联网|搜索|检索|上网)|仅(?:根据|依据|使用)|只(?:根据|依据|使用|看|读)|do not (?:search|browse)/i.test(question)) return false
+      || isBroadTodayNewsRequest(question) || forbidsWebResearch(question)) return false
   if (!report) {
     if (!state.toolLog.some(t => t.name === 'web_search') && !companyResearchPlan(state.input) && !comparisonTurn(state.input) && !marketTurn(state.input) && !industryTurn(state.input) && !requirementTurn(state.input)) return false
     if (intentMode !== 'research' && !/联网搜索|多轮搜索|补充检索|查证|交叉验证|对比|比较/.test(question)) return false
@@ -81,28 +82,31 @@ function nextQuery(decision, question, base, seen) {
   return ''
 }
 
-async function review(ctx, state, sources, queries) {
+async function review(ctx, state, sources, queries, profile, remainingMs) {
   const data = {
     question: state.input.lastUserContent, goals: state.tasks?.map(t => t.goal), queries,
     sources: sources.map(s => ({ id: s.index, title: s.title, date: s.publishedAt,
-      url: s.url?.split('?')[0].slice(0, 160), snippet: s.snippet, excerpt: s.body?.slice(0, 1400) })),
+      url: s.url?.split('?')[0].slice(0, 160), snippet: s.snippet, excerpt: s.body?.slice(0, profile.deep ? profile.excerptChars : 1400) })),
   }
   try {
-    const text = await ctx.reviewResearch([{ role: 'system', content: reviewPrompt }, { role: 'user', content: JSON.stringify(data) }])
+    const text = await ctx.reviewResearch([{ role: 'system', content: reviewPrompt }, { role: 'user', content: JSON.stringify(data) }], { profile, remainingMs })
     const result = JSON.parse(text.trim().replace(/^\x60{3}(?:json)?|\x60{3}$/gi, ''))
     return typeof result?.sufficient === 'boolean' ? result : null
   } catch { return null }
 }
 
 // 初次检索由主图完成。如果模型漏调则补上首轮。每次追加前都重新核对已有资料。
-export async function researchRounds(ctx, state, { search = executeTool, reader = readPage } = {}) {
+export async function researchRounds(ctx, state, { search = executeTool, reader = readPage, profile = researchTaskProfile(state.input, { scheduled: Boolean(ctx.scheduled) }) } = {}) {
+  profile = { ...profile, ...ctx.executionLimits }
   const access = toolAccess(state, ctx)
   const budget = executionBudget(ctx, state)
   const question = state.input.lastUserContent
   const report = Boolean(state.input.reportFormats?.length)
   let evidenceDeadline = Infinity
-  const remaining = () => Math.min(evidenceDeadline - Date.now(),
-    ctx.reportRemainingMs() - (report ? ctx.reportReserveMs : 16000))
+  const finalReserveMs = !report && profile.deep && ctx.toolRemainingMs
+    ? (ctx.executionLimits?.finalReserveMs ?? ((ctx.scheduled || state.input.scheduled) ? 30000 : 45000)) : 0
+  const remaining = () => Math.min(evidenceDeadline - Date.now(), (ctx.toolRemainingMs?.() ?? Infinity) - finalReserveMs,
+    (ctx.reportRemainingMs?.() ?? Infinity) - (report ? (ctx.reportReserveMs ?? 0) : Math.max(finalReserveMs,16000)))
   const stopped = () => ctx.signal?.aborted || ctx.isClosed()
   const log = [...state.toolLog]
   const queries = log.filter(t => t.name === 'web_search').map(previousQuery).filter(q => typeof q === 'string' && q.trim())
@@ -114,26 +118,27 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
   const requirements = requirementTurn(state.input)
   const evidenceRun = requirements ? requirementRun(requirements) : targets ? comparisonRun(targets) : market ? marketRun(market) : industry && industryRun(industry)
   let checkedBodies = false
+  let reviewedSufficient = false
   let stopReason = 'attempts'
   const base = company?.subject || state.input.reportQuery || reportSearchQuery(question)
-  const attempted = new Set(log.filter(t => t.name === 'read_url' && t.ok).map(t => t.output.url))
-  let sources = collectReportSources(log)
+  const attempted = new Set(log.filter(t => t.name === 'read_url').map(t => t.output?.url || (()=>{try{return JSON.parse(t.raw)?.url}catch{return ''}})()).filter(Boolean))
+  let sources = collectReportSources(log, profile)
   let step = state.step
   let limitation = ''
   let changed = false
 
   async function read(batch, limit) {
-    const timeoutMs = Math.min(3000, remaining())
+    const timeoutMs = Math.min(profile.deep ? profile.readTimeoutMs : 3000, remaining())
     if (stopped() || !budget.remaining() || timeoutMs < 500) return
     const targets = batch.filter(s => access.canReadSource(s.url) && !s.demo && !s.body && !attempted.has(s.url))
-      .slice(0, Math.max(0, Math.min(limit, 3 - attempted.size, budget.remaining())))
+      .slice(0, Math.max(0, Math.min(limit, profile.pages - attempted.size, budget.remaining())))
     for (const s of targets) attempted.add(s.url)
-    const enriched = await enrichSources(targets, { signal: ctx.signal, timeoutMs }, async url => {
+    const enriched = await enrichSources(targets, { signal: ctx.signal, timeoutMs, maxPages:profile.pages, excerptChars:profile.excerptChars }, async url => {
       if (!budget.canRun('read_url',{url})) return null
       const finish = evidenceRun?.begin?.(url)
       const result = await budget.run('read_url', { url }, { searchTimeoutMs: Math.min(timeoutMs, remaining()) },
         async (_, args, options) => ({
-          ok: true, output: await reader(args.url, { signal: options.toolSignal, timeoutMs: options.searchTimeoutMs }),
+          ok: true, output: await reader(args.url, { signal: options.toolSignal, timeoutMs: options.searchTimeoutMs, maxTimeoutMs:profile.readTimeoutMs, maxChars:profile.pageChars }),
         }))
       finish?.(result)
       return result.ok ? result.output : null
@@ -149,10 +154,10 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
     const preferred=evidenceRun.candidate(sources,attempted)
     if (preferred) await read([preferred],1)
   } else if (!market && !industry && !requirements && (enabled || (report && allowsResearch(state,ctx)))) {
-    await read(rankPages(sources,facets), enabled ? 1 : 3)
+    await read(rankPages(sources,facets), enabled ? (profile.deep ? 2 : 1) : profile.pages)
   }
   const initialMissing = !log.some(t => t.name === 'web_search') && !sources.length
-  const max = initialMissing ? 3 : 2
+  const max = profile.supplementRounds + (initialMissing ? 1 : 0)
   const known = new Set(sources.map(key))
   let kept = sources.length
   for (let i = 0; enabled && !stopped() && budget.remaining() && i < max; i++) {
@@ -169,13 +174,13 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
       .find(term => !seen.has(normalize(resolveSearchQueryTime(subject + ' ' + term, question))))
     let query
     if (evidenceRun) {
-      while (attempted.size<3 && budget.remaining() && !stopped() && remaining()>=500) {
+      while (attempted.size<profile.pages && budget.remaining() && !stopped() && remaining()>=500) {
         const candidate=evidenceRun.candidate(sources,attempted)
         if (!candidate) break
         await read([candidate],1)
         if (!attempted.has(candidate.url)) break
       }
-      if (stopped() || attempted.size>=3 || budget.remaining()<2) break
+      if (stopped() || attempted.size>=profile.pages || budget.remaining()<2) break
       query = evidenceRun.next(sources,seen,normalize)
       if (!query) break
     } else if(company){
@@ -186,10 +191,10 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
       if (coverage.complete) {
         const missing = bodyCoverage(company,sources).dimensions.filter(d=>d.status!=='supported')
         if (missing.length) {
-          if (checkedBodies) break
-          evidenceDeadline = Date.now() + 8000
+          if (checkedBodies && !profile.deep) break
+          if (!checkedBodies) evidenceDeadline = Date.now() + Math.min(profile.deep ? profile.readTimeoutMs * 2 : 8000, Math.max(0,remaining()))
           const candidates = new Set(missing.flatMap(d=>coverage.dimensions.find(item=>item.id===d.id).sources))
-          await read(sources.filter(s=>candidates.has(s.index)),2)
+          await read(sources.filter(s=>candidates.has(s.index)),profile.deep ? 3 : 2)
           if (stopped()) break
           coverage=bodyCoverage(company,sources)
           checkedBodies=true
@@ -200,8 +205,8 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
       query=companyQuery(company,coverage,seen,normalize,resolveSearchQueryTime,question)
       if(!query){stopReason='duplicate';break}
     }else{
-      const decision = uncovered ? { focus: uncovered } : sources.length ? await review(ctx, state, sources, queries) : null
-      if (stopped() || decision?.sufficient) break
+      const decision = uncovered ? { focus: uncovered } : sources.length ? await review(ctx, state, sources, queries, profile, remaining) : null
+      if (stopped() || decision?.sufficient) { reviewedSufficient=Boolean(decision?.sufficient); break }
       if (!decision && sources.length >= 2) break
       query = first ? resolveSearchQueryTime(base, question) : nextQuery(decision, question, subject, seen)
     }
@@ -217,13 +222,13 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
     ctx.emit('plan.summary', { text: plan.summary, title: plan.title, round: step, intents: plan.intents, slots: plan.slots })
     ctx.emit('tool.call', { callId, name, label, icon: TOOL_META[name].icon, running: '正在' + label, round: step, args })
     const result = await budget.run(name, args, {
-      access, signal: ctx.signal, userText: question, demo: state.input.demoMode, searchTimeoutMs: Math.min(6500, Math.max(0, remaining())),
+      access, signal: ctx.signal, userText: question, demo: state.input.demoMode, searchTimeoutMs: Math.min(profile.deep ? (state.input.scheduled || ctx.scheduled ? 9000 : 12000) : 6500, Math.max(0, remaining())),
     }, search)
     if (stopped()) break
     ctx.emit('tool.result', { callId, name, label, ok: result.ok, output: result.output, round: step++ })
     const entry = { name, raw: JSON.stringify(args), ...result }
     log.push(entry)
-    const fresh = collectReportSources([entry]).filter(s => {
+    const fresh = collectReportSources([entry], profile).filter(s => {
       if (known.has(key(s))) return false
       known.add(key(s))
       return true
@@ -243,20 +248,20 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
     stopReason = 'attempts'
     changed = true
     // 先前的草稿可能已有编号。保留前缀，给新证据留位置，后续整理不再沿用旧草稿。
-    const added = fresh.slice(0, Math.max(2, MAX_SOURCES - sources.length))
+    const added = fresh.slice(0, Math.max(2, profile.sources - sources.length))
     const previous = sources.slice(kept)
-    kept = Math.min(kept, MAX_SOURCES - previous.length - added.length)
+    kept = Math.min(kept, profile.sources - previous.length - added.length)
     sources = [...sources.slice(0, kept), ...previous, ...added]
     sources.forEach((s, index) => { s.index = index + 1 })
     const preferred=evidenceRun ? evidenceRun.candidate(added,attempted) : rankPages(added,facets)[0]
     await read(preferred ? [preferred] : added, 1)
-    if (checkedBodies) break
+    if (checkedBodies && !profile.deep) break
   }
   if (evidenceRun) {
     const delivery=evidenceRun.project(sources)
     return {execution:budget.snapshot(),sources,log,step,changed,limitation:'',[industry?'industry':market?'market':'comparison']:delivery}
   }
-  if (report && allowsResearch(state,ctx)) await read(rankPages(sources,facets), 3)
+  if (report && allowsResearch(state,ctx) && (!profile.deep || !reviewedSufficient || bodyGaps(facets,sources).length)) await read(rankPages(sources,facets), profile.pages)
   const missing = enabled && !company ? bodyGaps(facets,sources) : []
   if (missing.length) limitation += '已读取的正文不足以确认以下指标或案例：' + missing.join('、') + '。'
   if(company){

@@ -6,6 +6,16 @@ export type Locale = "zh-CN" | "en";
 const STORAGE_KEY = "wb:locale";
 
 const englishTranslations: Record<string, string> = {
+  "听写": "Dictation",
+  "正在聆听...": "Listening...",
+  "请在浏览器网站设置中开启麦克风权限": "Allow microphone access in your browser site settings",
+  "请在系统设置 → 键盘中开启听写": "Turn on Dictation in System Settings → Keyboard",
+  "请在系统设置中开启麦克风及语音识别权限": "Enable microphone and speech recognition in System Settings",
+  "未检测到可用麦克风": "No microphone available",
+  "当前设备暂不支持听写": "Dictation is unavailable on this device",
+  "浏览器语音识别服务连接失败，请重试": "Cannot connect to browser speech recognition. Try again.",
+  "未识别到语音，请重试": "No speech recognized. Try again.",
+  "听写失败，请重试": "Dictation failed. Try again.",
   "新任务": "New task",
   "项目": "Projects",
   "自动化任务": "Automations",

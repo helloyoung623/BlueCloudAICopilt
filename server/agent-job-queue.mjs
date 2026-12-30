@@ -50,13 +50,28 @@ class JobPending extends Error {
 
 // One queue delivery advances at most one fenced step. Keep the same
 // message unacknowledged until the database reaches a terminal state.
-export async function consumeJobMessage(message, store, reports) {
+export async function consumeJobMessage(message, store, reports, options) {
   if (!message || Object.keys(message).length !== 1 || !uuid(message.jobId)) return
-  await runStep({...store, claim: () => store.claim(message.jobId)},reports)
+  await runStep({...store, claim: () => store.claim(message.jobId)},reports,options)
   const state = await store.deliveryState(message.jobId)
   if (!state || ['failed','succeeded','cancelled'].includes(state.state)) return
   throw new JobPending(state.wait_seconds)
 }
 export function queueRetry(error) {
   return { afterSeconds: error instanceof JobPending ? error.seconds : 60 }
+}
+
+// A private scheduler wake sends only durable job IDs. It never claims,
+// executes, retries a failed business stage, or calls a model.
+export async function sweepResearchOutbox(store,notify=createJobNotifier(store)) {
+  const jobs=await store.pendingResearchDispatch(2)
+  let accepted=0,unresolved=0
+  for(const job of jobs){
+    try{
+      const result=await notify(job.owner_id,job)
+      if(result==='accepted')accepted++
+      else if(result!=='not_needed')unresolved++
+    }catch{unresolved++}
+  }
+  return {accepted,unresolved}
 }

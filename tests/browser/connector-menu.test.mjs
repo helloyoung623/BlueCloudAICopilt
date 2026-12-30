@@ -132,8 +132,8 @@ test("未连接行的「连接」按钮 hover 有可见底色", { timeout: 90000
       const probe=document.createElement("span");document.body.append(probe);
       const read=(property,prefix,keys)=>keys.map(key=>{probe.style[property]="var(--bc-"+prefix+"-"+key+")";return getComputedStyle(probe)[property];});
       try{return {
-        radius:read("borderRadius","radius",["none","r1","r2","r3","r4","r5","r6","r7","full"]),
-        space:read("gap","space",["none","s1","s2","s3","s4","s5","s6","s7","s8","s9"]),
+        radius:read("borderRadius","radius",["none","2","4","6","8","12","16","20","24","full"]),
+        space:read("gap","space",["none","4","8","12","16","20","24","32","48","64"]),
         font:read("fontSize","font-size-default",["s1","s2","s3","s4","s5","s6","s7"]),
         line:read("lineHeight","line-height-default",["h1","h2","h3","h4","h5","h6","t7"]),
         number:read("fontSize","font-size-number",["s1","s2","s3","s4","s5","s6","s7"]),
@@ -141,7 +141,7 @@ test("未连接行的「连接」按钮 hover 有可见底色", { timeout: 90000
       };}finally{probe.remove();}
     });
     assert.deepEqual(dimensions, Object.fromEntries(Object.entries({
-      radius:[0,2,4,8,12,16,20,24,999999],space:[0,4,8,12,16,20,24,32,48,64],
+      radius:[0,2,4,6,8,12,16,20,24,999999],space:[0,4,8,12,16,20,24,32,48,64],
       font:[12,14,16,20,24,32,46],line:[20,22,24,28,32,42,56],
       number:[12,14,16,18,20,24,32],numberLine:[20,22,24,26,28,32,42],
     }).map(([key,nums])=>[key,nums.map(n=>n+"px")])), "全部尺寸变量应与 Figma 原值相等");

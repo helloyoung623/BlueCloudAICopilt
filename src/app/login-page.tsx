@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ShapeWaves from "./components/shape-waves";
 import { enterApp } from "./login-session";
 import { startGoogleLogin, finishGoogleLogin } from "./model-store";
 import { Checkbox } from "./components/ui/checkbox";
 import { LoginAlternatives } from "./components/login-alternatives";
 import { ModelPasswordDialog } from "./dialogs/model-password-dialog";
-import { toast } from "./toast";
+import { toast, currentToastDismissal } from "./toast";
+import { Toaster } from "./components/ui/sonner";
 import { useLocale } from "./i18n";
 import "./login-page.css";
 
@@ -24,9 +25,14 @@ export default function LoginPage() {
     () => typeof window !== "undefined" && window.matchMedia("(max-width: 799px)").matches,
   );
   const [loading, setLoading] = useState(false);
+  // An OAuth callback returns to the same login screen already in progress.
+  // Do not replay the initial delayed card entrance over its loading toast.
+  const [skipCardEntrance] = useState(() => typeof window !== "undefined" && new URL(window.location.href).searchParams.has("code"));
   const [passwordOpen, setPasswordOpen] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const redirect = useRef("");
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const [loadingBottom, setLoadingBottom] = useState(16);
 
   useEffect(() => {
     document.title = t("登录 · 世纪互联办公智能体");
@@ -52,6 +58,37 @@ export default function LoginPage() {
     return () => controller.current?.abort();
   }, [t]);
 
+  // The existing Loading Toast is anchored above the unchanged Microsoft
+  // button; positioning uses the current button geometry rather than a new
+  // visual treatment or layout spacer.
+  useLayoutEffect(() => {
+    if (!loading) return;
+    const button = submitButton.current;
+    if (!button) return;
+    const card = button.closest(".login-card");
+    const update = () => {
+      const gap = Number.parseFloat(getComputedStyle(button).getPropertyValue("--bc-space-8")) || 8;
+      setLoadingBottom(Math.max(0, window.innerHeight - button.getBoundingClientRect().top + gap));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(button);
+    if (card) observer.observe(card);
+    window.addEventListener("resize", update);
+    card?.addEventListener("animationend", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+      card?.removeEventListener("animationend", update);
+    };
+  }, [loading]);
+  useEffect(() => {
+    if (!loading) return;
+    toast.loading(t("登录中"), { duration: Infinity });
+    const dismiss = currentToastDismissal();
+    return dismiss;
+  }, [loading, t]);
+
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 799px)");
     const onChange = () => setNarrow(mq.matches);
@@ -65,11 +102,11 @@ export default function LoginPage() {
     toast.info(t("该登录方式在开发中"));
   }, [agreed, loading, t]);
 
-  // idle：可点击；loading：跳转中；locked：未同意协议（Figma 270:46 禁用态）
-  const state = loading ? "loading" : agreed ? "idle" : "locked";
+  // idle：可点击；locked：登录进行中或未同意协议（既有禁用态）
+  const state = loading || !agreed ? "locked" : "idle";
 
   return (
-    <div className="login-page">
+    <div className="login-page" data-skip-card-entrance={skipCardEntrance || undefined}>
       <div className="login-page__bg">
         <ShapeWaves
           text=""
@@ -113,19 +150,16 @@ export default function LoginPage() {
 
         <div className="login-card__body">
           <button
+            ref={submitButton}
             type="button"
             className="login-submit"
             data-state={state}
             onClick={handleLogin}
-            disabled={state !== "idle"}
+            disabled={loading || state !== "idle"}
             aria-busy={loading}
           >
-            {loading ? (
-              <span className="login-submit__spinner" aria-hidden="true" />
-            ) : (
-              <img className="login-submit__icon" src="/assets/login/login-ms-icon.svg" alt="" />
-            )}
-            <span>{t(loading ? "登录中" : "使用微软账号登录")}</span>
+            <img className="login-submit__icon" src="/assets/login/login-ms-icon.svg" alt="" />
+            <span>{t("使用微软账号登录")}</span>
           </button>
 
           <div className="login-agreement">
@@ -160,8 +194,12 @@ export default function LoginPage() {
       />}
       <ModelPasswordDialog
         open={passwordOpen}
+        closeImmediatelyOnSuccess
         onOpenChange={open => {
-          if (!open) controller.current?.abort();
+          if (!open) {
+            controller.current?.abort();
+            if (redirect.current) setLoading(true);
+          }
           setPasswordOpen(open);
         }}
         onUnlock={async code => {
@@ -173,6 +211,8 @@ export default function LoginPage() {
         }}
         onUnlocked={() => { if (redirect.current) window.location.assign(redirect.current); }}
       />
+      <Toaster position={loading ? "bottom-center" : "top-center"}
+        {...(loading ? { offset: { bottom: loadingBottom }, mobileOffset: { bottom: loadingBottom } } : {})} />
     </div>
   );
 }

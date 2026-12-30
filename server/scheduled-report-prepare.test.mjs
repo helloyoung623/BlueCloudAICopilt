@@ -9,6 +9,7 @@ process.env.DEEPSEEK_BASE_URL='https://deepseek.test'
 process.env.MODEL_SWITCH_PASSWORD='483927'
 process.env.MODEL_SWITCH_SECRET='test-secret-for-scheduled-report-0123456789'
 process.env.AGENT_METRICS='0'
+process.env.BRAVE_SEARCH_API_KEY=''
 process.env.AGENT_APPROVAL_PERSISTENCE='0'
 process.env.REPORT_TURN_BUDGET_MS='55000'
 process.env.REPORT_RESERVE_MS='22000'
@@ -25,6 +26,14 @@ const run=async(reviewed)=>{
  const rss='<rss><channel><item><title>'+content+'</title><link>https://example.test/energy</link><pubDate>'+new Date().toUTCString()+'</pubDate><description>'+content+'行业整体保持扩张态势，装机结构继续向风电光伏倾斜。</description></item></channel></rss>'
  globalThis.fetch=async (input,init)=>{
    const url=new URL(input)
+   if(['news.google.com','www.bing.com'].includes(url.hostname)){
+     counts.headlines++
+     const q=url.searchParams.get('q')??'',key=encodeURIComponent(q)
+     // Distinct synthetic evidence for each actual category, two articles per
+     // group so the normal complete-report fixture is genuinely covered.
+     const row=(label,link)=>'<item><title>'+content+label+'</title><link>https://example.test/'+link+'</link><pubDate>'+new Date().toUTCString()+'</pubDate><description>'+content+'行业整体保持扩张态势，装机结构继续向风电光伏倾斜。</description></item>'
+     return new Response('<rss><channel>'+row(q,key+'/one')+row(q+' 补充',key+'/two')+'</channel></rss>')
+   }
    if(['feeds.bbci.co.uk','www.theguardian.com','www.chinanews.com.cn'].includes(url.hostname)){counts.headlines++;return new Response(rss)}
    assert.ok(['zhipu.test','deepseek.test'].includes(url.hostname),'no actual external network: '+url.hostname)
    const body=JSON.parse(init.body),system=String(body.messages?.[0]?.content??'')

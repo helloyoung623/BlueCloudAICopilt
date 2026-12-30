@@ -1,0 +1,51 @@
+From: 陈志远 <sender@example.invalid>
+To: 云岚科技项目评审组 <recipient@example.invalid>
+Date: Thu, 24 Dec 2026 09:30:00 +0800
+Subject: 项目进展通知：星河项目方案与实施计划本周联调与验收安排
+Message-ID: <1798104600000-demo@example.invalid>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="yl-demo-boundary"
+
+--yl-demo-boundary
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+云岚科技项目评审组 各位同事：
+
+关于「星河项目方案与实施计划」（2026 Q1–Q3）的审阅与同步事项如下：
+
+同步本周项目进展与下周安排，请各责任人按时间节点推进：
+
+1. 采用分阶段验收，每个里程碑冻结一次需求基线。
+2. 核心流程优先，报表与导出能力放在第二阶段补齐。
+3. 所有演示与测试数据均使用虚构样本，不接入真实账号。
+
+关键指标与明细如下（虚构演示数据）：
+・需求按期交付率：本期 92%，目标 90%，变化 +4.5%
+・需求变更率：本期 6.2%，目标 ≤8%，变化 -1.8%
+・里程碑达成数：本期 7 / 8，目标 8 / 8，变化 待收尾
+・验收通过率：本期 96%，目标 95%，变化 +2.1%
+
+待办与责任分工：
+・完成接口联调剩余 14% 用例（韩静怡，2026-05-29）
+・组织试运行问题复盘会（陈志远，2026-06-05）
+・输出最终验收材料包（林晚晴，2026-06-26）
+
+附件为同主题的正式文件，可直接打开查看完整正文与表格。本邮件及附件均为虚构示例，不含真实业务资料。
+
+顺祝工作顺利
+陈志远
+云岚科技 · 2026 Q1–Q3
+--yl-demo-boundary
+Content-Type: text/plain; charset=UTF-8; name="项目进展通知.txt"
+Content-Disposition: attachment; filename="项目进展通知.txt"
+Content-Transfer-Encoding: base64
+
+6aG555uu6L+b5bGV6YCa55+lCuS6keWymuenkeaKgO+8iOiZmuaehOa8lOekuuS8geS4mu+8iQrmmJ/msrPpobnnm67mlrnmoYjkuI7lrp7mlr3orqHliJIKCuS4uumqjOivgeWkmumDqOmXqOWNj+WQjOS6pOS7mOa1geeoi++8jOaYn+ays+mhueebrue7hOWcqOiZmuaehOeahOS6keWymuenkeaKgOWGheW8gOWxleS4gOasoeerr+WIsOerr+ivleeCue+8jOimhueblumcgOaxguais+eQhuOAgeaWueahiOivhOWuoeOAgeW8gOWPkeiBlOiwg+S4juS4iue6v+mqjOaUtuWbm+S4qumYtuauteOAggoK5ZyoIDI0IOWRqOWGheWujOaIkOaguOW/g+a1geeoi+aJk+mAmu+8jOW9ouaIkOWPr+WkjeeUqOeahOmhueebruaooeadv+S4jumqjOaUtuagh+WHhu+8jOW5tuaKiumcgOaxguWPmOabtOeOh+aOp+WItuWcqCA4JSDku6XlhoXjgIIK
+--yl-demo-boundary
+Content-Type: text/plain; charset=UTF-8; name="关键指标.txt"
+Content-Disposition: attachment; filename="关键指标.txt"
+Content-Transfer-Encoding: base64
+
+6ZyA5rGC5oyJ5pyf5Lqk5LuY546HCTkyJQk5MCUJKzQuNSUK6ZyA5rGC5Y+Y5pu0546HCTYuMiUJ4omkOCUJLTEuOCUK6YeM56iL56KR6L6+5oiQ5pWwCTcgLyA4CTggLyA4CeW+heaUtuWwvgrpqozmlLbpgJrov4fnjocJOTYlCTk1JQkrMi4xJQo=
+--yl-demo-boundary--

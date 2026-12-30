@@ -12,16 +12,47 @@
 // 这里只放纯策略，不碰网络与模型：便于单测覆盖「预算怎么分、什么时候必须收口」。
 import { readLimit } from './guards.mjs'
 
-// 部署的函数时限（api/chat.mjs 的 maxDuration = 60）。不假设升级套餐。
-export const PLATFORM_MAX_DURATION_MS = 60_000
+// Hobby + Fluid Compute: foreground chat and resume are explicitly configured for 300s.
+export const PLATFORM_MAX_DURATION_MS = 300_000
 // guard 要早于平台时限，才能把「超时」变成一条 run.error，而不是被平台直接掐断连接。
-export const PLATFORM_SAFE_MS = 58_000
+export const PLATFORM_SAFE_MS = 295_000
 
 // 报告轮次整轮预算：从 handleChat 开始计时。
-export const REPORT_TURN_BUDGET_MS = readLimit(process.env.REPORT_TURN_BUDGET_MS, 55_000)
+export const REPORT_TURN_BUDGET_MS = Math.min(readLimit(process.env.REPORT_TURN_BUDGET_MS, 290_000), PLATFORM_SAFE_MS - 2_000)
+// The scheduled research entry uses /api/automation, NOT /api/chat or the
+// separate 60s report-export queue. The automation function and pg_net caller
+// both have 120s ceilings, the running lease is 150s, and the scoped token 120s.
+// Leave 15s from request start for fenced settlement and response, and another
+// buffer between model/tool turn guard and the outer capture timeout.
+export const SCHEDULED_PLATFORM_MS = 120_000
+export const SCHEDULED_EXECUTION_DEADLINE_MS = 105_000
+export const SCHEDULED_CAPTURE_RESERVE_MS = 5_000
+export const SCHEDULED_MAX_GUARD_MS = 98_000
+export const SCHEDULED_MAX_REPORT_MS = 95_000
+export const SCHEDULED_MIN_EXECUTE_MS = 15_000
+function scheduledGuardLimit(scheduledGuardLimitMs) {
+  const configured = Math.min(readLimit(process.env.SCHEDULED_TURN_GUARD_MS,SCHEDULED_MAX_GUARD_MS),SCHEDULED_MAX_GUARD_MS)
+  return Number.isFinite(scheduledGuardLimitMs) ? Math.max(1,Math.min(configured,scheduledGuardLimitMs)) : configured
+}
+export function resolveReportTurnBudgetMs({ scheduled = false, scheduledGuardLimitMs } = {}) {
+  return scheduled ? Math.max(1,Math.min(REPORT_TURN_BUDGET_MS,
+    readLimit(process.env.SCHEDULED_REPORT_BUDGET_MS,SCHEDULED_MAX_REPORT_MS),SCHEDULED_MAX_REPORT_MS,
+    scheduledGuardLimit(scheduledGuardLimitMs)-2_000)) : REPORT_TURN_BUDGET_MS
+}
 // 留给报告阶段的固定预算：报告 JSON 整理（≤25s）+ 三份文件渲染与下发（<3s）。
 // 检索与草稿阶段都不能动这部分。
 export const REPORT_RESERVE_MS = readLimit(process.env.REPORT_RESERVE_MS, 22_000)
+// Research preserves a synthesis window proportional to the available deadline.
+// Explicit overrides and smaller budgets keep the existing reserve.
+export function resolveReportReserveMs({remainingBudget=REPORT_TURN_BUDGET_MS}={}) {
+  if(process.env.REPORT_RESERVE_MS !== undefined || remainingBudget <= 55_000) return REPORT_RESERVE_MS
+  return Math.max(REPORT_RESERVE_MS, Math.min(124_000, Math.floor(remainingBudget * .42)))
+}
+export const FOREGROUND_FINAL_RESERVE_MS = 45_000
+export function foregroundModelCallMs({requestedMs, remainingMs, reserveMs=0}) {
+  const cap=Math.max(1,requestedMs)
+  return Number.isFinite(remainingMs)?Math.max(1,Math.min(cap,remainingMs-reserveMs)):cap
+}
 // 再做一轮「检索 → 草稿」至少要这么多时间；不够就别再调模型，直接带着已有资料收口。
 export const REPORT_MIN_AGENT_MS = readLimit(process.env.REPORT_MIN_AGENT_MS, 5_000)
 // 「工具决策那次调用就超时」时要不要强制补一次搜索：搜索有自己的一套超时
@@ -29,7 +60,7 @@ export const REPORT_MIN_AGENT_MS = readLimit(process.env.REPORT_MIN_AGENT_MS, 5_
 // 不能把留给报告整理的那段也吃掉。默认按 12s（一次完整检索）。
 export const REPORT_FORCED_SEARCH_MS = readLimit(process.env.REPORT_FORCED_SEARCH_MS, 12_000)
 
-/** 是否跑在 Vercel（有 60s 函数时限）。本地 npm run serve 没有这一层，保留宽松 guard。 */
+/** 是否跑在 Vercel（前台聊天有 300s 函数时限）。 */
 export function isVercelRuntime(env = process.env) {
   return env.VERCEL === '1' || Boolean(env.VERCEL_ENV)
 }
@@ -38,10 +69,13 @@ export function isVercelRuntime(env = process.env) {
  * 整轮兜底 guard：到点主动 abort，让主流程发 run.error。
  * 线上必须 ≤ PLATFORM_SAFE_MS，否则平台先杀函数，兜底形同虚设。
  */
-export function resolveTurnGuardMs({ workbenchRound = false, reportRound = false, vercel = isVercelRuntime() } = {}) {
-  const configured = workbenchRound
-    ? 180_000
-    : reportRound ? REPORT_TURN_BUDGET_MS + 2_000 : 90_000
+export function resolveTurnGuardMs({ reportRound = false, scheduled = false, scheduledGuardLimitMs, vercel = isVercelRuntime() } = {}) {
+  // Foreground turns finish as soon as a result is ready; 295s is a ceiling, not a delay.
+  if(scheduled) {
+    const cap = scheduledGuardLimit(scheduledGuardLimitMs)
+    return reportRound ? Math.min(cap,resolveReportTurnBudgetMs({ scheduled,scheduledGuardLimitMs })+2_000) : cap
+  }
+  const configured = reportRound ? resolveReportTurnBudgetMs() + 2_000 : PLATFORM_SAFE_MS
   return vercel ? Math.min(configured, PLATFORM_SAFE_MS) : configured
 }
 

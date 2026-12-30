@@ -140,7 +140,7 @@ export function buildPlanRound(toolCalls, question, toolLog) {
     const names = topics.slice(0, 2).map(q => `「${q.length > 24 ? q.slice(0, 24) + '…' : q}」`).join('和')
     const subject = names ? `${names}${topics.length > 2 ? '等主题' : ''}` : '这个主题'
     if (previousSearch && !previousSearch.ok) summary = `上次检索没有成功，再查一次${subject}。`
-    else if (previousSearch) summary = `再补充一些关于${subject}的资料。`
+    else if (previousSearch) summary = '' // 新主题由工具行直接显示，不重复报幕；批量缺口检索单独展示。
     else summary = topics.length > 1 ? `分开查找${subject}的资料。` : `查一下${subject}的相关资料。`
   } else if (actions.every(a => a.name === 'create_automation')) {
     summary = goals.length === 1 ? `创建前，先${goals[0]}。` : '逐项核对各个任务的执行时间和重复周期。'

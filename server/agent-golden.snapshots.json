@@ -4058,7 +4058,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "再补充一些关于「最近国产大模型 价格」的资料。",
+          "text": "",
           "title": "资料检索",
           "round": 1,
           "intents": [
@@ -4354,13 +4354,13 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "先从今天发布的报道里筛选重要事件。",
           "title": "资料检索",
+          "text": "分开检索国内、国际、科技、经济和公共事件的今日报道，再按实际新闻摘要整理。",
           "round": 0,
           "intents": [
             {
               "type": "read",
-              "text": "搜索「今日新闻」",
+              "text": "搜索「今日 国内 重要新闻、今日 国际 重大事件、今日 科技 产业 重要进展、今日 经济 金融 重要新闻、今日 重大公共事件 民生」",
               "status": "running"
             }
           ],
@@ -4372,14 +4372,92 @@
       {
         "event": "tool.call",
         "data": {
-          "callId": "nw-1",
           "name": "web_search",
-          "label": "搜索「今日新闻」",
-          "icon": "search",
-          "running": "正在搜索「今日新闻」",
+          "callId": "batch-0",
           "round": 0,
+          "label": "搜索「今日 国内 重要新闻、今日 国际 重大事件、今日 科技 产业 重要进展、今日 经济 金融 重要新闻、今日 重大公共事件 民生」",
+          "icon": "search",
+          "running": "正在搜索「今日 国内 重要新闻、今日 国际 重大事件、今日 科技 产业 重要进展、今日 经济 金融 重要新闻、今日 重大公共事件 民生」",
           "args": {
-            "query": "今日新闻",
+            "queries": [
+              "今日 国内 重要新闻",
+              "今日 国际 重大事件",
+              "今日 科技 产业 重要进展",
+              "今日 经济 金融 重要新闻",
+              "今日 重大公共事件 民生"
+            ]
+          }
+        }
+      },
+      {
+        "event": "tool.result",
+        "data": {
+          "name": "web_search",
+          "callId": "batch-0",
+          "round": 0,
+          "label": "搜索「今日 国内 重要新闻、今日 国际 重大事件、今日 科技 产业 重要进展、今日 经济 金融 重要新闻、今日 重大公共事件 民生」（4 项未能取得资料）",
+          "ok": true,
+          "output": {
+            "searches": [
+              {
+                "query": "今日 国内 重要新闻",
+                "ok": true,
+                "count": 2
+              },
+              {
+                "query": "今日 国际 重大事件",
+                "ok": false,
+                "count": 0
+              },
+              {
+                "query": "今日 科技 产业 重要进展",
+                "ok": false,
+                "count": 0
+              },
+              {
+                "query": "今日 经济 金融 重要新闻",
+                "ok": false,
+                "count": 0
+              },
+              {
+                "query": "今日 重大公共事件 民生",
+                "ok": false,
+                "count": 0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": "plan.summary",
+        "data": {
+          "text": "再查一下今天还有哪些重要报道。",
+          "title": "资料检索",
+          "round": 1,
+          "intents": [
+            {
+              "type": "read",
+              "text": "搜索「今日新闻摘要」",
+              "status": "running"
+            }
+          ],
+          "slots": [
+            0
+          ]
+        }
+      },
+      {
+        "event": "tool.call",
+        "data": {
+          "callId": "today-news-fallback",
+          "name": "web_search",
+          "label": "搜索「今日新闻摘要」",
+          "icon": "search",
+          "running": "正在搜索「今日新闻摘要」",
+          "round": 1,
+          "args": {
+            "query": "今日新闻摘要",
+            "count": 8,
             "freshness": "today"
           }
         }
@@ -4387,42 +4465,17 @@
       {
         "event": "tool.result",
         "data": {
-          "callId": "nw-1",
+          "callId": "today-news-fallback",
           "name": "web_search",
-          "label": "搜索「今日新闻」",
-          "ok": true,
-          "round": 0,
+          "label": "搜索「今日新闻摘要」",
+          "ok": false,
+          "round": 1,
           "output": {
-            "query": "今日新闻",
-            "results": [
-              {
-                "title": "某国官员回应相关传闻",
-                "url": "https://example.com/story",
-                "publishedAt": "<TODAY>",
-                "snippet": "官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
-                "publisher": "BBC 中文"
-              },
-              {
-                "title": "另一则今日要闻摘要",
-                "url": "https://example.com/brief",
-                "publishedAt": "<TODAY>",
-                "snippet": "这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
-                "publisher": "BBC 中文"
-              }
-            ],
-            "notice": "以下是北京时间今天发布的报道及新闻源提供的摘要，不是全文；发布时间不等于事件发生时间。仅据摘要总结，无法确认的时间和细节不要推测。",
-            "sources": [
-              {
-                "title": "某国官员回应相关传闻",
-                "url": "https://example.com/story",
-                "kind": "web"
-              },
-              {
-                "title": "另一则今日要闻摘要",
-                "url": "https://example.com/brief",
-                "kind": "web"
-              }
-            ]
+            "query": "今日新闻摘要",
+            "results": [],
+            "notice": "以下是北京时间今天发布的报道及新闻源提供的摘要，不是全文；发布时间不等于事件发生时间。根据摘要说明可确认的背景、进展和影响，无法确认的时间和细节不要推测。",
+            "sources": [],
+            "error": "兜底新闻源没有取得新的独立报道摘要"
           }
         }
       },
@@ -4457,7 +4510,7 @@
       {
         "event": "message.delta",
         "data": {
-          "text": "<p>以下根据部分今日发布的新闻摘要整理；报道发布时间不一定是事件发生时间。</p><ul><li>某国官员称正在调查相关传闻，核实后将公布结果。</li></ul>"
+          "text": "<p>以下根据部分今日发布的新闻摘要整理；报道发布时间不一定是事件发生时间。</p><ul><li>某国官员称正在调查相关传闻，核实后将公布结果。</li></ul><p>本轮未取得可匹配的新闻网页正文，仅依据今日发布的报道摘要，不能确认摘要之外的细节。</p><p>以下分类检索未获得足够的独立摘要：今日 国际 重大事件、今日 科技 产业 重要进展、今日 经济 金融 重要新闻、今日 重大公共事件 民生。不能据此判断今天没有相关事件。</p>"
         }
       },
       {
@@ -4480,8 +4533,8 @@
       {
         "event": "run.end",
         "data": {
-          "text": "<p>以下根据部分今日发布的新闻摘要整理；报道发布时间不一定是事件发生时间。</p><ul><li>某国官员称正在调查相关传闻，核实后将公布结果。</li></ul>",
-          "plainText": "以下根据部分今日发布的新闻摘要整理；报道发布时间不一定是事件发生时间。\n某国官员称正在调查相关传闻，核实后将公布结果。",
+          "text": "<p>以下根据部分今日发布的新闻摘要整理；报道发布时间不一定是事件发生时间。</p><ul><li>某国官员称正在调查相关传闻，核实后将公布结果。</li></ul><p>本轮未取得可匹配的新闻网页正文，仅依据今日发布的报道摘要，不能确认摘要之外的细节。</p><p>以下分类检索未获得足够的独立摘要：今日 国际 重大事件、今日 科技 产业 重要进展、今日 经济 金融 重要新闻、今日 重大公共事件 民生。不能据此判断今天没有相关事件。</p>",
+          "plainText": "以下根据部分今日发布的新闻摘要整理；报道发布时间不一定是事件发生时间。\n某国官员称正在调查相关传闻，核实后将公布结果。\n本轮未取得可匹配的新闻网页正文，仅依据今日发布的报道摘要，不能确认摘要之外的细节。\n以下分类检索未获得足够的独立摘要：今日 国际 重大事件、今日 科技 产业 重要进展、今日 经济 金融 重要新闻、今日 重大公共事件 民生。不能据此判断今天没有相关事件。",
           "sources": [
             {
               "title": "某国官员回应相关传闻",
@@ -4505,43 +4558,7 @@
     "modelRequests": [
       {
         "model": "deepseek-v4.1-flash-1017",
-        "tools": [
-          "ask_user_question",
-          "get_current_time",
-          "calculate",
-          "get_weather",
-          "stock_quote",
-          "web_search",
-          "create_automation",
-          "create_workbench"
-        ],
-        "tool_choice": "auto",
-        "max_tokens": null,
-        "messages": [
-          {
-            "role": "system",
-            "content": "b90b11196791",
-            "toolCalls": null
-          },
-          {
-            "role": "user",
-            "content": "0ad9b4b78e93",
-            "toolCalls": null
-          }
-        ]
-      },
-      {
-        "model": "deepseek-v4.1-flash-1017",
-        "tools": [
-          "ask_user_question",
-          "get_current_time",
-          "calculate",
-          "get_weather",
-          "stock_quote",
-          "web_search",
-          "create_automation",
-          "create_workbench"
-        ],
+        "tools": null,
         "tool_choice": "auto",
         "max_tokens": null,
         "messages": [
@@ -4559,12 +4576,48 @@
             "role": "assistant",
             "content": "e3b0c44298fc",
             "toolCalls": [
+              "web_search",
+              "web_search",
+              "web_search",
+              "web_search",
               "web_search"
             ]
           },
           {
             "role": "tool",
-            "content": "e682f90f338e",
+            "content": "951d795de163",
+            "toolCalls": null
+          },
+          {
+            "role": "tool",
+            "content": "0661ac452fd1",
+            "toolCalls": null
+          },
+          {
+            "role": "tool",
+            "content": "347880112835",
+            "toolCalls": null
+          },
+          {
+            "role": "tool",
+            "content": "e22579f522d3",
+            "toolCalls": null
+          },
+          {
+            "role": "tool",
+            "content": "eb4c5cdd042f",
+            "toolCalls": null
+          },
+          {
+            "role": "assistant",
+            "content": "e3b0c44298fc",
+            "toolCalls": [
+              "web_search"
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "305fdb704e6d",
             "toolCalls": null
           }
         ]
@@ -4577,12 +4630,12 @@
         "messages": [
           {
             "role": "system",
-            "content": "089c7db1d6d1",
+            "content": "975d3d649d20",
             "toolCalls": null
           },
           {
             "role": "user",
-            "content": "b24da3088bfb",
+            "content": "629409b62c55",
             "toolCalls": null
           }
         ]
@@ -4600,7 +4653,7 @@
           },
           {
             "role": "user",
-            "content": "45649611a392",
+            "content": "bd82bbaec377",
             "toolCalls": null
           }
         ]
@@ -5879,7 +5932,7 @@
         ]
       },
       {
-        "model": "deepseek-v4.1-flash-1017",
+        "model": "glm-4-flash",
         "tools": null,
         "tool_choice": "auto",
         "max_tokens": 160,
@@ -8123,7 +8176,7 @@
       {
         "event": "plan.summary",
         "data": {
-          "text": "再补充一些关于「新能源 重点分析价格趋势」的资料。",
+          "text": "",
           "title": "资料检索",
           "round": 1,
           "intents": [

@@ -12,7 +12,8 @@ process.env.DEEPSEEK_BASE_URL = 'http://localhost:9876'
 // （密码不能是 123456 这类弱值，服务端会按配置错误拒绝，与用例关注点无关）
 process.env.MODEL_SWITCH_PASSWORD = '483927'
 process.env.MODEL_SWITCH_SECRET = 'test-secret-for-local-agent-tests'
-const { handleChat } = await import('./index.mjs')
+process.env.BRAVE_SEARCH_API_KEY = ''
+const { handleChat, handleScheduledChat } = await import('./index.mjs')
 const { SPEC_PROMPT_MARK } = await import('./page-generator.mjs')
 const { issueModelToken } = await import('./model-access.mjs')
 
@@ -40,10 +41,11 @@ const SAMPLE_PAGE = {
   },
 }
 
-async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, workbench = false, automationRun = false, spec, specFailThen = null, news = false, reviewFails = false, reviewEmptyOnce = false, capture = null }) {
+async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, workbench = false, automationRun = false, spec, specFailThen = null, news = false, reviewFails = false, reviewEmptyOnce = false, capture = null, newsRequests = null, scheduled = false }) {
   const originalFetch = globalThis.fetch
   let modelCalls = 0
   let specCalls = 0
+  let newsReviews=0
   globalThis.fetch = async (input, options) => {
     const url = new URL(input)
   if (url.hostname === 'localhost') {
@@ -59,17 +61,22 @@ async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, wor
       }
       capture?.push(body)
       modelCalls++
-      if (news === true && modelCalls === 2) {
-        const toolMessage = body.messages.find(message => message.role === 'tool')
-        assert.match(toolMessage?.content ?? '', /官员表示正在调查/)
+      if(news===true||news==='sparse') {
+        const review=String(body.messages?.[0]?.content??'').includes('新闻摘要校对员')
+        if(review){
+          newsReviews++
+          assert.equal(body.max_tokens,2048)
+          const data=JSON.parse(body.messages[1].content)
+          assert.match(data.draft,/某国官员/)
+          assert.match(data.sources[0].snippet,/官员表示正在调查/)
+          if(reviewFails)return new Response('unavailable',{status:503})
+          return modelStream({content:reviewEmptyOnce&&newsReviews===1?'':checkedAnswer})
+        }
+        const toolMessages=body.messages.filter(message=>message.role==='tool')
+        assert.ok(toolMessages.length>=5)
+        assert.match(toolMessages.map(m=>m.content).join(' '),/官员表示正在调查/)
+        return modelStream({content:answer})
       }
-      if (news === true && modelCalls === 3) {
-        assert.equal(body.max_tokens, 2048)
-        const review = JSON.parse(body.messages[1].content)
-        assert.match(review.draft, /某国官员/)
-        assert.match(review.sources[0].snippet, /官员表示正在调查/)
-      }
-      if (reviewFails && modelCalls >= 3) return new Response('unavailable', { status: 503 })
       const content = modelCalls >= 3 ? (reviewEmptyOnce && modelCalls === 3 ? '' : checkedAnswer) : answer
       return modelStream(modelCalls === 1 ? firstDelta : { content })
     }
@@ -82,7 +89,21 @@ async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, wor
         daily: { temperature_2m_max: [8.4], temperature_2m_min: [-1.4] },
       })
     }
-    if (news && ['feeds.bbci.co.uk', 'www.theguardian.com'].includes(url.hostname)) {
+    if(news&&['news.google.com','www.bing.com'].includes(url.hostname)) {
+      newsRequests?.push(url.searchParams.get('q'))
+      if(news==='unavailable')return new Response('unavailable',{status:503})
+      const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(new Date())
+      const published=new Date(day+'T00:00:00+08:00').toUTCString()
+      const term=url.searchParams.get('q')??''
+      const id=encodeURIComponent(term)
+      const summary='官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。'
+      return new Response('<rss><channel>'+
+        '<item><title>某国官员回应传闻 '+term+'</title><link>https://example.com/story</link><pubDate>'+published+'</pubDate><description>'+summary+'</description><source>新闻源A</source></item>'+
+        (news==='sparse'?[]:[1,2]).map(i=>'<item><title>测试报道 '+term+' '+i+'</title><link>https://example.com/'+id+'/'+i+'</link><pubDate>'+published+'</pubDate><description>'+summary+'</description><source>新闻源'+i+'</source></item>').join('')+
+        '</channel></rss>')
+    }
+    if (news && ['feeds.bbci.co.uk', 'www.theguardian.com','www.chinanews.com.cn'].includes(url.hostname)) {
+      newsRequests?.push('feed:'+url.hostname)
       if (news === 'unavailable') return new Response('unavailable', { status: 503 })
       const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())
       const published = new Date(`${day}T00:00:00+08:00`).toUTCString()
@@ -93,14 +114,17 @@ async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, wor
     }
     throw new Error(`Unexpected request: ${url.hostname}`)
   }
-  const req = Readable.from([Buffer.from(JSON.stringify({ messages: [{ role: 'user', content: prompt }], workbench, automationRun, model: 'zhipu', modelToken: MODEL_TOKEN }))])
+  const owner='123e4567-e89b-42d3-a456-426614174000'
+  const modelToken=scheduled?issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,userId:owner,scope:'scheduled'}):MODEL_TOKEN
+  const req = Readable.from([Buffer.from(JSON.stringify({ messages: [{ role: 'user', content: prompt }], workbench, automationRun:automationRun||scheduled, model: 'zhipu', modelToken }))])
   const res = new EventEmitter()
   const chunks = []
   res.writeHead = () => {}
   res.write = chunk => chunks.push(chunk)
   res.end = () => {}
   try {
-    await handleChat(req, res)
+    if(scheduled)await handleScheduledChat(req,res,owner)
+    else await handleChat(req, res)
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -345,7 +369,7 @@ test('今日新闻基于新闻摘要生成总结，而不是用标题列表替�
   assert.match(answer, /报道发布时间不一定是事件发生时间/)
   assert.doesNotMatch(answer, /39年前|仅凭标题|今天发生的一些重要事件|新闻来源/)
   const plan = events.find(event => event.event === 'plan.summary').data
-  assert.match(plan.text, /^先从今天发布的报道/)
+  assert.match(plan.text, /^分开检索国内、国际、科技、经济和公共事件/)
   assert.deepEqual(events.filter(e => e.event.startsWith('tool.') || e.event.startsWith('verify.')).map(e => e.event),
     ['tool.call', 'tool.result', 'verify.start', 'verify.check', 'verify.result'])
   assert.match(events.find(e => e.event === 'verify.start').data.summary, /核对摘要/)
@@ -469,4 +493,35 @@ test('工作台描述模糊时先做意图确认，不直接生成页面也不�
   assert.match(end?.text ?? '', /好的，我先确认几个细节/)
   assert.equal(end?.followUps?.length ?? 0, 0)
   assert.ok(Array.isArray(end?.questionRequired?.questions) && end.questionRequired.questions.length === 3)
+})
+
+test('宽泛今日大事：真实聊天与定时执行均并行五个不同关键词，去重后交付超过五篇有摘要来源',async()=>{
+  const {TODAY_NEWS_QUERIES}=await import('./tools.mjs')
+  for(const scheduled of [false,true]){
+    const newsRequests=[]
+    const events=await runChat({prompt:'今天发生了哪些大事？',news:true,scheduled,newsRequests,
+      answer:'<p>某国官员称，相关传闻正在调查中，核实后将公布结果。</p>'})
+    const group=events.find(e=>e.event==='tool.call'&&e.data.name==='web_search')?.data
+    assert.deepEqual(group?.args.queries,TODAY_NEWS_QUERIES)
+    assert.deepEqual(newsRequests,TODAY_NEWS_QUERIES.map(q=>q+' when:1d'))
+    const result=events.find(e=>e.event==='run.end')?.data
+    assert.ok(result?.sources.length>5)
+    assert.equal(result.sources.length,new Set(result.sources.map(s=>s.url)).size)
+    assert.match(result.text,/报道发布时间不一定是事件发生时间/)
+    assert.doesNotMatch(result.text,/以下分类检索未获得足够/)
+    assert.ok(!events.some(e=>e.event==='run.error'||e.data?.name==='create_automation'))
+  }
+})
+
+test('分类搜索只有同一篇报道时，仅一次旧摘要源兜底，明示哪些分类仍未核实',async()=>{
+  const newsRequests=[]
+  const events=await runChat({prompt:'今天发生了哪些大事？',news:'sparse',newsRequests,
+    answer:'<p>某国官员称，相关传闻正在调查中，核实后将公布结果。</p>'})
+  const calls=events.filter(e=>e.event==='tool.call'&&e.data.name==='web_search')
+  assert.equal(calls.length,2)
+  assert.equal(newsRequests.filter(v=>v.startsWith('feed:')).length,4)
+  const result=events.find(e=>e.event==='run.end')?.data
+  assert.equal(result.sources.length,1)
+  assert.match(result.text,/以下分类检索未获得足够的独立摘要/)
+  assert.match(result.text,/不能据此判断今天没有相关事件/)
 })

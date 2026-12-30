@@ -40,11 +40,12 @@ import { createApprovalResumeHandlers } from './approval-resume.mjs'
 import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
 import { reportSearchQuery } from './report-build.mjs'
 import { reportExportContext, findExistingPreparedReport, verifiedExportState } from './report-job-product.mjs'
+import {prepareDurableResearch,findDurableResearch,submitDurableResearch,emitDurableResearch} from './durable-research-entry.mjs'
 import {
   REPORT_FORCED_SEARCH_MS,
   REPORT_MIN_AGENT_MS,
-  REPORT_RESERVE_MS,
-  REPORT_TURN_BUDGET_MS,
+  resolveReportReserveMs,
+  resolveReportTurnBudgetMs,
   resolveTurnGuardMs,
 } from './turn-budget.mjs'
 import { parseTurn } from './chat/parse-turn.mjs'
@@ -62,8 +63,9 @@ const httpConfig = readHttpServerConfig(import.meta.url)
 
 // 单次模型调用的超时：只 abort 这一次调用，触发降级到下一个模型，而不是 abort 整轮。
 // 整轮另有 upstreamGuard 兜底；两者用不同的 AbortSignal 区分，避免「单模型超时」被误判成「用户停止」。
-// 默认 25s；本地测试可用 CHAT_MODEL_CALL_TIMEOUT_MS 调短。
-const MODEL_CALL_TIMEOUT_MS = readLimit(process.env.CHAT_MODEL_CALL_TIMEOUT_MS, 25_000)
+// 前台普通 60s，复杂回答最多 120s；每次仍由整轮剩余时间约束。
+const MODEL_CALL_TIMEOUT_MS = readLimit(process.env.CHAT_MODEL_CALL_TIMEOUT_MS, 60_000)
+const LONG_MODEL_CALL_TIMEOUT_MS = readLimit(process.env.CHAT_LONG_MODEL_CALL_TIMEOUT_MS, Math.min(120_000, MODEL_CALL_TIMEOUT_MS * 2))
 
 // ── 调研报告（第二期）─────────────────────────────────────────────────────────
 // 报告轮次的技能：正文在报告轮次显式追加（when 留空），因为「资讯」和「调研」同属 research 意图，
@@ -73,7 +75,7 @@ const REPORT_SKILL_NAME = 'research-report'
 // 这里只取常量，避免把「预算怎么分」散落在流程代码里。
 // 报告轮次：草稿 + 检索 只能用掉「总预算 - 报告阶段预留」，见 REPORT_RESERVE_MS。
 // 两个值允许用环境变量等比缩小 —— 集成测试要用可控时间跑完整条链路，线上仍用默认值。
-const REPORT_MODEL_MAX_MS = readLimit(process.env.REPORT_MODEL_MAX_MS, 25_000)
+const REPORT_MODEL_MAX_MS = readLimit(process.env.REPORT_MODEL_MAX_MS, LONG_MODEL_CALL_TIMEOUT_MS)
 const REPORT_MIN_MODEL_MS = readLimit(process.env.REPORT_MIN_MODEL_MS, 9_000)
 const config = loadModelConfig()
 const validation = validateModelConfig(config)
@@ -116,8 +118,12 @@ const MAX_AGENT_STEPS = 12
 export function createRunContext(scope) {
   const { res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, workbenchPlan = null, automationSeed,
     reportFormats, reportRound, skillToolOn, activeTools, lastUserContent, state } = scope
+  const scheduled = Boolean(scope.scheduled)
+  const activeModelTimeoutMs = scheduled ? Math.min(MODEL_CALL_TIMEOUT_MS,25_000) : MODEL_CALL_TIMEOUT_MS
+  const activeLongTimeoutMs = scheduled ? Math.min(LONG_MODEL_CALL_TIMEOUT_MS,25_000) : LONG_MODEL_CALL_TIMEOUT_MS
   const { callModelOnce, callModel, rewriteAnswer, checkNewsSummary } = createModelClient({
-    res, controller, modelConfigs, modelIds, state, sse, MODEL_CALL_TIMEOUT_MS,
+    res, controller, modelConfigs, modelIds, state, sse, MODEL_CALL_TIMEOUT_MS:activeModelTimeoutMs,
+    LONG_MODEL_CALL_TIMEOUT_MS:activeLongTimeoutMs, scheduled,
     get ctx() { return ctx },
   })
 
@@ -127,8 +133,9 @@ export function createRunContext(scope) {
     get messages() { return scope.messages },
     get ctx() { return ctx },
   })
+  const reportBudgetMs = scope.reportBudgetMs ?? resolveReportTurnBudgetMs({ scheduled: Boolean(scope.scheduledReportPrepare) })
   const { runReportTurn, runFormatQuestion } = createReportTurnHandlers({
-    res, controller, modelConfigs, state, sse, reportPlan, turnStartedAt, REPORT_MODEL_MAX_MS, REPORT_MIN_MODEL_MS,
+    res, controller, modelConfigs, state, sse, reportPlan, turnStartedAt, REPORT_MODEL_MAX_MS:scheduled ? Math.min(REPORT_MODEL_MAX_MS,25_000) : REPORT_MODEL_MAX_MS, REPORT_MIN_MODEL_MS, reportBudgetMs,
     get reportExport() { return scope.reportExport },
     get scheduledReportPrepare() { return scope.scheduledReportPrepare },
     get ctx() { return ctx },
@@ -136,7 +143,7 @@ export function createRunContext(scope) {
 
   // 运行时上下文：res / AbortController / 模型配置（含 API Key）/ 函数一律走 ctx，不进图状态。
   let requestStartedAt = turnStartedAt
-  const guardMs = resolveTurnGuardMs({ reportRound })
+  const guardMs = scope.guardMs ?? resolveTurnGuardMs({ reportRound })
   const ctx = {
     res,
     toolRemainingMs: () => guardMs - (Date.now() - requestStartedAt),
@@ -158,16 +165,21 @@ export function createRunContext(scope) {
     toolNames: new Set(activeTools.map(tool => tool.function.name)),
     automationSeed,
     callModel,
-    reviewResearch: async messages => {
-      // 复用主模型降级链，所有候选模型共用一个检查窗口。
-      const deadline = Date.now() + 4000
+    reviewResearch: async (messages,{profile,remainingMs}={}) => {
+      // 复杂检索的资料核查需要更长推理窗口；只在实际可用研究时间内分配，
+      // 所有候选模型共享截止时间，不挤占最终回答/报告预留。
+      const maximum = profile?.deep ? (scheduled ? 10_000 : 18_000) : 4_000
+      const deadline = Date.now() + Math.max(0,Math.min(maximum,remainingMs?.()??Infinity))
+      if(deadline-Date.now()<800)return ''
       return (await callModel({
         messages, temperature: 0, maxTokens: 160,
-        budget: { remainingMs: () => deadline - Date.now(), reserveMs: 0, minAgentMs: 800, modelTimeoutMs: 4000 },
+        budget: { remainingMs: () => Math.min(deadline-Date.now(),remainingMs?.()??Infinity), reserveMs: 0, minAgentMs: 800, modelTimeoutMs: maximum },
       })).text
     },
-    taskJson: async messages => (await callModelOnce(modelConfigs[0], {
-      messages, timeoutMs: 4000, maxTokens: 450, temperature: 0,
+    taskJson: async (messages, options={}) => (await callModelOnce(modelConfigs[0], {
+      messages,
+      timeoutMs: options.longRequest && (!scheduled || options.scheduledDeep) ? Math.max(1, Math.min(scheduled ? 8000 : 12_000, options.timeoutMs??12_000)) : 4000,
+      maxTokens: options.longRequest && (!scheduled || options.scheduledDeep) ? Math.max(450,Math.min(scheduled?1000:1800,options.maxTokens??1200)) : 450, temperature: 0,
     })).text,
     rewriteAnswer,
     checkNewsSummary,
@@ -191,11 +203,13 @@ export function createRunContext(scope) {
     // 报告轮次的预算：图里据此决定「还能不能再来一轮检索/草稿」。
     // 非报告轮次调用方不会读它，节点完全走原路径（黄金快照不受影响）。
     reportRound,
-    reportRemainingMs: () => REPORT_TURN_BUDGET_MS - (Date.now() - requestStartedAt),
-    reportReserveMs: REPORT_RESERVE_MS,
+    reportRemainingMs: () => reportBudgetMs - (Date.now() - requestStartedAt),
+    reportReserveMs: resolveReportReserveMs({remainingBudget:reportBudgetMs,scheduled}),
     reportMinAgentMs: REPORT_MIN_AGENT_MS,
     reportForcedSearchMs: REPORT_FORCED_SEARCH_MS,
-    modelCallTimeoutMs: MODEL_CALL_TIMEOUT_MS,
+    modelCallTimeoutMs: activeModelTimeoutMs,
+    longModelCallTimeoutMs: activeLongTimeoutMs,
+    scheduled,
   }
 
   return ctx
@@ -207,17 +221,25 @@ export async function handleChat(req, res) {
 
 // Only the trusted scheduler calls this exported internal entry; never a
 // request-body flag. A short scoped credential cannot be used in public chat.
-export async function handleScheduledChat(req,res,owner,{prepareReport}={}) {
-  return observeAgentRun('automation-scheduled',res,()=>runChat(req,res,{scheduledOwner:owner,scheduledReportPrepare:prepareReport}))
+export async function handleScheduledChat(req,res,owner,{prepareReport,scheduledGuardLimitMs,scheduledGuardDeadlineMs}={}) {
+  return observeAgentRun('automation-scheduled',res,()=>runChat(req,res,{scheduledOwner:owner,scheduledReportPrepare:prepareReport,scheduledGuardLimitMs,scheduledGuardDeadlineMs}))
 }
 
-async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=null}={}) {
+async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=null,scheduledGuardLimitMs,scheduledGuardDeadlineMs}={}) {
   if (process.env.AGENT_APPROVAL_PERSISTENCE === '1' && !hasApprovalPersistence()) {
     sendJson(res, 503, { code: 'APPROVAL_PERSISTENCE_UNAVAILABLE', error: '已启用审批持久化但 DATABASE_URL 缺失，普通聊天与危险操作均不可用' })
     return
   }
   // 整轮预算起点：报告阶段要按「函数还能跑多久」决定是否还值得再调一次模型。
   const turnStartedAt = Date.now()
+  // A cold dynamic import can consume part of the scheduler's deadline before
+  // this handler is entered. Never start a model if the trusted capture already
+  // expired, or let a relative budget extend beyond that absolute deadline.
+  if(scheduledOwner&&Number.isFinite(scheduledGuardDeadlineMs)){
+    const remaining=scheduledGuardDeadlineMs-turnStartedAt
+    if(remaining<=0){sendJson(res,503,{code:'SCHEDULED_BUDGET_EXHAUSTED',error:'后台任务执行时间不足'});return}
+    scheduledGuardLimitMs=Math.min(Number.isFinite(scheduledGuardLimitMs)?scheduledGuardLimitMs:Infinity,remaining)
+  }
   const turn = await parseTurn(req)
   if (turn.reject) {
     sendJson(res, turn.reject.status, turn.reject.body); return
@@ -268,7 +290,20 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
     sendJson(res, 409, { error: '聊天记录未保存到云端，请重试。', outcome: 'not_executed', retryable: true })
     return
   }
-  const reportExport = reportRound && !demoMode && !scheduledOwner ? reportExportContext(body) : null
+  const durable=prepareDurableResearch(turn,{owner,demoMode,scheduledOwner,modelIds:selection.models.map(m=>m.model)})
+  if(durable?.error){sendJson(res,400,{error:durable.error,outcome:'not_executed',retryable:false});return}
+  if(durable){
+    let existing
+    try { existing=await findDurableResearch(durable) } catch {
+      sendJson(res,503,{error:'无法确认后台调研状态，请重新打开会话检查。',outcome:'unknown',retryable:false});return
+    }
+    if(existing){
+      res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'})
+      emitDurableResearch(res,sse,durable.context.key,existing,body.runId??null)
+      return
+    }
+  }
+  const reportExport = !durable && reportRound && !demoMode && !scheduledOwner ? reportExportContext(body) : null
   // Retrying a lost SSE result must neither re-render nor re-run research
   // when this user send already has a persisted export. Ownership is checked
   // by the same signed account token before lookup.
@@ -312,10 +347,10 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
   // 必须在 SSE 开始前拦截，前端才能把 429 的原因直接显示给用户。
   const quotaMode = demoMode ? QUOTA_MODE.DEMO : QUOTA_MODE.FULL
   const roundQuota = resolveRoundQuota({
-    reportRound: reportRound || Boolean(materialReport),
+    reportRound: Boolean(durable) || reportRound || Boolean(materialReport),
     workbenchRound,
     // 纯格式追问和完全缺少可读资料时不调用模型，不扣积分，仍受短窗防抖约束。
-    formatQuestionOnly: reportNeedsFormatChoice || unsupportedDelivery || materials?.documents.length === 0,
+    formatQuestionOnly: !durable && (reportNeedsFormatChoice || unsupportedDelivery || materials?.documents.length === 0),
   })
   const quotaSubject = owner ? {key:`account:${owner}`,issued:false,ip:null} : resolveQuotaSubject(req, { secret: resolveQuotaSubjectSecret() })
   if (quotaSubject.issued && quotaSubject.cookieValue) {
@@ -345,6 +380,12 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
   // 轻量响应头：前端想显示剩余额度时直接读，不用改协议。
   res.setHeader?.('X-Quota-Remaining', String(quota.remainingPoints))
   res.setHeader?.('X-Quota-Limit', String(quota.dailyLimit))
+  if(durable){
+    const result=await submitDurableResearch(durable)
+    res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'})
+    emitDurableResearch(res,sse,durable.context.key,result,body.runId??null)
+    return
+  }
   // 本轮意图命中的技能（when 含该意图）：正文拼进系统提示词，strong 声明参与本轮的分档路由。
   // 演示模式仍然只用智谱，不参与 Skill 分档路由。
   const intentSkills = skillsForIntent(PROJECT_SKILLS, intent.mode)
@@ -390,14 +431,15 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
   // 模型请求硬超时：Vercel 函数机房（境外）连 open.bigmodel.cn 可能长期无响应，
   // 不兜底的话前端会永远停在「正在思考」。到时主动 abort，由主流程 catch 发 run.error。
   // 工作台轮次要连做两次结构化生成（首次 + 一次修复），这个模型出 JSON 又慢，
-  // 本地整轮给到 180s（线上仍会被压到 58s 的平台安全线）：每次调用自己也有超时，
+  // 前台整轮最多 295s，留 5s 给平台收尾；定时任务仍有独立预算：每次调用自己也有超时，
   // 这里只是防止整轮吊死。
   let upstreamTimedOut = false
-  const guardMs = resolveTurnGuardMs({ workbenchRound, reportRound: reportRound || Boolean(materialReport) })
+  const reportBudgetMs = resolveReportTurnBudgetMs({ scheduled: Boolean(scheduledOwner),scheduledGuardLimitMs })
+  const guardMs = resolveTurnGuardMs({ workbenchRound, reportRound: reportRound || Boolean(materialReport), scheduled: Boolean(scheduledOwner),scheduledGuardLimitMs })
   const upstreamGuard = setTimeout(() => {
     upstreamTimedOut = true
-    controller.abort(new Error('模型服务响应超时，请稍后重试'))
-  }, guardMs)
+    controller.abort(new Error('任务执行时间已达本轮上限，请稍后重试'))
+  }, Math.max(1, guardMs - (Date.now() - turnStartedAt)))
   let closed = false
   let paused = false
   let activeRes = res
@@ -435,7 +477,7 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
   const lastUserContent = lastUserText
 
   const ctx = createRunContext({
-    res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, workbenchPlan, automationSeed,
+    res, controller, modelConfigs, modelIds, turnStartedAt, reportPlan, workbenchPlan, automationSeed, guardMs, reportBudgetMs, scheduled:Boolean(scheduledOwner),
     reportFormats, reportRound, skillToolOn, activeTools, lastUserContent, messages,
     reportExport,
     scheduledReportPrepare: scheduledOwner&&reportRound&&typeof scheduledReportPrepare==='function' ? scheduledReportPrepare : null,
@@ -547,7 +589,7 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
     // 「上游没响应」「我们自己的截止时间掐断」「提前断流」这几种情况。
     sse(res, 'run.error', {
       code: upstreamTimedOut ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_FAILED',
-      message: upstreamTimedOut ? '模型服务响应超时，请稍后重试' : describeUpstreamError(error, modelConfig?.baseUrl),
+      message: upstreamTimedOut ? '任务执行时间已达本轮上限，请稍后重试' : describeUpstreamError(error, modelConfig?.baseUrl),
       ...(error?.diagnostic ? { diagnostic: error.diagnostic } : {}),
     })
   } finally {

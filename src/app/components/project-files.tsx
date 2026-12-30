@@ -12,6 +12,8 @@ import { formatFileSize, getAttachmentExtension, getAttachmentValidationError } 
 import { formatByExtension, matchFileFilters } from "./file-filter";
 import { createCloudSourceFiles, DEMO_FILE_URL, folderJumpTarget } from "../projects/project-files";
 export { createCloudSourceFiles, folderJumpTarget } from "../projects/project-files";
+import { PROJECT_DEMO_FILE_ASSETS, PROJECT_DEMO_FILE_ASSET_PREFIX } from "./project-demo-file-catalog";
+import { EXTRA_ARTIFACT_SEEDS, EXTRA_SOURCE_SEEDS } from "./project-demo-seeds";
 import { getFileContent } from "../projects/file-content-store";
 import type { FileFormat, FileStatus, TimeFilter, UploaderFilter } from "./file-filter";
 import { SmallTip } from "./task-artifacts";
@@ -31,68 +33,14 @@ const DEMO_ARTIFACT_SOURCES = [
   "用户体验优化", "架构设计", "对账", "视觉稿",
 ];
 
-const kb = (value: number) => Math.round(value * 1024);
 const mb = (value: number) => Math.round(value * 1024 * 1024);
 const dayAgo = (days: number) => Date.now() - days * 86_400_000;
 
-// 来源补充样例：[文件名, 大小, 距今天数]，与上面 5 条合计 30 条，日期分散在近 100 天内，
-// 便于验证「近 7 天 / 近 30 天 / 自定义」筛选的真实响应。
-const EXTRA_SOURCE_SEEDS: Array<[string, number, number]> = [
-  ["需求确认纪要.docx", kb(128), 9],
-  ["立项评审材料.pptx", mb(4.6), 12],
-  ["预算明细表.xlsx", kb(320), 15],
-  ["供应商报价单.pdf", kb(880), 18],
-  ["竞品调研报告.pdf", mb(2.4), 21],
-  ["用户访谈记录.docx", kb(96), 24],
-  ["项目里程碑计划.xlsx", kb(210), 28],
-  ["视觉规范说明.pdf", mb(3.1), 31],
-  ["会议录音转写.md", kb(42), 34],
-  ["风险登记表.xlsx", kb(156), 38],
-  ["数据字典.csv", kb(64), 41],
-  ["接口联调说明.md", kb(28), 45],
-  ["测试用例清单.xlsx", kb(480), 49],
-  ["上线检查清单.docx", kb(88), 52],
-  ["项目周报第8期.pdf", kb(720), 56],
-  ["项目周报第9期.pdf", kb(760), 60],
-  ["合同扫描件.pdf", mb(1.8), 64],
-  ["采购清单.xlsx", kb(132), 68],
-  ["培训课件.pptx", mb(6.2), 72],
-  ["现场验收单.jpeg", mb(2.1), 76],
-  ["环境配置说明.md", kb(36), 80],
-  ["安全评估报告.pdf", mb(1.4), 84],
-  ["满意度问卷结果.csv", kb(96), 88],
-  ["结项申请.docx", kb(74), 92],
-  ["复盘会议纪要.docx", kb(110), 96],
-];
-
-// 产物补充样例：同样补到 30 条
-const EXTRA_ARTIFACT_SEEDS: Array<[string, number, number]> = [
-  ["项目方案初稿.docx", kb(320), 9],
-  ["需求拆解清单.xlsx", kb(180), 12],
-  ["竞品对比分析.pptx", mb(3.4), 15],
-  ["用户画像报告.pdf", mb(1.6), 18],
-  ["原型交互说明.md", kb(48), 21],
-  ["数据看板截图.png", mb(1.2), 24],
-  ["里程碑甘特图.xlsx", kb(260), 28],
-  ["风险评估表.xlsx", kb(150), 31],
-  ["技术选型对比.docx", kb(210), 34],
-  ["接口文档.pdf", kb(940), 38],
-  ["测试报告.docx", kb(380), 41],
-  ["性能压测结果.xlsx", kb(420), 45],
-  ["上线公告.md", kb(18), 49],
-  ["培训手册.pdf", mb(2.8), 52],
-  ["运营数据周报.xlsx", kb(300), 56],
-  ["用户反馈汇总.csv", kb(120), 60],
-  ["需求变更记录.docx", kb(140), 64],
-  ["架构设计图.png", kb(860), 68],
-  ["部署手册.md", kb(60), 72],
-  ["复盘报告.pptx", mb(2.2), 76],
-  ["成本核算表.xlsx", kb(240), 80],
-  ["供应商对比.pdf", mb(1.3), 84],
-  ["质量检查表.xlsx", kb(170), 88],
-  ["演示脚本.docx", kb(90), 92],
-  ["知识沉淀文档.md", kb(72), 96],
-];
+// 演示条目的静态合成文件：url 指向同格式真实字节，size 取真实字节数（与目录一一对应）。
+const demoAsset = (id: string) => {
+  const asset = PROJECT_DEMO_FILE_ASSETS[id];
+  return asset ? { url: `${PROJECT_DEMO_FILE_ASSET_PREFIX}${asset.slug}`, size: asset.bytes } : { url: DEMO_FILE_URL, size: 0 };
+};
 
 // 真实模式没有任何示例文件：项目没有 files 时必须是空列表，绝不能回退到演示种子。
 // 演示模式的兜底仍走 DEMO_PROJECT_FILES，保持演示体验不变。
@@ -134,44 +82,47 @@ const DEMO_SOURCE_FOLDER: ProjectFile = {
   size: mb(2.9),
   isFolder: true,
   children: [
-    { id: "source-folder-child-0", name: "星河项目方案.docx", url: DEMO_FILE_URL, size: mb(1.3), owner: "Maya Lin", createdAt: dayAgo(0), status: "enabled" },
-    { id: "source-folder-child-1", name: "季度经营数据.xlsx", url: DEMO_FILE_URL, size: mb(2.9), owner: "Ethan Wu", createdAt: dayAgo(1), status: "enabled" },
+    { id: "source-folder-child-0", name: "星河项目方案.docx", ...demoAsset("source-folder-child-0"), owner: "Maya Lin", createdAt: dayAgo(0), status: "enabled" },
+    { id: "source-folder-child-1", name: "季度经营数据.xlsx", ...demoAsset("source-folder-child-1"), owner: "Ethan Wu", createdAt: dayAgo(1), status: "enabled" },
   ],
 };
 
 export const DEMO_PROJECT_FILES: ProjectFiles = {
   sources: [
     DEMO_SOURCE_FOLDER,
-    ...EXAMPLE_FILES.map((file, index) => ({
-      ...file,
-      id: `source-${index}`,
-      owner: DEMO_OWNERS[index],
-      createdAt: dayAgo([0, 1, 3, 5, 7][index] ?? index),
-      status: statuses[index],
-    })),
-    ...EXTRA_SOURCE_SEEDS.map(([name, size, days], index) => ({
+    ...EXAMPLE_FILES.map((file, index): ProjectFile => {
+      const base = {
+        id: `source-${index}`,
+        owner: DEMO_OWNERS[index],
+        createdAt: dayAgo([0, 1, 3, 5, 7][index] ?? index),
+        status: statuses[index],
+      };
+      // 示例文件统一走静态合成资源：保留原文件名与图标，内容按文件名填充完整正文。
+      return { name: file.name, ...base, ...demoAsset(`source-${index}`) };
+    }),
+    ...EXTRA_SOURCE_SEEDS.map(([name, , days], index) => ({
       id: `source-${index + EXAMPLE_FILES.length}`,
       name,
-      url: DEMO_FILE_URL,
-      size,
+      ...demoAsset(`source-${index + EXAMPLE_FILES.length}`),
       owner: DEMO_OWNERS[(index + EXAMPLE_FILES.length) % DEMO_OWNERS.length],
       createdAt: dayAgo(days),
       status: (index % 7 === 0 ? "disabled" : "enabled") as SourceStatus,
     })),
   ],
   artifacts: [
-    ...EXAMPLE_FILES.map((file, index) => ({
-      ...file,
-      id: `artifact-${index}`,
-      owner: DEMO_ARTIFACT_SOURCES[index % DEMO_ARTIFACT_SOURCES.length],
-      createdAt: dayAgo([0, 1, 3, 5, 7][index] ?? index),
-      status: "enabled" as SourceStatus,
-    })),
-    ...EXTRA_ARTIFACT_SEEDS.map(([name, size, days], index) => ({
+    ...EXAMPLE_FILES.map((file, index): ProjectFile => {
+      const base = {
+        id: `artifact-${index}`,
+        owner: DEMO_ARTIFACT_SOURCES[index % DEMO_ARTIFACT_SOURCES.length],
+        createdAt: dayAgo([0, 1, 3, 5, 7][index] ?? index),
+        status: "enabled" as SourceStatus,
+      };
+      return { name: file.name, ...base, ...demoAsset(`artifact-${index}`) };
+    }),
+    ...EXTRA_ARTIFACT_SEEDS.map(([name, , days], index) => ({
       id: `artifact-${index + EXAMPLE_FILES.length}`,
       name,
-      url: DEMO_FILE_URL,
-      size,
+      ...demoAsset(`artifact-${index + EXAMPLE_FILES.length}`),
       owner: DEMO_ARTIFACT_SOURCES[(index + 1) % DEMO_ARTIFACT_SOURCES.length],
       createdAt: dayAgo(days),
       status: "enabled" as SourceStatus,

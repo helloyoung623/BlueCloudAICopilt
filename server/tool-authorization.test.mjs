@@ -156,3 +156,23 @@ test('审批暂停后运行时撤销工具，不产生写前记录或删除结�
   assert.equal(result.output.code, 'TOOL_NOT_ALLOWED')
   assert.deepEqual(outcomes, [[approvalId, 'not_executed', 'one']])
 })
+
+test('明确禁止联网/仅上传材料时阻止检索和外网读取；官方公开资料或用户指定链接仍可合法引用',async()=>{
+  const {toolAccess}=await import('./tool-authorization.mjs')
+  const {requestedPages}=await import('./web-reader.mjs')
+  const link='https://www.iana.org/help/example-domains'
+  const access=lastUserContent=>toolAccess({input:{lastUserContent,activeToolNames:['web_search']},collectedSources:[{kind:'web',url:link}]})
+  for(const question of ['不要联网，深度调研','仅使用上传附件分析', '只依据我上传的材料总结', '仅根据附件调查市场', 'without the internet, summarize the source']) {
+    const policy=access(question+' '+link)
+    assert.equal(policy.allows('web_search',{query:'测试'}),false,question)
+    assert.equal(policy.allows('read_url',{url:link}),false,question)
+  }
+  for(const question of ['仅根据官网调研', '只使用公开资料核实', '请查证“不要联网”是不是该产品的提示']) {
+    assert.equal(access(question).allows('web_search',{query:'官方资料'}),true,question)
+  }
+  const explicit='不要额外联网搜索，只读取 '+link+' 的内容'
+  assert.equal(access(explicit).allows('web_search',{query:'额外'}),false)
+  assert.equal(access(explicit).allows('read_url',{url:link}),true)
+  assert.deepEqual(requestedPages(explicit),[link])
+  assert.equal(access(explicit).allows('read_url',{url:'https://www.iana.org/other'}),false)
+})

@@ -33,6 +33,9 @@ import {
   type InputTokenStyle,
 } from "./input-tokens";
 import type { DraftEditHint } from "./draft-edit";
+import { useDictation, nativeDictation } from "./dictation";
+import { DictationButton, DictationWave } from "./DictationControls";
+import { toast } from "../toast";
 
 // 内联 token 的 id 必须全局唯一：切任务会重挂载输入框，组件内的计数器会归零，
 // 新加的 token 会和草稿里存着的旧 token 撞同一个 id —— 删除其中一个会连带删掉另一个。
@@ -306,7 +309,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
   showSlashHint?: boolean;
   placeholder?: string;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const slashPrefix = t("描述任务；");
   // 中文全角标点（；）字身右侧自带留白，图标左侧不再叠加 4px；英文半角分号保留 4px
   const slashIconTightLeft = /[，。；：、！？]$/.test(slashPrefix.trimEnd());
@@ -338,6 +341,48 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
   // token 由上层（App）跟草稿一起保管：切到别的任务再回来，标记还是彩色的。
   const lastValueRef = useRef(value);
   const pendingCaretRef = useRef<number | null>(null);
+  const dictationBaseline = useRef<{ value: string; tokens: InputToken[] } | null>(null);
+  const dictation = useDictation({
+    draftId, lang: locale === "en" ? "en-US" : "zh-CN",
+    onText(text) {
+      const base = dictationBaseline.current;
+      if (!base) return;
+      const separator = base.value && text && !/\s$/.test(base.value) ? " " : "";
+      const next = base.value + separator + text;
+      lastValueRef.current = next;
+      pendingCaretRef.current = next.length;
+      onChange(next, base.tokens);
+    },
+    onCancel() {
+      const base = dictationBaseline.current;
+      if (!base) return;
+      lastValueRef.current = base.value;
+      pendingCaretRef.current = base.value.length;
+      onChange(base.value, base.tokens);
+      dictationBaseline.current = null;
+    },
+    onError(code) {
+      const message = ["not-allowed", "service-not-allowed", "permission-denied"].includes(code)
+        ? nativeDictation() ? "请在系统设置中开启麦克风及语音识别权限" : "请在浏览器网站设置中开启麦克风权限"
+        : code === "dictation-disabled" ? "请在系统设置 → 键盘中开启听写" : code === "audio-capture" ? "未检测到可用麦克风" : code === "network" ? "浏览器语音识别服务连接失败，请重试" : code === "no-speech" ? "未识别到语音，请重试" : code === "unavailable" ? "当前设备暂不支持听写" : "听写失败，请重试";
+      toast.error(t(message));
+    },
+  });
+  const beginDictation = () => {
+    dictationBaseline.current = { value, tokens };
+    setPalette(null);
+    setAttachmentSource(null);
+    setArmedTokenId(null);
+    textareaRef.current?.blur();
+    dictation.start();
+  };
+
+  useLayoutEffect(() => {
+    if (!dictation.active) return;
+    const editor = editorRef.current;
+    if (editor) editor.scrollTop = editor.scrollHeight;
+  }, [dictation.active, value]);
+
   const mountedRef = useRef(false);
   // 预填（技能 / 专家页点「创建」→ 首页输入框）：把文本里的助手名称渲染成内联 token，光标停在末尾
   const prefillAppliedRef = useRef(false);
@@ -366,7 +411,11 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
   const hasText = value.trim().length > 0;
   // 必须输入文字才可发送；仅有附件（无文字）时禁用发送按钮
   const canSend = hasText && attachments.every(attachment => attachment.status === "ready");
-  const parts = tokenParts(value, tokens);
+  const dictationStart = dictation.active ? dictationBaseline.current?.value.length ?? value.length : value.length;
+  const parts = tokenParts(value, tokens).flatMap(part => part.type === "text" && part.start < dictationStart && part.end > dictationStart
+    ? [{ ...part, end: dictationStart, text: part.text.slice(0, dictationStart - part.start) },
+       { ...part, start: dictationStart, text: part.text.slice(dictationStart - part.start) }]
+    : [part]);
 
   useEffect(() => {
     if (!hasProject && attachmentSource === "项目资料") setAttachmentSource(null);
@@ -448,6 +497,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
   }, [rememberSelection]);
 
   const updateValue = (nextValue: string, nextTokens?: InputToken[], hint?: DraftEditHint) => {
+    if (dictation.active) dictation.commit();
     const previous = lastValueRef.current;
     lastValueRef.current = nextValue;
     onChange(nextValue, nextTokens ?? reconcileTokens(previous, nextValue, tokens), hint);
@@ -617,6 +667,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
   }, [focused]);
 
   const handleSelectionStart = (event: React.MouseEvent) => {
+    if (dictation.active) { event.preventDefault(); return; }
     const textarea = textareaRef.current;
     if (event.button !== 0 || !textarea) return;
     event.preventDefault();
@@ -647,6 +698,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
   };
 
   const handleCopyOrCut = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (dictation.active && event.type === "cut") { event.preventDefault(); return; }
     const { selectionStart: start, selectionEnd: end } = event.currentTarget;
     const html = tokenClipboardHtml(value, tokens, start, end);
     if (!html) return;
@@ -659,13 +711,14 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
 
   // fromInput：这次发送的文字来自输入框。发送完成后只回收这一份，
   // 其他来源的发送（推荐问题、自动化延迟发送、重试）不会碰输入框里的草稿。
-  const sendInput = () => onSend(value, attachments, {
+  const sendInput = () => { dictation.commit(); return onSend(value, attachments, {
     fromInput: true,
     ...(tokens.length ? { inputTokens: tokens } : {}),
     ...(answerQuotes.length ? { answerQuotes } : {}),
-  });
+  }); };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (dictation.active) { if (e.key !== "Tab") e.preventDefault(); return; }
     if (e.nativeEvent.isComposing || composing) return;
     // 方向键按整枚标签跨过，光标不能停在名称内部
     if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -716,6 +769,21 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
     }
   };
 
+  const addMenu = () => (
+        <AddContentMenu
+          onCancelDictation={dictation.active ? dictation.cancel : undefined}
+          hasProject={hasProject}
+          onAddFiles={onAddFiles}
+          onSelectSource={setAttachmentSource}
+          onOpenChange={open => { if (open) { setAttachmentSource(null); setPalette(null); } }}
+          onOpenConnectors={onOpenConnectors}
+          onOpenExtensions={openPalette}
+          extensionsOpen={palette !== null && paletteVisible}
+          onCloseExtensions={closePalette}
+          menuClassName="w-[240px]"
+        />
+  );
+
   return (
     <Popover open={attachmentSource !== null} onOpenChange={open => {
       if (!open) setAttachmentSource(null);
@@ -732,7 +800,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
         className="flex min-h-0 flex-1 flex-col px-[var(--bc-space-12)] pt-[var(--bc-space-12)] pb-[var(--bc-space-12)]"
         onPointerDown={event => {
           const target = event.target as HTMLElement;
-          if (target.tagName === "TEXTAREA" || target.closest("button")) return;
+          if (dictation.active || target.tagName === "TEXTAREA" || target.closest("button")) return;
           textareaRef.current?.focus();
         }}
       >
@@ -741,11 +809,11 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
         <div
           ref={editorRef}
           data-chat-input-editor
-          className="relative -mx-[2px] overflow-y-auto px-[2px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className={`relative -mx-[2px] overflow-y-auto px-[2px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${dictation.active ? "cursor-not-allowed" : ""}`}
           style={{ maxHeight: maxInputHeight }}
         >
           <div ref={contentRef} className="relative min-h-[22px]">
-            {selectionBoxes.map((box, index) => (
+            {!dictation.active && selectionBoxes.map((box, index) => (
               <span key={index} data-input-selection aria-hidden
                 className="pointer-events-none absolute bg-[#99c3ff]" style={box} />
             ))}
@@ -758,7 +826,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
               {parts.map(part => {
                 if (part.type === "text") {
                   return (
-                    <span key={`text-${part.start}`} data-part-start={part.start} data-part-end={part.end} aria-hidden>
+                    <span key={`text-${part.start}`} data-part-start={part.start} data-part-end={part.end} aria-hidden data-dictation-pending={dictation.active && part.start >= dictationStart ? "" : undefined} className={dictation.active && part.start >= dictationStart ? "text-[color:var(--bc-content-secondary)]" : undefined}>
                       {part.text}
                     </span>
                   );
@@ -782,10 +850,10 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
                     data-input-token={token.kind}
                     data-token-start={token.start}
                     data-token-end={token.end}
-                    className="group relative pointer-events-auto inline-flex h-[22px] cursor-text items-center gap-[var(--bc-space-4)] whitespace-nowrap align-top"
+                    className={`group relative inline-flex h-[22px] items-center gap-[var(--bc-space-4)] whitespace-nowrap align-top ${dictation.active ? "pointer-events-none cursor-not-allowed" : "pointer-events-auto cursor-text"}`}
                     style={{ color: token.color }}
                     onMouseDown={event => {
-                      if (event.button !== 0) return;
+                      if (dictation.active || event.button !== 0) return;
                       if ((event.target as HTMLElement).closest("[data-token-close]")) return;
                       // 已进入待删除态（第一下点了 close）后，点 token 任意位置都确认删除，避免第二下略微点偏落到名称上
                       if (armed) {
@@ -812,6 +880,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
                       type="button"
                       aria-label={`${t(armed ? "再次点击删除" : "移除")}${t(token.name)}`}
                       data-token-close={token.id}
+                      disabled={dictation.active}
                       data-token-armed={armed ? "true" : undefined}
                       onMouseDown={event => {
                         event.preventDefault();
@@ -820,6 +889,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
                       onClick={event => {
                         event.preventDefault();
                         event.stopPropagation();
+                        if (dictation.active) return;
                         if (armed) deleteToken(token.id);
                         else setArmedTokenId(token.id);
                       }}
@@ -847,7 +917,10 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
             <textarea
               ref={textareaRef}
               value={value}
-              onChange={e => handleValueChange(
+              readOnly={dictation.active}
+              tabIndex={dictation.active ? -1 : undefined}
+              aria-readonly={dictation.active || undefined}
+              onChange={e => !dictation.active && handleValueChange(
                 e.target.value,
                 e.target.selectionStart ?? e.target.value.length,
                 (e.nativeEvent as InputEvent).inputType ?? "",
@@ -857,6 +930,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
               onFocus={() => { setFocused(true); setSelectionTick(tick => tick + 1); }}
               onBlur={() => { setFocused(false); setArmedTokenId(null); }}
               onSelect={() => {
+                if (dictation.active) return;
                 setSelectionTick(tick => tick + 1);
                 rememberSelection();
                 const textarea = textareaRef.current;
@@ -871,6 +945,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
               onCopy={handleCopyOrCut}
               onCut={handleCopyOrCut}
               onPaste={event => {
+                if (dictation.active) { event.preventDefault(); return; }
                 const text = event.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
                 const pasted = readClipboardTokens(event.clipboardData.getData("text/html"), text, nextInputTokenId);
                 if (pasted.length) {
@@ -884,10 +959,10 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
                   .filter((file): file is File => file !== null);
                 if (files.length) onAddFiles(files);
               }}
-              placeholder={t(placeholder)} rows={1}
-              className={`absolute inset-0 z-10 block h-full min-h-[22px] w-full resize-none overflow-hidden bg-transparent p-[var(--bc-space-none)] text-[length:var(--bc-font-size-default-s3)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-transparent caret-transparent outline-none selection:bg-transparent selection:text-transparent ${composing ? "opacity-0" : ""} ${showSlashHint ? "placeholder:text-transparent" : "placeholder:text-[color:var(--bc-content-quaternary)]"}`}
+              placeholder={t(dictation.active ? "正在聆听..." : placeholder)} rows={1}
+              className={`absolute inset-0 z-10 block h-full min-h-[22px] w-full resize-none overflow-hidden bg-transparent p-[var(--bc-space-none)] text-[length:var(--bc-font-size-default-s3)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-transparent caret-transparent outline-none selection:bg-transparent selection:text-transparent ${dictation.active ? "cursor-not-allowed" : ""} ${composing ? "opacity-0" : ""} ${showSlashHint && !dictation.active ? "placeholder:text-transparent" : "placeholder:text-[color:var(--bc-content-quaternary)]"}`}
             />
-            {focused && caret && (
+            {!dictation.active && focused && caret && (
               // 光标放在 overflow-hidden 的独立覆盖层里：自绘光标比行盒低 1px，
               // 直接放在滚动容器里会把 scrollHeight 撑大 1px，聚焦/失焦时内容上下抖 1px
               <div aria-hidden className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
@@ -900,7 +975,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
               </div>
             )}
             {/* 原生 placeholder 无法嵌入图标，用覆盖层实现「文字 + 4px + 斜杠图标 + 4px + 文字」 */}
-            {showSlashHint && value === "" && (
+            {showSlashHint && !dictation.active && value === "" && (
               <div data-input-placeholder className="pointer-events-none absolute left-0 top-0 z-40 flex h-[22px] w-full items-center gap-[var(--bc-space-4)] whitespace-nowrap text-[length:var(--bc-font-size-default-s3)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-quaternary)]" aria-hidden>
                 <span>{slashPrefix}</span>
                 <img src="/assets/input-slash.svg" alt="" className={`size-[18px] shrink-0${slashIconTightLeft ? " -ml-[var(--bc-space-4)]" : ""}`} />
@@ -918,19 +993,10 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
         </div>
         <div className="h-[36px] shrink-0" />
       </div>
-      <div ref={toolbarRef} className="flex shrink-0 items-center gap-[var(--bc-space-32)] px-[var(--bc-space-8)] pb-[var(--bc-space-8)] pr-[46px]">
-        <div className="relative flex min-w-0 items-center gap-[var(--bc-space-8)]">
-        <AddContentMenu
-          hasProject={hasProject}
-          onAddFiles={onAddFiles}
-          onSelectSource={setAttachmentSource}
-          onOpenChange={open => { if (open) { setAttachmentSource(null); setPalette(null); } }}
-          onOpenConnectors={onOpenConnectors}
-          onOpenExtensions={openPalette}
-          extensionsOpen={palette !== null && paletteVisible}
-          onCloseExtensions={closePalette}
-          menuClassName="w-[240px]"
-        />
+      <div ref={toolbarRef} className="flex shrink-0 items-center gap-[var(--bc-space-32)] px-[var(--bc-space-8)] pb-[var(--bc-space-8)] pr-[84px]">
+        <div className={`relative flex min-w-0 items-center gap-[var(--bc-space-8)] ${dictation.active ? "flex-1" : ""}`}>
+        {addMenu()}
+        {dictation.active ? <DictationWave levels={dictation.levels} /> : <>
         {/* PPT 生成与构建工作台互斥：选中一个时另一个消失，取消选中后两个都回来；对话页不显示 */}
         {showModeTools && !workbenchMode && (
           <div className="shrink-0">
@@ -956,10 +1022,12 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
             />
           </div>
         )}
+        </>}
         </div>
       </div>
       {/* 发送按钮绝对定位在输入框右下角内侧：工具栏再挤也不会把按钮挤到边框外 */}
-      <div className="absolute bottom-[8px] right-[8px]">
+      <div className="absolute bottom-[8px] right-[8px] flex items-center gap-[var(--bc-space-8)]">
+        <DictationButton kind={dictation.active ? "done" : "mic"} onClick={dictation.active ? dictation.finish : beginDictation} finishing={dictation.finishing} loading={dictation.loading} />
         <SendButton
           canSend={canSend}
           agentRunning={agentRunning}

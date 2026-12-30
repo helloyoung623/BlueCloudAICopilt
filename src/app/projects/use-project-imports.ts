@@ -10,6 +10,7 @@ import { addSourcesToProject, buildImportTasks } from "./project-files";
 import type { PickedFile, ProjectFile, ProjectFiles, ProjectItem } from "./types";
 import { getDemoMode } from "../mode-data.ts";
 import { commitFileContents } from "./project-file-persistence.ts";
+import { deleteFileContent } from "./file-content-store.ts";
 
 export function useProjectImports({
     setProjects, modeSwitchSeq, projectsRef, persistProjects
@@ -23,7 +24,10 @@ export function useProjectImports({
   // 记录累加不清空，仅在「项目」「资料库」两个导航内展示
   const [importTasks, setImportTasks] = useState<ImportTask[] | null>(null);
   const [importCollapsed, setImportCollapsed] = useState(false);
-  const importTimersRef = useRef<number[]>([]);
+  // The row owns its pending operation, including scheduled work and an
+  // in-flight upload. Removing the UI alone must never leave a late import.
+  type ImportAttempt = { timer: number | null; controller: AbortController; batchId?: string; settled: boolean; publishing: boolean };
+  const importAttemptsRef = useRef(new Map<string, ImportAttempt>());
 
   // 导入完成的文件写入该任务的目标项目「来源」；经 ref 转发保证读到最新状态
   const appendImportSources = (files: PickedFile[], projectId: number) => {
@@ -74,27 +78,34 @@ export function useProjectImports({
     if (batch.ok) toast.success(`已添加 ${batch.ok} 个文件到来源`);
   };
 
+  const settleAttempt = (attempt: ImportAttempt, ok: boolean) => {
+    if (attempt.settled) return;
+    attempt.settled = true;
+    settleImportBatch(attempt.batchId, ok);
+  };
+
   // 串行化「提交内容 → 追加来源 → 落盘」整段：并发导入若各自读同一份 projectsRef 快照，
   // 再用 setProjects(具体值) 写回，后完成的会覆盖先完成的，导致丢文件。用 Promise 链保证
   // 每次追加都基于上一次刚写入的最新状态，且写入期间不会插入另一批的落盘。
   type DirectUploadResult = { added: ProjectFile[]; failed: string[]; stale: boolean; saveFailed?: boolean };
   const importCommitChain = useRef<Promise<unknown>>(Promise.resolve());
 
-  const commitProjectContents = async (files: ProjectFile[], projectId:number, demo:boolean) => {
+  const commitProjectContents = async (files: ProjectFile[], projectId:number, demo:boolean, signal?:AbortSignal) => {
+    if (signal?.aborted) return {saved:[],failures:[]};
     const owner=demo ? null : cloudConversationAccount();
     if (!owner) return commitFileContents(files);
     // Ensure the project already exists in the cloud, then stage bytes and only publish metadata after confirmation.
-    if (!(await flushCloudProjects()) || cloudConversationAccount()!==owner) return {saved:[],failures:files.map(f=>f.name)};
+    if (!(await flushCloudProjects()) || cloudConversationAccount()!==owner || signal?.aborted) return {saved:[],failures:files.map(f=>f.name)};
     const saved: ProjectFile[] = [], failures:string[]=[];
     for(const file of files) {
-      if (cloudConversationAccount()!==owner || getDemoMode()) { failures.push(file.name); continue; }
+      if (cloudConversationAccount()!==owner || getDemoMode() || signal?.aborted) { failures.push(file.name); continue; }
       if (file.blob) {
-        if (!(await uploadCloudProjectFile(projectId,file))) { failures.push(file.name); continue; }
+        if (!(await uploadCloudProjectFile(projectId,file,signal))) { failures.push(file.name); continue; }
         saved.push({...file,cloudContent:true});
       } else if (file.url && /^https?:\/\//i.test(file.url)) saved.push(file);
       else failures.push(file.name);
     }
-    if(failures.length) toast.error("项目文件未能保存到云端（单个文件最大 2.5 MB），请重试",{id:"project-cloud-upload-failed"});
+    if(failures.length&&!signal?.aborted) toast.error("项目文件未能保存到云端（单个文件最大 2.5 MB），请重试",{id:"project-cloud-upload-failed"});
     return {saved,failures};
   };
   const commitProjectsNow = (demo:boolean,list:ProjectItem[]) =>
@@ -104,41 +115,52 @@ export function useProjectImports({
   // 真实模式的关键顺序：先把内容真正提交进浏览器文件库/内联（等事务 oncomplete 或内联读取完成），
   // 提交 + 项目数据同步落盘都成功，才算成功并提示 —— 这样「上传后马上刷新」也读得到内容；
   // 任何一步失败就如实标成失败，绝不先显示成「已添加」。
-  const finishImportedFile = async (task: ImportTask, file: PickedFile, batchId?: string) => {
+  const finishImportedFile = async (task: ImportTask, file: PickedFile, attempt: ImportAttempt) => {
+    const signal = attempt.controller.signal;
+    if (signal.aborted) { settleAttempt(attempt,false); return; }
     const demo = getDemoMode();
     const switchSeq = modeSwitchSeq.current;
     if (task.localUpload) {
-      const result = await commitDirectUpload(task.projectId, createCloudSourceFiles([file], { demo: false }));
-      if (result.stale || getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) {
-        settleImportBatch(batchId, false);
+      const result = await commitDirectUpload(task.projectId, createCloudSourceFiles([file], { demo: false }), attempt);
+      if (signal.aborted || result.stale || getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) {
+        settleAttempt(attempt, false);
         return;
       }
       if (!result.added.length) {
         markImportFailed(task);
         if (!result.saveFailed) toast.error(`${file.name} 内容未能保存，未加入来源`);
-        settleImportBatch(batchId, false);
+        settleAttempt(attempt, false);
         return;
       }
       setImportTasks(current => current?.map(item => item.id === task.id ? { ...item, status: "done" } : item) ?? null);
-      settleImportBatch(batchId, true);
+      settleAttempt(attempt, true);
       return;
     }
     if (demo) {
       setImportTasks(current => current?.map(item => item.id === task.id ? { ...item, status: "done" } : item) ?? null);
       appendSourcesRef.current([file], task.projectId);
-      settleImportBatch(batchId, true);
+      settleAttempt(attempt, true);
       return;
     }
     if (!hasContent(file)) {
       markImportFailed(task);
       toast.error(`${task.name} 没有可保存的内容，未加入来源`, { id: "import-content-missing" });
-      settleImportBatch(batchId, false);
+      settleAttempt(attempt, false);
       return;
     }
     // 内容提交本身也进串行链：并发的多次提交不会同时改写同一份项目数据。
     // 整条链返回 false 表示这一次没有真正写入（切模式 / 失败），由调用方决定提示。
     const commitOne = async (): Promise<boolean> => {
-      const { saved, failures } = await commitProjectContents(createCloudSourceFiles([file], { demo: false }),task.projectId,demo);
+      if (signal.aborted) return false;
+      const { saved, failures } = await commitProjectContents(createCloudSourceFiles([file], { demo: false }),task.projectId,demo,signal);
+      if (signal.aborted) {
+        // These UUIDs were created by this attempt and have never been
+        // published; only discard local staged bytes of the same mode.
+        if (getDemoMode() === demo && modeSwitchSeq.current === switchSeq && !cloudConversationAccount()) {
+          await Promise.all(saved.filter(item=>item.blob&&!item.cloudContent).map(item=>deleteFileContent(item.id)));
+        }
+        return false;
+      }
       // 等待提交期间切走了模式 / 又切回来：这次写入针对的已是旧模式，直接作废。
       if (getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) return false;
       if (failures.length || !saved.length) return false;
@@ -150,6 +172,9 @@ export function useProjectImports({
       // 先把「元信息 + 内容引用/内联内容」真正落盘，成功才更新界面状态：
       // 写失败就不加入来源、也不算成功，刷新后更不会冒出读不到内容的条目。
       const base=projectsRef.current;
+      // Once durable project metadata is being saved, this operation cannot
+      // honestly promise cancellation; don't delete a possibly committed file.
+      attempt.publishing=true;
       if (!await commitProjectsNow(demo,next)) return false;
       if (getDemoMode()!==demo || modeSwitchSeq.current!==switchSeq) return false;
       const current=projectsRef.current===base?next:appendCommittedSources(projectsRef.current,task.projectId,saved,demo);
@@ -161,18 +186,18 @@ export function useProjectImports({
     const committed = await (importCommitChain.current = importCommitChain.current.then(commitOne, commitOne));
 
     // 等待期间切过模式：不碰任何状态、也不提示成功（导入面板已被切模式流程清空）。
-    if (getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) {
-      settleImportBatch(batchId, false);
+    if (signal.aborted || getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) {
+      settleAttempt(attempt, false);
       return;
     }
     if (!committed) {
       markImportFailed(task);
       toast.error(`${task.name} 未能保存，请重试`, { id: "import-content-missing" });
-      settleImportBatch(batchId, false);
+      settleAttempt(attempt, false);
       return;
     }
     setImportTasks(current => current?.map(item => item.id === task.id ? { ...item, status: "done" } : item) ?? null);
-    settleImportBatch(batchId, true);
+    settleAttempt(attempt, true);
   };
 
   // 项目详情「上传文件」入口的原子提交。和导入面板共用同一条串行链：
@@ -181,11 +206,20 @@ export function useProjectImports({
   const commitDirectUpload = async (
     projectId: number,
     files: ProjectFile[],
+    attempt?: ImportAttempt,
   ): Promise<DirectUploadResult> => {
     const demo = getDemoMode();
     const switchSeq = modeSwitchSeq.current;
+    const signal=attempt?.controller.signal;
     const run = async (): Promise<DirectUploadResult> => {
-      const { saved, failures } = await commitProjectContents(files,projectId,demo);
+      if(signal?.aborted)return {added:[],failed:[],stale:true};
+      const { saved, failures } = await commitProjectContents(files,projectId,demo,signal);
+      if(signal?.aborted){
+        if(getDemoMode()===demo&&modeSwitchSeq.current===switchSeq&&(demo||!cloudConversationAccount())){
+          await Promise.all(saved.filter(item=>item.blob&&!item.cloudContent).map(item=>deleteFileContent(item.id)));
+        }
+        return {added:[],failed:[],stale:true};
+      }
       if (getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) {
         return { added: [], failed: [], stale: true };
       }
@@ -194,6 +228,7 @@ export function useProjectImports({
       if (!next) return { added: [], failed: [...failures, ...saved.map(file => file.name)], stale: false };
       // 先真正落盘，成功才把文件加入界面：写失败就不加入来源、明确告知失败。
       const base=projectsRef.current;
+      if(attempt)attempt.publishing=true;
       if (!await commitProjectsNow(demo, next)) {
         // persistProjects 已提示「项目数据保存失败」：标出来，让调用方不要再用
         // 「内容未能保存」把这条更具体的失败原因顶掉（全局同时只保留一条 toast）。
@@ -243,16 +278,47 @@ export function useProjectImports({
   };
 
   const scheduleImport = (task: ImportTask, file: PickedFile, delay: number, batchId?: string) => {
-    const timer = window.setTimeout(() => {
-      importTimersRef.current = importTimersRef.current.filter(item => item !== timer);
-      void finishImportedFile(task, file, batchId);
+    if (importAttemptsRef.current.has(task.id)) return;
+    const attempt: ImportAttempt = { timer: null, controller: new AbortController(), batchId, settled:false, publishing:false };
+    importAttemptsRef.current.set(task.id, attempt);
+    attempt.timer = window.setTimeout(() => {
+      attempt.timer = null;
+      void finishImportedFile(task, file, attempt).catch(() => {
+        if (!attempt.controller.signal.aborted) {
+          markImportFailed(task);
+          toast.error(`${task.name} 未能保存，请重试`);
+        }
+        settleAttempt(attempt,false);
+      }).finally(() => {
+        if (importAttemptsRef.current.get(task.id) === attempt) importAttemptsRef.current.delete(task.id);
+      });
     }, delay);
-    importTimersRef.current.push(timer);
+  };
+
+  const removeImportTask = (id: string) => {
+    const task = importTasks?.find(item => item.id === id);
+    if (!task || task.status === "done") return;
+    const attempt = importAttemptsRef.current.get(id);
+    if (attempt?.publishing) {
+      toast.error("文件正在保存，暂无法取消");
+      return;
+    }
+    if (attempt) {
+      attempt.controller.abort();
+      if (attempt.timer !== null) window.clearTimeout(attempt.timer);
+      importAttemptsRef.current.delete(id);
+      settleAttempt(attempt,false);
+    }
+    importContentRef.current.delete(id);
+    setImportTasks(current => {
+      const remaining = current?.filter(item => item.id !== id) ?? [];
+      return remaining.length ? remaining : null;
+    });
   };
 
   const retryImportTask = (id: string) => {
     const task = importTasks?.find(item => item.id === id);
-    if (!task) return;
+    if (task?.status !== "failed" || importAttemptsRef.current.has(id)) return;
     const content = importContentRef.current.get(id) ?? { name: task.name, size: task.size };
     // 真实模式没有内容就不重试：重试成功只会往来源里塞一个读不出内容的条目。
     if (!getDemoMode() && !hasContent(content)) {
@@ -264,7 +330,7 @@ export function useProjectImports({
   };
 
   const retryFailedImports = () => {
-    const failed = (importTasks ?? []).filter(item => item.status === "failed");
+    const failed = (importTasks ?? []).filter(item => item.status === "failed" && !importAttemptsRef.current.has(item.id));
     if (!failed.length) return;
     const demo = getDemoMode();
     const retryable = failed.filter(task => demo || hasContent(importContentRef.current.get(task.id) ?? { name: task.name, size: task.size }));
@@ -305,14 +371,20 @@ export function useProjectImports({
     }
   };
 
-  useEffect(() => () => {
-    importTimersRef.current.forEach(timer => window.clearTimeout(timer));
-    importTimersRef.current = [];
+  const clearImportAttempts = () => {
+    importBatchesRef.current.clear();
+    for(const attempt of importAttemptsRef.current.values()){
+      attempt.controller.abort();
+      if(attempt.timer!==null)window.clearTimeout(attempt.timer);
+    }
+    importAttemptsRef.current.clear();
     importContentRef.current.clear();
-  }, []);
+  };
+  const resetImports = () => { clearImportAttempts(); setImportTasks(null); };
+  useEffect(() => clearImportAttempts, []);
 
   return {
-    importTimersRef, importContentRef, setImportTasks, startFileImport, commitDirectUpload, deleteProjectFile,
+    resetImports, removeImportTask, startFileImport, commitDirectUpload, deleteProjectFile,
     importTasks, importCollapsed, setImportCollapsed, retryImportTask, retryFailedImports,
   };
 }

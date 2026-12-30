@@ -46,7 +46,7 @@ test('real report route does targeted breadth before one report model, file and 
  assert.match(Buffer.from(file.base64,'base64').toString(),/资料数据不一致：2025年营收.*尚未核实/)
 })
 
-test('ordinary explicit corporate research uses one bounded search cycle and one final model, no review call',async t=>{
+test('deep explicit corporate chat research uses four distinct targeted searches and one final model, no review call',async t=>{
  const queries=[],model=[]
  t.mock.method(globalThis,'fetch',async(url,init)=>{
   const u=new URL(url)
@@ -65,7 +65,7 @@ test('ordinary explicit corporate research uses one bounded search cycle and one
  await handleChat(req,res)
  const events=parseSse(chunks)
  assert.equal(events.some(e=>e.event==='run.error'),false)
- assert.equal(queries.length,3);assert.equal(new Set(queries).size,3)
+ assert.equal(queries.length,4);assert.equal(new Set(queries).size,4)
  assert.equal(model.filter(b=>b.stream===true).length,1)
  assert.equal(model.filter(b=>JSON.stringify(b.messages).includes('检索覆盖检查')).length,0)
  assert.equal(events.some(e=>e.event==='report.file'),false)
@@ -126,7 +126,8 @@ for (const report of [false,true]) test('real comparison '+(report?'report':'cha
   const tasks=events.filter(e=>e.event==='task.progress').at(-1)?.data.tasks
   assert.deepEqual(tasks?.map(t=>t.status),['missing','missing','missing','missing'])
   assert.ok(queries.some(q=>q.startsWith('青岚 ')) && queries.some(q=>q.startsWith('松岳 ')))
-  assert.ok(queries.length<=3)
+  assert.ok(queries.length>3 && queries.length<=5,'deep multi-entity evidence may use more than the old 3 searches, bounded by this turn')
+  assert.equal(new Set(queries).size,queries.length)
   const file=events.find(e=>e.event==='report.file')?.data
   assert.equal(Boolean(file),report)
   const texts=[events.find(e=>e.event==='run.end')?.data.plainText]

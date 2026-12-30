@@ -1,6 +1,7 @@
 import pg from 'pg'
 import { randomUUID } from 'node:crypto'
 import { classifyScheduledReportDelivery } from './scheduled-report-lifecycle.mjs'
+import { htmlToPlain } from './chat-text.mjs'
 
 export function schedulerPool(env=process.env) {
   if (env.AUTOMATION_SCHEDULER !== '1' || !env.DATABASE_URL?.trim()) return null
@@ -197,7 +198,7 @@ export function schedulerStore(pool,{dailyLimit=50,scheduledReports=false,report
         }
         const zone=task.timezone?.startsWith('UTC-08:00')?'America/Los_Angeles':task.timezone?.startsWith('UTC+09:00')?'Asia/Tokyo':task.timezone?.startsWith('UTC+00:00')?'UTC':'Asia/Shanghai'
         const time=new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(job.scheduled_at))
-        const record={id:job.id,time,status:statusOf(code),text:code==='completed'?String(result.plainText||result.text).slice(0,500):code==='unsupported'&&result.reportUnsupported===true?'当前定时任务暂不支持生成可下载的调研报告，本次未执行。':safeResultText[code],...(code!=='cancelled'?{duration:durationText(result.durationMs||0)}:{}),...(conversationId?{conversationId,messageIndex}:{})}
+        const record={id:job.id,time,status:statusOf(code),text:code==='completed'?String(result.plainText||htmlToPlain(result.text)).slice(0,500):code==='unsupported'&&result.reportUnsupported===true?'当前定时任务暂不支持生成可下载的调研报告，本次未执行。':safeResultText[code],...(code!=='cancelled'?{duration:durationText(result.durationMs||0)}:{}),...(conversationId?{conversationId,messageIndex}:{})}
         const previousRecords=task.records??[]
         task.records=[record,...previousRecords]
         if(code!=='cancelled') {

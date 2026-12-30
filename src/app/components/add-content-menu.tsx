@@ -65,6 +65,7 @@ export function AddContentMenu({
   onOpenExtensions,
   extensionsOpen = false,
   onCloseExtensions,
+  onCancelDictation,
 }: {
   // 无项目时隐藏「从项目资料中添加」，与输入框保持一致
   hasProject: boolean;
@@ -84,6 +85,8 @@ export function AddContentMenu({
   onOpenExtensions?: (tab: ExtensionsTab) => void;
   extensionsOpen?: boolean;
   onCloseExtensions?: () => void;
+  /** Only the shared chat input switches its existing + into a rotating ×. */
+  onCancelDictation?: () => void;
 }) {
   const { t } = useLocale();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -95,6 +98,8 @@ export function AddContentMenu({
   const [open, setOpen] = useState(false);
   const [submenu, setSubmenu] = useState<SubmenuKey | null>(null);
   const [tipOpen, setTipOpen] = useState(false);
+  const dictating = !!onCancelDictation;
+  useEffect(() => { if (dictating) { setOpen(false); setSubmenu(null); setTipOpen(false); } }, [dictating]);
 
   const setMenuOpen = (next: boolean) => {
     setOpen(next);
@@ -161,7 +166,7 @@ export function AddContentMenu({
   return (
     <div ref={rootRef} className={`relative shrink-0 ${className ?? ""}`}>
       <SmallTip
-        label={t("添加文件、技能、专家、连接器等")}
+        label={t(dictating ? "取消" : "添加文件、技能、专家、连接器等")}
         side="top"
         open={tipOpen && !open && !extensionsOpen}
         onOpenChange={next => setTipOpen(next && !open && !extensionsOpen)}
@@ -169,18 +174,21 @@ export function AddContentMenu({
         <button
           ref={buttonRef}
           type="button"
-          aria-label={t("添加内容")}
-          aria-haspopup="menu"
-          aria-expanded={open || extensionsOpen}
-          data-add-content-trigger=""
+          aria-label={t(dictating ? "取消" : "添加内容")}
+          aria-haspopup={dictating ? undefined : "menu"}
+          aria-expanded={dictating ? undefined : open || extensionsOpen}
+          data-add-content-trigger={dictating ? undefined : ""}
+          data-dictation={dictating ? "cancel" : undefined}
+          onMouseDown={dictating ? e => e.preventDefault() : undefined}
           onClick={() => {
+            if (onCancelDictation) { onCancelDictation(); setTipOpen(false); return; }
             if (extensionsOpen) { onCloseExtensions?.(); setTipOpen(false); return; }
             setMenuOpen(!open);
           }}
-          className={`flex size-[30px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-full)] border-0 ${open || extensionsOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
+          className={`flex size-[30px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-full)] border-0 ${!dictating && (open || extensionsOpen) ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
         >
           {/* 展开时 + 顺时针转 45° 变「×」：用同一个图标转出来，不换切图，收起时自然转回 */}
-          <img src={iconSrc} alt="" className={`${iconClassName ?? ""} transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "rotate-45" : ""}`} />
+          <img src={iconSrc} alt="" className={`${iconClassName ?? ""} transition-transform duration-200 ease-out motion-reduce:transition-none ${open || dictating ? "rotate-45" : ""}`} />
         </button>
       </SmallTip>
       <input
@@ -196,7 +204,7 @@ export function AddContentMenu({
           setMenuOpen(false);
         }}
       />
-      {open && (
+      {open && !dictating && (
         <>
         <OperationMenu
           anchor={buttonRef.current}

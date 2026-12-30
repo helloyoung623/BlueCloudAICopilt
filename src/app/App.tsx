@@ -429,7 +429,7 @@ export default function App() {
     setProjects,
   });
   const {
-    importTimersRef, importContentRef, setImportTasks, startFileImport, deleteProjectFile,
+    resetImports, removeImportTask, startFileImport, deleteProjectFile,
     importTasks, importCollapsed, setImportCollapsed, retryImportTask, retryFailedImports,
   } = useProjectImports({
     setProjects, modeSwitchSeq, projectsRef, persistProjects,
@@ -547,10 +547,7 @@ export default function App() {
     // 3) 掐断进行中的生成 / 延迟任务 / 文件导入，避免结果写进错误模式。
     generationRuns.dispose();
     deferredTimers.current.dispose();
-    importTimersRef.current.forEach(timer => window.clearTimeout(timer));
-    importTimersRef.current = [];
-    importContentRef.current.clear();
-    setImportTasks(null);
+    resetImports();
     applyWorkbenchDoc(null);
     closeWorkbenchPanel({ instant: true });
   }, [isDemoMode, saveBeforeSwitch, hydrateProjectFiles, applyModeSnapshot, conversationStore, generationRuns, applyWorkbenchDoc, closeWorkbenchPanel]);
@@ -2826,7 +2823,8 @@ export default function App() {
         onToggleCollapsed={() => setImportCollapsed(current => !current)}
         onRetry={retryImportTask}
         onRetryAll={retryFailedImports}
-        onClose={() => setImportTasks(null)}
+        onRemove={removeImportTask}
+        onClose={resetImports}
       />
       </Suspense>
     )}

@@ -7,11 +7,13 @@ import { issueModelToken, safeEqual } from './model-access.mjs'
 import { loadModelSwitch } from './env.mjs'
 import { detectReportRequest,resolveReportPlan } from './report-intent.mjs'
 import { preparedReportPayload,reportJobProductEnabled } from './report-job-product.mjs'
-import { jobStore } from './agent-job-store.mjs'
-import { createJobNotifier } from './agent-job-queue.mjs'
+import { durableResearchEnabled } from './durable-research.mjs'
+import { jobPool,jobStore } from './agent-job-store.mjs'
+import { createJobNotifier,sweepResearchOutbox } from './agent-job-queue.mjs'
 import { recoverScheduledReport } from './scheduled-report-orchestration.mjs'
 import { assessWorkbenchRequest } from './workbench-clarify.mjs'
 import { schedulerPool,schedulerStore } from './automation-scheduler-store.mjs'
+import { SCHEDULED_EXECUTION_DEADLINE_MS,SCHEDULED_CAPTURE_RESERVE_MS,SCHEDULED_MIN_EXECUTE_MS } from './turn-budget.mjs'
 
 // Existing tool execution is real; unattended mode is intentionally restricted
 // to read-only tools. Files, interactive workbenches and external side effects
@@ -82,9 +84,10 @@ export async function executeScheduledTask(job,{
   handle=async(req,res,owner,options)=>(await import('./index.mjs')).handleScheduledChat(req,res,owner,options),
   prepareScheduledReport=false,
   secret=loadModelSwitch().secret,
-  timeoutMs=75000,
+  timeoutMs=SCHEDULED_EXECUTION_DEADLINE_MS,
 }={}) {
   const start=Date.now()
+  const captureMs=Math.max(1,Math.min(SCHEDULED_EXECUTION_DEADLINE_MS,Number.isFinite(timeoutMs)?timeoutMs:SCHEDULED_EXECUTION_DEADLINE_MS))
   const res=new Capture()
   const currentOutcome=()=>{
     const captured=res.task.finish(res.statusCode)
@@ -126,8 +129,10 @@ export async function executeScheduledTask(job,{
     timedOut=true
     observeEvent(res,'task.signal','timeout')
     res.emit('close')
-  },timeoutMs)
-  try {await handle(req,res,job.owner_id,prepareReport?{prepareReport}:undefined)}
+  },Math.max(1,captureMs-(Date.now()-start)))
+  const scheduledGuardDeadlineMs=start+captureMs-SCHEDULED_CAPTURE_RESERVE_MS
+  const scheduledGuardLimitMs=Math.max(1,scheduledGuardDeadlineMs-Date.now())
+  try {await handle(req,res,job.owner_id,{scheduledGuardLimitMs,scheduledGuardDeadlineMs,...(prepareReport?{prepareReport}:{})})}
   catch {
     res.task.event('run.error')
     if(!timedOut)return result('model_error',{retryable:true})
@@ -158,7 +163,9 @@ export async function executeScheduledTask(job,{
   return result('completed',{text,plainText,sources:Array.isArray(sources)?sources:[],followUps:Array.isArray(followUps)?followUps:[]})
 }
 
-export async function runScheduledTick(store,execute=executeScheduledTask) {
+export async function runScheduledTick(store,execute=executeScheduledTask,{
+  deadlineMs=Date.now()+SCHEDULED_EXECUTION_DEADLINE_MS,now=Date.now,
+}={}) {
   await store.discover()
   const job=await store.claim()
   if(!job)return false
@@ -169,9 +176,19 @@ export async function runScheduledTick(store,execute=executeScheduledTask) {
   }
   if(job.report_research_started===true)return await store.finish(job,{code:'report_preparation_unknown',durationMs:0})
   const reportLane=store.scheduledReports===true&&Object.hasOwn(job,'report_phase')&&explicitScheduledReport(job,scheduledMessages(job))
+  // Claim/discover and research admission consume the same function deadline.
+  // Avoid starting another expensive model run if database admission itself
+  // has taken almost all of this invocation. Before research-start fencing a
+  // regular retry is safe; afterwards this attempt is never replayed.
+  if(deadlineMs-now()<SCHEDULED_MIN_EXECUTE_MS){
+    if(await store.retry(job))return true
+    return await store.finish(job,{code:'timeout',durationMs:0,retryable:false})
+  }
   if(reportLane&&!await store.markReportResearch(job))return false
+  const timeoutMs=deadlineMs-now()
   let result
-  try {result=await execute(job,reportLane?{prepareScheduledReport:true}:undefined)}
+  if(timeoutMs<SCHEDULED_MIN_EXECUTE_MS)result={code:'timeout',durationMs:0,retryable:!reportLane}
+  else try {result=await execute(job,{timeoutMs,...(reportLane?{prepareScheduledReport:true}:{})})}
   catch(error) {result={code:'model_error',retryable:true,durationMs:0,taskOutcome:error?.taskOutcome}}
   if(reportLane){
     if(result.code==='prepared_report'){
@@ -186,7 +203,14 @@ export async function runScheduledTick(store,execute=executeScheduledTask) {
   return await store.finish(job,result)
 }
 
-let store
+let store,researchStore
+function makeResearchOutboxStore(env){
+  if(!durableResearchEnabled(env))return null
+  if(researchStore)return researchStore
+  const pool=jobPool(env)
+  if(pool)researchStore=jobStore(pool,{queueDispatch:true})
+  return researchStore??null
+}
 export function createSchedulerHandler({env=process.env,makeStore=()=>{
   if(store)return store
   const pool=schedulerPool(env)
@@ -194,16 +218,26 @@ export function createSchedulerHandler({env=process.env,makeStore=()=>{
   const scheduledReports=env.AUTOMATION_REPORTS==='1'&&env.AGENT_JOBS==='1'&&reportJobProductEnabled(env)
   const reports=scheduledReports?jobStore(pool,{queueDispatch:true}):null
   store=schedulerStore(pool,{scheduledReports,reportJobs:reports,notifyReport:reports?createJobNotifier(reports):null});return store
-},execute=executeScheduledTask}={}) {
+},execute=executeScheduledTask,makeResearchStore=()=>makeResearchOutboxStore(env),sweepResearch=sweepResearchOutbox}={}) {
   const respond=(res,status,payload)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(payload))}
   return async(req,res)=>{
+    const deadlineMs=Date.now()+SCHEDULED_EXECUTION_DEADLINE_MS
     if(env.AUTOMATION_SCHEDULER!=='1'||!env.AUTOMATION_SCHEDULER_SECRET||env.AUTOMATION_SCHEDULER_SECRET.length<32)return respond(res,404,{ok:false})
     const supplied=req.headers.authorization
     if(typeof supplied!=='string'||!safeEqual(supplied,'Bearer '+env.AUTOMATION_SCHEDULER_SECRET))return respond(res,401,{ok:false})
     if(req.method!=='POST')return respond(res,405,{ok:false})
+    if(new URL(req.url||'/', 'http://localhost').searchParams.get('scheduler')==='research-sweep'){
+      if(!durableResearchEnabled(env))return respond(res,404,{ok:false})
+      try{
+        const current=makeResearchStore()
+        if(!current)return respond(res,503,{ok:false})
+        const result=await sweepResearch(current)
+        return respond(res,result.unresolved?503:200,{ok:!result.unresolved,...result})
+      }catch{return respond(res,503,{ok:false})}
+    }
     const current=makeStore()
     if(!current)return respond(res,503,{ok:false})
-    try {return respond(res,200,{ok:true,worked:await runScheduledTick(current,execute)})}
+    try {return respond(res,200,{ok:true,worked:await runScheduledTick(current,execute,{deadlineMs})})}
     catch {return respond(res,503,{ok:false})}
   }
 }

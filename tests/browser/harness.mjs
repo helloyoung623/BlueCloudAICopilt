@@ -175,6 +175,7 @@ function createMockApi() {
         return [...mock.reportJobs.values()].filter(job=>job.owner===owner&&job.conversationId===conversationId).map(job=>({
           id:job.id,request_key:job.requestKey,state:job.state,title:job.title,formats:job.formats,notified:job.notified,
           completed_formats:job.formats.slice(0,job.fileIds.length),
+          ...(job.researchProgress?{research_progress:job.researchProgress}:{}),
           files:job.fileIds.flatMap(id=>{
             const file=mock.cloudReports.get(owner+"/"+id);
             return file&&!file.deleted_at ? [{file_id:id,name:file.name,format:file.format,size_bytes:file.bytes.length}] : [];
@@ -184,6 +185,11 @@ function createMockApi() {
       async get(owner,id) {
         const job=mock.reportJobs.get(id);
         return job?.owner===owner?{id,state:job.state}:undefined;
+      },
+      async cancel(owner,id) {
+        const job=mock.reportJobs.get(id);
+        if(job?.owner!==owner||!['queued','running'].includes(job.state))return;
+        job.state='cancelled';return {id,state:job.state};
       },
       async retry(owner,id) {
         const job=mock.reportJobs.get(id);
@@ -988,7 +994,9 @@ export async function attachGuard(page, mock) {
       return;
     }
     if (mock.googleCallback && request.url() === "https://test.supabase.co/auth/v1/authorize?provider=google") {
-      void request.respond({ status: 302, headers: { location: mock.googleCallback } });
+      const respond = () => void request.respond({ status: 302, headers: { location: mock.googleCallback } }).catch(error => { if (!page.isClosed()) mock.recordError(error.message); });
+      if (mock.googleRedirectDelayMs > 0) setTimeout(respond, mock.googleRedirectDelayMs);
+      else respond();
       return;
     }
     // A test using the real offline weather tool can display the genuine

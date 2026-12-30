@@ -137,13 +137,18 @@ test("工作台图表在分栏、窄屏和全屏中保持圆点与笔画比例�
   const { PROJECT_BOARD_CHARTS } = await import("../../server/project-board-spec.mjs");
   const close = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < .15, `${label}: ${actual} vs ${expected}`);
   const inspect = async page => {
-    await page.waitForFunction(() => ["area", "line", "bars", "trend"].every(kind => {
-      const svg = document.querySelector(`[data-workbench-chart="${kind}"] svg`);
-      const hits = [...(svg?.querySelectorAll('rect[fill="transparent"]') ?? [])];
-      const last = hits.at(-1);
-      return last && Math.abs(Number(last.getAttribute("x")) + Number(last.getAttribute("width")) - svg.getBoundingClientRect().width) < .15;
-    }), { timeout: 4000 });
-    const cards = await page.$$eval("[data-workbench-chart]", cards => cards.map(card => {
+    // The resize observer can schedule another layout between two browser
+    // evaluations. Capture the data geometry in the very same frame in which
+    // the readiness condition holds; keep every original precision assertion.
+    const snapshot = await page.waitForFunction(() => {
+      const ready = ["area", "line", "bars", "trend"].every(kind => {
+        const svg = document.querySelector(`[data-workbench-chart="${kind}"] svg`);
+        const hits = [...(svg?.querySelectorAll('rect[fill="transparent"]') ?? [])];
+        const last = hits.at(-1);
+        return last && Math.abs(Number(last.getAttribute("x")) + Number(last.getAttribute("width")) - svg.getBoundingClientRect().width) < .15;
+      });
+      if (!ready) return false;
+      return [...document.querySelectorAll("[data-workbench-chart]")].map(card => {
       const svg = card.querySelector("svg");
       if (!svg) return { kind: card.dataset.workbenchChart };
       const m = svg.getScreenCTM(), box = svg.getBoundingClientRect();
@@ -159,7 +164,10 @@ test("工作台图表在分栏、窄屏和全屏中保持圆点与笔画比例�
         lineEnds: line && [line.getPointAtLength(0), line.getPointAtLength(lineLength)].map(p => [p.x, p.y]),
         bar: bar && ["x", "y", "width", "height", "rx"].map(name => Number(bar.getAttribute(name))),
       };
-    }));
+      });
+    }, { timeout: 4000 });
+    const cards = await snapshot.jsonValue();
+    await snapshot.dispose();
     assert.equal(cards.length, 9);
     // The five charts with a large value and an adjacent small unit share a
     // baseline, but the period/description still sits centered in the same row.

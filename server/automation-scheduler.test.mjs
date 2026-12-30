@@ -64,7 +64,12 @@ test('result classifier requires real final answer; errors, approvals, questions
  assert.deepEqual(context.map(m=>m.content),['上次内容','答复',job.task.prompt])
 })
 test('actual internal Agent runs using only read-only tools and temporary server-scoped credential; public chat rejects scope',async()=>{
- const previous=globalThis.fetch
+ const previous=globalThis.fetch,originalTimeout=globalThis.setTimeout
+ const timerDelays=[]
+ globalThis.setTimeout=(callback,ms,...args)=>{
+   if(ms>=55_000)timerDelays.push(ms)
+   return originalTimeout(callback,ms,...args)
+ }
  const calls=[]
  let sawToolResult=false
  globalThis.fetch=async(url,init)=>{
@@ -88,13 +93,16 @@ test('actual internal Agent runs using only read-only tools and temporary server
    assert.equal(result.code,'completed',JSON.stringify(result))
    assert.match(result.plainText,/定时任务实际完成/)
    assert.ok(calls.some(c=>c.stream===true));assert.ok(sawToolResult,'实际执行已有 calculate 工具，不是直接伪造答案')
+   assert.ok(timerDelays.some(ms=>ms>96_000&&ms<=98_000),'真实内部 Agent 启用新保护时限：'+JSON.stringify(timerDelays))
+   assert.ok(timerDelays.some(ms=>ms>104_000&&ms<=105_000),'真实调度 Capture 启用新的外层保护时限')
+
    for(const body of calls)if(Array.isArray(body.tools))for(const tool of body.tools)assert.ok(['get_current_time','calculate','get_weather','web_search','read_url','stock_quote'].includes(tool.function.name),tool.function.name)
    const token=issueModelToken({secret,scope:'scheduled',userId:owner})
    assert.equal(authenticatedChatOwner(token,secret),null)
    assert.equal(authenticatedChatOwner(token,secret,Date.now(),'scheduled'),owner)
    const publicCall=await request(handleChat,{body:{messages:[{role:'user',content:'你好'}],modelToken:token,automationRun:true}})
    assert.equal(publicCall.status,403)
- }finally{globalThis.fetch=previous}
+ }finally{globalThis.fetch=previous;globalThis.setTimeout=originalTimeout}
 })
 
 test('explicit database CA verifies peer and rejects URL parameters which could override it',async()=>{
@@ -157,4 +165,73 @@ test('trusted scheduled report lane returns private prepared receipt, never comp
  assert.equal(invoked,1)
  const unsupported=await executeScheduledTask({...job,task:{prompt:prompt+'并发送邮件'}},{secret,handle,prepareScheduledReport:true})
  assert.equal(unsupported.code,'unsupported');assert.equal(invoked,1)
+})
+
+
+test('领任务、研究开始标记和执行共享105秒预算，剩余不足不调用模型',async()=>{
+ let clock=0,retried=0,finished=0,executed=0,marked=0
+ const store={
+  discover:async()=>{clock+=12_000},claim:async()=>{clock+=9_000;return job},
+  retry:async()=>{retried++;return true},finish:async(_job,result)=>{finished++;return result},
+ }
+ const done=await runScheduledTick(store,async(_job,options)=>{
+  executed++
+  assert.equal(options.timeoutMs,84_000)
+  const adapted=await executeScheduledTask(job,{secret,timeoutMs:options.timeoutMs,handle:(_req,res,_owner,internal)=>{
+    assert.ok(internal.scheduledGuardLimitMs<=79_000&&internal.scheduledGuardLimitMs>=78_900)
+    assert.ok(internal.scheduledGuardDeadlineMs-Date.now()<=internal.scheduledGuardLimitMs)
+    res.writeHead(200);event(res,'run.end',{text:'<p>实际测试结果</p>',plainText:'实际测试结果'});res.end()
+  }})
+  assert.equal(adapted.code,'completed')
+  return adapted
+ },{deadlineMs:105_000,now:()=>clock})
+ assert.equal(done.code,'completed');assert.equal(executed,1);assert.equal(finished,1);assert.equal(retried,0)
+
+ // Nearly exhausted admission budget: return to the bounded retry path before
+ // model execution or report-research fencing.
+ clock=89_000
+ assert.equal(await runScheduledTick(store,()=>{executed++;throw Error('unexpected execution')},{deadlineMs:124_000,now:()=>clock}),true)
+ assert.equal(retried,1);assert.equal(executed,1)
+
+ const reportJob={...job,report_phase:null,task:{prompt:'今天发生了什么大事，分析研究形成Markdown报告'}}
+ const reportStore={...store,scheduledReports:true,claim:async()=>reportJob,
+  markReportResearch:async()=>{marked++;clock+=24_000;return true}}
+ clock=0
+ const expired=await runScheduledTick(reportStore,()=>{executed++;throw Error('unexpected report execution')},{deadlineMs:48_000,now:()=>clock})
+ assert.equal(expired.code,'timeout');assert.equal(expired.retryable,false)
+ assert.equal(marked,1);assert.equal(retried,1,'started report never retries');assert.equal(executed,1)
+})
+
+
+test('受信调度的绝对执行截止时间在冷启动时已经过去，不再发起模型调用',async()=>{
+ const {handleScheduledChat}=await import('./index.mjs')
+ let fetches=0
+ const previous=globalThis.fetch
+ globalThis.fetch=async()=>{fetches++;throw Error('must not call')}
+ try{
+  const result=await executeScheduledTask(job,{secret,handle:(req,res,owner,options)=>
+    handleScheduledChat(req,res,owner,{...options,scheduledGuardDeadlineMs:Date.now()-1})})
+  assert.equal(result.code,'model_error')
+  assert.equal(result.retryable,true)
+  assert.equal(fetches,0)
+ }finally{globalThis.fetch=previous}
+})
+
+test('authenticated research-only sweep never executes scheduled tasks or model; bounded and fail-closed',async()=>{
+  const token='a'.repeat(48),env={AUTOMATION_SCHEDULER:'1',AUTOMATION_SCHEDULER_SECRET:token,AGENT_LONG_RESEARCH:'1',
+    AGENT_REPORT_JOBS:'1',AGENT_JOBS:'1',AGENT_JOB_QUEUE:'vercel'}
+  let called=0
+  const handler=createSchedulerHandler({env,makeStore:()=>{throw Error('unexpected scheduled tick')},
+    makeResearchStore:()=>({}),sweepResearch:async()=>{called++;return {accepted:1,unresolved:0}}})
+  async function sweep(h,authorization=token){
+    const req=Object.assign(Readable.from([]),{url:'/api/automation?scheduler=research-sweep',method:'POST',headers:{authorization:'Bearer '+authorization}})
+    const res={status:0,data:'',writeHead(s){this.status=s},end(s){this.data=s}}
+    await h(req,res);return res
+  }
+  assert.equal((await sweep(handler,'invalid')).status,401)
+  assert.equal(called,0)
+  assert.equal((await sweep(handler)).status,200)
+  assert.equal(called,1)
+  const disabled=createSchedulerHandler({env:{...env,AGENT_LONG_RESEARCH:'0'},makeResearchStore:()=>{throw Error('disabled')}})
+  assert.equal((await sweep(disabled)).status,404)
 })

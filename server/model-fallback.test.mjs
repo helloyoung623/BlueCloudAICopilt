@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 
+process.env.BRAVE_SEARCH_API_KEY = ''
 process.env.ZHIPU_API_KEY = 'zhipu-test-key-000000000000000000000000'
 process.env.ZHIPU_BASE_URL = 'http://zhipu.test'
 process.env.DEEPSEEK_API_KEY = 'deepseek-test-key-00000000000000000000'
@@ -400,14 +401,12 @@ test('演示模式的今日新闻来自真实搜索，摘要不标为模拟资�
       hosts.push(url.hostname)
       return new Response(`<rss><channel><item><title>最新报道</title><link>https://example.com/news</link><pubDate>${published}</pubDate><description>有关部门表示正在调查这件事情，并计划在调查完成与核实之后公布更多详细的相关信息。</description></item></channel></rss>`)
     },
-    zhipuChat: n => n === 1
-      ? toolCallStream(call)
-      : deltaStream({ content: '<ul><li>有关部门表示正在调查，确认后将公布更多信息。</li></ul>' }),
+    zhipuChat: () => deltaStream({ content: '<ul><li>有关部门表示正在调查，确认后将公布更多信息。</li></ul>' }),
   })
   const tool = result.events.find(e => e.event === 'tool.result' && e.data.name === 'web_search')
   assert.equal(tool?.data.ok, true)
-  assert.equal(tool.data.output.results[0].title, '最新报道')
-  assert.ok(hosts.length > 0)
+  assert.ok(result.events.find(e=>e.event==='run.end')?.data.sources.some(source=>source.title==='最新报道'))
+  assert.ok(hosts.length >= 5)
   const answer = result.events.find(e => e.event === 'run.end')?.data.text
   assert.match(answer, /根据部分今日发布的新闻摘要/)
   assert.doesNotMatch(answer, /模拟资讯|仅供演示/)
@@ -438,4 +437,123 @@ test('工作台两模型都无输出时明确报告失败', async () => {
   assert.deepEqual(result.specCalls, ['deepseek', 'zhipu'])
   assert.equal(result.events.find(e => e.event === 'workbench.build')?.data.debug.failed, true)
   assert.match(result.events.find(e => e.event === 'run.end')?.data.text, /工作台生成失败/)
+})
+
+test('多轮工具任务遇到永久模型错误后，本轮成功备选继续完成，不反复调用不可用模型',async()=>{
+ const {createModelClient}=await import('./model-client.mjs');
+ const a={model:'deepseek-test',baseUrl:'https://a.example',apiKey:'fixture'},b={model:'zhipu-test',baseUrl:'https://b.example',apiKey:'fixture'};
+ const res=new EventEmitter(),calls=[],events=[];
+ const original=globalThis.fetch;
+ globalThis.fetch=async url=>{calls.push(new URL(url).hostname);return new URL(url).hostname==='a.example'?new Response('not found',{status:404}):deltaStream({content:'ok'});};
+ try{
+  let remaining=295_000;
+  const c=createModelClient({res,controller:new AbortController(),modelConfigs:[a,b],modelIds:['deepseek','zhipu'],state:{closed:false},ctx:{toolRemainingMs:()=>remaining},sse:(_res,name,data)=>events.push({name,data}),MODEL_CALL_TIMEOUT_MS:60_000,LONG_MODEL_CALL_TIMEOUT_MS:120_000});
+  await c.callModel({messages:[{role:'user',content:'公开合成测试'}],reserveMs:45_000});
+  remaining=180_000;
+  await c.callModel({messages:[{role:'user',content:'继续完成'}],longAnswer:true});
+  assert.deepEqual(calls,['a.example','b.example','b.example']);assert.equal(events.filter(x=>x.name==='model.fallback').length,1);
+ }finally{globalThis.fetch=original;}
+});
+
+test('短暂的 429 在两模型均限流后等待 Retry-After，保留原轮次并恢复回答',async()=>{
+ const busy=()=>new Response(JSON.stringify({error:{message:'模型访问量过大'}}),{status:429,headers:{'Retry-After':'0'}});
+ const result=await runChat({prompt:'你好',zhipuChat:n=>n===1?busy():deltaStream({content:'<p>恢复后的完整回答</p>'}),deepseekChat:n=>n===1?busy():deltaStream({content:'<p>恢复后的完整回答</p>'})});
+ assert.equal(result.chatCalls.length,3);
+ assert.match(result.events.find(e=>e.event==='run.end')?.data.text,/恢复后的完整回答/);
+ assert.ok(!result.events.some(e=>e.event==='run.error'));
+});
+
+test('429 的 Retry-After 超过时间预算时不提前重试、不伪造成功',async()=>{
+ const {createModelClient}=await import('./model-client.mjs');
+ const a={model:'only-test',baseUrl:'https://a.example',apiKey:'fixture'};
+ const original=globalThis.fetch;let calls=0;
+ globalThis.fetch=async()=>{calls++;return new Response('rate limited',{status:429,headers:{'Retry-After':'120'}});};
+ try{
+  const client=createModelClient({res:new EventEmitter(),controller:new AbortController(),modelConfigs:[a],modelIds:['only'],state:{closed:false},ctx:{toolRemainingMs:()=>30_000},sse:()=>{},MODEL_CALL_TIMEOUT_MS:60_000});
+  await assert.rejects(client.callModel({messages:[{role:'user',content:'公开合成测试'}]}),{code:429});assert.equal(calls,1);
+ }finally{globalThis.fetch=original;}
+});
+
+test('限流等待时用户取消，无额外请求',async()=>{
+ const {createModelClient}=await import('./model-client.mjs');
+ const a={model:'only-test',baseUrl:'https://a.example',apiKey:'fixture'};
+ const original=globalThis.fetch;let calls=0;
+ globalThis.fetch=async()=>{calls++;return new Response('rate limited',{status:429,headers:{'Retry-After':'5'}});};
+ const controller=new AbortController();const abort=setTimeout(()=>controller.abort(),50);
+ try{
+  const client=createModelClient({res:new EventEmitter(),controller,modelConfigs:[a],modelIds:['only'],state:{closed:false},ctx:{toolRemainingMs:()=>100_000},sse:()=>{},MODEL_CALL_TIMEOUT_MS:60_000});
+  await assert.rejects(client.callModel({messages:[{role:'user',content:'公开合成测试'}]}),{code:429});assert.equal(calls,1);
+ }finally{clearTimeout(abort);globalThis.fetch=original;}
+});
+
+test('单模型前台任务第一次调用超时后，可在预算内用原凭证自动恢复', async () => {
+  const result = await runChat({
+    prompt: '你好',
+    model: 'zhipu',
+    zhipuChat: (n, init) => n === 1
+      ? hangUntilAborted(init)
+      : deltaStream({content:'<p>第二次调用恢复了</p>'}),
+  })
+  assert.deepEqual(result.chatCalls, ['zhipu','zhipu'])
+  assert.ok(!result.events.some(e => e.event === 'model.error' || e.event === 'run.error' || e.event === 'model.fallback'))
+  assert.match(result.events.find(e=>e.event==='run.end')?.data.text,/第二次调用恢复了/)
+})
+
+test('单模型最后整理阶段超时重试，从同一批真实工具回执继续，不重复执行工具', async () => {
+  const toolCall={index:0,id:'timeout-calc',type:'function',function:{ name:'calculate',arguments:JSON.stringify({expression:'2+2'}) }}
+  let retriedMessages, sameReceipt = false
+  const result = await runChat({
+    prompt:'计算 2+2 并给出说明',
+    model:'zhipu',
+    zhipuChat(n,init) {
+      if (n === 1) return toolCallStream(toolCall)
+      if (n === 2) { retriedMessages=JSON.parse(init.body).messages; return hangUntilAborted(init) }
+      if (n === 3) {
+        const messages=JSON.parse(init.body).messages
+        assert.deepEqual(messages,retriedMessages)
+        sameReceipt=messages.some(m=>m.role==='tool' && m.content.includes('4'))
+      }
+      return deltaStream({content:'<p>结果为 4，因为两个 2 相加。</p>'})
+    },
+  })
+  assert.equal(result.events.filter(e=>e.event==='tool.result' && e.data.name==='calculate').length,1)
+  assert.deepEqual(result.chatCalls.slice(0,3),['zhipu','zhipu','zhipu'])
+  // Existing verification may add a separate call; it must not replay calculate.
+  assert.ok(sameReceipt)
+  assert.match(result.events.find(e=>e.event==='run.end')?.data.text,/4/)
+})
+
+test('上游已发 DONE 但连接仍保持时立刻完成，不等待模型超时', async () => {
+  let cancelled=false
+  const chunk=new TextEncoder().encode(sse({choices:[{delta:{content:'<p>完整回答</p>'}}]})+'data: [DONE]\n\n')
+  const upstream=new Response(new ReadableStream({
+    start(c) { c.enqueue(chunk) },
+    cancel() { cancelled=true },
+  }))
+  const result = await runChat({prompt:'你好',model:'zhipu',zhipuChat:upstream})
+  assert.equal(cancelled,true)
+  assert.deepEqual(result.chatCalls,['zhipu'])
+  assert.match(result.events.find(e=>e.event==='run.end')?.data.text,/完整回答/)
+})
+
+test('单模型持续超时只追加一次调用，保留固定错误分类，不冒充成功', async () => {
+  const result = await runChat({prompt:'你好',model:'zhipu',zhipuChat:(_n,init)=>hangUntilAborted(init)})
+  assert.deepEqual(result.chatCalls,['zhipu','zhipu'])
+  const failure=result.events.find(e=>e.event==='run.error')
+  assert.equal(failure?.data?.diagnostic?.reason,'MODEL_CALL_TIMEOUT')
+  assert.equal(failure?.data?.diagnostic?.firstByteMs,null)
+  assert.ok(!result.events.some(e=>e.event==='run.end'))
+})
+
+test('单次调用超时后预算不足时不继续消耗工具保留时间', async () => {
+  const {createModelClient}=await import('./model-client.mjs')
+  const config={model:'only',baseUrl:'https://fixture.invalid',apiKey:'fixture'}
+  let calls=0
+  const original=globalThis.fetch
+  globalThis.fetch=(_url,init)=>{calls++;return hangUntilAborted(init)}
+  try {
+    const client=createModelClient({res:new EventEmitter(),controller:new AbortController(),modelConfigs:[config],modelIds:['only'],state:{closed:false},ctx:{toolRemainingMs:()=>50_000},sse:()=>{},MODEL_CALL_TIMEOUT_MS:10})
+    await assert.rejects(client.callModel({messages:[{role:'user',content:'公开合成测试'}],reserveMs:45_000}), {code:'MODEL_CALL_TIMEOUT'})
+    assert.equal(calls,1)
+  } finally {globalThis.fetch=original}
 })
