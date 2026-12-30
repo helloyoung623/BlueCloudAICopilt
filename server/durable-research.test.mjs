@@ -1,0 +1,95 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { makeResearchPayload, researchQuestion, advanceResearch, researchProgress, durableResearchEnabled, researchStepTimeout } from './durable-research.mjs'
+import { submitDurableResearch } from './durable-research-entry.mjs'
+const context={owner:'owner',key:'key',conversationId:123,runId:1}
+test('explicit prefix, feature disabled by default, only authorized logical model IDs and public request',()=>{
+  assert.equal(durableResearchEnabled({}),false)
+  assert.equal(researchQuestion('调研三个产品'),null)
+  assert.equal(researchQuestion('后台深度调研：办公软件'), '办公软件')
+  for(const question of ['分析附件','本地文件','不要联网','https://private.org'])assert.equal(makeResearchPayload(question,context,['zhipu']),null)
+  assert.equal(makeResearchPayload('办公软件',context,['unknown']),null)
+  assert.ok(makeResearchPayload('对比 A、B 和 C 的功能',context,['zhipu']).queries.length>=3)
+})
+test('each stage uses real returned evidence; no write tools, no repeated completed receipts; export normalizes citations',async()=>{
+  let payload=makeResearchPayload('对比 A、B 和 C 的功能',context,['zhipu'])
+  const searches=[],reads=[]
+  const deps={
+    async search(name,args,ctx){
+      assert.equal(name,'web_search')
+      assert.equal(ctx.access.allows('delete_file'),false)
+      searches.push(args.query)
+      return {ok:true,output:{results:[{title:'产品公开功能',url:'https://site'+searches.length+'.org/a',snippet:'提供文档编辑功能。'}]}}
+    },
+    async reader(url){
+      assert.ok(!reads.includes(url))
+      reads.push(url)
+      return {text:'产品提供文档编辑功能以及多人协作。',truncated:false}
+    },
+    async answer(question,sources){
+      assert.ok(sources.length>=6)
+      assert.ok(sources.some(s=>s.body?.includes('文档编辑')))
+      return JSON.stringify({title:'办公软件',summary:'提供文档编辑功能。',sections:[{heading:'功能',points:[{text:'提供文档编辑功能。',sources:[1]}]}]})
+    },
+  }
+  const stages=[]
+  while(payload.type){
+    const next=await advanceResearch({payload,attempts:1},deps)
+    stages.push(next.progress.stage)
+    payload=JSON.parse(JSON.stringify(next.payload))
+    assert.ok(stages.length<40)
+  }
+  assert.equal(searches.length,new Set(searches).size)
+  assert.ok(stages.length>8)
+  assert.equal(stages.at(-1),'export')
+  assert.equal(payload.report.sections[0].points[0].text,'提供文档编辑功能。')
+  assert.equal(payload.sources[0].body,true)
+})
+test('failed query has bounded attempt; failed read records receipt and synthesis resumes without re-search',async()=>{
+  const payload=makeResearchPayload('办公软件',context,['zhipu'])
+  const deps={search:async()=>({ok:false,output:{}})}
+  await assert.rejects(advanceResearch({payload,attempts:1},deps))
+  assert.equal(payload.receipts.length,0)
+  const next=await advanceResearch({payload,attempts:3},deps)
+  assert.equal(researchProgress(next.payload).searches[0].ok,false)
+})
+test('submission uses committed owner scoped key and no duplicate enqueue after retry',async()=>{
+  const payload=makeResearchPayload('办公软件',context,['zhipu'])
+  const input={context,payload};let job,creates=0
+  const jobs={findResearchByKey(owner,key,id){assert.deepEqual([owner,key,id],[context.owner,context.key,context.conversationId]);return job},
+    enqueue(owner,key,value,product){assert.equal(value,payload);assert.ok(product.researchProgress);creates++;return {job:job={id:'id',state:'queued'}}}}
+  const notify=async()=>{throw Error('ack lost')}
+  assert.equal((await submitDurableResearch(input,{jobs,notify})).delivery,'pending')
+  assert.equal((await submitDurableResearch(input,{jobs,notify})).job.id,'id')
+  assert.equal(creates,1)
+})
+
+test('independent body evidence stops expansion; missing bodies trigger only targeted additional searches',async()=>{
+  async function execute(complete){
+    let payload=makeResearchPayload('办公软件',context,['zhipu'])
+    const initial=payload.queries.length
+    const calls=[]
+    const deps={
+      async search(_,args){calls.push(args.query);return {ok:true,output:{results:[{title:'办公软件公开资料',url:'https://source'+calls.length+'.org/a',snippet:'提供文档编辑功能。'}]}}},
+      async reader(){if(!complete)throw Error('unavailable');return {text:'办公软件提供文档编辑功能，支持多人协作。'}},
+    }
+    while(payload.stage!=='synthesize'){
+      const next=await advanceResearch({payload,attempts:1},deps)
+      payload=next.payload
+    }
+    return {initial,calls}
+  }
+  const full=await execute(true),gaps=await execute(false)
+  assert.equal(full.calls.length,full.initial)
+  assert.ok(gaps.calls.length>gaps.initial)
+  assert.equal(gaps.calls.length,new Set(gaps.calls).size)
+  assert.ok(gaps.calls.every(q=>q.startsWith('办公软件')))
+})
+
+test('worker stage deadline preserves lease and invocation checkpoint reserves',()=>{
+  const now=Date.now();
+  assert.equal(researchStepTimeout({available_at:new Date(now+120000)},now,now),90000)
+  assert.equal(researchStepTimeout({available_at:new Date(now+32000)},now,now),12000)
+  assert.equal(researchStepTimeout({available_at:new Date(now+120000)},now-95000,now),5000)
+  assert.equal(researchStepTimeout({available_at:new Date(now+19000)},now,now),0)
+})

@@ -35,14 +35,14 @@ export function useReportJobs({ conversationId, agentRunning, reportKeys, confir
     let timer: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
     const read = async () => {
-      let shouldPoll = false;
+      let shouldPoll = Boolean(cache.get(conversationId)?.jobs.some(job=>job.researchProgress&&(job.state==="queued"||job.state==="running")));
       try {
         const { enabled, jobs } = await listReportJobs(owner, conversationId, controller.signal);
         if (disposed) return;
         if (cacheOwner === owner) cache.set(conversationId,{owner,jobs});
         setSnapshot({ key, jobs });
         setFailureKey(null);
-        shouldPoll = enabled && jobs.some(job => anchor.split("|").includes(job.requestKey) && job.notified && (job.state === "queued" || job.state === "running"));
+        shouldPoll = enabled && jobs.some(job => anchor.split("|").includes(job.requestKey) && (job.notified || job.researchProgress) && (job.state === "queued" || job.state === "running"));
       } catch {
         if (disposed) return;
         setFailureKey(key);

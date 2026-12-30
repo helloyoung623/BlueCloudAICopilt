@@ -175,6 +175,7 @@ function createMockApi() {
         return [...mock.reportJobs.values()].filter(job=>job.owner===owner&&job.conversationId===conversationId).map(job=>({
           id:job.id,request_key:job.requestKey,state:job.state,title:job.title,formats:job.formats,notified:job.notified,
           completed_formats:job.formats.slice(0,job.fileIds.length),
+          ...(job.researchProgress?{research_progress:job.researchProgress}:{}),
           files:job.fileIds.flatMap(id=>{
             const file=mock.cloudReports.get(owner+"/"+id);
             return file&&!file.deleted_at ? [{file_id:id,name:file.name,format:file.format,size_bytes:file.bytes.length}] : [];
@@ -184,6 +185,11 @@ function createMockApi() {
       async get(owner,id) {
         const job=mock.reportJobs.get(id);
         return job?.owner===owner?{id,state:job.state}:undefined;
+      },
+      async cancel(owner,id) {
+        const job=mock.reportJobs.get(id);
+        if(job?.owner!==owner||!['queued','running'].includes(job.state))return;
+        job.state='cancelled';return {id,state:job.state};
       },
       async retry(owner,id) {
         const job=mock.reportJobs.get(id);

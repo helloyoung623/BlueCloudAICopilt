@@ -16,7 +16,7 @@ export function jobPool(env = process.env) {
   return pool
 }
 
-const fields = "id,state,files,attempts,created_at,updated_at,case when pending is not null then 'publish' when payload is not null then 'render' end as step"
+const fields = "id,state,files,attempts,created_at,updated_at,case when pending is not null then 'publish' when payload->>'type'='public-research-v1' then payload->>'stage' when payload is not null then 'render' end as step"
 const fenced = "id=$1 and lease=$2 and state='running' and available_at > clock_timestamp()"
 
 export function jobStore(pool, { queueDispatch = false } = {}) {
@@ -57,6 +57,9 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
     // Internal scheduler uses its existing transaction so scope, queue row
     // and binding commit together. No other admission rules are changed.
     enqueueInTransaction,
+    findResearchByKey(owner,key,conversationId) {
+      return one("select id,state from bluecloud_jobs.runs where owner_id=$1 and request_key=$2 and product_context->>'conversationId'=$3 and product_context ? 'researchProgress'",[owner,key,String(conversationId)])
+    },
     findProductByKey(owner,key,conversationId) {
       return one("select id,state,payload from bluecloud_jobs.runs where owner_id=$1 and request_key=$2 and product_context->>'conversationId'=$3",
         [owner,key,String(conversationId)])
@@ -68,6 +71,7 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
       const { rows } = await pool.query(`
         select r.id,r.request_key,r.state,r.created_at,r.updated_at,r.product_context->>'title' as title,
           r.product_context->'formats' as formats,
+          r.product_context->'researchProgress' as research_progress,
           case when jsonb_typeof(r.files)='array' then jsonb_array_length(r.files) end as completed_count,
           (r.dispatch_sent_at is not null and r.dispatch_sent_at > clock_timestamp()-interval '1 day') as notified,
           coalesce((select jsonb_agg(jsonb_build_object('file_id',f.file_id,'name',f.name,'format',f.format,'size_bytes',f.size_bytes)
@@ -84,6 +88,7 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
           && new Set(formats).size === formats.length && Number.isInteger(completed_count)
           && completed_count >= 0 && completed_count <= formats.length
           && (row.state !== 'succeeded' || completed_count === formats.length)
+        if (!row.research_progress) delete row.research_progress
         return { ...row, ...(known ? { completed_formats: formats.slice(0,completed_count) } : {}) }
       })
     },
@@ -141,6 +146,11 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
         update bluecloud_jobs.runs r set state='running',attempts=attempts+1,lease=gen_random_uuid(),
           available_at=now()+interval '120 seconds',updated_at=now()
         from candidate where r.id=candidate.id returning r.*`, [id])
+    },
+    researchCheckpoint(job,next) {
+      return one(`update bluecloud_jobs.runs set payload=$3,product_context=jsonb_set(product_context,'{researchProgress}',$4::jsonb),
+        state='queued',lease=null,attempts=0,available_at=now(),updated_at=now() where ` + fenced +
+        " and payload->>'type'='public-research-v1' returning id", [job.id,job.lease,next.payload,next.progress])
     },
     checkpoint(job,file) {
       return one(`update bluecloud_jobs.runs set pending=$3,state='queued',lease=null,attempts=0,

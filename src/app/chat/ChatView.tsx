@@ -8,6 +8,8 @@ import { toast } from "../toast";
 import { ArtifactFileCard, SmallTip } from "../components/task-artifacts";
 import { Button } from "../components/ui/button";
 import { downloadWithToast } from "./report-file";
+import { actOnReportJob, type ReportJob } from "./report-jobs";
+import { AgentProcess } from "../components/agent-process";
 import type { ReportMessageProjection } from "./report-message-projection";
 import type { TaskArtifact } from "../components/task-artifacts";
 import { flashLocatedMessageRow } from "../components/locate-animation";
@@ -533,7 +535,26 @@ function AiMessageActions({ copied, onCopy, sources, timeLabel, isLastAi, should
   );
 }
 
-const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, quoteScope, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportPending, onConfirmedWorkbenchToolVisible, onWorkbenchResultVisible }: {
+function BackgroundResearchProgress({job}:{job:ReportJob}) {
+  const {t}=useLocale();
+  const [cancelling,setCancelling]=useState(false);
+  const progress=job.researchProgress!;
+  const running=job.state==="queued"||job.state==="running";
+  const summary=job.state==="failed"?"后台调研未完成，可重试":
+    job.state==="cancelled"?"后台调研已取消":job.state==="succeeded"?"调研文件已生成":
+    progress.stage==="search"?"检索公开资料":progress.stage==="read"?"读取公开原文":
+    progress.stage==="synthesize"?"整理并核对研究结果":"生成研究报告";
+  const actions=progress.searches.map(r=>({icon:r.ok?"search" as const:"fail" as const,label:r.query+"（"+(r.ok?r.count+" 条":"未取得资料")+"）"}));
+  return <div className="flex flex-col gap-[var(--bc-space-s2)]">
+    <AgentProcess key={job.id} running={running} stopped={job.state==="cancelled"} instant
+      stages={[{summary:summary+" · "+progress.searches.length+"/"+progress.queryTotal+" 次检索，"+progress.readSuccess+"/"+progress.reads+" 篇正文",actions}]}/>
+    {running&&<button type="button" aria-label={t("取消")} disabled={cancelling}
+      className="self-start cursor-pointer rounded-[var(--bc-radius-r2)] px-[var(--bc-space-s2)] py-[var(--bc-space-s1)] text-[length:var(--bc-font-size-default-s2)] text-[color:var(--bc-content-secondary)] hover:bg-[var(--bc-bg-gray-hover)] disabled:cursor-not-allowed"
+      onClick={()=>{const owner=cloudConversationAccount();if(!owner)return;setCancelling(true);void actOnReportJob(owner,job.id,"cancel").catch(()=>toast.error(t("未能取消，可能正在交付报告，请刷新后检查"))).finally(()=>setCancelling(false));}}>{t("取消")}</button>}
+  </div>;
+}
+
+const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, quoteScope, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportPending, researchJob, onConfirmedWorkbenchToolVisible, onWorkbenchResultVisible }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
   intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean };
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
@@ -554,6 +575,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
   onRecommendationsShown?: (key: string) => void;
   retryable?: boolean;
   reportPending?: boolean;
+  researchJob?: ReportJob;
   onConfirmedWorkbenchToolVisible?: (runId:number)=>void;
   onWorkbenchResultVisible?: (runId:number)=>void;
 }) {
@@ -712,6 +734,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
           {/* 结果自检属于工具执行步骤，统一只出现在上方执行过程里（verify.start 已追加到最后一轮），
               绝不能再在正文与产物之间插一行，否则会打断「正文 → 产物 → 操作项」的顺序。
               没通过时服务端已把没对上的地方写在正文开头，这里不重复。 */}
+          {textDone && researchJob && <BackgroundResearchProgress job={researchJob} />}
           {/* 搜索结果卡片（Figma OneDrive 7297:71832 / Outlook 7287:69977）：引用回填输入框 */}
           {textDone && msg.oneDriveFiles && msg.oneDriveFiles.length > 0 && (
             <OneDriveCard files={msg.oneDriveFiles} onQuote={onQuote} />
@@ -1566,7 +1589,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
                     <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
-                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={displayMessage} index={i} isLastAi={i === lastAiIndex} retryable={timeline.retryableIndex === i} instant={Boolean(msg.instant)} reportPending={reportPending} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt ? rowHandlers.onOpenPpt : undefined} onRegeneratePpt={onRegeneratePpt ? rowHandlers.onRegeneratePpt : undefined} onDownloadArtifact={rowHandlers.onDownloadArtifact} onOpenAutomation={onOpenAutomation ? rowHandlers.onOpenAutomation : undefined} onAutomationOperate={onAutomationOperate ? rowHandlers.onAutomationOperate : undefined} onOpenWorkbench={onOpenWorkbench ? rowHandlers.onOpenWorkbench : undefined} onRenameWorkbenchCard={onRenameWorkbenchCard ? rowHandlers.onRenameWorkbenchCard : undefined} onDeleteWorkbenchCard={onDeleteWorkbenchCard ? rowHandlers.onDeleteWorkbenchCard : undefined} onFollowUp={rowHandlers.onFollowUp} onQuote={onQuote ? rowHandlers.onQuote : undefined} quoteScope={showInput && usageNotice === null ? quoteScope : undefined} onEditMessage={rowHandlers.onEditMessage} onDeleteMessage={rowHandlers.onDeleteMessage} onRetryMessage={rowHandlers.onRetryMessage} onProcessProgress={rowHandlers.onProcessProgress} onConfirmedWorkbenchToolVisible={msg.runId!==undefined&&msg.runId===pendingConfirmedWorkbenchRun ? onConfirmedWorkbenchToolVisible : undefined} onWorkbenchResultVisible={msg.runId===confirmedCardRun ? setVisibleWorkbenchResult : undefined} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={rowHandlers.onRecommendationsShown} />
+                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={displayMessage} index={i} isLastAi={i === lastAiIndex} retryable={timeline.retryableIndex === i} instant={Boolean(msg.instant)} reportPending={reportPending} researchJob={reportProjection.researchRows?.get(i)} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt ? rowHandlers.onOpenPpt : undefined} onRegeneratePpt={onRegeneratePpt ? rowHandlers.onRegeneratePpt : undefined} onDownloadArtifact={rowHandlers.onDownloadArtifact} onOpenAutomation={onOpenAutomation ? rowHandlers.onOpenAutomation : undefined} onAutomationOperate={onAutomationOperate ? rowHandlers.onAutomationOperate : undefined} onOpenWorkbench={onOpenWorkbench ? rowHandlers.onOpenWorkbench : undefined} onRenameWorkbenchCard={onRenameWorkbenchCard ? rowHandlers.onRenameWorkbenchCard : undefined} onDeleteWorkbenchCard={onDeleteWorkbenchCard ? rowHandlers.onDeleteWorkbenchCard : undefined} onFollowUp={rowHandlers.onFollowUp} onQuote={onQuote ? rowHandlers.onQuote : undefined} quoteScope={showInput && usageNotice === null ? quoteScope : undefined} onEditMessage={rowHandlers.onEditMessage} onDeleteMessage={rowHandlers.onDeleteMessage} onRetryMessage={rowHandlers.onRetryMessage} onProcessProgress={rowHandlers.onProcessProgress} onConfirmedWorkbenchToolVisible={msg.runId!==undefined&&msg.runId===pendingConfirmedWorkbenchRun ? onConfirmedWorkbenchToolVisible : undefined} onWorkbenchResultVisible={msg.runId===confirmedCardRun ? setVisibleWorkbenchResult : undefined} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={rowHandlers.onRecommendationsShown} />
                     </MessageEnter>
                     {approval && approvalNotice ? (
                       <div

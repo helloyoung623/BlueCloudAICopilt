@@ -50,9 +50,9 @@ class JobPending extends Error {
 
 // One queue delivery advances at most one fenced step. Keep the same
 // message unacknowledged until the database reaches a terminal state.
-export async function consumeJobMessage(message, store, reports) {
+export async function consumeJobMessage(message, store, reports, options) {
   if (!message || Object.keys(message).length !== 1 || !uuid(message.jobId)) return
-  await runStep({...store, claim: () => store.claim(message.jobId)},reports)
+  await runStep({...store, claim: () => store.claim(message.jobId)},reports,options)
   const state = await store.deliveryState(message.jobId)
   if (!state || ['failed','succeeded','cancelled'].includes(state.state)) return
   throw new JobPending(state.wait_seconds)
