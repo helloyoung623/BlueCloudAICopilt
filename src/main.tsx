@@ -5,7 +5,6 @@ import { loggedIn } from "./app/login-session"
 import LoginPage from "./app/login-page"
 import { LocaleProvider } from "./app/i18n"
 import { DemoModePage, DemoModeProvider } from "./app/demo-mode"
-import { Toaster } from "./app/components/ui/sonner"
 import { applyOsMarker } from "./app/platform/os"
 import { createEntryRoute } from "./app/platform/entry-route"
 import LogoSplash, { hasSplashPlayed, markSplashPlayed } from "./app/components/logo-splash"
@@ -28,7 +27,7 @@ type EntryPage = { login: true } | { login: false; Application: React.ComponentT
 function AppPage({ page }: { page: EntryPage }) {
   return (
     <DemoModePage>
-      {page.login ? <><LoginPage /><Toaster position="top-center" /></> : <page.Application />}
+      {page.login ? <LoginPage /> : <page.Application />}
     </DemoModePage>
   )
 }

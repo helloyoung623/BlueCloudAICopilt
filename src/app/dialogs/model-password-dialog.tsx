@@ -20,12 +20,15 @@ function reducedMotion() {
 }
 const wait = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
 
-export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }: {
+export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked, closeImmediatelyOnSuccess = false }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onUnlock: (code: string) => Promise<{ ok: boolean; error?: string }>;
   // 验证成功后、弹窗退出动画结束且内容卸载时才回调，供调用方安排后续动效
   onUnlocked?: () => void;
+  // Login hands off to the page loading toast after verified credentials.
+  // Other callers retain the existing successful check animation.
+  closeImmediatelyOnSuccess?: boolean;
 }) {
   const { t, locale } = useLocale();
   // 桌面原生密码输入语义：macOS Chromium 会在真实 password 字段关闭原生输入法。
@@ -79,6 +82,12 @@ export function ModelPasswordDialog({ open, onOpenChange, onUnlock, onUnlocked }
     const submission = ++submissionRef.current;
     const startedAt = Date.now();
     const result = await onUnlock(code);
+    if (result.ok && closeImmediatelyOnSuccess) {
+      if (!aliveRef.current || submissionRef.current !== submission) return;
+      unlockedRef.current = true;
+      onOpenChange(false);
+      return;
+    }
     // 校验再快也让「波纹」走完一整拍，否则看起来像没反应就出结果
     const minDelay = reducedMotion() ? 200 : 700;
     const elapsed = Date.now() - startedAt;

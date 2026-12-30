@@ -994,7 +994,9 @@ export async function attachGuard(page, mock) {
       return;
     }
     if (mock.googleCallback && request.url() === "https://test.supabase.co/auth/v1/authorize?provider=google") {
-      void request.respond({ status: 302, headers: { location: mock.googleCallback } });
+      const respond = () => void request.respond({ status: 302, headers: { location: mock.googleCallback } }).catch(error => { if (!page.isClosed()) mock.recordError(error.message); });
+      if (mock.googleRedirectDelayMs > 0) setTimeout(respond, mock.googleRedirectDelayMs);
+      else respond();
       return;
     }
     // A test using the real offline weather tool can display the genuine
