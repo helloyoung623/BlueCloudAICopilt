@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { KubaiIcon, kubaiNameFromUrl } from "../kubai-icon";
 import type { AutomationTask, RunRecord } from "./types";
 import { RUN_DOT_COLOR, RUN_LABEL_COLOR, TASK_OPERATIONS } from "./constants";
-import { automationIconSrc, cardSubtitle } from "./utils";
+import { automationIconSrc, cardSubtitle, runResultPreview } from "./utils";
 import { useDismissOnOutside } from "./hooks";
 import { useLocale } from "../../i18n";
 
@@ -168,7 +168,7 @@ function RunRecordList({ records, onLocate, canLocate }: { records: RunRecord[];
             </span>
             {/* 正文最多显示 5 行，超出省略 */}
             <span className="line-clamp-5 text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">
-              {record.text}
+              {runResultPreview(record.text)}
             </span>
             {record.duration && (
               <div className="flex items-center gap-[var(--bc-space-s1)]">

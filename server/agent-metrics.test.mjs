@@ -278,3 +278,12 @@ test('abort actual model request keeps single unknown attempt and no fallback, d
   assert.equal(row.fallbacks,0)
   assert.doesNotMatch(JSON.stringify(row), /PRIVATE|synthetic cancellation/)
 })
+
+test('model timeout diagnostics are allowlisted and never include error bodies or user data', async () => {
+  const [row] = await replay([
+    ['run.start'],
+    ['run.error',{message:'PRIVATE',diagnostic:{reason:'MODEL_CALL_TIMEOUT',phase:'chat',elapsedMs:60_104,firstByteMs:null,receivedBytes:0,baseUrl:'PRIVATE',raw:'PRIVATE'}}],
+  ])
+  assert.deepEqual(row.modelFailure, {reason:'MODEL_CALL_TIMEOUT',phase:'chat',elapsedMs:60_104,firstByteMs:null,receivedBytes:0})
+  assert.doesNotMatch(JSON.stringify(row),/PRIVATE/)
+})

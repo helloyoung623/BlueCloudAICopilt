@@ -235,3 +235,49 @@ test('真实图按生成后的排期识别同批重复写入，保留不同排�
   assert.equal(state.execution.writes.length, 3)
   assert.deepEqual(state.toolLog.map(t => t.output.automation.time), ['09:00', '10:00', '09:00'])
 })
+
+test('语义复杂度而非字数判定研究额度；普通/深度/定时分别有独立上限',async()=>{
+  const {researchTaskProfile}=await import('./research-task-profile.mjs')
+  for(const question of ['明天北京天气','设计一份团队周报','翻译以下文本：'+'文字'.repeat(400),'调研新能源行业','告诉我今天的新闻']) {
+    const profile=researchTaskProfile({lastUserContent:question})
+    assert.equal(profile.deep,false,question.slice(0,30))
+    assert.deepEqual([profile.calls,profile.steps,profile.pages,profile.sources],[12,12,3,12])
+  }
+  for(const question of ['深度调研企业财务','请交叉验证公开资料中的财务数字','竞品对比功能、定价、典型客户','分析工业市场需求下降的原因和风险']) {
+    const profile=researchTaskProfile({lastUserContent:question,intentMode:'research'})
+    assert.equal(profile.deep,true,question)
+    assert.deepEqual([profile.calls,profile.steps,profile.pages,profile.parallel],[64,48,10,5])
+    assert.equal(profile.sources,24)
+    const scheduled=researchTaskProfile({lastUserContent:question,intentMode:'research'},{scheduled:true})
+    assert.deepEqual([scheduled.calls,scheduled.steps,scheduled.pages,scheduled.parallel],[16,14,4,5])
+  }
+  assert.equal(researchTaskProfile({lastUserContent:'不要联网，深度调研已有主题',intentMode:'research'}).deep,false)
+  const profile=researchTaskProfile({lastUserContent:'详细分析范围',intentMode:'research'})
+  profile.calls=0
+  assert.equal(researchTaskProfile({lastUserContent:'详细分析范围',intentMode:'research'}).calls,12)
+})
+
+test('深度实际工具派发可超过旧固定12次/3页，剩余时间、显式覆盖和停止依旧优先',async()=>{
+  const state=stateFor({lastUserContent:'深度调研公开财务数据',intentMode:'research'})
+  const controller=new AbortController();let remaining=100000
+  const ctx={signal:controller.signal,toolRemainingMs:()=>remaining}
+  const budget=executionBudget(ctx,state)
+  for(let i=0;i<13;i++){
+    const r=await budget.run('web_search',{query:'检索'+i},{},async()=>({ok:true,output:{}}))
+    assert.equal(r.ok,true)
+  }
+  for(let i=0;i<10;i++) assert.equal((await budget.run('read_url',{url:'https://public.example/'+i},{},async()=>({ok:true,output:{}}))).ok,true)
+  assert.equal(budget.canRun('read_url',{url:'https://public.example/11'}),false)
+  assert.equal(budget.snapshot().used,23)
+  remaining=44000
+  assert.equal(budget.remaining(),0) // leave final synthesis reserve inside every batch
+  remaining=0
+  assert.equal(budget.remaining(),0)
+  remaining=100000
+  controller.abort()
+  assert.equal(budget.remaining(),0)
+  const override=executionBudget({executionLimits:{calls:1,pages:0}},state)
+  assert.equal(override.canRun('read_url',{url:'https://public.example/1'}),false)
+  assert.equal((await override.run('web_search',{query:'只执行一次'},{},async()=>({ok:true}))).ok,true)
+  assert.equal(override.remaining(),0)
+})

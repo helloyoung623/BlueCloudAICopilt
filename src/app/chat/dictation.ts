@@ -9,11 +9,12 @@ interface NativeBridge {
   cancel(id: string): Promise<void>;
   subscribe(fn: (id: string, event: SpeechEvent) => void): () => void;
 }
+type RecognitionResult = ArrayLike<{ transcript: string }> & { isFinal?: boolean };
 type Recognition = {
   lang: string; continuous: boolean; interimResults: boolean;
   onstart: (() => void) | null; onend: (() => void) | null;
   onerror: ((e: { error: string }) => void) | null;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onresult: ((e: { resultIndex?: number; results: ArrayLike<RecognitionResult> }) => void) | null;
   processLocally?: boolean;
   start(track?: MediaStreamTrack): void; stop(): void; abort(): void;
 };
@@ -45,36 +46,120 @@ export function startSpeech(lang: string, emit: Events): Session {
     queueMicrotask(() => emit({ type: "error", code: "unavailable" }));
     return { stop() {}, cancel() {} };
   }
-  const recognition = new Constructor();
-  recognition.lang = lang;
-  recognition.continuous = true;
-  recognition.interimResults = true;
-  let closed = false, started = false, stopping = false, heardText = false;
-  let stream: MediaStream | undefined, audio: AudioContext | undefined, timer: number | undefined;
+  // The Web Speech engine can stall with continuous recognition or a supplied
+  // MediaStreamTrack. Let each native microphone recognition segment finish and
+  // restart automatically, while retaining the separately authorised meter stream.
+  const RecognitionEngine = Constructor;
+  let recognition: Recognition | undefined;
+  let closed = false, stopping = false, processLocally = false;
+  let history = "", segment = "", rapidEnds = 0, transientFailures = 0;
+  let stream: MediaStream | undefined, audio: AudioContext | undefined, timer: number | undefined, restartTimer: number | undefined, boundaryTimer: number | undefined;
+  function append(left: string, right: string) {
+    if (!left || !right) return left + right;
+    const separator = lang.startsWith("en") && !/\s$/.test(left) && !/^[\s.,!?;:'’)]/.test(right) ? " " : "";
+    return left + separator + right;
+  }
   function release() {
     if (timer !== undefined) window.clearInterval(timer);
+    if (restartTimer !== undefined) window.clearTimeout(restartTimer);
+    if (boundaryTimer !== undefined) window.clearTimeout(boundaryTimer);
     stream?.getTracks().forEach(track => track.stop());
     if (audio && audio.state !== "closed") void audio.close().catch(() => {});
     stream = undefined; audio = undefined;
   }
+  function detach(engine: Recognition) {
+    engine.onresult = engine.onend = engine.onerror = engine.onstart = null;
+    if (recognition === engine) recognition = undefined;
+  }
+  function close() {
+    if (closed) return;
+    closed = true;
+    release();
+    if (recognition) {
+      const engine = recognition;
+      detach(engine);
+      try { engine.abort(); } catch {}
+    }
+  }
   function finish(event: SpeechEvent) {
     if (closed) return;
-    release();
+    close();
     emit(event);
   }
-  recognition.onstart = () => { if (!closed) emit({ type: "ready" }); };
-  recognition.onresult = e => {
-    if (closed) return;
-    const text = Array.from(e.results).map(result => result[0]?.transcript ?? "").join("");
-    if (text.trim()) heardText = true;
-    emit({ type: "text", text });
-  };
-  recognition.onerror = e => {
-    if (!closed && !stopping) finish({ type: "error", code: e.error });
-  };
-  recognition.onend = () => finish(!stopping && !heardText ? { type: "error", code: "no-speech" } : { type: "end" });
-  // Use the same authorised audio track for recognition and the RMS meter.
-  // The application does not store audio; the browser may use its own speech service.
+  function listen() {
+    if (closed || stopping || !stream) return;
+    let engine: Recognition;
+    try { engine = new RecognitionEngine(); } catch { finish({ type: "error", code: "unavailable" }); return; }
+    recognition = engine;
+    engine.lang = lang;
+    engine.continuous = false;
+    engine.interimResults = true;
+    if (processLocally && "processLocally" in engine) engine.processLocally = true;
+    const began = Date.now();
+    // The browser result list contains immutable final entries plus mutable
+    // interim entries. Retain finalized indices if an engine omits them from a
+    // later event; never append every interim revision.
+    const finalResults = new Map<number, string>();
+    let boundaryError: string | undefined;
+    engine.onstart = () => { if (!closed && recognition === engine) emit({ type: "ready" }); };
+    engine.onresult = e => {
+      if (closed || recognition !== engine) return;
+      const results = Array.from(e.results);
+      for (let index = Math.max(0, e.resultIndex ?? 0); index < results.length; index++) {
+        const result = results[index];
+        if (result.isFinal && !finalResults.has(index)) finalResults.set(index, result[0]?.transcript ?? "");
+      }
+      const lastFinal = Math.max(-1, ...finalResults.keys());
+      const snapshot = Array.from({ length: Math.max(results.length, lastFinal + 1) }, (_, index) =>
+        finalResults.get(index) ?? results[index]?.[0]?.transcript ?? "").join("");
+      // An end event can be preceded by an empty/discarded interim list. Keep
+      // the last non-empty snapshot rather than erasing the user's dictation.
+      if (snapshot.trim()) {
+        transientFailures = 0;
+        segment = snapshot;
+        emit({ type: "text", text: append(history, segment) });
+      }
+    };
+    function segmentEnd(force = false) {
+      if (closed || recognition !== engine) return;
+      if (boundaryTimer !== undefined) { window.clearTimeout(boundaryTimer); boundaryTimer = undefined; }
+      detach(engine);
+      if (force) { try { engine.abort(); } catch {} }
+      const heard = !!segment.trim();
+      history = append(history, segment);
+      segment = "";
+      if (stopping) { finish({ type: "end" }); return; }
+      rapidEnds = heard || Date.now() - began >= 750 ? 0 : rapidEnds + 1;
+      // Silence is routine during a user-controlled recording. Keep listening
+      // even when a browser reports no-speech quickly. A genuine service
+      // failure is bounded and reported rather than closing silently.
+      if (boundaryError === "network" || boundaryError === "aborted") {
+        transientFailures++;
+        if (transientFailures >= 4) { finish({ type: "error", code: boundaryError === "network" ? "network" : "recognition-failed" }); return; }
+      } else if (!boundaryError && rapidEnds >= 3) {
+        finish({ type: "error", code: "recognition-failed" });
+        return;
+      }
+      restartTimer = window.setTimeout(listen, Math.min(2000, boundaryError === "network" ? 350 * 2 ** transientFailures : rapidEnds > 0 ? 400 : 100));
+    }
+    engine.onerror = e => {
+      if (closed || recognition !== engine || stopping) return;
+      if (["no-speech", "network", "aborted"].includes(e.error)) {
+        boundaryError = e.error;
+        // Some recognizers never emit end after a transient error.
+        if (boundaryTimer === undefined) boundaryTimer = window.setTimeout(() => segmentEnd(true), 1200);
+      } else finish({ type: "error", code: e.error });
+    };
+    engine.onend = () => segmentEnd();
+    try {
+      // The browser owns its speech capture. Passing the meter's MediaStreamTrack
+      // can produce no-speech with Chromium's remote recognizer even when the
+      // default microphone path successfully recognizes the same input.
+      engine.start();
+    } catch { finish({ type: "error", code: "unavailable" }); }
+  }
+  // The authorised meter stream measures waveform only. The browser speech
+  // service captures the default microphone after site permission is granted.
   void navigator.mediaDevices.getUserMedia({ audio: true, video: false }).then(async mic => {
     if (closed || stopping) { mic.getTracks().forEach(track => track.stop()); return; }
     stream = mic;
@@ -92,39 +177,25 @@ export function startSpeech(lang: string, emit: Events): Session {
         emit({ type: "level", level: Math.min(1, rms * 5) });
       }, 55);
     } catch { /* Recognition may still work; leave a neutral meter. */ }
-    try {
-      // Prefer the browser's already-installed local recognizer; never silently download a language pack.
-      if (Constructor.available && "processLocally" in recognition) {
-        try {
-          const status = await Constructor.available({ langs: [lang], processLocally: true, quality: "dictation" });
-          if (status === "available") recognition.processLocally = true;
-        } catch {}
-      }
-      if (closed || stopping) return;
-      const track = mic.getAudioTracks?.()[0];
-      try { recognition.start(track); }
-      catch (error) {
-        if (error instanceof TypeError && track) recognition.start();
-        else throw error;
-      }
-      started = true;
-    } catch { finish({ type: "error", code: "unavailable" }); }
+    // Prefer the browser's already-installed local recognizer; never silently download a language pack.
+    if (RecognitionEngine.available) {
+      try {
+        const status = await RecognitionEngine.available({ langs: [lang], processLocally: true, quality: "dictation" });
+        processLocally = status === "available";
+      } catch {}
+    }
+    if (!closed && !stopping) listen();
   }).catch(error => finish({ type: "error", code: error?.name === "NotAllowedError" || error?.name === "SecurityError" ? "not-allowed" : "audio-capture" }));
   return {
     stop() {
       if (closed || stopping) return;
       stopping = true;
       if (timer !== undefined) window.clearInterval(timer);
-      if (started) { try { recognition.stop(); } catch { finish({ type: "end" }); } }
+      if (restartTimer !== undefined) window.clearTimeout(restartTimer);
+      if (recognition) { try { recognition.stop(); } catch { finish({ type: "end" }); } }
       else finish({ type: "end" });
     },
-    cancel() {
-      if (closed) return;
-      closed = true;
-      release();
-      recognition.onresult = recognition.onend = recognition.onerror = recognition.onstart = null;
-      if (started) try { recognition.abort(); } catch {}
-    },
+    cancel: close,
   };
 }
 

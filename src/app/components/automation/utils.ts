@@ -237,7 +237,6 @@ export function makeRunRecord(prompt: string, conversationId?: number, messageIn
     time,
     status: "成功",
     text: sent || "按计划执行本任务",
-    duration: "4m59s",
     conversationId,
     messageIndex,
   };

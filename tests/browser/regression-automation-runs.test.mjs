@@ -199,3 +199,33 @@ test("自动化立即执行：落点会话在 80ms 内被删除则不补发", { 
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });
+
+test("立即执行产生的 HTML 结果在执行记录仅展示摘要与实际耗时", {timeout:90000}, async()=>{
+ await withPage(browser,app,async({page,mock,errors})=>{
+  await createAutomation(page,mock);
+  await clickText(page,"自动化任务");
+  await waitForText(page,TITLE,8000);
+  assert.ok(await openAutomationMore(page,TITLE));
+  await waitForText(page,"立即执行",8000);
+  mock.hold();
+  await clickMenuItemWithImmediateTimer(page,"立即执行",80);
+  await waitForCalls(mock,2);
+  const session=mock.sessions[1];
+  assert.equal(session.body.automationRun,true);
+  await sleep(1200);
+  assert.equal(session.beginAnswer("<p>今日事件摘要</p><ul><li>第一条内容</li><li>第二条内容</li></ul>"),true);
+  assert.equal(session.finish(),true);
+  await waitForText(page,"第二条内容",10000);
+  assert.ok(await clickText(page,"自动化任务"));
+  await waitForText(page,TITLE,8000);
+  assert.ok(await page.evaluate(title=>{const el=[...document.querySelectorAll('[role="button"][aria-pressed]')].find(e=>e.textContent.includes(title));if(!el)return false;el.click();return true;},TITLE));
+  assert.ok(await clickText(page,"执行记录"));
+  await page.waitForFunction(()=>document.querySelector('aside[aria-label="自动化任务详情"]')?.innerText.includes("第二条内容"));
+  const panel=await page.$eval('aside[aria-label="自动化任务详情"]',el=>el.innerText);
+  assert.ok(!panel.includes("<p>")&&!panel.includes("<li>"));
+  assert.match(panel,/今日事件摘要 · 第一条内容 · 第二条内容/);
+  const duration=panel.match(/耗时：\s*(\d+)s/)?.[1];
+  assert.ok(duration && Number(duration)>=1 && Number(duration)<30,panel);
+  assert.deepEqual(errors,[]);
+ });
+});

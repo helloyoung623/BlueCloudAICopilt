@@ -389,3 +389,31 @@ test('原生 TimeoutError：用户停止时不再回退 Bing', async () => {
     globalThis.fetch = originalFetch
   }
 })
+
+test('分类搜索实际使用指定新闻关键词，Google纯标题不能冒充摘要，回退Bing时排除重复与过期报道',async()=>{
+  const {TODAY_NEWS_QUERIES}=await import('./tools.mjs')
+  const query=TODAY_NEWS_QUERIES[2]
+  const now=new Date()
+  const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai'}).format(now)
+  const today=new Date(day+'T00:00:00+08:00').toUTCString()
+  const yesterday=new Date(new Date(today).getTime()-86400000).toUTCString()
+  const summary='这是虚构资料中有实际新增信息的摘要，明确介绍这个事项的最新进展和仍需要核实的安排。'
+  const calls=[]
+  const original=globalThis.fetch
+  globalThis.fetch=async input=>{
+    const url=new URL(input)
+    calls.push([url.hostname,url.searchParams.get('q')])
+    if(url.hostname==='news.google.com')return new Response('<rss><channel><item><title>重复标题</title><link>https://example.com/title</link><pubDate>'+today+'</pubDate><description>重复标题</description></item></channel></rss>')
+    const row=(title,link,publishedAt,excerpt,source)=>'<item><title>'+title+'</title><link>'+link+'</link><pubDate>'+publishedAt+'</pubDate><description>'+excerpt+'</description><News:Source>'+source+'</News:Source></item>'
+    return new Response('<rss><channel>'+row('有效科技报道','https://example.com/1',today,summary,'来源一')+row('有效科技报道','https://example.com/duplicate',today,summary,'来源一')+row('昨日科技报道','https://example.com/old',yesterday,summary,'来源二')+row('无摘要','https://example.com/title2',today,'无摘要','来源二')+row('另一则科技报道','https://example.com/2',today,summary,'来源二')+'</channel></rss>')
+  }
+  try{
+    const result=await executeTool('web_search',{query,count:4,freshness:'today'},{userText:'今天发生了哪些大事？'})
+    assert.equal(result.ok,true)
+    assert.deepEqual(calls,[['news.google.com',query+' when:1d'],['www.bing.com',query]])
+    assert.equal(result.output.category,query)
+    assert.deepEqual(result.output.results.map(s=>s.title),['有效科技报道','另一则科技报道'])
+    assert.ok(result.output.results.every(s=>s.summary===summary))
+    assert.match(result.output.notice,/发布时间不等于事件发生时间/)
+  }finally{globalThis.fetch=original}
+})

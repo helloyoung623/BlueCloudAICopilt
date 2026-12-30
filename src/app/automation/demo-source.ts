@@ -136,7 +136,7 @@ function syncRunMessages(
   // 同文多轮按时间先后取前一个，仍对不上的留到最后补一轮。
   for (const record of [...pending]) {
     const round = rounds.find(item => !claimed.has(item.answer)
-      && runResultPreview(source[item.answer].text) === record.text);
+      && runResultPreview(source[item.answer].text) === runResultPreview(record.text));
     if (!round) continue;
     pairedTo.set(record, round.answer);
     claimed.add(round.answer);

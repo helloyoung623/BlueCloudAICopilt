@@ -167,7 +167,7 @@ export function resolveRunRecordTarget(
   }
   const expected = messages[resultIndex];
   const preview = normalize(runResultPreview(expected.plainText ?? expected.html ?? expected.text));
-  const recorded = normalize(record.text);
+  const recorded = normalize(runResultPreview(record.text));
   // Full stored prefix, not a short search across the conversation. The
   // scheduler caps the stored text at 500 characters.
   if (recorded && preview.startsWith(recorded)) return { conversation, resultIndex, expected };

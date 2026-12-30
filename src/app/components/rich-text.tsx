@@ -2,7 +2,7 @@ import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Copy, Download } from "lucide-react";
 import { useLocale } from "../i18n";
-import { markdownToHtml, hasMarkdownStructure, markdownTableAt, mapFencedCode } from "./markdown-to-html.ts";
+import { markdownToHtml, markdownInlineToHtml, hasInlineMarkdown, hasMarkdownBlockStructure, hasMarkdownStructure, mapFencedCode, mapInlineCode } from "./markdown-to-html.ts";
 import { SmallTip } from "./task-artifacts";
 import { htmlHeadingStyle } from "./html-heading-style";
 
@@ -126,11 +126,13 @@ function parseNodes(nodes: Node[], prefix: string, t: (text: string) => string):
         out.push(<br key={key} />);
         break;
       case "ol": case "ul":
-        out.push(createElement(tag, { key, className: tag === "ol" ? "acrt-ol" : "acrt-ul", ...(tag === "ol" ? { start: positiveInt(el.getAttribute("start")) } : {}) }, kids));
+        out.push(createElement(tag, { key, className: tag === "ol" ? "acrt-ol" : "acrt-ul", ...(tag === "ol" ? { start: positiveInt(el.getAttribute("start")), style: { "--acrt-list-start": (positiveInt(el.getAttribute("start")) ?? 1) - 1 } } : {}) }, kids));
         break;
-      case "li":
-        out.push(<li key={key}>{kids}</li>);
+      case "li": {
+        const task = el.getAttribute("data-task");
+        out.push(<li key={key} data-task={task === "done" || task === "pending" ? task : undefined}>{kids}</li>);
         break;
+      }
       case "hr":
         out.push(<hr key={key} />);
         break;
@@ -144,7 +146,7 @@ function parseNodes(nodes: Node[], prefix: string, t: (text: string) => string):
             .filter(row => row.tagName.toLowerCase() === "tr")
             .map(row => Array.from(row.children).filter(c => ["th", "td"].includes(c.tagName.toLowerCase())) as HTMLTableCellElement[]);
         const bodyRows = sections.filter(s => s.tagName.toLowerCase() !== "thead").flatMap(rowsOf);
-        const maxCols = Math.max(0, ...sections.flatMap(rowsOf).map(r => r.length));
+        const maxCols = Math.max(0, ...sections.flatMap(rowsOf).map(r => r.reduce((sum,cell)=>sum+cell.colSpan,0)));
         // 数字列自动右对齐；也支持在 th/td 上用 data-align="right" 显式指定
         const numericCols = new Set<number>();
         for (let c = 0; c < maxCols; c++) {
@@ -188,7 +190,7 @@ function parseNodes(nodes: Node[], prefix: string, t: (text: string) => string):
                 <button type="button" className="acrt-icon-btn" aria-label={t("下载表格（示例样式）")} title={t("下载表格（示例样式）")}><Download size={16} /></button>
               </div>
             </div>
-            <div className="acrt-table-wrap"><table className="acrt-table">{built}</table></div>
+            <div className="acrt-table-wrap"><table className="acrt-table" style={{ minWidth: maxCols * 160 }}>{built}</table></div>
           </div>
         );
         break;
@@ -231,8 +233,9 @@ function CellTag({ tag, align, colSpan, rowSpan, children }: {
   tag: "th" | "td"; align?: "right"; colSpan?: number; rowSpan?: number; children?: ReactNode;
 }) {
   const cls = [align === "right" ? "acrt-td--num" : "", tag === "th" ? "" : "acrt-td"].filter(Boolean).join(" ");
-  if (tag === "th") return <th className={cls} colSpan={colSpan} rowSpan={rowSpan}>{children}</th>;
-  return <td className={cls} colSpan={colSpan} rowSpan={rowSpan}>{children}</td>;
+  const style = colSpan && colSpan > 1 ? { minWidth: Math.min(1000,colSpan) * 160 } : undefined;
+  if (tag === "th") return <th className={cls} style={style} colSpan={colSpan} rowSpan={rowSpan}>{children}</th>;
+  return <td className={cls} style={style} colSpan={colSpan} rowSpan={rowSpan}>{children}</td>;
 }
 
 function highlight(code: string): ReactNode[] {
@@ -321,7 +324,7 @@ function dashedParagraphsToLists(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
   const body = doc.body;
   const markerOf = (node: Element): "ul" | "ol" | null => {
-    if (node.tagName !== "P") return null;
+    if (node.tagName !== "P" || node.querySelector("[data-acrt-literal]")) return null;
     if (node.querySelector("ul,ol,table,pre,blockquote,h1,h2,h3,h4,h5,h6")) return null;
     const text = (node.textContent ?? "").trimStart();
     if (/^[-*+]\s+/.test(text)) return "ul";
@@ -374,38 +377,23 @@ function dashedParagraphsToLists(html: string): string {
   return changed ? body.innerHTML : html;
 }
 
-function markdownLinksInHtml(html: string): string {
-  if (!/\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)/.test(html)) return html;
+function markdownInlineInHtml(html: string): string {
+  if (!hasInlineMarkdown(html)) return html;
   const doc = new DOMParser().parseFromString(html, "text/html");
   const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
-    if (!node.parentElement?.closest("a,code,pre,script,style,textarea")) nodes.push(node);
+    if (!node.parentElement?.closest("a,code,pre,script,style,textarea,[data-acrt-literal]")
+        && hasInlineMarkdown(node.data)) nodes.push(node);
   }
-  let changed = false;
+  if (!nodes.length) return html;
   for (const node of nodes) {
-    const text = node.data;
-    const links = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g;
-    const fragment = doc.createDocumentFragment();
-    let end = 0;
-    let match: RegExpExecArray | null;
-    while ((match = links.exec(text))) {
-      const href = safeHref(match[2]);
-      if (!href) continue;
-      fragment.append(doc.createTextNode(text.slice(end, match.index)));
-      const anchor = doc.createElement("a");
-      anchor.setAttribute("href", href);
-      anchor.textContent = match[1];
-      fragment.append(anchor);
-      end = match.index + match[0].length;
-    }
-    if (end === 0) continue;
-    fragment.append(doc.createTextNode(text.slice(end)));
-    node.replaceWith(fragment);
-    changed = true;
+    const fragment = doc.createElement("template");
+    fragment.innerHTML = markdownInlineToHtml(node.data);
+    node.replaceWith(fragment.content);
   }
-  return changed ? doc.body.innerHTML : html;
+  return doc.body.innerHTML;
 }
 
 const HTML_TAG_RE = /<\/?(?:p|h[1-6]|ol|ul|li|strong|b|em|i|del|s|code|pre|blockquote|hr|table|thead|tbody|tfoot|tr|th|td|a|br|div|span)\b/i;
@@ -506,20 +494,23 @@ function wrapLooseTextInParagraphs(html: string): string {
 // Recover only clearly structured runs of ordinary paragraphs, preserving safe
 // inline markup and keeping existing HTML tables/code blocks untouched.
 function normalizeWrappedMarkdown(html: string): string {
-  if (!/\||```|&gt;|(?:^|>)#/.test(html)) return html;
+  if (!/\||```|~~~|&gt;|={2,}|-{3,}|(?:^|>)\s*(?:#|[-*+•]|\d+[.)、])|<br\b/im.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, "text/html");
   const serial = (node: Node): string | null => {
     if (node.nodeType === 3) return node.textContent ?? "";
     if (node.nodeType !== 1) return null;
     const el = node as Element;
     if (el.tagName === "BR") return "\n";
-    const parts = Array.from(node.childNodes).map(serial);
+    const parts = Array.from(el.childNodes).map(serial);
     if (parts.some(p => p === null)) return null;
     const text = parts.join("");
     if (["STRONG","B"].includes(el.tagName)) return `**${text}**`;
     if (["EM","I"].includes(el.tagName)) return `*${text}*`;
     if (["DEL","S"].includes(el.tagName)) return `~~${text}~~`;
-    if (el.tagName === "CODE") return `\`${text}\``;
+    if (el.tagName === "CODE" && !text.includes("\n")) {
+      const ticks = "`".repeat(1 + Math.max(0,...Array.from(text.matchAll(/`+/g),m=>m[0].length)));
+      return `${ticks}${text}${ticks}`;
+    }
     if (el.tagName === "A") {
       const href = safeHref(el.getAttribute("href"));
       return href && /^https?:\/\//.test(href) ? `[${text}](${href})` : null;
@@ -527,35 +518,57 @@ function normalizeWrappedMarkdown(html: string): string {
     return null;
   };
   const paragraph = (el: Element): string | null => {
-    if (el.tagName !== "P") return null;
+    if (el.tagName !== "P" || el.hasAttributes()) return null;
     const pieces = Array.from(el.childNodes).map(serial);
     return pieces.some(p=>p===null) ? null : pieces.join("");
   };
   let changed = false;
-  for (const first of Array.from(doc.body.children)) {
-    if (!first.isConnected || first.tagName !== "P") continue;
-    const firstText = paragraph(first);
-    if (firstText === null || !/^[\s]*[|>#`]/.test(firstText) && !firstText.includes("|")) continue;
-    const run: Element[] = [first], paragraphs = [firstText];
-    let n=first.nextElementSibling;
-    while(n && n.tagName==="P"){
-      const text=paragraph(n);if(text===null)break;
-      // Stop at the first non-table paragraph for pipe-only runs. Do not
-      // absorb explanatory prose or convert ordinary existing paragraph gaps.
-      if (!firstText.includes("```") && firstText.includes("|") && !text.includes("|") && text.trim()) break;
-      if (/^\s*#/.test(firstText) && !/^\s*#/.test(text)) break;
-      if (/^\s*>/.test(firstText) && !/^\s*>/.test(text)) break;
-      run.push(n);paragraphs.push(text);
-      if (firstText.includes("```") && /(?:^|\n)\s*```\s*$/.test(text) && !/^\s*```[A-Za-z0-9#+-]+/.test(text)) break;
-      n=n.nextElementSibling;
+  // A model may wrap the entire reply in div/section as well as plain p
+  // elements. Never search inside tables, code or real HTML lists.
+  const containers = [doc.body,...Array.from(doc.body.querySelectorAll("div,section,article"))
+    .filter(el=>!el.closest("table,pre,code,ul,ol,blockquote,[data-acrt-literal]"))];
+  for (const parent of containers) {
+    const children = Array.from(parent.children);
+    for (let i=0;i<children.length;) {
+      const first=children[i];
+      const start=paragraph(first);
+      if(start===null){i++;continue;}
+      const run: Element[]=[first]; const lines=[start];
+      let j=i+1;
+      while(j<children.length && run[run.length-1].nextSibling===children[j]){
+        const text=paragraph(children[j]);
+        if(text===null)break;
+        lines.push(text);run.push(children[j++]);
+      }
+      // Ignore whitespace-only DOM text nodes between sibling paragraphs.
+      while(j<children.length){
+        const previous=run[run.length-1];let sibling=previous.nextSibling;
+        while(sibling?.nodeType===3&&!sibling.textContent?.trim())sibling=sibling.nextSibling;
+        if(sibling!==children[j])break;
+        const text=paragraph(children[j]);if(text===null)break;
+        lines.push(text);run.push(children[j++]);
+      }
+      // In a fenced code block paragraph separators represent line breaks,
+      // not additional blank lines. Outside fences preserve paragraph gaps.
+      let raw=lines[0],fence: {char:string;length:number}|null=null;
+      const updateFence=(value:string)=>{
+        for(const line of value.split("\n")){
+          const mark=line.match(/^\s*(`{3,}|~{3,})([^\n]*)$/);
+          if(!mark)continue;
+          if(!fence)fence={char:mark[1][0],length:mark[1].length};
+          else if(mark[1][0]===fence.char&&mark[1].length>=fence.length&&!mark[2].trim())fence=null;
+        }
+      };
+      updateFence(raw);
+      for(const text of lines.slice(1)){raw+=(fence||/^\s*={2,}\s*$/.test(text)?"\n":"\n\n")+text;updateFence(text);}
+      if(hasMarkdownBlockStructure(raw)){
+        const fragment=doc.createElement("template");
+        fragment.innerHTML=markdownToHtml(raw); // escaped; rendered through whitelist
+        first.replaceWith(fragment.content);
+        run.slice(1).forEach(el=>el.remove());changed=true;
+      }
+      i=j;
     }
-    const raw=paragraphs.join(firstText.includes("```")||/^\s*>/.test(firstText)?"\n":"\n\n");
-    const lines=raw.split("\n");
-    if (!lines.some((_,i)=>markdownTableAt(lines,i)) && !/^\s*(?:```|#{1,6}\s+|>)/.test(raw)) continue;
-    const fragment=doc.createElement("template");
-    fragment.innerHTML=markdownToHtml(raw); // output is escaped and mapped by RichText whitelist
-    first.replaceWith(fragment.content);
-    run.slice(1).forEach(el=>el.remove());changed=true;
   }
   return changed?doc.body.innerHTML:html;
 }
@@ -566,12 +579,12 @@ export function normalizeAiHtml(raw: string): string {
   // 出现白名单块级/行内标签就当作 HTML（不合法的属性会被 RichText 忽略）
   // Literal HTML inside explicit code fences is not a real reply tag.
   const outsideFences = mapFencedCode(s, () => "");
-  if (HTML_TAG_RE.test(outsideFences)) {
-    const protectedCode = mapFencedCode(s, block => markdownToHtml(block));
-    return markdownLinksInHtml(dashedParagraphsToLists(normalizeWrappedMarkdown(wrapLooseTextInParagraphs(protectedCode))));
+  if (HTML_TAG_RE.test(mapInlineCode(outsideFences, () => ""))) {
+    const protectedCode = mapInlineCode(mapFencedCode(s, block => markdownToHtml(block)), markdownInlineToHtml);
+    return markdownInlineInHtml(dashedParagraphsToLists(normalizeWrappedMarkdown(wrapLooseTextInParagraphs(protectedCode))));
   }
   if (hasMarkdownStructure(s)) return markdownToHtml(s);
-  return markdownLinksInHtml(plainTextToHtml(s));
+  return markdownInlineInHtml(plainTextToHtml(s));
 }
 
 /**
@@ -639,17 +652,19 @@ ${htmlHeadingStyle(".acrt")}
 .acrt li:first-child{margin-top:0}
 .acrt li::before{position:absolute;left:-16px;width:16px;text-align:left;color:inherit}
 .acrt .acrt-ul>li::before{content:"•"}
-.acrt .acrt-ol{counter-reset:acrt1;padding-inline-start:2em}
+.acrt .acrt-ul>li[data-task="done"]::before{content:"☑"}
+.acrt .acrt-ul>li[data-task="pending"]::before{content:"☐"}
+.acrt .acrt-ol{counter-reset:acrt1 var(--acrt-list-start,0);padding-inline-start:2em}
 .acrt .acrt-ol>li{counter-increment:acrt1}
 .acrt .acrt-ol>li::before{content:counter(acrt1) ".";white-space:nowrap;left:auto;right:calc(100% + .2em);width:max-content}
 .acrt .acrt-ol:has(>li:nth-child(100)){padding-inline-start:2.6em}
-.acrt .acrt-ol .acrt-ol{counter-reset:acrt2}
+.acrt .acrt-ol .acrt-ol{counter-reset:acrt2 var(--acrt-list-start,0)}
 .acrt .acrt-ol .acrt-ol>li{counter-increment:acrt2}
 .acrt .acrt-ol .acrt-ol>li::before{content:counter(acrt2,lower-alpha) "."}
-.acrt .acrt-ol .acrt-ol .acrt-ol{counter-reset:acrt3}
+.acrt .acrt-ol .acrt-ol .acrt-ol{counter-reset:acrt3 var(--acrt-list-start,0)}
 .acrt .acrt-ol .acrt-ol .acrt-ol>li{counter-increment:acrt3}
 .acrt .acrt-ol .acrt-ol .acrt-ol>li::before{content:counter(acrt3,lower-roman) "."}
-.acrt .acrt-ol .acrt-ol .acrt-ol .acrt-ol{counter-reset:acrt4}
+.acrt .acrt-ol .acrt-ol .acrt-ol .acrt-ol{counter-reset:acrt4 var(--acrt-list-start,0)}
 .acrt .acrt-ol .acrt-ol .acrt-ol .acrt-ol>li{counter-increment:acrt4}
 .acrt .acrt-ol .acrt-ol .acrt-ol .acrt-ol>li::before{content:counter(acrt4) "."}
 .acrt .acrt-inline-code{
@@ -674,12 +689,12 @@ ${htmlHeadingStyle(".acrt")}
 .acrt-table-tools{display:flex;align-items:center;gap:8px}
 .acrt-icon-btn{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;opacity:.6;cursor:pointer;transition:background .15s,opacity .15s}
 .acrt-icon-btn:hover{background:var(--bc-bg-gray-hover);opacity:1}
-.acrt-table-wrap{overflow-x:auto}
+.acrt-table-wrap{overflow-x:auto;max-width:100%}
 .acrt-table{border-collapse:collapse;width:100%}
 .acrt-table th{background:#fff;padding:8px 12px;font-size:14px;line-height:22px;font-weight:var(--font-weight-medium);text-align:left}
 .acrt-table td{padding:8px 12px;border-top:1px solid #F2F2F2;text-align:left}
 /* 列间竖线：Figma 2898:10282 每个单元格左右各 1px #F2F2F2；最后一列去掉，避免与外框双重描边 */
-.acrt-table th,.acrt-table td{border-right:1px solid #F2F2F2}
+.acrt-table th,.acrt-table td{min-width:160px;box-sizing:border-box;border-right:1px solid #F2F2F2}
 .acrt-table th:last-child,.acrt-table td:last-child{border-right:0}
 .acrt-table .acrt-td--num{text-align:right}
 @container chat-layout (width >= 560px){

@@ -3,19 +3,19 @@ import { get as httpGet } from 'node:http'
 import { get as httpsGet } from 'node:https'
 import { parse } from 'parse5'
 import ipaddr from 'ipaddr.js'
+import { forbidsAllWeb } from './research-task-profile.mjs'
 
 export function userUrls(text) {
-  if (/(?:不要|不必|别|禁止|无需|不用|不可|do not|don't|without)\s*(?:访问|打开|阅读|读取|联网|点击|open|read|visit|fetch)/i.test(text)) return []
+  if (forbidsAllWeb(text) || /(?:不要|不必|别|禁止|无需|不用|不可|do not|don't|without)\s*(?:访问|打开|阅读|读取|点击|open|read|visit|fetch)/i.test(text)) return []
   return (String(text).match(/https?:\/\/[^\s<>"'，。！？；、（）【】]+/gi) ?? []).map(url => url.replace(/[).,;]+$/, ''))
 }
 
 // Only prefetch when the user explicitly asks to read content, never for a bare link.
-export function requestedPages(text) {
+export function requestedPages(text, maxPages = 3) {
   const urls = userUrls(text)
   const instruction = String(text).replace(/https?:\/\/[^\s<>"'，。！？；、（）【】]+/gi, '')
-  if (!/(?:阅读|读取|打开|总结|概括|提取|摘要|解读|读一下|看看这(?:个)?链接|summari[sz]e|read\b)/i.test(instruction)
-      || /(?:不要|不必|别|禁止|无需|不用|不可|不要联网|do not|don't|without)/i.test(instruction)) return []
-  return [...new Set(urls)].slice(0, 3)
+  if (!/(?:阅读|读取|打开|总结|概括|提取|摘要|解读|读一下|看看这(?:个)?链接|summari[sz]e|read\b)/i.test(instruction)) return []
+  return [...new Set(urls)].slice(0, pageLimit(maxPages))
 }
 
 export function validateTarget(raw) {
@@ -65,8 +65,12 @@ export function extractText(html) {
   return chunks.join(' ').replace(/\s+/g, ' ').trim()
 }
 
-export async function readPage(raw, { signal, timeoutMs = 5000, transport = request } = {}) {
-  const deadline = AbortSignal.timeout(Math.max(1, Math.min(5000, Math.floor(timeoutMs))))
+const pageLimit=value=>Math.max(0,Number.isFinite(value)?Math.floor(value):3)
+const boundedLimit=(value,fallback,ceiling)=>Math.max(1,Math.min(ceiling,Number.isFinite(value)?Math.floor(value):fallback))
+
+export async function readPage(raw, { signal, timeoutMs = 5000, maxTimeoutMs = 5000, maxChars = 12000, transport = request } = {}) {
+  const deadline = AbortSignal.timeout(boundedLimit(timeoutMs, 5000, boundedLimit(maxTimeoutMs,5000,8000)))
+  const characters=boundedLimit(maxChars,12000,18000)
   const stop = signal ? AbortSignal.any([signal, deadline]) : deadline
   let url = validateTarget(raw)
   for (let hop = 0; hop <= 3; hop++) {
@@ -91,7 +95,7 @@ export async function readPage(raw, { signal, timeoutMs = 5000, transport = requ
       const body = new TextDecoder(charset).decode(Buffer.concat(chunks))
       const text = /^text\/html/i.test(type) ? extractText(body) : body.trim()
       if (text.length < 40) throw new Error('网页可读内容不足')
-      return { url: raw, text: text.slice(0, 12000), truncated: text.length > 12000 }
+      return { url: raw, text: text.slice(0, characters), truncated: text.length > characters }
     } finally {
       res.destroy()
     }
@@ -101,11 +105,11 @@ export async function readPage(raw, { signal, timeoutMs = 5000, transport = requ
 
 export async function enrichSources(sources, options, reader = readPage) {
   if (options.timeoutMs < 500) return sources
-  const slots = Math.max(0, 3 - sources.filter(s => s.body).length)
+  const slots = Math.max(0, pageLimit(options.maxPages) - sources.filter(s => s.body).length)
   const candidates = sources.filter(s => s.url && !s.demo && !s.body).slice(0, slots)
   const pages = await Promise.all(candidates.map(s => reader(s.url, options).catch(() => null)))
   return sources.map(s => {
     const page = pages[candidates.indexOf(s)]
-    return page ? { ...s, body: page.text.slice(0, 4000) } : s
+    return page ? { ...s, body: page.text.slice(0, boundedLimit(options.excerptChars,4000,8000)) } : s
   })
 }

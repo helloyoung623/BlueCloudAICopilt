@@ -19,17 +19,33 @@ export const PLATFORM_SAFE_MS = 295_000
 
 // 报告轮次整轮预算：从 handleChat 开始计时。
 export const REPORT_TURN_BUDGET_MS = Math.min(readLimit(process.env.REPORT_TURN_BUDGET_MS, 290_000), PLATFORM_SAFE_MS - 2_000)
-// Scheduled work still runs on the existing 75s scheduler/60s queue path.
-export function resolveReportTurnBudgetMs({ scheduled = false } = {}) {
-  return scheduled ? Math.min(REPORT_TURN_BUDGET_MS, 55_000) : REPORT_TURN_BUDGET_MS
+// The scheduled research entry uses /api/automation, NOT /api/chat or the
+// separate 60s report-export queue. The automation function and pg_net caller
+// both have 120s ceilings, the running lease is 150s, and the scoped token 120s.
+// Leave 15s from request start for fenced settlement and response, and another
+// buffer between model/tool turn guard and the outer capture timeout.
+export const SCHEDULED_PLATFORM_MS = 120_000
+export const SCHEDULED_EXECUTION_DEADLINE_MS = 105_000
+export const SCHEDULED_CAPTURE_RESERVE_MS = 5_000
+export const SCHEDULED_MAX_GUARD_MS = 98_000
+export const SCHEDULED_MAX_REPORT_MS = 95_000
+export const SCHEDULED_MIN_EXECUTE_MS = 15_000
+function scheduledGuardLimit(scheduledGuardLimitMs) {
+  const configured = Math.min(readLimit(process.env.SCHEDULED_TURN_GUARD_MS,SCHEDULED_MAX_GUARD_MS),SCHEDULED_MAX_GUARD_MS)
+  return Number.isFinite(scheduledGuardLimitMs) ? Math.max(1,Math.min(configured,scheduledGuardLimitMs)) : configured
+}
+export function resolveReportTurnBudgetMs({ scheduled = false, scheduledGuardLimitMs } = {}) {
+  return scheduled ? Math.max(1,Math.min(REPORT_TURN_BUDGET_MS,
+    readLimit(process.env.SCHEDULED_REPORT_BUDGET_MS,SCHEDULED_MAX_REPORT_MS),SCHEDULED_MAX_REPORT_MS,
+    scheduledGuardLimit(scheduledGuardLimitMs)-2_000)) : REPORT_TURN_BUDGET_MS
 }
 // 留给报告阶段的固定预算：报告 JSON 整理（≤25s）+ 三份文件渲染与下发（<3s）。
 // 检索与草稿阶段都不能动这部分。
 export const REPORT_RESERVE_MS = readLimit(process.env.REPORT_RESERVE_MS, 22_000)
-// Foreground research preserves a synthesis window proportional to its larger
-// deadline. Explicit overrides and the existing scheduled-report budget are unchanged.
-export function resolveReportReserveMs({remainingBudget=REPORT_TURN_BUDGET_MS, scheduled=false}={}) {
-  if(scheduled || process.env.REPORT_RESERVE_MS !== undefined || remainingBudget <= 55_000) return REPORT_RESERVE_MS
+// Research preserves a synthesis window proportional to the available deadline.
+// Explicit overrides and smaller budgets keep the existing reserve.
+export function resolveReportReserveMs({remainingBudget=REPORT_TURN_BUDGET_MS}={}) {
+  if(process.env.REPORT_RESERVE_MS !== undefined || remainingBudget <= 55_000) return REPORT_RESERVE_MS
   return Math.max(REPORT_RESERVE_MS, Math.min(124_000, Math.floor(remainingBudget * .42)))
 }
 export const FOREGROUND_FINAL_RESERVE_MS = 45_000
@@ -53,10 +69,13 @@ export function isVercelRuntime(env = process.env) {
  * 整轮兜底 guard：到点主动 abort，让主流程发 run.error。
  * 线上必须 ≤ PLATFORM_SAFE_MS，否则平台先杀函数，兜底形同虚设。
  */
-export function resolveTurnGuardMs({ reportRound = false, scheduled = false, vercel = isVercelRuntime() } = {}) {
+export function resolveTurnGuardMs({ reportRound = false, scheduled = false, scheduledGuardLimitMs, vercel = isVercelRuntime() } = {}) {
   // Foreground turns finish as soon as a result is ready; 295s is a ceiling, not a delay.
-  // Scheduled turns retain their separate existing deadline.
-  const configured = reportRound ? resolveReportTurnBudgetMs({ scheduled }) + 2_000 : scheduled ? 58_000 : PLATFORM_SAFE_MS
+  if(scheduled) {
+    const cap = scheduledGuardLimit(scheduledGuardLimitMs)
+    return reportRound ? Math.min(cap,resolveReportTurnBudgetMs({ scheduled,scheduledGuardLimitMs })+2_000) : cap
+  }
+  const configured = reportRound ? resolveReportTurnBudgetMs() + 2_000 : PLATFORM_SAFE_MS
   return vercel ? Math.min(configured, PLATFORM_SAFE_MS) : configured
 }
 

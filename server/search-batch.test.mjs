@@ -54,3 +54,15 @@ test('来源上限内每个对象和补查都保留引用位置', () => {
   assert.equal(sources.length, 12)
   assert.equal(new Set(sources.map(s => s.title)).size, 10)
 })
+
+test('普通聊天竞品研究识别明确的三个真实产品及多维度，而不把用户要求当搜索对象',()=>{
+ const q='帮我做一份面向企业办公场景的 AI Agent 竞品研究，对比 Microsoft 365 Copilot、ChatGPT Business 和 Claude Team。重点关注它们如何完成复杂跨应用任务，而不仅是聊天能力。\n\n请自行拆解研究任务，从官网、官方文档和实际产品案例搜集证据，逐一比较：文件与知识库访问、跨应用执行、任务规划、权限审批、自动化以及产物交付。';
+ const plan=comparisonPlan(q);
+ assert.deepEqual(plan.subjects,['Microsoft 365 Copilot','ChatGPT Business','Claude Team']);
+ assert.deepEqual(plan.queries,plan.subjects.map(x=>x+' 文件与知识库访问 跨应用执行 官方文档'));
+ assert.ok(plan.dimensions.includes('权限审批')&&plan.dimensions.includes('产物交付'));
+ const base='文件知识库 跨应用执行 任务规划 自动化 产物交付 支持功能';
+ const log=plan.subjects.map((x,i)=>({name:'web_search',ok:true,output:{results:[{title:x, snippet:base+(i===2?'':' 权限审批')}]}}));
+ assert.deepEqual(comparisonGaps(plan,log),{subjects:['Claude Team'],focus:'权限审批',queries:['Claude Team 权限审批']});
+ assert.equal(comparisonPlan(q+' 不要联网'),null);
+});

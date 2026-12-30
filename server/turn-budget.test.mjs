@@ -7,6 +7,7 @@ import {
   PLATFORM_SAFE_MS,
   REPORT_RESERVE_MS,
   REPORT_TURN_BUDGET_MS,
+  SCHEDULED_PLATFORM_MS, SCHEDULED_EXECUTION_DEADLINE_MS, SCHEDULED_CAPTURE_RESERVE_MS, SCHEDULED_MAX_GUARD_MS, SCHEDULED_MAX_REPORT_MS,
   agentCallTimeoutMs,
   isAgentBudgetExhausted,
   isModelCallTimeout,
@@ -31,7 +32,7 @@ test('整轮 guard 在 Vercel 上必须早于平台时限，否则兜底永远�
   assert.ok(PLATFORM_SAFE_MS < PLATFORM_MAX_DURATION_MS, '安全线要小于平台时限，留出收尾时间')
 })
 
-test('前台和本地使用新的上限，定时任务仍保留独立的旧预算', () => {
+test('前台和本地使用独立的五分钟预算', () => {
   assert.equal(isVercelRuntime({}), false)
   assert.equal(resolveTurnGuardMs({ vercel: false }), 295_000)
   assert.equal(resolveTurnGuardMs({ reportRound: true, vercel: false }), REPORT_TURN_BUDGET_MS + 2_000)
@@ -85,14 +86,14 @@ test('强制补搜索之前必须先看剩余预算，不能吃报告预留', ()
   assert.equal(shouldForceSearchForReport({ remainingMs: 100_000, reserveMs: 22_000 }), true)
 })
 
-test('默认前台 5 分钟时限留出收尾，定时任务的预算不变', () => {
+test('前台五分钟与定时调研安全扩容分别留出收尾时间', () => {
   assert.equal(PLATFORM_MAX_DURATION_MS, 300_000)
   assert.equal(PLATFORM_SAFE_MS, 295_000)
   assert.equal(REPORT_TURN_BUDGET_MS, 290_000)
   assert.equal(resolveTurnGuardMs({vercel:true}),295_000)
-  assert.equal(resolveTurnGuardMs({vercel:true,scheduled:true}),58_000)
-  assert.equal(resolveReportTurnBudgetMs({scheduled:true}),55_000)
-  assert.equal(resolveTurnGuardMs({vercel:true,scheduled:true,reportRound:true}),57_000)
+  assert.equal(resolveTurnGuardMs({vercel:true,scheduled:true}),98_000)
+  assert.equal(resolveReportTurnBudgetMs({scheduled:true}),95_000)
+  assert.equal(resolveTurnGuardMs({vercel:true,scheduled:true,reportRound:true}),97_000)
   assert.equal(REPORT_RESERVE_MS, 22_000)
   assert.ok(REPORT_RESERVE_MS < REPORT_TURN_BUDGET_MS)
 })
@@ -114,3 +115,31 @@ test('dynamic foreground model call budgets respect 60/120s ceilings and remaini
   assert.equal(resolveReportReserveMs({remainingBudget:55_000,scheduled:true}),22_000);
   assert.ok(resolveReportReserveMs({remainingBudget:290_000})>=120_000);
 });
+
+
+test('定时任务执行预算早于120秒HTTP时限及150秒运行租约；领任务耗时后动态下调，环境变量不能越过安全上限',()=>{
+  assert.equal(SCHEDULED_PLATFORM_MS,120_000)
+  assert.equal(SCHEDULED_PLATFORM_MS-SCHEDULED_EXECUTION_DEADLINE_MS,15_000)
+  assert.ok(SCHEDULED_MAX_GUARD_MS+SCHEDULED_CAPTURE_RESERVE_MS<=SCHEDULED_EXECUTION_DEADLINE_MS)
+  assert.ok(SCHEDULED_MAX_REPORT_MS+2_000<=SCHEDULED_MAX_GUARD_MS)
+  assert.equal(resolveTurnGuardMs({scheduled:true,scheduledGuardLimitMs:72_000}),72_000)
+  assert.equal(resolveReportTurnBudgetMs({scheduled:true,scheduledGuardLimitMs:72_000}),70_000)
+  assert.equal(resolveTurnGuardMs({scheduled:true,scheduledGuardLimitMs:72_000,reportRound:true}),72_000)
+  assert.equal(resolveTurnGuardMs({scheduled:true,scheduledGuardLimitMs:100,reportRound:true}),100)
+  assert.equal(resolveReportTurnBudgetMs({scheduled:true,scheduledGuardLimitMs:100}),1)
+  assert.equal(resolveTurnGuardMs({scheduledGuardLimitMs:70_000}),295_000,'public foreground cannot inherit the scheduler cap')
+  const guard=process.env.SCHEDULED_TURN_GUARD_MS,report=process.env.SCHEDULED_REPORT_BUDGET_MS
+  try{
+    process.env.SCHEDULED_TURN_GUARD_MS='240000';process.env.SCHEDULED_REPORT_BUDGET_MS='240000'
+    assert.equal(resolveTurnGuardMs({scheduled:true}),98_000)
+    assert.equal(resolveReportTurnBudgetMs({scheduled:true}),95_000)
+    process.env.SCHEDULED_TURN_GUARD_MS='70000';process.env.SCHEDULED_REPORT_BUDGET_MS='65000'
+    assert.equal(resolveTurnGuardMs({scheduled:true}),70_000)
+    assert.equal(resolveTurnGuardMs({scheduled:true,reportRound:true}),67_000)
+    assert.equal(resolveReportTurnBudgetMs({scheduled:true}),65_000)
+  }finally{
+    if(guard===undefined)delete process.env.SCHEDULED_TURN_GUARD_MS;else process.env.SCHEDULED_TURN_GUARD_MS=guard
+    if(report===undefined)delete process.env.SCHEDULED_REPORT_BUDGET_MS;else process.env.SCHEDULED_REPORT_BUDGET_MS=report
+  }
+  assert.ok(resolveReportReserveMs({remainingBudget:95_000,scheduled:true})>=39_000)
+})

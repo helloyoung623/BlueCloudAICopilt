@@ -410,7 +410,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
   const [cardMaxHeight, setCardMaxHeight] = useState(() => Math.min(328, Math.max(200, window.innerHeight - 220)));
   const hasText = value.trim().length > 0;
   // 必须输入文字才可发送；仅有附件（无文字）时禁用发送按钮
-  const canSend = !dictation.active && hasText && attachments.every(attachment => attachment.status === "ready");
+  const canSend = hasText && attachments.every(attachment => attachment.status === "ready");
   const dictationStart = dictation.active ? dictationBaseline.current?.value.length ?? value.length : value.length;
   const parts = tokenParts(value, tokens).flatMap(part => part.type === "text" && part.start < dictationStart && part.end > dictationStart
     ? [{ ...part, end: dictationStart, text: part.text.slice(0, dictationStart - part.start) },
@@ -959,8 +959,8 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
                   .filter((file): file is File => file !== null);
                 if (files.length) onAddFiles(files);
               }}
-              placeholder={t(placeholder)} rows={1}
-              className={`absolute inset-0 z-10 block h-full min-h-[22px] w-full resize-none overflow-hidden bg-transparent p-[var(--bc-space-none)] text-[length:var(--bc-font-size-default-s3)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-transparent caret-transparent outline-none selection:bg-transparent selection:text-transparent ${dictation.active ? "cursor-not-allowed" : ""} ${composing ? "opacity-0" : ""} ${showSlashHint ? "placeholder:text-transparent" : "placeholder:text-[color:var(--bc-content-quaternary)]"}`}
+              placeholder={t(dictation.active ? "正在聆听..." : placeholder)} rows={1}
+              className={`absolute inset-0 z-10 block h-full min-h-[22px] w-full resize-none overflow-hidden bg-transparent p-[var(--bc-space-none)] text-[length:var(--bc-font-size-default-s3)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-transparent caret-transparent outline-none selection:bg-transparent selection:text-transparent ${dictation.active ? "cursor-not-allowed" : ""} ${composing ? "opacity-0" : ""} ${showSlashHint && !dictation.active ? "placeholder:text-transparent" : "placeholder:text-[color:var(--bc-content-quaternary)]"}`}
             />
             {!dictation.active && focused && caret && (
               // 光标放在 overflow-hidden 的独立覆盖层里：自绘光标比行盒低 1px，
@@ -975,7 +975,7 @@ function ChatInput({ value, onChange, tokens, onSend, answerQuotes = [], onRemov
               </div>
             )}
             {/* 原生 placeholder 无法嵌入图标，用覆盖层实现「文字 + 4px + 斜杠图标 + 4px + 文字」 */}
-            {showSlashHint && value === "" && (
+            {showSlashHint && !dictation.active && value === "" && (
               <div data-input-placeholder className="pointer-events-none absolute left-0 top-0 z-40 flex h-[22px] w-full items-center gap-[var(--bc-space-s1)] whitespace-nowrap text-[length:var(--bc-font-size-default-s3)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-quaternary)]" aria-hidden>
                 <span>{slashPrefix}</span>
                 <img src="/assets/input-slash.svg" alt="" className={`size-[18px] shrink-0${slashIconTightLeft ? " -ml-[var(--bc-space-s1)]" : ""}`} />

@@ -129,7 +129,21 @@ export async function observeRun(route, res, run, {
         break
       case 'report.file': row.reportFiles++; break
       case 'model.fallback': row.fallbacks++; break
-      case 'run.error': row.outcome = 'error'; break
+      case 'run.error':
+        row.outcome = 'error'
+        // Only fixed classifications plus scalar timing; never log model
+        // identifiers, URLs, response bodies, user text or raw errors.
+        if (data?.diagnostic?.reason === 'MODEL_CALL_TIMEOUT') {
+          const d = data.diagnostic
+          row.modelFailure = {
+            reason: 'MODEL_CALL_TIMEOUT',
+            ...(MODEL_PHASES.has(d.phase) ? { phase: d.phase } : {}),
+            ...Object.fromEntries(['elapsedMs','firstByteMs','receivedBytes']
+              .filter(key => validCount(d[key]) || (key === 'firstByteMs' && d[key] === null))
+              .map(key => [key,d[key]])),
+          }
+        }
+        break
       case 'run.paused': if (row.outcome !== 'error') row.outcome = 'paused'; break
       case 'run.end':
         // Resume may emit a second, synthetic empty run.end after the graph ends.

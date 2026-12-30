@@ -57,6 +57,9 @@ test('先读原文再判缺口，第二次检查能看到补搜证据，充分�
 
 test('指标有缺口时逐项补查，已有证据不重搜，最多追加两轮且保留各轮编号', async () => {
   const f = fixture('调研国内办公软件的定价、典型客户和市场规模')
+  // Keep the previous ordinary ceilings test explicit; this multi-metric query
+  // now qualifies for deeper research by default, covered below.
+  f.ctx.executionLimits={deep:false,calls:12,pages:3,supplementRounds:2,sources:MAX_SOURCES}
   f.state.toolLog = [{ name: 'web_search', ...result(...Array.from({ length: MAX_SOURCES }, (_, i) => source(i + 20, '办公软件定价每月30元'))) }]
   const r = await f.run()
   assert.equal(f.queries.length, 2)
@@ -141,4 +144,38 @@ test('单个产品的访问量不能替代市场规模，补查无新增时明�
   const r = await f.run()
   assert.match(f.events[1].data.args.query, /市场规模/)
   assert.match(r.limitation, /市场规模/)
+})
+
+test('深度多指标调研允许超过旧2次补搜/3页，保留全部来源、真实长摘录且不重复查询',async()=>{
+  const f=fixture('深度调研国内办公软件的定价、典型客户和市场规模')
+  f.ctx.reportRemainingMs=()=>290000
+  f.ctx.reportReserveMs=120000
+  f.state.toolLog=[{name:'web_search',...result(...Array.from({length:12},(_,i)=>source(i+20,'办公软件定价每月30元')))}]
+  const reads=[]
+  f.deps.reader=async(url,options)=>{
+    reads.push({url,options})
+    return {text:'真实正文片段'.repeat(1800)}
+  }
+  const r=await f.run()
+  assert.ok(f.queries.length>2 && f.queries.length<=4)
+  assert.equal(new Set(f.queries).size,f.queries.length)
+  assert.ok(reads.length>3 && reads.length<=10)
+  assert.ok(reads.every(({options})=>options.maxChars===18000 && options.maxTimeoutMs===8000))
+  assert.equal(new Set(reads.map(x=>x.url)).size,reads.length)
+  assert.ok(r.sources.length>12 && r.sources.length<=24)
+  assert.deepEqual(r.sources.map(s=>s.index),Array.from({length:r.sources.length},(_,i)=>i+1))
+  assert.ok(r.sources.some(s=>s.body?.length===8000))
+  assert.match(r.limitation,/正文不足以确认/)
+})
+
+test('深度任务证据充分立即停止，失败或没有补足依据时不消耗余下预算',async()=>{
+  const f=fixture('深入调研新能源行业')
+  f.ctx.reportRemainingMs=()=>290000
+  f.ctx.reportReserveMs=120000
+  f.state.toolLog=[{name:'web_search',...result(...Array.from({length:12},(_,i)=>source(i+20,'官方资料')))}]
+  f.ctx.reviewResearch=async()=>'{"sufficient":true}'
+  const r=await f.run()
+  assert.equal(f.queries.length,0)
+  assert.equal(f.reads.length,2)
+  assert.equal(r.execution.used,3)
 })
