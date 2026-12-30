@@ -3,6 +3,9 @@ import { defineConfig } from 'vite'
 import path from 'path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { instrumentMaterialPdf } from './scripts/instrument-material-pdf.mjs'
+import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
 
 export default defineConfig({
   // Fresh cache dir; Vite writes here directly without bulk-deleting an old deps folder.
@@ -13,8 +16,10 @@ export default defineConfig({
     // Tailwind is not being actively used – do not remove them
     react(),
     previewFrames(),
+    boundedMaterialPdf(),
     tailwindcss(),
   ],
+  worker: { plugins: () => [boundedMaterialPdf()] },
   resolve: {
     alias: {
       // Alias @ to the src directory
@@ -138,4 +143,19 @@ function previewFrames(): import('vite').Plugin {
       return 'export const url = undefined; export default ' + JSON.stringify(result.outputFiles[0].text)
     },
   }
+}
+
+// Separate virtual module, so only the bounded text-reading worker is instrumented.
+function boundedMaterialPdf(): import('vite').Plugin {
+  const id='virtual:bounded-material-pdf';
+  return {
+    name:'bounded-material-pdf',
+    enforce:'pre',
+    resolveId(source) { if(source===id) return '\0'+id; },
+    load(source) {
+      if(source!=='\0'+id) return;
+      const worker=createRequire(import.meta.url).resolve('pdfjs-dist/build/pdf.worker.mjs');
+      return instrumentMaterialPdf(readFileSync(worker,'utf8'),path.resolve(__dirname,'src/app/chat/pdf-material-budget.mjs'));
+    },
+  };
 }

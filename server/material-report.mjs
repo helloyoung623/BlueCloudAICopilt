@@ -88,6 +88,6 @@ export function prepareMaterialExtracts(raw,bundle){
   for(const [i,d] of documents.entries())if(!seenDocs.has(i+1))limitations.push(`未取得可核对的「${d.name}」相关摘录。`)
   // Omitted documents and unreadable pages are explicitly partial. A Word
   // supported-body-only report is not an assertion about the entire file.
-  const complete=!bundle.skipped.length&&seenDocs.size===documents.length&&!documents.some(d=>d.pdf?.coverage==='partial')
+  const complete=!bundle.skipped.length&&seenDocs.size===documents.length&&!documents.some(d=>d.pdf?.coverage==='partial'||d.docx?.truncated)
   return reportFor(Array.from(sections,([key,points])=>({heading:groups[key],points})),refs,limitations,complete,'由模型按本轮要求选择原文摘录，引用均与提交的文字核对；不代表逐条事实已独立核实。')
 }

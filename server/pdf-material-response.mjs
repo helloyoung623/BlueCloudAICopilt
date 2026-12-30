@@ -1,3 +1,4 @@
+import { materialPdfLimits } from "../src/app/chat/material-capacity.mjs";
 // Strict current-turn PDF text-layer metadata and evidence projection. This
 // validates the submitted page text, not the provenance of original PDF bytes
 // (they are never uploaded). File/page text and names are untrusted data.
@@ -6,8 +7,8 @@ const exactKeys=(object,keys)=>!!object&&typeof object==='object'&&!Array.isArra
 export function validatePdfMaterial(item,remaining){
   const pdf=item?.pdf
   if(!/\.pdf$/i.test(item?.name??'')||/[\\/]/u.test(item.name)||item.text!==undefined||item.error!==undefined
-      ||!exactKeys(pdf,['pageCount','pages','coverage','reason','unreadFrom'])||!Number.isSafeInteger(pdf.pageCount)||pdf.pageCount<1||pdf.pageCount>20
-      ||!Array.isArray(pdf.pages)||!pdf.pages.length||pdf.pages.length>pdf.pageCount)return null
+      ||!exactKeys(pdf,['pageCount','pages','coverage','reason','unreadFrom'])||!Number.isSafeInteger(pdf.pageCount)||pdf.pageCount<1||pdf.pageCount>Number.MAX_SAFE_INTEGER
+      ||!Array.isArray(pdf.pages)||!pdf.pages.length||pdf.pages.length>Math.min(pdf.pageCount,materialPdfLimits.pages))return null
   let chars=0,textPages=0
   const pages=[]
   for(const [index,page] of pdf.pages.entries()){
@@ -28,8 +29,8 @@ export function validatePdfMaterial(item,remaining){
   }else if(pdf.coverage==='partial'){
     if(pdf.reason==='some_pages_unreadable'){
       if(pdf.unreadFrom!==undefined||pages.length!==pdf.pageCount||textPages===pdf.pageCount)return null
-    }else if(['items','chars'].includes(pdf.reason)){
-      if(pdf.unreadFrom!==pages.length+1||pdf.unreadFrom>pdf.pageCount)return null
+    }else if(['items','chars','pages'].includes(pdf.reason)){
+      if(pdf.unreadFrom!==pages.length+1||pdf.unreadFrom>pdf.pageCount||(pdf.reason==='pages'&&pages.length!==materialPdfLimits.pages))return null
     }else return null
   }else return null
   return {chars,pdf:{pageCount:pdf.pageCount,pages,coverage:pdf.coverage,reason:pdf.reason,...(pdf.unreadFrom===undefined?{}:{unreadFrom:pdf.unreadFrom})}}

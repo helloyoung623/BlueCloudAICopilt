@@ -1,10 +1,11 @@
+import { PROJECT_STORAGE_MAX_BYTES } from "../chat/material-capacity.mjs";
 import type { ProjectRead } from "../chat/materials";
 import { cloudConversationAccount } from "../chat/cloud-conversations";
 import { getModelToken } from "../model-store";
 import { getDemoMode } from "../mode-data";
 import type { ProjectFile } from "./types";
 
-const MAX_FILE_BYTES=2_500_000;
+const MAX_FILE_BYTES=PROJECT_STORAGE_MAX_BYTES;
 const pending = new Set<Promise<boolean>>();
 const beforeUnload = (event: BeforeUnloadEvent) => { if(pending.size) { event.preventDefault(); event.returnValue=""; } };
 async function base64Of(blob: Blob) {
@@ -42,7 +43,7 @@ export async function downloadCloudProjectFile(id:string, scope?: ProjectRead & 
     const res=await fetch("/api/project-files?id="+encodeURIComponent(id)+query,{
       headers:{Authorization:"Bearer "+token},cache:"no-store",signal:scope?.signal,
     });
-    if(!res.ok || (scope && Number(res.headers.get("content-length")) > (scope.preview ? MAX_FILE_BYTES : 65536))) return null;
+    if(!res.ok || (scope && Number(res.headers.get("content-length")) > MAX_FILE_BYTES)) return null;
     const blob=await res.blob();
     return cloudConversationAccount()===owner && !getDemoMode() && blob.size && blob.size <= MAX_FILE_BYTES ? blob : null;
   }catch{return null}

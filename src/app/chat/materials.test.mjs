@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { materialFileBytes } from './material-capacity.mjs'
 import { bindAttachment, collectMaterials, selectionCurrent } from './materials.ts'
 
 const context = (extra = {}) => ({
@@ -36,7 +37,7 @@ test('只处理本轮相同模式和账号所选的文件，切换后不能移�
 })
 
 test('内容与数量受限，乱码、空文档、二进制、过大文件和不支持格式不能当正文', async () => {
-  const huge = upload('大.txt', 'x'.repeat(65537))
+  const huge = upload('大.txt', 'x'.repeat(materialFileBytes.txt+1))
   let reads = 0
   huge.file.arrayBuffer = async () => { reads++ }
   const rows = await collect({ attachments: [huge, upload('错.txt', new Uint8Array([255])),

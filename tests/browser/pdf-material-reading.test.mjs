@@ -86,7 +86,8 @@ test('Google真实上传混合PDF/TXT，扫描页、不允许加密、未核实�
 
 test('Google真实项目PDF仅下载已授权当前项目当前来源，保留原scope GET、物理页证据及相同名称的另一项目不混入',{timeout:90000},async t=>{
  await withPage(browser,app,async({page,mock,errors})=>{
-   const bytes=await pdf(['Authorized project evidence']),other=await pdf(['Unrelated project evidence'])
+   const bytes=await pdf([...Array.from({length:23},(_,i)=>doc=>{doc.addContent('%'+' '.repeat(3000));doc.text('Synthetic page '+(i+1));}),'Authorized project evidence'],{compress:false}),other=await pdf(['Unrelated project evidence'])
+   assert.ok(bytes.length>65536)
    const id=randomUUID(),otherId=randomUUID(),projectId=7001,otherProject=7002,filename='方案.pdf',projectName='合成PDF项目'
    const metadata=(id,bytes)=>({id,name:filename,owner:'测试',status:'enabled',size:bytes.length,kind:'cloud',createdAt:Date.now()})
    const record=(p,name,id,bytes)=>({id:p,name,instruction:'',owner:'测试',files:{sources:[metadata(id,bytes)],artifacts:[]}})
@@ -98,7 +99,7 @@ test('Google真实项目PDF仅下载已授权当前项目当前来源，保留�
    const selector='textarea[placeholder="在“'+projectName+'”中开始对话"]';await page.waitForSelector(selector,{timeout:10000});assert.deepEqual(downloads,[]);assert.equal(requests.length,0);await page.type(selector,'请阅读项目资料“方案.pdf”');assert.ok(await clickAria(page,'发送消息'))
    await waitForText(page,'合成分析结果',15000);await waitForText(page,'Authorized project evidence',15000);await waitForIdle(page)
    assert.deepEqual(downloads,[{id,projectId:String(projectId),group:'sources'}]);assert.equal(input.length,1);assert.equal(requests.length,1)
-   assert.equal(input[0].materials.owner,A);assert.equal(input[0].materials.entries[0].source,'project');assert.equal(input[0].materials.entries.length,1)
+   assert.equal(input[0].materials.owner,A);assert.equal(input[0].materials.entries[0].source,'project');assert.equal(input[0].materials.entries.length,1);assert.equal(input[0].materials.entries[0].pdf.pageCount,24);assert.equal(input[0].materials.entries[0].pdf.pages.at(-1).page,24)
    assert.doesNotMatch(JSON.stringify(input),/Unrelated project evidence/);assert.deepEqual(errors,[])
  },googleOpts)
 })

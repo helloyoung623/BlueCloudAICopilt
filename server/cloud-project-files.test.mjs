@@ -34,13 +34,15 @@ test('Project files reject invalid ids and over-budget content',()=>{
  assert.equal(validProjectFile({...payload,base64:Buffer.alloc(2_500_001).toString('base64')}),null)
 })
 
-test('Scoped previews retain project and group checks without widening chat reads', () => {
-  const file = {id, kind: 'cloud', status: 'enabled'}
+test('Scoped preview and expanded chat read retain project and group checks', () => {
+  const file = {id, name:'test.pdf', kind: 'cloud', status: 'enabled'}
   const project = {files: {sources: [file], artifacts: []}}
   const row = {project_id: 1, size_bytes: 2_500_000}
   const scope = {projectId: 1, group: 'sources', preview: true}
   assert.equal(readableProjectFile(project, row, id, scope), true)
-  assert.equal(readableProjectFile(project, row, id, {...scope, preview: false}), false)
+  assert.equal(readableProjectFile(project, row, id, {...scope, preview: false}), true)
+  assert.equal(readableProjectFile(project, {...row, size_bytes: 2_500_001}, id, {...scope, preview: false}), false)
+  assert.equal(readableProjectFile({...project,files:{sources:[{...file,name:'file.txt'}]}},row,id,{...scope,preview:false}),false)
   assert.equal(readableProjectFile(project, row, id, {...scope, projectId: 2}), false)
   assert.equal(readableProjectFile(project, row, id, {...scope, group: 'artifacts'}), false)
   assert.equal(readableProjectFile(project, {...row, size_bytes: 2_500_001}, id, scope), false)
