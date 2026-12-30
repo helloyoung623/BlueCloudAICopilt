@@ -40,6 +40,7 @@ import { createApprovalResumeHandlers } from './approval-resume.mjs'
 import { PROJECT_SKILLS, PROJECT_SKILLS_ERROR, loadSkillByName, renderSkillCatalog, skillRouteTier, skillsForIntent, skillToolEnabled } from './skills.mjs'
 import { reportSearchQuery } from './report-build.mjs'
 import { reportExportContext, findExistingPreparedReport, verifiedExportState } from './report-job-product.mjs'
+import {prepareDurableResearch,findDurableResearch,submitDurableResearch,emitDurableResearch} from './durable-research-entry.mjs'
 import {
   REPORT_FORCED_SEARCH_MS,
   REPORT_MIN_AGENT_MS,
@@ -289,7 +290,20 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
     sendJson(res, 409, { error: '聊天记录未保存到云端，请重试。', outcome: 'not_executed', retryable: true })
     return
   }
-  const reportExport = reportRound && !demoMode && !scheduledOwner ? reportExportContext(body) : null
+  const durable=prepareDurableResearch(turn,{owner,demoMode,scheduledOwner,modelIds:selection.models.map(m=>m.model)})
+  if(durable?.error){sendJson(res,400,{error:durable.error,outcome:'not_executed',retryable:false});return}
+  if(durable){
+    let existing
+    try { existing=await findDurableResearch(durable) } catch {
+      sendJson(res,503,{error:'无法确认后台调研状态，请重新打开会话检查。',outcome:'unknown',retryable:false});return
+    }
+    if(existing){
+      res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'})
+      emitDurableResearch(res,sse,durable.context.key,existing,body.runId??null)
+      return
+    }
+  }
+  const reportExport = !durable && reportRound && !demoMode && !scheduledOwner ? reportExportContext(body) : null
   // Retrying a lost SSE result must neither re-render nor re-run research
   // when this user send already has a persisted export. Ownership is checked
   // by the same signed account token before lookup.
@@ -333,10 +347,10 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
   // 必须在 SSE 开始前拦截，前端才能把 429 的原因直接显示给用户。
   const quotaMode = demoMode ? QUOTA_MODE.DEMO : QUOTA_MODE.FULL
   const roundQuota = resolveRoundQuota({
-    reportRound: reportRound || Boolean(materialReport),
+    reportRound: Boolean(durable) || reportRound || Boolean(materialReport),
     workbenchRound,
     // 纯格式追问和完全缺少可读资料时不调用模型，不扣积分，仍受短窗防抖约束。
-    formatQuestionOnly: reportNeedsFormatChoice || unsupportedDelivery || materials?.documents.length === 0,
+    formatQuestionOnly: !durable && (reportNeedsFormatChoice || unsupportedDelivery || materials?.documents.length === 0),
   })
   const quotaSubject = owner ? {key:`account:${owner}`,issued:false,ip:null} : resolveQuotaSubject(req, { secret: resolveQuotaSubjectSecret() })
   if (quotaSubject.issued && quotaSubject.cookieValue) {
@@ -366,6 +380,12 @@ async function runChat(req, res, {scheduledOwner=null,scheduledReportPrepare=nul
   // 轻量响应头：前端想显示剩余额度时直接读，不用改协议。
   res.setHeader?.('X-Quota-Remaining', String(quota.remainingPoints))
   res.setHeader?.('X-Quota-Limit', String(quota.dailyLimit))
+  if(durable){
+    const result=await submitDurableResearch(durable)
+    res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'})
+    emitDurableResearch(res,sse,durable.context.key,result,body.runId??null)
+    return
+  }
   // 本轮意图命中的技能（when 含该意图）：正文拼进系统提示词，strong 声明参与本轮的分档路由。
   // 演示模式仍然只用智谱，不参与 Skill 分档路由。
   const intentSkills = skillsForIntent(PROJECT_SKILLS, intent.mode)

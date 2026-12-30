@@ -216,3 +216,22 @@ test('受信调度的绝对执行截止时间在冷启动时已经过去，不�
   assert.equal(fetches,0)
  }finally{globalThis.fetch=previous}
 })
+
+test('authenticated research-only sweep never executes scheduled tasks or model; bounded and fail-closed',async()=>{
+  const token='a'.repeat(48),env={AUTOMATION_SCHEDULER:'1',AUTOMATION_SCHEDULER_SECRET:token,AGENT_LONG_RESEARCH:'1',
+    AGENT_REPORT_JOBS:'1',AGENT_JOBS:'1',AGENT_JOB_QUEUE:'vercel'}
+  let called=0
+  const handler=createSchedulerHandler({env,makeStore:()=>{throw Error('unexpected scheduled tick')},
+    makeResearchStore:()=>({}),sweepResearch:async()=>{called++;return {accepted:1,unresolved:0}}})
+  async function sweep(h,authorization=token){
+    const req=Object.assign(Readable.from([]),{url:'/api/automation?scheduler=research-sweep',method:'POST',headers:{authorization:'Bearer '+authorization}})
+    const res={status:0,data:'',writeHead(s){this.status=s},end(s){this.data=s}}
+    await h(req,res);return res
+  }
+  assert.equal((await sweep(handler,'invalid')).status,401)
+  assert.equal(called,0)
+  assert.equal((await sweep(handler)).status,200)
+  assert.equal(called,1)
+  const disabled=createSchedulerHandler({env:{...env,AGENT_LONG_RESEARCH:'0'},makeResearchStore:()=>{throw Error('disabled')}})
+  assert.equal((await sweep(disabled)).status,404)
+})

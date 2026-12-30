@@ -11,6 +11,7 @@ export function newReportExport(conversationId: number, demo: boolean, priorKey?
   return { conversationId, key: uuid(priorKey) ? priorKey : crypto.randomUUID() };
 }
 
+export type ResearchProgress = {stage:"search"|"read"|"synthesize"|"export"; searches:{query:string;ok:boolean;count:number}[]; reads:number;readSuccess:number;sources:number;queryTotal:number};
 export type ReportJob = {
   id: string;
   requestKey: string;
@@ -20,6 +21,7 @@ export type ReportJob = {
   completedFormats?: ReportExtension[];
   notified: boolean;
   artifacts: TaskArtifact[];
+  researchProgress?: ResearchProgress;
 };
 const uuid = (x: unknown): x is string => typeof x === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(x);
 const states = new Set(["queued", "running", "failed", "cancelled", "succeeded"]);
@@ -40,7 +42,12 @@ export function parseReportJobs(body: unknown): ReportJob[] {
     const completedFormats = Array.isArray(row.completed_formats)
       && row.completed_formats.every((format, index) => isReportExtension(format) && format === formats[index])
       ? row.completed_formats as ReportExtension[] : undefined;
-    return { id: row.id, requestKey: row.request_key, title: row.title, state: row.state as ReportJob["state"], formats: row.formats, completedFormats, notified: row.notified, artifacts };
+    const rp=row.research_progress;
+    let researchProgress:ResearchProgress|undefined;
+    if(object(rp)&&typeof rp.stage==="string"&&["search","read","synthesize","export"].includes(rp.stage)
+      &&Array.isArray(rp.searches)&&rp.searches.every(r=>object(r)&&typeof r.query==="string"&&typeof r.ok==="boolean"&&Number.isSafeInteger(r.count))
+      &&[rp.reads,rp.readSuccess,rp.sources,rp.queryTotal].every(v=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0)) researchProgress=rp as ResearchProgress;
+    return { ...(researchProgress?{researchProgress}:{}), id: row.id, requestKey: row.request_key, title: row.title, state: row.state as ReportJob["state"], formats: row.formats, completedFormats, notified: row.notified, artifacts };
   });
 }
 function credentials(owner: string): HeadersInit {
@@ -58,7 +65,7 @@ export async function listReportJobs(owner: string, conversationId: number, sign
   credentials(owner);
   return { enabled: body.enabled, jobs };
 }
-export async function actOnReportJob(owner: string, jobId: string, action: "retry" | "wake"): Promise<void> {
+export async function actOnReportJob(owner: string, jobId: string, action: "retry" | "wake" | "cancel"): Promise<void> {
   if (!uuid(jobId)) throw Error("无效导出任务");
   credentials(owner);
   // 先等待正在保存的正文和回执，再唤醒已有任务。账号可能在等待期间切换。

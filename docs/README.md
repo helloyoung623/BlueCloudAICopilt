@@ -93,12 +93,12 @@ Vercel 项目中的 chat 和 chat-resume 仍限制为 60 秒。Hobby 启用 Flui
 ### 可选：Vercel Queues（原独立 Worker 方式仍可用）
 
 - 默认保持关闭：只有同时配置 `AGENT_JOBS=1`、`AGENT_JOB_QUEUE=vercel` 且处于 Vercel 运行环境，才会提交 Vercel 队列通知。需要先应用原 jobs 迁移及附加的 `supabase/migrations/20261226141701_agent_job_queue_dispatch.sql`，数据库连接仍只在服务端；文件发布沿用原 Supabase 服务端配置。不再需要常驻 worker，但保留原 `--once` / `--watch` 恢复方式。不要在没有审核迁移与环境配置时启用。
-- SDK 锁定 `@vercel/queue@0.12.1`。普通 Node/Vite 项目使用 `QueueClient.handleNodeCallback(req,res)`；`vercel.json` 的 queue/v2beta 触发器把 `api/agent-job-consumer.mjs` 变成 Vercel 私有函数，普通本地服务不公开该路径。并发上限为 1，函数最大 60 秒；PDF 字体仍随函数打包。由于 [Hobby 函数数目限制](https://vercel.com/docs/functions/runtimes) 是 12 个，无框架项目的 `/api/agent-jobs` 在 Vercel 经 rewrite 进入现有 automation function，两个 handler 保持独立鉴权和原 API 契约，本地 Node 路由不变；私有 consumer 始终独立。Vercel SDK 在部署中使用平台 OIDC，不需将 Token 放进客户端或源码。
+- SDK 锁定 `@vercel/queue@0.12.1`。普通 Node/Vite 项目使用 `QueueClient.handleNodeCallback(req,res)`；`vercel.json` 的 queue/v2beta 触发器把 `api/agent-job-consumer.mjs` 变成 Vercel 私有函数，普通本地服务不公开该路径。并发上限为 1，函数最大 120 秒；公开调研的模型阶段最多 90 秒，并按租约和剩余执行时间收紧。PDF 字体仍随函数打包。由于 [Hobby 函数数目限制](https://vercel.com/docs/functions/runtimes) 是 12 个，无框架项目的 `/api/agent-jobs` 在 Vercel 经 rewrite 进入现有 automation function，两个 handler 保持独立鉴权和原 API 契约，本地 Node 路由不变；私有 consumer 始终独立。Vercel SDK 在部署中使用平台 OIDC，不需将 Token 放进客户端或源码。
 - 数据库先提交 job 和持久化通知标识，再发布消息；消息只包含 job UUID（没有报告原文、凭证、帐号信息）。收到通知的消费者只领取对应 job 的一步，保留原 120 秒数据库租约、版本屏障和文件字节检查。已经终态/被删除的 job 不重复执行，旧租约不能提交。非终态通过 SDK 的重投递推进（至少 5 秒延迟，退避时按数据库时间），正常中途 checkpoint 也会产生预期重投递，不能直接把平台重投递计数视为任务错误。
 - 发送失败或回执不明：API 返回 503 和已持久化的 job.id、`delivery: "pending"`；不能以新幂等键重新创建。用原 idempotency key 重试初始 POST，或所属账号发送 `POST /api/agent-jobs?id=<UUID>&action=wake` 恢复通知，消息使用相同发布幂等键。确认接受之前不标记已通知。确认后 24 小时内同 job 重复 wake 不需要重复发布；超过消息 TTL 后，wake 会生成新的通知标识。失败业务任务仍应使用原 retry 接口，retry 创建新的通知世代、保留已发布文件及未发布 checkpoint。队列接收成功不等于报告生成成功，以 GET job 状态为准。
 - **恢复边界**：数据库 job 是持久事实，即使 Vercel 通知发布失败、过期或旧部署被删除，也不删除未完成工作。但是 commit 后、尚未发送通知时进程硬退出，如果没有同键重试、人工 wake 或原独立 worker，就不会自动唤醒；本实现没有部署恢复定时器，不能承诺无人触发时自动清空积压。运维应监控未完成 job 和 dispatch_sent_at 并使用上述恢复方式。Vercel 消息默认和这里配置的 TTL 都为 24 小时；旧部署的已入队消息可能继续触发旧代码，停用前先处理积压并核对部署范围，必要时人工停止相应旧部署。
 - 费用以 Vercel [Queues 计价与限制](https://vercel.com/docs/queues/pricing) 为准：Hobby 当前包含首 100 万次 Queue API 操作；发布幂等键、消费者并发限制使对应操作按 2 倍计量；私有 push 函数的 CPU / 内存 / 调用仍独立计量，不是 100 万个免费完整任务。参考[官方 JS SDK](https://vercel.com/docs/queues/sdk)、[队列触发与安全](https://vercel.com/docs/queues/concepts)。
-- 本地验收使用 `node scripts/check-agent-jobs.mjs`，真实临时 Unix socket Postgres、模拟 Queue/Storage 传输和 Node worker；不链接 Vercel 或发真实消息。正式启用前仍需测试项目验证构建产物的私有触发、OIDC 权限和真实回调；本代码不将普通聊天或研究检索替换为后台执行，也不创建真实后台计划。
+- 本地验收使用 `node scripts/check-agent-jobs.mjs`，真实临时 Unix socket Postgres、模拟 Queue/Storage 传输和 Node worker；不链接 Vercel 或发真实消息。正式启用前仍需测试项目验证构建产物的私有触发、OIDC 权限和真实回调；普通聊天不替换为后台执行。明确公共调研入口可选开启，见 [后台可续跑调研方案](plans/2026-12-30-durable-public-research.md)，不创建真实后台计划。
 
 ### 可选：真实产品的后台报告导出入口
 
@@ -220,6 +220,23 @@ begin
       timeout_milliseconds := 120000
     );
   end loop;
+  -- Optional public research outbox recovery. Enable this block only after
+  -- reviewing/authorizing the long-research feature and verifying existing Cron.
+  if exists (
+    select 1 from bluecloud_jobs.runs
+    where state in ('queued','running') and available_at<=clock_timestamp()
+      and product_context ? 'researchProgress'
+      and (dispatch_sent_at is null or greatest(dispatch_sent_at,updated_at)<=clock_timestamp()-interval '15 minutes')
+  ) then
+    perform net.http_post(
+      url := regexp_replace((select decrypted_secret from vault.decrypted_secrets where name='bluecloud_scheduler_url'),
+        '[?]scheduler=tick$', '?scheduler=research-sweep'),
+      headers := jsonb_build_object('Content-Type','application/json','Authorization',
+        'Bearer '||(select decrypted_secret from vault.decrypted_secrets where name='bluecloud_scheduler_secret')),
+      body := '{}'::jsonb,
+      timeout_milliseconds := 120000
+    );
+  end if;
   -- Keep only one week of this specific heartbeat's operational logs.
   if extract(hour from now() at time zone 'UTC')=0 and extract(minute from now() at time zone 'UTC')=0 then
     delete from bluecloud_scheduler.runs where state in ('succeeded','failed','cancelled') and finished_at < now()-interval '8 days';
@@ -229,6 +246,8 @@ end $tick$;
 $job$);
 commit;
 ```
+
+现有生产 Cron 不会自动采用文档里的新命令。启用后台公开调研的无人值守恢复时，先确认该分钟级 Cron 已存在且运行正常、Vault URL 精确以 `?scheduler=tick` 结尾；管理员获授权后，仅更新原 Cron 的命令以包含标为 optional 的研究 outbox 条件（不增设第二个 Cron、不更换 Vault 秘钥）。验证 research-sweep 接口只返回通知计数，不执行模型或调度任务。若现有服务使用专用 `bluecloud_background` 数据库角色，还需审核并授权 `GRANT UPDATE(product_context) ON bluecloud_jobs.runs TO bluecloud_background`；文件内容与进度仍受既有 RLS 和服务器授权保护，不需要新表或迁移。没有完成这些实际生产配置和一次真实回调验收前，不应向用户承诺关闭客户端也能自动恢复初始通知失败。
 
 Pause the service by calling `bluecloud_scheduler.deactivate()`, unscheduling this specific job and disabling `AUTOMATION_SCHEDULER`; do not delete user automation tasks or their completed records. Never set a private scheduler secret as a public `VITE_` environment variable.
 Local verification: `node --test server/automation-scheduler.test.mjs` exercises the real Agent entry with mocked upstream; `node scripts/check-automation-scheduler.mjs` creates a disposable Unix-socket PostgreSQL database and checks actual SQL schedules, ownership, deduplication, lease recovery, results and cancellation. Neither contacts real models or Supabase.

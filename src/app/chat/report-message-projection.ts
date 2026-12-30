@@ -92,7 +92,7 @@ export function projectReportMessage(message: Message, ready: TaskArtifact[], kn
   return {...message,text, ...(text!==message.text?{html:undefined,plainText:reportPlainText(text)}:{}), artifacts};
 }
 
-export type ReportMessageProjection = { messages: readonly Message[]; pendingRows: ReadonlySet<number> };
+export type ReportMessageProjection = { messages: readonly Message[]; pendingRows: ReadonlySet<number>; researchRows?: ReadonlyMap<number,ReportJob> };
 export function projectReportMessages(messages: readonly Message[], data: {
   readyByKey: ReadonlyMap<string,TaskArtifact[]>;
   known: ReadonlySet<string>;
@@ -113,15 +113,18 @@ export function projectReportMessages(messages: readonly Message[], data: {
   });
   finish();
   const pendingRows=new Set<number>();
+  const researchRows=new Map<number,ReportJob>();
   let result: Message[]|undefined;
   for(const [requestKey,index] of anchors){
     const message=messages[index];
     const known=data.known.has(requestKey)||message.reportJobKey===requestKey;
     const ready=data.readyByKey.get(requestKey)??[];
+    const job=data.statusVerified?data.jobs?.find(job=>job.requestKey===requestKey):undefined;
+    if(job?.researchProgress)researchRows.set(index,job);
     if(data.pending.has(requestKey)||(message.reportJobKey===requestKey&&!data.checked&&!ready.length))pendingRows.add(index);
     if(!known)continue;
     result??=[...messages];
     result[index]=projectReportMessage(message,ready,known,data.statusVerified ? data.jobs?.find(job=>job.requestKey===requestKey) : undefined);
   }
-  return {messages:result??messages,pendingRows};
+  return {messages:result??messages,pendingRows,...(researchRows.size?{researchRows}:{})};
 }

@@ -9,7 +9,7 @@ grant usage on schema public,bluecloud_jobs,bluecloud_scheduler to bluecloud_bac
 -- columns; customer-facing API identity checks still scope each request.
 grant select on bluecloud_jobs.runs to bluecloud_background;
 grant insert(owner_id,request_key,fingerprint,payload,product_context) on bluecloud_jobs.runs to bluecloud_background;
-grant update(state,payload,files,pending,attempts,lease,available_at,updated_at,dispatch_id,dispatch_sent_at) on bluecloud_jobs.runs to bluecloud_background;
+grant update(state,payload,files,pending,attempts,lease,available_at,updated_at,dispatch_id,dispatch_sent_at,product_context) on bluecloud_jobs.runs to bluecloud_background;
 grant delete on bluecloud_jobs.runs to bluecloud_background;
 -- #181 product index reads only ready report metadata, never file body/hash.
 grant select(owner_id,file_id,ready,name,format,size_bytes,created_at) on public.bluecloud_generated_reports to bluecloud_background;

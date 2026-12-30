@@ -1,12 +1,20 @@
+import { advanceResearch, researchStepTimeout } from './durable-research.mjs'
 import { randomUUID } from 'node:crypto'
 import { validatedReport } from './cloud-generated-reports.mjs'
 import { renderReportFile, reportFileName } from './report-file.mjs'
 
 // Each claim advances at most one checkpoint. No model calls or arbitrary tool replay.
-export async function runStep(store, reports) {
+export async function runStep(store, reports, { research = advanceResearch } = {}) {
+  const startedAt=Date.now()
   const job = await store.claim()
   if (!job) return 'idle'
   try {
+    if(job.payload?.type==='public-research-v1'){
+      const timeout=researchStepTimeout(job,startedAt)
+      if(timeout<1000)throw Error('insufficient research lease')
+      const next=await research(job,{signal:AbortSignal.timeout(timeout)})
+      return await store.researchCheckpoint(job,next) ? 'research_advanced' : 'stale'
+    }
     if(job.product_context?.scheduledRunId&&!job.pending){
       if(typeof store.canRenderScheduled!=='function')throw Error('scheduled publication state unavailable')
       if(!await store.canRenderScheduled(job))return await store.cancel(job.owner_id,job.id)?'cancelled':'stale'

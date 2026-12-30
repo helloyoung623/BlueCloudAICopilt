@@ -16,7 +16,7 @@ export function jobPool(env = process.env) {
   return pool
 }
 
-const fields = "id,state,files,attempts,created_at,updated_at,case when pending is not null then 'publish' when payload is not null then 'render' end as step"
+const fields = "id,state,files,attempts,created_at,updated_at,case when pending is not null then 'publish' when payload->>'type'='public-research-v1' then payload->>'stage' when payload is not null then 'render' end as step"
 const fenced = "id=$1 and lease=$2 and state='running' and available_at > clock_timestamp()"
 
 export function jobStore(pool, { queueDispatch = false } = {}) {
@@ -57,6 +57,9 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
     // Internal scheduler uses its existing transaction so scope, queue row
     // and binding commit together. No other admission rules are changed.
     enqueueInTransaction,
+    findResearchByKey(owner,key,conversationId) {
+      return one("select id,state from bluecloud_jobs.runs where owner_id=$1 and request_key=$2 and product_context->>'conversationId'=$3 and product_context ? 'researchProgress'",[owner,key,String(conversationId)])
+    },
     findProductByKey(owner,key,conversationId) {
       return one("select id,state,payload from bluecloud_jobs.runs where owner_id=$1 and request_key=$2 and product_context->>'conversationId'=$3",
         [owner,key,String(conversationId)])
@@ -68,6 +71,7 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
       const { rows } = await pool.query(`
         select r.id,r.request_key,r.state,r.created_at,r.updated_at,r.product_context->>'title' as title,
           r.product_context->'formats' as formats,
+          r.product_context->'researchProgress' as research_progress,
           case when jsonb_typeof(r.files)='array' then jsonb_array_length(r.files) end as completed_count,
           (r.dispatch_sent_at is not null and r.dispatch_sent_at > clock_timestamp()-interval '1 day') as notified,
           coalesce((select jsonb_agg(jsonb_build_object('file_id',f.file_id,'name',f.name,'format',f.format,'size_bytes',f.size_bytes)
@@ -84,6 +88,7 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
           && new Set(formats).size === formats.length && Number.isInteger(completed_count)
           && completed_count >= 0 && completed_count <= formats.length
           && (row.state !== 'succeeded' || completed_count === formats.length)
+        if (!row.research_progress) delete row.research_progress
         return { ...row, ...(known ? { completed_formats: formats.slice(0,completed_count) } : {}) }
       })
     },
@@ -111,12 +116,27 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
     async canRenderScheduled(job) {
       return (await one('select bluecloud_scheduler.can_render_report_job($1) as ok',[job.id]))?.ok===true
     },
+    // Scheduler-only: recover accepted delivery that has stalled without
+    // progress, or a committed admission that never got its first queue ack.
+    // Do not wake terminal work or jobs with an active database lease.
+    async pendingResearchDispatch(limit=2) {
+      const bounded=Math.max(1,Math.min(2,Number.isInteger(limit)?limit:2))
+      const {rows}=await pool.query(`select id,owner_id,state from bluecloud_jobs.runs
+        where state in ('queued','running') and available_at<=clock_timestamp()
+          and product_context ? 'researchProgress'
+          and (dispatch_sent_at is null or
+            greatest(dispatch_sent_at,updated_at)<=clock_timestamp()-interval '15 minutes')
+        order by coalesce(dispatch_sent_at,created_at),id limit $1`,[bounded])
+      return rows
+    },
     async dispatch(owner,id) {
       // An accepted message has a finite 24-hour TTL. A new explicit wake
       // after that period may safely create another notification generation.
       const rotated = await one(`update bluecloud_jobs.runs set dispatch_id=gen_random_uuid(),dispatch_sent_at=null
         where owner_id=$1 and id=$2 and state in ('queued','running')
-          and dispatch_sent_at<=clock_timestamp()-interval '1 day'
+          and ((coalesce(product_context ? 'researchProgress',false)=false and dispatch_sent_at<=clock_timestamp()-interval '1 day') or
+            (product_context ? 'researchProgress' and dispatch_sent_at is not null and available_at<=clock_timestamp() and
+             greatest(dispatch_sent_at,updated_at)<=clock_timestamp()-interval '15 minutes'))
         returning id,dispatch_id,dispatch_sent_at`, [owner,id])
       return rotated ?? one(`select id,dispatch_id,dispatch_sent_at from bluecloud_jobs.runs
         where owner_id=$1 and id=$2 and state in ('queued','running')`, [owner,id])
@@ -141,6 +161,11 @@ export function jobStore(pool, { queueDispatch = false } = {}) {
         update bluecloud_jobs.runs r set state='running',attempts=attempts+1,lease=gen_random_uuid(),
           available_at=now()+interval '120 seconds',updated_at=now()
         from candidate where r.id=candidate.id returning r.*`, [id])
+    },
+    researchCheckpoint(job,next) {
+      return one(`update bluecloud_jobs.runs set payload=$3,product_context=jsonb_set(product_context,'{researchProgress}',$4::jsonb),
+        state='queued',lease=null,attempts=0,available_at=now(),updated_at=now() where ` + fenced +
+        " and payload->>'type'='public-research-v1' returning id", [job.id,job.lease,next.payload,next.progress])
     },
     checkpoint(job,file) {
       return one(`update bluecloud_jobs.runs set pending=$3,state='queued',lease=null,attempts=0,

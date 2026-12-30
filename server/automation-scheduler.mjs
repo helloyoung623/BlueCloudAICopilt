@@ -7,8 +7,9 @@ import { issueModelToken, safeEqual } from './model-access.mjs'
 import { loadModelSwitch } from './env.mjs'
 import { detectReportRequest,resolveReportPlan } from './report-intent.mjs'
 import { preparedReportPayload,reportJobProductEnabled } from './report-job-product.mjs'
-import { jobStore } from './agent-job-store.mjs'
-import { createJobNotifier } from './agent-job-queue.mjs'
+import { durableResearchEnabled } from './durable-research.mjs'
+import { jobPool,jobStore } from './agent-job-store.mjs'
+import { createJobNotifier,sweepResearchOutbox } from './agent-job-queue.mjs'
 import { recoverScheduledReport } from './scheduled-report-orchestration.mjs'
 import { assessWorkbenchRequest } from './workbench-clarify.mjs'
 import { schedulerPool,schedulerStore } from './automation-scheduler-store.mjs'
@@ -202,7 +203,14 @@ export async function runScheduledTick(store,execute=executeScheduledTask,{
   return await store.finish(job,result)
 }
 
-let store
+let store,researchStore
+function makeResearchOutboxStore(env){
+  if(!durableResearchEnabled(env))return null
+  if(researchStore)return researchStore
+  const pool=jobPool(env)
+  if(pool)researchStore=jobStore(pool,{queueDispatch:true})
+  return researchStore??null
+}
 export function createSchedulerHandler({env=process.env,makeStore=()=>{
   if(store)return store
   const pool=schedulerPool(env)
@@ -210,7 +218,7 @@ export function createSchedulerHandler({env=process.env,makeStore=()=>{
   const scheduledReports=env.AUTOMATION_REPORTS==='1'&&env.AGENT_JOBS==='1'&&reportJobProductEnabled(env)
   const reports=scheduledReports?jobStore(pool,{queueDispatch:true}):null
   store=schedulerStore(pool,{scheduledReports,reportJobs:reports,notifyReport:reports?createJobNotifier(reports):null});return store
-},execute=executeScheduledTask}={}) {
+},execute=executeScheduledTask,makeResearchStore=()=>makeResearchOutboxStore(env),sweepResearch=sweepResearchOutbox}={}) {
   const respond=(res,status,payload)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(payload))}
   return async(req,res)=>{
     const deadlineMs=Date.now()+SCHEDULED_EXECUTION_DEADLINE_MS
@@ -218,6 +226,15 @@ export function createSchedulerHandler({env=process.env,makeStore=()=>{
     const supplied=req.headers.authorization
     if(typeof supplied!=='string'||!safeEqual(supplied,'Bearer '+env.AUTOMATION_SCHEDULER_SECRET))return respond(res,401,{ok:false})
     if(req.method!=='POST')return respond(res,405,{ok:false})
+    if(new URL(req.url||'/', 'http://localhost').searchParams.get('scheduler')==='research-sweep'){
+      if(!durableResearchEnabled(env))return respond(res,404,{ok:false})
+      try{
+        const current=makeResearchStore()
+        if(!current)return respond(res,503,{ok:false})
+        const result=await sweepResearch(current)
+        return respond(res,result.unresolved?503:200,{ok:!result.unresolved,...result})
+      }catch{return respond(res,503,{ok:false})}
+    }
     const current=makeStore()
     if(!current)return respond(res,503,{ok:false})
     try {return respond(res,200,{ok:true,worked:await runScheduledTick(current,execute,{deadlineMs})})}

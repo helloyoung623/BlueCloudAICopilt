@@ -34,7 +34,7 @@ test('vercel.json: 独立 Node 函数显式获得复杂任务所需的 300 秒�
 
 test('Vercel report queue consumer is a private Node trigger with bounded concurrency and PDF assets', () => {
   const fn=config.functions['api/agent-job-consumer.mjs']
-  assert.equal(fn.maxDuration,60)
+  assert.equal(fn.maxDuration,120)
   assert.equal(fn.includeFiles,'server/**')
   assert.deepEqual(fn.experimentalTriggers,[{type:'queue/v2beta',topic:'bluecloud-report-job-v1',maxConcurrency:1,retryAfterSeconds:60}])
   assert.ok(!config.rewrites.some(r=>r.destination.includes('agent-job-consumer')))
