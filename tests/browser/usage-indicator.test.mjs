@@ -104,7 +104,7 @@ test("演示用量按提问递减、按阈值变色，耗尽后阻止提问并�
       }
       if (remaining > 0) {
         await sendMessage(page, "富文本示例");
-        await page.waitForFunction(() => !document.querySelector('button[aria-label="发送消息"] img[src="/assets/send-loading.svg"]'));
+        await page.waitForFunction(() => !document.querySelector('button[aria-label="发送消息"] img[data-icon-source="/assets/send-loading.svg"]'));
       }
     }
 

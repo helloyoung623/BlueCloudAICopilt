@@ -1,3 +1,4 @@
+import { FileUiIcon } from "./ui/file-ui-icon";
 import { getAttachmentIcon } from "./attachment-file-icon";
 import { usePreview } from "../preview/provider";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -161,8 +162,8 @@ export function AttachmentTile({
             onClick={() => onRemove?.(attachment.id)}
             className={`absolute -right-[8px] -top-[8px] z-10 flex size-[16px] cursor-pointer items-center justify-center border-0 bg-transparent p-[var(--bc-space-none)] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 ${hasError ? "opacity-100" : ""}`}
           >
-            <img src={removeIcon} alt="" width="16" height="16" className="block group-hover:hidden group-focus-within:hidden" />
-            <img src="/assets/attachment-remove-hover.svg" alt="" width="16" height="16" className="hidden group-hover:block group-focus-within:block" />
+            <FileUiIcon src={removeIcon} alt="" width="16" height="16" className="block group-hover:hidden group-focus-within:hidden" />
+            <FileUiIcon src="/assets/attachment-remove-hover.svg" alt="" width="16" height="16" className="hidden group-hover:block group-focus-within:block" />
           </button>
         )}
       </div>
@@ -181,7 +182,7 @@ export function AttachmentTile({
         <img src={attachment.previewUrl} alt="" className="size-[40px] shrink-0 rounded-[var(--bc-radius-4)] border border-[var(--bc-line-gray-light)] object-cover" />
       ) : (
         <span className="relative flex size-[32px] shrink-0 items-center justify-center">
-          <img src={attachment.icon ?? getAttachmentIcon(attachment.extension)} alt="" width="32" height="32" className="shrink-0" />
+          <FileUiIcon src={attachment.icon ?? getAttachmentIcon(attachment.extension)} alt="" width="32" height="32" className="shrink-0" />
           {attachment.badge && (
             <img src={attachment.badge} alt="" aria-hidden width="16" height="16" className="absolute bottom-0 right-0 z-[1] size-[16px]" />
           )}
@@ -191,7 +192,7 @@ export function AttachmentTile({
         <span className="truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{attachment.name}</span>
         {isPending ? (
           <span className="flex min-w-0 items-center gap-[var(--bc-space-4)] text-[length:var(--bc-font-size-default-s1)] leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-color-default)]">
-            <img src="/assets/attachment-loading.svg" alt="" width="16" height="16" className="shrink-0" />
+            <FileUiIcon src="/assets/attachment-loading.svg" alt="" width="16" height="16" className="shrink-0" />
             <span className="truncate">{label}</span>
           </span>
         ) : (
@@ -208,8 +209,8 @@ export function AttachmentTile({
           onClick={() => onRemove?.(attachment.id)}
           className={`absolute -right-[8px] -top-[8px] z-10 flex size-[16px] cursor-pointer items-center justify-center border-0 bg-transparent p-[var(--bc-space-none)] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 ${hasError ? "opacity-100" : ""}`}
         >
-          <img src={removeIcon} alt="" width="16" height="16" className="block group-hover:hidden group-focus-within:hidden" />
-          <img src="/assets/attachment-remove-hover.svg" alt="" width="16" height="16" className="hidden group-hover:block group-focus-within:block" />
+          <FileUiIcon src={removeIcon} alt="" width="16" height="16" className="block group-hover:hidden group-focus-within:hidden" />
+          <FileUiIcon src="/assets/attachment-remove-hover.svg" alt="" width="16" height="16" className="hidden group-hover:block group-focus-within:block" />
         </button>
       )}
     </div>

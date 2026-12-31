@@ -1,3 +1,4 @@
+import { SystemIcon } from "../components/ui/system-icon";
 import { SmallTip } from "../components/task-artifacts";
 import { useLocale } from "../i18n";
 import { useEffect, useRef, useState } from "react";
@@ -9,7 +10,7 @@ export function DictationButton({ kind, onClick, finishing = false, loading = fa
     <button type="button" aria-label={label} data-dictation={kind} aria-busy={finishing || undefined} disabled={finishing}
       onMouseDown={e => e.preventDefault()} onClick={onClick}
       className="flex size-[30px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-full)] border-0 bg-transparent p-0 outline-none hover:bg-[var(--bc-bg-gray-hover)] focus-visible:ring-2 focus-visible:ring-current">
-      <img src={loading ? "/assets/send-loading.svg" : `/assets/dictation-${kind}.svg`} alt="" width={16} height={16} className={loading ? "animate-spin" : "dark:invert"} />
+      <SystemIcon src={loading ? "/assets/send-loading.svg" : `/assets/dictation-${kind}.svg`} alt="" width={16} height={16} className={loading ? "animate-spin" : "dark:invert"} />
     </button>
   </SmallTip>;
 }

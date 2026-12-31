@@ -129,8 +129,8 @@ test("PDF 翻页和缩放，真实下载字节，拒绝错格式", async () => {
       assert.equal(await frame.$eval(".pdf-shell",el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)","PDF 渲染器底板透明，避免重复叠色");
       assert.deepEqual(await frame.$eval(".pdfViewer .page",el=>[getComputedStyle(el).boxShadow,getComputedStyle(el).borderImageSource]),["none","none"]);
       await frame.waitForFunction(() => Math.abs(document.querySelector(".pdfViewer .page").getBoundingClientRect().top-24)<1);
-      assert.equal(await page.$eval('[data-file-preview] [aria-label="上一页"] img',el=>el.getAttribute("src")),"/assets/preview-direction-up.svg");
-      const direction=await page.$eval('[data-file-preview] [aria-label="下一页"] img',el=>({src:el.getAttribute("src"),width:el.getBoundingClientRect().width,opacity:Number(getComputedStyle(el).opacity)}));
+      assert.equal(await page.$eval('[data-file-preview] [aria-label="上一页"] img',el=>(el.getAttribute("data-icon-source")??el.getAttribute("src"))),"/assets/preview-direction-up.svg");
+      const direction=await page.$eval('[data-file-preview] [aria-label="下一页"] img',el=>({src:(el.getAttribute("data-icon-source")??el.getAttribute("src")),width:el.getBoundingClientRect().width,opacity:Number(getComputedStyle(el).opacity)}));
       assert.equal(direction.src,"/assets/preview-direction-down.svg");assert.equal(direction.width,24);assert.ok(Math.abs(direction.opacity*.88-.6)<.001);
 
       await frame.waitForSelector(".linkAnnotation a");
@@ -220,9 +220,14 @@ test("模拟 Google 私有报告卡片、资料库和项目来源，拒绝迟到
     assert.equal(await page.$eval(preview(name), el => getComputedStyle(el).cursor), "pointer");
     assert.equal(await page.$('[data-file-preview] footer [aria-label="下载原文件"]'), null);
     assert.equal(await page.$eval('[data-file-preview] footer', el => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)");
-    assert.equal(await page.$eval('[data-file-preview] header [aria-label="下载原文件"] img', el => el.getAttribute('src')), "/assets/download-line-header.svg");
+    assert.equal(await page.$eval('[data-file-preview] header [aria-label="下载原文件"] img', el => (el.getAttribute('data-icon-source')??el.getAttribute('src'))), "/assets/download-line-header.svg");
     const headerIcons = await page.$$eval('[data-file-preview] header button img', async images => Promise.all(images.map(async img => {
-      const svg = new DOMParser().parseFromString(await (await fetch(img.src)).text(), 'image/svg+xml');
+      // Read the bytes of the actual displayed asset. A data URI is already
+      // present locally and need not be fetched through the offline guard.
+      const source = img.src.startsWith('data:image/svg+xml,')
+        ? decodeURIComponent(img.src.slice('data:image/svg+xml,'.length))
+        : await (await fetch(img.src)).text();
+      const svg = new DOMParser().parseFromString(source, 'image/svg+xml');
       const path = svg.querySelector('path[fill="black"]');
       const canvas = document.createElement('canvas'); canvas.width = canvas.height = 16;
       const ctx = canvas.getContext('2d'); ctx.fillStyle = 'white'; ctx.fillRect(0, 0, 16, 16); ctx.drawImage(img, 0, 0, 16, 16);
@@ -241,7 +246,7 @@ test("模拟 Google 私有报告卡片、资料库和项目来源，拒绝迟到
     const splitWidth = await page.$eval('[data-file-preview]', el => el.offsetWidth);
     await page.click('[data-file-preview] [aria-label="全屏"]');
     await page.waitForFunction(() => document.querySelector('[data-file-preview-wrap]').dataset.workbenchPanelFs === "on" && Math.abs(document.querySelector('[data-file-preview]').offsetWidth - document.querySelector('.chat-layout').offsetWidth) < 2);
-    assert.equal(await page.$eval('[data-file-preview] [aria-label="退出全屏"] img', el => el.getAttribute('src')), "/assets/taskpanel-expand.svg");
+    assert.equal(await page.$eval('[data-file-preview] [aria-label="退出全屏"] img', el => (el.getAttribute('data-icon-source')??el.getAttribute('src'))), "/assets/taskpanel-expand.svg");
     assert.equal(await page.$eval("[data-file-preview]", el => getComputedStyle(el).borderLeftColor), "rgba(0, 0, 0, 0)");
     assert.equal(await page.$('[data-file-preview] [aria-label="关闭预览"]'), null);
     assert.equal(frame.detached, false);
@@ -491,7 +496,7 @@ test("Google 私有 EML/真实 CFBF MSG 邮件阅读、原件及附件下载和�
           const attachedPdf=await (await page.$('[data-file-preview] iframe')).contentFrame();
           await attachedPdf.waitForSelector(".pdfViewer canvas");
           await attachedPdf.waitForFunction(()=>Math.abs(document.querySelector(".pdfViewer .page").getBoundingClientRect().top-24)<1);
-          assert.equal(await page.$eval('[data-file-preview] [aria-label="下一页"] img',el=>el.getAttribute("src")),"/assets/preview-direction-down.svg");
+          assert.equal(await page.$eval('[data-file-preview] [aria-label="下一页"] img',el=>(el.getAttribute("data-icon-source")??el.getAttribute("src"))),"/assets/preview-direction-down.svg");
           await page.click('[data-file-preview] header [aria-label="下载原文件"]');
           assert.deepEqual(await download("report.pdf"),makeMailPdf());
           await returnMail();
@@ -582,11 +587,11 @@ test("本地 Office Worker 切换工作表、幻灯片，拒绝宏文件", async
     const workbook = await open(page, "book.xlsx");
     await workbook.waitForSelector(".sheet-tab.active");
     assert.equal(await page.$("[data-file-preview] footer"), null);
-    assert.equal(await page.$eval('[data-file-preview] header [aria-label="下载原文件"] img', el => el.getAttribute("src")), "/assets/download-line-header.svg");
+    assert.equal(await page.$eval('[data-file-preview] header [aria-label="下载原文件"] img', el => (el.getAttribute("data-icon-source")??el.getAttribute("src"))), "/assets/download-line-header.svg");
     await workbook.click(".sheet-tab:not(.active)");
     await workbook.waitForFunction(() => document.querySelector(".sheet-tab.active")?.textContent === "Costs");
     const deck = await open(page, "deck.pptx");
-    assert.equal(await page.$eval('[data-file-preview] [aria-label="下一页"] img',el=>el.getAttribute("src")),"/assets/preview-direction-down.svg");
+    assert.equal(await page.$eval('[data-file-preview] [aria-label="下一页"] img',el=>(el.getAttribute("data-icon-source")??el.getAttribute("src"))),"/assets/preview-direction-down.svg");
     assert.equal(await page.$eval('[data-file-preview] footer', el => getComputedStyle(el).backgroundColor), "rgba(0, 0, 0, 0)");
     assert.ok(workbook.detached);
     await deck.waitForFunction(() => document.body.innerText.includes("Preview"));

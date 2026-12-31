@@ -94,7 +94,7 @@ test('项目与置顶项目两种折叠状态悬停箭头，离开恢复原图�
     const projectRows=['[data-sidebar-pinned-project="9001"]','[data-sidebar-drag-row="project:9002"]'];
     for(const selector of projectRows){
       const row=await page.waitForSelector(selector,{visible:true});
-      const asset=()=>row.$eval('img',e=>e.getAttribute('src'));
+      const asset=()=>row.$eval('img',e=>(e.getAttribute('data-icon-source')??e.getAttribute('src')));
       const rect=()=>row.$eval('img',e=>({x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y,w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height}));
       const before=await rect();assert.match(await asset(),/6bcaa.svg$/);
       await row.hover();assert.match(await asset(),/sidebar-project-chevron-right.svg$/);assert.deepEqual(await rect(),before);
@@ -118,14 +118,14 @@ test('空项目悬停保留文件夹，有任务才显示箭头（普通及置�
   await withPage(browser,app,async({page})=>{
     const normal='[data-sidebar-drag-row="project:9003"]';
     const row=await page.waitForSelector(normal,{visible:true});await row.hover();
-    assert.match(await row.$eval('img',e=>e.getAttribute('src')),/6bcaa.svg$/);
+    assert.match(await row.$eval('img',e=>(e.getAttribute('data-icon-source')??e.getAttribute('src'))),/6bcaa.svg$/);
     await row.$eval('button[aria-label="项目更多操作"]',e=>e.click());
     assert.ok(await clickText(page,'置顶此项目'));
     const pinned='[data-sidebar-pinned-project="9003"]';const pinnedRow=await page.waitForSelector(pinned,{visible:true});await pinnedRow.hover();
-    assert.match(await pinnedRow.$eval('img',e=>e.getAttribute('src')),/6bcaa.svg$/);
+    assert.match(await pinnedRow.$eval('img',e=>(e.getAttribute('data-icon-source')??e.getAttribute('src'))),/6bcaa.svg$/);
     assert.ok(await clickAria(page,'在客户调研中新建任务'));
     assert.ok(await sendMessage(page,'空项目变有任务验证'));
     await waitForText(page,'已收到：空项目变有任务验证',10000);await waitForIdle(page);
-    await pinnedRow.hover();await page.waitForFunction(s=>{const r=document.querySelector(s);return r?.querySelector('img')?.getAttribute('src')?.endsWith(r.getAttribute('aria-expanded')==='true'?'question-down.svg':'sidebar-project-chevron-right.svg')},{timeout:8000},pinned);
+    await pinnedRow.hover();await page.waitForFunction(s=>{const r=document.querySelector(s);return (r?.querySelector('img')?.getAttribute('data-icon-source')??r?.querySelector('img')?.getAttribute('src'))?.endsWith(r.getAttribute('aria-expanded')==='true'?'question-down.svg':'sidebar-project-chevron-right.svg')},{timeout:8000},pinned);
   },options);
 });

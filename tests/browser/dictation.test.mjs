@@ -83,14 +83,14 @@ test("听写：原始图标与交互、音量波形、取消保留草稿、完�
   assert.equal(await page.$eval(CHAT_TEXTAREA,el=>el.value),"草稿 完成文本");
   assert.equal(await page.$("[data-dictation-pending]"),null);
   assert.equal(await page.$eval(CHAT_TEXTAREA,el=>el.readOnly),false);
-  assert.equal(await page.$('[data-dictation=done] img[src="/assets/send-loading.svg"]'),null);
+  assert.equal(await page.$('[data-dictation=done] img[data-icon-source="/assets/send-loading.svg"]'),null);
   await page.evaluate(()=>window.dictationFixture.delay=true);
   const micBox=await page.$eval(mic,el=>el.getBoundingClientRect().left);
   await page.click(mic);await page.waitForSelector(done);
   assert.equal(await page.$eval(done,el=>el.getBoundingClientRect().left),micBox);
   await page.waitForFunction(()=>window.dictationFixture.count===3);
   await page.click(done);
-  await page.waitForSelector('[data-dictation=done] img[src="/assets/send-loading.svg"]');
+  await page.waitForSelector('[data-dictation=done] img[data-icon-source="/assets/send-loading.svg"]');
   assert.equal(await page.$eval(done,el=>el.disabled),true);
   await page.waitForSelector(mic);
   assert.equal(await page.$eval(mic,el=>el.getBoundingClientRect().left),micBox);

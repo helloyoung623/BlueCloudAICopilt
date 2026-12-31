@@ -3,6 +3,7 @@
 import { Toaster as Sonner } from "sonner";
 import type { ToasterProps } from "sonner";
 import "./sonner.css";
+import { ToastIcon } from "./toast-icon";
 
 const Toaster = ({ className, icons, toastOptions, ...props }: ToasterProps) => {
   return (
@@ -13,12 +14,12 @@ const Toaster = ({ className, icons, toastOptions, ...props }: ToasterProps) => 
       visibleToasts={1}
       className={["toaster", className].filter(Boolean).join(" ")}
       icons={{
-        success: <img src="/assets/3486a.svg" alt="" />,
-        error: <img src="/assets/c60ad.svg" alt="" />,
-        warning: <img src="/assets/ad55b.svg" alt="" />,
-        info: <img src="/assets/c6dca.svg" alt="" />,
-        loading: <img className="toast-loading-icon" src="/assets/afd96.svg" alt="" />,
-        close: <img src="/assets/ec4ff.svg" alt="" />,
+        success: <ToastIcon src="/assets/3486a.svg" alt="" />,
+        error: <ToastIcon src="/assets/c60ad.svg" alt="" />,
+        warning: <ToastIcon src="/assets/ad55b.svg" alt="" />,
+        info: <ToastIcon src="/assets/c6dca.svg" alt="" />,
+        loading: <ToastIcon className="toast-loading-icon" src="/assets/afd96.svg" alt="" />,
+        close: <ToastIcon src="/assets/ec4ff.svg" alt="" />,
         ...icons,
       }}
       toastOptions={{ closeButtonAriaLabel: "关闭提示", ...toastOptions }}

@@ -1,3 +1,4 @@
+import { SystemIcon } from "../components/ui/system-icon";
 import { cloudConversationAccount } from "../chat/cloud-conversations";
 import { logout } from "../login-session";
 import { forwardRef, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -119,7 +120,7 @@ function UsageIndicator({ suspended = false }: { suspended?: boolean }) {
             <button type="button" onClick={() => toast.info(t("用量中心暂未开放"))}
               className="flex shrink-0 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[2px] text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]">
               <span>{t("用量中心")}</span>
-              <img src="/assets/usage-center-external.svg" alt="" width="12" height="12" />
+              <SystemIcon src="/assets/usage-center-external.svg" alt="" width="12" height="12" />
             </button>
           </div>
           <div className="mt-[var(--bc-space-8)] h-[6px] overflow-hidden rounded-[var(--bc-radius-full)] bg-[#dcdcdc]">
@@ -324,7 +325,7 @@ const TaskOperationsMenu = forwardRef<HTMLDivElement, {
     >
       <div className="flex flex-col py-[var(--bc-space-4)]">
         <button type="button" role="menuitem" onClick={() => { onTogglePin(); onClose(); }} className={itemClassName}>
-          <img src={task.pinned ? "/assets/67fe6.svg" : "/assets/4363a.svg"} alt="" className="shrink-0" />
+          <SystemIcon src={task.pinned ? "/assets/67fe6.svg" : "/assets/4363a.svg"} alt="" className="shrink-0" />
           <span className={labelClassName}>{t(task.pinned ? "取消置顶" : "置顶此对话")}</span>
         </button>
         <button
@@ -333,7 +334,7 @@ const TaskOperationsMenu = forwardRef<HTMLDivElement, {
           onClick={() => { onRename(); onClose(); }}
           className={itemClassName}
         >
-          <img src="/assets/e2b81.svg" alt="" className="shrink-0" />
+          <SystemIcon src="/assets/e2b81.svg" alt="" className="shrink-0" />
           <span className={labelClassName}>{t("重命名")}</span>
         </button>
         <TaskProjectMoveMenu
@@ -344,11 +345,11 @@ const TaskOperationsMenu = forwardRef<HTMLDivElement, {
           onCreate={() => { onClose(); onCreateProject(); }}
         />
         <button type="button" role="menuitem" onClick={() => { onArchive(); onClose(); }} className={itemClassName}>
-          <img src="/assets/ae0d0.svg" alt="" className="shrink-0" />
+          <SystemIcon src="/assets/ae0d0.svg" alt="" className="shrink-0" />
           <span className={labelClassName}>{t("归档")}</span>
         </button>
         <button type="button" role="menuitem" onClick={() => { onDelete(); onClose(); }} className={itemClassName}>
-          <img src="/assets/5ff6b.svg" alt="" className="shrink-0" />
+          <SystemIcon src="/assets/5ff6b.svg" alt="" className="shrink-0" />
           <span className={labelClassName}>{t("删除")}</span>
         </button>
       </div>
@@ -382,7 +383,7 @@ function LogoutDialog({ open, onOpenChange, onConfirm }: {
                 aria-label={t("关闭退出登录弹窗")}
                 className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
-                <img src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
+                <SystemIcon src="/assets/search-dialog-close.svg" alt="" className="size-[20px]" />
               </button>
             </DialogClose>
           </div>
@@ -456,7 +457,7 @@ export function RenameTaskDialog({ open, onOpenChange, title: initialTitle, onSu
                   aria-label={t("关闭重命名弹窗")}
                   className="absolute right-0 top-0 flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
                 >
-                  <img src="/assets/f802d.svg" alt="" className="size-[16px]" />
+                  <SystemIcon src="/assets/f802d.svg" alt="" className="size-[16px]" />
                 </button>
               </DialogClose>
             </div>
@@ -1139,7 +1140,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             className="flex size-[24px] cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <span className="relative h-full min-w-px flex-1">
-              <img alt="" className="absolute inset-0 block size-full max-w-none" src={mobile ? "/assets/a8ef3.svg" : "/assets/0c886.svg"} />
+              <SystemIcon alt="" className="absolute inset-0 block size-full max-w-none" src={mobile ? "/assets/a8ef3.svg" : "/assets/0c886.svg"} />
             </span>
           </button>
           {/* search button */}
@@ -1150,7 +1151,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             className="flex size-[24px] cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <span className="relative h-full min-w-px flex-1">
-              <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/ed737.svg" />
+              <SystemIcon alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/ed737.svg" />
             </span>
           </button>
         </div>
@@ -1164,7 +1165,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             className="flex size-[24px] cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <span className="relative h-full min-w-px flex-1">
-              <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/ed737.svg" />
+              <SystemIcon alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/ed737.svg" />
             </span>
           </button>
           {/* sidebar toggle：桌面是折叠 icon，浮层抽屉是关闭 icon（Figma 9254:45576） */}
@@ -1175,7 +1176,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             className="flex size-[24px] cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <span className="relative h-full min-w-px flex-1">
-              <img alt="" className="absolute inset-0 block size-full max-w-none" src={mobile ? "/assets/automation-close.svg" : "/assets/0c886.svg"} />
+              <SystemIcon alt="" className="absolute inset-0 block size-full max-w-none" src={mobile ? "/assets/automation-close.svg" : "/assets/0c886.svg"} />
             </span>
           </button>
         </div>
@@ -1189,7 +1190,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           style={{ top: newChatTop }}
         >
           <span className="relative size-[16px] shrink-0">
-            <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/a4798.svg" />
+            <SystemIcon alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/a4798.svg" />
           </span>
           <span
             className={`min-w-px flex-1 truncate text-left  text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${
@@ -1246,7 +1247,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-[var(--bc-space-8)] text-left"
                   >
                     <span className="relative size-[16px] shrink-0">
-                      <img alt="" className="absolute inset-0 block size-full max-w-none" src={entry.icon} />
+                      <SystemIcon alt="" className="absolute inset-0 block size-full max-w-none" src={entry.icon} />
                     </span>
                     <span
                       className={`min-w-px flex-1 truncate text-left text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${
@@ -1263,7 +1264,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     onClick={() => removeNavWorkbench(entry.workbenchId as string)}
                     className="absolute right-[4px] top-1/2 flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] opacity-0 pointer-events-none transition-opacity hover:bg-[var(--bc-bg-gray-hover)] focus-visible:opacity-100 focus-visible:pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto"
                   >
-                    <img src="/assets/workbench-menu-unsubscribe.svg" alt="" className="size-[16px]" />
+                    <SystemIcon src="/assets/workbench-menu-unsubscribe.svg" alt="" className="size-[16px]" />
                   </button>
                 </div>
               );
@@ -1279,7 +1280,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 }`}
               >
                 <span className="relative size-[16px] shrink-0">
-                  <img alt="" className="absolute inset-0 block size-full max-w-none" src={entry.icon} />
+                  <SystemIcon alt="" className="absolute inset-0 block size-full max-w-none" src={entry.icon} />
                 </span>
                 <span
                   className={`min-w-px flex-1 truncate text-left text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${
@@ -1307,7 +1308,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             }`}
           >
             <span className="relative size-[16px] shrink-0">
-              <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/workbench-nav-more.svg" />
+              <SystemIcon alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/workbench-nav-more.svg" />
             </span>
             <span
               className={`min-w-px flex-1 truncate text-left text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${
@@ -1360,7 +1361,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     onClick={() => { setMoreNavOpen(false); onOpenWorkbench?.(entry.workbenchId as string); }}
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-[var(--bc-space-8)] text-left"
                   >
-                    <img src={entry.icon} alt="" className="size-[16px] shrink-0" />
+                    <SystemIcon src={entry.icon} alt="" className="size-[16px] shrink-0" />
                     {/* 默认文字撑满容器（取消按钮绝对定位、不占位）；hover 出行尾按钮时右侧留 30px 让位 */}
                     <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] group-hover:pr-[30px] ${rowActive ? "font-medium" : "font-normal"}`}>{entry.label}</span>
                   </button>
@@ -1371,7 +1372,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     onClick={() => removeNavWorkbench(entry.workbenchId as string)}
                     className="absolute right-[8px] top-1/2 flex size-[24px] -translate-y-1/2 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] opacity-0 pointer-events-none transition-opacity hover:bg-[var(--bc-bg-gray-hover)] focus-visible:opacity-100 focus-visible:pointer-events-auto group-hover:opacity-100 group-hover:pointer-events-auto"
                   >
-                    <img src="/assets/workbench-menu-unsubscribe.svg" alt="" className="size-[16px]" />
+                    <SystemIcon src="/assets/workbench-menu-unsubscribe.svg" alt="" className="size-[16px]" />
                   </button>
                 </div>
                 );
@@ -1393,7 +1394,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     navEntryActive(entry) ? "bg-[var(--bc-bg-gray-selected)] font-medium" : "font-normal hover:bg-[var(--bc-bg-gray-hover)]"
                   }`}
                 >
-                  <img src={entry.icon} alt="" className="size-[16px] shrink-0" />
+                  <SystemIcon src={entry.icon} alt="" className="size-[16px] shrink-0" />
                   <span className="min-w-0 flex-1 truncate">{entry.label}</span>
                 </button>
               ))}
@@ -1414,7 +1415,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 onClick={() => { setMoreNavOpen(false); setNavEditorOpen(true); }}
                 className="flex w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] py-[calc((44px_-_var(--bc-line-height-default-h2))_/_2)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
-                <img src="/assets/workbench-nav-custom.svg" alt="" className="size-[16px] shrink-0" />
+                <SystemIcon src="/assets/workbench-nav-custom.svg" alt="" className="size-[16px] shrink-0" />
                 <span className="whitespace-nowrap">{t("自定义导航")}</span>
               </button>
             </div>
@@ -1452,7 +1453,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
             aria-expanded={Boolean(pinnedSortAnchor)} data-sidebar-pinned-sort-trigger
             onClick={event => setPinnedSortAnchor(pinnedSortAnchor ? null : event.currentTarget)}
             className={`absolute right-[4px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] transition-opacity hover:bg-[var(--bc-bg-gray-hover)] focus-visible:opacity-100 focus-visible:pointer-events-auto ${pinnedSortAnchor ? "bg-[var(--bc-bg-gray-hover)]" : !itemDragging ? "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto" : "opacity-0 pointer-events-none"}`}>
-            <img src="/assets/workbench-nav-more.svg" alt="" className="size-[16px] opacity-[0.43]" />
+            <SystemIcon src="/assets/workbench-nav-more.svg" alt="" className="size-[16px] opacity-[0.43]" />
           </button>
           {pinnedSortAnchor && <PinnedSortMenu anchor={pinnedSortAnchor} mode={pinnedSort.mode}
             onSelect={mode => updatePinnedSort({ mode, order: mode === "manual" || pinnedSort.order.length ? manualOrder : [] })}
@@ -1486,7 +1487,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] overflow-hidden rounded-[var(--bc-radius-8)] py-[var(--bc-space-8)] pl-[var(--bc-space-12)] pr-[var(--bc-space-4)] text-left transition-colors ${isDragOrigin(key) ? "" : isActive ? "bg-[var(--bc-bg-gray-selected)]" : hoverBg(isHover)}`}
                   >
                     {showPinnedTaskIcon(entry, hasPinnedProject) && (
-                      <img src="/assets/sidebar-task-chat.svg" alt="" className={`shrink-0 ${dragOriginIcon(key)}`} />
+                      <SystemIcon src="/assets/sidebar-task-chat.svg" alt="" className={`shrink-0 ${dragOriginIcon(key)}`} />
                     )}
                     <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${dragOriginText(key)} ${isActive ? "font-medium" : "font-normal"}`}>
                       {item.title}
@@ -1547,7 +1548,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     }}
                     className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] overflow-hidden rounded-[var(--bc-radius-8)] py-[var(--bc-space-8)] pl-[var(--bc-space-12)] pr-[var(--bc-space-4)] text-left transition-colors ${isDragOrigin(key) ? "" : hoverBg(isHover)}`}
                   >
-                    <img src={projectRowIcon(isProjectExpanded, !mobile && projectTasks.length > 0 && isHover)} alt="" className={`shrink-0 ${dragOriginIcon(key)}`} />
+                    <SystemIcon src={projectRowIcon(isProjectExpanded, !mobile && projectTasks.length > 0 && isHover)} alt="" className={`shrink-0 ${dragOriginIcon(key)}`} />
                     <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${dragOriginText(key)}`}>
                       {project.name}
                     </span>
@@ -1581,7 +1582,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                           }}
                           className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
                         >
-                          <img src="/assets/49891.svg" alt="" />
+                          <SystemIcon src="/assets/49891.svg" alt="" />
                         </button>
                       </>
                     )}
@@ -1678,7 +1679,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               onClick={() => setCreateProjectOpen(true)}
               className={`absolute ${hasExpandedProjects ? "right-[36px]" : "right-[4px]"} top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)] transition-opacity ${itemDragging ? "opacity-0 pointer-events-none" : mobile ? "" : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto"}`}
             >
-              <img src="/assets/project-add.svg" alt="" className="shrink-0" />
+              <SystemIcon src="/assets/project-add.svg" alt="" className="shrink-0" />
             </button>
           )}
           {/* Figma 101:1826：有项目展开时，x=156 处出现「折叠所有项目」入口；全部收起后自行消失 */}
@@ -1690,7 +1691,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 onClick={() => setExpandedProjectIds(previous => new Set([...previous].filter(id => !visibleSidebarProjects.some(project => project.id === id))))}
                 className="absolute right-[4px] top-[3px] flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
               >
-                <img src="/assets/sidebar-collapse.svg" alt="" className="shrink-0" />
+                <SystemIcon src="/assets/sidebar-collapse.svg" alt="" className="shrink-0" />
               </button>
             </SmallTip>
           )}
@@ -1703,7 +1704,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               onClick={() => setCreateProjectOpen(true)}
               className="flex cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[3px] hover:bg-[var(--bc-bg-gray-hover)]"
             >
-              <img src="/assets/4fe43.svg" alt="" className="shrink-0" />
+              <SystemIcon src="/assets/4fe43.svg" alt="" className="shrink-0" />
               <span className="whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("新建项目")}</span>
             </button>
           </div>
@@ -1767,7 +1768,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     }}
                     className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] overflow-hidden rounded-[var(--bc-radius-8)] py-[var(--bc-space-8)] pl-[var(--bc-space-12)] pr-[var(--bc-space-4)] text-left transition-colors ${isDragOrigin(`project:${project.id}`) ? "" : isActiveProjectHome ? "bg-[var(--bc-bg-gray-selected)]" : hoverBg(isProjectHover)}`}
                   >
-                    <img src={projectRowIcon(isProjectExpanded, !mobile && projectTasks.length > 0 && isProjectHover)} alt="" className={`shrink-0 ${dragOriginIcon(`project:${project.id}`)}`} />
+                    <SystemIcon src={projectRowIcon(isProjectExpanded, !mobile && projectTasks.length > 0 && isProjectHover)} alt="" className={`shrink-0 ${dragOriginIcon(`project:${project.id}`)}`} />
                     <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${dragOriginText(`project:${project.id}`)}`}>
                       {project.name}
                     </span>
@@ -1812,7 +1813,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                           }}
                           className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
                         >
-                          <img src="/assets/49891.svg" alt="" />
+                          <SystemIcon src="/assets/49891.svg" alt="" />
                         </button>
                       </>
                     )}
@@ -2083,11 +2084,11 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               onClick={() => { setProfileMenuOpen(false); setMemoryPanelOpen(false); setMemoryOpen(true); }}
               className={`flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${memoryPanelOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
             >
-              <img src="/assets/7ba18.svg" alt="" className="size-[16px] shrink-0" />
+              <SystemIcon src="/assets/7ba18.svg" alt="" className="size-[16px] shrink-0" />
               <span className="min-w-0 flex-1 whitespace-nowrap font-normal text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("记忆")}</span>
               <span className="flex shrink-0 items-center gap-[var(--bc-space-4)]">
                 <span className="whitespace-nowrap font-normal text-[length:var(--bc-font-size-default-s1)] leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-secondary)]">{t(memoryEnabled ? "已开启" : "已关闭")}</span>
-                <img src="/assets/c29c9.svg" alt="" className="size-[16px] shrink-0" />
+                <SystemIcon src="/assets/c29c9.svg" alt="" className="size-[16px] shrink-0" />
               </span>
             </button>
             <button
@@ -2116,9 +2117,9 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               onClick={openLanguagePanel}
               className={`flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${languagePanelOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
             >
-              <img src="/assets/language-globe.svg" alt="" className="size-[16px] shrink-0" />
+              <SystemIcon src="/assets/language-globe.svg" alt="" className="size-[16px] shrink-0" />
               <span className="min-w-0 flex-1 whitespace-nowrap text-[color:var(--bc-content-primary)]">{t("语言")}</span>
-              <img src="/assets/c29c9.svg" alt="" className="size-[16px] shrink-0" />
+              <SystemIcon src="/assets/c29c9.svg" alt="" className="size-[16px] shrink-0" />
             </button>
             <button
               type="button"
@@ -2126,7 +2127,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               onClick={() => setProfileMenuOpen(false)}
               className="flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]"
             >
-              <img src="/assets/89936.svg" alt="" className="size-[16px] shrink-0" />
+              <SystemIcon src="/assets/89936.svg" alt="" className="size-[16px] shrink-0" />
               <span className="whitespace-nowrap font-normal text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("问题反馈")}</span>
             </button>
             <div className="mx-[var(--bc-space-8)] h-px bg-[var(--bc-line-gray-light)]" />
@@ -2136,7 +2137,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
               onClick={() => { setProfileMenuOpen(false); setLogoutConfirmOpen(true); }}
               className="flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] hover:bg-[var(--bc-bg-gray-hover)]"
             >
-              <img src="/assets/9a53a.svg" alt="" className="size-[16px] shrink-0" />
+              <SystemIcon src="/assets/9a53a.svg" alt="" className="size-[16px] shrink-0" />
               <span className="whitespace-nowrap font-normal text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("退出登录")}</span>
             </button>
           </div>
@@ -2154,7 +2155,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           className="w-[192px] rounded-[var(--bc-radius-12)] bg-white p-[var(--bc-space-16)] shadow-[0_0_12px_rgba(0,0,0,0.08)]"
         >
           <div className="flex h-[24px] items-center justify-between">
-            <img src="/assets/7ba18.svg" alt="" className="size-[24px] shrink-0" />
+            <SystemIcon src="/assets/7ba18.svg" alt="" className="size-[24px] shrink-0" />
             <button
               type="button"
               role="switch"
@@ -2202,7 +2203,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                 className={`flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] ${selected ? "font-medium" : "font-normal"}`}
               >
                 <span className="min-w-0 flex-1 whitespace-nowrap">{t(label)}</span>
-                {selected && <img src="/assets/language-selected.svg" alt="" className="size-[16px] shrink-0" />}
+                {selected && <SystemIcon src="/assets/language-selected.svg" alt="" className="size-[16px] shrink-0" />}
               </button>
             );
           })}
@@ -2228,7 +2229,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           <UserAvatar name={profile.displayName} seed={profile.avatarSeed} size={24} className="shrink-0" />
           <span className="min-w-0 w-fit grow-0 basis-auto truncate whitespace-nowrap text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{profile.displayName}</span>
           {((profileHovered && !itemDragging) || profileMenuOpen) && (
-            <img src="/assets/05ead.svg" alt="" className="shrink-0" />
+            <SystemIcon src="/assets/05ead.svg" alt="" className="shrink-0" />
           )}
         </button>
         <UsageIndicator suspended={itemDragging} />

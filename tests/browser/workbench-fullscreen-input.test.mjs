@@ -78,7 +78,7 @@ test("工作台全屏时收起导航：标题栏左侧出现展开侧边栏按�
       return {
         trigger: Boolean(trigger),
         label: trigger?.getAttribute("aria-label") ?? "",
-        icon: iconImg?.getAttribute("src") ?? "",
+        icon: iconImg?.getAttribute("data-icon-source") ?? iconImg?.getAttribute("src") ?? "",
         width: rect?.width ?? 0,
         height: rect?.height ?? 0,
         iconWidth: iconRect?.width ?? 0,
