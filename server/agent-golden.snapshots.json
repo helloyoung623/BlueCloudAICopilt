@@ -800,7 +800,7 @@
       {
         "model": "glm-4-flash",
         "tools": null,
-        "tool_choice": "auto",
+        "tool_choice": null,
         "max_tokens": null,
         "messages": [
           {
@@ -3236,7 +3236,7 @@
       {
         "model": "glm-4-flash",
         "tools": null,
-        "tool_choice": "auto",
+        "tool_choice": null,
         "max_tokens": null,
         "messages": [
           {
@@ -3978,9 +3978,10 @@
           "ok": false,
           "round": 1,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/story",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/story"
           }
         }
       },
@@ -4079,9 +4080,10 @@
           "ok": false,
           "round": 3,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/brief",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/brief"
           }
         }
       },
@@ -4526,7 +4528,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
-        "tool_choice": "auto",
+        "tool_choice": null,
         "max_tokens": null,
         "messages": [
           {
@@ -4592,7 +4594,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
-        "tool_choice": "auto",
+        "tool_choice": null,
         "max_tokens": 2048,
         "messages": [
           {
@@ -5395,9 +5397,10 @@
           "ok": false,
           "round": 1,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/story",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/story"
           }
         }
       },
@@ -5424,9 +5427,10 @@
           "ok": false,
           "round": 2,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/brief",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/brief"
           }
         }
       },
@@ -5614,7 +5618,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
-        "tool_choice": "auto",
+        "tool_choice": null,
         "max_tokens": 160,
         "messages": [
           {
@@ -5775,9 +5779,10 @@
           "ok": false,
           "round": 1,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/story",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/story"
           }
         }
       },
@@ -5804,9 +5809,10 @@
           "ok": false,
           "round": 2,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/brief",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/brief"
           }
         }
       },
@@ -5982,7 +5988,7 @@
       {
         "model": "glm-4-flash",
         "tools": null,
-        "tool_choice": "auto",
+        "tool_choice": null,
         "max_tokens": 160,
         "messages": [
           {
@@ -6134,9 +6140,10 @@
           "ok": false,
           "round": 1,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/story",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/story"
           }
         }
       },
@@ -6163,9 +6170,10 @@
           "ok": false,
           "round": 2,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/brief",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/brief"
           }
         }
       },
@@ -6353,7 +6361,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
-        "tool_choice": "auto",
+        "tool_choice": null,
         "max_tokens": 160,
         "messages": [
           {
@@ -6505,9 +6513,10 @@
           "ok": false,
           "round": 1,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/story",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/story"
           }
         }
       },
@@ -6534,9 +6543,10 @@
           "ok": false,
           "round": 2,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/brief",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/brief"
           }
         }
       },
@@ -6740,7 +6750,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
-        "tool_choice": "auto",
+        "tool_choice": null,
         "max_tokens": 160,
         "messages": [
           {
@@ -7252,9 +7262,10 @@
           "ok": false,
           "round": 1,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/story",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/story"
           }
         }
       },
@@ -7281,9 +7292,10 @@
           "ok": false,
           "round": 2,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/brief",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/brief"
           }
         }
       },
@@ -7511,7 +7523,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
-        "tool_choice": "auto",
+        "tool_choice": null,
         "max_tokens": 160,
         "messages": [
           {
@@ -7714,9 +7726,10 @@
           "ok": false,
           "round": 1,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/story",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/story"
           }
         }
       },
@@ -7743,9 +7756,10 @@
           "ok": false,
           "round": 2,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/brief",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/brief"
           }
         }
       },
@@ -7973,7 +7987,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
-        "tool_choice": "auto",
+        "tool_choice": null,
         "max_tokens": 160,
         "messages": [
           {
@@ -8125,9 +8139,10 @@
           "ok": false,
           "round": 1,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/story",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/story"
           }
         }
       },
@@ -8154,9 +8169,10 @@
           "ok": false,
           "round": 2,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/brief",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/brief"
           }
         }
       },
@@ -8384,7 +8400,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
-        "tool_choice": "auto",
+        "tool_choice": null,
         "max_tokens": 160,
         "messages": [
           {
@@ -8536,9 +8552,10 @@
           "ok": false,
           "round": 1,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/story",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/story"
           }
         }
       },
@@ -8637,9 +8654,10 @@
           "ok": false,
           "round": 3,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/brief",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/brief"
           }
         }
       },
@@ -8990,9 +9008,10 @@
           "ok": false,
           "round": 1,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/down",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/down"
           }
         }
       },
@@ -9170,7 +9189,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
-        "tool_choice": "auto",
+        "tool_choice": null,
         "max_tokens": 160,
         "messages": [
           {
@@ -9322,9 +9341,10 @@
           "ok": false,
           "round": 1,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/up",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/up"
           }
         }
       },
@@ -9351,9 +9371,10 @@
           "ok": false,
           "round": 2,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/reply",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/reply"
           }
         }
       },
@@ -9541,7 +9562,7 @@
       {
         "model": "deepseek-v4.1-flash-1017",
         "tools": null,
-        "tool_choice": "auto",
+        "tool_choice": null,
         "max_tokens": 160,
         "messages": [
           {
@@ -9693,9 +9714,10 @@
           "ok": false,
           "round": 1,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/story",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/story"
           }
         }
       },
@@ -9722,9 +9744,10 @@
           "ok": false,
           "round": 2,
           "output": {
-            "error": "工具执行失败",
-            "url": "https://example.com/brief",
-            "readStatus": "failed"
+            "code": "READ_TARGET",
+            "readStatus": "failed",
+            "error": "网址不符合公开网页访问规则；未读取正文，不得声称已读。",
+            "url": "https://example.com/brief"
           }
         }
       },
@@ -9912,7 +9935,7 @@
       {
         "model": "glm-4-flash",
         "tools": null,
-        "tool_choice": "auto",
+        "tool_choice": null,
         "max_tokens": 160,
         "messages": [
           {

@@ -100,3 +100,20 @@ export function detectIntent(text) {
 
   return { mode: 'chat', reason: 'default' }
 }
+
+// Positive, standalone text composition intent. This does NOT equate
+// the catch-all chat mode with authorization to skip evidence/planning.
+// The caller also proves no task history, attached evidence or bound data.
+// Unknown/mixed requests continue through normal structured planning.
+export function standaloneTextIntent(text) {
+  const raw=String(text??'').trim()
+  if(detectIntent(raw).mode!=='chat')return false
+  const definition=/^(?:请)?(?:(?:用一句话|简要|简单地?)?(?:解释|说明|介绍)(?:一下)?\s*)?(?:什么是|何谓)\s*([\p{L}\p{N}][\p{L}\p{N} ]{0,60})[？?。]?$/u.exec(raw)
+  const draft=/^(?:请|帮我)?(?:设计|拟写|构思)(?:一份|一个|一段)?([\p{L}\p{N} ]{1,55}(?:报|报告|方案|通知|文案|讲稿|草稿|模板|提纲|清单|列表|示例))[。]?$/u.exec(raw)
+    ??/^(?:请|帮我)?(?:写|撰写|给出|列出|生成)(?:一份|一个|一段)?([\p{L}\p{N} ]{1,55}(?:模板|草稿|提纲|清单|列表|示例))[。]?$/u.exec(raw)
+  const commonList=/^(?:请|帮我)?(?:列出|介绍)(?:一些|几个|常见的)?([\p{L}\p{N} ]{1,55}的常见[\p{L}\p{N} ]{1,20})[。]?$/u.exec(raw)
+  const subject=(definition??draft??commonList)?.[1]?.trim()
+  // Independent textual design/definition must not resolve a reference,
+  // request actual data, a file artifact, or append another action.
+  return !!subject&&!/(?:这|那|上述|上文|前面|本地|当前|今天|最新|本周|上周|本月|实际|真实|依据|根据|基于|资料|数据|我的|我们|你刚|附件|文件|目录|链接|然后|并且|同时|请|帮我|搜索|查找|读取|打开|生成|发送|执行|计算|统计|整理|对比|分析|下载|导出|保存|excel|word|pdf|ppt|xlsx|docx|csv)/iu.test(subject)
+}

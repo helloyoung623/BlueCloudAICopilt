@@ -1,7 +1,7 @@
 import { evidenceOfPage, publicToolProjection, relevantPassages } from './evidence-context.mjs'
 import { executionBudget } from './execution-budget.mjs'
 import { toolAccess } from './tool-authorization.mjs'
-import { readPage, validateTarget } from './web-reader.mjs'
+import { readPage, validateTarget, readFailure } from './web-reader.mjs'
 import { researchTaskProfile, forbidsAllWeb, forbidsWebResearch } from './research-task-profile.mjs'
 import { uniqueNewsResults } from './tools.mjs'
 
@@ -98,8 +98,8 @@ export async function readNewsArticles(ctx,state,{reader=readPage}={}) {
       try {
         const page=await reader(args.url,{signal:options.toolSignal,timeoutMs:options.searchTimeoutMs,maxTimeoutMs:profile.readTimeoutMs,maxChars:profile.pageChars,retainText:true})
         const excerpt=articleExcerpt(page,item,profile.excerptChars)
-        return excerpt?{ok:true,output:excerpt}:{ok:false,output:{error:'无法确认网页与该报道匹配，仅使用摘要'}}
-      } catch {return {ok:false,output:{error:'未能读取网页正文，仅使用摘要'}}}
+        return excerpt?{ok:true,output:excerpt}:{ok:false,output:readFailure({code:'READ_MISMATCH'})}
+      } catch(error) {return {ok:false,output:readFailure(error,options.toolSignal)}}
     })
   }))
   if(stopped())return {execution:budget.snapshot(),toolLog:log,next:'end'}
@@ -108,7 +108,7 @@ export async function readNewsArticles(ctx,state,{reader=readPage}={}) {
     const item=candidates[i],call=calls[i]
     const output=result.output
     ctx.emit('tool.result',{callId:call.id,name:'read_url',round,label:labels[i],ok:Boolean(result.ok),
-      output:result.ok?{url:item.url,characters:output.text.length,truncated:output.truncated}:output})
+      output:result.ok?{url:item.url,characters:output.text.length,truncated:output.truncated,readStatus:'article'}:{...output,readStatus:output?.readStatus??'failed'}})
     log.push({name:'read_url',ok:Boolean(result.ok),output,raw:call.function.arguments,newsArticle:true})
     conversation.push({role:'tool',tool_call_id:call.id,content:JSON.stringify(result.ok?publicToolProjection(output):output)})
   })

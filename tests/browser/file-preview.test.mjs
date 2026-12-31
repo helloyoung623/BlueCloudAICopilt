@@ -791,3 +791,54 @@ test("长 DOCX 无显式分页时按原纸张尺寸自动分页且保留完整�
     assert.equal(mock.calls.length, 0);
   }, options);
 });
+
+test("DOCX 初始自动适宽与面板调整", async () => {
+  await withPage(browser, app, async ({page,mock}) => {
+    const entries = await Promise.all([["portrait",11906,16838],["landscape",16838,11906],["wide",30000,12000]].map(async ([name,width,height])=>{
+      const bytes=await Packer.toBuffer(new Document({sections:[{properties:{page:{size:{width,height},margin:{top:1440,bottom:1440,left:1440,right:1440}}},children:[new Paragraph({text:"Synthetic "+name+" document"})]}]}));
+      return [name+".docx",bytes.toString("base64")];
+    }));
+    await upload(page, entries);
+    for(const [name] of entries) {
+      const frame=await open(page,name);
+      await frame.waitForSelector(".docx-page-frame section.docx");
+      await sleep(300);
+      const geometry=()=>frame.evaluate(()=>{const p=document.querySelector("section.docx"), v=document.querySelector(".docx-fit-viewer"), b=p.getBoundingClientRect(), w=v.getBoundingClientRect();return {left:b.left-w.left,right:w.right-b.right,width:b.width,viewport:v.clientWidth,scrollWidth:v.scrollWidth,style:p.style.transform,pageWidth:p.offsetWidth,innerWidth:innerWidth};});
+      const fit=async label=>{
+        const g=await geometry();
+        assert.ok(g.left>=13 && g.right>=13, label+" gutters: "+JSON.stringify(g));
+        assert.ok(g.scrollWidth<=g.viewport+1, label+" overflow: "+JSON.stringify(g));
+        assert.ok(Math.abs(g.width-Math.min(g.pageWidth,g.viewport-28))<2, label+" sizing: "+JSON.stringify(g));
+        return g;
+      };
+      await fit(name+" initial");
+      if(name==="wide.docx") {
+        const handle=await page.$('[aria-label="调整文件预览宽度"]');
+        const box=await handle.boundingBox();
+        await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+        await page.mouse.down();
+        await page.mouse.move(940,box.y+box.height/2,{steps:5});
+        await page.mouse.up();
+        await page.waitForFunction(()=>Math.abs(document.querySelector("[data-file-preview]").offsetWidth-500)<2);
+        await sleep(300);
+        await fit(name+" dragged");
+      }
+      await page.click('[data-file-preview] [aria-label="全屏"]');
+      await page.waitForFunction(() => document.querySelector("[data-file-preview-wrap]").dataset.workbenchPanelFs === "on");await sleep(300);await fit(name+" fullscreen");
+      await page.click('[data-file-preview] [aria-label="退出全屏"]');
+      await settled(page);await sleep(300);
+      await page.setViewport({width:640,height:800});await sleep(300);const narrow=await fit(name+" narrow");
+      await page.click('[data-file-preview] [aria-label="放大"]');
+      await sleep(300);
+      const zoomed=await geometry();
+      assert.ok(zoomed.width>narrow.width+5, name+" explicit zoom");
+      assert.ok(zoomed.scrollWidth>zoomed.viewport, name+" explicit zoom remains scrollable");
+      assert.match(await frame.evaluate(()=>document.querySelector("section.docx").textContent),/Synthetic/);
+      await page.click('[data-file-preview] [aria-label="缩小"]');
+      await sleep(300);
+      await fit(name+" zoom back to auto");
+      await page.setViewport({width:1440,height:900});await sleep(400);await settled(page);await close(page);
+    }
+    assert.equal(mock.calls.length,0);
+  },options);
+});

@@ -226,9 +226,10 @@ test("多轮工具先收起再显示进度，正文等待整个过程收起，�
     const session = await mock.waitForSession();
     const emit = (type, data) => session.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
     const tool = (round, label, ok = true) => {
-      const data = { round, name: "web_search", callId: label, label, icon: "search" };
+      const data = { round, name: label.startsWith("读取") ? "read_url" : "web_search", callId: label, label, icon: "search" };
       emit("tool.call", data);
-      emit("tool.result", { ...data, ok });
+      emit("tool.result", { ...data, ok,
+        ...(ok ? {output:{readStatus:"article"}} : {output:{code:"READ_DENIED",error:"内部合成诊断不能显示"}}) });
     };
     tool(0, "搜索行业新闻");
     tool(0, "搜索官网公告");
@@ -255,7 +256,8 @@ test("多轮工具先收起再显示进度，正文等待整个过程收起，�
     assert.ok(frames.some(([phase, text]) => phase === "live" && text.includes("搜索 2 次") && text.includes("接下来")));
     const buttons = '[data-process-phase="closed"] button';
     await page.click(buttons);
-    await waitForText(page, "读取竞品月报失败");
+    await waitForText(page, "读取竞品月报失败（网站拒绝公开访问）");
+    assert.doesNotMatch(await chatText(page), /READ_DENIED|内部合成诊断不能显示/);
     assert.ok(!(await chatText(page)).includes("搜索官网公告"));
     const [, first, second] = await page.$$(buttons);
     const arrowOpacity = () => first.evaluate(button => getComputedStyle(button.lastElementChild).opacity);

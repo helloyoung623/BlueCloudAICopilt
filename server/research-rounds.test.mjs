@@ -253,3 +253,24 @@ test('对比的客户维度不要求固定“典型客户”字样；不得把�
   assert.equal(r.insufficient,true)
   assert.match(r.limitation,/正文不足以确认.*典型客户/)
 })
+
+test('普通报告与自动化报告：原始来源失败后不把摘要当完成，替代授权来源有正文才收口',async()=>{
+ for(const scheduled of [false,true]){
+  const f=fixture('调研产品公开功能并附原始来源')
+  f.ctx.scheduled=scheduled;f.state.input.scheduled=scheduled
+  f.ctx.executionLimits={deep:false,pages:3,calls:12,supplementRounds:2}
+  f.ctx.reviewResearch=async()=>JSON.stringify({sufficient:true})
+  const attempts=[]
+  f.deps.reader=async url=>{
+   attempts.push(url)
+   if(attempts.length===1)throw Object.assign(Error('private network detail'),{code:'READ_DENIED'})
+   return {text:'替代已授权公开资料：产品具有文档编辑与多人协作功能。'}
+  }
+  const r=await f.run()
+  assert.equal(new Set(attempts).size,attempts.length)
+  assert.ok(r.log.some(t=>t.name==='read_url'&&!t.ok&&t.output.code==='READ_DENIED'))
+  assert.ok(r.log.some(t=>t.name==='read_url'&&t.ok))
+  assert.ok(r.sources.some(s=>s.body?.includes('替代已授权')))
+  assert.doesNotMatch(JSON.stringify(f.events),/private network detail/)
+ }
+})

@@ -80,6 +80,7 @@ export function mount(renderer: ViewerOptions["renderers"], worker: string, asse
     const root = createRoot(rootElement);
     const nav = initialPpt && pptxNative && workerUrl ? createPptNavigation(event.data,pptxNative,workerUrl,rootElement,page=>goToPage(page)) : undefined;
     const initialPdf = /\.pdf$/i.test(event.data.name);
+    const initialDocx = /\.docx$/i.test(event.data.name);
     let initialPdfReady = false, userInteracted = false, disposed = false;
     const markInteraction = () => { userInteracted = true; };
     if (initialPdf) for (const type of ["pointerdown","wheel","keydown"]) window.addEventListener(type,markInteraction,{once:true,capture:true});
@@ -88,8 +89,36 @@ export function mount(renderer: ViewerOptions["renderers"], worker: string, asse
     let stopEmailPresentation: (() => void) | undefined;
     let ready = false;
     let selectedPage = 1;
+    // The renderer has a 24% minimum zoom. Very wide paper may still exceed a
+    // narrow pane at that minimum. Correct only the native automatic fit, scaling
+    // the containing page frame (including its layout height), not the document.
+    // Explicit zoom remains entirely with the native zoom provider.
+    function fitWideDocx() {
+      if (!initialDocx) return;
+      const viewer = document.querySelector<HTMLElement>(".docx-fit-viewer");
+      const wrapper = viewer?.querySelector<HTMLElement>(".docx-wrapper");
+      if (!viewer || !wrapper) return;
+      const padding = getComputedStyle(wrapper);
+      const available = viewer.clientWidth - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight);
+      const zoom = ref.current?.getZoomState();
+      if (available <= 0 || !zoom) return;
+      const frames = wrapper.querySelectorAll<HTMLElement>(".docx-page-frame, .docx-flow-frame");
+      const firstPage = frames[0]?.firstElementChild as HTMLElement | undefined;
+      // Native zoom in then out can land at the fit scale but retain canReset
+      // due to floating-point rounding in its multiplier.
+      const nativeFit = firstPage?.offsetWidth ? Math.min(1,Math.max(zoom.minScale ?? 0.24,available / firstPage.offsetWidth)) : zoom.scale;
+      const atFit = !zoom.canReset || Math.abs(zoom.scale - nativeFit) < 0.0001;
+      for (const frame of frames) {
+        const nativeWidth = parseFloat(frame.style.width);
+        const ratio = atFit && nativeWidth > available + 0.5 ? String(Math.floor(available / nativeWidth * 1e6) / 1e6) : "";
+        if (frame.style.zoom !== ratio) frame.style.zoom = ratio;
+      }
+    }
+    const docxObserver = initialDocx ? new MutationObserver(scheduleUpdate) : undefined;
+    if (docxObserver) docxObserver.observe(rootElement,{subtree:true,attributes:true,attributeFilter:["style"],childList:true});
     function update(zoomReply = false) {
       if (!ready) return;
+      fitWideDocx();
       const nodes = pages();
       // Wide slides can leave part of the preceding page visible at the end.
       // Prefer the most visible page and keep the chosen page on a tie.
@@ -106,7 +135,11 @@ export function mount(renderer: ViewerOptions["renderers"], worker: string, asse
         }
       }
       const navigationWidth = nav?.update(nodes.length,selectedPage) ?? 0;
-      port.postMessage({ ready, navigationWidth, total: nodes.length, page: selectedPage, zoom: ref.current?.getZoomState()?.label, zoomReply });
+      const zoom = ref.current?.getZoomState();
+      const firstPage = initialDocx ? nodes[0] : undefined;
+      const correctedZoom = firstPage?.parentElement?.style.zoom && firstPage.offsetWidth
+        ? `${Math.round(firstPage.getBoundingClientRect().width / firstPage.offsetWidth * 100)}%` : zoom?.label;
+      port.postMessage({ ready, navigationWidth, total: nodes.length, page: selectedPage, zoom: correctedZoom, zoomReply });
     }
     let pending = false;
     function scheduleUpdate() {
@@ -135,6 +168,7 @@ export function mount(renderer: ViewerOptions["renderers"], worker: string, asse
         disposed = true;
         emailPort = undefined; selectedAttachment = undefined;
         stopEmailPresentation?.();
+        docxObserver?.disconnect();
         nav?.dispose();
         root.unmount();
         port.close();
@@ -146,8 +180,9 @@ export function mount(renderer: ViewerOptions["renderers"], worker: string, asse
       }
       scheduleUpdate();
     };
-    // The PPTX renderer already fits its slides to the pane. Avoid scaling twice.
-    if (/\.pptx$/i.test(event.data.name)) delete options.fit;
+    // DOCX and PPTX already fit their pages to the pane with their own zoom provider.
+    // A second generic fit ignores the native document gutters and can overflow.
+    if (/\.(?:docx|pptx)$/i.test(event.data.name)) delete options.fit;
     root.render(<FileViewer ref={ref} file={event.data} options={options} onStateChange={state => {
       if (state.error) port.postMessage({ error: true });
       if (state.ready) {

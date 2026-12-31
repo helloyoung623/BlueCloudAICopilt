@@ -298,3 +298,10 @@ test('fixed HTTP/network/empty model classifications are recorded with no raw pr
   assert.equal(row.modelFailure,undefined)
   assert.doesNotMatch(JSON.stringify(row),/PRIVATE/)
 })
+
+test('正文读取失败只记录固定类别计数，不记录URL、正文或原始错误',async()=>{
+ const [row]=await replay([['run.start'],['tool.result',{name:'read_url',ok:false,output:{readStatus:'failed',code:'READ_DENIED',error:'private'} }],['tool.result',{name:'read_url',ok:false,output:{readStatus:'failed',code:'private-secret'}}],['tool.result',{name:'read_url',ok:true,output:{readStatus:'article',url:'private'}}],['run.end']])
+ assert.deepEqual(row.readPages,{article:1,aggregate:0,failed:2})
+ assert.deepEqual(row.readFailures,{READ_DENIED:1,READ_UNKNOWN:1})
+ assert.doesNotMatch(JSON.stringify(row),/private/)
+})

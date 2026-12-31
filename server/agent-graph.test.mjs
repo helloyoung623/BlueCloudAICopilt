@@ -1127,3 +1127,35 @@ test('今日新闻阅读预算不足或用户禁止联网时零请求，已读�
   assert.equal(articleExcerpt({url:item.url,text:(item.title+item.summary).repeat(15)},item,4000),null)
   assert.equal(articleExcerpt({url:item.url,text:(item.title+item.summary).repeat(8)+' 登录后阅读。'},item,4000),null)
 })
+
+test('普通多对象研究已批量检索标志不阻止失败正文后的不同来源检索', async t => {
+  const query='合成办公工具功能比较'
+  const failedURL='https://example.org/one'
+  const requests=[]
+  t.mock.method(globalThis,'fetch',async (url)=>{
+    const u=new URL(url)
+    assert.equal(u.hostname,'news.google.com','仅使用合成检索输送，不联网')
+    requests.push(u.searchParams.get('q'))
+    return new Response('<rss><channel><item><title>合成替代资料</title><link>https://example.net/alternate</link><description>合成样例</description></item></channel></rss>')
+  })
+  const {ctx,ctxCalled}=fakeCtx({
+    toolRemainingMs:()=>120000,reportRemainingMs:()=>120000,
+    callModel:async ({tools})=>{
+      assert.equal(tools,undefined)
+      return {text:'<p>仅有检索摘要，尚未核实正文。</p>',textChunks:[],toolCalls:[]}
+    }
+  })
+  const state=initialChatState({lastUserContent:'联网调研合成办公工具甲与乙的功能区别',activeToolNames:['web_search']},[])
+  state.step=2
+  state.flags={...state.flags,comparison:{queries:[query]},researchChecked:true}
+  state.toolLog=[
+    {name:'web_search',ok:true,raw:JSON.stringify({query}),output:{query,results:[{title:'合成失败资料',url:failedURL,snippet:'合成摘要'}]}},
+    {name:'read_url',ok:false,raw:JSON.stringify({url:failedURL}),output:{code:'READ_TARGET',error:'未取得正文'}}
+  ]
+  state.collectedSources=[{title:'合成失败资料',url:failedURL,kind:'web'}]
+  const result=await buildChatGraph(ctx).invoke(state,{recursionLimit:RECURSION_LIMIT})
+  assert.equal(requests.length,1)
+  assert.match(requests[0],/官方资料/)
+  assert.equal(result.toolLog.filter(t=>t.name==='read_url').length,1)
+  assert.ok(ctxCalled.emit.some(e=>e.event==='run.end'))
+})

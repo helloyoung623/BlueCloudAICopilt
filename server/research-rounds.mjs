@@ -10,7 +10,7 @@ import { collectReportSources, reportSearchQuery } from './report-build.mjs'
 import { resolveSearchQueryTime } from './report-freshness.mjs'
 import { toolAccess } from './tool-authorization.mjs'
 import { TOOL_META, executeTool, validToolArgs, isBroadTodayNewsRequest } from './tools.mjs'
-import { enrichSources, readPage } from './web-reader.mjs'
+import { enrichSources, readPage, readFailure } from './web-reader.mjs'
 import { bodyCoverage } from './company-facts.mjs'
 import { companyResearchPlan, companyCoverage, companyQuery, companyCoverageNote } from './company-research-coverage.mjs'
 
@@ -153,9 +153,7 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
       const args={url},round=step++,callId='research-read-'+round,name='read_url',label='读取网页正文'
       ctx.emit('tool.call',{callId,name,label,icon:TOOL_META[name].icon,running:'正在'+label,round,args})
       const result = await budget.run(name, args, { searchTimeoutMs: Math.min(timeoutMs, remaining()) },
-        async (_, args, options) => ({
-          ok: true, output: await reader(args.url, { signal: options.toolSignal, timeoutMs: options.searchTimeoutMs, maxTimeoutMs:profile.readTimeoutMs, maxChars:profile.pageChars, question, retainText:true }),
-        }))
+        async (_, args, options) => {try{return {ok:true,output:await reader(args.url,{signal:options.toolSignal,timeoutMs:options.searchTimeoutMs,maxTimeoutMs:profile.readTimeoutMs,maxChars:profile.pageChars,question,retainText:true})}}catch(error){return {ok:false,output:readFailure(error,options.toolSignal)}}})
       finish?.(result)
       const status=result.ok&&result.output?.text?'article':result.output?.code==='READ_AGGREGATE'?'aggregate':'failed'
       const output={...result.output,url,readStatus:status}
@@ -171,7 +169,8 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
   if(company && !enabled)stopReason=stopped()?'stopped':!budget.remaining()||remaining()<1500?'budget':'unavailable'
   const facets = researchFacets(question)
   const crossSource=explicitCrossSource(question)
-  const needsOriginals=()=>crossSource&&originalCount(sources)<2
+  const requiredOriginals=crossSource?2:/(?:原始来源|原始资料|原始数据|原文链接|官方正文|官网正文|原文证据|读取正文|核对正文|真实正文)/u.test(question)?1:0
+  const needsOriginals=()=>originalCount(sources)<requiredOriginals
   const subject = base.replace(/^(?:调研|研究|分析)(?:一下)?/u, '').split(/的(?=.{0,6}(?:定价|市场|客户|价格|案例|风险))|[、，,]/)[0].trim() || base
   if (enabled && (market || industry || requirements)) {
     const preferred=evidenceRun.candidate(sources,attempted)
@@ -292,7 +291,7 @@ export async function researchRounds(ctx, state, { search = executeTool, reader 
   const missing = enabled && !company ? bodyGaps(facets,sources) : []
   if (missing.length) limitation += '已读取的正文不足以确认以下指标或案例：' + missing.join('、') + '。'
   const missingOriginals=enabled&&!company&&needsOriginals()
-  if(missingOriginals)limitation+='未取得两份不同的可读原文，无法完成跨来源核对。'
+  if(missingOriginals)limitation+=requiredOriginals===2?'未取得两份不同的可读原文，无法完成跨来源核对。':'未取得可读原文，不能确认原文之外的结论。'
   if(company){
     const coverage=companyCoverage(company,sources)
     if(stopped())stopReason='stopped'

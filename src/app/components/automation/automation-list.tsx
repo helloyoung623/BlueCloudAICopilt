@@ -123,6 +123,7 @@ export function AutomationView({ tasks, onTasksChange, onLaunchChat, onRunTask, 
           <div className="absolute top-[12px] left-[20px] z-30 flex items-center gap-[var(--bc-space-8)]">
             <button
               type="button"
+              data-sidebar-expand-trigger
               onClick={onSidebarToggle}
               aria-label={t("展开侧边栏")}
               className="relative flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]"

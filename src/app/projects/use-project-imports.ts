@@ -18,7 +18,7 @@ export function useProjectImports({
   setProjects: React.Dispatch<React.SetStateAction<ProjectItem[]>>;
   modeSwitchSeq: React.MutableRefObject<number>;
   projectsRef: React.MutableRefObject<ProjectItem[]>;
-  persistProjects: (demo: boolean, list: ProjectItem[]) => boolean;
+  persistProjects: (demo: boolean, list: ProjectItem[], notify?: boolean) => boolean;
 }) {
   // TaskPanel（文件导入悬浮面板，9753:63653）：状态提到根组件，切换页面不中断；
   // 记录累加不清空，仅在「项目」「资料库」两个导航内展示
@@ -26,7 +26,7 @@ export function useProjectImports({
   const [importCollapsed, setImportCollapsed] = useState(false);
   // The row owns its pending operation, including scheduled work and an
   // in-flight upload. Removing the UI alone must never leave a late import.
-  type ImportAttempt = { timer: number | null; controller: AbortController; batchId?: string; settled: boolean; publishing: boolean };
+  type ImportAttempt = { timer: number | null; controller: AbortController; publishing: boolean };
   const importAttemptsRef = useRef(new Map<string, ImportAttempt>());
 
   // 导入完成的文件写入该任务的目标项目「来源」；经 ref 转发保证读到最新状态
@@ -64,26 +64,6 @@ export function useProjectImports({
     setImportTasks(current => current?.map(item => item.id === task.id ? { ...item, status: "failed" as const, failKind: "upload" as const } : item) ?? null);
   };
 
-  // 一批导入的进度：等这一批每个文件都「真的提交并写进来源」后，才提示已添加几个。
-  // 之前用固定延时直接提示「已添加 N 个」，内容提交失败时也会跳出来，属于谎报成功。
-  const importBatchesRef = useRef(new Map<string, { pending: number; ok: number }>());
-  const settleImportBatch = (batchId: string | undefined, ok: boolean) => {
-    if (!batchId) return;
-    const batch = importBatchesRef.current.get(batchId);
-    if (!batch) return;
-    batch.pending -= 1;
-    if (ok) batch.ok += 1;
-    if (batch.pending > 0) return;
-    importBatchesRef.current.delete(batchId);
-    if (batch.ok) toast.success(`已添加 ${batch.ok} 个文件到来源`);
-  };
-
-  const settleAttempt = (attempt: ImportAttempt, ok: boolean) => {
-    if (attempt.settled) return;
-    attempt.settled = true;
-    settleImportBatch(attempt.batchId, ok);
-  };
-
   // 串行化「提交内容 → 追加来源 → 落盘」整段：并发导入若各自读同一份 projectsRef 快照，
   // 再用 setProjects(具体值) 写回，后完成的会覆盖先完成的，导致丢文件。用 Promise 链保证
   // 每次追加都基于上一次刚写入的最新状态，且写入期间不会插入另一批的落盘。
@@ -95,7 +75,7 @@ export function useProjectImports({
     const owner=demo ? null : cloudConversationAccount();
     if (!owner) return commitFileContents(files);
     // Ensure the project already exists in the cloud, then stage bytes and only publish metadata after confirmation.
-    if (!(await flushCloudProjects()) || cloudConversationAccount()!==owner || signal?.aborted) return {saved:[],failures:files.map(f=>f.name)};
+    if (!(await flushCloudProjects(false)) || cloudConversationAccount()!==owner || signal?.aborted) return {saved:[],failures:files.map(f=>f.name)};
     const saved: ProjectFile[] = [], failures:string[]=[];
     for(const file of files) {
       if (cloudConversationAccount()!==owner || getDemoMode() || signal?.aborted) { failures.push(file.name); continue; }
@@ -105,11 +85,11 @@ export function useProjectImports({
       } else if (file.url && /^https?:\/\//i.test(file.url)) saved.push(file);
       else failures.push(file.name);
     }
-    if(failures.length&&!signal?.aborted) toast.error("项目文件未能保存到云端（单个文件最大 2.5 MB），请重试",{id:"project-cloud-upload-failed"});
+
     return {saved,failures};
   };
-  const commitProjectsNow = (demo:boolean,list:ProjectItem[]) =>
-    !demo && cloudConversationAccount() ? saveCloudProjectsNow(list) : Promise.resolve(persistProjects(demo,list));
+  const commitProjectsNow = (demo:boolean,list:ProjectItem[],notify=true) =>
+    !demo && cloudConversationAccount() ? saveCloudProjectsNow(list,notify) : Promise.resolve(persistProjects(demo,list,notify));
 
   // 单个文件延时后写入来源。
   // 真实模式的关键顺序：先把内容真正提交进浏览器文件库/内联（等事务 oncomplete 或内联读取完成），
@@ -117,35 +97,29 @@ export function useProjectImports({
   // 任何一步失败就如实标成失败，绝不先显示成「已添加」。
   const finishImportedFile = async (task: ImportTask, file: PickedFile, attempt: ImportAttempt) => {
     const signal = attempt.controller.signal;
-    if (signal.aborted) { settleAttempt(attempt,false); return; }
+    if (signal.aborted) return;
     const demo = getDemoMode();
     const switchSeq = modeSwitchSeq.current;
     if (task.localUpload) {
       const result = await commitDirectUpload(task.projectId, createCloudSourceFiles([file], { demo: false }), attempt);
       if (signal.aborted || result.stale || getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) {
-        settleAttempt(attempt, false);
         return;
       }
       if (!result.added.length) {
         markImportFailed(task);
-        if (!result.saveFailed) toast.error(`${file.name} 内容未能保存，未加入来源`);
-        settleAttempt(attempt, false);
         return;
       }
       setImportTasks(current => current?.map(item => item.id === task.id ? { ...item, status: "done" } : item) ?? null);
-      settleAttempt(attempt, true);
       return;
     }
     if (demo) {
       setImportTasks(current => current?.map(item => item.id === task.id ? { ...item, status: "done" } : item) ?? null);
       appendSourcesRef.current([file], task.projectId);
-      settleAttempt(attempt, true);
+
       return;
     }
     if (!hasContent(file)) {
       markImportFailed(task);
-      toast.error(`${task.name} 没有可保存的内容，未加入来源`, { id: "import-content-missing" });
-      settleAttempt(attempt, false);
       return;
     }
     // 内容提交本身也进串行链：并发的多次提交不会同时改写同一份项目数据。
@@ -175,7 +149,7 @@ export function useProjectImports({
       // Once durable project metadata is being saved, this operation cannot
       // honestly promise cancellation; don't delete a possibly committed file.
       attempt.publishing=true;
-      if (!await commitProjectsNow(demo,next)) return false;
+      if (!await commitProjectsNow(demo,next,false)) return false;
       if (getDemoMode()!==demo || modeSwitchSeq.current!==switchSeq) return false;
       const current=projectsRef.current===base?next:appendCommittedSources(projectsRef.current,task.projectId,saved,demo);
       if(!current) return false;
@@ -187,17 +161,13 @@ export function useProjectImports({
 
     // 等待期间切过模式：不碰任何状态、也不提示成功（导入面板已被切模式流程清空）。
     if (signal.aborted || getDemoMode() !== demo || modeSwitchSeq.current !== switchSeq) {
-      settleAttempt(attempt, false);
       return;
     }
     if (!committed) {
       markImportFailed(task);
-      toast.error(`${task.name} 未能保存，请重试`, { id: "import-content-missing" });
-      settleAttempt(attempt, false);
       return;
     }
     setImportTasks(current => current?.map(item => item.id === task.id ? { ...item, status: "done" } : item) ?? null);
-    settleAttempt(attempt, true);
   };
 
   // 项目详情「上传文件」入口的原子提交。和导入面板共用同一条串行链：
@@ -229,9 +199,8 @@ export function useProjectImports({
       // 先真正落盘，成功才把文件加入界面：写失败就不加入来源、明确告知失败。
       const base=projectsRef.current;
       if(attempt)attempt.publishing=true;
-      if (!await commitProjectsNow(demo, next)) {
-        // persistProjects 已提示「项目数据保存失败」：标出来，让调用方不要再用
-        // 「内容未能保存」把这条更具体的失败原因顶掉（全局同时只保留一条 toast）。
+      if (!await commitProjectsNow(demo, next, !attempt)) {
+        // 上传面板显示失败；面板外调用保留原有持久化通知。
         return { added: [], failed: [...failures, ...saved.map(file => file.name)], stale: false, saveFailed: true };
       }
       if(getDemoMode()!==demo || modeSwitchSeq.current!==switchSeq) return {added:[],failed:[],stale:true};
@@ -277,18 +246,16 @@ export function useProjectImports({
     return await (importCommitChain.current = importCommitChain.current.then(run, run)) as boolean;
   };
 
-  const scheduleImport = (task: ImportTask, file: PickedFile, delay: number, batchId?: string) => {
+  const scheduleImport = (task: ImportTask, file: PickedFile, delay: number) => {
     if (importAttemptsRef.current.has(task.id)) return;
-    const attempt: ImportAttempt = { timer: null, controller: new AbortController(), batchId, settled:false, publishing:false };
+    const attempt: ImportAttempt = { timer: null, controller: new AbortController(), publishing:false };
     importAttemptsRef.current.set(task.id, attempt);
     attempt.timer = window.setTimeout(() => {
       attempt.timer = null;
       void finishImportedFile(task, file, attempt).catch(() => {
         if (!attempt.controller.signal.aborted) {
           markImportFailed(task);
-          toast.error(`${task.name} 未能保存，请重试`);
         }
-        settleAttempt(attempt,false);
       }).finally(() => {
         if (importAttemptsRef.current.get(task.id) === attempt) importAttemptsRef.current.delete(task.id);
       });
@@ -307,7 +274,6 @@ export function useProjectImports({
       attempt.controller.abort();
       if (attempt.timer !== null) window.clearTimeout(attempt.timer);
       importAttemptsRef.current.delete(id);
-      settleAttempt(attempt,false);
     }
     importContentRef.current.delete(id);
     setImportTasks(current => {
@@ -321,10 +287,7 @@ export function useProjectImports({
     if (task?.status !== "failed" || importAttemptsRef.current.has(id)) return;
     const content = importContentRef.current.get(id) ?? { name: task.name, size: task.size };
     // 真实模式没有内容就不重试：重试成功只会往来源里塞一个读不出内容的条目。
-    if (!getDemoMode() && !hasContent(content)) {
-      toast.error(`${task.name} 没有可保存的内容，未加入来源`, { id: "import-content-missing" });
-      return;
-    }
+    if (!getDemoMode() && !hasContent(content)) return;
     setImportTasks(current => current?.map(item => item.id === id ? { ...item, status: "uploading", failKind: undefined } : item) ?? null);
     scheduleImport(task, content, 1500);
   };
@@ -334,10 +297,7 @@ export function useProjectImports({
     if (!failed.length) return;
     const demo = getDemoMode();
     const retryable = failed.filter(task => demo || hasContent(importContentRef.current.get(task.id) ?? { name: task.name, size: task.size }));
-    if (!retryable.length) {
-      toast.error("这些文件没有可保存的内容，未加入来源", { id: "import-content-missing" });
-      return;
-    }
+    if (!retryable.length) return;
     setImportTasks(current => current?.map(item => retryable.some(task => task.id === item.id) ? { ...item, status: "uploading", failKind: undefined } : item) ?? null);
     retryable.forEach((task, index) => scheduleImport(
       task,
@@ -350,29 +310,22 @@ export function useProjectImports({
     // 演示两种失败态（9544:34251）的规则已抽到 projects/project-files.ts
     const demo = getDemoMode();
     // 真实模式没有内容（既没有 blob 也没有 url）的文件不算导入成功：
-    // 只复制名称和大小后提示「已添加」属于谎报，这里直接标成失败并明确提示。
+    // 只复制名称和大小不算导入成功；直接显示面板失败行。
     const contentless = demo ? [] : files.filter(file => !hasContent(file)).map(file => file.name);
     const tasks: ImportTask[] = buildImportTasks(files, source, projectId).map(task =>
       contentless.includes(task.name) ? { ...task, status: "failed" as const, failKind: "upload" as const } : task);
     setImportCollapsed(false);
     // 记录累加：新批次追加在已有记录之后，不覆盖上一批（面板关闭时为 null，等同新建列表）
     setImportTasks(current => [...(current ?? []), ...tasks]);
-    const scheduled = tasks.filter(task => task.status === "uploading");
-    const batchId = `import-batch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    if (scheduled.length) importBatchesRef.current.set(batchId, { pending: scheduled.length, ok: 0 });
+
     tasks.forEach((task, index) => {
       importContentRef.current.set(task.id, files[index]);
       if (task.status !== "uploading") return;
-      scheduleImport(task, files[index], source === "local" ? 0 : 1200 + index * 600, batchId);
+      scheduleImport(task, files[index], source === "local" ? 0 : 1200 + index * 600);
     });
-    // 没有内容的文件立刻说清楚，不等本批其它文件跑完。
-    if (contentless.length) {
-      toast.error(`${contentless.slice(0, 2).join("、")}${contentless.length > 2 ? ` 等 ${contentless.length} 个文件` : ""}没有可保存的内容，未加入来源`, { id: "import-content-missing" });
-    }
   };
 
   const clearImportAttempts = () => {
-    importBatchesRef.current.clear();
     for(const attempt of importAttemptsRef.current.values()){
       attempt.controller.abort();
       if(attempt.timer!==null)window.clearTimeout(attempt.timer);

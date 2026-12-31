@@ -212,10 +212,11 @@ test("事务没提交就不算保存：明确提示且不写入来源", { timeou
 
     await uploadSource(page, filePath);
     await page.waitForSelector('section[aria-label="文件导入面板"]');
-    await waitForText(page, "内容未能保存", 20000);
+    await page.waitForSelector('[data-import-status="failed"]', {timeout:20000});
     assert.match(await page.$eval('section[aria-label="文件导入面板"]',panel=>panel.innerText),/上传失败/);
     const text = await page.evaluate(() => document.body.innerText);
-    assert.match(text, /bluecloud-transaction-abort\.pdf 内容未能保存/, "必须明确说明这个文件没保存");
+    assert.match(await page.$eval('[data-import-status="failed"]',row=>row.innerText), /bluecloud-transaction-abort\.pdf[\s\S]*上传失败/, "面板必须明确显示该文件失败");
+    assert.doesNotMatch(text, /内容未能保存|未能保存，请重试/, "失败不重复弹Toast");
     assert.doesNotMatch(text, /已添加 1 个文件到来源/, "不能提示导入成功");
     // 导入面板会列出这条失败记录（含文件名），所以只断言「来源表格」里没有它。
     const sourceTable = await page.evaluate(() => document.querySelector('[data-project-files="sources"]')?.innerText ?? "");
@@ -446,9 +447,10 @@ test("项目数据写入失败时不提示导入成功，文件不进入来源",
     await uploadSource(page, filePath);
 
     // 写失败必须明确提示，且绝不能提示「已添加」。
-    await waitForText(page, "保存失败", 20000);
+    await page.waitForSelector('[data-import-status="failed"]', {timeout:20000});
+    assert.match(await page.$eval('[data-import-status="failed"]',row=>row.innerText), /bluecloud-save-fail\.txt[\s\S]*上传失败/);
     const body = await page.evaluate(() => document.body.innerText);
-    assert.doesNotMatch(body, /已添加 1 个文件到来源/, "项目数据写失败时不能提示导入成功");
+    assert.doesNotMatch(body, /项目数据保存失败|内容未能保存|已添加 1 个文件到来源/, "项目数据写失败时不能提示导入成功");
     const stored = await readRealFiles(page);
     assert.equal(stored.find(file => file.name === "bluecloud-save-fail.txt"), undefined, "写失败的文件不能进入来源");
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
@@ -672,6 +674,7 @@ test("导入面板：移除进行中及失败项只影响对应记录，重试�
   await sleep(3000); // both original timers and retried import had time to finish.
   const current=await page.$$eval(panel+' [data-import-task]',rows=>rows.map(r=>({status:r.dataset.importStatus,name:r.querySelector('span.min-w-0>span').textContent,remove:!!r.querySelector('button[aria-label^="移除附件"]')})));
   assert.equal(current.length,2);assert.ok(current.every(r=>r.status==='done'&&!r.remove));
+  assert.equal(await page.$$eval('[data-sonner-toast]',rows=>rows.filter(r=>/已添加 .* 文件到来源|未能保存|保存失败/.test(r.textContent)).length),0);
   const files=await readRealFiles(page);const actual=files.filter(f=>f.projectName===name).map(f=>f.name).sort();
   assert.deepEqual(actual,current.map(r=>r.name).sort());
   assert.ok(!actual.includes(cancelled.name)&&!actual.includes(failed.name));

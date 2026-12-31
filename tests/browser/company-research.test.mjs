@@ -115,3 +115,35 @@ test('真实Chrome：财务比较只有检索摘要时，聊天和报告均明�
     assert.deepEqual(errors,[])
   },{isolated:true,skipSplash:true})
 })
+
+test('明确指定网页不可读取时真实聊天如实结束，既不冒充正文也不擅自改来源',{timeout:90000},async t=>{
+ const env={MODEL_SWITCH_SECRET:secret,MODEL_SWITCH_PASSWORD:'483927',ZHIPU_API_KEY:'offline-company-browser-test',ZHIPU_BASE_URL:'https://zhipu.test',DEEPSEEK_API_KEY:'',BRAVE_SEARCH_API_KEY:'',AGENT_APPROVAL_PERSISTENCE:'0',AGENT_REPORT_JOBS:'0',AGENT_METRICS:'0',UPSTASH_REDIS_REST_URL:'',UPSTASH_REDIS_REST_TOKEN:''}
+ const previous=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));Object.assign(process.env,env)
+ t.after(()=>{for(const [k,v] of Object.entries(previous))v===undefined?delete process.env[k]:process.env[k]=v})
+ const requests=[]
+ t.mock.method(globalThis,'fetch',async url=>{
+  requests.push(new URL(url).hostname)
+  assert.equal(new URL(url).hostname,'zhipu.test','不得实际搜索指定不可读页面之外的来源或调用真实模型')
+  return Response.json({choices:[{message:{content:'{"questions":[]}'}}]})
+ })
+ const {handleChat}=await import('../../server/index.mjs')
+ await withPage(browser,app,async({page,mock,errors})=>{
+  mock.offlineCompanyFavicon=true
+  mock.handleChat=async(req,res)=>{
+   const chunks=[];for await(const c of req)chunks.push(c)
+   const body=JSON.parse(Buffer.concat(chunks).toString());body.modelToken=issueModelToken({secret,scope:'demo'})
+   await handleChat(Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]),{headers:req.headers,method:req.method,socket:req.socket}),res)
+  }
+  assert.ok(await sendMessage(page,'请总结 https://example.org/private-page 的内容'))
+  await waitForText(page,'未能读取指定网页正文',15000)
+  await waitForIdle(page)
+  const root='[data-process-phase="closed"]'
+  await page.waitForSelector(root+' button',{timeout:10000})
+  await page.click(root+' button')
+  await waitForText(page,'不符合公开网页访问规则',10000)
+  const visible=await page.$eval(root,el=>el.innerText)
+  assert.doesNotMatch(visible,/READ_TARGET/)
+  assert.ok(!requests.includes('news.google.com'))
+  assert.deepEqual(errors,[])
+ },{isolated:true,skipSplash:true})
+})

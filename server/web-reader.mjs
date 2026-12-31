@@ -19,12 +19,32 @@ export function requestedPages(text, maxPages = 3) {
   return [...new Set(urls)].slice(0, pageLimit(maxPages))
 }
 
+const READ_ERRORS=Object.freeze({
+ READ_TARGET:'网址不符合公开网页访问规则',READ_ADDRESS:'公网地址校验未通过',READ_DNS:'网址暂未解析成功',
+ READ_TIMEOUT:'网页读取在本轮时间内未完成',READ_CANCELLED:'本轮网页阅读已停止',READ_NETWORK:'网页连接未完成',
+ READ_DENIED:'网页拒绝公开访问',READ_RATE_LIMIT:'网页访问频率受限',READ_HTTP:'网站未返回可读取正文',
+ READ_TYPE:'当前阅读器不支持此文件类型',READ_ENCODING:'网站返回不支持的内容编码',
+ READ_SIZE:'网页正文超出本轮读取大小限制',READ_EMPTY:'未取得足够静态正文（可能需要页面渲染）',
+ READ_MISMATCH:'网页与所选来源未能匹配',READ_AGGREGATE:'聚合页不是发布者原文',READ_REDIRECT:'网页跳转未取得正文',READ_UNKNOWN:'未能读取网页正文',
+});
+function readError(code){return Object.assign(new Error(READ_ERRORS[code]),{code})}
+// Fixed allowlist only; never expose raw network errors, URL, address, headers or credentials.
+export function readFailure(error,signal){
+ let code=error?.code;
+ if(signal?.aborted)code='READ_CANCELLED';
+ else if(error?.name==='TimeoutError'||code==='ETIMEDOUT'||code==='TOOL_TIMEOUT')code='READ_TIMEOUT';
+ else if(['ENOTFOUND','EAI_AGAIN','EAI_FAIL'].includes(code))code='READ_DNS';
+ else if(['ECONNREFUSED','ECONNRESET','EPIPE','ENETUNREACH','EHOSTUNREACH','ERR_TLS_CERT_ALTNAME_INVALID','CERT_HAS_EXPIRED','UNABLE_TO_VERIFY_LEAF_SIGNATURE'].includes(code))code='READ_NETWORK';
+ else if(code==='TOOL_ABORTED'||error?.name==='AbortError')code='READ_CANCELLED';
+ if(!Object.hasOwn(READ_ERRORS,code))code='READ_UNKNOWN';
+ return {code,readStatus:code==='READ_AGGREGATE'?'aggregate':'failed',error:READ_ERRORS[code]+'；未读取正文，不得声称已读。'};
+}
 export function validateTarget(raw) {
-  const url = new URL(raw)
+  let url;try{url=new URL(raw)}catch{throw readError('READ_TARGET')}
   if (!['https:', 'http:'].includes(url.protocol) || url.port || url.username || url.password ||
       !url.hostname.includes('.') || url.hostname.includes(':') || raw.length > 2048 ||
       /(?:^|\.)(?:localhost|local|internal|invalid|test|example|example\.(?:com|org|net))\.?$/i.test(url.hostname)) {
-    throw new Error('仅支持公开网页的标准 HTTP(S) 地址')
+    throw readError('READ_TARGET')
   }
   return url
 }
@@ -32,7 +52,7 @@ export function validateTarget(raw) {
 // Only route to a public IPv4. Pin the checked address on this connection, including on redirects.
 export function publicAddress(address) {
   if (!ipaddr.IPv4.isValid(address) || ipaddr.parse(address).range() !== 'unicast' ||
-      /^192\.88\.99\./.test(address)) throw new Error('无法访问非公网地址')
+      /^192\.88\.99\./.test(address)) throw readError('READ_ADDRESS')
   return address
 }
 
@@ -46,8 +66,8 @@ async function request(url, signal) {
   const get = url.protocol === 'https:' ? httpsGet : httpGet
   return new Promise((resolve, reject) => {
     get(url, {
-      signal, agent: false, family: 4,
-      lookup: (_host, _options, cb) => cb(null, address, 4),
+      signal, agent: false, family: 4, autoSelectFamily:false,
+      lookup: (_host, options, cb) => options?.all ? cb(null,[{address,family:4}]) : cb(null,address,4),
       headers: { Accept: 'text/html,text/plain', 'Accept-Encoding': 'identity', 'User-Agent': 'BlueCloud-Reader/1.0' },
     }, resolve).on('error', reject)
   })
@@ -74,6 +94,7 @@ export async function readPage(raw, { signal, timeoutMs = 5000, maxTimeoutMs = 5
   const deadline = AbortSignal.timeout(boundedLimit(timeoutMs, 5000, boundedLimit(maxTimeoutMs,5000,8000)))
   const characters=boundedLimit(maxChars,12000,18000)
   const stop = signal ? AbortSignal.any([signal, deadline]) : deadline
+  try {
   let url = validateTarget(raw)
   const startsAggregate=isAggregator(url)
   const secretParam=/^(?:access[_-]?token|auth(?:orization)?|api[_-]?key|token|session(?:id)?|sig(?:nature)?|password|credential|secret|code)$/i
@@ -87,21 +108,26 @@ export async function readPage(raw, { signal, timeoutMs = 5000, maxTimeoutMs = 5
         publicArchive=publicArchive&&![...url.searchParams.keys()].some(key=>secretParam.test(key))
         continue
       }
-      if(isAggregator(url)||(startsAggregate&&url.pathname==='/'))throw Object.assign(new Error('只取得聚合页，未读取发布者文章正文'),{code:'READ_AGGREGATE'})
+      if(isAggregator(url)||(startsAggregate&&url.pathname==='/'))throw readError('READ_AGGREGATE')
       const type = res.headers['content-type'] ?? ''
-      if (res.statusCode !== 200 || !/^text\/(html|plain)\b/i.test(type)) throw new Error('没有可读取的公开文本')
+      if([401,403,451].includes(res.statusCode))throw readError('READ_DENIED')
+      if(res.statusCode===429)throw readError('READ_RATE_LIMIT')
+      if(res.statusCode!==200)throw readError('READ_HTTP')
+      if(!/^text\/(html|plain)\b/i.test(type))throw readError('READ_TYPE')
+      if(res.headers['content-encoding']&&!/^identity$/i.test(res.headers['content-encoding']))throw readError('READ_ENCODING')
       const chunks = []
       let size = 0
       for await (const chunk of res) {
         stop.throwIfAborted()
         size += chunk.length
-        if (size > 1024 * 1024) throw new Error('网页超过 1 MB')
+        if (size > 1024 * 1024) throw readError('READ_SIZE')
         chunks.push(chunk)
       }
       const charset = /charset=["']?([\w-]+)/i.exec(type)?.[1] || 'utf-8'
-      const body = new TextDecoder(charset).decode(Buffer.concat(chunks))
+      let body;try{body=new TextDecoder(charset).decode(Buffer.concat(chunks))}catch{throw readError('READ_ENCODING')}
       const text = /^text\/html/i.test(type) ? extractText(body) : body.trim()
-      if (text.length < 40) throw new Error('网页可读内容不足')
+      if (text.length < 40) throw readError('READ_EMPTY')
+      if(/^(?:access denied|403 forbidden|verify you are human|checking your browser|sign in to (?:continue|read)|subscribe to (?:continue|read)|登录后(?:阅读|查看|继续)|请输入验证码|订阅后(?:阅读|查看)|付费后(?:阅读|查看))(?:[\s:：。.!！]|$)/i.test(text.slice(0,400)))throw readError('READ_DENIED')
       if(!retainText&&!question)return { url: raw, ...(url.href!==raw?{resolvedUrl:url.href}:{}), text: text.slice(0, characters), truncated: text.length > characters }
       const selection=relevantPassages(text,question,characters)
       const archive=publicArchive?archivePublicText(text):null
@@ -112,7 +138,11 @@ export async function readPage(raw, { signal, timeoutMs = 5000, maxTimeoutMs = 5
       res.destroy()
     }
   }
-  throw new Error('网页跳转次数过多')
+  throw readError('READ_REDIRECT')
+  }catch(error){
+    const fixed=readFailure(deadline.aborted&&!signal?.aborted?{name:'TimeoutError'}:error,signal)
+    throw readError(fixed.code)
+  }
 }
 
 export async function enrichSources(sources, options, reader = readPage) {

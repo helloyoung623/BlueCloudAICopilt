@@ -10,6 +10,7 @@ import { Button } from "../components/ui/button";
 import { downloadWithToast } from "./report-file";
 import { actOnReportJob, type ReportJob } from "./report-jobs";
 import { AgentProcess } from "../components/agent-process";
+import { ThinkingLoader } from "../components/thinking-loader";
 import type { ReportMessageProjection } from "./report-message-projection";
 import type { TaskArtifact } from "../components/task-artifacts";
 import { flashLocatedMessageRow } from "../components/locate-animation";
@@ -723,9 +724,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
   return (
     <div className="group/ai w-full max-w-[768px]">
       {msg.thinking ? (
-        <div className="flex items-center gap-[6px] py-[var(--bc-space-4)]">
-          {[0, 200, 400].map(d => <span key={d} className="w-[6px] h-[6px] rounded-[var(--bc-radius-full)] bg-[rgba(0,0,0,0.26)] inline-block" style={{ animation: `blink 1s ${d}ms step-end infinite` }} />)}
-        </div>
+        <ThinkingLoader />
       ) : (
         <div className="flex w-full flex-col gap-[var(--bc-space-12)]">
           {/* 运行记录图钉定位的高亮范围：只包正文 + 产物，操作项 / 延展问题都在容器外。
@@ -1512,7 +1511,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
   const showComposer = showInput && !pendingDeletionApproval && !pendingIntentConfirmation && !pendingConnectorRequest;
   return (
     <div className="relative flex-1 min-h-0 bg-white flex flex-col">
-      <style>{`@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}@keyframes followUpIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}@keyframes msgEnter{0%{opacity:0;transform:translateY(32px)}100%{opacity:1;transform:translateY(0)}}.msg-enter{animation:msgEnter 300ms cubic-bezier(0.22,1,0.36,1) backwards}@media (prefers-reduced-motion: reduce){.msg-enter{animation:none}}${RICH_TEXT_CSS}${RESULT_CARD_CSS}${USER_BUBBLE_CSS}`}</style>
+      <style>{`@keyframes followUpIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}@keyframes msgEnter{0%{opacity:0;transform:translateY(32px)}100%{opacity:1;transform:translateY(0)}}.msg-enter{animation:msgEnter 300ms cubic-bezier(0.22,1,0.36,1) backwards}@media (prefers-reduced-motion: reduce){.msg-enter{animation:none}}${RICH_TEXT_CSS}${RESULT_CARD_CSS}${USER_BUBBLE_CSS}`}</style>
       {/* 时间轴定位层：relative 只包住对话滚动区（不含输入框），导航条 right-0 + top-1/2 贴右边缘垂直居中 */}
       <div className="relative min-h-0 flex-1">
         <div ref={scrollRef} data-chat-scroll data-conversation-id={conversationId ?? "draft"} onScroll={handleScroll} className="h-full min-h-0 overflow-y-auto [overflow-anchor:none]">
