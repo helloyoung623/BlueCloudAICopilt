@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sleep, waitForText, withPage } from "./harness.mjs";
 import { setupBrowserFixture } from "./support/browser-fixture.mjs";
+import { DEMO_ARTIFACT_BUNDLES } from "../../src/app/components/library-example-seeds.ts";
 // 真实历史数据快照：老数据用例直接注入这些落盘数据，不用待测构造器生成输入。
 import {
   intermediateQuarterMessages,
@@ -300,6 +301,68 @@ test("老数据执行过程/产物其它字段被改过时保留原样，不升�
     assert.deepEqual(await readTaskMessages(page, "季度经营复盘"), withTypewriterTrue,
       "needsTypewriter: true 不属于历史流程写的值，应原样保留");
   }, opts);
+});
+
+test("旧版无新增组：未改任务保留原ID与旧轮次，再添加2/3/8真实组；已改或已删不补", {timeout:120000}, async()=>{
+  await withPage(browser,app,async({page})=>{
+    await page.evaluate(()=>localStorage.clear());
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector('textarea[placeholder="描述任务"]');
+    const previous=await page.evaluate(({bundles,oldQuarter,key,linksKey})=>{
+      const tasks=JSON.parse(localStorage.getItem(key));
+      const links=JSON.parse(localStorage.getItem(linksKey));
+      const previous=[];
+      for(const bundle of bundles){
+        const ids=bundle.files.map(name=>"example-file:"+name);
+        const task=tasks.find(t=>t.id===links[ids[0]].conversationId);
+        const originalLinks=Object.fromEntries(Object.entries(links).filter(([id,l])=>l.conversationId===task.id&&!ids.includes(id)));
+        const messages=task.messages.slice(0,-3);
+        previous.push({id:task.id,source:bundle.title,messages,originalLinks});
+        task.messages=bundle.title==="季度经营复盘"?oldQuarter:messages;
+        for(const id of ids)delete links[id];
+      }
+      localStorage.setItem(key,JSON.stringify(tasks));localStorage.setItem(linksKey,JSON.stringify(links));
+      localStorage.removeItem("bluecloud.demo.bluecloud.demoArtifactBundleSeededV1");
+      return previous;
+    },{bundles:DEMO_ARTIFACT_BUNDLES,oldQuarter:legacyQuarterMessages,key:CONVERSATIONS_KEY,linksKey:LINKS_KEY});
+    await page.reload({waitUntil:"domcontentloaded"});await page.waitForSelector('textarea[placeholder="描述任务"]');
+    const after=await page.evaluate(({key,linksKey})=>({tasks:JSON.parse(localStorage.getItem(key)),links:JSON.parse(localStorage.getItem(linksKey))}),{key:CONVERSATIONS_KEY,linksKey:LINKS_KEY});
+    for(const bundle of DEMO_ARTIFACT_BUNDLES){
+      const old=previous.find(item=>item.source===bundle.title);
+      const task=after.tasks.find(item=>item.id===old.id);
+      assert.ok(task);
+      assert.deepEqual(task.messages.slice(0,-3),old.messages,"旧轮次须保留或按现有严格历史规则恢复，不受新增组影响");
+      assert.equal(task.messages.length,old.messages.length+3);
+      const cardMessage=task.messages.at(-1);assert.equal(cardMessage.role,"ai");
+      assert.deepEqual(cardMessage.artifacts.map(a=>a.name),bundle.files);
+      for(const name of bundle.files){
+        const id="example-file:"+name,l=after.links[id];assert.equal(l.conversationId,old.id);
+        assert.equal(l.messageIndex,task.messages.length-1);assert.ok(cardMessage.artifacts.some(a=>a.id===l.fileRef));
+      }
+      for(const [id,oldLink] of Object.entries(old.originalLinks)){
+        assert.equal(after.links[id].fileRef,oldLink.fileRef);assert.equal(after.links[id].conversationId,oldLink.conversationId);
+      }
+    }
+    await page.reload({waitUntil:"domcontentloaded"});await page.waitForSelector('textarea[placeholder="描述任务"]');
+    const again=await page.evaluate(({key,linksKey})=>({tasks:JSON.parse(localStorage.getItem(key)),links:JSON.parse(localStorage.getItem(linksKey))}),{key:CONVERSATIONS_KEY,linksKey:LINKS_KEY});
+    for(const old of previous)assert.deepEqual(again.tasks.find(t=>t.id===old.id).messages,after.tasks.find(t=>t.id===old.id).messages);
+    // A pre-bundle version with edited original content must remain intact.
+    const edited=await page.evaluate(({key,linksKey,bundles})=>{
+      const tasks=JSON.parse(localStorage.getItem(key)),links=JSON.parse(localStorage.getItem(linksKey));
+      const bundle=bundles[0],ids=bundle.files.map(n=>"example-file:"+n);
+      const task=tasks.find(t=>t.id===links[ids[0]].conversationId);
+      task.messages=task.messages.slice(0,-3);
+      task.messages[0]={...task.messages[0],text:"用户编辑的原需求"};
+      for(const id of ids)delete links[id];
+      localStorage.setItem(key,JSON.stringify(tasks));localStorage.setItem(linksKey,JSON.stringify(links));
+      localStorage.removeItem("bluecloud.demo.bluecloud.demoArtifactBundleSeededV1");
+      return {id:task.id,messages:task.messages,ids};
+    },{key:CONVERSATIONS_KEY,linksKey:LINKS_KEY,bundles:DEMO_ARTIFACT_BUNDLES});
+    await page.reload({waitUntil:"domcontentloaded"});await page.waitForSelector('textarea[placeholder="描述任务"]');
+    const kept=await page.evaluate(({key,linksKey,id})=>({task:JSON.parse(localStorage.getItem(key)).find(t=>t.id===id),links:JSON.parse(localStorage.getItem(linksKey))}),{key:CONVERSATIONS_KEY,linksKey:LINKS_KEY,id:edited.id});
+    assert.deepEqual(kept.task.messages,edited.messages);
+    for(const id of edited.ids)assert.equal(kept.links[id],undefined,"不为已改原任务补假关联");
+  },{...opts,isolated:true});
 });
 
 test("初始化失败：关联写失败时明确提示并回滚任务，不留孤儿关联", { timeout: 120000 }, async () => {

@@ -21,7 +21,7 @@ import { ensureDemoAutomationSources, resetDemoAutomationSources } from "./autom
 import { isDemoArtifactBundle, isDemoBundleFile } from "./components/library-example-seeds";
 import { makeExampleFiles } from "./components/library-example-files";
 import {
-  buildDemoLibrarySources, isUntouchedIntermediateDemoMessages, isUntouchedLegacyDemoMessages,
+  buildDemoLibrarySources, isUntouchedIntermediateDemoMessages, isUntouchedLegacyDemoMessages, isUntouchedCurrentDemoMessages,
   loadSourceLinks, saveSourceLinks, sourceLinkErrorText,
 } from "./components/library-locate";
 import { toStoredProjects, fromStoredProjects } from "./projects/project-file-persistence.ts";
@@ -113,10 +113,12 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
     // 用户改过 / 删过消息的任务一律不碰：不覆盖、不补回、不伪造 AI 回复、不复活已删内容；
     // 残留的用户附件关联保持原样，定位解析会明确提示「旧版用户上传记录」，绝不跳到用户消息。
     for (const builtTask of built.conversations) {
-      if (!sources.has(builtTask.key) || isDemoArtifactBundle(builtTask.key)) continue;
+      if (!sources.has(builtTask.key)) continue;
       const current = byId.get(builtTask.id);
       if (!current) continue;
-      const groupFiles = files.filter(file => file.source === builtTask.key);
+      // The 2/3/8-file turn didn't exist in these historical versions.
+      // Compare against only the original seed list, never the added files.
+      const groupFiles = files.filter(file => file.source === builtTask.key && !isDemoBundleFile(file.source,file.name));
       if (!groupFiles.length) continue;
 
       // 未改动的旧任务才升级；其它情况（用户改过、删过、新增过消息）一律保留原样。
@@ -125,7 +127,7 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
         : isUntouchedLegacyDemoMessages(current.messages, groupFiles);
       if (!untouched) continue;
       nextConversations = nextConversations.map(item => item.id === current.id
-        ? { ...item, messages: builtTask.messages }
+        ? { ...item, messages: builtTask.messages.slice(0,groupFiles.length*3) }
         : item);
       for (const file of groupFiles) if (built.links[file.id]) nextLinks[file.id] = built.links[file.id];
     }
@@ -177,6 +179,16 @@ function ensureDemoLibrarySources(conversations: HistoryItem[]): HistoryItem[] {
       const original = originalFiles.map(file => nextLinks[file.id]).find(link => link?.conversationId === task.id);
       const current = original && nextConversations.find(item => item.id === original.conversationId);
       if (!current || !current.messages.some(message => message.artifacts?.some(artifact => artifact.id === original.fileRef))) continue;
+      const originalMessages = task.messages.slice(0, originalFiles.length * 3);
+      // The previous per-file seed also existed before real demo bytes were
+      // connected, with the exact legacy display sizes. Recognize that known
+      // historical shape without rewriting its metadata or accepting edits.
+      const legacySizes = new Map(originalFiles.filter(file=>file.legacySize).map(file=>[built.links[file.id]?.fileRef,file.legacySize!]));
+      const withOriginalSizes = originalMessages.map(message => message.artifacts
+        ? { ...message, artifacts: message.artifacts.map(artifact => ({ ...artifact,size:legacySizes.get(artifact.id)??artifact.size })) }
+        : message);
+      if (!isUntouchedCurrentDemoMessages(current.messages, originalMessages)
+        && !isUntouchedCurrentDemoMessages(current.messages, withOriginalSizes)) continue;
       const messageIndex = built.links[bundleFiles[0].id].messageIndex;
       const triplet = task.messages.slice(messageIndex - 2, messageIndex + 1);
       if (triplet.length !== 3 || triplet[2].artifacts?.length !== bundleFiles.length) continue;

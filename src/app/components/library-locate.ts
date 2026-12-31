@@ -11,6 +11,7 @@
 // ・演示消息使用项目真实类型（Message / ChatAttachment / TaskArtifact），可直接注入真实数据流。
 // ・读写失败与数据损坏都明确返回错误，绝不静默当成成功、不覆盖原有数据。
 
+import { demoMessageAt } from "../chat/demo-message-times.ts";
 import { isDemoBundleFile } from "./library-example-seeds.ts";
 import type { Message, ToolKind } from "../chat/types";
 import type { TaskArtifact, TaskArtifactExtension } from "./task-artifacts";
@@ -683,6 +684,26 @@ export function isUntouchedIntermediateDemoMessages(
   const actual = toPersistedShape(messages);
   return (["controlledProcess", "controlled"] as const).some(flag =>
     strictEqual(actual, intermediateDemoSeedMessages(source, files, flag)));
+}
+
+/** Only a complete, unchanged current-generation sample qualifies for an
+ * additional demonstration turn. Never refill missing/deleted/edited cards.
+ * Recognize only the exact presentation fields added by the known seed code. */
+export function isUntouchedCurrentDemoMessages(
+  messages: ReadonlyArray<Message>,
+  expected: ReadonlyArray<Message>,
+): boolean {
+  if (messages.length !== expected.length) return false;
+  const normalized = messages.map((message, index) => {
+    const sample = expected[index];
+    const copy = {...message};
+    if (sample && sample.at === undefined && (sample.role === "user" || sample.role === "ai")
+      && message.at === demoMessageAt(index)) delete copy.at;
+    if (sample?.role === "process" && sample.preset && sample.processDurationMs === undefined
+      && message.processDurationMs === (3 + sample.preset.actions.length * 2) * 1000) delete copy.processDurationMs;
+    return copy;
+  });
+  return strictEqual(toPersistedShape(normalized), toPersistedShape(expected));
 }
 
 // ── 定位解析：优先按稳定锚点找消息，不依赖下标 ──────────────────────────────
