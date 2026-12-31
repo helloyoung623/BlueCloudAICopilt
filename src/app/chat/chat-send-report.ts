@@ -5,6 +5,7 @@ import { toast } from "../toast";
 import { getDemoMode } from "../mode-data";
 import { cloudConversationAccount } from "./cloud-conversations";
 import { storeReportFile, isCloudReportDeleted, type ReportFileEvent } from "./report-file";
+import { registerLocalReport, isLocalReportDeleted } from "./local-report-catalog";
 import type { ReportExportRequest } from "./report-jobs";
 import type { Message } from "./types";
 import { addInlineReportAvailability } from "./report-message-projection";
@@ -64,6 +65,10 @@ export function receiveReportFile({
         return;
       }
       if (reportOwner && (getDemoMode() || cloudConversationAccount() !== reportOwner || isCloudReportDeleted(reportOwner,stored.artifact.id))) return;
+      if (!reportOwner && !registerLocalReport(stored.artifact, convId)) {
+        if (activeHistoryIdRef.current === convId) toast.error(t("报告文件登记失败，请重新生成"));
+        return;
+      }
       readyReportFiles.remember(stored.artifact);
       // 消息可能已经落地（本轮已收尾）：立刻补挂；还没落地就等 run.end 一起挂。
       attachReportArtifacts(applyToConversation, convId, runId, [stored.artifact]);
@@ -76,7 +81,7 @@ export function takeReadyReportFiles(
   readyReportFiles: ReadyReportFiles, reportOwner: string | null,
 ): TaskArtifact[] {
   // 本轮调研报告：只挂已经确认写进本地仓库的文件（还没结算的等它成功后自己补挂）。
-  return readyReportFiles.take().filter(a=>!reportOwner||!isCloudReportDeleted(reportOwner,a.id));
+  return readyReportFiles.take().filter(a=>reportOwner ? !isCloudReportDeleted(reportOwner,a.id) : !isLocalReportDeleted(a.id));
 }
 
 export function confirmReportJob(reportExport: ReportExportRequest | undefined, reportJobKey: unknown) {

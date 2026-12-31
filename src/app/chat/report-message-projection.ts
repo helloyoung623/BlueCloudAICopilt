@@ -30,7 +30,7 @@ export function reportPlainText(html:string) {
 }
 const formatNames = (formats: readonly ReportExtension[]) => REPORT_EXTENSIONS.filter(format=>formats.includes(format)).map(format=>labels[format]).join(" / ");
 const formatsFromNames = (names:string) => REPORT_EXTENSIONS.filter(format=>names.split(" / ").includes(labels[format]));
-const generatedFormatsOf = (artifacts: readonly TaskArtifact[]) => REPORT_EXTENSIONS.filter(format=>artifacts.some(artifact=>artifact.extension===format));
+const generatedFormatsOf = (artifacts: readonly TaskArtifact[]) => REPORT_EXTENSIONS.filter(format=>artifacts.some(artifact=>!artifact.deleted&&artifact.extension===format));
 export function reportFormatsOf(value: unknown): ReportExtension[] {
   return Array.isArray(value) ? REPORT_EXTENSIONS.filter(format=>value.includes(format)) : [];
 }

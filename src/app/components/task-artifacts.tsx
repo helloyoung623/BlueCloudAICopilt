@@ -2,18 +2,22 @@ import { SystemIcon } from "./ui/system-icon";
 import { BundledIcon } from "./ui/bundled-icon";
 import { getAttachmentIcon } from "./attachment-file-icon";
 import { usePreview } from "../preview/provider";
-import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { ReactNode, Ref } from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { toast } from "../toast";
 import { OperationMenu } from "./operation-menu";
 import { cn } from "./ui/utils";
 import { useLocale } from "../i18n";
+import { canReferenceTaskArtifact, canDeleteTaskArtifact, isAccessibleTaskArtifact } from "../chat/report-file";
+import { localReportRecord, subscribeLocalReports } from "../chat/local-report-catalog";
+import { Dialog, DialogContent } from "./ui/dialog";
+import { FileDeleteConfirmation, fileDeleteDialogClass } from "./file-delete-confirmation";
 
 export type TaskArtifactExtension = "pdf" | "docx" | "xlsx" | "pptx" | "html" | "eml" | "msg" | "md" | "png" | "jpeg";
 // source="report" 指本机 IndexedDB；"cloud-report" 指 Google 账号私有云仓库。
 // 点下载要真的取出来存盘；没有 source 的是旧卡片（示例产物），保持原来的示例提示。
-export type TaskArtifact = { id: string; name: string; extension: TaskArtifactExtension; size: string; source?: "report" | "cloud-report" };
+export type TaskArtifact = { id: string; name: string; extension: TaskArtifactExtension; size: string; deleted?: boolean; source?: "report" | "cloud-report" };
 export type LocatedTaskArtifact = TaskArtifact & { messageIndex: number };
 
 const ARTIFACT_ICONS: Record<TaskArtifactExtension,string> = Object.fromEntries(
@@ -100,14 +104,19 @@ export function SmallTip({ label, side = "bottom", children, className, open: op
   );
 }
 
-export function ArtifactIconButton({ label, icon, iconData, onClick, neutral = false, transientAnchor = false }: { label: string; icon: string; iconData?: string; onClick: () => void; neutral?: boolean; transientAnchor?: boolean }) {
+export function ArtifactIconButton({ label, icon, iconData, onClick, neutral = false, transientAnchor = false, buttonRef, menuOpen, disabled = false, disabledReason }: { label: string; icon: string; iconData?: string; onClick: () => void; neutral?: boolean; transientAnchor?: boolean; buttonRef?: Ref<HTMLButtonElement>; menuOpen?: boolean; disabled?: boolean; disabledReason?: string }) {
   return (
     <SmallTip label={label} side="top" transientAnchor={transientAnchor}>
       <button
+        ref={buttonRef}
         type="button"
         aria-label={label}
+        aria-haspopup={menuOpen === undefined ? undefined : "menu"}
+        aria-expanded={menuOpen}
+        disabled={disabled}
+        title={disabledReason}
         onClick={onClick}
-        className={`flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] focus-visible:outline-none ${neutral ? "hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-color-low-hover)] focus-visible:bg-[var(--bc-bg-color-low-hover)]"}`}
+        className={`flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] focus-visible:outline-none disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent ${neutral ? "hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-color-low-hover)] focus-visible:bg-[var(--bc-bg-color-low-hover)]"} ${menuOpen && !neutral ? "bg-[var(--bc-bg-color-low-hover)] active:bg-[var(--bc-bg-color-low-pressed)]" : ""}`}
       >
         <span aria-hidden className="relative size-[16px] shrink-0">
           {iconData ? <BundledIcon alt="" className="absolute inset-0 block size-full max-w-none" src={icon} bundled={iconData} /> : <SystemIcon alt="" className="absolute inset-0 block size-full max-w-none" src={icon} />}
@@ -155,34 +164,99 @@ function ArtifactMoreButton({ open, onOpen, onLeave }: { open: boolean; onOpen: 
 }
 
 function ArtifactFileInfo({ artifact, onIconSettled }: { artifact: TaskArtifact; onIconSettled?: () => void }) {
+  const { t } = useLocale();
   return (
     <>
-      <span aria-hidden className="relative size-[32px] shrink-0">
+      <span aria-hidden data-artifact-file-icon className={cn("relative size-[32px] shrink-0", artifact.deleted && "opacity-30")}>
         <img alt="" className="absolute inset-0 block size-full max-w-none" src={ARTIFACT_ICONS[artifact.extension]} onLoad={onIconSettled} onError={onIconSettled} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col items-start whitespace-nowrap font-normal">
-        <span className="w-full truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{artifact.name}</span>
+        <span className={cn("w-full truncate text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] tracking-[0.014px]", artifact.deleted ? "text-[color:var(--bc-content-quaternary)] line-through" : "text-[color:var(--bc-content-primary)]")}>{artifact.name}</span>
         <span className="w-full truncate text-[length:var(--bc-font-size-default-s1)] leading-[var(--bc-line-height-default-h1)] tracking-[0.012px] text-[color:var(--bc-content-tertiary)]">
-          {ARTIFACT_LABELS[artifact.extension]} · {artifact.size}
+          {artifact.deleted ? t("已删除") : `${ARTIFACT_LABELS[artifact.extension]} · ${artifact.size}`}
         </span>
       </span>
     </>
   );
 }
 
-export function ArtifactFileCard({ artifact, onDownload }: { artifact: TaskArtifact; onDownload: (artifact: TaskArtifact) => void }) {
+/** Ordinary file actions in both the message card and preview header. */
+export function ArtifactFileActionMenu({ anchor, menuRef, onQuote, onDelete, quoteDisabledReason, deleteDisabledReason }: {
+  anchor: HTMLElement | null;
+  menuRef: Ref<HTMLDivElement>;
+  onQuote?: () => void;
+  onDelete: () => void;
+  quoteDisabledReason?: string;
+  deleteDisabledReason?: string;
+}) {
+  const { t } = useLocale();
+  useEffect(()=>{
+    if(!anchor?.matches(":focus-visible"))return;
+    const frame=requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('[data-artifact-file-menu] [role="menuitem"]:not(:disabled)')?.focus());
+    return()=>cancelAnimationFrame(frame);
+  },[anchor]);
+  const itemClass = "flex h-[44px] w-full items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left hover:bg-[var(--bc-bg-gray-hover)] disabled:opacity-40 disabled:cursor-default disabled:hover:bg-transparent";
+  return <OperationMenu ref={menuRef} anchor={anchor} align="end" gap={4} role="menu" data-artifact-file-menu onKeyDown={event=>{
+    if(!["ArrowDown","ArrowUp"].includes(event.key))return;
+    const items=[...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')];
+    if(!items.length)return;
+    event.preventDefault();const i=items.indexOf(document.activeElement as HTMLButtonElement);
+    items[(i+(event.key==="ArrowDown"?1:-1)+items.length)%items.length]?.focus();
+  }} className="library-surface w-[192px] rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-8)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
+    {(onQuote || quoteDisabledReason) && <button type="button" role="menuitem" disabled={Boolean(quoteDisabledReason)} title={quoteDisabledReason} onClick={onQuote} className={itemClass}><img src="/assets/answer-quote.svg" alt="" /><span className="flex-1">{t("引用")}</span></button>}
+    <button type="button" role="menuitem" disabled={Boolean(deleteDisabledReason)} title={deleteDisabledReason} onClick={onDelete} className={itemClass}><img src="/assets/5ff6b.svg" alt="" /><span className="flex-1">{t("删除")}</span></button>
+  </OperationMenu>;
+}
+
+export function ArtifactFileCard({ artifact, onDownload, onQuote, onDelete }: {
+  artifact: TaskArtifact;
+  onDownload: (artifact: TaskArtifact) => void;
+  onQuote?: (artifact: TaskArtifact) => void;
+  onDelete?: (artifact: TaskArtifact) => void;
+}) {
   const { t } = useLocale();
   const preview = usePreview();
   const [iconSettled, setIconSettled] = useState(false);
-  const open = preview({ artifact });
-  return (
-    <div {...open} style={{ visibility: iconSettled ? undefined : "hidden" }} data-artifact-id={artifact.id} className={`group flex h-[50px] min-w-0 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-gray-default)] px-[var(--bc-space-8)] transition-colors ${open.role ? "cursor-pointer" : ""}`}>
+  const [menuOpen,setMenuOpen] = useState(false);
+  const [confirmOpen,setConfirmOpen] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const open = artifact.deleted ? {} : preview({ artifact });
+  // Historical report registration is asynchronous; the card itself must
+  // react to the catalog rather than rely on a memoized conversation row.
+  useSyncExternalStore(subscribeLocalReports, () =>
+    artifact.source === "report" ? localReportRecord(artifact.id) : undefined);
+  const realFile = isAccessibleTaskArtifact(artifact);
+  const canQuote = Boolean(onQuote && canReferenceTaskArtifact(artifact));
+  const canDelete = Boolean(onDelete && canDeleteTaskArtifact(artifact));
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event:MouseEvent) => {
+      if (!moreRef.current?.contains(event.target as Node) && !menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const key = (event:KeyboardEvent) => {
+      if (event.key==="Escape") { event.preventDefault(); setMenuOpen(false); moreRef.current?.focus(); }
+    };
+    document.addEventListener("mousedown",close);
+    document.addEventListener("keydown",key);
+    return () => { document.removeEventListener("mousedown",close); document.removeEventListener("keydown",key); };
+  },[menuOpen]);
+  return (<>
+    <div {...open} style={{ visibility: iconSettled ? undefined : "hidden" }} data-artifact-id={artifact.id} data-artifact-deleted={artifact.deleted || undefined} aria-disabled={artifact.deleted || undefined} className={`group flex h-[50px] min-w-0 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-gray-default)] px-[var(--bc-space-8)] transition-colors ${open.role ? "cursor-pointer" : ""}`}>
       <ArtifactFileInfo artifact={artifact} onIconSettled={() => setIconSettled(true)} />
-      <span className="hidden group-hover:flex group-focus-visible:flex group-has-[:focus-visible]:flex">
+      {!artifact.deleted && <span className={`shrink-0 items-center gap-[var(--bc-space-8)] ${menuOpen || confirmOpen ? "flex" : "hidden group-hover:flex group-focus-visible:flex group-has-[:focus-visible]:flex"}`}>
+        {realFile && <ArtifactIconButton transientAnchor label={t("引用")} icon="/assets/file-result-quote.svg" disabled={!canQuote} disabledReason={!canQuote?t("当前无法引用"):undefined} onClick={() => {if(canQuote)onQuote?.(artifact);}} />}
         <ArtifactIconButton transientAnchor label={t("下载")} icon="/assets/2aa92.svg" onClick={() => onDownload(artifact)} />
-      </span>
+        {realFile && <ArtifactIconButton transientAnchor label={t("更多")} icon="/assets/card-more.svg" buttonRef={moreRef} menuOpen={menuOpen} onClick={() => setMenuOpen(value=>!value)} />}
+      </span>}
     </div>
-  );
+    {realFile && menuOpen && <ArtifactFileActionMenu menuRef={menuRef} anchor={moreRef.current} deleteDisabledReason={canDelete?undefined:t("不能从预览删除原始文件")} onDelete={()=>{setMenuOpen(false);if(canDelete)setConfirmOpen(true);}} />}
+    {canDelete && <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <DialogContent aria-describedby={undefined} className={fileDeleteDialogClass} onCloseAutoFocus={event=>{if(moreRef.current){event.preventDefault();moreRef.current.focus();}}}>
+        <FileDeleteConfirmation name={artifact.name} onConfirm={()=>{setConfirmOpen(false);onDelete?.(artifact);}} />
+      </DialogContent>
+    </Dialog>}
+  </>);
 }
 
 export function TaskArtifactsButton({ artifacts, onLocate, onDownload, projects = [], onUploadToProject, onCreateProject }: {

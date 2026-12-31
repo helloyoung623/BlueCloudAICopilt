@@ -56,10 +56,6 @@
   max-width: 85%;
 }
 
-.artifact-grid {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 @container chat-layout (width > 560px) {
   .conversation-gutter {
     padding-inline: var(--bc-space-24);
@@ -73,9 +69,6 @@
     max-width: calc((100% + 32px) * 0.85);
   }
 
-  .artifact-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 /* 聊天 HTML 正文独立于普通 UI 的文字 token。宽屏 16/26，窄屏 14/24。 */

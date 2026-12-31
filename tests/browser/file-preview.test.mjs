@@ -65,6 +65,7 @@ test("同一消息独立图片组成相册，切换、缩放并释放 URL", asyn
     await page.waitForSelector('[data-image-viewer] .image-viewer-original.is-shown');
     await page.waitForSelector('.image-viewer-thumbnails button img');
     assert.equal(await page.$eval("[data-file-preview] header span[title]", el => el.textContent), "B.webp");
+    assert.equal(await page.$('[data-file-preview] header [aria-label="更多"]'),null);
     assert.equal(await page.$(".image-viewer-counter"),null);
     await page.click(`[data-file-preview] [aria-label="全屏"]`);
     await page.waitForFunction(() => document.querySelector(".image-viewer-thumbnails").offsetWidth === 117);
@@ -201,11 +202,14 @@ test("模拟 Google 私有报告卡片、资料库和项目来源，拒绝迟到
         { id, name, source: "cloud-report", extension: "docx", size: "9K" },
       ] },
     ] }] });
+    const deleteId="dddddddd-dddd-4ddd-accc-dddddddddddd",deleteName="Delete preview.docx";
     const project = { id: 702, name: "合成预览项目", instruction: "", pinned: false, files: { sources: [
       { id, name, size: bytes.length, kind: "cloud", owner: "我", createdAt: at, status: "enabled" },
+      {id:deleteId,name:deleteName,size:bytes.length,kind:"cloud",owner:"我",createdAt:at,status:"enabled"},
     ], artifacts: [] } };
     mock.cloudProjects.set(owner, { revision: 1, projects: [project, { ...project, id: 703, name: "另一个项目", files: {sources: [], artifacts: []} }] });
     mock.cloudProjectFiles.set(owner + "/" + id, { ...file, projectId: project.id });
+    mock.cloudProjectFiles.set(owner+"/"+deleteId,{...file,id:deleteId,name:deleteName,projectId:project.id});
     await page.evaluate(({ owner, token }) => {
       localStorage.clear();
       localStorage.setItem("wb:login-session", "google:" + owner);
@@ -234,9 +238,9 @@ test("模拟 Google 私有报告卡片、资料库和项目来源，拒绝迟到
       const pixels = ctx.getImageData(0, 0, 16, 16).data;
       return { opacity: path?.getAttribute('fill-opacity'), darkest: Math.min(...Array.from(pixels).filter((_,i) => i % 4 === 0)) };
     })));
-    assert.deepEqual(headerIcons.map(icon => icon.opacity), ['0.88', '0.88', '0.88']);
-    assert.deepEqual(await page.$$eval('[data-file-preview] header button', controls => controls.map(control => control.getAttribute("aria-label"))), ["下载原文件", "全屏", "关闭预览"]);
-    for (const label of ["下载原文件", "全屏", "关闭预览"]) {
+    assert.deepEqual(headerIcons.map(icon => icon.opacity), ['0.88', '0.88', '0.88', '0.88']);
+    assert.deepEqual(await page.$$eval('[data-file-preview] header button', controls => controls.map(control => control.getAttribute("aria-label"))), ["更多", "下载原文件", "全屏", "关闭预览"]);
+    for (const label of ["更多", "下载原文件", "全屏", "关闭预览"]) {
       const control = '[data-file-preview] header [aria-label="' + label + '"]';
       await page.hover(control);
       assert.equal(await page.$eval(control, el => getComputedStyle(el).backgroundColor), "rgba(24, 24, 24, 0.06)");
@@ -306,6 +310,7 @@ test("模拟 Google 私有报告卡片、资料库和项目来源，拒绝迟到
     mock.cloudReportReadFail = true;
     await page.click(preview(name));
     await waitForText(page, "无权访问");
+    assert.equal(await page.$('[data-file-preview] header [aria-label="更多"]'),null);
     await close(page);
     mock.cloudReportReadFail = false;
     file.deleted_at = new Date().toISOString();
@@ -326,7 +331,26 @@ test("模拟 Google 私有报告卡片、资料库和项目来源，拒绝迟到
       open(page, name, "[data-project-files] "),
     ]);
     assert.match(response.url(), /projectId=702&group=sources&preview=1/);
+    await page.waitForSelector('[data-file-preview] header [aria-label="更多"]');
+    await page.click('[data-file-preview] header [aria-label="更多"]');
+    assert.deepEqual(await page.$$eval('[role="menuitem"]',items=>items.map(item=>[item.textContent.trim(),item.disabled])),[["引用",false],["删除",false]]);
+    assert.equal(await page.$eval('[role="menuitem"] img',img=>img.getAttribute("src")),"/assets/answer-quote.svg");
+    assert.ok(await clickText(page,"引用"));
+    await page.waitForSelector('.attachment-file[title="'+name+'"]',{visible:true});
+    assert.ok(await page.$('[data-file-preview]'));
     await close(page);
+    assert.ok(await clickText(page,"来源"));
+    // A separately authorized project record deletes using the same project
+    // confirmation and backing collection; the original record is untouched.
+    await open(page,deleteName,"[data-project-files] ");
+    await page.waitForSelector('[data-file-preview] header [aria-label="更多"]');
+    await page.click('[data-file-preview] header [aria-label="更多"]');
+    assert.ok(await clickText(page,"删除"));
+    await page.waitForSelector('[role="dialog"]');
+    await page.$$eval('[role="dialog"] button',buttons=>buttons.find(b=>b.textContent.trim()==="确定").click());
+    await page.waitForSelector('[data-file-preview]',{hidden:true});
+    await page.waitForSelector('[data-project-file="'+deleteId+'"]',{hidden:true});
+    assert.ok(await page.$('[data-project-file="'+id+'"]'));
     const sourceRow = '[data-project-file="' + id + '"]';
     assert.equal(await page.$eval(sourceRow, el => getComputedStyle(el).cursor), "pointer");
     await page.hover(sourceRow);
@@ -481,6 +505,7 @@ test("Google 私有 EML/真实 CFBF MSG 邮件阅读、原件及附件下载和�
         };
         await openAttachment("note.txt");
         await page.waitForSelector('[data-file-preview] header [aria-label="下载原文件"]');
+        assert.equal(await page.$('[data-file-preview] header [aria-label="更多"]'),null);
         const textFrame = await (await page.$('[data-file-preview] iframe')).contentFrame();
         assert.equal(await textFrame.$eval("pre",el=>el.textContent),mailAttachment.toString());
         assert.equal(await page.$eval('[data-file-preview] iframe',el=>el.getAttribute("sandbox")),"");

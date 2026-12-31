@@ -21,8 +21,10 @@ const outDir = path.join(root, "public/assets/demo-files");
 mkdirSync(outDir, { recursive: true });
 
 const catalog = [];
+const startAt = process.argv.includes("--bundles-only") ? 32 : 0;
 try {
   for (const [index, { name, source }] of demoLibraryEntries.entries()) {
+    if (index < startAt) continue;
     const extension = name.split(".").pop()?.toLowerCase() ?? "";
     const slug = `demo-file-${String(index + 1).padStart(2, "0")}.${extension}`;
     const bytes = await makeDemoFileBytes(name, source);

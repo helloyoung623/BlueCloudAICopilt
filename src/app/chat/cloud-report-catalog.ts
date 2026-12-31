@@ -31,9 +31,14 @@ export async function loadCloudReportCatalog(owner: string, force = false): Prom
   return promise;
 }
 export function markCloudReportCatalogDeleted(owner: string, id: string) {
-  if (catalog?.owner !== owner) return;
-  catalog = { owner, files: catalog.files.map(file=>file.file_id===id?{...file,deleted_at:new Date().toISOString()}:file) };
-  emit();
+  if (getDemoMode() || cloudConversationAccount() !== owner) return;
+  // Discard listings begun before the confirmed deletion.
+  generation++; loading = null;
+  if (catalog?.owner === owner) {
+    catalog = { owner, files: catalog.files.map(file=>file.file_id===id?{...file,deleted_at:new Date().toISOString()}:file) };
+    emit();
+  }
+  void loadCloudReportCatalog(owner, true).catch(() => {});
 }
 export function markCloudReportCatalogRenamed(owner: string, id: string, name: string) {
   if (getDemoMode() || cloudConversationAccount() !== owner) return;

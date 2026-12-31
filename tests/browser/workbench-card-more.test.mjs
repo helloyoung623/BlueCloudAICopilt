@@ -908,6 +908,7 @@ test("卡片更多 → 删除：确认后卡片留在原位转成「已删除」
     assert.ok((await page.$eval('[role="dialog"]', node => node.textContent || "")).includes("确定删除？"));
     await page.click("[data-workbench-card-delete-confirm]");
     await page.waitForFunction(() => Boolean(document.querySelector("[data-workbench-card][data-workbench-deleted]")), { timeout: 4000 });
+    assert.equal(await page.$eval("[data-workbench-card][data-workbench-deleted] [data-workbench-card-icon]",el=>getComputedStyle(el).opacity),"0.3");
     const deletedState = await page.evaluate(() => {
       const card = document.querySelector("[data-workbench-card]");
       if (!card) return null;
@@ -920,6 +921,7 @@ test("卡片更多 → 删除：确认后卡片留在原位转成「已删除」
         tabIndex: card.tabIndex,
         cursor: getComputedStyle(card).cursor,
         titleColor: title ? getComputedStyle(title).color : "",
+        titleDecoration: title ? getComputedStyle(title).textDecorationLine : "",
         titleWeight: title ? getComputedStyle(title).fontWeight : "",
         subtitle: subtitle?.textContent?.trim() ?? "",
         hasMore: Boolean(card.querySelector("[data-workbench-card-more]")),
@@ -932,6 +934,7 @@ test("卡片更多 → 删除：确认后卡片留在原位转成「已删除」
     assert.equal(deletedState.cursor, "default", "已删除卡片显示默认光标");
     assert.equal(deletedState.titleWeight, "400", "工作台卡片名称不加粗");
     assert.equal(deletedState.titleColor, "rgba(24, 24, 24, 0.26)", "已删除卡片标题降到 26% 黑");
+    assert.equal(deletedState.titleDecoration, "line-through");
     assert.equal(deletedState.subtitle, "已删除", "副标题换成「已删除」");
     assert.equal(deletedState.hasMore, false, "已删除卡片不再显示「更多」");
     // 点击已删除卡片不应重新打开面板

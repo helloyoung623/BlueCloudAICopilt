@@ -14,6 +14,7 @@ import { ProjectInstructionDialog, ProjectMembersDialog, ProjectMemberTag } from
 import type { ProjectMember } from "../components/project-settings-dialogs";
 import { AvatarInitialText } from "../components/avatar-initial-text";
 import { ChatInput } from "../chat/ChatInput";
+import { subscribeProjectInputReveal } from "../chat/input-focus";
 import type { HistoryItem } from "../chat/types";
 import { formatListTime } from "../chat/message-time";
 import type { PickedFile, ProjectItem } from "./types";
@@ -1038,6 +1039,7 @@ function ProjectHomeView({ project, projects, tasks, onSelectTask, onUpdateTask,
   const [instructionOpen, setInstructionOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [tab, setTab] = useState<"任务" | "来源" | "产物" | "配置">("任务");
+  useEffect(()=>subscribeProjectInputReveal(id=>{if(id===project.id)setTab("任务");}),[project.id]);
   const [filesQuery, setFilesQuery] = useState("");
   const [filesSearchFocused, setFilesSearchFocused] = useState(false);
   // 来源 / 产物 页签的搜索框响应式：搜索框左边缘距左侧 tab 群的间距 < 32px 时收起为图标按钮

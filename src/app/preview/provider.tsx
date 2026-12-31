@@ -10,7 +10,7 @@ import { getModelToken } from "../model-store";
 import { downloadCloudProjectFile } from "../projects/cloud-project-files";
 import { getFileContent } from "../projects/file-content-store";
 import { isDemoFileArtifactId } from "./demo-files";
-import { ensureDemoFileBytes } from "./demo-file-bytes";
+import { ensureDemoFileBytes, isDemoArtifactDeleted } from "./demo-file-bytes";
 import { cancelPreheatedRenderer, loadRendererCode, preheatRenderer, rendererHint } from "./renderer-loader";
 import type { ProjectFile, ProjectFiles, ProjectItem } from "../projects/types";
 
@@ -29,6 +29,7 @@ const demoProjectArtifactUrl = (id: string) => getDemoMode() ? projectDemoAssetU
 function available(source: Source) {
   if (!/\.(pdf|docx|xlsx|pptx|md|eml|msg)$/i.test(nameOf(source)) && !imageName.test(nameOf(source))) return false;
   if ("artifact" in source) {
+    if(source.artifact.deleted || isDemoArtifactDeleted(source.artifact.id)) return false;
     // 演示模式原有的示例文件：字节在演示模式的浏览器文件库里，按需取回。
     if (isDemoFileArtifactId(source.artifact.id) || demoProjectArtifactUrl(source.artifact.id)) return true;
     return ["report", "cloud-report"].includes(source.artifact.source ?? "");
@@ -46,6 +47,7 @@ async function read(source: Source, scope: Scope, signal: AbortSignal): Promise<
   const { project, demo, owner } = scope;
   if ("artifact" in source) {
     const { artifact } = source;
+    if (artifact.deleted) return null;
     if (isDemoFileArtifactId(artifact.id)) return owner ? null : ensureDemoFileBytes(artifact.id);
     const demoUrl = demoProjectArtifactUrl(artifact.id);
     if (demoUrl) {
@@ -86,7 +88,10 @@ async function read(source: Source, scope: Scope, signal: AbortSignal): Promise<
   return owner ? null : file.blob ?? (file.contentPending ? getFileContent(file.id) : null);
 }
 
-export type PreviewRequest = { key: number; embedded?: boolean; reportId?: string; index: number; kind: "image" | "document"; names: string[]; trigger: HTMLElement | null;
+export type PreviewReferenceSource =
+  | { kind:"artifact"; artifact:TaskArtifact }
+  | { kind:"project"; projectId:number; group:keyof ProjectFiles; file:ProjectFile };
+export type PreviewRequest = { references?: PreviewReferenceSource[]; key: number; embedded?: boolean; reportId?: string; artifact?: TaskArtifact; index: number; kind: "image" | "document"; names: string[]; trigger: HTMLElement | null;
   load: (signal: AbortSignal) => Promise<File[]>; loadOne: (index: number, signal: AbortSignal) => Promise<File>; current: () => boolean };
 
 export function PreviewProvider({ children, onChange, ...scope }: Scope & {
@@ -126,7 +131,7 @@ export function PreviewProvider({ children, onChange, ...scope }: Scope & {
     const open = (trigger: HTMLElement) => {
       if (format) void loadRendererCode(format).catch(() => {});
       cancelWarm();
-      const current = () => getDemoMode() === demo && cloudConversationAccount() === owner;
+      const current = () => getDemoMode() === demo && cloudConversationAccount() === owner && (!("artifact" in source) || (!source.artifact.deleted && !isDemoArtifactDeleted(source.artifact.id) && (!owner || !isCloudReportDeleted(owner,source.artifact.id))));
       const group = "attachment" in source && imageName.test(source.attachment.name)
         ? source.siblings?.filter(a => imageName.test(a.name) && available({ attachment: a })) : undefined;
       const sources = group?.length ? group.map(attachment => ({ attachment })) : [source];
@@ -137,10 +142,17 @@ export function PreviewProvider({ children, onChange, ...scope }: Scope & {
         if (!current() || signal.aborted || !blob?.size) throw Error();
         return new File([blob], nameOf(item), { type: blob.type });
       };
+      const references: PreviewReferenceSource[] = sources.flatMap((item): PreviewReferenceSource[] => {
+        if ("artifact" in item) return [{kind:"artifact",artifact:item.artifact}];
+        if ("attachment" in item) return [];
+        return project ? [{kind:"project",projectId:project.id,group:item.group,file:item.file}] : [];
+      });
       onChange({
+        references,
         key: ++sequence.current,
         kind: imageName.test(nameOf(source)) ? "image" : "document", names: sources.map(nameOf), trigger, loadOne,
         reportId: "artifact" in source ? source.artifact.id : undefined,
+        artifact: "artifact" in source ? source.artifact : undefined,
         current,
         index: "attachment" in source && group ? Math.max(0, group.indexOf(source.attachment)) : 0,
         load: signal => Promise.all(sources.map((_, index) => loadOne(index, signal))),

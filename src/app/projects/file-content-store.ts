@@ -146,11 +146,11 @@ export async function getFileContent(id: string): Promise<Blob | null> {
 }
 
 /** 删除文件内容（文件从项目里删掉时调用，避免仓库无限膨胀）。 */
+export async function deleteFileContentChecked(id: string): Promise<boolean> {
+  if (!id) return false;
+  if (isDemoNoPersist()) { demoBlobs.delete(id); return true; }
+  return (await withStore("readwrite", store => store.delete(id))).committed;
+}
 export async function deleteFileContent(id: string): Promise<void> {
-  if (!id) return;
-  if (isDemoNoPersist()) {
-    demoBlobs.delete(id);
-    return;
-  }
-  await withStore("readwrite", store => store.delete(id));
+  await deleteFileContentChecked(id);
 }

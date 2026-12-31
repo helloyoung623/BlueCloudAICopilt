@@ -191,6 +191,10 @@ test("产物卡片：下载的是真实 Word 文件，字节与文件名都对�
 
     await installDownloadCapture(page);
     await page.hover(cardSelector("report-1"));
+    assert.deepEqual(await page.$$eval(cardSelector("report-1")+" button",buttons=>buttons.map(button=>button.getAttribute("aria-label"))),["引用","下载","更多"]);
+    await page.click(cardSelector("report-1")+' button[aria-label="更多"]');
+    assert.deepEqual(await page.$$eval('[role="menuitem"]',items=>items.map(item=>[item.textContent.trim(),item.disabled])),[["删除",false]]);
+    await page.keyboard.press("Escape");
     await page.click(`${cardSelector("report-1")} button[aria-label="下载"]`);
     await page.waitForFunction(() => (window.__reportDownloads ?? []).length === 1, { timeout: 8000 });
 
@@ -199,6 +203,33 @@ test("产物卡片：下载的是真实 Word 文件，字节与文件名都对�
     assert.equal(download.type, DOCX.mime, "Blob 类型应是 Word 的 MIME");
     assert.equal(download.size, DOCX.bytes.length, "字节数应与服务端渲染结果一致");
     assert.equal(download.sha, DOCX_SHA, "下载内容应与服务端渲染的 Word 逐字节一致");
+    // A real local report is managed by Library, not classified as an
+    // undeletable temporary card. Open the exact same file from either view.
+    await clickText(page,"资料库");
+    await page.waitForSelector('.library-view [aria-label="预览 '+DOCX_NAME+'"]');
+    await page.click('.library-view [aria-label="预览 '+DOCX_NAME+'"]');
+    await page.waitForSelector('[data-file-preview] header [aria-label="更多"]');
+    await page.click('[data-file-preview] header [aria-label="更多"]');
+    assert.deepEqual(await page.$$eval('[data-artifact-file-menu] [role="menuitem"]',items=>items.map(e=>[e.textContent.trim(),e.disabled])),[["引用",false],["删除",false]]);
+    await page.keyboard.press("Escape");
+    await page.click('[data-file-preview] [aria-label="关闭预览"]');
+    await page.waitForSelector('[data-file-preview]',{hidden:true});
+    await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');
+    await clickText(page,"定位到消息位置");
+    await page.waitForSelector(cardSelector("report-1"), { visible: true });
+    await page.hover(cardSelector("report-1"));
+    await page.click(cardSelector("report-1")+' button[aria-label="更多"]');
+    await page.click('[data-artifact-file-menu] [role="menuitem"]');
+    await page.waitForSelector('[role="dialog"]');
+    await clickText(page,"确定");
+    await page.waitForSelector(cardSelector("report-1")+'[data-artifact-deleted]');
+    await clickText(page,"资料库");
+    await page.waitForSelector('.library-view [aria-label="预览 '+DOCX_NAME+'"]',{hidden:true});
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForSelector(CHAT_TEXTAREA);
+    await clickText(page,"资料库");
+    await page.waitForSelector('.library-view [aria-label="预览 '+DOCX_NAME+'"]',{hidden:true});
+
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });
@@ -261,8 +292,10 @@ test("刷新后仍可下载：文件内容留在本机，没有重新生成也�
     await startInRealMode(page);
     await streamReportTurn(page, mock, [{ name: DOCX_NAME, format: "docx", rendered: DOCX }]);
     await page.waitForSelector(cardSelector("report-1"), { timeout: 10000 });
-    // 会话是异步写进本地的：等一拍再刷新，模拟真实用户「看到文件后刷新页面」
+    // Simulate a pre-catalog version: old task metadata and actual Word bytes
+    // remain, but the newly introduced local catalog hasn't existed yet.
     await sleep(1200);
+    await page.evaluate(()=>localStorage.removeItem("bluecloud.local-reports.v1"));
 
     await page.reload({ waitUntil: "domcontentloaded" });
     // 刷新后回到首页，从左侧「任务」里点回这条会话（历史恢复沿用既有行为）
@@ -290,6 +323,12 @@ test("刷新后仍可下载：文件内容留在本机，没有重新生成也�
     await page.waitForFunction(() => (window.__reportDownloads ?? []).length === 1, { timeout: 8000 });
     const [download] = await downloadsWithDigest(page);
     assert.equal(download.sha, DOCX_SHA, "刷新后下载的仍是同一份文件");
+    await page.hover(cardSelector("report-1"));
+    await page.click(cardSelector("report-1")+' button[aria-label="更多"]');
+    assert.equal(await page.$eval('[data-artifact-file-menu] [role="menuitem"]',e=>e.disabled),false);
+    await page.keyboard.press("Escape");
+    await clickText(page,"资料库");
+    await page.waitForSelector('.library-view [aria-label="预览 '+DOCX_NAME+'"]');
     assert.deepEqual(errors, [], "页面不应有 JS 错误");
   });
 });
@@ -380,6 +419,22 @@ test("Google 报告只存在云端，清理浏览器后会话及资料库下载�
     await page.click(cardSelector(id)+' button[aria-label="下载"]');
     await page.waitForFunction(()=>window.__reportDownloads?.length===1,{timeout:8000});
     assert.equal((await downloadsWithDigest(page))[0].sha,DOCX_SHA);
+    // Card and preview quote use the actual private bytes, append to this draft,
+    // and never open a new task or a preview by accident.
+    await page.hover(cardSelector(id));
+    await page.click(cardSelector(id)+' button[aria-label="引用"]');
+    await page.waitForSelector('.attachment-file[title="'+DOCX_NAME+'"]',{visible:true});
+    assert.equal(await page.$('[data-file-preview]'),null);
+    await page.hover(cardSelector(id));
+    await page.click(cardSelector(id)+' button[aria-label="引用"]');
+    assert.equal(await page.$$eval('.attachment-file[title="'+DOCX_NAME+'"]',cards=>cards.length),1);
+    await page.click('.attachment-file[title="'+DOCX_NAME+'"]');
+    await page.waitForSelector('[data-file-preview] header [aria-label="下载原文件"]');
+    assert.equal(await page.$('[data-file-preview] header [aria-label="更多"]'),null);
+    await page.click('[data-file-preview] header [aria-label="下载原文件"]');
+    await page.waitForFunction(()=>window.__reportDownloads?.length===1,{timeout:8000});
+    assert.equal((await downloadsWithDigest(page))[0].sha,DOCX_SHA);
+    await page.click('[data-file-preview] header [aria-label="关闭预览"]');
     assert.ok(await clickText(page,"资料库"));
     await page.waitForSelector('button[aria-label="文件操作 '+DOCX_NAME+'"]',{timeout:10000});
     await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');
@@ -401,11 +456,13 @@ test("Google 报告只存在云端，清理浏览器后会话及资料库下载�
     assert.ok(await clickText(page,"资料库"));await page.waitForSelector('button[aria-label="文件操作 '+DOCX_NAME+'"]');await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');assert.ok(await clickText(page,"删除"));await page.waitForSelector('[role="dialog"]');assert.ok(await clickText(page,"确定"));for(let i=0;i<50&&!mock.cloudReports.get(owner+'/'+id)?.deleted_at;i++)await sleep(100);assert.ok(mock.cloudReports.get(owner+'/'+id)?.deleted_at);
     await page.waitForFunction(() => [...document.querySelectorAll('[data-sonner-toast][data-type="success"]')].some(e => e.textContent.includes("删除成功") && getComputedStyle(e).borderColor === "rgb(56, 227, 138)" && e.querySelector('img[data-icon-source="/assets/3486a.svg"]')), {timeout:8000});
     const secondId="dddddddd-dddd-4ddd-addd-dddddddddddd";assert.ok(await clickText(page,"新任务"));await streamReportTurn(page,mock,[{id:secondId,name:DOCX_NAME,format:"docx",rendered:DOCX}]);await page.waitForSelector(cardSelector(secondId));await page.hover(cardSelector(secondId));
-    assert.deepEqual(await page.$$eval(cardSelector(secondId)+" button",buttons=>buttons.map(b=>b.getAttribute("aria-label"))),["下载"],"恢复原始报告卡片：仅显示下载");
+    assert.deepEqual(await page.$$eval(cardSelector(secondId)+" button",buttons=>buttons.map(b=>b.getAttribute("aria-label"))),["引用","下载","更多"],"报告卡片三个纯图标按设计排列");
     for(let i=0;i<50&&!mock.cloudRows.get(owner)?.conversations.some(c=>c.messages.some(m=>m.artifacts?.some(a=>a.id===secondId)));i++)await sleep(100);
     const secondTask=mock.cloudRows.get(owner).conversations.find(c=>c.messages.some(m=>m.artifacts?.some(a=>a.id===secondId)));
-    assert.ok(await clickText(page,"资料库"));await page.waitForSelector('button[aria-label="文件操作 '+DOCX_NAME+'"]');await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');assert.ok(await clickText(page,"删除"));await page.waitForSelector('[role="dialog"]');assert.ok(await clickText(page,"确定"));for(let i=0;i<50&&!mock.cloudReports.get(owner+'/'+secondId)?.deleted_at;i++)await sleep(100);assert.ok(mock.cloudReports.get(owner+'/'+secondId)?.deleted_at);assert.ok(await clickSidebarTask(page,secondTask.title));await page.waitForFunction(selector=>!document.querySelector(selector),{},cardSelector(secondId));
-    for(let i=0;i<50&&mock.cloudRows.get(owner)?.conversations.some(c=>c.messages.some(m=>m.artifacts?.some(a=>a.id===secondId)));i++)await sleep(100);
+    await page.hover(cardSelector(secondId));await page.click(cardSelector(secondId)+' button[aria-label="更多"]');assert.deepEqual(await page.$$eval('[role="menu"] [role="menuitem"]',items=>items.map(item=>item.textContent.trim())),["删除"]);assert.ok(await clickText(page,"删除"));await page.waitForSelector('[role="dialog"]');assert.ok(await clickText(page,"确定"));for(let i=0;i<50&&!mock.cloudReports.get(owner+'/'+secondId)?.deleted_at;i++)await sleep(100);assert.ok(mock.cloudReports.get(owner+'/'+secondId)?.deleted_at);assert.ok(await clickSidebarTask(page,secondTask.title));await page.waitForSelector(cardSelector(secondId)+"[data-artifact-deleted]");
+    assert.ok(await page.$eval(cardSelector(secondId),el=>el.innerText.includes("已删除") && !el.querySelector("button") && !el.getAttribute("role") && getComputedStyle(el.querySelectorAll("span")[2]).textDecorationLine.includes("line-through")));
+    for(let i=0;i<50&&!mock.cloudRows.get(owner)?.conversations.some(c=>c.messages.some(m=>m.artifacts?.some(a=>a.id===secondId&&a.deleted)));i++)await sleep(100);
+    await login(owner); await clickSidebarTask(page,secondTask.title); await page.waitForSelector(cardSelector(secondId)+"[data-artifact-deleted]");
     await login(owner);assert.ok(await clickText(page,"资料库"));assert.equal(await page.evaluate(name=>document.body.innerText.includes(name),DOCX_NAME),false);
 
   }, {isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});
@@ -538,7 +595,7 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     // Explicit deletion still tombstones the real, hydrated file.
     await page.waitForSelector(cardSelector(fileId));
     await page.hover(cardSelector(fileId));
-    assert.deepEqual(await page.$$eval(cardSelector(fileId)+" button",buttons=>buttons.map(b=>b.getAttribute("aria-label"))),["下载"],"后台报告沿用原始报告卡片：仅显示下载");
+    assert.deepEqual(await page.$$eval(cardSelector(fileId)+" button",buttons=>buttons.map(b=>b.getAttribute("aria-label"))),["引用","下载","更多"],"后台报告沿用同一产物卡片操作");
     assert.ok(await clickText(page,"资料库"));
     await page.waitForSelector('button[aria-label="文件操作 '+DOCX_NAME+'"]');
     await page.click('button[aria-label="文件操作 '+DOCX_NAME+'"]');
@@ -546,7 +603,8 @@ test("Google 后台报告：离开页面后恢复队列，失败重试，私有�
     for(let i=0;i<50&&!mock.cloudReports.get(owner+'/'+fileId)?.deleted_at;i++)await sleep(100);
     assert.ok(mock.cloudReports.get(owner+'/'+fileId)?.deleted_at);
     assert.ok(await clickSidebarTask(page,task.title));
-    await page.waitForFunction(selector=>!document.querySelector(selector),{},cardSelector(fileId));
+    await page.waitForSelector(cardSelector(fileId)+"[data-artifact-deleted]");
+    assert.ok(await page.$eval(cardSelector(fileId),el=>el.innerText.includes("已删除") && !el.querySelector("button") && !el.getAttribute("role") && getComputedStyle(el.querySelectorAll("span")[2]).textDecorationLine.includes("line-through")));
     await page.waitForSelector(cardSelector(fileId2));
     await waitForText(page,"Word 格式已生成，当前没有可下载文件。");
     // Simulate deleting the source and recreating a task with its recycled numeric ID.

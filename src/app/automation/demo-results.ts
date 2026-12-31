@@ -186,6 +186,11 @@ const WEEKLY_REVIEW_ARTIFACTS: TaskArtifact[] = [
   },
 ];
 
+// 实际有字节的自动化产物统一在这里登记：运行消息和资料库走同一 ID。
+export const DEMO_RUN_ARTIFACTS = [
+  { taskId: "demo-automation-2", time: "23:09", source: "每周经营复盘", artifacts: WEEKLY_REVIEW_ARTIFACTS },
+] as const;
+
 /** 演示任务 id + 运行时刻 → 该次执行的模拟结果。同一任务多次执行给出不同版本更贴近真实。 */
 const RUN_RESULTS: Record<string, Record<string, string>> = {
   "demo-automation-1": {
@@ -229,7 +234,7 @@ export function demoRunResult(taskId: string, time: string, prompt: string): str
  * 没配产物的运行返回空数组（用户自建任务也不会凭空多出文件卡片）。
  */
 export function demoRunArtifacts(taskId: string, time: string): TaskArtifact[] {
-  return taskId === "demo-automation-2" && time === "23:09" ? [...WEEKLY_REVIEW_ARTIFACTS] : [];
+  return [...(DEMO_RUN_ARTIFACTS.find(run => run.taskId === taskId && run.time === time)?.artifacts ?? [])];
 }
 
 /** 演示模式下「立即执行」的回复：按任务文案判断属于哪类任务，给出对应结果。 */

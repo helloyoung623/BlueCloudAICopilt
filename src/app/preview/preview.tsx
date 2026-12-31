@@ -1,13 +1,17 @@
 import { PanelIcon, panelIconData } from "../components/ui/panel-icon";
 import shadowTokens from "../../styles/shadows.css?raw";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArtifactIconButton, SmallTip } from "../components/task-artifacts";
+import { ArtifactIconButton, ArtifactFileActionMenu, SmallTip } from "../components/task-artifacts";
 import { triggerDownload } from "../chat/report-file";
 import { imageName, type PreviewRequest } from "./provider";
 import { PreviewTool, PreviewToolbar, PreviewDivider, PreviewHint, usePreviewHint } from "./preview-toolbar";
 
 import { loadRendererCode } from "./renderer-loader";
 import { previewThemeDeclarations } from "./preview-theme";
+
+import { getAttachmentValidationError } from "../components/attachment-tray";
+import { Dialog, DialogContent } from "../components/ui/dialog";
+import { FileDeleteConfirmation, fileDeleteDialogClass } from "../components/file-delete-confirmation";
 
 const ImageViewer = lazy(() => import("./image-viewer"));
 
@@ -61,7 +65,7 @@ function Button({ label, action, children, disabled }: { label: string; action: 
     className="preview-toolbar-tool">{children}</button>;
 }
 
-export default function Preview({ request, close, compact, fullscreen, fullscreenPhase, splitRatio, onToggleFullscreen, onExitFullscreen, navCollapsed, onSidebarToggle }: { request: PreviewRequest; close: () => void; compact: boolean; fullscreen: boolean; fullscreenPhase: "off" | "on" | "closing"; splitRatio: number; onToggleFullscreen: () => void; onExitFullscreen: () => void; navCollapsed: boolean; onSidebarToggle: () => void }) {
+export default function Preview({ request, close, compact, fullscreen, fullscreenPhase, splitRatio, onToggleFullscreen, onExitFullscreen, navCollapsed, onSidebarToggle, onQuoteFile, onDeleteFile, mayDeleteFile }:  { request: PreviewRequest; close: () => void; compact: boolean; fullscreen: boolean; fullscreenPhase: "off" | "on" | "closing"; splitRatio: number; onToggleFullscreen: () => void; onExitFullscreen: () => void; navCollapsed: boolean; onSidebarToggle: () => void; onQuoteFile?: (request:PreviewRequest,index:number,file:File)=>void; onDeleteFile?: (request:PreviewRequest,index:number)=>void; mayDeleteFile?: (request:PreviewRequest,index:number)=>boolean }) {
   const fullscreenRef = useRef(fullscreen);
   fullscreenRef.current = fullscreen;
   const dismiss = () => request.embedded ? close() : fullscreenRef.current ? onExitFullscreen() : close();
@@ -179,6 +183,23 @@ export default function Preview({ request, close, compact, fullscreen, fullscree
   }, [request, close]);
 
   useEffect(() => { if (info.ready || info.error || error) clearTimeout(timer.current); }, [info, error]);
+  const [actionsOpen,setActionsOpen]=useState(false);
+  const [deleteOpen,setDeleteOpen]=useState(false);
+  const actionsRef=useRef<HTMLButtonElement>(null);
+  const actionsMenuRef=useRef<HTMLDivElement>(null);
+  const downloadable=Boolean(file && (request.kind==="image" || unsupported || (info.ready && !error && !info.error)));
+  const reference=request.references?.[index];
+  const showArtifactActions=Boolean(downloadable && !unsupported && !error && !info.error && reference && file && request.current() && onQuoteFile && onDeleteFile);
+  const canDeleteFile=Boolean(mayDeleteFile?.(request,index));
+  const quoteDisabledReason=file&&getAttachmentValidationError(file) ? "文件格式或大小不支持引用" : reference?.kind==="project"&&reference.file.status!=="enabled" ? "此项目文件已停用，无法引用" : undefined;
+  const deleteDisabledReason=canDeleteFile ? undefined : reference?.kind==="artifact" ? "此临时产物暂无独立删除记录" : "此项目文件无法删除";
+  useEffect(()=>{
+    if(!actionsOpen)return;
+    const outside=(event:MouseEvent)=>{if(!actionsRef.current?.contains(event.target as Node)&&!actionsMenuRef.current?.contains(event.target as Node))setActionsOpen(false);};
+    const key=(event:KeyboardEvent)=>{if(event.key==="Escape"){event.preventDefault();setActionsOpen(false);actionsRef.current?.focus();}};
+    document.addEventListener("mousedown",outside);document.addEventListener("keydown",key);
+    return()=>{document.removeEventListener("mousedown",outside);document.removeEventListener("keydown",key);};
+  },[actionsOpen]);
   const { page = 1, total = 0 } = info;
   return <><aside ref={pane} onKeyDownCapture={event => { if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector('[role="dialog"], [role="menu"], dialog[open]')) { event.preventDefault(); event.stopPropagation(); dismiss(); } }} aria-label="文件预览" aria-hidden={child ? true : undefined} data-file-preview={child ? undefined : ""} data-compact={compact || undefined}
     className={`relative ${child ? "hidden" : "flex"} h-full min-h-0 w-full flex-col bg-[var(--bc-bg-gray-container)] text-sm text-[color:var(--bc-content-primary)] ${compact ? "" : fullscreenPhase === "off" ? "border-l border-[var(--bc-line-gray-light)]" : "border-l border-transparent"}`}>
@@ -187,7 +208,8 @@ export default function Preview({ request, close, compact, fullscreen, fullscree
         {!compact && fullscreen && navCollapsed && <button type="button" data-sidebar-expand-trigger onClick={onSidebarToggle} aria-label="展开侧边栏" className="relative ml-[var(--bc-space-4)] flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]"><PanelIcon src="/assets/0c886.svg" alt="" className="size-[16px]" /></button>}
         <span className="min-w-0 flex-1 truncate font-medium" title={file?.name ?? request.names[index]}>{file?.name ?? request.names[index] ?? "文件预览"}</span>
         {files.length > 1 && <span>{index + 1} / {files.length}</span>}
-        {file && (request.kind === "image" || unsupported || (info.ready && !error && !info.error)) && <ArtifactIconButton neutral label="下载原文件" icon="/assets/download-line-header.svg" iconData={panelIconData("/assets/download-line-header.svg")} onClick={() => { if (request.current()) triggerDownload(file, file.name); }} />}
+        {showArtifactActions && <ArtifactIconButton neutral transientAnchor label="更多" icon="/assets/connector-more.svg" buttonRef={actionsRef} menuOpen={actionsOpen} onClick={()=>setActionsOpen(value=>!value)} />}
+        {file && downloadable && <ArtifactIconButton neutral label="下载原文件" icon="/assets/download-line-header.svg" iconData={panelIconData("/assets/download-line-header.svg")} onClick={() => { if (request.current()) triggerDownload(file, file.name); }} />}
         {!compact && <SmallTip label={fullscreen ? "退出全屏" : "全屏"}><button type="button" aria-label={fullscreen ? "退出全屏" : "全屏"} aria-pressed={fullscreen} onClick={onToggleFullscreen} className="flex size-[24px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"><PanelIcon src={fullscreen ? "/assets/taskpanel-expand.svg" : "/assets/taskpanel-collapse.svg"} alt="" className="size-[16px]" /></button></SmallTip>}
         {!compact && (!fullscreen || request.embedded) && <ArtifactIconButton neutral label="关闭预览" icon="/assets/automation-close.svg" onClick={close} />}
       </header>
@@ -225,5 +247,10 @@ export default function Preview({ request, close, compact, fullscreen, fullscree
           <PreviewTool name="zoom-in" label="放大" action={() => send("zoomIn")} />
         </>}
       </PreviewToolbar></footer>}
-  </aside>{child && <Preview key={child.key} request={child} close={closeChild} compact={compact} fullscreen={fullscreen} fullscreenPhase={fullscreenPhase} splitRatio={splitRatio} onToggleFullscreen={onToggleFullscreen} onExitFullscreen={onExitFullscreen} navCollapsed={navCollapsed} onSidebarToggle={onSidebarToggle} />}</>;
+  </aside>
+  {showArtifactActions && file && actionsOpen && <ArtifactFileActionMenu menuRef={actionsMenuRef} anchor={actionsRef.current}
+    quoteDisabledReason={quoteDisabledReason} deleteDisabledReason={deleteDisabledReason}
+    onQuote={()=>{setActionsOpen(false);if(request.current())onQuoteFile?.(request,index,file);}} onDelete={()=>{setActionsOpen(false);if(canDeleteFile)setDeleteOpen(true);}} />}
+  {showArtifactActions && file && canDeleteFile && <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}><DialogContent aria-describedby={undefined} className={fileDeleteDialogClass} onCloseAutoFocus={event=>{if(actionsRef.current){event.preventDefault();actionsRef.current.focus();}}}><FileDeleteConfirmation name={file.name} source={reference?.kind==="project"&&reference.group==="sources"} onConfirm={()=>{setDeleteOpen(false);if(request.current())onDeleteFile?.(request,index);}} /></DialogContent></Dialog>}
+  {child && <Preview key={child.key} request={child} close={closeChild} compact={compact} fullscreen={fullscreen} fullscreenPhase={fullscreenPhase} splitRatio={splitRatio} onToggleFullscreen={onToggleFullscreen} onExitFullscreen={onExitFullscreen} navCollapsed={navCollapsed} onSidebarToggle={onSidebarToggle} onQuoteFile={onQuoteFile} onDeleteFile={onDeleteFile} mayDeleteFile={mayDeleteFile} />}</>;
 }

@@ -15,6 +15,7 @@ const require = createRequire(import.meta.url);
 const JSZip = require("jszip");
 import {
   DEMO_FILES,
+  DEMO_MANAGED_RUN_FILES,
   demoFileArtifact,
   demoFileAssetUrl,
   demoFileByArtifactId,
@@ -23,6 +24,7 @@ import {
 } from "./demo-files.ts";
 import { exampleFileSeeds, libraryFileId } from "../components/library-example-seeds.ts";
 
+import { DEMO_RUN_ARTIFACTS } from "../automation/demo-results.ts";
 const assetsDir = fileURLToPath(new URL("../../../public/assets/demo-files/", import.meta.url));
 
 const zipEntries = async bytes => Object.keys((await JSZip.loadAsync(bytes)).files).filter(name => !name.endsWith("/"));
@@ -91,5 +93,17 @@ test("产物 id 稳定且唯一，资料库与任务产物指向同一份字节"
     assert.ok(!artifactIds.has(artifact.id), "产物 id 重复");
     artifactIds.add(artifact.id);
     assert.equal(demoFileAssetUrl(file), `/assets/demo-files/${file.slug}`);
+  }
+});
+
+test("自动化每个真实产物都从运行目录保留同一ID、字节和资料库管理记录", async () => {
+  const originals=DEMO_RUN_ARTIFACTS.flatMap(run=>run.artifacts);
+  assert.deepEqual(DEMO_MANAGED_RUN_FILES.map(row=>row.artifact.id),originals.map(a=>a.id));
+  for(const {artifact,file} of DEMO_MANAGED_RUN_FILES){
+    assert.equal(demoFileByArtifactId(artifact.id),file);
+    assert.ok(isDemoFileArtifactId(artifact.id));
+    const bytes=readFileSync(new URL("../../../public"+demoFileAssetUrl(file),import.meta.url));
+    assert.equal(bytes.length,file.bytes);
+    assert.ok((await zipEntries(bytes)).includes("xl/workbook.xml"));
   }
 });

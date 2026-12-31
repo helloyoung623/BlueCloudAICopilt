@@ -11,6 +11,7 @@
 // ・演示消息使用项目真实类型（Message / ChatAttachment / TaskArtifact），可直接注入真实数据流。
 // ・读写失败与数据损坏都明确返回错误，绝不静默当成成功、不覆盖原有数据。
 
+import { isDemoBundleFile } from "./library-example-seeds.ts";
 import type { Message, ToolKind } from "../chat/types";
 import type { TaskArtifact, TaskArtifactExtension } from "./task-artifacts";
 
@@ -431,7 +432,8 @@ export function buildDemoLibrarySources(files: DemoLibraryFile[], options: DemoS
     const title = taskTitleFromSource(source);
     const messages: Message[] = [];
 
-    for (const [index, file] of groupFiles.entries()) {
+    const bundleFiles = groupFiles.filter(file => isDemoBundleFile(source, file.name));
+    for (const [index, file] of groupFiles.filter(file => !isDemoBundleFile(source, file.name)).entries()) {
       const fileRef = demoLibraryFileRef(file.id);
       const preset = demoProcessPreset(title, file);
       messages.push({ role: "user", text: demoRequestText(source, title, file, index), instant: true });
@@ -447,6 +449,21 @@ export function buildDemoLibrarySources(files: DemoLibraryFile[], options: DemoS
       const messageIndex = messages.length;
       messages.push(demoArtifactMessage(file, fileRef));
       links[file.id] = { conversationId, conversationKey: source, fileRef, messageIndex };
+    }
+
+    if (bundleFiles.length) {
+      const names = bundleFiles.map(file => `《${file.name}》`).join("、");
+      const preset = { running: `正在整理${title}`, title: `${title}交付`, actions: [
+        { label: "整理范围与模拟业务资料", icon: "react-read" as ToolKind },
+        { label: "生成文档、表格与所需文件", icon: "react-execute" as ToolKind },
+        { label: "检查文件格式与内容", icon: "react-check" as ToolKind },
+      ] };
+      messages.push({ role: "user", text: `请整理${title}，同时提供${names}。`, instant: true });
+      messages.push({ role: "process", text: "", instant: true, controlledProcess: true, thinking: false, preset,
+        progress: { shown: preset.actions.length, batchStart: preset.actions.length } });
+      messages.push({ role: "ai", text: `已整理${title}，共 ${bundleFiles.length} 份文件。以下资料使用合成办公样例，可分别预览或下载。`, instant: true,
+        artifacts: bundleFiles.map(file => demoArtifact(file, demoLibraryFileRef(file.id))) });
+      for (const file of bundleFiles) links[file.id] = { conversationId, conversationKey: source, fileRef: demoLibraryFileRef(file.id), messageIndex: messages.length - 1 };
     }
 
     conversations.push({ id: conversationId, title, messages, key: source });
