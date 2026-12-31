@@ -169,3 +169,21 @@ test('private model route uses shared foreground timeout; fallback share is boun
  assert.equal(result.status,200);
  assert.equal(calls.length,2);assert.ok(calls.every(n=>n>18_000&&n<=60_000));
 });
+
+test('capability lane serves arbitrary plain replies and validates one non-executing model signal',async()=>{
+ const originalFetch=globalThis.fetch;let payload,calls=0;
+ try{
+  globalThis.fetch=async(_url,init)=>{calls++;const b=JSON.parse(init.body);assert.equal(b.stream,false);assert.equal(b.tools.length,1);assert.equal(b.tools[0].function.name,'request_capability');assert.equal(b.tool_choice,'auto');return Response.json(payload);};
+  const handler=createDesktopInference({ownerOf:()=>null,demoOf:t=>t===demoToken,select:()=>({models:[{model:'zhipu',config:{baseUrl:'https://synthetic.invalid',apiKey:'fake',model:'synthetic-zhipu'}}]}),consumeDemo:async()=>({ok:true}),observe:()=>{}});
+  const send=q=>request(handler,{...demoInput,messages:[demoInput.messages[0],{role:'user',content:JSON.stringify({question:q,tasks:[],history:[],responseMode:'capability'})}]},demoToken);
+  for(const q of ['列一份产品上线前检查清单','数据分析是什么','你好','如何整理项目文件','给领导写份邮件草稿','用轻松语气写一段欢迎词']){
+    payload={choices:[{message:{content:'这是合成的普通文字答复。'},finish_reason:'stop'}]};const r=await send(q);assert.equal(r.status,200);assert.equal(r.body.textOnly,true);
+  }
+  const signal=(capability,extra={},name='request_capability')=>({choices:[{message:{content:null,tool_calls:[{id:'synthetic',type:'function',function:{name,arguments:JSON.stringify({capability,...extra})}}]},finish_reason:'tool_calls'}]});
+  for(const [q,capability] of [['给老板发一封邮件','external_action'],['读本地报告并总结','local_input'],['查一下明天温度','current_information'],['将清单做成实际Excel文件','artifact'],['解释下这是什么意思','clarification']]){
+    payload=signal(capability);const r=await send(q);assert.equal(r.status,200);assert.deepEqual(r.body,{text:'',model:'zhipu',capability});
+  }
+  for(const p of [signal('local_input',{path:'private'}),signal('execute'),signal('local_input',{},'shell')]){payload=p;const r=await send('合成恶意模型响应');assert.equal(r.status,503);assert.ok(['RESPONSE_SCHEMA','RESPONSE_UNEXPECTED_TOOL'].includes(r.body.reason));}
+  assert.equal(calls,14);
+ }finally{globalThis.fetch=originalFetch;}
+});

@@ -127,6 +127,18 @@ export function createModelClient(scope) {
         } catch(error) { if(signal.aborted)throw error;throw Object.assign(new Error('Invalid model response envelope'),{code:'MODEL_ENVELOPE_INVALID'}); }
         if(payload?.usage){scope.ctx.usage=payload.usage;meter.usage(payload.usage);meter.jsonUsage(payload.usage);}
         const choice=payload?.choices?.[0], message=choice?.message;
+        // Opt-in only for a single declared, non-executing capability signal.
+        // All existing structured/text callers still reject tool responses.
+        if(options.nonStreamingSignalTool && choice?.finish_reason==='tool_calls'){
+          const calls=message?.tool_calls;
+          if(!Array.isArray(calls)||calls.length!==1||message.function_call||
+            (message.content!==null&&message.content!==undefined&&message.content!=='')||
+            calls[0]?.type!=='function'||typeof calls[0]?.id!=='string'||!calls[0].id||
+            calls[0]?.function?.name!==options.nonStreamingSignalTool||
+            typeof calls[0]?.function?.arguments!=='string'||calls[0].function.arguments.length>500)
+            throw Object.assign(new Error('Unexpected model capability signal'),{code:'MODEL_UNEXPECTED_TOOL'});
+          return {text:'',textChunks:[],toolCalls:calls,finishReason:choice.finish_reason};
+        }
         if(!choice||typeof message?.content!=='string')throw Object.assign(new Error('Missing model response content'),{code:'MODEL_ENVELOPE_INVALID'});
         if(choice.finish_reason!=='stop')throw Object.assign(new Error('Incomplete model response'),{code:'MODEL_INCOMPLETE'});
         if(message.tool_calls?.length||message.function_call)throw Object.assign(new Error('Unexpected model tool call'),{code:'MODEL_UNEXPECTED_TOOL'});
