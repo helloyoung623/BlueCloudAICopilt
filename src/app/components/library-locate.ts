@@ -11,6 +11,8 @@
 // ・演示消息使用项目真实类型（Message / ChatAttachment / TaskArtifact），可直接注入真实数据流。
 // ・读写失败与数据损坏都明确返回错误，绝不静默当成成功、不覆盖原有数据。
 
+import { demoMessageAt } from "../chat/demo-message-times.ts";
+import { isDemoBundleFile } from "./library-example-seeds.ts";
 import type { Message, ToolKind } from "../chat/types";
 import type { TaskArtifact, TaskArtifactExtension } from "./task-artifacts";
 
@@ -431,7 +433,8 @@ export function buildDemoLibrarySources(files: DemoLibraryFile[], options: DemoS
     const title = taskTitleFromSource(source);
     const messages: Message[] = [];
 
-    for (const [index, file] of groupFiles.entries()) {
+    const bundleFiles = groupFiles.filter(file => isDemoBundleFile(source, file.name));
+    for (const [index, file] of groupFiles.filter(file => !isDemoBundleFile(source, file.name)).entries()) {
       const fileRef = demoLibraryFileRef(file.id);
       const preset = demoProcessPreset(title, file);
       messages.push({ role: "user", text: demoRequestText(source, title, file, index), instant: true });
@@ -447,6 +450,21 @@ export function buildDemoLibrarySources(files: DemoLibraryFile[], options: DemoS
       const messageIndex = messages.length;
       messages.push(demoArtifactMessage(file, fileRef));
       links[file.id] = { conversationId, conversationKey: source, fileRef, messageIndex };
+    }
+
+    if (bundleFiles.length) {
+      const names = bundleFiles.map(file => `《${file.name}》`).join("、");
+      const preset = { running: `正在整理${title}`, title: `${title}交付`, actions: [
+        { label: "整理范围与模拟业务资料", icon: "react-read" as ToolKind },
+        { label: "生成文档、表格与所需文件", icon: "react-execute" as ToolKind },
+        { label: "检查文件格式与内容", icon: "react-check" as ToolKind },
+      ] };
+      messages.push({ role: "user", text: `请整理${title}，同时提供${names}。`, instant: true });
+      messages.push({ role: "process", text: "", instant: true, controlledProcess: true, thinking: false, preset,
+        progress: { shown: preset.actions.length, batchStart: preset.actions.length } });
+      messages.push({ role: "ai", text: `已整理${title}，共 ${bundleFiles.length} 份文件。以下资料使用合成办公样例，可分别预览或下载。`, instant: true,
+        artifacts: bundleFiles.map(file => demoArtifact(file, demoLibraryFileRef(file.id))) });
+      for (const file of bundleFiles) links[file.id] = { conversationId, conversationKey: source, fileRef: demoLibraryFileRef(file.id), messageIndex: messages.length - 1 };
     }
 
     conversations.push({ id: conversationId, title, messages, key: source });
@@ -666,6 +684,26 @@ export function isUntouchedIntermediateDemoMessages(
   const actual = toPersistedShape(messages);
   return (["controlledProcess", "controlled"] as const).some(flag =>
     strictEqual(actual, intermediateDemoSeedMessages(source, files, flag)));
+}
+
+/** Only a complete, unchanged current-generation sample qualifies for an
+ * additional demonstration turn. Never refill missing/deleted/edited cards.
+ * Recognize only the exact presentation fields added by the known seed code. */
+export function isUntouchedCurrentDemoMessages(
+  messages: ReadonlyArray<Message>,
+  expected: ReadonlyArray<Message>,
+): boolean {
+  if (messages.length !== expected.length) return false;
+  const normalized = messages.map((message, index) => {
+    const sample = expected[index];
+    const copy = {...message};
+    if (sample && sample.at === undefined && (sample.role === "user" || sample.role === "ai")
+      && message.at === demoMessageAt(index)) delete copy.at;
+    if (sample?.role === "process" && sample.preset && sample.processDurationMs === undefined
+      && message.processDurationMs === (3 + sample.preset.actions.length * 2) * 1000) delete copy.processDurationMs;
+    return copy;
+  });
+  return strictEqual(toPersistedShape(normalized), toPersistedShape(expected));
 }
 
 // ── 定位解析：优先按稳定锚点找消息，不依赖下标 ──────────────────────────────

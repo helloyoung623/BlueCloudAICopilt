@@ -15,6 +15,8 @@
 import { artifactExtension, demoLibraryFileRef } from "../components/library-locate.ts";
 import { libraryFileId } from "../components/library-example-seeds.ts";
 import { formatFileSize } from "../components/file-size.ts";
+import { DEMO_RUN_ARTIFACTS } from "../automation/demo-results.ts";
+import { PROJECT_DEMO_FILE_ASSETS, projectDemoAssetUrl } from "../components/project-demo-file-catalog.ts";
 import type { TaskArtifact } from "../components/task-artifacts";
 
 export type DemoFile = {
@@ -25,6 +27,7 @@ export type DemoFile = {
   /** 真实字节数 */
   bytes: number;
   mime: string;
+  assetUrl?: string;
 };
 
 /** 演示模式原有的 30 个示例文件（顺序与资料库列表一致）。 */
@@ -61,11 +64,34 @@ export const DEMO_FILES: DemoFile[] = [
 { name: "流程图.png", slug: "demo-file-30.png", bytes: 94790, mime: "image/png" },
 { name: "合同审阅邮件.eml", slug: "demo-file-31.eml", bytes: 2674, mime: "message/rfc822" },
 { name: "合同审阅来函.msg", slug: "demo-file-32.msg", bytes: 8192, mime: "application/vnd.ms-outlook" },
+  { name: "项目周会纪要.docx", slug: "demo-file-33.docx", bytes: 12719, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+  { name: "项目周会行动清单.xlsx", slug: "demo-file-34.xlsx", bytes: 5088, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+  { name: "项目启动章程.docx", slug: "demo-file-35.docx", bytes: 12958, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+  { name: "项目里程碑计划.xlsx", slug: "demo-file-36.xlsx", bytes: 4811, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+  { name: "项目启动汇报.pptx", slug: "demo-file-37.pptx", bytes: 8157, mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+  { name: "月度经营复盘摘要.docx", slug: "demo-file-38.docx", bytes: 12683, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+  { name: "月度销售统计.xlsx", slug: "demo-file-39.xlsx", bytes: 5102, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+  { name: "月度费用统计.xlsx", slug: "demo-file-40.xlsx", bytes: 5099, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+  { name: "月度客户分析.docx", slug: "demo-file-41.docx", bytes: 12683, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+  { name: "月度风险清单.xlsx", slug: "demo-file-42.xlsx", bytes: 5101, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+  { name: "下月经营行动计划.docx", slug: "demo-file-43.docx", bytes: 12697, mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+  { name: "月度经营数据汇报.pptx", slug: "demo-file-44.pptx", bytes: 7726, mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+  { name: "月度经营复盘报告.pdf", slug: "demo-file-45.pdf", bytes: 62060, mime: "application/pdf" },
 ];
 
+// The automation catalog owns stable message IDs; do not create another
+// message or file ID merely to expose these real files in Library.
+export const DEMO_MANAGED_RUN_FILES = DEMO_RUN_ARTIFACTS.flatMap(run => run.artifacts.flatMap(artifact => {
+  const asset = PROJECT_DEMO_FILE_ASSETS[artifact.id];
+  const assetUrl = projectDemoAssetUrl(artifact.id);
+  if (!asset || !assetUrl) return [];
+  const file: DemoFile = { name: artifact.name, ...asset, assetUrl };
+  return [{ artifact, file, source: run.source }];
+}));
 const byFileId = new Map(DEMO_FILES.map(file => [libraryFileId(file.name), file]));
 const byName = new Map(DEMO_FILES.map(file => [file.name, file]));
 const byArtifactId = new Map(DEMO_FILES.map(file => [demoLibraryFileRef(libraryFileId(file.name)), file]));
+for (const { artifact, file } of DEMO_MANAGED_RUN_FILES) byArtifactId.set(artifact.id, file);
 
 /** 按资料库文件 id（example-file:<name>）取演示文件。 */
 export function demoFileById(fileId: string): DemoFile | undefined {
@@ -89,7 +115,7 @@ export function isDemoFileArtifactId(artifactId: string): boolean {
 
 /** 真实字节在静态资源里的位置。 */
 export function demoFileAssetUrl(file: DemoFile): string {
-  return `/assets/demo-files/${file.slug}`;
+  return file.assetUrl ?? `/assets/demo-files/${file.slug}`;
 }
 
 /**

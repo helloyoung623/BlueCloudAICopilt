@@ -6,15 +6,16 @@
 // ・点下载时内容不在本地（用户清了站点数据 / 换了浏览器），提示重新生成，不给出空文件；
 // ・旧卡片（示例产物）没有 source="report"，保持原来的示例提示，不假装能下载。
 import { cloudConversationAccount } from "./cloud-conversations";
-import { getDemoMode } from "../mode-data";
+import { getDemoMode, subscribeDemoMode } from "../mode-data";
 import { getModelToken } from "../model-store";
 import { toast } from "../toast";
-import { formatFileSize } from "../components/attachment-tray";
+import { formatFileSize, getAttachmentExtension, SIZE_LIMITS_MB } from "../components/attachment-tray";
 import { projectDemoAssetUrl } from "../components/project-demo-file-catalog";
 import type { TaskArtifact } from "../components/task-artifacts";
-import { getFileContent, putFileContent } from "../projects/file-content-store";
+import { getFileContent, putFileContent, deleteFileContentChecked } from "../projects/file-content-store";
 import { isDemoFileArtifactId } from "../preview/demo-files";
-import { ensureDemoFileBytes } from "../preview/demo-file-bytes";
+import { ensureDemoFileBytes, isDemoArtifactDeleted } from "../preview/demo-file-bytes";
+import { localReportRecord, isLocalReportDeleted, markLocalReportDeleted } from "./local-report-catalog";
 
 export const REPORT_EXTENSIONS = ["docx", "pdf", "md"] as const;
 export type ReportExtension = (typeof REPORT_EXTENSIONS)[number];
@@ -58,6 +59,7 @@ const warnCloudUpload = (event: BeforeUnloadEvent) => {
 };
 // 内存里留一份刚生成的字节：写入失败后用户还能当场下载，刷新后才会真没了。
 const recent = new Map<string, Blob>();
+subscribeDemoMode(() => recent.clear());
 const deletedCloudReports = new Set<string>();
 export const isCloudReportDeleted = (owner:string,id:string)=>deletedCloudReports.has(owner+"/"+id);
 
@@ -138,7 +140,7 @@ export function triggerDownload(blob: Blob, name: string): void {
 /** Reuse the exact authorized private bytes for download and explicit import. */
 export async function readCloudReportBlob(artifact: TaskArtifact, owner: string, signal?: AbortSignal): Promise<Blob | null> {
   const token = getModelToken();
-  if (artifact.source !== "cloud-report" || !token || getDemoMode() || cloudConversationAccount() !== owner) return null;
+  if (artifact.deleted || isCloudReportDeleted(owner,artifact.id) || artifact.source !== "cloud-report" || !token || getDemoMode() || cloudConversationAccount() !== owner) return null;
   try {
     const timeout = AbortSignal.timeout(30_000);
     const response = await fetch("/api/generated-reports?id=" + encodeURIComponent(artifact.id), {
@@ -146,7 +148,7 @@ export async function readCloudReportBlob(artifact: TaskArtifact, owner: string,
     });
     if (!response.ok) return null;
     const blob = await response.blob();
-    if (!blob.size || blob.size > 2_500_000 || signal?.aborted || getDemoMode() || cloudConversationAccount() !== owner) return null;
+    if (!blob.size || blob.size > 2_500_000 || signal?.aborted || getDemoMode() || cloudConversationAccount() !== owner || isCloudReportDeleted(owner,artifact.id)) return null;
     return blob;
   } catch { return null; }
 }
@@ -165,11 +167,46 @@ export async function renameCloudReport(artifact: TaskArtifact, owner: string, n
   } catch { return null; }
 }
 
+/** Only actual accessible storage classes are eligible for quoting. No fake
+ * File is created for old placeholder cards. The byte read rechecks ownership. */
+export function isAccessibleTaskArtifact(artifact: TaskArtifact) {
+  const owner = cloudConversationAccount(), demo = getDemoMode();
+  if (artifact.deleted) return false;
+  if (artifact.source === "cloud-report") return Boolean(owner && !demo && !isCloudReportDeleted(owner,artifact.id));
+  if (isDemoFileArtifactId(artifact.id)) return demo && !isDemoArtifactDeleted(artifact.id);
+  if (demo && projectDemoAssetUrl(artifact.id)) return true;
+  return artifact.source === "report" && (demo || !owner) && Boolean(localReportRecord(artifact.id)) && !isLocalReportDeleted(artifact.id);
+}
+
+export function canReferenceTaskArtifact(artifact: TaskArtifact) {
+  return isAccessibleTaskArtifact(artifact) && Boolean(SIZE_LIMITS_MB[getAttachmentExtension(artifact.name)]);
+}
+export function canDeleteTaskArtifact(artifact: TaskArtifact) {
+  return isAccessibleTaskArtifact(artifact) && (artifact.source === "cloud-report" || isDemoFileArtifactId(artifact.id) ||
+    (artifact.source === "report" && Boolean(localReportRecord(artifact.id))));
+}
+
+export async function readTaskArtifactReference(artifact: TaskArtifact): Promise<Blob | null> {
+  if (!canReferenceTaskArtifact(artifact)) return null;
+  const demo = getDemoMode(), owner = cloudConversationAccount();
+  try {
+    let blob: Blob | null;
+    if (artifact.source === "cloud-report" && owner) blob = await readCloudReportBlob(artifact,owner);
+    else if (isDemoFileArtifactId(artifact.id)) blob = await ensureDemoFileBytes(artifact.id);
+    else if (demo && projectDemoAssetUrl(artifact.id)) {
+      const response=await fetch(projectDemoAssetUrl(artifact.id)!, {signal:AbortSignal.timeout(30_000)});
+      blob=response.ok?await response.blob():null;
+    } else blob=await readLocalReport(artifact);
+    return blob?.size && demo===getDemoMode() && owner===cloudConversationAccount() && canReferenceTaskArtifact(artifact) ? blob : null;
+  } catch { return null; }
+}
+
 /**
  * 点「下载」时真正取文件。
  * "ok" 已触发浏览器下载；"example" 旧示例卡片（保持原提示）；"missing" 内容不在本地，需要重新生成。
  */
 export async function downloadTaskArtifact(artifact: TaskArtifact): Promise<"ok" | "example" | "missing"> {
+  if (artifact.deleted || isDemoArtifactDeleted(artifact.id) || (artifact.source === "report" && isLocalReportDeleted(artifact.id))) return "missing";
   // 演示模式原有的示例文件：下载的就是那份真实字节（与预览读的是同一份）。
   if (isDemoFileArtifactId(artifact.id)) {
     const blob = await ensureDemoFileBytes(artifact.id);
@@ -204,10 +241,23 @@ export async function downloadTaskArtifact(artifact: TaskArtifact): Promise<"ok"
 export async function readLocalReport(artifact: TaskArtifact) {
   // 演示模式原有的示例文件：字节按需取回并登记在演示模式的文件库里。
   if (isDemoFileArtifactId(artifact.id)) return ensureDemoFileBytes(artifact.id);
-  if (artifact.source !== "report") return null;
+  if (artifact.source !== "report" || artifact.deleted || (!getDemoMode() && cloudConversationAccount()) || isLocalReportDeleted(artifact.id)) return null;
+  const demo = getDemoMode();
   const pending = saving.get(artifact.id);
   if (pending) await pending;
-  return (await getFileContent(artifact.id)) ?? recent.get(artifact.id) ?? null;
+  if (demo !== getDemoMode() || (!demo && cloudConversationAccount())) return null;
+  const blob = (await getFileContent(artifact.id)) ?? recent.get(artifact.id) ?? null;
+  return demo === getDemoMode() && (demo || !cloudConversationAccount()) && !isLocalReportDeleted(artifact.id) ? blob : null;
+}
+
+/** Delete only a recorded product-generated local report, never an uploaded input or a computer file. */
+export async function deleteLocalReport(artifact: TaskArtifact): Promise<boolean> {
+  if (artifact.source !== "report" || !canDeleteTaskArtifact(artifact)) return false;
+  const demo = getDemoMode();
+  if (!await deleteFileContentChecked(artifact.id)) return false;
+  if (demo !== getDemoMode() || (!demo && cloudConversationAccount())) return false;
+  recent.delete(artifact.id);
+  return markLocalReportDeleted(artifact.id);
 }
 
 /**

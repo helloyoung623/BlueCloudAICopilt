@@ -1,6 +1,6 @@
 // 演示资料库的示例文件名单：文件名、来源任务/项目、距今天数、历史大小文案。
 //
-// 这份名单就是 #256 已上线的原始演示数据：不增删、不改序、不改名，
+// #256 已上线的原始演示数据保持不增删、不改序、不改名；后续经确认的样例只追加，
 // 文件 id 与资料库行 id、来源任务锚点都由文件名确定性派生。
 //
 // 单独成模块有两个原因：
@@ -12,6 +12,19 @@
 // 它只用于「老数据是否可安全升级」的逐字段比较：老落盘数据里的产物写的是这些文案，
 // 换了真实字节数之后仍要认得出「用户没改过」，才敢升级成现在的样子。
 // 界面与新种子一律用真实字节数，不用这一列。
+// 新增的多文件交付任务：同一条 AI 回复里展示全部产物。
+export const DEMO_ARTIFACT_BUNDLES = [
+  { title: "会议待办跟进", files: ["项目周会纪要.docx", "项目周会行动清单.xlsx"] },
+  { title: "星辰探索计划/立项草案", files: ["项目启动章程.docx", "项目里程碑计划.xlsx", "项目启动汇报.pptx"] },
+  { title: "季度经营复盘", files: ["月度经营复盘摘要.docx", "月度销售统计.xlsx", "月度费用统计.xlsx", "月度客户分析.docx", "月度风险清单.xlsx", "下月经营行动计划.docx", "月度经营数据汇报.pptx", "月度经营复盘报告.pdf"] },
+] as const;
+export function isDemoArtifactBundle(source: string) {
+  return DEMO_ARTIFACT_BUNDLES.some(bundle => bundle.title === source);
+}
+export function isDemoBundleFile(source: string, name: string) {
+  return DEMO_ARTIFACT_BUNDLES.some(bundle => bundle.title === source && bundle.files.some(file => file === name));
+}
+
 export const exampleFileSeeds: Array<[string, string, number, string]> = [
   ["项目方案.pdf", "季度经营复盘", 0, "2.9MB"],
   ["调研报告.docx", "星辰探索计划/过去对话摘要", 3, "1.3MB"],
@@ -48,6 +61,7 @@ export const exampleFileSeeds: Array<[string, string, number, string]> = [
   // 新增的文件没有历史大小文案（老落盘数据里不存在它们），留空即可。
   ["合同审阅邮件.eml", "合同审阅记录", 10, ""],
   ["合同审阅来函.msg", "合同审阅记录", 4, ""],
+  ...DEMO_ARTIFACT_BUNDLES.flatMap(bundle => bundle.files.map<[string, string, number, string]>(name => [name, bundle.title, 0, ""])),
 ];
 
 /**

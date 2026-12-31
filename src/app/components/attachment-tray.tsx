@@ -25,6 +25,8 @@ export type ChatAttachment = {
   // 云盘条目的唯一来源（来源 + 层级条目 id）：不同站点的同名文件互不冲突，勾选状态按它判定
   origin?: string;
   projectScope?: import("../chat/materials").ProjectScope;
+  /** ID of the real generated file copied into this task draft; not a virtual attachment origin. */
+  artifactRef?: string;
 };
 
 export const MAX_ATTACHMENTS = 10;
@@ -222,6 +224,12 @@ export const OVERFLOW_WIDTH = 32;
 export const MIN_FILE_WIDTH = 178;
 export const MAX_FILE_WIDTH = 280;
 
+// File cards in the composer and delivered-artifact rows share the same
+// available-width calculation. Each caller chooses how overflow is handled.
+export function getFileWidth(availableWidth: number, fileCount: number) {
+  return fileCount ? availableWidth / fileCount : MIN_FILE_WIDTH;
+}
+
 export function getVisibleLayout(width: number, attachments: ChatAttachment[]) {
   if (!width || !attachments.length) return { count: attachments.length, fileWidth: MIN_FILE_WIDTH, imageSize: 56 };
 
@@ -238,7 +246,7 @@ export function getVisibleLayout(width: number, attachments: ChatAttachment[]) {
     const itemCount = count + (hasOverflow ? 1 : 0);
     const gapsWidth = Math.max(0, itemCount - 1) * ATTACHMENT_GAP;
     const fixedWidth = imageCount * imageSize + (hasOverflow ? OVERFLOW_WIDTH : 0) + gapsWidth;
-    const calculatedFileWidth = fileCount ? (width - fixedWidth) / fileCount : MIN_FILE_WIDTH;
+    const calculatedFileWidth = getFileWidth(width - fixedWidth, fileCount);
 
     // 纯图片也可能放不下：必须同时满足「整行宽度装得下」才停止收缩，
     // 否则 10 张图会溢出到卡片外（被卡片圆角裁切），应改为显示 +N

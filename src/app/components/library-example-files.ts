@@ -9,7 +9,7 @@ import type { TaskArtifact } from "./task-artifacts";
 // 资料库示例文件：只有演示模式用，真实模式单独接入真实文件，不混用示例。
 // 单独成模块，供 library-view（列表）与 App（演示种子）共用，避免两份列表漂移。
 //
-// 名单（文件名、来源任务、顺序）来自 #256 已上线的原始演示数据，一行不多一行不少；
+// #256 原始演示数据保持不变，后续经确认的样例按顺序追加；
 // 每个文件现在有真实的同格式字节（public/assets/demo-files/），大小按真实字节核对。
 // demoFile 是这份文件对应的产物引用：id 与来源任务里的产物卡片完全一致，
 // 所以资料库这一行和任务里的卡片读的是同一份字节。
@@ -37,6 +37,9 @@ export type LibraryFile = {
    * 与 cloudReport 分开：云端报告的改名 / 删除走账号侧接口，演示文件是本机数据。
    */
   demoFile?: TaskArtifact;
+  /** Managed local output with the real original task artifact ID. */
+  localArtifact?: TaskArtifact;
+  localConversationId?: number;
 };
 
 export function makeExampleFiles(): LibraryFile[] {

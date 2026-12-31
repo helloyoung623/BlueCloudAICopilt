@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { toast } from "../toast";
 import { ArtifactFileCard, SmallTip } from "../components/task-artifacts";
+import { ArtifactCardLayout } from "../components/artifact-card-layout";
 import { Button } from "../components/ui/button";
 import { downloadWithToast } from "./report-file";
 import { actOnReportJob, type ReportJob } from "./report-jobs";
@@ -281,12 +282,12 @@ function WorkbenchCard({ workbench, onOpen, onRename, onDelete, instant = false,
       className={`group/workbench-card flex h-[56px] w-full items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-gray-default)] px-[var(--bc-space-12)] py-[var(--bc-space-none)] text-left transition-colors ${deleted ? "cursor-default" : "cursor-pointer hover:bg-[var(--bc-bg-gray-hover)] data-[menu-open=true]:bg-[var(--bc-bg-gray-hover)]"}`}
     >
       {/* 白底 32 方块 + 16 图标（Figma 10310:68244 里的 Icon 层），不再是蓝青渐变 */}
-      <span aria-hidden data-workbench-card-icon className="flex size-[32px] shrink-0 items-center justify-center rounded-[var(--bc-radius-8)] bg-white">
+      <span aria-hidden data-workbench-card-icon className={`flex size-[32px] shrink-0 items-center justify-center rounded-[var(--bc-radius-8)] bg-white ${deleted ? "opacity-30" : ""}`}>
         <img src={workbenchIconSrc(iconId)} alt="" className="size-[16px]" />
       </span>
       {/* 标准 14/22 + 12/20，行间无额外间距，56 高卡片内垂直居中 */}
       <div className="flex min-w-0 flex-1 flex-col gap-[var(--bc-space-none)]">
-        <span className={`truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${deleted ? "text-[color:var(--bc-content-quaternary)]" : "text-[color:var(--bc-content-primary)]"}`}>
+        <span className={`truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${deleted ? "text-[color:var(--bc-content-quaternary)] line-through" : "text-[color:var(--bc-content-primary)]"}`}>
           {workbench.name || t("工作台")}
         </span>
         <span className={`truncate text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] tracking-[0.014px] ${deleted ? "text-[color:var(--bc-content-tertiary)]" : "text-[color:var(--bc-content-secondary)]"}`}>
@@ -557,11 +558,13 @@ function BackgroundResearchProgress({job}:{job:ReportJob}) {
 
 function ChatMessageStyles() { return <style>{`@keyframes followUpIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}@keyframes msgEnter{0%{opacity:0;transform:translateY(32px)}100%{opacity:1;transform:translateY(0)}}.msg-enter{animation:msgEnter 300ms cubic-bezier(0.22,1,0.36,1) backwards}@media (prefers-reduced-motion: reduce){.msg-enter{animation:none}}${RICH_TEXT_CSS}${RESULT_CARD_CSS}${USER_BUBBLE_CSS}`}</style>; }
 
-const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, quoteScope, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportPending, researchJob, onConfirmedWorkbenchToolVisible, onWorkbenchResultVisible }: {
+const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onQuoteArtifact, onDeleteArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, quoteScope, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportPending, researchJob, onConfirmedWorkbenchToolVisible, onWorkbenchResultVisible }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
   intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean };
   onOpenPpt?: () => void; onRegeneratePpt?: () => void;
   onDownloadArtifact: (artifact: TaskArtifact) => void;
+  onQuoteArtifact?: (artifact: TaskArtifact) => void;
+  onDeleteArtifact?: (artifact: TaskArtifact) => void;
   onOpenAutomation?: (taskId: string) => void;
   onAutomationOperate?: (label: string, taskId: string) => void;
   onOpenWorkbench?: (card?: WorkbenchCardRef) => void;
@@ -759,9 +762,9 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
             <WorkbenchCard workbench={msg.workbench} onOpen={onOpenWorkbench} onRename={onRenameWorkbenchCard} onDelete={onDeleteWorkbenchCard} instant={localInstant} />
           )}
           {bodyFinished && textDone && msg.artifacts && msg.artifacts.length > 0 && (
-            <div className="artifact-grid grid w-full gap-[var(--bc-space-12)]">
-              {msg.artifacts.map(artifact => <ArtifactFileCard key={artifact.id} artifact={artifact} onDownload={onDownloadArtifact} />)}
-            </div>
+            <ArtifactCardLayout>
+              {msg.artifacts.map(artifact => <ArtifactFileCard key={artifact.id} artifact={artifact} onDownload={onDownloadArtifact} onQuote={onQuoteArtifact} onDelete={onDeleteArtifact} />)}
+            </ArtifactCardLayout>
           )}
           </div>
           {/* 回答下方的操作项（Figma MessageActions）：复制 / 来源 / 时间。
@@ -832,13 +835,15 @@ function approvalNoticeText(approval: ApprovalMessage): string | undefined {
 const INTENT_TYPEWRITER_MS = 24;
 const INTENT_CARD_APPEAR_GAP_MS = 120;
 
-function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQuotes, onAddAnswerQuote, onRemoveAnswerQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectId, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, pendingConfirmedWorkbenchRun, onConfirmedWorkbenchToolVisible, onConfirmedWorkbenchCardVisible, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onManageExtensions, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation, onConnectorDecision, reportProjection }: {
+function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, onQuoteArtifact, onDeleteArtifact, answerQuotes, onAddAnswerQuote, onRemoveAnswerQuote, attachments, onAddFiles, onRemoveAttachment, hasProject, projectId, projectFiles, showInput = true, onOpenPpt, onRegeneratePpt, pptGeneration, onPptGenerationChange, pptPages, onPptPagesChange, workbenchMode, onWorkbenchModeChange, liveWorkbenchCard, pendingConfirmedWorkbenchRun, onConfirmedWorkbenchToolVisible, onConfirmedWorkbenchCardVisible, onStop, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onOpenConnectors, onManageExtensions, onResolveDeletionApproval, onRetryApprovalVerification, onChangeIntentConfirmation, onSubmitIntentConfirmation, onConnectorDecision, reportProjection }: {
   input: string;
   onInputChange: (v: string, tokens: InputToken[], hint?: DraftEditHint) => void;
   /** 输入框里的内联 token（技能 / 专家 / 连接器）：随草稿一起保存。 */
   inputTokens: InputToken[];
   onSend: ChatInputSend;
   onQuote?: (payload: QuotePayload) => void;
+  onQuoteArtifact?: (artifact: TaskArtifact) => void;
+  onDeleteArtifact?: (artifact: TaskArtifact) => void;
   answerQuotes: AnswerQuote[];
   onAddAnswerQuote: (q: Omit<AnswerQuote,"id">) => void;
   onRemoveAnswerQuote: (id: string) => void;
@@ -889,6 +894,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
   const rowHandlers = useScopedRowHandlers({
     onOpenPpt, onRegeneratePpt,
     onDownloadArtifact: (artifact: TaskArtifact) => void downloadWithToast(artifact, t),
+    onQuoteArtifact, onDeleteArtifact,
     onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard,
     onDeleteWorkbenchCard, onFollowUp: onSend, onQuote, onEditMessage,
     onDeleteMessage, onRetryMessage, onProcessProgress, onRecommendationsShown,
@@ -1597,7 +1603,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
                 return (
                   <div key={rowKey} data-message-index={i} data-round-start={msg.role === "user" ? i : undefined} className={`flex w-full flex-col ${spacingBefore(i)}`}>
                     <MessageEnter play={enter} onEntered={smoothFollowNewMessage}>
-                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={displayMessage} index={i} isLastAi={i === lastAiIndex} retryable={timeline.retryableIndex === i} instant={Boolean(msg.instant)} reportPending={reportPending} researchJob={reportProjection.researchRows?.get(i)} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt ? rowHandlers.onOpenPpt : undefined} onRegeneratePpt={onRegeneratePpt ? rowHandlers.onRegeneratePpt : undefined} onDownloadArtifact={rowHandlers.onDownloadArtifact} onOpenAutomation={onOpenAutomation ? rowHandlers.onOpenAutomation : undefined} onAutomationOperate={onAutomationOperate ? rowHandlers.onAutomationOperate : undefined} onOpenWorkbench={onOpenWorkbench ? rowHandlers.onOpenWorkbench : undefined} onRenameWorkbenchCard={onRenameWorkbenchCard ? rowHandlers.onRenameWorkbenchCard : undefined} onDeleteWorkbenchCard={onDeleteWorkbenchCard ? rowHandlers.onDeleteWorkbenchCard : undefined} onFollowUp={rowHandlers.onFollowUp} onQuote={onQuote ? rowHandlers.onQuote : undefined} quoteScope={showInput && usageNotice === null ? quoteScope : undefined} onEditMessage={rowHandlers.onEditMessage} onDeleteMessage={rowHandlers.onDeleteMessage} onRetryMessage={rowHandlers.onRetryMessage} onProcessProgress={rowHandlers.onProcessProgress} onConfirmedWorkbenchToolVisible={msg.runId!==undefined&&msg.runId===pendingConfirmedWorkbenchRun ? onConfirmedWorkbenchToolVisible : undefined} onWorkbenchResultVisible={msg.runId===confirmedCardRun ? setVisibleWorkbenchResult : undefined} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={rowHandlers.onRecommendationsShown} />
+                      <ChatMessageRow key={msg.needsTypewriter ? `typing-${enterKey}` : "static"} msg={displayMessage} index={i} isLastAi={i === lastAiIndex} retryable={timeline.retryableIndex === i} instant={Boolean(msg.instant)} reportPending={reportPending} researchJob={reportProjection.researchRows?.get(i)} intentBlocks={msg.role === "process" ? intentBlocksOf(msg) : undefined} waitingIntent={msg.role === "process" ? waitingIntentOf(msg) : undefined} advance={advance} onProcessClosed={setClosedRun} onOpenPpt={onOpenPpt ? rowHandlers.onOpenPpt : undefined} onRegeneratePpt={onRegeneratePpt ? rowHandlers.onRegeneratePpt : undefined} onDownloadArtifact={rowHandlers.onDownloadArtifact} onQuoteArtifact={showInput && usageNotice === null && onQuoteArtifact ? rowHandlers.onQuoteArtifact : undefined} onDeleteArtifact={onDeleteArtifact ? rowHandlers.onDeleteArtifact : undefined} onOpenAutomation={onOpenAutomation ? rowHandlers.onOpenAutomation : undefined} onAutomationOperate={onAutomationOperate ? rowHandlers.onAutomationOperate : undefined} onOpenWorkbench={onOpenWorkbench ? rowHandlers.onOpenWorkbench : undefined} onRenameWorkbenchCard={onRenameWorkbenchCard ? rowHandlers.onRenameWorkbenchCard : undefined} onDeleteWorkbenchCard={onDeleteWorkbenchCard ? rowHandlers.onDeleteWorkbenchCard : undefined} onFollowUp={rowHandlers.onFollowUp} onQuote={onQuote ? rowHandlers.onQuote : undefined} quoteScope={showInput && usageNotice === null ? quoteScope : undefined} onEditMessage={rowHandlers.onEditMessage} onDeleteMessage={rowHandlers.onDeleteMessage} onRetryMessage={rowHandlers.onRetryMessage} onProcessProgress={rowHandlers.onProcessProgress} onConfirmedWorkbenchToolVisible={msg.runId!==undefined&&msg.runId===pendingConfirmedWorkbenchRun ? onConfirmedWorkbenchToolVisible : undefined} onWorkbenchResultVisible={msg.runId===confirmedCardRun ? setVisibleWorkbenchResult : undefined} recommendationKey={i === lastAiIndex ? answerDoneKey : null} onRecommendationsShown={rowHandlers.onRecommendationsShown} />
                     </MessageEnter>
                     {approval && approvalNotice ? (
                       <div

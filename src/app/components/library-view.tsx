@@ -1,3 +1,4 @@
+import { isDemoArtifactDeleted } from "../preview/demo-file-bytes";
 import { getAttachmentIconName } from "./attachment-file-icon";
 import { usePreview } from "../preview/provider";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -46,17 +47,19 @@ function FileIcon({ icon }: { icon: string }) {
   </span>;
 }
 
-export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFiles, onRenameWorkbench, onRenameReport, onDeleteWorkbench, onDeleteReport, onDownloadWorkbench, onOpenWorkbench, projects, onUploadToProject, onCreateProject }: {
+export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFiles, managedLocalFiles, onRenameWorkbench, onRenameReport, onDeleteWorkbench, onDeleteReport, onDeleteDemoFile, onDownloadWorkbench, onOpenWorkbench, projects, onUploadToProject, onCreateProject }: {
   active: boolean;
   onAddToTask?: (file: LibraryFile) => void;
   /** 「定位到消息位置」：交给上层打开来源任务并滚动到文件所在消息 */
   onLocateMessage?: (file: LibraryFile) => void;
   /** 工作台产物行（由 App 从 Artifact + 生成任务派生，显示在列表最上面） */
   workbenchFiles?: LibraryFile[];
+  managedLocalFiles?: LibraryFile[];
   onRenameWorkbench?: (file: LibraryFile, name: string) => void;
   onRenameReport?: (file: LibraryFile, name: string) => void;
   onDeleteWorkbench?: (file: LibraryFile) => void;
   onDeleteReport?: (file: LibraryFile) => void;
+  onDeleteDemoFile?: (file: LibraryFile) => Promise<boolean>;
   onDownloadWorkbench?: (file: LibraryFile) => void;
   onOpenWorkbench?: (file:LibraryFile)=>void;
   /** 「上传到项目」二级菜单的目标项目（真实项目列表） */
@@ -69,10 +72,11 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
   const { t, locale } = useLocale();
   const { isDemoMode } = useDemoMode();
   // 示例文件只属于演示模式；真实模式基础列表为空，由上层传入真实云端报告及工作台条目。
-  // 两种模式的文件各自保存在内存快照里：切换不丢改动，不写 localStorage、不动真实数据。
+  // 两种模式的文件各自保存在内存快照里；演示重新进入时恢复种子，不写 localStorage、不动真实数据。
   const scope = isDemoMode ? "demo" : "real";
   const [filesByMode, setFilesByMode] = useState<{ demo: LibraryFile[]; real: LibraryFile[] }>(() => ({ demo: makeExampleFiles(), real: [] }));
-  const files = filesByMode[scope];
+  useEffect(()=>{if(isDemoMode)setFilesByMode(prev=>({...prev,demo:makeExampleFiles()}));},[isDemoMode]);
+  const files = filesByMode[scope].filter(file=>!file.demoFile||!isDemoArtifactDeleted(file.demoFile.id));
   const setFiles = useCallback((updater: (current: LibraryFile[]) => LibraryFile[]) => {
     setFilesByMode(prev => ({ ...prev, [scope]: updater(prev[scope]) }));
   }, [scope]);
@@ -138,7 +142,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
     };
   }, [menu]);
 
-  const allFiles = [...(workbenchFiles ?? []), ...files];
+  const allFiles = [...(workbenchFiles ?? []), ...files, ...(managedLocalFiles ?? [])];
   const visible = allFiles.filter(file => matchFileFilters(file, { query, formats: selectedFormats, timeFilter }));
   // 无结果时给什么文案、给哪个恢复操作，由这一处判定；组件只负责执行恢复动作。
   const emptyState = resolveLibraryEmptyState({
@@ -181,9 +185,9 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
       onDownloadWorkbench?.(file);
     } else if (action === "下载" && file.cloudReport) {
       void downloadWithToast(file.cloudReport.artifact, t);
-    } else if (action === "下载" && file.demoFile) {
+    } else if (action === "下载" && (file.demoFile || file.localArtifact)) {
       // 演示模式原有的示例文件：下载的就是那份真实字节。
-      void downloadWithToast(file.demoFile, t);
+      void downloadWithToast((file.demoFile ?? file.localArtifact)!, t);
     } else {
       toast.info(`${t(action)} ${t("为交互示例，未连接真实文件或任务")}`);
     }
@@ -214,7 +218,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
           <table className="library-table">
             <colgroup><col /><col className="library-col-source" /><col className="library-col-time" /><col className="library-col-size" /></colgroup>
             <thead><tr><th>{t("文件名")}</th><th className="library-col-source">{t("来源")}</th><th className="library-col-time">{t("更新时间")}</th><th className="library-col-size">{t("大小")}</th></tr></thead>
-            <tbody>{visible.map(file => { const artifact = file.cloudReport?.artifact ?? file.demoFile; const { onClick: rowClick, ...open } = artifact ? preview({ artifact }) : {}; const openWorkbench = file.workbenchId && onOpenWorkbench ? () => onOpenWorkbench(file) : undefined; return <tr key={file.id} onClick={openWorkbench ? event => { if (!(event.target as HTMLElement).closest("button")) openWorkbench(); } : rowClick} className={open.role || openWorkbench ? "cursor-pointer" : undefined} data-library-workbench={file.workbenchId || undefined} data-menu-open={menu?.file.id === file.id || undefined}>
+            <tbody>{visible.map(file => { const artifact = file.cloudReport?.artifact ?? file.demoFile ?? file.localArtifact; const { onClick: rowClick, ...open } = artifact ? preview({ artifact }) : {}; const openWorkbench = file.workbenchId && onOpenWorkbench ? () => onOpenWorkbench(file) : undefined; return <tr key={file.id} onClick={openWorkbench ? event => { if (!(event.target as HTMLElement).closest("button")) openWorkbench(); } : rowClick} className={open.role || openWorkbench ? "cursor-pointer" : undefined} data-library-workbench={file.workbenchId || undefined} data-menu-open={menu?.file.id === file.id || undefined}>
               <td><div className="library-filename"><FileIcon icon={file.workbenchId ? file.icon : getAttachmentIconName(file.name.split(".").pop() ?? "",24)} /><SmallTip label={file.name} side="top" className="max-w-[calc(100vw-16px)] whitespace-normal break-all"><span tabIndex={0} {...open} className="min-w-0 max-w-full truncate" {...(openWorkbench ? { role: "button", "aria-label": `打开工作台 ${file.name}`, onKeyDown: (event: React.KeyboardEvent) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openWorkbench(); } } } : {})}>{file.name}</span></SmallTip></div>
                 <button type="button" aria-label={`${t("文件操作")} ${file.name}`} aria-haspopup="menu" aria-expanded={menu?.file.id === file.id} onClick={event => { setProjectAnchor(null); setMenu(current => current?.file.id === file.id ? null : { file, anchor: event.currentTarget }); }} className="library-row-action"><img src="/assets/64110.svg" alt="" /></button>
               </td>
@@ -232,7 +236,7 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
 
       {active && menu && <OperationMenu ref={rowMenuRef} anchor={menu.anchor} align="end" gap={4} role="menu" onMouseEnter={() => { if (projectCloseTimer.current) clearTimeout(projectCloseTimer.current); }} className="library-surface w-[192px] rounded-[var(--bc-radius-12)] border border-[var(--bc-line-gray-light)] bg-[var(--bc-bg-gray-container)] p-[var(--bc-space-8)] shadow-[0_0_12px_rgba(0,0,0,0.08)]">
         {actions.map(action => {
-          const disabled = Boolean(menu.file.cloudReport && action.label === "重命名" && !onRenameReport);
+          const disabled = Boolean((menu.file.cloudReport && action.label === "重命名" && !onRenameReport) || (menu.file.localArtifact && action.label === "重命名"));
           const isProject = action.label === "上传到项目";
           return <button key={action.label} type="button" role="menuitem" disabled={disabled} aria-haspopup={isProject ? "menu" : undefined} aria-expanded={isProject ? Boolean(projectAnchor) : undefined}
             onMouseEnter={isProject && !disabled ? event => openProjectMenu(event.currentTarget) : undefined}
@@ -281,8 +285,10 @@ export function LibraryView({ active, onAddToTask, onLocateMessage, workbenchFil
                 } else if(dialog.file.cloudReport) {
                   onDeleteReport?.(dialog.file);
                 } else {
-                  setFiles(current => current.filter(file => file.id !== dialog.file.id));
-                  toast.success(t("删除成功"));
+                  const file=dialog.file;
+                  void (onDeleteDemoFile?.(file) ?? Promise.resolve(false)).then(ok=>{
+                    if(ok){setFiles(current=>current.filter(item=>item.id!==file.id));toast.success(t("删除成功"));}
+                  });
                 }
                 setDialog(null);
           }} /> : <>

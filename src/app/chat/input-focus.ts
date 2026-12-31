@@ -18,3 +18,14 @@ export function requestInputFocus() {
   generation += 1;
   listeners.forEach(listener => listener());
 }
+
+// A project-file preview's explicit quote should reveal its existing project
+// draft, not create a chat or leave the user on a tab with no composer.
+const projectListeners = new Set<(projectId:number)=>void>();
+export function subscribeProjectInputReveal(listener:(projectId:number)=>void) {
+  projectListeners.add(listener);
+  return ()=>{projectListeners.delete(listener);};
+}
+export function requestProjectInputReveal(projectId:number) {
+  projectListeners.forEach(listener=>listener(projectId));
+}

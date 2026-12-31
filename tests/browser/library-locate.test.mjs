@@ -605,7 +605,11 @@ test("模式隔离：演示关联只留在演示命名空间，关联损坏时�
 
 test("资料库普通文件删除：取消保留、确认显示统一绿色成功 Toast", { timeout: 90000 }, async () => {
   await withPage(browser, app, async ({page}) => {
+    // The preceding case deliberately corrupts its localStorage association.
+    // This is a fresh verified source, not a request to repair invalid user data.
     await openLibrary(page);
+    const source = await page.evaluate(()=>JSON.parse(localStorage.getItem("bluecloud.demo.bluecloud.library.source-links.v1")));
+    assert.equal(source["example-file:项目方案.pdf"].conversationId,source["example-file:年度经营分析报告.pdf"].conversationId);
     const name = "项目方案.pdf";
     const row = '.library-table tbody tr';
     await waitForText(page,name,8000);
@@ -630,5 +634,12 @@ test("资料库普通文件删除：取消保留、确认显示统一绿色成�
     await clickDialog("确定");
     await page.waitForFunction(({row,name})=>![...document.querySelectorAll(row)].some(el=>el.textContent.includes(name)),{timeout:8000},{row,name});
     await page.waitForFunction(()=>[...document.querySelectorAll('[data-sonner-toast][data-type="success"]')].some(e=>e.textContent.includes("删除成功")&&getComputedStyle(e).borderColor==="rgb(56, 227, 138)"&&e.querySelector('img[data-icon-source="/assets/3486a.svg"]')),{timeout:8000});
-  }, opts);
+    await clickLocate(page,"年度经营分析报告.pdf");
+    const deletedSelector='[data-artifact-id="demo-lib-file-example-file:项目方案.pdf"][data-artifact-deleted]';
+    await page.waitForSelector(deletedSelector,{timeout:8000});
+    assert.ok(await page.$eval(deletedSelector,el=>el.innerText.includes("项目方案.pdf")&&el.innerText.includes("已删除")&&!el.querySelector("button")&&!el.getAttribute("role")));
+    await page.reload({waitUntil:"domcontentloaded"});await page.waitForSelector('textarea[placeholder="描述任务"]',{timeout:10000});await openLibrary(page);await waitForText(page,name,8000);
+    await clickLocate(page,name);await page.waitForSelector('[data-artifact-id="demo-lib-file-example-file:项目方案.pdf"]');
+    assert.equal(await page.$('[data-artifact-id="demo-lib-file-example-file:项目方案.pdf"][data-artifact-deleted]'),null);
+  }, {...opts,isolated:true});
 });

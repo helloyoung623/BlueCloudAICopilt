@@ -1,4 +1,5 @@
-import { demoFileByArtifactId } from "./preview/demo-files";
+import { deleteDemoArtifact, isDemoArtifactDeleted } from "./preview/demo-file-bytes";
+import { demoFileByArtifactId, DEMO_MANAGED_RUN_FILES } from "./preview/demo-files";
 import { formatFileSize as formatDemoFileSize } from "./components/file-size";
 import { openDemoConnectorAuthorization } from "./chat/demo-connector-authorization";
 import { cancelIntentConfirmation } from "./chat/intent-lifecycle";
@@ -6,7 +7,9 @@ import { transitionDemoConnector, advanceDemoConnector, CONNECTOR_DEMO_STEPS } f
 import { getAttachmentIconName } from "./components/attachment-file-icon";
 import { PreviewProvider, type PreviewRequest } from "./preview/provider";
 import { removeContextMessage } from "./chat/turn-context.mjs";
-import { deleteCloudReport,isCloudReportDeleted,readCloudReportBlob,renameCloudReport } from "./chat/report-file";
+import { deleteCloudReport,isCloudReportDeleted,readCloudReportBlob,renameCloudReport,canReferenceTaskArtifact,canDeleteTaskArtifact,readTaskArtifactReference,deleteLocalReport } from "./chat/report-file";
+import { localReportCatalog, localReportRecord, isLocalReportDeleted, registerLocalReport, subscribeLocalReports } from "./chat/local-report-catalog";
+import { getFileContent } from "./projects/file-content-store";
 import type { TaskArtifact } from "./components/task-artifacts";
 import { AccountArtifactStore } from "./workbench/cloud-artifact-store";
 import { cloudWorkbenchReferences, cloudWorkbenchReferenceKey } from "./workbench/cloud-library-references";
@@ -25,7 +28,7 @@ import { useApprovalVerification } from "./chat/use-approval-verification";
 import { useApprovalDecisions } from "./chat/use-approval-decisions";
 import { useProjectPersistence } from "./projects/use-project-persistence";
 import { useProjectImports } from "./projects/use-project-imports";
-import { useState, useReducer, useRef, useEffect, useLayoutEffect, useCallback, useMemo, lazy, Suspense } from "react";
+import { useState, useReducer, useRef, useEffect, useLayoutEffect, useCallback, useMemo, useSyncExternalStore, lazy, Suspense } from "react";
 import type { CSSProperties } from "react";
 import { HomeBackground } from "./components/home-background";
 import { type QuotePayload } from "./components/result-cards";
@@ -72,7 +75,7 @@ import { mockOutlinePages } from "./ppt/mock-outline";
 import { buildAutomationLaunch, type AutomationLaunchInput } from "./automation/launch";
 import { repairLegacyAutomationTargets } from "./automation/target-cleanup";
 import { parseFileSize } from "./projects/project-files";
-import { requestInputFocus } from "./chat/input-focus";
+import { requestInputFocus, requestProjectInputReveal } from "./chat/input-focus";
 import { buildInputTokenPrefill, requestInputPrefill } from "./chat/input-prefill";
 import type { InputTokenStyle } from "./chat/input-tokens";
 import { dropScopeSlots, inputDraftScopeKey, ROOT_NEW_TASK_SCOPE, type InputDraftScope } from "./chat/input-drafts";
@@ -995,18 +998,66 @@ export default function App() {
     if (!blob) { toast.error("文件读取失败，请稍后重试"); return; }
     return {blob, owner};
   };
-  const handleAddLibraryFileToTask = async (file: { id: string; name: string; size: string; extension?: string; workbenchId?: string; cloudReport?: LibraryFile["cloudReport"] }) => {
+  const artifactQuoteEpoch = useRef(0);
+  useLayoutEffect(() => () => { artifactQuoteEpoch.current++; }, [activeHistoryId, activeView, isDemoMode, libraryActionOwner]);
+  const makeArtifactAttachment = (artifact: TaskArtifact, realFile: File, demo: boolean, owner: string | null): ChatAttachment => {
+    const extension=getAttachmentExtension(realFile.name);
+    const image=["png","jpg","jpeg","webp"].includes(extension);
+    return { id: `artifact-reference-${crypto.randomUUID()}`, artifactRef:artifact.id,
+      file:bindAttachment(realFile,demo,owner),name:realFile.name,size:realFile.size,extension,image,status:"ready",
+      ...(image ? {previewUrl:URL.createObjectURL(realFile)} : {}) };
+  };
+  const handleQuoteTaskArtifact = async (artifact: TaskArtifact) => {
+    if (!canReferenceTaskArtifact(artifact)) return;
+    const view=activeViewRef.current;
+    if(view!=="chat"&&view!=="library")return;
+    const showDraft=()=>{if(view==="library")dispatchView({type:"chat"});setTimeout(requestInputFocus,0);};
+    if(currentAttachments().some(item=>item.artifactRef===artifact.id)){toast.info(t("已引用"));showDraft();return;}
+    if(currentAttachments().length>=MAX_ATTACHMENTS){toast.error(`最多上传 ${MAX_ATTACHMENTS} 个文件`);return;}
+    const owner=cloudConversationAccount(),demo=getDemoMode(),mode=modeSwitchSeq.current,epoch=artifactQuoteEpoch.current;
+    const key=inputDraftScopeKey(draftScopeRef.current);
+    const current=()=>owner===cloudConversationAccount()&&demo===getDemoMode()&&mode===modeSwitchSeq.current&&epoch===artifactQuoteEpoch.current&&activeViewRef.current===view&&key===inputDraftScopeKey(draftScopeRef.current);
+    const blob=await readTaskArtifactReference(artifact);
+    if(!current())return;
+    if(!blob||!canReferenceTaskArtifact(artifact)){toast.error(t("文件读取失败，请稍后重试"));return;}
+    const file=new File([blob],artifact.name,{type:blob.type});
+    if(getAttachmentValidationError(file)){toast.error(t("文件格式或大小不支持"));return;}
+    if(currentAttachments().some(item=>item.artifactRef===artifact.id)){toast.info(t("已引用"));return;}
+    if(currentAttachments().length>=MAX_ATTACHMENTS){toast.error(`最多上传 ${MAX_ATTACHMENTS} 个文件`);return;}
+    writeAttachments(key,items=>[...items,makeArtifactAttachment(artifact,file,demo,owner)]);
+    showDraft();
+  };
+  // Explicit deletion revokes unsent references in every draft slot of the
+  // current account/mode; do not affect unrelated uploaded files or tasks.
+  const dropDeletedArtifactReferences = (id:string) => {
+    for(const [key,items] of Object.entries(drafts.attachmentSlotsRef.current)){
+      if(!items.some(item=>item.artifactRef===id))continue;
+      writeAttachments(key,current=>current.filter(item=>item.artifactRef!==id));
+      items.filter(item=>item.artifactRef===id).forEach(item=>{if(item.previewUrl)URL.revokeObjectURL(item.previewUrl);});
+    }
+  };
+  const handleAddLibraryFileToTask = async (file: { id: string; name: string; size: string; extension?: string; workbenchId?: string; cloudReport?: LibraryFile["cloudReport"]; demoFile?: TaskArtifact; localArtifact?: TaskArtifact }) => {
     if (file.cloudReport) {
       const result = await readLibraryReport(file);
       if (!result) return;
       const realFile = new File([result.blob], file.name, {type:result.blob.type});
       if (getAttachmentValidationError(realFile)) { toast.error("文件格式或大小不支持"); return; }
-      const attachment: ChatAttachment = {
-        id: `cloud-report-${crypto.randomUUID()}`, file: bindAttachment(realFile, false, result.owner),
-        name: realFile.name, size: realFile.size, extension: getAttachmentExtension(realFile.name), image: false, status: "ready",
-      };
+      const attachment = makeArtifactAttachment(file.cloudReport.artifact,realFile,false,result.owner);
       handleNewChat();
       replaceAttachments([attachment], ROOT_NEW_TASK_SCOPE);
+      return;
+    }
+    const localArtifact=file.demoFile??file.localArtifact;
+    if(localArtifact){
+      const demo=getDemoMode(),epoch=modeSwitchSeq.current,seq=++libraryReportActionSeq.current;
+      const blob=await readTaskArtifactReference(localArtifact);
+      if(epoch!==modeSwitchSeq.current||seq!==libraryReportActionSeq.current||demo!==getDemoMode()||(!demo&&cloudConversationAccount())||activeViewRef.current!=="library")return;
+      if(!blob||!canReferenceTaskArtifact(localArtifact)){toast.error(t("文件读取失败，请稍后重试"));return;}
+      const realFile=new File([blob],file.name,{type:blob.type});
+      if(getAttachmentValidationError(realFile)){toast.error(t("文件格式或大小不支持"));return;}
+      const attachment=makeArtifactAttachment(localArtifact,realFile,demo,cloudConversationAccount());
+      handleNewChat();
+      replaceAttachments([attachment],ROOT_NEW_TASK_SCOPE);
       return;
     }
     // 工作台产物没有真实文件：按同名 JSON 附件添加进新任务（与普通文件走同一条链路）。
@@ -1428,7 +1479,12 @@ export default function App() {
       window.requestAnimationFrame(scrollWhenReady);
       return;
     }
-    const read = file.cloudReport
+    const linkedLocal = file.localArtifact && history.find(item =>
+      item.messages.some(m=>m.artifacts?.some(a=>a.id===file.localArtifact!.id)));
+    if (file.localArtifact && !linkedLocal) { toast.error(libraryLocateFailureText("conversation-deleted"), {id:"library-locate"}); return; }
+    const read = file.localArtifact && linkedLocal
+      ? {ok:true as const,links:{[file.id]:{conversationId:linkedLocal.id,fileRef:file.localArtifact.id,messageIndex:linkedLocal.messages.findIndex(m=>m.artifacts?.some(a=>a.id===file.localArtifact!.id))}}}
+      : file.cloudReport
       ? { ok: true as const, links: { [file.id]: { conversationId: file.cloudReport.conversationId, fileRef: file.cloudReport.artifact.id, messageIndex: 0 } } }
       : loadSourceLinks(getDemoMode(), modeStorage);
     if (!read.ok) {
@@ -1965,17 +2021,49 @@ export default function App() {
     };
   }), [recentArtifacts, workbenchSources, history, projects, navWorkbenchIcons, reportAccount]);
   const reportFiles = useCloudReportCatalog(reportAccount);
+  const localReports = useSyncExternalStore(subscribeLocalReports, localReportCatalog);
+  // Migrate existing successful local outputs by verifying their actual stored
+  // bytes, not just by trusting a historical filename. No cloud upload.
+  useEffect(() => {
+    if (reportAccount) return;
+    let cancelled = false;
+    const epoch=modeSwitchSeq.current, demo=getDemoMode();
+    const existing = history.flatMap(item=>item.messages.flatMap(message=>(message.artifacts??[])
+      .filter(a=>a.source==="report"&&!a.deleted&&!localReportRecord(a.id))
+      .map(artifact=>({artifact,conversationId:item.id,at:message.at??item.createdAt??Date.now()}))));
+    void (async()=>{
+      for (const record of existing) {
+        if(cancelled||epoch!==modeSwitchSeq.current||demo!==getDemoMode()||(!demo&&cloudConversationAccount()))return;
+        const blob=await getFileContent(record.artifact.id);
+        if(cancelled||epoch!==modeSwitchSeq.current||demo!==getDemoMode()||(!demo&&cloudConversationAccount()))return;
+        if(blob?.size)registerLocalReport(record.artifact,record.conversationId,record.at);
+      }
+    })();
+    return()=>{cancelled=true;};
+  },[history,reportAccount,isDemoMode]);
   // One real ready-file projection serves the original message grid and the
   // original task artifact menu; no separate card data or duplicate queries.
   const reportJobs = useReportJobs({ conversationId:activeHistoryId,agentRunning,reportKeys:messages.flatMap(message=>message.role==="user"&&message.reportExportKey?[message.reportExportKey]:[]),confirmedKeys:messages.flatMap(message=>message.role==="ai"&&message.reportJobKey?[message.reportJobKey]:[]) });
-  const reportNames = useMemo(() => new Map(reportFiles.filter(file=>!file.deleted_at).map(file=>[file.file_id,file.name])),[reportFiles]);
-  const reportProjection = projectReportMessages(messages,reportJobs);
+  const reportNames = useMemo(() => new Map(reportFiles.map(file=>[file.file_id,file.name])),[reportFiles]);
+  const tombstoneReady = new Map(reportJobs.readyByKey);
+  const tombstoneKnown = new Set(reportJobs.known);
+  if(reportAccount) for(const file of reportFiles){
+    if((!file.deleted_at&&!isCloudReportDeleted(reportAccount,file.file_id))||Number(file.conversation_id)!==activeHistoryId||!file.report_request_key)continue;
+    const key=file.report_request_key;
+    if(messages.some(m=>m.role==="user"&&m.reportExportKey===key))tombstoneKnown.add(key);
+    tombstoneReady.set(key,[...(tombstoneReady.get(key)??[]).filter(a=>a.id!==file.file_id),{id:file.file_id,name:file.name,size:formatFileSize(file.size_bytes),extension:file.format,source:"cloud-report",deleted:true}]);
+  }
+  const reportProjection = projectReportMessages(messages,{...reportJobs,known:tombstoneKnown,readyByKey:tombstoneReady});
   // The catalog is authoritative for the filename; old message snapshots and
   // delayed report-job receipts cannot undo an explicit metadata rename.
   const namedReportArtifact = (artifact: TaskArtifact) => {
     // Stored legacy messages retain their original values for upgrade
     // recognition; the demo UI reads the actual file size from the same asset
     // catalog as Library. Never project demo metadata into a real account.
+    if (artifact.deleted || (isDemoMode && isDemoArtifactDeleted(artifact.id)) || (artifact.source==="report" && isLocalReportDeleted(artifact.id)) || (reportAccount && artifact.source==="cloud-report" && isCloudReportDeleted(reportAccount,artifact.id))) {
+      const deletedName=artifact.source==="cloud-report"?reportNames.get(artifact.id):undefined;
+      return artifact.deleted && (!deletedName || deletedName===artifact.name) ? artifact : {...artifact,name:deletedName??artifact.name,deleted:true};
+    }
     const demoFile = isDemoMode ? demoFileByArtifactId(artifact.id) : undefined;
     if (demoFile) {
       const size = formatDemoFileSize(demoFile.bytes);
@@ -1991,7 +2079,7 @@ export default function App() {
   });
   const namedReportProjection = {...reportProjection,messages:projectedMessages};
   const activeTaskArtifacts: LocatedTaskArtifact[] = namedReportProjection.messages.flatMap((message,messageIndex)=>
-    (message.artifacts??[]).filter(artifact=>!reportAccount||artifact.source!=="cloud-report"||!isCloudReportDeleted(reportAccount,artifact.id)).map(artifact=>({...artifact,messageIndex})));
+    (message.artifacts??[]).filter(artifact=>!artifact.deleted&&(!reportAccount||artifact.source!=="cloud-report"||!isCloudReportDeleted(reportAccount,artifact.id))).map(artifact=>({...artifact,messageIndex})));
   const reportLibrary = useMemo(()=>reportAccount?{owner:reportAccount,files:reportFiles}:null,[reportAccount,reportFiles]);
   const deleteReport = async (artifact:TaskArtifact) => {
     const owner=reportAccount;
@@ -1999,7 +2087,8 @@ export default function App() {
     if(cloudConversationAccount()!==owner||getDemoMode())return;
     setFilePreview(active => active?.reportId === artifact.id ? null : active);
     markCloudReportCatalogDeleted(owner,artifact.id);
-    setHistory(items=>items.map(item=>({...item,messages:item.messages.map(message=>message.artifacts?.some(a=>a.id===artifact.id)?{...message,artifacts:message.artifacts.filter(a=>a.id!==artifact.id)}:message)})));
+    dropDeletedArtifactReferences(artifact.id);
+    setHistory(items=>items.map(item=>({...item,messages:item.messages.map(message=>message.artifacts?.some(a=>a.source==="cloud-report"&&a.id===artifact.id)?{...message,artifacts:message.artifacts.map(a=>a.source==="cloud-report"&&a.id===artifact.id?{...a,deleted:true}:a)}:message)})));
     toast.success(t("删除成功"));
   };
   useEffect(() => {
@@ -2011,8 +2100,84 @@ export default function App() {
   useEffect(()=>{
     if(!reportAccount||reportLibrary?.owner!==reportAccount)return;
     const deleted=new Set(reportLibrary.files.filter(f=>f.deleted_at).map(f=>f.file_id));
-    if(history.some(item=>item.messages.some(m=>m.artifacts?.some(a=>deleted.has(a.id)))))setHistory(items=>items.map(item=>({...item,messages:item.messages.map(m=>m.artifacts?.some(a=>deleted.has(a.id))?{...m,artifacts:m.artifacts.filter(a=>!deleted.has(a.id))}:m)})));
+    if(deleted.size){setFilePreview(active=>active?.reportId&&deleted.has(active.reportId)?null:active);for(const id of deleted)dropDeletedArtifactReferences(id);}
+    if(history.some(item=>item.messages.some(m=>m.artifacts?.some(a=>a.source==="cloud-report"&&!a.deleted&&deleted.has(a.id)))))setHistory(items=>items.map(item=>({...item,messages:item.messages.map(m=>m.artifacts?.some(a=>a.source==="cloud-report"&&!a.deleted&&deleted.has(a.id))?{...m,artifacts:m.artifacts.map(a=>a.source==="cloud-report"&&deleted.has(a.id)?{...a,deleted:true}:a)}:m)})));
   },[reportAccount,reportLibrary,history,setHistory]);
+  const deleteLocalArtifactReference = async (artifact: TaskArtifact) => {
+    const demo=getDemoMode(), epoch = modeSwitchSeq.current;
+    if ((!demo&&cloudConversationAccount()) || !canDeleteTaskArtifact(artifact)) return false;
+    const deleted=artifact.source==="report" ? await deleteLocalReport(artifact) : demo && await deleteDemoArtifact(artifact.id);
+    if (!deleted || demo!==getDemoMode() || (!demo&&cloudConversationAccount()) || epoch !== modeSwitchSeq.current) return false;
+    const id=artifact.id;
+    dropDeletedArtifactReferences(id);
+    setFilePreview(active=>active?.reportId===id?null:active);
+    setHistory(items=>items.map(item=>({...item,messages:item.messages.map(m=>m.artifacts?.some(a=>a.id===id&&a.source!=="cloud-report")?{...m,artifacts:m.artifacts.map(a=>a.id===id&&a.source!=="cloud-report"?{...a,deleted:true}:a)}:m)})));
+    return true;
+  };
+  const deleteDemoFileFromLibrary = async (file: LibraryFile) => {
+    const artifact=file.demoFile??file.localArtifact;
+    const ok=Boolean(artifact&&await deleteLocalArtifactReference(artifact));
+    if(!ok)toast.error(t("文件删除失败，请稍后重试"));
+    return ok;
+  };
+  const deleteChatFileArtifact = async (artifact: TaskArtifact) => {
+    if(!canDeleteTaskArtifact(artifact))return;
+    if(artifact.source==="cloud-report"){await deleteReport(artifact);return;}
+    if(await deleteLocalArtifactReference(artifact))toast.success(t("删除成功"));else toast.error(t("文件删除失败，请稍后重试"));
+  };
+  const currentPreviewProjectFile = (projectId:number,group:"sources"|"artifacts",id:string,name:string) => {
+    const expected=activeTaskProject?.id ?? activeProject?.id ?? selectedProjectId;
+    if(expected!==projectId)return null;
+    const project=projectsRef.current.find(item=>item.id===projectId&&!item.archived);
+    const file=project&&resolveProjectFiles(project.files,getDemoMode())[group].find(item=>item.id===id&&item.name===name&&!item.isFolder);
+    return file??null;
+  };
+  const handleQuotePreviewFile = async (request:PreviewRequest,index:number,file:File) => {
+    const source=request.references?.[index];
+    if(!source||!request.current()||request.names[index]!==file.name)return;
+    if(source.kind==="artifact"){await handleQuoteTaskArtifact(source.artifact);return;}
+    const view=activeViewRef.current, demo=getDemoMode(), owner=cloudConversationAccount(), mode=modeSwitchSeq.current, epoch=artifactQuoteEpoch.current;
+    if(view!=="chat"&&view!=="library")return;
+    const key=inputDraftScopeKey(draftScopeRef.current);
+    const stillCurrent=()=>request.current()&&demo===getDemoMode()&&owner===cloudConversationAccount()&&mode===modeSwitchSeq.current&&epoch===artifactQuoteEpoch.current&&view===activeViewRef.current&&key===inputDraftScopeKey(draftScopeRef.current);
+    if(getAttachmentValidationError(file)){toast.error(t("文件格式或大小不支持"));return;}
+    if(source.kind!=="project")return;
+    if(currentPreviewProjectFile(source.projectId,source.group,source.file.id,source.file.name)?.status!=="enabled")return;
+    const origin=(source.group==="sources"?"项目资料:":"产物:")+source.file.id;
+    const projectScope={projectId:source.projectId,demo,owner,origin};
+    if(!stillCurrent())return;
+    const present=currentAttachments();
+    const showDraft=()=>{if(view==="library")dispatchView({type:"chat"});if(activeHistoryIdRef.current===null)requestProjectInputReveal(source.projectId);setTimeout(requestInputFocus,0);};
+    if(present.some(item=>item.origin===origin&&item.projectScope?.projectId===source.projectId)){toast.info(t("已引用"));showDraft();return;}
+    if(present.length>=MAX_ATTACHMENTS){toast.error(`最多上传 ${MAX_ATTACHMENTS} 个文件`);return;}
+    const extension=getAttachmentExtension(file.name), image=["png","jpg","jpeg","webp"].includes(extension);
+    const attachment:ChatAttachment={id:"preview-reference-"+crypto.randomUUID(),file:bindAttachment(file,demo,owner),name:file.name,size:file.size,extension,image,status:"ready",origin,projectScope,...(image?{previewUrl:URL.createObjectURL(file)}:{})};
+    writeAttachments(key,items=>[...items,attachment]);
+    showDraft();
+  };
+  const mayDeletePreviewFile=(request:PreviewRequest,index:number)=>{
+    const source=request.references?.[index];
+    if(!source||!request.current())return false;
+    if(source.kind==="artifact")return canDeleteTaskArtifact(source.artifact);
+    if(source.kind==="project")return Boolean(currentPreviewProjectFile(source.projectId,source.group,source.file.id,source.file.name));
+    return false;
+  };
+  const handleDeletePreviewFile=async (request:PreviewRequest,index:number)=>{
+    const source=request.references?.[index];
+    if(!source||!request.current())return;
+    if(source.kind==="artifact"){await deleteChatFileArtifact(source.artifact);return;}
+    if(source.kind!=="project"||!currentPreviewProjectFile(source.projectId,source.group,source.file.id,source.file.name))return;
+    const owner=cloudConversationAccount(),demo=getDemoMode(),mode=modeSwitchSeq.current;
+    const ok=await deleteProjectFile(source.projectId,source.group,source.file.id);
+    if(!ok||owner!==cloudConversationAccount()||demo!==getDemoMode()||mode!==modeSwitchSeq.current)return;
+    const origin=(source.group==="sources"?"项目资料:":"产物:")+source.file.id;
+    for(const [key,items] of Object.entries(drafts.attachmentSlotsRef.current)){
+      const match=(item:ChatAttachment)=>item.projectScope?.projectId===source.projectId&&item.origin===origin;
+      if(items.some(match))writeAttachments(key,current=>current.filter(item=>!match(item)));
+    }
+    setFilePreview(active=>active?.key===request.key?null:active);
+    toast.success(t("删除成功"));
+  };
   const renameReportFromLibrary = async (file: LibraryFile, name: string) => {
     const owner = reportAccount;
     if (!file.cloudReport || !owner) return;
@@ -2033,6 +2198,15 @@ export default function App() {
       startFileImport([{name:file.name,size:result.blob.size,blob:result.blob}],"产物",projectId);
       return;
     }
+    const localArtifact=file.demoFile??file.localArtifact;
+    if(localArtifact){
+      const demo=getDemoMode(), epoch=modeSwitchSeq.current;
+      const blob=await readTaskArtifactReference(localArtifact);
+      if(epoch!==modeSwitchSeq.current||demo!==getDemoMode()||(!demo&&cloudConversationAccount())||!blob)return;
+      if(!projectsRef.current.some(p=>p.id===projectId&&!p.archived)){toast.error("目标项目不存在或已归档");return;}
+      startFileImport([{name:file.name,size:blob.size,blob}],"产物",projectId);
+      return;
+    }
     startFileImport([{name:file.workbenchId?`${file.name}.json`:file.name,size:parseFileSize(file.workbenchId?"1KB":file.size)}],"产物",projectId);
   };
   const cloudReportLibraryFiles = useMemo<LibraryFile[]>(() => {
@@ -2044,7 +2218,7 @@ export default function App() {
       if (message.role !== "ai" && message.role !== "result") continue;
       for (const original of message.artifacts ?? []) {
         const artifact = namedReportArtifact(original);
-        if (artifact.source !== "cloud-report" || seen.has(artifact.id) || deleted.has(artifact.id) || isCloudReportDeleted(reportAccount,artifact.id)) continue;
+        if (artifact.deleted || artifact.source !== "cloud-report" || seen.has(artifact.id) || deleted.has(artifact.id) || isCloudReportDeleted(reportAccount,artifact.id)) continue;
         seen.add(artifact.id);
         const project = projects.find(p => p.id === item.projectId);
         files.push({ id: artifact.id, name: artifact.name, size: artifact.size,
@@ -2072,6 +2246,26 @@ export default function App() {
     }
     return files.sort((a,b) => Number(b.modified) - Number(a.modified));
   }, [isDemoMode, history, projects, reportAccount, reportLibrary, reportNames]);
+  const managedLocalFiles = useMemo<LibraryFile[]>(() => {
+    if (reportAccount) return [];
+    const files: LibraryFile[] = [];
+    const add=(artifact:TaskArtifact,source:string,at:number,conversationId?:number)=>{
+      if(artifact.deleted || isDemoArtifactDeleted(artifact.id) || (artifact.source==="report" && isLocalReportDeleted(artifact.id)))return;
+      files.push({id:artifact.id,name:artifact.name,size:artifact.size,source,modified:new Date(at),
+        format:formatByExtension(artifact.name),icon:getAttachmentIconName(artifact.extension,24),localArtifact:artifact,localConversationId:conversationId});
+    };
+    if(isDemoMode)for(const entry of DEMO_MANAGED_RUN_FILES){
+      const conv=history.find(item=>item.messages.some(message=>message.artifacts?.some(a=>a.id===entry.artifact.id)));
+      const message=conv?.messages.find(m=>m.artifacts?.some(a=>a.id===entry.artifact.id));
+      add(entry.artifact,entry.source,message?.at??conv?.createdAt??Date.now(),conv?.id);
+    }
+    for(const record of localReports){
+      const conversation=history.find(c=>c.id===record.conversationId&&c.messages.some(m=>m.artifacts?.some(a=>a.id===record.artifact.id)));
+      const project=projects.find(p=>p.id===conversation?.projectId);
+      add(record.artifact,conversation?(project?project.name+"/"+conversation.title:conversation.title):"—",record.createdAt,record.conversationId);
+    }
+    return files;
+  },[isDemoMode,reportAccount,history,projects,localReports]);
   // 侧栏只拿任务投影（不含 messages）：流式正文每来一个 token，投影内容不变、引用也不变，
   // Context 就不会把整个侧栏带着重渲染。
   const sidebarTasks = useStableValue(useMemo(() => toSidebarTasks(history), [history]), sameSidebarTasks);
@@ -2351,7 +2545,7 @@ export default function App() {
         {libraryEverOpened && (
         <div className={libraryOpen ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
           <Suspense fallback={null}>
-          <LibraryView active={libraryOpen} onAddToTask={handleAddLibraryFileToTask} onLocateMessage={handleLocateLibraryFile} workbenchFiles={[...cloudReportLibraryFiles, ...workbenchLibraryFiles]} onRenameWorkbench={renameWorkbenchFromLibrary} onRenameReport={renameReportFromLibrary} onDeleteWorkbench={deleteWorkbenchFromLibrary} onDeleteReport={file=>{if(file.cloudReport)void deleteReport(file.cloudReport.artifact);}} onDownloadWorkbench={downloadWorkbenchFromLibrary} onOpenWorkbench={previewLibraryWorkbench} projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))} onUploadToProject={uploadLibraryFileToProject} onCreateProject={() => setLibraryCreateProjectOpen(true)} />
+          <LibraryView active={libraryOpen} onAddToTask={handleAddLibraryFileToTask} onLocateMessage={handleLocateLibraryFile} workbenchFiles={[...cloudReportLibraryFiles, ...workbenchLibraryFiles]} managedLocalFiles={managedLocalFiles} onRenameWorkbench={renameWorkbenchFromLibrary} onRenameReport={renameReportFromLibrary} onDeleteWorkbench={deleteWorkbenchFromLibrary} onDeleteReport={file=>{if(file.cloudReport)void deleteReport(file.cloudReport.artifact);}} onDeleteDemoFile={deleteDemoFileFromLibrary} onDownloadWorkbench={downloadWorkbenchFromLibrary} onOpenWorkbench={previewLibraryWorkbench} projects={projects.filter(project => !project.archived).map(project => ({ id: project.id, name: project.name }))} onUploadToProject={uploadLibraryFileToProject} onCreateProject={() => setLibraryCreateProjectOpen(true)} />
           </Suspense>
         </div>
         )}
@@ -2388,6 +2582,8 @@ export default function App() {
               onInputChange={handleInputChange}
               onSend={handleSend}
               onQuote={handleQuoteAttachment}
+              onQuoteArtifact={handleQuoteTaskArtifact}
+              onDeleteArtifact={deleteChatFileArtifact}
               answerQuotes={answerQuotes}
               onAddAnswerQuote={addAnswerQuote}
               onRemoveAnswerQuote={removeAnswerQuote}
@@ -2679,7 +2875,7 @@ export default function App() {
           }}
         >
           {filePreview && <Suspense fallback={null}>
-            <FilePreview key={filePreview.key} request={filePreview} compact={panelCompact} fullscreenPhase={fileFsPhase} splitRatio={splitRatio} fullscreen={fileFsPhase === "on" && !panelCompact} onToggleFullscreen={toggleFileFullscreen} onExitFullscreen={exitFileFullscreen} navCollapsed={!isMobile && !sidebarOpen} onSidebarToggle={() => setSidebarOpen(o => !o)} close={closeFilePreview} />
+            <FilePreview key={filePreview.key} request={filePreview} compact={panelCompact} fullscreenPhase={fileFsPhase} splitRatio={splitRatio} fullscreen={fileFsPhase === "on" && !panelCompact} onToggleFullscreen={toggleFileFullscreen} onExitFullscreen={exitFileFullscreen} navCollapsed={!isMobile && !sidebarOpen} onSidebarToggle={() => setSidebarOpen(o => !o)} close={closeFilePreview} onQuoteFile={handleQuotePreviewFile} onDeleteFile={handleDeletePreviewFile} mayDeleteFile={mayDeletePreviewFile} />
           </Suspense>}
           {workbenchMounted && (
             <div className={filePreview ? "hidden" : "contents"}>

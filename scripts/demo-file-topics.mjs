@@ -943,6 +943,19 @@ export const TOPICS = {
 // 文件名 → 业务主题映射。覆盖资料库 32 份、项目来源/产物 50 份、EXAMPLE_FILES 5 份与自动化产物。
 // 每条可带 title 与 note，用于把文件名里的具体场景写进正文，避免「通用模板感」。
 export const FILE_TOPIC = {
+  "项目周会纪要.docx": { topic: "meeting-notes", note: "本文件为项目周会纪要的合成办公资料。" },
+  "项目周会行动清单.xlsx": { topic: "meeting-notes", note: "本文件为项目周会行动清单的合成办公资料。" },
+  "项目启动章程.docx": { topic: "project-plan", note: "本文件为项目启动章程的合成办公资料。" },
+  "项目里程碑计划.xlsx": { topic: "project-plan", note: "本文件为项目里程碑计划的合成办公资料。" },
+  "项目启动汇报.pptx": { topic: "project-plan", note: "本文件为项目启动汇报的合成办公资料。" },
+  "月度经营复盘摘要.docx": { topic: "annual-business", note: "本文件为月度经营复盘摘要的合成办公资料。" },
+  "月度销售统计.xlsx": { topic: "annual-business", note: "本文件为月度销售统计的合成办公资料。" },
+  "月度费用统计.xlsx": { topic: "annual-business", note: "本文件为月度费用统计的合成办公资料。" },
+  "月度客户分析.docx": { topic: "annual-business", note: "本文件为月度客户分析的合成办公资料。" },
+  "月度风险清单.xlsx": { topic: "annual-business", note: "本文件为月度风险清单的合成办公资料。" },
+  "下月经营行动计划.docx": { topic: "annual-business", note: "本文件为下月经营行动计划的合成办公资料。" },
+  "月度经营数据汇报.pptx": { topic: "annual-business", note: "本文件为月度经营数据汇报的合成办公资料。" },
+  "月度经营复盘报告.pdf": { topic: "annual-business", note: "本文件为月度经营复盘报告的合成办公资料。" },
   // ── 演示资料库原有 32 份 ──
   "项目方案.pdf": { topic: "project-plan", note: "本文件为「项目方案.pdf」，侧重星河项目的总体方案、实施路径与验收口径。" },
   "调研报告.docx": { topic: "user-research", note: "本文件为「调研报告.docx」，汇总 18 位内测用户的访谈结论与体验优化建议。" },
