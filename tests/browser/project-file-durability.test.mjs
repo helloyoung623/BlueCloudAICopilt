@@ -629,7 +629,7 @@ test("Google 项目配置、文件字节与资料库归属：清空项目缓存�
       await page.waitForSelector(DIALOG);
       await clickTextInDialog(page,"确定");
       await wait(()=>project()?.files.sources.length===0);
-      await page.waitForFunction(() => [...document.querySelectorAll('[data-sonner-toast][data-type="success"]')].some(e => e.textContent.includes("删除成功") && getComputedStyle(e).borderColor === "rgb(56, 227, 138)" && e.querySelector('img[src="/assets/3486a.svg"]')), {timeout:8000});
+      await page.waitForFunction(() => [...document.querySelectorAll('[data-sonner-toast][data-type="success"]')].some(e => e.textContent.includes("删除成功") && getComputedStyle(e).borderColor === "rgb(56, 227, 138)" && e.querySelector('img[data-icon-source="/assets/3486a.svg"]')), {timeout:8000});
       assert.equal(await page.evaluate(async id=>(await fetch("/api/project-files?id="+id,{headers:{Authorization:"Bearer "+JSON.parse(localStorage.getItem("wb:model-access")).token}})).status,entry.id),404);
     } finally { fs.unlinkSync(filePath); }
   },{isolated:true,skipSplash:true,login:false,modelAutostart:false,ready:async()=>{}});

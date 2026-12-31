@@ -629,6 +629,6 @@ test("资料库普通文件删除：取消保留、确认显示统一绿色成�
     await openDelete();
     await clickDialog("确定");
     await page.waitForFunction(({row,name})=>![...document.querySelectorAll(row)].some(el=>el.textContent.includes(name)),{timeout:8000},{row,name});
-    await page.waitForFunction(()=>[...document.querySelectorAll('[data-sonner-toast][data-type="success"]')].some(e=>e.textContent.includes("删除成功")&&getComputedStyle(e).borderColor==="rgb(56, 227, 138)"&&e.querySelector('img[src="/assets/3486a.svg"]')),{timeout:8000});
+    await page.waitForFunction(()=>[...document.querySelectorAll('[data-sonner-toast][data-type="success"]')].some(e=>e.textContent.includes("删除成功")&&getComputedStyle(e).borderColor==="rgb(56, 227, 138)"&&e.querySelector('img[data-icon-source="/assets/3486a.svg"]')),{timeout:8000});
   }, opts);
 });

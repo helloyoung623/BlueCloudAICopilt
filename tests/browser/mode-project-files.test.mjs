@@ -399,7 +399,7 @@ test("从选择文件面板导入真实产物时带上真实内容", { timeout: 
     await openDelete();
     await clickTextInDialog(page,"确定");
     await page.waitForSelector(row,{hidden:true,timeout:8000});
-    await page.waitForFunction(() => [...document.querySelectorAll('[data-sonner-toast][data-type="success"]')].some(e => e.textContent.includes("删除成功") && getComputedStyle(e).borderColor === "rgb(56, 227, 138)" && e.querySelector('img[src="/assets/3486a.svg"]')), {timeout:8000});
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-sonner-toast][data-type="success"]')].some(e => e.textContent.includes("删除成功") && getComputedStyle(e).borderColor === "rgb(56, 227, 138)" && e.querySelector('img[data-icon-source="/assets/3486a.svg"]')), {timeout:8000});
 
   }, opts);
 });

@@ -1,3 +1,5 @@
+import { SystemIcon } from "./ui/system-icon";
+import { BundledIcon } from "./ui/bundled-icon";
 import { getAttachmentIcon } from "./attachment-file-icon";
 import { usePreview } from "../preview/provider";
 import { useEffect, useRef, useState } from "react";
@@ -98,7 +100,7 @@ export function SmallTip({ label, side = "bottom", children, className, open: op
   );
 }
 
-export function ArtifactIconButton({ label, icon, onClick, neutral = false, transientAnchor = false }: { label: string; icon: string; onClick: () => void; neutral?: boolean; transientAnchor?: boolean }) {
+export function ArtifactIconButton({ label, icon, iconData, onClick, neutral = false, transientAnchor = false }: { label: string; icon: string; iconData?: string; onClick: () => void; neutral?: boolean; transientAnchor?: boolean }) {
   return (
     <SmallTip label={label} side="top" transientAnchor={transientAnchor}>
       <button
@@ -108,7 +110,7 @@ export function ArtifactIconButton({ label, icon, onClick, neutral = false, tran
         className={`flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] focus-visible:outline-none ${neutral ? "hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-color-low-hover)] focus-visible:bg-[var(--bc-bg-color-low-hover)]"}`}
       >
         <span aria-hidden className="relative size-[16px] shrink-0">
-          <img alt="" className="absolute inset-0 block size-full max-w-none" src={icon} />
+          {iconData ? <BundledIcon alt="" className="absolute inset-0 block size-full max-w-none" src={icon} bundled={iconData} /> : <SystemIcon alt="" className="absolute inset-0 block size-full max-w-none" src={icon} />}
         </span>
       </button>
     </SmallTip>

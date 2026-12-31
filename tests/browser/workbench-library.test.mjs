@@ -581,7 +581,7 @@ test("真实模式：生成工作台落资料库，改名/定位/下载/添加�
     await page.waitForSelector('[role="dialog"]', { timeout: 4000 });
     await clickDialogConfirm(page);
     await page.waitForFunction((id) => !document.querySelector(`.library-table tbody tr[data-library-workbench="${id}"]`), { timeout: 6000 }, artifact.id);
-    await page.waitForFunction(() => [...document.querySelectorAll('[data-sonner-toast][data-type="success"]')].some(e => e.textContent.includes("删除成功") && getComputedStyle(e).borderColor === "rgb(56, 227, 138)" && e.querySelector('img[src="/assets/3486a.svg"]')), {timeout:8000});
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-sonner-toast][data-type="success"]')].some(e => e.textContent.includes("删除成功") && getComputedStyle(e).borderColor === "rgb(56, 227, 138)" && e.querySelector('img[data-icon-source="/assets/3486a.svg"]')), {timeout:8000});
     const afterDelete = await readStorage(page, REAL_ARTIFACTS_KEY);
     assert.equal((afterDelete?.artifacts?.length ?? 0), 0, "Artifact 应被删除");
     nav = await readStorage(page, REAL_NAV_KEY);

@@ -223,7 +223,7 @@ test("条目拖动时顶部及底部非落点、额度、左侧调宽线均不�
      await sleep(260);
      assert.equal(await page.$("[data-sidebar-more-nav]"),null);
      assert.equal(await page.$('[role="dialog"][aria-label="剩余用量"]'),null);
-     assert.equal(await page.$(profile+' img[src="/assets/05ead.svg"]'),null);
+     assert.equal(await page.$(profile+' img:is([src="/assets/05ead.svg"],[data-icon-source="/assets/05ead.svg"])'),null);
    };
    for(const mode of ["recent","manual"]){
      if(mode==="manual") await select(page,"manual");

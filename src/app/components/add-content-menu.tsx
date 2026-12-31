@@ -1,3 +1,4 @@
+import { MenuIcon } from "./ui/menu-icon";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "../toast";
 import { OperationMenu } from "./operation-menu";
@@ -158,7 +159,7 @@ export function AddContentMenu({
       onClick={() => chooseSource(item.source)}
       className={`${ROW_CLASS} ${ROW_IDLE_CLASS}`}
     >
-      <img src={`/assets/${item.icon}.svg`} alt="" className="shrink-0" />
+      <MenuIcon src={`/assets/${item.icon}.svg`} alt="" className="shrink-0" />
       <span className={LABEL_CLASS}>{t(item.label)}</span>
     </button>
   );
@@ -188,7 +189,7 @@ export function AddContentMenu({
           className={`flex size-[30px] cursor-pointer items-center justify-center rounded-[var(--bc-radius-full)] border-0 ${!dictating && (open || extensionsOpen) ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
         >
           {/* 展开时 + 顺时针转 45° 变「×」：用同一个图标转出来，不换切图，收起时自然转回 */}
-          <img src={iconSrc} alt="" className={`${iconClassName ?? ""} transition-transform duration-200 ease-out motion-reduce:transition-none ${open || dictating ? "rotate-45" : ""}`} />
+          <MenuIcon src={iconSrc} alt="" className={`${iconClassName ?? ""} transition-transform duration-200 ease-out motion-reduce:transition-none ${open || dictating ? "rotate-45" : ""}`} />
         </button>
       </SmallTip>
       <input
@@ -226,9 +227,9 @@ export function AddContentMenu({
               onClick={() => openSubmenu("files")}
               className={`${ROW_CLASS} ${submenu === "files" ? ROW_ACTIVE_CLASS : ROW_IDLE_CLASS}`}
             >
-              <img src="/assets/f811e.svg" alt="" className="shrink-0" />
+              <MenuIcon src="/assets/f811e.svg" alt="" className="shrink-0" />
               <span className={LABEL_CLASS}>{t("添加文件")}</span>
-              <img src="/assets/fb6a4.svg" alt="" className="shrink-0" />
+              <MenuIcon src="/assets/fb6a4.svg" alt="" className="shrink-0" />
             </button>
             <div role="separator" className={SEPARATOR_CLASS} />
             {PLACEHOLDER_ITEMS.map(item => (
@@ -243,7 +244,7 @@ export function AddContentMenu({
                 }}
                 className={`${ROW_CLASS} ${ROW_IDLE_CLASS}`}
               >
-                <img src={`/assets/${item.icon}.svg`} alt="" className="shrink-0" />
+                <MenuIcon src={`/assets/${item.icon}.svg`} alt="" className="shrink-0" />
                 <span className={LABEL_CLASS}>{t(item.label)}</span>
               </button>
             ))}
@@ -267,7 +268,7 @@ export function AddContentMenu({
                 }}
                 className={`${ROW_CLASS} ${!onOpenExtensions && submenu === "connectors" ? ROW_ACTIVE_CLASS : ROW_IDLE_CLASS}`}
               >
-                <img src="/assets/connector-plug.svg" alt="" className="shrink-0" />
+                <MenuIcon src="/assets/connector-plug.svg" alt="" className="shrink-0" />
                 <span className={LABEL_CLASS}>{t("连接器")}</span>
               </button>
             )}
@@ -281,9 +282,9 @@ export function AddContentMenu({
               }}
               className={`${ROW_CLASS} ${ROW_IDLE_CLASS}`}
             >
-              <img src="/assets/29219.svg" alt="" className="shrink-0" />
+              <MenuIcon src="/assets/29219.svg" alt="" className="shrink-0" />
               <span className={LABEL_CLASS}>{t("来源")}</span>
-              <img src="/assets/fb6a4.svg" alt="" className="shrink-0" />
+              <MenuIcon src="/assets/fb6a4.svg" alt="" className="shrink-0" />
             </button>
           </div>
         </OperationMenu>
@@ -307,7 +308,7 @@ export function AddContentMenu({
                 }}
                 className={`${ROW_CLASS} ${ROW_IDLE_CLASS}`}
               >
-                <img src="/assets/d6cab.svg" alt="" className="shrink-0" />
+                <MenuIcon src="/assets/d6cab.svg" alt="" className="shrink-0" />
                 <span className={LABEL_CLASS}>{t("上传本地文件")}</span>
               </button>
               {LOCAL_SOURCE_ITEMS

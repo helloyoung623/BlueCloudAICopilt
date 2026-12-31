@@ -34,7 +34,7 @@ test("连接异常是 16px 纯图标（无按钮底色），提示条在上方�
         tag: icon.tagName,
         area: `${Math.round(rect.width)}x${Math.round(rect.height)}`,
         iconArea: img ? `${Math.round(img.getBoundingClientRect().width)}x${Math.round(img.getBoundingClientRect().height)}` : null,
-        iconSrc: img?.getAttribute("src") ?? null,
+        iconSrc: img?.getAttribute("data-icon-source") ?? img?.getAttribute("src") ?? null,
         bg: cs.backgroundColor,
         radius: cs.borderTopLeftRadius,
         center: { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 },

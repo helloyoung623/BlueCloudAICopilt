@@ -354,7 +354,7 @@ test("旧演示会话补邮件锚点，旧文件显示真实大小，加载只�
     const msgCard=await page.$('[data-artifact-id="demo-lib-file-example-file:合同审阅来函.msg"]');
     assert.ok(msgCard);
     assert.match(await msgCard.evaluate(el=>el.textContent),/MSG ·/);
-    assert.equal(await msgCard.$eval('img',el=>el.getAttribute("src")),"/assets/attachment-email.svg");
+    assert.equal(await msgCard.$eval('img',el=>(el.getAttribute("data-icon-source")??el.getAttribute("src"))),"/assets/attachment-email.svg");
     await msgCard.hover();
     const hoverVisible=()=>msgCard.$eval('button[aria-label="下载"]',el=>!!el.getClientRects().length);
     assert.equal(await hoverVisible(),true);

@@ -1,3 +1,4 @@
+import { MenuIcon } from "./ui/menu-icon";
 import { cloudConversationAccount } from "../chat/cloud-conversations";
 import { selectionCurrent } from "../chat/materials";
 import { getDemoMode } from "../mode-data";
@@ -462,7 +463,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
       </div>
       <div className="flex shrink-0 items-center gap-[var(--bc-space-12)] pr-[var(--bc-space-16)]">
         <label className="flex h-[32px] min-w-0 flex-1 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] bg-[var(--bc-bg-gray-default)] pl-[var(--bc-space-8)] pr-[var(--bc-space-16)]">
-          <img src={queryFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"} alt="" className="size-[16px] shrink-0" />
+          <MenuIcon src={queryFocused ? "/assets/search-dialog-search.svg" : "/assets/search-dialog-search-default.svg"} alt="" className="size-[16px] shrink-0" />
           <input
             ref={searchRef}
             aria-label={searchPlaceholder}
@@ -475,7 +476,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
           />
           {query && (
             <button type="button" aria-label={t("清空搜索")} onMouseDown={event => event.preventDefault()} onClick={() => setQuery("")} className="flex size-[16px] shrink-0 cursor-pointer items-center justify-center">
-              <img src="/assets/f802d.svg" alt="" className="size-[12px]" />
+              <MenuIcon src="/assets/f802d.svg" alt="" className="size-[12px]" />
             </button>
           )}
         </label>
@@ -494,7 +495,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
               className={`flex h-[28px] shrink-0 cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-4)] px-[var(--bc-space-4)] py-[calc((28px_-_var(--bc-line-height-default-h2))_/_2)] text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)] ${mailboxOpen ? "bg-[var(--bc-bg-gray-hover)]" : "hover:bg-[var(--bc-bg-gray-hover)]"}`}
             >
               {t(OUTLOOK_MAILBOXES.find(item => item.value === mailbox)?.label ?? "收件箱")}
-              <img src="/assets/msg-fold-down.svg" alt="" className="size-[16px] shrink-0" />
+              <MenuIcon src="/assets/msg-fold-down.svg" alt="" className="size-[16px] shrink-0" />
             </button>
             {mailboxOpen && (
               <OperationMenu
@@ -527,7 +528,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
                       className={`flex h-[36px] w-full cursor-pointer items-center justify-between rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left text-[length:var(--bc-font-size-default-s2)] leading-[var(--bc-line-height-default-h2)] text-[color:var(--bc-content-primary)] hover:bg-[var(--bc-bg-gray-hover)] ${mailbox === item.value ? "font-medium" : "font-normal"}`}
                     >
                       {t(item.label)}
-                      {mailbox === item.value && <img src="/assets/ecd73.svg" alt="" />}
+                      {mailbox === item.value && <MenuIcon src="/assets/ecd73.svg" alt="" />}
                     </button>
                   ))}
                 </div>
@@ -648,7 +649,7 @@ export function AttachmentPicker({ source, hasProject, projectId, draftId, proje
                   {/* 可下钻的条目（文件夹 / SharePoint 站点）hover 时右侧浮出 16px 右箭头（Figma 9622:48234 的 Direction right-large）。
                       平时不占视觉噪音，键盘聚焦时同样出现，方便只靠键盘的人知道这里能进。 */}
                   {(entry.kind === "folder" || entry.kind === "site") && !entry.disabled && (
-                    <img
+                    <MenuIcon
                       src="/assets/file-drill-right.svg"
                       alt=""
                       aria-hidden

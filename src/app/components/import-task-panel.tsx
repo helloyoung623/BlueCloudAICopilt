@@ -1,3 +1,5 @@
+import { FileUiIcon } from "./ui/file-ui-icon";
+import { PanelIcon } from "./ui/panel-icon";
 import { useEffect, useRef } from "react";
 import { getAttachmentIcon, formatFileSize } from "./attachment-tray";
 import { useLocale } from "../i18n";
@@ -45,7 +47,7 @@ function IconButton({ icon, label, onClick }: { icon: string; label: string; onC
       onClick={onClick}
       className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
     >
-      <img src={icon} alt="" className="size-[16px]" />
+      <PanelIcon src={icon} alt="" className="size-[16px]" />
     </button>
   );
 }
@@ -57,7 +59,7 @@ function RowStatusLine({ task }: { task: ImportTask }) {
   if (task.status === "uploading" || task.status === "processing") {
     return (
       <span className="flex items-center gap-[var(--bc-space-4)]">
-        <img src="/assets/attachment-loading.svg" alt="" className="size-[16px] animate-spin" />
+        <FileUiIcon src="/assets/attachment-loading.svg" alt="" className="size-[16px] animate-spin" />
         <span className="text-[length:var(--bc-font-size-default-s1)] font-normal leading-[var(--bc-line-height-default-h1)] text-[color:var(--bc-content-color-default)]">{t(task.status === "processing" ? "解析中" : "上传中")}</span>
       </span>
     );
@@ -88,7 +90,7 @@ function TaskRow({ task, onRetry, onRemove }: { task: ImportTask; onRetry: (id: 
       className={`group relative flex h-[56px] shrink-0 items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] transition-colors bg-[var(--bc-bg-gray-default)] ${removable ? "hover:bg-[var(--bc-bg-gray-hover)]" : ""}`}
     >
       <span className="relative flex size-[32px] shrink-0 items-center justify-center">
-        <img src={getAttachmentIcon((task.name.split(".").pop() ?? "").toLowerCase())} alt="" className="size-[32px]" />
+        <FileUiIcon src={getAttachmentIcon((task.name.split(".").pop() ?? "").toLowerCase())} alt="" className="size-[32px]" />
         {task.badge && <img src={task.badge} alt="" className="absolute bottom-[-2px] right-[-2px] size-[16px]" />}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
@@ -103,13 +105,13 @@ function TaskRow({ task, onRetry, onRemove }: { task: ImportTask; onRetry: (id: 
           onClick={() => onRetry(task.id)}
           className="flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] hover:bg-[var(--bc-bg-gray-hover)]"
         >
-          <img src={HEAD_ICONS.refresh} alt="" className="size-[16px]" />
+          <PanelIcon src={HEAD_ICONS.refresh} alt="" className="size-[16px]" />
         </button>
       )}
       {/* Figma 9544:34251：重试按钮外框距卡片右 8px，16px 完成图标距右 12px；中心相同。 */}
       {task.status === "done" && (
         <span className="flex size-[24px] shrink-0 items-center justify-center">
-          <img src={HEAD_ICONS.done} alt={t("已完成")} className="size-[16px]" />
+          <PanelIcon src={HEAD_ICONS.done} alt={t("已完成")} className="size-[16px]" />
         </span>
       )}
       {removable && (
@@ -120,7 +122,7 @@ function TaskRow({ task, onRetry, onRemove }: { task: ImportTask; onRetry: (id: 
           onClick={() => onRemove(task.id)}
           className="pointer-events-none absolute -right-[var(--bc-space-8)] -top-[var(--bc-space-8)] z-10 flex size-[16px] cursor-pointer items-center justify-center border-0 bg-transparent p-[var(--bc-space-none)] opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
         >
-          <img src="/assets/attachment-remove-hover.svg" alt="" width="16" height="16" className="block" />
+          <FileUiIcon src="/assets/attachment-remove-hover.svg" alt="" width="16" height="16" className="block" />
         </button>
       )}
     </div>

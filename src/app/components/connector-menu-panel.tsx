@@ -1,3 +1,4 @@
+import { MenuIcon } from "./ui/menu-icon";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "../toast";
 import { SmallTip } from "./task-artifacts";
@@ -88,7 +89,7 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                 >
                   {verifyingId === item.id
                     ? <span className="block size-[14px] animate-spin rounded-[var(--bc-radius-full)] border-2 border-[rgba(0,0,0,0.15)] border-t-[rgba(0,0,0,0.65)]" />
-                    : <img src="/assets/connector-warning.svg" alt="" className="size-[16px]" />}
+                    : <MenuIcon src="/assets/connector-warning.svg" alt="" className="size-[16px]" />}
                 </button>
               </SmallTip>
             ) : connected ? (
@@ -100,7 +101,7 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
                 onClick={() => toggleConnectorEnabled(item.id)}
                 className="flex shrink-0 cursor-pointer items-center border-0 bg-transparent p-[var(--bc-space-none)]"
               >
-                <img src={enabled ? "/assets/connector-switch-on.svg" : "/assets/connector-switch-off.svg"} alt="" className="h-[12px] w-[24px]" />
+                <MenuIcon src={enabled ? "/assets/connector-switch-on.svg" : "/assets/connector-switch-off.svg"} alt="" className="h-[12px] w-[24px]" />
               </button>
             ) : (
               <button
@@ -124,7 +125,7 @@ export function ConnectorMenuPanel({ onManage }: { onManage?: () => void }) {
         onClick={onManage}
         className="flex h-[44px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] rounded-[var(--bc-radius-8)] px-[var(--bc-space-8)] text-left font-normal hover:bg-[var(--bc-bg-gray-hover)] focus-visible:bg-[var(--bc-bg-gray-hover)]"
       >
-        <img src="/assets/connector-manage-icon.svg" alt="" className="size-[16px] shrink-0" />
+        <MenuIcon src="/assets/connector-manage-icon.svg" alt="" className="size-[16px] shrink-0" />
         <span className="min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] text-[color:var(--bc-content-primary)]">{t("管理连接器")}</span>
       </button>
     </div>

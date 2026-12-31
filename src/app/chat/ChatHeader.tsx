@@ -1,3 +1,4 @@
+import { SystemIcon } from "../components/ui/system-icon";
 import { useEffect, useRef, useState } from "react";
 import { SheetTrigger } from "../components/ui/sheet";
 import { TaskArtifactsButton } from "../components/task-artifacts";
@@ -29,23 +30,23 @@ function ChatHeader({ title, projectBreadcrumb, projectOverview, menuAction, act
             <>
               <SheetTrigger asChild>
                 <button type="button" data-sidebar-expand-trigger aria-label={t("展开导航")} className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]">
-                  <img alt="" src="/assets/81b0c.svg" />
+                  <SystemIcon alt="" src="/assets/81b0c.svg" />
                 </button>
               </SheetTrigger>
               <button type="button" onClick={onNewChat} aria-label={t("新建对话")} className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-center justify-center rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]">
-                <img alt="" src="/assets/200cc.svg" />
+                <SystemIcon alt="" src="/assets/200cc.svg" />
               </button>
             </>
           ) : (
             <>
               <button data-sidebar-expand-trigger className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]" onClick={onSidebarToggle} aria-label={t("展开侧边栏")}>
                 <span aria-hidden className="relative size-[16px] shrink-0">
-                  <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/0c886.svg" />
+                  <SystemIcon alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/0c886.svg" />
                 </span>
               </button>
               <button className="relative z-10 flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]" onClick={onNewChat} aria-label={t("新建对话")}>
                 <span aria-hidden className="relative size-[16px] shrink-0">
-                  <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/a4798.svg" />
+                  <SystemIcon alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/a4798.svg" />
                 </span>
               </button>
             </>
@@ -145,7 +146,7 @@ function TaskHeaderMenu({ task, projects, setHistory, setProjects, onRequestDele
         className={`flex size-[24px] shrink-0 cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)] ${menuOpen ? "bg-[var(--bc-bg-gray-hover)]" : ""}`}
       >
         <span aria-hidden className="relative size-[16px] shrink-0">
-          <img alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/bbe3b.svg" />
+          <SystemIcon alt="" className="absolute inset-0 block size-full max-w-none" src="/assets/bbe3b.svg" />
         </span>
       </button>
       {menuOpen && (

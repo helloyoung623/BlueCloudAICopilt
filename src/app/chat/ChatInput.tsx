@@ -1,3 +1,4 @@
+import { SystemIcon } from "../components/ui/system-icon";
 import { AnswerQuoteTray } from "./AnswerQuoteTray";
 import type { AnswerQuote } from "./answer-quotes.mjs";
 import { readClipboardTokens, tokenClipboardHtml } from "./token-clipboard";
@@ -260,7 +261,7 @@ function SendButton({ canSend, agentRunning = false, onSend, onStop }: {
         </div>
       ) : loading ? (
         <div className="flex size-[30px] items-center justify-center rounded-[var(--bc-radius-full)] bg-[var(--bc-bg-gray-disabled)]" aria-hidden>
-          <img src="/assets/send-loading.svg" alt="" className="size-[16px] animate-spin" />
+          <SystemIcon src="/assets/send-loading.svg" alt="" className="size-[16px] animate-spin" />
         </div>
       ) : (
         <div className={`flex size-[30px] items-center justify-center overflow-hidden rounded-[var(--bc-radius-full)] ${canSend ? "bg-[var(--bc-bg-color-full-default)] group-hover:bg-[var(--bc-bg-color-full-hover)] group-active:bg-[var(--bc-bg-color-full-pressed)]" : "bg-[var(--bc-bg-gray-disabled)]"}`}>

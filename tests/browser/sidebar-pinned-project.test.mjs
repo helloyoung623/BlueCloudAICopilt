@@ -51,7 +51,7 @@ async function projectRow(page, name) {
 }
 
 async function folderIcon(row) {
-  return row.$eval("img", node => node.getAttribute("src"));
+  return row.$eval("img", node => (node.getAttribute("data-icon-source")??node.getAttribute("src")));
 }
 
 async function waitClosed(row) {
@@ -59,7 +59,7 @@ async function waitClosed(row) {
     if (node.getAttribute("aria-expanded") !== "false") {
       throw new Error(`期望关闭态，实际 aria-expanded=${node.getAttribute("aria-expanded")}`);
     }
-    const src = node.querySelector("img")?.getAttribute("src") || "";
+    const src = (node.querySelector("img")?.getAttribute("data-icon-source")??node.querySelector("img")?.getAttribute("src")) || "";
     if (!src.endsWith("/6bcaa.svg")) throw new Error(`期望关闭图标，实际 ${src}`);
   });
 }
@@ -69,7 +69,7 @@ async function waitOpen(row) {
     if (node.getAttribute("aria-expanded") !== "true") {
       throw new Error(`期望展开态，实际 aria-expanded=${node.getAttribute("aria-expanded")}`);
     }
-    const src = node.querySelector("img")?.getAttribute("src") || "";
+    const src = (node.querySelector("img")?.getAttribute("data-icon-source")??node.querySelector("img")?.getAttribute("src")) || "";
     if (!src.endsWith("/bf868.svg")) throw new Error(`期望展开图标，实际 ${src}`);
   });
 }

@@ -627,7 +627,7 @@ test("侧栏收起后添加到导航：纯 icon 飞向顶栏展开按钮，显�
       return {
         tag: flyer?.tagName ?? "",
         icon: flyer?.getAttribute("src") ?? "",
-        targetSrc: target?.getAttribute("src") ?? "",
+        targetSrc: target?.getAttribute("data-icon-source") ?? target?.getAttribute("src") ?? "",
         targetOpacity: target ? getComputedStyle(target).opacity : "",
       };
     });
@@ -798,7 +798,7 @@ test("窄屏汉堡菜单：添加到导航时 icon 飞向顶栏「展开导航�
       const target = document.querySelector('button[aria-label="展开导航"] img');
       return {
         tag: flyer?.tagName ?? "",
-        targetSrc: target?.getAttribute("src") ?? "",
+        targetSrc: target?.getAttribute("data-icon-source") ?? target?.getAttribute("src") ?? "",
         targetOpacity: target ? getComputedStyle(target).opacity : "",
       };
     });

@@ -47,7 +47,7 @@ function deferPut(mock, index) {
   return { release, count: () => count };
 }
 async function build(page, mock, title, kind) {
-  await page.waitForFunction(() => !document.querySelector('button[aria-label="暂停生成"]') && !document.querySelector('button[aria-label="发送消息"] img[src="/assets/send-loading.svg"]'));
+  await page.waitForFunction(() => !document.querySelector('button[aria-label="暂停生成"]') && !document.querySelector('button[aria-label="发送消息"] img[data-icon-source="/assets/send-loading.svg"]'));
 
   // 面板已经打开时输入区没有工作台开关；真实后端仍可按意图进入工作台流程。
   if (await page.$('button[aria-label="启用构建工作台"]')) assert.ok(await clickAria(page, "启用构建工作台"));

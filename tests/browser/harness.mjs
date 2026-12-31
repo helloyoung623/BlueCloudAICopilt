@@ -983,10 +983,28 @@ function sendFile({ outDir, res, mock, filePath }) {
 }
 
 // 拦截只做一件事：确认请求没出网。回归全程必须离线，任何外部请求都记错并掐断。
+// The shared UI embeds only the exact, versioned SVGs in the two explicit
+// icon registries. These data images perform no network fetch; keep every
+// existing external-origin restriction and verify payload identity rather than
+// opening a generic data-URL exception.
+const bundledIconPayloads = new Set(["toast-icon.tsx", "system-icon.tsx", "menu-icon.tsx", "file-ui-icon.tsx", "panel-icon.tsx"].flatMap(name => {
+  const source = readFileSync(join(repoRoot, "src/app/components/ui", name), "utf8");
+  return [...source.matchAll(/from "(\/assets\/[^"?]+\.svg)\?raw"/g)].map(match =>
+    readFileSync(join(repoRoot, "public", match[1]), "utf8"));
+}));
+function isBundledIcon(url) {
+  if (!url.startsWith("data:image/svg+xml,")) return false;
+  try { return bundledIconPayloads.has(decodeURIComponent(url.slice("data:image/svg+xml,".length))); }
+  catch { return false; }
+}
 export async function attachGuard(page, mock) {
   await page.setRequestInterception(true);
   page.on("request", (request) => {
     if (request.isInterceptResolutionHandled()) return;
+    if (request.resourceType() === "image" && isBundledIcon(request.url())) {
+      void request.continue().catch(error => { if (!page.isClosed()) mock.recordError(error.message); });
+      return;
+    }
     // Office preview embeds its packaged workers, table icons and decoded images in data URLs.
     // Scope this exception to the preview fixture. Network URLs still go through the host check.
     if (mock.previewAssets && /^data:(?:(?:text\/javascript|image\/svg\+xml);charset=utf-8|image\/(?:png|jpeg|webp);base64),/i.test(request.url())) {
