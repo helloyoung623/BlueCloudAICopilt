@@ -555,6 +555,8 @@ function BackgroundResearchProgress({job}:{job:ReportJob}) {
   </div>;
 }
 
+function ChatMessageStyles() { return <style>{`@keyframes followUpIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}@keyframes msgEnter{0%{opacity:0;transform:translateY(32px)}100%{opacity:1;transform:translateY(0)}}.msg-enter{animation:msgEnter 300ms cubic-bezier(0.22,1,0.36,1) backwards}@media (prefers-reduced-motion: reduce){.msg-enter{animation:none}}${RICH_TEXT_CSS}${RESULT_CARD_CSS}${USER_BUBBLE_CSS}`}</style>; }
+
 const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, instant, advance, onProcessClosed, onOpenPpt, onRegeneratePpt, onDownloadArtifact, onOpenAutomation, onAutomationOperate, onOpenWorkbench, onRenameWorkbenchCard, onDeleteWorkbenchCard, onFollowUp, onQuote, quoteScope, onEditMessage, onDeleteMessage, onRetryMessage, onProcessProgress, recommendationKey, onRecommendationsShown, retryable, intentBlocks, waitingIntent, reportPending, researchJob, onConfirmedWorkbenchToolVisible, onWorkbenchResultVisible }: {
   msg: Message; index: number; isLastAi?: boolean; instant?: boolean; advance: (i: number) => void; onProcessClosed: (runId: number) => void;
   intentBlocks?: ReactNode[]; waitingIntent?: { intro: string; pending: boolean };
@@ -594,9 +596,10 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
   // 复制：Figma 2459:8219 .copy Icon 有 Default（copy-line）与 success（勾）两态，
   // 点击后先切勾并保持 1.5s 再复位；写入剪贴板失败则立刻收回，不假装成功。
   const handleCopy = () => {
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1500);
-    copyMessage(msg.role === "result" ? PPT_RESULT_TEXT : msg.plainText ?? msg.text ?? "", msg.inputTokens).catch(() => setCopied(false));
+    void copyMessage(msg.role === "result" ? PPT_RESULT_TEXT : msg.plainText ?? msg.text ?? "", msg.inputTokens).then(()=>{
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    }).catch(() => {setCopied(false);toast.error(t("复制失败"));});
   };
   // 富文本打字机：按可见字符数逐字揭示 HTML，既保留 Figma 2759:15863 标签样式（列表圆点/加粗/标题），
   // 又恢复「打完字才算完成」的链路 —— 卡片、操作项、推荐问题、侧栏 loading 都依赖 textDone。
@@ -689,7 +692,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
               {timeLabel}
             </span>
           )}
-          <SmallTip label={t("编辑")} side="top">
+          {onEditMessage && <SmallTip label={t("编辑")} side="top">
             <button
               type="button"
               aria-label={t("编辑")}
@@ -698,7 +701,7 @@ const ChatMessageRow = memo(function ChatMessageRow({ msg, index, isLastAi, inst
             >
               <img src="/assets/msg-edit.svg" alt="" className="size-[16px]" />
             </button>
-          </SmallTip>
+          </SmallTip>}
           <SmallTip label={t(copied ? "已复制" : "复制")} side="top">
             <button
               type="button"
@@ -1511,7 +1514,7 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
   const showComposer = showInput && !pendingDeletionApproval && !pendingIntentConfirmation && !pendingConnectorRequest;
   return (
     <div className="relative flex-1 min-h-0 bg-white flex flex-col">
-      <style>{`@keyframes followUpIn{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:translateY(0)}}@keyframes msgEnter{0%{opacity:0;transform:translateY(32px)}100%{opacity:1;transform:translateY(0)}}.msg-enter{animation:msgEnter 300ms cubic-bezier(0.22,1,0.36,1) backwards}@media (prefers-reduced-motion: reduce){.msg-enter{animation:none}}${RICH_TEXT_CSS}${RESULT_CARD_CSS}${USER_BUBBLE_CSS}`}</style>
+      <ChatMessageStyles />
       {/* 时间轴定位层：relative 只包住对话滚动区（不含输入框），导航条 right-0 + top-1/2 贴右边缘垂直居中 */}
       <div className="relative min-h-0 flex-1">
         <div ref={scrollRef} data-chat-scroll data-conversation-id={conversationId ?? "draft"} onScroll={handleScroll} className="h-full min-h-0 overflow-y-auto [overflow-anchor:none]">
@@ -1749,4 +1752,4 @@ function ChatView({ input, onInputChange, inputTokens, onSend, onQuote, answerQu
   );
 }
 
-export { ChatView };
+export { ChatView, ChatMessageRow, ChatMessageStyles };

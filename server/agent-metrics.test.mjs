@@ -305,3 +305,11 @@ test('正文读取失败只记录固定类别计数，不记录URL、正文或�
  assert.deepEqual(row.readFailures,{READ_DENIED:1,READ_UNKNOWN:1})
  assert.doesNotMatch(JSON.stringify(row),/private/)
 })
+
+test('search provider and candidate or aggregate counts are anonymous allowlisted observations',async()=>{
+ const [row]=await replay([['run.start'],['tool.result',{name:'web_search',ok:true,output:{searchProvider:'exa_lite',query:'PRIVATE',results:[{sourceType:'candidate',url:'PRIVATE'},{sourceType:'PRIVATE'}]}}],['tool.result',{name:'web_search',ok:false,output:{searches:[{searchProvider:'exa_lite',code:'SEARCH_PROVIDER_LIMIT',query:'PRIVATE'},{searchProvider:'news_rss',sourceTypes:['aggregate']} ]}}],['run.end']])
+ assert.deepEqual(row.searchProviders,{exa_lite:2,news_rss:1})
+ assert.deepEqual(row.searchSourceTypes,{candidate:1,aggregate:1})
+ assert.deepEqual(row.searchFailures,{SEARCH_PROVIDER_LIMIT:1})
+ assert.doesNotMatch(JSON.stringify(row),/PRIVATE/)
+})

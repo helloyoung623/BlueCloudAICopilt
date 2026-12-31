@@ -156,3 +156,16 @@ test('authenticated text composition reuses same standalone eligibility and comp
   assert.equal(charges,3);
  }finally{globalThis.fetch=originalFetch;}
 });
+
+test('private model route uses shared foreground timeout; fallback share is bounded',async()=>{
+ const calls=[];
+ const handler=createDesktopInference({ownerOf:()=> 'synthetic-owner',demoOf:()=>false,
+  select:()=>({models:[{model:'deepseek',config:{}},{model:'zhipu',config:{}}]}),
+  consume:async()=>({ok:true}),observe:()=>{},run:async(_c,_m,_p,_s,{timeoutMs})=>{
+    calls.push(timeoutMs);if(calls.length===1)throw Object.assign(Error('synthetic timeout'),{code:'MODEL_CALL_TIMEOUT'});
+    return JSON.stringify({needsLocalInput:false,answer:'合成结果'});
+  }});
+ const result=await request(handler,{...demoInput,providers:['deepseek','zhipu']},'synthetic');
+ assert.equal(result.status,200);
+ assert.equal(calls.length,2);assert.ok(calls.every(n=>n>18_000&&n<=60_000));
+});

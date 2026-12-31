@@ -11,6 +11,11 @@
 //
 // 这里只放纯策略，不碰网络与模型：便于单测覆盖「预算怎么分、什么时候必须收口」。
 import { readLimit } from './guards.mjs'
+import { DEFAULT_MODEL_CALL_MS, DEFAULT_LONG_MODEL_CALL_MS } from './model-time-policy.mjs'
+export function foregroundModelTimeouts(env=process.env){
+  const normal=readLimit(env.CHAT_MODEL_CALL_TIMEOUT_MS,DEFAULT_MODEL_CALL_MS)
+  return {normal,long:readLimit(env.CHAT_LONG_MODEL_CALL_TIMEOUT_MS,Math.min(DEFAULT_LONG_MODEL_CALL_MS,normal*2))}
+}
 
 // Hobby + Fluid Compute: foreground chat and resume are explicitly configured for 300s.
 export const PLATFORM_MAX_DURATION_MS = 300_000

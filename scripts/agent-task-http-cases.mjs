@@ -1,3 +1,4 @@
+import {withOfflineExaFixture,OFFLINE_EXA_KEY} from '../server/test-public-search-fixture.mjs'
 // Extend the existing task-level runner with strict public-chat HTTP fixtures.
 // No real DNS/HTTP/model/storage request is permitted; both model and research
 // transport are deterministic. The actual handler, graph, reader, rendering,
@@ -16,7 +17,7 @@ const SECRET='offline-task-evaluation-test-secret-no-production'
 const OWNER='11111111-1111-4111-8111-111111111111'
 const env={MODEL_SWITCH_SECRET:SECRET,MODEL_SWITCH_PASSWORD:'483927',ZHIPU_BASE_URL:'https://eval-model.test',
   ZHIPU_API_KEY:'offline-task-fixture-key-1234567890',DEEPSEEK_API_KEY:'',MODEL_ROUTE_FAST:'zhipu',MODEL_ROUTE_STRONG:'zhipu',
-  BRAVE_SEARCH_API_KEY:'',SEARCH_API_KEY:'',AGENT_APPROVAL_PERSISTENCE:'0',UPSTASH_REDIS_REST_URL:'',UPSTASH_REDIS_REST_TOKEN:'',
+  EXA_API_KEY:OFFLINE_EXA_KEY,BRAVE_SEARCH_API_KEY:'',SEARCH_API_KEY:'',AGENT_APPROVAL_PERSISTENCE:'0',UPSTASH_REDIS_REST_URL:'',UPSTASH_REDIS_REST_TOKEN:'',
   AGENT_METRICS:'0',AGENT_MODEL_COST_ESTIMATES:'0',AGENT_LONG_RESEARCH:'0',AGENT_REPORT_JOBS:'0',AGENT_JOBS:'0',AGENT_JOB_QUEUE:'',AUTOMATION_SCHEDULER:'0',DATABASE_URL:'',
   AGENT_TEST_TOOLS:'0',VERCEL_ENV:'test'}
 const html=text=>'<p>'+text+'</p>'
@@ -93,6 +94,7 @@ export async function runChatFixture(spec){
       if(address.hostname==='www.bing.com')return new Response('<html></html>')
       unexpected.push('fetch');throw Error('outbound disabled')
     }
+    globalThis.fetch=withOfflineExaFixture(globalThis.fetch)
     const {handleChat}=await import('../server/index.mjs')
     const {issueModelToken}=await import('../server/model-access.mjs')
     const modelToken=issueModelToken({secret:SECRET,userId:OWNER})

@@ -6,6 +6,8 @@ import { getQuotaStore, QUOTA_MODE } from './quota-store.mjs';
 import { createModelClient } from './model-client.mjs';
 import { getClientIp } from './guards.mjs';
 import { standaloneTextIntent } from './intent.mjs';
+import { foregroundModelTimeouts, foregroundModelCallMs } from './turn-budget.mjs';
+import { DESKTOP_ROUTE_MS, DESKTOP_RESPONSE_RESERVE_MS } from './model-time-policy.mjs';
 
 export const DESKTOP_INFERENCE_HEADER='x-bluecloud-desktop-inference';
 const limits={plan:550,search:160,select:220,answer:3000,review:1000};
@@ -59,11 +61,11 @@ function validDemoResult(text){
   }catch{return false;}
 }
 
-async function invoke(config,messages,phase,signal,{textOnly=false}={}) {
+async function invoke(config,messages,phase,signal,{textOnly=false,timeoutMs=foregroundModelTimeouts().normal}={}) {
   const state={closed:false};
-  const scope={controller:{signal},state,ctx:{},modelConfigs:[config],modelIds:[],sse:()=>{},MODEL_CALL_TIMEOUT_MS:18000};
+  const scope={controller:{signal},state,ctx:{},modelConfigs:[config],modelIds:[],sse:()=>{},MODEL_CALL_TIMEOUT_MS:timeoutMs};
   const model=createModelClient(scope);
-  const r=await model.callModelOnce(config,{messages,temperature:0.1,maxTokens:limits[phase],tools:undefined,timeoutMs:18000,nonStreaming:true});
+  const r=await model.callModelOnce(config,{messages,temperature:0.1,maxTokens:limits[phase],tools:undefined,timeoutMs,nonStreaming:true});
   if(r.toolCalls.length || r.finishReason==='length'||typeof r.text!=='string'||!r.text.trim()||r.text.length>30000) throw invalidResult();
   // This lane returns bounded JSON. Never load generated code or execute model tools.
   const trimmed=r.text.trim();
@@ -111,10 +113,15 @@ export function createDesktopInference({ownerOf=token=>authenticatedChatOwner(to
       if(!models.length)return unavailable('MODEL_CONFIGURATION');
       let quota;try{quota=await (demo?consumeDemo(req):consume(owner));}catch{return unavailable('QUOTA_SERVICE');}
       if(!quota.ok){res.setHeader?.('Retry-After',String(quota.retryAfterSec??60));return reply(res,429,{error:'QUOTA'});}
+      const deadline=Date.now()+DESKTOP_ROUTE_MS;
       let lastReason='UNAVAILABLE',lastModel;
       for(const {model,config} of models) {
         if(controller.signal.aborted)return;
-        try{const text=await run(config,messages,body.phase,controller.signal,{textOnly});if(controller.signal.aborted)return;
+        const remaining=deadline-Date.now()-DESKTOP_RESPONSE_RESERVE_MS;
+        if(remaining<=0){lastReason='TIMEOUT';break;}
+        // Per-model limit follows Web; fallback shares the total route budget.
+        const timeoutMs=foregroundModelCallMs({requestedMs:foregroundModelTimeouts().normal,remainingMs:remaining});
+        try{const text=await run(config,messages,body.phase,controller.signal,{textOnly,timeoutMs});if(controller.signal.aborted)return;
           if(textOnly){
             if(typeof text!=='string'||!text.trim()||text.length>30000||/^\s*[\[\{]|^\s*```/u.test(text))throw invalidResult();
             return reply(res,200,{text,model,textOnly:true});

@@ -1,3 +1,4 @@
+import {withOfflineExaFixture,OFFLINE_EXA_KEY} from './test-public-search-fixture.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
@@ -12,6 +13,7 @@ process.env.DEEPSEEK_BASE_URL = 'http://localhost:9876'
 // （密码不能是 123456 这类弱值，服务端会按配置错误拒绝，与用例关注点无关）
 process.env.MODEL_SWITCH_PASSWORD = '483927'
 process.env.MODEL_SWITCH_SECRET = 'test-secret-for-local-agent-tests'
+process.env.EXA_API_KEY=OFFLINE_EXA_KEY
 process.env.BRAVE_SEARCH_API_KEY = ''
 const { handleChat, handleScheduledChat } = await import('./index.mjs')
 const { SPEC_PROMPT_MARK } = await import('./page-generator.mjs')
@@ -114,6 +116,7 @@ async function runChat({ prompt, firstDelta, answer, checkedAnswer = answer, wor
     }
     throw new Error(`Unexpected request: ${url.hostname}`)
   }
+  globalThis.fetch=withOfflineExaFixture(globalThis.fetch)
   const owner='123e4567-e89b-42d3-a456-426614174000'
   const modelToken=scheduled?issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,userId:owner,scope:'scheduled'}):MODEL_TOKEN
   const req = Readable.from([Buffer.from(JSON.stringify({ messages: [{ role: 'user', content: prompt }], workbench, automationRun:automationRun||scheduled, model: 'zhipu', modelToken }))])

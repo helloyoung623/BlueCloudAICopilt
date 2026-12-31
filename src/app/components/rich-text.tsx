@@ -4,6 +4,8 @@ import { Copy, Download } from "lucide-react";
 import { useLocale } from "../i18n";
 import { markdownToHtml, markdownInlineToHtml, hasInlineMarkdown, hasMarkdownBlockStructure, hasMarkdownStructure, mapFencedCode, mapInlineCode } from "./markdown-to-html.ts";
 import { SmallTip } from "./task-artifacts";
+import { copyMessage } from "../chat/token-clipboard";
+import { toast } from "../toast";
 import { htmlHeadingStyle } from "./html-heading-style";
 
 /** 表格/代码块头部的复制按钮：点击写剪贴板并切勾（与回复区复制同一张 success 图），1.5s 后复位；失败立即收回。 */
@@ -13,11 +15,11 @@ function RichCopyButton({ text, label }: { text: string; label: string }) {
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const onClick = () => {
-    navigator.clipboard?.writeText(text)?.then(() => {
+    void copyMessage(text).then(() => {
       setCopied(true);
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setCopied(false), 1500);
-    })?.catch(() => setCopied(false));
+    }).catch(() => {setCopied(false);toast.error(t("复制失败"));});
   };
   return (
     <SmallTip label={copied ? t("已复制") : label} side="top">

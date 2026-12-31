@@ -281,3 +281,18 @@ test('深度实际工具派发可超过旧固定12次/3页，剩余时间、显�
   assert.equal((await override.run('web_search',{query:'只执行一次'},{},async()=>({ok:true}))).ok,true)
   assert.equal(override.remaining(),0)
 })
+
+test('one terminal Exa quota failure blocks new public searches in current and resumed execution without blocking other read tools',async()=>{
+ const state=stateFor({lastUserContent:'调研办公软件',activeToolNames:['web_search','calculate']})
+ const ctx={isClosed:()=>false}
+ let called=0
+ const budget=executionBudget(ctx,state)
+ const unavailable=async()=>{called++;return {ok:false,output:{code:'SEARCH_PROVIDER_LIMIT',error:'额度受限',searchProvider:'exa_lite'}}}
+ await budget.run('web_search',{query:'办公软件'}, {},unavailable)
+ assert.equal(budget.canRun('web_search',{query:'另一家公司'}),false)
+ const blocked=await budget.run('web_search',{query:'另一家公司'}, {},unavailable)
+ assert.equal(blocked.output.code,'SEARCH_PROVIDER_LIMIT');assert.equal(blocked.notExecuted,true);assert.equal(called,1)
+ assert.equal(budget.canRun('calculate',{expression:'1+1'}),true)
+ const resumed=executionBudget(ctx,{...state,execution:budget.snapshot()})
+ assert.equal(resumed.canRun('web_search',{query:'后续补查'}),false)
+})

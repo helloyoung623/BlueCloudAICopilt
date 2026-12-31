@@ -1,3 +1,4 @@
+import {withOfflineExaFixture,OFFLINE_EXA_KEY} from './test-public-search-fixture.mjs'
 // Actual scheduler + internal chat + report engine at the existing production
 // research budget; synthetic model replies and RSS only, no network or DB.
 import test from 'node:test'
@@ -9,6 +10,7 @@ process.env.DEEPSEEK_BASE_URL='https://deepseek.test'
 process.env.MODEL_SWITCH_PASSWORD='483927'
 process.env.MODEL_SWITCH_SECRET='test-secret-for-scheduled-report-0123456789'
 process.env.AGENT_METRICS='0'
+process.env.EXA_API_KEY=OFFLINE_EXA_KEY
 process.env.BRAVE_SEARCH_API_KEY=''
 process.env.AGENT_APPROVAL_PERSISTENCE='0'
 process.env.REPORT_TURN_BUDGET_MS='55000'
@@ -23,7 +25,7 @@ const stream=text=>new Response('data: '+JSON.stringify({choices:[{delta:{conten
 const json=text=>Response.json({choices:[{message:{content:text},finish_reason:'stop'}]})
 const run=async(reviewed)=>{
  const prev=globalThis.fetch,counts={headlines:0,reviews:0,reports:0,other:0}
- const rss='<rss><channel><item><title>'+content+'</title><link>https://example.test/energy</link><pubDate>'+new Date().toUTCString()+'</pubDate><description>'+content+'行业整体保持扩张态势，装机结构继续向风电光伏倾斜。</description></item></channel></rss>'
+ const rss='<rss><channel><item><title>'+content+'</title><link>https://example.org/energy</link><pubDate>'+new Date().toUTCString()+'</pubDate><description>'+content+'行业整体保持扩张态势，装机结构继续向风电光伏倾斜。</description></item></channel></rss>'
  globalThis.fetch=async (input,init)=>{
    const url=new URL(input)
    if(['news.google.com','www.bing.com'].includes(url.hostname)){
@@ -31,7 +33,7 @@ const run=async(reviewed)=>{
      const q=url.searchParams.get('q')??'',key=encodeURIComponent(q)
      // Distinct synthetic evidence for each actual category, two articles per
      // group so the normal complete-report fixture is genuinely covered.
-     const row=(label,link)=>'<item><title>'+content+label+'</title><link>https://example.test/'+link+'</link><pubDate>'+new Date().toUTCString()+'</pubDate><description>'+content+'行业整体保持扩张态势，装机结构继续向风电光伏倾斜。</description></item>'
+     const row=(label,link)=>'<item><title>'+content+label+'</title><link>https://example.org/'+link+'</link><pubDate>'+new Date().toUTCString()+'</pubDate><description>'+content+'行业整体保持扩张态势，装机结构继续向风电光伏倾斜。</description></item>'
      return new Response('<rss><channel>'+row(q,key+'/one')+row(q+' 补充',key+'/two')+'</channel></rss>')
    }
    if(['feeds.bbci.co.uk','www.theguardian.com','www.chinanews.com.cn'].includes(url.hostname)){counts.headlines++;return new Response(rss)}
@@ -46,6 +48,7 @@ const run=async(reviewed)=>{
    }
    return json('{}')
  }
+ globalThis.fetch=withOfflineExaFixture(globalThis.fetch)
  try{return {result:await executeScheduledTask({owner_id:owner,task:{prompt}},{secret,prepareScheduledReport:true}),counts}}
  finally{globalThis.fetch=prev}
 }

@@ -84,7 +84,7 @@ export async function runSearchBatch(ctx, state, calls, contextForCall, search =
   ctx.emit('tool.result', {
     ...event, ok: successes > 0,
     label: successes === results.length ? label : label + '（' + (results.length - successes) + ' 项未能取得资料）',
-    output: { searches: results.map((r, i) => ({ query: inputs[i].query, ok: r.ok, count: r.output.results?.length ?? 0 })) },
+    output: { ...(!successes && results[0]?.output?.code && results.every(r=>r.output?.code===results[0].output.code)?{code:results[0].output.code}:{}), searches: results.map((r, i) => ({ query: inputs[i].query, ok: r.ok, count: r.output.results?.length ?? 0, ...(r.output.searchProvider?{searchProvider:r.output.searchProvider}:{}), ...(r.output.code?{code:r.output.code}:{}), ...(r.output.results?{sourceTypes:r.output.results.map(x=>x.sourceType).filter(Boolean)}:{}) })) },
   })
   const toolLog = [...state.toolLog]
   const conversation = [...state.conversation]

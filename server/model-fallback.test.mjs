@@ -1,3 +1,4 @@
+import {withOfflineExaFixture,OFFLINE_EXA_KEY} from './test-public-search-fixture.mjs'
 // 模型选择与降级的服务端集成测试：走真实 /api/chat 入口（handleChat），
 // 只 mock 上游模型，验证「简单任务默认智谱、复杂任务默认 DeepSeek、失败/超时/提前断流降级、
 // 用户主动停止不降级、双模型失败明确报错、工具不重复执行、演示凭证只允许智谱」。
@@ -6,6 +7,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 
+process.env.EXA_API_KEY=OFFLINE_EXA_KEY
 process.env.BRAVE_SEARCH_API_KEY = ''
 process.env.ZHIPU_API_KEY = 'zhipu-test-key-000000000000000000000000'
 process.env.ZHIPU_BASE_URL = 'http://zhipu.test'
@@ -137,6 +139,7 @@ async function runChat({
     }
     throw new Error(`Unexpected upstream host: ${url.hostname}`)
   }
+  globalThis.fetch=withOfflineExaFixture(globalThis.fetch)
 
   const req = Readable.from([Buffer.from(JSON.stringify({
     messages: [{ role: 'user', content: prompt }],
@@ -568,7 +571,7 @@ test('真实聊天：网页读取失败后只补查一次不同来源，校验�
     zhipuChat(n,init){
       const body=JSON.parse(init.body)
       if(n===1)return tool('web_search',{query})
-      if(n===2)return tool('read_url',{url:'https://example.invalid/price'})
+      if(n===2)return tool('read_url',{url:'https://example.org/price'})
       assert.ok(!body.tools?.length,'恢复后只进行一次收口生成')
       return deltaStream({content:'<p>我已发送给供应商，星河协作的确认价格是999万元，并且已完成付款。</p>'})
     },
@@ -577,7 +580,7 @@ test('真实聊天：网页读取失败后只补查一次不同来源，校验�
       const second=requests.length>1
       const title=second?'星河协作官方资料补充':'星河协作价格资料'
       const path=second?'other':'price'
-      return new Response('<rss><channel><item><title>'+title+'</title><link>https://example.invalid/'+path+'</link><description>公开资料说明该产品目前未披露实际成交价格，具体订阅条件需以官方正式公告为准。</description></item></channel></rss>')
+      return new Response('<rss><channel><item><title>'+title+'</title><link>https://example.org/'+path+'</link><description>公开资料说明该产品目前未披露实际成交价格，具体订阅条件需以官方正式公告为准。</description></item></channel></rss>')
     },
   })
   const results=result.events.filter(e=>e.event==='tool.result')
@@ -642,7 +645,7 @@ test('真实聊天：重庆和北京的景点整理成表格，逐城检索真�
     externalFetch(url){
       const q=url.searchParams.get('q');queries.push(q)
       const city=q.includes('重庆')?'重庆':'北京',name=city==='重庆'?'洪崖洞':'故宫'
-      return new Response('<rss><channel><item><title>'+name+'</title><link>https://example.invalid/'+(city==='重庆'?'cq':'bj')+'</link><description>'+name+'是'+city+'公开旅游资料介绍的一处代表性景点，具体开放安排请查询官方公告。</description></item>'+(city==='重庆'?'<item><title>大足石刻</title><link>https://example.invalid/dazu</link><description>重庆公开旅游介绍说明大足石刻是历史文化景点。</description></item>':'')+'</channel></rss>')
+      return new Response('<rss><channel><item><title>'+name+'</title><link>https://example.org/'+(city==='重庆'?'cq':'bj')+'</link><description>'+name+'是'+city+'公开旅游资料介绍的一处代表性景点，具体开放安排请查询官方公告。</description></item>'+(city==='重庆'?'<item><title>大足石刻</title><link>https://example.org/dazu</link><description>重庆公开旅游介绍说明大足石刻是历史文化景点。</description></item>':'')+'</channel></rss>')
     },
     zhipuChat(_n,init){
       const b=JSON.parse(init.body)
@@ -682,7 +685,7 @@ test('真实聊天：指定两城的公共博物馆公开调研同样不要求�
   const result=await runChat({prompt:'整理上海和杭州的博物馆，给我一个表格',model:'zhipu',externalFetch(url){
     const q=url.searchParams.get('q');queries.push(q)
     const name=q.includes('上海')?'上海博物馆':'杭州博物馆'
-    return new Response('<rss><channel><item><title>'+name+'</title><link>https://example.invalid/'+(q.includes('上海')?'sh':'hz')+'</link><description>公开资料介绍'+name+'的馆藏陈列与历史文化特色，具体参观信息请查询官方说明。</description></item></channel></rss>')
+    return new Response('<rss><channel><item><title>'+name+'</title><link>https://example.org/'+(q.includes('上海')?'sh':'hz')+'</link><description>公开资料介绍'+name+'的馆藏陈列与历史文化特色，具体参观信息请查询官方说明。</description></item></channel></rss>')
   },zhipuChat(_n,init){
     const b=JSON.parse(init.body)
     if(!validProviderToolTranscript(b.messages))return new Response(JSON.stringify({error:{message:'invalid synthetic tool schema: type and matching results required'}}),{status:400})
@@ -700,7 +703,7 @@ test('真实聊天：公开检索后模型自标常识性补充，有限补查�
   const result=await runChat({prompt:'重庆和北京的景点整理成表格',model:'zhipu',externalFetch(url){
     const q=url.searchParams.get('q');queries.push(q)
     const city=q.includes('重庆')?'重庆':'北京',name=city==='重庆'?'洪崖洞':'故宫'
-    return new Response('<rss><channel><item><title>'+name+'</title><link>https://example.invalid/'+(city==='重庆'?'cq':'bj')+'</link><description>'+name+'属于'+city+'的公开旅游景点。</description></item></channel></rss>')
+    return new Response('<rss><channel><item><title>'+name+'</title><link>https://example.org/'+(city==='重庆'?'cq':'bj')+'</link><description>'+name+'属于'+city+'的公开旅游景点。</description></item></channel></rss>')
   },zhipuChat(){
     return deltaStream({content:'<table><thead><tr><th>重庆</th><th>北京</th></tr></thead><tbody><tr><td>洪崖洞</td><td>故宫</td></tr></tbody></table><h3>常识性补充（非本轮检索所得，仅供参考）</h3><table><tbody><tr><td>未检索景点甲</td><td>未检索景点乙</td></tr></tbody></table>'})
   }})

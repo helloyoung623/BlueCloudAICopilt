@@ -26,7 +26,13 @@ export function tokenClipboardHtml(text: string, tokens: InputToken[], start = 0
 }
 
 export async function copyMessage(text: string, tokens?: InputToken[]) {
-  const html = tokens?.length && tokenClipboardHtml(text, tokens);
+  const safeTokens = tokens ?? [];
+  const native = (window as Window & { desktopMessageClipboard?: {write(value:{text:string;tokens:InputToken[]}):Promise<boolean>} }).desktopMessageClipboard;
+  if(location.protocol==='bluecloud:'&&location.host==='app'&&native){
+    if(!await native.write({text,tokens:safeTokens}))throw new Error('Clipboard failed');
+    return;
+  }
+  const html = safeTokens.length && tokenClipboardHtml(text, safeTokens);
   if (html && navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
     try {
       await navigator.clipboard.write([new ClipboardItem({

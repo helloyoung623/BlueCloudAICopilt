@@ -1,3 +1,4 @@
+import {withOfflineExaFixture,OFFLINE_EXA_KEY} from './test-public-search-fixture.mjs'
 // 报告轮次的「模型降级 vs 报告预留」集成测试（handleChat 级别）。
 //
 // 背景（2026-12-13 第二轮排查）：agent-graph 只在进入节点时算一次单次调用截止时间，
@@ -22,6 +23,7 @@ process.env.DEEPSEEK_API_KEY = 'deepseek-budget-test-key-000000000000'
 process.env.DEEPSEEK_BASE_URL = 'https://deepseek.test'
 process.env.MODEL_SWITCH_PASSWORD = '483927'
 process.env.MODEL_SWITCH_SECRET = 'test-secret-for-report-budget-tests-0123456789'
+process.env.EXA_API_KEY=OFFLINE_EXA_KEY
 process.env.BRAVE_SEARCH_API_KEY = ''
 delete process.env.SEARCH_API_KEY
 // 单次模型调用上限 1600ms（线上 25s 的等比缩小）。
@@ -308,6 +310,7 @@ async function runTurn({
     if (url.hostname === 'icons.kubai.design') return new Response('<urlset></urlset>')
     throw new Error(`Unexpected external request: ${url.hostname}`)
   }
+  globalThis.fetch=withOfflineExaFixture(globalThis.fetch)
 
   const req = Readable.from([Buffer.from(JSON.stringify({ model: 'deepseek', modelToken: token, messages, ...(scheduled?{automationRun:true}:{}) }))])
   const res = new EventEmitter()
@@ -710,7 +713,7 @@ const CHAT_SEARCH_MESSAGE = [{ role: 'user', content: '新能源行业最近有�
 
 test('普通聊天：Google 抛原生 TimeoutError 后回退 Bing，来源进入 run.end', async () => {
   const { events, searchCalls, bingCalls } = await runTurn({
-    messages: CHAT_SEARCH_MESSAGE,
+    messages: [{role:'user',content:'搜索最新新能源行业新闻'}],
     decide: ({ count }) => (count === 1 ? 'tool' : 'text'),
     googleError: NATIVE_TIMEOUT(),
     bingOk: true,
@@ -732,7 +735,7 @@ test('普通聊天：Google 抛原生 TimeoutError 后回退 Bing，来源进入
 
 test('报告搜索：Google 抛原生 TimeoutError 后回退 Bing，照常整理并生成文件', async () => {
   const { events, bingCalls, reportCalls } = await runTurn({
-    messages: REPORT_MESSAGES,
+    messages: [{role:'user',content:'请调研新能源行业最新新闻并生成 Word 报告'}],
     decide: ({ count }) => (count === 1 ? 'tool' : 'text'),
     googleError: NATIVE_TIMEOUT(),
     bingOk: true,

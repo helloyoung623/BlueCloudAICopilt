@@ -1,3 +1,4 @@
+import {withOfflineExaFixture,OFFLINE_EXA_KEY} from '../../server/test-public-search-fixture.mjs'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {Readable} from 'node:stream'
@@ -17,16 +18,16 @@ async function google(page){
  await page.waitForSelector('textarea[placeholder="描述任务"]',{timeout:15000})
 }
 for(const demo of [true,false])test(`真实Chrome ${demo?'演示':'Google'}：企业调研真实有限检索，报告如实标注缺项`,{timeout:90000},async t=>{
- const env={MODEL_SWITCH_SECRET:secret,MODEL_SWITCH_PASSWORD:'483927',ZHIPU_API_KEY:'offline-company-browser-test',ZHIPU_BASE_URL:'https://zhipu.test',DEEPSEEK_API_KEY:'',BRAVE_SEARCH_API_KEY:'',AGENT_APPROVAL_PERSISTENCE:'0',AGENT_REPORT_JOBS:'0',AGENT_METRICS:'0',UPSTASH_REDIS_REST_URL:'',UPSTASH_REDIS_REST_TOKEN:''}
+ const env={MODEL_SWITCH_SECRET:secret,MODEL_SWITCH_PASSWORD:'483927',ZHIPU_API_KEY:'offline-company-browser-test',ZHIPU_BASE_URL:'https://zhipu.test',DEEPSEEK_API_KEY:'',EXA_API_KEY:OFFLINE_EXA_KEY,BRAVE_SEARCH_API_KEY:'',AGENT_APPROVAL_PERSISTENCE:'0',AGENT_REPORT_JOBS:'0',AGENT_METRICS:'0',UPSTASH_REDIS_REST_URL:'',UPSTASH_REDIS_REST_TOKEN:''}
  const previous=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));Object.assign(process.env,env)
  t.after(()=>{for(const [k,v] of Object.entries(previous))v===undefined?delete process.env[k]:process.env[k]=v})
  const queries=[],model=[]
- t.mock.method(globalThis,'fetch',async(url,init)=>{
+ t.mock.method(globalThis,'fetch',withOfflineExaFixture(async(url,init)=>{
   const u=new URL(url)
   if(u.hostname==='news.google.com'){queries.push(u.searchParams.get('q'));return new Response(rss)}
   assert.equal(u.hostname,'zhipu.test','no live upstream');const body=JSON.parse(init.body);model.push(body);assert.equal(body.stream,false);assert.match(body.messages[0].content,/调研报告整理/)
   return Response.json({choices:[{message:{content:JSON.stringify(sample)}}]})
- })
+ }))
  const {handleChat}=await import('../../server/index.mjs')
  await withPage(browser,app,async({page,mock,errors})=>{
   if(!demo)await google(page)
@@ -54,13 +55,13 @@ for(const demo of [true,false])test(`真实Chrome ${demo?'演示':'Google'}：�
 
 test('真实Chrome：财务比较只有检索摘要时，聊天和报告均明确缺项', {timeout:90000},async t=>{
   const env={MODEL_SWITCH_SECRET:secret,MODEL_SWITCH_PASSWORD:'483927',ZHIPU_API_KEY:'offline-company-browser-test',
-    ZHIPU_BASE_URL:'https://zhipu.test',DEEPSEEK_API_KEY:'',BRAVE_SEARCH_API_KEY:'',AGENT_APPROVAL_PERSISTENCE:'0',
+    ZHIPU_BASE_URL:'https://zhipu.test',DEEPSEEK_API_KEY:'',EXA_API_KEY:OFFLINE_EXA_KEY,BRAVE_SEARCH_API_KEY:'',AGENT_APPROVAL_PERSISTENCE:'0',
     AGENT_REPORT_JOBS:'0',AGENT_METRICS:'0',UPSTASH_REDIS_REST_URL:'',UPSTASH_REDIS_REST_TOKEN:''}
   const previous=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]))
   Object.assign(process.env,env)
   t.after(()=>{for(const [k,v] of Object.entries(previous))v===undefined?delete process.env[k]:process.env[k]=v})
   const queries=[]
-  t.mock.method(globalThis,'fetch',async url=>{
+  t.mock.method(globalThis,'fetch',withOfflineExaFixture(async url=>{
     const u=new URL(url)
     if(u.hostname==='news.google.com'){
       queries.push(u.searchParams.get('q'))
@@ -71,7 +72,7 @@ test('真实Chrome：财务比较只有检索摘要时，聊天和报告均明�
     }
     assert.equal(u.hostname,'zhipu.test')
     return Response.json({choices:[{message:{content:'{"questions":[]}'}}]})
-  })
+  }))
   const {handleChat}=await import('../../server/index.mjs')
   await withPage(browser,app,async({page,mock,errors})=>{
     mock.offlineCompanyFavicon=true
@@ -117,15 +118,15 @@ test('真实Chrome：财务比较只有检索摘要时，聊天和报告均明�
 })
 
 test('明确指定网页不可读取时真实聊天如实结束，既不冒充正文也不擅自改来源',{timeout:90000},async t=>{
- const env={MODEL_SWITCH_SECRET:secret,MODEL_SWITCH_PASSWORD:'483927',ZHIPU_API_KEY:'offline-company-browser-test',ZHIPU_BASE_URL:'https://zhipu.test',DEEPSEEK_API_KEY:'',BRAVE_SEARCH_API_KEY:'',AGENT_APPROVAL_PERSISTENCE:'0',AGENT_REPORT_JOBS:'0',AGENT_METRICS:'0',UPSTASH_REDIS_REST_URL:'',UPSTASH_REDIS_REST_TOKEN:''}
+ const env={MODEL_SWITCH_SECRET:secret,MODEL_SWITCH_PASSWORD:'483927',ZHIPU_API_KEY:'offline-company-browser-test',ZHIPU_BASE_URL:'https://zhipu.test',DEEPSEEK_API_KEY:'',EXA_API_KEY:OFFLINE_EXA_KEY,BRAVE_SEARCH_API_KEY:'',AGENT_APPROVAL_PERSISTENCE:'0',AGENT_REPORT_JOBS:'0',AGENT_METRICS:'0',UPSTASH_REDIS_REST_URL:'',UPSTASH_REDIS_REST_TOKEN:''}
  const previous=Object.fromEntries(Object.keys(env).map(k=>[k,process.env[k]]));Object.assign(process.env,env)
  t.after(()=>{for(const [k,v] of Object.entries(previous))v===undefined?delete process.env[k]:process.env[k]=v})
  const requests=[]
- t.mock.method(globalThis,'fetch',async url=>{
+ t.mock.method(globalThis,'fetch',withOfflineExaFixture(async url=>{
   requests.push(new URL(url).hostname)
   assert.equal(new URL(url).hostname,'zhipu.test','不得实际搜索指定不可读页面之外的来源或调用真实模型')
   return Response.json({choices:[{message:{content:'{"questions":[]}'}}]})
- })
+ }))
  const {handleChat}=await import('../../server/index.mjs')
  await withPage(browser,app,async({page,mock,errors})=>{
   mock.offlineCompanyFavicon=true

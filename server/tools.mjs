@@ -1,10 +1,11 @@
 import {DATA_COMPUTE_NAME,dataTaskExecutionEnabled} from './data-task-policy.mjs'
 import TOOL_ICONS from './tool-icons.json' with { type: 'json' }
 import { readPage, readFailure } from './web-reader.mjs'
+import { assertPublicSearchQuery, publicSearchSourceType, searchProviderError, tavilySearch, exaLiteSearch } from './public-search-provider.mjs'
 // Agent 工具注册表：模型自主选择工具，服务端负责执行。
 // 每个工具 = OpenAI-compatible function schema（给模型）+ 执行函数（在服务端跑）+ UI 元信息（图标/文案）。
 // 零 key 工具：时间 / 计算 / 天气（Open-Meteo 免费公开接口）。
-// 联网搜索：配置 Brave key 时搜索网页，否则使用公开新闻搜索源。
+// 通用检索使用明确配置的 Tavily 或 Brave；公开新闻源仅用于新闻任务。
 
 import { parseEnvFile } from './env.mjs'
 import { searchKubaiIcon } from './icons.mjs'
@@ -16,6 +17,8 @@ import { ASK_USER_QUESTION_TOOL } from './ask-user-question.mjs'
 
 const ENV = { ...parseEnvFile(), ...process.env }
 const SEARCH_API_KEY = String(ENV.BRAVE_SEARCH_API_KEY ?? '').trim()
+const configuredTavilyKey = () => String(process.env.TAVILY_API_KEY ?? ENV.TAVILY_API_KEY ?? '').trim()
+const configuredExaKey = () => String(process.env.EXA_API_KEY ?? ENV.EXA_API_KEY ?? '').trim()
 
 const TIME_TOOL = {
   type: 'function',
@@ -67,11 +70,11 @@ const WEB_SEARCH_TOOL = {
   type: 'function',
   function: {
     name: 'web_search',
-    description: '联网搜索最新资讯。配置 Brave 时搜索网页，否则搜索新闻。当用户问实时新闻、近期事件、价格、赛事结果或知识可能过期时使用，不要编造。',
+    description: '按本轮任务搜索公开网页：一般研究优先检索发布者官网、产品文档、公开报告与独立来源。明确新闻任务可使用新闻源。搜索结果为候选网址及摘要，未独立读取不得声称已取得正文。',
     parameters: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: '提取用户问题中的核心搜索关键词，可带时间/地点；不要直接用整句提问，也不要添加用户未要求的范围。' },
+        query: { type: 'string', description: '提取与本轮任务相关的少量公开检索关键词，可带时间或地点。只发送公开信息，不传文件内容、私人信息、凭据、内部记录、引用摘录或完整用户问题。不要添加用户未要求的范围。' },
         count: { type: 'number', description: '返回条数，默认 5，最多 8' },
         freshness: { type: 'string', enum: ['today'], description: '仅当用户明确要求今天的最新消息时填 today；历史资料不要填。' },
       },
@@ -527,21 +530,46 @@ async function webSearch(query, count = 5, options = {}) {
     ? null
     : Date.now() + Math.max(0, Number(rawTimeout))
   const searchOptions = { deadline, signal: options.signal ?? null, takeFallback: options.takeFallback, requireSummary: category }
+  const newsIntentText=userText || searchQuery
+  // A model's subsidiary query containing 新闻 must not reroute a product/official-doc research task.
+  const newsTask=(today || /历史上的今天|(?:新闻|资讯|要闻|头条)(?:摘要|汇总|回顾|报道|事件|有哪些|有什么|搜索|检索|整理|$)|(?:最新|最近|今日|今日的|今天的|查找|搜索|看看|整理|汇总|关于|相关|科技|财经|国际|国内)\s*(?:[^，。！？]{0,12})?(?:新闻|资讯|要闻|头条)|\b(?:latest|recent|today.s|headlines|news report)\b.{0,20}\bnews\b/i.test(newsIntentText))
+    && !/竞品|产品(?:介绍|比较|对比|功能)|官方(?:文档|资料|介绍)|论文|指南|documentation|product comparison/i.test(newsIntentText)
+  const exaKey=configuredExaKey()
+  const tavilyKey=configuredTavilyKey()
+  let provider = 'none'
   let summarySearch = null
   let results
   try {
-    summarySearch = headlines ? await newsSummaries(limit, searchOptions) : null
-    results = summarySearch
-      ? summarySearch.results
-      : SEARCH_API_KEY
-        ? await braveSearch(searchQuery, limit, today, searchOptions)
-        : await newsSearch(searchQuery, limit, { today, headlines, ...searchOptions })
+    // Preserve the overall budget even if no provider is configured.
+    const requestSignal=searchSignal(searchOptions)
+    assertPublicSearchQuery(searchQuery)
+    if([exaKey,tavilyKey,SEARCH_API_KEY].some(key=>key&&key.length>=12&&searchQuery.includes(key)))throw searchProviderError('SEARCH_QUERY_REJECTED','检索词含有不适合公开搜索的信息，未发送给搜索服务')
+    if(newsTask){
+      provider='news_rss'
+      summarySearch = headlines ? await newsSummaries(limit, searchOptions) : null
+      results=summarySearch ? summarySearch.results : await newsSearch(searchQuery, limit, { today, headlines, ...searchOptions })
+    }else if(exaKey){
+      provider='exa_lite'
+      results=await exaLiteSearch({query:searchQuery,limit,apiKey:exaKey,signal:requestSignal})
+    }else if(tavilyKey){
+      provider='tavily'
+      results=await tavilySearch({query:searchQuery,limit,apiKey:tavilyKey,signal:requestSignal})
+    }else if(SEARCH_API_KEY){
+      provider='brave'
+      results=await braveSearch(searchQuery,limit,false,searchOptions)
+    }else{
+      throw searchProviderError('SEARCH_PROVIDER_NOT_CONFIGURED','通用网页搜索尚未配置；新闻源不能代替公开网页检索')
+    }
   } catch (error) {
-    throw tagSearchError(error, searchOptions)
+    const tagged=tagSearchError(error,searchOptions)
+    if(!tagged.searchProvider)tagged.searchProvider=provider
+    throw tagged
   }
-  if (!results.length) throw new Error(today ? '没有找到发布时间可确认的今日新闻，请调整关键词或稍后重试' : '搜索没有返回结果，请尝试调整关键词')
+  results=results.map(item=>({...item,sourceType:publicSearchSourceType(item.url)})).filter(item=>item.sourceType && (newsTask || item.sourceType==='candidate'))
+  if (!results.length) throw searchProviderError('SEARCH_NO_RESULTS',today ? '没有找到发布时间可确认的今日新闻，请调整关键词或稍后重试' : '搜索没有返回可用的公开网页，请尝试调整关键词',provider)
   return {
     query: searchQuery,
+    searchProvider: provider,
     results,
     ...(category?{category:searchQuery}:{}),
     ...(today ? { notice: headlines || category
@@ -603,13 +631,15 @@ async function braveSearch(searchQuery, limit, today, searchOptions = {}) {
   url.searchParams.set('q', searchQuery)
   url.searchParams.set('count', String(limit))
   if (today) url.searchParams.set('freshness', 'pd')
-  const data = await fetchJson(url, {
-    headers: {
-      Accept: 'application/json',
-      'X-Subscription-Token': SEARCH_API_KEY,
-    },
-    signal: searchSignal(searchOptions),
-  })
+  let data
+  try { data = await fetchJson(url, {
+    headers: { Accept: 'application/json', 'X-Subscription-Token': SEARCH_API_KEY },
+    redirect:'error', signal: searchSignal(searchOptions),
+  }) } catch (error) {
+    const tagged=tagSearchError(error,searchOptions)
+    if(tagged.code)throw tagged
+    throw searchProviderError('SEARCH_PROVIDER_UNAVAILABLE','通用网页搜索暂时不可用','brave')
+  }
   const results = (data?.web?.results ?? []).map(item => ({
     title: item.title,
     url: item.url,
@@ -1104,6 +1134,7 @@ export async function executeTool(name, args, context = {}) {
       return { ok: false, output: { error, code: 'INVALID_TOOL_ARGUMENTS' } }
     }
     const signal = context.toolSignal ?? context.signal
+    if(name==='web_search'&&signal?.aborted)throw searchProviderError('SEARCH_ABORTED','检索已被用户停止')
     signal?.throwIfAborted()
     const input = { ...args }
     if (name === TEST_DANGEROUS_TOOL_NAME) {
@@ -1182,7 +1213,7 @@ export async function executeTool(name, args, context = {}) {
     const code = error?.code ?? error?.cause?.code
     return {
       ok: false,
-      output: { error: error?.message ?? '工具执行失败', ...(typeof code === 'string' ? { code } : {}) },
+      output: { error: error?.message ?? '工具执行失败', ...(typeof code === 'string' ? { code } : {}), ...(['exa_lite','tavily','brave','news_rss','none'].includes(error?.searchProvider)?{searchProvider:error.searchProvider}:{}) },
     }
   }
 }
