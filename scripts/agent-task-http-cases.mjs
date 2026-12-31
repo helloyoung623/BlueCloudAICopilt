@@ -69,6 +69,14 @@ export async function runChatFixture(spec){
           return stream({content:JSON.stringify(fixtureTableReview(data))})
         }
         if(system.includes(REPORT_PROMPT_MARK))return json(JSON.stringify(spec.report??{title:'资料',summary:'无依据',sections:[]}))
+        // The desktop adapter now uses the provider's complete non-streaming
+        // envelope. Keep exactly the same evidence object/acceptance criteria
+        // while verifying the actual request contract, not a generic follow-up.
+        if(system==='Return the approved JSON evidence object.'&&spec.desktopParity){
+          if(body.stream!==false||'tools' in body||'tool_choice' in body||body.messages?.[1]?.content!==spec.materials?.[0]?.text)
+            throw Error('invalid offline desktop evidence request')
+          return json(JSON.stringify(spec.materialReply))
+        }
         if(body.stream===true){
           if(spec.query&&!streamIndex++)return tool('web_search',{query:spec.query})
           if(spec.materialReply)return stream({content:JSON.stringify(spec.materialReply)})

@@ -22,23 +22,23 @@ export function useProjectPersistence({
   // 返回「同步落盘是否成功」—— 导入流程必须据此才能提示成功，绝不能在写失败时谎报成功。
   // 导入的文件在 commitFileContents 阶段已经把内容确认到 IndexedDB 或内联 data URL，
   // 所以同步这一步落下的就是完整内容，写成功了「立即刷新」就读得到。
-  const persistProjects = useCallback((demo: boolean, list: ProjectItem[]): boolean => {
-    if (!demo && cloudReal.current) return queueCloudProjects(list);
+  const persistProjects = useCallback((demo: boolean, list: ProjectItem[], notify = true): boolean => {
+    if (!demo && cloudReal.current) return queueCloudProjects(list, notify);
     const key = scopedKeyFor(demo, APP_PROJECTS_KEY);
     const seq = ++projectSaveSeq.current[demo ? "demo" : "real"];
     const previous = loadStoredList<StoredProjectItem>(key) ?? [];
     // 同步写入：与已有存储合并，内容描述不会被降级成纯元信息。
     const written = saveJSON(key, toStoredProjects(list, previous));
     if (!written) {
-      toast.error("项目数据保存失败：浏览器存储空间不足，请清理后重试", { id: "project-save-failed" });
+      if (notify) toast.error("项目数据保存失败：浏览器存储空间不足，请清理后重试", { id: "project-save-failed" });
       return false;
     }
     void toStoredProjectsWithContent(list, previous).then(({ projects: stored, failures }) => {
       if (seq !== projectSaveSeq.current[demo ? "demo" : "real"]) return;
       if (!saveJSON(key, stored)) {
-        toast.error("项目数据保存失败：浏览器存储空间不足，请清理后重试", { id: "project-save-failed" });
+        if (notify) toast.error("项目数据保存失败：浏览器存储空间不足，请清理后重试", { id: "project-save-failed" });
       }
-      if (failures.length) {
+      if (notify && failures.length) {
         const names = failures.slice(0, 2).join("、");
         toast.error(`${names}${failures.length > 2 ? ` 等 ${failures.length} 个文件` : ""}内容保存失败，刷新后可能无法读取`, { id: "project-file-save-failed" });
       }

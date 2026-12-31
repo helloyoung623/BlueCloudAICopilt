@@ -362,7 +362,8 @@ test("从选择文件面板导入真实产物时带上真实内容", { timeout: 
     });
     assert.ok(toggled, "应能勾选真实产物");
     await clickTextInDialog(page, "确定");
-    await waitForText(page, "已添加 1 个文件到来源", 15000);
+    await page.waitForSelector('[data-import-status="done"]', {timeout:15000});
+    assert.doesNotMatch(await bodyText(page),/已添加 1 个文件到来源/);
 
     // 新加入「来源」的文件必须带内容：字节与原产物一致，而不是只复制了名字和大小。
     const deadline = Date.now() + 20000;
@@ -409,18 +410,32 @@ test("保存失败时明确提示，不谎报保存成功", { timeout: 150000 },
     fs.writeFileSync(filePath, "配额失败校验");
     await setMode(page, false);
     await createProject(page, "验收-保存失败项目");
+    const invalidPath=path.join(os.tmpdir(),"bluecloud-invalid-upload.exe");
+    fs.writeFileSync(invalidPath,"invalid format");
+    try {
+      await uploadSource(page,invalidPath);
+      await page.waitForFunction(()=>[...document.querySelectorAll('[data-sonner-toast]')].some(node=>node.textContent.includes("不支持该文件格式")));
+      assert.equal(await page.$('[data-import-task]'),null,"前置格式校验不得产生上传任务");
+    } finally { fs.unlinkSync(invalidPath); }
     // 只让项目数据这一步写入失败：模拟配额满 / 隐私模式。
     await page.evaluate(() => {
       const original = Storage.prototype.setItem;
+      window.__restoreProjectSave=()=>{Storage.prototype.setItem=original};
       Storage.prototype.setItem = function setItem(key, value) {
         if (String(key).includes("bluecloud.app.projects")) throw new DOMException("QuotaExceededError", "QuotaExceededError");
         return original.call(this, key, value);
       };
     });
     await uploadSource(page, filePath);
-    await waitForText(page, "项目数据保存失败", 20000);
+    await page.waitForSelector('[data-import-status="failed"]', {timeout:20000});
     const text = await bodyText(page);
-    assert.match(text, /项目数据保存失败：浏览器存储空间不足/, "保存失败必须明确提示，不能让用户以为已保存");
+    assert.match(await page.$eval('[data-import-status="failed"]',row=>row.innerText),/bluecloud-acceptance-quota\.txt[\s\S]*上传失败/, "面板明确提示失败");
+    assert.doesNotMatch(text,/项目数据保存失败|内容未能保存|已添加 1 个文件到来源/);
+    await page.evaluate(()=>window.__restoreProjectSave());
+    await page.click('[data-import-status="failed"] button[aria-label^="重试"]');
+    await page.waitForSelector('[data-import-status="done"]',{timeout:20000});
+    assert.match(await page.$eval('[data-project-files="sources"]',node=>node.innerText),/bluecloud-acceptance-quota\.txt/);
+    assert.doesNotMatch(await bodyText(page),/项目数据保存失败|内容未能保存|已添加 1 个文件到来源/);
     fs.unlinkSync(filePath);
   }, opts);
 });

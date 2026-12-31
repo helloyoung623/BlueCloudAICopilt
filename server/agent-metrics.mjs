@@ -128,6 +128,12 @@ export async function observeRun(route, res, run, {
         if(data?.name==='read_url'&&['article','aggregate','failed'].includes(data.output?.readStatus)){
           row.readPages??={article:0,aggregate:0,failed:0}
           row.readPages[data.output.readStatus]++
+          if(data.output.readStatus!=='article'){
+            const allowed=['READ_TARGET','READ_ADDRESS','READ_DNS','READ_TIMEOUT','READ_CANCELLED','READ_NETWORK','READ_DENIED','READ_RATE_LIMIT','READ_HTTP','READ_TYPE','READ_ENCODING','READ_SIZE','READ_EMPTY','READ_MISMATCH','READ_AGGREGATE','READ_REDIRECT','READ_UNKNOWN','TOOL_TIMEOUT','TOOL_ABORTED','TOOL_BUDGET_EXHAUSTED']
+            const code=allowed.includes(data.output.code)?data.output.code:'READ_UNKNOWN'
+            row.readFailures??={}
+            row.readFailures[code]=(row.readFailures[code]??0)+1
+          }
         }
         if (data?.name === 'report' && Array.isArray(data.output?.failed)) row.reportFormatsFailed += data.output.failed.length
         break

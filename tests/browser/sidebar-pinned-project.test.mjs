@@ -94,6 +94,7 @@ test("任务全置顶后项目行显示关闭态，取消置顶后仍可正常�
     assert.ok(await clickText(page, "置顶此对话"), "应能置顶任务");
     await page.waitForSelector("[data-sidebar-pinned-task]", { timeout: 8000 });
     const normalRow = await projectRow(page, PROJECT);
+    await page.mouse.move(1000, 300);
     await waitClosed(normalRow);
     assert.match(await folderIcon(normalRow), /6bcaa\.svg$/, "普通项目任务全置顶后须显示关闭图标");
     assert.equal(await page.$("[data-sidebar-project-task]"), null, "置顶任务不应留在项目展开列表");
@@ -104,6 +105,7 @@ test("任务全置顶后项目行显示关闭态，取消置顶后仍可正常�
     assert.ok(await clickText(page, "置顶此项目"), "应能置顶项目");
     await page.waitForSelector("[data-sidebar-pinned-project]", { timeout: 8000 });
     const pinnedRow = await projectRow(page, PROJECT);
+    await page.mouse.move(1000, 300);
     await waitClosed(pinnedRow);
     assert.equal(await page.$("[data-sidebar-pinned-project-task]"), null, "置顶项目不应展开出置顶任务");
     assert.equal(await page.$('[aria-label="折叠所有项目"]'), null, "没有展开的项目时不应出现折叠入口");
@@ -113,6 +115,7 @@ test("任务全置顶后项目行显示关闭态，取消置顶后仍可正常�
     assert.ok(await clickAria(page, "任务更多操作"), "应能打开置顶任务菜单");
     assert.ok(await clickText(page, "取消置顶"), "应能取消任务置顶");
     await page.waitForSelector("[data-sidebar-pinned-project-task]", { timeout: 8000 });
+    await page.mouse.move(1000, 300);
     await waitOpen(pinnedRow);
 
     await pinnedRow.click();
@@ -120,10 +123,12 @@ test("任务全置顶后项目行显示关闭态，取消置顶后仍可正常�
       () => document.querySelector("[data-sidebar-pinned-project]")?.getAttribute("aria-expanded") === "false",
       { timeout: 8000 },
     );
+    await page.mouse.move(1000, 300);
     assert.match(await folderIcon(pinnedRow), /6bcaa\.svg$/, "收起时须显示关闭图标");
 
     await pinnedRow.click();
     await page.waitForSelector("[data-sidebar-pinned-project-task]", { timeout: 8000 });
+    await page.mouse.move(1000, 300);
     assert.match(await folderIcon(pinnedRow), /bf868\.svg$/, "再展开时须恢复展开图标");
 
     assert.equal(await page.$('[aria-label="折叠所有项目"]'), null, "只有置顶区展开时不显示项目分组折叠按钮");
@@ -133,9 +138,12 @@ test("任务全置顶后项目行显示关闭态，取消置顶后仍可正常�
     await waitForText(page, "已收到：普通项目折叠验证任务", 10000);
     await waitForIdle(page);
     const otherRow = await projectRow(page, OTHER_PROJECT);
+    await page.mouse.move(1000, 300);
     await waitOpen(otherRow);
     assert.ok(await clickAria(page, "折叠所有项目"));
+    await page.mouse.move(1000, 300);
     await waitClosed(otherRow);
+    await page.mouse.move(1000, 300);
     await waitOpen(pinnedRow);
     assert.ok(await page.$("[data-sidebar-pinned-project-task]"), "普通区折叠不能影响置顶区任务");
     assert.equal(await page.$('[aria-label="折叠所有项目"]'), null);

@@ -99,9 +99,8 @@ export function createModelClient(scope) {
         body: JSON.stringify({
           model: modelConfig.model,
           messages,
-          tools,
-          tool_choice: 'auto',
-          stream: true,
+          ...(Array.isArray(tools) && tools.length ? { tools, tool_choice: 'auto' } : {}),
+          stream: !options.nonStreaming,
           temperature: options.temperature ?? 0.6,
           ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
         }),
@@ -114,6 +113,25 @@ export function createModelClient(scope) {
         error.code = upstream.status
         if (upstream.status===429) error.retryAfterMs=rateDelay(upstream.headers.get('Retry-After'))
         throw error
+      }
+
+      // Private structured replies are buffered anyway. Accept a complete
+      // OpenAI-style JSON response rather than requiring the provider's SSE
+      // framing. Never infer success from a truncated or tool-bearing result.
+      if(options.nonStreaming) {
+        let payload;
+        try {
+          const chunks=[];let bytes=0;
+          for await(const chunk of upstream.body){bytes+=chunk.byteLength;if(bytes>150000)throw Error('response too large');chunks.push(chunk);}
+          payload=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        } catch(error) { if(signal.aborted)throw error;throw Object.assign(new Error('Invalid model response envelope'),{code:'MODEL_ENVELOPE_INVALID'}); }
+        if(payload?.usage){scope.ctx.usage=payload.usage;meter.usage(payload.usage);meter.jsonUsage(payload.usage);}
+        const choice=payload?.choices?.[0], message=choice?.message;
+        if(!choice||typeof message?.content!=='string')throw Object.assign(new Error('Missing model response content'),{code:'MODEL_ENVELOPE_INVALID'});
+        if(choice.finish_reason!=='stop')throw Object.assign(new Error('Incomplete model response'),{code:'MODEL_INCOMPLETE'});
+        if(message.tool_calls?.length||message.function_call)throw Object.assign(new Error('Unexpected model tool call'),{code:'MODEL_UNEXPECTED_TOOL'});
+        if(!message.content.trim())throw Object.assign(new Error('Empty model response'),{code:'EMPTY_MODEL_RESPONSE'});
+        return {text:message.content,textChunks:[message.content],toolCalls:[],finishReason:choice.finish_reason};
       }
 
       const decoder = new TextDecoder()

@@ -210,29 +210,42 @@ test("密码输入：IME 组字不抢焦点、不重复填入，普通字母数�
 
 const loadingToast = '[data-sonner-toast][data-type="loading"]';
 
-async function assertLoginLoadingToast(page) {
+async function assertStandardToastPosition(page,selector,expectedTop) {
+  await page.waitForSelector(selector,{visible:true});
+  await page.waitForFunction(selector=>{
+    const toast=document.querySelector(selector),host=toast?.closest("[data-sonner-toaster]");
+    if(!toast||!host||host.dataset.yPosition!=="top"||host.dataset.xPosition!=="center")return false;
+    const r=toast.getBoundingClientRect(),h=host.getBoundingClientRect(),style=getComputedStyle(toast);
+    return Math.abs(r.top-h.top)<1&&Math.abs((r.left+r.right)/2-innerWidth/2)<1&&style.opacity==="1";
+  },{},selector);
+  const actual=await page.$eval(selector,toast=>({top:toast.getBoundingClientRect().top,id:toast.dataset.id,
+    visible:[...document.querySelectorAll("[data-sonner-toast]")].filter(e=>getComputedStyle(e).opacity!=="0"&&e.getClientRects().length).length}));
+  if(expectedTop!==undefined)assert.ok(Math.abs(actual.top-expectedTop)<1,`同一标准位置: ${actual.top} vs ${expectedTop}`);
+  assert.equal(actual.visible,1,"当前页面只展示一个状态Toast");
+  return actual.top;
+}
+
+async function assertLoginLoadingToast(page,expectedTop) {
   await page.waitForSelector(loadingToast,{visible:true});
   await page.waitForSelector(DIALOG,{hidden:true});
-  await page.waitForFunction(selector=>{
-    const toast=document.querySelector(selector),button=document.querySelector(".login-submit");
-    if(!toast||!button)return false;
-    const tr=toast.getBoundingClientRect(),br=button.getBoundingClientRect();
-    return button.disabled && tr.bottom<=br.top && br.top-tr.bottom<=20;
-  },{},loadingToast);
+  const top=await assertStandardToastPosition(page,loadingToast,expectedTop);
   assert.deepEqual(await page.$eval(".login-submit",button=>({
     disabled:button.disabled,state:button.dataset.state,label:button.textContent.trim(),
     msIcon:!!button.querySelector(".login-submit__icon"),spinner:!!button.querySelector(".login-submit__spinner"),
   })),{disabled:true,state:"locked",label:"使用微软账号登录",msIcon:true,spinner:false});
   assert.equal(await page.$eval(loadingToast,toast=>toast.textContent.trim()),"登录中");
   assert.ok(await page.$(loadingToast+" .toast-loading-icon"));
+  return top;
 }
 
-test("小屏Google校验后关闭密码卡片，现有Loading Toast在微软Disabled按钮上方；回调失败清掉Loading",async()=>{
+test("小屏Google校验后关闭密码卡片，Loading Toast与普通提示同位，回调失败清掉Loading",async()=>{
   await withPage(browser,app,async({page,mock})=>{
     await page.setViewport({width:390,height:844,deviceScaleFactor:1,isMobile:true,hasTouch:true});
     mock.modelDelayMs=1000;
     mock.googleRedirectDelayMs=2500;
     mock.googleCallback=app.url+"login.html?code=invalid-synthetic-code";
+    await page.click(".login-submit");
+    const normalTop=await assertStandardToastPosition(page,'[data-sonner-toast][data-type="info"]');
     await openGoogle(page);
     const verified=page.waitForResponse(r=>r.url().endsWith("/api/model")&&r.status()===200);
     await page.keyboard.type("123456");
@@ -243,11 +256,12 @@ test("小屏Google校验后关闭密码卡片，现有Loading Toast在微软Disa
     await page.waitForFunction(()=>{const d=document.querySelector('[role="dialog"]');return !d||d.dataset.state==="closed";});
     const closeMs=Date.now()-verifiedAt;
     assert.ok(closeMs<850,"无需额外等待勾动画，实际关闭="+closeMs+"ms");
-    await assertLoginLoadingToast(page);
+    await assertLoginLoadingToast(page,normalTop);
     assert.equal(await page.evaluate(()=>location.search),"");
     if(process.env.LOGIN_TOAST_PREVIEW_DIR)await page.screenshot({path:process.env.LOGIN_TOAST_PREVIEW_DIR+"/small.png"});
     await page.waitForFunction(()=>document.body.innerText.includes("谷歌授权失败或已过期"));
     await page.waitForSelector(loadingToast,{hidden:true});
+    await assertStandardToastPosition(page,'[data-sonner-toast][data-type="error"]',normalTop);
     assert.equal(await page.$eval(".login-submit",button=>button.disabled),false);
     assert.equal(await page.evaluate(()=>localStorage.getItem("wb:model-access")),null);
   },loginOptions);
@@ -260,6 +274,8 @@ test("密码成功跳转授权，模拟 Supabase 回调后才进入真实模式�
     mock.googleRedirectDelayMs=2500;
     await page.setViewport({width:1200,height:800});
     await page.waitForFunction(()=>{const card=document.querySelector(".login-card");return card&&getComputedStyle(card).opacity==="1";});
+    await page.click(".login-submit");
+    const normalTop=await assertStandardToastPosition(page,'[data-sonner-toast][data-type="info"]');
     await openGoogle(page);
     const verified=page.waitForResponse(r=>r.url().endsWith("/api/model")&&r.status()===200);
     await page.keyboard.type("123456", { delay: 40 });
@@ -270,11 +286,13 @@ test("密码成功跳转授权，模拟 Supabase 回调后才进入真实模式�
     await page.waitForFunction(()=>{const d=document.querySelector('[role="dialog"]');return !d||d.dataset.state==="closed";});
     const closeMs=Date.now()-verifiedAt;
     assert.ok(closeMs<850,"无需额外等待勾动画，实际关闭="+closeMs+"ms");
-    await assertLoginLoadingToast(page);
+    await assertLoginLoadingToast(page,normalTop);
     assert.equal(await page.evaluate(()=>location.search),"");
     assert.equal(await page.$(".is-merge"),null);
     assert.equal(await page.evaluate(() => localStorage.getItem("wb:model-access")), null);
     await page.waitForSelector("[data-home-view]", { timeout: 12000 });
+    await page.waitForSelector(loadingToast,{hidden:true});
+    await assertStandardToastPosition(page,'[data-sonner-toast][data-type="success"]',normalTop);
     assert.equal(await page.evaluate(() => localStorage.getItem("wb:login-session")), "google:test");
     await page.reload();
     await page.waitForSelector("[data-home-view]");
@@ -296,6 +314,22 @@ test("大屏Google授权回调等待时原卡片立即可见，Loading Toast不�
     assert.equal(await page.$eval(".login-card",card=>getComputedStyle(card).animationName),"none");
     if(process.env.LOGIN_TOAST_PREVIEW_DIR)await page.screenshot({path:process.env.LOGIN_TOAST_PREVIEW_DIR+"/large.png"});
     await page.waitForSelector("[data-home-view]",{timeout:12000});
+  },loginOptions);
+});
+
+test("登录等待时离开并回到登录页，旧Loading不残留或覆盖正常提示",async()=>{
+  await withPage(browser,app,async({page,mock})=>{
+    await page.setViewport({width:1200,height:800});
+    mock.modelDelayMs=6000;
+    await page.goto(app.url+"login.html?code=test-code",{waitUntil:"domcontentloaded"});
+    const top=await assertLoginLoadingToast(page);
+    await page.goto(app.url+"login.html",{waitUntil:"domcontentloaded"});
+    await page.waitForSelector(".login-submit:not(:disabled)");
+    assert.equal(await page.$(loadingToast),null);
+    assert.equal(await page.evaluate(()=>localStorage.getItem("wb:login-session")),null);
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector(".login-card")).opacity==="1");
+    await page.click(".login-submit");
+    await assertStandardToastPosition(page,'[data-sonner-toast][data-type="info"]',top);
   },loginOptions);
 });
 

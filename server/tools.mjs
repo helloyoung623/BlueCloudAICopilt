@@ -1,6 +1,6 @@
 import {DATA_COMPUTE_NAME,dataTaskExecutionEnabled} from './data-task-policy.mjs'
 import TOOL_ICONS from './tool-icons.json' with { type: 'json' }
-import { readPage } from './web-reader.mjs'
+import { readPage, readFailure } from './web-reader.mjs'
 // Agent 工具注册表：模型自主选择工具，服务端负责执行。
 // 每个工具 = OpenAI-compatible function schema（给模型）+ 执行函数（在服务端跑）+ UI 元信息（图标/文案）。
 // 零 key 工具：时间 / 计算 / 天气（Open-Meteo 免费公开接口）。
@@ -1122,9 +1122,9 @@ export async function executeTool(name, args, context = {}) {
       }
       try {
         const page = await readPage(input.url, { signal, timeoutMs: context.searchTimeoutMs, maxTimeoutMs: context.readPageTimeoutMs, maxChars: context.readPageChars, question: context.userText, retainText:true })
-        return { ok: true, output: { ...page, sources: [{ title: new URL(page.url).hostname, url: page.url, kind: 'web' }] } }
-      } catch {
-        return { ok: false, output: { error: '未能读取网页正文，请说明资料限制，不能声称已读。' } }
+        return { ok: true, output: { ...page, readStatus:'article', sources: [{ title: new URL(page.url).hostname, url: page.url, kind: 'web' }] } }
+      } catch (error) {
+        return { ok: false, output: readFailure(error,signal) }
       }
     }
     if (name === 'get_current_time') {

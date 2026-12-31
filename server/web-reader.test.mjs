@@ -87,3 +87,15 @@ test('原始Google聚合页面不算文章正文，真实安全重定向到发�
   assert.equal(page.resolvedUrl,direct)
   assert.match(page.text,/实际文章正文/)
 })
+
+test('公开正文失败统一分类，不返回敏感网络内容或扩大访问',async()=>{
+  const {readFailure}=await import('./web-reader.mjs')
+  for(const [status,code] of [[403,'READ_DENIED'],[429,'READ_RATE_LIMIT'],[503,'READ_HTTP']])
+    await assert.rejects(readPage(url,{transport:async()=>response('secret upstream body',{'content-type':'text/html'},status)}),{code})
+  await assert.rejects(readPage(url,{transport:async()=>response('<script>dynamic</script>')}),{code:'READ_EMPTY'})
+  await assert.rejects(readPage(url,{transport:async()=>response('x',{'content-type':'application/pdf'})}),{code:'READ_TYPE'})
+  await assert.rejects(readPage(url,{transport:async()=>{throw Object.assign(Error('private URL credentials'),{code:'ENOTFOUND'})}}),{code:'READ_DNS'})
+  const result=readFailure(Object.assign(Error('private URL credentials'),{code:'unknown-secret'}))
+  assert.equal(result.code,'READ_UNKNOWN')
+  assert.doesNotMatch(JSON.stringify(result),/private|secret/)
+})

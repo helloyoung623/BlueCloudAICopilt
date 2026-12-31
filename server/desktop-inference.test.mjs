@@ -58,3 +58,101 @@ test('signed demo only uses existing demo quota and trusted text composition, no
   assert.equal((await request(handler,demoInput,demoToken)).status,429);
   assert.equal(runs,1);assert.equal(fullCharges,0);
 });
+
+test('real desktop model adapter sends no tools or tool_choice for text inference; a strict upstream accepts it', async () => {
+  const originalFetch=globalThis.fetch;
+  let calls=0;
+  try{
+    globalThis.fetch=async(url,init)=>{
+      calls++;
+      assert.equal(url,'https://synthetic.invalid/chat/completions');
+      const body=JSON.parse(init.body);
+      if(Object.hasOwn(body,'tool_choice')||Object.hasOwn(body,'tools'))return Response.json({error:{message:'tool_choice requires tools'}},{status:400});
+      const text=JSON.stringify({needsLocalInput:false,answer:'团队周报'});
+      assert.equal(body.stream,false);
+      return Response.json({choices:[{message:{content:text},finish_reason:'stop'}]});
+    };
+    const handler=createDesktopInference({ownerOf:()=>null,demoOf:t=>t===demoToken,select:()=>({models:[{model:'zhipu',config:{baseUrl:'https://synthetic.invalid',apiKey:'fake',model:'synthetic-zhipu'}}]}),consumeDemo:async()=>({ok:true})});
+    const result=await request(handler,demoInput,demoToken);
+    assert.equal(result.status,200);assert.equal(result.body.model,'zhipu');assert.equal(calls,1);
+  }finally{globalThis.fetch=originalFetch;}
+});
+
+test('structured response handling accepts only complete single-object replies and emits fixed non-sensitive failure classes',async()=>{
+ const originalFetch=globalThis.fetch;let current,observed=[];
+ try{
+  globalThis.fetch=async()=>Response.json(current);
+  const handler=createDesktopInference({ownerOf:()=>null,demoOf:t=>t===demoToken,
+   select:()=>({models:[{model:'zhipu',config:{baseUrl:'https://synthetic.invalid',apiKey:'fake',model:'synthetic-zhipu'}}]}),
+   consumeDemo:async()=>({ok:true}),observe:event=>observed.push(event)});
+  const answer=JSON.stringify({needsLocalInput:false,answer:'团队周报'});
+  current={choices:[{message:{content:'```json\n'+answer+'\n```'},finish_reason:'stop'}]};
+  let result=await request(handler,demoInput,demoToken);
+  assert.equal(result.status,200);assert.equal(result.body.text,answer);
+  for(const [envelope,reason] of [
+   [{choices:[{message:{content:answer},finish_reason:'length'}]},'RESPONSE_INCOMPLETE'],
+   [{choices:[{message:{content:'未经验证的普通文本'},finish_reason:'stop'}]},'RESPONSE_JSON'],
+   [{choices:[{message:{content:answer,tool_calls:[{name:'untrusted'}]},finish_reason:'stop'}]},'RESPONSE_UNEXPECTED_TOOL'],
+   [{choices:[{message:{content:'{"answer":"missing scope"}'},finish_reason:'stop'}]},'RESPONSE_SCHEMA'],
+   [{choices:[{message:{content:'  '},finish_reason:'stop'}]},'RESPONSE_EMPTY'],
+   [{choices:[]},'RESPONSE_ENVELOPE'],
+  ]){
+    current=envelope;result=await request(handler,demoInput,demoToken);
+    assert.equal(result.status,503);assert.deepEqual(result.body,{error:'UNAVAILABLE',reason});
+    assert.deepEqual(observed.at(-1),{event:'desktop.inference.failure.v1',scope:'demo',phase:'answer',reason,provider:'zhipu'});
+  }
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test('observed HTTP200 stop plain-text shape succeeds only for a standalone definition with explicit text mode',async()=>{
+ const originalFetch=globalThis.fetch;
+ const answer='团队周报是一份记录团队一周工作成果与后续计划的报告。';
+ let calls=0,mode=false,current=answer;
+ try{
+  globalThis.fetch=async(url,init)=>{
+    calls++;const b=JSON.parse(init.body);mode=b.messages[0].content.includes('独立文本创作');
+    assert.equal(b.stream,false);assert.equal(Object.hasOwn(b,'tools'),false);assert.equal(Object.hasOwn(b,'tool_choice'),false);
+    return Response.json({choices:[{message:{content:current},finish_reason:'stop'}]});
+  };
+  const handler=createDesktopInference({ownerOf:()=>null,demoOf:t=>t===demoToken,
+   select:()=>({models:[{model:'zhipu',config:{baseUrl:'https://synthetic.invalid',apiKey:'fake',model:'synthetic-zhipu'}}]}),
+   consumeDemo:async()=>({ok:true}),observe:()=>{}});
+  const send=(question,extra={})=>request(handler,{...demoInput,messages:[demoInput.messages[0],{role:'user',content:JSON.stringify({question,tasks:[],history:[],responseMode:'text',...extra})}]},demoToken);
+  for(const question of ['用一句话解释什么是团队周报','请简要解释什么是机器学习','什么是项目管理','设计一份团队周报','撰写会议通知草稿','列出常见的项目管理方法的常见类型']){
+   const result=await send(question);
+   assert.equal(mode,true);assert.equal(result.status,200);assert.deepEqual(result.body,{model:'zhipu',text:answer,textOnly:true});
+  }
+  for(const [question,extra] of [
+    ['什么是这份文件的结论',{}],['什么是最新股价',{}],['什么是团队周报然后发送给我',{}],
+    ['什么是附件里的表格',{}],['什么是团队周报',{history:[{question:'上一轮',answer:'之前的资料'}]}],
+    ['什么是团队周报并且计算数据',{}],['整理目录内容',{}],['设计一份实际销售报告',{}],['设计一份Excel表格',{}],['生成文件清单',{}],['根据资料撰写周报',{}],
+  ]){
+   const result=await send(question,extra);assert.equal(mode,false);assert.equal(result.status,503);
+   assert.equal(result.body.reason,'RESPONSE_JSON');
+  }
+  current='{"needsLocalInput":true,"answer":""}';
+  const blocked=await send('什么是机器学习');
+  assert.equal(blocked.status,503);assert.equal(blocked.body.reason,'RESPONSE_SCHEMA');
+  assert.equal(calls,18);
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test('authenticated text composition reuses same standalone eligibility and complete text handling',async()=>{
+ const originalFetch=globalThis.fetch;
+ try{
+  globalThis.fetch=async(url,init)=>{
+    const b=JSON.parse(init.body);assert.equal(b.stream,false);assert.equal(Object.hasOwn(b,'tools'),false);
+    return Response.json({choices:[{message:{content:'会议通知草稿：主题、时间、地点与待确认事项。'},finish_reason:'stop'}]});
+  };
+  let charges=0;
+  const handler=createDesktopInference({ownerOf:t=>t==='synthetic-owner'?'owner':null,demoOf:()=>false,
+   select:()=>({models:[{model:'deepseek',config:{baseUrl:'https://synthetic.invalid',apiKey:'fake',model:'synthetic-deepseek'}}]}),
+   consume:async()=>({ok:++charges<4}),observe:()=>{}});
+  const send=question=>request(handler,{...demoInput,providers:['deepseek','zhipu'],messages:[demoInput.messages[0],{role:'user',content:JSON.stringify({question,tasks:[],history:[],responseMode:'text'})}]},'synthetic-owner');
+  assert.equal((await send('撰写会议通知草稿')).body.textOnly,true);
+  for(const question of ['设计一份真实销售数据报告','读取本地文件']){
+   const result=await send(question);assert.equal(result.status,503);assert.equal(result.body.reason,'RESPONSE_JSON');
+  }
+  assert.equal(charges,3);
+ }finally{globalThis.fetch=originalFetch;}
+});

@@ -656,7 +656,7 @@ export function buildChatGraph(ctx, options = {}) {
     // user-specified link. Then synthesize once from the evidence we have.
     const question=String(state.input.lastUserContent??'')
     const recoverResearch=!todayNews&&!reportRound&&!planned&&!state.input.continuation&&!state.input.automationSeed
-      && !forbidsWebResearch(question)&&!userUrls(question).length&&!flags.sourceRecoveryDone&&!flags.researchChecked&&!flags.repair
+      && !forbidsWebResearch(question)&&!userUrls(question).length&&!flags.sourceRecoveryDone&&(!flags.researchChecked||Boolean(flags.comparison))&&!flags.repair
       && (state.input.intentMode==='research'||/联网|检索|搜集|查证|调研|研究|比较|对比/.test(question))
       && state.toolLog.some(t=>t.name==='read_url'&&!t.ok)
       && state.toolLog.some(t=>t.name==='web_search'&&t.ok)
@@ -668,7 +668,9 @@ export function buildChatGraph(ctx, options = {}) {
       const left=Math.min((ctx.toolRemainingMs?.()??Infinity)-35_000,(ctx.reportRemainingMs?.()??Infinity)-35_000)
       const hasRoom=!capped&&left>=6500&&budget.remaining()>0&&access.allows('web_search')
       const urls=[]
-      if(hasRoom&&!flags.sourceRecoveryRead&&attempted.size<executionProfile(state).pages){
+      const recovered=Number(flags.sourceRecoveryRead??0)
+      const successful=state.toolLog.filter(t=>t.name==='read_url'&&t.ok).length
+      if(hasRoom&&successful<2&&recovered<2&&attempted.size<executionProfile(state).pages){
         for(const candidate of state.collectedSources){
           if(candidate.kind!=='web'||attempted.has(candidate.url)||urls.includes(candidate.url)||!access.allows('read_url',{url:candidate.url})||!budget.canRun('read_url',{url:candidate.url}))continue
           try{const u=validateTarget(candidate.url);if([...u.searchParams.keys()].some(k=>/token|secret|password|api.?key|authorization|signature/i.test(k)))continue}catch{continue}
@@ -678,12 +680,12 @@ export function buildChatGraph(ctx, options = {}) {
       }
       if(urls.length){
         const calls=urls.map((url,i)=>({id:'source-recovery-'+step+'-'+i,type:'function',function:{name:'read_url',arguments:JSON.stringify({url})}}))
-        return {flags:{...flags,sourceRecoveryRead:true},conversation:[...nextConversation,{role:'assistant',content:'',tool_calls:calls}],...pendingWithApprovals(calls,'model',state)}
+        return {flags:{...flags,sourceRecoveryRead:recovered+1},conversation:[...nextConversation,{role:'assistant',content:'',tool_calls:calls}],...pendingWithApprovals(calls,'model',state)}
       }
       const original=state.toolLog.filter(t=>t.name==='web_search'&&t.ok).map(t=>{
         try{return t.output?.query??JSON.parse(t.raw??'{}').query}catch{return ''}
       }).find(q=>typeof q==='string'&&q.trim()&&q.length<=120&&!/https?:\/\//i.test(q))
-      if(hasRoom&&!flags.sourceRecoverySearch&&!flags.sourceRecoveryRead&&original){
+      if(hasRoom&&successful<2&&!flags.sourceRecoverySearch&&original&&attempted.size<executionProfile(state).pages){
         const suffix=/官方资料|官方文档/.test(original)?'原始来源':'官方资料'
         const query=original+' '+suffix
         const previous=state.toolLog.some(t=>t.name==='web_search'&&t.output?.query===query)
@@ -1322,7 +1324,7 @@ export function buildChatGraph(ctx, options = {}) {
       ctx.emit('tool.result', {
         callId: tc.id, name: tc.function.name, label: resultLabel, ok: result.ok, round: step,
         output: tc.function.name === 'read_url' && result.ok
-          ? { url: result.output.url, truncated: result.output.truncated, characters: result.output.text.length } : result.output,
+          ? { url: result.output.url, truncated: result.output.truncated, characters: result.output.text.length,readStatus:'article' } : tc.function.name==='read_url'?{...result.output,readStatus:result.output?.readStatus??'failed'}:result.output,
         ...(dangerous ? {
           approvalId: tc.approvalId,
           approvalDecision: decision,

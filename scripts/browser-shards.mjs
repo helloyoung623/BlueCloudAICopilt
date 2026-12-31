@@ -27,8 +27,9 @@ export const FILE_NAME_PATTERN = /^[A-Za-z0-9._-]+\.test\.mjs$/;
 // 按 main 的三次 CI（51801765373、51803475011、51879787338）校准。
 // 按文件汇总 TAP 用例耗时后取中位数，拆分文件按新分组统计，安装与构建另计。
 export const DEFAULT_TARGET_SECONDS = 95;
-// 限制 CI 矩阵的任务数，减少重复固定开销和排队。
-export const MAX_SHARDS = 20;
+// 限制 CI 矩阵的任务数。新增完整导航验收后实际测算总量 1901 秒，20×95 不可装入，
+// 保持每组 95 秒与全部用例，经过确认仅增加一组。
+export const MAX_SHARDS = 21;
 // 未知文件的默认权重：构建/启动之外的余量（15 秒）+ 每个用例 8 秒。
 export const DEFAULT_WEIGHT_BASE = 15;
 export const DEFAULT_WEIGHT_PER_TEST = 8;

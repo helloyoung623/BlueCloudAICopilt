@@ -108,3 +108,18 @@ test('durable route inherits broader news queries, freshness, strict no-web cont
   const vendor=makeResearchPayload('调研 A、B 和 C 的功能、权限审批、产物交付',context,['zhipu'])
   assert.ok(vendor.facets.includes('权限审批'))
 })
+
+test('后台替代来源保留失败类别且不重读同URL，后续正文进入检查点',async()=>{
+ const payload=makeResearchPayload('办公软件',context,['zhipu'])
+ payload.stage='read';payload.sources=[{url:'https://first.org/a',title:'第一来源',query:payload.queries[0]},{url:'https://second.org/a',title:'第二来源',query:payload.queries[0]}]
+ const calls=[]
+ const reader=async url=>{calls.push(url);if(calls.length===1)throw Object.assign(Error('private'),{code:'READ_DENIED'});return {text:'第二来源提供办公软件文档编辑与多人协作的官方公开资料。'}}
+ const first=await advanceResearch({payload,attempts:1},{reader})
+ const second=await advanceResearch({payload:first.payload,attempts:1},{reader})
+ assert.deepEqual(calls,payload.sources.map(x=>x.url))
+ assert.equal(second.payload.receipts[0].code,'READ_DENIED')
+ assert.equal(second.payload.receipts[0].ok,false)
+ assert.equal(second.payload.receipts[1].ok,true)
+ assert.ok(second.payload.sources[1].body)
+ assert.doesNotMatch(JSON.stringify(second.payload.receipts),/private/)
+})

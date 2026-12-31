@@ -165,21 +165,21 @@ export function cloudProjectsForLoad(): ProjectItem[] | null {
   const stored = currentCloudProjectSession()?.initial();
   return stored ? fromStoredProjects(stored) : null;
 }
-export function queueCloudProjects(projects: ProjectItem[]): boolean {
+export function queueCloudProjects(projects: ProjectItem[], notify = true): boolean {
   const active=currentCloudProjectSession();
   if (!active) return false;
-  active.queue(toCloudStoredProjects(projects));
+  active.queue(toCloudStoredProjects(projects), notify);
   return true;
 }
-export function flushCloudProjects(): Promise<boolean> {
-  return currentCloudProjectSession()?.flush() ?? Promise.resolve(true);
+export function flushCloudProjects(notify = true): Promise<boolean> {
+  return currentCloudProjectSession()?.flush(notify) ?? Promise.resolve(true);
 }
 export function cloudProjectsPending(): boolean {
   return currentCloudProjectSession()?.pending() ?? false;
 }
-export async function saveCloudProjectsNow(projects: ProjectItem[]): Promise<boolean> {
+export async function saveCloudProjectsNow(projects: ProjectItem[], notify = true): Promise<boolean> {
   const active = currentCloudProjectSession();
   if (!active) return false;
-  active.queue(toCloudStoredProjects(projects));
-  return active.flush();
+  active.queue(toCloudStoredProjects(projects), notify);
+  return active.flush(notify);
 }

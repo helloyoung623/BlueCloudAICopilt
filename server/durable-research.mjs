@@ -2,7 +2,7 @@ import { archivePublicText,archiveMetadata,evidenceOfPage,relevantPassages } fro
 // Explicit, bounded background public research. This is not a replay of a
 // foreground agent graph. Only public search and source reads may run here.
 import { executeTool,isBroadTodayNewsRequest,TODAY_NEWS_QUERIES,uniqueNewsResults } from './tools.mjs'
-import { readPage, validateTarget } from './web-reader.mjs'
+import { readPage, validateTarget, readFailure } from './web-reader.mjs'
 import { reviewNamedFinance } from './company-facts.mjs'
 import { researchTaskProfile,forbidsWebResearch } from './research-task-profile.mjs'
 import { researchFacets } from './research-rounds.mjs'
@@ -142,13 +142,13 @@ export async function advanceResearch(job, {search=executeTool,reader=readPage,a
   } else if(payload.stage==='read'){
     const url=sources.find(s=>!receipts.some(r=>r.kind==='read'&&r.url===s.url))?.url
     if(url){
-      let page
-      try{page=await reader(url,{signal,timeoutMs:5000,question,retainText:true})}catch{}
+      let page,failure
+      try{page=await reader(url,{signal,timeoutMs:5000,question,retainText:true})}catch(error){failure=readFailure(error,signal)}
       signal.throwIfAborted()
       const full=evidenceOfPage(page)
       const selected=relevantPassages(full,question,2000)
       const body=selected.text
-      receipts.push({kind:'read',url,ok:Boolean(body),truncated:Boolean(page?.truncated || selected.omitted)})
+      receipts.push({kind:'read',url,ok:Boolean(body),...(failure?{code:failure.code}:{}),truncated:Boolean(page?.truncated || selected.omitted)})
       if(body){
         const source=sources.find(s=>s.url===url)
         source.body=body

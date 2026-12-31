@@ -10,6 +10,26 @@ function targetRoundIndex(rounds: { round?: number }[], round?: number) {
   return index < 0 ? rounds.length - 1 : index;
 }
 
+// Only fixed reader status codes are presented. Raw transport errors, URLs and
+// credentials must not become visible process labels.
+const readFailureReason: Readonly<Record<string, string>> = Object.freeze({
+  READ_TARGET: "不符合公开网页访问规则", READ_ADDRESS: "网址未通过公网校验",
+  READ_DNS: "网址暂未解析成功", READ_TIMEOUT: "读取超时",
+  READ_CANCELLED: "阅读已停止", READ_NETWORK: "网页连接未完成",
+  READ_DENIED: "网站拒绝公开访问", READ_RATE_LIMIT: "网站访问频率受限",
+  READ_HTTP: "网站未返回正文", READ_TYPE: "暂不支持此文件类型",
+  READ_ENCODING: "暂不支持网站内容编码", READ_SIZE: "正文超出读取大小限制",
+  READ_EMPTY: "未取得静态正文", READ_MISMATCH: "网页与所选来源不匹配",
+  READ_AGGREGATE: "仅取得聚合页，非发布者原文", READ_REDIRECT: "跳转后未取得正文",
+  READ_UNKNOWN: "未取得网页正文", TOOL_TIMEOUT: "读取超时",
+});
+function readFailureLabel(label: string, output: unknown): string {
+  const code = output && typeof output === "object" && "code" in output ? output.code : null;
+  if (typeof code !== "string" || !Object.prototype.hasOwnProperty.call(readFailureReason, code)) return label;
+  const base = /失败|未完成|未能|已拒绝/.test(label) ? label : `${label}失败`;
+  return `${base}（${readFailureReason[code]}）`;
+}
+
 // 仅更新执行过程展示。工具的业务结果（例如创建自动化任务）仍由发送流程处理。
 export function applyExecutionEvent(event: AgentEvent, {
   convId, text, applyToConversation, realToolMode, confirmedByRound,
@@ -160,7 +180,9 @@ export function applyExecutionEvent(event: AgentEvent, {
         const finalLabel = typeof event.data.label === "string" ? event.data.label : "";
         if (roundActions[activeIndex]) {
           const action = roundActions[activeIndex];
-          const label = finalLabel || action.label;
+          const label = event.data.ok === false && event.data.name === "read_url"
+            ? readFailureLabel(finalLabel || action.label, event.data.output)
+            : finalLabel || action.label;
           roundActions[activeIndex] = event.data.ok === false
             ? event.data.approvalStatus === "rejected" || event.data.approvalDecision === "reject"
               ? { label: /已取消|已拒绝/.test(label) ? label : "已取消授权", icon: "react-cancel" }

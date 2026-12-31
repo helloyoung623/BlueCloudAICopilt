@@ -602,9 +602,17 @@ function useStandaloneTaskMotion(
  * 列表滚动到底部自动加载，每批 10 条，「没有更多了」仅在发生一次加载后出现
  * ------------------------------------------------------------------ */
 
-function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenExtensions, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, extensionsOpen, activeProjectId, activeWorkbenchId, cloudWorkbenchSources, fileDropTaskId = null, fileDragging = false, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, onOpenWorkbench, mobile = false, width, onWidthChange, onDraggingChange, onFoldChange }: {
+
+// Figma 101:1826: project rows retain the original folder except while hovered.
+function projectRowIcon(expanded: boolean, hovered: boolean): string {
+  if (hovered) return expanded ? "/assets/question-down.svg" : "/assets/sidebar-project-chevron-right.svg";
+  return expanded ? "/assets/bf868.svg" : "/assets/6bcaa.svg";
+}
+
+function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects, onOpenAutomation, onOpenArchive, onOpenLibrary, onOpenExtensions, onNewProjectTask, projectListOpen, automationOpen, libraryOpen, extensionsOpen, activeProjectId, activeWorkbenchId, cloudWorkbenchSources, fileDropTaskId = null, fileDragging = false, onSelect, onSelectProject, onSearch, onRequestDeleteProject, onRequestDeleteTask, onRequestTransfer, onOpenWorkbench, mobile = false, peek = false, width, onWidthChange, onDraggingChange, onFoldChange }: {
   onSearch: () => void;
   mobile?: boolean;
+  peek?: boolean;
   // 侧边栏宽度：桌面端可拖右边缘调整，由 App 持有（窄屏自动收起的阈值要跟着实际宽度走）
   width?: number;
   onWidthChange?: (width: number) => void;
@@ -1097,8 +1105,9 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
   // 同时「logo 上方」那组操作项淡出、「logo 右侧」那组淡入。
   // 拖动中随宽度实时插值跟手，松手吸附瞬间到位——不引入 CSS 过渡：
   // 过渡会让「松手/键盘/刷新后立即读宽度」落到动画中间值，破坏磁吸的确定性。
-  // 浮层抽屉固定走宽版布局（Figma 9254:45576）；桌面端按 240→272 插值
-  const layoutT = mobile ? 1 : Math.min(1, Math.max(0, (sidebarWidth - 240) / 32));
+  // 移动端抽屉固定走宽版布局（Figma 9254:45576）；桌面临时展开保留左上操作组，
+  // 只有固定展开时按已保存的宽度恢复 240→272 布局插值。
+  const layoutT = mobile ? 1 : peek ? 0 : Math.min(1, Math.max(0, (sidebarWidth - 240) / 32));
   const headHeight = 124 - 32 * layoutT;
   const logoTop = 52 - 32 * layoutT;
   const newChatTop = 84 - 32 * layoutT;
@@ -1126,7 +1135,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           <button
             type="button"
             onClick={onClose}
-            aria-label={layoutT > 0.5 ? undefined : t("收起侧边栏")}
+            aria-label={layoutT > 0.5 ? undefined : t(peek ? "展开侧边栏" : "收起侧边栏")}
             className="flex size-[24px] cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <span className="relative h-full min-w-px flex-1">
@@ -1162,7 +1171,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
           <button
             type="button"
             onClick={onClose}
-            aria-label={layoutT > 0.5 ? t(mobile ? "关闭侧边栏" : "收起侧边栏") : undefined}
+            aria-label={layoutT > 0.5 ? t(mobile ? "关闭侧边栏" : peek ? "展开侧边栏" : "收起侧边栏") : undefined}
             className="flex size-[24px] cursor-pointer items-start rounded-[var(--bc-radius-4)] p-[var(--bc-space-4)] hover:bg-[var(--bc-bg-gray-hover)]"
           >
             <span className="relative h-full min-w-px flex-1">
@@ -1538,7 +1547,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     }}
                     className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] overflow-hidden rounded-[var(--bc-radius-8)] py-[var(--bc-space-8)] pl-[var(--bc-space-12)] pr-[var(--bc-space-4)] text-left transition-colors ${isDragOrigin(key) ? "" : hoverBg(isHover)}`}
                   >
-                    <img src={isProjectExpanded ? "/assets/bf868.svg" : "/assets/6bcaa.svg"} alt="" className={`shrink-0 ${dragOriginIcon(key)}`} />
+                    <img src={projectRowIcon(isProjectExpanded, !mobile && projectTasks.length > 0 && isHover)} alt="" className={`shrink-0 ${dragOriginIcon(key)}`} />
                     <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${dragOriginText(key)}`}>
                       {project.name}
                     </span>
@@ -1758,7 +1767,7 @@ function SidebarImpl({ projects, setProjects, onClose, onNewChat, onOpenProjects
                     }}
                     className={`flex h-[40px] w-full cursor-pointer items-center gap-[var(--bc-space-8)] overflow-hidden rounded-[var(--bc-radius-8)] py-[var(--bc-space-8)] pl-[var(--bc-space-12)] pr-[var(--bc-space-4)] text-left transition-colors ${isDragOrigin(`project:${project.id}`) ? "" : isActiveProjectHome ? "bg-[var(--bc-bg-gray-selected)]" : hoverBg(isProjectHover)}`}
                   >
-                    <img src={isProjectExpanded ? "/assets/bf868.svg" : "/assets/6bcaa.svg"} alt="" className={`shrink-0 ${dragOriginIcon(`project:${project.id}`)}`} />
+                    <img src={projectRowIcon(isProjectExpanded, !mobile && projectTasks.length > 0 && isProjectHover)} alt="" className={`shrink-0 ${dragOriginIcon(`project:${project.id}`)}`} />
                     <span className={`min-w-0 flex-1 truncate text-[length:var(--bc-font-size-default-s2)] font-normal leading-[var(--bc-line-height-default-h2)] tracking-[0.014px] ${dragOriginText(`project:${project.id}`)}`}>
                       {project.name}
                     </span>
