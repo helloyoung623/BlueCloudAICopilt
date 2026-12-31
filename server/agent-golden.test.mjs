@@ -1,3 +1,4 @@
+import {withOfflineExaFixture,OFFLINE_EXA_KEY} from './test-public-search-fixture.mjs'
 // 主聊天 Agent 循环的黄金快照：在旧代码上录下每个场景的 SSE 事件序列和发给模型的请求摘要。
 // 迁移到 LangGraph 后必须和这份快照逐字节一致，用来证明行为零变化。
 // 写法参考 agent-plan.test.mjs：自己造假请求 / 假响应 / 替换 globalThis.fetch / 签模型凭证，不 import 那个测试文件。
@@ -16,6 +17,7 @@ process.env.MODEL_SWITCH_PASSWORD = '483927'
 process.env.MODEL_SWITCH_SECRET = 'test-secret-for-agent-golden-tests-0123456789'
 delete process.env.SEARCH_API_KEY
 // tools.mjs 读取的是 BRAVE_SEARCH_API_KEY，且会先合并 .env.local；这里显式置空，覆盖外部环境和 .env.local。
+process.env.EXA_API_KEY=OFFLINE_EXA_KEY
 process.env.BRAVE_SEARCH_API_KEY = ''
 delete process.env.AGENT_DEBUG
 // 路由分档固定为默认值：外部环境和 .env.local 里的 MODEL_ROUTE_* 都不能改变快照里的首选模型。
@@ -711,6 +713,7 @@ async function runScenario(scenario) {
     // 场景可覆盖外部请求（例如让新闻源 500，验证「搜索失败不出报告」）。
     return scenario.external ? scenario.external(url) : externalFetch(url)
   }
+  globalThis.fetch=withOfflineExaFixture(globalThis.fetch)
 
   const req = Readable.from([Buffer.from(JSON.stringify(scenario.body))])
   const res = new EventEmitter()

@@ -125,6 +125,22 @@ export async function observeRun(route, res, run, {
       case 'tool.result':
         if (data?.ok === true) row.toolOk++
         if (data?.ok === false) row.toolFailed++
+        if(data?.name==='web_search'){
+          const searches=Array.isArray(data.output?.searches)?data.output.searches:[data.output]
+          for(const search of searches){
+            const provider=search?.searchProvider
+            if(!['exa_lite','tavily','brave','news_rss','none'].includes(provider))continue
+            row.searchProviders??={};row.searchProviders[provider]=(row.searchProviders[provider]??0)+1
+            const types=Array.isArray(search.sourceTypes)?search.sourceTypes:(search.results??[]).map(item=>item.sourceType)
+            for(const type of types){
+              if(!['candidate','aggregate'].includes(type))continue
+              row.searchSourceTypes??={};row.searchSourceTypes[type]=(row.searchSourceTypes[type]??0)+1
+            }
+            if(['SEARCH_PROVIDER_NOT_CONFIGURED','SEARCH_PROVIDER_AUTH','SEARCH_PROVIDER_LIMIT','SEARCH_PROVIDER_UNAVAILABLE','SEARCH_PROVIDER_RESPONSE','SEARCH_QUERY_REJECTED','SEARCH_NO_RESULTS','SEARCH_TIMEOUT','SEARCH_ABORTED','SEARCH_BUDGET_EXHAUSTED'].includes(search.code)){
+              row.searchFailures??={};row.searchFailures[search.code]=(row.searchFailures[search.code]??0)+1
+            }
+          }
+        }
         if(data?.name==='read_url'&&['article','aggregate','failed'].includes(data.output?.readStatus)){
           row.readPages??={article:0,aggregate:0,failed:0}
           row.readPages[data.output.readStatus]++

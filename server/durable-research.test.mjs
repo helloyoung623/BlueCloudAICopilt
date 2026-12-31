@@ -123,3 +123,28 @@ test('后台替代来源保留失败类别且不重读同URL，后续正文进�
  assert.ok(second.payload.sources[1].body)
  assert.doesNotMatch(JSON.stringify(second.payload.receipts),/private/)
 })
+
+test('durable default executor uses Exa Lite, persists actual provider receipt, and stops further queries at prepaid cap',async t=>{
+ const prev=process.env.EXA_API_KEY;process.env.EXA_API_KEY='offline-exa-durable-fixture'
+ t.after(()=>prev===undefined?delete process.env.EXA_API_KEY:process.env.EXA_API_KEY=prev)
+ const calls=[]
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+   assert.equal(String(url),'https://api.exa.ai/search');assert.equal(opts.redirect,'error')
+   const args=JSON.parse(opts.body);assert.equal(args.type,'lite');assert.equal(args.numResults,8)
+   calls.push(args.query)
+   if(calls.length===2)return new Response('private provider response',{status:402})
+   return Response.json({results:[{title:'公共产品文档',url:'https://publisher-one.org/doc',highlights:['办公软件支持文档编辑']}]})
+ })
+ const payload=makeResearchPayload('办公软件',context,['zhipu'])
+ const first=await advanceResearch({payload,attempts:1})
+ assert.equal(first.payload.receipts[0].searchProvider,'exa_lite')
+ assert.equal(first.payload.sources[0].url,'https://publisher-one.org/doc')
+ assert.equal(first.payload.sources[0].body,undefined)
+ const second=await advanceResearch({payload:first.payload,attempts:1})
+ assert.equal(second.payload.stage,'read');assert.equal(second.payload.searchStopped,'SEARCH_PROVIDER_LIMIT')
+ assert.equal(second.progress.searches[1].code,'SEARCH_PROVIDER_LIMIT')
+ assert.equal(second.payload.sources.length,1)
+ const third=await advanceResearch({payload:second.payload,attempts:1},{reader:async()=>({text:'办公软件支持文档编辑与协作。'})})
+ assert.equal(third.payload.stage,'synthesize');assert.equal(calls.length,2)
+ assert.doesNotMatch(JSON.stringify(second.progress),/private provider response/)
+})

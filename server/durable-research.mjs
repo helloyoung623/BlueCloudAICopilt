@@ -74,6 +74,7 @@ export function researchGaps(payload) {
   return gaps
 }
 function additionalQueries(payload){
+  if(payload.searchStopped)return []
   const remaining=payload.maxSearches-payload.queries.length
   if(remaining<=0||payload.sources.length>=SOURCE_LIMIT||payload.receipts.filter(r=>r.kind==='read').length>=payload.maxReads)return []
   const gaps=researchGaps(payload),known=new Set(payload.queries)
@@ -89,7 +90,7 @@ function additionalQueries(payload){
 }
 
 export function researchProgress(payload) {
-  return {stage:payload.stage, searches:payload.receipts.filter(r=>r.kind==='search').map(({query,ok,count})=>({query,ok,count})),
+  return {stage:payload.stage, searches:payload.receipts.filter(r=>r.kind==='search').map(({query,ok,count,code,searchProvider})=>({query,ok,count,...(code?{code}:{}),...(searchProvider?{searchProvider}:{})})),
     reads:payload.receipts.filter(r=>r.kind==='read').length,
     readSuccess:payload.receipts.filter(r=>r.kind==='read'&&r.ok).length, sources:payload.sources.length,
     queryTotal:payload.queries.length}
@@ -130,15 +131,21 @@ export async function advanceResearch(job, {search=executeTool,reader=readPage,a
       {signal,searchTimeoutMs:15000,userText:payload.today&&!TODAY_NEWS_QUERIES.includes(query)?query:question,
         access:{allows:name=>name==='web_search'}})
     signal.throwIfAborted()
-    if(!result.ok && job.attempts<3) throw Error('public search unavailable')
+    const code=result.output?.code
+    const hardStop=['SEARCH_PROVIDER_NOT_CONFIGURED','SEARCH_PROVIDER_AUTH','SEARCH_PROVIDER_LIMIT'].includes(code)
+    const nonRetry=hardStop||['SEARCH_QUERY_REJECTED','SEARCH_NO_RESULTS'].includes(code)
+    if(!result.ok && !nonRetry && job.attempts<3) throw Error('public search unavailable')
     const rawItems=result.output?.results??[]
     const items=payload.today?uniqueNewsResults([...sources,...rawItems]).filter(s=>!sources.includes(s)):rawItems
     const old=new Set(sources.map(s=>s.url))
     // Round-robin breadth: reserve at least two entries for every query.
     const added=items.map(publicSource).filter(Boolean).filter(s=>{if(old.has(s.url))return false;old.add(s.url);return true}).slice(0,Math.max(2,Math.min(4, Math.floor((SOURCE_LIMIT-sources.length)/Math.max(1,payload.queries.length-receipts.length)))))
     sources.push(...added.slice(0,SOURCE_LIMIT-sources.length).map(s=>({...s,query})))
-    receipts.push({kind:'search',query,ok:result.ok===true,count:items.length})
-    if(receipts.filter(r=>r.kind==='search').length===payload.queries.length)payload.stage='read'
+    receipts.push({kind:'search',query,ok:result.ok===true,count:items.length,
+      ...(['exa_lite','tavily','brave','news_rss','none'].includes(result.output?.searchProvider)?{searchProvider:result.output.searchProvider}:{}),
+      ...(['SEARCH_PROVIDER_NOT_CONFIGURED','SEARCH_PROVIDER_AUTH','SEARCH_PROVIDER_LIMIT','SEARCH_QUERY_REJECTED','SEARCH_NO_RESULTS','SEARCH_TIMEOUT','SEARCH_PROVIDER_UNAVAILABLE','SEARCH_PROVIDER_RESPONSE'].includes(code)?{code}:{})})
+    if(hardStop&&!result.ok){payload.searchStopped=code;payload.stage='read'}
+    else if(receipts.filter(r=>r.kind==='search').length===payload.queries.length)payload.stage='read'
   } else if(payload.stage==='read'){
     const url=sources.find(s=>!receipts.some(r=>r.kind==='read'&&r.url===s.url))?.url
     if(url){
@@ -190,7 +197,8 @@ export async function advanceResearch(job, {search=executeTool,reader=readPage,a
     const notRetained=receipts.filter(r=>r.kind==='read'&&r.ok&&r.fullRetained===false).length
     if(notRetained)report.limitations=[...(report.limitations??[]),`另有 ${notRetained} 篇正文因检查点容量只保留相关摘录，未保存完整可读文本。`]
     const gaps=researchGaps(payload)
-    if(gaps.length)report.complete=false
+    if(gaps.length||payload.searchStopped)report.complete=false
+    if(payload.searchStopped)report.limitations=[...(report.limitations??[]),'通用网页搜索未能继续，本报告仅使用此前取得的资料，未完成全部计划检索。']
     report.limitations=[...(report.limitations??[]),...gaps.slice(0,6).map(g=>`${g.subject} 的${g.focus}仍缺少足够独立正文依据。`),`共检索 ${progress.searches.length} 次，取得 ${progress.sources} 条去重资料；成功读取 ${progress.readSuccess}/${progress.reads} 篇网页摘录。未读正文的资料仅依据摘要。`]
     const output={conversationId:payload.conversationId,runId:payload.runId,formats:payload.formats,report,
       sources:sources.map(({index,title,url,body})=>({index,title,url,...(body?{body:true}:{})}))}

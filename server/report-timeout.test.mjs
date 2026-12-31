@@ -1,3 +1,4 @@
+import {withOfflineExaFixture,OFFLINE_EXA_KEY} from './test-public-search-fixture.mjs'
 // 调研报告轮次的超时行为（回归测试）。
 //
 // 背景：Preview 演示模式下「帮我调研新能源…」会以「模型调用超时」收尾。该文案只会由
@@ -21,6 +22,7 @@ process.env.DEEPSEEK_API_KEY = 'deepseek-timeout-test-key-000000000000'
 process.env.DEEPSEEK_BASE_URL = 'https://deepseek.test'
 process.env.MODEL_SWITCH_PASSWORD = '483927'
 process.env.MODEL_SWITCH_SECRET = 'test-secret-for-report-timeout-tests-0123456789'
+process.env.EXA_API_KEY=OFFLINE_EXA_KEY
 process.env.BRAVE_SEARCH_API_KEY = ''
 delete process.env.SEARCH_API_KEY
 // 单次模型调用 700ms：假上游要吐 3s，必然触发「模型调用超时」。
@@ -162,6 +164,7 @@ async function runTurn({ messages, searchOk = true, firstCallSlow = false, viaAp
     if (url.hostname === 'icons.kubai.design') return new Response('<urlset></urlset>')
     throw new Error(`Unexpected external request: ${url.hostname}`)
   }
+  globalThis.fetch=withOfflineExaFixture(globalThis.fetch)
 
   const req = Readable.from([Buffer.from(JSON.stringify({ model: 'zhipu', modelToken, messages, ...(reportExport ? { reportExport, runId:1 } : {}) }))])
   req.method = 'POST'

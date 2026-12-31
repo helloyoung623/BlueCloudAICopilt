@@ -5,6 +5,8 @@ import { installAcceleratedClock } from './test-clock.mjs'
 // 超时 / 取消场景走测试专用加速时钟，虚拟 Date.now 与定时器保持同一倍率。
 installAcceleratedClock()
 
+process.env.EXA_API_KEY = ''
+process.env.TAVILY_API_KEY = ''
 process.env.BRAVE_SEARCH_API_KEY = ''
 const { executeTool } = await import('./tools.mjs')
 
@@ -278,7 +280,7 @@ test('检索超出自身上限就被取消：不把报告预留吃光', async ()
   globalThis.fetch = hangingFetch(hosts)
   const startedAt = Date.now()
   try {
-    const result = await executeTool('web_search', { query: '新能源 行业 现状' }, { searchTimeoutMs: 400 })
+    const result = await executeTool('web_search', { query: '新能源 行业 新闻' }, { searchTimeoutMs: 400 })
     const elapsed = Date.now() - startedAt
     assert.equal(result.ok, false)
     assert.equal(result.output.code, 'SEARCH_TIMEOUT', '应标记成「检索没跑完」，不是「搜了没结果」')
@@ -298,7 +300,7 @@ test('Google 失败后的 Bing 回退也受同一个上限约束', async () => {
   }
   const startedAt = Date.now()
   try {
-    const result = await executeTool('web_search', { query: '新能源 行业 现状' }, { searchTimeoutMs: 400 })
+    const result = await executeTool('web_search', { query: '新能源 行业 新闻' }, { searchTimeoutMs: 400 })
     const elapsed = Date.now() - startedAt
     assert.equal(result.ok, false)
     assert.ok(['SEARCH_TIMEOUT', 'SEARCH_BUDGET_EXHAUSTED'].includes(result.output.code), `实际 code=${result.output.code}`)
@@ -314,7 +316,7 @@ test('预算已经是 0：一个检索请求都不发', async () => {
   let calls = 0
   globalThis.fetch = async () => { calls += 1; throw new Error('不应该发起检索请求') }
   try {
-    const result = await executeTool('web_search', { query: '新能源 行业 现状' }, { searchTimeoutMs: 0 })
+    const result = await executeTool('web_search', { query: '新能源 行业 新闻' }, { searchTimeoutMs: 0 })
     assert.equal(result.ok, false)
     assert.equal(result.output.code, 'SEARCH_BUDGET_EXHAUSTED')
     assert.equal(calls, 0, '没时间了就不该再发请求')
@@ -330,7 +332,7 @@ test('外部中止（用户停止）与「搜了没结果」区分开', async ()
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(new Error('用户停止')), 100)
   try {
-    const result = await executeTool('web_search', { query: '新能源 行业 现状' }, {
+    const result = await executeTool('web_search', { query: '新能源 行业 新闻' }, {
       searchTimeoutMs: 10_000,
       signal: controller.signal,
     })
@@ -356,7 +358,7 @@ test('原生 TimeoutError：预算已耗尽时不再回退 Bing', async () => {
     setTimeout(() => reject(new DOMException('The operation was aborted due to timeout.', 'TimeoutError')), 300)
   })
   try {
-    const result = await executeTool('web_search', { query: '新能源 行业 现状' }, { searchTimeoutMs: 200 })
+    const result = await executeTool('web_search', { query: '新能源 行业 新闻' }, { searchTimeoutMs: 200 })
     assert.equal(result.ok, false)
     assert.equal(result.output.code, 'SEARCH_TIMEOUT')
     assert.deepEqual(hosts, ['news.google.com'], '预算耗尽后不该再发 Bing 请求')
@@ -376,7 +378,7 @@ test('原生 TimeoutError：用户停止时不再回退 Bing', async () => {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(new Error('用户停止')), 100)
   try {
-    const result = await executeTool('web_search', { query: '新能源 行业 现状' }, {
+    const result = await executeTool('web_search', { query: '新能源 行业 新闻' }, {
       searchTimeoutMs: 10_000,
       signal: controller.signal,
     })
@@ -423,7 +425,7 @@ test('Google RSS preserves real article URL and publisher hints, diversifies by 
   const item=(id,publisher,home)=>'<item><title>独立标题 '+id+'</title><link>https://news.google.com/articles/'+id+'</link><source url="'+home+'">'+publisher+'</source><description>这是该报道提供的独立摘要内容，用于公开资料检索。</description></item>'
   globalThis.fetch=async()=>new Response('<rss><channel>'+item('one','媒体甲','https://publisher-one.org/a')+item('two','甲媒体别名','https://publisher-one.org/b')+item('three','媒体乙','https://publisher-two.org')+'</channel></rss>')
   try{
-    const r=await executeTool('web_search',{query:'公开趋势',count:2})
+    const r=await executeTool('web_search',{query:'公开新闻',count:2})
     assert.equal(r.ok,true)
     assert.deepEqual(r.output.results.map(x=>x.url),['https://news.google.com/articles/one','https://news.google.com/articles/three'])
     assert.deepEqual(r.output.results.map(x=>x.publisherHomepage),['https://publisher-one.org','https://publisher-two.org'])

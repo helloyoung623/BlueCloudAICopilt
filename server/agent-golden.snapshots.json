@@ -3926,18 +3926,21 @@
           "round": 0,
           "output": {
             "query": "国产大模型 价格",
+            "searchProvider": "exa_lite",
             "results": [
               {
                 "title": "某国官员回应相关传闻",
                 "url": "https://example.com/story",
-                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               },
               {
                 "title": "另一则今日要闻摘要",
                 "url": "https://example.com/brief",
-                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               }
             ],
             "sources": [
@@ -4027,18 +4030,21 @@
           "ok": true,
           "output": {
             "query": "最近国产大模型 价格",
+            "searchProvider": "exa_lite",
             "results": [
               {
                 "title": "某国官员回应相关传闻",
                 "url": "https://example.com/story",
-                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               },
               {
                 "title": "另一则今日要闻摘要",
                 "url": "https://example.com/brief",
-                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               }
             ],
             "sources": [
@@ -4263,7 +4269,7 @@
           },
           {
             "role": "tool",
-            "content": "695e7cc6ff35",
+            "content": "79930dcc321b",
             "toolCalls": null
           }
         ]
@@ -4362,27 +4368,40 @@
               {
                 "query": "今日 国内 重要新闻",
                 "ok": true,
-                "count": 2
+                "count": 2,
+                "searchProvider": "news_rss",
+                "sourceTypes": [
+                  "candidate",
+                  "candidate"
+                ]
               },
               {
                 "query": "今日 国际 重大事件",
                 "ok": false,
-                "count": 0
+                "count": 0,
+                "searchProvider": "news_rss",
+                "sourceTypes": []
               },
               {
                 "query": "今日 科技 产业 重要进展",
                 "ok": false,
-                "count": 0
+                "count": 0,
+                "searchProvider": "news_rss",
+                "sourceTypes": []
               },
               {
                 "query": "今日 经济 金融 重要新闻",
                 "ok": false,
-                "count": 0
+                "count": 0,
+                "searchProvider": "news_rss",
+                "sourceTypes": []
               },
               {
                 "query": "今日 重大公共事件 民生",
                 "ok": false,
-                "count": 0
+                "count": 0,
+                "searchProvider": "news_rss",
+                "sourceTypes": []
               }
             ]
           }
@@ -4432,6 +4451,7 @@
           "round": 1,
           "output": {
             "query": "今日新闻摘要",
+            "searchProvider": "news_rss",
             "results": [],
             "notice": "以下是北京时间今天发布的报道及新闻源提供的摘要，不是全文；发布时间不等于事件发生时间。根据摘要说明可确认的背景、进展和影响，无法确认的时间和细节不要推测。",
             "sources": [],
@@ -4554,27 +4574,27 @@
           },
           {
             "role": "tool",
-            "content": "f984ac689cca",
+            "content": "e3a4b17b7110",
             "toolCalls": null
           },
           {
             "role": "tool",
-            "content": "0661ac452fd1",
+            "content": "7d97ef2829b4",
             "toolCalls": null
           },
           {
             "role": "tool",
-            "content": "347880112835",
+            "content": "5a9cec448751",
             "toolCalls": null
           },
           {
             "role": "tool",
-            "content": "e22579f522d3",
+            "content": "5bfcae462531",
             "toolCalls": null
           },
           {
             "role": "tool",
-            "content": "eb4c5cdd042f",
+            "content": "85aba8fc0b8b",
             "toolCalls": null
           },
           {
@@ -4586,7 +4606,7 @@
           },
           {
             "role": "tool",
-            "content": "305fdb704e6d",
+            "content": "bfc98d7a0098",
             "toolCalls": null
           }
         ]
@@ -4604,7 +4624,7 @@
           },
           {
             "role": "user",
-            "content": "59714e8279be",
+            "content": "3f66ed70e1f4",
             "toolCalls": null
           }
         ]
@@ -5345,18 +5365,21 @@
           "round": 0,
           "output": {
             "query": "2026 国内大模型 价格战",
+            "searchProvider": "exa_lite",
             "results": [
               {
                 "title": "某国官员回应相关传闻",
                 "url": "https://example.com/story",
-                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               },
               {
                 "title": "另一则今日要闻摘要",
                 "url": "https://example.com/brief",
-                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               }
             ],
             "sources": [
@@ -5610,7 +5633,7 @@
           },
           {
             "role": "tool",
-            "content": "0a877295922c",
+            "content": "72cb4a07c11d",
             "toolCalls": null
           }
         ]
@@ -5628,7 +5651,7 @@
           },
           {
             "role": "user",
-            "content": "bd5e7636505b",
+            "content": "5cc56b8af9d3",
             "toolCalls": null
           }
         ]
@@ -5726,18 +5749,21 @@
           "ok": true,
           "output": {
             "query": "2026 年国内大模型价格战",
+            "searchProvider": "exa_lite",
             "results": [
               {
                 "title": "某国官员回应相关传闻",
                 "url": "https://example.com/story",
-                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               },
               {
                 "title": "另一则今日要闻摘要",
                 "url": "https://example.com/brief",
-                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               }
             ],
             "sources": [
@@ -5998,7 +6024,7 @@
           },
           {
             "role": "user",
-            "content": "48a545524c79",
+            "content": "bbac35ed0729",
             "toolCalls": null
           }
         ]
@@ -6088,18 +6114,21 @@
           "round": 0,
           "output": {
             "query": "国产大模型 价格战",
+            "searchProvider": "exa_lite",
             "results": [
               {
                 "title": "某国官员回应相关传闻",
                 "url": "https://example.com/story",
-                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               },
               {
                 "title": "另一则今日要闻摘要",
                 "url": "https://example.com/brief",
-                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               }
             ],
             "sources": [
@@ -6353,7 +6382,7 @@
           },
           {
             "role": "tool",
-            "content": "386e81292688",
+            "content": "a57b0e40fc4e",
             "toolCalls": null
           }
         ]
@@ -6371,7 +6400,7 @@
           },
           {
             "role": "user",
-            "content": "a43e46574422",
+            "content": "399145d8283d",
             "toolCalls": null
           }
         ]
@@ -6461,18 +6490,21 @@
           "round": 0,
           "output": {
             "query": "国产大模型 价格战",
+            "searchProvider": "exa_lite",
             "results": [
               {
                 "title": "某国官员回应相关传闻",
                 "url": "https://example.com/story",
-                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               },
               {
                 "title": "另一则今日要闻摘要",
                 "url": "https://example.com/brief",
-                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               }
             ],
             "sources": [
@@ -6742,7 +6774,7 @@
           },
           {
             "role": "tool",
-            "content": "386e81292688",
+            "content": "a57b0e40fc4e",
             "toolCalls": null
           }
         ]
@@ -6760,7 +6792,7 @@
           },
           {
             "role": "user",
-            "content": "92cb034191fc",
+            "content": "7fb5b1d53b73",
             "toolCalls": null
           }
         ]
@@ -6849,7 +6881,9 @@
           "ok": false,
           "round": 0,
           "output": {
-            "error": "新闻搜索失败：Google 新闻：HTTP 500；Bing 新闻：Bing 搜索失败：HTTP 500"
+            "error": "通用网页搜索暂时不可用",
+            "code": "SEARCH_PROVIDER_UNAVAILABLE",
+            "searchProvider": "exa_lite"
           }
         }
       },
@@ -6894,7 +6928,9 @@
           "label": "搜索「国内咖啡市场的最新格局 官方公告 2026」",
           "ok": false,
           "output": {
-            "error": "新闻搜索失败：Google 新闻：HTTP 500；Bing 新闻：Bing 搜索失败：HTTP 500"
+            "error": "通用网页搜索暂时不可用",
+            "code": "SEARCH_PROVIDER_UNAVAILABLE",
+            "searchProvider": "exa_lite"
           },
           "round": 1
         }
@@ -6940,7 +6976,9 @@
           "label": "搜索「国内咖啡市场的最新格局 原始数据 2026」",
           "ok": false,
           "output": {
-            "error": "新闻搜索失败：Google 新闻：HTTP 500；Bing 新闻：Bing 搜索失败：HTTP 500"
+            "error": "通用网页搜索暂时不可用",
+            "code": "SEARCH_PROVIDER_UNAVAILABLE",
+            "searchProvider": "exa_lite"
           },
           "round": 2
         }
@@ -7084,7 +7122,7 @@
           },
           {
             "role": "tool",
-            "content": "3f417c8ec433",
+            "content": "72f8f512b3e0",
             "toolCalls": null
           }
         ]
@@ -7210,18 +7248,21 @@
           "round": 0,
           "output": {
             "query": "国产大模型 价格战",
+            "searchProvider": "exa_lite",
             "results": [
               {
                 "title": "某国官员回应相关传闻",
                 "url": "https://example.com/story",
-                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               },
               {
                 "title": "另一则今日要闻摘要",
                 "url": "https://example.com/brief",
-                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               }
             ],
             "sources": [
@@ -7515,7 +7556,7 @@
           },
           {
             "role": "tool",
-            "content": "386e81292688",
+            "content": "a57b0e40fc4e",
             "toolCalls": null
           }
         ]
@@ -7533,7 +7574,7 @@
           },
           {
             "role": "user",
-            "content": "163d0cb2f111",
+            "content": "2f2f6ac24bbc",
             "toolCalls": null
           }
         ]
@@ -7674,18 +7715,21 @@
           "round": 0,
           "output": {
             "query": "新能源 行业 现状",
+            "searchProvider": "exa_lite",
             "results": [
               {
                 "title": "某国官员回应相关传闻",
                 "url": "https://example.com/story",
-                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               },
               {
                 "title": "另一则今日要闻摘要",
                 "url": "https://example.com/brief",
-                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               }
             ],
             "sources": [
@@ -7979,7 +8023,7 @@
           },
           {
             "role": "tool",
-            "content": "df6ca6127aa7",
+            "content": "def9ab9b8952",
             "toolCalls": null
           }
         ]
@@ -7997,7 +8041,7 @@
           },
           {
             "role": "user",
-            "content": "46426e8195ac",
+            "content": "fff985f071bd",
             "toolCalls": null
           }
         ]
@@ -8087,18 +8131,21 @@
           "round": 0,
           "output": {
             "query": "新能源 行业 现状",
+            "searchProvider": "exa_lite",
             "results": [
               {
                 "title": "某国官员回应相关传闻",
                 "url": "https://example.com/story",
-                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               },
               {
                 "title": "另一则今日要闻摘要",
                 "url": "https://example.com/brief",
-                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               }
             ],
             "sources": [
@@ -8392,7 +8439,7 @@
           },
           {
             "role": "tool",
-            "content": "df6ca6127aa7",
+            "content": "def9ab9b8952",
             "toolCalls": null
           }
         ]
@@ -8410,7 +8457,7 @@
           },
           {
             "role": "user",
-            "content": "11216843b3e7",
+            "content": "df551f0b6300",
             "toolCalls": null
           }
         ]
@@ -8500,18 +8547,21 @@
           "round": 0,
           "output": {
             "query": "新能源 价格 趋势",
+            "searchProvider": "exa_lite",
             "results": [
               {
                 "title": "某国官员回应相关传闻",
                 "url": "https://example.com/story",
-                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               },
               {
                 "title": "另一则今日要闻摘要",
                 "url": "https://example.com/brief",
-                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               }
             ],
             "sources": [
@@ -8601,18 +8651,21 @@
           "ok": true,
           "output": {
             "query": "新能源 重点分析价格趋势",
+            "searchProvider": "exa_lite",
             "results": [
               {
                 "title": "某国官员回应相关传闻",
                 "url": "https://example.com/story",
-                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               },
               {
                 "title": "另一则今日要闻摘要",
                 "url": "https://example.com/brief",
-                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               }
             ],
             "sources": [
@@ -8877,7 +8930,7 @@
           },
           {
             "role": "tool",
-            "content": "7e63de25ff7a",
+            "content": "a1f74f1a0fc4",
             "toolCalls": null
           }
         ]
@@ -8967,12 +9020,14 @@
           "round": 0,
           "output": {
             "query": "国产大模型 价格",
+            "searchProvider": "exa_lite",
             "results": [
               {
                 "title": "国产大模型价格下降20%",
                 "url": "https://example.com/down",
-                "snippet": "发布时间：2024/1/1 08:00:00；多家厂商的 API 价格下降 20%，行业平均价格随之下移。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "多家厂商的 API 价格下降 20%，行业平均价格随之下移。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               }
             ],
             "sources": [
@@ -9181,7 +9236,7 @@
           },
           {
             "role": "tool",
-            "content": "d6a7c784cf00",
+            "content": "c433f26552e1",
             "toolCalls": null
           }
         ]
@@ -9199,7 +9254,7 @@
           },
           {
             "role": "user",
-            "content": "fd882f1d476b",
+            "content": "6434b0ae3b08",
             "toolCalls": null
           }
         ]
@@ -9289,18 +9344,21 @@
           "round": 0,
           "output": {
             "query": "国产大模型 价格",
+            "searchProvider": "exa_lite",
             "results": [
               {
                 "title": "国产大模型价格上涨",
                 "url": "https://example.com/up",
-                "snippet": "发布时间：2024/1/1 08:00:00",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "国产大模型价格上涨。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               },
               {
                 "title": "官方回应价格战：竞争仍将持续",
                 "url": "https://example.com/reply",
-                "snippet": "发布时间：2024/1/1 08:00:00",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "相关负责人表示，竞争仍将持续。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               }
             ],
             "sources": [
@@ -9554,7 +9612,7 @@
           },
           {
             "role": "tool",
-            "content": "933e2b5af659",
+            "content": "00b2a94e9a55",
             "toolCalls": null
           }
         ]
@@ -9572,7 +9630,7 @@
           },
           {
             "role": "user",
-            "content": "412c4afb6e8b",
+            "content": "3d3bf4db85dc",
             "toolCalls": null
           }
         ]
@@ -9590,7 +9648,7 @@
           },
           {
             "role": "user",
-            "content": "975bc2fc4aaa",
+            "content": "7970a93b3808",
             "toolCalls": null
           }
         ]
@@ -9662,18 +9720,21 @@
           "round": 0,
           "output": {
             "query": "大模型 价格",
+            "searchProvider": "exa_lite",
             "results": [
               {
                 "title": "某国官员回应相关传闻",
                 "url": "https://example.com/story",
-                "snippet": "发布时间：2024/1/1 08:00:00；官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "官员表示正在调查有关传闻，并将在核实之后公布调查结果，目前没有提供进一步细节。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               },
               {
                 "title": "另一则今日要闻摘要",
                 "url": "https://example.com/brief",
-                "snippet": "发布时间：2024/1/1 08:00:00；这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
-                "publishedAt": "Mon, 01 Jan 2024 00:00:00 GMT"
+                "snippet": "这是一条用于测试的今日新闻摘要，包含足够长的内容以便服务端接受并参与校验流程。",
+                "publishedAt": "2024-01-01T00:00:00.000Z",
+                "sourceType": "candidate"
               }
             ],
             "sources": [
@@ -9927,7 +9988,7 @@
           },
           {
             "role": "tool",
-            "content": "795c400314ca",
+            "content": "23fdf454abeb",
             "toolCalls": null
           }
         ]
@@ -9945,7 +10006,7 @@
           },
           {
             "role": "user",
-            "content": "c39772c02cb9",
+            "content": "6604556b6729",
             "toolCalls": null
           }
         ]

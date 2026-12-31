@@ -1,3 +1,4 @@
+import {withOfflineExaFixture,OFFLINE_EXA_KEY} from './test-public-search-fixture.mjs'
 // 只测图本身的结构，不重复黄金快照已经覆盖的执行过程。
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -1132,12 +1133,14 @@ test('普通多对象研究已批量检索标志不阻止失败正文后的不�
   const query='合成办公工具功能比较'
   const failedURL='https://example.org/one'
   const requests=[]
-  t.mock.method(globalThis,'fetch',async (url)=>{
+  const priorExa=process.env.EXA_API_KEY;process.env.EXA_API_KEY=OFFLINE_EXA_KEY
+  t.after(()=>priorExa===undefined?delete process.env.EXA_API_KEY:process.env.EXA_API_KEY=priorExa)
+  t.mock.method(globalThis,'fetch',withOfflineExaFixture(async (url)=>{
     const u=new URL(url)
     assert.equal(u.hostname,'news.google.com','仅使用合成检索输送，不联网')
     requests.push(u.searchParams.get('q'))
     return new Response('<rss><channel><item><title>合成替代资料</title><link>https://example.net/alternate</link><description>合成样例</description></item></channel></rss>')
-  })
+  }))
   const {ctx,ctxCalled}=fakeCtx({
     toolRemainingMs:()=>120000,reportRemainingMs:()=>120000,
     callModel:async ({tools})=>{

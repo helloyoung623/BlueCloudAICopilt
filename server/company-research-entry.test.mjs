@@ -1,10 +1,11 @@
+import {withOfflineExaFixture,OFFLINE_EXA_KEY} from './test-public-search-fixture.mjs'
 // Actual handleChat + real report renderer, with only synthetic search/model.
 // example.org is rejected by the existing page-reader before any DNS/network.
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {EventEmitter} from 'node:events'
 import {Readable} from 'node:stream'
-Object.assign(process.env,{MODEL_SWITCH_SECRET:'offline-test-company-research-only',MODEL_SWITCH_PASSWORD:'483927',ZHIPU_API_KEY:'offline-company-test-key',ZHIPU_BASE_URL:'https://zhipu.test',DEEPSEEK_API_KEY:'',BRAVE_SEARCH_API_KEY:'',AGENT_APPROVAL_PERSISTENCE:'0',AGENT_REPORT_JOBS:'0',AGENT_METRICS:'0',UPSTASH_REDIS_REST_URL:'',UPSTASH_REDIS_REST_TOKEN:''})
+Object.assign(process.env,{MODEL_SWITCH_SECRET:'offline-test-company-research-only',MODEL_SWITCH_PASSWORD:'483927',ZHIPU_API_KEY:'offline-company-test-key',ZHIPU_BASE_URL:'https://zhipu.test',DEEPSEEK_API_KEY:'',EXA_API_KEY:OFFLINE_EXA_KEY,BRAVE_SEARCH_API_KEY:'',AGENT_APPROVAL_PERSISTENCE:'0',AGENT_REPORT_JOBS:'0',AGENT_METRICS:'0',UPSTASH_REDIS_REST_URL:'',UPSTASH_REDIS_REST_TOKEN:''})
 const {handleChat}=await import('./index.mjs')
 const {issueModelToken}=await import('./model-access.mjs')
 const sentence='星桐科技主营合成设备销售业务，提供面向企业客户的模拟设备与售后支持'
@@ -13,7 +14,7 @@ const response=()=>new Response(`<rss><channel><item><title>离线合成样本</
 function parseSse(chunks){return chunks.join('').split('\n\n').map(x=>{const event=x.match(/^event: (.+)$/m)?.[1],data=x.match(/^data: (.+)$/m)?.[1];return event&&data?{event,data:JSON.parse(data)}:null}).filter(Boolean)}
 test('real report route does targeted breadth before one report model, file and answer explicitly partial',async t=>{
  const queries=[],model=[]
- t.mock.method(globalThis,'fetch',async(url,init)=>{
+ t.mock.method(globalThis,'fetch',withOfflineExaFixture(async(url,init)=>{
   const u=new URL(url)
   if(u.hostname==='news.google.com'){queries.push(u.searchParams.get('q'));return response()}
   assert.equal(u.hostname,'zhipu.test');const body=JSON.parse(init.body);model.push(body)
@@ -26,7 +27,7 @@ test('real report route does targeted breadth before one report model, file and 
   assert.match(guidance,/conflicts.*2025年.*营收.*sourceIds.*2,3/)
 
   return Response.json({choices:[{message:{content:JSON.stringify(syntheticReport)}}]})
- })
+ }))
  const req=Readable.from([Buffer.from(JSON.stringify({model:'zhipu',modelToken:issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,scope:'demo'}),messages:[{role:'user',content:'调研一下星桐科技这家公司，生成 Markdown 报告'}]}))])
  req.method='POST';req.headers={};req.socket={remoteAddress:'127.0.0.1'}
  const res=new EventEmitter(),chunks=[];let status
@@ -48,7 +49,7 @@ test('real report route does targeted breadth before one report model, file and 
 
 test('deep explicit corporate chat research uses four distinct targeted searches and one final model, no review call',async t=>{
  const queries=[],model=[]
- t.mock.method(globalThis,'fetch',async(url,init)=>{
+ t.mock.method(globalThis,'fetch',withOfflineExaFixture(async(url,init)=>{
   const u=new URL(url)
   if(u.hostname==='news.google.com'){queries.push(u.searchParams.get('q'));return response()}
   assert.equal(u.hostname,'zhipu.test');const body=JSON.parse(init.body);model.push(body)
@@ -58,7 +59,7 @@ test('deep explicit corporate chat research uses four distinct targeted searches
    return new Response('data: '+JSON.stringify({choices:[{delta:{content:'<p>'+sentence+'</p>'},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n')
   }
   return Response.json({choices:[{message:{content:JSON.stringify({questions:[]})}}]})
- })
+ }))
  const req=Readable.from([Buffer.from(JSON.stringify({model:'zhipu',modelToken:issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,scope:'demo'}),messages:[{role:'user',content:'深入调查星桐科技公司'}]}))])
  req.method='POST';req.headers={};req.socket={remoteAddress:'127.0.0.1'}
  const res=new EventEmitter(),chunks=[];res.writeHead=()=>{};res.write=chunk=>{chunks.push(String(chunk));return true};res.end=()=>{};res.setHeader=()=>{}
@@ -76,7 +77,7 @@ test('deep explicit corporate chat research uses four distinct targeted searches
 
 test('ordinary research blocks a conflicting invented amount before streaming any text',async t=>{
   let streamed=0
-  t.mock.method(globalThis,'fetch',async(url,init)=>{
+  t.mock.method(globalThis,'fetch',withOfflineExaFixture(async(url,init)=>{
     const u=new URL(url)
     if(u.hostname==='news.google.com')return response()
     assert.equal(u.hostname,'zhipu.test')
@@ -84,7 +85,7 @@ test('ordinary research blocks a conflicting invented amount before streaming an
     streamed++
     const content='<p>'+sentence+'。星桐科技2025年营收为99亿元。</p>'
     return new Response('data: '+JSON.stringify({choices:[{delta:{content},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n')
-  })
+  }))
   const req=Object.assign(Readable.from([Buffer.from(JSON.stringify({model:'zhipu',
     modelToken:issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,scope:'demo'}),
     messages:[{role:'user',content:'深入调查星桐科技公司'}]}))]),{method:'POST',headers:{},socket:{remoteAddress:'127.0.0.1'}})
@@ -105,7 +106,7 @@ test('ordinary research blocks a conflicting invented amount before streaming an
 
 for (const report of [false,true]) test('real comparison '+(report?'report':'chat')+' cannot use unread snippets for a gap',async t=>{
   const queries=[]
-  t.mock.method(globalThis,'fetch',async(url,init)=>{
+  t.mock.method(globalThis,'fetch',withOfflineExaFixture(async(url,init)=>{
     const u=new URL(url)
     if(u.hostname==='news.google.com'){
       queries.push(u.searchParams.get('q'))
@@ -113,7 +114,7 @@ for (const report of [false,true]) test('real comparison '+(report?'report':'cha
     }
     assert.equal(u.hostname,'zhipu.test')
     return Response.json({choices:[{message:{content:'{"questions":[]}'}}]})
-  })
+  }))
   const content='核实青岚和松岳2025年营收差异及原因'+(report?'，生成 Markdown 报告':'')
   const req=Object.assign(Readable.from([Buffer.from(JSON.stringify({model:'zhipu',
     modelToken:issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,scope:'demo'}),
@@ -144,7 +145,7 @@ for (const report of [false,true]) test('real comparison '+(report?'report':'cha
 
 for (const report of [false,true]) test('industry evidence '+(report?'report':'chat')+' cannot infer causes from snippets',async t=>{
   const queries=[]
-  t.mock.method(globalThis,'fetch',async(url,init)=>{
+  t.mock.method(globalThis,'fetch',withOfflineExaFixture(async(url,init)=>{
     const u=new URL(url)
     if(u.hostname==='news.google.com'){
       queries.push(u.searchParams.get('q'))
@@ -152,7 +153,7 @@ for (const report of [false,true]) test('industry evidence '+(report?'report':'c
     }
     assert.equal(u.hostname,'zhipu.test')
     return Response.json({choices:[{message:{content:'{"questions":[]}'}}]})
-  })
+  }))
   const content='储能行业需求增长背后的原因和风险'+(report?'，生成 Markdown 报告':'')
   const req=Object.assign(Readable.from([Buffer.from(JSON.stringify({model:'zhipu',
     modelToken:issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,scope:'demo'}),
@@ -182,7 +183,7 @@ for (const report of [false,true]) test('industry evidence '+(report?'report':'c
 
 for (const report of [false,true]) test('two-year market '+(report?'report':'chat')+' cannot calculate from unread snippets',async t=>{
   const queries=[]
-  t.mock.method(globalThis,'fetch',async(url,init)=>{
+  t.mock.method(globalThis,'fetch',withOfflineExaFixture(async(url,init)=>{
     const u=new URL(url)
     if(u.hostname==='news.google.com'){
       queries.push(u.searchParams.get('q'))
@@ -190,7 +191,7 @@ for (const report of [false,true]) test('two-year market '+(report?'report':'cha
     }
     assert.equal(u.hostname,'zhipu.test')
     return Response.json({choices:[{message:{content:'{"questions":[]}'}}]})
-  })
+  }))
   const content='青岚2025年比2024年市场规模和市场份额变了多少'+(report?'，生成 Markdown 报告':'')
   const req=Object.assign(Readable.from([Buffer.from(JSON.stringify({model:'zhipu',
     modelToken:issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,scope:'demo'}),
@@ -220,7 +221,7 @@ for (const report of [false,true]) test('two-year market '+(report?'report':'cha
 
 for (const report of [false,true]) test('annual series '+(report?'report':'chat')+' cannot calculate from unread snippets',async t=>{
   const queries=[]
-  t.mock.method(globalThis,'fetch',async(url,init)=>{
+  t.mock.method(globalThis,'fetch',withOfflineExaFixture(async(url,init)=>{
     const u=new URL(url)
     if(u.hostname==='news.google.com'){
       queries.push(u.searchParams.get('q'))
@@ -228,7 +229,7 @@ for (const report of [false,true]) test('annual series '+(report?'report':'chat'
     }
     assert.equal(u.hostname,'zhipu.test')
     return Response.json({choices:[{message:{content:'{"questions":[]}'}}]})
-  })
+  }))
   const content='青岚图书馆的到馆量从2022年到2025年呈什么趋势'+(report?'，生成 Markdown 报告':'')
   const req=Object.assign(Readable.from([Buffer.from(JSON.stringify({model:'zhipu',
     modelToken:issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,scope:'demo'}),
@@ -258,7 +259,7 @@ for (const report of [false,true]) test('annual series '+(report?'report':'chat'
 
 for (const report of [false,true]) test('requirements '+(report?'report':'chat')+' cannot decide from unread snippets',async t=>{
   const queries=[]
-  t.mock.method(globalThis,'fetch',async(url,init)=>{
+  t.mock.method(globalThis,'fetch',withOfflineExaFixture(async(url,init)=>{
     const u=new URL(url)
     if(u.hostname==='news.google.com'){
       queries.push(u.searchParams.get('q'))
@@ -266,7 +267,7 @@ for (const report of [false,true]) test('requirements '+(report?'report':'chat')
     }
     assert.equal(u.hostname,'zhipu.test')
     return Response.json({choices:[{message:{content:'{"questions":[]}'}}]})
-  })
+  }))
   const content='对比星舟基础版和青岚基础版是否支持离线编辑、批量导出，哪个同时满足'+(report?'，生成 Markdown 报告':'')
   const req=Object.assign(Readable.from([Buffer.from(JSON.stringify({model:'zhipu',
     modelToken:issueModelToken({secret:process.env.MODEL_SWITCH_SECRET,scope:'demo'}),

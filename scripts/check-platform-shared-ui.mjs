@@ -16,15 +16,14 @@ const sha256 = data => createHash("sha256").update(data).digest("hex");
 const overlay = new Map([
   ["src/app/App.tsx", ["669d0901a3bdcc1d6e2f6043d4d7b166ae4f19f4a431b75992ad748fd2b5f25e", "reset native task scope on account/session changes"]],
   ["src/app/chat/ChatInput.tsx", ["9765b2dbd3a879e0ae36a552f5d736be23f1c98e9d9c24394a850e1c5e76f382", "native approval toolbar slot only"]],
-  ["src/app/chat/ChatView.tsx", ["a4182a2888c59e9fff2b8d0b7dba1480b50ce7b7d51dde73c8aca4bc8b701135", "export the same message row for the local task"]],
   ["src/app/chat/materials.ts", ["dc35110b898e2686e1669a87ee4609cbf77d61e8b1e0ead2a2cf069dd510b064", "native bounded plain-text reader adapter"]],
   ["src/app/chat/report-file.ts", ["b7c21ac5d6b0052a2433c5ecc9f63d09a21f706e12675abf698b29a2a54f8f4b", "native authorized artifact download"]],
   ["src/app/components/automation/automation-list.tsx", ["437473fe037171760be2939e6d4a6952fc4fb6f499924f950eb605a2f8d37c5d", "native expansion marker"]],
   ["src/app/components/task-artifacts.tsx", ["1d633b0c19bae7f27ab0decc17abac8e0a1d255006247b177a3091fc70bd1f0c", "native artifact origin type"]],
-  ["src/app/home/HomeView.tsx", ["6204fe879f86eef99f615254b2e3e7687287542bc10a8933b1aac6291b6f614d", "native execution position, folder/project and local conversation adapter"]],
+  ["src/app/home/HomeView.tsx", ["d90b1f3d8001d8d37895ac1f0a56e0e4439b8c186f61a8dd076ec563ad734474", "native execution position, folder/project and local message adapter with shared actions/styles and explicit cloud-only tool gating"]],
   ["src/app/preview/provider.tsx", ["8174ed96f5cb46508a0a24ded9d31cb0b154b90b8ac9784d5675b83057256c3e", "native artifact source and cleanup; shared renderer"]],
   ["src/app/projects/ProjectViews.tsx", ["7a85ba8b0f7fa0efc5ecd494637846e29a567e12bd4b0d33ca0dffed3634b4e2", "optional native folder picker"]],
-  ["src/app/sidebar/Sidebar.tsx", ["5476d9e8f5c229672d52ab14e2881b256f9b376b89942f28fcb0fcf9b4ca7ec1", "macOS title-bar layout and desktop update control"]],
+  ["src/app/sidebar/Sidebar.tsx", ["dd84b9dde36023083b925b2c32ce33774e38ef82f608b9b0c2c04aab1694a42a", "macOS title-bar layout and desktop update control; merged bundled SystemIcon preserves platform-specific close icon"]],
 ]);
 const nativeOnly = new Set([
   "src/app/chat/desktop-data-artifact.ts", "src/app/home/desktop-composer.tsx",

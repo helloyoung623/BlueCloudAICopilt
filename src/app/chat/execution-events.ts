@@ -22,6 +22,10 @@ const readFailureReason: Readonly<Record<string, string>> = Object.freeze({
   READ_EMPTY: "未取得静态正文", READ_MISMATCH: "网页与所选来源不匹配",
   READ_AGGREGATE: "仅取得聚合页，非发布者原文", READ_REDIRECT: "跳转后未取得正文",
   READ_UNKNOWN: "未取得网页正文", TOOL_TIMEOUT: "读取超时",
+  SEARCH_PROVIDER_NOT_CONFIGURED: "通用网页搜索尚未配置", SEARCH_PROVIDER_AUTH: "通用网页搜索尚未正确配置",
+  SEARCH_PROVIDER_LIMIT: "网页搜索额度或频率受限", SEARCH_PROVIDER_UNAVAILABLE: "网页搜索暂不可用",
+  SEARCH_PROVIDER_RESPONSE: "搜索结果无法解析", SEARCH_QUERY_REJECTED: "检索词不适合公开搜索",
+  SEARCH_NO_RESULTS: "未取得可用公开网页",
 });
 function readFailureLabel(label: string, output: unknown): string {
   const code = output && typeof output === "object" && "code" in output ? output.code : null;
@@ -180,7 +184,7 @@ export function applyExecutionEvent(event: AgentEvent, {
         const finalLabel = typeof event.data.label === "string" ? event.data.label : "";
         if (roundActions[activeIndex]) {
           const action = roundActions[activeIndex];
-          const label = event.data.ok === false && event.data.name === "read_url"
+          const label = event.data.ok === false && (event.data.name === "read_url" || event.data.name === "web_search")
             ? readFailureLabel(finalLabel || action.label, event.data.output)
             : finalLabel || action.label;
           roundActions[activeIndex] = event.data.ok === false

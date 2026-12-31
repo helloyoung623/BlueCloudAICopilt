@@ -39,6 +39,9 @@ export function executionBudget(ctx, state) {
   const fallbackText = state.input.automationSeed ? '' : state.input.lastUserContent
   const prior = state.execution ?? {}
   const log = state.toolLog ?? []
+  const terminalSearchCodes=new Set(['SEARCH_PROVIDER_NOT_CONFIGURED','SEARCH_PROVIDER_AUTH','SEARCH_PROVIDER_LIMIT'])
+  let searchStop=prior.searchStop ?? log.find(row=>row.name==='web_search'&&!row.ok&&terminalSearchCodes.has(row.output?.code))?.output
+  const searchBlocked=()=>searchStop&&{ok:false,notExecuted:true,output:{code:searchStop.code,error:searchStop.error,searchProvider:searchStop.searchProvider}}
   let retired = prior.retired ?? 0
   let used = prior.used ?? log.length
   let pages = prior.pages ?? log.filter(t => t.name === 'read_url').length
@@ -46,7 +49,7 @@ export function executionBudget(ctx, state) {
   const failures = new Set(prior.failures)
   const retried = new Set(prior.retried)
   const fallbacks = new Set(prior.fallbacks)
-  const snapshot = () => ({ used, pages, retired, fallbacks: [...fallbacks], writes: [...writes], failures: [...failures], retried: [...retried] })
+  const snapshot = () => ({ used, pages, retired, ...(searchStop?{searchStop}:{}), fallbacks: [...fallbacks], writes: [...writes], failures: [...failures], retried: [...retried] })
   const stopped = () => ctx.isClosed?.() || ctx.signal?.aborted
   // Large batches must leave time to synthesize a response even if queued
   // tools would otherwise keep running until the entire HTTP deadline.
@@ -70,7 +73,7 @@ export function executionBudget(ctx, state) {
     return true
   }
   function canRun(name, args) {
-    if (!remaining() || (name === 'read_url' && pages >= limits.pages)) return false
+    if (!remaining() || (name==='web_search'&&searchStop) || (name === 'read_url' && pages >= limits.pages)) return false
     const key = actionKey(name, args, fallbackText)
     return riskOf(name) === 'read' ? !failures.has(key) || canRetry(key) : !writes.has(key)
   }
@@ -80,6 +83,7 @@ export function executionBudget(ctx, state) {
   const waiting = []
   let active = 0
   async function run(name, args, options, invoke) {
+    if(name==='web_search'&&searchStop)return searchBlocked()
     if (active + retired >= limits.parallel) {
       if (!remaining() || !await new Promise(resolve => waiting.push(resolve))) return failure(name, stopped() ? 'ABORTED' : 'BUDGET_EXHAUSTED')
     } else active++
@@ -90,6 +94,7 @@ export function executionBudget(ctx, state) {
       const deadline = now + Math.min(limits.timeoutMs, options.searchTimeoutMs ?? Infinity, remainingMs())
       for (;;) {
         if (stopped()) return failure(name, 'ABORTED')
+        if(name==='web_search'&&searchStop)return searchBlocked()
         const timeoutMs = Math.floor(Math.min(deadline - now, remainingMs()))
         if (timeoutMs <= 0 || !canRun(name, args)) return failure(name, 'BUDGET_EXHAUSTED')
         if (!read) writes.add(key)
@@ -119,6 +124,7 @@ export function executionBudget(ctx, state) {
         // 超时的底层操作可能忽略 abort。本轮不再复用这个并发位，避免排队请求挤破上限。
         if (controller.signal.aborted) retired++
         if (read && !result?.ok) failures.add(key)
+        if(name==='web_search'&&!result?.ok&&terminalSearchCodes.has(result.output?.code))searchStop={code:result.output.code,error:result.output.error,searchProvider:result.output.searchProvider}
         // 只自动补偿明确的瞬时网络错误，超时、取消、权限或业务失败不自动重放。
         now = Date.now()
         if (!read || result?.ok || !['ECONNRESET', 'EAI_AGAIN'].includes(result?.output?.code)

@@ -1,3 +1,4 @@
+import { foregroundModelTimeouts } from './turn-budget.mjs'
 import {openProductionDataTaskLease} from './data-task-production.mjs'
 import {productionDataTaskCharge} from './data-task-policy.mjs'
 import {prepareDataTaskTurn,bindDataTask} from './data-task-agent.mjs'
@@ -67,8 +68,7 @@ const httpConfig = readHttpServerConfig(import.meta.url)
 // 单次模型调用的超时：只 abort 这一次调用，触发降级到下一个模型，而不是 abort 整轮。
 // 整轮另有 upstreamGuard 兜底；两者用不同的 AbortSignal 区分，避免「单模型超时」被误判成「用户停止」。
 // 前台普通 60s，复杂回答最多 120s；每次仍由整轮剩余时间约束。
-const MODEL_CALL_TIMEOUT_MS = readLimit(process.env.CHAT_MODEL_CALL_TIMEOUT_MS, 60_000)
-const LONG_MODEL_CALL_TIMEOUT_MS = readLimit(process.env.CHAT_LONG_MODEL_CALL_TIMEOUT_MS, Math.min(120_000, MODEL_CALL_TIMEOUT_MS * 2))
+const {normal:MODEL_CALL_TIMEOUT_MS,long:LONG_MODEL_CALL_TIMEOUT_MS}=foregroundModelTimeouts()
 
 // ── 调研报告（第二期）─────────────────────────────────────────────────────────
 // 报告轮次的技能：正文在报告轮次显式追加（when 留空），因为「资讯」和「调研」同属 research 意图，
